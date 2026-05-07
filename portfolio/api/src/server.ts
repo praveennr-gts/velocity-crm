@@ -17,6 +17,8 @@ import { savedSearchesRoutes } from './routes/saved-searches.js';
 import { savedListingsRoutes } from './routes/saved-listings.js';
 import { listingMessagesRoutes } from './routes/listing-messages.js';
 import { notificationsRoutes } from './routes/notifications.js';
+import { eventsRoutes } from './routes/events.js';
+import { startEventsBus } from './lib/events-bus.js';
 
 const app = Fastify({
   logger: {
@@ -59,6 +61,12 @@ await app.register(savedSearchesRoutes);
 await app.register(savedListingsRoutes);
 await app.register(listingMessagesRoutes);
 await app.register(notificationsRoutes);
+await app.register(eventsRoutes);
+
+// Boot the LISTEN/NOTIFY bridge once routes are registered. This holds a
+// dedicated Postgres connection and feeds in-process SSE subscribers
+// whenever a NOTIFY arrives on portfolio_events.
+await startEventsBus();
 
 // Graceful shutdown.
 const shutdown = async (signal: string) => {

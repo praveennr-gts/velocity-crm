@@ -618,6 +618,35 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
     function openPanel(){ panel.classList.add("open"); panel.setAttribute("aria-hidden","false"); inputEl.focus(); }
     function closePanel(){ panel.classList.remove("open"); panel.setAttribute("aria-hidden","true"); }
 
+    // Subscribe to server-pushed events. When a listing_message_created
+    // arrives that matches the open thread, append it without a refresh.
+    // Echo-back (visitor's own messages) is suppressed server-side.
+    VP.onEvent(({type, data}) => {
+      if(type !== "listing_message_created") return;
+      if(data.listingId !== listing.id) return;
+      const id = VP.currentUser();
+      if(!id || data.accountId !== id.accountId) return;
+      // Only append if the panel is open AND we're past the loading state.
+      // (If it's closed, the next loadThread() on open will pick it up.)
+      if(!panel.classList.contains("open")) return;
+      // Don't dupe if we already rendered it (defensive — server filters
+      // echoes, but reconnects could rebroadcast).
+      if(bodyEl.querySelector('[data-msg-id="'+data.id+'"]')) return;
+      // If the body still says "Loading…" or "No messages yet…", reset.
+      if(bodyEl.querySelector(".empty")) bodyEl.innerHTML = "";
+      const time = document.createElement("div");
+      time.className = "chat-time";
+      time.style.setProperty("--align","flex-start");
+      time.textContent = fmtTime(data.createdAt);
+      const msg = document.createElement("div");
+      msg.className = "chat-msg-agent";
+      msg.dataset.msgId = data.id;
+      msg.textContent = data.body;
+      bodyEl.appendChild(time);
+      bodyEl.appendChild(msg);
+      bodyEl.scrollTop = bodyEl.scrollHeight;
+    });
+
     fab.addEventListener("click", async () => {
       try{
         // Gate: ensure signed in. ensureSignedIn either no-ops or opens the

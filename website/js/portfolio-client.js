@@ -240,14 +240,71 @@
     }
   }
 
+  // ── Realtime event stream (SSE) ──────────────────────────────────────
+  // One persistent EventSource per signed-in visitor. The Portfolio API
+  // pushes scoped events (filtered server-side to this visitor's accounts)
+  // and we fan them out to in-page subscribers.
+  //
+  // Because browsers' EventSource doesn't accept custom headers, we pass
+  // visitor auth via query params in dev. When real session-cookie auth
+  // ships, the cookie auto-attaches and we drop the query params.
+  let _es = null;
+  const _eventSubs = new Set();   // Set<(event:object)=>void>
+  function _openEventStream(){
+    if(_es) return;
+    const id = readIdentity();
+    if(!id || !id.userId) return;
+    const url = PORTFOLIO_BASE + "/events?authType=visitor&userId=" + encodeURIComponent(id.userId);
+    try{
+      const es = new EventSource(url);
+      _es = es;
+      // Browser EventSource auto-reconnects on drop, but if the *server*
+      // explicitly closes we drop our reference so the next signed-in
+      // action triggers a fresh open.
+      es.addEventListener("error", () => {
+        // Don't churn — only nuke the reference on a hard close.
+        if(es.readyState === 2 /* CLOSED */){ _es = null; }
+      });
+      // Backend currently emits one event type — easy to add more.
+      es.addEventListener("listing_message_created", (e) => {
+        try{
+          const data = JSON.parse(e.data);
+          for(const fn of _eventSubs){ try{ fn({type:"listing_message_created", data}); }catch(err){ console.warn("[vp event sub]", err); } }
+        }catch{}
+      });
+    }catch(e){
+      console.warn("[vp event stream] open failed:", e?.message||e);
+    }
+  }
+  function _closeEventStream(){
+    if(!_es) return;
+    try{ _es.close(); }catch{}
+    _es = null;
+  }
+  function onEvent(fn){
+    _eventSubs.add(fn);
+    _openEventStream();   // lazy-open on first subscription
+    return () => _eventSubs.delete(fn);
+  }
+
+  // Re-open / close the stream when identity changes.
+  const _origSignIn   = signIn;
+  const _origRegister = register;
+  const _origSignOut  = signOut;
+  // (We re-export wrappers below in vPortfolioVisitor so callers go through
+  // these and the stream lifecycle stays in sync with auth state.)
+
   // ── Public API ───────────────────────────────────────────────────────
-  window.vPortfolioVisitor = {
+  window.vPortfolioVisitor={
     base: PORTFOLIO_BASE,
     request,
-    signIn, register, signOut,
+    signIn:   async (...a) => { const r = await _origSignIn(...a);   _openEventStream(); return r; },
+    register: async (...a) => { const r = await _origRegister(...a); _openEventStream(); return r; },
+    signOut:  ()       => { _closeEventStream(); _origSignOut(); },
     currentUser, currentAccount,
     ensureSignedIn,
     renderHeader,
+    onEvent,    // subscribe to server-pushed events: onEvent(({type, data}) => { ... })
     // Convenience for the listing detail page.
     saveListing: (accountId, listingId, status, notes)=>request(
       "POST","/saved-listings",{ body:{ accountId, listingId, status:status||"Interested", notes:notes||undefined } }
@@ -266,10 +323,15 @@
     ),
   };
 
-  // Auto-render the header chip once the DOM is ready.
-  if(document.readyState==="loading"){
-    document.addEventListener("DOMContentLoaded", renderHeader);
-  } else {
+  // Auto-render the header chip and (if signed in) open the event stream
+  // once the DOM is ready.
+  function _bootDom(){
     renderHeader();
+    if(readIdentity()) _openEventStream();
+  }
+  if(document.readyState==="loading"){
+    document.addEventListener("DOMContentLoaded", _bootDom);
+  } else {
+    _bootDom();
   }
 })();
