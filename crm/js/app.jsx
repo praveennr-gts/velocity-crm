@@ -61,92 +61,6 @@ function GoogleEventViewer({event,onClose}){
 
 function App(){
   const[cp,setCp]=useState("contacts");const[tn,setTn]=useState("Dashboard");const[hv,setHv]=useState(null);
-
-  // ── velocity:open-contact-chat — routing handler for toast click-through.
-  // The realtime-toast.js dispatches this DOM event with detail
-  // {visitorEmail, listingId, accountId} when the agent clicks a "new
-  // message" toast. We:
-  //   1. Look up the matching CRM contact by email
-  //   2. Stash the listingId in a window-scoped handoff slot that
-  //      PortfolioTab consumes on mount (it reads window.__pendingChatRequest
-  //      and auto-opens setChatListing for the matching listing)
-  //   3. Set the detail page's initial tab to Portfolio
-  //   4. Open the contact's detail page (setDc)
-  // Why a window handoff instead of prop drilling: PortfolioTab is several
-  // layers deep inside DetailPage and we don't want to thread an
-  // "auto-open chat" prop through every intermediary just for this.
-  React.useEffect(()=>{
-    const handler=(e)=>{
-      const detail=(e&&e.detail)||{};
-      const wantEmail=String(detail.visitorEmail||"").toLowerCase().trim();
-      console.log("[velocity:open-contact-chat] received", detail, "→ looking for email:", wantEmail);
-      if(!wantEmail){console.warn("[velocity:open-contact-chat] no visitorEmail in event detail");return;}
-      const target=contacts.find(c=>String(c.email||"").toLowerCase().trim()===wantEmail);
-      if(!target){
-        console.warn("[velocity:open-contact-chat] no CRM contact found for", wantEmail,
-          "— first 5 emails in contacts:", contacts.slice(0,5).map(c=>c.email));
-        return;
-      }
-      console.log("[velocity:open-contact-chat] navigating to", target.name, target.id, "listingId:", detail.listingId);
-      window.__pendingChatRequest={visitorEmail:wantEmail, listingId: detail.listingId||null};
-      setInitialDetailTab("Portfolio");
-      setDc(target);
-    };
-    window.addEventListener("velocity:open-contact-chat", handler);
-    return ()=>window.removeEventListener("velocity:open-contact-chat", handler);
-  },[contacts]);
-
-  // ── Live contact ingest from Portfolio events ──────────────────────────
-  // When a visitor posts a chat message, the SSE event includes their
-  // email. If that email doesn't match any contact in our local React
-  // state — typical when the lead-capture bridge created the contact
-  // AFTER the CRM page loaded — fetch the missing contact from the CRM
-  // API and append it. This is what makes brand-new leads appear in
-  // Active Clients without a refresh, AND it fixes the toast
-  // click-through (the routing handler above relies on the contact
-  // being present locally).
-  React.useEffect(()=>{
-    console.log("[live-ingest] useEffect mounted — vPortfolioApi:", !!window.vPortfolioApi, "onEvent:", typeof window.vPortfolioApi?.onEvent);
-    if(!window.vPortfolioApi || typeof window.vPortfolioApi.onEvent !== "function") {
-      console.warn("[live-ingest] skipping — vPortfolioApi.onEvent not available");
-      return;
-    }
-    const off=window.vPortfolioApi.onEvent(async ({type, data}) => {
-      console.log("[live-ingest] event:", type, data);
-      if(type !== "listing_message_created") return;
-      const email=String(data.visitorEmail||"").toLowerCase().trim();
-      console.log("[live-ingest] resolved email from payload:", email, "; data.visitorEmail raw:", data.visitorEmail);
-      if(!email){ console.warn("[live-ingest] event has no visitorEmail:", data); return; }
-      // Fast path: already in the list, nothing to do.
-      const known=contactsRef.current.find(c=>String(c.email||"").toLowerCase().trim()===email);
-      console.log("[live-ingest] known check:", known?("YES — id="+known.id):"no", "; ref size:", contactsRef.current.length);
-      if(known)return;
-      // Slow path: fetch from API. window.vApi.contacts.list supports a
-      // search param that hits the CRM's tsv-backed FTS.
-      try{
-        if(!window.vApi || !window.vApi.get){ console.warn("[live-ingest] vApi.get unavailable"); return; }
-        console.log("[live-ingest] fetching /contacts?search=" + email);
-        const r=await window.vApi.get("/contacts",{search:email,limit:5});
-        console.log("[live-ingest] fetch result:", r);
-        const rawRows=(r&&r.data)||[];
-        // Convert API row format to the React shape we use locally.
-        const rows=rawRows.map(c=>window.vApi.contactFromApi?window.vApi.contactFromApi(c):c);
-        const match=rows.find(c=>String(c.email||"").toLowerCase().trim()===email);
-        if(!match)return;
-        // Append to local state. The setContacts wrapper diff-pushes
-        // changes, but since this row is brand-new from the API it'll
-        // already exist server-side; the diff finds nothing to do.
-        setContacts(prev=>{
-          if(prev.some(c=>c.id===match.id))return prev;
-          return [match, ...prev];
-        });
-        console.log("[live-ingest] added new contact from event:", match.name, match.email);
-      }catch(e){
-        console.warn("[live-ingest] fetch failed:", e?.message||e);
-      }
-    });
-    return off;
-  },[]);
   // Initial state: in-memory IC seed, replaced on mount (and on persona
   // change) by an API fetch when the API is reachable. On API failure we
   // keep the seed so the app remains usable offline.
@@ -299,6 +213,76 @@ function App(){
     }
   },[]);
   React.useEffect(()=>{fetchContactsFromApi();},[fetchContactsFromApi]);
+
+  // ── velocity:open-contact-chat — routing handler for toast click-through.
+  // The realtime-toast.js dispatches this DOM event with detail
+  // {visitorEmail, listingId, accountId} when the agent clicks a "new
+  // message" toast. We:
+  //   1. Look up the matching CRM contact by email
+  //   2. Stash the listingId in a window-scoped handoff slot that
+  //      PortfolioTab consumes on mount (it reads window.__pendingChatRequest
+  //      and auto-opens setChatListing for the matching listing)
+  //   3. Set the detail page's initial tab to Portfolio
+  //   4. Open the contact's detail page (setDc)
+  // Why a window handoff instead of prop drilling: PortfolioTab is several
+  // layers deep inside DetailPage and we don't want to thread an
+  // "auto-open chat" prop through every intermediary just for this.
+  React.useEffect(()=>{
+    const handler=(e)=>{
+      const detail=(e&&e.detail)||{};
+      const wantEmail=String(detail.visitorEmail||"").toLowerCase().trim();
+      console.log("[velocity:open-contact-chat] received", detail, "→ looking for email:", wantEmail);
+      if(!wantEmail){console.warn("[velocity:open-contact-chat] no visitorEmail in event detail");return;}
+      // Use the live ref so we always see the latest contacts state,
+      // not whatever was captured at handler-registration time.
+      const target=contactsRef.current.find(c=>String(c.email||"").toLowerCase().trim()===wantEmail);
+      if(!target){
+        console.warn("[velocity:open-contact-chat] no CRM contact found for", wantEmail,
+          "— total contacts:", contactsRef.current.length);
+        return;
+      }
+      console.log("[velocity:open-contact-chat] navigating to", target.name, target.id, "listingId:", detail.listingId);
+      window.__pendingChatRequest={visitorEmail:wantEmail, listingId: detail.listingId||null};
+      setInitialDetailTab("Portfolio");
+      setDc(target);
+    };
+    window.addEventListener("velocity:open-contact-chat", handler);
+    return ()=>window.removeEventListener("velocity:open-contact-chat", handler);
+  },[]);
+
+  // ── Live contact ingest from Portfolio events ──────────────────────────
+  // When a visitor posts a chat message, the SSE event includes their
+  // email. If that email doesn't match any contact in our local React
+  // state — typical when the lead-capture bridge created the contact
+  // AFTER the CRM page loaded — fetch the missing contact from the CRM
+  // API and append it. This is what makes brand-new leads appear in
+  // Active Clients without a refresh.
+  React.useEffect(()=>{
+    if(!window.vPortfolioApi || typeof window.vPortfolioApi.onEvent !== "function") return;
+    const off=window.vPortfolioApi.onEvent(async ({type, data}) => {
+      if(type !== "listing_message_created") return;
+      const email=String(data.visitorEmail||"").toLowerCase().trim();
+      if(!email) return;
+      const known=contactsRef.current.find(c=>String(c.email||"").toLowerCase().trim()===email);
+      if(known) return;
+      try{
+        if(!window.vApi || !window.vApi.get) return;
+        const r=await window.vApi.get("/contacts",{search:email,limit:5});
+        const rawRows=(r&&r.data)||[];
+        const rows=rawRows.map(c=>window.vApi.contactFromApi?window.vApi.contactFromApi(c):c);
+        const match=rows.find(c=>String(c.email||"").toLowerCase().trim()===email);
+        if(!match) return;
+        setContacts(prev=>{
+          if(prev.some(c=>c.id===match.id)) return prev;
+          return [match, ...prev];
+        });
+        console.log("[live-ingest] added new contact from event:", match.name, match.email);
+      }catch(e){
+        console.warn("[live-ingest] fetch failed:", e?.message||e);
+      }
+    });
+    return off;
+  },[]);
   React.useEffect(()=>{
     const h=()=>fetchContactsFromApi();
     window.addEventListener("velocity:active-agent-changed",h);
