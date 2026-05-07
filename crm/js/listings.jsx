@@ -1309,6 +1309,14 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
   <div style={{flex:1,display:"flex",justifyContent:"flex-end"}}><SavedSearchSelect value={savedSearch} onChange={setSavedSearch}/></div>
 </div>
 
+<div style={{paddingRight:24,marginBottom:16}}>
+  <LiveSavedSearchesPanel
+    contact={contact}
+    filters={{priceF,bedsF,bathsF,sqftF,typeF}}
+    setFilters={{setPriceF,setBedsF,setBathsF,setSqftF,setTypeF}}
+  />
+</div>
+
 {(vm==="map"||exitingMap)?(
 <div key="lst-map" style={{display:"flex",gap:16,height:580,paddingRight:24,overflow:"hidden"}}>
   <div className={exitingMap?"lst-table-expand":hasSwitchedRef.current?"lst-table-anim":""} style={{flex:"0 0 50%",overflow:"hidden",display:"flex",flexDirection:"column",...CARD,border:"none"}}>
@@ -1459,83 +1467,109 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
 {actModal&&actModal.action!=="email"&&<ActivityModalShared contact={actModal.contact} action={actModal.action} onClose={()=>setActModal(null)} onLog={act=>{if(onLogActivity)onLogActivity(act);setActModal(null);}}/>}
 </div>;}
 
-// ── Phase 4: Live Portfolio data panel ────────────────────────────────────
-// Surfaces real data from the Portfolio API (port 3001) at the top of the
-// PortfolioTab. The rest of the tab below continues to use the LISTING_DATA
-// mock + local pflioMap from Alex's design — that gets swapped to real data
-// in subsequent Phase 4 iterations. This panel is the visible proof the
-// integration works and seeds further wiring.
+// ════════════════════════════════════════════════════════════════════════════
+// PHASE 4 — Live Portfolio integration in CRM
+// ════════════════════════════════════════════════════════════════════════════
+// These components bridge the CRM's contact detail page to the Portfolio API
+// service (port 3001). They surface real saved searches / saved listings /
+// status / messages for THIS contact.
 //
-// Strategy:
-//   1. On mount, find the Portfolio account that matches this CRM contact.
-//      Match is by email — if the contact has an email and that email
-//      registered as a portfolio_user on a site this agent owns, that user's
-//      account is "the Portfolio account for this contact."
-//   2. Render counts (saved searches, saved listings by status) and a
-//      compact list. No data → friendly empty state.
-//   3. Refresh button to manually re-pull (will be auto on tab focus later).
-function LivePortfolioPanel({contact}){
+// How a CRM contact maps to a Portfolio account:
+//   The Portfolio service knows users by email (one row per email per site).
+//   When an agent opens a CRM contact, we look up the contact's email in the
+//   Portfolio API. If a matching Portfolio user exists on a site this agent
+//   owns, that user's account is "the Portfolio account for this contact."
+//   No match → contact hasn't registered for Portfolio yet (friendly state).
+//
+//   Lookup is currently client-side N+1 (one /accounts/:id/members call per
+//   the agent's accounts). Acceptable for an agent with up to ~100 accounts.
+//   When this becomes a hot path we'll add a server-side
+//   GET /users/by-email endpoint.
+//
+// Architectural note for the dev team:
+//   • LISTING_DATA (mock) is still the source of truth for listing DETAILS
+//     (price, beds, baths, photos, etc.) — that data ultimately comes from
+//     ElasticSearch/MLS, not Portfolio.
+//   • Portfolio stores listing IDs + status + notes — the contact-specific
+//     bits. To render a saved listing's row we JOIN: Portfolio's listing_id
+//     against the listings data source.
+// ════════════════════════════════════════════════════════════════════════════
+
+// ── useContactPortfolioAccount ────────────────────────────────────────────
+// Shared hook used by every "live data" panel below. Resolves the Portfolio
+// account that maps to this CRM contact (by email match), and exposes:
+//   { loading, error, account, refresh }
+// `account` is null while loading and stays null if no match is found
+// (caller renders a "hasn't registered" message in that case).
+function useContactPortfolioAccount(contact){
   const[loading,setLoading]=useState(true);
-  const[err,setErr]=useState(null);
+  const[error,setError]=useState(null);
   const[account,setAccount]=useState(null);
-  const[searches,setSearches]=useState([]);
-  const[savedListings,setSavedListings]=useState([]);
   const[refreshN,setRefreshN]=useState(0);
+  const refresh=()=>setRefreshN(n=>n+1);
   useEffect(()=>{
     let cancelled=false;
     (async()=>{
-      setLoading(true);setErr(null);setAccount(null);setSearches([]);setSavedListings([]);
+      setLoading(true);setError(null);setAccount(null);
       try{
-        if(!window.vPortfolioApi){throw new Error("Portfolio API client not loaded");}
-        // 1. Get all accounts the agent owns.
+        if(!window.vPortfolioApi)throw new Error("Portfolio API client not loaded");
+        const targetEmail=(contact?.email||"").trim().toLowerCase();
+        if(!targetEmail){setLoading(false);return;}
         const acctRes=await window.vPortfolioApi.listAccountsForAgent();
         if(cancelled)return;
-        const accounts=acctRes.data||[];
-        // 2. Match by email. If contact has an email, find an account whose
-        //    members include a portfolio user with that email.
-        const targetEmail=(contact?.email||"").trim().toLowerCase();
-        let matched=null;
-        if(targetEmail){
-          for(const acct of accounts){
-            const members=await window.vPortfolioApi.getAccountMembers(acct.id);
-            if(cancelled)return;
-            const hasMatch=(members.data||[]).some(m=>(m.email||"").trim().toLowerCase()===targetEmail);
-            if(hasMatch){matched=acct;break;}
+        for(const acct of (acctRes.data||[])){
+          const members=await window.vPortfolioApi.getAccountMembers(acct.id);
+          if(cancelled)return;
+          if((members.data||[]).some(m=>(m.email||"").trim().toLowerCase()===targetEmail)){
+            setAccount(acct);
+            break;
           }
         }
-        if(!matched){
-          setLoading(false);
-          return;
-        }
-        setAccount(matched);
-        // 3. Pull saved searches + saved listings for the matched account.
-        const[sRes,lRes]=await Promise.all([
-          window.vPortfolioApi.listSavedSearches(matched.id),
-          window.vPortfolioApi.listSavedListings(matched.id),
-        ]);
-        if(cancelled)return;
-        setSearches(sRes.data||[]);
-        setSavedListings(lRes.data||[]);
       }catch(e){
-        if(!cancelled)setErr(e?.message||String(e));
+        if(!cancelled)setError(e?.message||String(e));
       }finally{
         if(!cancelled)setLoading(false);
       }
     })();
     return()=>{cancelled=true;};
   },[contact?.email,refreshN]);
+  return{loading,error,account,refresh};
+}
+
+// ── LivePortfolioPanel ────────────────────────────────────────────────────
+// Banner at the top of the contact's Portfolio tab. Shows count of saved
+// listings + breakdown by status (Suggested / Interested / Go Tour / etc.).
+// Saved searches do NOT appear here — they live on the Listings tab via
+// LiveSavedSearchesPanel.
+function LivePortfolioPanel({contact}){
+  const{loading,error,account,refresh}=useContactPortfolioAccount(contact);
+  const[savedListings,setSavedListings]=useState([]);
+  // Pull saved listings whenever the matched account changes.
+  useEffect(()=>{
+    let cancelled=false;
+    if(!account){setSavedListings([]);return;}
+    (async()=>{
+      try{
+        const r=await window.vPortfolioApi.listSavedListings(account.id);
+        if(!cancelled)setSavedListings(r.data||[]);
+      }catch(e){
+        if(!cancelled)console.warn("[LivePortfolioPanel] listSavedListings failed:",e?.message||e);
+      }
+    })();
+    return()=>{cancelled=true;};
+  },[account?.id]);
   // Status counts (matches PFLIO_CFG plus 'Not Interested').
   const statusCounts=savedListings.reduce((m,l)=>{m[l.status]=(m[l.status]||0)+1;return m;},{});
   const containerS={background:"#fef9e7",border:"1px solid #F4BD58",borderRadius:8,padding:"10px 14px",margin:"0 0 16px 0",fontSize:12,color:"#475569"};
   const titleS={fontSize:11,fontWeight:700,color:"#5a52e0",letterSpacing:.5,textTransform:"uppercase",marginRight:8};
   const pillS={display:"inline-flex",alignItems:"center",gap:4,padding:"2px 8px",background:"#fff",border:"1px solid #d5d9e2",borderRadius:10,fontSize:11,fontWeight:600,color:"#475569",margin:"0 4px 4px 0"};
   if(loading)return<div style={containerS}><span style={titleS}>Live Portfolio</span><span style={{color:"#94a3b8"}}>Loading…</span></div>;
-  if(err)return<div style={{...containerS,background:"#fef2f2",borderColor:"#fca5a5"}}><span style={titleS}>Live Portfolio</span><span style={{color:"#b91c1c"}}>{err}</span> <span style={{cursor:"pointer",textDecoration:"underline",marginLeft:8}} onClick={()=>setRefreshN(n=>n+1)}>retry</span></div>;
+  if(error)return<div style={{...containerS,background:"#fef2f2",borderColor:"#fca5a5"}}><span style={titleS}>Live Portfolio</span><span style={{color:"#b91c1c"}}>{error}</span> <span style={{cursor:"pointer",textDecoration:"underline",marginLeft:8}} onClick={refresh}>retry</span></div>;
   if(!account){
     return<div style={containerS}>
       <span style={titleS}>Live Portfolio</span>
       <span>{contact?.email?<>No Portfolio account found for <b>{contact.email}</b>. {contact.name||"This contact"} hasn't registered on a Portfolio website yet.</>:<>This contact has no email — Portfolio accounts are matched by email.</>}</span>
-      <span style={{cursor:"pointer",textDecoration:"underline",marginLeft:8,color:"#5a52e0"}} onClick={()=>setRefreshN(n=>n+1)}>refresh</span>
+      <span style={{cursor:"pointer",textDecoration:"underline",marginLeft:8,color:"#5a52e0"}} onClick={refresh}>refresh</span>
     </div>;
   }
   return<div style={containerS}>
@@ -1545,7 +1579,120 @@ function LivePortfolioPanel({contact}){
       {Object.entries(statusCounts).map(([s,c])=><span key={s} style={{...pillS,background:"#f5f3ff"}}>{s}: {c}</span>)}
       <span style={{flex:1}}/>
       <span style={{fontSize:10,color:"#94a3b8"}}>account {account.id.slice(0,8)}…</span>
-      <span style={{cursor:"pointer",textDecoration:"underline",marginLeft:8,color:"#5a52e0",fontSize:11}} onClick={()=>setRefreshN(n=>n+1)}>refresh</span>
+      <span style={{cursor:"pointer",textDecoration:"underline",marginLeft:8,color:"#5a52e0",fontSize:11}} onClick={refresh}>refresh</span>
+    </div>
+  </div>;
+}
+
+// ── LiveSavedSearchesPanel ────────────────────────────────────────────────
+// Banner at the top of the contact's Listings tab. Shows this contact's
+// saved searches with action buttons:
+//   • Apply  → loads the search criteria into the Listings filter state so
+//              the MLS results below filter accordingly
+//   • Delete → soft-deletes the saved search via the Portfolio API
+// Plus a "+ Save Current" button that snapshots the current Listings filter
+// state and creates a new saved_search row tied to this contact's account.
+//
+// Filter state lives in the parent ListingsTab. We receive it + setters as
+// props so the panel can read/write without owning the state.
+function LiveSavedSearchesPanel({contact, filters, setFilters}){
+  const{loading,error,account,refresh}=useContactPortfolioAccount(contact);
+  const[searches,setSearches]=useState([]);
+  const[searchesLoading,setSearchesLoading]=useState(false);
+  const[busy,setBusy]=useState(false);
+  // Refresh saved searches whenever the matched account changes.
+  const reload=React.useCallback(async()=>{
+    if(!account)return;
+    setSearchesLoading(true);
+    try{
+      const r=await window.vPortfolioApi.listSavedSearches(account.id);
+      setSearches(r.data||[]);
+    }catch(e){
+      console.warn("[LiveSavedSearchesPanel] listSavedSearches failed:",e?.message||e);
+    }finally{
+      setSearchesLoading(false);
+    }
+  },[account?.id]);
+  useEffect(()=>{
+    if(!account){setSearches([]);return;}
+    void reload();
+  },[account?.id,reload]);
+
+  // Apply a saved search: walk its criteria object and fan out to the
+  // appropriate filter setters in the parent. Criteria shape mirrors what
+  // saveCurrent() writes — see below for the canonical fields.
+  const applySearch=(s)=>{
+    const c=s.criteria||{};
+    if(setFilters?.setPriceF) setFilters.setPriceF(c.price||"");
+    if(setFilters?.setBedsF)  setFilters.setBedsF(c.beds||"");
+    if(setFilters?.setBathsF) setFilters.setBathsF(c.baths||"");
+    if(setFilters?.setSqftF)  setFilters.setSqftF(c.sqft||"");
+    if(setFilters?.setTypeF)  setFilters.setTypeF(Array.isArray(c.types)?c.types:[]);
+  };
+
+  // Snapshot current Listings filter state into a saved_search.
+  const saveCurrent=async()=>{
+    if(!account)return;
+    const name=window.prompt("Name this saved search:","Untitled search");
+    if(!name||!name.trim())return;
+    setBusy(true);
+    try{
+      const criteria={
+        price: filters?.priceF || "",
+        beds:  filters?.bedsF  || "",
+        baths: filters?.bathsF || "",
+        sqft:  filters?.sqftF  || "",
+        types: Array.isArray(filters?.typeF) ? filters.typeF : [],
+      };
+      await window.vPortfolioApi.createSavedSearch(account.id, name.trim(), criteria, "off");
+      await reload();
+    }catch(e){
+      window.alert("Save failed: "+(e?.message||e));
+    }finally{
+      setBusy(false);
+    }
+  };
+
+  const deleteSearch=async(s)=>{
+    if(!window.confirm(`Delete saved search "${s.name}"?`))return;
+    setBusy(true);
+    try{
+      await window.vPortfolioApi.deleteSavedSearch(s.id);
+      await reload();
+    }catch(e){
+      window.alert("Delete failed: "+(e?.message||e));
+    }finally{
+      setBusy(false);
+    }
+  };
+
+  // Styling — matches LivePortfolioPanel for visual coherence.
+  const containerS={background:"#fef9e7",border:"1px solid #F4BD58",borderRadius:8,padding:"10px 14px",margin:"0 0 16px 0",fontSize:12,color:"#475569"};
+  const titleS={fontSize:11,fontWeight:700,color:"#5a52e0",letterSpacing:.5,textTransform:"uppercase",marginRight:8};
+  const chipS={display:"inline-flex",alignItems:"center",gap:6,padding:"4px 10px",background:"#fff",border:"1px solid #d5d9e2",borderRadius:14,fontSize:11,fontWeight:600,color:"#475569",margin:"0 6px 4px 0"};
+  const btnS={fontSize:10,fontWeight:600,color:"#5a52e0",cursor:"pointer",padding:"2px 4px"};
+  const xS={fontSize:11,color:"#94a3b8",cursor:"pointer",padding:"0 4px"};
+
+  if(loading)return<div style={containerS}><span style={titleS}>Saved Searches</span><span style={{color:"#94a3b8"}}>Loading…</span></div>;
+  if(error)return<div style={{...containerS,background:"#fef2f2",borderColor:"#fca5a5"}}><span style={titleS}>Saved Searches</span><span style={{color:"#b91c1c"}}>{error}</span> <span style={{cursor:"pointer",textDecoration:"underline",marginLeft:8}} onClick={refresh}>retry</span></div>;
+  if(!account){
+    return<div style={containerS}>
+      <span style={titleS}>Saved Searches</span>
+      <span>{contact?.email?<>No Portfolio account found for <b>{contact.email}</b>. {contact.name||"This contact"} hasn't registered for Portfolio.</>:<>This contact has no email — saved searches need a Portfolio account.</>}</span>
+    </div>;
+  }
+  return<div style={containerS}>
+    <div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:4}}>
+      <span style={titleS}>Saved Searches</span>
+      {searchesLoading?<span style={{color:"#94a3b8"}}>Loading…</span>:null}
+      {!searchesLoading && searches.length===0 ? <span style={{color:"#94a3b8"}}>None yet — apply some filters and click "+ Save Current" to create one.</span> : null}
+      {searches.map(s=><span key={s.id} style={chipS}>
+        <span style={{maxWidth:180,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.name}</span>
+        <span style={btnS} title="Apply this search's criteria as filters" onClick={()=>!busy&&applySearch(s)}>Apply</span>
+        <span style={xS} title="Delete saved search" onClick={()=>!busy&&deleteSearch(s)}>×</span>
+      </span>)}
+      <span style={{flex:1}}/>
+      <span style={{...btnS,padding:"4px 10px",background:"#5a52e0",color:"#fff",borderRadius:14,fontSize:11,opacity:busy?.6:1}} title="Save the current filter state as a new saved search" onClick={()=>!busy&&saveCurrent()}>+ Save Current</span>
     </div>
   </div>;
 }
