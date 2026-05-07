@@ -615,36 +615,97 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
         bodyEl.innerHTML = '<div class="empty" style="color:#b91c1c">Couldn\'t load messages: '+(e?.message||e)+'</div>';
       }
     }
-    function openPanel(){ panel.classList.add("open"); panel.setAttribute("aria-hidden","false"); inputEl.focus(); }
+    // ── Unread badge on the floating "Ask Your Agent" button ──────────
+    // Counts agent replies received while the chat panel was closed.
+    // Cleared when the panel opens (we assume opening = read).
+    let unread = 0;
+    function renderBadge(){
+      const existing = fab.querySelector(".chat-fab-badge");
+      if(existing) existing.remove();
+      if(unread <= 0 || panel.classList.contains("open")) return;
+      const b = document.createElement("span");
+      b.className = "chat-fab-badge";
+      b.style.cssText = "position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 6px;background:#ef4444;color:#fff;border-radius:10px;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.25);font-family:inherit;line-height:1";
+      b.textContent = unread > 9 ? "9+" : String(unread);
+      fab.appendChild(b);
+    }
+
+    // ── Visitor-side toast — shown when the agent replies and the
+    // chat panel is closed. Click to open the panel; auto-dismiss
+    // after 12s. Stacks above the floating button so they don't
+    // overlap.
+    function showVisitorToast(body){
+      const t = document.createElement("div");
+      t.style.cssText = "position:fixed;right:24px;bottom:90px;width:300px;max-width:calc(100vw - 48px);background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;box-shadow:0 10px 28px rgba(15,23,32,.18);z-index:1100;cursor:pointer;font-family:'Montserrat',sans-serif;font-size:12.5px;color:#1f1f1f;display:flex;gap:10px;align-items:flex-start;transform:translateY(20px);opacity:0;transition:transform .25s ease, opacity .25s ease";
+      t.innerHTML = ''
+        + '<div style="width:30px;height:30px;border-radius:50%;background:#404078;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-weight:700;font-size:11px">A</div>'
+        + '<div style="flex:1;min-width:0">'
+        +   '<div style="font-weight:700;color:#1f1f1f;font-size:12.5px;display:flex;justify-content:space-between;align-items:baseline;gap:8px">'
+        +     '<span>Your agent replied</span>'
+        +     '<span style="font-size:10px;color:#999;font-weight:500">just now</span>'
+        +   '</div>'
+        +   '<div style="font-size:11.5px;color:#58585a;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">'+escapeHtml(body)+'</div>'
+        +   '<div style="font-size:10px;color:#404078;margin-top:6px;font-weight:600;text-transform:uppercase;letter-spacing:.04em">Click to view →</div>'
+        + '</div>'
+        + '<span data-act="x" style="color:#999;font-size:16px;line-height:1;cursor:pointer;padding:0 2px">×</span>';
+      document.body.appendChild(t);
+      requestAnimationFrame(()=>{ t.style.transform="translateY(0)"; t.style.opacity="1"; });
+      const dismiss = ()=>{
+        t.style.transform="translateY(20px)"; t.style.opacity="0";
+        setTimeout(()=>t.remove(), 260);
+      };
+      const timer = setTimeout(dismiss, 12000);
+      t.addEventListener("click", e=>{
+        clearTimeout(timer);
+        if(e.target && e.target.dataset && e.target.dataset.act === "x"){ dismiss(); return; }
+        openPanel();
+        dismiss();
+      });
+    }
+
+    function openPanel(){
+      panel.classList.add("open");
+      panel.setAttribute("aria-hidden","false");
+      // Opening the panel triggers a fresh thread fetch (the listing
+      // that just had a new message). This also clears unread state.
+      unread = 0; renderBadge();
+      loadThread();
+      inputEl.focus();
+    }
     function closePanel(){ panel.classList.remove("open"); panel.setAttribute("aria-hidden","true"); }
 
-    // Subscribe to server-pushed events. When a listing_message_created
-    // arrives that matches the open thread, append it without a refresh.
-    // Echo-back (visitor's own messages) is suppressed server-side.
+    // Subscribe to server-pushed events. Two paths:
+    //   • Panel open  → live-append the agent's reply into the thread.
+    //   • Panel closed → bump the floating button's unread badge AND
+    //                    pop a visitor-side toast (click → open panel).
+    // Echo-back of the visitor's own messages is suppressed server-side.
     VP.onEvent(({type, data}) => {
       if(type !== "listing_message_created") return;
       if(data.listingId !== listing.id) return;
       const id = VP.currentUser();
       if(!id || data.accountId !== id.accountId) return;
-      // Only append if the panel is open AND we're past the loading state.
-      // (If it's closed, the next loadThread() on open will pick it up.)
-      if(!panel.classList.contains("open")) return;
-      // Don't dupe if we already rendered it (defensive — server filters
-      // echoes, but reconnects could rebroadcast).
-      if(bodyEl.querySelector('[data-msg-id="'+data.id+'"]')) return;
-      // If the body still says "Loading…" or "No messages yet…", reset.
-      if(bodyEl.querySelector(".empty")) bodyEl.innerHTML = "";
-      const time = document.createElement("div");
-      time.className = "chat-time";
-      time.style.setProperty("--align","flex-start");
-      time.textContent = fmtTime(data.createdAt);
-      const msg = document.createElement("div");
-      msg.className = "chat-msg-agent";
-      msg.dataset.msgId = data.id;
-      msg.textContent = data.body;
-      bodyEl.appendChild(time);
-      bodyEl.appendChild(msg);
-      bodyEl.scrollTop = bodyEl.scrollHeight;
+      if(panel.classList.contains("open")){
+        // Don't dupe if we already rendered it (defensive — server
+        // filters echoes, but reconnects could rebroadcast).
+        if(bodyEl.querySelector('[data-msg-id="'+data.id+'"]')) return;
+        if(bodyEl.querySelector(".empty")) bodyEl.innerHTML = "";
+        const time = document.createElement("div");
+        time.className = "chat-time";
+        time.style.setProperty("--align","flex-start");
+        time.textContent = fmtTime(data.createdAt);
+        const msg = document.createElement("div");
+        msg.className = "chat-msg-agent";
+        msg.dataset.msgId = data.id;
+        msg.textContent = data.body;
+        bodyEl.appendChild(time);
+        bodyEl.appendChild(msg);
+        bodyEl.scrollTop = bodyEl.scrollHeight;
+      } else {
+        // Panel closed — surface the activity outside the panel.
+        unread += 1;
+        renderBadge();
+        showVisitorToast(data.body || "");
+      }
     });
 
     fab.addEventListener("click", async () => {
@@ -654,8 +715,8 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
         // accountId for the API calls.
         const cur = await VP.ensureSignedIn(siteId);
         if(!cur || !cur.accountId) return;
+        // openPanel internally calls loadThread + clears unread badge.
         openPanel();
-        loadThread();
       }catch(e){ /* user cancelled the modal */ }
     });
     closeBtn.addEventListener("click", closePanel);
