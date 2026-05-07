@@ -1101,23 +1101,76 @@ return<div style={{position:"fixed",left:0,right:0,bottom:0,zIndex:1100,padding:
   </button>
 </div>;}
 
-function ListingChatPanel({listing,contact,onClose}){
+// ListingChatPanel — agent's view of the per-listing comment thread for a
+// specific contact. Reads/writes via the Portfolio API:
+//   • on open  → GET /listing-messages?accountId=&listingId=
+//   • on send  → POST /listing-messages, then append to the list
+// `account` (the matched Portfolio account for the contact) is passed in
+// from the parent so we don't duplicate the email-match work the parent
+// already did. If no account exists yet, the panel renders an empty
+// "no thread" state and the input is disabled.
+function ListingChatPanel({listing,contact,account,onClose}){
   const fmtDate=d=>{const m=String(d.getMonth()+1).padStart(2,"0"),dd=String(d.getDate()).padStart(2,"0"),y=String(d.getFullYear()).slice(-2);return`${m}-${dd}-${y}`;};
   const fmtTime=d=>{let h=d.getHours();const m=String(d.getMinutes()).padStart(2,"0");const ap=h>=12?"PM":"AM";h=h%12||12;return`${h}:${m} ${ap}`;};
   const today=new Date();
   const seedDate=new Date(today.getTime()-2*24*60*60*1000);
-  const mk=(from,text,offsetMin)=>{const d=new Date(seedDate.getTime()+offsetMin*60000);return{from,text,date:fmtDate(d),time:fmtTime(d),ts:d.getTime()};};
-  const[messages,setMessages]=useState(()=>[
-    mk("contact","Hi, I'm interested in this property. Is it still available?",0),
-    mk("agent","Yes, the property is available. Would you like to schedule a tour?",5),
-    mk("contact","Yes, do you have availability this weekend?",10),
-    mk("agent","We have Saturday at 10 AM or 2 PM. Which works for you?",15),
-    mk("contact","I'll take the 2 PM slot. Thanks!",20),
-  ]);
+  // Normalize an API row into the {from,text,date,time,ts} shape the
+  // existing render code already understands. authorAgentId set ⇒ "agent",
+  // authorUserId set ⇒ "contact".
+  const fromApi=row=>{
+    const d=new Date(row.createdAt);
+    return{
+      id:row.id,
+      from:row.authorAgentId?"agent":"contact",
+      text:row.body,
+      date:fmtDate(d),
+      time:fmtTime(d),
+      ts:d.getTime(),
+    };
+  };
+  const[messages,setMessages]=useState([]);
+  const[loading,setLoading]=useState(true);
+  const[loadError,setLoadError]=useState(null);
   const[draft,setDraft]=useState("");
+  const[sending,setSending]=useState(false);
   const scrollRef=useRef(null);
+  // Load the thread whenever the listing or account changes. We don't
+  // poll — agent will reopen if they want fresh state. (Push-style
+  // updates are a future Phase 6 concern.)
+  useEffect(()=>{
+    let cancelled=false;
+    if(!account||!listing?.id){setMessages([]);setLoading(false);return;}
+    setLoading(true);setLoadError(null);
+    (async()=>{
+      try{
+        const r=await window.vPortfolioApi.listMessages(account.id,listing.id);
+        if(cancelled)return;
+        setMessages((r.data||[]).map(fromApi));
+      }catch(e){
+        if(!cancelled)setLoadError(e?.message||String(e));
+      }finally{
+        if(!cancelled)setLoading(false);
+      }
+    })();
+    return()=>{cancelled=true;};
+  },[account?.id,listing?.id]);
   useEffect(()=>{if(scrollRef.current)scrollRef.current.scrollTop=scrollRef.current.scrollHeight;},[messages.length]);
-  const send=()=>{const t=draft.trim();if(!t)return;const d=new Date();setMessages(m=>[...m,{from:"agent",text:t,date:fmtDate(d),time:fmtTime(d),ts:d.getTime()}]);setDraft("");};
+  const canSend=!!account && !!draft.trim() && !sending;
+  const send=async()=>{
+    const t=draft.trim();
+    if(!t||!account||sending)return;
+    setSending(true);
+    try{
+      const created=await window.vPortfolioApi.sendMessage(account.id,listing.id,t);
+      setMessages(m=>[...m,fromApi(created)]);
+      setDraft("");
+    }catch(e){
+      console.warn("[ListingChatPanel] sendMessage failed:",e?.message||e);
+      alert("Couldn't send message: "+(e?.message||e));
+    }finally{
+      setSending(false);
+    }
+  };
   const initials=(contact?.name||"").split(" ").map(s=>s[0]||"").join("").slice(0,2).toUpperCase()||"??";
   const pflio=listing.pflio||"Suggested";
   const pflioColor=(PFLIO_CFG[pflio]||{c:"#94a3b8",bg:"#f1f5f9"});
@@ -1149,7 +1202,11 @@ function ListingChatPanel({listing,contact,onClose}){
       <span style={{fontSize:11,color:"#94a3b8"}}>{suggestedDate}</span>
     </div>
     <div ref={scrollRef} style={{flex:1,overflowY:"auto",padding:"16px 16px 8px",background:"#fff",display:"flex",flexDirection:"column",gap:14}}>
-      {messages.map((m,i)=>m.from==="contact"?
+      {!account?<div style={{margin:"auto 0",textAlign:"center",fontSize:12,color:"#94a3b8",padding:"0 24px"}}>This contact doesn't have a Portfolio account yet — there's no thread to load. Once they register on a Portfolio website, messages will appear here.</div>:null}
+      {account&&loading?<div style={{margin:"auto",fontSize:12,color:"#94a3b8"}}>Loading messages…</div>:null}
+      {account&&loadError?<div style={{margin:"auto",fontSize:12,color:"#b91c1c"}}>Couldn't load: {loadError}</div>:null}
+      {account&&!loading&&!loadError&&messages.length===0?<div style={{margin:"auto",fontSize:12,color:"#94a3b8",textAlign:"center",padding:"0 24px"}}>No messages yet. Send the first one below.</div>:null}
+      {account&&!loading&&!loadError&&messages.map((m,i)=>m.from==="contact"?
         <div key={i} style={{display:"flex",gap:10,alignItems:"flex-start"}}>
           <div style={{width:32,height:32,borderRadius:"50%",background:"#94a3b8",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:700,flexShrink:0}}>{initials}</div>
           <div style={{flex:1,minWidth:0}}>
@@ -1166,8 +1223,8 @@ function ListingChatPanel({listing,contact,onClose}){
     </div>
     <div style={{padding:"12px 14px",borderTop:"1px solid #eef1f6",background:"#f8fafc",flexShrink:0}}>
       <div style={{display:"flex",alignItems:"center",gap:8,background:"#fff",border:"1px solid #d4d4e8",borderRadius:8,padding:"8px 10px"}}>
-        <input value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}} placeholder="Enter Message" style={{flex:1,border:"none",outline:"none",background:"transparent",fontSize:13,color:"#334155",fontFamily:"'Open Sans',sans-serif"}}/>
-        <button onClick={send} disabled={!draft.trim()} style={{width:28,height:28,borderRadius:6,border:"none",background:draft.trim()?"var(--primary)":"#cbd5e1",color:"#fff",cursor:draft.trim()?"pointer":"default",display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"background .15s"}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg></button>
+        <input value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}} placeholder={account?(sending?"Sending…":"Enter Message"):"Contact has no Portfolio account"} disabled={!account||sending} style={{flex:1,border:"none",outline:"none",background:"transparent",fontSize:13,color:"#334155",fontFamily:"'Open Sans',sans-serif"}}/>
+        <button onClick={send} disabled={!canSend} style={{width:28,height:28,borderRadius:6,border:"none",background:canSend?"var(--primary)":"#cbd5e1",color:"#fff",cursor:canSend?"pointer":"default",display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"background .15s"}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg></button>
       </div>
     </div>
   </div>;
@@ -1450,7 +1507,7 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
 </div>
 )}
 {selListing&&<ListingDetailOverlay listing={selListing} imgIdx={selListingIdx} onClose={()=>setSelListing(null)} contact={contact} onLogActivity={onLogActivity} selected={sel.has(selListing.id)} onToggleSelect={()=>setSel(p=>{const n=new Set(p);if(n.has(selListing.id))n.delete(selListing.id);else n.add(selListing.id);return n;})}/>}
-{chatListing&&<ListingChatPanel listing={chatListing} contact={contact} onClose={()=>setChatListing(null)}/>}
+{chatListing&&<ListingChatPanel listing={chatListing} contact={contact} account={portfolioAccount} onClose={()=>setChatListing(null)}/>}
 {suggestOpen&&<SuggestListingsPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setSuggestOpen(false)}/>}
 {emailOpen&&<EmailMarketingPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setEmailOpen(false)}/>}
 {printOpen&&<PrintMarketingPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setPrintOpen(false)}/>}
@@ -2110,7 +2167,7 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
 </div>
 )}
 {selListing&&<ListingDetailOverlay listing={selListing} imgIdx={selListingIdx} onClose={()=>setSelListing(null)} contact={contact} onLogActivity={onLogActivity} selected={sel.has(selListing.id)} onToggleSelect={()=>setSel(p=>{const n=new Set(p);if(n.has(selListing.id))n.delete(selListing.id);else n.add(selListing.id);return n;})}/>}
-{chatListing&&<ListingChatPanel listing={chatListing} contact={contact} onClose={()=>setChatListing(null)}/>}
+{chatListing&&<ListingChatPanel listing={chatListing} contact={contact} account={portfolioAccount} onClose={()=>setChatListing(null)}/>}
 {suggestOpen&&<SuggestListingsPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setSuggestOpen(false)}/>}
 {emailOpen&&<EmailMarketingPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setEmailOpen(false)}/>}
 {printOpen&&<PrintMarketingPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setPrintOpen(false)}/>}
