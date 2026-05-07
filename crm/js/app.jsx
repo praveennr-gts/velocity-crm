@@ -106,11 +106,16 @@ function App(){
   // click-through (the routing handler above relies on the contact
   // being present locally).
   React.useEffect(()=>{
-    if(!window.vPortfolioApi || typeof window.vPortfolioApi.onEvent !== "function") return;
+    console.log("[live-ingest] useEffect mounted — vPortfolioApi:", !!window.vPortfolioApi, "onEvent:", typeof window.vPortfolioApi?.onEvent);
+    if(!window.vPortfolioApi || typeof window.vPortfolioApi.onEvent !== "function") {
+      console.warn("[live-ingest] skipping — vPortfolioApi.onEvent not available");
+      return;
+    }
     const off=window.vPortfolioApi.onEvent(async ({type, data}) => {
+      console.log("[live-ingest] event:", type, data);
       if(type !== "listing_message_created") return;
       const email=String(data.visitorEmail||"").toLowerCase().trim();
-      if(!email)return;
+      if(!email){ console.warn("[live-ingest] event has no visitorEmail:", data); return; }
       // Fast path: already in the list, nothing to do.
       const known=contactsRef.current.find(c=>String(c.email||"").toLowerCase().trim()===email);
       if(known)return;
