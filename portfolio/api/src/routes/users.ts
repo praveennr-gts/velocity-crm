@@ -23,6 +23,12 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { requireVisitor } from '../lib/auth.js';
 
+const LoginBody = z.object({
+  sourceSiteId: z.string().uuid(),
+  email:        z.string().email().max(255),
+  password:     z.string().min(1).max(200),
+});
+
 const RegisterBody = z.object({
   sourceSiteId:  z.string().uuid(),
   email:         z.string().email().max(255),
@@ -78,6 +84,35 @@ export async function usersRoutes(fastify: FastifyInstance): Promise<void> {
     if (!updated) return reply.notFound('User not found');
     const { passwordHash, emailVerifyToken, passwordResetToken, ...safe } = updated;
     return safe;
+  });
+
+  // ─── POST /users/login — sign-in for returning visitors ───────────
+  // Public route. Verifies the password against password_hash and returns
+  // the user + their primary account. The website's portfolio-client.js
+  // stores the returned user.id in localStorage and uses it as the
+  // X-Portfolio-User-Id header for subsequent calls.
+  // TODO(auth): once hashPasswordDevOnly is replaced with bcrypt/argon2,
+  // update the comparison below to use the matching verify function.
+  f.post('/users/login', { schema: { body: LoginBody } }, async (req, reply) => {
+    const body = req.body;
+    const emailNorm = normalizeEmail(body.email);
+    const rows = await db.select().from(schema.portfolioUsers).where(and(
+      eq(schema.portfolioUsers.sourceSiteId, body.sourceSiteId),
+      eq(schema.portfolioUsers.emailNormalized, emailNorm),
+      isNull(schema.portfolioUsers.deletedAt),
+    )).limit(1);
+    if (rows.length === 0) return reply.unauthorized('Invalid email or password');
+    const user = rows[0]!;
+    if (user.passwordHash !== hashPasswordDevOnly(body.password)) {
+      return reply.unauthorized('Invalid email or password');
+    }
+    // Locate primary account for this user.
+    const accts = await db.select().from(schema.portfolioAccounts).where(and(
+      eq(schema.portfolioAccounts.primaryUserId, user.id),
+      isNull(schema.portfolioAccounts.deletedAt),
+    )).limit(1);
+    const { passwordHash, emailVerifyToken, passwordResetToken, ...safe } = user;
+    return { user: safe, account: accts[0] ?? null };
   });
 
   // ─── POST /users/register — create new visitor account ─────────────

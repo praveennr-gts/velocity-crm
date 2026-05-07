@@ -40,6 +40,24 @@ export async function sitesRoutes(fastify: FastifyInstance): Promise<void> {
     return { data: rows };
   });
 
+  // ─── Public lookup by domain ────────────────────────────────────────
+  // Visitor-website use only: the page needs its own site_id (a uuid) to
+  // pass to /users/register and /users/login, but it knows itself only by
+  // its public domain. This route is the bridge. Returns a stripped-down
+  // {id, domain, displayName, siteType} — no agent or internal columns.
+  f.get('/sites/by-domain', {
+    schema: { querystring: z.object({ domain: z.string().min(1).max(255) }) },
+  }, async (req, reply) => {
+    const rows = await db.select({
+      id:          schema.portfolioSites.id,
+      domain:      schema.portfolioSites.domain,
+      displayName: schema.portfolioSites.displayName,
+      siteType:    schema.portfolioSites.siteType,
+    }).from(schema.portfolioSites).where(eq(schema.portfolioSites.domain, req.query.domain)).limit(1);
+    if (rows.length === 0) return reply.notFound('Site not found');
+    return rows[0];
+  });
+
   // ─── Get one ────────────────────────────────────────────────────────
   f.get('/sites/:id', { schema: { params: IdParams } }, async (req, reply) => {
     requireAgent(req, reply);

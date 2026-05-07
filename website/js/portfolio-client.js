@@ -1,0 +1,262 @@
+/**
+ * portfolio-client.js — website-side glue for the Portfolio API.
+ *
+ * Scope: the simulated visitor websites under /website. This file does NOT
+ * ship with the CRM frontend (that has its own client at crm/js/api-client.js).
+ *
+ * Responsibilities:
+ *   • Visitor identity stored in localStorage (no real session yet — dev only).
+ *   • Portfolio API calls with X-Portfolio-Auth-Type: visitor headers.
+ *   • A small sign-in / register modal that lazy-renders into the page when
+ *     the visitor first tries to do a portfolio action (e.g. click Save).
+ *   • Convenience: window.vPortfolioVisitor = {api, signIn, register, signOut,
+ *     ensureSignedIn, currentUser, currentAccount, renderHeader, ...}.
+ *
+ * Production swap-out: the broker-site team owns visitor auth in production.
+ * When that ships, replace the `signIn` / `register` flow here with a redirect
+ * to their auth endpoint and read the resulting session from a cookie. The
+ * rest of this file (save listing, status change, post comment) is portable.
+ */
+(function(){
+  // ── Configuration ─────────────────────────────────────────────────────
+  // For dev, the simulated website runs on the same machine as the
+  // Portfolio API container (port 3001). When this moves to prod, swap to
+  // the published API URL (likely behind the broker site's reverse proxy).
+  const PORTFOLIO_BASE = "http://localhost:3001";
+  const LS_KEY = "velocityPortfolioVisitor.v1";
+
+  // ── localStorage-backed identity ─────────────────────────────────────
+  // The dev simulation stores the visitor's id and account id between page
+  // loads. In production, identity comes from a session cookie set by the
+  // broker site — this whole block goes away.
+  function readIdentity(){
+    try{
+      const raw = localStorage.getItem(LS_KEY);
+      if(!raw) return null;
+      const parsed = JSON.parse(raw);
+      if(!parsed || !parsed.userId) return null;
+      return parsed;
+    }catch(e){ return null; }
+  }
+  function writeIdentity(id){
+    if(!id) localStorage.removeItem(LS_KEY);
+    else localStorage.setItem(LS_KEY, JSON.stringify(id));
+  }
+
+  // ── HTTP helper ──────────────────────────────────────────────────────
+  // Adds the dev-mode visitor auth headers when an identity is present.
+  // Returns parsed JSON, or throws an Error with the API's error message.
+  async function request(method, path, opts){
+    opts = opts || {};
+    const id = readIdentity();
+    const headers = { "Accept": "application/json" };
+    if(id && id.userId){
+      headers["X-Portfolio-Auth-Type"] = "visitor";
+      headers["X-Portfolio-User-Id"]   = id.userId;
+    }
+    let body;
+    if(opts.body !== undefined){
+      headers["Content-Type"] = "application/json";
+      body = JSON.stringify(opts.body);
+    }
+    let url = PORTFOLIO_BASE + path;
+    if(opts.params){
+      const qs = Object.entries(opts.params)
+        .filter(([,v])=>v!==undefined && v!==null && v!=="")
+        .map(([k,v])=>encodeURIComponent(k)+"="+encodeURIComponent(v))
+        .join("&");
+      if(qs) url += (url.includes("?")?"&":"?") + qs;
+    }
+    const res = await fetch(url, { method, headers, body });
+    const text = await res.text();
+    let data; try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+    if(!res.ok){
+      const msg = (data && (data.message||data.error)) || ("HTTP "+res.status);
+      const err = new Error(msg);
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  }
+
+  // ── Sign-in / register / sign-out ────────────────────────────────────
+  // The dev API's /users/login + /users/register both return {user, account}.
+  // We persist user.id, account.id, plus light cosmetic fields (email/name)
+  // for the header chip. Anything else needed is fetched on demand.
+  async function signIn(siteId, email, password){
+    const data = await request("POST","/users/login",{ body:{ sourceSiteId:siteId, email, password } });
+    const id = {
+      userId:    data.user.id,
+      accountId: data.account ? data.account.id : null,
+      email:     data.user.email,
+      name:      data.user.name || "",
+      siteId:    siteId,
+    };
+    writeIdentity(id);
+    renderHeader();
+    return id;
+  }
+  async function register(siteId, email, password, name){
+    const data = await request("POST","/users/register",{ body:{ sourceSiteId:siteId, email, password, name } });
+    const id = {
+      userId:    data.user.id,
+      accountId: data.account.id,
+      email:     data.user.email,
+      name:      data.user.name || name || "",
+      siteId:    siteId,
+    };
+    writeIdentity(id);
+    renderHeader();
+    return id;
+  }
+  function signOut(){
+    writeIdentity(null);
+    renderHeader();
+  }
+  function currentUser(){ return readIdentity(); }
+  function currentAccount(){ const id = readIdentity(); return id && id.accountId ? id.accountId : null; }
+
+  // ── Sign-in / register modal ─────────────────────────────────────────
+  // Lazily mounted into <body> the first time a portfolio action runs while
+  // unauthenticated. Returns a Promise that resolves with the new identity
+  // on success, rejects on cancel.
+  function buildModal(siteId){
+    return new Promise((resolve, reject)=>{
+      const overlay = document.createElement("div");
+      overlay.style.cssText = "position:fixed;inset:0;background:rgba(15,23,32,.55);z-index:5000;display:flex;align-items:center;justify-content:center;font-family:'Montserrat',sans-serif;";
+      overlay.innerHTML = ''
+        + '<div style="background:#fff;border-radius:8px;padding:28px 28px 22px;width:380px;max-width:calc(100vw - 32px);box-shadow:0 20px 60px rgba(0,0,0,.25);">'
+        + '  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">'
+        + '    <div style="display:flex;gap:18px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;">'
+        + '      <span data-tab="signin" class="vp-tab" style="cursor:pointer;padding-bottom:4px;border-bottom:2px solid #404078;color:#1f1f1f;">Sign In</span>'
+        + '      <span data-tab="register" class="vp-tab" style="cursor:pointer;padding-bottom:4px;border-bottom:2px solid transparent;color:#999;">Register</span>'
+        + '    </div>'
+        + '    <span data-act="close" style="cursor:pointer;color:#999;font-size:18px;line-height:1;">×</span>'
+        + '  </div>'
+        + '  <form data-form="signin" style="display:flex;flex-direction:column;gap:10px;">'
+        + '    <input name="email" type="email" placeholder="Email" required style="padding:10px 12px;border:1px solid #ccc;border-radius:4px;font-size:13px;font-family:inherit;"/>'
+        + '    <input name="password" type="password" placeholder="Password" required style="padding:10px 12px;border:1px solid #ccc;border-radius:4px;font-size:13px;font-family:inherit;"/>'
+        + '    <button type="submit" style="margin-top:8px;padding:10px;background:#404078;color:#fff;border:none;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;">Sign In</button>'
+        + '  </form>'
+        + '  <form data-form="register" style="display:none;flex-direction:column;gap:10px;">'
+        + '    <input name="name" type="text" placeholder="Full name" required style="padding:10px 12px;border:1px solid #ccc;border-radius:4px;font-size:13px;font-family:inherit;"/>'
+        + '    <input name="email" type="email" placeholder="Email" required style="padding:10px 12px;border:1px solid #ccc;border-radius:4px;font-size:13px;font-family:inherit;"/>'
+        + '    <input name="password" type="password" placeholder="Password (8+ chars)" minlength="8" required style="padding:10px 12px;border:1px solid #ccc;border-radius:4px;font-size:13px;font-family:inherit;"/>'
+        + '    <button type="submit" style="margin-top:8px;padding:10px;background:#404078;color:#fff;border:none;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;">Create Account</button>'
+        + '  </form>'
+        + '  <div data-err style="margin-top:10px;color:#b91c1c;font-size:12px;min-height:14px;"></div>'
+        + '</div>';
+      document.body.appendChild(overlay);
+      const errEl = overlay.querySelector("[data-err]");
+      const setErr = m => { errEl.textContent = m || ""; };
+      const close = (resolveWith)=>{
+        document.body.removeChild(overlay);
+        if(resolveWith) resolve(resolveWith); else reject(new Error("Cancelled"));
+      };
+      overlay.querySelector("[data-act='close']").addEventListener("click", ()=>close(null));
+      overlay.addEventListener("click", e=>{ if(e.target===overlay) close(null); });
+      // Tab toggling.
+      const setTab = name=>{
+        overlay.querySelectorAll(".vp-tab").forEach(t=>{
+          const on = t.dataset.tab===name;
+          t.style.borderBottomColor = on ? "#404078" : "transparent";
+          t.style.color = on ? "#1f1f1f" : "#999";
+        });
+        overlay.querySelector("[data-form='signin']").style.display   = name==="signin"   ? "flex" : "none";
+        overlay.querySelector("[data-form='register']").style.display = name==="register" ? "flex" : "none";
+        setErr("");
+      };
+      overlay.querySelectorAll(".vp-tab").forEach(t=>t.addEventListener("click", ()=>setTab(t.dataset.tab)));
+      // Submit handlers.
+      overlay.querySelector("[data-form='signin']").addEventListener("submit", async e=>{
+        e.preventDefault();
+        setErr("Signing in…");
+        try{
+          const id = await signIn(siteId, e.target.email.value, e.target.password.value);
+          close(id);
+        }catch(err){ setErr(err.message || "Sign-in failed"); }
+      });
+      overlay.querySelector("[data-form='register']").addEventListener("submit", async e=>{
+        e.preventDefault();
+        setErr("Creating account…");
+        try{
+          const id = await register(siteId, e.target.email.value, e.target.password.value, e.target.name.value);
+          close(id);
+        }catch(err){ setErr(err.message || "Registration failed"); }
+      });
+    });
+  }
+
+  // ensureSignedIn — returns identity, opening the modal if needed.
+  async function ensureSignedIn(siteId){
+    const cur = readIdentity();
+    if(cur) return cur;
+    return await buildModal(siteId);
+  }
+
+  // ── Header injection ─────────────────────────────────────────────────
+  // Drops a small "Welcome, Sarah · Sign Out" chip into the existing
+  // .hdr-actions container, or a "Sign In" link if logged out. We re-render
+  // on identity change so callers don't have to.
+  function renderHeader(){
+    const host = document.querySelector(".hdr-actions");
+    if(!host) return;
+    let chip = host.querySelector("[data-vp-chip]");
+    if(!chip){
+      chip = document.createElement("span");
+      chip.setAttribute("data-vp-chip","");
+      chip.style.cssText = "font-size:11px;font-weight:600;color:#404078;cursor:pointer;letter-spacing:.04em;text-transform:uppercase;display:inline-flex;align-items:center;gap:8px;";
+      // Insert before the flag span so it sits with the user icon.
+      const flag = host.querySelector(".flag");
+      host.insertBefore(chip, flag || null);
+    }
+    const id = readIdentity();
+    if(id){
+      const first = (id.name||id.email||"").split(" ")[0];
+      chip.innerHTML = '<span title="'+id.email+'">Hi, '+first+'</span><span data-act="signout" style="color:#999;font-weight:500;text-transform:none;letter-spacing:0;">(sign out)</span>';
+      chip.querySelector("[data-act='signout']").addEventListener("click", e=>{ e.stopPropagation(); signOut(); });
+    }else{
+      chip.innerHTML = '<span data-act="signin">Sign In / Register</span>';
+      chip.querySelector("[data-act='signin']").addEventListener("click", async ()=>{
+        // Reading the siteId from the page-level config; see usage below.
+        const siteId = window.AFFINITY_SITE_ID;
+        if(!siteId){ alert("No site id configured for this page."); return; }
+        try{ await ensureSignedIn(siteId); }catch{}
+      });
+    }
+  }
+
+  // ── Public API ───────────────────────────────────────────────────────
+  window.vPortfolioVisitor = {
+    base: PORTFOLIO_BASE,
+    request,
+    signIn, register, signOut,
+    currentUser, currentAccount,
+    ensureSignedIn,
+    renderHeader,
+    // Convenience for the listing detail page.
+    saveListing: (accountId, listingId, status, notes)=>request(
+      "POST","/saved-listings",{ body:{ accountId, listingId, status:status||"Interested", notes:notes||undefined } }
+    ),
+    listSavedListings: (accountId, status)=>request(
+      "GET","/saved-listings",{ params:{ accountId, status } }
+    ),
+    setListingStatus: (id, status)=>request(
+      "PATCH","/saved-listings/"+id, { body:{ status } }
+    ),
+    listMessages: (accountId, listingId)=>request(
+      "GET","/listing-messages",{ params:{ accountId, listingId } }
+    ),
+    sendMessage: (accountId, listingId, body)=>request(
+      "POST","/listing-messages",{ body:{ accountId, listingId, body } }
+    ),
+  };
+
+  // Auto-render the header chip once the DOM is ready.
+  if(document.readyState==="loading"){
+    document.addEventListener("DOMContentLoaded", renderHeader);
+  } else {
+    renderHeader();
+  }
+})();
