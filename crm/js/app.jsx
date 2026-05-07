@@ -61,6 +61,37 @@ function GoogleEventViewer({event,onClose}){
 
 function App(){
   const[cp,setCp]=useState("contacts");const[tn,setTn]=useState("Dashboard");const[hv,setHv]=useState(null);
+
+  // ── velocity:open-contact-chat — routing handler for toast click-through.
+  // The realtime-toast.js dispatches this DOM event with detail
+  // {visitorEmail, listingId, accountId} when the agent clicks a "new
+  // message" toast. We:
+  //   1. Look up the matching CRM contact by email
+  //   2. Stash the listingId in a window-scoped handoff slot that
+  //      PortfolioTab consumes on mount (it reads window.__pendingChatRequest
+  //      and auto-opens setChatListing for the matching listing)
+  //   3. Set the detail page's initial tab to Portfolio
+  //   4. Open the contact's detail page (setDc)
+  // Why a window handoff instead of prop drilling: PortfolioTab is several
+  // layers deep inside DetailPage and we don't want to thread an
+  // "auto-open chat" prop through every intermediary just for this.
+  React.useEffect(()=>{
+    const handler=(e)=>{
+      const detail=(e&&e.detail)||{};
+      const wantEmail=String(detail.visitorEmail||"").toLowerCase().trim();
+      if(!wantEmail)return;
+      const target=contacts.find(c=>String(c.email||"").toLowerCase().trim()===wantEmail);
+      if(!target){
+        console.warn("[velocity:open-contact-chat] no CRM contact for", wantEmail);
+        return;
+      }
+      window.__pendingChatRequest={visitorEmail:wantEmail, listingId: detail.listingId||null};
+      setInitialDetailTab("Portfolio");
+      setDc(target);
+    };
+    window.addEventListener("velocity:open-contact-chat", handler);
+    return ()=>window.removeEventListener("velocity:open-contact-chat", handler);
+  },[contacts]);
   // Initial state: in-memory IC seed, replaced on mount (and on persona
   // change) by an API fetch when the API is reachable. On API failure we
   // keep the seed so the app remains usable offline.

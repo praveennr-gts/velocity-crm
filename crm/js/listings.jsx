@@ -1155,6 +1155,13 @@ function ListingChatPanel({listing,contact,account,onClose}){
     return()=>{cancelled=true;};
   },[account?.id,listing?.id]);
   useEffect(()=>{if(scrollRef.current)scrollRef.current.scrollTop=scrollRef.current.scrollHeight;},[messages.length]);
+  // Clear the unread badge for this (contact, listing) the moment the
+  // agent opens the chat panel. This is the in-memory mirror; once the
+  // server's read_at field is wired (Phase 6b), this also persists.
+  useEffect(()=>{
+    if(!contact?.email || !listing?.id || !window.vRealtime) return;
+    window.vRealtime.markRead(contact.email, listing.id);
+  },[contact?.email, listing?.id]);
   // Live-append: subscribe to the CRM's SSE stream and add incoming
   // visitor messages to the open thread without a refresh. The server
   // suppresses echo of the agent's own messages, so we only see visitor
@@ -1250,6 +1257,9 @@ function LstFilter({icon,label,value,options,onChange,variant}){const r=React.us
 
 function ListingsTab({contact,sType,setSType,priceF,setPriceF,bedsF,setBedsF,bathsF,setBathsF,sqftF,setSqftF,typeF,setTypeF,onTour,onLogActivity}){
 const[page,setPage]=useState(1);const[sk,setSk]=useState("addr");const[sd,setSd]=useState("asc");const[sel,setSel]=useState(new Set());const[vm,setVm]=useState("list");const[mapTab,setMapTab]=useState("location");const[selListing,setSelListing]=useState(null);const[selListingIdx,setSelListingIdx]=useState(0);const[suggestOpen,setSuggestOpen]=useState(false);const[emailOpen,setEmailOpen]=useState(false);const[printOpen,setPrintOpen]=useState(false);const[extraListings,setExtraListings]=useState([]);const[saveOpen,setSaveOpen]=useState(false);const[saveTitle,setSaveTitle]=useState("");const[saveShare,setSaveShare]=useState(false);const[saveAlert,setSaveAlert]=useState(false);const[pflioMap,setPflioMap]=useState({});const[actModal,setActModal]=useState(null);const[savedSearch,setSavedSearch]=useState("");const[chatListing,setChatListing]=useState(null);
+// Per-contact unread listing set, drives the red dot on the message
+// icon. Cleared when the agent opens the chat panel for that listing.
+const unreadListingSet=useListingUnreadSet(contact?.email||"");
 
 // ── Live data: Portfolio API saved-listing rows for this contact ────────
 // Same source of truth as PortfolioTab uses, so any status change made
@@ -1507,7 +1517,7 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
             <td style={{...ltdBase,...(isLast?ltdMidL:{}),cursor:l.laIc&&l.laDt?"pointer":"default"}} onClick={e=>{if(!l.laIc||!l.laDt)return;e.stopPropagation();const act=LAIC_TO_ACT[l.laIc]||"email";setActModal({contact,action:act});}} onMouseEnter={e=>{if(!l.laIc)return;const el=e.currentTarget.querySelector('.la-inner');if(el){el.style.color="var(--primary)";el.style.fontWeight="600";}const ic=e.currentTarget.querySelector('.la-ic');if(ic)ic.style.color="var(--primary)";}} onMouseLeave={e=>{const el=e.currentTarget.querySelector('.la-inner');if(el){el.style.color=TXT;el.style.fontWeight="";}const ic=e.currentTarget.querySelector('.la-ic');if(ic)ic.style.color=TXTSUB;}}>{l.laIc&&l.laDt?<div className="la-inner" style={{display:"flex",alignItems:"center",gap:4,fontSize:11,color:TXT,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",transition:"color .15s"}}><span className="la-ic" style={{display:"inline-flex",color:TXTSUB,flexShrink:0,transition:"color .15s"}}><ActIc type={LAIC_TO_TYPE[l.laIc]||"Email"} size={12}/></span>{l.laDt} {l.laAct}</div>:null}</td>
             <td style={{...ltdBase,padding:"10px 14px 10px 36px",...(isLast?ltdLastL:ltdLast)}}><div style={{display:"flex",gap:4,justifyContent:"flex-end"}}>
               <QuickActions contact={contact} onAction={(c,key)=>setActModal({contact:c,action:key})}/>
-              <div className="aicon" title="Message" onClick={e=>{e.stopPropagation();setChatListing(l);}}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg></div>
+              <div className="aicon" title="Message" onClick={e=>{e.stopPropagation();setChatListing(l);}} style={{position:"relative"}}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>{unreadListingSet.has(l.id)?<span style={{position:"absolute",top:-3,right:-3,width:9,height:9,borderRadius:"50%",background:"#ef4444",border:"1.5px solid #fff"}}/>:null}</div>
               <div className="aicon" title="View on public site" onClick={e=>{e.stopPropagation();const u="../website/affinity_listing.html?id="+encodeURIComponent(l.id);try{const w=(window.parent&&window.parent!==window)?window.parent:window;const a=w.document.createElement("a");a.href=u;a.target="_blank";a.rel="noopener";w.document.body.appendChild(a);a.click();a.remove();}catch(err){window.open(u,"_blank");}}}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></div>
             </div></td>
           </tr>;
@@ -1623,6 +1633,23 @@ function useContactPortfolioAccount(contact){
     return()=>{cancelled=true;};
   },[contact?.email,refreshN]);
   return{loading,error,account,refresh};
+}
+
+// ── useListingUnreadSet(email) ───────────────────────────────────────────
+// Subscribes to vRealtime (in-memory unread tracker). Returns a Set of
+// listing ids that have unread visitor messages for this contact's email.
+// Powers the small red dot we render on the listing row's message icon
+// in the Portfolio tab.
+function useListingUnreadSet(email){
+  const get=()=> new Set((window.vRealtime && window.vRealtime.getUnreadListings(email))||[]);
+  const[s,setS]=useState(get);
+  useEffect(()=>{
+    if(!window.vRealtime) return;
+    const update=()=>setS(get());
+    update();
+    return window.vRealtime.subscribe(update);
+  },[email]);
+  return s;
 }
 
 // ── Status mapping (frontend ↔ Portfolio API) ──────────────────────────────
@@ -1873,6 +1900,27 @@ function LiveSavedSearchesPanel({contact, filters, setFilters}){
 
 function PortfolioTab({contact,initView}){
 const LETTERS="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+// Per-contact unread listing set; powers the red dot on the message
+// icon for each row. See useListingUnreadSet near the top of this file.
+const unreadListingSet=useListingUnreadSet(contact?.email||"");
+
+// Toast click-through handoff: app.jsx stashes
+// window.__pendingChatRequest={visitorEmail, listingId} after navigating
+// the user to this contact's detail page. We pick that up on mount, find
+// the listing, and open the chat panel for it. Once consumed we clear
+// the slot so a later mount of the same component doesn't re-open it.
+useEffect(()=>{
+  const req=window.__pendingChatRequest;
+  if(!req)return;
+  const myEmail=String(contact?.email||"").toLowerCase().trim();
+  const wantEmail=String(req.visitorEmail||"").toLowerCase().trim();
+  if(myEmail!==wantEmail)return;
+  if(req.listingId){
+    const target=LISTING_DATA.find(l=>l.id===req.listingId);
+    if(target)setChatListing(target);
+  }
+  window.__pendingChatRequest=null;
+},[contact?.email]);
 const[page,setPage]=useState(1);const[sk,setSk]=useState("addr");const[sd,setSd]=useState("asc");const[sel,setSel]=useState(new Set());const[vm,setVm]=useState(initView||"list");const[mapTab,setMapTab]=useState("location");const[selListing,setSelListing]=useState(null);const[selListingIdx,setSelListingIdx]=useState(0);const[suggestOpen,setSuggestOpen]=useState(false);const[emailOpen,setEmailOpen]=useState(false);const[printOpen,setPrintOpen]=useState(false);const[extraListings,setExtraListings]=useState([]);const[pflioMap,setPflioMap]=useState({});const[actModal,setActModal]=useState(null);const[pflioFilter,setPflioFilter]=useState("");const[chatListing,setChatListing]=useState(null);
 const mapDivRef=useRef(null);const mapRef=useRef(null);const boundaryLayerRef2=useRef(null);
 const radiusLayerRef2=useRef(null);const radiusHandleRef2=useRef(null);const radiusStateRef2=useRef({km:15,center:[40.7128,-73.9352]});
@@ -2167,7 +2215,7 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
             <td style={{...ltdBase,...(isLast?ltdMidL:{}),cursor:l.laIc&&l.laDt?"pointer":"default"}} onClick={e=>{if(!l.laIc||!l.laDt)return;e.stopPropagation();const act=LAIC_TO_ACT[l.laIc]||"email";setActModal({contact,action:act});}} onMouseEnter={e=>{if(!l.laIc)return;const el=e.currentTarget.querySelector('.la-inner');if(el){el.style.color="var(--primary)";el.style.fontWeight="600";}const ic=e.currentTarget.querySelector('.la-ic');if(ic)ic.style.color="var(--primary)";}} onMouseLeave={e=>{const el=e.currentTarget.querySelector('.la-inner');if(el){el.style.color=TXT;el.style.fontWeight="";}const ic=e.currentTarget.querySelector('.la-ic');if(ic)ic.style.color=TXTSUB;}}>{l.laIc&&l.laDt?<div className="la-inner" style={{display:"flex",alignItems:"center",gap:4,fontSize:11,color:TXT,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",transition:"color .15s"}}><span className="la-ic" style={{display:"inline-flex",color:TXTSUB,flexShrink:0,transition:"color .15s"}}><ActIc type={LAIC_TO_TYPE[l.laIc]||"Email"} size={12}/></span>{l.laDt} {l.laAct}</div>:null}</td>
             <td style={{...ltdBase,padding:"10px 14px 10px 36px",...(isLast?ltdLastL:ltdLast)}}><div style={{display:"flex",gap:4,justifyContent:"flex-end"}}>
               <QuickActions contact={contact} onAction={(c,key)=>setActModal({contact:c,action:key})}/>
-              <div className="aicon" title="Message" onClick={e=>{e.stopPropagation();setChatListing(l);}}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg></div>
+              <div className="aicon" title="Message" onClick={e=>{e.stopPropagation();setChatListing(l);}} style={{position:"relative"}}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>{unreadListingSet.has(l.id)?<span style={{position:"absolute",top:-3,right:-3,width:9,height:9,borderRadius:"50%",background:"#ef4444",border:"1.5px solid #fff"}}/>:null}</div>
               <div className="aicon" title="View on public site" onClick={e=>{e.stopPropagation();const u="../website/affinity_listing.html?id="+encodeURIComponent(l.id);try{const w=(window.parent&&window.parent!==window)?window.parent:window;const a=w.document.createElement("a");a.href=u;a.target="_blank";a.rel="noopener";w.document.body.appendChild(a);a.click();a.remove();}catch(err){window.open(u,"_blank");}}}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></div>
             </div></td>
           </tr>;

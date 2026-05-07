@@ -87,16 +87,22 @@
   function escapeHtml(s){
     return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   }
+  // Toast lifetime: 14s default. The timer pauses while the agent's
+  // mouse is over the toast (so they can read/click without rushing) and
+  // resumes when they leave. Click anywhere on the toast (except the ×)
+  // dispatches velocity:open-contact-chat so app-level code can route
+  // the user to that contact + the right chat panel.
+  const TOAST_MS = 14000;
   function showToast(opts){
     const host = getContainer();
     const el = document.createElement("div");
     el.style.cssText = [
-      "min-width:280px","max-width:360px","background:#0f1720","color:#fff",
+      "min-width:300px","max-width:380px","background:#0f1720","color:#fff",
       "border-radius:8px","padding:12px 14px","box-shadow:0 12px 32px rgba(15,23,32,.35)",
       "border:1px solid #2a3444","font-size:12.5px","line-height:1.45",
       "pointer-events:auto","cursor:pointer",
       "transform:translateX(420px)","opacity:0","transition:transform .25s ease, opacity .25s ease",
-      "display:flex","gap:10px","align-items:flex-start"
+      "display:flex","gap:10px","align-items:flex-start","position:relative","overflow:hidden"
     ].join(";");
     el.innerHTML = ''
       + '<div style="width:32px;height:32px;border-radius:50%;background:#5a52e0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;flex-shrink:0">' + escapeHtml(opts.initials || "👤") + '</div>'
@@ -107,19 +113,55 @@
       +   '</div>'
       +   (opts.subtitle ? '<div style="font-size:11px;color:#cbd5e1;margin-top:2px">' + escapeHtml(opts.subtitle) + '</div>' : '')
       +   (opts.body ? '<div style="font-size:12px;color:#e2e8f0;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">' + escapeHtml(opts.body) + '</div>' : '')
+      +   '<div style="font-size:10.5px;color:#5a52e0;margin-top:8px;font-weight:600;letter-spacing:.04em;text-transform:uppercase">Click to open chat →</div>'
       + '</div>'
-      + '<div style="color:#64748b;font-size:14px;line-height:1;margin-left:6px;cursor:pointer" data-act="x">×</div>';
+      + '<div data-act="x" style="color:#64748b;font-size:18px;line-height:1;margin-left:6px;cursor:pointer;padding:0 4px;align-self:flex-start">×</div>'
+      + '<div data-progress style="position:absolute;left:0;bottom:0;height:2px;background:#5a52e0;width:100%;transform-origin:left;transition:transform '+TOAST_MS+'ms linear"></div>';
     host.appendChild(el);
-    requestAnimationFrame(() => { el.style.transform = "translateX(0)"; el.style.opacity = "1"; });
+    requestAnimationFrame(() => {
+      el.style.transform = "translateX(0)"; el.style.opacity = "1";
+      // Kick the progress bar AFTER the slide-in completes so the
+      // transition timing is honored.
+      requestAnimationFrame(() => { el.querySelector("[data-progress]").style.transform = "scaleX(0)"; });
+    });
     const dismiss = () => {
       el.style.transform = "translateX(420px)"; el.style.opacity = "0";
       setTimeout(() => el.remove(), 260);
     };
-    const t = setTimeout(dismiss, 8000);
+
+    // Pausable timer: store remaining time on pause, reset on resume.
+    let remaining = TOAST_MS;
+    let startedAt = Date.now();
+    let timer = setTimeout(dismiss, remaining);
+    el.addEventListener("mouseenter", () => {
+      if(!timer) return;
+      clearTimeout(timer); timer = null;
+      remaining -= (Date.now() - startedAt);
+      // Freeze the progress bar where it is.
+      const bar = el.querySelector("[data-progress]");
+      const pct = Math.max(0, remaining) / TOAST_MS;
+      bar.style.transition = "none";
+      bar.style.transform = "scaleX(" + pct + ")";
+    });
+    el.addEventListener("mouseleave", () => {
+      if(timer) return;
+      startedAt = Date.now();
+      timer = setTimeout(dismiss, remaining);
+      const bar = el.querySelector("[data-progress]");
+      bar.style.transition = "transform " + remaining + "ms linear";
+      requestAnimationFrame(() => { bar.style.transform = "scaleX(0)"; });
+    });
+
     el.addEventListener("click", (e) => {
-      clearTimeout(t);
-      if(e.target && e.target.dataset && e.target.dataset.act === "x"){ dismiss(); return; }
-      // Click-through: dispatch a custom event for higher-level routing.
+      // × button → just dismiss, don't route.
+      if(e.target && e.target.dataset && e.target.dataset.act === "x"){
+        if(timer) clearTimeout(timer);
+        dismiss();
+        return;
+      }
+      if(timer) clearTimeout(timer);
+      // Route to the contact's chat panel via a custom event handled in
+      // app.jsx (see the velocity:open-contact-chat listener there).
       try{
         window.dispatchEvent(new CustomEvent("velocity:open-contact-chat", { detail: opts.payload || {} }));
       }catch{}

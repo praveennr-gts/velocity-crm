@@ -1,5 +1,35 @@
 const{useState,useEffect,useMemo}=React;
 
+// ── useUnreadCount(email) ─────────────────────────────────────────────────
+// Subscribes to vRealtime (the in-memory unread-message tracker fed by
+// SSE events). Returns the number of distinct listings this contact has
+// unread visitor messages on, and re-renders the calling component when
+// it changes. Used to drive the red dot next to the contact's name.
+function useUnreadCount(email){
+  const initial = (window.vRealtime && window.vRealtime.countUnreadFor(email)) || 0;
+  const[n,setN]=useState(initial);
+  useEffect(()=>{
+    if(!window.vRealtime) return;
+    const update=()=>setN(window.vRealtime.countUnreadFor(email));
+    update();
+    return window.vRealtime.subscribe(update);
+  },[email]);
+  return n;
+}
+
+// ── UnreadDot — small red badge next to a contact's name in the list.
+// Renders nothing when count is zero so the row layout doesn't shift.
+function UnreadDot({email}){
+  const n=useUnreadCount(email);
+  if(!n) return null;
+  return<span title={n+" unread message"+(n===1?"":"s")} style={{
+    display:"inline-flex",alignItems:"center",justifyContent:"center",
+    minWidth:18,height:18,padding:"0 5px",borderRadius:9,
+    background:"#ef4444",color:"#fff",fontSize:10,fontWeight:700,
+    flexShrink:0,boxShadow:"0 0 0 2px #fff"
+  }}>{n>9?"9+":n}</span>;
+}
+
 // ContactForm moved to js/contact-form.jsx
 
 // ── Single source of truth for syncable contact fields ─────────────────
@@ -910,9 +940,12 @@ return<table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tabl
       <div style={{display:"flex",alignItems:"center",gap:10}}>
         {c.people&&c.people.length>1?(()=>{const po=peopleOpen&&peopleOpen.cid===c.id;const isClick=po&&peopleOpen.mode==="click";const isSearch=po&&peopleOpen.mode==="search";const iconActive=isClick;const subPeople=isSearch?c.people.filter(p=>p.id===peopleOpen.personId):c.people.filter(p=>p.role!=="Primary");return<div style={{position:"relative"}}><div className="nav grp-av" onClick={e=>{e.stopPropagation();if(isClick){setPeopleOpen(null);}else{setPeopleOpen({cid:c.id,mode:"click"});}}} style={{width:34,height:34,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,border:iconActive?"1.5px solid #c7d2fe":"1.5px solid #e2e8f0",cursor:"pointer",transition:"background .15s,border-color .15s,color .15s",color:iconActive?"#5a52e0":"#c0c8d4",...(iconActive?{background:"#eef0ff"}:{})}}><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style={{display:"block"}}><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg></div>
         {po&&subPeople.length>0&&<div style={{position:"absolute",top:"100%",left:-24,marginTop:12,zIndex:100,overflow:"hidden",padding:"0 20px 24px 20px",transform:"translateY(-1px)"}} onMouseEnter={e=>{const nc=e.currentTarget.closest(".name-cell");if(nc)nc.classList.add("sub-hov");}} onMouseLeave={e=>{const nc=e.currentTarget.closest(".name-cell");if(nc)nc.classList.remove("sub-hov");}}><div ref={peopleRef} style={{background:"#fff",border:"1px solid #d4d4e8",borderRadius:"0 0 6px 6px",boxShadow:"0 10px 24px rgba(0,0,0,.18), -3px 4px 12px rgba(0,0,0,.07), 3px 4px 12px rgba(0,0,0,.07)",whiteSpace:"nowrap"}}>{subPeople.map((p,pi,arr)=><div key={p.id} style={{display:"flex",alignItems:"center",padding:"11px 14px 11px 0",cursor:"pointer",fontSize:12,transition:"background .1s",borderBottom:pi<arr.length-1?"1px solid #e8eaef":"none",borderRadius:pi===arr.length-1?"0 0 6px 6px":""}} onClick={e=>{e.stopPropagation();setPeopleOpen(null);onViewContact(c,p.id);}} onMouseEnter={e=>{e.currentTarget.style.background="#f5f3ff";const ic=e.currentTarget.querySelector('.sub-link');if(ic)ic.style.color="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="";const ic=e.currentTarget.querySelector('.sub-link');if(ic)ic.style.color=isSearch?"#5a52e0":"#b0b8c4";}}><div style={{width:47,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,paddingRight:4}}><span className="sub-link" style={{display:"inline-flex",color:isSearch?"#5a52e0":"#b0b8c4",transition:"color .15s"}}><Ic name="Link" size={14}/></span></div><span style={{fontWeight:600,color:TXTNAME,display:"inline-block",width:subNameW}}>{p.name||"Unnamed"}</span><span style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:TXT}}>{p.phone1?<PhI type={p.phone1Type}/>:null}{p.phone1||""}</span></div>)}</div></div>}</div>;})():<AV name={c.name}/>}
-        <div style={{minWidth:0,cursor:"pointer"}} onClick={()=>onViewContact(c)}>
-          <div className="cname" style={{fontWeight:600,color:TXTNAME,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{c.displayAs==="company"&&c.company?c.company:c.name}</div>
-          <div style={{fontSize:11,color:TXTSUB,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{c.displayAs==="company"&&c.company?c.name:c.email}</div>
+        <div style={{minWidth:0,cursor:"pointer",display:"flex",alignItems:"center",gap:8,flex:1}} onClick={()=>onViewContact(c)}>
+          <div style={{minWidth:0,flex:1}}>
+            <div className="cname" style={{fontWeight:600,color:TXTNAME,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{c.displayAs==="company"&&c.company?c.company:c.name}</div>
+            <div style={{fontSize:11,color:TXTSUB,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{c.displayAs==="company"&&c.company?c.name:c.email}</div>
+          </div>
+          <UnreadDot email={c.email}/>
         </div>
       </div>
     </td>
