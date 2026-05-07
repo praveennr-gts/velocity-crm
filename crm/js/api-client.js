@@ -373,4 +373,117 @@
       console.warn("[velocity] persona bootstrap failed:",e.message||e);
     }
   })();
+
+  // ════════════════════════════════════════════════════════════════════
+  //   PORTFOLIO API CLIENT (port 3001 — saved searches, listings, etc.)
+  // ════════════════════════════════════════════════════════════════════
+  // Parallel to window.vApi, this hits the separate Portfolio API service.
+  // Portfolio owns: saved searches, saved listings, listing-level chat,
+  // visitor identities, alert subscriptions. Shared across CRM and websites.
+  //
+  // Auth header shape is different from CRM: Portfolio's auth distinguishes
+  // visitor (website user) from agent (CRM user) via a single header.
+  //
+  // Usage:
+  //   window.vPortfolioApi.get("/saved-searches",{accountId:"..."})
+  //   window.vPortfolioApi.post("/saved-listings",{accountId,listingId,status:"Suggested"})
+  //   window.vPortfolioApi.patch("/saved-listings/:id",{status:"Toured"})
+  //   window.vPortfolioApi.delete("/listing-messages/:id")
+  //
+  // CRM frontend calls always go as the active agent (no visitor mode here —
+  // that's for the website pages). See website/js/affinity-data.js for the
+  // visitor-side client.
+  const PORTFOLIO_BASE = window.VELOCITY_PORTFOLIO_API_BASE || "http://localhost:3001";
+  function portfolioAuthHeaders(){
+    const active=getActiveAgent();
+    const agentId=active?active.id:SEED_AGENT_ID;
+    return{
+      "X-Portfolio-Auth-Type": "agent",
+      "X-Portfolio-Agent-Id":  agentId,
+    };
+  }
+  function portfolioBuildUrl(path,params){
+    const url=new URL(PORTFOLIO_BASE+path);
+    if(params){
+      Object.entries(params).forEach(([k,v])=>{
+        if(v!==undefined&&v!==null&&v!=="")url.searchParams.set(k,String(v));
+      });
+    }
+    return url.toString();
+  }
+  async function portfolioRequest(method,path,{params,body}={}){
+    const headers={...portfolioAuthHeaders()};
+    if(body)headers["Content-Type"]="application/json";
+    const r=await fetch(portfolioBuildUrl(path,params),{
+      method,
+      headers,
+      body:body?JSON.stringify(body):undefined,
+    });
+    const text=await r.text();
+    let data=null;
+    try{data=text?JSON.parse(text):null;}catch(e){data=text;}
+    if(!r.ok){
+      const err=new Error(`Portfolio API ${r.status}: ${r.statusText}`);
+      err.status=r.status;err.body=data;
+      throw err;
+    }
+    return data;
+  }
+
+  window.vPortfolioApi={
+    base: PORTFOLIO_BASE,
+    get:    (path,params)=>portfolioRequest("GET",   path,{params}),
+    post:   (path,body)  =>portfolioRequest("POST",  path,{body}),
+    patch:  (path,body)  =>portfolioRequest("PATCH", path,{body}),
+    delete: (path)       =>portfolioRequest("DELETE",path),
+    health: ()=>portfolioRequest("GET","/health"),
+
+    // ── Convenience helpers — most-used Portfolio operations ─────────
+    // These wrap the lower-level get/post so calling code reads naturally.
+    // Add more here as the CRM frontend's needs become clear.
+    listAccountsForAgent: ()=>portfolioRequest("GET","/accounts/by-agent"),
+    getAccountMembers:    (accountId)=>portfolioRequest("GET","/accounts/"+accountId+"/members"),
+
+    listSavedSearches: (accountId,opts)=>portfolioRequest(
+      "GET","/saved-searches",
+      {params:{accountId,includeArchived:opts?.includeArchived?true:undefined}}
+    ),
+    createSavedSearch: (accountId,name,criteria,alertFrequency)=>portfolioRequest(
+      "POST","/saved-searches",
+      {body:{accountId,name,criteria,alertFrequency:alertFrequency||"off"}}
+    ),
+    updateSavedSearch: (id,patch)=>portfolioRequest("PATCH","/saved-searches/"+id,{body:patch}),
+    deleteSavedSearch: (id)=>portfolioRequest("DELETE","/saved-searches/"+id),
+
+    listSavedListings: (accountId,status)=>portfolioRequest(
+      "GET","/saved-listings",
+      {params:{accountId,status}}
+    ),
+    suggestListing: (accountId,listingId,notes)=>portfolioRequest(
+      "POST","/saved-listings",
+      {body:{accountId,listingId,status:"Suggested",notes:notes||undefined}}
+    ),
+    setListingStatus: (id,status)=>portfolioRequest(
+      "PATCH","/saved-listings/"+id,
+      {body:{status}}
+    ),
+
+    listMessages: (accountId,listingId)=>portfolioRequest(
+      "GET","/listing-messages",
+      {params:{accountId,listingId}}
+    ),
+    sendMessage: (accountId,listingId,body)=>portfolioRequest(
+      "POST","/listing-messages",
+      {body:{accountId,listingId,body}}
+    ),
+    markMessageRead: (id)=>portfolioRequest("PATCH","/listing-messages/"+id+"/read"),
+
+    listNotifications: (unread)=>portfolioRequest(
+      "GET","/notifications",
+      {params:{unread:unread?true:undefined}}
+    ),
+    notificationsUnreadCount: ()=>portfolioRequest("GET","/notifications/unread-count"),
+    markNotificationRead: (id)=>portfolioRequest("PATCH","/notifications/"+id+"/read"),
+    markAllNotificationsRead: ()=>portfolioRequest("POST","/notifications/mark-all-read"),
+  };
 })();
