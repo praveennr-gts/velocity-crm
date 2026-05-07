@@ -184,6 +184,25 @@ function mkL(addr,city,price,beds,baths,sqft,type,status,pflio,laIc,laDt,laAct){
 const LISTING_DATA=[mkL("16075 Tuscany Estates Drive","New York, NY",4180000,2,3,1200,"Condominium","Listed","Interested","Mobile","05-15-24","Connected"),mkL("63-24 254th St","New York, NY",1575000,3,2,1800,"Single Family","Increased","Go Tour","Mail","05-15-24","Received"),mkL("159 Jennings Rd","New York, NY",5950000,5,2,1796,"Single Family","Contract","Suggested","Mail","05-15-24","Sent"),mkL("9 Windy Hill Ln","New York, NY",818000,2,2,1796,"Condominium","Reduced","Interested","Video","05-15-24","Attended"),mkL("3030 Suncrest Dr, 412","New York, NY",319900,1,2,1800,"Single Family","Increased","","Globe","05-15-24","Inquiry"),mkL("1261 Ribolla Drive","New York, NY",700000,0,0,1200,"Condominium","Reduced","Toured","Home","05-15-24","Toured"),mkL("1431 N Beverly Glen","New York, NY",6280000,4,6,1800,"Condominium","Reduced","Interested","Send","05-15-24","Suggested"),mkL("15 Sydney St","New York, NY",3290000,3,1,1200,"Condominium","Listed","","","",""),mkL("289 Vista Dr","New York, NY",2395000,2,0,456,"Single Family","Contract","Suggested","CheckSquare","05-15-24","Done"),mkL("851 NE 1st Ave, 3124","New York, NY",795000,0,0,1200,"Condominium","Listed","","Mail","05-15-24","Sent"),mkL("16075 Tuscany Estates Drive","New York, NY",4180000,2,3,1200,"Condominium","Listed","","","",""),mkL("63-24 254th St","New York, NY",1575000,3,2,1800,"Single Family","Contract","Suggested","Send","05-15-24","Suggested"),mkL("159 Jennings Rd","New York, NY",5950000,5,2,1796,"Single Family","Reduced","","","",""),mkL("9 Windy Hill Ln","New York, NY",818000,2,2,1796,"Condominium","Listed","","","",""),mkL("3030 Suncrest Dr, 20A","New York, NY",319900,1,0,953,"Single Family","Listed","Go Tour","CheckSquare","05-15-24","Done"),mkL("450 Park Ave, 18C","New York, NY",8500000,3,3,2100,"Condominium","Listed","Interested","Mail","05-14-24","Sent"),mkL("22 River Terrace, 5A","New York, NY",1250000,2,2,980,"Condominium","Listed","Go Tour","Mobile","05-14-24","Connected"),mkL("777 Madison Ave, 42F","New York, NY",12500000,4,4,3200,"Condominium","Contract","Suggested","Video","05-14-24","Attended"),mkL("88 Morningside Dr","New York, NY",625000,3,2,1450,"Single Family","Reduced","Toured","Home","05-13-24","Toured"),mkL("310 West 52nd St, 20B","New York, NY",2100000,2,2,1050,"Condominium","Listed","Interested","Mail","05-13-24","Received"),mkL("55 Water St, 31D","New York, NY",945000,1,1,780,"Condominium","Listed","","","",""),mkL("1 Columbus Pl, 28N","New York, NY",1875000,2,2,1120,"Co-op","Listed","Go Tour","Mail","05-12-24","Sent"),mkL("215 E 68th St, 14C","New York, NY",4250000,3,3,1900,"Co-op","Contract","Suggested","Mobile","05-12-24","Connected"),mkL("101 W 78th St","New York, NY",3750000,4,3,2400,"Townhouse","Listed","Interested","Video","05-11-24","Attended"),mkL("500 W 56th St, 6J","New York, NY",788000,1,1,650,"Condominium","Reduced","Toured","Home","05-11-24","Toured"),mkL("120 Riverside Blvd, 22A","New York, NY",1650000,2,2,1050,"Condominium","Listed","","Mail","05-10-24","Sent"),mkL("330 E 49th St, 12H","New York, NY",895000,1,1,720,"Condominium","Increased","Interested","Send","05-10-24","Suggested"),mkL("40 Mercer St, 4B","New York, NY",2850000,2,2,1650,"Condominium","Contract","Go Tour","Mobile","05-09-24","Connected"),mkL("175 W 73rd St","New York, NY",5200000,5,4,3100,"Townhouse","Listed","Suggested","Mail","05-09-24","Received"),mkL("260 Park Ave S, 8E","New York, NY",1125000,1,1,850,"Co-op","Listed","","","","")];
 const LD_PP=10;
 
+// Publish LISTING_DATA to localStorage so the simulated public website
+// (affinity-data.js) sees the SAME listings + ids the CRM is using. Without
+// this, the website falls back to its hardcoded SEED (l01..l12) and any
+// "save listing" action from the public site stores a listing_id that
+// doesn't match anything in the agent's CRM — orphan rows.
+//
+// Same-origin localStorage is shared across tabs, so writing it here from
+// the CRM tab makes it available to the website tab on the next load.
+// In production both the CRM and the broker site point at the real listings
+// backend (ElasticSearch / MLS) and this whole bridge goes away.
+try {
+  localStorage.setItem("affinity:listings", JSON.stringify(
+    LISTING_DATA.map(l => ({
+      id: l.id, addr: l.addr, city: l.city, price: l.price,
+      beds: l.beds, baths: l.baths, sqft: l.sqft, type: l.type, status: l.status,
+    }))
+  ));
+} catch (e) { /* localStorage unavailable; website falls back to its SEED */ }
+
 // ── Detail page style constants ────────────────────────────
 const HBG="rgba(0,0,0,.05)";const HBDR="rgba(255,255,255,.20)";const HLBL="rgba(255,255,255,.70)";const HVAL="#fff";
 const BOX={display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"8px 0",background:HBG,border:"1px solid "+HBDR,borderRadius:6,width:90,flexShrink:0};
