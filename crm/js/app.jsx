@@ -95,6 +95,49 @@ function App(){
     window.addEventListener("velocity:open-contact-chat", handler);
     return ()=>window.removeEventListener("velocity:open-contact-chat", handler);
   },[contacts]);
+
+  // ── Live contact ingest from Portfolio events ──────────────────────────
+  // When a visitor posts a chat message, the SSE event includes their
+  // email. If that email doesn't match any contact in our local React
+  // state — typical when the lead-capture bridge created the contact
+  // AFTER the CRM page loaded — fetch the missing contact from the CRM
+  // API and append it. This is what makes brand-new leads appear in
+  // Active Clients without a refresh, AND it fixes the toast
+  // click-through (the routing handler above relies on the contact
+  // being present locally).
+  React.useEffect(()=>{
+    if(!window.vPortfolioApi || typeof window.vPortfolioApi.onEvent !== "function") return;
+    const off=window.vPortfolioApi.onEvent(async ({type, data}) => {
+      if(type !== "listing_message_created") return;
+      const email=String(data.visitorEmail||"").toLowerCase().trim();
+      if(!email)return;
+      // Fast path: already in the list, nothing to do.
+      const known=contactsRef.current.find(c=>String(c.email||"").toLowerCase().trim()===email);
+      if(known)return;
+      // Slow path: fetch from API. window.vApi.contacts.list supports a
+      // search param that hits the CRM's tsv-backed FTS.
+      try{
+        if(!window.vApi || !window.vApi.get)return;
+        const r=await window.vApi.get("/contacts",{search:email,limit:5});
+        const rawRows=(r&&r.data)||[];
+        // Convert API row format to the React shape we use locally.
+        const rows=rawRows.map(c=>window.vApi.contactFromApi?window.vApi.contactFromApi(c):c);
+        const match=rows.find(c=>String(c.email||"").toLowerCase().trim()===email);
+        if(!match)return;
+        // Append to local state. The setContacts wrapper diff-pushes
+        // changes, but since this row is brand-new from the API it'll
+        // already exist server-side; the diff finds nothing to do.
+        setContacts(prev=>{
+          if(prev.some(c=>c.id===match.id))return prev;
+          return [match, ...prev];
+        });
+        console.log("[live-ingest] added new contact from event:", match.name, match.email);
+      }catch(e){
+        console.warn("[live-ingest] fetch failed:", e?.message||e);
+      }
+    });
+    return off;
+  },[]);
   // Initial state: in-memory IC seed, replaced on mount (and on persona
   // change) by an API fetch when the API is reachable. On API failure we
   // keep the seed so the app remains usable offline.
