@@ -22,6 +22,7 @@ import { z } from 'zod';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { requireVisitor } from '../lib/auth.js';
+import { ensureCrmContactForVisitor } from '../lib/crm-bridge.js';
 
 const LoginBody = z.object({
   sourceSiteId: z.string().uuid(),
@@ -172,7 +173,19 @@ export async function usersRoutes(fastify: FastifyInstance): Promise<void> {
       role:      'primary',
     });
 
+    // ── Lead capture: bridge to the CRM ──────────────────────────────
+    // Side effect: create (or link to) a CRM contact owned by the agent
+    // who owns this site. Failures are swallowed inside the bridge — a
+    // CRM outage must NEVER cause the visitor's registration to roll back.
+    // The result is included in the response so the frontend can surface
+    // diagnostic info if needed (today only the website ignores it).
+    const crmLink = await ensureCrmContactForVisitor({
+      name:  created.name,
+      email: created.email,
+      phone: created.phone,
+    });
+
     const { passwordHash, emailVerifyToken, passwordResetToken, ...safe } = created;
-    return reply.code(201).send({ user: safe, account });
+    return reply.code(201).send({ user: safe, account, crmContact: crmLink });
   });
 }

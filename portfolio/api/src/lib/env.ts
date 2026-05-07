@@ -14,6 +14,16 @@ const EnvSchema = z.object({
   SENDGRID_API_KEY: z.string().optional().or(z.literal('')),
   SENDGRID_FROM_EMAIL: z.string().email().optional().or(z.literal('')),
 
+  // CRM API bridge. The Portfolio API calls the CRM API on visitor
+  // registration to create / dedup the lead-capture contact. Default
+  // assumes both containers run on the same Docker host network.
+  CRM_API_BASE: z.string().url().default('http://host.docker.internal:3000'),
+  // Dev-mode org/agent id used in the bridge headers. In production this
+  // becomes a real service-to-service token. Both default to the seeds in
+  // crm/api/src/lib/demo-clone.ts so a fresh local install works.
+  CRM_DEV_ORG_ID:   z.string().default('00000000-0000-0000-0000-000000000001'),
+  CRM_DEV_AGENT_ID: z.string().default('00000000-0000-0000-0000-000000000002'),
+
   // Mode switch. 'development' = header-based dev auth (X-Portfolio-* headers).
   // 'production' = real session/JWT validation (TBD in Phase 3 final).
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
