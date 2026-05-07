@@ -1177,6 +1177,37 @@ function LstFilter({icon,label,value,options,onChange,variant}){const r=React.us
 
 function ListingsTab({contact,sType,setSType,priceF,setPriceF,bedsF,setBedsF,bathsF,setBathsF,sqftF,setSqftF,typeF,setTypeF,onTour,onLogActivity}){
 const[page,setPage]=useState(1);const[sk,setSk]=useState("addr");const[sd,setSd]=useState("asc");const[sel,setSel]=useState(new Set());const[vm,setVm]=useState("list");const[mapTab,setMapTab]=useState("location");const[selListing,setSelListing]=useState(null);const[selListingIdx,setSelListingIdx]=useState(0);const[suggestOpen,setSuggestOpen]=useState(false);const[emailOpen,setEmailOpen]=useState(false);const[printOpen,setPrintOpen]=useState(false);const[extraListings,setExtraListings]=useState([]);const[saveOpen,setSaveOpen]=useState(false);const[saveTitle,setSaveTitle]=useState("");const[saveShare,setSaveShare]=useState(false);const[saveAlert,setSaveAlert]=useState(false);const[pflioMap,setPflioMap]=useState({});const[actModal,setActModal]=useState(null);const[savedSearch,setSavedSearch]=useState("");const[chatListing,setChatListing]=useState(null);
+
+// ── Live data: Portfolio API saved-listing rows for this contact ────────
+// Same source of truth as PortfolioTab uses, so any status change made
+// here is reflected when the user switches to the Portfolio tab and vice
+// versa. See useContactSavedListings near the top of this file.
+const portfolioData=useContactSavedListings(contact);
+const{byListingId:apiByListingId,reloadListings}=portfolioData;
+const effPflio=l=>{
+  const apiRow=apiByListingId[l.id];
+  if(apiRow)return fromApiStatus(apiRow.status);
+  if(pflioMap[l.id]!==undefined)return pflioMap[l.id];
+  return l.pflio;
+};
+const handlePflioChange=async(listing,uiStatus)=>{
+  const apiRow=apiByListingId[listing.id];
+  if(apiRow&&uiStatus){
+    const apiStatus=toApiStatus(uiStatus);
+    setPflioMap(p=>({...p,[listing.id]:uiStatus}));
+    try{
+      await window.vPortfolioApi.setListingStatus(apiRow.id,apiStatus);
+      setPflioMap(p=>{const n={...p};delete n[listing.id];return n;});
+      reloadListings();
+    }catch(e){
+      console.warn("[ListingsTab] setListingStatus failed:",e?.message||e);
+      alert("Couldn't update status: "+(e?.message||e));
+      reloadListings();
+    }
+  }else{
+    setPflioMap(p=>({...p,[listing.id]:uiStatus}));
+  }
+};
 const hasSwitchedRef=useRef(false);const[exitingMap,setExitingMap]=useState(false);const fromMapExitRef=useRef(false);
 const setVmAnim=(v)=>{hasSwitchedRef.current=true;if(vm==="map"&&v!=="map"&&!exitingMap){setExitingMap(true);fromMapExitRef.current=true;setTimeout(()=>{setExitingMap(false);setVm(v);},380);}else{fromMapExitRef.current=false;setVm(v);}};
 const mapDivRef=useRef(null);const mapRef=useRef(null);const boundaryLayerRef=useRef(null);
@@ -1414,7 +1445,7 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
             <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.sqft.toLocaleString()}</td>
             <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{l.type}</td>
             <td style={{...ltdBase,...(isLast?ltdMidL:{}),textAlign:"center",fontSize:12}}>{l.status}</td>
-            <td style={{...ltdBase,...(isLast?ltdMidL:{}),overflow:"visible"}}><PflioCell value={pflioMap[l.id]!==undefined?pflioMap[l.id]:l.pflio} onUpdate={v=>setPflioMap(p=>({...p,[l.id]:v}))}/></td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),overflow:"visible"}}><PflioCell value={effPflio(l)} onUpdate={v=>handlePflioChange(l,v)}/></td>
             <td style={{...ltdBase,...(isLast?ltdMidL:{}),cursor:l.laIc&&l.laDt?"pointer":"default"}} onClick={e=>{if(!l.laIc||!l.laDt)return;e.stopPropagation();const act=LAIC_TO_ACT[l.laIc]||"email";setActModal({contact,action:act});}} onMouseEnter={e=>{if(!l.laIc)return;const el=e.currentTarget.querySelector('.la-inner');if(el){el.style.color="var(--primary)";el.style.fontWeight="600";}const ic=e.currentTarget.querySelector('.la-ic');if(ic)ic.style.color="var(--primary)";}} onMouseLeave={e=>{const el=e.currentTarget.querySelector('.la-inner');if(el){el.style.color=TXT;el.style.fontWeight="";}const ic=e.currentTarget.querySelector('.la-ic');if(ic)ic.style.color=TXTSUB;}}>{l.laIc&&l.laDt?<div className="la-inner" style={{display:"flex",alignItems:"center",gap:4,fontSize:11,color:TXT,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",transition:"color .15s"}}><span className="la-ic" style={{display:"inline-flex",color:TXTSUB,flexShrink:0,transition:"color .15s"}}><ActIc type={LAIC_TO_TYPE[l.laIc]||"Email"} size={12}/></span>{l.laDt} {l.laAct}</div>:null}</td>
             <td style={{...ltdBase,padding:"10px 14px 10px 36px",...(isLast?ltdLastL:ltdLast)}}><div style={{display:"flex",gap:4,justifyContent:"flex-end"}}>
               <QuickActions contact={contact} onAction={(c,key)=>setActModal({contact:c,action:key})}/>
@@ -1536,28 +1567,68 @@ function useContactPortfolioAccount(contact){
   return{loading,error,account,refresh};
 }
 
+// ── Status mapping (frontend ↔ Portfolio API) ──────────────────────────────
+// The frontend's PFLIO_OPTIONS uses "Uninterested" while the API uses the
+// more explicit "Not Interested". These two helpers translate between them
+// so the rest of the UI can keep using the existing label set unchanged.
+// "Contracted" is API-only for now (not in the dropdown yet) — surfaced as
+// a read-only badge if the API returns it.
+function toApiStatus(uiStatus){
+  if(uiStatus==="Uninterested")return"Not Interested";
+  return uiStatus;
+}
+function fromApiStatus(apiStatus){
+  if(apiStatus==="Not Interested")return"Uninterested";
+  return apiStatus;
+}
+
+// ── useContactSavedListings ───────────────────────────────────────────────
+// Wraps useContactPortfolioAccount and additionally fetches that account's
+// saved-listing rows. Exposed so the Portfolio tab dropdown + LivePortfolioPanel
+// share one source of truth (one fetch per contact).
+//
+// Returns:
+//   { loading, error, account, savedListings, byListingId, refresh }
+//   • savedListings — array of API rows (raw, API-side status strings)
+//   • byListingId   — { [listing_id]: savedListingRow }, for O(1) lookup
+//   • refresh       — re-runs both account match + saved-listings fetch
+function useContactSavedListings(contact){
+  const acct=useContactPortfolioAccount(contact);
+  const[savedListings,setSavedListings]=useState([]);
+  const[bumpN,setBumpN]=useState(0);
+  const reloadListings=()=>setBumpN(n=>n+1);
+  useEffect(()=>{
+    let cancelled=false;
+    if(!acct.account){setSavedListings([]);return;}
+    (async()=>{
+      try{
+        const r=await window.vPortfolioApi.listSavedListings(acct.account.id);
+        if(!cancelled)setSavedListings(r.data||[]);
+      }catch(e){
+        if(!cancelled)console.warn("[useContactSavedListings] failed:",e?.message||e);
+      }
+    })();
+    return()=>{cancelled=true;};
+  },[acct.account?.id,bumpN]);
+  const byListingId=useMemo(()=>{
+    const m={};
+    for(const r of savedListings)m[r.listingId]=r;
+    return m;
+  },[savedListings]);
+  const refresh=()=>{acct.refresh();reloadListings();};
+  return{loading:acct.loading,error:acct.error,account:acct.account,savedListings,byListingId,refresh,reloadListings};
+}
+
 // ── LivePortfolioPanel ────────────────────────────────────────────────────
 // Banner at the top of the contact's Portfolio tab. Shows count of saved
 // listings + breakdown by status (Suggested / Interested / Go Tour / etc.).
 // Saved searches do NOT appear here — they live on the Listings tab via
 // LiveSavedSearchesPanel.
-function LivePortfolioPanel({contact}){
-  const{loading,error,account,refresh}=useContactPortfolioAccount(contact);
-  const[savedListings,setSavedListings]=useState([]);
-  // Pull saved listings whenever the matched account changes.
-  useEffect(()=>{
-    let cancelled=false;
-    if(!account){setSavedListings([]);return;}
-    (async()=>{
-      try{
-        const r=await window.vPortfolioApi.listSavedListings(account.id);
-        if(!cancelled)setSavedListings(r.data||[]);
-      }catch(e){
-        if(!cancelled)console.warn("[LivePortfolioPanel] listSavedListings failed:",e?.message||e);
-      }
-    })();
-    return()=>{cancelled=true;};
-  },[account?.id]);
+function LivePortfolioPanel({contact, hookOverride}){
+  // PortfolioTab passes its own hook instance via hookOverride so we don't
+  // double-fetch. Standalone callers (none today) fall back to a fresh hook.
+  const ownHook=useContactSavedListings(hookOverride?null:contact);
+  const{loading,error,account,savedListings,refresh}=hookOverride||ownHook;
   // Status counts (matches PFLIO_CFG plus 'Not Interested').
   const statusCounts=savedListings.reduce((m,l)=>{m[l.status]=(m[l.status]||0)+1;return m;},{});
   const containerS={background:"#fef9e7",border:"1px solid #F4BD58",borderRadius:8,padding:"10px 14px",margin:"0 0 16px 0",fontSize:12,color:"#475569"};
@@ -1702,7 +1773,56 @@ const LETTERS="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const[page,setPage]=useState(1);const[sk,setSk]=useState("addr");const[sd,setSd]=useState("asc");const[sel,setSel]=useState(new Set());const[vm,setVm]=useState(initView||"list");const[mapTab,setMapTab]=useState("location");const[selListing,setSelListing]=useState(null);const[selListingIdx,setSelListingIdx]=useState(0);const[suggestOpen,setSuggestOpen]=useState(false);const[emailOpen,setEmailOpen]=useState(false);const[printOpen,setPrintOpen]=useState(false);const[extraListings,setExtraListings]=useState([]);const[pflioMap,setPflioMap]=useState({});const[actModal,setActModal]=useState(null);const[pflioFilter,setPflioFilter]=useState("");const[chatListing,setChatListing]=useState(null);
 const mapDivRef=useRef(null);const mapRef=useRef(null);const boundaryLayerRef2=useRef(null);
 const radiusLayerRef2=useRef(null);const radiusHandleRef2=useRef(null);const radiusStateRef2=useRef({km:15,center:[40.7128,-73.9352]});
-const effPflio=l=>pflioMap[l.id]!==undefined?pflioMap[l.id]:l.pflio;
+
+// ── Live data: this contact's Portfolio account + saved-listing rows ────
+// The hook resolves once per contact and feeds both the LivePortfolioPanel
+// banner (read-only summary) and the in-row PflioCell dropdowns (read+write).
+const portfolioData=useContactSavedListings(contact);
+const{byListingId:apiByListingId,account:portfolioAccount,reloadListings}=portfolioData;
+
+// Effective status precedence: API row → local optimistic override → mock
+// data. This means the API is the source of truth wherever a saved-listing
+// row exists, and the legacy `l.pflio` from LISTING_DATA only shows up for
+// listings that haven't been saved at all yet.
+const effPflio=l=>{
+  const apiRow=apiByListingId[l.id];
+  if(apiRow)return fromApiStatus(apiRow.status);
+  if(pflioMap[l.id]!==undefined)return pflioMap[l.id];
+  return l.pflio;
+};
+
+// Dropdown change handler — wires PflioCell to PATCH /saved-listings/:id.
+// Behavior:
+//   • If the listing is already saved on the server, PATCH the new status
+//     and refresh from the API (status_changed_at + author attribution
+//     are filled in server-side).
+//   • If it's not saved yet, just stash in pflioMap. Step 6 ("Suggest for
+//     client" row action) will replace this branch with a real POST.
+//   • Status "" (cleared from dropdown) currently only clears the local
+//     override — server soft-delete is intentionally a separate gesture.
+const handlePflioChange=async(listing,uiStatus)=>{
+  const apiRow=apiByListingId[listing.id];
+  if(apiRow&&uiStatus){
+    const apiStatus=toApiStatus(uiStatus);
+    // Optimistic UI: paint the new status immediately, then reconcile
+    // with the server response. On error we fall back to the previous
+    // value via reloadListings() pulling fresh truth.
+    setPflioMap(p=>({...p,[listing.id]:uiStatus}));
+    try{
+      await window.vPortfolioApi.setListingStatus(apiRow.id,apiStatus);
+      // Clear local override + pull fresh row so statusChangedAt etc.
+      // reflect the server.
+      setPflioMap(p=>{const n={...p};delete n[listing.id];return n;});
+      reloadListings();
+    }catch(e){
+      console.warn("[PortfolioTab] setListingStatus failed:",e?.message||e);
+      alert("Couldn't update status: "+(e?.message||e));
+      reloadListings();
+    }
+  }else{
+    setPflioMap(p=>({...p,[listing.id]:uiStatus}));
+  }
+};
 const pflioCounts=useMemo(()=>{const c={};LISTING_DATA.forEach(l=>{const p=effPflio(l);if(p)c[p]=(c[p]||0)+1;});return c;},[pflioMap]);
 const filtered=useMemo(()=>{let r=LISTING_DATA.filter(l=>{const p=effPflio(l);return p&&(pflioFilter?p===pflioFilter:true);});r.sort((a,b)=>{const d=sd==="asc"?1:-1;if(sk==="price")return d*(a.price-b.price);if(sk==="beds")return d*(a.beds-b.beds);if(sk==="sqft")return d*(a.sqft-b.sqft);if(sk==="type")return d*a.type.localeCompare(b.type);if(sk==="laAct")return d*a.laAct.localeCompare(b.laAct);return d*a.addr.localeCompare(b.addr);});return r;},[sk,sd,pflioFilter,pflioMap]);
 useEffect(()=>setPage(1),[sk,sd,pflioFilter]);
@@ -1850,7 +1970,7 @@ const splitTable=(useLetter)=><div style={{flex:"0 0 50%",overflow:"hidden",disp
 </div>;
 
 return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padding:"20px 0 0 24px",paddingBottom:selectedCount?74:0}}>
-<div style={{paddingRight:24}}><LivePortfolioPanel contact={contact}/></div>
+<div style={{paddingRight:24}}><LivePortfolioPanel contact={contact} hookOverride={portfolioData}/></div>
 <div style={{display:"flex",alignItems:"center",marginBottom:20,paddingRight:24}}>
   <div style={{flex:1,display:"flex",gap:6,justifyContent:"flex-start"}}>
     <div className={"vbtn"+(vm==="list"?" on":"")} title="List" onClick={()=>setVm("list")}><Ic name="List" size={13}/></div>
@@ -1938,7 +2058,7 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
             <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.sqft.toLocaleString()}</td>
             <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{l.type}</td>
             <td style={{...ltdBase,...(isLast?ltdMidL:{}),textAlign:"center",fontSize:12}}>{l.status}</td>
-            <td style={{...ltdBase,...(isLast?ltdMidL:{}),overflow:"visible"}}><PflioCell value={pflioMap[l.id]!==undefined?pflioMap[l.id]:l.pflio} onUpdate={v=>setPflioMap(p=>({...p,[l.id]:v}))}/></td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),overflow:"visible"}}><PflioCell value={effPflio(l)} onUpdate={v=>handlePflioChange(l,v)}/></td>
             <td style={{...ltdBase,...(isLast?ltdMidL:{}),cursor:l.laIc&&l.laDt?"pointer":"default"}} onClick={e=>{if(!l.laIc||!l.laDt)return;e.stopPropagation();const act=LAIC_TO_ACT[l.laIc]||"email";setActModal({contact,action:act});}} onMouseEnter={e=>{if(!l.laIc)return;const el=e.currentTarget.querySelector('.la-inner');if(el){el.style.color="var(--primary)";el.style.fontWeight="600";}const ic=e.currentTarget.querySelector('.la-ic');if(ic)ic.style.color="var(--primary)";}} onMouseLeave={e=>{const el=e.currentTarget.querySelector('.la-inner');if(el){el.style.color=TXT;el.style.fontWeight="";}const ic=e.currentTarget.querySelector('.la-ic');if(ic)ic.style.color=TXTSUB;}}>{l.laIc&&l.laDt?<div className="la-inner" style={{display:"flex",alignItems:"center",gap:4,fontSize:11,color:TXT,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",transition:"color .15s"}}><span className="la-ic" style={{display:"inline-flex",color:TXTSUB,flexShrink:0,transition:"color .15s"}}><ActIc type={LAIC_TO_TYPE[l.laIc]||"Email"} size={12}/></span>{l.laDt} {l.laAct}</div>:null}</td>
             <td style={{...ltdBase,padding:"10px 14px 10px 36px",...(isLast?ltdLastL:ltdLast)}}><div style={{display:"flex",gap:4,justifyContent:"flex-end"}}>
               <QuickActions contact={contact} onAction={(c,key)=>setActModal({contact:c,action:key})}/>
