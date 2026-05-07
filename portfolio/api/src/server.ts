@@ -15,6 +15,8 @@ import { usersRoutes } from './routes/users.js';
 import { accountsRoutes } from './routes/accounts.js';
 import { savedSearchesRoutes } from './routes/saved-searches.js';
 import { savedListingsRoutes } from './routes/saved-listings.js';
+import { listingMessagesRoutes } from './routes/listing-messages.js';
+import { notificationsRoutes } from './routes/notifications.js';
 
 const app = Fastify({
   logger: {
@@ -55,6 +57,8 @@ await app.register(usersRoutes);
 await app.register(accountsRoutes);
 await app.register(savedSearchesRoutes);
 await app.register(savedListingsRoutes);
+await app.register(listingMessagesRoutes);
+await app.register(notificationsRoutes);
 
 // Graceful shutdown.
 const shutdown = async (signal: string) => {
