@@ -16,9 +16,13 @@ import { and, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
 
-const ACTIVITY_TYPES = ['Call','Tour','Meeting','Email','Text'] as const;
+// 'Web' activities are system-generated entries from the Portfolio website
+// (registration, save listing, listing comments, status changes). They use
+// the existing schema with subtype to disambiguate (e.g. subtype='Registered').
+// 'portfolio' is the source for those rows.
+const ACTIVITY_TYPES = ['Call','Tour','Meeting','Email','Text','Web'] as const;
 const ACTIVITY_STATUSES = ['planned','completed','cancelled'] as const;
-const ACTIVITY_SOURCES = ['crm','google','outlook'] as const;
+const ACTIVITY_SOURCES = ['crm','google','outlook','portfolio'] as const;
 
 const ActivityBody = z.object({
   contactId:       z.string().uuid().nullish(),

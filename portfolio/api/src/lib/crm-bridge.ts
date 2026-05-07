@@ -87,29 +87,92 @@ async function createCrmContact(args: {
 }
 
 /**
+ * Log a 'Web' activity on a CRM contact's timeline. Used to record a
+ * Portfolio-website system event (e.g. registration, saved listing) so the
+ * Last Action column on the contacts list shows the globe icon + today's
+ * date + the subtype label.
+ *
+ * Best-effort. Silently swallows failures so a CRM hiccup doesn't break
+ * whatever portfolio operation triggered the log.
+ */
+async function logCrmWebActivity(args: {
+  contactId: string;
+  subtype:   string;       // Short label shown in Last Action ("Registered")
+  subject?:  string | null;// Longer description ("Registered on Affinity Real Estate")
+}): Promise<void> {
+  const today = new Date();
+  const isoDate = today.toISOString().slice(0, 10);  // YYYY-MM-DD
+  try {
+    const res = await fetch(new URL('/activities', env.CRM_API_BASE).toString(), {
+      method: 'POST',
+      headers: {
+        'Accept':         'application/json',
+        'Content-Type':   'application/json',
+        'X-Dev-Org-Id':   env.CRM_DEV_ORG_ID,
+        'X-Dev-Agent-Id': env.CRM_DEV_AGENT_ID,
+      },
+      body: JSON.stringify({
+        contactId: args.contactId,
+        type:      'Web',
+        subtype:   args.subtype,
+        status:    'completed',
+        d:         isoDate,
+        dt:        today.toISOString(),
+        subject:   args.subject ?? null,
+        source:    'portfolio',
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`CRM activity create failed: ${res.status} ${await res.text().catch(() => '')}`);
+    }
+  } catch (err) {
+    console.warn('[crm-bridge] logCrmWebActivity failed:', err instanceof Error ? err.message : err);
+  }
+}
+
+/**
  * The single function callers use. On visitor registration, call this with
  * the new visitor's identity. Outcomes:
  *   • dedup hit  → returns { contactId, created: false }
  *   • dedup miss → creates the contact, returns { contactId, created: true }
  *   • CRM down   → logs the error, returns null. Caller must NOT fail the
  *                  registration because of this.
+ *
+ * In both create and dedup-hit cases we log a 'Registered' Web activity on
+ * the contact's timeline so the agent's Last Action column shows the event
+ * (globe icon + today + 'Registered'). On dedup hit this surfaces re-engagement.
  */
 export async function ensureCrmContactForVisitor(args: {
   name:  string | null;
   email: string;
   phone: string | null;
+  siteDisplayName?: string | null;
 }): Promise<{ contactId: string; created: boolean } | null> {
   try {
     const existing = await findCrmContactByEmail(args.email);
+    let contactId: string;
+    let created = false;
     if (existing) {
-      return { contactId: existing.id, created: false };
+      contactId = existing.id;
+    } else {
+      const newContact = await createCrmContact({
+        name:  args.name && args.name.trim().length > 0 ? args.name : args.email,
+        email: args.email,
+        phone: args.phone,
+      });
+      contactId = newContact.id;
+      created = true;
     }
-    const created = await createCrmContact({
-      name:  args.name && args.name.trim().length > 0 ? args.name : args.email,
-      email: args.email,
-      phone: args.phone,
+    // Fire-and-forget activity log. Failure here does not affect the
+    // registration response — the contact link is what matters.
+    await logCrmWebActivity({
+      contactId,
+      subtype: 'Registered',
+      subject: args.siteDisplayName
+        ? `Registered on ${args.siteDisplayName}`
+        : 'Registered on Portfolio website',
     });
-    return { contactId: created.id, created: true };
+    return { contactId, created };
   } catch (err) {
     console.warn('[crm-bridge] ensureCrmContactForVisitor failed:', err instanceof Error ? err.message : err);
     return null;

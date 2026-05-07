@@ -123,8 +123,12 @@ export async function usersRoutes(fastify: FastifyInstance): Promise<void> {
     const body = req.body;
     const emailNorm = normalizeEmail(body.email);
 
-    // Verify the source site exists.
-    const site = await db.select({ id: schema.portfolioSites.id })
+    // Verify the source site exists. Pull displayName too — the bridge
+    // uses it in the activity subject ("Registered on Affinity Real Estate").
+    const site = await db.select({
+      id:          schema.portfolioSites.id,
+      displayName: schema.portfolioSites.displayName,
+    })
       .from(schema.portfolioSites)
       .where(eq(schema.portfolioSites.id, body.sourceSiteId))
       .limit(1);
@@ -180,9 +184,10 @@ export async function usersRoutes(fastify: FastifyInstance): Promise<void> {
     // The result is included in the response so the frontend can surface
     // diagnostic info if needed (today only the website ignores it).
     const crmLink = await ensureCrmContactForVisitor({
-      name:  created.name,
-      email: created.email,
-      phone: created.phone,
+      name:            created.name,
+      email:           created.email,
+      phone:           created.phone,
+      siteDisplayName: site[0]!.displayName,
     });
 
     const { passwordHash, emailVerifyToken, passwordResetToken, ...safe } = created;
