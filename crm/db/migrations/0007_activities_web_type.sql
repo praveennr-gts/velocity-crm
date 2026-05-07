@@ -34,8 +34,8 @@ ALTER TABLE activities ADD  CONSTRAINT ck_activities_source
 COMMENT ON COLUMN activities.type IS 'Call | Tour | Meeting | Email | Text | Web. Web = system event from a Portfolio website (registration, listing save, etc.).';
 COMMENT ON COLUMN activities.source IS 'crm | google | outlook | portfolio. portfolio = inserted via Portfolio API lead-capture bridge.';
 
-INSERT INTO schema_migrations (version, name, applied_at) VALUES
-  ('0007', 'activities_web_type', now())
+INSERT INTO schema_migrations (version, description) VALUES
+  ('0007', 'activities_web_type — Web activity type + portfolio source')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
