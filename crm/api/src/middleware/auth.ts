@@ -64,8 +64,10 @@ export async function registerAuth(fastify: FastifyInstance): Promise<void> {
   fastify.decorateRequest('scope', null as unknown as RequestScope);
 
   fastify.addHook('preHandler', async (req, reply) => {
-    // Skip auth on public endpoints.
+    // Skip auth on public endpoints. /events handles its own auth via
+    // query params because browser EventSource can't send custom headers.
     if (req.url === '/health' || req.url === '/') return;
+    if (req.url === '/events' || req.url.startsWith('/events?')) return;
 
     req.scope = jwtConfigured
       ? await extractFromJwt(req)
