@@ -1541,8 +1541,7 @@ function LivePortfolioPanel({contact}){
   return<div style={containerS}>
     <div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:6}}>
       <span style={titleS}>Live Portfolio</span>
-      <span style={pillS}>📋 {searches.length} saved search{searches.length===1?"":"es"}</span>
-      <span style={pillS}>🏠 {savedListings.length} listing{savedListings.length===1?"":"s"}</span>
+      <span style={pillS}>🏠 {savedListings.length} saved listing{savedListings.length===1?"":"s"}</span>
       {Object.entries(statusCounts).map(([s,c])=><span key={s} style={{...pillS,background:"#f5f3ff"}}>{s}: {c}</span>)}
       <span style={{flex:1}}/>
       <span style={{fontSize:10,color:"#94a3b8"}}>account {account.id.slice(0,8)}…</span>
