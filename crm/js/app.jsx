@@ -79,12 +79,15 @@ function App(){
     const handler=(e)=>{
       const detail=(e&&e.detail)||{};
       const wantEmail=String(detail.visitorEmail||"").toLowerCase().trim();
-      if(!wantEmail)return;
+      console.log("[velocity:open-contact-chat] received", detail, "→ looking for email:", wantEmail);
+      if(!wantEmail){console.warn("[velocity:open-contact-chat] no visitorEmail in event detail");return;}
       const target=contacts.find(c=>String(c.email||"").toLowerCase().trim()===wantEmail);
       if(!target){
-        console.warn("[velocity:open-contact-chat] no CRM contact for", wantEmail);
+        console.warn("[velocity:open-contact-chat] no CRM contact found for", wantEmail,
+          "— first 5 emails in contacts:", contacts.slice(0,5).map(c=>c.email));
         return;
       }
+      console.log("[velocity:open-contact-chat] navigating to", target.name, target.id, "listingId:", detail.listingId);
       window.__pendingChatRequest={visitorEmail:wantEmail, listingId: detail.listingId||null};
       setInitialDetailTab("Portfolio");
       setDc(target);
