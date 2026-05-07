@@ -1459,6 +1459,98 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
 {actModal&&actModal.action!=="email"&&<ActivityModalShared contact={actModal.contact} action={actModal.action} onClose={()=>setActModal(null)} onLog={act=>{if(onLogActivity)onLogActivity(act);setActModal(null);}}/>}
 </div>;}
 
+// ── Phase 4: Live Portfolio data panel ────────────────────────────────────
+// Surfaces real data from the Portfolio API (port 3001) at the top of the
+// PortfolioTab. The rest of the tab below continues to use the LISTING_DATA
+// mock + local pflioMap from Alex's design — that gets swapped to real data
+// in subsequent Phase 4 iterations. This panel is the visible proof the
+// integration works and seeds further wiring.
+//
+// Strategy:
+//   1. On mount, find the Portfolio account that matches this CRM contact.
+//      Match is by email — if the contact has an email and that email
+//      registered as a portfolio_user on a site this agent owns, that user's
+//      account is "the Portfolio account for this contact."
+//   2. Render counts (saved searches, saved listings by status) and a
+//      compact list. No data → friendly empty state.
+//   3. Refresh button to manually re-pull (will be auto on tab focus later).
+function LivePortfolioPanel({contact}){
+  const[loading,setLoading]=useState(true);
+  const[err,setErr]=useState(null);
+  const[account,setAccount]=useState(null);
+  const[searches,setSearches]=useState([]);
+  const[savedListings,setSavedListings]=useState([]);
+  const[refreshN,setRefreshN]=useState(0);
+  useEffect(()=>{
+    let cancelled=false;
+    (async()=>{
+      setLoading(true);setErr(null);setAccount(null);setSearches([]);setSavedListings([]);
+      try{
+        if(!window.vPortfolioApi){throw new Error("Portfolio API client not loaded");}
+        // 1. Get all accounts the agent owns.
+        const acctRes=await window.vPortfolioApi.listAccountsForAgent();
+        if(cancelled)return;
+        const accounts=acctRes.data||[];
+        // 2. Match by email. If contact has an email, find an account whose
+        //    members include a portfolio user with that email.
+        const targetEmail=(contact?.email||"").trim().toLowerCase();
+        let matched=null;
+        if(targetEmail){
+          for(const acct of accounts){
+            const members=await window.vPortfolioApi.getAccountMembers(acct.id);
+            if(cancelled)return;
+            const hasMatch=(members.data||[]).some(m=>(m.email||"").trim().toLowerCase()===targetEmail);
+            if(hasMatch){matched=acct;break;}
+          }
+        }
+        if(!matched){
+          setLoading(false);
+          return;
+        }
+        setAccount(matched);
+        // 3. Pull saved searches + saved listings for the matched account.
+        const[sRes,lRes]=await Promise.all([
+          window.vPortfolioApi.listSavedSearches(matched.id),
+          window.vPortfolioApi.listSavedListings(matched.id),
+        ]);
+        if(cancelled)return;
+        setSearches(sRes.data||[]);
+        setSavedListings(lRes.data||[]);
+      }catch(e){
+        if(!cancelled)setErr(e?.message||String(e));
+      }finally{
+        if(!cancelled)setLoading(false);
+      }
+    })();
+    return()=>{cancelled=true;};
+  },[contact?.email,refreshN]);
+  // Status counts (matches PFLIO_CFG plus 'Not Interested').
+  const statusCounts=savedListings.reduce((m,l)=>{m[l.status]=(m[l.status]||0)+1;return m;},{});
+  const containerS={background:"#fef9e7",border:"1px solid #F4BD58",borderRadius:8,padding:"10px 14px",margin:"0 0 16px 0",fontSize:12,color:"#475569"};
+  const titleS={fontSize:11,fontWeight:700,color:"#5a52e0",letterSpacing:.5,textTransform:"uppercase",marginRight:8};
+  const pillS={display:"inline-flex",alignItems:"center",gap:4,padding:"2px 8px",background:"#fff",border:"1px solid #d5d9e2",borderRadius:10,fontSize:11,fontWeight:600,color:"#475569",margin:"0 4px 4px 0"};
+  if(loading)return<div style={containerS}><span style={titleS}>Live Portfolio</span><span style={{color:"#94a3b8"}}>Loading…</span></div>;
+  if(err)return<div style={{...containerS,background:"#fef2f2",borderColor:"#fca5a5"}}><span style={titleS}>Live Portfolio</span><span style={{color:"#b91c1c"}}>{err}</span> <span style={{cursor:"pointer",textDecoration:"underline",marginLeft:8}} onClick={()=>setRefreshN(n=>n+1)}>retry</span></div>;
+  if(!account){
+    return<div style={containerS}>
+      <span style={titleS}>Live Portfolio</span>
+      <span>{contact?.email?<>No Portfolio account found for <b>{contact.email}</b>. {contact.name||"This contact"} hasn't registered on a Portfolio website yet.</>:<>This contact has no email — Portfolio accounts are matched by email.</>}</span>
+      <span style={{cursor:"pointer",textDecoration:"underline",marginLeft:8,color:"#5a52e0"}} onClick={()=>setRefreshN(n=>n+1)}>refresh</span>
+    </div>;
+  }
+  return<div style={containerS}>
+    <div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:6}}>
+      <span style={titleS}>Live Portfolio</span>
+      <span style={pillS}>📋 {searches.length} saved search{searches.length===1?"":"es"}</span>
+      <span style={pillS}>🏠 {savedListings.length} listing{savedListings.length===1?"":"s"}</span>
+      {Object.entries(statusCounts).map(([s,c])=><span key={s} style={{...pillS,background:"#f5f3ff"}}>{s}: {c}</span>)}
+      <span style={{flex:1}}/>
+      <span style={{fontSize:10,color:"#94a3b8"}}>account {account.id.slice(0,8)}…</span>
+      <span style={{cursor:"pointer",textDecoration:"underline",marginLeft:8,color:"#5a52e0",fontSize:11}} onClick={()=>setRefreshN(n=>n+1)}>refresh</span>
+    </div>
+  </div>;
+}
+
 function PortfolioTab({contact,initView}){
 const LETTERS="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const[page,setPage]=useState(1);const[sk,setSk]=useState("addr");const[sd,setSd]=useState("asc");const[sel,setSel]=useState(new Set());const[vm,setVm]=useState(initView||"list");const[mapTab,setMapTab]=useState("location");const[selListing,setSelListing]=useState(null);const[selListingIdx,setSelListingIdx]=useState(0);const[suggestOpen,setSuggestOpen]=useState(false);const[emailOpen,setEmailOpen]=useState(false);const[printOpen,setPrintOpen]=useState(false);const[extraListings,setExtraListings]=useState([]);const[pflioMap,setPflioMap]=useState({});const[actModal,setActModal]=useState(null);const[pflioFilter,setPflioFilter]=useState("");const[chatListing,setChatListing]=useState(null);
@@ -1612,6 +1704,7 @@ const splitTable=(useLetter)=><div style={{flex:"0 0 50%",overflow:"hidden",disp
 </div>;
 
 return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padding:"20px 0 0 24px",paddingBottom:selectedCount?74:0}}>
+<div style={{paddingRight:24}}><LivePortfolioPanel contact={contact}/></div>
 <div style={{display:"flex",alignItems:"center",marginBottom:20,paddingRight:24}}>
   <div style={{flex:1,display:"flex",gap:6,justifyContent:"flex-start"}}>
     <div className={"vbtn"+(vm==="list"?" on":"")} title="List" onClick={()=>setVm("list")}><Ic name="List" size={13}/></div>
