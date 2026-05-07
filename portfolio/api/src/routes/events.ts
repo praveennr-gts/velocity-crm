@@ -64,13 +64,21 @@ export async function eventsRoutes(fastify: FastifyInstance): Promise<void> {
 
     // Hijack the raw response so we control the bytes ourselves; Fastify
     // is now hands-off for this socket.
+    // CORS: hijacking the response bypasses @fastify/cors, so echo the
+    // request's Origin header here. Browsers reject cross-origin SSE
+    // without these — and in dev the website is on :8091 while this API
+    // is on :3001, so it IS cross-origin.
+    const origin = String(req.headers.origin || '*');
     reply.hijack();
     const res = reply.raw;
     res.writeHead(200, {
-      'Content-Type':       'text/event-stream',
-      'Cache-Control':      'no-cache, no-transform',
-      'Connection':         'keep-alive',
-      'X-Accel-Buffering':  'no',  // disable proxy buffering (nginx)
+      'Content-Type':                'text/event-stream',
+      'Cache-Control':               'no-cache, no-transform',
+      'Connection':                  'keep-alive',
+      'X-Accel-Buffering':           'no',  // disable proxy buffering (nginx)
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Credentials': 'true',
+      'Vary':                        'Origin',
     });
     // Initial "ready" frame so the client knows the connection is live.
     res.write('event: ready\ndata: {}\n\n');

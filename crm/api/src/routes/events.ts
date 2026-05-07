@@ -38,13 +38,20 @@ export async function eventsRoutes(fastify: FastifyInstance): Promise<void> {
     }
     if (!agentId) return reply.code(401).send({ error: 'unauthorized' });
 
+    // CORS: hijacking the response bypasses @fastify/cors, so echo the
+    // request's Origin header here (browsers reject SSE without these
+    // when the connection is cross-origin, which it is in dev).
+    const origin = String(req.headers.origin || '*');
     reply.hijack();
     const res = reply.raw;
     res.writeHead(200, {
-      'Content-Type':       'text/event-stream',
-      'Cache-Control':      'no-cache, no-transform',
-      'Connection':         'keep-alive',
-      'X-Accel-Buffering':  'no',
+      'Content-Type':                'text/event-stream',
+      'Cache-Control':               'no-cache, no-transform',
+      'Connection':                  'keep-alive',
+      'X-Accel-Buffering':           'no',
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Credentials': 'true',
+      'Vary':                        'Origin',
     });
     res.write('event: ready\ndata: {}\n\n');
 
