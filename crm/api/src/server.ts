@@ -15,6 +15,8 @@ import { agentsRoutes } from './routes/agents.js';
 import { adminRoutes } from './routes/admin.js';
 import { peopleRoutes } from './routes/people.js';
 import { dismissedRoutes } from './routes/dismissed.js';
+import { eventsRoutes } from './routes/events.js';
+import { startEventsBus } from './lib/events-bus.js';
 import { pool } from './db/client.js';
 
 const app = Fastify({
@@ -59,6 +61,12 @@ await app.register(agentsRoutes);
 await app.register(adminRoutes);
 await app.register(peopleRoutes);
 await app.register(dismissedRoutes);
+await app.register(eventsRoutes);
+
+// Boot the LISTEN/NOTIFY bridge for real-time agent events. Connects to
+// the Portfolio DB on a dedicated client and feeds in-process SSE
+// subscribers. No-ops gracefully if PORTFOLIO_DATABASE_URL isn't set.
+await startEventsBus();
 
 // Graceful shutdown.
 const shutdown = async (signal: string) => {

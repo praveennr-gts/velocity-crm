@@ -1155,6 +1155,22 @@ function ListingChatPanel({listing,contact,account,onClose}){
     return()=>{cancelled=true;};
   },[account?.id,listing?.id]);
   useEffect(()=>{if(scrollRef.current)scrollRef.current.scrollTop=scrollRef.current.scrollHeight;},[messages.length]);
+  // Live-append: subscribe to the CRM's SSE stream and add incoming
+  // visitor messages to the open thread without a refresh. The server
+  // suppresses echo of the agent's own messages, so we only see visitor
+  // posts here.
+  useEffect(()=>{
+    if(!account || !listing?.id || !window.vPortfolioApi || !window.vPortfolioApi.onEvent) return;
+    const off = window.vPortfolioApi.onEvent(({type, data}) => {
+      if(type !== "listing_message_created") return;
+      if(data.accountId !== account.id || data.listingId !== listing.id) return;
+      setMessages(prev => prev.some(m => m.id === data.id) ? prev : [...prev, fromApi({
+        id: data.id, body: data.body, createdAt: data.createdAt,
+        authorUserId: data.authorUserId, authorAgentId: data.authorAgentId,
+      })]);
+    });
+    return () => off();
+  },[account?.id, listing?.id]);
   const canSend=!!account && !!draft.trim() && !sending;
   const send=async()=>{
     const t=draft.trim();

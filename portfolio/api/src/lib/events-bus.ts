@@ -39,6 +39,8 @@ export type PortfolioEvent =
       authorAgentId: string | null;
       body: string;
       createdAt: string;
+      visitorEmail?: string | null;
+      visitorName?:  string | null;
     };
 
 type Subscriber = (ev: PortfolioEvent) => void;

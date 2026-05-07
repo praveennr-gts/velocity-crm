@@ -455,6 +455,42 @@
     updateSavedSearch: (id,patch)=>portfolioRequest("PATCH","/saved-searches/"+id,{body:patch}),
     deleteSavedSearch: (id)=>portfolioRequest("DELETE","/saved-searches/"+id),
 
+    // ── Realtime event stream (SSE) ────────────────────────────────
+    // Holds one EventSource open while the CRM is loaded, scoped to the
+    // current agent. Pushes:
+    //   • listing_message_created — visitor sent a chat message
+    // Subscribers register via vPortfolioApi.onEvent(({type, data}) => ...)
+    // and receive scoped events filtered server-side by agentId.
+    onEvent: (function(){
+      let _es = null;
+      const subs = new Set();
+      function _open(){
+        if(_es) return;
+        const agentId = (window.__velocity && window.__velocity.activeAgentId)
+          || "00000000-0000-0000-0000-000000000002";  // SEED_AGENT_ID fallback
+        // Browsers' EventSource can't send headers; pass auth via querystring.
+        const url = "http://localhost:3000/events?agentId=" + encodeURIComponent(agentId);
+        try{
+          const es = new EventSource(url);
+          _es = es;
+          es.addEventListener("error", () => { if(es.readyState===2)_es=null; });
+          es.addEventListener("listing_message_created", (e) => {
+            try{
+              const data = JSON.parse(e.data);
+              for(const fn of subs){ try{ fn({type:"listing_message_created", data}); }catch(err){ console.warn("[crm onEvent]", err); } }
+            }catch{}
+          });
+        }catch(e){
+          console.warn("[crm onEvent] open failed:", e?.message||e);
+        }
+      }
+      return function onEvent(fn){
+        subs.add(fn);
+        _open();
+        return () => subs.delete(fn);
+      };
+    })(),
+
     listSavedListings: (accountId,status)=>portfolioRequest(
       "GET","/saved-listings",
       {params:{accountId,status}}

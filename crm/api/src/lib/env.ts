@@ -15,6 +15,13 @@ const EnvSchema = z.object({
   JWT_AUDIENCE: z.string().default('velocity-crm'),
   JWT_ORG_CLAIM: z.string().default('org'),
   JWT_AGENT_CLAIM: z.string().default('sub'),
+
+  // Portfolio service connection. The CRM API opens a dedicated LISTEN
+  // connection to the Portfolio DB so it can receive pg_notify events
+  // (chat messages, status changes) and push them to connected agents
+  // via SSE. Optional — when unset, real-time agent notifications are
+  // disabled and the CRM falls back to refresh-to-see behavior.
+  PORTFOLIO_DATABASE_URL: z.string().optional().or(z.literal('')),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
