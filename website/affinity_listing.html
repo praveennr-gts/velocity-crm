@@ -216,7 +216,7 @@ img,svg{display:block}
 <main class="body-wrap">
   <div>
     <div class="icon-bar">
-      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+      <svg id="saveBtn" title="Save to Portfolio" viewBox="0 0 24 24" fill="currentColor" style="transition:color .15s"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 6h-4V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zM10 4h4v2h-4z"/></svg>
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM13 9V3.5L18.5 9z"/></svg>
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2zm-2 0-8 5-8-5zm0 12H4V8l8 5 8-5z"/></svg>
@@ -346,7 +346,13 @@ img,svg{display:block}
 </footer>
 
 <script src="js/affinity-data.js"></script>
+<script src="js/portfolio-client.js"></script>
 <script>
+// Tells the visitor portfolio client which broker site this page represents.
+// In dev we resolve the uuid from this domain via GET /sites/by-domain.
+// At production deployment, swap this to the live domain.
+window.AFFINITY_DOMAIN = "affinity.example.com";
+
 const A = window.AFFINITY;
 const id = A.getQuery("id");
 const listing = A.findListing(id);
@@ -435,6 +441,75 @@ document.querySelectorAll(".tour-opt").forEach(t=>t.addEventListener("click",()=
 
 // Legal
 document.getElementById("legalBlurb").innerHTML = `All information is from sources deemed reliable but is subject to errors, omissions, changes in price, prior sale or withdrawal without notice. No representation is made as to the accuracy of any descriptions, measurements, square footages or acreage and should not be relied upon as such. All information herein should be confirmed by the customer. All rights to all content, including but not limited to photographs, videos and other graphics, are reserved to exclusively to the Broker who supplied such listing content. All advertising on this site is subject to the Federal Fair Housing Act.`;
+
+// ── Portfolio: Save (heart) button + saved-state indicator ─────────────
+// The flow:
+//   1. Resolve our siteId from the domain (one-time, then cached).
+//   2. Paint the save button: gold if this listing is already saved by
+//      the signed-in visitor, default gray otherwise.
+//   3. On click: if not signed in, open the sign-in/register modal; once
+//      signed in (or already), POST /saved-listings (status='Interested').
+(async function wireSaveButton(){
+  const VP = window.vPortfolioVisitor;
+  const saveBtn = document.getElementById("saveBtn");
+  if(!VP || !saveBtn) return;
+
+  // 1) Resolve siteId from the page's configured domain.
+  let siteId = null;
+  try{
+    const site = await VP.request("GET","/sites/by-domain",{ params:{ domain: window.AFFINITY_DOMAIN } });
+    siteId = site.id;
+    window.AFFINITY_SITE_ID = siteId;
+    // Re-render the header chip now that we know the siteId (so its
+    // "Sign In" click can pass it to the modal).
+    VP.renderHeader();
+  }catch(e){
+    console.warn("[affinity] could not resolve site by domain:", e?.message||e);
+    saveBtn.title = "Save unavailable — site not registered";
+    return;
+  }
+
+  const setSavedVisual = saved => {
+    saveBtn.style.color = saved ? "#d4a017" /* gold */ : "#bbb";
+    saveBtn.title = saved ? "Saved to your Portfolio" : "Save to Portfolio";
+  };
+
+  // 2) Initial paint — only meaningful if a visitor is signed in.
+  async function refreshSavedState(){
+    const id = VP.currentUser();
+    if(!id || !id.accountId){ setSavedVisual(false); return; }
+    try{
+      const r = await VP.listSavedListings(id.accountId);
+      const saved = (r.data||[]).some(row => row.listingId === listing.id);
+      setSavedVisual(saved);
+    }catch(e){
+      console.warn("[affinity] listSavedListings failed:", e?.message||e);
+    }
+  }
+  refreshSavedState();
+
+  // 3) Click handler: ensure signed in, then save.
+  saveBtn.style.cursor = "pointer";
+  saveBtn.addEventListener("click", async () => {
+    try{
+      const id = await VP.ensureSignedIn(siteId);
+      if(!id || !id.accountId){
+        alert("Couldn't determine your portfolio account. Try signing out and back in.");
+        return;
+      }
+      // POST /saved-listings is idempotent on (accountId, listingId) per the
+      // API contract — calling it twice for the same listing returns the
+      // existing row, so we can use it as a "save if not saved" gesture.
+      await VP.saveListing(id.accountId, listing.id, "Interested");
+      setSavedVisual(true);
+    }catch(e){
+      // Cancelled modal throws "Cancelled" — quietly ignore.
+      if(e && e.message === "Cancelled") return;
+      console.warn("[affinity] save failed:", e?.message||e);
+      alert("Couldn't save: " + (e?.message||e));
+    }
+  });
+})();
 </script>
 </body>
 </html>
