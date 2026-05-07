@@ -161,6 +161,40 @@ img,svg{display:block}
   .icon-bar{padding:0 20px}
   .gallery-nav{padding:0 20px}
 }
+/* ── Listing chat panel (visitor side) ─────────────────────────────────
+   Floating "Ask About This Listing" button in the bottom-right opens a
+   slide-in panel anchored to the right edge. Visually consistent with the
+   CRM agent's chat panel so the same thread reads identically on both
+   sides. */
+.chat-fab{position:fixed;right:24px;bottom:24px;background:#404078;color:#fff;padding:13px 20px;border-radius:30px;font-size:13px;font-weight:600;letter-spacing:.03em;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.18);display:flex;align-items:center;gap:8px;z-index:900;border:none;font-family:inherit}
+.chat-fab:hover{background:#33335f}
+.chat-fab svg{width:16px;height:16px}
+.chat-panel{position:fixed;top:0;right:0;bottom:0;width:400px;max-width:100vw;background:#fff;border-left:1px solid #e2e8f0;box-shadow:-12px 0 32px rgba(15,23,32,.10);z-index:1200;display:none;flex-direction:column;font-family:inherit}
+.chat-panel.open{display:flex}
+.chat-hdr{background:#000;color:#fff;padding:13px 16px;display:flex;align-items:center;gap:10px;flex-shrink:0}
+.chat-hdr-title{flex:1;font-size:13px;font-weight:600;text-align:center}
+.chat-hdr-close{background:transparent;border:none;color:rgba(255,255,255,.7);cursor:pointer;font-size:18px;line-height:1;padding:0 4px}
+.chat-hdr-close:hover{color:#fff}
+.chat-listing-strip{padding:12px 16px;display:flex;gap:12px;align-items:center;border-bottom:1px solid #eef1f6;flex-shrink:0}
+.chat-listing-strip .ph{width:60px;height:46px;border-radius:5px;background:#e2e8f0;flex-shrink:0;overflow:hidden}
+.chat-listing-strip .ph img{width:100%;height:100%;object-fit:cover}
+.chat-listing-strip .info{flex:1;min-width:0}
+.chat-listing-strip .info .a{font-size:13px;font-weight:700;color:#0f1f75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-listing-strip .info .c{font-size:11.5px;color:#64748b;margin-top:2px}
+.chat-listing-strip .info .p{font-size:11.5px;color:#0f1f75;font-weight:600;margin-top:3px}
+.chat-body{flex:1;overflow-y:auto;padding:16px 16px 8px;display:flex;flex-direction:column;gap:12px}
+.chat-body .empty{margin:auto;color:#94a3b8;font-size:12.5px;text-align:center;padding:0 24px}
+.chat-msg-agent,.chat-msg-visitor{font-size:12.5px;line-height:1.5;max-width:82%;padding:10px 12px;word-break:break-word}
+.chat-msg-agent{align-self:flex-start;background:#f1f5f9;color:#334155;border-radius:4px 12px 12px 12px}
+.chat-msg-visitor{align-self:flex-end;background:#dde2f5;color:#1e293b;border-radius:12px 4px 12px 12px}
+.chat-time{font-size:10px;color:#94a3b8;align-self:var(--align,flex-start);margin-top:-8px}
+.chat-input-bar{padding:12px 14px;border-top:1px solid #eef1f6;background:#f8fafc;flex-shrink:0}
+.chat-input-row{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #d4d4e8;border-radius:8px;padding:8px 10px}
+.chat-input-row input{flex:1;border:none;outline:none;background:transparent;font-size:13px;color:#334155;font-family:inherit}
+.chat-input-row input:disabled{color:#94a3b8}
+.chat-send{width:30px;height:30px;border-radius:6px;border:none;background:#404078;color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.chat-send:disabled{background:#cbd5e1;cursor:default}
+.chat-send svg{width:14px;height:14px}
 </style>
 </head>
 <body>
@@ -347,6 +381,35 @@ img,svg{display:block}
   </div>
 </footer>
 
+<!-- ── Floating chat button + panel ──────────────────────────────────── -->
+<button id="chatFab" class="chat-fab" type="button">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+  Ask Your Agent
+</button>
+<aside id="chatPanel" class="chat-panel" aria-hidden="true">
+  <div class="chat-hdr">
+    <div class="chat-hdr-title">Chat About This Listing</div>
+    <button id="chatClose" class="chat-hdr-close" aria-label="Close">×</button>
+  </div>
+  <div class="chat-listing-strip">
+    <div class="ph"><img id="chatPhoto" alt=""/></div>
+    <div class="info">
+      <div class="a" id="chatAddr"></div>
+      <div class="c" id="chatCity"></div>
+      <div class="p" id="chatPriceSpecs"></div>
+    </div>
+  </div>
+  <div id="chatBody" class="chat-body"></div>
+  <div class="chat-input-bar">
+    <div class="chat-input-row">
+      <input id="chatInput" type="text" placeholder="Ask a question…" autocomplete="off"/>
+      <button id="chatSend" class="chat-send" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg>
+      </button>
+    </div>
+  </div>
+</aside>
+
 <script src="js/affinity-data.js"></script>
 <script src="js/portfolio-client.js"></script>
 <script>
@@ -492,6 +555,104 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
 
   // 3) Click handler: ensure signed in, then save.
   saveBtn.style.cursor = "pointer";
+  // ── Listing chat panel (visitor side) ──────────────────────────────
+  // Same /listing-messages endpoints the agent's CRM panel hits, so both
+  // sides see the same thread. Panel opens on the floating "Ask Your
+  // Agent" button; gates on sign-in (re-uses ensureSignedIn).
+  (function wireChat(){
+    const fab        = document.getElementById("chatFab");
+    const panel      = document.getElementById("chatPanel");
+    const closeBtn   = document.getElementById("chatClose");
+    const bodyEl     = document.getElementById("chatBody");
+    const inputEl    = document.getElementById("chatInput");
+    const sendEl     = document.getElementById("chatSend");
+    if(!fab || !panel) return;
+
+    // Populate the listing strip in the chat header.
+    document.getElementById("chatPhoto").src = PEXELS[photoIdx % PEXELS.length];
+    document.getElementById("chatAddr").textContent = listing.addr;
+    document.getElementById("chatCity").textContent = listing.city;
+    document.getElementById("chatPriceSpecs").textContent =
+      A.fmtPrice(listing.price) + ' · ' + (listing.beds||0) + ' BD · ' + (listing.baths||0) + ' BA';
+
+    const fmtTime = ts => {
+      const d = new Date(ts); let h = d.getHours(); const m = String(d.getMinutes()).padStart(2,"0");
+      const ap = h>=12?"PM":"AM"; h = h%12 || 12;
+      const mo = String(d.getMonth()+1).padStart(2,"0"), dd = String(d.getDate()).padStart(2,"0");
+      return mo+"-"+dd+" "+h+":"+m+" "+ap;
+    };
+    function renderMessages(rows){
+      if(!rows.length){
+        bodyEl.innerHTML = '<div class="empty">No messages yet. Send the first one below — your agent will get notified.</div>';
+        return;
+      }
+      bodyEl.innerHTML = rows.map(r => {
+        const mine = !!r.authorUserId;     // visitor authored
+        const cls  = mine ? 'chat-msg-visitor' : 'chat-msg-agent';
+        const tcls = 'chat-time' + (mine ? '' : '');
+        const align = mine ? 'flex-end' : 'flex-start';
+        return ''
+          + '<div class="chat-time" style="--align:'+align+'">'+fmtTime(r.createdAt)+'</div>'
+          + '<div class="'+cls+'">'+escapeHtml(r.body)+'</div>';
+      }).join('');
+      bodyEl.scrollTop = bodyEl.scrollHeight;
+    }
+    function escapeHtml(s){
+      return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    }
+
+    async function loadThread(){
+      const id = VP.currentUser();
+      if(!id || !id.accountId){
+        bodyEl.innerHTML = '<div class="empty">Sign in to chat about this listing.</div>';
+        return;
+      }
+      bodyEl.innerHTML = '<div class="empty">Loading…</div>';
+      try{
+        const r = await VP.listMessages(id.accountId, listing.id);
+        renderMessages(r.data || []);
+      }catch(e){
+        bodyEl.innerHTML = '<div class="empty" style="color:#b91c1c">Couldn\'t load messages: '+(e?.message||e)+'</div>';
+      }
+    }
+    function openPanel(){ panel.classList.add("open"); panel.setAttribute("aria-hidden","false"); inputEl.focus(); }
+    function closePanel(){ panel.classList.remove("open"); panel.setAttribute("aria-hidden","true"); }
+
+    fab.addEventListener("click", async () => {
+      try{
+        // Gate: ensure signed in. ensureSignedIn either no-ops or opens the
+        // sign-in/register modal. After it returns we know we have an
+        // accountId for the API calls.
+        const cur = await VP.ensureSignedIn(siteId);
+        if(!cur || !cur.accountId) return;
+        openPanel();
+        loadThread();
+      }catch(e){ /* user cancelled the modal */ }
+    });
+    closeBtn.addEventListener("click", closePanel);
+
+    // Send-button enable/disable mirrors the input's value.
+    inputEl.addEventListener("input", () => { sendEl.disabled = !inputEl.value.trim(); });
+    inputEl.addEventListener("keydown", e => {
+      if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); sendEl.click(); }
+    });
+    sendEl.addEventListener("click", async () => {
+      const text = inputEl.value.trim();
+      const id = VP.currentUser();
+      if(!text || !id || !id.accountId) return;
+      sendEl.disabled = true; inputEl.disabled = true;
+      try{
+        await VP.sendMessage(id.accountId, listing.id, text);
+        inputEl.value = "";
+        await loadThread();
+      }catch(e){
+        alert("Couldn't send: " + (e?.message||e));
+      }finally{
+        inputEl.disabled = false; sendEl.disabled = !inputEl.value.trim(); inputEl.focus();
+      }
+    });
+  })();
+
   saveBtn.addEventListener("click", async () => {
     try{
       const id = await VP.ensureSignedIn(siteId);
