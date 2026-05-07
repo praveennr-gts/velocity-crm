@@ -1808,7 +1808,7 @@ const radiusLayerRef2=useRef(null);const radiusHandleRef2=useRef(null);const rad
 // The hook resolves once per contact and feeds both the LivePortfolioPanel
 // banner (read-only summary) and the in-row PflioCell dropdowns (read+write).
 const portfolioData=useContactSavedListings(contact);
-const{byListingId:apiByListingId,account:portfolioAccount,reloadListings}=portfolioData;
+const{byListingId:apiByListingId,account:portfolioAccount,reloadListings,savedListings}=portfolioData;
 
 // Effective status precedence: API row → local optimistic override → mock
 // data. This means the API is the source of truth wherever a saved-listing
@@ -1824,8 +1824,39 @@ const effPflio=l=>{
 const handlePflioChange=(listing,uiStatus)=>persistPflioChange({
   listing,uiStatus,apiByListingId,portfolioAccount,setPflioMap,reloadListings,where:"PortfolioTab"
 });
-const pflioCounts=useMemo(()=>{const c={};LISTING_DATA.forEach(l=>{const p=effPflio(l);if(p)c[p]=(c[p]||0)+1;});return c;},[pflioMap]);
-const filtered=useMemo(()=>{let r=LISTING_DATA.filter(l=>{const p=effPflio(l);return p&&(pflioFilter?p===pflioFilter:true);});r.sort((a,b)=>{const d=sd==="asc"?1:-1;if(sk==="price")return d*(a.price-b.price);if(sk==="beds")return d*(a.beds-b.beds);if(sk==="sqft")return d*(a.sqft-b.sqft);if(sk==="type")return d*a.type.localeCompare(b.type);if(sk==="laAct")return d*a.laAct.localeCompare(b.laAct);return d*a.addr.localeCompare(b.addr);});return r;},[sk,sd,pflioFilter,pflioMap]);
+// ── Filter + sort: drives the Portfolio table, the map markers, and the
+// pagination count. The Portfolio tab is now API-driven: we iterate the
+// saved-listing rows the API returned for this contact's account, then
+// JOIN against LISTING_DATA (mock listing details) for address/price/etc.
+//
+// When the real listings backend ships, swap the LISTING_DATA lookup for
+// an ElasticSearch-keyed fetch — nothing else here changes.
+const pflioCounts=useMemo(()=>{
+  const c={};
+  for(const r of savedListings){
+    const ui=fromApiStatus(r.status);
+    if(ui)c[ui]=(c[ui]||0)+1;
+  }
+  return c;
+},[savedListings]);
+const filtered=useMemo(()=>{
+  const detailsById={};
+  for(const l of LISTING_DATA)detailsById[l.id]=l;
+  const rows=[];
+  for(const r of savedListings){
+    const detail=detailsById[r.listingId];
+    // Orphan: API row references a listing that isn't in the current
+    // (mock) catalog. Common in dev because LISTING_DATA ids regenerate
+    // per page load. Skipping is correct; the row will show up again
+    // whenever the matching listing reappears.
+    if(!detail)continue;
+    const ui=fromApiStatus(r.status);
+    if(pflioFilter && ui!==pflioFilter)continue;
+    rows.push(detail);
+  }
+  rows.sort((a,b)=>{const d=sd==="asc"?1:-1;if(sk==="price")return d*(a.price-b.price);if(sk==="beds")return d*(a.beds-b.beds);if(sk==="sqft")return d*(a.sqft-b.sqft);if(sk==="type")return d*a.type.localeCompare(b.type);if(sk==="laAct")return d*a.laAct.localeCompare(b.laAct);return d*a.addr.localeCompare(b.addr);});
+  return rows;
+},[savedListings,sk,sd,pflioFilter]);
 useEffect(()=>setPage(1),[sk,sd,pflioFilter]);
 
 /* ── Map init (shared by "map" and "tour" views) ── */
