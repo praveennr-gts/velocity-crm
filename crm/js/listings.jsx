@@ -1183,31 +1183,16 @@ const[page,setPage]=useState(1);const[sk,setSk]=useState("addr");const[sd,setSd]
 // here is reflected when the user switches to the Portfolio tab and vice
 // versa. See useContactSavedListings near the top of this file.
 const portfolioData=useContactSavedListings(contact);
-const{byListingId:apiByListingId,reloadListings}=portfolioData;
+const{byListingId:apiByListingId,reloadListings,account:portfolioAccount}=portfolioData;
 const effPflio=l=>{
   const apiRow=apiByListingId[l.id];
   if(apiRow)return fromApiStatus(apiRow.status);
   if(pflioMap[l.id]!==undefined)return pflioMap[l.id];
   return l.pflio;
 };
-const handlePflioChange=async(listing,uiStatus)=>{
-  const apiRow=apiByListingId[listing.id];
-  if(apiRow&&uiStatus){
-    const apiStatus=toApiStatus(uiStatus);
-    setPflioMap(p=>({...p,[listing.id]:uiStatus}));
-    try{
-      await window.vPortfolioApi.setListingStatus(apiRow.id,apiStatus);
-      setPflioMap(p=>{const n={...p};delete n[listing.id];return n;});
-      reloadListings();
-    }catch(e){
-      console.warn("[ListingsTab] setListingStatus failed:",e?.message||e);
-      alert("Couldn't update status: "+(e?.message||e));
-      reloadListings();
-    }
-  }else{
-    setPflioMap(p=>({...p,[listing.id]:uiStatus}));
-  }
-};
+const handlePflioChange=(listing,uiStatus)=>persistPflioChange({
+  listing,uiStatus,apiByListingId,portfolioAccount,setPflioMap,reloadListings,where:"ListingsTab"
+});
 const hasSwitchedRef=useRef(false);const[exitingMap,setExitingMap]=useState(false);const fromMapExitRef=useRef(false);
 const setVmAnim=(v)=>{hasSwitchedRef.current=true;if(vm==="map"&&v!=="map"&&!exitingMap){setExitingMap(true);fromMapExitRef.current=true;setTimeout(()=>{setExitingMap(false);setVm(v);},380);}else{fromMapExitRef.current=false;setVm(v);}};
 const mapDivRef=useRef(null);const mapRef=useRef(null);const boundaryLayerRef=useRef(null);
@@ -1619,6 +1604,51 @@ function useContactSavedListings(contact){
   return{loading:acct.loading,error:acct.error,account:acct.account,savedListings,byListingId,refresh,reloadListings};
 }
 
+// ── persistPflioChange ────────────────────────────────────────────────────
+// Shared write path for the Portfolio status dropdown (PflioCell).
+//   • Listing already saved on server → PATCH the new status.
+//   • Listing not yet saved + we have a Portfolio account → POST a new
+//     saved_listing row (this is the "agent marks interest for visitor"
+//     gesture; source defaults to 'agent_suggestion' server-side).
+//   • No Portfolio account at all (contact hasn't registered) → fall back
+//     to a local-only override so the UI still feels responsive, but we
+//     surface a quiet warning so the agent knows it isn't persisted.
+//
+// Both tabs (Listings + Portfolio) call this through their own
+// `handlePflioChange` thin wrapper, which closes over per-tab state. We
+// route `setPflioMap` and `reloadListings` in as args rather than reading
+// them from a context so the data flow stays explicit + reviewable.
+async function persistPflioChange({listing,uiStatus,apiByListingId,portfolioAccount,setPflioMap,reloadListings,where}){
+  const apiRow=apiByListingId[listing.id];
+  // Optimistic paint first — keep the UI snappy regardless of branch.
+  setPflioMap(p=>({...p,[listing.id]:uiStatus}));
+  try{
+    if(apiRow&&uiStatus){
+      // Existing row → status transition.
+      await window.vPortfolioApi.setListingStatus(apiRow.id,toApiStatus(uiStatus));
+    }else if(!apiRow&&uiStatus&&portfolioAccount){
+      // No row yet → create one. Server defaults source='agent_suggestion'
+      // because we're authenticated as an agent.
+      await window.vPortfolioApi.post("/saved-listings",{
+        accountId: portfolioAccount.id,
+        listingId: listing.id,
+        status:    toApiStatus(uiStatus),
+      });
+    }else if(!portfolioAccount){
+      console.warn("["+where+"] no Portfolio account for this contact — change is local-only");
+      return;
+    }
+    // Clear our local override + pull fresh server state so
+    // statusChangedAt / author attribution / new id reflect reality.
+    setPflioMap(p=>{const n={...p};delete n[listing.id];return n;});
+    reloadListings();
+  }catch(e){
+    console.warn("["+where+"] persistPflioChange failed:",e?.message||e);
+    alert("Couldn't save status: "+(e?.message||e));
+    reloadListings();
+  }
+}
+
 // ── LivePortfolioPanel ────────────────────────────────────────────────────
 // Banner at the top of the contact's Portfolio tab. Shows count of saved
 // listings + breakdown by status (Suggested / Interested / Go Tour / etc.).
@@ -1791,38 +1821,9 @@ const effPflio=l=>{
   return l.pflio;
 };
 
-// Dropdown change handler — wires PflioCell to PATCH /saved-listings/:id.
-// Behavior:
-//   • If the listing is already saved on the server, PATCH the new status
-//     and refresh from the API (status_changed_at + author attribution
-//     are filled in server-side).
-//   • If it's not saved yet, just stash in pflioMap. Step 6 ("Suggest for
-//     client" row action) will replace this branch with a real POST.
-//   • Status "" (cleared from dropdown) currently only clears the local
-//     override — server soft-delete is intentionally a separate gesture.
-const handlePflioChange=async(listing,uiStatus)=>{
-  const apiRow=apiByListingId[listing.id];
-  if(apiRow&&uiStatus){
-    const apiStatus=toApiStatus(uiStatus);
-    // Optimistic UI: paint the new status immediately, then reconcile
-    // with the server response. On error we fall back to the previous
-    // value via reloadListings() pulling fresh truth.
-    setPflioMap(p=>({...p,[listing.id]:uiStatus}));
-    try{
-      await window.vPortfolioApi.setListingStatus(apiRow.id,apiStatus);
-      // Clear local override + pull fresh row so statusChangedAt etc.
-      // reflect the server.
-      setPflioMap(p=>{const n={...p};delete n[listing.id];return n;});
-      reloadListings();
-    }catch(e){
-      console.warn("[PortfolioTab] setListingStatus failed:",e?.message||e);
-      alert("Couldn't update status: "+(e?.message||e));
-      reloadListings();
-    }
-  }else{
-    setPflioMap(p=>({...p,[listing.id]:uiStatus}));
-  }
-};
+const handlePflioChange=(listing,uiStatus)=>persistPflioChange({
+  listing,uiStatus,apiByListingId,portfolioAccount,setPflioMap,reloadListings,where:"PortfolioTab"
+});
 const pflioCounts=useMemo(()=>{const c={};LISTING_DATA.forEach(l=>{const p=effPflio(l);if(p)c[p]=(c[p]||0)+1;});return c;},[pflioMap]);
 const filtered=useMemo(()=>{let r=LISTING_DATA.filter(l=>{const p=effPflio(l);return p&&(pflioFilter?p===pflioFilter:true);});r.sort((a,b)=>{const d=sd==="asc"?1:-1;if(sk==="price")return d*(a.price-b.price);if(sk==="beds")return d*(a.beds-b.beds);if(sk==="sqft")return d*(a.sqft-b.sqft);if(sk==="type")return d*a.type.localeCompare(b.type);if(sk==="laAct")return d*a.laAct.localeCompare(b.laAct);return d*a.addr.localeCompare(b.addr);});return r;},[sk,sd,pflioFilter,pflioMap]);
 useEffect(()=>setPage(1),[sk,sd,pflioFilter]);
