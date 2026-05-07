@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>Affinity — Print Listing</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet"/>
+<style>
+@page { size: letter; margin: 0; }
+:root{
+  --header-bg:#1b2f59;
+  --price:#000c5b;
+  --addr:#58585a;
+  --muted:#666;
+  --tile:#eef2f8;
+  --desc-bg:#f7f7f7;
+  --reduced:#b14232;
+  --tag:#002349;
+  --page-border:#e2e2e2;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{font-family:"Open Sans",sans-serif;color:var(--addr);background:#dcdcdc;-webkit-font-smoothing:antialiased;font-size:12px;line-height:1.4}
+.toolbar{max-width:612px;margin:14px auto 8px;display:flex;gap:8px;justify-content:flex-end;font-family:"Open Sans",sans-serif}
+.toolbar button{height:30px;padding:0 14px;background:#1b2f59;color:#fff;border:none;border-radius:3px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
+.toolbar button:hover{background:#0f1f44}
+
+.page{width:612px;min-height:792px;margin:0 auto 24px;background:#fff;border:1px solid var(--page-border);position:relative;overflow:hidden}
+
+/* ── Header ── */
+.hdr{height:81px;background:var(--header-bg);display:flex;align-items:center;padding-right:16px;color:#fff;position:relative}
+.hdr .photo{width:65px;height:81px;object-fit:cover;flex-shrink:0;background:#2b3f6a;display:block}
+.hdr .agent{padding:14px 0 14px 14px;display:flex;flex-direction:column;justify-content:center;gap:6px;flex:1}
+.hdr .agent .nm{font-family:"Open Sans",sans-serif;font-weight:700;font-size:13px;color:#fff;line-height:1.1}
+.hdr .agent .row{display:flex;align-items:center;gap:5px;font-size:12px;color:#fff;font-weight:400}
+.hdr .agent .row svg{width:11px;height:11px;color:#fff;flex-shrink:0}
+.hdr .brand{position:absolute;right:16px;top:50%;transform:translateY(-50%);text-align:right;color:#fff;font-family:"Montserrat",sans-serif;line-height:1.05}
+.hdr .brand .b1{font-size:18px;font-weight:700;letter-spacing:.04em}
+.hdr .brand .b2{font-size:8px;font-weight:400;letter-spacing:.32em;margin-top:3px;text-transform:uppercase}
+
+/* ── Cards container ── */
+.cards{padding:15px;display:flex;flex-direction:column;gap:18px}
+
+/* ── Print Card ── */
+.pcard{position:relative;width:582px;height:216px;background:#fff;display:flex;flex-direction:column}
+.pcard .body{display:grid;grid-template-columns:216px 1fr;gap:0;height:150px;position:relative}
+.pcard .body .hero{width:216px;height:150px;background:#cccccc;overflow:hidden;position:relative}
+.pcard .body .hero .banner{bottom:0;top:auto;left:0}
+.pcard .body .hero img{width:100%;height:100%;object-fit:cover;display:block}
+.pcard .body .right-col{display:flex;flex-direction:column;padding-left:8px;height:150px;justify-content:space-between}
+.pcard .head-row{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.pcard .head-row .l{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pcard .head-row .r{display:flex;flex-direction:column;gap:2px;text-align:right;flex-shrink:0}
+.pcard .addr{font-family:"Open Sans",sans-serif;font-weight:600;font-size:12px;color:var(--addr);line-height:1.2}
+.pcard .city{font-family:"Open Sans",sans-serif;font-weight:400;font-size:10px;color:var(--muted);line-height:1.3}
+.pcard .price{font-family:"Open Sans",sans-serif;font-weight:600;font-size:12px;color:var(--price);line-height:1.2}
+.pcard .ptype{font-family:"Open Sans",sans-serif;font-weight:400;font-size:10px;color:var(--muted);line-height:1.3}
+.pcard .details{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,18px);gap:1px;margin-top:6px}
+.pcard .details .tile{background:var(--tile);display:flex;align-items:center;justify-content:center;font-family:"Open Sans",sans-serif;font-weight:400;font-size:9px;color:var(--muted);text-align:center}
+.pcard .thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;margin-top:6px;height:57px}
+.pcard .thumbs .tn{overflow:hidden;background:#bbb}
+.pcard .thumbs .tn img{width:100%;height:100%;object-fit:cover;display:block}
+
+.pcard .desc{height:58px;background:var(--desc-bg);padding:6px 9px;font-family:"Open Sans",sans-serif;font-weight:400;font-size:8px;line-height:11px;color:var(--muted);text-align:justify;overflow:hidden;margin-top:8px}
+.pcard .desc .more{color:var(--price);font-weight:400;cursor:pointer}
+
+/* ── Banner tags ── */
+.banner{position:absolute;top:0;left:0;height:21px;display:flex;z-index:2;font-family:"Open Sans",sans-serif;font-weight:700;font-size:9px;color:#fff;text-transform:uppercase;letter-spacing:.04em}
+.banner .stripe{width:16px;height:21px}
+.banner .label{padding:0 8px;display:flex;align-items:center;background:rgba(0,0,0,0.6)}
+.banner.reduced .stripe{background:var(--reduced)}
+.banner.reduced .label{background:rgba(0,0,0,0.6)}
+.banner.openhouse .stripe{background:var(--tag)}
+.banner.openhouse .label{background:rgba(0,0,0,0.5);font-family:"Montserrat",sans-serif;font-size:10px;text-transform:none;letter-spacing:0}
+
+/* Print rules */
+@media print{
+  body{background:#fff}
+  .toolbar{display:none}
+  .page{margin:0;border:none;page-break-after:always;width:612px;height:792px}
+  .page:last-child{page-break-after:auto}
+}
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <button onclick="window.print()">Print / Save as PDF</button>
+</div>
+
+<div class="page" id="page1">
+  <div class="hdr">
+    <img class="photo" id="agentPhoto" src="https://images.pexels.com/photos/2379004/pexels-photo-2379004.jpeg?auto=compress&cs=tinysrgb&w=200" alt="Agent"/>
+    <div class="agent">
+      <div class="nm">Stephan Huggins</div>
+      <div class="row">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2m6.93 6h-2.95a15.6 15.6 0 0 0-1.38-3.56A8 8 0 0 1 18.92 8M12 4.04A14 14 0 0 1 13.91 8h-3.82A14 14 0 0 1 12 4.04M4.26 14a8 8 0 0 1 0-4h3.38a16.5 16.5 0 0 0 0 4m.82 2h2.95a15.6 15.6 0 0 0 1.38 3.56A8 8 0 0 1 5.08 16m2.95-8H5.08a8 8 0 0 1 4.33-3.56A15.6 15.6 0 0 0 8.03 8M12 19.96A14 14 0 0 1 10.09 16h3.82A14 14 0 0 1 12 19.96m2.34-5.96H9.66a14.5 14.5 0 0 1 0-4h4.68a14.5 14.5 0 0 1 0 4m.25 5.56A15.6 15.6 0 0 0 15.97 16h2.95a8 8 0 0 1-4.33 3.56M16.36 14a16.5 16.5 0 0 0 0-4h3.38a8 8 0 0 1 0 4z"/></svg>
+        <span>917-957-7554</span>
+      </div>
+      <div class="row">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.62 10.79a15 15 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.58.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1 11.4 11.4 0 0 0 .57 3.58 1 1 0 0 1-.25 1z"/></svg>
+        <span>917-957-7556</span>
+      </div>
+    </div>
+    <div class="brand">
+      <div class="b1">AFFINITY</div>
+      <div class="b2">Real Estate</div>
+    </div>
+  </div>
+
+  <div class="cards" id="cardsContainer"></div>
+</div>
+
+<script src="js/affinity-data.js"></script>
+<script>
+const A = window.AFFINITY;
+const PHOTOS = [
+  "https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/2089696/pexels-photo-2089696.jpeg?auto=compress&cs=tinysrgb&w=400",
+  "https://images.pexels.com/photos/1396132/pexels-photo-1396132.jpeg?auto=compress&cs=tinysrgb&w=400",
+  "https://images.pexels.com/photos/261102/pexels-photo-261102.jpeg?auto=compress&cs=tinysrgb&w=400",
+  "https://images.pexels.com/photos/1438832/pexels-photo-1438832.jpeg?auto=compress&cs=tinysrgb&w=400"
+];
+
+const SAMPLE_DESC = `Your home in the sky. Construction is well underway. Aston Martin's first exclusively branded residential high rise with an estimated delivery in 2023. In this first exclusive development partnership with Aston Martin, the interiors are inspired by the brand's 105 year history, the interiors are inspired by the brand's 105 year history, DNA and esthetic through subtle details and craftsmanship while taking into considerati`;
+
+const cards = [
+  { addr:"1200 Park Avenue, 20A", city:"Upper East Side, New York, NY", type:"Condominium", price:2500000, beds:5, fullBaths:3, partialBaths:2, sqft:5500, ppsf:2500, fees:10000, taxes:30000, acres:5, banner:null },
+  { addr:"1200 Park Avenue, 20A", city:"Upper East Side, New York, NY", type:"Condominium", price:2500000, beds:5, fullBaths:3, partialBaths:2, sqft:5500, ppsf:2500, fees:10000, taxes:30000, acres:5, banner:{kind:"reduced",label:"Reduced"} },
+  { addr:"1200 Park Avenue, 20A", city:"Upper East Side, New York, NY", type:"Condominium", price:2500000, beds:5, fullBaths:3, partialBaths:2, sqft:5500, ppsf:2500, fees:10000, taxes:30000, acres:5, banner:{kind:"openhouse",label:"Open House"} }
+];
+
+function fmtPrice(n){ return "$"+(n||0).toLocaleString("en-US"); }
+function fmtNum(n){ return (n||0).toLocaleString("en-US"); }
+
+const container = document.getElementById("cardsContainer");
+container.innerHTML = cards.map(c => `
+  <div class="pcard">
+    <div class="body">
+      <div class="hero">
+        <img src="${PHOTOS[0]}" alt="${c.addr}"/>
+        ${c.banner ? `<div class="banner ${c.banner.kind}"><div class="stripe"></div><div class="label">${c.banner.label}</div></div>` : ``}
+      </div>
+      <div class="right-col">
+        <div class="head-row">
+          <div class="l">
+            <div class="addr">${c.addr}</div>
+            <div class="city">${c.city}</div>
+          </div>
+          <div class="r">
+            <div class="price">${fmtPrice(c.price)}</div>
+            <div class="ptype">${c.type}</div>
+          </div>
+        </div>
+        <div class="details">
+          <div class="tile">${c.beds} Bedrooms</div>
+          <div class="tile">${c.fullBaths} Full Baths</div>
+          <div class="tile">${c.partialBaths} Partial Baths</div>
+          <div class="tile">${fmtNum(c.sqft)} SF</div>
+          <div class="tile">$${fmtNum(c.ppsf)}/SF</div>
+          <div class="tile">${fmtPrice(c.fees)} Fees</div>
+          <div class="tile">${fmtPrice(c.taxes)} Taxes</div>
+          <div class="tile">${c.acres} Acres</div>
+        </div>
+        <div class="thumbs">
+          <div class="tn"><img src="${PHOTOS[1]}" alt=""/></div>
+          <div class="tn"><img src="${PHOTOS[2]}" alt=""/></div>
+          <div class="tn"><img src="${PHOTOS[3]}" alt=""/></div>
+          <div class="tn"><img src="${PHOTOS[4]}" alt=""/></div>
+        </div>
+      </div>
+    </div>
+    <div class="desc">${SAMPLE_DESC} <span class="more">More…</span></div>
+  </div>
+`).join("");
+</script>
+</body>
+</html>

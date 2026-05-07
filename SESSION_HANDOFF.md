@@ -3,6 +3,12 @@
 Snapshot of where we left off, what's been built, what's pending, and the
 test plan to validate it. Use this alongside CLAUDE.md to orient.
 
+> **⚠ Path note (May 2026 reorg):** the project was restructured. The CRM
+> application now lives under `crm/` (not the root). Path references in this
+> document that read `db/migrations/...`, `api/src/...`, `js/...` should be
+> interpreted as `crm/db/migrations/...`, `crm/api/src/...`, `crm/js/...`.
+> See the project root `README.md` for the new top-level layout.
+
 ---
 
 ## What just shipped

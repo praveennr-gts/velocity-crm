@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>Affinity — Search Results</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --gray:#58585a;
+  --gray-mute:#999;
+  --light-gray:#e8e8e8;
+  --neutral-gray:#ccc;
+  --light-light-gray:#f8f8f8;
+  --row-alt:#f5f5fa;
+  --emphasis:#00004b;
+  --btn:#404078;
+  --btn-hover:#33335f;
+  --filter-bg:#e3e3e4;
+  --status-warm:#f6c765;
+  --status-new:#6ab785;
+  --status-closed:#7a6ab7;
+  --status-hot:#dd7479;
+  --subtitle:#8080a5;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;font-family:"Montserrat",sans-serif;color:var(--gray);background:#fff;font-size:12px;line-height:1.5;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit}
+img,svg{display:block}
+input{font-family:inherit}
+
+/* ── Header ── */
+.site-hdr{background:#fff;border-bottom:1px solid var(--neutral-gray);height:88px;display:flex;align-items:center;justify-content:space-between;padding:19px 20px;position:relative}
+.brand{font-family:"Montserrat",sans-serif;font-size:30px;font-weight:800;letter-spacing:.02em;color:#1f1f1f;line-height:1;width:150px;height:50px;display:flex;align-items:center}
+.nav-main{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:20px;font-size:12px;font-weight:600;color:var(--gray);text-transform:uppercase}
+.nav-main a:hover, .nav-main a.active{color:var(--btn)}
+.hdr-actions{display:flex;gap:23px;align-items:center;color:var(--gray);padding:7px}
+.hdr-actions svg{width:16px;height:16px;cursor:pointer}
+.hdr-actions svg:hover{color:var(--btn)}
+.flag{width:16px;height:14px;display:inline-block;background:linear-gradient(to bottom,#b22234 0 33%,#fff 33% 67%,#3c3b6e 67% 100%);border-radius:1px;cursor:pointer}
+
+/* ── Filter Bar ── */
+.filter-bar{display:grid;grid-template-columns:1fr 1fr;background:var(--filter-bg);border-bottom:1px solid var(--neutral-gray);border-top:1px solid var(--neutral-gray)}
+.filter-section{display:flex;gap:0;padding:20px;align-items:center}
+.filter-section.left{border-right:1px solid var(--neutral-gray)}
+.loc-pill{background:var(--light-light-gray);border:1px solid var(--neutral-gray);height:30px;display:inline-flex;align-items:center;gap:5px;padding:7px;border-radius:3px 0 0 3px;font-size:12px;color:var(--emphasis);margin-right:-1px}
+.loc-input{flex:1;background:#fff;border:1px solid var(--neutral-gray);height:30px;display:flex;align-items:center;justify-content:space-between;padding:7px;font-size:12px;color:var(--gray-mute);margin-right:-1px}
+.loc-input input{flex:1;border:none;outline:none;font-size:12px;color:var(--gray);background:transparent;padding:0}
+.loc-input input::placeholder{color:var(--gray-mute)}
+.loc-input .x{color:var(--gray-mute);cursor:pointer;font-size:14px;line-height:1}
+.loc-add{background:var(--light-light-gray);border:1px solid var(--neutral-gray);width:30px;height:30px;display:flex;align-items:center;justify-content:center;color:var(--gray);cursor:pointer;border-radius:0 3px 3px 0}
+.loc-add svg{width:12px;height:12px}
+.filter-section.right{display:flex;gap:10px}
+.f-select{flex:1;background:var(--light-light-gray);border:1px solid var(--neutral-gray);height:30px;display:flex;align-items:center;justify-content:space-between;padding:7px;border-radius:3px;font-size:12px;color:var(--gray);cursor:pointer}
+.f-select:hover{background:#fff}
+.f-select .caret{color:var(--gray-mute);font-size:8px}
+
+/* ── Saved Listing Bar ── */
+.saved-bar{display:flex;width:100%}
+.left-col{display:flex;flex-direction:column}
+.saved-btn{flex:1;height:26px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;color:#fff;letter-spacing:.05em}
+.saved-btn.active{background:var(--btn)}
+.saved-btn.zero{background:var(--emphasis);color:var(--gray-mute)}
+.saved-btn.toured{background:var(--emphasis)}
+
+/* ── Main split layout ── */
+.split{display:grid;grid-template-columns:1fr 1fr}
+.results-pane{padding:20px;display:flex;flex-direction:column;gap:20px;overflow:hidden}
+.map-pane{position:relative;background:#bcbcbc;border-left:1px solid var(--neutral-gray);min-height:800px}
+
+/* ── Header info ── */
+.title-row{display:flex;flex-direction:column;gap:15px;align-items:center}
+.title-row h1{margin:0;display:flex;align-items:center;justify-content:center;gap:5px;font-family:"Montserrat",sans-serif;font-size:24px;font-weight:600;color:var(--emphasis);text-align:center}
+.title-row h1 svg{width:22px;height:22px;color:var(--emphasis)}
+.title-row .sub{font-size:13px;color:#6e7073;text-align:center;font-weight:400}
+
+/* ── View row ── */
+.view-row{background:var(--light-light-gray);display:flex;align-items:center;justify-content:space-between;padding:5px}
+.view-toggles{display:flex;gap:10px}
+.view-btn{width:30px;height:30px;background:var(--light-light-gray);border:1px solid var(--neutral-gray);border-radius:3px;color:var(--gray);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.view-btn.on{background:var(--btn);border-color:var(--btn);color:#fff}
+.view-btn svg{width:16px;height:16px}
+.results-mode{display:flex;align-items:center;gap:10px}
+.rmode{display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-size:12px;color:var(--gray)}
+.rmode .rd{width:16px;height:16px;border-radius:50%;border:1px solid var(--neutral-gray);background:#fff;position:relative;flex-shrink:0}
+.rmode.on .rd::after{content:"";position:absolute;top:3px;left:3px;width:8px;height:8px;background:var(--btn);border-radius:50%}
+.rmode.on .rd{border-color:var(--btn)}
+.sort-sel{width:128px;height:30px;border:1px solid var(--neutral-gray);background:#fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='6' viewBox='0 0 8 6'><polygon points='0,0 8,0 4,6' fill='%23999'/></svg>") no-repeat right 9px center;font-family:inherit;font-size:12px;color:var(--gray);border-radius:3px;cursor:pointer;-webkit-appearance:none;appearance:none;padding:0 24px 0 9px}
+
+/* ── Card grid ── */
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.card{background:#fff;border:1px solid var(--light-gray);overflow:hidden;cursor:pointer;display:flex;flex-direction:column}
+.card-photo{position:relative;aspect-ratio:340/250;background:#0d1628;overflow:hidden}
+.card-photo svg, .card-photo img{width:100%;height:100%;display:block;object-fit:cover}
+.card-topbar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;height:23px;z-index:2}
+.card-pill{background:rgba(0,0,0,.7);height:23px;display:inline-flex;align-items:center;gap:5px;padding:0 5px;width:90px}
+.card-pill .sq{width:11px;height:11px;border-radius:2px;background:var(--status-warm)}
+.card-pill.interested .sq{background:var(--status-warm)}
+.card-pill.gotour .sq{background:var(--status-new)}
+.card-pill.toured .sq{background:var(--status-closed)}
+.card-pill.uninterested .sq{background:var(--status-hot)}
+.card-pill .lbl{font-size:9px;color:#fff;flex:1}
+.card-pill .drop{width:6px;height:3px;background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='6' height='3' viewBox='0 0 6 3'><polygon points='0,0 6,0 3,3' fill='white'/></svg>") no-repeat center}
+.card-date{flex:1;background:rgba(0,0,0,.7);height:23px;display:flex;align-items:center;justify-content:flex-end;padding:0 5px;color:#fff;font-size:9px}
+.new-strip{position:absolute;left:0;bottom:0;display:flex;height:20px;z-index:2;color:#fff;font-size:9px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.new-strip .green{background:#7ab560;width:20px;height:100%}
+.new-strip .label{background:rgba(0,0,0,.7);padding:0 9px;display:flex;align-items:center;height:100%}
+
+.card-details{padding:15px 20px;display:flex;flex-direction:column;gap:10px;position:relative;background:#fff}
+.card-eyebrow{font-size:13px;font-weight:600;color:var(--subtitle);text-transform:uppercase;letter-spacing:.02em}
+.card-addr{font-size:15px;font-weight:600;color:#54565a;line-height:22px;display:block}
+.card-addr:hover{color:var(--btn)}
+.card-city{font-size:12px;color:#666;font-weight:400}
+.card-fav{position:absolute;top:11px;right:10px;display:flex;flex-direction:column;gap:8px;align-items:center;color:var(--gray-mute)}
+.card-fav svg{width:16px;height:16px;cursor:pointer}
+.card-fav svg:hover{color:var(--btn)}
+
+.card-meta{background:var(--light-light-gray);display:flex;justify-content:space-between;align-items:flex-start;padding:15px 20px;gap:10px}
+.card-meta .col{display:flex;flex-direction:column;gap:10px}
+.card-meta .col.right{align-items:flex-end;text-align:right}
+.card-meta .lbl{font-size:12px;color:#666;font-weight:400;line-height:1}
+.card-meta .val{font-size:15px;font-weight:600;line-height:22px}
+.card-meta .col.left .val{color:var(--emphasis)}
+.card-meta .col.right .val{color:var(--gray)}
+
+.card-broker{background:var(--light-light-gray);text-align:center;font-size:9px;color:#666;padding:0 0 5px}
+
+/* ── Pagination ── */
+.pager{display:flex;justify-content:center;align-items:center;gap:3px;padding:0}
+.pager a{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;background:var(--row-alt);font-size:12px;color:var(--gray);border-radius:3px;font-weight:400}
+.pager a.on{background:var(--btn);color:#fff}
+.pager a:hover:not(.on){background:#e8e8f0}
+.pager a.arrow{color:var(--gray)}
+.pager a.arrow svg{width:8px;height:8px}
+
+/* ── Breadcrumb ── */
+.crumb{display:flex;gap:2px;align-items:center;font-size:12px;color:#666}
+.crumb a{color:#666}
+.crumb a:hover{color:var(--btn)}
+.crumb .sep{display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px}
+.crumb .sep svg{width:5px;height:8px;color:#666}
+
+/* ── Map pane ── */
+.map-tabs{position:absolute;top:0;left:0;right:0;display:flex;gap:1px;z-index:5}
+.map-tabs button{flex:1;height:26px;border:none;background:rgba(0,0,0,.7);font-family:inherit;font-size:9px;font-weight:600;color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:7px;text-transform:uppercase;letter-spacing:.05em}
+.map-tabs button.on{background:#000}
+.map-tabs button:hover:not(.on){background:rgba(0,0,0,.85)}
+.map-tabs svg{width:12px;height:12px}
+.map{position:absolute;inset:0;background:#bcbcbc}
+.map svg.basemap{width:100%;height:100%;display:block}
+.cluster{position:absolute;background:var(--emphasis);color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:400;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.25);transform:translate(-50%,-50%);cursor:pointer;font-family:"Montserrat",sans-serif}
+.map-zoom{position:absolute;left:10px;bottom:106px;width:28px;background:#fff;border-radius:2px;box-shadow:0 1px 3px rgba(0,0,0,0.2);display:flex;flex-direction:column;overflow:hidden}
+.map-zoom button{width:28px;height:26px;border:none;background:#fff;font-size:18px;color:var(--gray);cursor:pointer;border-bottom:1px solid #e6e6e6}
+.map-zoom button:last-child{border-bottom:none}
+.map-streetview{position:absolute;left:10px;bottom:65px;width:28px;height:28px;background:#fff;border-radius:2px;box-shadow:0 1px 3px rgba(0,0,0,0.2);display:flex;align-items:center;justify-content:center;color:var(--gray);font-size:18px}
+.map-attrib{position:absolute;bottom:0;left:50%;transform:translateX(-50%);font-family:Roboto,sans-serif;font-size:10px;color:rgba(0,0,0,0.8);background:rgba(245,245,245,0.8);padding:3px 8px;display:flex;gap:8px}
+.google-logo{position:absolute;left:10px;bottom:33px;height:26px;width:66px;color:#fff;font-family:"Product Sans",Arial,sans-serif;font-size:18px;font-weight:500;display:flex;align-items:center;letter-spacing:.5px;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+
+/* ── Footer ── */
+.site-ftr{background:var(--gray);color:#fff;display:flex;flex-direction:column;align-items:center}
+.site-ftr-menu{display:flex;flex-wrap:wrap;justify-content:center;gap:20px;padding:20px;width:100%}
+.site-ftr-menu a{font-size:12px;font-weight:600;color:#fff;text-transform:uppercase;letter-spacing:.02em}
+.site-ftr-menu a:hover{color:var(--light-gray)}
+.social{display:flex;justify-content:center;gap:20px;align-items:center;padding:20px;border-top:1px solid var(--light-gray);width:100%}
+.social svg{width:16px;height:16px;cursor:pointer;color:#fff}
+.social svg:hover{color:var(--light-gray)}
+.legal{padding:0 20px 20px;font-size:9px;line-height:1.5;text-align:center;color:var(--light-gray);width:100%;display:flex;flex-direction:column;gap:20px;align-items:center}
+.legal .copy{color:#fff}
+
+@media (max-width:1100px){
+  .split{grid-template-columns:1fr}
+  .map-pane{display:none}
+  .filter-bar{grid-template-columns:1fr}
+  .filter-section.left{border-right:none;border-bottom:1px solid var(--neutral-gray)}
+  .nav-main{display:none}
+  .cards{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<header class="site-hdr">
+  <a class="brand" href="affinity_listings.html">AFFINITY</a>
+  <nav class="nav-main">
+    <a class="active" href="affinity_listings.html">Sales</a>
+    <a href="affinity_listings.html?type=Rentals">Rentals</a>
+    <a href="#">Agents</a>
+    <a href="#">Locations</a>
+    <a href="#">Offices</a>
+    <a href="#">About</a>
+  </nav>
+  <div class="hdr-actions">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5" stroke-linecap="round"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>
+    <span class="flag" title="EN"></span>
+  </div>
+</header>
+
+<div class="filter-bar">
+  <div class="filter-section left">
+    <div class="loc-pill">Miami</div>
+    <div class="loc-input">
+      <input placeholder="Enter Location"/>
+      <span class="x">×</span>
+    </div>
+    <button class="loc-add" title="Nearby">
+      <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="6" cy="6" r="2"/><line x1="6" y1="0" x2="6" y2="2"/><line x1="6" y1="10" x2="6" y2="12"/><line x1="0" y1="6" x2="2" y2="6"/><line x1="10" y1="6" x2="12" y2="6"/></svg>
+    </button>
+  </div>
+  <div class="filter-section right">
+    <div class="f-select"><span>Status</span><span class="caret">▼</span></div>
+    <div class="f-select"><span>Price</span><span class="caret">▼</span></div>
+    <div class="f-select"><span>Bedrooms</span><span class="caret">▼</span></div>
+    <div class="f-select"><span>Bathrooms</span><span class="caret">▼</span></div>
+    <div class="f-select"><span>More</span><span class="caret">▼</span></div>
+  </div>
+</div>
+
+<div class="split">
+  <div class="left-col">
+    <div class="saved-bar">
+      <div class="saved-btn active">35 SAVED</div>
+      <div class="saved-btn zero">0 GO TOUR</div>
+      <div class="saved-btn toured">2 TOURED</div>
+    </div>
+    <div class="results-pane">
+    <div class="title-row">
+      <h1>
+        <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15 9 22 9.5 17 14 18.5 21 12 17.5 5.5 21 7 14 2 9.5 9 9"/></svg>
+        <span id="resultCount">14,818</span> Homes for Sale
+      </h1>
+      <div class="sub">In Battery Park City, Central Park South, Murray Hill, Upper East Side, Upper West Side</div>
+    </div>
+
+    <div class="view-row">
+      <div class="view-toggles">
+        <button class="view-btn" title="Gallery"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></button>
+        <button class="view-btn on" title="Grid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+        <button class="view-btn" title="Map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg></button>
+      </div>
+      <div class="results-mode">
+        <div class="rmode on"><span class="rd"></span>All Results</div>
+        <div class="rmode"><span class="rd"></span>Sync Map</div>
+      </div>
+      <select class="sort-sel">
+        <option>New Listings</option>
+        <option>Price (Low to High)</option>
+        <option>Price (High to Low)</option>
+        <option>Bedrooms</option>
+      </select>
+    </div>
+
+    <div class="cards" id="cardGrid"></div>
+
+    <div class="pager">
+      <a href="#" class="arrow"><svg viewBox="0 0 8 8" fill="currentColor"><polygon points="8,0 8,8 0,4"/></svg></a>
+      <a href="#" class="on">1</a>
+      <a href="#">2</a>
+      <a href="#">3</a>
+      <a href="#">4</a>
+      <a href="#">5</a>
+      <a href="#">21</a>
+      <a href="#">31</a>
+      <a href="#">…</a>
+      <a href="#">34</a>
+      <a href="#" class="arrow"><svg viewBox="0 0 8 8" fill="currentColor"><polygon points="0,0 0,8 8,4"/></svg></a>
+    </div>
+
+    <div class="crumb">
+      <a href="#">New York</a><span class="sep"><svg viewBox="0 0 5 8" fill="currentColor"><path d="M0 0v8l5-4z"/></svg></span>
+      <a href="#">Manhattan</a><span class="sep"><svg viewBox="0 0 5 8" fill="currentColor"><path d="M0 0v8l5-4z"/></svg></span>
+      <span style="color:#666">Downtown Manhattan</span>
+    </div>
+    </div>
+  </div>
+
+  <div class="map-pane">
+    <div class="map-tabs">
+      <button class="on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>Location</button>
+      <button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 4 15 6 21 4 21 18 15 20 9 18 3 20"/><line x1="9" y1="4" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="20"/></svg>Map</button>
+      <button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>Radius</button>
+      <button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l4-4 4 4 6-6 4 4"/></svg>Draw</button>
+    </div>
+    <div class="map">
+      <svg class="basemap" viewBox="0 0 600 800" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <rect width="600" height="800" fill="#dde6e8"/>
+        <path d="M0,200 Q120,180 220,240 T420,300 Q520,360 600,340 L600,600 Q480,640 360,620 T140,560 Q60,500 0,520 Z" fill="#e8eded"/>
+        <path d="M0,0 L600,0 L600,180 Q480,200 380,180 T200,160 Q100,150 0,180 Z" fill="#e2e8e6"/>
+        <path d="M250,400 Q300,420 320,460 T380,540 Q400,600 360,640 L300,640 Q260,600 250,540 T220,460 Z" fill="#c8d8df" opacity=".55"/>
+        <g stroke="#f4d978" stroke-width="3" fill="none" opacity=".75">
+          <path d="M0,300 Q200,280 400,320 T600,340"/>
+          <path d="M100,0 Q140,200 180,400 T240,800"/>
+          <path d="M0,500 Q300,490 600,520"/>
+          <path d="M380,0 Q360,300 400,500 T420,800"/>
+        </g>
+        <g stroke="#f0c050" stroke-width="1.5" fill="none" opacity=".55">
+          <path d="M0,150 L600,170"/>
+          <path d="M0,420 L600,440"/>
+          <path d="M0,650 L600,670"/>
+          <path d="M150,0 L170,800"/>
+          <path d="M450,0 L470,800"/>
+        </g>
+        <text x="80" y="120" font-family="Montserrat" font-size="11" fill="#888" font-weight="500">Yonkers</text>
+        <text x="320" y="280" font-family="Montserrat" font-size="11" fill="#888" font-weight="500">Manhattan</text>
+        <text x="120" y="380" font-family="Montserrat" font-size="11" fill="#888" font-weight="500">Newark</text>
+        <text x="450" y="450" font-family="Montserrat" font-size="11" fill="#888" font-weight="500">Long Island</text>
+        <text x="200" y="600" font-family="Montserrat" font-size="11" fill="#888" font-weight="500">Staten Island</text>
+      </svg>
+      <div class="cluster" style="left:50%;top:50%;width:116px;height:116px;font-size:14px">12K</div>
+      <div class="map-zoom">
+        <button>+</button>
+        <button>−</button>
+      </div>
+      <div class="map-streetview" title="Street view">⌖</div>
+      <div class="google-logo">Google</div>
+      <div class="map-attrib">Map data ©2026 Google · Terms of Use · Report a map error</div>
+    </div>
+  </div>
+</div>
+
+<footer class="site-ftr">
+  <div class="site-ftr-menu">
+    <a href="affinity_listings.html">Sales</a>
+    <a href="affinity_listings.html?type=Rentals">Rentals</a>
+    <a href="#">Agents</a>
+    <a href="#">Locations</a>
+    <a href="#">Offices</a>
+    <a href="#">About</a>
+  </div>
+  <div class="social">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM8.34 18H5.67V9.94h2.67V18zM7 8.77a1.55 1.55 0 1 1 0-3.1 1.55 1.55 0 0 1 0 3.1zM18.34 18h-2.67v-3.92c0-.94-.02-2.14-1.3-2.14-1.31 0-1.51 1.02-1.51 2.07V18h-2.67V9.94h2.56v1.1h.04c.36-.68 1.23-1.4 2.53-1.4 2.7 0 3.2 1.78 3.2 4.1V18z"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor"/></svg>
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M22.675 0H1.325C.593 0 0 .593 0 1.325v21.351C0 23.407.593 24 1.325 24H12.82v-9.294H9.692v-3.622h3.128V8.413c0-3.1 1.893-4.788 4.659-4.788 1.325 0 2.463.099 2.795.143v3.24l-1.918.001c-1.504 0-1.795.715-1.795 1.763v2.313h3.587l-.467 3.622h-3.12V24h6.116c.73 0 1.323-.593 1.323-1.325V1.325C24 .593 23.407 0 22.675 0z"/></svg>
+  </div>
+  <div class="legal">
+    <div>All information is from sources deemed reliable but is subject to errors, omissions, changes in price, prior sale or withdrawal without notice. No representation is made as to the accuracy of any descriptions, measurements, square footages or acreage and should not be relied upon as such. All information herein should be confirmed by the customer. All rights to all content, including but not limited to photographs, videos and other graphics, are reserved to exclusively to the Broker who supplied such listing content. All advertising on this site is subject to the Federal Fair Housing Act.</div>
+    <div class="copy">© 2025 Affinity Real Estate | Terms of Use</div>
+  </div>
+</footer>
+
+<script src="js/affinity-data.js"></script>
+<script>
+const A = window.AFFINITY;
+const listings = A.loadListings().slice(0, 4);
+
+const PHOTO_PALETTES = [
+  ["#3b5b6f","#7a9bac","#c8d6dc","EXTERIOR"],
+  ["#6b5847","#a48864","#d9c5a3","INTERIOR"],
+  ["#4a5d4c","#8aa67b","#c6d4ad","GROUNDS"],
+  ["#5a4a6b","#8e7da3","#c6b8d4","SUITE"],
+  ["#7a4a3a","#b07a5e","#dcb89a","FACADE"],
+  ["#3d4f6b","#7088a8","#b9c6d6","VIEW"]
+];
+
+const PEXELS_PHOTOS = [
+  "https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/2089696/pexels-photo-2089696.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/1396132/pexels-photo-1396132.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/261102/pexels-photo-261102.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/1438832/pexels-photo-1438832.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/2724749/pexels-photo-2724749.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/2102587/pexels-photo-2102587.jpeg?auto=compress&cs=tinysrgb&w=800"
+];
+
+function dateLabel(seed){
+  const m = (seed % 12) + 1;
+  const d = (seed * 3 % 28) + 1;
+  const y = 23 + (seed % 3);
+  return m+"-"+d+"-"+y;
+}
+
+const STATUSES = [
+  { kind:"interested", label:"Interested" },
+  { kind:"gotour", label:"Go Tour" },
+  { kind:"toured", label:"Toured" },
+  { kind:"uninterested", label:"Unintersted" }
+];
+
+function statusFor(idx, seed){
+  return STATUSES[(idx + seed) % STATUSES.length];
+}
+
+function newStripFor(idx){
+  if(idx % 3 === 1) return `NEW LISTING ${(idx*2+3)%9 + 2} DAYS AGO`;
+  return null;
+}
+
+const grid = document.getElementById("cardGrid");
+const html = listings.map((l, idx) => {
+  const seed = (String(l.id).charCodeAt(0)||80) + idx;
+  const st = statusFor(idx, seed);
+  const strip = newStripFor(idx);
+  const cityShort = (l.city.split(",")[0] || "").toUpperCase();
+  const photoUrl = PEXELS_PHOTOS[seed % PEXELS_PHOTOS.length];
+  return `
+    <div class="card" data-id="${l.id}">
+      <div class="card-photo">
+        <img src="${photoUrl}" alt="${l.addr}" loading="lazy"/>
+        <div class="card-topbar">
+          <div class="card-pill ${st.kind}">
+            <span class="sq"></span>
+            <span class="lbl">${st.label}</span>
+            <span class="drop"></span>
+          </div>
+          <div class="card-date">${dateLabel(seed)}</div>
+        </div>
+        ${strip ? `<div class="new-strip"><span class="green"></span><span class="label">${strip}</span></div>` : ``}
+      </div>
+      <div class="card-details">
+        <div class="card-eyebrow">${cityShort}</div>
+        <a class="card-addr" href="affinity_listing.html?id=${encodeURIComponent(l.id)}">${l.addr}</a>
+        <div class="card-city">${l.city} 10021</div>
+        <div class="card-fav">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="1"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="18" x2="13" y2="18"/></svg>
+        </div>
+      </div>
+      <div class="card-meta">
+        <div class="col left">
+          <span class="lbl">${l.beds} BD | ${l.baths} BA</span>
+          <span class="val">${A.fmtPrice(l.price)}</span>
+        </div>
+        <div class="col right">
+          <span class="lbl">${l.type}</span>
+          <span class="val">${A.fmtNum(l.sqft)} SF</span>
+        </div>
+      </div>
+      <div class="card-broker">Listing by: Affinity Realty</div>
+    </div>
+  `;
+}).join("");
+grid.innerHTML = html;
+
+grid.addEventListener("click",(e)=>{
+  const card = e.target.closest(".card");
+  if(!card) return;
+  if(e.target.closest(".card-fav")) return;
+  if(e.target.closest("a")) return;
+  window.location.href = "affinity_listing.html?id="+encodeURIComponent(card.dataset.id);
+});
+</script>
+</body>
+</html>

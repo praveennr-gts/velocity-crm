@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>Affinity — Property Details</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --gray:#58585a;
+  --gray-mute:#999;
+  --light-gray:#e8e8e8;
+  --neutral-gray:#ccc;
+  --row-alt:#f5f5fa;
+  --btn:#404078;
+  --btn-hover:#33335f;
+  --header-bg:#fff;
+  --header-border:#ccc;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;font-family:"Montserrat",sans-serif;color:var(--gray);background:#fff;font-size:12px;line-height:1.5;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit}
+img,svg{display:block}
+
+/* ── Top Header ── */
+.site-hdr{background:var(--header-bg);border-bottom:1px solid var(--header-border);height:88px;display:flex;align-items:center;justify-content:space-between;padding:19px 20px;position:relative}
+.brand{font-family:"Montserrat",sans-serif;font-size:30px;font-weight:800;letter-spacing:.02em;color:#1f1f1f;line-height:1;width:150px;height:50px;display:flex;align-items:center}
+.nav-main{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:20px;font-size:12px;font-weight:600;color:var(--gray);text-transform:uppercase}
+.nav-main a{padding:0;letter-spacing:.02em}
+.nav-main a:hover{color:var(--btn)}
+.hdr-actions{display:flex;gap:23px;align-items:center;color:var(--gray);padding:7px}
+.hdr-actions svg{width:16px;height:16px;cursor:pointer}
+.hdr-actions svg:hover{color:var(--btn)}
+.flag{width:16px;height:14px;display:inline-block;background:linear-gradient(to bottom,#b22234 0 33%,#fff 33% 67%,#3c3b6e 67% 100%);border-radius:1px;cursor:pointer}
+
+/* ── Hero (with overlay tabs) ── */
+.hero{position:relative;height:620px;overflow:hidden;background:#1a1a1a;border-left:1px solid var(--neutral-gray)}
+.hero img,.hero .heroph{width:100%;height:100%;object-fit:cover;display:block}
+.viewtabs{position:absolute;left:0;right:0;top:0;display:grid;grid-template-columns:repeat(6,1fr);gap:1px;z-index:2}
+.viewtabs button{height:26px;border:none;background:rgba(0,0,0,.7);color:#fff;font-family:inherit;font-size:9px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:7px;transition:.15s}
+.viewtabs button.on{background:#000}
+.viewtabs button:hover:not(.on){background:rgba(0,0,0,.85)}
+.viewtabs svg{width:12px;height:12px}
+.hero-overlay{position:absolute;left:0;right:0;bottom:0;height:70px;background:rgba(0,0,0,.5);display:flex;justify-content:space-between;align-items:stretch;color:#fff}
+.hero-addr{display:flex;flex-direction:column;justify-content:space-between;padding:15px 20px}
+.hero-addr h1{font-size:24px;font-weight:600;margin:0;line-height:1;color:#fff}
+.hero-addr .sub{font-size:14px;font-weight:400;color:#fff;line-height:20px}
+.hero-price{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;padding:17px 20px 15px}
+.hero-price .pr{font-size:22px;font-weight:600;color:#fff;line-height:1;text-align:right}
+.hero-price .specs{font-size:14px;color:#fff;display:flex;gap:6px;align-items:center;text-transform:uppercase;height:10px;padding:3px 0}
+.hero-price .specs .it{display:inline-flex;align-items:center;gap:6px}
+.hero-price .specs svg{width:12px;height:12px;color:#fff}
+
+/* ── Body ── */
+.body-wrap{padding:20px;display:grid;grid-template-columns:1fr 345px;gap:20px;align-items:start}
+
+/* Icon bar (above 3 cards) */
+.icon-bar{background:var(--light-gray);height:35px;display:flex;align-items:center;justify-content:space-between;padding:0 80px;color:#bbb;font-size:16px;margin-bottom:20px}
+.icon-bar svg{width:16px;height:16px;color:#bbb;cursor:pointer}
+.icon-bar svg:hover{color:var(--btn)}
+
+/* Fact tables */
+.facts-row{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-bottom:20px}
+.fact-card{background:#fff;border:1px solid var(--light-gray)}
+.fact-card .fhdr{padding:0 10px;height:35px;display:flex;align-items:center;justify-content:flex-start;background:var(--light-gray);font-size:12px;font-weight:600;color:var(--gray);text-align:left;text-transform:uppercase;border-bottom:1px solid var(--light-gray)}
+.fact-card .frow{display:flex;justify-content:space-between;align-items:center;padding:0 10px;height:35px;font-size:12px;border-bottom:1px solid var(--light-gray);background:#fff}
+.fact-card .frow:nth-child(even){background:var(--row-alt)}
+.fact-card .frow:last-child{border-bottom:none}
+.fact-card .flabel{color:var(--gray)}
+.fact-card .fval{color:var(--gray)}
+.fact-card .fval .caret{display:inline-block;margin-left:4px;font-size:9px;color:#888}
+
+/* Description / Amenities sections */
+.section{background:#fff;border:1px solid var(--light-gray);margin-bottom:20px}
+.section .shdr{padding:0 10px;height:35px;display:flex;align-items:center;justify-content:flex-start;background:var(--light-gray);font-size:12px;font-weight:600;color:var(--gray);text-align:left;text-transform:uppercase;border-bottom:1px solid var(--light-gray)}
+.section .sbody{padding:20px;font-size:14px;line-height:20px;color:var(--gray);text-align:justify}
+.section .sbody p{margin:0 0 14px}
+.section .sbody p:last-child{margin-bottom:0}
+
+/* Amenities grid */
+.amen-grid{padding:20px;display:grid;grid-template-columns:repeat(4,1fr);gap:15px}
+.amen{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--gray)}
+.amen .dot{width:5px;height:5px;border-radius:50%;background:var(--gray);flex-shrink:0}
+
+/* Breadcrumb */
+.breadcrumb{display:flex;align-items:center;gap:2px;font-size:12px;color:#666;margin-top:0}
+.breadcrumb a:hover{color:var(--btn)}
+.breadcrumb .sep{display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px}
+.breadcrumb .sep svg{width:5px;height:8px;color:#666}
+
+/* ── Sidebar ── */
+.side{position:sticky;top:20px;align-self:start;display:flex;flex-direction:column;gap:20px;width:345px}
+
+.gallery-nav{background:var(--light-gray);height:35px;display:flex;justify-content:space-between;align-items:center;padding:0 80px}
+.gallery-nav button{border:none;background:transparent;color:#bbb;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;font-size:16px}
+.gallery-nav button:hover{color:var(--btn)}
+.gallery-nav svg{width:16px;height:16px}
+
+.contact-col{background:var(--row-alt);display:flex;flex-direction:column;gap:4px}
+.logo-block{padding:7px;background:var(--row-alt);border-bottom:4px solid #fff}
+.logo-inner{background:#fff;height:90px;display:flex;align-items:center;justify-content:center;padding:10px}
+.logo-inner .aw{font-family:"Montserrat",sans-serif;font-size:32px;font-weight:600;color:var(--gray);font-style:italic;line-height:1;text-align:center}
+.logo-inner .aws{display:block;font-size:8px;letter-spacing:.18em;text-transform:uppercase;color:#9a9a9a;font-weight:500;margin-top:4px;font-style:normal}
+
+.agent-card{display:flex;flex-direction:column;background:var(--row-alt);border-bottom:4px solid #fff}
+.agent-row{display:flex;align-items:stretch;justify-content:space-between;height:90px;cursor:pointer;border-bottom:4px solid #fff;background:var(--row-alt)}
+.agent-row:last-child{border-bottom:none}
+.agent-info{flex:1;display:flex;flex-direction:column;gap:6px;padding:14px}
+.agent-top{display:flex;align-items:center;gap:8px}
+.agent-row .radio{width:16px;height:16px;border:1px solid var(--neutral-gray);border-radius:50%;flex-shrink:0;position:relative;background:#fff}
+.agent-row.on .radio::after{content:"";position:absolute;top:3px;left:3px;width:8px;height:8px;background:var(--btn);border-radius:50%}
+.agent-row.on .radio{border-color:var(--btn)}
+.agent-row .nm{font-size:14px;font-weight:600;color:var(--gray);line-height:20px}
+.agent-row .ph{font-size:12px;color:var(--gray);padding-left:24px;line-height:1.5}
+.agent-row .pic{width:75px;align-self:stretch;flex-shrink:0;overflow:hidden;background:#d0d0d0}
+.agent-row .pic img{width:100%;height:100%;object-fit:cover;display:block}
+.agent-row .pic svg{width:100%;height:100%}
+
+/* Inquiry form */
+.inquiry{padding:20px;background:var(--row-alt)}
+.inquiry h3{margin:0 0 6px;font-size:15px;font-weight:600;color:var(--gray);display:flex;align-items:center;gap:5px;line-height:22px}
+.inquiry h3 svg{width:16px;height:16px;color:var(--gray)}
+.inquiry .form{display:flex;flex-direction:column;gap:6px}
+.inquiry input,.inquiry textarea{width:100%;height:30px;padding:0 9px;border:1px solid var(--neutral-gray);font-family:inherit;font-size:12px;color:var(--gray);background:#fff;border-radius:0}
+.inquiry input::placeholder,.inquiry textarea::placeholder{color:var(--gray-mute)}
+.inquiry input:focus,.inquiry textarea:focus{outline:none;border-color:var(--btn)}
+.inquiry textarea{resize:vertical;min-height:90px;height:auto;padding:9px}
+.tour-block{padding:12px 0 14px}
+.tour-block h3{margin:0 0 10px}
+.tour-opts{display:flex;flex-direction:column;gap:6px;padding:0 20px;font-size:12px;color:var(--gray)}
+.tour-opt{display:flex;align-items:center;gap:5px;cursor:pointer;height:16px}
+.tour-opt .cb{width:16px;height:16px;border:1px solid var(--neutral-gray);border-radius:50%;position:relative;flex-shrink:0;background:#fff}
+.tour-opt.on .cb::after{content:"";position:absolute;top:3px;left:3px;width:8px;height:8px;background:var(--gray);border-radius:50%}
+.btn-submit{width:100%;height:26px;background:var(--btn);color:#fff;border:none;font-family:inherit;font-size:12px;font-weight:600;text-transform:uppercase;cursor:pointer;border-radius:3px;margin-top:6px;letter-spacing:.05em}
+.btn-submit:hover{background:var(--btn-hover)}
+.captcha-note{margin-top:6px;font-size:9px;color:var(--gray-mute);text-align:center;font-style:italic;line-height:13px}
+
+/* ── Footer ── */
+.site-ftr{background:var(--gray);color:#fff;display:flex;flex-direction:column;align-items:center}
+.site-ftr-menu{display:flex;flex-wrap:wrap;justify-content:center;gap:20px;padding:20px;width:100%}
+.site-ftr-menu a{font-size:12px;font-weight:600;color:#fff;text-transform:uppercase;letter-spacing:.02em}
+.site-ftr-menu a:hover{color:var(--light-gray)}
+.social{display:flex;justify-content:center;gap:20px;align-items:center;padding:20px;border-top:1px solid var(--light-gray);width:100%}
+.social svg{width:16px;height:16px;cursor:pointer;color:#fff}
+.social svg:hover{color:var(--light-gray)}
+.legal{padding:0 20px 20px;font-size:9px;line-height:1.5;text-align:center;color:var(--light-gray);width:100%;display:flex;flex-direction:column;gap:20px;align-items:center}
+.legal .copy{color:#fff}
+
+@media (max-width:1100px){
+  .body-wrap{grid-template-columns:1fr}
+  .side{position:static;width:auto}
+  .facts-row{grid-template-columns:1fr}
+  .amen-grid{grid-template-columns:1fr 1fr}
+  .nav-main{display:none}
+  .hero-overlay{flex-direction:column;align-items:stretch;height:auto}
+  .hero-price{align-items:flex-start}
+  .hero-price .pr{text-align:left}
+  .icon-bar{padding:0 20px}
+  .gallery-nav{padding:0 20px}
+}
+</style>
+</head>
+<body>
+
+<header class="site-hdr">
+  <a class="brand" href="affinity_listings.html">AFFINITY</a>
+  <nav class="nav-main">
+    <a href="affinity_listings.html">Sales</a>
+    <a href="affinity_listings.html?type=Rentals">Rentals</a>
+    <a href="#">Agents</a>
+    <a href="#">Locations</a>
+    <a href="#">Offices</a>
+    <a href="#">About</a>
+  </nav>
+  <div class="hdr-actions">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5" stroke-linecap="round"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>
+    <span class="flag" title="EN"></span>
+  </div>
+</header>
+
+<section class="hero">
+  <img class="heroph" id="heroPhoto" alt=""/>
+  <div class="viewtabs">
+    <button>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>Expand</button>
+    <button class="on">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 15l-5-5-9 9"/></svg>Photos</button>
+    <button>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="14" height="12" rx="1"/><path d="M17 10l4-2v8l-4-2z"/></svg>Video</button>
+    <button>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M5 19l3-3M16 8l3-3"/><circle cx="12" cy="12" r="3"/></svg>Tour</button>
+    <button>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18"/><path d="M3 9h18M9 21V9M15 9v6"/></svg>Plan</button>
+    <button>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4l-6 2v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v16M15 6v16"/></svg>Map</button>
+  </div>
+  <div class="hero-overlay">
+    <div class="hero-addr">
+      <h1 id="heroAddr">123 Street Address</h1>
+      <div class="sub" id="heroCity">City, State, Zip</div>
+    </div>
+    <div class="hero-price">
+      <div class="pr" id="heroPrice">$0,000,000</div>
+      <div class="specs">
+        <span class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 18v-3a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v3M4 12V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4M2 18v3M22 18v3"/></svg><strong id="heroBeds">0</strong> BD</span>
+        <span class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12V6a2 2 0 0 1 2-2h2v2H5v6M3 12h18M5 12v3a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4v-3M7 19l-1 2M17 19l1 2"/></svg><strong id="heroBaths">0</strong> BA</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<main class="body-wrap">
+  <div>
+    <div class="icon-bar">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 6h-4V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zM10 4h4v2h-4z"/></svg>
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM13 9V3.5L18.5 9z"/></svg>
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2zm-2 0-8 5-8-5zm0 12H4V8l8 5 8-5z"/></svg>
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18A2.18 2.18 0 0 1 6.18 20 2.18 2.18 0 0 1 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.44A15.56 15.56 0 0 1 19.56 20h-2.83A12.73 12.73 0 0 0 4 7.27zm0 5.66a9.9 9.9 0 0 1 9.9 9.9h-2.83A7.07 7.07 0 0 0 4 12.93z"/></svg>
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2m6.93 6h-2.95a15.6 15.6 0 0 0-1.38-3.56A8 8 0 0 1 18.92 8M12 4.04A14 14 0 0 1 13.91 8h-3.82A14 14 0 0 1 12 4.04M4.26 14a8 8 0 0 1 0-4h3.38a16.5 16.5 0 0 0 0 4m.82 2h2.95a15.6 15.6 0 0 0 1.38 3.56A8 8 0 0 1 5.08 16m2.95-8H5.08a8 8 0 0 1 4.33-3.56A15.6 15.6 0 0 0 8.03 8M12 19.96A14 14 0 0 1 10.09 16h3.82A14 14 0 0 1 12 19.96M14.34 14H9.66a14.5 14.5 0 0 1 0-4h4.68a14.5 14.5 0 0 1 0 4m.25 5.56A15.6 15.6 0 0 0 15.97 16h2.95a8 8 0 0 1-4.33 3.56M16.36 14a16.5 16.5 0 0 0 0-4h3.38a8 8 0 0 1 0 4z"/></svg>
+    </div>
+
+    <div class="facts-row">
+      <div class="fact-card">
+        <div class="fhdr">Size</div>
+        <div class="frow"><span class="flabel">Bedrooms</span><span class="fval" id="fBeds">—</span></div>
+        <div class="frow"><span class="flabel">Full Baths</span><span class="fval" id="fFull">—</span></div>
+        <div class="frow"><span class="flabel">Partial Baths</span><span class="fval" id="fPartial">—</span></div>
+        <div class="frow"><span class="flabel">Square Feet</span><span class="fval" id="fSqft">—</span></div>
+        <div class="frow"><span class="flabel">Acres</span><span class="fval" id="fAcres">—</span></div>
+      </div>
+      <div class="fact-card">
+        <div class="fhdr">Financial</div>
+        <div class="frow"><span class="flabel">Price</span><span class="fval" id="fPrice">—</span></div>
+        <div class="frow"><span class="flabel">Price / Sq Ft</span><span class="fval" id="fPpsf">—</span></div>
+        <div class="frow"><span class="flabel">Monthly Fees</span><span class="fval" id="fFees">—</span></div>
+        <div class="frow"><span class="flabel">Monthly Taxes</span><span class="fval" id="fMTax">—</span></div>
+        <div class="frow"><span class="flabel">Annual Taxes</span><span class="fval" id="fATax">—</span></div>
+      </div>
+      <div class="fact-card">
+        <div class="fhdr">Details</div>
+        <div class="frow"><span class="flabel">Type</span><span class="fval" id="fType">—</span></div>
+        <div class="frow"><span class="flabel">Schools</span><span class="fval" id="fSchool">— <span class="caret">▼</span></span></div>
+        <div class="frow"><span class="flabel">Year Built</span><span class="fval" id="fYear">—</span></div>
+        <div class="frow"><span class="flabel">Listing ID</span><span class="fval" id="fLid">—</span></div>
+        <div class="frow"><span class="flabel">Days Posted</span><span class="fval" id="fDays">—</span></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="shdr"><span>Description</span></div>
+      <div class="sbody" id="descBody"></div>
+    </div>
+
+    <div class="section">
+      <div class="shdr"><span>Amenities</span></div>
+      <div class="amen-grid" id="amenGrid"></div>
+    </div>
+
+    <div class="breadcrumb" id="crumbStrip"></div>
+  </div>
+
+  <aside class="side">
+    <div class="gallery-nav">
+      <button id="prevPhoto" title="Previous"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 19l-7-7 7-7v4l4-4v14l-4-4z"/></svg></button>
+      <button id="prevOne" title="Previous"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 6l-6 6 6 6V6z"/></svg></button>
+      <button id="nextPhoto" title="Next"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 6l6 6-6 6V6z"/></svg></button>
+    </div>
+
+    <div class="contact-col">
+      <div class="logo-block">
+        <div class="logo-inner">
+          <div class="aw">Affinity<span class="aws">Global Real Estate Website Platform</span></div>
+        </div>
+      </div>
+
+      <div class="agent-card">
+        <div class="agent-row on">
+          <div class="agent-info">
+            <div class="agent-top"><div class="radio"></div><div class="nm">Liam O'Sullivan</div></div>
+            <div class="ph">555-123-4567<br/>987-654-3210</div>
+          </div>
+          <div class="pic" id="pic1"></div>
+        </div>
+        <div class="agent-row">
+          <div class="agent-info">
+            <div class="agent-top"><div class="radio"></div><div class="nm">Ava Montgomery</div></div>
+            <div class="ph">321-654-9870<br/>678-901-2345</div>
+          </div>
+          <div class="pic" id="pic2"></div>
+        </div>
+        <div class="agent-row">
+          <div class="agent-info">
+            <div class="agent-top"><div class="radio"></div><div class="nm">Noah Fitzgerald</div></div>
+            <div class="ph">123-456-7890<br/>234-567-8901</div>
+          </div>
+          <div class="pic" id="pic3"></div>
+        </div>
+      </div>
+
+      <div class="inquiry">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="1"/><polyline points="3 7 12 13 21 7"/></svg>Request Information</h3>
+        <div class="form">
+          <input placeholder="*Name"/>
+          <input placeholder="*Email"/>
+          <input placeholder="Phone"/>
+          <textarea placeholder="Message"></textarea>
+        </div>
+        <div class="tour-block">
+          <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="1"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></svg>Schedule Property Tour</h3>
+          <div class="tour-opts">
+            <div class="tour-opt"><span class="cb"></span>In Person Onsite Tour</div>
+            <div class="tour-opt"><span class="cb"></span>Virtual Online Tour</div>
+          </div>
+        </div>
+        <button class="btn-submit">Submit</button>
+        <div class="captcha-note">Protected by reCAPTCHA, Google terms apply.</div>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<footer class="site-ftr">
+  <div class="site-ftr-menu">
+    <a href="affinity_listings.html">Sales</a>
+    <a href="affinity_listings.html?type=Rentals">Rentals</a>
+    <a href="#">Agents</a>
+    <a href="#">Locations</a>
+    <a href="#">Offices</a>
+    <a href="#">About</a>
+  </div>
+  <div class="social">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM8.34 18H5.67V9.94h2.67V18zM7 8.77a1.55 1.55 0 1 1 0-3.1 1.55 1.55 0 0 1 0 3.1zM18.34 18h-2.67v-3.92c0-.94-.02-2.14-1.3-2.14-1.31 0-1.51 1.02-1.51 2.07V18h-2.67V9.94h2.56v1.1h.04c.36-.68 1.23-1.4 2.53-1.4 2.7 0 3.2 1.78 3.2 4.1V18z"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor"/></svg>
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M22.675 0H1.325C.593 0 0 .593 0 1.325v21.351C0 23.407.593 24 1.325 24H12.82v-9.294H9.692v-3.622h3.128V8.413c0-3.1 1.893-4.788 4.659-4.788 1.325 0 2.463.099 2.795.143v3.24l-1.918.001c-1.504 0-1.795.715-1.795 1.763v2.313h3.587l-.467 3.622h-3.12V24h6.116c.73 0 1.323-.593 1.323-1.325V1.325C24 .593 23.407 0 22.675 0z"/></svg>
+  </div>
+  <div class="legal">
+    <div id="legalBlurb"></div>
+    <div class="copy">© 2025 Affinity Real Estate | Terms of Use</div>
+  </div>
+</footer>
+
+<script src="js/affinity-data.js"></script>
+<script>
+const A = window.AFFINITY;
+const id = A.getQuery("id");
+const listing = A.findListing(id);
+const s = A.synth(listing);
+
+document.title = "Affinity — " + listing.addr;
+document.getElementById("heroAddr").textContent = listing.addr;
+document.getElementById("heroCity").textContent = listing.city;
+document.getElementById("heroPrice").textContent = A.fmtPrice(listing.price);
+document.getElementById("heroBeds").textContent = listing.beds;
+document.getElementById("heroBaths").textContent = listing.baths;
+
+document.getElementById("fBeds").textContent = listing.beds;
+document.getElementById("fFull").textContent = s.fullBaths;
+document.getElementById("fPartial").textContent = s.partialBaths;
+document.getElementById("fSqft").textContent = A.fmtNum(listing.sqft);
+document.getElementById("fAcres").textContent = s.acres;
+
+document.getElementById("fPrice").textContent = A.fmtPrice(listing.price);
+document.getElementById("fPpsf").textContent = A.fmtPrice(s.pricePerSqft);
+document.getElementById("fFees").textContent = A.fmtPrice(s.monthlyFees);
+document.getElementById("fMTax").textContent = A.fmtPrice(s.monthlyTaxes);
+document.getElementById("fATax").textContent = A.fmtPrice(s.annualTaxes);
+
+document.getElementById("fType").textContent = listing.type;
+document.querySelector("#fSchool").innerHTML = s.schoolDist + ' <span class="caret">▼</span>';
+document.getElementById("fYear").textContent = s.yearBuilt;
+document.getElementById("fLid").textContent = s.listingId;
+document.getElementById("fDays").textContent = s.daysPosted;
+
+// Description
+const cityShort = (listing.city || "").split(",")[0] || "the city";
+const desc = `${listing.addr}, ${listing.city}\n\nIntroducing this remarkable ${(listing.type||"residence").toLowerCase()}, the pinnacle of luxury living in ${cityShort}. Boasting an approximate ${A.fmtNum(listing.sqft)} square feet of meticulously designed living space, the residence offers an unparalleled level of sophistication and exclusivity. The property presents a rare opportunity for discerning buyers seeking a pristine, never-been-lived-in home.\n\nUpon arrival through a gracious private landing, the foyer leads into the great room with nearly 94 feet of impressive, unobstructed views to the east. The definition of refined living, the residence is well proportioned with oversized windows framing picturesque views and beyond. The soaring ceilings and panoramic sight lines enhance the sense of grandeur and scale, further highlighting opulent living. Two powder rooms and a library with a wood burning fireplace compliment the great room.`;
+document.getElementById("descBody").innerHTML = desc.split("\n\n").map(p=>`<p>${p.replace(/\n/g,"<br/>")}</p>`).join("");
+
+// Amenities — exact set from the design
+const amenities = ["Doorman","Basement","Elevator","Terrace","Tennis Court","Gated Entry","Garage","Fireplace","Basketball Arena","Private Pool","Central A/C","Ocean View"];
+document.getElementById("amenGrid").innerHTML = amenities.map(a=>`<div class="amen"><span class="dot"></span>${a}</div>`).join("");
+
+// Breadcrumb
+const seg1 = (listing.city||"").split(",")[0]||"Location";
+const seg2 = listing.addr.split(",")[0]||"";
+const seg3 = listing.addr;
+const _sep = `<span class="sep"><svg viewBox='0 0 5 8' fill='currentColor'><path d='M0 0v8l5-4z'/></svg></span>`;
+document.getElementById("crumbStrip").innerHTML = `<a href="affinity_listings.html">${seg1}</a>${_sep}<a href="affinity_listings.html">${seg2}</a>${_sep}<span style="color:#666">${seg3}</span>`;
+
+// Pexels placeholders — luxury real estate photos
+const PEXELS = [
+  "https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg?auto=compress&cs=tinysrgb&w=1600",
+  "https://images.pexels.com/photos/2089696/pexels-photo-2089696.jpeg?auto=compress&cs=tinysrgb&w=1600",
+  "https://images.pexels.com/photos/1396132/pexels-photo-1396132.jpeg?auto=compress&cs=tinysrgb&w=1600",
+  "https://images.pexels.com/photos/261102/pexels-photo-261102.jpeg?auto=compress&cs=tinysrgb&w=1600",
+  "https://images.pexels.com/photos/1438832/pexels-photo-1438832.jpeg?auto=compress&cs=tinysrgb&w=1600",
+  "https://images.pexels.com/photos/2724749/pexels-photo-2724749.jpeg?auto=compress&cs=tinysrgb&w=1600",
+  "https://images.pexels.com/photos/2102587/pexels-photo-2102587.jpeg?auto=compress&cs=tinysrgb&w=1600"
+];
+let photoIdx = (String(listing.id).charCodeAt(0)||80) % PEXELS.length;
+function renderPhoto(){
+  const url = PEXELS[photoIdx % PEXELS.length];
+  document.getElementById("heroPhoto").src = url;
+}
+renderPhoto();
+document.getElementById("nextPhoto").addEventListener("click",()=>{ photoIdx=(photoIdx+1)%s.photoCount; renderPhoto(); });
+document.getElementById("prevPhoto").addEventListener("click",()=>{ photoIdx=(photoIdx-1+s.photoCount)%s.photoCount; renderPhoto(); });
+document.getElementById("prevOne").addEventListener("click",()=>{ photoIdx=(photoIdx-1+s.photoCount)%s.photoCount; renderPhoto(); });
+
+// Agent headshot photos
+const HEADSHOTS = [
+  "https://images.pexels.com/photos/2379004/pexels-photo-2379004.jpeg?auto=compress&cs=tinysrgb&w=400",
+  "https://images.pexels.com/photos/3760263/pexels-photo-3760263.jpeg?auto=compress&cs=tinysrgb&w=400",
+  "https://images.pexels.com/photos/1181686/pexels-photo-1181686.jpeg?auto=compress&cs=tinysrgb&w=400"
+];
+document.getElementById("pic1").innerHTML = `<img src="${HEADSHOTS[0]}" alt="Liam O'Sullivan"/>`;
+document.getElementById("pic2").innerHTML = `<img src="${HEADSHOTS[1]}" alt="Ava Montgomery"/>`;
+document.getElementById("pic3").innerHTML = `<img src="${HEADSHOTS[2]}" alt="Noah Fitzgerald"/>`;
+
+// Agent + tour radio toggles
+document.querySelectorAll(".agent-row").forEach(r=>r.addEventListener("click",()=>{
+  document.querySelectorAll(".agent-row").forEach(x=>x.classList.remove("on"));
+  r.classList.add("on");
+}));
+document.querySelectorAll(".tour-opt").forEach(t=>t.addEventListener("click",()=>{
+  document.querySelectorAll(".tour-opt").forEach(x=>x.classList.remove("on"));
+  t.classList.add("on");
+}));
+
+// Legal
+document.getElementById("legalBlurb").innerHTML = `All information is from sources deemed reliable but is subject to errors, omissions, changes in price, prior sale or withdrawal without notice. No representation is made as to the accuracy of any descriptions, measurements, square footages or acreage and should not be relied upon as such. All information herein should be confirmed by the customer. All rights to all content, including but not limited to photographs, videos and other graphics, are reserved to exclusively to the Broker who supplied such listing content. All advertising on this site is subject to the Federal Fair Housing Act.`;
+</script>
+</body>
+</html>

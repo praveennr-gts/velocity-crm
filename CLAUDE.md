@@ -3,7 +3,19 @@
 ## ⚠ Session continuity
 Most recent work is captured in **`SESSION_HANDOFF.md`** at the project root.
 Read that first if picking up an in-progress conversation. The canonical sync
-semantics live in **`SYNC_HELP_NOTES.md`**.
+semantics live in **`docs/SYNC_HELP_NOTES.md`**.
+
+## Project structure (top-level)
+The project root is partitioned into **logical applications** so each can be
+deployed independently when the time comes. Per-folder READMEs explain scope.
+
+```
+crm/        ← Velocity CRM application (frontend + API + DB) — owned by this project
+website/    ← Simulated public website pages (development only)
+portfolio/  ← Portfolio service (saved searches, alerts) — scoping
+listings/   ← MLS listings read-only consumer — scoping
+docs/       ← Out-of-band documentation, project plans, handoff PDFs
+```
 
 ## Stack — Frontend (browser, no build step)
 - React 18.2.0 + ReactDOM via CDN
@@ -11,27 +23,25 @@ semantics live in **`SYNC_HELP_NOTES.md`**.
 - Google Fonts: Open Sans (300–800)
 - Pure inline CSS — no framework, no external stylesheet
 
-## Stack — Backend (added this session)
+## Stack — Backend
 - Postgres 16 (multi-tenant org/agent scoping, soft-deletes, audit log)
 - Drizzle ORM on Fastify API service, run in Docker
-- Schema in `db/migrations/`, mirrored in `api/src/db/schema.ts`
-- Routes in `api/src/routes/` — REST CRUD + `/dismissed` for sync blocklist
-- Frontend talks to API via `js/api-client.js` (`window.vApi`)
+- Schema in `crm/db/migrations/`, mirrored in `crm/api/src/db/schema.ts`
+- Routes in `crm/api/src/routes/` — REST CRUD + `/dismissed` for sync blocklist
+- Frontend talks to API via `crm/js/api-client.js` (`window.vApi`)
 - Dev-mode auth = headers; production path = JWT (stubbed)
 
-## Files
+## Files (CRM)
 | File | Purpose |
 |------|---------|
-| `velocity_crm.html` | Main app shell — loads React/Babel, mounts `<App/>` from `js/app.jsx` |
-| `js/contacts-page.jsx` | Contacts page — list/grid/kanban/sync views, sync orchestration |
-| `js/sync-board.jsx` | Two-column sync UI (Synced cards ↔ Contacts) |
-| `js/contact-form.jsx` | Add/edit contact modal incl. multi-person (`people[]`) handling |
-| `js/email-provider.js` | Provider abstraction (gmail / outlook / dev mock) |
-| `js/gmail.js`, `js/outlook.js` | Real provider integrations |
-| `js/app.jsx` | Root — global state, routing |
-| `agents.html` | Agent management page |
-| `styleguide.html` | UI reference only — do not edit when modifying the app |
-| `velocity_crm_backup_*.html` | Frozen backups — do not edit |
+| `crm/velocity_crm.html` | Main app shell — loads React/Babel, mounts `<App/>` from `crm/js/app.jsx` |
+| `crm/js/contacts-page.jsx` | Contacts page — list/grid/kanban/sync views, sync orchestration |
+| `crm/js/sync-board.jsx` | Two-column sync UI (Synced cards ↔ Contacts) |
+| `crm/js/contact-form.jsx` | Add/edit contact modal incl. multi-person (`people[]`) handling |
+| `crm/js/email-provider.js` | Provider abstraction (gmail / outlook / dev mock) |
+| `crm/js/gmail.js`, `crm/js/outlook.js` | Real provider integrations |
+| `crm/js/app.jsx` | Root — global state, routing |
+| `crm/agents.html` | Agent management page |
 
 ## velocity_crm.html — Component Map
 - `Ic` — SVG icon component (feather-style icons)
