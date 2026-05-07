@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Team Management — Gabriels CRM</title>
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Open Sans',sans-serif;background:#f4f5f8;color:#1e293b;font-size:13px;min-height:100vh;display:flex;flex-direction:column}
+input,select,textarea,button{font-family:'Open Sans',sans-serif}
+input::placeholder{color:#c0c8d4;opacity:1}
+::-webkit-scrollbar{width:7px}::-webkit-scrollbar-track{background:#f3f4f7}::-webkit-scrollbar-thumb{background:#d8dbe2;border-radius:3px;border:2px solid #f3f4f7;min-height:20px}::-webkit-scrollbar-thumb:hover{background:#c0c5ce}
+
+/* ── Top Nav ── */
+.top-nav{background:#0f1720;display:flex;align-items:center;padding:0 32px;height:85px;flex-shrink:0;position:relative}
+.tn-logo{position:absolute;left:32px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:1px}
+.tn-logo-name{font-size:20px;font-weight:300;color:#fff;letter-spacing:3px;text-transform:uppercase}
+.tn-logo-sub{font-size:8.5px;font-weight:600;color:#8899aa;letter-spacing:1.8px;text-transform:uppercase}
+.tn-center{display:flex;align-items:center;margin:0 auto}
+.tn-item{padding:10px 18px;font-size:11.5px;font-weight:600;color:#8899aa;letter-spacing:1px;text-transform:uppercase;cursor:pointer;transition:all .15s;display:inline-block;text-decoration:none}
+.tn-item:hover{background:rgba(0,0,0,.35);color:#fff}
+.tn-item.active{color:#fff}
+.tn-user{position:absolute;right:32px;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;background:#334155;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#e0e7ff;cursor:pointer;border:2px solid #475569;overflow:hidden}
+.tn-user img{width:100%;height:100%;object-fit:cover}
+.tn-user:hover{border-color:#6366f1}
+
+/* ── Page Toolbar ── */
+.ptb{background:#2a3444;padding:0 24px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;border-bottom:1px solid #3d4a5c;min-height:56px}
+.ptb h1{margin:0;font-size:14px;font-weight:600;color:#e2e8f0}
+.ptb-right{font-size:14px;font-weight:600;color:#e2e8f0}
+
+/* ── Filter Bar ── */
+.filter-bar{background:#eef1f6;border-bottom:1px solid #dde1e8;padding:12px 24px;display:flex;align-items:center;gap:12px}
+.sb{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:6px;border:1px solid #d4d4e8;background:#fff;min-height:36px;transition:all .15s;width:220px}
+.sb:hover,.sb:focus-within{border-color:#a5b4fc}
+.sb input{border:none;outline:none;background:transparent;font-size:13px;flex:1;min-width:0;color:#334155}
+.agent-count{flex:1;text-align:center;font-size:13px;font-weight:600;color:#94a3b8}
+.btn-ghost{background:transparent;color:#64748b;border:1px solid #e2e8f0;display:inline-flex;align-items:center;gap:6px;border-radius:6px;font-weight:600;cursor:pointer;padding:8px 16px;font-size:13px;transition:all .15s}
+.btn-ghost:hover{background:#f1f5f9;border-color:#c7d2fe;color:#4338ca}
+.btn-primary{background:#5a52e0;color:#fff;border:none;display:inline-flex;align-items:center;gap:6px;border-radius:6px;font-weight:600;cursor:pointer;padding:8px 16px;font-size:13px;transition:all .15s}
+.btn-primary:hover{background:#4a43cc}
+
+/* ── Table ── */
+.table-wrap{padding:20px 24px;flex:1}
+.tcard{border:1px solid #d5d9e2;border-radius:8px;overflow:hidden;background:#fff}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;padding:10px 14px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid #e8eaef;background:#eef1f6;white-space:nowrap;user-select:none;cursor:pointer}
+th .th-sort{display:inline-flex;align-items:center;gap:4px}
+th svg{opacity:.4;transition:opacity .15s;vertical-align:middle}
+th:hover svg{opacity:1;color:#5a52e0}
+.trow td{border-bottom:1px solid #e5e7eb;padding:8px 14px;height:52px;box-sizing:border-box;vertical-align:middle}
+.trow:last-child td{border-bottom:none}
+.trow-even{background:#f9fafb}
+.trow:hover{background:#f5f6ff}
+
+/* ── Agent Cell ── */
+.agent-cell{display:flex;align-items:center;gap:10px}
+.agent-av{width:36px;height:36px;border-radius:50%;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#94a3b8;border:1.5px solid #e2e8f0;flex-shrink:0;overflow:hidden}
+.agent-av img{width:100%;height:100%;object-fit:cover}
+.agent-name{font-size:13px;font-weight:700;color:#334155;cursor:pointer}
+.agent-name:hover{color:#5a52e0}
+.agent-sub{font-size:11px;color:#94a3b8}
+
+/* ── Phone Cell ── */
+.phone-cell{display:flex;align-items:center;gap:6px;font-size:13px;color:#64748b}
+.phone-cell svg{flex-shrink:0;color:#94a3b8}
+
+/* ── Feature Dot ── */
+.feat-dot{width:10px;height:10px;border-radius:50%;background:#94a3b8;display:inline-block;flex-shrink:0}
+.feat-empty{width:10px;height:10px;display:inline-block}
+
+/* ── Status ── */
+.status-active{font-size:12px;font-weight:600;color:#334155}
+.status-inactive{font-size:12px;font-weight:600;color:#94a3b8}
+
+/* ── Agents Count ── */
+.agents-count{font-size:13px;font-weight:600;color:#64748b;text-align:center}
+
+/* ── Action Buttons ── */
+.aicon{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:5px;border:1px solid #dde1e8;background:#f8f9fb;color:#a0a8b8;cursor:pointer;transition:all .15s}
+.aicon:hover{background:#5a52e0;border-color:#5a52e0;color:#fff}
+.aicon-danger:hover{background:#dc2626 !important;border-color:#dc2626 !important;color:#fff !important}
+.actions{display:flex;gap:4px;align-items:center}
+
+/* ── Pagination ── */
+.pagination{display:flex;align-items:center;justify-content:center;padding:16px;gap:4px}
+.pbtn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:5px;border:1px solid #dde1e8;background:#f8f9fb;cursor:pointer;color:#a0a8b8;font-size:11px;font-weight:600;transition:all .15s;flex-shrink:0}
+.pbtn:hover{background:#eef0ff;border-color:#a5b4fc;color:#5a52e0}
+.pbtn.on{background:#5a52e0;border-color:#5a52e0;color:#fff}
+.pbtn:disabled{opacity:.3;cursor:default}
+</style>
+</head>
+<body>
+
+<!-- TOP NAV -->
+<nav class="top-nav">
+  <div class="tn-logo">
+    <div class="tn-logo-name">Gabriels</div>
+    <div class="tn-logo-sub">Digital Marketing Suite</div>
+  </div>
+  <div class="tn-center">
+    <a class="tn-item" href="#">Dashboard</a>
+    <a class="tn-item" href="#">Website</a>
+    <a class="tn-item active" href="#">Data</a>
+    <a class="tn-item" href="#">Account</a>
+    <a class="tn-item" href="#">Help</a>
+  </div>
+  <div class="tn-user">
+    <img src="https://i.pravatar.cc/44?img=5" alt="User">
+  </div>
+</nav>
+
+<!-- PAGE TOOLBAR -->
+<div class="ptb">
+  <h1>Team Management</h1>
+  <div class="ptb-right">Team Results</div>
+</div>
+
+<!-- FILTER BAR -->
+<div class="filter-bar">
+  <div class="sb">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#818cf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input type="text" placeholder="Agent Name">
+  </div>
+  <div class="agent-count">10 Teams</div>
+  <button class="btn-ghost">
+    <span>Website</span>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+  </button>
+  <button class="btn-primary">
+    Add Agent
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+  </button>
+</div>
+
+<!-- TABLE -->
+<div class="table-wrap">
+  <div class="tcard">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:200px">
+            <span class="th-sort">Agent
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+            </span>
+          </th>
+          <th style="width:170px">
+            <span class="th-sort">Address
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </span>
+          </th>
+          <th style="width:130px">Primary Phone</th>
+          <th style="width:140px">Secondary Phone</th>
+          <th style="width:90px">
+            <span class="th-sort">Biography
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+            </span>
+          </th>
+          <th style="width:70px">
+            <span class="th-sort">Social
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+            </span>
+          </th>
+          <th style="width:110px">
+            <span class="th-sort">Testimonials
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+            </span>
+          </th>
+          <th style="width:70px">
+            <span class="th-sort">Press
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+            </span>
+          </th>
+          <th style="width:80px">
+            <span class="th-sort">Website
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+            </span>
+          </th>
+          <th style="width:70px">
+            <span class="th-sort">Agents
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+            </span>
+          </th>
+          <th style="width:90px">
+            <span class="th-sort">Status
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+            </span>
+          </th>
+          <th style="width:100px"></th>
+        </tr>
+      </thead>
+      <tbody>
+
+        <!-- Row 1 — The Chakravorty Team -->
+        <tr class="trow">
+          <td>
+            <div class="agent-cell">
+              <div class="agent-av"><img src="https://i.pravatar.cc/36?img=11" alt="The Chakravorty Team"></div>
+              <div>
+                <div class="agent-name">The Chakravorty Team</div>
+                <div class="agent-sub">name@sothebys.com</div>
+              </div>
+            </div>
+          </td>
+          <td style="font-size:13px;color:#64748b">13 Maple Street<br><span style="font-size:12px;color:#94a3b8">Springfield, IL</span></td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 8.81 19.79 19.79 0 012 2.18 2 2 0 014 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg>
+              347-358-8673
+            </div>
+          </td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+              347-358-8673
+            </div>
+          </td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="agents-count">4</span></td>
+          <td><span class="status-active">Active</span></td>
+          <td>
+            <div class="actions">
+              <button class="aicon" title="Toggle Active"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64A9 9 0 015.64 18.36 9 9 0 0118.36 6.64z"/><line x1="12" y1="2" x2="12" y2="6"/></svg></button>
+              <button class="aicon" title="Edit"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              <button class="aicon aicon-danger" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg></button>
+            </div>
+          </td>
+        </tr>
+
+        <!-- Row 2 — The Franck Team -->
+        <tr class="trow trow-even">
+          <td>
+            <div class="agent-cell">
+              <div class="agent-av"><img src="https://i.pravatar.cc/36?img=21" alt="The Franck Team"></div>
+              <div>
+                <div class="agent-name">The Franck Team</div>
+                <div class="agent-sub">name@sothebys.com</div>
+              </div>
+            </div>
+          </td>
+          <td style="font-size:13px;color:#64748b">13 Maple Street<br><span style="font-size:12px;color:#94a3b8">Springfield, IL</span></td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 8.81 19.79 19.79 0 012 2.18 2 2 0 014 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg>
+              347-358-8673
+            </div>
+          </td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+              347-358-8673
+            </div>
+          </td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="agents-count">2</span></td>
+          <td><span class="status-active">Active</span></td>
+          <td>
+            <div class="actions">
+              <button class="aicon" title="Toggle Active"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64A9 9 0 015.64 18.36 9 9 0 0118.36 6.64z"/><line x1="12" y1="2" x2="12" y2="6"/></svg></button>
+              <button class="aicon" title="Edit"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              <button class="aicon aicon-danger" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg></button>
+            </div>
+          </td>
+        </tr>
+
+        <!-- Row 3 — The Bhadiar Team -->
+        <tr class="trow">
+          <td>
+            <div class="agent-cell">
+              <div class="agent-av"><img src="https://i.pravatar.cc/36?img=32" alt="The Bhadiar Team"></div>
+              <div>
+                <div class="agent-name">The Bhadiar Team</div>
+                <div class="agent-sub">name@sothebys.com</div>
+              </div>
+            </div>
+          </td>
+          <td style="font-size:13px;color:#64748b">13 Maple Street<br><span style="font-size:12px;color:#94a3b8">Springfield, IL</span></td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 8.81 19.79 19.79 0 012 2.18 2 2 0 014 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg>
+              814-673-5341
+            </div>
+          </td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+              347-358-8673
+            </div>
+          </td>
+          <td><span class="feat-empty"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="agents-count">4</span></td>
+          <td><span class="status-active">Active</span></td>
+          <td>
+            <div class="actions">
+              <button class="aicon" title="Toggle Active"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64A9 9 0 015.64 18.36 9 9 0 0118.36 6.64z"/><line x1="12" y1="2" x2="12" y2="6"/></svg></button>
+              <button class="aicon" title="Edit"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              <button class="aicon aicon-danger" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg></button>
+            </div>
+          </td>
+        </tr>
+
+        <!-- Row 4 — The Jun-Seo Team -->
+        <tr class="trow trow-even">
+          <td>
+            <div class="agent-cell">
+              <div class="agent-av"><img src="https://i.pravatar.cc/36?img=53" alt="The Jun-Seo Team"></div>
+              <div>
+                <div class="agent-name">The Jun-Seo Team</div>
+                <div class="agent-sub">name@sothebys.com</div>
+              </div>
+            </div>
+          </td>
+          <td style="font-size:13px;color:#64748b">13 Maple Street<br><span style="font-size:12px;color:#94a3b8">Springfield, IL</span></td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 8.81 19.79 19.79 0 012 2.18 2 2 0 014 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg>
+              412-497-1276
+            </div>
+          </td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+              347-358-8673
+            </div>
+          </td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-empty"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="agents-count">4</span></td>
+          <td><span class="status-active">Active</span></td>
+          <td>
+            <div class="actions">
+              <button class="aicon" title="Toggle Active"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64A9 9 0 015.64 18.36 9 9 0 0118.36 6.64z"/><line x1="12" y1="2" x2="12" y2="6"/></svg></button>
+              <button class="aicon" title="Edit"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              <button class="aicon aicon-danger" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg></button>
+            </div>
+          </td>
+        </tr>
+
+        <!-- Row 5 — The Hedling Team -->
+        <tr class="trow">
+          <td>
+            <div class="agent-cell">
+              <div class="agent-av"><img src="https://i.pravatar.cc/36?img=60" alt="The Hedling Team"></div>
+              <div>
+                <div class="agent-name">The Hedling Team</div>
+                <div class="agent-sub">name@sothebys.com</div>
+              </div>
+            </div>
+          </td>
+          <td style="font-size:13px;color:#64748b">13 Maple Street<br><span style="font-size:12px;color:#94a3b8">Springfield, IL</span></td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 8.81 19.79 19.79 0 012 2.18 2 2 0 014 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg>
+              347-358-8673
+            </div>
+          </td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+              347-358-8673
+            </div>
+          </td>
+          <td><span class="feat-empty"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-empty"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="agents-count">3</span></td>
+          <td><span class="status-inactive">Inactive</span></td>
+          <td>
+            <div class="actions">
+              <button class="aicon" title="Toggle Active"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64A9 9 0 015.64 18.36 9 9 0 0118.36 6.64z"/><line x1="12" y1="2" x2="12" y2="6"/></svg></button>
+              <button class="aicon" title="Edit"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              <button class="aicon aicon-danger" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg></button>
+            </div>
+          </td>
+        </tr>
+
+        <!-- Row 6 — The Mirzaii Team -->
+        <tr class="trow trow-even">
+          <td>
+            <div class="agent-cell">
+              <div class="agent-av"><img src="https://i.pravatar.cc/36?img=44" alt="The Mirzaii Team"></div>
+              <div>
+                <div class="agent-name">The Mirzaii Team</div>
+                <div class="agent-sub">name@sothebys.com</div>
+              </div>
+            </div>
+          </td>
+          <td style="font-size:13px;color:#64748b">13 Maple Street<br><span style="font-size:12px;color:#94a3b8">Springfield, IL</span></td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 8.81 19.79 19.79 0 012 2.18 2 2 0 014 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg>
+              814-673-5341
+            </div>
+          </td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+              347-358-8673
+            </div>
+          </td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-empty"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="agents-count">9</span></td>
+          <td><span class="status-active">Active</span></td>
+          <td>
+            <div class="actions">
+              <button class="aicon" title="Toggle Active"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64A9 9 0 015.64 18.36 9 9 0 0118.36 6.64z"/><line x1="12" y1="2" x2="12" y2="6"/></svg></button>
+              <button class="aicon" title="Edit"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              <button class="aicon aicon-danger" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg></button>
+            </div>
+          </td>
+        </tr>
+
+        <!-- Row 7 — The Syed Team -->
+        <tr class="trow">
+          <td>
+            <div class="agent-cell">
+              <div class="agent-av"><img src="https://i.pravatar.cc/36?img=47" alt="The Syed Team"></div>
+              <div>
+                <div class="agent-name">The Syed Team</div>
+                <div class="agent-sub">name@sothebys.com</div>
+              </div>
+            </div>
+          </td>
+          <td style="font-size:13px;color:#64748b">13 Maple Street<br><span style="font-size:12px;color:#94a3b8">Springfield, IL</span></td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+              814-673-5341
+            </div>
+          </td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+              347-358-8673
+            </div>
+          </td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="agents-count">4</span></td>
+          <td><span class="status-active">Active</span></td>
+          <td>
+            <div class="actions">
+              <button class="aicon" title="Toggle Active"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64A9 9 0 015.64 18.36 9 9 0 0118.36 6.64z"/><line x1="12" y1="2" x2="12" y2="6"/></svg></button>
+              <button class="aicon" title="Edit"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              <button class="aicon aicon-danger" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg></button>
+            </div>
+          </td>
+        </tr>
+
+        <!-- Row 8 — The Bekkenenks Team -->
+        <tr class="trow trow-even">
+          <td>
+            <div class="agent-cell">
+              <div class="agent-av"><img src="https://i.pravatar.cc/36?img=25" alt="The Bekkenenks Team"></div>
+              <div>
+                <div class="agent-name">The Bekkenenks Team</div>
+                <div class="agent-sub">name@sothebys.com</div>
+              </div>
+            </div>
+          </td>
+          <td style="font-size:13px;color:#64748b">13 Maple Street<br><span style="font-size:12px;color:#94a3b8">Springfield, IL</span></td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 8.81 19.79 19.79 0 012 2.18 2 2 0 014 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg>
+              440-355-7071
+            </div>
+          </td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+              347-358-8673
+            </div>
+          </td>
+          <td><span class="feat-empty"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="agents-count">7</span></td>
+          <td><span class="status-inactive">Inactive</span></td>
+          <td>
+            <div class="actions">
+              <button class="aicon" title="Toggle Active"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64A9 9 0 015.64 18.36 9 9 0 0118.36 6.64z"/><line x1="12" y1="2" x2="12" y2="6"/></svg></button>
+              <button class="aicon" title="Edit"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              <button class="aicon aicon-danger" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg></button>
+            </div>
+          </td>
+        </tr>
+
+        <!-- Row 9 — The Dhalan Team -->
+        <tr class="trow">
+          <td>
+            <div class="agent-cell">
+              <div class="agent-av"><img src="https://i.pravatar.cc/36?img=16" alt="The Dhalan Team"></div>
+              <div>
+                <div class="agent-name">The Dhalan Team</div>
+                <div class="agent-sub">name@sothebys.com</div>
+              </div>
+            </div>
+          </td>
+          <td style="font-size:13px;color:#64748b">13 Maple Street<br><span style="font-size:12px;color:#94a3b8">Springfield, IL</span></td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 8.81 19.79 19.79 0 012 2.18 2 2 0 014 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg>
+              814-673-5341
+            </div>
+          </td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+              347-358-8673
+            </div>
+          </td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="agents-count">4</span></td>
+          <td><span class="status-active">Active</span></td>
+          <td>
+            <div class="actions">
+              <button class="aicon" title="Toggle Active"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64A9 9 0 015.64 18.36 9 9 0 0118.36 6.64z"/><line x1="12" y1="2" x2="12" y2="6"/></svg></button>
+              <button class="aicon" title="Edit"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              <button class="aicon aicon-danger" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg></button>
+            </div>
+          </td>
+        </tr>
+
+        <!-- Row 10 — The Kapoor Team (off-screen in screenshot) -->
+        <tr class="trow trow-even">
+          <td>
+            <div class="agent-cell">
+              <div class="agent-av"><img src="https://i.pravatar.cc/36?img=38" alt="The Kapoor Team"></div>
+              <div>
+                <div class="agent-name">The Kapoor Team</div>
+                <div class="agent-sub">name@sothebys.com</div>
+              </div>
+            </div>
+          </td>
+          <td style="font-size:13px;color:#64748b">13 Maple Street<br><span style="font-size:12px;color:#94a3b8">Springfield, IL</span></td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 8.81 19.79 19.79 0 012 2.18 2 2 0 014 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg>
+              347-358-8673
+            </div>
+          </td>
+          <td>
+            <div class="phone-cell">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+              347-358-8673
+            </div>
+          </td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-empty"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-dot"></span></td>
+          <td><span class="feat-empty"></span></td>
+          <td><span class="agents-count">5</span></td>
+          <td><span class="status-active">Active</span></td>
+          <td>
+            <div class="actions">
+              <button class="aicon" title="Toggle Active"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64A9 9 0 015.64 18.36 9 9 0 0118.36 6.64z"/><line x1="12" y1="2" x2="12" y2="6"/></svg></button>
+              <button class="aicon" title="Edit"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              <button class="aicon aicon-danger" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg></button>
+            </div>
+          </td>
+        </tr>
+
+      </tbody>
+    </table>
+
+    <!-- Pagination -->
+    <div class="pagination">
+      <button class="pbtn" disabled>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <button class="pbtn on">1</button>
+      <button class="pbtn">2</button>
+      <button class="pbtn">3</button>
+      <button class="pbtn">4</button>
+      <button class="pbtn">5</button>
+      <button class="pbtn">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+    </div>
+
+  </div>
+</div>
+
+</body>
+</html>

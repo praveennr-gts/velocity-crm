@@ -1,0 +1,940 @@
+const{useState,useRef,useCallback,useEffect}=React;
+
+// Read-only viewer for a Google Calendar event the agent doesn't own in
+// the CRM (no matching contact). Surfaced from the conflict alert when the
+// user clicks an orphan event. Lets them see the details without leaving
+// the page; an "Open in Google Calendar" link launches the full edit flow
+// in a new tab if they need to make changes.
+function GoogleEventViewer({event,onClose}){
+  const fmtTimeRange=()=>{
+    if(!event||!event.dt)return"";
+    try{
+      const start=new Date(event.dt);
+      const end=new Date(start.getTime()+(event.duration||30)*60000);
+      const optsDate={weekday:"short",month:"short",day:"numeric"};
+      const optsTime={hour:"2-digit",minute:"2-digit"};
+      return start.toLocaleDateString("en-US",optsDate)+", "+start.toLocaleTimeString("en-US",optsTime)+" – "+end.toLocaleTimeString("en-US",optsTime);
+    }catch(e){return event.d||"";}
+  };
+  const gcalUrl=event&&event.googleEventId?"https://calendar.google.com/calendar/event?eid="+encodeURIComponent(event.googleEventId):"https://calendar.google.com/";
+  return<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.45)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1300,padding:24}} onClick={onClose}>
+    <div style={{position:"relative",borderRadius:12,width:"100%",maxWidth:440,boxShadow:"0 20px 60px rgba(0,0,0,.25)",display:"flex",flexDirection:"column",maxHeight:"85vh",overflow:"hidden",background:"#fff"}} onClick={e=>e.stopPropagation()}>
+      <div style={{background:"#4285F4",padding:"14px 18px",display:"flex",alignItems:"center",gap:10,color:"#fff"}}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z"/></svg>
+        <span style={{fontSize:12,fontWeight:700,letterSpacing:".3px",textTransform:"uppercase",flex:1}}>Google Calendar Event</span>
+        <span onClick={onClose} style={{cursor:"pointer",display:"inline-flex",padding:4,borderRadius:4,opacity:.85,transition:"opacity .15s"}} onMouseEnter={e=>e.currentTarget.style.opacity=1} onMouseLeave={e=>e.currentTarget.style.opacity=.85}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </span>
+      </div>
+      <div style={{padding:"18px 20px",display:"flex",flexDirection:"column",gap:14,overflow:"auto",background:"#fafbfc"}}>
+        <div>
+          <div style={{fontSize:10,fontWeight:600,color:"#94a3b8",letterSpacing:".5px",textTransform:"uppercase",marginBottom:4}}>Title</div>
+          <div style={{fontSize:14,color:"#334155",fontWeight:600}}>{event.subject||"(No title)"}</div>
+        </div>
+        <div>
+          <div style={{fontSize:10,fontWeight:600,color:"#94a3b8",letterSpacing:".5px",textTransform:"uppercase",marginBottom:4}}>When</div>
+          <div style={{fontSize:13,color:"#475569"}}>{fmtTimeRange()}</div>
+        </div>
+        {event.location&&<div>
+          <div style={{fontSize:10,fontWeight:600,color:"#94a3b8",letterSpacing:".5px",textTransform:"uppercase",marginBottom:4}}>Location</div>
+          <div style={{fontSize:13,color:"#475569"}}>{event.location}</div>
+        </div>}
+        {Array.isArray(event.invitees)&&event.invitees.length>0&&<div>
+          <div style={{fontSize:10,fontWeight:600,color:"#94a3b8",letterSpacing:".5px",textTransform:"uppercase",marginBottom:4}}>Attendees</div>
+          <div style={{display:"flex",flexDirection:"column",gap:3}}>
+            {event.invitees.slice(0,8).map((a,i)=><div key={i} style={{fontSize:12,color:"#475569"}}>{a.name||a.email}{a.name&&a.email&&a.name!==a.email?" — "+a.email:""}</div>)}
+            {event.invitees.length>8&&<div style={{fontSize:11,color:"#94a3b8",fontStyle:"italic"}}>+ {event.invitees.length-8} more</div>}
+          </div>
+        </div>}
+        {event.m&&<div>
+          <div style={{fontSize:10,fontWeight:600,color:"#94a3b8",letterSpacing:".5px",textTransform:"uppercase",marginBottom:4}}>Description</div>
+          <div style={{fontSize:12,color:"#475569",lineHeight:1.5,whiteSpace:"pre-wrap"}}>{event.m}</div>
+        </div>}
+      </div>
+      <div style={{borderTop:"1px solid #d4d4e8",padding:"12px 20px",display:"flex",justifyContent:"space-between",alignItems:"center",background:"#e6e9f0"}}>
+        <span style={{fontSize:10,color:"#94a3b8"}}>Read-only — to edit, open in Google Calendar</span>
+        <a href={gcalUrl} target="_blank" rel="noopener" style={{fontSize:11,fontWeight:600,color:"#4285F4",textDecoration:"none",display:"inline-flex",alignItems:"center",gap:4,letterSpacing:".3px",textTransform:"uppercase"}}>Open in Google<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>
+      </div>
+    </div>
+  </div>;
+}
+
+function App(){
+  const[cp,setCp]=useState("contacts");const[tn,setTn]=useState("Dashboard");const[hv,setHv]=useState(null);
+  // Initial state: in-memory IC seed, replaced on mount (and on persona
+  // change) by an API fetch when the API is reachable. On API failure we
+  // keep the seed so the app remains usable offline.
+  const[contacts,_setContactsRaw]=useState(()=>IC.map(c=>c.status==="General"?{...c,status:""}:c));
+  const[contactsSource,setContactsSource]=useState("seed");
+  // Wrap setContacts so every mutation auto-persists to the API. Diffs the
+  // next state against the previous and fires POST / PATCH / DELETE calls
+  // for the changed rows. No call site changes needed.
+  // - When contactsSource is "seed" (API unreachable) we skip persistence so
+  //   the seed-based fallback stays purely local.
+  // - Persistence is fire-and-forget; failures log a warning but the UI
+  //   keeps the optimistic state. Reload pulls authoritative state from API.
+  const sourceRef=React.useRef(contactsSource);
+  React.useEffect(()=>{sourceRef.current=contactsSource;},[contactsSource]);
+  const setContacts=React.useCallback((updater)=>{
+    _setContactsRaw(prev=>{
+      const next=typeof updater==="function"?updater(prev):updater;
+      // Only persist when contacts came from the API (otherwise we'd push
+      // seed data into someone else's database on first interaction).
+      if(sourceRef.current!=="seed"&&window.vApi){
+        const prevById=new Map(prev.map(c=>[c.id,c]));
+        const nextById=new Map(next.map(c=>[c.id,c]));
+        const adds=next.filter(c=>!prevById.has(c.id));
+        const updates=next.filter(c=>{
+          const old=prevById.get(c.id);
+          if(!old)return false;
+          return JSON.stringify(old)!==JSON.stringify(c);
+        });
+        const deletes=prev.filter(c=>!nextById.has(c.id));
+        for(const c of adds){
+          window.vApi.post("/contacts",{id:c.id,...window.vApi.contactToApi(c)})
+            .catch(e=>console.warn("[velocity] persist add failed",c.id,e.message||e,e.body||""));
+          // Brand-new contact may already have people attached (e.g. household
+          // import). Persist each as a /people POST.
+          (c.people||[]).forEach(p=>{
+            if(!p||!p.id)return;
+            window.vApi.post("/people",{id:p.id,contactId:c.id,...window.vApi.personToApi(p)})
+              .catch(e=>console.warn("[velocity] persist person add failed",p.id,e.message||e,e.body||""));
+          });
+        }
+        for(const c of updates){
+          window.vApi.patch("/contacts/"+c.id,window.vApi.contactToApi(c))
+            .catch(e=>console.warn("[velocity] persist update failed",c.id,e.message||e,e.body||""));
+          // Also diff the contact's people sub-records and persist changes.
+          const oldPeople=(prevById.get(c.id)||{}).people||[];
+          const newPeople=c.people||[];
+          const oldPMap=new Map(oldPeople.map(p=>[p.id,p]));
+          const newPMap=new Map(newPeople.map(p=>[p.id,p]));
+          for(const p of newPeople){
+            if(!p||!p.id)continue;
+            if(!oldPMap.has(p.id)){
+              window.vApi.post("/people",{id:p.id,contactId:c.id,...window.vApi.personToApi(p)})
+                .catch(e=>console.warn("[velocity] persist person add failed",p.id,e.message||e,e.body||""));
+            }else{
+              const old=oldPMap.get(p.id);
+              if(JSON.stringify(old)!==JSON.stringify(p)){
+                window.vApi.patch("/people/"+p.id,window.vApi.personToApi(p))
+                  .catch(e=>console.warn("[velocity] persist person update failed",p.id,e.message||e,e.body||""));
+              }
+            }
+          }
+          for(const p of oldPeople){
+            if(p&&p.id&&!newPMap.has(p.id)){
+              window.vApi.delete("/people/"+p.id)
+                .catch(e=>console.warn("[velocity] persist person delete failed",p.id,e.message||e));
+            }
+          }
+        }
+        for(const c of deletes){
+          window.vApi.delete("/contacts/"+c.id)
+            .catch(e=>console.warn("[velocity] persist delete failed",c.id,e.message||e));
+          // Server-side ON DELETE CASCADE handles people rows; no explicit /people DELETE needed.
+        }
+      }
+      return next;
+    });
+  },[]);
+  const fetchContactsFromApi=React.useCallback(async()=>{
+    try{
+      if(!window.vApi)return;
+      const[cRes,aRes,lRes,pRes]=await Promise.all([
+        window.vApi.get("/contacts",{limit:200}),
+        window.vApi.get("/activities",{limit:5000}),
+        window.vApi.get("/leads",{limit:200}),
+        window.vApi.get("/people"),
+      ]);
+      const list=(cRes.data||[]).map(window.vApi.contactFromApi);
+      const acts=(aRes.data||[]).map(window.vApi.activityFromApi);
+      const byCid={};
+      for(const a of acts){
+        if(!a.cid)continue;
+        if(!byCid[a.cid])byCid[a.cid]=[];
+        byCid[a.cid].push(a);
+      }
+      // Partition API-fetched leads against the freshly fetched contacts:
+      // anyone whose email matches an existing contact (or sub-person) gets
+      // auto-routed to the Inbox as a "Lead" subtype rather than the New
+      // Leads queue. Mirrors the original seed-time partitioning so the UX
+      // is identical whether leads come from seed or API.
+      const allLeads=(lRes.data||[]).map(window.vApi.leadFromApi);
+      const{matched:matchedLeads,unmatched:leadsList}=partitionLeadsByMatch(allLeads,list);
+      // Attach people to their parent contacts so multi-person households render.
+      const peopleByCid={};
+      for(const p of (pRes.data||[]).map(window.vApi.personFromApi)){
+        if(!p.contactId)continue;
+        if(!peopleByCid[p.contactId])peopleByCid[p.contactId]=[];
+        peopleByCid[p.contactId].push(p);
+      }
+      list.forEach(c=>{
+        const ppl=peopleByCid[c.id];
+        if(ppl&&ppl.length){
+          c.people=ppl.sort((a,b)=>{
+            // Primary first, then by sortOrder.
+            if(a.role==="Primary"&&b.role!=="Primary")return -1;
+            if(b.role==="Primary"&&a.role!=="Primary")return 1;
+            return (a.sortOrder||0)-(b.sortOrder||0);
+          });
+        }
+      });
+      // Bypass the persisting wrappers — this is an inbound sync, not a user
+      // mutation. Otherwise we'd PATCH/DELETE/POST every row on every reload.
+      _setContactsRaw(list);
+      _setActivitiesRaw(byCid);
+      _setLeadsRaw(leadsList);
+      // Rebuild the global tags list from the union of seed tags + every
+      // tag actually used on a loaded contact (or its sub-people). Without
+      // this, tags applied during import (like "Imported MMM D, YYYY") are
+      // stored on the contact records but missing from the filter dropdown
+      // and Tag-management UI on every reload, because those read from the
+      // global tags state which was previously only seeded once at startup.
+      const allTags=new Set();
+      list.forEach(c=>{
+        (c.tags||[]).forEach(t=>{if(t)allTags.add(t);});
+        (c.people||[]).forEach(p=>(p.tags||[]).forEach(t=>{if(t)allTags.add(t);}));
+      });
+      setTags(prev=>{
+        const seedSet=new Set(prev);
+        allTags.forEach(t=>seedSet.add(t));
+        return [...seedSet].sort();
+      });
+      // Refresh the Inbox so matched leads appear there. Keep any non-Lead
+      // inbox items that were already present (real seeded inbox messages).
+      setInbox(prev=>{
+        const nonLead=(prev||[]).filter(i=>!i.id||!i.id.startsWith("in_lead_"));
+        return[...nonLead,...matchedLeads];
+      });
+      setContactsSource(list.length>0?"api":"api-empty");
+    }catch(e){
+      console.warn("[velocity] contacts/activities/leads API fetch failed; staying on seed data:",e.message||e);
+    }
+  },[]);
+  React.useEffect(()=>{fetchContactsFromApi();},[fetchContactsFromApi]);
+  React.useEffect(()=>{
+    const h=()=>fetchContactsFromApi();
+    window.addEventListener("velocity:active-agent-changed",h);
+    return()=>window.removeEventListener("velocity:active-agent-changed",h);
+  },[fetchContactsFromApi]);
+  // contactsRef mirrors the contacts state so async callbacks (like calendar
+  // sync) can read the latest contacts list without going stale via closures.
+  const contactsRef=React.useRef(contacts);
+  React.useEffect(()=>{contactsRef.current=contacts;},[contacts]);
+  // Dedup the initial tag list. A prior version of `addTag` had a closure-
+  // capture race that let bulk imports add the same tag N times — older
+  // localStorage / state may carry those duplicates. One-shot dedup on init
+  // cleans them up; the new addTag prevents new duplicates.
+  const[tags,setTags]=useState(()=>[...new Set(IT)].sort());
+  const[sources,setSources]=useState([...IS].sort());const[types,setTypes]=useState(TYPES);
+  const[activities,_setActivitiesRaw]=useState(()=>{
+    const past=seedActivities(IC);
+    const upcoming=seedUpcomingActivities(IC);
+    const demo=seedEventsTabDemo(IC);
+    // Merge: each contact's array gets past + upcoming + events-tab demo.
+    const merged={...past};
+    Object.entries(upcoming).forEach(([cid,acts])=>{merged[cid]=(merged[cid]||[]).concat(acts);});
+    Object.entries(demo).forEach(([cid,acts])=>{merged[cid]=(merged[cid]||[]).concat(acts);});
+    return merged;
+  });
+  // Wrap setActivities with the same diff-based persistence pattern used for
+  // contacts. Activities are stored as {[cid]: Activity[]}; we flatten both
+  // sides into id-keyed maps to compute the add / update / delete sets.
+  const setActivities=React.useCallback((updater)=>{
+    _setActivitiesRaw(prev=>{
+      const next=typeof updater==="function"?updater(prev):updater;
+      if(sourceRef.current!=="seed"&&window.vApi){
+        const flat=(obj)=>{
+          const m=new Map();
+          Object.entries(obj||{}).forEach(([cid,list])=>{
+            (list||[]).forEach(a=>{if(a&&a.id)m.set(a.id,{...a,cid:a.cid||cid});});
+          });
+          return m;
+        };
+        const prevMap=flat(prev);
+        const nextMap=flat(next);
+        for(const[id,a]of nextMap){
+          if(!prevMap.has(id)){
+            const body=window.vApi.activityToApi(a);
+            if(!body)continue; // unsupported type (e.g. "Created"), skip
+            window.vApi.post("/activities",{id,...body})
+              .catch(e=>console.warn("[velocity] persist activity add failed",id,e.message||e));
+          }else{
+            const old=prevMap.get(id);
+            if(JSON.stringify(old)!==JSON.stringify(a)){
+              const body=window.vApi.activityToApi(a);
+              if(!body)continue;
+              window.vApi.patch("/activities/"+id,body)
+                .catch(e=>console.warn("[velocity] persist activity update failed",id,e.message||e));
+            }
+          }
+        }
+        for(const[id]of prevMap){
+          if(!nextMap.has(id)){
+            window.vApi.delete("/activities/"+id)
+              .catch(e=>console.warn("[velocity] persist activity delete failed",id,e.message||e));
+          }
+        }
+      }
+      return next;
+    });
+  },[]);
+  // Partition seed leads against the seed contacts: any lead whose email matches
+  // an existing contact (or one of their sub-people) is auto-attached to the
+  // Inbox as a "Lead" subtype, mirroring the production flow where matched
+  // leads bypass the New Leads queue and land directly in Inbox + history.
+  const[leads,_setLeadsRaw]=useState(()=>{
+    const{unmatched}=partitionLeadsByMatch(SEED_LEADS,IC);
+    return unmatched;
+  });
+  // Persisting wrapper for leads — same pattern as contacts/activities.
+  const setLeads=React.useCallback((updater)=>{
+    _setLeadsRaw(prev=>{
+      const next=typeof updater==="function"?updater(prev):updater;
+      if(sourceRef.current!=="seed"&&window.vApi){
+        const prevById=new Map(prev.map(l=>[l.id,l]));
+        const nextById=new Map(next.map(l=>[l.id,l]));
+        for(const l of next){
+          if(!prevById.has(l.id)){
+            window.vApi.post("/leads",{id:l.id,...window.vApi.leadToApi(l)})
+              .catch(e=>console.warn("[velocity] persist lead add failed",l.id,e.message||e));
+          }else{
+            const old=prevById.get(l.id);
+            if(JSON.stringify(old)!==JSON.stringify(l)){
+              window.vApi.patch("/leads/"+l.id,window.vApi.leadToApi(l))
+                .catch(e=>console.warn("[velocity] persist lead update failed",l.id,e.message||e));
+            }
+          }
+        }
+        for(const l of prev){
+          if(!nextById.has(l.id)){
+            window.vApi.delete("/leads/"+l.id)
+              .catch(e=>console.warn("[velocity] persist lead delete failed",l.id,e.message||e));
+          }
+        }
+      }
+      return next;
+    });
+  },[]);
+  const[inbox,setInbox]=useState(()=>{
+    const{matched}=partitionLeadsByMatch(SEED_LEADS,IC);
+    return[...SEED_INBOX,...matched];
+  });
+  const[dcId,setDcId]=useState(null);const dc=dcId?contacts.find(c=>c.id===dcId)||null:null;const setDc=c=>setDcId(c?c.id:null);const scrollToPersonRef=useRef(null);
+  // Holds the tab a contact-detail navigation should land on (e.g. Inbox
+  // routes name clicks to the Activity tab so the agent sees the inbound
+  // message in conversation context). Cleared when the detail page closes.
+  const[initialDetailTab,setInitialDetailTab]=useState(null);
+  const filteredRef=useRef([]);const[toast,setToast]=useState(null);
+  // Email provider integration state (Microsoft 365 or Gmail)
+  const[emailUser,setEmailUser]=useState(null);const[emailLoading,setEmailLoading]=useState(false);const[emailWarning,setEmailWarning]=useState(null);
+  // Brief flag that adds the pulse-out animation class to the dot during
+  // logout. handleLogout sets true, awaits the animation, then unmounts.
+  const[dotLeaving,setDotLeaving]=useState(false);
+  // Provider Connect modal — lifted here so any page (Contacts, Detail) can trigger it.
+  const[showConnectModal,setShowConnectModal]=useState(false);
+  // ContactsPage uses this ref to know an intentional connect happened (auto-switches to sync view).
+  const contactsConnectIntentRef=useRef(null);
+  const openConnectModal=useCallback(()=>setShowConnectModal(true),[]);
+  // Closing the modal just hides it for this page render. We deliberately do
+  // NOT persist a "dismissed" flag — the user can always reopen the modal
+  // via the avatar submenu (Google / Microsoft 365 items), and on the next
+  // page load if they're still unconnected we prompt again. This is more
+  // predictable than session-scoped dismissal flags, which proved brittle
+  // (stale flags survived in sessionStorage and silently suppressed the
+  // modal during testing).
+  const closeConnectModal=useCallback(()=>{setShowConnectModal(false);},[]);
+  // Silent re-auth on boot. If the user previously authorized a provider
+  // and the token can be refreshed quietly, emailProvider.init() returns
+  // the account without any UI. If init returns nothing AND there's an
+  // active persona AND the user hasn't dismissed the connect prompt this
+  // session, we auto-open the ConnectProviderModal as a friendly
+  // overlay. Dashboard data is NOT blocked — the modal just covers it
+  // until the user connects or dismisses.
+  useEffect(()=>{(async()=>{
+    let acct=null;
+    try{acct=await emailProvider.init();}catch(e){console.error("Email init:",e);}
+    if(acct){
+      // Auto-reconnect: on the FIRST load of a new browser session, run the
+      // orbit animation so the user gets the "we're connecting you back"
+      // feedback. On within-session reloads we skip it (instant) to avoid
+      // making power-users wait 3s on every refresh.
+      let shownThisSession=false;
+      try{shownThisSession=sessionStorage.getItem("velocity-orbit-shown")==="1";}catch(e){}
+      if(!shownThisSession){
+        setEmailLoading(true);
+        await new Promise(r=>setTimeout(r,3300));
+        try{sessionStorage.setItem("velocity-orbit-shown","1");}catch(e){}
+      }
+      setEmailUser(acct);
+      setEmailLoading(false);
+      return;
+    }
+    // Not connected. Auto-prompt unless there's no active persona (in which
+    // case the InviteGate handles the unauthenticated visitor).
+    const hasAgent=!!(window.vApi&&window.vApi.getActiveAgent());
+    if(!hasAgent)return;
+    // Belt-and-suspenders: clear any stale dismissal flag from prior builds
+    // so old sessionStorage keys can't silently suppress the modal.
+    try{sessionStorage.removeItem("velocity-connect-modal-dismissed");}catch(e){}
+    setShowConnectModal(true);
+  })();},[]);
+  // Connect flow:
+  //   1. Open OAuth popup (NO orbit shown — user is interacting with the
+  //      provider's window, not waiting on us)
+  //   2. Popup closes after consent → orbit fires, signaling our app is
+  //      finalizing the connection
+  //   3. Hold orbit for a minimum ~900ms so the animation is actually
+  //      visible (the actual work — fetching profile — is much faster)
+  //   4. Set emailUser, fade orbit, settle to static dot
+  const connectProvider=async(name)=>{
+    setEmailWarning(null);
+    let acct=null;
+    try{
+      acct=await emailProvider.connect(name);
+    }catch(e){
+      console.error("Email connect error:",e);
+      setToast("Connection failed: "+e.message);
+      setTimeout(()=>setToast(null),4000);
+      return;
+    }
+    // OAuth succeeded — show the connecting orbit. The CSS animation runs
+    // exactly 2 full rotations (1.6s × 2 = 3.2s); we hold here for ~3.3s so
+    // the orbit completes its second pass and lands cleanly before the
+    // static connected-dot replaces it.
+    setEmailLoading(true);
+    await new Promise(r=>setTimeout(r,3300));
+    setEmailUser(acct);
+    setEmailLoading(false);
+    if(acct.warning){
+      setEmailWarning(acct.warning);
+      setToast("Warning: "+acct.warning);
+      setTimeout(()=>setToast(null),5000);
+    }else{
+      setToast(emailProvider.providerLabel()+" connected!");
+      setTimeout(()=>setToast(null),2800);
+    }
+  };
+  const disconnectProvider=async()=>{const label=emailProvider.providerLabel();await emailProvider.disconnect();setEmailUser(null);setEmailWarning(null);setToast(label+" disconnected");setTimeout(()=>setToast(null),2800);};
+  // Logout = sign out of the connected email/calendar provider only.
+  // Does NOT clear the CRM session — the platform's auth owns that. After
+  // logout the user stays where they were in the CRM, just no longer
+  // connected to Google/Outlook (same state as if they'd closed the
+  // connect modal without connecting).
+  const handleLogout=async()=>{
+    setUserMenu(false);
+    if(!emailUser)return; // no-op when nothing's connected
+    // Pulse-out animation: trigger the .tn-user-dot-leaving CSS class via
+    // state, hold for the animation duration (~420ms), then unmount the
+    // dot by clearing emailUser. Without this, the dot just blinks out
+    // instantly when emailUser flips to null, which feels abrupt for a
+    // status indicator the user has been seeing for a while.
+    setDotLeaving(true);
+    await new Promise(r=>setTimeout(r,850));
+    try{await emailProvider.disconnect();}catch(e){}
+    setEmailUser(null);
+    setEmailWarning(null);
+    setDotLeaving(false);
+    // Reset the orbit-shown flag so the next reconnect (or auto-reconnect on
+    // next browser session) plays the connecting animation cleanly.
+    try{sessionStorage.removeItem("velocity-orbit-shown");}catch(e){}
+  };
+  // Smart upsert — if an activity with the same id already exists in the
+  // contact's list, replace it (edit-in-place); otherwise append (new log).
+  // The Schedule "Mark Complete" flow opens the modal with an existing
+  // activity; saving must update the same record, not create a duplicate.
+  // Push calendar-eligible PLANNED activities (Call/Tour/Meeting/Task with
+  // a date) to the user's Google Calendar in the background. Failures are
+  // non-blocking — the local CRM record always saves regardless of whether
+  // the Google API is reachable or the user is signed in.
+  // Detect which calendar provider is currently authenticated. Returns
+  // "google", "outlook", or null. If both happen to be active (rare),
+  // Google wins as the primary.
+  // Circuit-breaker for stale calendar tokens. When pullCalendar gets a 401
+  // we set this to true and detectCalProvider starts returning null. Without
+  // it, the probe (every 500ms for 10s) and the visibility-change handler
+  // both kept calling the API with the same expired token, spamming the
+  // console with `[Calendar pull] failed: undefined` 401s. Reset on a fresh
+  // sign-in (handled below in the auto-pull effect).
+  const calAuthFailRef=React.useRef(false);
+  const detectCalProvider=useCallback(()=>{
+    if(calAuthFailRef.current)return null;
+    const gtok=(typeof gapi!=="undefined"&&gapi.client&&gapi.client.getToken&&gapi.client.getToken())||null;
+    if(gtok&&gtok.access_token)return "google";
+    if(typeof msalAccount!=="undefined"&&msalAccount)return "outlook";
+    return null;
+  },[]);
+  const syncToCalendar=useCallback(async(act)=>{
+    const provider=detectCalProvider();
+    if(!provider)return;
+    const eligible=["Call","Tour","Meeting","Task"].includes(act.t);
+    if(!eligible||!act.d)return;
+    const linkKey=provider==="outlook"?"outlookEventId":"googleEventId";
+    const create=provider==="outlook"?window.outlookCreateCalendarEvent:window.createCalendarEvent;
+    const update=provider==="outlook"?window.outlookUpdateCalendarEvent:window.updateCalendarEvent;
+    const del=provider==="outlook"?window.outlookDeleteCalendarEvent:window.deleteCalendarEvent;
+    try{
+      // Cancelled or completed activities should not clutter the agent's
+      // forward-looking calendar. If the CRM record was previously synced
+      // (has a *EventId from this provider), remove the matching event so
+      // both systems stay aligned.
+      if((act.status==="cancelled"||act.status==="completed")&&act[linkKey]){
+        const sendUpdates=act.invitees&&act.invitees.length?"all":"none";
+        await del(act[linkKey],sendUpdates);
+        setActivities(p=>{const list=p[act.cid]||[];return{...p,[act.cid]:list.map(a=>a.id===act.id?{...a,[linkKey]:null}:a)};});
+        return;
+      }
+      if(act.status!=="planned")return;
+      const c=contactsRef.current?.find(x=>x.id===act.cid)||null;
+      if(act[linkKey]){
+        const updated=await update(act[linkKey],act,c);
+        return updated;
+      }
+      const created=await create(act,c);
+      if(created&&created.id){
+        setActivities(p=>{const list=p[act.cid]||[];return{...p,[act.cid]:list.map(a=>a.id===act.id?{...a,[linkKey]:created.id}:a)};});
+      }
+      return created;
+    }catch(e){
+      console.warn("[Calendar sync] skipped:",e.message);
+    }
+  },[detectCalProvider]);
+  // Pull Google Calendar events for the agent's window (~30 days back, 90
+  // days forward), match each event to a CRM contact via attendee email or
+  // velocity-stamped extendedProperties, and merge into the activities store.
+  // For events that match a contact, we update in place if a Velocity-id
+  // already exists (avoids duplication), or append as a new fitted record.
+  // Orphaned events (no contact match) are kept aside for the future
+  // full-calendar view; they currently do not surface in any contact tab.
+  const[gCalOrphans,setGCalOrphans]=React.useState(SEED_ORPHAN_GCAL_EVENTS||[]);
+  const[gCalSyncing,setGCalSyncing]=React.useState(false);
+  const[gCalLastSync,setGCalLastSync]=React.useState(null);
+  const pullCalendar=useCallback(async()=>{
+    const provider=detectCalProvider();
+    if(!provider)return;
+    const pullFn=provider==="outlook"?window.outlookPullCalendarEvents:window.pullGoogleCalendarEvents;
+    if(typeof pullFn!=="function")return;
+    setGCalSyncing(true);
+    try{
+      const res=await pullFn(contactsRef.current||[]);
+      // Merge matched events: dedupe by Google event id, prefer existing
+      // Velocity record if one is already linked (so user-edited fields stay).
+      setActivities(prev=>{
+        const next={...prev};
+        res.matched.forEach(act=>{
+          const list=next[act.cid]||[];
+          const existingIdx=list.findIndex(a=>a.googleEventId===act.googleEventId||(a.id&&a.id===act.id));
+          if(existingIdx>=0){
+            list[existingIdx]={...list[existingIdx],...act};
+          }else{
+            list.push(act);
+          }
+          next[act.cid]=[...list];
+        });
+        return next;
+      });
+      setGCalOrphans(res.orphaned);
+      setGCalLastSync(new Date());
+      setToast("Calendar synced — "+res.matched.length+" matched"+(res.orphaned.length?", "+res.orphaned.length+" other":""));
+      setTimeout(()=>setToast(null),3000);
+    }catch(e){
+      // Detect 401 / Unauthorized and trip the circuit-breaker so subsequent
+      // ticks (probe, visibility, periodic) stop firing until the user
+      // reconnects. The error shape from gapi.client.calendar varies — check
+      // status, message string, and result.error.code to be safe.
+      const status=e&&(e.status||e.code||(e.result&&e.result.error&&e.result.error.code));
+      const msg=(e&&(e.message||(e.result&&e.result.error&&e.result.error.message)))||"unknown";
+      if(status===401||/unauthorized|invalid.*credentials/i.test(msg)){
+        calAuthFailRef.current=true;
+        console.warn("[Calendar pull] auth expired, suspending pulls until reconnect:",msg);
+      }else{
+        console.warn("[Calendar pull] failed:",msg,e);
+      }
+    }finally{
+      setGCalSyncing(false);
+    }
+  },[]);
+  // Calendar auto-pull triggers (in priority order):
+  //   1. On sign-in completion event from gmail.js — fires the moment the
+  //      user finishes the Google OAuth consent flow.
+  //   2. On mount, IF a token is already cached in sessionStorage AND
+  //      gapi.client has finished initializing.
+  //   3. On tab-visibility change (returning to the tab after being away).
+  //   4. Periodic 15-min refresh while the tab is visible.
+  React.useEffect(()=>{
+    let mounted=true;
+    const attemptIfReady=()=>{
+      if(!mounted||document.hidden)return;
+      // Only fire if a provider is authenticated; otherwise we'd just log
+      // the same "Not authenticated" warning over and over.
+      if(detectCalProvider())pullCalendar();
+    };
+    const onSignedIn=()=>{
+      // Reset the auth-fail circuit-breaker on fresh sign-in. The new token
+      // may be valid even if the previous one had expired.
+      calAuthFailRef.current=false;
+      if(mounted)pullCalendar();
+    };
+    // Also reset the circuit-breaker when gmail.js silently refreshes the
+    // access token mid-session. Without this, the calendar would stay
+    // suspended even though we have a working token again.
+    const onTokenRefreshed=()=>{
+      calAuthFailRef.current=false;
+      if(mounted)pullCalendar();
+    };
+    window.addEventListener("velocity:google-token-refreshed",onTokenRefreshed);
+    const onVisible=()=>{if(!document.hidden)attemptIfReady();};
+    window.addEventListener("velocity:google-signed-in",onSignedIn);
+    window.addEventListener("velocity:outlook-signed-in",onSignedIn);
+    document.addEventListener("visibilitychange",onVisible);
+    // Probe periodically during initial load — gapi.client may take 1-3s
+    // to initialize after page load. Stop polling once the first pull
+    // succeeds (we'll know via gCalLastSync going non-null) or after 10s.
+    let probes=0;
+    const probe=setInterval(()=>{
+      probes++;
+      if(probes>20||gCalLastSync){clearInterval(probe);return;}
+      attemptIfReady();
+    },500);
+    const periodic=setInterval(attemptIfReady,15*60*1000);
+    return()=>{
+      mounted=false;
+      clearInterval(probe);
+      clearInterval(periodic);
+      window.removeEventListener("velocity:google-signed-in",onSignedIn);
+      window.removeEventListener("velocity:outlook-signed-in",onSignedIn);
+      window.removeEventListener("velocity:google-token-refreshed",onTokenRefreshed);
+      document.removeEventListener("visibilitychange",onVisible);
+    };
+  },[pullCalendar,gCalLastSync,detectCalProvider]);
+  // Expose for ad-hoc manual trigger from dev console / future Sync button.
+  React.useEffect(()=>{window.__velocityPullCalendar=pullCalendar;},[pullCalendar]);
+  // Expose a conflict-checker for use by the scheduling modal. Given a
+  // proposed date / start time / duration, return any activities (across
+  // ALL contacts — agent's full schedule) whose time range overlaps. The
+  // excludeId param skips the activity being edited so it doesn't conflict
+  // with itself.
+  React.useEffect(()=>{
+    window.__velocityGetConflicts=(date,startTime,durationMin,excludeId)=>{
+      if(!date||!startTime)return[];
+      const start=new Date(date+"T"+startTime+":00").getTime();
+      const dur=durationMin||30;
+      const end=start+dur*60*1000;
+      const conflicts=[];
+      const all=activities;
+      Object.entries(all).forEach(([cid,list])=>{
+        const c=contactsRef.current?.find(x=>x.id===cid);
+        (list||[]).forEach(a=>{
+          if(!a||a.id===excludeId)return;
+          if(a.status==="cancelled"||a.status==="completed")return;
+          if(!["Call","Tour","Meeting","Task"].includes(a.t))return;
+          if(!a.dt||!a.dt.includes("T"))return;
+          const aStart=new Date(a.dt).getTime();
+          const aDur=a.duration||30;
+          const aEnd=aStart+aDur*60*1000;
+          // overlap test: NOT (this ends before other starts OR this starts after other ends)
+          if(end>aStart&&start<aEnd){
+            conflicts.push({activity:a,contactName:c?.name||"Unknown"});
+          }
+        });
+      });
+      // Also include orphan Google events — they don't belong to any CRM
+      // contact but still occupy the agent's calendar.
+      (gCalOrphans||[]).forEach(a=>{
+        if(!a||!a.dt||!a.dt.includes("T"))return;
+        const aStart=new Date(a.dt).getTime();
+        const aDur=a.duration||30;
+        const aEnd=aStart+aDur*60*1000;
+        if(end>aStart&&start<aEnd){
+          conflicts.push({activity:a,contactName:null,orphan:true});
+        }
+      });
+      return conflicts;
+    };
+  },[activities,gCalOrphans]);
+  // When a user clicks a conflict line in the activity modal, open the
+  // conflicting event in a stacked viewer so they can review/cancel/edit
+  // without losing context. CRM activities open in the standard
+  // ActivityModalShared (with `existing` set so it edits in place).
+  // Google-only events (orphans) open in a lightweight read-only viewer
+  // with a deep-link to Google Calendar for changes.
+  const[conflictOpen,setConflictOpen]=React.useState(null);
+  React.useEffect(()=>{
+    window.__velocityOpenConflict=(c)=>{setConflictOpen(c);};
+    return()=>{window.__velocityOpenConflict=null;};
+  },[]);
+  const logActivity=useCallback(act=>{setActivities(p=>{const list=p[act.cid]||[];const idx=list.findIndex(a=>a.id===act.id);const ca=idx>=0?list.map(a=>a.id===act.id?act:a):[...list,act];return{...p,[act.cid]:ca};});setContacts(p=>p.map(c=>c.id===act.cid?{...c,lastContact:act.d>c.lastContact?act.d:c.lastContact}:c));setToast(act.t+" · "+act.sub+" logged");setTimeout(()=>setToast(null),2800);syncToCalendar(act);},[syncToCalendar]);
+  const deleteActivity=useCallback((cid,actId)=>{
+    // Capture the activity (with any googleEventId) before removing it,
+    // so we can also remove the matching Google Calendar event.
+    let removed=null;
+    setActivities(p=>{const list=p[cid]||[];removed=list.find(a=>a.id===actId)||null;return{...p,[cid]:list.filter(a=>a.id!==actId)};});
+    if(removed&&removed.googleEventId&&typeof window.deleteCalendarEvent==="function"){
+      window.deleteCalendarEvent(removed.googleEventId,removed.invitees&&removed.invitees.length?"all":"none").catch(e=>console.warn("[Calendar delete] skipped:",e.message));
+    }
+  },[]);
+  // Delete a Google-Calendar-only event (no CRM contact match). Removes from
+  // local orphans state AND from Google Calendar if signed in.
+  const deleteGCalOrphan=useCallback(id=>{
+    let orphan=null;
+    setGCalOrphans(p=>{orphan=p.find(o=>o.id===id)||null;return p.filter(o=>o.id!==id);});
+    if(orphan&&orphan.googleEventId&&typeof window.deleteCalendarEvent==="function"){
+      window.deleteCalendarEvent(orphan.googleEventId).catch(e=>console.warn("[Calendar orphan delete] skipped:",e.message));
+    }
+  },[]);
+  // Centralized contact deletion — scrubs all related per-contact stores.
+  // Add new stores here (events, tasks, notes, deals, etc.) as they come online.
+  const deleteContactCascade=useCallback(cid=>{
+    setContacts(prev=>{
+      const victim=prev.find(c=>c.id===cid);
+      // If the deleted contact had a sync linkage, also clear the provider
+      // dismissal so it returns to the sync column on next pull. Without
+      // this any caller of deleteContactCascade (Dashboard, ContactsBulkBar,
+      // etc.) would leave a dangling dismissed entry that strands the
+      // contact in the Dismissed view forever.
+      if(victim){
+        const provider=window.emailProvider&&window.emailProvider.getProviderName&&window.emailProvider.getProviderName();
+        const syncIds=[];
+        if(victim.syncId)syncIds.push(victim.syncId);
+        (victim.people||[]).forEach(p=>{if(p.syncId)syncIds.push(p.syncId);});
+        if(provider&&window.vApi&&window.vApi.removeDismissed){
+          syncIds.forEach(sid=>{
+            window.vApi.removeDismissed(provider,sid).catch(e=>console.warn("[delete] dismissed clear failed:",e.message||e));
+          });
+        }
+        // Also keep the local cache in sync so the next hydrate doesn't
+        // re-push these as "local-only" entries to the server.
+        if(syncIds.length){
+          try{
+            const stored=JSON.parse(localStorage.getItem("syncDismissed")||"[]");
+            const filtered=stored.filter(id=>!syncIds.includes(id));
+            if(filtered.length!==stored.length)localStorage.setItem("syncDismissed",JSON.stringify(filtered));
+          }catch(e){}
+        }
+      }
+      return prev.filter(c=>c.id!==cid);
+    });
+    setActivities(p=>{if(!p[cid])return p;const n={...p};delete n[cid];return n;});
+  },[]);
+  // Transfer planned activities when a person is removed from a group.
+  // - dstContactId=null → pure delete (planned activities dropped).
+  // - dstContactId set  → move (planned activities re-keyed to destination; history stays with source).
+  // dstPersonId is the person's new id in the destination contact (null if destination is standalone).
+  const transferPlannedActivities=useCallback((srcContactId,srcPersonId,dstContactId,dstPersonId)=>{setActivities(prev=>{const srcList=prev[srcContactId]||[];const toMove=srcList.filter(a=>a.personId===srcPersonId&&a.status==="planned");if(toMove.length===0)return prev;const kept=srcList.filter(a=>!(a.personId===srcPersonId&&a.status==="planned"));const next={...prev,[srcContactId]:kept};if(dstContactId){const reassigned=toMove.map(a=>({...a,cid:dstContactId,personId:dstPersonId||null}));next[dstContactId]=[...(prev[dstContactId]||[]),...reassigned];}return next;});},[]);
+  // Centralized person-mutation dispatcher. Handles the 5 action types that remove
+  // or reassign a person: deleteContact, transferPrimary, deletePerson, makeStandalone,
+  // moveToContact. Both ContactsPage and DetailPage route through this so that activity
+  // cascade and contact mutation stay in sync.
+  const handleContactAction=useCallback((result)=>{
+    if(!result||!result.action)return;
+    if(result.action==="deleteContact"&&result.contactId){
+      if(result.alsoDeleteRemote){
+        setContacts(prev=>{const v=prev.find(c=>c.id===result.contactId);if(v&&emailProvider.deleteContact){const rns=new Set();if(v.resourceName)rns.add(v.resourceName);if(v.syncSource&&v.syncSource.resourceName)rns.add(v.syncSource.resourceName);(v.people||[]).forEach(p=>{if(p.resourceName)rns.add(p.resourceName);});rns.forEach(rn=>{emailProvider.deleteContact(rn).catch(e=>console.error("Delete from provider failed:",e));});}return prev;});
+        // Also remove this contact's events from Google Calendar.
+        const list=activities[result.contactId]||[];
+        if(typeof window.deleteCalendarEvent==="function"){
+          list.forEach(a=>{if(a.googleEventId)window.deleteCalendarEvent(a.googleEventId).catch(e=>console.warn("[Calendar delete on contact-delete] skipped:",e.message));});
+        }
+      }
+      deleteContactCascade(result.contactId);
+      return;
+    }
+    if(result.action==="transferPrimary"&&result.contactId&&result.newPrimaryId){
+      setContacts(prev=>prev.map(c=>{if(c.id!==result.contactId)return c;const oldPrimary=c.people.find(p=>p.role==="Primary");const newPeople=c.people.filter(p=>p.id!==(oldPrimary?.id)).map(p=>p.id===result.newPrimaryId?{...p,role:"Primary"}:p);if(newPeople.length<=1){const rest={...c,people:[]};if(newPeople.length===1){const p=newPeople[0];Object.assign(rest,{name:p.name,email:p.email||"",phone1:p.phone1||"",phone1Type:p.phone1Type||"mobile",phone2:p.phone2||"",phone2Type:p.phone2Type||"mobile",company:p.company||"",title:p.title||"",birthday:p.birthday||"",address:p.address||"",city:p.city||"",state:p.state||"",zip:p.zip||"",country:p.country||""});}return rest;}const upd={...c,people:newPeople};const np=newPeople.find(p=>p.role==="Primary");if(np)Object.assign(upd,{name:np.name,email:np.email,phone1:np.phone1,phone1Type:np.phone1Type,phone2:np.phone2,phone2Type:np.phone2Type,company:np.company,title:np.title,birthday:np.birthday,address:np.address,city:np.city,state:np.state,zip:np.zip,country:np.country});return upd;}));
+      if(oldPrimaryPersonIdFromResult(result))transferPlannedActivities(result.contactId,oldPrimaryPersonIdFromResult(result),null,null);
+      return;
+    }
+    if(result.action==="deletePerson"&&result.contactId&&result.personId){
+      if(result.alsoDeleteRemote&&result.resourceName&&emailProvider.deleteContact){try{emailProvider.deleteContact(result.resourceName);}catch(e){console.warn("Remote person delete failed:",e);}}
+      transferPlannedActivities(result.contactId,result.personId,null,null);
+      setContacts(prev=>prev.map(c=>{if(c.id!==result.contactId)return c;const person=c.people?.find(p=>p.id===result.personId);if(!person)return c;const remaining=c.people.filter(p=>p.id!==result.personId);if(remaining.length<=1){const rest={...c,people:[]};if(remaining.length===1){const p=remaining[0];Object.assign(rest,{name:p.name,email:p.email||"",phone1:p.phone1||"",phone1Type:p.phone1Type||"mobile",phone2:p.phone2||"",phone2Type:p.phone2Type||"mobile",company:p.company||"",title:p.title||"",birthday:p.birthday||"",address:p.address||"",city:p.city||"",state:p.state||"",zip:p.zip||"",country:p.country||""});}return rest;}const wasPrimary=person.role==="Primary";let newPeople=remaining;if(wasPrimary){const chosenId=result.newPrimaryId;const promoted=chosenId?newPeople.find(pp=>pp.id===chosenId):newPeople.find(pp=>pp.role!=="Primary");if(promoted)newPeople=newPeople.map(pp=>pp.id===promoted.id?{...pp,role:"Primary"}:pp);}const upd={...c,people:newPeople};const primary=newPeople.find(pp=>pp.role==="Primary");if(primary)Object.assign(upd,{name:primary.name,email:primary.email,phone1:primary.phone1,phone1Type:primary.phone1Type,phone2:primary.phone2,phone2Type:primary.phone2Type,company:primary.company,title:primary.title,birthday:primary.birthday,address:primary.address,city:primary.city,state:primary.state,zip:primary.zip,country:primary.country});return upd;}));
+      return;
+    }
+    if(result.action==="makeStandalone"&&result.contactId&&result.personId){
+      setContacts(prev=>{const src=prev.find(c=>c.id===result.contactId);if(!src||!src.people)return prev;const person=src.people.find(p=>p.id===result.personId);if(!person)return prev;const td=new Date().toISOString().slice(0,10);const nc=mkC(person.name||"",person.email||"",person.phone1||"",person.phone1Type||"mobile",person.phone2||"",person.phone2Type||"mobile",[...(src.types||[])],src.status||"General",src.source||"",[...(src.groups||[])],snapScore(src.status||"General",50),"",td,td,person.birthday||"",person.address||"",person.city||"",person.state||"",person.company||"",person.title||"");nc.zip=person.zip||"";nc.country=person.country||"";nc.tags=[...(src.tags||[])];nc.displayAs="person";transferPlannedActivities(result.contactId,result.personId,nc.id,null);const updated=prev.map(c=>{if(c.id!==result.contactId)return c;const remaining=c.people.filter(p=>p.id!==result.personId);if(remaining.length<=1){const rest={...c,people:[]};if(remaining.length===1){const p=remaining[0];Object.assign(rest,{name:p.name,email:p.email||"",phone1:p.phone1||"",phone1Type:p.phone1Type||"mobile",phone2:p.phone2||"",phone2Type:p.phone2Type||"mobile",company:p.company||"",title:p.title||"",birthday:p.birthday||"",address:p.address||"",city:p.city||"",state:p.state||"",zip:p.zip||"",country:p.country||""});}return rest;}const wasPrimary=person.role==="Primary";let newPeople=remaining;if(wasPrimary){const chosenId=result.newPrimaryId;const promoted=chosenId?newPeople.find(p=>p.id===chosenId):newPeople.find(p=>p.role!=="Primary");if(promoted)newPeople=newPeople.map(p=>p.id===promoted.id?{...p,role:"Primary"}:p);}const upd={...c,people:newPeople};const primary=newPeople.find(p=>p.role==="Primary");if(primary)Object.assign(upd,{name:primary.name,email:primary.email,phone1:primary.phone1,phone1Type:primary.phone1Type,phone2:primary.phone2,phone2Type:primary.phone2Type,company:primary.company,title:primary.title,birthday:primary.birthday,address:primary.address,city:primary.city,state:primary.state,zip:primary.zip,country:primary.country});return upd;});return[...updated,nc];});
+      return;
+    }
+    if(result.action==="moveToContact"&&result.contactId&&result.personId&&result.targetContactId){
+      setContacts(prev=>{const src=prev.find(c=>c.id===result.contactId);const tgt=prev.find(c=>c.id===result.targetContactId);if(!src||!src.people||!tgt)return prev;const person=src.people.find(p=>p.id===result.personId);if(!person)return prev;const movingPerson={...person,id:uid(),role:"Other"};transferPlannedActivities(result.contactId,result.personId,result.targetContactId,movingPerson.id);return prev.map(c=>{if(c.id===result.contactId){const remaining=c.people.filter(p=>p.id!==result.personId);if(remaining.length<=1){const rest={...c,people:[]};if(remaining.length===1){const p=remaining[0];Object.assign(rest,{name:p.name,email:p.email||"",phone1:p.phone1||"",phone1Type:p.phone1Type||"mobile",phone2:p.phone2||"",phone2Type:p.phone2Type||"mobile",company:p.company||"",title:p.title||"",birthday:p.birthday||"",address:p.address||"",city:p.city||"",state:p.state||"",zip:p.zip||"",country:p.country||""});}return rest;}const wasPrimary=person.role==="Primary";let newPeople=remaining;if(wasPrimary){const chosenId=result.newPrimaryId;const promoted=chosenId?newPeople.find(pp=>pp.id===chosenId):newPeople.find(pp=>pp.role!=="Primary");if(promoted)newPeople=newPeople.map(pp=>pp.id===promoted.id?{...pp,role:"Primary"}:pp);}const upd={...c,people:newPeople};const primary=newPeople.find(pp=>pp.role==="Primary");if(primary)Object.assign(upd,{name:primary.name,email:primary.email,phone1:primary.phone1,phone1Type:primary.phone1Type,phone2:primary.phone2,phone2Type:primary.phone2Type,company:primary.company,title:primary.title,birthday:primary.birthday,address:primary.address,city:primary.city,state:primary.state,zip:primary.zip,country:primary.country});return upd;}if(c.id===result.targetContactId){const existing=c.people&&c.people.length>0?[...c.people]:[{id:uid(),name:c.name,company:c.company||"",title:c.title||"",birthday:c.birthday||"",phone1:c.phone1||"",phone1Type:c.phone1Type||"mobile",phone2:c.phone2||"",phone2Type:c.phone2Type||"mobile",email:c.email||"",address:c.address||"",city:c.city||"",state:c.state||"",zip:c.zip||"",country:c.country||"",role:"Primary"}];return{...c,people:[...existing,movingPerson]};}return c;});});
+      return;
+    }
+  },[deleteContactCascade,transferPlannedActivities,activities]);
+  // Helper to avoid closure issues with oldPrimary (used by transferPrimary branch).
+  function oldPrimaryPersonIdFromResult(r){return r.oldPrimaryId||null;}
+  // Apply an "update" action from ContactForm onSave. Mirrors the same-named
+  // branch in ContactsPage.save so the dashboard can edit a contact without
+  // depending on the contacts-page save closure.
+  const applyContactUpdate=useCallback(result=>{
+    if(!result||result.action!=="update"||!result.contactId)return;
+    setContacts(prev=>prev.map(c=>{
+      if(c.id!==result.contactId)return c;
+      const upd={...c,
+        status:result.status!==undefined?result.status:c.status,
+        types:result.types||c.types,
+        groups:result.groups||c.groups,
+        tags:result.tags||c.tags,
+        source:result.source!==undefined?result.source:c.source,
+        displayAs:result.displayAs||c.displayAs};
+      if(result.status!==undefined)upd.score=snapScore(result.status,c.score);
+      const p=result.person;
+      if(c.people&&c.people.length>0&&result.personId){
+        if(result.peopleUpdates&&result.peopleUpdates.length){
+          const updatesMap=new Map(result.peopleUpdates.map(u=>[u.personId,u.p]));
+          const newPrimaryUpdate=result.peopleUpdates.find(u=>u.p.role==="Primary");
+          const currentPrimary=c.people.find(pp=>pp.role==="Primary");
+          const demoteOldPrimary=newPrimaryUpdate&&currentPrimary&&newPrimaryUpdate.personId!==currentPrimary.id&&!updatesMap.has(currentPrimary.id);
+          upd.people=c.people.map(pp=>{
+            const update=updatesMap.get(pp.id);
+            if(update)return{...pp,...update};
+            if(demoteOldPrimary&&pp.id===currentPrimary.id){
+              const incomingOldRole=c.people.find(ppp=>ppp.id===newPrimaryUpdate.personId)?.role;
+              return{...pp,role:incomingOldRole||"Other"};
+            }
+            return pp;
+          });
+        }else{
+          upd.people=c.people.map(pp=>pp.id===result.personId?{...pp,...p}:pp);
+        }
+        const primary=upd.people.find(pp=>pp.role==="Primary");
+        if(primary)Object.assign(upd,{name:primary.name,email:primary.email,phone1:primary.phone1,phone1Type:primary.phone1Type,phone2:primary.phone2,phone2Type:primary.phone2Type,company:primary.company,title:primary.title,birthday:primary.birthday,address:primary.address,city:primary.city,state:primary.state,zip:primary.zip,country:primary.country});
+      }else if(p){
+        Object.assign(upd,{name:p.name,email:p.email,phone1:p.phone1,phone1Type:p.phone1Type,phone2:p.phone2,phone2Type:p.phone2Type,company:p.company,title:p.title,birthday:p.birthday,address:p.address,city:p.city,state:p.state,zip:p.zip||"",country:p.country||""});
+      }
+      return upd;
+    }));
+  },[]);
+  // Log a "Created" activity for a freshly-added contact. When `beforeDt` is
+  // passed (e.g. lead → activity flow which logs both Created + the user's
+  // activity), Created is backdated 1 minute earlier so the user's activity
+  // — not Created — appears as the contact's Last Action.
+  // Newly-created contacts flash purple in the dashboard's Active Clients
+  // table — same visual language as Sync Contacts kanban "settle" glow.
+  // Auto-clears after the animation duration (~1.8s) so the row settles back.
+  const[glowIds,setGlowIds]=useState(()=>new Set());
+  // Reset signal — tells the dashboard's Active Clients to snap to All Status
+  // sorted by Days (asc) so a freshly-imported contact lands in view. Without
+  // this, a user filtering Hot or sorting by Name would never see the new
+  // row arrive. Carries a timestamp so repeated triggers re-fire the reset.
+  const[viewReset,setViewReset]=useState(null);
+  const logContactCreated=useCallback((contactId,beforeDt)=>{
+    if(!contactId)return;
+    const ref=beforeDt?new Date(beforeDt):new Date();
+    if(beforeDt)ref.setMinutes(ref.getMinutes()-1);
+    const dStr=ref.getFullYear()+"-"+String(ref.getMonth()+1).padStart(2,"0")+"-"+String(ref.getDate()).padStart(2,"0");
+    const tStr=String(ref.getHours()).padStart(2,"0")+":"+String(ref.getMinutes()).padStart(2,"0");
+    const dtStr=dStr+"T"+tStr+":"+String(ref.getSeconds()).padStart(2,"0");
+    logActivity({id:uid(),cid:contactId,personId:null,n:"Michael Gabriel",d:dStr,dt:dtStr,t:"Created",sub:"",status:"completed",l:"",subject:"",m:"Contact created"});
+    setGlowIds(p=>{const n=new Set(p);n.add(contactId);return n;});
+    setTimeout(()=>{setGlowIds(p=>{if(!p.has(contactId))return p;const n=new Set(p);n.delete(contactId);return n;});},1800);
+    setViewReset({t:Date.now()});
+  },[logActivity]);
+  const updateContactTags=useCallback((cid,nt)=>setContacts(p=>p.map(c=>c.id===cid?{...c,tags:nt}:c)),[]);
+  const updateContactTypes=useCallback((cid,nt)=>setContacts(p=>p.map(c=>c.id===cid?{...c,types:nt}:c)),[]);
+  const changeContactStatus=useCallback((cid,ns)=>setContacts(p=>p.map(c=>c.id!==cid?c:{...c,status:ns,score:snapScore(ns,c.score)})),[]);
+  const addTag=useCallback(v=>setTags(p=>p.includes(v)?p:[...p,v].sort()),[]);
+  const deleteTag=useCallback(v=>{setTags(p=>p.filter(t=>t!==v));setContacts(p=>p.map(c=>c.tags?.includes(v)?{...c,tags:c.tags.filter(t=>t!==v)}:c));},[]);
+  const pt=CRM_NAV.find(p=>p.key===cp)?.label||"Contacts";
+  const[userMenu,setUserMenu]=useState(false);
+  // Close-delay timer for the avatar dropdown. Without a delay, slipping the
+  // cursor a few pixels off the avatar (especially toward the page-title to
+  // the left) closes the menu immediately, which feels twitchy. ~180ms gives
+  // the user time to overshoot or change direction without losing the menu.
+  const userMenuTimerRef=useRef(null);
+  // Anchor for the Connected-row tooltip so it centers over the provider
+  // icon (left edge of the row) rather than the row's geometric center —
+  // the icon is the visual focal point so the arrow should land there.
+  const connectedIconRef=useRef(null);
+  const openUserMenu=()=>{if(userMenuTimerRef.current){clearTimeout(userMenuTimerRef.current);userMenuTimerRef.current=null;}setUserMenu(true);};
+  const closeUserMenuSoon=()=>{if(userMenuTimerRef.current)clearTimeout(userMenuTimerRef.current);userMenuTimerRef.current=setTimeout(()=>setUserMenu(false),180);};
+  // Active persona — drives the navbar avatar initials and the API-client headers.
+  // During beta this is set by the magic-link handler in api-client.js. When host
+  // platform auth lands, this state will be hydrated from a JWT decode instead.
+  const[activeAgent,setActiveAgent]=useState(()=>(typeof window!=="undefined"&&window.vApi?window.vApi.getActiveAgent():null));
+  React.useEffect(()=>{const h=e=>setActiveAgent(e.detail);window.addEventListener("velocity:active-agent-changed",h);return()=>window.removeEventListener("velocity:active-agent-changed",h);},[]);
+  // Beta admin mode — toggled via ?admin=1 in URL. Gates ACCOUNT > Users.
+  const[adminMode,setAdminMode]=useState(()=>(typeof window!=="undefined"&&window.vApi?window.vApi.getAdminMode():false));
+  React.useEffect(()=>{const h=e=>setAdminMode(!!e.detail);window.addEventListener("velocity:admin-mode-changed",h);return()=>window.removeEventListener("velocity:admin-mode-changed",h);},[]);
+  const[usersModalOpen,setUsersModalOpen]=useState(false);
+  const M365_IC=<svg width="15" height="15" viewBox="0 0 48 48" style={{flexShrink:0}}><rect fill="#F25022" x="1" y="1" width="21" height="21"/><rect fill="#7FBA00" x="26" y="1" width="21" height="21"/><rect fill="#00A4EF" x="1" y="26" width="21" height="21"/><rect fill="#FFB900" x="26" y="26" width="21" height="21"/></svg>;
+  const GMAIL_IC=<svg width="15" height="15" viewBox="0 0 48 48" style={{flexShrink:0}}><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>;
+  const CHK_IC=<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>;
+  const providerLabel=emailProvider.providerLabel()||"";
+  // Pick the provider's brand icon for the "Connected" row, mirroring the
+  // logged-out submenu where the same icons sit next to "Google" / "Microsoft 365".
+  const providerIc=emailProvider.getProviderName()==="gmail"?GMAIL_IC:(emailProvider.getProviderName()==="microsoft365"?M365_IC:CHK_IC);
+  const avatarInitials=activeAgent&&activeAgent.initials?activeAgent.initials:"—";
+  // Users management is admin-only — visible when admin mode is on AND the
+  // active persona is the seed agent (TA). Switching to a tester persona
+  // hides the menu so testers never see Users management. Switching back to
+  // TA re-enables it (admin permission lives in localStorage, gated by
+  // active persona for UI). Reset Demo Data is available to everyone.
+  const isAdminOnSeed=adminMode&&activeAgent&&window.vApi&&activeAgent.id===window.vApi.seedAgentId;
+  const ACCOUNT_NAV=[
+    ...(isAdminOnSeed?[{key:"users",label:"Users",icon:"TabUser"}]:[]),
+    {key:"reset",label:"Reset Demo Data",icon:"Sync"},
+  ];
+  const handleResetDemoData=async()=>{
+    // The Test Agent (TA) is the seed agent — its data is the canonical
+    // demo source, so it can't reset itself (would lose the source).
+    // Direct testers to add a new agent for a sandbox.
+    const active=window.vApi.getActiveAgent();
+    if(active&&active.id===window.vApi.seedAgentId){
+      window.alert("You're signed in as the Test Agent (TA).\n\nTA holds the demo data that other testers reset to, so it can't reset itself.\n\nTo play in a clean sandbox:\n  1. Open ACCOUNT > Users\n  2. Click Add Tester\n  3. Click that tester's Copy Link and open the URL\n\nThe new tester opens with a fresh copy of the demo and can reset anytime.");
+      return;
+    }
+    if(!window.confirm("Reset demo data?\n\nThis wipes ALL of your contacts, activities, and leads, and reclones them from the seed agent. Cannot be undone."))return;
+    try{
+      const r=await window.vApi.post("/admin/reset-demo",{});
+      // Server-side reset already cleared dismissed_provider_contacts for
+      // this agent (see api/src/lib/demo-clone.ts wipeAgentData). But the
+      // browser's localStorage still has the per-agent dismissed cache —
+      // if we don't clear it, the next page-load hydrate sees "server: 0,
+      // local: N" and bulk-pushes the local cache BACK to the server,
+      // resurrecting the entries we just wiped. Clear local cache too so
+      // the cleanup actually sticks.
+      try{localStorage.removeItem("syncDismissed");}catch(e){}
+      setToast(`Reset complete — ${r.contacts} contacts, ${r.activities} activities, ${r.leads} leads`);
+      setTimeout(()=>setToast(null),3500);
+      await fetchContactsFromApi();
+      // Re-hydrate the dismissed cache from the (now-empty) server so the
+      // in-memory Set in ContactsPage matches reality without requiring a
+      // page reload. fetchContactsFromApi triggers a velocity:active-agent-
+      // changed event flow that ContactsPage listens for to refresh
+      // dismissed via hydrateDismissedFromApi.
+      window.dispatchEvent(new CustomEvent("velocity:dismissed-cleared"));
+    }catch(e){
+      const msg=e&&e.body&&e.body.message?e.body.message:(e.message||"Reset failed");
+      window.alert(msg);
+    }
+  };
+  const nav=<div className="top-nav"><div className="tn-logo"><img src="gabriels_logowhite.png" alt="Gabriels Digital Marketing Suite" style={{height:38}}/></div><div className="tn-center">{TN.map(n=>{const isC=n==="Contacts";const isA=n==="Account";return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave={()=>setHv(null)}><div className="tn-item" onClick={()=>{if(isA)return;setTn(n);setDc(null);if(isC)setCp("contacts");}}>{n}</div>{isC&&hv==="Contacts"&&<div className="tn-dd">{CRM_NAV.map(p2=><div key={p2.key} className={"tn-dd-item"+(cp===p2.key?" active":"")} onClick={()=>{setCp(p2.key);setTn("Contacts");setHv(null);setDc(null);}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}{isA&&hv==="Account"&&<div className="tn-dd">{ACCOUNT_NAV.map(p2=><div key={p2.key} className="tn-dd-item" onClick={()=>{setHv(null);if(p2.key==="users")setUsersModalOpen(true);else if(p2.key==="reset")handleResetDemoData();}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}</div>;})}</div><div className="tn-user-wrap" onMouseEnter={openUserMenu} onMouseLeave={closeUserMenuSoon} style={{position:"absolute",right:0,top:"50%",transform:"translateY(-50%)",height:48,width:160,display:"flex",alignItems:"center",justifyContent:"flex-end",paddingRight:38}}><div className="tn-user" style={{position:"relative",right:0,top:0,transform:"none"}} onClick={()=>setUserMenu(p=>!p)}><svg width="48" height="48" viewBox="0 0 48 48" style={{position:"absolute",inset:0,pointerEvents:"none"}}><circle cx="24" cy="24" r="23" fill="none" stroke="#fff" strokeOpacity="0.25" strokeWidth="2" vectorEffect="non-scaling-stroke"/></svg>{avatarInitials}{emailLoading&&<span className="tn-user-orbit"/>}{emailUser&&!emailLoading&&<span className={"tn-user-dot"+(dotLeaving?" tn-user-dot-leaving":"")} style={emailWarning?{background:"#f59e0b",boxShadow:"0 0 6px rgba(245,158,11,.7)"}:undefined}/>}</div>{userMenu&&<div style={{position:"absolute",right:38,top:"calc(50% + 30px)",zIndex:200}}><div className="tn-dd" style={{position:"relative",right:0,left:"auto",minWidth:0,width:"max-content",top:0,padding:0,borderRadius:6}}>{emailUser?[<Tip key="s" text={emailUser.username||""} pos="top" delay={500} gap={24} portal={true} anchorRef={connectedIconRef} wrapStyle={{display:"block"}} tipStyle={{background:"#262626",border:"1px solid #404040",color:"#e5e5e5",padding:"7px 14px",boxShadow:"0 4px 12px rgba(0,0,0,.5)"}} arrowBg="#262626" arrowBorder="#404040"><div className="tn-dd-item" style={{color:emailWarning?"#f59e0b":"#F4BD58",cursor:"pointer",width:"100%",borderTopLeftRadius:6,borderTopRightRadius:6}}><span ref={connectedIconRef} style={{display:"inline-flex",alignItems:"center"}}>{providerIc}</span>Connected</div></Tip>,emailWarning&&<div key="w" className="tn-dd-item" style={{fontSize:10,color:"#f59e0b",cursor:"default",padding:"4px 18px",lineHeight:1.4,whiteSpace:"normal"}}>{emailWarning}</div>,<div key="d" className="tn-dd-item" style={{borderBottomLeftRadius:6,borderBottomRightRadius:6}} onClick={handleLogout}><Ic name="LogOut" size={15}/>Logout</div>]:[<div key="gmail" className="tn-dd-item" style={{borderTopLeftRadius:6,borderTopRightRadius:6}} onClick={()=>{setUserMenu(false);connectProvider("gmail");}}>{GMAIL_IC}{emailLoading?"Connecting...":"Google"}</div>,<div key="m365" className="tn-dd-item" style={{borderBottomLeftRadius:6,borderBottomRightRadius:6}} onClick={()=>{setUserMenu(false);connectProvider("microsoft365");}}>{M365_IC}{emailLoading?"Connecting...":"Microsoft 365"}</div>]}</div></div>}</div></div>;
+  const pageTitle=tn==="Dashboard"?"Dashboard":(tn==="Contacts"?pt:tn);
+  const showPtb=tn==="Dashboard"||tn==="Contacts";
+  // Detail page renders as an overlay on top of the originating list/dashboard
+  // page. The list page stays mounted underneath, so its scroll position,
+  // filters, sort, FLIP refs, and any other view state survive untouched.
+  // Back navigation just unmounts the overlay — no remount or state restore
+  // needed. This mirrors how production CRMs (Salesforce, Follow Up Boss,
+  // KvCORE) preserve list state when drilling into a record. NOTE: in a real
+  // deployment this should be a proper React Router route (`/contacts/:id`)
+  // with URL-based state — see CLAUDE.md for the production migration path.
+  // Compact relative time string ("just now", "2m ago", "1h ago", "3d ago")
+  // for the calendar sync indicator. Pure function, safe to inline-compute
+  // on every render — input is a Date or null.
+  const fmtRelative=(d)=>{if(!d)return"never";const ms=Date.now()-d.getTime();const s=Math.round(ms/1000);if(s<5)return"just now";if(s<60)return s+"s ago";const m=Math.round(s/60);if(m<60)return m+"m ago";const h=Math.round(m/60);if(h<24)return h+"h ago";return Math.round(h/24)+"d ago";};
+  return<div style={{display:"flex",flexDirection:"column",height:"100vh",overflow:"hidden"}}>{nav}{showPtb&&!dc&&<div className="ptb"><h1>{pageTitle}</h1><div style={{display:"flex",alignItems:"center",gap:18}}><span style={{fontSize:12,color:"rgba(255,255,255,.55)"}}>{new Date().toLocaleDateString("en-US",{weekday:"long",year:"numeric",month:"long",day:"numeric"})}</span></div></div>}{showConnectModal&&<ConnectProviderModal onClose={closeConnectModal} connectProvider={connectProvider} onIntentionalConnect={()=>{if(contactsConnectIntentRef.current)contactsConnectIntentRef.current();}}/>}<div style={{flex:1,position:"relative",display:"flex",flexDirection:"column",minHeight:0}}><div style={{flex:1,overflow:"auto",overflowAnchor:"none",display:"flex",flexDirection:"column",minHeight:0,visibility:dc?"hidden":"visible"}}>{/* ContactsPage is ALWAYS mounted whenever an email provider is connected,
+    even if the user is on Dashboard or has the detail overlay open. Reason:
+    the auto-push debounce + auto-pull interval effects live inside this
+    component, and historically only fired when the user was actively on
+    the Contacts tab. Editing a contact via the detail page (opened from
+    Dashboard / Recent / etc.) silently dropped the push because ContactsPage
+    wasn't mounted to observe the contacts-state change. Hidden via display:
+    none when not active so its UI doesn't render but its effects keep
+    running. When emailUser is null we still render it so persona-change
+    hydration runs as soon as a provider is connected. */}
+<div style={{display:(tn==="Contacts"&&cp==="contacts")?"flex":"none",flex:1,flexDirection:"column",minHeight:0,width:"100%"}}><ContactsPage contacts={contacts} setContacts={setContacts} tags={tags} setTags={setTags} sources={sources} setSources={setSources} types={types} setTypes={setTypes} onViewContact={(c,personId)=>{scrollToPersonRef.current=personId||null;setDc(c);}} filteredRef={filteredRef} onLogActivity={logActivity} onContactCreated={logContactCreated} activities={activities} onDeleteContact={deleteContactCascade} onPersonTransfer={transferPlannedActivities} onContactAction={handleContactAction} emailUser={emailUser} connectProvider={connectProvider} disconnectProvider={disconnectProvider} openConnectModal={openConnectModal} contactsConnectIntentRef={contactsConnectIntentRef}/></div>
+{tn==="Dashboard"?<DashboardPage contacts={contacts} setContacts={setContacts} activities={activities} setActivities={setActivities} tags={tags} sources={sources} types={types} leads={leads} setLeads={setLeads} inbox={inbox} setInbox={setInbox} glowIds={glowIds} viewReset={viewReset} onViewContact={(c,personId,tab)=>{scrollToPersonRef.current=personId||null;setInitialDetailTab(tab||null);setDc(c);}} onLogActivity={logActivity} onContactCreated={logContactCreated} onUpdateContactTags={updateContactTags} onUpdateContactTypes={updateContactTypes} onAddTag={addTag} onDeleteTag={deleteTag} onEditContact={applyContactUpdate} onDeleteContact={deleteContactCascade} onContactAction={handleContactAction} onChangeStatus={changeContactStatus} onToast={(m,d)=>{setToast(m);setTimeout(()=>setToast(null),d||2500);}}/>:tn==="Contacts"&&cp==="contacts"?null:tn==="Contacts"&&cp!=="contacts"?<div style={{padding:40,textAlign:"center",color:TXTSUB}}>{pt} — coming soon</div>:<div style={{padding:40,textAlign:"center",color:TXTSUB}}>{tn}</div>}</div>{dc&&<div style={{position:"absolute",inset:0,background:"#fff",display:"flex",flexDirection:"column",zIndex:10}}><DetailPage contact={dc} scrollToPersonRef={scrollToPersonRef} initialTab={initialDetailTab} tags={tags} onAddTag={addTag} onBack={()=>{setInitialDetailTab(null);setDc(null);}} onSave={u=>{setContacts(p=>p.map(c=>c.id===u.id?u:c));setDc(u);}} contacts={filteredRef.current} allContacts={contacts} onNavigate={c=>setDc(c)} activities={activities} gCalOrphans={gCalOrphans} onLogActivity={logActivity} onDeleteActivity={deleteActivity} onDeleteOrphan={deleteGCalOrphan} onDeleteContact={()=>{deleteContactCascade(dc.id);setDc(null);setToast("Contact deleted");}} onContactAction={r=>{handleContactAction(r);}} emailUser={emailUser} connectProvider={connectProvider} disconnectProvider={disconnectProvider} openConnectModal={openConnectModal}/></div>}</div>{!activeAgent&&!adminMode&&typeof InviteGate==="function"&&<InviteGate/>}{usersModalOpen&&typeof UsersModal==="function"&&<UsersModal onClose={()=>setUsersModalOpen(false)}/>}{typeof ApiTestPanel==="function"&&<ApiTestPanel/>}{toast&&<Toast msg={toast} onDone={()=>setToast(null)}/>}{conflictOpen&&conflictOpen.orphan&&<GoogleEventViewer event={conflictOpen.activity} onClose={()=>setConflictOpen(null)}/>}{conflictOpen&&!conflictOpen.orphan&&(()=>{const a=conflictOpen.activity;const c=contactsRef.current?.find(x=>x.id===a.cid);const actionKey={Call:"call",Tour:"tour",Meeting:"meeting",Text:"sms",Task:"task"}[a.t];if(!actionKey||!c)return null;return<ActivityModalShared contact={c} action={actionKey} existing={a} zIndex={1200} onClose={()=>setConflictOpen(null)} onLog={(rec)=>{logActivity(rec);setConflictOpen(null);}}/>;})()}</div>;
+}
+
+ReactDOM.render(<App/>,document.getElementById("root"));

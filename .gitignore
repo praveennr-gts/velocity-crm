@@ -1,0 +1,40 @@
+# ── Environment / secrets ────────────────────────────────────
+# Never commit real credentials. Templates (.env.example) ARE committed.
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# ── Node / build artifacts ───────────────────────────────────
+node_modules/
+dist/
+build/
+*.log
+npm-debug.log*
+
+# ── OS / editor noise ────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+.claude/
+
+# ── Local working files we don't want in history ─────────────
+# Throwaway scripts used to generate one-off PDFs etc.
+_gen_*.py
+*.tmp
+
+# ── Docker volumes (data lives outside the repo) ─────────────
+# velocity-pg's actual data lives in a Docker volume, never
+# inside the repo tree. Listed here for clarity.
+
+# ── Browser cache that may end up here accidentally ──────────
+.cache/
+
+# Note: api/.gitignore handles api-specific paths (node_modules, dist, .env)
+# inside that subtree. This file covers the project root.

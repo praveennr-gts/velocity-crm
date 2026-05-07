@@ -1,0 +1,83 @@
+/**
+ * Velocity CRM API entry. Boots Fastify, wires plugins + routes, listens.
+ */
+import Fastify from 'fastify';
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import sensible from '@fastify/sensible';
+import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
+import { env } from './lib/env.js';
+import { registerAuth } from './middleware/auth.js';
+import { contactsRoutes } from './routes/contacts.js';
+import { activitiesRoutes } from './routes/activities.js';
+import { leadsRoutes } from './routes/leads.js';
+import { agentsRoutes } from './routes/agents.js';
+import { adminRoutes } from './routes/admin.js';
+import { peopleRoutes } from './routes/people.js';
+import { dismissedRoutes } from './routes/dismissed.js';
+import { pool } from './db/client.js';
+
+const app = Fastify({
+  logger: {
+    level: env.LOG_LEVEL,
+    transport: process.env.NODE_ENV === 'production' ? undefined : {
+      target: 'pino-pretty',
+      options: { translateTime: 'HH:MM:ss', ignore: 'pid,hostname' },
+    },
+  },
+  trustProxy: true,
+});
+
+// Zod for query/body validation + response shaping.
+app.setValidatorCompiler(validatorCompiler);
+app.setSerializerCompiler(serializerCompiler);
+app.withTypeProvider<ZodTypeProvider>();
+
+await app.register(helmet);
+await app.register(cors, {
+  origin: env.CORS_ORIGINS === '*' ? true : env.CORS_ORIGINS.split(',').map(s => s.trim()),
+  credentials: true,
+});
+await app.register(sensible);
+
+// Health check (public, no auth).
+app.get('/', async () => ({ name: 'velocity-crm-api', version: '0.1.0' }));
+app.get('/health', async () => {
+  // Cheap probe — just confirms the pool is reachable.
+  const r = await pool.query('SELECT 1 AS ok');
+  return { status: 'ok', db: r.rows[0]?.ok === 1 };
+});
+
+// Auth middleware MUST register before route plugins so they pick up the hook.
+await registerAuth(app);
+
+// Routes.
+await app.register(contactsRoutes);
+await app.register(activitiesRoutes);
+await app.register(leadsRoutes);
+await app.register(agentsRoutes);
+await app.register(adminRoutes);
+await app.register(peopleRoutes);
+await app.register(dismissedRoutes);
+
+// Graceful shutdown.
+const shutdown = async (signal: string) => {
+  app.log.info({ signal }, 'shutting down');
+  try {
+    await app.close();
+    await pool.end();
+    process.exit(0);
+  } catch (err) {
+    app.log.error(err, 'error during shutdown');
+    process.exit(1);
+  }
+};
+process.on('SIGINT',  () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+
+try {
+  await app.listen({ host: '0.0.0.0', port: env.PORT });
+} catch (err) {
+  app.log.error(err);
+  process.exit(1);
+}

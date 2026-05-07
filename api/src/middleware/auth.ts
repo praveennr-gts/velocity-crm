@@ -1,0 +1,81 @@
+/**
+ * Authentication + tenant-scope extraction.
+ *
+ * Production: validates a JWT issued by the host platform against its JWKS.
+ * Extracts `org_id` and `agent_id` from configurable claims.
+ *
+ * Development: when JWT_JWKS_URL is unset, the server accepts two HEADERS
+ * (X-Dev-Org-Id / X-Dev-Agent-Id) for local testing. NEVER deploy this mode
+ * to production — the env validator is also configured to require JWKS in
+ * the production deploy path.
+ *
+ * The extracted scope is attached as `request.scope` and used by every
+ * route to filter queries.
+ */
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { env, jwtConfigured } from '../lib/env.js';
+
+export interface RequestScope {
+  orgId: string;
+  agentId: string;
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    scope: RequestScope;
+  }
+}
+
+const jwks = jwtConfigured
+  ? createRemoteJWKSet(new URL(env.JWT_JWKS_URL!))
+  : null;
+
+async function extractFromJwt(req: FastifyRequest): Promise<RequestScope> {
+  const auth = req.headers.authorization;
+  if (!auth?.startsWith('Bearer ')) {
+    throw req.server.httpErrors.unauthorized('Missing Bearer token');
+  }
+  const token = auth.slice('Bearer '.length).trim();
+  const { payload } = await jwtVerify(token, jwks!, {
+    issuer: env.JWT_ISSUER || undefined,
+    audience: env.JWT_AUDIENCE,
+  });
+  const orgId   = String(payload[env.JWT_ORG_CLAIM]   ?? '');
+  const agentId = String(payload[env.JWT_AGENT_CLAIM] ?? '');
+  if (!orgId || !agentId) {
+    throw req.server.httpErrors.unauthorized(`Missing ${env.JWT_ORG_CLAIM} or ${env.JWT_AGENT_CLAIM} claim`);
+  }
+  return { orgId, agentId };
+}
+
+function extractFromDevHeaders(req: FastifyRequest): RequestScope {
+  const orgId   = String(req.headers['x-dev-org-id']   ?? '');
+  const agentId = String(req.headers['x-dev-agent-id'] ?? '');
+  if (!orgId || !agentId) {
+    throw req.server.httpErrors.unauthorized(
+      'Dev mode: send X-Dev-Org-Id and X-Dev-Agent-Id headers, or configure JWT_JWKS_URL for production auth.'
+    );
+  }
+  return { orgId, agentId };
+}
+
+export async function registerAuth(fastify: FastifyInstance): Promise<void> {
+  fastify.decorateRequest('scope', null as unknown as RequestScope);
+
+  fastify.addHook('preHandler', async (req, reply) => {
+    // Skip auth on public endpoints.
+    if (req.url === '/health' || req.url === '/') return;
+
+    req.scope = jwtConfigured
+      ? await extractFromJwt(req)
+      : extractFromDevHeaders(req);
+  });
+
+  fastify.log.info(
+    jwtConfigured
+      ? { mode: 'jwt', issuer: env.JWT_ISSUER, jwks: env.JWT_JWKS_URL }
+      : { mode: 'dev-headers', warning: 'NEVER use in production' },
+    'Auth middleware registered'
+  );
+}

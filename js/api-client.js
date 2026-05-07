@@ -1,0 +1,376 @@
+// ── Velocity CRM — API client + active-persona session ────────────
+//
+// Two responsibilities living together for now:
+//
+//   1. Tiny fetch wrapper for talking to the API service. Auto-injects
+//      tenant scope headers (dev mode) or — when wired — a JWT.
+//
+//   2. Active-persona session: who is the user currently acting as.
+//      During beta this is stored in localStorage and seeded by magic-
+//      link URLs (?as=<agent-uuid>). When the host platform's auth
+//      integrates, the JWT replaces this — the rest of the app code
+//      never has to change.
+//
+// API surface:
+//   window.vApi.get(path, params)
+//   window.vApi.post(path, body)
+//   window.vApi.patch(path, body)
+//   window.vApi.delete(path)
+//   window.vApi.health()
+//   window.vApi.getActiveAgent()         → { id, name, initials, orgId } | null
+//   window.vApi.setActiveAgent(agent)    persist + broadcast 'velocity:active-agent-changed'
+//   window.vApi.computeInitials(name)    helper used by the avatar
+//
+// Magic link flow:
+//   1. Tester opens .../?as=<agent-uuid>
+//   2. This script reads the param, fetches /agents/:id, persists the
+//      record to localStorage, and rewrites the URL to drop ?as so the
+//      uuid isn't shared by accident on refresh.
+//
+// Cleanup when host auth lands: delete the magic-link block at the
+// bottom and replace getActiveAgent() with a JWT decode.
+
+(function(){
+  const BASE = window.VELOCITY_API_BASE || "http://localhost:3000";
+
+  // Default fallback persona — the seed agent. Used until a tester opens a
+  // magic-link URL or until host auth populates the session.
+  const SEED_ORG_ID   = "00000000-0000-0000-0000-000000000001";
+  const SEED_AGENT_ID = "00000000-0000-0000-0000-000000000002";
+  const STORAGE_KEY   = "velocity-active-agent";
+  const ADMIN_KEY     = "velocity-admin-mode";
+
+  // ── Beta admin mode ───────────────────────────────────────────────
+  // Toggled via ?admin=1 / ?admin=0 in the URL, persisted in localStorage.
+  // Controls visibility of admin-only UI (currently: ACCOUNT > Users).
+  // No real security boundary — for beta only. When the host platform's auth
+  // integrates, this whole block is removed and roles come from the JWT.
+  function getAdminMode(){
+    try{return localStorage.getItem(ADMIN_KEY)==="1";}catch(e){return false;}
+  }
+  function setAdminMode(on){
+    try{if(on)localStorage.setItem(ADMIN_KEY,"1");else localStorage.removeItem(ADMIN_KEY);}catch(e){}
+    window.dispatchEvent(new CustomEvent("velocity:admin-mode-changed",{detail:!!on}));
+  }
+
+  // ── Persona helpers ────────────────────────────────────────────────
+  function computeInitials(name){
+    if(!name)return "?";
+    const parts=String(name).trim().split(/\s+/).filter(Boolean);
+    if(parts.length===0)return "?";
+    if(parts.length===1)return parts[0].slice(0,2).toUpperCase();
+    return(parts[0][0]+parts[parts.length-1][0]).toUpperCase();
+  }
+  function getActiveAgent(){
+    try{
+      const raw=localStorage.getItem(STORAGE_KEY);
+      if(!raw)return null;
+      return JSON.parse(raw);
+    }catch(e){return null;}
+  }
+  function setActiveAgent(agent){
+    if(agent){
+      const enriched={
+        id:agent.id,
+        name:agent.name||"",
+        email:agent.email||"",
+        orgId:agent.orgId||agent.org_id||SEED_ORG_ID,
+        initials:computeInitials(agent.name||""),
+      };
+      localStorage.setItem(STORAGE_KEY,JSON.stringify(enriched));
+      window.dispatchEvent(new CustomEvent("velocity:active-agent-changed",{detail:enriched}));
+      return enriched;
+    }else{
+      localStorage.removeItem(STORAGE_KEY);
+      window.dispatchEvent(new CustomEvent("velocity:active-agent-changed",{detail:null}));
+      return null;
+    }
+  }
+
+  // ── Header builder ─────────────────────────────────────────────────
+  function authHeaders(){
+    const active=getActiveAgent();
+    return{
+      "X-Dev-Org-Id":   active?active.orgId:SEED_ORG_ID,
+      "X-Dev-Agent-Id": active?active.id:SEED_AGENT_ID,
+    };
+  }
+
+  // ── Fetch core ─────────────────────────────────────────────────────
+  function buildUrl(path,params){
+    const url=new URL(BASE+path);
+    if(params){
+      Object.entries(params).forEach(([k,v])=>{
+        if(v!==undefined&&v!==null&&v!=="")url.searchParams.set(k,String(v));
+      });
+    }
+    return url.toString();
+  }
+  async function request(method,path,{params,body}={}){
+    // Only set Content-Type when actually sending a body. Fastify rejects
+    // requests that declare application/json with an empty payload.
+    const headers={...authHeaders()};
+    if(body)headers["Content-Type"]="application/json";
+    const r=await fetch(buildUrl(path,params),{
+      method,
+      headers,
+      body:body?JSON.stringify(body):undefined,
+    });
+    const text=await r.text();
+    let data=null;
+    try{data=text?JSON.parse(text):null;}catch(e){data=text;}
+    if(!r.ok){
+      const err=new Error(`API ${r.status}: ${r.statusText}`);
+      err.status=r.status;err.body=data;
+      throw err;
+    }
+    return data;
+  }
+
+  // ── Field-name mappers ─────────────────────────────────────────────
+  // The in-memory frontend shape predates the DB schema. Mappers translate
+  // both ways so existing components keep using their field names while the
+  // API/DB owns the canonical shape.
+  //
+  // ── Empty-string handling ──
+  // The API uses Zod schemas with format validators (email, regex, enum,
+  // datetime). These validators reject empty strings but accept null/
+  // undefined. The frontend convention is "" for unset fields. Without
+  // coercion, every PATCH/POST that included an empty-but-format-validated
+  // field would 400 silently. nullifyEmpty centralizes the conversion so
+  // mappers don't drift — adding a new field to the schema means adding it
+  // to one list, not three.
+  const nullifyEmpty=(o,fields)=>{
+    for(const f of fields)if(o[f]==="")o[f]=null;
+    return o;
+  };
+  // Canonical lists. Keep these in sync with the corresponding Zod *Body
+  // schemas in api/src/routes/. A field belongs here if its Zod validator
+  // chokes on empty string (email, enum, regex, datetime). Plain
+  // z.string().nullish() accepts empties so doesn't need to be listed,
+  // but listing it is harmless and protects against future validator
+  // tightening.
+  const CONTACT_NULLABLE_FIELDS=[
+    "email","addedDate","lastContact","birthday",
+    "phone1","phone1Type","phone2","phone2Type",
+    "source","notes",
+    "address","city","state","zip","country",
+    "company","title",
+    "social","socialType",
+    "syncId","resourceName",
+  ];
+  const PERSON_NULLABLE_FIELDS=[
+    "email","phone1","phone1Type","phone2","phone2Type",
+    "company","title","birthday",
+    "address","city","state","zip","country",
+    "website","social","socialType",
+    "role","resourceName",
+  ];
+  const LEAD_NULLABLE_FIELDS=[
+    "name","email","phone","source","message","listing",
+  ];
+  const ACTIVITY_NULLABLE_FIELDS=[
+    "subject","message","location","subtype","externalId","externalEtag",
+  ];
+  function contactFromApi(c){
+    if(!c)return c;
+    return{
+      ...c,
+      created:c.addedDate||c.created||"",
+      tags:c.tagLabels||c.tags||[],
+      groups:c.groupLabels||c.groups||[],
+      displayAs:c.displayAs==="company"?"company":"individual",
+    };
+  }
+  function activityFromApi(a){
+    if(!a)return a;
+    return{
+      ...a,
+      cid:a.contactId||a.cid||"",
+      t:a.type||a.t||"",
+      sub:a.subtype||a.sub||"",
+      m:a.message||a.m||"",
+      l:a.location||a.l||"",
+      // `n` is the in-memory "actor name" (e.g. "Michael Gabriel" or contact name).
+      // The DB doesn't store actor names yet — leave empty so the frontend
+      // falls back to a default avatar instead of showing subject initials.
+      n:a.n||"",
+      duration:a.durationMinutes!=null?a.durationMinutes:(a.duration||null),
+      googleEventId:a.externalId&&a.source==="google"?a.externalId:(a.googleEventId||null),
+    };
+  }
+  function personFromApi(p){
+    if(!p)return p;
+    return{...p};
+  }
+  function personToApi(p){
+    if(!p)return p;
+    const o={...p};
+    delete o.createdAt;delete o.updatedAt;delete o.deletedAt;
+    return nullifyEmpty(o,PERSON_NULLABLE_FIELDS);
+  }
+  function leadFromApi(l){
+    if(!l)return l;
+    return{
+      ...l,
+      // Frontend uses `date` (string YYYY-MM-DD) on lead seeds; API uses receivedAt timestamp.
+      date:l.receivedAt?String(l.receivedAt).slice(0,10):(l.date||""),
+    };
+  }
+  function leadToApi(l){
+    if(!l)return l;
+    const o={...l};
+    delete o.id;delete o.orgId;delete o.agentId;
+    delete o.deletedAt;delete o.receivedAt;
+    if("date" in o)delete o.date; // server tracks receivedAt itself
+    return nullifyEmpty(o,LEAD_NULLABLE_FIELDS);
+  }
+  function activityToApi(a){
+    if(!a)return a;
+    const o={...a};
+    if("cid" in o){o.contactId=o.cid;delete o.cid;}
+    if("t" in o){o.type=o.t;delete o.t;}
+    if("sub" in o){o.subtype=o.sub;delete o.sub;}
+    if("m" in o){o.message=o.m;delete o.m;}
+    if("l" in o){o.location=o.l;delete o.l;}
+    if("n" in o){o.subject=o.subject||o.n;delete o.n;}
+    if("duration" in o){o.durationMinutes=o.duration;delete o.duration;}
+    delete o.id;delete o.orgId;delete o.agentId;
+    delete o.createdAt;delete o.updatedAt;delete o.deletedAt;
+    nullifyEmpty(o,ACTIVITY_NULLABLE_FIELDS);
+    if(o.dt===""||o.dt==null)o.dt=null;
+    else if(typeof o.dt==="string"&&!/[zZ]|[+-]\d{2}:?\d{2}$/.test(o.dt)){
+      // Naive datetime like "2026-05-15T09:00:00" — append Z so Zod's
+      // .datetime() validator accepts it.
+      o.dt=o.dt+"Z";
+    }
+    if(o.contactId==="")o.contactId=null;
+    if(o.personId==="")o.personId=null;
+    // Drop in-memory-only activity types the API doesn't accept (e.g. "Created"
+    // synthetic events fired on contact creation). The frontend can keep
+    // showing them; we just don't try to persist them.
+    if(!["Call","Tour","Meeting","Email","Text"].includes(o.type))return null;
+    return o;
+  }
+  function contactToApi(c){
+    if(!c)return c;
+    const o={...c};
+    if("created" in o){o.addedDate=o.created;delete o.created;}
+    if("tags" in o){o.tagLabels=o.tags;delete o.tags;}
+    if("groups" in o){o.groupLabels=o.groups;delete o.groups;}
+    if(o.displayAs==="individual"||!o.displayAs)o.displayAs="person";
+    // Strip fields the API server-side ignores (or computes itself).
+    delete o.id; delete o.orgId; delete o.agentId;
+    delete o.createdAt; delete o.updatedAt; delete o.deletedAt;
+    // syncId / resourceName / syncSource were previously stripped here. That
+    // dropped sync linkage on every persist: imports + push-link-updates set
+    // these in memory, but the next refresh loaded the contact from the API
+    // with NULL linkage, leaving every dismissed entry orphaned in the
+    // Dismissed view and causing duplicate-create on subsequent push. The
+    // API ContactBody Zod schema now accepts these fields and the contacts
+    // route writes them to the corresponding DB columns.
+    delete o.people; // sub-people handled via separate endpoint
+    nullifyEmpty(o,CONTACT_NULLABLE_FIELDS);
+    // Status is a Zod enum on the API side, NOT nullish — it accepts a known
+    // value or "missing" but not null/empty. The CRM uses "" to mean "no
+    // status" (the new "None" sentinel). Drop the field entirely when empty
+    // so the API sees it as not-provided and the row gets the column default.
+    // Without this, importing a contact with no status (e.g. via batch
+    // import) returns 400 from /contacts and the row never persists —
+    // resulting in contacts disappearing on the next page reload.
+    if(o.status==="")delete o.status;
+    return o;
+  }
+
+  // ── Public API ─────────────────────────────────────────────────────
+  window.vApi={
+    contactFromApi,
+    contactToApi,
+    activityFromApi,
+    activityToApi,
+    leadFromApi,
+    leadToApi,
+    personFromApi,
+    personToApi,
+    base:BASE,
+    seedOrgId:SEED_ORG_ID,
+    seedAgentId:SEED_AGENT_ID,
+    get:    (path,params)=>request("GET",   path,{params}),
+    post:   (path,body)  =>request("POST",  path,{body}),
+    patch:  (path,body)  =>request("PATCH", path,{body}),
+    // DELETE accepts an optional body — used by /dismissed which keys on
+    // (provider, providerId) and would otherwise need percent-encoding the
+    // slash in Google's "people/c123" IDs in the URL.
+    delete: (path,body)  =>request("DELETE",path,body?{body}:undefined),
+    health: ()=>request("GET","/health"),
+    // ── Dismissed sync blocklist helpers ────────────────────────────
+    // Backend storage for the per-agent "do not show in sync column" set.
+    // Replaces the prior localStorage-only implementation; the frontend keeps
+    // localStorage as a write-through cache for offline resilience and instant
+    // UI response, with API as source of truth on next load.
+    listDismissed:    (provider)            =>request("GET", "/dismissed",{params:provider?{provider}:undefined}),
+    addDismissed:     (provider,providerId) =>request("POST","/dismissed",{body:{provider,providerId}}),
+    bulkAddDismissed: (provider,providerIds)=>request("POST","/dismissed/bulk",{body:{provider,providerIds}}),
+    removeDismissed:  (provider,providerId) =>request("DELETE","/dismissed",{body:{provider,providerId}}),
+    getActiveAgent,
+    setActiveAgent,
+    computeInitials,
+    getAdminMode,
+    setAdminMode,
+  };
+
+  // ── Active-persona bootstrap ───────────────────────────────────────
+  // 1. If the URL contains ?as=<uuid>, fetch that agent and adopt them as
+  //    the active persona, then strip the param from the URL so it doesn't
+  //    get re-shared on refresh / copy.
+  // 2. Otherwise, if no persona is set in localStorage, bootstrap the seed
+  //    agent so the avatar shows initials and testers see who they're
+  //    acting as without having to use a magic link.
+  (async function bootstrapPersona(){
+    try{
+      const params=new URLSearchParams(window.location.search);
+      let urlChanged=false;
+      // ?admin=1 / ?admin=0 — toggle beta admin mode (persists to localStorage).
+      // ?admin=1 also forces the persona to TA so the URL means "act as
+      // admin", not just "show admin UI while staying as my current persona".
+      const adm=params.get("admin");
+      let forceSeed=false;
+      if(adm==="1"){setAdminMode(true);forceSeed=true;params.delete("admin");urlChanged=true;}
+      else if(adm==="0"){setAdminMode(false);params.delete("admin");urlChanged=true;}
+      // ?as=<uuid> — magic-link persona switch.
+      const asId=params.get("as");
+      if(asId){
+        const agent=await request("GET","/agents/"+asId);
+        setActiveAgent(agent);
+        params.delete("as");urlChanged=true;
+      }
+      // Strip handled params from the URL so they don't get re-shared on reload.
+      if(urlChanged){
+        const newQs=params.toString();
+        const newUrl=window.location.pathname+(newQs?"?"+newQs:"")+window.location.hash;
+        window.history.replaceState({},"",newUrl);
+      }
+      if(asId)return;
+      // ?admin=1 forces TA so the admin URL always lands on the demo source
+      // regardless of any prior persona stored on this browser.
+      if(forceSeed){
+        const agent=await request("GET","/agents/"+SEED_AGENT_ID);
+        setActiveAgent(agent);
+        return;
+      }
+      // Returning user with a stored persona → keep it.
+      if(getActiveAgent())return;
+      // No magic link, no stored persona, but admin mode is on → admin gets
+      // dropped onto the seed agent (TA) so they can manage testers / curate
+      // the demo template. Without admin mode we leave activeAgent null and
+      // the app renders an invitation-required gate, protecting TA's data
+      // from random visitors at the public URL.
+      if(getAdminMode()){
+        const agent=await request("GET","/agents/"+SEED_AGENT_ID);
+        setActiveAgent(agent);
+      }
+    }catch(e){
+      console.warn("[velocity] persona bootstrap failed:",e.message||e);
+    }
+  })();
+})();

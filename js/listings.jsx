@@ -1,0 +1,1731 @@
+const{useState,useEffect,useMemo,useRef}=React;
+const LISTING_IMGS=[
+  "https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
+  "https://images.pexels.com/photos/106399/pexels-photo-106399.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
+  "https://images.pexels.com/photos/323780/pexels-photo-323780.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
+  "https://images.pexels.com/photos/259580/pexels-photo-259580.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
+  "https://images.pexels.com/photos/280229/pexels-photo-280229.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
+  "https://images.pexels.com/photos/1029599/pexels-photo-1029599.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
+  "https://images.pexels.com/photos/276724/pexels-photo-276724.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
+  "https://images.pexels.com/photos/186077/pexels-photo-186077.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
+  "https://images.pexels.com/photos/1571460/pexels-photo-1571460.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
+  "https://images.pexels.com/photos/2844556/pexels-photo-2844556.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
+  "https://images.pexels.com/photos/1643383/pexels-photo-1643383.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
+  "https://images.pexels.com/photos/2119713/pexels-photo-2119713.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
+  "https://images.pexels.com/photos/439391/pexels-photo-439391.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
+  "https://images.pexels.com/photos/1029604/pexels-photo-1029604.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
+  "https://images.pexels.com/photos/2506990/pexels-photo-2506990.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
+];
+const LISTING_IMGS_LG=[
+  "https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg?auto=compress&cs=tinysrgb&w=480&h=320&fit=crop",
+  "https://images.pexels.com/photos/106399/pexels-photo-106399.jpeg?auto=compress&cs=tinysrgb&w=480&h=320&fit=crop",
+  "https://images.pexels.com/photos/323780/pexels-photo-323780.jpeg?auto=compress&cs=tinysrgb&w=480&h=320&fit=crop",
+  "https://images.pexels.com/photos/259580/pexels-photo-259580.jpeg?auto=compress&cs=tinysrgb&w=480&h=320&fit=crop",
+  "https://images.pexels.com/photos/280229/pexels-photo-280229.jpeg?auto=compress&cs=tinysrgb&w=480&h=320&fit=crop",
+  "https://images.pexels.com/photos/1029599/pexels-photo-1029599.jpeg?auto=compress&cs=tinysrgb&w=480&h=320&fit=crop",
+  "https://images.pexels.com/photos/276724/pexels-photo-276724.jpeg?auto=compress&cs=tinysrgb&w=480&h=320&fit=crop",
+  "https://images.pexels.com/photos/186077/pexels-photo-186077.jpeg?auto=compress&cs=tinysrgb&w=480&h=320&fit=crop",
+  "https://images.pexels.com/photos/1571460/pexels-photo-1571460.jpeg?auto=compress&cs=tinysrgb&w=480&h=320&fit=crop",
+  "https://images.pexels.com/photos/2844556/pexels-photo-2844556.jpeg?auto=compress&cs=tinysrgb&w=480&h=320&fit=crop",
+  "https://images.pexels.com/photos/1643383/pexels-photo-1643383.jpeg?auto=compress&cs=tinysrgb&w=480&h=320&fit=crop",
+  "https://images.pexels.com/photos/2119713/pexels-photo-2119713.jpeg?auto=compress&cs=tinysrgb&w=480&h=320&fit=crop",
+  "https://images.pexels.com/photos/439391/pexels-photo-439391.jpeg?auto=compress&cs=tinysrgb&w=480&h=320&fit=crop",
+  "https://images.pexels.com/photos/1029604/pexels-photo-1029604.jpeg?auto=compress&cs=tinysrgb&w=480&h=320&fit=crop",
+  "https://images.pexels.com/photos/2506990/pexels-photo-2506990.jpeg?auto=compress&cs=tinysrgb&w=480&h=320&fit=crop",
+];
+const PRICE_RANGE_MAX=10000000;
+const PRICE_RANGE_STEP=50000;
+const SQFT_RANGE_MAX=10000;
+const SQFT_RANGE_STEP=50;
+const ACRES_RANGE_MAX=100;
+const ACRES_RANGE_STEP=0.25;
+const priceFmtShort=v=>{if(v>=1000000)return"$"+(Math.round(v/100000)/10)+"M";if(v>=1000)return"$"+Math.round(v/1000)+"K";return"$"+v;};
+const priceFilterText=v=>{if(!v)return"";if(typeof v==="string")return v;const min=v.min||0;const max=v.max>=PRICE_RANGE_MAX?"":v.max;return`${min?priceFmtShort(min):"Min"} - ${max?priceFmtShort(max):"Max"}`;};
+const normPriceValue=v=>typeof v==="object"&&v?{min:Math.max(0,Math.min(v.min??0,PRICE_RANGE_MAX)),max:Math.max(0,Math.min(v.max??PRICE_RANGE_MAX,PRICE_RANGE_MAX))}:{min:0,max:PRICE_RANGE_MAX};
+const sqftFilterText=v=>{if(!v)return"";const min=v.min||0;const max=v.max>=SQFT_RANGE_MAX?"":v.max;return`${min?min.toLocaleString():"Min"} - ${max?max.toLocaleString():"Max"} sq ft`;};
+const normSqftValue=v=>typeof v==="object"&&v?{min:Math.max(0,Math.min(v.min??0,SQFT_RANGE_MAX)),max:Math.max(0,Math.min(v.max??SQFT_RANGE_MAX,SQFT_RANGE_MAX))}:{min:0,max:SQFT_RANGE_MAX};
+const acresFilterText=v=>{if(!v)return"";const min=v.min||0;const max=v.max>=ACRES_RANGE_MAX?"":v.max;return`${min?min.toFixed(min%1?2:0):"Min"} - ${max?max.toFixed(max%1?2:0):"Max"} acres`;};
+const normAcresValue=v=>typeof v==="object"&&v?{min:Math.max(0,Math.min(v.min??0,ACRES_RANGE_MAX)),max:Math.max(0,Math.min(v.max??ACRES_RANGE_MAX,ACRES_RANGE_MAX))}:{min:0,max:ACRES_RANGE_MAX};
+const multiFilterText=v=>Array.isArray(v)&&v.length?v.join(", "):"";
+
+function PflioBadge({val}){if(!val)return<div style={{width:13,height:13,border:"1.5px solid #d1d5db",borderRadius:3,background:"#fff"}}/>;const c=PFLIO_CFG[val]||{c:"#94a3b8"};return<div style={{display:"flex",alignItems:"center",gap:6}}><div style={{width:12,height:12,borderRadius:3,background:c.c,flexShrink:0}}/><span style={{fontSize:12,color:TXT}}>{val}</span></div>;}
+
+function ListingRowActions({onAction}){
+  const r=useRef(null);const[o,setO]=useDrop(r);const[pos,setPos]=useState({});
+  const doOpen=e=>{e.stopPropagation();if(!o&&r.current){const rect=r.current.getBoundingClientRect();const flipUp=rect.bottom+260>window.innerHeight;if(flipUp){setPos({bottom:window.innerHeight-rect.top+4,right:window.innerWidth-rect.right});}else{setPos({top:rect.bottom+4,right:window.innerWidth-rect.right});}}setO(!o);};
+  return<div ref={r} style={{display:"inline-block"}}><div className="aicon" title="Actions" onClick={doOpen} style={o?{background:"var(--primary)",borderColor:"var(--primary)",color:"#fff"}:{}}><Ic name="List" size={11}/></div>{o&&<div style={{position:"fixed",...pos,background:"#fff",border:"1px solid #d4d4e8",borderRadius:8,boxShadow:"0 8px 24px rgba(0,0,0,.12)",zIndex:200,width:120,overflow:"hidden"}} onClick={e=>e.stopPropagation()}>{QUICK_ACTS.map((a,idx)=><React.Fragment key={a.key}><div style={{display:"flex",alignItems:"center",gap:8,padding:"7px 10px",cursor:"pointer",fontSize:12,fontWeight:500,color:"#94a3b8",transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#f4f3fb";e.currentTarget.style.color="#5e6a9a";}} onMouseLeave={e=>{e.currentTarget.style.background="";e.currentTarget.style.color="#94a3b8";}} onClick={()=>{setO(false);onAction(a.key);}}>{a.icon()}{a.label}</div>{idx<QUICK_ACTS.length-1&&<div style={{height:1,background:"#e8eaef"}}/>}</React.Fragment>)}</div>}</div>;
+}
+
+const PFLIO_OPTIONS=["Suggested","Interested","Go Tour","Toured","Uninterested"];
+const LAIC_TO_ACT={Mail:"email",Send:"email",Globe:"email",Mobile:"call",Video:"meeting",Home:"tour",CheckSquare:"task"};
+const LAIC_TO_TYPE={Mail:"Email",Send:"Email",Globe:"Email",Mobile:"Call",Video:"Meeting",Home:"Tour",CheckSquare:"Task"};
+function PflioCell({value,onUpdate}){
+  const r=useRef(null);const[o,setO]=useDrop(r);const[flip,setFlip]=useState(false);
+  const isEmpty=!value;const allOpts=[...PFLIO_OPTIONS,"None"];const SW=130;
+  const doOpen=e=>{e.stopPropagation();if(!o&&r.current){const rect=r.current.getBoundingClientRect();setFlip(rect.bottom+220>window.innerHeight);}setO(!o);};
+  return<div ref={r} style={{position:"relative",width:SW,...(o?DD_WRAP_OPEN:{})}}>
+    <div className={"st-cell"+(o?(flip?" st-open-up":" st-open"):"")} onClick={doOpen}>
+      {isEmpty?<div style={{width:12,height:12,border:"1.5px solid #d1d5db",borderRadius:3,background:"#fff",flexShrink:0}}/>:<div style={{width:12,height:12,borderRadius:3,background:(PFLIO_CFG[value]||{c:"#94a3b8"}).c,flexShrink:0}}/>}
+      {!isEmpty&&<span style={{fontSize:12,color:TXT,flex:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{value}</span>}
+      {isEmpty&&<span style={{flex:1}}/>}
+      <span className="arr" style={{color:"#94a3b8"}}><Ic name="ChevronDown" size={12}/></span>
+    </div>
+    {o&&<div style={{position:"absolute",left:0,right:0,background:"#fff",border:"1px solid #d4d4e8",zIndex:50,...(flip?{bottom:"100%",borderBottom:"none",borderRadius:"6px 6px 0 0"}:{top:"100%",borderTop:"none",borderRadius:"0 0 6px 6px"})}} onClick={e=>e.stopPropagation()}>
+      {allOpts.filter(s=>{const isNone=s==="None";return!(isNone?isEmpty:value===s);}).map((s,idx,arr)=>{const isNone=s==="None";const c=isNone?null:(PFLIO_CFG[s]||{c:"#94a3b8"}).c;return<React.Fragment key={s}><div style={{display:"flex",alignItems:"center",gap:8,padding:"9px 10px",cursor:"pointer",fontSize:12,color:TXT,transition:"background .15s",whiteSpace:"nowrap"}} onMouseEnter={e=>{e.currentTarget.style.background="#f5f3ff";}} onMouseLeave={e=>{e.currentTarget.style.background="";}} onClick={()=>{onUpdate(isNone?"":s);setO(false);}}>
+        {isNone?<div style={{width:12,height:12,border:"1.5px solid #d1d5db",borderRadius:3,background:"#fff",flexShrink:0}}/>:<div style={{width:12,height:12,borderRadius:3,background:c,flexShrink:0}}/>}
+        <span>{s}</span>
+      </div>{idx<arr.length-1&&<div style={{height:1,background:"#e8eaef"}}/>}</React.Fragment>;})}
+    </div>}
+  </div>;
+}
+
+const SUGGEST_EMAIL_THEMES={
+  Navy:{shell:"#1e3a5f",accent:"#0d315d",button:"#172a72",footer:"#05080f"},
+  Slate:{shell:"#32415e",accent:"#32415e",button:"#44537d",footer:"#111827"},
+  Emerald:{shell:"#114b43",accent:"#114b43",button:"#0f766e",footer:"#0b1210"},
+};
+const SUGGEST_EMAIL_COPY={
+  Professional:{
+    intro:"I searched properties for sale in {location} based on your search criteria and selected these listings for you to review.",
+    followup:"Let me know which homes stand out and I can schedule a private tour or send additional comparables.",
+  },
+  Warm:{
+    intro:"I pulled together a fresh set of homes in {location} that I think align well with what you're looking for.",
+    followup:"Tell me which ones you like most and I will line up next steps, from extra details to in-person tours.",
+  },
+  Concise:{
+    intro:"Here are the listings in {location} that best match your current search.",
+    followup:"Reply with your favorites and I will take it from there.",
+  },
+};
+
+function PreviewDropdown({value,options,onChange,minWidth=120,maxFlex=180,label}){
+  const r=useRef(null);const[o,setO]=useState(false);
+  useEffect(()=>{const h=e=>{r.current&&!r.current.contains(e.target)&&setO(false);};document.addEventListener("mousedown",h);return()=>document.removeEventListener("mousedown",h);},[]);
+  return <div ref={r} style={{position:"relative",flex:"0 1 "+maxFlex+"px",minWidth}}>
+    <button type="button" onClick={()=>setO(!o)} style={{width:"100%",height:36,border:"1px solid #e2e8f0",borderRadius:6,padding:"0 12px",fontSize:13,color:"#334155",background:"#fff",outline:"none",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
+      <span style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",color:label?"#94a3b8":"#334155"}}>{label||value}</span>
+      <span style={{color:"#94a3b8",transition:"transform .2s",transform:o?"rotate(180deg)":"",display:"flex",flexShrink:0}}><Ic name="ChevronDown" size={15}/></span>
+    </button>
+    {o&&<div style={{position:"absolute",top:"calc(100% + 4px)",left:0,right:0,background:"#fff",border:"1px solid #e2e8f0",borderRadius:6,boxShadow:"0 8px 20px rgba(15,23,32,.12)",zIndex:20,overflow:"hidden"}}>
+      {options.map(opt=><div key={opt} onClick={()=>{onChange(opt);setO(false);}} style={{padding:"9px 12px",fontSize:13,color:value===opt?"#0f1f75":"#334155",fontWeight:value===opt?600:400,cursor:"pointer",background:value===opt?"#f4f6fb":"#fff"}} onMouseEnter={e=>{if(value!==opt)e.currentTarget.style.background="#f8faff";}} onMouseLeave={e=>{if(value!==opt)e.currentTarget.style.background="#fff";}}>{opt}</div>)}
+    </div>}
+  </div>;
+}
+
+// ── Marketing modal shared style tokens (matches Contact Form) ──
+const MK_HC="#94a3b8";
+const MK_CARD={background:"#fff",borderRadius:10,border:"1px solid #d5d9e2",overflow:"hidden",boxShadow:"0 1px 3px rgba(0,0,0,.04)",marginBottom:18};
+const MK_CARD_OPEN={background:"#fff",borderRadius:10,border:"1px solid #d5d9e2",boxShadow:"0 1px 3px rgba(0,0,0,.04)",marginBottom:18};
+const MK_HDR={display:"flex",alignItems:"center",padding:"0 16px",background:"#eef1f6",height:42,boxSizing:"border-box",borderBottom:"1px solid #d5d9e2",gap:8};
+const MK_HDR_LBL={fontSize:12,fontWeight:700,color:MK_HC,textTransform:"uppercase",letterSpacing:".3px"};
+const MK_INPUT_ROW={display:"flex",alignItems:"center",gap:8,minHeight:42,padding:"0 16px",borderBottom:"1px solid #e5e7eb",background:"#fff"};
+const MK_LISTING_ROW=(alt)=>({display:"flex",alignItems:"center",gap:12,padding:"10px 14px",borderBottom:"1px solid #e5e7eb",background:alt?"#f9fafb":"#fff"});
+const MK_REMOVE_BTN={width:24,height:24,border:"1px solid #d5d9e2",borderRadius:6,background:"#fff",color:"#94a3b8",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,transition:"all .15s"};
+const mkRemoveBtnHover=e=>{e.currentTarget.style.borderColor="#5a52e0";e.currentTarget.style.color="#5a52e0";e.currentTarget.style.background="#f5f3ff";};
+const mkRemoveBtnLeave=e=>{e.currentTarget.style.borderColor="#d5d9e2";e.currentTarget.style.color="#94a3b8";e.currentTarget.style.background="#fff";};
+const MK_SEND_BTN={height:32,padding:"0 14px",fontSize:11,fontWeight:600,letterSpacing:".04em",border:"1px solid #b0b8c4",borderRadius:5,background:"#f8f9fb",color:"#a0a8b8",cursor:"pointer",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:8,transition:"all .15s",textTransform:"uppercase"};
+const mkSendBtnHover=e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";const svg=e.currentTarget.querySelector("svg");if(svg)svg.style.color="#fff";};
+const mkSendBtnLeave=e=>{e.currentTarget.style.background="#f8f9fb";e.currentTarget.style.color="#a0a8b8";e.currentTarget.style.borderColor="#b0b8c4";const svg=e.currentTarget.querySelector("svg");if(svg)svg.style.color="#a0a8b8";};
+
+function MkHeader({icon,title,onClose}){
+return<div style={{background:"#5a52e0",padding:"16px 18px",display:"flex",alignItems:"center",gap:8,flexShrink:0,WebkitFontSmoothing:"antialiased"}}>
+  <span style={{color:"#fff",display:"flex"}}><Ic name={icon} size={15} style={{color:"#fff"}}/></span>
+  <span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".3px",textTransform:"uppercase",flex:1}}>{title}</span>
+  <div style={{cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:2,transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.color="#fff";e.currentTarget.style.background="rgba(255,255,255,.15)";}} onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";e.currentTarget.style.background="transparent";}} onClick={onClose}><Ic name="X" size={15}/></div>
+</div>;}
+
+function SuggestListingsPane({contact,selectedListings,onRemove,onAdd,onClose}){
+const[q,setQ]=useState("");
+const[messageMode,setMessageMode]=useState("Professional");
+const[colorMode,setColorMode]=useState("Navy");
+const[messageOpen,setMessageOpen]=useState(false);
+const[customMessage,setCustomMessage]=useState("");
+const lastAutoMsgRef=useRef("");
+const[colorOpen,setColorOpen]=useState(false);
+const[accentColor,setAccentColor]=useState("#0d2845");
+const colorBtnRef=useRef(null);
+useEffect(()=>{if(!colorOpen)return;const h=e=>{if(colorBtnRef.current&&!colorBtnRef.current.contains(e.target))setColorOpen(false);};document.addEventListener("mousedown",h);return()=>document.removeEventListener("mousedown",h);},[colorOpen]);
+const[viewportW,setViewportW]=useState(typeof window!=="undefined"?window.innerWidth:1440);
+useEffect(()=>{
+  const onResize=()=>setViewportW(window.innerWidth);
+  window.addEventListener("resize",onResize);
+  return()=>window.removeEventListener("resize",onResize);
+},[]);
+const filteredSuggestions=useMemo(()=>{
+  const nq=q.trim().toLowerCase();
+  if(!nq)return [];
+  return LISTING_DATA.filter(l=>!selectedListings.some(sel=>sel.id===l.id)&&(`${l.addr} ${l.city}`).toLowerCase().includes(nq)).slice(0,6);
+},[q,selectedListings]);
+const stacked=viewportW<1280;
+const narrow=viewportW<768;
+const theme=SUGGEST_EMAIL_THEMES[colorMode]||SUGGEST_EMAIL_THEMES.Navy;
+const firstName=(contact.name||"Client").trim().split(/\s+/)[0]||"Client";
+const listingCount=selectedListings.length;
+const listingLabel=listingCount===1?"listing":"listings";
+const locationLabel=selectedListings[0]?.city||contact.city||"your preferred area";
+const copy=SUGGEST_EMAIL_COPY[messageMode]||SUGGEST_EMAIL_COPY.Professional;
+const autoIntro=copy.intro.replace("{location}",locationLabel);
+useEffect(()=>{if(customMessage===""||customMessage===lastAutoMsgRef.current){setCustomMessage(autoIntro);lastAutoMsgRef.current=autoIntro;}},[autoIntro]);
+const introText=(customMessage.trim()||autoIntro);
+const previewListings=selectedListings.slice(0,3);
+const moreCount=Math.max(0,listingCount-previewListings.length);
+const getListingImg=l=>{
+  const idx=Math.max(0,LISTING_DATA.findIndex(x=>x.id===l.id));
+  return LISTING_IMGS[idx%LISTING_IMGS.length];
+};
+const paneRowStyle={display:"flex",alignItems:"center",gap:12,padding:"10px 12px",borderTop:"1px solid #eceff5",background:"#fff"};
+return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,display:"flex",alignItems:"stretch",justifyContent:"flex-start",pointerEvents:"none"}}>
+  <div style={{width:stacked?"100%":"min(1120px,100vw)",height:"100%",background:"#f4f6fb",boxShadow:"18px 0 48px rgba(15,23,32,.2)",display:"flex",flexDirection:stacked?"column":"row",pointerEvents:"auto",overflow:stacked?"auto":"hidden"}}>
+    <div style={{width:stacked?"100%":440,maxWidth:stacked?"none":500,minWidth:stacked?0:380,display:"flex",flexDirection:"column",borderRight:stacked?"none":"1px solid #d5d9e2",background:"#fff"}}>
+      <MkHeader icon="ThumbsUp" title="Suggest Listings" onClose={onClose}/>
+      <div style={{padding:"20px 24px 24px",overflow:stacked?"visible":"auto",flex:stacked?"0 0 auto":1,background:"#fff"}}>
+        <div style={MK_CARD}>
+          <div style={MK_HDR}><Ic name="TabUser" size={14} style={{color:MK_HC}}/><span style={MK_HDR_LBL}>Buyer</span></div>
+          <div style={{...MK_INPUT_ROW,borderBottom:"none",fontSize:12,color:"#64748b"}}>{contact.name}</div>
+        </div>
+        <div style={MK_CARD_OPEN}>
+          <div style={{...MK_HDR,borderRadius:"10px 10px 0 0"}}><Ic name="TabHome" size={14} style={{color:MK_HC}}/><span style={MK_HDR_LBL}>Listings</span></div>
+          <div style={{position:"relative"}}>
+            <div style={{...MK_INPUT_ROW,background:"#f9fafb"}}>
+              <Ic name="Search" size={14} style={{color:MK_HC,flexShrink:0}}/>
+              <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Add Listing By Address" style={{border:"none",outline:"none",background:"transparent",flex:1,fontSize:12,color:"#64748b",fontFamily:"'Open Sans',sans-serif"}}/>
+            </div>
+            {!!filteredSuggestions.length&&<div style={{position:"absolute",left:0,right:0,top:42,background:"#fff",border:"1px solid #d5d9e2",borderRadius:8,boxShadow:"0 12px 28px rgba(15,23,32,.12)",zIndex:2,overflow:"hidden"}}>
+              {filteredSuggestions.map((l,idx)=><div key={l.id} onClick={()=>{onAdd(l.id);setQ("");}} style={{padding:"10px 14px",fontSize:12,color:"#475569",cursor:"pointer",borderTop:idx?"1px solid #eef2f7":"none"}} onMouseEnter={e=>e.currentTarget.style.background="#f5f3ff"} onMouseLeave={e=>e.currentTarget.style.background="#fff"}>
+                <div style={{fontWeight:600,color:"#334155"}}>{l.addr}</div>
+                <div style={{fontSize:11,color:"#94a3b8"}}>{l.city}</div>
+              </div>)}
+            </div>}
+          </div>
+          <div>
+            {selectedListings.map((l,i)=>{const isLast=i===selectedListings.length-1;return<div key={l.id} style={{...MK_LISTING_ROW(i%2),...(isLast?{borderBottom:"none",borderRadius:"0 0 10px 10px"}:{})}}>
+              <div style={{width:64,height:46,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={getListingImg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{fontSize:12,color:"#334155",fontWeight:600,lineHeight:1.3}}>{l.addr}</div>
+                <div style={{fontSize:11,color:"#94a3b8",lineHeight:1.3}}>{l.city}</div>
+              </div>
+              <div style={{fontSize:12,color:"#64748b",fontWeight:600,whiteSpace:"nowrap"}}>{"$"+l.price.toLocaleString()}</div>
+              <button type="button" onClick={()=>onRemove(l.id)} style={MK_REMOVE_BTN} onMouseEnter={mkRemoveBtnHover} onMouseLeave={mkRemoveBtnLeave}><Ic name="X" size={11}/></button>
+            </div>;})}
+            {!selectedListings.length&&<div style={{padding:"18px 16px",fontSize:12,color:"#94a3b8",textAlign:"center",borderRadius:"0 0 10px 10px"}}>Select listings to suggest.</div>}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style={{flex:1,minWidth:stacked?0:520,display:"flex",flexDirection:"column",background:"#f7f8fb"}}>
+      <div style={{height:51,background:"#eef1f6",display:"flex",alignItems:"center",gap:10,padding:"0 16px",borderBottom:"1px solid #d5d9e2",flexShrink:0}}>
+        <div style={{display:"flex",alignItems:"center",gap:8,flex:1,minWidth:0}}>
+          <Ic name="Mail" size={14} style={{color:MK_HC}}/>
+          <span style={MK_HDR_LBL}>Preview</span>
+        </div>
+        <button type="button" onClick={()=>setMessageOpen(o=>!o)} style={{height:36,border:"1px solid "+(messageOpen?"#5a52e0":"#e2e8f0"),borderRadius:6,padding:"0 12px",fontSize:13,color:"#94a3b8",background:"#fff",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",display:"inline-flex",alignItems:"center",gap:8,minWidth:120,justifyContent:"space-between"}}>
+          <span>Message</span>
+          <span style={{color:"#94a3b8",transform:messageOpen?"rotate(180deg)":"",display:"flex",transition:"transform .2s"}}><Ic name="ChevronDown" size={15}/></span>
+        </button>
+        <div ref={colorBtnRef} style={{position:"relative"}}>
+          <button type="button" onClick={()=>setColorOpen(o=>!o)} style={{height:36,border:"1px solid "+(colorOpen?"#5a52e0":"#e2e8f0"),borderRadius:6,padding:"0 12px",fontSize:13,color:"#94a3b8",background:"#fff",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",display:"inline-flex",alignItems:"center",gap:8,minWidth:120,justifyContent:"space-between"}}>
+            <span style={{display:"inline-flex",alignItems:"center",gap:8}}>
+              <span style={{width:16,height:16,borderRadius:3,background:accentColor,border:"1px solid #d5d9e2",flexShrink:0}}/>
+              <span>Color</span>
+            </span>
+            <span style={{color:"#94a3b8",transform:colorOpen?"rotate(180deg)":"",display:"flex",transition:"transform .2s"}}><Ic name="ChevronDown" size={15}/></span>
+          </button>
+          {colorOpen&&<div style={{position:"absolute",top:"calc(100% + 4px)",right:0,background:"#fff",border:"1px solid #e2e8f0",borderRadius:8,boxShadow:"0 8px 20px rgba(15,23,32,.12)",zIndex:30,padding:12,width:220}}>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:6,marginBottom:10}}>
+              {["#0d2845","#1e3a5f","#5a52e0","#0f766e","#b45309","#9f1239","#1f2937","#7c3aed","#0369a1","#15803d","#c2410c","#be123c"].map(c=><button type="button" key={c} onClick={()=>setAccentColor(c)} style={{width:24,height:24,borderRadius:4,background:c,border:accentColor===c?"2px solid #5a52e0":"1px solid #d5d9e2",cursor:"pointer",padding:0}}/>)}
+            </div>
+            <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#475569"}}>
+              <span>Custom</span>
+              <input type="color" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{width:36,height:28,border:"1px solid #d5d9e2",borderRadius:4,padding:0,background:"#fff",cursor:"pointer"}}/>
+              <input type="text" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{flex:1,minWidth:0,height:28,border:"1px solid #d5d9e2",borderRadius:4,padding:"0 8px",fontSize:12,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none"}}/>
+            </label>
+          </div>}
+        </div>
+        <div style={{flex:1,minWidth:0,display:"flex",justifyContent:"flex-end"}}>
+          <button type="button" style={MK_SEND_BTN} onMouseEnter={mkSendBtnHover} onMouseLeave={mkSendBtnLeave}>
+            <span>Send</span>
+            <Ic name="Mail" size={13} style={{color:"#a0a8b8",transition:"color .15s"}}/>
+          </button>
+        </div>
+      </div>
+      <div style={{flex:stacked?"0 0 auto":1,overflow:stacked?"visible":"auto",padding:0,background:"#fff",position:"relative"}}>
+        {messageOpen&&<div style={{padding:"14px 16px",background:"#eef1f6",borderBottom:"1px solid #d5d9e2",position:"relative"}}>
+          <textarea value={customMessage} onChange={e=>setCustomMessage(e.target.value)} placeholder="Enter Message" style={{width:"100%",minHeight:120,padding:"12px 36px 12px 14px",border:"1px solid #d5d9e2",borderRadius:6,background:"#fff",fontFamily:"'Open Sans',sans-serif",fontSize:13,color:"#334155",resize:"vertical",outline:"none",boxSizing:"border-box"}}/>
+          <button type="button" onClick={()=>setMessageOpen(false)} aria-label="Close" style={{position:"absolute",top:18,right:24,width:24,height:24,border:"none",background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#64748b"}}>
+            <Ic name="Close" size={16}/>
+          </button>
+        </div>}
+        <div style={{width:680,maxWidth:"100%",margin:0,border:"none",background:"#fff",boxShadow:"none"}}>
+          {/* Agent header */}
+          <div style={{display:"flex",alignItems:"stretch",borderBottom:"1px solid #e5e7eb",flexWrap:narrow?"wrap":"nowrap",background:"#fff"}}>
+            <div style={{display:"flex",alignItems:"stretch",flexShrink:0}}>
+              <div style={{width:narrow?96:100,height:narrow?120:125,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src="https://images.pexels.com/photos/3760263/pexels-photo-3760263.jpeg?auto=compress&cs=tinysrgb&w=240&h=300&fit=crop" alt="Mary Anderson" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
+            </div>
+            <div style={{flex:1,minWidth:0,padding:narrow?"14px 14px":"18px 22px 18px 28px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:narrow?10:18,flexWrap:"wrap"}}>
+              <div style={{minWidth:0}}>
+                <div style={{fontSize:narrow?17:20,fontWeight:700,color:"#1f2937",lineHeight:1.15,marginBottom:3}}>Mary Anderson</div>
+                <div style={{fontSize:12,color:"#6b7280",marginBottom:8}}>Goldcoast Sotheby's International Realty</div>
+                <div style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#475569",marginBottom:3}}><Ic name="Phone" size={11} style={{color:"#6b7280"}}/><span>917-957-7554</span></div>
+                <div style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#475569"}}><Ic name="Mobile" size={11} style={{color:"#6b7280"}}/><span>917-957-7556</span></div>
+              </div>
+              <div style={{textAlign:"right",flexShrink:0,display:"flex",flexDirection:"column",alignItems:"flex-end"}}>
+                <div style={{fontSize:26,fontWeight:400,color:"#1f3a5f",letterSpacing:".01em",fontFamily:"'Times New Roman',serif",fontStyle:"italic",lineHeight:1}}>Sotheby's</div>
+                <div style={{fontSize:9,fontWeight:700,color:"#1f3a5f",letterSpacing:".24em",marginTop:4}}>INTERNATIONAL REALTY</div>
+              </div>
+            </div>
+          </div>
+          {/* Navy banner */}
+          <div style={{background:accentColor,color:"#fff",padding:narrow?"22px 16px":"30px 24px",textAlign:"center",fontSize:narrow?22:28,fontWeight:700,letterSpacing:".12em"}}>SUGGESTED LISTINGS</div>
+          {/* Intro */}
+          <div style={{background:"#eff1f4",padding:narrow?"22px 22px":"28px 56px"}}>
+            <div style={{fontSize:13,color:"#374151",lineHeight:1.6,maxWidth:560,margin:"0 auto"}}>{introText}</div>
+          </div>
+          {/* CTA */}
+          <div style={{padding:narrow?"30px 22px 18px":"40px 56px 22px",textAlign:"center",background:"#fff"}}>
+            <div style={{fontSize:13,color:"#374151",marginBottom:18}}>Click the following button to view Suggested Listings</div>
+            <button type="button" style={{height:48,padding:"0 26px",border:"none",borderRadius:4,background:accentColor,color:"#fff",display:"inline-flex",alignItems:"center",gap:14,fontSize:13,fontWeight:700,letterSpacing:".04em",textTransform:"uppercase",cursor:"pointer"}}>
+              <Ic name="Search" size={14} style={{color:"#fff"}}/>
+              <span>View {listingCount||0} Suggested Listings</span>
+            </button>
+          </div>
+          {/* Status instructions */}
+          <div style={{padding:narrow?"22px 22px 8px":"26px 56px 10px",textAlign:"center",fontSize:13,color:"#374151",lineHeight:1.55,maxWidth:600,margin:"0 auto"}}>Let me know your interest by changing the status of these listings from Suggested to: Interested, Go Tour, or Uninterested</div>
+          {/* Status legend (vertical) */}
+          <div style={{padding:narrow?"16px 22px 6px":"20px 56px 10px",display:"flex",justifyContent:"center"}}>
+            <div style={{width:240,maxWidth:"100%",display:"flex",flexDirection:"column"}}>
+              {[["Suggested","#f97316",false],["Interested","#f59e0b",true],["Go Tour","#22c55e",false],["Uninterested","#ef4444",false]].map(([label,color,active],si)=><div key={label} style={{position:"relative",display:"flex",alignItems:"center",gap:10,padding:"10px 14px",border:active?"1px solid #93b6da":"1px solid #e5e7eb",background:active?"#eaf2fb":"#fff",marginTop:si?-1:0,zIndex:active?1:0}}>
+                <span style={{width:12,height:12,borderRadius:3,background:color,flexShrink:0}}/>
+                <span style={{fontSize:12,color:"#374151"}}>{label}</span>
+                {active&&<svg width="14" height="18" viewBox="0 0 14 18" style={{position:"absolute",right:-6,bottom:-2,fill:"#374151"}} xmlns="http://www.w3.org/2000/svg"><path d="M2 0v14l3.5-3.5L8 16l2-1-2.5-5.5H12L2 0z"/></svg>}
+              </div>)}
+            </div>
+          </div>
+          {/* Info rows */}
+          <div style={{padding:narrow?"24px 22px 30px":"28px 56px 40px",display:"flex",flexDirection:"column",gap:14}}>
+            <div style={{display:"flex",alignItems:"flex-start",gap:14,fontSize:13,color:"#374151"}}><Ic name="MessageBubble" size={15} style={{color:"#6b7280",flexShrink:0,marginTop:1}}/><span>Click the Chat to ask questions or add comments on listings.</span></div>
+            <div style={{display:"flex",alignItems:"flex-start",gap:14,fontSize:13,color:"#374151"}}><Ic name="Heart" size={15} style={{color:"#6b7280",flexShrink:0,marginTop:1}}/><span>When searching other listings click the Heart to save and inform me of interested properties.</span></div>
+          </div>
+          {/* Footer */}
+          <div style={{background:accentColor,color:"#fff",padding:narrow?"14px 18px":"16px 24px",display:"grid",gridTemplateColumns:narrow?"1fr":"1fr 1.4fr 1fr",alignItems:"center",gap:12,fontSize:11,lineHeight:1.5}}>
+            <span style={{opacity:.85}}>Sent By GabrielsTechnology.com</span>
+            <div style={{textAlign:"center"}}>
+              <div style={{fontWeight:700,marginBottom:2}}>Golden Gate Sotheby's International Realty</div>
+              <div style={{opacity:.85}}>405 Pacific Heights Drive</div>
+              <div style={{opacity:.85}}>San Francisco, CA 94120</div>
+            </div>
+            <span style={{opacity:.85,textAlign:narrow?"left":"right"}}>Click Here to Unsubscribe</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>;}
+
+const EMAIL_TEMPLATES=[
+  {key:"detail",label:"Property Detail",desc:"One Column Detail & Description"},
+  {key:"single",label:"Property Gallery",desc:"Large Photo with Description"},
+  {key:"showcase",label:"Listing Cards",desc:"Detailed Double Column"},
+  {key:"gallery",label:"Gallery Showcase",desc:"Photo Centric Double Column"},
+];
+const EMAIL_TITLE_OPTIONS=["Property Showcase","New Listings","Featured Properties","Exclusive Listings","Market Update"];
+const EMAIL_MSG_OPTIONS=["Professional","Warm","Concise"];
+const EMAIL_COLOR_THEMES={
+  Navy:{shell:"#1e3a5f",accent:"#0d315d",banner:"#1a2e4a",footer:"#05080f"},
+  Slate:{shell:"#32415e",accent:"#3d4f6e",banner:"#2e3b52",footer:"#111827"},
+  Emerald:{shell:"#114b43",accent:"#0f766e",banner:"#0e3f39",footer:"#0b1210"},
+};
+const EMAIL_DESCRIPTIONS=[
+  "Your home in the sky. Construction is well underway. Aston Martin's first exclusively branded residential high rise with an estimated delivery in 2023. In this first exclusive development partnership with Aston Martin, the interiors are inspired by the brand's 105 year history, the interiors are inspired by the brand's 105 year history. DNA and esthetic through subtle details and craftsmanshi",
+];
+
+function EmailMarketingPane({contact,selectedListings,onRemove,onAdd,onClose}){
+const[q,setQ]=useState("");
+const[template,setTemplate]=useState("showcase");
+const[titleMode,setTitleMode]=useState("Property Showcase");
+const[titleOpen,setTitleOpen]=useState(false);
+const[messageMode,setMessageMode]=useState("Professional");
+const[messageOpen,setMessageOpen]=useState(false);
+const[customMessage,setCustomMessage]=useState("");
+const emLastAutoMsgRef=useRef("");
+const[colorMode,setColorMode]=useState("Navy");
+const[colorOpen,setColorOpen]=useState(false);
+const[accentColor,setAccentColor]=useState("#0d315d");
+const colorBtnRef=useRef(null);
+useEffect(()=>{if(!colorOpen)return;const h=e=>{if(colorBtnRef.current&&!colorBtnRef.current.contains(e.target))setColorOpen(false);};document.addEventListener("mousedown",h);return()=>document.removeEventListener("mousedown",h);},[colorOpen]);
+const[viewportW,setViewportW]=useState(typeof window!=="undefined"?window.innerWidth:1440);
+useEffect(()=>{
+  const onResize=()=>setViewportW(window.innerWidth);
+  window.addEventListener("resize",onResize);
+  return()=>window.removeEventListener("resize",onResize);
+},[]);
+const filteredSuggestions=useMemo(()=>{
+  const nq=q.trim().toLowerCase();
+  if(!nq)return [];
+  return LISTING_DATA.filter(l=>!selectedListings.some(sel=>sel.id===l.id)&&(`${l.addr} ${l.city}`).toLowerCase().includes(nq)).slice(0,6);
+},[q,selectedListings]);
+const stacked=viewportW<1280;
+const narrow=viewportW<768;
+const theme=EMAIL_COLOR_THEMES[colorMode]||EMAIL_COLOR_THEMES.Navy;
+const emLocationLabel=selectedListings[0]?.city||contact.city||"your preferred area";
+const emAutoIntro="I'd like to share these properties in "+emLocationLabel+" — selected based on your preferences and ready for you to review.";
+useEffect(()=>{if(customMessage===""||customMessage===emLastAutoMsgRef.current){setCustomMessage(emAutoIntro);emLastAutoMsgRef.current=emAutoIntro;}},[emAutoIntro]);
+const emIntroText=(customMessage.trim()||emAutoIntro);
+const getListingImg=l=>{
+  const idx=Math.max(0,LISTING_DATA.findIndex(x=>x.id===l.id));
+  return LISTING_IMGS[idx%LISTING_IMGS.length];
+};
+const getListingImgLg=l=>{
+  const idx=Math.max(0,LISTING_DATA.findIndex(x=>x.id===l.id));
+  return LISTING_IMGS_LG[idx%LISTING_IMGS_LG.length];
+};
+const paneRowStyle={display:"flex",alignItems:"center",gap:12,padding:"10px 12px",borderTop:"1px solid #eceff5",background:"#fff"};
+const descText=EMAIL_DESCRIPTIONS[0];
+const EMAIL_BADGES=["","","REDUCED","","OPEN HOUSE","","","NEW LISTING","","","","",""];
+const getEmailBadge=l=>{const idx=Math.max(0,LISTING_DATA.findIndex(x=>x.id===l.id));return EMAIL_BADGES[idx%EMAIL_BADGES.length];};
+const psf=l=>"$"+Math.round(l.price/Math.max(1,l.sqft)).toLocaleString();
+const neighborhoodOf=l=>(l.city||"").split(",")[0].trim().toUpperCase();
+const renderListingCard=(l,i)=>{
+  const badge=getEmailBadge(l);
+  // SHOWCASE — Property Showcase (image 1): 2-col, image top, white card body
+  if(template==="showcase")return<div key={l.id} style={{background:"#fff",overflow:"hidden",breakInside:"avoid",marginBottom:15,boxShadow:"0 1px 0 rgba(0,0,0,.04)"}}>
+    <div style={{height:240,background:"#dbe3f2",position:"relative"}}>
+      <img src={getListingImgLg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
+      {badge&&<div style={{position:"absolute",bottom:0,left:0,background:badge==="REDUCED"?"#c0392b":"#1e3a5f",color:"#fff",fontSize:10,fontWeight:700,letterSpacing:".08em",padding:"7px 14px"}}>{badge}</div>}
+    </div>
+    <div style={{border:"1px solid #ccc",borderTop:"none",overflow:"hidden"}}>
+      <div style={{background:"#fff",padding:"14px 18px"}}>
+        <div style={{fontSize:11,fontWeight:700,color:"#9aa6c0",letterSpacing:".12em",marginBottom:8}}>{neighborhoodOf(l)}</div>
+        <div style={{fontSize:16,fontWeight:600,color:"#1f2937",marginBottom:1,letterSpacing:".005em",lineHeight:1.25}}>{l.addr}</div>
+        <div style={{fontSize:12,color:"#4b5563",lineHeight:1.25}}>{l.city} 10021</div>
+      </div>
+      <div style={{background:"#f0f2f5",padding:"12px 18px",display:"flex",justifyContent:"space-between",alignItems:"flex-end",gap:14}}>
+        <div style={{minWidth:0}}>
+          <div style={{fontSize:11,color:"#4b5563",marginBottom:4}}>{l.beds} BD | {l.baths} BA | {l.sqft.toLocaleString()} SF</div>
+          <div style={{fontSize:16,fontWeight:600,color:"#0d2b5c"}}>{"$"+l.price.toLocaleString()}</div>
+        </div>
+        <div style={{textAlign:"right",flexShrink:0}}>
+          <div style={{fontSize:11,color:"#4b5563",marginBottom:4}}>{l.type}</div>
+          <div style={{fontSize:16,fontWeight:600,color:"#1f2937"}}>{psf(l)}<span style={{fontSize:11,fontWeight:400,color:"#6b7280"}}>/SF</span></div>
+        </div>
+      </div>
+    </div>
+  </div>;
+  // DETAIL — Listing Cards single column (image 2): horizontal, image left, content right
+  if(template==="detail")return<div key={l.id} style={{display:narrow?"block":"flex",background:"#fff",marginBottom:0,borderBottom:"1px solid #eef1f6"}}>
+    <div style={{width:narrow?"100%":"34%",height:narrow?180:undefined,minHeight:narrow?undefined:180,background:"#dbe3f2",flexShrink:0}}>
+      <img src={getListingImgLg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
+    </div>
+    <div style={{flex:1,padding:"16px 22px",minWidth:0}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:10,gap:14}}>
+        <div style={{minWidth:0}}><div style={{fontSize:14,fontWeight:700,color:"#334155",lineHeight:1.3}}>{l.addr}</div><div style={{fontSize:12,color:"#6b7280",marginTop:2}}>{l.city}</div></div>
+        <div style={{textAlign:"right",flexShrink:0}}><div style={{fontSize:15,fontWeight:800,color:accentColor}}>{"$"+l.price.toLocaleString()}</div><div style={{fontSize:11,color:"#6b7280",marginTop:2}}>{l.type}</div></div>
+      </div>
+      <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}}>
+        {[l.beds+" Bedrooms",l.baths+" Full Baths","2 Partial Baths",l.sqft.toLocaleString()+" SF"].map((pill,pi)=><div key={pi} style={{padding:"5px 12px",border:"1px solid #d1d5db",fontSize:11,color:"#475569",whiteSpace:"nowrap"}}>{pill}</div>)}
+      </div>
+      <div style={{fontSize:11.5,color:"#6b7280",lineHeight:1.55,overflow:"hidden",display:"-webkit-box",WebkitLineClamp:4,WebkitBoxOrient:"vertical"}}>{descText}<span style={{color:accentColor,fontWeight:600,cursor:"pointer"}}> More...</span></div>
+    </div>
+  </div>;
+  // GALLERY — Photo Centric Double Column (image 3): photo fills card, top + bottom overlay strips
+  if(template==="gallery")return<div key={l.id} style={{position:"relative",height:230,background:"#222",overflow:"hidden",breakInside:"avoid",marginBottom:15,borderRadius:8}}>
+    <img src={getListingImgLg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
+    {badge&&<div style={{position:"absolute",top:80,left:0,background:badge==="REDUCED"?"#c0392b":"#1e3a5f",color:"#fff",fontSize:10,fontWeight:700,letterSpacing:".08em",padding:"6px 14px"}}>{badge}</div>}
+    <div style={{position:"absolute",top:0,left:0,right:0,background:"rgba(20,28,40,.55)",color:"#fff",display:"flex",justifyContent:"space-between",alignItems:"center",padding:"8px 14px",fontSize:11,fontWeight:600}}>
+      <span>{l.beds}BD/{l.baths}BR</span>
+      <span style={{opacity:.92}}>{l.sqft.toLocaleString()} SF</span>
+      <span style={{fontWeight:700}}>{"$"+l.price.toLocaleString()}</span>
+    </div>
+    <div style={{position:"absolute",bottom:0,left:0,right:0,background:"rgba(20,28,40,.55)",color:"#fff",padding:"10px 14px",textAlign:"center"}}>
+      <div style={{fontSize:13,fontWeight:700,letterSpacing:".01em"}}>{l.addr}</div>
+      <div style={{fontSize:11,color:"#dbe3f2",marginTop:1}}>{l.city}</div>
+    </div>
+  </div>;
+  // SINGLE — Property Gallery (image 4): full hero with bottom info band + description below
+  return<div key={l.id} style={{background:"#fff",marginBottom:18}}>
+    <div style={{position:"relative",height:425,background:"#222",overflow:"hidden"}}>
+      <img src={getListingImgLg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
+      {badge&&<div style={{position:"absolute",bottom:96,left:0,background:badge==="REDUCED"?"#c0392b":"#1e3a5f",color:"#fff",fontSize:12,fontWeight:700,letterSpacing:".12em",padding:"9px 18px"}}>{badge}</div>}
+      <div style={{position:"absolute",left:0,right:0,bottom:0,background:"rgba(0,0,0,.55)",padding:"18px 24px",color:"#fff",display:"flex",alignItems:"center",justifyContent:"space-between",gap:18,flexWrap:"wrap"}}>
+        <div style={{minWidth:0}}>
+          <div style={{fontSize:26,fontWeight:600,letterSpacing:".005em",lineHeight:1.1}}>{l.addr}</div>
+          <div style={{fontSize:13,color:"#dbe3f2",marginTop:6}}>{l.city}</div>
+        </div>
+        <div style={{textAlign:"right",flexShrink:0}}>
+          <div style={{fontSize:26,fontWeight:600}}>{"$"+l.price.toLocaleString()}</div>
+          <div style={{display:"flex",gap:18,fontSize:14,color:"#fff",marginTop:6,justifyContent:"flex-end",alignItems:"center"}}>
+            <span style={{display:"inline-flex",alignItems:"center",gap:6}}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/></svg>
+              <span style={{fontWeight:600}}>{l.beds} BD</span>
+            </span>
+            <span style={{display:"inline-flex",alignItems:"center",gap:6}}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6 6.5 3.5a1.5 1.5 0 0 0-1-.5C4.683 3 4 3.683 4 4.5V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M2 12h20"/><path d="m4 21 1-1.5"/><path d="m20 21-1-1.5"/></svg>
+              <span style={{fontWeight:600}}>{l.baths} BA</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style={{padding:"18px 22px",background:"#f8f8f8",border:"1px solid #ccc"}}>
+      <div style={{fontSize:13,color:"#6b7280",lineHeight:1.6,overflow:"hidden",display:"-webkit-box",WebkitLineClamp:4,WebkitBoxOrient:"vertical"}}>{descText}<span style={{color:"#64748b",cursor:"pointer"}}> ... <span style={{color:"#64748b",textDecoration:"underline"}}>Read more</span></span></div>
+    </div>
+  </div>;
+};
+const isDouble=template==="showcase"||template==="gallery";
+const isSingle=template==="single";
+const visibleListings=isSingle?selectedListings.slice(0,1):selectedListings;
+return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,display:"flex",alignItems:"stretch",justifyContent:"flex-start",pointerEvents:"none"}}>
+  <div style={{width:stacked?"100%":"min(1120px,100vw)",height:"100%",background:"#f4f6fb",boxShadow:"18px 0 48px rgba(15,23,32,.2)",display:"flex",flexDirection:stacked?"column":"row",pointerEvents:"auto",overflow:stacked?"auto":"hidden"}}>
+    <div style={{width:stacked?"100%":440,maxWidth:stacked?"none":500,minWidth:stacked?0:380,display:"flex",flexDirection:"column",borderRight:stacked?"none":"1px solid #d5d9e2",background:"#fff"}}>
+      <MkHeader icon="Mail" title="Email Marketing" onClose={onClose}/>
+      <div style={{padding:"20px 24px 24px",overflow:stacked?"visible":"auto",flex:stacked?"0 0 auto":1,background:"#fff"}}>
+        <div style={MK_CARD}>
+          <div style={MK_HDR}><Ic name="TabUser" size={14} style={{color:MK_HC}}/><span style={MK_HDR_LBL}>Buyer</span></div>
+          <div style={{...MK_INPUT_ROW,borderBottom:"none",fontSize:12,color:"#64748b"}}>{contact.name}</div>
+        </div>
+        <div style={MK_CARD}>
+          <div style={MK_HDR}><Ic name="FileText" size={14} style={{color:MK_HC}}/><span style={MK_HDR_LBL}>Template</span></div>
+          <div style={{padding:"10px 12px",display:"flex",flexDirection:"column",background:"#f9fafb"}}>
+            {EMAIL_TEMPLATES.map((t,ti)=>{const sel=template===t.key;const isFirst=ti===0;const isLast=ti===EMAIL_TEMPLATES.length-1;const br=isFirst&&isLast?6:isFirst?"6px 6px 0 0":isLast?"0 0 6px 6px":0;return<div key={t.key} onClick={()=>setTemplate(t.key)} style={{display:"flex",alignItems:"center",gap:12,padding:"10px 14px",cursor:"pointer",border:sel?"1px solid #5a52e0":"1px solid #e5e7eb",borderRadius:br,background:sel?"#f5f3ff":"#fff",transition:"all .12s",boxShadow:sel?"0 0 0 1px #5a52e0":"none",position:"relative",marginTop:ti?-1:0,zIndex:sel?1:0}} onMouseEnter={e=>{if(!sel){e.currentTarget.style.borderColor="#c7c2f5";e.currentTarget.style.background="#fafaff";e.currentTarget.style.zIndex=1;}}} onMouseLeave={e=>{if(!sel){e.currentTarget.style.borderColor="#e5e7eb";e.currentTarget.style.background="#fff";e.currentTarget.style.zIndex=0;}}}>
+              <div style={{width:16,height:16,borderRadius:"50%",border:sel?"2px solid #5a52e0":"2px solid #d1d5db",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,background:"#fff"}}>
+                {sel&&<div style={{width:8,height:8,borderRadius:"50%",background:"#5a52e0"}}/>}
+              </div>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{fontSize:12,fontWeight:600,color:"#334155"}}>{t.label}</div>
+                <div style={{fontSize:11,color:"#94a3b8",marginTop:1}}>{t.desc}</div>
+              </div>
+            </div>;})}
+          </div>
+        </div>
+        <div style={MK_CARD_OPEN}>
+          <div style={{...MK_HDR,borderRadius:"10px 10px 0 0"}}><Ic name="TabHome" size={14} style={{color:MK_HC}}/><span style={MK_HDR_LBL}>Listings</span></div>
+          <div style={{position:"relative"}}>
+            <div style={{...MK_INPUT_ROW,background:"#f9fafb"}}>
+              <Ic name="Search" size={14} style={{color:MK_HC,flexShrink:0}}/>
+              <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Add Listing By Address" style={{border:"none",outline:"none",background:"transparent",flex:1,fontSize:12,color:"#64748b",fontFamily:"'Open Sans',sans-serif"}}/>
+            </div>
+            {!!filteredSuggestions.length&&<div style={{position:"absolute",left:0,right:0,top:42,background:"#fff",border:"1px solid #d5d9e2",borderRadius:8,boxShadow:"0 12px 28px rgba(15,23,32,.12)",zIndex:2,overflow:"hidden"}}>
+              {filteredSuggestions.map((l,idx)=><div key={l.id} onClick={()=>{onAdd(l.id);setQ("");}} style={{padding:"10px 14px",fontSize:12,color:"#475569",cursor:"pointer",borderTop:idx?"1px solid #eef2f7":"none"}} onMouseEnter={e=>e.currentTarget.style.background="#f5f3ff"} onMouseLeave={e=>e.currentTarget.style.background="#fff"}>
+                <div style={{fontWeight:600,color:"#334155"}}>{l.addr}</div>
+                <div style={{fontSize:11,color:"#94a3b8"}}>{l.city}</div>
+              </div>)}
+            </div>}
+          </div>
+          <div>
+            {selectedListings.map((l,i)=>{const isLast=i===selectedListings.length-1;return<div key={l.id} style={{...MK_LISTING_ROW(i%2),...(isLast?{borderBottom:"none",borderRadius:"0 0 10px 10px"}:{})}}>
+              <div style={{width:64,height:46,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={getListingImg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{fontSize:12,color:"#334155",fontWeight:600,lineHeight:1.3}}>{l.addr}</div>
+                <div style={{fontSize:11,color:"#94a3b8",lineHeight:1.3}}>{l.city}</div>
+              </div>
+              <div style={{fontSize:12,color:"#64748b",fontWeight:600,whiteSpace:"nowrap"}}>{"$"+l.price.toLocaleString()}</div>
+              <button type="button" onClick={()=>onRemove(l.id)} style={MK_REMOVE_BTN} onMouseEnter={mkRemoveBtnHover} onMouseLeave={mkRemoveBtnLeave}><Ic name="X" size={11}/></button>
+            </div>;})}
+            {!selectedListings.length&&<div style={{padding:"18px 16px",fontSize:12,color:"#94a3b8",textAlign:"center"}}>Select listings to include in the email.</div>}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style={{flex:1,minWidth:stacked?0:520,display:"flex",flexDirection:"column",background:"#f7f8fb"}}>
+      <div style={{height:51,background:"#eef1f6",display:"flex",alignItems:"center",gap:10,padding:"0 16px",borderBottom:"1px solid #d5d9e2",flexShrink:0}}>
+        <div style={{display:"flex",alignItems:"center",gap:8,flex:1,minWidth:0}}>
+          <Ic name="Mail" size={14} style={{color:MK_HC}}/>
+          <span style={MK_HDR_LBL}>Preview</span>
+        </div>
+        <button type="button" onClick={()=>{setTitleOpen(o=>!o);setMessageOpen(false);setColorOpen(false);}} style={{height:36,border:"1px solid "+(titleOpen?"#5a52e0":"#e2e8f0"),borderRadius:6,padding:"0 12px",fontSize:13,color:"#94a3b8",background:"#fff",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",display:"inline-flex",alignItems:"center",gap:8,minWidth:120,justifyContent:"space-between"}}>
+          <span>Title</span>
+          <span style={{color:"#94a3b8",transform:titleOpen?"rotate(180deg)":"",display:"flex",transition:"transform .2s"}}><Ic name="ChevronDown" size={15}/></span>
+        </button>
+        <button type="button" onClick={()=>{setMessageOpen(o=>!o);setTitleOpen(false);setColorOpen(false);}} style={{height:36,border:"1px solid "+(messageOpen?"#5a52e0":"#e2e8f0"),borderRadius:6,padding:"0 12px",fontSize:13,color:"#94a3b8",background:"#fff",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",display:"inline-flex",alignItems:"center",gap:8,minWidth:120,justifyContent:"space-between"}}>
+          <span>Message</span>
+          <span style={{color:"#94a3b8",transform:messageOpen?"rotate(180deg)":"",display:"flex",transition:"transform .2s"}}><Ic name="ChevronDown" size={15}/></span>
+        </button>
+        <div ref={colorBtnRef} style={{position:"relative"}}>
+          <button type="button" onClick={()=>{setColorOpen(o=>!o);setTitleOpen(false);setMessageOpen(false);}} style={{height:36,border:"1px solid "+(colorOpen?"#5a52e0":"#e2e8f0"),borderRadius:6,padding:"0 12px",fontSize:13,color:"#94a3b8",background:"#fff",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",display:"inline-flex",alignItems:"center",gap:8,minWidth:120,justifyContent:"space-between"}}>
+            <span style={{display:"inline-flex",alignItems:"center",gap:8}}>
+              <span style={{width:16,height:16,borderRadius:3,background:accentColor,border:"1px solid #d5d9e2",flexShrink:0}}/>
+              <span>Color</span>
+            </span>
+            <span style={{color:"#94a3b8",transform:colorOpen?"rotate(180deg)":"",display:"flex",transition:"transform .2s"}}><Ic name="ChevronDown" size={15}/></span>
+          </button>
+          {colorOpen&&<div style={{position:"absolute",top:"calc(100% + 4px)",right:0,background:"#fff",border:"1px solid #e2e8f0",borderRadius:8,boxShadow:"0 8px 20px rgba(15,23,32,.12)",zIndex:30,padding:12,width:220}}>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:6,marginBottom:10}}>
+              {["#0d2845","#1e3a5f","#5a52e0","#0f766e","#b45309","#9f1239","#1f2937","#7c3aed","#0369a1","#15803d","#c2410c","#be123c"].map(c=><button type="button" key={c} onClick={()=>setAccentColor(c)} style={{width:24,height:24,borderRadius:4,background:c,border:accentColor===c?"2px solid #5a52e0":"1px solid #d5d9e2",cursor:"pointer",padding:0}}/>)}
+            </div>
+            <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#475569"}}>
+              <span>Custom</span>
+              <input type="color" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{width:36,height:28,border:"1px solid #d5d9e2",borderRadius:4,padding:0,background:"#fff",cursor:"pointer"}}/>
+              <input type="text" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{flex:1,minWidth:0,height:28,border:"1px solid #d5d9e2",borderRadius:4,padding:"0 8px",fontSize:12,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none"}}/>
+            </label>
+          </div>}
+        </div>
+        <div style={{flex:1,minWidth:0,display:"flex",justifyContent:"flex-end"}}>
+          <button type="button" style={MK_SEND_BTN} onMouseEnter={mkSendBtnHover} onMouseLeave={mkSendBtnLeave}>
+            <span>Send</span>
+            <Ic name="Mail" size={13} style={{color:"#a0a8b8",transition:"color .15s"}}/>
+          </button>
+        </div>
+      </div>
+      <div style={{flex:stacked?"0 0 auto":1,overflow:stacked?"visible":"auto",padding:0,background:"#fff",position:"relative"}}>
+        {titleOpen&&<div style={{padding:"14px 16px",background:"#eef1f6",borderBottom:"1px solid #d5d9e2",position:"relative"}}>
+          <input value={titleMode} onChange={e=>setTitleMode(e.target.value)} placeholder="Email Title" style={{width:"100%",padding:"12px 36px 12px 14px",border:"1px solid #d4d4e8",borderRadius:6,background:"#fff",fontSize:13,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none",boxSizing:"border-box"}}/>
+          <button type="button" onClick={()=>setTitleOpen(false)} aria-label="Close" style={{position:"absolute",top:22,right:24,width:24,height:24,border:"none",background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#94a3b8"}}>
+            <Ic name="Close" size={16}/>
+          </button>
+        </div>}
+        {messageOpen&&<div style={{padding:"14px 16px",background:"#eef1f6",borderBottom:"1px solid #d5d9e2",position:"relative"}}>
+          <textarea value={customMessage} onChange={e=>setCustomMessage(e.target.value)} placeholder="Enter Message" style={{width:"100%",minHeight:120,padding:"12px 36px 12px 14px",border:"1px solid #d4d4e8",borderRadius:6,background:"#fff",fontSize:13,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none",resize:"vertical",boxSizing:"border-box"}}/>
+          <button type="button" onClick={()=>setMessageOpen(false)} aria-label="Close" style={{position:"absolute",top:18,right:24,width:24,height:24,border:"none",background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#94a3b8"}}>
+            <Ic name="Close" size={16}/>
+          </button>
+        </div>}
+        <div style={{width:680,maxWidth:"100%",margin:0,border:"none",background:"#fff",boxShadow:"none"}}>
+          <div style={{display:"flex",alignItems:"stretch",borderBottom:"1px solid #e5e7eb",flexWrap:narrow?"wrap":"nowrap",background:"#fff"}}>
+            <div style={{display:"flex",alignItems:"stretch",flexShrink:0}}>
+              <div style={{width:narrow?96:100,height:narrow?120:125,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src="https://images.pexels.com/photos/3760263/pexels-photo-3760263.jpeg?auto=compress&cs=tinysrgb&w=240&h=300&fit=crop" alt="Mary Anderson" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
+            </div>
+            <div style={{flex:1,minWidth:0,padding:narrow?"14px 14px":"18px 22px 18px 28px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:narrow?10:18,flexWrap:"wrap"}}>
+              <div style={{minWidth:0}}>
+                <div style={{fontSize:narrow?17:20,fontWeight:700,color:"#1f2937",lineHeight:1.15,marginBottom:3}}>Mary Anderson</div>
+                <div style={{fontSize:12,color:"#6b7280",marginBottom:8}}>Goldcoast Sotheby's International Realty</div>
+                <div style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#475569",marginBottom:3}}><Ic name="Phone" size={11} style={{color:"#6b7280"}}/><span>917-957-7554</span></div>
+                <div style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#475569"}}><Ic name="Mobile" size={11} style={{color:"#6b7280"}}/><span>917-957-7556</span></div>
+              </div>
+              <div style={{textAlign:"right",flexShrink:0,display:"flex",flexDirection:"column",alignItems:"flex-end"}}>
+                <div style={{fontSize:26,fontWeight:400,color:"#1f3a5f",letterSpacing:".01em",fontFamily:"'Times New Roman',serif",fontStyle:"italic",lineHeight:1}}>Sotheby's</div>
+                <div style={{fontSize:9,fontWeight:700,color:"#1f3a5f",letterSpacing:".24em",marginTop:4}}>INTERNATIONAL REALTY</div>
+              </div>
+            </div>
+          </div>
+          <div style={{background:accentColor,color:"#fff",padding:narrow?"18px 16px":"26px 24px",textAlign:"center",fontSize:narrow?18:24,fontWeight:800,letterSpacing:".08em",textTransform:"uppercase"}}>{(titleMode||"Property Showcase").toUpperCase()}</div>
+          <div style={{background:"#eff1f4",padding:narrow?"22px 22px":"28px 56px"}}>
+            <div style={{fontSize:13,color:"#374151",lineHeight:1.6,maxWidth:560,margin:"0 auto"}}>{emIntroText}</div>
+          </div>
+          {visibleListings.length?<div style={isDouble?{padding:15,columnCount:narrow?1:2,columnGap:15}:{padding:15,display:"flex",flexDirection:"column",gap:15}}>
+            {visibleListings.map((l,i)=>renderListingCard(l,i))}
+          </div>:<div style={{padding:"48px 24px",textAlign:"center",fontSize:13,color:"#94a3b8"}}>Add listings on the left to populate the email preview.</div>}
+          <div style={{background:theme.footer,color:"#fff",padding:"16px 24px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",fontSize:11}}>
+            <span style={{opacity:.8}}>Sent from Real Estate CRM</span>
+            <span style={{opacity:.92}}>Goldcoast Sotheby's International Realty · New York, NY</span>
+            <span style={{opacity:.8}}>Unsubscribe</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>;}
+
+const PRINT_TEMPLATES=[
+  {key:"detail",label:"Property Detail",desc:"One Column Detail & Description"},
+  {key:"cards",label:"Listing Cards",desc:"Detailed Double Column"},
+  {key:"showcase",label:"Gallery Showcase",desc:"Photo Centric Double Column"},
+  {key:"complete",label:"Complete Listing",desc:"Single Listing All Details"},
+];
+const PRINT_BADGES=["","","REDUCED","","OPEN HOUSE","PRICE DROP","","NEW LISTING","","JUST SOLD","","COMING SOON","","PENDING","",""];
+
+function PrintMarketingPane({contact,selectedListings,onRemove,onAdd,onClose}){
+const[q,setQ]=useState("");
+const[template,setTemplate]=useState("detail");
+const[titleMode,setTitleMode]=useState("Property Showcase");
+const[titleOpen,setTitleOpen]=useState(false);
+const[messageMode,setMessageMode]=useState("Professional");
+const[messageOpen,setMessageOpen]=useState(false);
+const[customMessage,setCustomMessage]=useState("");
+const prLastAutoMsgRef=useRef("");
+const[colorMode,setColorMode]=useState("Navy");
+const[colorOpen,setColorOpen]=useState(false);
+const[accentColor,setAccentColor]=useState("#0d2845");
+const colorBtnRef=useRef(null);
+useEffect(()=>{if(!colorOpen)return;const h=e=>{if(colorBtnRef.current&&!colorBtnRef.current.contains(e.target))setColorOpen(false);};document.addEventListener("mousedown",h);return()=>document.removeEventListener("mousedown",h);},[colorOpen]);
+const[viewportW,setViewportW]=useState(typeof window!=="undefined"?window.innerWidth:1440);
+useEffect(()=>{
+  const onResize=()=>setViewportW(window.innerWidth);
+  window.addEventListener("resize",onResize);
+  return()=>window.removeEventListener("resize",onResize);
+},[]);
+const filteredSuggestions=useMemo(()=>{
+  const nq=q.trim().toLowerCase();
+  if(!nq)return [];
+  return LISTING_DATA.filter(l=>!selectedListings.some(sel=>sel.id===l.id)&&(`${l.addr} ${l.city}`).toLowerCase().includes(nq)).slice(0,6);
+},[q,selectedListings]);
+const stacked=viewportW<1280;
+const narrow=viewportW<768;
+const theme=EMAIL_COLOR_THEMES[colorMode]||EMAIL_COLOR_THEMES.Navy;
+const prLocationLabel=selectedListings[0]?.city||contact.city||"your preferred area";
+const prAutoIntro="Take a look at these properties in "+prLocationLabel+" — curated for your review.";
+useEffect(()=>{if(customMessage===""||customMessage===prLastAutoMsgRef.current){setCustomMessage(prAutoIntro);prLastAutoMsgRef.current=prAutoIntro;}},[prAutoIntro]);
+const prIntroText=(customMessage.trim()||prAutoIntro);
+const getListingImg=l=>{
+  const idx=Math.max(0,LISTING_DATA.findIndex(x=>x.id===l.id));
+  return LISTING_IMGS[idx%LISTING_IMGS.length];
+};
+const getListingImgLg=l=>{
+  const idx=Math.max(0,LISTING_DATA.findIndex(x=>x.id===l.id));
+  return LISTING_IMGS_LG[idx%LISTING_IMGS_LG.length];
+};
+const getBadge=l=>{
+  const idx=Math.max(0,LISTING_DATA.findIndex(x=>x.id===l.id));
+  return PRINT_BADGES[idx%PRINT_BADGES.length];
+};
+const paneRowStyle={display:"flex",alignItems:"center",gap:12,padding:"10px 12px",borderTop:"1px solid #eceff5",background:"#fff"};
+const descText=EMAIL_DESCRIPTIONS[0];
+const agentFooter=()=><div style={{height:80,background:"#1b2f59",display:"flex",alignItems:"center",paddingRight:16,color:"#fff",position:"relative"}}>
+  <img src="https://images.pexels.com/photos/3760263/pexels-photo-3760263.jpeg?auto=compress&cs=tinysrgb&w=200&h=240&fit=crop" alt="" style={{width:65,height:80,objectFit:"cover",flexShrink:0,background:"#2b3f6a",display:"block"}}/>
+  <div style={{padding:"14px 0 14px 14px",display:"flex",flexDirection:"column",justifyContent:"center",gap:6,flex:1}}>
+    <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:700,fontSize:13,color:"#fff",lineHeight:1.1}}>Stephan Huggins</div>
+    <div style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"#fff",fontWeight:400}}><Ic name="Phone" size={11} style={{color:"#fff"}}/><span>917-957-7554</span></div>
+    <div style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"#fff",fontWeight:400}}><Ic name="Mobile" size={11} style={{color:"#fff"}}/><span>917-957-7556</span></div>
+  </div>
+  <div style={{position:"absolute",right:16,top:"50%",transform:"translateY(-50%)",textAlign:"right",color:"#fff",lineHeight:1.05}}>
+    <div style={{fontFamily:"'Times New Roman',serif",fontStyle:"italic",fontSize:18,fontWeight:700,letterSpacing:".02em"}}>Sotheby's</div>
+    <div style={{fontSize:8,fontWeight:700,letterSpacing:".32em",marginTop:3,textTransform:"uppercase"}}>International Realty</div>
+  </div>
+</div>;
+const sectionHdr=(label)=><div style={{height:36,background:"#f0f0f4",borderBottom:"1px solid #e0e0e8",display:"flex",alignItems:"center",padding:"0 16px",fontSize:11,fontWeight:600,color:"#666",letterSpacing:".08em",textTransform:"uppercase",fontFamily:"'Open Sans',sans-serif"}}>{label}</div>;
+const thumbRow=(l)=>{
+  const idx=Math.max(0,LISTING_DATA.findIndex(x=>x.id===l.id));
+  return<div style={{display:"flex",gap:4,marginTop:8}}>
+    {[0,1,2,3,4].map(n=><div key={n} style={{width:0,flex:1,height:48,background:"#dbe3f2",overflow:"hidden"}}><img src={LISTING_IMGS_LG[(idx+n)%LISTING_IMGS_LG.length]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>)}
+  </div>;
+};
+const pillRow1=(l)=><div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+  {[l.beds+" Bedrooms",l.baths+" Full Baths",(l.baths>1?"2 Partial Baths":""),l.sqft.toLocaleString()+" SF"].filter(Boolean).map((p,i)=><div key={i} style={{padding:"6px 14px",border:"1px solid #d1d5db",fontSize:11,color:"#475569",whiteSpace:"nowrap"}}>{p}</div>)}
+</div>;
+const pillRow2=(l)=><div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:6}}>
+  {["$2,500/SF","$10,000 Fees","$30,000 Taxes","5 Acres"].map((p,i)=><div key={i} style={{padding:"6px 14px",border:"1px solid #d1d5db",fontSize:11,color:"#475569",whiteSpace:"nowrap"}}>{p}</div>)}
+</div>;
+const renderPrintCard=(l,i)=>{
+  const badge=getBadge(l);
+  // PROPERTY DETAIL — print_listing.html layout: 216×150 hero left, 4×2 detail tiles + 4 thumbs right, desc strip below
+  if(template==="detail"){
+    const idx=Math.max(0,LISTING_DATA.findIndex(x=>x.id===l.id));
+    let bannerKind=null;
+    if(badge==="REDUCED"||badge==="PRICE DROP")bannerKind="reduced";
+    else if(badge==="OPEN HOUSE"||badge==="COMING SOON")bannerKind="openhouse";
+    else if(badge)bannerKind="plain";
+    const stripeBg=bannerKind==="reduced"?"#b14232":bannerKind==="openhouse"?"#002349":"transparent";
+    const labelBg=bannerKind==="openhouse"?"rgba(0,0,0,0.5)":"rgba(0,0,0,0.6)";
+    const labelFont=bannerKind==="openhouse"?"'Montserrat',sans-serif":"'Open Sans',sans-serif";
+    const labelSize=bannerKind==="openhouse"?10:9;
+    const labelTransform=bannerKind==="openhouse"?"none":"uppercase";
+    const labelLetter=bannerKind==="openhouse"?"0":".04em";
+    const ppsf=Math.round(l.price/Math.max(1,l.sqft));
+    const tiles=[l.beds+" Bedrooms",l.baths+" Full Baths","2 Partial Baths",l.sqft.toLocaleString()+" SF","$"+ppsf.toLocaleString()+"/SF","$10,000 Fees","$30,000 Taxes","5 Acres"];
+    const heroW=narrow?160:216;
+    return<div key={l.id} style={{position:"relative",width:narrow?"100%":582,background:"#fff",display:"flex",flexDirection:"column",breakInside:"avoid"}}>
+      <div style={{display:"grid",gridTemplateColumns:heroW+"px 1fr",gap:0,height:150,position:"relative"}}>
+        <div style={{width:heroW,height:150,background:"#cccccc",overflow:"hidden",position:"relative"}}>
+          <img src={getListingImgLg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
+          {bannerKind&&<div style={{position:"absolute",bottom:0,left:0,height:21,display:"flex",zIndex:2,color:"#fff"}}>
+            {bannerKind!=="plain"&&<div style={{width:16,height:21,background:stripeBg}}/>}
+            <div style={{padding:"0 8px",display:"flex",alignItems:"center",background:labelBg,fontFamily:labelFont,fontSize:labelSize,fontWeight:700,textTransform:labelTransform,letterSpacing:labelLetter}}>{badge}</div>
+          </div>}
+        </div>
+        <div style={{display:"flex",flexDirection:"column",paddingLeft:8,height:150,justifyContent:"space-between"}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8}}>
+            <div style={{display:"flex",flexDirection:"column",gap:2,minWidth:0}}>
+              <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:600,fontSize:12,color:"#58585a",lineHeight:1.2}}>{l.addr}</div>
+              <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:400,fontSize:10,color:"#666",lineHeight:1.3}}>{l.city}</div>
+            </div>
+            <div style={{display:"flex",flexDirection:"column",gap:2,textAlign:"right",flexShrink:0}}>
+              <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:600,fontSize:12,color:"#000c5b",lineHeight:1.2}}>{"$"+l.price.toLocaleString()}</div>
+              <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:400,fontSize:10,color:"#666",lineHeight:1.3}}>{l.type||"Condominium"}</div>
+            </div>
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gridTemplateRows:"repeat(2,18px)",gap:1,marginTop:6}}>
+            {tiles.map((t,ti)=><div key={ti} style={{background:"#eef2f8",display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"'Open Sans',sans-serif",fontWeight:400,fontSize:9,color:"#666",textAlign:"center"}}>{t}</div>)}
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:1,marginTop:6,height:57}}>
+            {[1,2,3,4].map(n=><div key={n} style={{overflow:"hidden",background:"#bbb"}}><img src={LISTING_IMGS_LG[(idx+n)%LISTING_IMGS_LG.length]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>)}
+          </div>
+        </div>
+      </div>
+      <div style={{height:58,background:"#f7f7f7",padding:"6px 9px",fontFamily:"'Open Sans',sans-serif",fontWeight:400,fontSize:8,lineHeight:"11px",color:"#666",textAlign:"justify",overflow:"hidden",marginTop:8}}>
+        {descText} <span style={{color:"#000c5b",fontWeight:400,cursor:"pointer"}}>More…</span>
+      </div>
+    </div>;
+  }
+  // LISTING CARDS — affinity_listings.html card design: photo with status pill + date overlay, eyebrow/addr/city, meta split, broker line
+  if(template==="cards"){
+    const idx=Math.max(0,LISTING_DATA.findIndex(x=>x.id===l.id));
+    const cityShort=((l.city||"").split(",")[0]||"").toUpperCase();
+    const pflio=l.pflio||"Interested";
+    const pflioColor=(typeof PFLIO_CFG!=="undefined"&&PFLIO_CFG[pflio])?PFLIO_CFG[pflio].c:"#f6c765";
+    const seed=(String(l.id).charCodeAt(0)||80)+idx;
+    const m=(seed%12)+1,dd=(seed*3%28)+1,yy=23+(seed%3);
+    const dateLbl=m+"-"+dd+"-"+yy;
+    const showNew=badge==="NEW LISTING"||idx%3===1;
+    const newDays=(idx*2+3)%9+2;
+    return<div key={l.id} style={{background:"#fff",border:"1px solid #e8e8e8",overflow:"hidden",breakInside:"avoid",marginBottom:15,display:"inline-block",width:"100%",fontFamily:"'Montserrat',sans-serif",color:"#58585a"}}>
+      <div style={{position:"relative",aspectRatio:"340/250",background:"#0d1628",overflow:"hidden"}}>
+        <img src={getListingImgLg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
+        {showNew&&<div style={{position:"absolute",left:0,bottom:0,display:"flex",height:30,zIndex:2,color:"#fff",fontSize:11,fontWeight:600,letterSpacing:".06em",textTransform:"uppercase"}}>
+          <span style={{background:"#7ab560",width:30,height:"100%"}}/>
+          <span style={{background:"rgba(0,0,0,.7)",padding:"0 14px",display:"flex",alignItems:"center",height:"100%"}}>{badge==="NEW LISTING"?"NEW LISTING "+newDays+" DAYS AGO":badge||"NEW LISTING "+newDays+" DAYS AGO"}</span>
+        </div>}
+      </div>
+      <div style={{padding:"15px 20px",display:"flex",flexDirection:"column",gap:10,position:"relative",background:"#fff"}}>
+        <div style={{fontSize:13,fontWeight:600,color:"#8080a5",textTransform:"uppercase",letterSpacing:".02em"}}>{cityShort}</div>
+        <div style={{fontSize:15,fontWeight:600,color:"#54565a",lineHeight:"22px"}}>{l.addr}</div>
+        <div style={{fontSize:12,color:"#666",fontWeight:400}}>{l.city}</div>
+      </div>
+      <div style={{background:"#f8f8f8",display:"flex",justifyContent:"space-between",alignItems:"flex-start",padding:"15px 20px",gap:10}}>
+        <div style={{display:"flex",flexDirection:"column",gap:10}}>
+          <span style={{fontSize:12,color:"#666",fontWeight:400,lineHeight:1}}>{l.beds} BD | {l.baths} BA</span>
+          <span style={{fontSize:15,fontWeight:600,lineHeight:"22px",color:"#00004b"}}>{"$"+l.price.toLocaleString()}</span>
+        </div>
+        <div style={{display:"flex",flexDirection:"column",gap:10,alignItems:"flex-end",textAlign:"right"}}>
+          <span style={{fontSize:12,color:"#666",fontWeight:400,lineHeight:1}}>{l.type||""}</span>
+          <span style={{fontSize:15,fontWeight:600,lineHeight:"22px",color:"#58585a"}}>{l.sqft.toLocaleString()} SF</span>
+        </div>
+      </div>
+    </div>;
+  }
+  // GALLERY SHOWCASE — Figma design: full image card with translucent top stat bar (BD/BR · SF · Price) and bottom address/city overlay
+  if(template==="showcase")return<div key={l.id} style={{position:"relative",borderRadius:6,overflow:"hidden",breakInside:"avoid",aspectRatio:"233/173",background:"#0d1628"}}>
+    <img src={getListingImgLg(l)} alt="" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
+    <div style={{position:"absolute",left:0,right:0,top:0,height:27,background:"rgba(0,0,0,0.5)",display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 9.5px",fontFamily:"'Montserrat',sans-serif",fontWeight:700,fontSize:10,color:"#fff",letterSpacing:".01em"}}>
+      <span>{l.beds}BD/{l.baths}BR</span>
+      <span style={{textAlign:"center"}}>{l.sqft.toLocaleString()} SF</span>
+      <span style={{textAlign:"right"}}>{"$"+l.price.toLocaleString()}</span>
+    </div>
+    <div style={{position:"absolute",left:0,right:0,bottom:0,height:39,background:"rgba(0,0,0,0.5)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"6px 8px",color:"#fff",textAlign:"center"}}>
+      <div style={{fontFamily:"'Montserrat',sans-serif",fontWeight:700,fontSize:10,lineHeight:1.2}}>{l.addr}</div>
+      <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:400,fontSize:10,lineHeight:1.2,marginTop:2}}>{l.city}</div>
+    </div>
+  </div>;
+  /* complete — 3-page PDF design */
+  {
+    const idx=Math.max(0,LISTING_DATA.findIndex(x=>x.id===l.id));
+    const n=LISTING_IMGS_LG.length;
+    const ppsf=Math.round(l.price/Math.max(1,l.sqft));
+    const cityShort=(l.city||"").split(",")[0]||"";
+    const stateZip=((l.city||"").split(",").slice(1).join(",").trim()||"NY")+" 10022";
+    const listingId="AHC"+String(l.id||"").replace(/[^A-Z0-9]/gi,"").slice(0,5).toUpperCase().padEnd(5,"X");
+    const amenities=["Doorman","Tennis Court","Fireplace","Central A/C","Elevator","Gated Entry","Tennis Court","Ocean View","Terrace","Garage"];
+    const sizeRows=[["Bedrooms",l.beds],["Full Baths",l.baths],["Partial Baths",2],["Square Feet",l.sqft.toLocaleString()],["Acres",3]];
+    const finRows=[["Price","$"+l.price.toLocaleString()],["Price / Sq Ft","$"+ppsf.toLocaleString()],["Monthly Fees","$3,500"],["Monthly Taxes","$2,250"],["Annual Taxes","$22,500"]];
+    const detRows=[["Type",l.type||"Single Family"],["Schools","School District 5"],["Year Built",2018],["Listing ID",listingId],["Days Posted",67]];
+    const openHouse=[["8-10-22","1:30PM-3:00PM"],["8-11-22","1:30PM-3:00PM"],["8-12-22","1:30PM-3:00PM"]];
+    const renderTable=(rows)=><div>{rows.map(([k,v],ri)=><div key={ri} style={{display:"flex",justifyContent:"space-between",padding:"9px 16px",fontSize:11,color:"#58585a",background:ri%2===0?"#fff":"#f5f5fa",fontFamily:"'Open Sans',sans-serif"}}><span>{k}</span><span style={{fontWeight:400}}>{v}</span></div>)}</div>;
+    const pageStyle={width:narrow?"100%":612,maxWidth:"100%",background:"#fff",breakInside:"avoid",pageBreakAfter:"always",display:"flex",flexDirection:"column",overflow:"hidden",border:"1px solid #e5e7eb"};
+    const lastPageStyle={...pageStyle,pageBreakAfter:"auto",marginBottom:0};
+    return<div key={l.id} style={{display:"flex",flexDirection:"column",gap:24,width:"100%",alignItems:"center"}}>
+      {/* PAGE 1 — HERO */}
+      <div style={pageStyle}>
+        <div style={{height:80,background:"#1b2f59",display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 20px",color:"#fff"}}>
+          <div style={{minWidth:0,flex:1}}>
+            <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:700,fontSize:16,letterSpacing:".04em",textTransform:"uppercase",lineHeight:1.2}}>{l.addr}</div>
+            <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:400,fontSize:12,color:"rgba(255,255,255,.85)",marginTop:6,display:"flex",alignItems:"center",gap:6}}><Ic name="MapPin" size={11} style={{color:"#fff"}}/>{l.city} {stateZip.replace(/^.*,\s*/,"")}</div>
+          </div>
+          <div style={{textAlign:"right",flexShrink:0}}>
+            <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:700,fontSize:16,lineHeight:1.2}}>{"$"+l.price.toLocaleString()}</div>
+            <div style={{display:"flex",gap:14,marginTop:6,justifyContent:"flex-end",fontSize:12,color:"rgba(255,255,255,.9)"}}>
+              <span style={{display:"flex",alignItems:"center",gap:5}}><Ic name="Bed" size={12} style={{color:"#fff"}}/>{l.beds} BD</span>
+              <span style={{display:"flex",alignItems:"center",gap:5}}><Ic name="Bath" size={12} style={{color:"#fff"}}/>{l.baths} BA</span>
+            </div>
+          </div>
+        </div>
+        <div style={{aspectRatio:"612/360",background:"#cccccc",overflow:"hidden"}}>
+          <img src={getListingImgLg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:0,aspectRatio:"612/220"}}>
+          <div style={{background:"#cccccc",overflow:"hidden"}}><img src={LISTING_IMGS_LG[(idx+1)%n]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
+          <div style={{background:"#cccccc",overflow:"hidden"}}><img src={LISTING_IMGS_LG[(idx+2)%n]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
+        </div>
+        {agentFooter()}
+      </div>
+      {/* PAGE 2 — DETAILS */}
+      <div style={pageStyle}>
+        {sectionHdr("Open House")}
+        <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",padding:"14px 16px",fontSize:12,color:"#58585a",fontFamily:"'Open Sans',sans-serif",columnGap:8,borderBottom:"1px solid #f0f0f4"}}>
+          {openHouse.map(([d,t],oi)=><div key={oi} style={{display:"flex",justifyContent:"space-between",padding:"0 6px"}}><span>{d}</span><span>{t}</span></div>)}
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",columnGap:14,padding:"14px 16px"}}>
+          <div style={{border:"1px solid #e8e8ec"}}>{sectionHdr("Size")}{renderTable(sizeRows)}</div>
+          <div style={{border:"1px solid #e8e8ec"}}>{sectionHdr("Financial")}{renderTable(finRows)}</div>
+          <div style={{border:"1px solid #e8e8ec"}}>{sectionHdr("Details")}{renderTable(detRows)}</div>
+        </div>
+        <div style={{padding:"0 16px 14px"}}>
+          <div style={{border:"1px solid #e8e8ec"}}>
+            {sectionHdr("Description")}
+            <div style={{padding:"14px 16px",fontSize:11,color:"#58585a",fontFamily:"'Open Sans',sans-serif",lineHeight:1.7,textAlign:"justify"}}>
+              <div style={{marginBottom:10,fontWeight:600}}>{l.addr}, {l.city}</div>
+              <div>{descText}</div>
+            </div>
+          </div>
+        </div>
+        <div style={{padding:"0 16px 14px"}}>
+          <div style={{border:"1px solid #e8e8ec"}}>
+            {sectionHdr("Amenities")}
+            <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",rowGap:10,columnGap:10,padding:"14px 16px",fontSize:11,color:"#58585a",fontFamily:"'Open Sans',sans-serif"}}>
+              {amenities.map((a,ai)=><div key={ai} style={{display:"flex",alignItems:"center",gap:6}}><span style={{width:5,height:5,borderRadius:"50%",background:"#8ca3c7",flexShrink:0}}/><span>{a}</span></div>)}
+            </div>
+          </div>
+        </div>
+        <div style={{padding:"0 16px 14px"}}>
+          <div style={{border:"1px solid #e8e8ec"}}>
+            {sectionHdr("Location")}
+            <div style={{height:200,background:"#e8eced",position:"relative",backgroundImage:"linear-gradient(45deg,#dde6e8 25%,transparent 25%),linear-gradient(-45deg,#dde6e8 25%,transparent 25%)",backgroundSize:"40px 40px",display:"flex",alignItems:"center",justifyContent:"center",flexDirection:"column",gap:8,color:"#666"}}>
+              <Ic name="MapPin" size={36} style={{color:"#b04444"}}/>
+              <div style={{fontSize:11,fontFamily:"'Open Sans',sans-serif"}}>{l.addr}, {l.city}</div>
+            </div>
+          </div>
+        </div>
+        {agentFooter()}
+      </div>
+      {/* PAGE 3 — PHOTO GALLERY */}
+      <div style={lastPageStyle}>
+        {sectionHdr("Photo Gallery")}
+        <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8,padding:14}}>
+          {Array.from({length:15}).map((_,gi)=><div key={gi} style={{aspectRatio:"4/3",background:"#cccccc",overflow:"hidden"}}><img src={LISTING_IMGS_LG[(idx+gi)%n]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>)}
+        </div>
+        {agentFooter()}
+      </div>
+    </div>;
+  }
+};
+const isDouble=template==="cards"||template==="showcase";
+return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,display:"flex",alignItems:"stretch",justifyContent:"flex-start",pointerEvents:"none"}}>
+  <div style={{width:stacked?"100%":"min(1120px,100vw)",height:"100%",background:"#f4f6fb",boxShadow:"18px 0 48px rgba(15,23,32,.2)",display:"flex",flexDirection:stacked?"column":"row",pointerEvents:"auto",overflow:stacked?"auto":"hidden"}}>
+    <div style={{width:stacked?"100%":440,maxWidth:stacked?"none":500,minWidth:stacked?0:380,display:"flex",flexDirection:"column",borderRight:stacked?"none":"1px solid #d5d9e2",background:"#fff"}}>
+      <MkHeader icon="Print" title="Print Marketing" onClose={onClose}/>
+      <div style={{padding:"20px 24px 24px",overflow:stacked?"visible":"auto",flex:stacked?"0 0 auto":1,background:"#fff"}}>
+        <div style={MK_CARD}>
+          <div style={MK_HDR}><Ic name="TabUser" size={14} style={{color:MK_HC}}/><span style={MK_HDR_LBL}>Buyer</span></div>
+          <div style={{...MK_INPUT_ROW,borderBottom:"none",fontSize:12,color:"#64748b"}}>{contact.name}</div>
+        </div>
+        <div style={MK_CARD}>
+          <div style={MK_HDR}><Ic name="FileText" size={14} style={{color:MK_HC}}/><span style={MK_HDR_LBL}>Template</span></div>
+          <div style={{padding:"10px 12px",display:"flex",flexDirection:"column",background:"#f9fafb"}}>
+            {PRINT_TEMPLATES.map((t,ti)=>{const sel=template===t.key;const isFirst=ti===0;const isLast=ti===PRINT_TEMPLATES.length-1;const br=isFirst&&isLast?6:isFirst?"6px 6px 0 0":isLast?"0 0 6px 6px":0;return<div key={t.key} onClick={()=>setTemplate(t.key)} style={{display:"flex",alignItems:"center",gap:12,padding:"10px 14px",cursor:"pointer",border:sel?"1px solid #5a52e0":"1px solid #e5e7eb",borderRadius:br,background:sel?"#f5f3ff":"#fff",transition:"all .12s",boxShadow:sel?"0 0 0 1px #5a52e0":"none",position:"relative",marginTop:ti?-1:0,zIndex:sel?1:0}} onMouseEnter={e=>{if(!sel){e.currentTarget.style.borderColor="#c7c2f5";e.currentTarget.style.background="#fafaff";e.currentTarget.style.zIndex=1;}}} onMouseLeave={e=>{if(!sel){e.currentTarget.style.borderColor="#e5e7eb";e.currentTarget.style.background="#fff";e.currentTarget.style.zIndex=0;}}}>
+              <div style={{width:16,height:16,borderRadius:"50%",border:sel?"2px solid #5a52e0":"2px solid #d1d5db",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,background:"#fff"}}>
+                {sel&&<div style={{width:8,height:8,borderRadius:"50%",background:"#5a52e0"}}/>}
+              </div>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{fontSize:12,fontWeight:600,color:"#334155"}}>{t.label}</div>
+                <div style={{fontSize:11,color:"#94a3b8",marginTop:1}}>{t.desc}</div>
+              </div>
+            </div>;})}
+          </div>
+        </div>
+        <div style={MK_CARD_OPEN}>
+          <div style={{...MK_HDR,borderRadius:"10px 10px 0 0"}}><Ic name="TabHome" size={14} style={{color:MK_HC}}/><span style={MK_HDR_LBL}>Listings</span></div>
+          <div style={{position:"relative"}}>
+            <div style={{...MK_INPUT_ROW,background:"#f9fafb"}}>
+              <Ic name="Search" size={14} style={{color:MK_HC,flexShrink:0}}/>
+              <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Add Listing By Address" style={{border:"none",outline:"none",background:"transparent",flex:1,fontSize:12,color:"#64748b",fontFamily:"'Open Sans',sans-serif"}}/>
+            </div>
+            {!!filteredSuggestions.length&&<div style={{position:"absolute",left:0,right:0,top:42,background:"#fff",border:"1px solid #d5d9e2",borderRadius:8,boxShadow:"0 12px 28px rgba(15,23,32,.12)",zIndex:2,overflow:"hidden"}}>
+              {filteredSuggestions.map((l,idx)=><div key={l.id} onClick={()=>{onAdd(l.id);setQ("");}} style={{padding:"10px 14px",fontSize:12,color:"#475569",cursor:"pointer",borderTop:idx?"1px solid #eef2f7":"none"}} onMouseEnter={e=>e.currentTarget.style.background="#f5f3ff"} onMouseLeave={e=>e.currentTarget.style.background="#fff"}>
+                <div style={{fontWeight:600,color:"#334155"}}>{l.addr}</div>
+                <div style={{fontSize:11,color:"#94a3b8"}}>{l.city}</div>
+              </div>)}
+            </div>}
+          </div>
+          <div>
+            {selectedListings.map((l,i)=>{const isLast=i===selectedListings.length-1;return<div key={l.id} style={{...MK_LISTING_ROW(i%2),...(isLast?{borderBottom:"none",borderRadius:"0 0 10px 10px"}:{})}}>
+              <div style={{width:64,height:46,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={getListingImg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{fontSize:12,color:"#334155",fontWeight:600,lineHeight:1.3}}>{l.addr}</div>
+                <div style={{fontSize:11,color:"#94a3b8",lineHeight:1.3}}>{l.city}</div>
+              </div>
+              <div style={{fontSize:12,color:"#64748b",fontWeight:600,whiteSpace:"nowrap"}}>{"$"+l.price.toLocaleString()}</div>
+              <button type="button" onClick={()=>onRemove(l.id)} style={MK_REMOVE_BTN} onMouseEnter={mkRemoveBtnHover} onMouseLeave={mkRemoveBtnLeave}><Ic name="X" size={11}/></button>
+            </div>;})}
+            {!selectedListings.length&&<div style={{padding:"18px 16px",fontSize:12,color:"#94a3b8",textAlign:"center"}}>Select listings to include in the print.</div>}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style={{flex:1,minWidth:stacked?0:520,display:"flex",flexDirection:"column",background:"#f7f8fb"}}>
+      <div style={{height:51,background:"#eef1f6",display:"flex",alignItems:"center",gap:10,padding:"0 16px",borderBottom:"1px solid #d5d9e2",flexShrink:0}}>
+        <div style={{display:"flex",alignItems:"center",gap:8,flex:1,minWidth:0}}>
+          <Ic name="Print" size={14} style={{color:MK_HC}}/>
+          <span style={MK_HDR_LBL}>Preview</span>
+        </div>
+        <button type="button" onClick={()=>{setTitleOpen(o=>!o);setMessageOpen(false);setColorOpen(false);}} style={{height:36,border:"1px solid "+(titleOpen?"#5a52e0":"#e2e8f0"),borderRadius:6,padding:"0 12px",fontSize:13,color:"#94a3b8",background:"#fff",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",display:"inline-flex",alignItems:"center",gap:8,minWidth:120,justifyContent:"space-between"}}>
+          <span>Title</span>
+          <span style={{color:"#94a3b8",transform:titleOpen?"rotate(180deg)":"",display:"flex",transition:"transform .2s"}}><Ic name="ChevronDown" size={15}/></span>
+        </button>
+        <button type="button" onClick={()=>{setMessageOpen(o=>!o);setTitleOpen(false);setColorOpen(false);}} style={{height:36,border:"1px solid "+(messageOpen?"#5a52e0":"#e2e8f0"),borderRadius:6,padding:"0 12px",fontSize:13,color:"#94a3b8",background:"#fff",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",display:"inline-flex",alignItems:"center",gap:8,minWidth:120,justifyContent:"space-between"}}>
+          <span>Message</span>
+          <span style={{color:"#94a3b8",transform:messageOpen?"rotate(180deg)":"",display:"flex",transition:"transform .2s"}}><Ic name="ChevronDown" size={15}/></span>
+        </button>
+        <div ref={colorBtnRef} style={{position:"relative"}}>
+          <button type="button" onClick={()=>{setColorOpen(o=>!o);setTitleOpen(false);setMessageOpen(false);}} style={{height:36,border:"1px solid "+(colorOpen?"#5a52e0":"#e2e8f0"),borderRadius:6,padding:"0 12px",fontSize:13,color:"#94a3b8",background:"#fff",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",display:"inline-flex",alignItems:"center",gap:8,minWidth:120,justifyContent:"space-between"}}>
+            <span style={{display:"inline-flex",alignItems:"center",gap:8}}>
+              <span style={{width:16,height:16,borderRadius:3,background:accentColor,border:"1px solid #d5d9e2",flexShrink:0}}/>
+              <span>Color</span>
+            </span>
+            <span style={{color:"#94a3b8",transform:colorOpen?"rotate(180deg)":"",display:"flex",transition:"transform .2s"}}><Ic name="ChevronDown" size={15}/></span>
+          </button>
+          {colorOpen&&<div style={{position:"absolute",top:"calc(100% + 4px)",right:0,background:"#fff",border:"1px solid #e2e8f0",borderRadius:8,boxShadow:"0 8px 20px rgba(15,23,32,.12)",zIndex:30,padding:12,width:220}}>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:6,marginBottom:10}}>
+              {["#0d2845","#1e3a5f","#5a52e0","#0f766e","#b45309","#9f1239","#1f2937","#7c3aed","#0369a1","#15803d","#c2410c","#be123c"].map(c=><button type="button" key={c} onClick={()=>setAccentColor(c)} style={{width:24,height:24,borderRadius:4,background:c,border:accentColor===c?"2px solid #5a52e0":"1px solid #d5d9e2",cursor:"pointer",padding:0}}/>)}
+            </div>
+            <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#475569"}}>
+              <span>Custom</span>
+              <input type="color" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{width:36,height:28,border:"1px solid #d5d9e2",borderRadius:4,padding:0,background:"#fff",cursor:"pointer"}}/>
+              <input type="text" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{flex:1,minWidth:0,height:28,border:"1px solid #d5d9e2",borderRadius:4,padding:"0 8px",fontSize:12,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none"}}/>
+            </label>
+          </div>}
+        </div>
+        <div style={{flex:1,minWidth:0,display:"flex",justifyContent:"flex-end"}}>
+          <button type="button" style={MK_SEND_BTN} onMouseEnter={mkSendBtnHover} onMouseLeave={mkSendBtnLeave}>
+            <span>Print</span>
+            <Ic name="Print" size={13} style={{color:"#a0a8b8",transition:"color .15s"}}/>
+          </button>
+        </div>
+      </div>
+      <div style={{flex:stacked?"0 0 auto":1,overflow:stacked?"visible":"auto",padding:0,background:"#fff",position:"relative"}}>
+        {titleOpen&&<div style={{padding:"14px 16px",background:"#eef1f6",borderBottom:"1px solid #d5d9e2",position:"relative"}}>
+          <input value={titleMode} onChange={e=>setTitleMode(e.target.value)} placeholder="Print Title" style={{width:"100%",padding:"12px 36px 12px 14px",border:"1px solid #d4d4e8",borderRadius:6,background:"#fff",fontSize:13,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none",boxSizing:"border-box"}}/>
+          <button type="button" onClick={()=>setTitleOpen(false)} aria-label="Close" style={{position:"absolute",top:22,right:24,width:24,height:24,border:"none",background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#94a3b8"}}>
+            <Ic name="Close" size={16}/>
+          </button>
+        </div>}
+        {messageOpen&&<div style={{padding:"14px 16px",background:"#eef1f6",borderBottom:"1px solid #d5d9e2",position:"relative"}}>
+          <textarea value={customMessage} onChange={e=>setCustomMessage(e.target.value)} placeholder="Enter Message" style={{width:"100%",minHeight:120,padding:"12px 36px 12px 14px",border:"1px solid #d4d4e8",borderRadius:6,background:"#fff",fontSize:13,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none",resize:"vertical",boxSizing:"border-box"}}/>
+          <button type="button" onClick={()=>setMessageOpen(false)} aria-label="Close" style={{position:"absolute",top:18,right:24,width:24,height:24,border:"none",background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#94a3b8"}}>
+            <Ic name="Close" size={16}/>
+          </button>
+        </div>}
+        <div style={{width:narrow?"100%":612,maxWidth:"100%",margin:"0 auto",border:"none",background:template==="complete"?"transparent":"#fff",boxShadow:"none",fontFamily:"'Open Sans',sans-serif",color:"#58585a",fontSize:12,lineHeight:1.4}}>
+          {template!=="complete"&&<div style={{height:narrow?64:81,background:"#1b2f59",display:"flex",alignItems:"center",paddingRight:16,color:"#fff",position:"relative"}}>
+            <img src="https://images.pexels.com/photos/3760263/pexels-photo-3760263.jpeg?auto=compress&cs=tinysrgb&w=200&h=240&fit=crop" alt="" style={{width:65,height:narrow?64:81,objectFit:"cover",flexShrink:0,background:"#2b3f6a",display:"block"}}/>
+            <div style={{padding:"14px 0 14px 14px",display:"flex",flexDirection:"column",justifyContent:"center",gap:6,flex:1}}>
+              <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:700,fontSize:13,color:"#fff",lineHeight:1.1}}>Stephan Huggins</div>
+              <div style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"#fff",fontWeight:400}}><Ic name="Phone" size={11} style={{color:"#fff"}}/><span>917-957-7554</span></div>
+              <div style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"#fff",fontWeight:400}}><Ic name="Mobile" size={11} style={{color:"#fff"}}/><span>917-957-7556</span></div>
+            </div>
+            <div style={{position:"absolute",right:16,top:"50%",transform:"translateY(-50%)",textAlign:"right",color:"#fff",lineHeight:1.05}}>
+              <div style={{fontFamily:"'Times New Roman',serif",fontStyle:"italic",fontSize:18,fontWeight:700,letterSpacing:".02em"}}>Sotheby's</div>
+              <div style={{fontSize:8,fontWeight:700,letterSpacing:".32em",marginTop:3,textTransform:"uppercase"}}>International Realty</div>
+            </div>
+          </div>}
+          {template!=="detail"&&template!=="complete"&&prIntroText&&<div style={{padding:narrow?"18px 16px":"20px 24px",fontSize:13,color:"#374151",lineHeight:1.6,background:"#f8f8f8",borderBottom:"1px solid #e5e7eb"}}>{prIntroText}</div>}
+          {selectedListings.length?<div style={template==="detail"?{padding:15,display:"flex",flexDirection:"column",gap:18}:template==="complete"?{padding:0,display:"flex",flexDirection:"column",gap:24}:isDouble?{padding:15,display:"grid",gridTemplateColumns:narrow?"1fr":"1fr 1fr",gap:15}:{padding:15,display:"flex",flexDirection:"column",gap:15}}>
+            {selectedListings.map((l,i)=>renderPrintCard(l,i))}
+          </div>:<div style={{padding:"48px 24px",textAlign:"center",fontSize:13,color:"#94a3b8"}}>Add listings on the left to populate the print preview.</div>}
+          {template!=="detail"&&template!=="complete"&&<div style={{background:accentColor,color:"#fff",padding:"16px 24px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",fontSize:11}}>
+            <span style={{opacity:.8}}>Generated from Real Estate CRM</span>
+            <span style={{opacity:.92}}>Sotheby's International Realty · New York, NY</span>
+          </div>}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>;}
+
+const SAVED_SEARCH_GROUPS=[
+  {key:"saved",label:"Saved Searches",icon:<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>,items:["Downtown 2 Bedrooms","Upper East Side Condos"]},
+  {key:"buyer",label:"Buyer Searches",icon:<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 12a5 5 0 100-10 5 5 0 000 10zm0 2c-4.42 0-8 2.69-8 6v2h16v-2c0-3.31-3.58-6-8-6z"/></svg>,items:["Manhattan with Doorman","Non Doorman 3 Bedrooms"]},
+  {key:"match",label:"Match Sellers",icon:<svg width="13" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M9 11a4 4 0 100-8 4 4 0 000 8zm8 0a3 3 0 100-6 3 3 0 000 6zM9 13c-4 0-7 2-7 5v2h14v-2c0-3-3-5-7-5zm8 0c-.7 0-1.36.06-1.96.18C16.83 14.34 18 16.05 18 18v2h6v-2c0-2.76-3.13-5-7-5z"/></svg>,items:["Buyer Profile"]},
+];
+function SavedSearchSelect({value,onChange}){
+  const r=useRef(null);const[o,setO]=useDrop(r);
+  const starIc=<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>;
+  return<div ref={r} style={{position:"relative",flexShrink:0}}>
+    <div onClick={()=>setO(!o)} style={{display:"flex",alignItems:"center",gap:8,height:32,padding:"0 10px",border:"1px solid "+(o?"#a5b4fc":"#d5d9e2"),borderRadius:6,background:"#fff",cursor:"pointer",width:180,fontSize:12,color:"#334155",transition:"border-color .15s, box-shadow .15s",boxShadow:o?"0 0 0 3px rgba(165,180,252,.18)":"none"}}>
+      <span style={{color:value?"#818cf8":"#a5b4fc",display:"flex"}}>{starIc}</span>
+      <span style={{flex:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",color:value?"#334155":"#94a3b8"}}>{value||"Saved Search"}</span>
+      {value&&<span className="fclear" onClick={e=>{e.stopPropagation();onChange&&onChange("");}} style={{display:"flex",alignItems:"center",color:"#94a3b8",cursor:"pointer"}}><Ic name="X" size={14}/></span>}
+      <span style={{color:"#94a3b8",display:"flex",transform:o?"rotate(180deg)":"",transition:"transform .15s"}}><Ic name="ChevronDown" size={14}/></span>
+    </div>
+    {o&&<div style={{position:"absolute",top:"calc(100% + 4px)",right:0,minWidth:260,background:"#fff",border:"1px solid #e2e6ee",borderRadius:8,boxShadow:"0 12px 32px rgba(15,23,32,.10), 0 2px 6px rgba(15,23,32,.04)",zIndex:200,overflow:"hidden",padding:"4px 0"}}>
+      {SAVED_SEARCH_GROUPS.map((g,gi)=><div key={g.key} style={{paddingTop:gi===0?2:6}}>
+        <div style={{display:"flex",alignItems:"center",gap:8,padding:"6px 14px 4px",fontSize:10,fontWeight:600,color:"#94a3b8",letterSpacing:".08em",textTransform:"uppercase"}}>
+          <span style={{color:"#a5b4fc",display:"flex"}}>{g.icon}</span>
+          <span>{g.label}</span>
+        </div>
+        {g.items.map(item=>{const sel=value===item;return<div key={item} onClick={()=>{onChange&&onChange(item);setO(false);}} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 14px 7px 30px",fontSize:13,color:sel?"#5a52e0":"#475569",fontWeight:sel?600:400,cursor:"pointer",background:sel?"#f5f3ff":"#fff",transition:"background .12s, color .12s"}} onMouseEnter={e=>{if(!sel)e.currentTarget.style.background="#f8f9fb";}} onMouseLeave={e=>{if(!sel)e.currentTarget.style.background="#fff";}}>
+          <span style={{flex:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{item}</span>
+          {sel&&<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
+        </div>;})}
+      </div>)}
+    </div>}
+  </div>;
+}
+function PortfolioFilter({value,counts,onChange}){
+  const r=useRef(null);const[o,setO]=useDrop(r);
+  const total=PFLIO_OPTIONS.reduce((s,k)=>s+(counts[k]||0),0);
+  const label=value||"All Listings";
+  return<div ref={r} style={{position:"relative",flexShrink:0}}>
+    <div onClick={()=>setO(!o)} style={{display:"flex",alignItems:"center",gap:8,height:32,padding:"0 10px",border:"1px solid #d5d9e2",borderRadius:6,background:"#fff",cursor:"pointer",width:180,fontSize:12,color:"#334155"}}>
+      {value?<div style={{width:12,height:12,borderRadius:3,background:(PFLIO_CFG[value]||{c:"#94a3b8"}).c,flexShrink:0}}/>:null}
+      <span style={{flex:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",color:value?"#334155":"#94a3b8"}}>{label} ({value?(counts[value]||0):total})</span>
+      {value&&<span className="fclear" onClick={e=>{e.stopPropagation();onChange&&onChange("");}} style={{display:"flex",alignItems:"center",color:"#94a3b8",cursor:"pointer"}}><Ic name="X" size={14}/></span>}
+      <span style={{color:"#94a3b8",display:"flex",transform:o?"rotate(180deg)":"",transition:"transform .15s"}}><Ic name="ChevronDown" size={14}/></span>
+    </div>
+    {o&&<div style={{position:"absolute",top:"calc(100% + 4px)",right:0,minWidth:220,background:"#fff",border:"1px solid #d5d9e2",borderRadius:6,boxShadow:"0 8px 24px rgba(15,23,32,.14)",zIndex:200,overflow:"hidden"}}>
+      <div onClick={()=>{onChange&&onChange("");setO(false);}} style={{padding:"11px 14px",fontSize:13,color:"#334155",cursor:"pointer",borderBottom:"1px solid #e8eaef",background:!value?"#f4f6ff":"#fff",display:"flex",alignItems:"center",gap:10}} onMouseEnter={e=>{if(value)e.currentTarget.style.background="#f9fafb";}} onMouseLeave={e=>{if(value)e.currentTarget.style.background="#fff";}}>
+        <span style={{flex:1}}>All Listings</span>
+        <span style={{color:"#94a3b8",fontSize:12}}>({total})</span>
+      </div>
+      {PFLIO_OPTIONS.map((k,i)=><div key={k} onClick={()=>{onChange&&onChange(k);setO(false);}} style={{padding:"11px 14px",fontSize:13,color:"#334155",cursor:"pointer",borderBottom:i<PFLIO_OPTIONS.length-1?"1px solid #e8eaef":"none",background:value===k?"#f4f6ff":"#fff",display:"flex",alignItems:"center",gap:10}} onMouseEnter={e=>{if(value!==k)e.currentTarget.style.background="#f9fafb";}} onMouseLeave={e=>{if(value!==k)e.currentTarget.style.background="#fff";}}>
+        <div style={{width:12,height:12,borderRadius:3,background:(PFLIO_CFG[k]||{c:"#94a3b8"}).c,flexShrink:0}}/>
+        <span style={{flex:1}}>{k}</span>
+        <span style={{color:"#94a3b8",fontSize:12}}>({counts[k]||0})</span>
+      </div>)}
+    </div>}
+  </div>;
+}
+function ListingsBulkBar({count,onClear,onAction}){
+const BB="#1A1A1A",BBD="#000",BBB="#414141",BAC="#F4BD58",BIC="#818cf8";
+const actions=[
+  {key:"suggest",label:"Suggest",icon:"ThumbsUp",sz:15},
+  {key:"email",label:"Email",icon:"Mail",sz:15},
+  {key:"tour",label:"Tour",icon:"Compass",sz:15},
+  {key:"print",label:"Print",icon:"Print",sz:15},
+];
+const btnBase={height:36,minWidth:132,padding:"0 14px",borderRadius:5,border:"1px solid "+BBB,background:BB,color:"#fff",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:11,fontWeight:700,letterSpacing:".04em",textTransform:"uppercase",cursor:"pointer",transition:"all .15s"};
+const sqBase={width:36,height:36,borderRadius:5,border:"1px solid "+BBB,background:BB,color:"#fff",display:"inline-flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,transition:"all .15s"};
+const hoverOn=e=>{e.currentTarget.style.background=BBD;e.currentTarget.style.color=BAC;const ic=e.currentTarget.querySelector(".lb-ic");if(ic)ic.style.color=BAC;};
+const hoverOff=e=>{e.currentTarget.style.background=BB;e.currentTarget.style.color="#fff";const ic=e.currentTarget.querySelector(".lb-ic");if(ic)ic.style.color=BIC;};
+const sqHoverOn=e=>{e.currentTarget.style.background=BBD;e.currentTarget.style.color=BAC;};
+const sqHoverOff=e=>{e.currentTarget.style.background=BB;e.currentTarget.style.color="#fff";};
+return<div style={{position:"fixed",left:0,right:0,bottom:0,zIndex:1100,padding:"18px 34px",background:BB,borderTop:"2px solid var(--primary)",display:"flex",alignItems:"center",gap:16}}>
+  <div style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}>
+    <div style={{minWidth:24,height:24,borderRadius:999,background:BAC,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 7px",fontSize:11,fontWeight:700,color:BB,lineHeight:1}}>{count}</div>
+    <span style={{fontSize:11,fontWeight:700,color:"#fff",letterSpacing:".04em",textTransform:"uppercase"}}>Listings</span>
+  </div>
+  <div style={{flex:1,display:"flex",justifyContent:"center",gap:16,flexWrap:"wrap"}}>
+    {actions.map(a=><button key={a.key} type="button" onClick={()=>onAction&&onAction(a.key)} style={btnBase} onMouseEnter={hoverOn} onMouseLeave={hoverOff}>
+      <span className="lb-ic" style={{display:"flex",alignItems:"center",color:BIC,transition:"color .15s"}}><Ic name={a.icon} size={a.sz}/></span>
+      <span>{a.label}</span>
+    </button>)}
+  </div>
+  <button type="button" onClick={onClear} style={sqBase} onMouseEnter={sqHoverOn} onMouseLeave={sqHoverOff}>
+    <Ic name="X" size={16}/>
+  </button>
+</div>;}
+
+function ListingChatPanel({listing,contact,onClose}){
+  const fmtDate=d=>{const m=String(d.getMonth()+1).padStart(2,"0"),dd=String(d.getDate()).padStart(2,"0"),y=String(d.getFullYear()).slice(-2);return`${m}-${dd}-${y}`;};
+  const fmtTime=d=>{let h=d.getHours();const m=String(d.getMinutes()).padStart(2,"0");const ap=h>=12?"PM":"AM";h=h%12||12;return`${h}:${m} ${ap}`;};
+  const today=new Date();
+  const seedDate=new Date(today.getTime()-2*24*60*60*1000);
+  const mk=(from,text,offsetMin)=>{const d=new Date(seedDate.getTime()+offsetMin*60000);return{from,text,date:fmtDate(d),time:fmtTime(d),ts:d.getTime()};};
+  const[messages,setMessages]=useState(()=>[
+    mk("contact","Hi, I'm interested in this property. Is it still available?",0),
+    mk("agent","Yes, the property is available. Would you like to schedule a tour?",5),
+    mk("contact","Yes, do you have availability this weekend?",10),
+    mk("agent","We have Saturday at 10 AM or 2 PM. Which works for you?",15),
+    mk("contact","I'll take the 2 PM slot. Thanks!",20),
+  ]);
+  const[draft,setDraft]=useState("");
+  const scrollRef=useRef(null);
+  useEffect(()=>{if(scrollRef.current)scrollRef.current.scrollTop=scrollRef.current.scrollHeight;},[messages.length]);
+  const send=()=>{const t=draft.trim();if(!t)return;const d=new Date();setMessages(m=>[...m,{from:"agent",text:t,date:fmtDate(d),time:fmtTime(d),ts:d.getTime()}]);setDraft("");};
+  const initials=(contact?.name||"").split(" ").map(s=>s[0]||"").join("").slice(0,2).toUpperCase()||"??";
+  const pflio=listing.pflio||"Suggested";
+  const pflioColor=(PFLIO_CFG[pflio]||{c:"#94a3b8",bg:"#f1f5f9"});
+  const fmtP=v=>"$"+v.toLocaleString();
+  const headerDate=fmtDate(messages[messages.length-1]?new Date(messages[messages.length-1].ts):today);
+  const suggestedDate=fmtDate(new Date(seedDate.getTime()-80*24*60*60*1000));
+  const imgIdx=Math.abs((listing.id||"").split("").reduce((a,c)=>a+c.charCodeAt(0),0))%LISTING_IMGS_LG.length;
+  return<div style={{position:"fixed",top:0,right:0,bottom:0,width:400,background:"#fff",borderLeft:"1px solid #e2e8f0",boxShadow:"-12px 0 32px rgba(15,23,32,.10)",zIndex:1200,display:"flex",flexDirection:"column",fontFamily:"'Open Sans',sans-serif"}}>
+    <div style={{background:"#000",color:"#fff",padding:"12px 16px",display:"flex",alignItems:"center",gap:10,flexShrink:0}}>
+      <div style={{display:"inline-flex",alignItems:"center",gap:6,fontSize:11,fontWeight:600}}>
+        <div style={{width:10,height:10,borderRadius:2,background:pflioColor.c}}/>
+        <span>{pflio}</span>
+      </div>
+      <div style={{flex:1,textAlign:"center",fontSize:13,fontWeight:600,letterSpacing:".2px"}}>{contact?.name||"Contact"}</div>
+      <div style={{fontSize:11,color:"rgba(255,255,255,.65)"}}>{headerDate}</div>
+      <button onClick={onClose} style={{marginLeft:8,background:"transparent",border:"none",color:"rgba(255,255,255,.7)",cursor:"pointer",padding:2,display:"flex",alignItems:"center"}} onMouseEnter={e=>e.currentTarget.style.color="#fff"} onMouseLeave={e=>e.currentTarget.style.color="rgba(255,255,255,.7)"}><Ic name="X" size={16}/></button>
+    </div>
+    <div style={{padding:"14px 16px",display:"flex",gap:12,alignItems:"center",borderBottom:"1px solid #eef1f6",flexShrink:0}}>
+      <div style={{width:74,height:58,borderRadius:6,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={LISTING_IMGS_LG[imgIdx]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
+      <div style={{flex:1,minWidth:0}}>
+        <div style={{fontSize:14,fontWeight:700,color:"#0f1f75",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{listing.addr}</div>
+        <div style={{fontSize:12,color:"#64748b",marginTop:2}}>{listing.city}</div>
+        <div style={{fontSize:12,color:"#0f1f75",marginTop:4,fontWeight:600}}>{fmtP(listing.price)} | {listing.beds} BD | {listing.baths} BA</div>
+      </div>
+    </div>
+    <div style={{background:"#e8eaf6",padding:"8px 16px",display:"flex",alignItems:"center",gap:8,flexShrink:0,borderBottom:"1px solid #d8dbe8"}}>
+      <span style={{display:"inline-flex",color:"#64748b"}}><Ic name="ThumbsUp" size={13}/></span>
+      <span style={{fontSize:11,fontWeight:600,color:"#475569",flex:1}}>Suggested</span>
+      <span style={{fontSize:11,color:"#94a3b8"}}>{suggestedDate}</span>
+    </div>
+    <div ref={scrollRef} style={{flex:1,overflowY:"auto",padding:"16px 16px 8px",background:"#fff",display:"flex",flexDirection:"column",gap:14}}>
+      {messages.map((m,i)=>m.from==="contact"?
+        <div key={i} style={{display:"flex",gap:10,alignItems:"flex-start"}}>
+          <div style={{width:32,height:32,borderRadius:"50%",background:"#94a3b8",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:700,flexShrink:0}}>{initials}</div>
+          <div style={{flex:1,minWidth:0}}>
+            <div style={{fontSize:10,color:"#94a3b8",marginBottom:4}}>{m.date} {m.time}</div>
+            <div style={{background:"#f1f5f9",color:"#334155",padding:"10px 12px",borderRadius:"4px 12px 12px 12px",fontSize:12.5,lineHeight:1.5,wordBreak:"break-word"}}>{m.text}</div>
+          </div>
+        </div>
+      :
+        <div key={i} style={{display:"flex",flexDirection:"column",alignItems:"flex-end"}}>
+          <div style={{fontSize:10,color:"#94a3b8",marginBottom:4}}>{m.date} {m.time}</div>
+          <div style={{background:"#dde2f5",color:"#1e293b",padding:"10px 12px",borderRadius:"12px 4px 12px 12px",fontSize:12.5,lineHeight:1.5,maxWidth:"82%",wordBreak:"break-word"}}>{m.text}</div>
+        </div>
+      )}
+    </div>
+    <div style={{padding:"12px 14px",borderTop:"1px solid #eef1f6",background:"#f8fafc",flexShrink:0}}>
+      <div style={{display:"flex",alignItems:"center",gap:8,background:"#fff",border:"1px solid #d4d4e8",borderRadius:8,padding:"8px 10px"}}>
+        <input value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}} placeholder="Enter Message" style={{flex:1,border:"none",outline:"none",background:"transparent",fontSize:13,color:"#334155",fontFamily:"'Open Sans',sans-serif"}}/>
+        <button onClick={send} disabled={!draft.trim()} style={{width:28,height:28,borderRadius:6,border:"none",background:draft.trim()?"var(--primary)":"#cbd5e1",color:"#fff",cursor:draft.trim()?"pointer":"default",display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"background .15s"}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg></button>
+      </div>
+    </div>
+  </div>;
+}
+
+function LstFilter({icon,label,value,options,onChange,variant}){const r=React.useRef(null);const[o,setO]=useDrop(r);const isPriceRange=variant==="priceRange";const isSqftRange=variant==="sqftRange";const isAcresRange=variant==="acresRange";const isRange=isPriceRange||isSqftRange||isAcresRange;const rangeMax=isPriceRange?PRICE_RANGE_MAX:isSqftRange?SQFT_RANGE_MAX:ACRES_RANGE_MAX;const rangeStep=isPriceRange?PRICE_RANGE_STEP:isSqftRange?SQFT_RANGE_STEP:ACRES_RANGE_STEP;const[draft,setDraft]=useState(isSqftRange?normSqftValue(value):isAcresRange?normAcresValue(value):normPriceValue(value));useEffect(()=>{if(o&&isRange)setDraft(isPriceRange?normPriceValue(value):isSqftRange?normSqftValue(value):normAcresValue(value));},[o,value,variant]);const triggerText=isPriceRange?priceFilterText(value):isSqftRange?sqftFilterText(value):isAcresRange?acresFilterText(value):variant==="multiSelect"?multiFilterText(value):value;const hasValue=variant==="multiSelect"?Array.isArray(value)&&value.length:!!value;const applyDraft=n=>{const next={min:Math.min(n.min,n.max),max:Math.max(n.min,n.max)};setDraft(next);onChange(next.min<=0&&next.max>=rangeMax?"":next);};const toggleMulti=x=>onChange(Array.isArray(value)&&value.includes(x)?value.filter(v=>v!==x):[...(Array.isArray(value)?value:[]),x]);return<div className="fdd" ref={r}><div className={"ftrig"+(o?" open":"")} onClick={()=>setO(!o)} style={o&&isRange?{borderRadius:6,borderBottomColor:"#d4d4e8"}:null}><div style={{display:"flex",alignItems:"center",gap:8,overflow:"hidden",flex:1}}>{triggerText?<span style={{fontSize:12,color:TXTNAME,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{triggerText}</span>:<span style={{color:"#94a3b8",fontSize:13}}>{label}</span>}</div><div style={{display:"flex",alignItems:"center",gap:2}}>{hasValue&&<span className="fclear" onClick={e=>{e.stopPropagation();onChange(variant==="multiSelect"?[]:"");}}><Ic name="X" size={14}/></span>}<span style={{color:"#94a3b8",transition:"transform .2s",transform:o?"rotate(180deg)":"",display:"flex"}}><Ic name="ChevronDown" size={15}/></span></div></div>{o&&isRange?<div className="fmenu" style={{padding:0,overflow:"hidden",width:420,maxWidth:"min(420px,calc(100vw - 48px))",left:isAcresRange?"auto":0,right:isAcresRange?0:"auto",top:"calc(100% + 6px)",borderTop:"1px solid #d4d4e8",borderRadius:10,boxShadow:"0 12px 28px rgba(15,23,32,.14)"}}><div style={{padding:"14px 16px 16px",display:"flex",flexDirection:"column",gap:16}}><div style={{display:"flex",alignItems:"center",justifyContent:isPriceRange?"space-between":"flex-end"}}>{isPriceRange&&<div style={{fontSize:12,color:"#64748b"}}>Currency: <span style={{color:"#0f1f75",fontWeight:600}}>USD</span></div>}<button type="button" onClick={()=>setO(false)} style={{border:"none",background:"transparent",color:"#64748b",cursor:"pointer",padding:0,display:"flex"}}><Ic name="X" size={16}/></button></div><div style={{position:"relative",height:24,display:"flex",alignItems:"center"}}><div style={{position:"absolute",left:9,right:9,top:0,bottom:0,display:"flex",alignItems:"center"}}><div style={{position:"absolute",left:0,right:0,height:8,borderRadius:999,background:"#dbe2f1"}}/><div style={{position:"absolute",left:(draft.min/rangeMax*100)+"%",right:(100-draft.max/rangeMax*100)+"%",height:8,borderRadius:999,background:"#11135d"}}/><div style={{position:"absolute",left:`calc(${draft.min/rangeMax*100}% - 7px)`,width:14,height:14,borderRadius:"50%",background:"#fff",border:"1px solid #cbd5e1",boxShadow:"0 1px 3px rgba(0,0,0,.12)"}}/><div style={{position:"absolute",left:`calc(${draft.max/rangeMax*100}% - 7px)`,width:14,height:14,borderRadius:"50%",background:"#fff",border:"1px solid #cbd5e1",boxShadow:"0 1px 3px rgba(0,0,0,.12)"}}/></div><input className="range-dual" type="range" min="0" max={rangeMax} step={rangeStep} value={draft.min} onChange={e=>applyDraft({min:Math.min(+e.target.value,draft.max),max:draft.max})} style={{position:"absolute",inset:0,opacity:0,cursor:"pointer"}}/><input className="range-dual" type="range" min="0" max={rangeMax} step={rangeStep} value={draft.max} onChange={e=>applyDraft({min:draft.min,max:Math.max(+e.target.value,draft.min)})} style={{position:"absolute",inset:0,opacity:0,cursor:"pointer"}}/></div><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}><input value={draft.min?draft.min.toLocaleString():""} placeholder={isAcresRange?"Minimum":"Min"} onChange={e=>{const cleaned=(e.target.value||"").replace(/[^0-9.]/g,"");const n=isAcresRange?parseFloat(cleaned):parseInt(cleaned,10);applyDraft({min:Number.isFinite(n)?Math.min(n,draft.max):0,max:draft.max});}} style={{height:42,border:"1px solid #d5d9e2",borderRadius:6,padding:"0 14px",fontSize:13,color:"#334155",outline:"none",minWidth:0}}/><input value={draft.max<rangeMax?draft.max.toLocaleString():""} placeholder={isAcresRange?"Maximum":"Max"} onChange={e=>{const cleaned=(e.target.value||"").replace(/[^0-9.]/g,"");const n=isAcresRange?parseFloat(cleaned):parseInt(cleaned,10);applyDraft({min:draft.min,max:Number.isFinite(n)?Math.max(n,draft.min):rangeMax});}} style={{height:42,border:"1px solid #d5d9e2",borderRadius:6,padding:"0 14px",fontSize:13,color:"#334155",outline:"none",minWidth:0}}/></div></div></div>:o&&variant==="multiSelect"?<div className="fmenu"><div className="fmenu-scroll">{options.map(x=>{const active=Array.isArray(value)&&value.includes(x);return<div key={x} className="fopt" onClick={()=>toggleMulti(x)} style={{display:"flex",alignItems:"center",gap:10}}><div className="fchk" style={{flexShrink:0}}>{active&&CHKSVG}</div><span style={{color:active?TXTNAME:TXT,fontWeight:active?600:400}}>{x}</span></div>;})}</div></div>:o&&<div className="fmenu"><div className="fmenu-scroll">{options.map(x=><div key={x} className="fopt" onClick={()=>{onChange(x);setO(false);}}><span style={{color:value===x?TXTNAME:TXT,fontWeight:value===x?600:400}}>{x}</span></div>)}</div></div>}</div>;}
+
+function ListingsTab({contact,sType,setSType,priceF,setPriceF,bedsF,setBedsF,bathsF,setBathsF,sqftF,setSqftF,typeF,setTypeF,onTour,onLogActivity}){
+const[page,setPage]=useState(1);const[sk,setSk]=useState("addr");const[sd,setSd]=useState("asc");const[sel,setSel]=useState(new Set());const[vm,setVm]=useState("list");const[mapTab,setMapTab]=useState("location");const[selListing,setSelListing]=useState(null);const[selListingIdx,setSelListingIdx]=useState(0);const[suggestOpen,setSuggestOpen]=useState(false);const[emailOpen,setEmailOpen]=useState(false);const[printOpen,setPrintOpen]=useState(false);const[extraListings,setExtraListings]=useState([]);const[saveOpen,setSaveOpen]=useState(false);const[saveTitle,setSaveTitle]=useState("");const[saveShare,setSaveShare]=useState(false);const[saveAlert,setSaveAlert]=useState(false);const[pflioMap,setPflioMap]=useState({});const[actModal,setActModal]=useState(null);const[savedSearch,setSavedSearch]=useState("");const[chatListing,setChatListing]=useState(null);
+const hasSwitchedRef=useRef(false);const[exitingMap,setExitingMap]=useState(false);const fromMapExitRef=useRef(false);
+const setVmAnim=(v)=>{hasSwitchedRef.current=true;if(vm==="map"&&v!=="map"&&!exitingMap){setExitingMap(true);fromMapExitRef.current=true;setTimeout(()=>{setExitingMap(false);setVm(v);},380);}else{fromMapExitRef.current=false;setVm(v);}};
+const mapDivRef=useRef(null);const mapRef=useRef(null);const boundaryLayerRef=useRef(null);
+const radiusLayerRef=useRef(null);const radiusHandleRef=useRef(null);const radiusStateRef=useRef({km:15,center:[40.7128,-73.9352]});
+useEffect(()=>setPage(1),[priceF,bedsF,bathsF,sqftF,typeF,sType]);
+const filtered=useMemo(()=>{let r=[...LISTING_DATA,...extraListings];if(priceF){if(typeof priceF==="string"){const rngs={"Under $500K":[0,500000],"$500K–$1M":[500000,1000000],"$1M–$3M":[1000000,3000000],"$3M–$5M":[3000000,5000000],"$5M+":[5000000,Infinity]};const rng=rngs[priceF];if(rng)r=r.filter(l=>l.price>=rng[0]&&l.price<rng[1]);}else{const min=priceF.min||0;const max=priceF.max>=PRICE_RANGE_MAX?Infinity:priceF.max;r=r.filter(l=>l.price>=min&&l.price<=max);}}if(bedsF)r=r.filter(l=>bedsF==="4+"?l.beds>=4:l.beds===parseInt(bedsF));if(bathsF)r=r.filter(l=>bathsF==="3+"?l.baths>=3:l.baths===parseInt(bathsF));if(sqftF){const min=sqftF.min||0;const max=sqftF.max>=SQFT_RANGE_MAX?Infinity:sqftF.max;r=r.filter(l=>l.sqft>=min&&l.sqft<=max);}if(Array.isArray(typeF)&&typeF.length)r=r.filter(l=>typeF.includes(l.type));r.sort((a,b)=>{const d=sd==="asc"?1:-1;if(sk==="price")return d*(a.price-b.price);if(sk==="beds")return d*(a.beds-b.beds);if(sk==="sqft")return d*(a.sqft-b.sqft);if(sk==="type")return d*a.type.localeCompare(b.type);if(sk==="laAct")return d*a.laAct.localeCompare(b.laAct);return d*a.addr.localeCompare(b.addr);});return r;},[priceF,bedsF,bathsF,sqftF,typeF,sk,sd]);
+
+useEffect(()=>{
+  if(vm!=="map"){if(mapRef.current){mapRef.current.remove();mapRef.current=null;}return;}
+  const t=setTimeout(()=>{
+    if(!mapDivRef.current)return;
+    if(mapRef.current){mapRef.current.remove();mapRef.current=null;}
+    const map=L.map(mapDivRef.current,{zoomControl:false}).setView([40.7128,-73.9352],11);
+    L.control.zoom({position:"bottomleft"}).addTo(map);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:'© <a href="https://openstreetmap.org">OpenStreetMap</a>'}).addTo(map);
+    filtered.forEach((l,i)=>{
+      const lat=40.7128+Math.sin(i*2.37+0.5)*0.11;
+      const lng=-73.9352+Math.cos(i*1.89+1.2)*0.16;
+      const price=l.price>=1000000?(Math.round(l.price/100000)/10)+"M":Math.round(l.price/1000)+"K";
+      const icon=L.divIcon({className:"",html:'<div style="background:var(--primary);color:#fff;border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;border:2px solid rgba(255,255,255,.85);box-shadow:0 2px 10px rgba(0,0,0,.28);cursor:pointer">'+price+"</div>",iconSize:[36,36],iconAnchor:[18,18]});
+      L.marker([lat,lng],{icon}).bindPopup("<b style='font-size:12px'>"+l.addr+"</b><br/><span style='color:var(--primary);font-weight:600'>"+("$"+l.price.toLocaleString())+"</span><br/><small>"+l.beds+"bd · "+l.baths+"ba · "+l.sqft.toLocaleString()+" sqft</small>").addTo(map);
+    });
+    mapRef.current=map;
+    window._crmMap=map;
+    setTimeout(()=>{if(mapRef.current)mapRef.current.invalidateSize();},420);
+    setTimeout(()=>{if(mapRef.current)mapRef.current.invalidateSize();},700);
+  },80);
+  let ro=null;
+  if(mapDivRef.current&&typeof ResizeObserver!=="undefined"){
+    ro=new ResizeObserver(()=>{if(mapRef.current)mapRef.current.invalidateSize();});
+    ro.observe(mapDivRef.current);
+  }
+  return()=>{clearTimeout(t);if(ro)ro.disconnect();if(mapRef.current){mapRef.current.remove();mapRef.current=null;}};
+},[vm,filtered]);
+
+useEffect(()=>{
+  if(vm!=="map")return;
+  if(radiusLayerRef.current){radiusLayerRef.current.remove();radiusLayerRef.current=null;}
+  if(radiusHandleRef.current){radiusHandleRef.current.remove();radiusHandleRef.current=null;}
+  if(mapTab!=="radius")return;
+  let cancelledR=false;
+  function tryRadius(){
+    if(cancelledR)return;
+    if(!mapRef.current){setTimeout(tryRadius,100);return;}
+    const map=mapRef.current;
+    const{km,center}=radiusStateRef.current;
+    const[clat,clng]=center;
+    const radiusM=km*1000;
+    const circle=L.circle([clat,clng],{radius:radiusM,color:"var(--primary)",weight:2.5,fillColor:"var(--primary)",fillOpacity:0.12}).addTo(map);
+    radiusLayerRef.current=circle;
+    const mPerDegLng=111320*Math.cos(clat*Math.PI/180);
+    const handleLng=clng+(radiusM/mPerDegLng);
+    const handleIcon=L.divIcon({className:"",html:'<div style="width:14px;height:14px;background:#fff;border:2.5px solid var(--primary);border-radius:50%;cursor:ew-resize;box-shadow:0 1px 6px rgba(0,0,0,.4)"></div>',iconSize:[14,14],iconAnchor:[7,7]});
+    const handle=L.marker([clat,handleLng],{icon:handleIcon,draggable:true}).addTo(map);
+    radiusHandleRef.current=handle;
+    handle.on('drag',function(e){
+      const pos=e.target.getLatLng();
+      const dlng=pos.lng-clng;const dlat=pos.lat-clat;
+      const m111=111320;const mPerLng=m111*Math.cos(clat*Math.PI/180);
+      const dist=Math.sqrt(dlat*dlat*m111*m111+dlng*dlng*mPerLng*mPerLng);
+      circle.setRadius(Math.max(500,dist));
+    });
+    handle.on('dragend',function(e){
+      const pos=e.target.getLatLng();
+      const dlng=pos.lng-clng;const dlat=pos.lat-clat;
+      const m111=111320;const mPerLng=m111*Math.cos(clat*Math.PI/180);
+      const dist=Math.max(500,Math.sqrt(dlat*dlat*m111*m111+dlng*dlng*mPerLng*mPerLng));
+      circle.setRadius(dist);
+      const snapLng=clng+(dist/mPerLng);
+      handle.setLatLng([clat,snapLng]);
+      radiusStateRef.current={km:dist/1000,center};
+    });
+  }
+  tryRadius();
+  return()=>{cancelledR=true;if(radiusLayerRef.current){radiusLayerRef.current.remove();radiusLayerRef.current=null;}if(radiusHandleRef.current){radiusHandleRef.current.remove();radiusHandleRef.current=null;}};
+},[mapTab,vm]);
+
+useEffect(()=>{
+  if(vm!=="map")return;
+  if(boundaryLayerRef.current){boundaryLayerRef.current.remove();boundaryLayerRef.current=null;}
+  if(mapTab!=="location")return;
+  // Poll until map is ready, then load boundary
+  let cancelled=false;
+  function tryLoad(){
+    if(cancelled)return;
+    if(!mapRef.current){setTimeout(tryLoad,100);return;}
+    fetch("https://raw.githubusercontent.com/dwillis/nyc-maps/master/boroughs.geojson")
+      .then(r=>r.json())
+      .then(data=>{
+        if(cancelled||!mapRef.current)return;
+        boundaryLayerRef.current=L.geoJSON(data,{style:{color:"#3b5bdb",weight:2.5,fillColor:"#6685e0",fillOpacity:0.25}}).addTo(mapRef.current);
+      }).catch(()=>{});
+  }
+  tryLoad();
+  return()=>{cancelled=true;if(boundaryLayerRef.current){boundaryLayerRef.current.remove();boundaryLayerRef.current=null;}};
+},[mapTab,vm]);
+
+const totalPgs=Math.max(1,Math.ceil(filtered.length/LD_PP));const pgItems=filtered.slice((page-1)*LD_PP,page*LD_PP);
+const togSort=k=>{if(sk===k)setSd(d=>d==="asc"?"desc":"asc");else{setSk(k);setSd(k==="addr"?"asc":"desc");}};
+const togSel=id=>setSel(p=>{const n=new Set(p);n.has(id)?n.delete(id):n.add(id);return n;});
+const clearSel=()=>setSel(new Set());
+const addSel=id=>setSel(p=>new Set([...p,id]));
+const selectedCount=sel.size;
+const selectedListings=useMemo(()=>LISTING_DATA.filter(l=>sel.has(l.id)),[sel]);
+const fmtP=p=>"$"+p.toLocaleString();
+const LBC="#d5d9e2";
+const thBase={padding:"12px 16px",fontSize:11,fontWeight:600,color:TXTSUB,background:"#eef1f6",textAlign:"left",whiteSpace:"nowrap",letterSpacing:".5px",textTransform:"uppercase",position:"sticky",top:0,zIndex:10,boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}`};
+const thStyle=(col)=>({...thBase,cursor:"pointer",userSelect:"none"});
+const thArr=(col)=>{const a=sk===col;return<span className="th-arrow" style={{display:"inline-flex",color:a?"var(--primary)":"#cbd5e1",transform:a&&sd==="desc"?"rotate(180deg)":"",opacity:a?1:0,transition:"opacity .12s"}}><Ic name="ChevronDown" size={11}/></span>;};
+const thPlain={...thBase};
+const ltdBase={fontSize:13,color:TXT,boxShadow:"inset 0 -1px 0 #e5e7eb"};
+const ltdFirst={boxShadow:`inset 1px 0 0 ${LBC}, inset 0 -1px 0 #e5e7eb`};
+const ltdLast={boxShadow:`inset -1px 0 0 ${LBC}, inset 0 -1px 0 #e5e7eb`};
+const ltdFirstL={boxShadow:`inset 1px 0 0 ${LBC}, inset 0 -1px 0 ${LBC}`,borderRadius:"0 0 0 8px"};
+const ltdLastL={boxShadow:`inset -1px 0 0 ${LBC}, inset 0 -1px 0 ${LBC}`,borderRadius:"0 0 8px 0"};
+const ltdMidL={boxShadow:`inset 0 -1px 0 ${LBC}`};
+
+const mapIcon=<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>;
+const starIcon=<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>;
+const plusSvg=<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"><line x1="12" y1="4" x2="12" y2="20"/><line x1="4" y1="12" x2="20" y2="12"/></svg>;
+
+return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padding:"20px 0 0 24px",paddingBottom:selectedCount?74:0}}>
+<div style={{display:"flex",alignItems:"center",marginBottom:20,flexShrink:0,paddingRight:24}}>
+  <div style={{flex:1,display:"flex",gap:6,justifyContent:"flex-start"}}>
+    <div className={"vbtn"+(vm==="list"?" on":"")} title="List" onClick={()=>setVmAnim("list")}><Ic name="List" size={13}/></div>
+    <div className={"vbtn"+(vm==="map"?" on":"")} title="Map" onClick={()=>setVmAnim("map")}>{mapIcon}</div>
+    <div className="vbtn" title="Save Search" onClick={()=>setSaveOpen(true)}>{starIcon}</div>
+  </div>
+  <div style={{textAlign:"center"}}><span style={{fontSize:13,fontWeight:600,color:"#94a3b8"}}>{filtered.length} {sType} Listings in New York City</span></div>
+  <div style={{flex:1,display:"flex",justifyContent:"flex-end"}}><SavedSearchSelect value={savedSearch} onChange={setSavedSearch}/></div>
+</div>
+
+{(vm==="map"||exitingMap)?(
+<div key="lst-map" style={{display:"flex",gap:16,height:580,paddingRight:24,overflow:"hidden"}}>
+  <div className={exitingMap?"lst-table-expand":hasSwitchedRef.current?"lst-table-anim":""} style={{flex:"0 0 50%",overflow:"hidden",display:"flex",flexDirection:"column",...CARD,border:"none"}}>
+    <div style={{overflowY:"auto",flex:1}}>
+      <table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed",minWidth:0}}>
+        <colgroup><col style={{width:36}}/><col style={{width:56}}/><col/><col style={{width:110}}/><col style={{width:44}}/><col style={{width:44}}/></colgroup>
+        <thead><tr>
+          <th className="th-first" style={{...thPlain,padding:"12px 8px 12px 16px",borderRadius:"8px 0 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset 1px 0 0 ${LBC}`}}/>
+          <th style={{...thPlain,padding:"12px 8px",width:64,minWidth:64,maxWidth:64}}/>
+          <th onClick={()=>togSort("addr")} style={thStyle("addr")}><div style={{display:"flex",alignItems:"center",gap:3}}>Address {thArr("addr")}</div></th>
+          <th onClick={()=>togSort("price")} style={thStyle("price")}><div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"flex-end"}}>Price {thArr("price")}</div></th>
+          <th onClick={()=>togSort("beds")} style={thStyle("beds")}><div style={{display:"flex",alignItems:"center",gap:3}}>Bd {thArr("beds")}</div></th>
+          <th className="th-last" style={{...thPlain,borderRadius:"0 8px 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset -1px 0 0 ${LBC}`}}>Ba</th>
+        </tr></thead>
+        <tbody>
+          {filtered.map((l,i)=>{
+            const isSel=sel.has(l.id);const isLast=i===filtered.length-1;
+            return<tr key={l.id} className={"trow"+(i%2?" trow-even":"")}>
+              <td style={{...ltdBase,padding:"12.5px 8px 12.5px 14px",...(isLast?ltdFirstL:ltdFirst)}}><div className={"tbl-chk"+(isSel?" checked":"")} style={{margin:0}} onClick={()=>togSel(l.id)}>{isSel?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div></td>
+              <td style={{...ltdBase,padding:"12.5px 8px",...(isLast?ltdMidL:{})}}><div style={{width:48,height:34,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={LISTING_IMGS[i%LISTING_IMGS.length]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div></td>
+              <td style={{...ltdBase,overflow:"hidden",...(isLast?ltdMidL:{})}}><div style={{fontWeight:600,color:TXTNAME,fontSize:13,cursor:"pointer",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{l.addr}</div><div style={{fontSize:11,color:TXTSUB}}>{l.city}</div></td>
+              <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontWeight:600,color:TXT,fontSize:12,whiteSpace:"nowrap",textAlign:"right"}}>{fmtP(l.price)}</td>
+              <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.beds}</td>
+              <td style={{...ltdBase,...(isLast?ltdLastL:ltdLast),fontSize:12,textAlign:"center"}}>{l.baths}</td>
+            </tr>;
+          })}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div className={exitingMap?"lst-map-exit":hasSwitchedRef.current?"lst-map-anim":""} style={{flex:1,borderRadius:8,overflow:"hidden",border:"1px solid #e2e8f0",position:"relative"}}>
+    {(()=>{
+      const MAP_TABS=[
+        {key:"location",label:"Location",icon:<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0112 2a8 8 0 018 8.2c0 7.3-8 11.8-8 11.8z"/><circle cx="12" cy="10" r="3"/></svg>},
+        {key:"map",label:"Map",icon:<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>},
+        {key:"draw",label:"Draw",icon:<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>},
+        {key:"radius",label:"Radius",icon:<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="8"/></svg>},
+      ];
+      return<div style={{position:"absolute",top:0,left:0,right:0,zIndex:1000}}>
+        <div style={{display:"flex"}}>
+          {MAP_TABS.map((t,i)=>{
+            const active=mapTab===t.key;
+            return<div key={t.key} onClick={()=>setMapTab(t.key)} style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:6,padding:"10px 0",cursor:"pointer",fontSize:11,fontWeight:600,letterSpacing:".4px",textTransform:"uppercase",color:"#fff",background:active?"rgba(0,0,0,1)":"rgba(0,0,0,0.7)",borderBottom:"2px solid transparent",borderRight:i<3?"1px solid rgba(255,255,255,.08)":"none",transition:"all .15s",userSelect:"none"}} onMouseEnter={e=>{if(!active)e.currentTarget.style.background="rgba(0,0,0,0.5)";}} onMouseLeave={e=>{if(!active)e.currentTarget.style.background="rgba(0,0,0,0.7)";}}>
+              {t.icon}{t.label}
+            </div>;
+          })}
+        </div>
+        {mapTab==="draw"&&<div style={{background:"rgba(145,161,193,0.75)",padding:"9px 16px",textAlign:"center",fontSize:11.5,fontWeight:500,color:"#e2e8f0",letterSpacing:".1px"}}>Click Map To Add Polygon Points To Create One Or More Custom Search Areas</div>}
+        {mapTab==="radius"&&<div style={{background:"rgba(145,161,193,0.75)",padding:"9px 16px",textAlign:"center",fontSize:11.5,fontWeight:500,color:"#e2e8f0",letterSpacing:".1px"}}>Change Center Point And Distance By Dragging Radius Handles Or Searching A New Location</div>}
+      </div>;
+    })()}
+    <div ref={mapDivRef} style={{position:"absolute",inset:0}}/>
+    {mapTab==="draw"&&<div style={{position:"absolute",top:90,right:12,zIndex:1001,display:"flex",flexDirection:"column",gap:6}}>
+      <button style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4,padding:"10px 16px",background:"rgba(22,26,36,0.92)",border:"1px solid rgba(255,255,255,.15)",borderRadius:6,color:"#e2e8f0",cursor:"pointer",fontSize:11,fontWeight:600,minWidth:68,boxShadow:"0 2px 8px rgba(0,0,0,.35)"}} onMouseEnter={e=>e.currentTarget.style.background="rgba(90,82,224,0.8)"} onMouseLeave={e=>e.currentTarget.style.background="rgba(22,26,36,0.92)"}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+        +Area
+      </button>
+      <button style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4,padding:"10px 16px",background:"rgba(22,26,36,0.92)",border:"1px solid rgba(255,255,255,.15)",borderRadius:6,color:"#e2e8f0",cursor:"pointer",fontSize:11,fontWeight:600,minWidth:68,boxShadow:"0 2px 8px rgba(0,0,0,.35)"}} onMouseEnter={e=>e.currentTarget.style.background="rgba(185,28,28,0.8)"} onMouseLeave={e=>e.currentTarget.style.background="rgba(22,26,36,0.92)"}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+        Delete
+      </button>
+    </div>}
+  </div>
+</div>
+):(
+<div key="lst-list" className={"tbl-scroll"+(hasSwitchedRef.current&&!fromMapExitRef.current?" lst-view-anim":"")} style={{flex:1,minHeight:0}}>
+    <div style={{paddingRight:18}}>
+    <table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed",minWidth:940}}>
+      <colgroup><col style={{width:40}}/><col style={{width:64}}/><col style={{width:240}}/><col style={{width:120}}/><col/><col/><col/><col/><col/><col/><col/><col style={{width:120}}/></colgroup>
+      <thead><tr>
+        <th className="th-first" style={{...thPlain,padding:"12px 8px 12px 16px",borderRadius:"8px 0 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset 1px 0 0 ${LBC}`}}/>
+        <th style={{...thPlain,padding:"12px 8px",width:64,minWidth:64,maxWidth:64}}/>
+        <th onClick={()=>togSort("addr")} style={thStyle("addr")}><div style={{display:"flex",alignItems:"center",gap:3}}>Address {thArr("addr")}</div></th>
+        <th onClick={()=>togSort("price")} style={thStyle("price")}><div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"flex-end"}}>Price {thArr("price")}</div></th>
+        <th onClick={()=>togSort("beds")} style={thStyle("beds")}><div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"center"}}>Beds {thArr("beds")}</div></th>
+        <th style={{...thPlain,textAlign:"center"}}>Baths</th>
+        <th onClick={()=>togSort("sqft")} style={thStyle("sqft")}><div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"center"}}>Sq Ft {thArr("sqft")}</div></th>
+        <th onClick={()=>togSort("type")} style={thStyle("type")}><div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"center"}}>Type {thArr("type")}</div></th>
+        <th style={{...thPlain,textAlign:"center"}}>Status</th>
+        <th onClick={()=>togSort("pflio")} style={thStyle("pflio")}><div style={{display:"flex",alignItems:"center",gap:3}}>Portfolio {thArr("pflio")}</div></th>
+        <th onClick={()=>togSort("laAct")} style={thStyle("laAct")}><div style={{display:"flex",alignItems:"center",gap:3}}>Last Action {thArr("laAct")}</div></th>
+        <th className="th-last" style={{...thPlain,padding:"12px 14px 12px 6px",borderRadius:"0 8px 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset -1px 0 0 ${LBC}`}}/>
+      </tr></thead>
+      <tbody>
+        {pgItems.map((l,i)=>{
+          const isSel=sel.has(l.id);
+          const isLast=i===pgItems.length-1;
+          return<tr key={l.id} className={"trow"+(i%2?" trow-even":"")}>
+            <td style={{...ltdBase,padding:"12.5px 8px 12.5px 16px",...(isLast?ltdFirstL:ltdFirst)}}><div className={"tbl-chk"+(isSel?" checked":"")} style={{margin:0}} onClick={()=>togSel(l.id)}>{isSel?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div></td>
+            <td style={{...ltdBase,padding:"12.5px 8px",...(isLast?ltdMidL:{})}}><div style={{width:48,height:34,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={LISTING_IMGS[filtered.indexOf(l)%LISTING_IMGS.length]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div></td>
+            <td style={{...ltdBase,overflow:"hidden",padding:"12.5px 8px 12.5px 8px",...(isLast?ltdMidL:{})}}><div onClick={()=>{setSelListing(l);setSelListingIdx(filtered.indexOf(l));}} style={{fontWeight:600,color:TXTNAME,fontSize:13,cursor:"pointer",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{l.addr}</div><div style={{fontSize:11,color:TXTSUB}}>{l.city}</div></td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontWeight:600,color:TXT,fontSize:12,whiteSpace:"nowrap",textAlign:"right"}}>{fmtP(l.price)}</td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.beds}</td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.baths}</td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.sqft.toLocaleString()}</td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{l.type}</td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),textAlign:"center",fontSize:12}}>{l.status}</td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),overflow:"visible"}}><PflioCell value={pflioMap[l.id]!==undefined?pflioMap[l.id]:l.pflio} onUpdate={v=>setPflioMap(p=>({...p,[l.id]:v}))}/></td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),cursor:l.laIc&&l.laDt?"pointer":"default"}} onClick={e=>{if(!l.laIc||!l.laDt)return;e.stopPropagation();const act=LAIC_TO_ACT[l.laIc]||"email";setActModal({contact,action:act});}} onMouseEnter={e=>{if(!l.laIc)return;const el=e.currentTarget.querySelector('.la-inner');if(el){el.style.color="var(--primary)";el.style.fontWeight="600";}const ic=e.currentTarget.querySelector('.la-ic');if(ic)ic.style.color="var(--primary)";}} onMouseLeave={e=>{const el=e.currentTarget.querySelector('.la-inner');if(el){el.style.color=TXT;el.style.fontWeight="";}const ic=e.currentTarget.querySelector('.la-ic');if(ic)ic.style.color=TXTSUB;}}>{l.laIc&&l.laDt?<div className="la-inner" style={{display:"flex",alignItems:"center",gap:4,fontSize:11,color:TXT,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",transition:"color .15s"}}><span className="la-ic" style={{display:"inline-flex",color:TXTSUB,flexShrink:0,transition:"color .15s"}}><ActIc type={LAIC_TO_TYPE[l.laIc]||"Email"} size={12}/></span>{l.laDt} {l.laAct}</div>:null}</td>
+            <td style={{...ltdBase,padding:"10px 14px 10px 36px",...(isLast?ltdLastL:ltdLast)}}><div style={{display:"flex",gap:4,justifyContent:"flex-end"}}>
+              <QuickActions contact={contact} onAction={(c,key)=>setActModal({contact:c,action:key})}/>
+              <div className="aicon" title="Message" onClick={e=>{e.stopPropagation();setChatListing(l);}}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg></div>
+              <div className="aicon" title="View on public site" onClick={e=>{e.stopPropagation();const u="affinity_listing.html?id="+encodeURIComponent(l.id);try{const w=(window.parent&&window.parent!==window)?window.parent:window;const a=w.document.createElement("a");a.href=u;a.target="_blank";a.rel="noopener";w.document.body.appendChild(a);a.click();a.remove();}catch(err){window.open(u,"_blank");}}}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></div>
+            </div></td>
+          </tr>;
+        })}
+      </tbody>
+    </table>
+  {totalPgs>1&&<div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6,padding:"12px 16px"}}>
+    <button className="pbtn" disabled={page===1} onClick={()=>setPage(p=>p-1)}><Ic name="ChevronLeft" size={12}/></button>
+    {Array.from({length:totalPgs},(_,i)=>i+1).map(p=><button key={p} className={"pbtn"+(p===page?" on":"")} onClick={()=>setPage(p)}>{p}</button>)}
+    <button className="pbtn" disabled={page===totalPgs} onClick={()=>setPage(p=>p+1)}><Ic name="ChevronRight" size={12}/></button>
+  </div>}
+  </div>
+</div>
+)}
+{selListing&&<ListingDetailOverlay listing={selListing} imgIdx={selListingIdx} onClose={()=>setSelListing(null)} contact={contact} onLogActivity={onLogActivity} selected={sel.has(selListing.id)} onToggleSelect={()=>setSel(p=>{const n=new Set(p);if(n.has(selListing.id))n.delete(selListing.id);else n.add(selListing.id);return n;})}/>}
+{chatListing&&<ListingChatPanel listing={chatListing} contact={contact} onClose={()=>setChatListing(null)}/>}
+{suggestOpen&&<SuggestListingsPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setSuggestOpen(false)}/>}
+{emailOpen&&<EmailMarketingPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setEmailOpen(false)}/>}
+{printOpen&&<PrintMarketingPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setPrintOpen(false)}/>}
+{saveOpen&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.4)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:16}} onClick={()=>setSaveOpen(false)}><div style={{background:"#fff",borderRadius:12,width:"100%",maxWidth:400,boxShadow:"0 20px 60px rgba(0,0,0,.2)",overflow:"hidden",display:"flex",flexDirection:"column"}} onClick={e=>e.stopPropagation()}>
+  <div style={{background:"#5a52e0",padding:"16px 18px",display:"flex",alignItems:"center",flexShrink:0,position:"relative",WebkitFontSmoothing:"antialiased",borderRadius:"12px 12px 0 0"}}>
+    <div style={{display:"flex",alignItems:"center",gap:8}}>
+      <span style={{color:"#fff",display:"flex"}}><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff" stroke="#fff" strokeWidth="2" strokeLinejoin="round" style={{flexShrink:0}}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>
+      <span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".3px",textTransform:"uppercase"}}>Save Search</span>
+    </div>
+    <div style={{marginLeft:"auto",cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:2,transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.color="#fff";e.currentTarget.style.background="rgba(255,255,255,.15)";}} onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";e.currentTarget.style.background="transparent";}} onClick={()=>setSaveOpen(false)}><Ic name="X" size={15}/></div>
+  </div>
+  <div style={{padding:"20px 24px"}}>
+    <label style={{display:"block",fontSize:10,fontWeight:600,color:"#94a3b8",textTransform:"uppercase",letterSpacing:".4px",marginBottom:8}}>Title</label>
+    <input value={saveTitle} onChange={e=>setSaveTitle(e.target.value)} autoFocus placeholder="Untitled Search" style={{width:"100%",height:36,border:"1px solid #d4d4e8",borderRadius:6,padding:"0 12px",fontSize:13,color:"#334155",outline:"none",fontFamily:"'Open Sans',sans-serif",boxSizing:"border-box",marginBottom:16,transition:"border-color .15s, box-shadow .15s"}} onFocus={e=>{e.currentTarget.style.borderColor="#a5b4fc";e.currentTarget.style.boxShadow="0 0 0 3px rgba(99,102,241,.15)";}} onBlur={e=>{e.currentTarget.style.borderColor="#d4d4e8";e.currentTarget.style.boxShadow="none";}}/>
+    <div onClick={()=>setSaveShare(!saveShare)} style={{display:"flex",alignItems:"center",gap:10,cursor:"pointer",padding:"6px 0",fontSize:13,color:"#334155"}}>
+      <div className={"fchk"+(saveShare?" checked":"")}>{saveShare&&<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div>
+      <span>Share with Buyer</span>
+    </div>
+    <div onClick={()=>setSaveAlert(!saveAlert)} style={{display:"flex",alignItems:"center",gap:10,cursor:"pointer",padding:"6px 0",fontSize:13,color:"#334155"}}>
+      <div className={"fchk"+(saveAlert?" checked":"")}>{saveAlert&&<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div>
+      <span>Activate Email Alert</span>
+    </div>
+  </div>
+  <div style={{borderTop:"1px solid #e2e8f0",background:"#eef1f6",borderRadius:"0 0 12px 12px",padding:"0 20px",height:60,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
+    {(()=>{const dis=!saveTitle.trim();return<button disabled={dis} onClick={()=>{if(dis)return;setSaveOpen(false);setSaveTitle("");setSaveShare(false);setSaveAlert(false);}} style={{height:32,width:96,padding:0,borderRadius:6,border:"1px solid "+(dis?"#eceef3":"#d5d9e2"),background:"#fff",fontSize:11,fontWeight:600,color:dis?"#cbd5e1":"#a0a8b8",cursor:dis?"not-allowed":"pointer",fontFamily:"'Open Sans',sans-serif",transition:"all .15s",letterSpacing:".04em",textTransform:"uppercase",display:"inline-flex",alignItems:"center",justifyContent:"center"}} onMouseEnter={e=>{if(dis)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="#fff";e.currentTarget.style.color=dis?"#cbd5e1":"#a0a8b8";e.currentTarget.style.borderColor=dis?"#eceef3":"#d5d9e2";}}>Save</button>;})()}
+  </div>
+</div></div>}
+{selectedCount>0&&<ListingsBulkBar count={selectedCount} onClear={clearSel} onAction={key=>{if(key==="tour"&&onTour){onTour();return;}setSuggestOpen(key==="suggest");setEmailOpen(key==="email");setPrintOpen(key==="print");}}/>}
+{actModal&&actModal.action==="email"&&<EmailComposer contact={actModal.contact} onClose={()=>setActModal(null)} onLog={act=>{if(onLogActivity)onLogActivity(act);setActModal(null);}}/>}
+{actModal&&actModal.action!=="email"&&<ActivityModalShared contact={actModal.contact} action={actModal.action} onClose={()=>setActModal(null)} onLog={act=>{if(onLogActivity)onLogActivity(act);setActModal(null);}}/>}
+</div>;}
+
+function PortfolioTab({contact,initView}){
+const LETTERS="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const[page,setPage]=useState(1);const[sk,setSk]=useState("addr");const[sd,setSd]=useState("asc");const[sel,setSel]=useState(new Set());const[vm,setVm]=useState(initView||"list");const[mapTab,setMapTab]=useState("location");const[selListing,setSelListing]=useState(null);const[selListingIdx,setSelListingIdx]=useState(0);const[suggestOpen,setSuggestOpen]=useState(false);const[emailOpen,setEmailOpen]=useState(false);const[printOpen,setPrintOpen]=useState(false);const[extraListings,setExtraListings]=useState([]);const[pflioMap,setPflioMap]=useState({});const[actModal,setActModal]=useState(null);const[pflioFilter,setPflioFilter]=useState("");const[chatListing,setChatListing]=useState(null);
+const mapDivRef=useRef(null);const mapRef=useRef(null);const boundaryLayerRef2=useRef(null);
+const radiusLayerRef2=useRef(null);const radiusHandleRef2=useRef(null);const radiusStateRef2=useRef({km:15,center:[40.7128,-73.9352]});
+const effPflio=l=>pflioMap[l.id]!==undefined?pflioMap[l.id]:l.pflio;
+const pflioCounts=useMemo(()=>{const c={};LISTING_DATA.forEach(l=>{const p=effPflio(l);if(p)c[p]=(c[p]||0)+1;});return c;},[pflioMap]);
+const filtered=useMemo(()=>{let r=LISTING_DATA.filter(l=>{const p=effPflio(l);return p&&(pflioFilter?p===pflioFilter:true);});r.sort((a,b)=>{const d=sd==="asc"?1:-1;if(sk==="price")return d*(a.price-b.price);if(sk==="beds")return d*(a.beds-b.beds);if(sk==="sqft")return d*(a.sqft-b.sqft);if(sk==="type")return d*a.type.localeCompare(b.type);if(sk==="laAct")return d*a.laAct.localeCompare(b.laAct);return d*a.addr.localeCompare(b.addr);});return r;},[sk,sd,pflioFilter,pflioMap]);
+useEffect(()=>setPage(1),[sk,sd,pflioFilter]);
+
+/* ── Map init (shared by "map" and "tour" views) ── */
+useEffect(()=>{
+  if(vm!=="map"&&vm!=="tour"){if(mapRef.current){mapRef.current.remove();mapRef.current=null;}return;}
+  const t=setTimeout(()=>{
+    if(!mapDivRef.current)return;
+    if(mapRef.current){mapRef.current.remove();mapRef.current=null;}
+    const map=L.map(mapDivRef.current,{zoomControl:false}).setView([40.7128,-73.9352],11);
+    L.control.zoom({position:"bottomleft"}).addTo(map);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:'© <a href="https://openstreetmap.org">OpenStreetMap</a>'}).addTo(map);
+    filtered.forEach((l,i)=>{
+      const lat=40.7128+Math.sin(i*2.37+0.5)*0.11;const lng=-73.9352+Math.cos(i*1.89+1.2)*0.16;
+      if(vm==="tour"){
+        const letter=i<26?LETTERS[i]:(LETTERS[Math.floor(i/26)-1]+LETTERS[i%26]);
+        const icon=L.divIcon({className:"",html:'<div style="background:#3d4f6e;color:#fff;border-radius:4px 4px 4px 0;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:pointer">'+letter+'</div>',iconSize:[28,28],iconAnchor:[14,28]});
+        L.marker([lat,lng],{icon}).bindPopup("<b style='font-size:12px'>"+l.addr+"</b><br/><span style='color:var(--primary);font-weight:600'>$"+l.price.toLocaleString()+"</span><br/><small>"+l.beds+"bd · "+l.baths+"ba · "+l.sqft.toLocaleString()+" sqft</small>").addTo(map);
+      }else{
+        const price=l.price>=1000000?(Math.round(l.price/100000)/10)+"M":Math.round(l.price/1000)+"K";
+        const icon=L.divIcon({className:"",html:'<div style="background:var(--primary);color:#fff;border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;border:2px solid rgba(255,255,255,.85);box-shadow:0 2px 10px rgba(0,0,0,.28);cursor:pointer">'+price+"</div>",iconSize:[36,36],iconAnchor:[18,18]});
+        L.marker([lat,lng],{icon}).bindPopup("<b style='font-size:12px'>"+l.addr+"</b><br/><span style='color:var(--primary);font-weight:600'>$"+l.price.toLocaleString()+"</span><br/><small>"+l.beds+"bd · "+l.baths+"ba · "+l.sqft.toLocaleString()+" sqft</small>").addTo(map);
+      }
+    });
+    mapRef.current=map;window._crmPortMap=map;
+  },80);
+  return()=>{clearTimeout(t);if(mapRef.current){mapRef.current.remove();mapRef.current=null;}};
+},[vm,filtered]);
+
+/* ── Radius effect (map view only) ── */
+useEffect(()=>{
+  if(vm!=="map")return;
+  if(radiusLayerRef2.current){radiusLayerRef2.current.remove();radiusLayerRef2.current=null;}
+  if(radiusHandleRef2.current){radiusHandleRef2.current.remove();radiusHandleRef2.current=null;}
+  if(mapTab!=="radius")return;
+  let cancelledR=false;
+  function tryRadius(){
+    if(cancelledR)return;
+    if(!mapRef.current){setTimeout(tryRadius,100);return;}
+    const map=mapRef.current;const{km,center}=radiusStateRef2.current;const[clat,clng]=center;const radiusM=km*1000;
+    const circle=L.circle([clat,clng],{radius:radiusM,color:"var(--primary)",weight:2.5,fillColor:"var(--primary)",fillOpacity:0.12}).addTo(map);
+    radiusLayerRef2.current=circle;
+    const mPerDegLng=111320*Math.cos(clat*Math.PI/180);const handleLng=clng+(radiusM/mPerDegLng);
+    const handleIcon=L.divIcon({className:"",html:'<div style="width:14px;height:14px;background:#fff;border:2.5px solid var(--primary);border-radius:50%;cursor:ew-resize;box-shadow:0 1px 6px rgba(0,0,0,.4)"></div>',iconSize:[14,14],iconAnchor:[7,7]});
+    const handle=L.marker([clat,handleLng],{icon:handleIcon,draggable:true}).addTo(map);
+    radiusHandleRef2.current=handle;
+    handle.on('drag',function(e){const pos=e.target.getLatLng();const dlng=pos.lng-clng;const dlat=pos.lat-clat;const m111=111320;const mPerLng=m111*Math.cos(clat*Math.PI/180);circle.setRadius(Math.max(500,Math.sqrt(dlat*dlat*m111*m111+dlng*dlng*mPerLng*mPerLng)));});
+    handle.on('dragend',function(e){const pos=e.target.getLatLng();const dlng=pos.lng-clng;const dlat=pos.lat-clat;const m111=111320;const mPerLng=m111*Math.cos(clat*Math.PI/180);const dist=Math.max(500,Math.sqrt(dlat*dlat*m111*m111+dlng*dlng*mPerLng*mPerLng));circle.setRadius(dist);handle.setLatLng([clat,clng+(dist/mPerLng)]);radiusStateRef2.current={km:dist/1000,center};});
+  }
+  tryRadius();
+  return()=>{cancelledR=true;if(radiusLayerRef2.current){radiusLayerRef2.current.remove();radiusLayerRef2.current=null;}if(radiusHandleRef2.current){radiusHandleRef2.current.remove();radiusHandleRef2.current=null;}};
+},[mapTab,vm]);
+
+/* ── Boundary effect (map view / location tab) ── */
+useEffect(()=>{
+  if(vm!=="map")return;
+  if(boundaryLayerRef2.current){boundaryLayerRef2.current.remove();boundaryLayerRef2.current=null;}
+  if(mapTab!=="location")return;
+  let cancelled=false;
+  function tryLoad(){
+    if(cancelled)return;
+    if(!mapRef.current){setTimeout(tryLoad,100);return;}
+    fetch("https://raw.githubusercontent.com/dwillis/nyc-maps/master/boroughs.geojson").then(r=>r.json()).then(data=>{if(cancelled||!mapRef.current)return;boundaryLayerRef2.current=L.geoJSON(data,{style:{color:"#3b5bdb",weight:2.5,fillColor:"#6685e0",fillOpacity:0.25}}).addTo(mapRef.current);}).catch(()=>{});
+  }
+  tryLoad();
+  return()=>{cancelled=true;if(boundaryLayerRef2.current){boundaryLayerRef2.current.remove();boundaryLayerRef2.current=null;}};
+},[mapTab,vm]);
+
+const totalPgs=Math.max(1,Math.ceil(filtered.length/LD_PP));const pgItems=filtered.slice((page-1)*LD_PP,page*LD_PP);
+const togSort=k=>{if(sk===k)setSd(d=>d==="asc"?"desc":"asc");else{setSk(k);setSd(k==="addr"?"asc":"desc");}};
+const togSel=id=>setSel(p=>{const n=new Set(p);n.has(id)?n.delete(id):n.add(id);return n;});
+const clearSel=()=>setSel(new Set());
+const addSel=id=>setSel(p=>new Set([...p,id]));
+const selectedCount=sel.size;
+const selectedListings=useMemo(()=>LISTING_DATA.filter(l=>sel.has(l.id)),[sel]);
+const fmtP=p=>"$"+p.toLocaleString();
+const LBC="#d5d9e2";
+const thBase={padding:"12px 16px",fontSize:11,fontWeight:600,color:TXTSUB,background:"#eef1f6",textAlign:"left",whiteSpace:"nowrap",letterSpacing:".5px",textTransform:"uppercase",position:"sticky",top:0,zIndex:10,boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}`};
+const thStyle=(col)=>({...thBase,cursor:"pointer",userSelect:"none"});
+const thArr=(col)=>{const a=sk===col;return<span className="th-arrow" style={{display:"inline-flex",color:a?"var(--primary)":"#cbd5e1",transform:a&&sd==="desc"?"rotate(180deg)":"",opacity:a?1:0,transition:"opacity .12s"}}><Ic name="ChevronDown" size={11}/></span>;};
+const thPlain={...thBase};
+const ltdBase={fontSize:13,color:TXT,boxShadow:"inset 0 -1px 0 #e5e7eb"};
+const ltdFirst={boxShadow:`inset 1px 0 0 ${LBC}, inset 0 -1px 0 #e5e7eb`};
+const ltdLast={boxShadow:`inset -1px 0 0 ${LBC}, inset 0 -1px 0 #e5e7eb`};
+const ltdFirstL={boxShadow:`inset 1px 0 0 ${LBC}, inset 0 -1px 0 ${LBC}`,borderRadius:"0 0 0 8px"};
+const ltdLastL={boxShadow:`inset -1px 0 0 ${LBC}, inset 0 -1px 0 ${LBC}`,borderRadius:"0 0 8px 0"};
+const ltdMidL={boxShadow:`inset 0 -1px 0 ${LBC}`};
+const mapIcon=<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>;
+const compassIcon=<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>;
+const gearIcon=<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>;
+const gridIcon=<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>;
+const plusSvg=<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"><line x1="12" y1="4" x2="12" y2="20"/><line x1="4" y1="12" x2="20" y2="12"/></svg>;
+
+const MAP_TABS=[
+  {key:"location",label:"Location",icon:<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0112 2a8 8 0 018 8.2c0 7.3-8 11.8-8 11.8z"/><circle cx="12" cy="10" r="3"/></svg>},
+  {key:"map",label:"Map",icon:<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>},
+  {key:"draw",label:"Draw",icon:<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>},
+  {key:"radius",label:"Radius",icon:<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="8"/></svg>},
+];
+
+/* ── Shared split-table for map & tour (left panel) ── */
+const splitTable=(useLetter)=><div style={{flex:"0 0 50%",overflow:"hidden",display:"flex",flexDirection:"column",...CARD,border:"none"}}>
+  <div style={{overflowY:"auto",flex:1}}>
+    <table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed",minWidth:0}}>
+      <colgroup><col style={{width:useLetter?42:36}}/><col style={{width:useLetter?52:56}}/><col/><col style={{width:110}}/><col style={{width:44}}/><col style={{width:44}}/>{useLetter&&<col style={{width:60}}/>}</colgroup>
+      <thead><tr>
+        <th className="th-first" style={{...thPlain,padding:"12px 8px 12px "+(useLetter?"12":"14")+"px",borderRadius:"8px 0 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset 1px 0 0 ${LBC}`}}/>
+        <th style={{...thPlain,padding:"12px 8px"}}/>
+        <th onClick={()=>togSort("addr")} style={thStyle("addr")}><div style={{display:"flex",alignItems:"center",gap:3}}>Address {thArr("addr")}</div></th>
+        <th onClick={()=>togSort("price")} style={thStyle("price")}><div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"flex-end"}}>Price {thArr("price")}</div></th>
+        <th onClick={()=>togSort("beds")} style={thStyle("beds")}><div style={{display:"flex",alignItems:"center",gap:3}}>Bd {thArr("beds")}</div></th>
+        {useLetter?<th style={thPlain}>Ba</th>:<th className="th-last" style={{...thPlain,borderRadius:"0 8px 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset -1px 0 0 ${LBC}`}}>Ba</th>}
+        {useLetter&&<th className="th-last" onClick={()=>togSort("sqft")} style={{...thStyle("sqft"),borderRadius:"0 8px 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset -1px 0 0 ${LBC}`}}><div style={{display:"flex",alignItems:"center",gap:3}}>Sqft {thArr("sqft")}</div></th>}
+      </tr></thead>
+      <tbody>
+        {filtered.map((l,i)=>{
+          const isLast=i===filtered.length-1;
+          if(useLetter){
+            const letter=i<26?LETTERS[i]:(LETTERS[Math.floor(i/26)-1]+LETTERS[i%26]);
+            return<tr key={l.id} className={"trow"+(i%2?" trow-even":"")}>
+              <td style={{...ltdBase,padding:"12.5px 8px 12.5px 12px",...(isLast?ltdFirstL:ltdFirst)}}><div style={{width:22,height:22,background:"#3d4f6e",borderRadius:3,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:700,color:"#fff",flexShrink:0}}>{letter}</div></td>
+              <td style={{...ltdBase,padding:"12.5px 8px",...(isLast?ltdMidL:{})}}><div style={{width:48,height:34,borderRadius:3,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={LISTING_IMGS[i%LISTING_IMGS.length]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div></td>
+              <td style={{...ltdBase,overflow:"hidden",...(isLast?ltdMidL:{})}}><div style={{fontWeight:600,color:TXTNAME,fontSize:13,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{l.addr}</div><div style={{fontSize:11,color:TXTSUB}}>{l.city}</div></td>
+              <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontWeight:600,color:TXT,fontSize:12,whiteSpace:"nowrap",textAlign:"right"}}>{fmtP(l.price)}</td>
+              <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.beds}</td>
+              <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.baths}</td>
+              <td style={{...ltdBase,...(isLast?ltdLastL:ltdLast),fontSize:12}}>{l.sqft.toLocaleString()}</td>
+            </tr>;
+          }else{
+            const isSel=sel.has(l.id);
+            return<tr key={l.id} className={"trow"+(i%2?" trow-even":"")}>
+              <td style={{...ltdBase,padding:"12.5px 8px 12.5px 14px",...(isLast?ltdFirstL:ltdFirst)}}><div className={"tbl-chk"+(isSel?" checked":"")} style={{margin:0}} onClick={()=>togSel(l.id)}>{isSel?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div></td>
+              <td style={{...ltdBase,padding:"12.5px 8px",...(isLast?ltdMidL:{})}}><div style={{width:48,height:34,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={LISTING_IMGS[i%LISTING_IMGS.length]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div></td>
+              <td style={{...ltdBase,overflow:"hidden",...(isLast?ltdMidL:{})}}><div style={{fontWeight:600,color:TXTNAME,fontSize:13,cursor:"pointer",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{l.addr}</div><div style={{fontSize:11,color:TXTSUB}}>{l.city}</div></td>
+              <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontWeight:600,color:TXT,fontSize:12,whiteSpace:"nowrap",textAlign:"right"}}>{fmtP(l.price)}</td>
+              <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.beds}</td>
+              <td style={{...ltdBase,...(isLast?ltdLastL:ltdLast),fontSize:12,textAlign:"center"}}>{l.baths}</td>
+            </tr>;
+          }
+        })}
+      </tbody>
+    </table>
+  </div>
+</div>;
+
+return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padding:"20px 0 0 24px",paddingBottom:selectedCount?74:0}}>
+<div style={{display:"flex",alignItems:"center",marginBottom:20,paddingRight:24}}>
+  <div style={{flex:1,display:"flex",gap:6,justifyContent:"flex-start"}}>
+    <div className={"vbtn"+(vm==="list"?" on":"")} title="List" onClick={()=>setVm("list")}><Ic name="List" size={13}/></div>
+    <div className={"vbtn"+(vm==="map"?" on":"")} title="Map" onClick={()=>setVm("map")}>{mapIcon}</div>
+    <div className={"vbtn"+(vm==="tour"?" on":"")} title="Tour" onClick={()=>setVm("tour")}>{compassIcon}</div>
+  </div>
+  <div style={{textAlign:"center"}}><span style={{fontSize:13,fontWeight:600,color:"#94a3b8"}}>{filtered.length} Listings</span></div>
+  <div style={{flex:1,display:"flex",gap:6,alignItems:"center",justifyContent:"flex-end"}}>
+    <PortfolioFilter value={pflioFilter} counts={pflioCounts} onChange={setPflioFilter}/>
+  </div>
+</div>
+
+{/* ── Tour view: letter markers, clean map ── */}
+{vm==="tour"&&(
+<div style={{display:"flex",gap:16,height:580,paddingRight:24}}>
+  {splitTable(true)}
+  <div style={{flex:1,borderRadius:8,overflow:"hidden",border:"1px solid #e2e8f0",position:"relative"}}>
+    <div ref={mapDivRef} style={{position:"absolute",inset:0}}/>
+  </div>
+</div>
+)}
+
+{/* ── Map view: same as Listings tab (tabs, price markers) ── */}
+{vm==="map"&&(
+<div style={{display:"flex",gap:16,height:580,paddingRight:24}}>
+  {splitTable(false)}
+  <div style={{flex:1,borderRadius:8,overflow:"hidden",border:"1px solid #e2e8f0",position:"relative"}}>
+    {(()=>{
+      return<div style={{position:"absolute",top:0,left:0,right:0,zIndex:1000}}>
+        <div style={{display:"flex"}}>
+          {MAP_TABS.map((t,i)=>{
+            const active=mapTab===t.key;
+            return<div key={t.key} onClick={()=>setMapTab(t.key)} style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:6,padding:"10px 0",cursor:"pointer",fontSize:11,fontWeight:600,letterSpacing:".4px",textTransform:"uppercase",color:"#fff",background:active?"rgba(0,0,0,1)":"rgba(0,0,0,0.7)",borderBottom:"2px solid transparent",borderRight:i<3?"1px solid rgba(255,255,255,.08)":"none",transition:"all .15s",userSelect:"none"}} onMouseEnter={e=>{if(!active)e.currentTarget.style.background="rgba(0,0,0,0.5)";}} onMouseLeave={e=>{if(!active)e.currentTarget.style.background="rgba(0,0,0,0.7)";}}>
+              {t.icon}{t.label}
+            </div>;
+          })}
+        </div>
+        {mapTab==="draw"&&<div style={{background:"rgba(145,161,193,0.75)",padding:"9px 16px",textAlign:"center",fontSize:11.5,fontWeight:500,color:"#e2e8f0",letterSpacing:".1px"}}>Click Map To Add Polygon Points To Create One Or More Custom Search Areas</div>}
+        {mapTab==="radius"&&<div style={{background:"rgba(145,161,193,0.75)",padding:"9px 16px",textAlign:"center",fontSize:11.5,fontWeight:500,color:"#e2e8f0",letterSpacing:".1px"}}>Change Center Point And Distance By Dragging Radius Handles Or Searching A New Location</div>}
+      </div>;
+    })()}
+    <div ref={mapDivRef} style={{position:"absolute",inset:0}}/>
+    {mapTab==="draw"&&<div style={{position:"absolute",top:90,right:12,zIndex:1001,display:"flex",flexDirection:"column",gap:6}}>
+      <button style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4,padding:"10px 16px",background:"rgba(22,26,36,0.92)",border:"1px solid rgba(255,255,255,.15)",borderRadius:6,color:"#e2e8f0",cursor:"pointer",fontSize:11,fontWeight:600,minWidth:68,boxShadow:"0 2px 8px rgba(0,0,0,.35)"}} onMouseEnter={e=>e.currentTarget.style.background="rgba(90,82,224,0.8)"} onMouseLeave={e=>e.currentTarget.style.background="rgba(22,26,36,0.92)"}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>+Area
+      </button>
+      <button style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4,padding:"10px 16px",background:"rgba(22,26,36,0.92)",border:"1px solid rgba(255,255,255,.15)",borderRadius:6,color:"#e2e8f0",cursor:"pointer",fontSize:11,fontWeight:600,minWidth:68,boxShadow:"0 2px 8px rgba(0,0,0,.35)"}} onMouseEnter={e=>e.currentTarget.style.background="rgba(185,28,28,0.8)"} onMouseLeave={e=>e.currentTarget.style.background="rgba(22,26,36,0.92)"}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>Delete
+      </button>
+    </div>}
+  </div>
+</div>
+)}
+
+{/* ── List view: full table same as Listings tab ── */}
+{vm==="list"&&(
+<div className="tbl-scroll" style={{flex:1,minHeight:0}}>
+    <div style={{paddingRight:24}}>
+    <table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed",minWidth:940}}>
+      <colgroup><col style={{width:40}}/><col style={{width:64}}/><col style={{width:240}}/><col style={{width:120}}/><col/><col/><col/><col/><col/><col/><col/><col style={{width:120}}/></colgroup>
+      <thead><tr>
+        <th className="th-first" style={{...thPlain,padding:"12px 8px 12px 16px",borderRadius:"8px 0 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset 1px 0 0 ${LBC}`}}/>
+        <th style={{...thPlain,padding:"12px 8px",width:64,minWidth:64,maxWidth:64}}/>
+        <th onClick={()=>togSort("addr")} style={thStyle("addr")}><div style={{display:"flex",alignItems:"center",gap:3}}>Address {thArr("addr")}</div></th>
+        <th onClick={()=>togSort("price")} style={thStyle("price")}><div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"flex-end"}}>Price {thArr("price")}</div></th>
+        <th onClick={()=>togSort("beds")} style={thStyle("beds")}><div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"center"}}>Beds {thArr("beds")}</div></th>
+        <th style={{...thPlain,textAlign:"center"}}>Baths</th>
+        <th onClick={()=>togSort("sqft")} style={thStyle("sqft")}><div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"center"}}>Sq Ft {thArr("sqft")}</div></th>
+        <th onClick={()=>togSort("type")} style={thStyle("type")}><div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"center"}}>Type {thArr("type")}</div></th>
+        <th style={{...thPlain,textAlign:"center"}}>Status</th>
+        <th onClick={()=>togSort("pflio")} style={thStyle("pflio")}><div style={{display:"flex",alignItems:"center",gap:3}}>Portfolio {thArr("pflio")}</div></th>
+        <th onClick={()=>togSort("laAct")} style={thStyle("laAct")}><div style={{display:"flex",alignItems:"center",gap:3}}>Last Action {thArr("laAct")}</div></th>
+        <th className="th-last" style={{...thPlain,padding:"12px 14px 12px 6px",borderRadius:"0 8px 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset -1px 0 0 ${LBC}`}}/>
+      </tr></thead>
+      <tbody>
+        {pgItems.map((l,i)=>{
+          const isSel=sel.has(l.id);const isLast=i===pgItems.length-1;
+          return<tr key={l.id} className={"trow"+(i%2?" trow-even":"")}>
+            <td style={{...ltdBase,padding:"12.5px 8px 12.5px 14px",...(isLast?ltdFirstL:ltdFirst)}}><div className={"tbl-chk"+(isSel?" checked":"")} style={{margin:0}} onClick={()=>togSel(l.id)}>{isSel?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div></td>
+            <td style={{...ltdBase,padding:"12.5px 8px",...(isLast?ltdMidL:{})}}><div style={{width:48,height:34,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={LISTING_IMGS[filtered.indexOf(l)%LISTING_IMGS.length]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div></td>
+            <td style={{...ltdBase,overflow:"hidden",...(isLast?ltdMidL:{})}}><div onClick={()=>{setSelListing(l);setSelListingIdx(filtered.indexOf(l));}} style={{fontWeight:600,color:"#334155",fontSize:13,cursor:"pointer",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{l.addr}</div><div style={{fontSize:11,color:TXTSUB}}>{l.city}</div></td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontWeight:600,color:TXT,fontSize:12,whiteSpace:"nowrap",textAlign:"right"}}>{fmtP(l.price)}</td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.beds}</td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.baths}</td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.sqft.toLocaleString()}</td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{l.type}</td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),textAlign:"center",fontSize:12}}>{l.status}</td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),overflow:"visible"}}><PflioCell value={pflioMap[l.id]!==undefined?pflioMap[l.id]:l.pflio} onUpdate={v=>setPflioMap(p=>({...p,[l.id]:v}))}/></td>
+            <td style={{...ltdBase,...(isLast?ltdMidL:{}),cursor:l.laIc&&l.laDt?"pointer":"default"}} onClick={e=>{if(!l.laIc||!l.laDt)return;e.stopPropagation();const act=LAIC_TO_ACT[l.laIc]||"email";setActModal({contact,action:act});}} onMouseEnter={e=>{if(!l.laIc)return;const el=e.currentTarget.querySelector('.la-inner');if(el){el.style.color="var(--primary)";el.style.fontWeight="600";}const ic=e.currentTarget.querySelector('.la-ic');if(ic)ic.style.color="var(--primary)";}} onMouseLeave={e=>{const el=e.currentTarget.querySelector('.la-inner');if(el){el.style.color=TXT;el.style.fontWeight="";}const ic=e.currentTarget.querySelector('.la-ic');if(ic)ic.style.color=TXTSUB;}}>{l.laIc&&l.laDt?<div className="la-inner" style={{display:"flex",alignItems:"center",gap:4,fontSize:11,color:TXT,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",transition:"color .15s"}}><span className="la-ic" style={{display:"inline-flex",color:TXTSUB,flexShrink:0,transition:"color .15s"}}><ActIc type={LAIC_TO_TYPE[l.laIc]||"Email"} size={12}/></span>{l.laDt} {l.laAct}</div>:null}</td>
+            <td style={{...ltdBase,padding:"10px 14px 10px 36px",...(isLast?ltdLastL:ltdLast)}}><div style={{display:"flex",gap:4,justifyContent:"flex-end"}}>
+              <QuickActions contact={contact} onAction={(c,key)=>setActModal({contact:c,action:key})}/>
+              <div className="aicon" title="Message" onClick={e=>{e.stopPropagation();setChatListing(l);}}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg></div>
+              <div className="aicon" title="View on public site" onClick={e=>{e.stopPropagation();const u="affinity_listing.html?id="+encodeURIComponent(l.id);try{const w=(window.parent&&window.parent!==window)?window.parent:window;const a=w.document.createElement("a");a.href=u;a.target="_blank";a.rel="noopener";w.document.body.appendChild(a);a.click();a.remove();}catch(err){window.open(u,"_blank");}}}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></div>
+            </div></td>
+          </tr>;
+        })}
+      </tbody>
+    </table>
+  {totalPgs>1&&<div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6,padding:"12px 16px"}}>
+    <button className="pbtn" disabled={page===1} onClick={()=>setPage(p=>p-1)}><Ic name="ChevronLeft" size={12}/></button>
+    {Array.from({length:totalPgs},(_,i)=>i+1).map(p=><button key={p} className={"pbtn"+(p===page?" on":"")} onClick={()=>setPage(p)}>{p}</button>)}
+    <button className="pbtn" disabled={page===totalPgs} onClick={()=>setPage(p=>p+1)}><Ic name="ChevronRight" size={12}/></button>
+  </div>}
+  </div>
+</div>
+)}
+{selListing&&<ListingDetailOverlay listing={selListing} imgIdx={selListingIdx} onClose={()=>setSelListing(null)} contact={contact} onLogActivity={onLogActivity} selected={sel.has(selListing.id)} onToggleSelect={()=>setSel(p=>{const n=new Set(p);if(n.has(selListing.id))n.delete(selListing.id);else n.add(selListing.id);return n;})}/>}
+{chatListing&&<ListingChatPanel listing={chatListing} contact={contact} onClose={()=>setChatListing(null)}/>}
+{suggestOpen&&<SuggestListingsPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setSuggestOpen(false)}/>}
+{emailOpen&&<EmailMarketingPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setEmailOpen(false)}/>}
+{printOpen&&<PrintMarketingPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setPrintOpen(false)}/>}
+{selectedCount>0&&<ListingsBulkBar count={selectedCount} onClear={clearSel} onAction={key=>{setSuggestOpen(key==="suggest");setEmailOpen(key==="email");setPrintOpen(key==="print");if(key==="tour")setVm("tour");}}/>}
+{actModal&&actModal.action==="email"&&<EmailComposer contact={actModal.contact} onClose={()=>setActModal(null)} onLog={()=>setActModal(null)}/>}
+{actModal&&actModal.action!=="email"&&<ActivityModalShared contact={actModal.contact} action={actModal.action} onClose={()=>setActModal(null)} onLog={()=>setActModal(null)}/>}
+</div>;}
+
+Object.assign(window,{PflioBadge,LstFilter,ListingsTab,PortfolioTab});
