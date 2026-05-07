@@ -219,9 +219,22 @@
     }else{
       chip.innerHTML = '<span data-act="signin">Sign In / Register</span>';
       chip.querySelector("[data-act='signin']").addEventListener("click", async ()=>{
-        // Reading the siteId from the page-level config; see usage below.
-        const siteId = window.AFFINITY_SITE_ID;
-        if(!siteId){ alert("No site id configured for this page."); return; }
+        // Prefer the cached site id (set by the page during onload). If the
+        // page hasn't resolved it yet — e.g. user clicked very fast, or the
+        // listing-page wireup failed quietly — try a one-shot lookup here
+        // by domain so the modal can still open.
+        let siteId = window.AFFINITY_SITE_ID;
+        if(!siteId && window.AFFINITY_DOMAIN){
+          try{
+            const site = await request("GET","/sites/by-domain",{ params:{ domain: window.AFFINITY_DOMAIN } });
+            siteId = site.id;
+            window.AFFINITY_SITE_ID = siteId;
+          }catch(e){
+            alert("Couldn't reach the site service. Is the Portfolio API running on :3001 and is a site row registered for "+window.AFFINITY_DOMAIN+"?\n\nDetails: "+(e?.message||e));
+            return;
+          }
+        }
+        if(!siteId){ alert("No site id configured for this page (window.AFFINITY_DOMAIN is also missing)."); return; }
         try{ await ensureSignedIn(siteId); }catch{}
       });
     }
