@@ -115,15 +115,19 @@ function App(){
       console.log("[live-ingest] event:", type, data);
       if(type !== "listing_message_created") return;
       const email=String(data.visitorEmail||"").toLowerCase().trim();
+      console.log("[live-ingest] resolved email from payload:", email, "; data.visitorEmail raw:", data.visitorEmail);
       if(!email){ console.warn("[live-ingest] event has no visitorEmail:", data); return; }
       // Fast path: already in the list, nothing to do.
       const known=contactsRef.current.find(c=>String(c.email||"").toLowerCase().trim()===email);
+      console.log("[live-ingest] known check:", known?("YES — id="+known.id):"no", "; ref size:", contactsRef.current.length);
       if(known)return;
       // Slow path: fetch from API. window.vApi.contacts.list supports a
       // search param that hits the CRM's tsv-backed FTS.
       try{
-        if(!window.vApi || !window.vApi.get)return;
+        if(!window.vApi || !window.vApi.get){ console.warn("[live-ingest] vApi.get unavailable"); return; }
+        console.log("[live-ingest] fetching /contacts?search=" + email);
         const r=await window.vApi.get("/contacts",{search:email,limit:5});
+        console.log("[live-ingest] fetch result:", r);
         const rawRows=(r&&r.data)||[];
         // Convert API row format to the React shape we use locally.
         const rows=rawRows.map(c=>window.vApi.contactFromApi?window.vApi.contactFromApi(c):c);
