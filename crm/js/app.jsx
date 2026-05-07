@@ -243,7 +243,8 @@ function App(){
       }
       console.log("[velocity:open-contact-chat] navigating to", target.name, target.id, "listingId:", detail.listingId);
       window.__pendingChatRequest={visitorEmail:wantEmail, listingId: detail.listingId||null};
-      setInitialDetailTab("Portfolio");
+      // Tab keys in DetailPage are lowercase ("contact","listings","portfolio",...).
+      setInitialDetailTab("portfolio");
       setDc(target);
     };
     window.addEventListener("velocity:open-contact-chat", handler);
