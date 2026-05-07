@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>Affinity — My Portfolio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+:root{--gray:#58585a;--gray-mute:#999;--light-gray:#e8e8e8;--neutral-gray:#ccc;--row-alt:#f5f5fa;--btn:#404078;--btn-hover:#33335f;}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;font-family:"Montserrat",sans-serif;color:var(--gray);background:#fff;font-size:12px;line-height:1.5;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button,select,input{font-family:inherit}
+img,svg{display:block}
+
+/* Header — matches affinity_listing(s).html for consistency */
+.site-hdr{background:#fff;border-bottom:1px solid var(--neutral-gray);height:88px;display:flex;align-items:center;justify-content:space-between;padding:19px 20px;position:relative}
+.brand{font-size:30px;font-weight:800;letter-spacing:.02em;color:#1f1f1f;line-height:1;width:150px;height:50px;display:flex;align-items:center}
+.nav-main{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:20px;font-size:12px;font-weight:600;color:var(--gray);text-transform:uppercase}
+.nav-main a:hover,.nav-main a.active{color:var(--btn)}
+.hdr-actions{display:flex;gap:23px;align-items:center;color:var(--gray);padding:7px}
+.hdr-actions svg{width:16px;height:16px;cursor:pointer}
+.flag{width:16px;height:14px;display:inline-block;background:linear-gradient(to bottom,#b22234 0 33%,#fff 33% 67%,#3c3b6e 67% 100%);border-radius:1px;cursor:pointer}
+
+/* Page body */
+.wrap{padding:40px 60px;max-width:1280px;margin:0 auto}
+.page-title{font-size:26px;font-weight:600;color:#1f1f1f;margin:0 0 6px;letter-spacing:.02em}
+.page-sub{font-size:13px;color:var(--gray);margin:0 0 28px}
+.gate{padding:60px 24px;text-align:center;background:#fafafa;border:1px solid var(--light-gray);border-radius:6px}
+.gate h2{font-size:18px;font-weight:600;color:#1f1f1f;margin:0 0 8px}
+.gate p{font-size:13px;color:var(--gray);margin:0 0 20px}
+.gate button{padding:10px 24px;background:var(--btn);color:#fff;border:none;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer}
+.gate button:hover{background:var(--btn-hover)}
+
+/* Table */
+.summary{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;background:#f5f5fa;border:1px solid #e1e1ec;border-radius:14px;font-size:11px;font-weight:600;color:#404078;letter-spacing:.04em;text-transform:uppercase}
+.pill .dot{width:8px;height:8px;border-radius:2px}
+table.pf{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid var(--light-gray);border-radius:6px;overflow:hidden}
+table.pf th{background:#fafafa;text-align:left;padding:12px 14px;font-size:10.5px;font-weight:700;color:var(--gray);text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--light-gray)}
+table.pf td{padding:14px;border-bottom:1px solid #f0f0f4;font-size:12.5px;color:#333;vertical-align:middle}
+table.pf tr:last-child td{border-bottom:none}
+table.pf tr:hover td{background:#fafbfd}
+.thumb{width:64px;height:48px;border-radius:4px;background:#e8e8e8;overflow:hidden;flex-shrink:0}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.addr-cell{display:flex;gap:14px;align-items:center}
+.addr-name{font-weight:600;color:#1f1f1f;font-size:13px;line-height:1.3}
+.addr-city{font-size:11px;color:var(--gray-mute);margin-top:2px}
+.price{font-weight:600;color:#1f1f1f;white-space:nowrap}
+.specs{font-size:11.5px;color:var(--gray);white-space:nowrap}
+select.status{padding:6px 24px 6px 10px;border:1px solid #d4d4e8;border-radius:4px;background:#fff;font-size:12px;color:#1f1f1f;cursor:pointer;-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='%23999' d='M0 0l5 6 5-6z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;min-width:140px}
+select.status:focus{outline:none;border-color:var(--btn)}
+.action-link{color:var(--btn);font-weight:600;font-size:12px;cursor:pointer}
+.action-link:hover{text-decoration:underline}
+.empty{padding:60px 24px;text-align:center;color:var(--gray-mute);font-size:13px}
+.loading{padding:60px 24px;text-align:center;color:var(--gray-mute);font-size:13px}
+
+@media(max-width:780px){
+  .nav-main{display:none}
+  .wrap{padding:20px}
+  table.pf{display:block;overflow-x:auto}
+}
+</style>
+</head>
+<body>
+
+<header class="site-hdr">
+  <a class="brand" href="affinity_listings.html">AFFINITY</a>
+  <nav class="nav-main">
+    <a href="affinity_listings.html">Sales</a>
+    <a href="affinity_listings.html?type=Rentals">Rentals</a>
+    <a class="active" href="affinity_portfolio.html">My Portfolio</a>
+    <a href="#">Agents</a>
+    <a href="#">About</a>
+  </nav>
+  <div class="hdr-actions">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5" stroke-linecap="round"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>
+    <span class="flag" title="EN"></span>
+  </div>
+</header>
+
+<main class="wrap">
+  <h1 class="page-title">My Portfolio</h1>
+  <p class="page-sub">Listings you've saved, with your interest level. Your agent sees the same view in real time.</p>
+
+  <!-- Auth gate (rendered when no visitor is signed in) -->
+  <div id="gate" class="gate" style="display:none">
+    <h2>Sign in to view your Portfolio</h2>
+    <p>Save listings, track interest, and chat with your agent.</p>
+    <button id="gateBtn">Sign In / Register</button>
+  </div>
+
+  <!-- Saved listings (rendered when signed in) -->
+  <div id="loaded" style="display:none">
+    <div id="summary" class="summary"></div>
+    <div id="tableHost"></div>
+  </div>
+</main>
+
+<script src="js/affinity-data.js"></script>
+<script src="js/portfolio-client.js"></script>
+<script>
+window.AFFINITY_DOMAIN = "affinity.example.com";
+
+// ── Status palette — keep in sync with the CRM PFLIO_CFG colors ─────────
+const STATUS_COLORS = {
+  "Suggested":      "#f97316",  // orange — agent-set
+  "Interested":     "#f59e0b",  // amber
+  "Go Tour":        "#22c55e",  // green
+  "Toured":         "#5a52e0",  // indigo
+  "Contracted":     "#0ea5e9",  // sky — usually agent-set when deal is in flight
+  "Not Interested": "#94a3b8",  // gray
+};
+// Visitors can pick from these (we omit "Suggested"/"Contracted" because
+// those represent agent-driven states; visitors moving away from them is
+// fine but they shouldn't actively select them).
+const VISITOR_PICKABLE = ["Interested","Go Tour","Toured","Not Interested"];
+
+const A  = window.AFFINITY;
+const VP = window.vPortfolioVisitor;
+
+const fmtPrice = n => "$" + (Number(n)||0).toLocaleString();
+
+// ── Sign-in gate ─────────────────────────────────────────────────────────
+// Show one of two surfaces based on whether the visitor is signed in.
+async function ensureSiteId(){
+  if(window.AFFINITY_SITE_ID) return window.AFFINITY_SITE_ID;
+  try{
+    const site = await VP.request("GET","/sites/by-domain",{ params:{ domain: window.AFFINITY_DOMAIN } });
+    window.AFFINITY_SITE_ID = site.id;
+    return site.id;
+  }catch(e){
+    alert("Couldn't reach the Portfolio service: " + (e?.message||e));
+    return null;
+  }
+}
+
+document.getElementById("gateBtn").addEventListener("click", async ()=>{
+  const siteId = await ensureSiteId();
+  if(!siteId) return;
+  try{ await VP.ensureSignedIn(siteId); render(); }catch(e){ /* user cancelled */ }
+});
+
+// ── Render ───────────────────────────────────────────────────────────────
+async function render(){
+  const id = VP.currentUser();
+  if(!id || !id.accountId){
+    document.getElementById("gate").style.display = "block";
+    document.getElementById("loaded").style.display = "none";
+    return;
+  }
+  document.getElementById("gate").style.display = "none";
+  document.getElementById("loaded").style.display = "block";
+
+  const tableHost = document.getElementById("tableHost");
+  tableHost.innerHTML = '<div class="loading">Loading your saved listings…</div>';
+
+  let savedListings = [];
+  try{
+    const r = await VP.listSavedListings(id.accountId);
+    savedListings = r.data || [];
+  }catch(e){
+    tableHost.innerHTML = '<div class="empty" style="color:#b91c1c">Couldn\'t load your portfolio: '+(e?.message||e)+'</div>';
+    return;
+  }
+
+  // Status pill summary (mirrors CRM's LivePortfolioPanel banner).
+  const counts = savedListings.reduce((m,r)=>{ m[r.status]=(m[r.status]||0)+1; return m; }, {});
+  const summaryEl = document.getElementById("summary");
+  summaryEl.innerHTML = '<span class="pill">🏠 ' + savedListings.length + ' saved listing' + (savedListings.length===1?'':'s') + '</span>'
+    + Object.entries(counts).map(([s,c])=>(
+        '<span class="pill" style="background:#fff"><span class="dot" style="background:'+(STATUS_COLORS[s]||'#94a3b8')+'"></span>'+s+': '+c+'</span>'
+      )).join('');
+
+  // JOIN against the website's listing data (same source the CRM publishes
+  // into localStorage so ids align across both sides).
+  const allListings = (function(){
+    try{
+      const raw = localStorage.getItem("affinity:listings");
+      if(raw){ const p = JSON.parse(raw); if(Array.isArray(p) && p.length) return p; }
+    }catch(e){}
+    return [];
+  })();
+  const byId = {};
+  for(const l of allListings) byId[l.id] = l;
+
+  if(savedListings.length === 0){
+    tableHost.innerHTML = '<div class="empty">You haven\'t saved any listings yet. Browse <a href="affinity_listings.html" style="color:var(--btn);font-weight:600">Sales</a> and tap the star to save.</div>';
+    return;
+  }
+
+  // Build the table.
+  const rows = savedListings.map(rec => {
+    const detail = byId[rec.listingId] || null;
+    const photo = detail ? null /* placeholder image — real listings backend will provide */ : null;
+    const addr  = detail ? detail.addr  : '(Listing unavailable)';
+    const city  = detail ? detail.city  : '';
+    const price = detail ? fmtPrice(detail.price) : '—';
+    const specs = detail ? `${detail.beds||0} BD · ${detail.baths||0} BA · ${(detail.sqft||0).toLocaleString()} sqft` : '';
+    // Status options — show the row's current status even if it's a
+    // visitor-non-pickable state (Suggested/Contracted). Selecting a
+    // different option triggers a PATCH.
+    const opts = Array.from(new Set([rec.status, ...VISITOR_PICKABLE]))
+      .map(s => `<option value="${s}"${s===rec.status?' selected':''}>${s}</option>`)
+      .join('');
+    const link = detail ? `affinity_listing.html?id=${encodeURIComponent(detail.id)}` : '#';
+    return `
+      <tr data-saved-id="${rec.id}">
+        <td>
+          <div class="addr-cell">
+            <div class="thumb"></div>
+            <div>
+              <div class="addr-name">${addr}</div>
+              <div class="addr-city">${city}</div>
+            </div>
+          </div>
+        </td>
+        <td class="price">${price}</td>
+        <td class="specs">${specs}</td>
+        <td><select class="status" data-saved-id="${rec.id}">${opts}</select></td>
+        <td><a class="action-link" href="${link}">View</a></td>
+      </tr>`;
+  }).join('');
+
+  tableHost.innerHTML = `
+    <table class="pf">
+      <thead>
+        <tr>
+          <th>Listing</th>
+          <th>Price</th>
+          <th>Details</th>
+          <th>My Interest</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+
+  // Wire the status dropdowns. PATCH /saved-listings/:id with the new status.
+  // On success we patch the local row + refresh the summary.
+  tableHost.querySelectorAll("select.status").forEach(sel => {
+    sel.addEventListener("change", async e => {
+      const savedId = e.target.getAttribute("data-saved-id");
+      const newStatus = e.target.value;
+      const prev = savedListings.find(r => r.id === savedId)?.status;
+      try{
+        await VP.setListingStatus(savedId, newStatus);
+        const row = savedListings.find(r => r.id === savedId);
+        if(row) row.status = newStatus;
+        // Re-render just the summary; the row's selected option already
+        // reflects the new value (the user just chose it).
+        render();
+      }catch(err){
+        alert("Couldn't update status: " + (err?.message||err));
+        e.target.value = prev || '';
+      }
+    });
+  });
+}
+
+render();
+</script>
+</body>
+</html>
