@@ -204,8 +204,8 @@ img,svg{display:block}
    the right edge.
    Mirrors the look-and-feel of widely-used chat widgets (LiveChat,
    Drift, Intercom) so visitors recognize the affordance immediately. */
-.anon-pop{position:fixed;right:24px;bottom:24px;width:340px;max-width:calc(100vw - 32px);height:500px;max-height:calc(100vh - 48px);background:#0f1720;color:#fff;border-radius:12px;box-shadow:0 0 60px rgba(255,255,255,.18), 0 0 30px rgba(255,255,255,.12), 0 18px 50px rgba(15,23,32,.45);z-index:1300;display:none;flex-direction:column;font-family:'Montserrat',sans-serif;overflow:hidden;transform:scale(.18);transform-origin:bottom right;opacity:0;transition:transform 1.0s cubic-bezier(.2,.85,.3,1.05), opacity .55s ease .15s}
-.anon-pop.open{display:flex;transform:translateY(0) scale(1);opacity:1}
+.anon-pop{position:fixed;right:24px;bottom:24px;width:340px;max-width:calc(100vw - 32px);height:500px;max-height:calc(100vh - 48px);background:#0f1720;color:#fff;border-radius:12px;box-shadow:0 0 60px rgba(255,255,255,.18), 0 0 30px rgba(255,255,255,.12), 0 18px 50px rgba(15,23,32,.45);z-index:1300;display:flex;flex-direction:column;font-family:'Montserrat',sans-serif;overflow:hidden;transform:scale(.18);transform-origin:bottom right;opacity:0;visibility:hidden;pointer-events:none;transition:transform .85s cubic-bezier(.2,.85,.3,1.05), opacity .55s ease .15s, visibility 0s linear .85s}
+.anon-pop.open{transform:scale(1);opacity:1;visibility:visible;pointer-events:auto;transition:transform .85s cubic-bezier(.2,.85,.3,1.05), opacity .55s ease .15s, visibility 0s linear 0s}
 .anon-pop-hdr{padding:14px 16px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #2a3444}
 .anon-pop-hdr-avatar{width:44px;height:44px;border-radius:50%;background:#5a52e0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;color:#fff;flex-shrink:0;position:relative}
 .anon-pop-hdr-avatar::after{content:"";position:absolute;right:-2px;bottom:-2px;width:12px;height:12px;border-radius:50%;background:#22c55e;border:2px solid #0f1720}
