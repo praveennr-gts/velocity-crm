@@ -30,11 +30,18 @@ function OnlineNavIndicator({onClick, contacts}){
     return window.vRealtime.subscribe(update);
   },[contacts]);
   const[hover,setHover]=useState(false);
+  // Tiny delay before hiding so the cursor has time to transit from
+  // the icon down to the popover. Without this, the popover is
+  // unreachable — moving the mouse into it triggers the icon's
+  // mouseLeave first and the popover unmounts.
+  const hideTimerRef=useRef(null);
+  const cancelHide=()=>{ if(hideTimerRef.current){ clearTimeout(hideTimerRef.current); hideTimerRef.current=null; } };
+  const scheduleHide=()=>{ cancelHide(); hideTimerRef.current=setTimeout(()=>setHover(false),180); };
   if(list.length===0)return null;
   return<div
     style={{position:"relative",display:"inline-flex"}}
-    onMouseEnter={()=>setHover(true)}
-    onMouseLeave={()=>setHover(false)}
+    onMouseEnter={()=>{ cancelHide(); setHover(true); }}
+    onMouseLeave={scheduleHide}
   >
     <button
       onClick={onClick}
@@ -55,7 +62,11 @@ function OnlineNavIndicator({onClick, contacts}){
         descendants, which would otherwise position the popover
         relative to the wrapper instead of the viewport. */}
     {hover && ReactDOM.createPortal(
-      <div style={{position:"fixed",top:64,right:98,minWidth:200,background:"#0f1720",color:"#fff",border:"1px solid #2a3444",borderRadius:8,boxShadow:"0 12px 32px rgba(15,23,32,.4)",padding:"10px 12px",fontSize:12,fontFamily:"'Open Sans',sans-serif",zIndex:9999,pointerEvents:"none"}}>
+      <div
+        onMouseEnter={cancelHide}
+        onMouseLeave={scheduleHide}
+        style={{position:"fixed",top:60,right:98,minWidth:200,background:"#0f1720",color:"#fff",border:"1px solid #2a3444",borderRadius:8,boxShadow:"0 12px 32px rgba(15,23,32,.4)",padding:"10px 12px",fontSize:12,fontFamily:"'Open Sans',sans-serif",zIndex:9999}}
+      >
       <div style={{fontSize:10.5,fontWeight:700,color:"#94a3b8",letterSpacing:".06em",textTransform:"uppercase",marginBottom:6}}>{list.length} Online</div>
       <div style={{display:"flex",flexDirection:"column",gap:4}}>
         {list.slice(0,6).map(p=><div key={p.email} style={{display:"flex",alignItems:"center",gap:8}}>
