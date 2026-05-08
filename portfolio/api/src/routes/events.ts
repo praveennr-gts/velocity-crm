@@ -45,7 +45,7 @@ import { z } from 'zod';
 import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { subscribe, type PortfolioEvent } from '../lib/events-bus.js';
-import { markOnline, markOffline, setListing, touch } from '../lib/presence.js';
+import { markOnline, markOffline, setListing, touch, onlineForAgent } from '../lib/presence.js';
 import { requireVisitor } from '../lib/auth.js';
 
 // Resolve the set of accountIds an authenticated visitor can see events
@@ -79,6 +79,25 @@ async function resolveVisitorPresenceContext(userId: string): Promise<{
 
 export async function eventsRoutes(fastify: FastifyInstance): Promise<void> {
   const f = fastify.withTypeProvider<ZodTypeProvider>();
+
+  // ─── GET /presence/snapshot — currently online visitors ────────────
+  // Fetched by the CRM frontend on boot to seed the agent's view of
+  // who's online RIGHT NOW (before any new presence_changed events
+  // arrive over SSE). Without this, a CRM page refresh clears every
+  // green dot until each visitor next changes pages.
+  // Returns entries scoped to the calling agent's agentId.
+  f.get('/presence/snapshot', {
+    schema: { querystring: z.object({ agentId: z.string().uuid().optional() }) },
+  }, async (req, reply) => {
+    const origin = String(req.headers.origin || '*');
+    reply
+      .header('Access-Control-Allow-Origin', origin)
+      .header('Access-Control-Allow-Credentials', 'true')
+      .header('Vary', 'Origin');
+    const agentId = req.query.agentId
+      || (req.actor?.type === 'agent' ? req.actor.agentId : null);
+    return { data: onlineForAgent(agentId) };
+  });
 
   // ─── POST /presence — visitor reports their current listing ─────────
   // Called by portfolio-client.js on each listing-detail-page load.

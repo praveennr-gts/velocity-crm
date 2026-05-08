@@ -161,3 +161,33 @@ startCleanupTicker();
 export function snapshot(): Array<Omit<PresenceEntry, 'online'> & { online: boolean }> {
   return Array.from(presence.values()).map(e => ({ ...e }));
 }
+
+/**
+ * Currently-online entries, optionally filtered by agentId. Used by the
+ * CRM frontend on boot to populate vRealtime BEFORE any new SSE events
+ * arrive — without this, refreshing the CRM clears the green dots until
+ * each visitor next moves a page.
+ */
+export function onlineForAgent(agentId: string | null): Array<{
+  userId: string;
+  accountId: string;
+  agentId: string;
+  visitorEmail: string;
+  visitorName: string | null;
+  currentListingId: string | null;
+}> {
+  const out: Array<any> = [];
+  for (const e of presence.values()) {
+    if (!e.online) continue;
+    if (agentId && e.agentId !== agentId) continue;
+    out.push({
+      userId:           e.userId,
+      accountId:        e.accountId,
+      agentId:          e.agentId,
+      visitorEmail:     e.visitorEmail,
+      visitorName:      e.visitorName,
+      currentListingId: e.currentListingId,
+    });
+  }
+  return out;
+}

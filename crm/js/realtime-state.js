@@ -114,10 +114,32 @@
   // this script may load before realtime-toast or before api-client
   // initialization completes (defensive — load order today guarantees it,
   // but be safe).
+  // ── Initial hydration ─────────────────────────────────────────────
+  // On agent CRM boot, the SSE stream only delivers FUTURE events.
+  // Without a snapshot, every visitor who's already online is invisible
+  // until they next change a page. We fetch the current snapshot once
+  // from the Portfolio API and seed vRealtime so the green dots paint
+  // immediately on refresh. Live SSE updates take over from there.
+  async function hydrateFromSnapshot(){
+    try{
+      if(!window.vPortfolioApi || !window.vPortfolioApi.get) return;
+      const r = await window.vPortfolioApi.get("/presence/snapshot");
+      const rows = (r && r.data) || [];
+      for(const row of rows){
+        api.setPresence(row.visitorEmail, "online", row.currentListingId);
+      }
+      if(rows.length > 0) console.log("[vRealtime] hydrated presence snapshot:", rows.length, "online");
+    }catch(e){
+      console.warn("[vRealtime] snapshot hydrate failed:", e?.message||e);
+    }
+  }
+
   function tryAttach(){
     if(!window.vPortfolioApi || typeof window.vPortfolioApi.onEvent !== "function"){
       return false;
     }
+    // Kick off snapshot hydration in parallel with SSE subscription.
+    hydrateFromSnapshot();
     window.vPortfolioApi.onEvent(({type, data}) => {
       if(type === "listing_message_created"){
         // Skip the agent's own messages (would never reach here anyway —
