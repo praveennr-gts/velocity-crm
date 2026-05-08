@@ -6,37 +6,61 @@ const{useState,useRef,useCallback,useEffect}=React;
 // Click → navigates to Contacts > Active Clients with the Online filter
 // engaged via the 'velocity:set-online-filter' custom event consumed
 // by ContactsPage.
-function OnlineNavIndicator({onClick}){
-  const get=()=>{
-    if(!window.vRealtime||!window.vRealtime.snapshot)return{count:0,names:[]};
+function OnlineNavIndicator({onClick, contacts}){
+  // Read presence + resolve a friendly name for each online email by
+  // matching against the loaded contacts list. Falls back to email
+  // when no name is available.
+  const resolve=()=>{
+    if(!window.vRealtime||!window.vRealtime.snapshot)return[];
     const s=window.vRealtime.snapshot();
-    const names=[];
-    for(const k in (s.presence||{})){
-      const p=s.presence[k];
-      if(p&&p.state==="online")names.push(k);
+    const out=[];
+    for(const emailLower in (s.presence||{})){
+      const p=s.presence[emailLower];
+      if(!p||p.state!=="online")continue;
+      const c=(contacts||[]).find(x=>String(x.email||"").toLowerCase().trim()===emailLower);
+      out.push({email:emailLower, name:c?c.name:emailLower});
     }
-    return{count:names.length,names};
+    return out;
   };
-  const[{count,names},setVal]=useState(get);
+  const[list,setList]=useState(resolve);
   useEffect(()=>{
     if(!window.vRealtime)return;
-    const update=()=>setVal(get());
+    const update=()=>setList(resolve());
     update();
     return window.vRealtime.subscribe(update);
-  },[]);
-  if(count===0)return null;
-  // Tooltip lists up to 5 emails; "+N more" trails if longer.
-  const lines=names.slice(0,5).join("\n")+(names.length>5?"\n+"+(names.length-5)+" more":"");
-  return<button
-    title={"Online clients:\n"+lines+"\n\nClick to filter"}
-    onClick={onClick}
-    style={{display:"inline-flex",alignItems:"center",gap:6,height:30,padding:"0 10px",background:"rgba(34,197,94,.15)",border:"1px solid rgba(34,197,94,.45)",borderRadius:15,color:"#fff",fontSize:11.5,fontWeight:700,cursor:"pointer",letterSpacing:".02em",transition:"background .15s, border-color .15s"}}
-    onMouseEnter={e=>{e.currentTarget.style.background="rgba(34,197,94,.30)";e.currentTarget.style.borderColor="rgba(34,197,94,.70)";}}
-    onMouseLeave={e=>{e.currentTarget.style.background="rgba(34,197,94,.15)";e.currentTarget.style.borderColor="rgba(34,197,94,.45)";}}
+  },[contacts]);
+  const[hover,setHover]=useState(false);
+  if(list.length===0)return null;
+  return<div
+    style={{position:"relative",display:"inline-flex"}}
+    onMouseEnter={()=>setHover(true)}
+    onMouseLeave={()=>setHover(false)}
   >
-    <span style={{display:"inline-block",width:8,height:8,borderRadius:"50%",background:"#22c55e",boxShadow:"0 0 6px rgba(34,197,94,.7)"}}/>
-    <span>{count} Online</span>
-  </button>;
+    <button
+      onClick={onClick}
+      aria-label={list.length+" online"}
+      style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:30,height:30,padding:0,background:"transparent",border:"none",cursor:"pointer",borderRadius:6}}
+      onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,.10)";}}
+      onMouseLeave={e=>{e.currentTarget.style.background="transparent";}}
+    >
+      {/* Filled green user — matches the OnlineFilterButton glyph
+          (closed-bottom user from icons.jsx) for visual consistency. */}
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="#22c55e" style={{display:"block",filter:"drop-shadow(0 0 4px rgba(34,197,94,.55))"}}>
+        <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/>
+      </svg>
+    </button>
+    {hover && <div style={{position:"absolute",top:"calc(100% + 6px)",right:0,minWidth:200,background:"#0f1720",color:"#fff",border:"1px solid #2a3444",borderRadius:8,boxShadow:"0 12px 32px rgba(15,23,32,.4)",padding:"10px 12px",fontSize:12,fontFamily:"'Open Sans',sans-serif",zIndex:300,pointerEvents:"none"}}>
+      <div style={{fontSize:10.5,fontWeight:700,color:"#94a3b8",letterSpacing:".06em",textTransform:"uppercase",marginBottom:6}}>{list.length} Online</div>
+      <div style={{display:"flex",flexDirection:"column",gap:4}}>
+        {list.slice(0,6).map(p=><div key={p.email} style={{display:"flex",alignItems:"center",gap:8}}>
+          <span style={{width:7,height:7,borderRadius:"50%",background:"#22c55e",boxShadow:"0 0 4px rgba(34,197,94,.7)",flexShrink:0}}/>
+          <span style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:200}}>{p.name}</span>
+        </div>)}
+        {list.length>6 && <div style={{fontSize:11,color:"#94a3b8",marginTop:2}}>+{list.length-6} more</div>}
+      </div>
+      <div style={{fontSize:10.5,color:"#5a52e0",marginTop:8,fontWeight:600,letterSpacing:".04em",textTransform:"uppercase",borderTop:"1px solid #2a3444",paddingTop:6}}>Click to filter</div>
+    </div>}
+  </div>;
 }
 
 
@@ -1036,13 +1060,13 @@ function App(){
       window.alert(msg);
     }
   };
-  const nav=<div className="top-nav"><div className="tn-logo"><img src="gabriels_logowhite.png" alt="Gabriels Digital Marketing Suite" style={{height:38}}/></div><div className="tn-center">{TN.map(n=>{const isC=n==="Contacts";const isA=n==="Account";return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave={()=>setHv(null)}><div className="tn-item" onClick={()=>{if(isA)return;setTn(n);setDc(null);if(isC)setCp("contacts");}}>{n}</div>{isC&&hv==="Contacts"&&<div className="tn-dd">{CRM_NAV.map(p2=><div key={p2.key} className={"tn-dd-item"+(cp===p2.key?" active":"")} onClick={()=>{setCp(p2.key);setTn("Contacts");setHv(null);setDc(null);}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}{isA&&hv==="Account"&&<div className="tn-dd">{ACCOUNT_NAV.map(p2=><div key={p2.key} className="tn-dd-item" onClick={()=>{setHv(null);if(p2.key==="users")setUsersModalOpen(true);else if(p2.key==="reset")handleResetDemoData();}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}</div>;})}</div>{/* Live online-clients indicator — sits left of the avatar wrap. */}
-<div style={{position:"absolute",right:160,top:"50%",transform:"translateY(-50%)",height:48,display:"flex",alignItems:"center",paddingRight:8}}>
-  <OnlineNavIndicator onClick={()=>{
+  const nav=<div className="top-nav"><div className="tn-logo"><img src="gabriels_logowhite.png" alt="Gabriels Digital Marketing Suite" style={{height:38}}/></div><div className="tn-center">{TN.map(n=>{const isC=n==="Contacts";const isA=n==="Account";return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave={()=>setHv(null)}><div className="tn-item" onClick={()=>{if(isA)return;setTn(n);setDc(null);if(isC)setCp("contacts");}}>{n}</div>{isC&&hv==="Contacts"&&<div className="tn-dd">{CRM_NAV.map(p2=><div key={p2.key} className={"tn-dd-item"+(cp===p2.key?" active":"")} onClick={()=>{setCp(p2.key);setTn("Contacts");setHv(null);setDc(null);}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}{isA&&hv==="Account"&&<div className="tn-dd">{ACCOUNT_NAV.map(p2=><div key={p2.key} className="tn-dd-item" onClick={()=>{setHv(null);if(p2.key==="users")setUsersModalOpen(true);else if(p2.key==="reset")handleResetDemoData();}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}</div>;})}</div>{/* Live online-clients indicator — small green user icon tucked
+    just left of the avatar. Hover popover lists the names. */}
+<div style={{position:"absolute",right:90,top:"50%",transform:"translateY(-50%)",height:48,display:"flex",alignItems:"center"}}>
+  <OnlineNavIndicator contacts={contacts} onClick={()=>{
     setTn("Contacts");
     setCp("contacts");
     setDc(null);
-    // Defer so the page is mounted before the filter is set.
     requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent("velocity:set-online-filter",{detail:{on:true}})));
   }}/>
 </div>

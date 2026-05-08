@@ -111,6 +111,11 @@
     return id;
   }
   function signOut(){
+    // Close the SSE connection FIRST so the server's req.raw 'close'
+    // hook fires markOffline(userId) → presence_changed{state:'offline'}.
+    // Without this, the agent's CRM keeps showing the visitor as online
+    // until the next 60s cleanup sweep on the server.
+    _closeEventStream();
     writeIdentity(null);
     renderHeader();
   }

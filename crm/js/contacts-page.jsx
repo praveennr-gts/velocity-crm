@@ -80,36 +80,37 @@ function useOnlineCount(){
 function OnlineFilterButton({active, onToggle}){
   const n=useOnlineCount();
   const state=active?"selected":(n>0?"active":"inactive");
-  // Single-user icon, closed-bottom body — same glyph used for the
-  // 'Created' activity in icons.jsx so the visual vocabulary is shared.
-  // Filled with currentColor; the wrapper sets the color per state.
+  // Closed-bottom user glyph — same path as the 'Created' icon in
+  // icons.jsx for visual consistency.
   const UserIcon=({color})=>(
-    <svg width="15" height="15" viewBox="0 0 24 24" fill={color} style={{display:"block"}}>
+    <svg width="13" height="13" viewBox="0 0 24 24" fill={color} style={{display:"block"}}>
       <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/>
     </svg>
   );
   const tooltip = state==="inactive" ? "No Clients Are Currently Online"
                 : state==="active"   ? n+" "+(n===1?"client":"clients")+" online — click to filter"
                 : "Showing online clients only — click to clear";
-  const baseStyle={
-    width:30,height:30,borderRadius:5,display:"inline-flex",alignItems:"center",
-    justifyContent:"center",position:"relative",cursor:state==="inactive"?"default":"pointer",
-    transition:"background .15s,border-color .15s",border:"1px solid",
-  };
-  const stateStyle = state==="inactive" ? {background:"#fff",borderColor:"#e5e7eb"}
-                   : state==="active"   ? {background:"#fff",borderColor:"#d4d4e8"}
-                   : /* selected */       {background:"#22c55e",borderColor:"#16a34a"};
-  // Color encodes presence: gray when no one's online, green when at
-  // least one is online, white when filter is engaged.
+  // Match the .vbtn / .vbtn-add toolbar button: no border on the
+  // primary state, solid background, same 30×30 footprint via the
+  // shared class. Color encodes presence; bg encodes the filter state.
+  const cls = state==="selected" ? "vbtn on vbtn-add" : "vbtn";
+  // For active state, override the bg via inline style so it reads
+  // green-tinted without losing the .vbtn shape.
+  const inlineStyle =
+      state==="inactive" ? {cursor:"default"}
+    : state==="active"   ? {}
+    : /* selected */       {background:"#22c55e",borderColor:"#22c55e"};
+  // Color encodes presence: gray when no one's online, green when ≥1
+  // is online, white when the filter is engaged.
   const iconColor = state==="inactive" ? "#cbd5e1"
-                   : state==="active"   ? "#22c55e"
-                   : /* selected */       "#fff";
+                  : state==="active"   ? "#22c55e"
+                  : /* selected */       "#fff";
   const click = ()=>{
     if(state==="inactive") return;
     onToggle();
   };
   return<Tip text={tooltip} pos="top">
-    <button onClick={click} style={{...baseStyle,...stateStyle}}>
+    <button className={cls} onClick={click} style={inlineStyle}>
       <UserIcon color={iconColor}/>
     </button>
   </Tip>;
