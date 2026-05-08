@@ -195,6 +195,40 @@ img,svg{display:block}
 .chat-send{width:30px;height:30px;border-radius:6px;border:none;background:#404078;color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 .chat-send:disabled{background:#cbd5e1;cursor:default}
 .chat-send svg{width:14px;height:14px}
+
+/* ── Anonymous lead-capture popover (Stage 1) ─────────────────────────
+   Small dark floating panel that animates up out of the FAB when an
+   unauthenticated visitor clicks "Ask Your Agent". After submit the
+   popover collapses and the full chat panel (Stage 2) slides in from
+   the right edge.
+   Mirrors the look-and-feel of widely-used chat widgets (LiveChat,
+   Drift, Intercom) so visitors recognize the affordance immediately. */
+.anon-pop{position:fixed;right:24px;bottom:24px;width:340px;max-width:calc(100vw - 32px);height:500px;max-height:calc(100vh - 48px);background:#0f1720;color:#fff;border-radius:12px;box-shadow:0 18px 50px rgba(15,23,32,.45), -16px 0 60px rgba(90,82,224,.28);z-index:1300;display:none;flex-direction:column;font-family:'Montserrat',sans-serif;overflow:hidden;transform:translateY(20px) scale(.92);transform-origin:bottom right;opacity:0;transition:transform .28s cubic-bezier(.2,.9,.3,1.1), opacity .25s ease}
+.anon-pop.open{display:flex;transform:translateY(0) scale(1);opacity:1}
+.anon-pop-hdr{padding:14px 16px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #2a3444}
+.anon-pop-hdr-avatar{width:44px;height:44px;border-radius:50%;background:#5a52e0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;color:#fff;flex-shrink:0;position:relative}
+.anon-pop-hdr-avatar::after{content:"";position:absolute;right:-2px;bottom:-2px;width:12px;height:12px;border-radius:50%;background:#22c55e;border:2px solid #0f1720}
+.anon-pop-hdr-name{flex:1;line-height:1.3}
+.anon-pop-hdr-name .n{font-size:13.5px;font-weight:700}
+.anon-pop-hdr-name .s{font-size:11.5px;color:#94a3b8}
+.anon-pop-hdr-x{cursor:pointer;color:#94a3b8;font-size:18px;line-height:1;padding:0 4px}
+.anon-pop-hdr-x:hover{color:#fff}
+.anon-pop-body{flex:1;overflow-y:auto;padding:18px 18px 12px}
+.anon-pop-welcome{font-size:13px;line-height:1.55;color:#e2e8f0;margin-bottom:18px}
+.anon-pop-welcome b{color:#fff}
+.anon-pop label{display:block;font-size:11px;font-weight:600;color:#cbd5e1;margin-bottom:5px;letter-spacing:.04em;text-transform:uppercase}
+.anon-pop input,.anon-pop textarea{width:100%;background:#1a2129;color:#fff;border:1px solid #2a3444;border-radius:6px;padding:10px 12px;font-size:13px;font-family:inherit;margin-bottom:14px;outline:none;transition:border-color .15s}
+.anon-pop input:focus,.anon-pop textarea:focus{border-color:#5a52e0}
+.anon-pop input::placeholder,.anon-pop textarea::placeholder{color:#64748b}
+.anon-pop-submit{width:100%;padding:12px;background:#5a52e0;color:#fff;border:none;border-radius:6px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit;letter-spacing:.02em;transition:background .15s}
+.anon-pop-submit:hover{background:#4a42d0}
+.anon-pop-submit:disabled{background:#2a3444;cursor:not-allowed}
+.anon-pop-helper{margin-top:14px;font-size:10.5px;color:#64748b;text-align:center;line-height:1.55}
+.anon-pop-status{margin-top:14px;font-size:12px;color:#94a3b8;line-height:1.5;min-height:14px}
+.anon-pop-verify{background:#1a2129;border:1px solid #2a3444;border-radius:6px;padding:14px;margin-top:14px}
+.anon-pop-verify h4{font-size:13px;font-weight:700;color:#fff;margin:0 0 6px}
+.anon-pop-verify p{font-size:12px;color:#cbd5e1;margin:0 0 10px;line-height:1.5}
+.anon-pop-verify button{padding:9px 14px;background:#5a52e0;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
 </style>
 </head>
 <body>
@@ -381,11 +415,36 @@ img,svg{display:block}
   </div>
 </footer>
 
-<!-- ── Floating chat button + panel ──────────────────────────────────── -->
+<!-- ── Floating chat button + popover (Stage 1) + panel (Stage 2) ──── -->
 <button id="chatFab" class="chat-fab" type="button">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
   Ask Your Agent
 </button>
+<aside id="chatAnonPop" class="anon-pop" aria-hidden="true">
+  <div class="anon-pop-hdr">
+    <div class="anon-pop-hdr-avatar">A</div>
+    <div class="anon-pop-hdr-name">
+      <div class="n">Affinity Real Estate</div>
+      <div class="s">Live agent</div>
+    </div>
+    <span id="chatAnonPopX" class="anon-pop-hdr-x" title="Close">×</span>
+  </div>
+  <div class="anon-pop-body">
+    <div class="anon-pop-welcome">
+      <b>Hi! 👋</b><br/>
+      Tell us a bit about yourself and we'll connect you with an agent.
+    </div>
+    <form id="chatAnonForm">
+      <label for="anonName">Name</label>
+      <input id="anonName" name="name" type="text" placeholder="Full name" required autocomplete="name"/>
+      <label for="anonEmail">Email</label>
+      <input id="anonEmail" name="email" type="email" placeholder="you@example.com" required autocomplete="email"/>
+      <button type="submit" class="anon-pop-submit">Start Chat</button>
+      <div class="anon-pop-helper">Already have an account? Use the same email — we'll send you a sign-in link.</div>
+    </form>
+    <div id="chatAnonStatus" class="anon-pop-status"></div>
+  </div>
+</aside>
 <aside id="chatPanel" class="chat-panel" aria-hidden="true">
   <div class="chat-hdr">
     <div class="chat-hdr-title">Chat About This Listing</div>
@@ -610,13 +669,10 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
     async function loadThread(){
       const id = VP.currentUser();
       if(!id || !id.accountId){
-        // Anonymous → render the lead-capture form INSIDE the panel
-        // body instead of a separate modal. The transition feels
-        // continuous: visitor clicks the FAB, the same panel they'll
-        // chat in slides open, and the form is the first thing they
-        // see. After submit the same panel re-renders into the chat
-        // thread without remounting.
-        renderAnonForm();
+        // Defensive — openPanel() shouldn't reach here when logged-out
+        // (the FAB click handler routes to the anon popover instead).
+        // Render a friendly placeholder just in case.
+        bodyEl.innerHTML = '<div class="empty">Sign in to chat about this listing.</div>';
         return;
       }
       bodyEl.innerHTML = '<div class="empty">Loading…</div>';
@@ -628,9 +684,85 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
       }
     }
 
-    // ── Anonymous lead-capture form rendered INSIDE the chat panel ────
-    // Replaces the legacy center-screen modal. After successful submit
-    // the form transitions to the chat thread on the same surface.
+    // ── Anonymous lead-capture popover (Stage 1) ──────────────────────
+    // Visitor not signed in: clicking the FAB opens this small dark
+    // popover anchored bottom-right, animating up from the FAB position
+    // (Drift / LiveChat / Intercom pattern). Form asks Name + Email
+    // only — the visitor types their first chat message in the chat
+    // panel after the popover transitions to Stage 2.
+    function openAnonPopover(){
+      const pop      = document.getElementById("chatAnonPop");
+      const closeX   = document.getElementById("chatAnonPopX");
+      const form     = document.getElementById("chatAnonForm");
+      const statusEl = document.getElementById("chatAnonStatus");
+      if(!pop || !form) return;
+      // Reset any previous state.
+      form.style.display = "block";
+      statusEl.innerHTML = "";
+      form.name.value = "";
+      form.email.value = "";
+      form.querySelector(".anon-pop-submit").disabled = false;
+      pop.setAttribute("aria-hidden","false");
+      requestAnimationFrame(() => pop.classList.add("open"));
+      setTimeout(() => { try{ form.name.focus(); }catch{} }, 250);
+
+      const closePop = () => {
+        pop.classList.remove("open");
+        pop.setAttribute("aria-hidden","true");
+      };
+      closeX.onclick = closePop;
+      form.onsubmit = async e => {
+        e.preventDefault();
+        const name  = form.name.value.trim();
+        const email = form.email.value.trim();
+        if(!name || !email) return;
+        const submitBtn = form.querySelector(".anon-pop-submit");
+        submitBtn.disabled = true;
+        statusEl.style.color = "#94a3b8";
+        statusEl.textContent = "Connecting you to your agent…";
+        try{
+          // Pass listingId so the brand-new-user branch's seed message
+          // (if we ever re-add a message field) lands on this thread.
+          // No 'message' since the visitor types it in chat after.
+          const r = await VP.chatLead(siteId, email, { name, listingId: listing.id });
+          if(r.created){
+            VP.establishSession({user:r.user, account:r.account});
+            closePop();
+            // Stage 2: open the actual chat panel and let the visitor
+            // type their first message there.
+            openPanel();
+          } else if(r.needsVerify){
+            form.style.display = "none";
+            statusEl.innerHTML = ''
+              + '<div class="anon-pop-verify">'
+              +   '<h4>Check your email</h4>'
+              +   '<p>We sent a sign-in link to <b>' + escapeHtml(email) + '</b>. Click it to continue.</p>'
+              +   (r.devVerifyUrl ? '<button data-dev type="button">Dev: open verify link</button>' : '')
+              + '</div>';
+            const dev = statusEl.querySelector("[data-dev]");
+            if(dev){
+              dev.onclick = async () => {
+                try{
+                  const v = await VP.verifyMagicLink(r.devToken);
+                  VP.establishSession({user:v.user, account:v.account});
+                  closePop();
+                  openPanel();
+                }catch(err){
+                  statusEl.innerHTML = '<div style="color:#fca5a5">Verify failed: ' + escapeHtml(err.message||"") + '</div>';
+                }
+              };
+            }
+          }
+        }catch(err){
+          submitBtn.disabled = false;
+          statusEl.style.color = "#fca5a5";
+          statusEl.textContent = "Couldn't send: " + (err?.message||err);
+        }
+      };
+    }
+
+    // Legacy in-panel form (no longer reachable from openPanel; kept as
+    // a guarded fallback so old code paths don't blow up).
     function renderAnonForm(){
       // Hide the input bar while the form is visible.
       const inputBar = panel.querySelector(".chat-input-bar");
@@ -871,10 +1003,14 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
     }
 
     fab.addEventListener("click", () => {
-      // Always open the SAME chat panel surface. openPanel → loadThread,
-      // which decides whether to render the anonymous form (logged out)
-      // or the actual chat thread (signed in). The continuity is the
-      // point — visitor never feels a context switch.
+      const id = VP.currentUser();
+      if(!id || !id.accountId){
+        // Stage 1: animated popover anchored bottom-right with the
+        // welcome + Name + Email form (LiveChat/Drift/Intercom pattern).
+        openAnonPopover();
+        return;
+      }
+      // Stage 2 (already signed in): jump straight to the slide-in chat.
       openPanel();
     });
     closeBtn.addEventListener("click", closePanel);
