@@ -203,7 +203,7 @@ img,svg{display:block}
    the right edge.
    Mirrors the look-and-feel of widely-used chat widgets (LiveChat,
    Drift, Intercom) so visitors recognize the affordance immediately. */
-.anon-pop{position:fixed;right:24px;bottom:24px;width:340px;max-width:calc(100vw - 32px);height:500px;max-height:calc(100vh - 48px);background:#0f1720;color:#fff;border-radius:12px;box-shadow:0 0 60px rgba(255,255,255,.18), 0 0 30px rgba(255,255,255,.12), 0 18px 50px rgba(15,23,32,.45);z-index:1300;display:none;flex-direction:column;font-family:'Montserrat',sans-serif;overflow:hidden;transform:translateY(20px) scale(.92);transform-origin:bottom right;opacity:0;transition:transform .28s cubic-bezier(.2,.9,.3,1.1), opacity .25s ease}
+.anon-pop{position:fixed;right:24px;bottom:24px;width:340px;max-width:calc(100vw - 32px);height:500px;max-height:calc(100vh - 48px);background:#0f1720;color:#fff;border-radius:12px;box-shadow:0 0 60px rgba(255,255,255,.18), 0 0 30px rgba(255,255,255,.12), 0 18px 50px rgba(15,23,32,.45);z-index:1300;display:none;flex-direction:column;font-family:'Montserrat',sans-serif;overflow:hidden;transform:translateY(40px) scale(.85);transform-origin:bottom right;opacity:0;transition:transform .50s cubic-bezier(.2,.85,.3,1.05), opacity .45s ease}
 .anon-pop.open{display:flex;transform:translateY(0) scale(1);opacity:1}
 .anon-pop-hdr{padding:14px 16px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #2a3444}
 .anon-pop-hdr-avatar{width:44px;height:44px;border-radius:50%;background:#5a52e0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;color:#fff;flex-shrink:0;position:relative}
@@ -762,10 +762,13 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
           +     '<input name="password" type="password" placeholder="Password" required style="width:100%;background:#0f1720;color:#fff;border:1px solid #2a3444;border-radius:5px;padding:9px 11px;font-size:13px;font-family:inherit;margin-bottom:10px;outline:none"/>'
           +     '<button type="submit" style="width:100%;padding:10px;background:#5a52e0;color:#fff;border:none;border-radius:5px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit">Sign In</button>'
           +   '</form>'
-          +   '<div style="margin-top:10px;font-size:11px;color:#94a3b8;text-align:center">'
-          +     'or <span data-link style="color:#a5a0ff;cursor:pointer;text-decoration:underline">send me a sign-in link</span>'
+          +   '<div style="margin:14px 0 10px;display:flex;align-items:center;gap:8px;color:#64748b;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase">'
+          +     '<div style="flex:1;height:1px;background:#2a3444"></div>'
+          +     '<span>OR</span>'
+          +     '<div style="flex:1;height:1px;background:#2a3444"></div>'
           +   '</div>'
-          +   '<div data-pwd-err style="margin-top:8px;font-size:11.5px;color:#fca5a5;min-height:14px"></div>'
+          +   '<button data-link type="button" style="width:100%;padding:10px;background:rgba(255,255,255,.06);color:#e2e8f0;border:1px solid rgba(255,255,255,.18);border-radius:5px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;transition:background .15s, border-color .15s" onmouseover="this.style.background=\'rgba(255,255,255,.12)\';this.style.borderColor=\'rgba(255,255,255,.28)\'" onmouseout="this.style.background=\'rgba(255,255,255,.06)\';this.style.borderColor=\'rgba(255,255,255,.18)\'">Email Sign-In Link</button>'
+          +   '<div data-pwd-err style="margin-top:10px;font-size:11.5px;color:#fca5a5;min-height:14px"></div>'
           + '</div>';
         const pwdForm = statusEl.querySelector("[data-pwd]");
         const errEl   = statusEl.querySelector("[data-pwd-err]");
