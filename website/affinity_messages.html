@@ -174,7 +174,16 @@ function loadListingsCatalog(){
 
 // State
 let allMessages = [];
-let activeThreadId = null; // listingId or '__direct__'
+// Pre-select a thread if the URL says so. Notification toasts on other
+// pages route here with ?thread=direct or ?thread=<listingId>. We keep
+// the convention that 'direct' maps to our internal '__direct__' bucket.
+const _initialThread = (() => {
+  const m = /[?&]thread=([^&]+)/.exec(window.location.search);
+  if(!m) return null;
+  const v = decodeURIComponent(m[1]);
+  return v === "direct" ? "__direct__" : v;
+})();
+let activeThreadId = _initialThread;
 const PEXELS_THUMB = "https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg?auto=compress&cs=tinysrgb&w=300";
 
 // ── Auth gate ───────────────────────────────────────────────────────

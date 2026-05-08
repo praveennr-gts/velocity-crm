@@ -1085,6 +1085,15 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
       // Stage 2 (already signed in): jump straight to the slide-in chat.
       openPanel();
     });
+
+    // Auto-open the chat panel on page load if requested via the URL
+    // (e.g. visitor clicked a notification toast on another page →
+    // portfolio-client.js navigated here with ?openChat=1).
+    if(VP.currentUser() && /[?&]openChat=1\b/.test(window.location.search)){
+      // Wait a tick so the slide-in animation reads as a deliberate
+      // motion rather than competing with the page paint.
+      setTimeout(openPanel, 250);
+    }
     closeBtn.addEventListener("click", closePanel);
 
     // Send-button enable/disable mirrors the input's value.

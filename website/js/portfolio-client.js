@@ -463,15 +463,17 @@
       const addr = _resolveListingAddress(data.listingId) || "a listing";
       _showGlobalToast({
         title:    "Your agent replied",
-        subtitle: "About " + addr,
+        subtitle: data.listingId ? ("About " + addr) : "Direct message",
         body:     data.body || "",
         onClick:  () => {
           if(data.listingId){
-            window.location.href = "affinity_listing.html?id=" + encodeURIComponent(data.listingId);
+            // Per-listing reply → listing detail page with the chat
+            // panel auto-opening (the page reads ?openChat=1 on load).
+            window.location.href = "affinity_listing.html?id=" + encodeURIComponent(data.listingId) + "&openChat=1";
           } else {
-            // General-thread message — go to portfolio (will become Messages
-            // inbox in Step D). For now portfolio is the natural landing.
-            window.location.href = "affinity_portfolio.html";
+            // Direct message → Messages inbox with the direct thread
+            // pre-selected.
+            window.location.href = "affinity_messages.html?thread=direct";
           }
         },
       });
