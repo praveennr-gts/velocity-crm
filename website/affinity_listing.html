@@ -721,36 +721,25 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
         statusEl.style.color = "#94a3b8";
         statusEl.textContent = "Connecting you to your agent…";
         try{
-          // Pass listingId so the brand-new-user branch's seed message
-          // (if we ever re-add a message field) lands on this thread.
-          // No 'message' since the visitor types it in chat after.
           const r = await VP.chatLead(siteId, email, { name, listingId: listing.id });
           if(r.created){
+            // Brand-new user — silent registration; jump straight to
+            // the chat panel.
             VP.establishSession({user:r.user, account:r.account});
             closePop();
-            // Stage 2: open the actual chat panel and let the visitor
-            // type their first message there.
             openPanel();
-          } else if(r.needsVerify){
+            return;
+          }
+          if(r.needsVerify){
             form.style.display = "none";
-            statusEl.innerHTML = ''
-              + '<div class="anon-pop-verify">'
-              +   '<h4>Check your email</h4>'
-              +   '<p>We sent a sign-in link to <b>' + escapeHtml(email) + '</b>. Click it to continue.</p>'
-              +   (r.devVerifyUrl ? '<button data-dev type="button">Dev: open verify link</button>' : '')
-              + '</div>';
-            const dev = statusEl.querySelector("[data-dev]");
-            if(dev){
-              dev.onclick = async () => {
-                try{
-                  const v = await VP.verifyMagicLink(r.devToken);
-                  VP.establishSession({user:v.user, account:v.account});
-                  closePop();
-                  openPanel();
-                }catch(err){
-                  statusEl.innerHTML = '<div style="color:#fca5a5">Verify failed: ' + escapeHtml(err.message||"") + '</div>';
-                }
-              };
+            if(r.hasPassword){
+              // Returning user with a password — let them sign in
+              // directly. Faster than checking email. Magic link is
+              // offered as a secondary option.
+              renderPasswordSignIn(email, r.magicLinkToken || null);
+            } else {
+              // No password set — magic link is the only path.
+              renderCheckEmail(email, r.magicLinkToken || null);
             }
           }
         }catch(err){
@@ -759,6 +748,78 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
           statusEl.textContent = "Couldn't send: " + (err?.message||err);
         }
       };
+
+      // ── Returning-user password sign-in inside the popover ─────────
+      // Shown when /chat-leads tells us the email exists and has a
+      // password set. Submit hits /users/login. Below the form we
+      // offer a "send me a sign-in link" alternative.
+      function renderPasswordSignIn(email, magicToken){
+        statusEl.innerHTML = ''
+          + '<div class="anon-pop-verify">'
+          +   '<h4>Welcome back</h4>'
+          +   '<p>Sign in to continue your conversation.</p>'
+          +   '<form data-pwd>'
+          +     '<input name="password" type="password" placeholder="Password" required style="width:100%;background:#0f1720;color:#fff;border:1px solid #2a3444;border-radius:5px;padding:9px 11px;font-size:13px;font-family:inherit;margin-bottom:10px;outline:none"/>'
+          +     '<button type="submit" style="width:100%;padding:10px;background:#5a52e0;color:#fff;border:none;border-radius:5px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit">Sign In</button>'
+          +   '</form>'
+          +   '<div style="margin-top:10px;font-size:11px;color:#94a3b8;text-align:center">'
+          +     'or <span data-link style="color:#a5a0ff;cursor:pointer;text-decoration:underline">send me a sign-in link</span>'
+          +   '</div>'
+          +   '<div data-pwd-err style="margin-top:8px;font-size:11.5px;color:#fca5a5;min-height:14px"></div>'
+          + '</div>';
+        const pwdForm = statusEl.querySelector("[data-pwd]");
+        const errEl   = statusEl.querySelector("[data-pwd-err]");
+        const linkBtn = statusEl.querySelector("[data-link]");
+        pwdForm.onsubmit = async e => {
+          e.preventDefault();
+          errEl.textContent = "";
+          const pwd = pwdForm.password.value;
+          try{
+            const v = await VP.signIn(siteId, email, pwd);
+            // signIn already stored identity + opened the SSE stream.
+            // Just close popover and open chat.
+            void v;  // (unused — signIn updated VP state)
+            closePop();
+            openPanel();
+          }catch(err){
+            errEl.textContent = err.message || "Couldn't sign in";
+          }
+        };
+        linkBtn.onclick = () => renderCheckEmail(email, magicToken);
+      }
+
+      // ── 'Check your email' state (production-grade copy) ───────────
+      // Shown to returning users without a password (or those who picked
+      // 'send me a link instead'). In dev the response carries the
+      // magic-link token so we silently auto-verify after a brief
+      // delay — it mimics the visitor opening their inbox and clicking
+      // the link, end-to-end. In production the magic link only lives
+      // in the actual email; this UI sits as the visitor's confirmation
+      // until they click through from their inbox.
+      function renderCheckEmail(email, magicToken){
+        statusEl.innerHTML = ''
+          + '<div class="anon-pop-verify">'
+          +   '<h4>Check your email</h4>'
+          +   '<p>We sent a sign-in link to <b>' + escapeHtml(email) + '</b>. Click the link to continue your conversation.</p>'
+          +   '<div style="font-size:11px;color:#94a3b8;margin-top:6px">The link expires in 15 minutes.</div>'
+          + '</div>';
+        // Dev-only auto-verify so the simulation flow completes without
+        // needing real email infrastructure. Production omits the token
+        // from the response, so this branch silently no-ops there.
+        if(magicToken){
+          setTimeout(async () => {
+            try{
+              const v = await VP.verifyMagicLink(magicToken);
+              VP.establishSession({user:v.user, account:v.account});
+              closePop();
+              openPanel();
+            }catch{
+              // Leave the "check your email" message in place; visitor
+              // can manually click the real link from their inbox.
+            }
+          }, 1500);
+        }
+      }
     }
 
     // Legacy in-panel form (no longer reachable from openPanel; kept as

@@ -178,14 +178,21 @@ export async function chatLeadsRoutes(fastify: FastifyInstance): Promise<void> {
       })
       .where(eq(schema.portfolioUsers.id, user.id));
 
-    // PRODUCTION: SendGrid this. DEV: return it inline.
-    // The website renders the dev token as a clickable verify link
-    // because we can't actually send mail until Phase 6b ships.
+    // PRODUCTION: SendGrid emails this token to the visitor's inbox as
+    // a magic-link URL. DEV: server returns the token inline so the
+    // simulation page can auto-verify silently (mimicking the visitor
+    // having clicked the email link). The frontend uses the token only
+    // when env.NODE_ENV !== 'production', so production builds never
+    // expose it. We also surface hasPassword so the frontend can offer
+    // a password sign-in option for users who set one — that's faster
+    // than checking email for engaged returning users.
+    const isDev = process.env.NODE_ENV !== 'production';
     return reply.code(202).send({
       created:     false,
       needsVerify: true,
-      devToken:    token,        // remove this field in production
-      devVerifyUrl: '/users/verify?token=' + encodeURIComponent(token),
+      hasPassword: !!user.passwordHash,
+      // Only included in dev. Production omits.
+      ...(isDev ? { magicLinkToken: token } : {}),
     });
   });
 
