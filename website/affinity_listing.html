@@ -559,6 +559,12 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
   // Same /listing-messages endpoints the agent's CRM panel hits, so both
   // sides see the same thread. Panel opens on the floating "Ask Your
   // Agent" button; gates on sign-in (re-uses ensureSignedIn).
+  // Tell portfolio-client.js that we're the listing detail page for THIS
+  // listing. Its global agent-reply toast then suppresses messages on
+  // this listing (we have our own per-listing toast/badge UX below).
+  if(VP && typeof VP.setListingPageContext === "function"){
+    VP.setListingPageContext(listing.id);
+  }
   (function wireChat(){
     const fab        = document.getElementById("chatFab");
     const panel      = document.getElementById("chatPanel");

@@ -323,11 +323,112 @@
     ),
   };
 
+  // ── Global agent-reply toast ─────────────────────────────────────────
+  // Shows a small slide-in toast bottom-right whenever the visitor's
+  // agent posts a message — on ANY page of the site, not just the
+  // listing detail page. Click → navigate to the listing detail page
+  // (or to My Portfolio for general-thread messages, in a future
+  // schema change).
+  //
+  // The listing detail page registers itself via setListingPageContext
+  // so we can SUPPRESS the global toast for messages on the listing
+  // the visitor is already viewing — that page has its own per-listing
+  // toast/badge UX.
+  let _scopedListingId = null;
+  function setListingPageContext(listingId){ _scopedListingId = String(listingId||"") || null; }
+  function clearListingPageContext(){ _scopedListingId = null; }
+
+  function _escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  }
+  function _resolveListingAddress(listingId){
+    // Best-effort — both the website's affinity-data.js and the CRM
+    // publish their listings into localStorage 'affinity:listings'.
+    try{
+      const raw = localStorage.getItem("affinity:listings");
+      if(!raw) return null;
+      const all = JSON.parse(raw);
+      if(!Array.isArray(all)) return null;
+      const m = all.find(l => String(l.id) === String(listingId));
+      return m ? m.addr : null;
+    }catch{ return null; }
+  }
+
+  function _showGlobalToast(opts){
+    const t = document.createElement("div");
+    t.style.cssText = "position:fixed;right:24px;bottom:90px;width:300px;max-width:calc(100vw - 48px);background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;box-shadow:0 10px 28px rgba(15,23,32,.18);z-index:5000;cursor:pointer;font-family:'Montserrat',sans-serif;font-size:12.5px;color:#1f1f1f;display:flex;gap:10px;align-items:flex-start;transform:translateY(20px);opacity:0;transition:transform .25s ease, opacity .25s ease";
+    t.innerHTML = ''
+      + '<div style="width:30px;height:30px;border-radius:50%;background:#404078;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-weight:700;font-size:11px">A</div>'
+      + '<div style="flex:1;min-width:0">'
+      +   '<div style="font-weight:700;font-size:12.5px;display:flex;justify-content:space-between;gap:8px">'
+      +     '<span>'+_escapeHtml(opts.title)+'</span>'
+      +     '<span style="font-size:10px;color:#999;font-weight:500">just now</span>'
+      +   '</div>'
+      +   (opts.subtitle ? '<div style="font-size:11px;color:#999;margin-top:2px">'+_escapeHtml(opts.subtitle)+'</div>' : '')
+      +   '<div style="font-size:11.5px;color:#58585a;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">'+_escapeHtml(opts.body||"")+'</div>'
+      +   '<div style="font-size:10px;color:#404078;margin-top:6px;font-weight:600;text-transform:uppercase;letter-spacing:.04em">Click to open →</div>'
+      + '</div>'
+      + '<span data-act="x" style="color:#999;font-size:16px;line-height:1;cursor:pointer;padding:0 2px">×</span>';
+    document.body.appendChild(t);
+    requestAnimationFrame(()=>{ t.style.transform="translateY(0)"; t.style.opacity="1"; });
+    const dismiss = ()=>{
+      t.style.transform="translateY(20px)"; t.style.opacity="0";
+      setTimeout(()=>t.remove(), 260);
+    };
+    const timer = setTimeout(dismiss, 12000);
+    t.addEventListener("click", e => {
+      clearTimeout(timer);
+      if(e.target && e.target.dataset && e.target.dataset.act === "x"){ dismiss(); return; }
+      if(opts.onClick) opts.onClick();
+      dismiss();
+    });
+  }
+
+  // Subscribe once, after the API client is fully initialized.
+  function _wireGlobalToast(){
+    if(typeof window.vPortfolioVisitor.onEvent !== "function") return;
+    window.vPortfolioVisitor.onEvent(({type, data}) => {
+      if(type !== "listing_message_created") return;
+      // Only show toasts to recipients (not echoes of own messages).
+      // Server already filters, but defensive: agent's reply has
+      // authorAgentId set, visitor reply has authorUserId set.
+      if(!data.authorAgentId) return;
+      // Only show for accounts the visitor belongs to.
+      const id = readIdentity();
+      if(!id || !id.accountId || data.accountId !== id.accountId) return;
+      // If we're on the listing detail page for THIS listing, the
+      // page handles it (live-append or per-page toast). Skip.
+      if(_scopedListingId && _scopedListingId === String(data.listingId)) return;
+      const addr = _resolveListingAddress(data.listingId) || "a listing";
+      _showGlobalToast({
+        title:    "Your agent replied",
+        subtitle: "About " + addr,
+        body:     data.body || "",
+        onClick:  () => {
+          if(data.listingId){
+            window.location.href = "affinity_listing.html?id=" + encodeURIComponent(data.listingId);
+          } else {
+            // General-thread message — go to portfolio (will become Messages
+            // inbox in Step D). For now portfolio is the natural landing.
+            window.location.href = "affinity_portfolio.html";
+          }
+        },
+      });
+    });
+  }
+
+  // Expose context setters so listing detail pages can suppress the
+  // global toast for their own listing.
+  window.vPortfolioVisitor.setListingPageContext   = setListingPageContext;
+  window.vPortfolioVisitor.clearListingPageContext = clearListingPageContext;
+
   // Auto-render the header chip and (if signed in) open the event stream
-  // once the DOM is ready.
+  // once the DOM is ready. Wire the global toast at the same time so it
+  // listens for the rest of the page's lifetime.
   function _bootDom(){
     renderHeader();
     if(readIdentity()) _openEventStream();
+    _wireGlobalToast();
   }
   if(document.readyState==="loading"){
     document.addEventListener("DOMContentLoaded", _bootDom);
