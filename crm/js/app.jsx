@@ -49,7 +49,12 @@ function OnlineNavIndicator({onClick, contacts}){
         <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/>
       </svg>
     </button>
-    {hover && <div style={{position:"fixed",top:66,right:88,minWidth:220,background:"#0f1720",color:"#fff",border:"1px solid #2a3444",borderRadius:8,boxShadow:"0 12px 32px rgba(15,23,32,.4)",padding:"10px 12px",fontSize:12,fontFamily:"'Open Sans',sans-serif",zIndex:9999,pointerEvents:"none"}}>
+    {hover && <div style={{position:"fixed",top:62,right:78,minWidth:200,background:"#0f1720",color:"#fff",border:"1px solid #2a3444",borderRadius:8,boxShadow:"0 12px 32px rgba(15,23,32,.4)",padding:"10px 12px",fontSize:12,fontFamily:"'Open Sans',sans-serif",zIndex:9999,pointerEvents:"none"}}>
+      {/* Arrow pointing up to the icon — visually connects the popover
+          to the trigger and disambiguates which icon owns this menu. */}
+      <span style={{position:"absolute",top:-6,right:14,width:12,height:6,overflow:"hidden"}}>
+        <span style={{position:"absolute",top:1,left:0,width:12,height:12,background:"#0f1720",border:"1px solid #2a3444",transform:"rotate(45deg)",transformOrigin:"center"}}/>
+      </span>
       <div style={{fontSize:10.5,fontWeight:700,color:"#94a3b8",letterSpacing:".06em",textTransform:"uppercase",marginBottom:6}}>{list.length} Online</div>
       <div style={{display:"flex",flexDirection:"column",gap:4}}>
         {list.slice(0,6).map(p=><div key={p.email} style={{display:"flex",alignItems:"center",gap:8}}>
@@ -1063,7 +1068,7 @@ function App(){
   const nav=<div className="top-nav"><div className="tn-logo"><img src="gabriels_logowhite.png" alt="Gabriels Digital Marketing Suite" style={{height:38}}/></div><div className="tn-center">{TN.map(n=>{const isC=n==="Contacts";const isA=n==="Account";return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave={()=>setHv(null)}><div className="tn-item" onClick={()=>{if(isA)return;setTn(n);setDc(null);if(isC)setCp("contacts");}}>{n}</div>{isC&&hv==="Contacts"&&<div className="tn-dd">{CRM_NAV.map(p2=><div key={p2.key} className={"tn-dd-item"+(cp===p2.key?" active":"")} onClick={()=>{setCp(p2.key);setTn("Contacts");setHv(null);setDc(null);}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}{isA&&hv==="Account"&&<div className="tn-dd">{ACCOUNT_NAV.map(p2=><div key={p2.key} className="tn-dd-item" onClick={()=>{setHv(null);if(p2.key==="users")setUsersModalOpen(true);else if(p2.key==="reset")handleResetDemoData();}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}</div>;})}</div>{/* Live online-clients indicator — sits just left of the avatar.
     The avatar wrap below is intentionally narrowed to ~90px so the
     avatar-menu hover doesn't eat the indicator's own hover/click. */}
-<div style={{position:"absolute",right:88,top:"50%",transform:"translateY(-50%)",height:48,display:"flex",alignItems:"center",zIndex:5}}>
+<div style={{position:"absolute",right:98,top:"50%",transform:"translateY(-50%)",height:48,display:"flex",alignItems:"center",zIndex:5}}>
   <OnlineNavIndicator contacts={contacts} onClick={()=>{
     setTn("Contacts");
     setCp("contacts");
