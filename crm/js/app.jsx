@@ -61,6 +61,23 @@ function GoogleEventViewer({event,onClose}){
 
 function App(){
   const[cp,setCp]=useState("contacts");const[tn,setTn]=useState("Dashboard");const[hv,setHv]=useState(null);
+
+  // ── App-level chat surface (lifted from PortfolioTab/ListingsTab) ────
+  // Holds the currently-open ListingChatPanel so the panel survives
+  // navigation (Dashboard → Contacts → another contact → back). Also
+  // supports a minimized "bubble" form so the agent can keep the chat
+  // accessible without it dominating the screen while they browse.
+  // Shape: { contact, listing, account, minimized:boolean } | null
+  const[activeChat,setActiveChat]=useState(null);
+  const openChat   =React.useCallback((args)=>setActiveChat({...args, minimized:false}),[]);
+  const closeChat  =React.useCallback(()=>setActiveChat(null),[]);
+  const minimizeChat=React.useCallback(()=>setActiveChat(p=>p?{...p,minimized:true}:null),[]);
+  const expandChat =React.useCallback(()=>setActiveChat(p=>p?{...p,minimized:false}:null),[]);
+  React.useEffect(()=>{
+    // Expose the chat helpers globally so toast click-through and the
+    // tab components can drive the panel without prop drilling.
+    window.__velocityChat = { open: openChat, close: closeChat, minimize: minimizeChat, expand: expandChat };
+  },[openChat,closeChat,minimizeChat,expandChat]);
   // Initial state: in-memory IC seed, replaced on mount (and on persona
   // change) by an API fetch when the API is reachable. On API failure we
   // keep the seed so the app remains usable offline.
@@ -1005,7 +1022,23 @@ function App(){
     running. When emailUser is null we still render it so persona-change
     hydration runs as soon as a provider is connected. */}
 <div style={{display:(tn==="Contacts"&&cp==="contacts")?"flex":"none",flex:1,flexDirection:"column",minHeight:0,width:"100%"}}><ContactsPage contacts={contacts} setContacts={setContacts} tags={tags} setTags={setTags} sources={sources} setSources={setSources} types={types} setTypes={setTypes} onViewContact={(c,personId)=>{scrollToPersonRef.current=personId||null;setDc(c);}} filteredRef={filteredRef} onLogActivity={logActivity} onContactCreated={logContactCreated} activities={activities} onDeleteContact={deleteContactCascade} onPersonTransfer={transferPlannedActivities} onContactAction={handleContactAction} emailUser={emailUser} connectProvider={connectProvider} disconnectProvider={disconnectProvider} openConnectModal={openConnectModal} contactsConnectIntentRef={contactsConnectIntentRef}/></div>
-{tn==="Dashboard"?<DashboardPage contacts={contacts} setContacts={setContacts} activities={activities} setActivities={setActivities} tags={tags} sources={sources} types={types} leads={leads} setLeads={setLeads} inbox={inbox} setInbox={setInbox} glowIds={glowIds} viewReset={viewReset} onViewContact={(c,personId,tab)=>{scrollToPersonRef.current=personId||null;setInitialDetailTab(tab||null);setDc(c);}} onLogActivity={logActivity} onContactCreated={logContactCreated} onUpdateContactTags={updateContactTags} onUpdateContactTypes={updateContactTypes} onAddTag={addTag} onDeleteTag={deleteTag} onEditContact={applyContactUpdate} onDeleteContact={deleteContactCascade} onContactAction={handleContactAction} onChangeStatus={changeContactStatus} onToast={(m,d)=>{setToast(m);setTimeout(()=>setToast(null),d||2500);}}/>:tn==="Contacts"&&cp==="contacts"?null:tn==="Contacts"&&cp!=="contacts"?<div style={{padding:40,textAlign:"center",color:TXTSUB}}>{pt} — coming soon</div>:<div style={{padding:40,textAlign:"center",color:TXTSUB}}>{tn}</div>}</div>{dc&&<div style={{position:"absolute",inset:0,background:"#fff",display:"flex",flexDirection:"column",zIndex:10}}><DetailPage contact={dc} scrollToPersonRef={scrollToPersonRef} initialTab={initialDetailTab} tags={tags} onAddTag={addTag} onBack={()=>{setInitialDetailTab(null);setDc(null);}} onSave={u=>{setContacts(p=>p.map(c=>c.id===u.id?u:c));setDc(u);}} contacts={filteredRef.current} allContacts={contacts} onNavigate={c=>setDc(c)} activities={activities} gCalOrphans={gCalOrphans} onLogActivity={logActivity} onDeleteActivity={deleteActivity} onDeleteOrphan={deleteGCalOrphan} onDeleteContact={()=>{deleteContactCascade(dc.id);setDc(null);setToast("Contact deleted");}} onContactAction={r=>{handleContactAction(r);}} emailUser={emailUser} connectProvider={connectProvider} disconnectProvider={disconnectProvider} openConnectModal={openConnectModal}/></div>}</div>{!activeAgent&&!adminMode&&typeof InviteGate==="function"&&<InviteGate/>}{usersModalOpen&&typeof UsersModal==="function"&&<UsersModal onClose={()=>setUsersModalOpen(false)}/>}{typeof ApiTestPanel==="function"&&<ApiTestPanel/>}{toast&&<Toast msg={toast} onDone={()=>setToast(null)}/>}{conflictOpen&&conflictOpen.orphan&&<GoogleEventViewer event={conflictOpen.activity} onClose={()=>setConflictOpen(null)}/>}{conflictOpen&&!conflictOpen.orphan&&(()=>{const a=conflictOpen.activity;const c=contactsRef.current?.find(x=>x.id===a.cid);const actionKey={Call:"call",Tour:"tour",Meeting:"meeting",Text:"sms",Task:"task"}[a.t];if(!actionKey||!c)return null;return<ActivityModalShared contact={c} action={actionKey} existing={a} zIndex={1200} onClose={()=>setConflictOpen(null)} onLog={(rec)=>{logActivity(rec);setConflictOpen(null);}}/>;})()}</div>;
+{tn==="Dashboard"?<DashboardPage contacts={contacts} setContacts={setContacts} activities={activities} setActivities={setActivities} tags={tags} sources={sources} types={types} leads={leads} setLeads={setLeads} inbox={inbox} setInbox={setInbox} glowIds={glowIds} viewReset={viewReset} onViewContact={(c,personId,tab)=>{scrollToPersonRef.current=personId||null;setInitialDetailTab(tab||null);setDc(c);}} onLogActivity={logActivity} onContactCreated={logContactCreated} onUpdateContactTags={updateContactTags} onUpdateContactTypes={updateContactTypes} onAddTag={addTag} onDeleteTag={deleteTag} onEditContact={applyContactUpdate} onDeleteContact={deleteContactCascade} onContactAction={handleContactAction} onChangeStatus={changeContactStatus} onToast={(m,d)=>{setToast(m);setTimeout(()=>setToast(null),d||2500);}}/>:tn==="Contacts"&&cp==="contacts"?null:tn==="Contacts"&&cp!=="contacts"?<div style={{padding:40,textAlign:"center",color:TXTSUB}}>{pt} — coming soon</div>:<div style={{padding:40,textAlign:"center",color:TXTSUB}}>{tn}</div>}</div>{dc&&<div style={{position:"absolute",inset:0,background:"#fff",display:"flex",flexDirection:"column",zIndex:10}}><DetailPage contact={dc} scrollToPersonRef={scrollToPersonRef} initialTab={initialDetailTab} tags={tags} onAddTag={addTag} onBack={()=>{setInitialDetailTab(null);setDc(null);}} onSave={u=>{setContacts(p=>p.map(c=>c.id===u.id?u:c));setDc(u);}} contacts={filteredRef.current} allContacts={contacts} onNavigate={c=>setDc(c)} activities={activities} gCalOrphans={gCalOrphans} onLogActivity={logActivity} onDeleteActivity={deleteActivity} onDeleteOrphan={deleteGCalOrphan} onDeleteContact={()=>{deleteContactCascade(dc.id);setDc(null);setToast("Contact deleted");}} onContactAction={r=>{handleContactAction(r);}} emailUser={emailUser} connectProvider={connectProvider} disconnectProvider={disconnectProvider} openConnectModal={openConnectModal}/></div>}</div>{!activeAgent&&!adminMode&&typeof InviteGate==="function"&&<InviteGate/>}{usersModalOpen&&typeof UsersModal==="function"&&<UsersModal onClose={()=>setUsersModalOpen(false)}/>}{typeof ApiTestPanel==="function"&&<ApiTestPanel/>}{/* App-level chat panel — rendered here so it persists across navigation
+   (Dashboard ↔ Contacts ↔ contact detail). Minimized state collapses
+   it to a small floating bubble bottom-right; click to re-expand. */}
+{activeChat&&!activeChat.minimized&&typeof ListingChatPanel==="function"&&
+  <ListingChatPanel
+    listing={activeChat.listing}
+    contact={activeChat.contact}
+    account={activeChat.account}
+    onClose={closeChat}
+    onMinimize={minimizeChat}/>}
+{activeChat&&activeChat.minimized&&typeof ChatBubble==="function"&&
+  <ChatBubble
+    contact={activeChat.contact}
+    listing={activeChat.listing}
+    onExpand={expandChat}
+    onClose={closeChat}/>}
+{toast&&<Toast msg={toast} onDone={()=>setToast(null)}/>}{conflictOpen&&conflictOpen.orphan&&<GoogleEventViewer event={conflictOpen.activity} onClose={()=>setConflictOpen(null)}/>}{conflictOpen&&!conflictOpen.orphan&&(()=>{const a=conflictOpen.activity;const c=contactsRef.current?.find(x=>x.id===a.cid);const actionKey={Call:"call",Tour:"tour",Meeting:"meeting",Text:"sms",Task:"task"}[a.t];if(!actionKey||!c)return null;return<ActivityModalShared contact={c} action={actionKey} existing={a} zIndex={1200} onClose={()=>setConflictOpen(null)} onLog={(rec)=>{logActivity(rec);setConflictOpen(null);}}/>;})()}</div>;
 }
 
 ReactDOM.render(<App/>,document.getElementById("root"));

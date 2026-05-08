@@ -610,7 +610,13 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
     async function loadThread(){
       const id = VP.currentUser();
       if(!id || !id.accountId){
-        bodyEl.innerHTML = '<div class="empty">Sign in to chat about this listing.</div>';
+        // Anonymous → render the lead-capture form INSIDE the panel
+        // body instead of a separate modal. The transition feels
+        // continuous: visitor clicks the FAB, the same panel they'll
+        // chat in slides open, and the form is the first thing they
+        // see. After submit the same panel re-renders into the chat
+        // thread without remounting.
+        renderAnonForm();
         return;
       }
       bodyEl.innerHTML = '<div class="empty">Loading…</div>';
@@ -620,6 +626,74 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
       }catch(e){
         bodyEl.innerHTML = '<div class="empty" style="color:#b91c1c">Couldn\'t load messages: '+(e?.message||e)+'</div>';
       }
+    }
+
+    // ── Anonymous lead-capture form rendered INSIDE the chat panel ────
+    // Replaces the legacy center-screen modal. After successful submit
+    // the form transitions to the chat thread on the same surface.
+    function renderAnonForm(){
+      // Hide the input bar while the form is visible.
+      const inputBar = panel.querySelector(".chat-input-bar");
+      if(inputBar) inputBar.style.display = "none";
+      bodyEl.innerHTML = ''
+        + '<div style="padding:6px 4px 0 4px">'
+        +   '<div style="font-size:12.5px;color:#475569;margin-bottom:14px;line-height:1.5">Send your agent a message — we\'ll start your portfolio at the same time.</div>'
+        +   '<form data-form="anon" style="display:flex;flex-direction:column;gap:10px">'
+        +     '<input name="name"  type="text"  placeholder="Full name"      required style="padding:10px 12px;border:1px solid #d4d4e8;border-radius:6px;font-size:13px;font-family:inherit"/>'
+        +     '<input name="email" type="email" placeholder="Email"          required style="padding:10px 12px;border:1px solid #d4d4e8;border-radius:6px;font-size:13px;font-family:inherit"/>'
+        +     '<textarea name="message" rows="3" placeholder="Type your question…" required style="padding:10px 12px;border:1px solid #d4d4e8;border-radius:6px;font-size:13px;font-family:inherit;resize:vertical"></textarea>'
+        +     '<button type="submit" style="margin-top:4px;padding:11px;background:#404078;color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit">Send Message</button>'
+        +     '<div style="font-size:10.5px;color:#94a3b8;text-align:center;line-height:1.5">Already have an account? Use the same email and we\'ll send you a sign-in link.</div>'
+        +   '</form>'
+        +   '<div data-status style="margin-top:12px;font-size:12.5px;min-height:14px"></div>'
+        + '</div>';
+      const form = bodyEl.querySelector("[data-form='anon']");
+      const statusEl = bodyEl.querySelector("[data-status]");
+      form.addEventListener("submit", async e => {
+        e.preventDefault();
+        const name = e.target.name.value.trim();
+        const email = e.target.email.value.trim();
+        const message = e.target.message.value.trim();
+        if(!name || !email || !message) return;
+        statusEl.textContent = "Sending…"; statusEl.style.color = "#94a3b8";
+        try{
+          const r = await VP.chatLead(siteId, email, { name, listingId: listing.id, message });
+          if(r.created){
+            // New user — establish session and switch the panel content
+            // to the chat thread. The user's typed message is already
+            // in the database (server-side seed), so loadThread renders it.
+            VP.establishSession({user:r.user, account:r.account});
+            if(inputBar) inputBar.style.display = "";
+            await loadThread();
+          } else if(r.needsVerify){
+            statusEl.innerHTML = ''
+              + '<div style="background:#f5f5fa;border:1px solid #d4d4e8;border-radius:6px;padding:12px 14px;color:#1f1f1f;font-size:12.5px;line-height:1.5">'
+              +   '<div style="font-weight:700;margin-bottom:6px">Check your email</div>'
+              +   '<div>We sent a sign-in link to <b>' + escapeHtml(email) + '</b>. Click it to continue.</div>'
+              +   (r.devVerifyUrl
+                    ? '<button data-dev style="margin-top:10px;padding:8px 14px;background:#404078;color:#fff;border:none;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit">Dev: open verify link</button>'
+                    : '')
+              + '</div>';
+            const dev = statusEl.querySelector("[data-dev]");
+            if(dev){
+              dev.addEventListener("click", async () => {
+                try{
+                  const v = await VP.verifyMagicLink(r.devToken);
+                  VP.establishSession({user:v.user, account:v.account});
+                  if(message) try{ await VP.sendMessage(v.account.id, listing.id, message); }catch{}
+                  if(inputBar) inputBar.style.display = "";
+                  await loadThread();
+                }catch(err){
+                  statusEl.innerHTML = '<div style="color:#b91c1c">Verify failed: ' + escapeHtml(err.message||"") + '</div>';
+                }
+              });
+            }
+          }
+        }catch(err){
+          statusEl.textContent = "Couldn't send: " + (err?.message||err);
+          statusEl.style.color = "#b91c1c";
+        }
+      });
     }
     // ── Unread badge on the floating "Ask Your Agent" button ──────────
     // Counts agent replies received while the chat panel was closed.
@@ -714,13 +788,9 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
       }
     });
 
-    // ── Anonymous-chat first-contact form ────────────────────────────
-    // When the visitor clicks "Ask Your Agent" while NOT signed in, we
-    // skip the heavyweight register/login modal and pop a single-step
-    // form: name + email + first message. Submit hits /chat-leads, which
-    // either silently creates a new user (and immediately opens the
-    // chat with the message already sent) OR — for an existing email —
-    // shows "we sent you a link" with a clickable dev verify URL.
+    // ── Legacy center-screen anonymous form (no longer used; the
+    // form now renders inside the chat panel via renderAnonForm()).
+    // Kept as a fallback only for older flows that may still reference it.
     function showAnonForm(){
       const overlay = document.createElement("div");
       overlay.style.cssText = "position:fixed;inset:0;background:rgba(15,23,32,.55);z-index:5000;display:flex;align-items:center;justify-content:center;font-family:'Montserrat',sans-serif";
@@ -800,14 +870,11 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
       });
     }
 
-    fab.addEventListener("click", async () => {
-      const id = VP.currentUser();
-      if(!id || !id.accountId){
-        // Not signed in → anonymous lead-capture form (the demo moment).
-        showAnonForm();
-        return;
-      }
-      // Signed in → straight to the chat panel.
+    fab.addEventListener("click", () => {
+      // Always open the SAME chat panel surface. openPanel → loadThread,
+      // which decides whether to render the anonymous form (logged out)
+      // or the actual chat thread (signed in). The continuity is the
+      // point — visitor never feels a context switch.
       openPanel();
     });
     closeBtn.addEventListener("click", closePanel);

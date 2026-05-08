@@ -172,6 +172,12 @@
   // ── Subscribe to API events ───────────────────────────────────────────
   window.vPortfolioApi.onEvent(({type, data}) => {
     if(type !== "listing_message_created") return;
+    // Suppress when the agent currently has THIS exact thread open in
+    // the chat panel — they're already seeing the live-append, no need
+    // to also pop a toast. The panel sets/clears window.__velocityActiveChatScope
+    // on mount/unmount.
+    const scope = window.__velocityActiveChatScope;
+    if(scope && scope.accountId === data.accountId && scope.listingId === data.listingId) return;
 
     // Resolve the contact's display name. The trigger payload includes
     // visitorName + visitorEmail so we can render a friendly title even

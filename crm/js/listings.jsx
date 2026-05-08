@@ -1109,7 +1109,27 @@ return<div style={{position:"fixed",left:0,right:0,bottom:0,zIndex:1100,padding:
 // from the parent so we don't duplicate the email-match work the parent
 // already did. If no account exists yet, the panel renders an empty
 // "no thread" state and the input is disabled.
-function ListingChatPanel({listing,contact,account,onClose}){
+// ── ChatBubble — minimized representation of an active chat ──────────
+// Floating circle bottom-right that shows the contact's initials. Click
+// to expand the panel; × to close entirely. Lives at app level alongside
+// ListingChatPanel.
+function ChatBubble({contact, listing, onExpand, onClose}){
+  const initials=(contact?.name||"").split(" ").map(s=>s[0]||"").join("").slice(0,2).toUpperCase()||"?";
+  return<div style={{position:"fixed",right:24,bottom:24,zIndex:1199,display:"flex",alignItems:"center",gap:10,fontFamily:"'Open Sans',sans-serif"}}>
+    <div title={(contact?.name||"Contact")+(listing?.addr?" · "+listing.addr:"")}
+         onClick={onExpand}
+         style={{display:"flex",alignItems:"center",gap:10,padding:"8px 14px 8px 8px",background:"#0f1720",color:"#fff",borderRadius:30,boxShadow:"0 8px 24px rgba(15,23,32,.35)",cursor:"pointer",border:"1px solid #2a3444"}}>
+      <div style={{width:32,height:32,borderRadius:"50%",background:"#5a52e0",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:700,flexShrink:0}}>{initials}</div>
+      <div style={{display:"flex",flexDirection:"column",lineHeight:1.2}}>
+        <span style={{fontSize:12,fontWeight:700}}>{contact?.name||"Chat"}</span>
+        <span style={{fontSize:10,color:"#94a3b8",maxWidth:160,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{listing?.addr||""}</span>
+      </div>
+      <span onClick={e=>{e.stopPropagation();onClose();}} style={{color:"#94a3b8",fontSize:14,padding:"0 4px",cursor:"pointer"}}>×</span>
+    </div>
+  </div>;
+}
+
+function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
   const fmtDate=d=>{const m=String(d.getMonth()+1).padStart(2,"0"),dd=String(d.getDate()).padStart(2,"0"),y=String(d.getFullYear()).slice(-2);return`${m}-${dd}-${y}`;};
   const fmtTime=d=>{let h=d.getHours();const m=String(d.getMinutes()).padStart(2,"0");const ap=h>=12?"PM":"AM";h=h%12||12;return`${h}:${m} ${ap}`;};
   const today=new Date();
@@ -1162,6 +1182,14 @@ function ListingChatPanel({listing,contact,account,onClose}){
     if(!contact?.email || !listing?.id || !window.vRealtime) return;
     window.vRealtime.markRead(contact.email, listing.id);
   },[contact?.email, listing?.id]);
+  // Register the active chat scope so realtime-toast.js can suppress
+  // toasts for the thread the agent is currently viewing. Cleared on
+  // unmount (panel closes OR is minimized).
+  useEffect(()=>{
+    if(!account?.id || !listing?.id) return;
+    window.__velocityActiveChatScope = { accountId: account.id, listingId: listing.id };
+    return () => { window.__velocityActiveChatScope = null; };
+  },[account?.id, listing?.id]);
   // Live-append: subscribe to the CRM's SSE stream and add incoming
   // visitor messages to the open thread without a refresh. The server
   // suppresses echo of the agent's own messages, so we only see visitor
@@ -1209,7 +1237,8 @@ function ListingChatPanel({listing,contact,account,onClose}){
       </div>
       <div style={{flex:1,textAlign:"center",fontSize:13,fontWeight:600,letterSpacing:".2px"}}>{contact?.name||"Contact"}</div>
       <div style={{fontSize:11,color:"rgba(255,255,255,.65)"}}>{headerDate}</div>
-      <button onClick={onClose} style={{marginLeft:8,background:"transparent",border:"none",color:"rgba(255,255,255,.7)",cursor:"pointer",padding:2,display:"flex",alignItems:"center"}} onMouseEnter={e=>e.currentTarget.style.color="#fff"} onMouseLeave={e=>e.currentTarget.style.color="rgba(255,255,255,.7)"}><Ic name="X" size={16}/></button>
+      {onMinimize&&<button onClick={onMinimize} title="Minimize" style={{marginLeft:6,background:"transparent",border:"none",color:"rgba(255,255,255,.7)",cursor:"pointer",padding:2,display:"flex",alignItems:"center",fontSize:18,lineHeight:1,fontWeight:700}} onMouseEnter={e=>e.currentTarget.style.color="#fff"} onMouseLeave={e=>e.currentTarget.style.color="rgba(255,255,255,.7)"}>—</button>}
+      <button onClick={onClose} style={{marginLeft:6,background:"transparent",border:"none",color:"rgba(255,255,255,.7)",cursor:"pointer",padding:2,display:"flex",alignItems:"center"}} onMouseEnter={e=>e.currentTarget.style.color="#fff"} onMouseLeave={e=>e.currentTarget.style.color="rgba(255,255,255,.7)"}><Ic name="X" size={16}/></button>
     </div>
     <div style={{padding:"14px 16px",display:"flex",gap:12,alignItems:"center",borderBottom:"1px solid #eef1f6",flexShrink:0}}>
       <div style={{width:74,height:58,borderRadius:6,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={LISTING_IMGS_LG[imgIdx]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
@@ -1517,7 +1546,7 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
             <td style={{...ltdBase,...(isLast?ltdMidL:{}),cursor:l.laIc&&l.laDt?"pointer":"default"}} onClick={e=>{if(!l.laIc||!l.laDt)return;e.stopPropagation();const act=LAIC_TO_ACT[l.laIc]||"email";setActModal({contact,action:act});}} onMouseEnter={e=>{if(!l.laIc)return;const el=e.currentTarget.querySelector('.la-inner');if(el){el.style.color="var(--primary)";el.style.fontWeight="600";}const ic=e.currentTarget.querySelector('.la-ic');if(ic)ic.style.color="var(--primary)";}} onMouseLeave={e=>{const el=e.currentTarget.querySelector('.la-inner');if(el){el.style.color=TXT;el.style.fontWeight="";}const ic=e.currentTarget.querySelector('.la-ic');if(ic)ic.style.color=TXTSUB;}}>{l.laIc&&l.laDt?<div className="la-inner" style={{display:"flex",alignItems:"center",gap:4,fontSize:11,color:TXT,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",transition:"color .15s"}}><span className="la-ic" style={{display:"inline-flex",color:TXTSUB,flexShrink:0,transition:"color .15s"}}><ActIc type={LAIC_TO_TYPE[l.laIc]||"Email"} size={12}/></span>{l.laDt} {l.laAct}</div>:null}</td>
             <td style={{...ltdBase,padding:"10px 14px 10px 36px",...(isLast?ltdLastL:ltdLast)}}><div style={{display:"flex",gap:4,justifyContent:"flex-end"}}>
               <QuickActions contact={contact} onAction={(c,key)=>setActModal({contact:c,action:key})}/>
-              <div className="aicon" title="Message" onClick={e=>{e.stopPropagation();setChatListing(l);}} style={{position:"relative"}}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>{unreadListingSet.has(l.id)?<span style={{position:"absolute",top:-3,right:-3,width:9,height:9,borderRadius:"50%",background:"#ef4444",border:"1.5px solid #fff"}}/>:null}</div>
+              <div className="aicon" title="Message" onClick={e=>{e.stopPropagation();(window.__velocityChat&&window.__velocityChat.open)?window.__velocityChat.open({contact, listing: l, account: portfolioAccount}):setChatListing(l);}} style={{position:"relative"}}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>{unreadListingSet.has(l.id)?<span style={{position:"absolute",top:-3,right:-3,width:9,height:9,borderRadius:"50%",background:"#ef4444",border:"1.5px solid #fff"}}/>:null}</div>
               <div className="aicon" title="View on public site" onClick={e=>{e.stopPropagation();const u="../website/affinity_listing.html?id="+encodeURIComponent(l.id);try{const w=(window.parent&&window.parent!==window)?window.parent:window;const a=w.document.createElement("a");a.href=u;a.target="_blank";a.rel="noopener";w.document.body.appendChild(a);a.click();a.remove();}catch(err){window.open(u,"_blank");}}}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></div>
             </div></td>
           </tr>;
@@ -1533,7 +1562,9 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
 </div>
 )}
 {selListing&&<ListingDetailOverlay listing={selListing} imgIdx={selListingIdx} onClose={()=>setSelListing(null)} contact={contact} onLogActivity={onLogActivity} selected={sel.has(selListing.id)} onToggleSelect={()=>setSel(p=>{const n=new Set(p);if(n.has(selListing.id))n.delete(selListing.id);else n.add(selListing.id);return n;})}/>}
-{chatListing&&<ListingChatPanel listing={chatListing} contact={contact} account={portfolioAccount} onClose={()=>setChatListing(null)}/>}
+{/* Chat panel rendering moved to App level (see app.jsx). The message
+    icons in this tab call window.__velocityChat.open() which sets the
+    panel's app-level state. The panel survives navigation now. */}
 {suggestOpen&&<SuggestListingsPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setSuggestOpen(false)}/>}
 {emailOpen&&<EmailMarketingPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setEmailOpen(false)}/>}
 {printOpen&&<PrintMarketingPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setPrintOpen(false)}/>}
@@ -1917,7 +1948,13 @@ useEffect(()=>{
   if(myEmail!==wantEmail)return;
   if(req.listingId){
     const target=LISTING_DATA.find(l=>l.id===req.listingId);
-    if(target)setChatListing(target);
+    if(target){
+      if(window.__velocityChat && window.__velocityChat.open){
+        window.__velocityChat.open({contact, listing: target, account: portfolioAccount});
+      }else{
+        setChatListing(target);
+      }
+    }
   }
   window.__pendingChatRequest=null;
 },[contact?.email]);
@@ -2215,7 +2252,7 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
             <td style={{...ltdBase,...(isLast?ltdMidL:{}),cursor:l.laIc&&l.laDt?"pointer":"default"}} onClick={e=>{if(!l.laIc||!l.laDt)return;e.stopPropagation();const act=LAIC_TO_ACT[l.laIc]||"email";setActModal({contact,action:act});}} onMouseEnter={e=>{if(!l.laIc)return;const el=e.currentTarget.querySelector('.la-inner');if(el){el.style.color="var(--primary)";el.style.fontWeight="600";}const ic=e.currentTarget.querySelector('.la-ic');if(ic)ic.style.color="var(--primary)";}} onMouseLeave={e=>{const el=e.currentTarget.querySelector('.la-inner');if(el){el.style.color=TXT;el.style.fontWeight="";}const ic=e.currentTarget.querySelector('.la-ic');if(ic)ic.style.color=TXTSUB;}}>{l.laIc&&l.laDt?<div className="la-inner" style={{display:"flex",alignItems:"center",gap:4,fontSize:11,color:TXT,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",transition:"color .15s"}}><span className="la-ic" style={{display:"inline-flex",color:TXTSUB,flexShrink:0,transition:"color .15s"}}><ActIc type={LAIC_TO_TYPE[l.laIc]||"Email"} size={12}/></span>{l.laDt} {l.laAct}</div>:null}</td>
             <td style={{...ltdBase,padding:"10px 14px 10px 36px",...(isLast?ltdLastL:ltdLast)}}><div style={{display:"flex",gap:4,justifyContent:"flex-end"}}>
               <QuickActions contact={contact} onAction={(c,key)=>setActModal({contact:c,action:key})}/>
-              <div className="aicon" title="Message" onClick={e=>{e.stopPropagation();setChatListing(l);}} style={{position:"relative"}}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>{unreadListingSet.has(l.id)?<span style={{position:"absolute",top:-3,right:-3,width:9,height:9,borderRadius:"50%",background:"#ef4444",border:"1.5px solid #fff"}}/>:null}</div>
+              <div className="aicon" title="Message" onClick={e=>{e.stopPropagation();(window.__velocityChat&&window.__velocityChat.open)?window.__velocityChat.open({contact, listing: l, account: portfolioAccount}):setChatListing(l);}} style={{position:"relative"}}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>{unreadListingSet.has(l.id)?<span style={{position:"absolute",top:-3,right:-3,width:9,height:9,borderRadius:"50%",background:"#ef4444",border:"1.5px solid #fff"}}/>:null}</div>
               <div className="aicon" title="View on public site" onClick={e=>{e.stopPropagation();const u="../website/affinity_listing.html?id="+encodeURIComponent(l.id);try{const w=(window.parent&&window.parent!==window)?window.parent:window;const a=w.document.createElement("a");a.href=u;a.target="_blank";a.rel="noopener";w.document.body.appendChild(a);a.click();a.remove();}catch(err){window.open(u,"_blank");}}}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></div>
             </div></td>
           </tr>;
@@ -2231,7 +2268,9 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
 </div>
 )}
 {selListing&&<ListingDetailOverlay listing={selListing} imgIdx={selListingIdx} onClose={()=>setSelListing(null)} contact={contact} onLogActivity={onLogActivity} selected={sel.has(selListing.id)} onToggleSelect={()=>setSel(p=>{const n=new Set(p);if(n.has(selListing.id))n.delete(selListing.id);else n.add(selListing.id);return n;})}/>}
-{chatListing&&<ListingChatPanel listing={chatListing} contact={contact} account={portfolioAccount} onClose={()=>setChatListing(null)}/>}
+{/* Chat panel rendering moved to App level (see app.jsx). The message
+    icons in this tab call window.__velocityChat.open() which sets the
+    panel's app-level state. The panel survives navigation now. */}
 {suggestOpen&&<SuggestListingsPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setSuggestOpen(false)}/>}
 {emailOpen&&<EmailMarketingPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setEmailOpen(false)}/>}
 {printOpen&&<PrintMarketingPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setPrintOpen(false)}/>}
@@ -2240,4 +2279,4 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
 {actModal&&actModal.action!=="email"&&<ActivityModalShared contact={actModal.contact} action={actModal.action} onClose={()=>setActModal(null)} onLog={()=>setActModal(null)}/>}
 </div>;}
 
-Object.assign(window,{PflioBadge,LstFilter,ListingsTab,PortfolioTab});
+Object.assign(window,{PflioBadge,LstFilter,ListingsTab,PortfolioTab,ListingChatPanel,ChatBubble});
