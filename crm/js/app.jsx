@@ -1,5 +1,45 @@
 const{useState,useRef,useCallback,useEffect}=React;
 
+// ── OnlineNavIndicator ───────────────────────────────────────────────
+// Small pill in the top nav, left of the avatar. Visible only when at
+// least one visitor (across the agent's portfolio) is currently online.
+// Click → navigates to Contacts > Active Clients with the Online filter
+// engaged via the 'velocity:set-online-filter' custom event consumed
+// by ContactsPage.
+function OnlineNavIndicator({onClick}){
+  const get=()=>{
+    if(!window.vRealtime||!window.vRealtime.snapshot)return{count:0,names:[]};
+    const s=window.vRealtime.snapshot();
+    const names=[];
+    for(const k in (s.presence||{})){
+      const p=s.presence[k];
+      if(p&&p.state==="online")names.push(k);
+    }
+    return{count:names.length,names};
+  };
+  const[{count,names},setVal]=useState(get);
+  useEffect(()=>{
+    if(!window.vRealtime)return;
+    const update=()=>setVal(get());
+    update();
+    return window.vRealtime.subscribe(update);
+  },[]);
+  if(count===0)return null;
+  // Tooltip lists up to 5 emails; "+N more" trails if longer.
+  const lines=names.slice(0,5).join("\n")+(names.length>5?"\n+"+(names.length-5)+" more":"");
+  return<button
+    title={"Online clients:\n"+lines+"\n\nClick to filter"}
+    onClick={onClick}
+    style={{display:"inline-flex",alignItems:"center",gap:6,height:30,padding:"0 10px",background:"rgba(34,197,94,.15)",border:"1px solid rgba(34,197,94,.45)",borderRadius:15,color:"#fff",fontSize:11.5,fontWeight:700,cursor:"pointer",letterSpacing:".02em",transition:"background .15s, border-color .15s"}}
+    onMouseEnter={e=>{e.currentTarget.style.background="rgba(34,197,94,.30)";e.currentTarget.style.borderColor="rgba(34,197,94,.70)";}}
+    onMouseLeave={e=>{e.currentTarget.style.background="rgba(34,197,94,.15)";e.currentTarget.style.borderColor="rgba(34,197,94,.45)";}}
+  >
+    <span style={{display:"inline-block",width:8,height:8,borderRadius:"50%",background:"#22c55e",boxShadow:"0 0 6px rgba(34,197,94,.7)"}}/>
+    <span>{count} Online</span>
+  </button>;
+}
+
+
 // Read-only viewer for a Google Calendar event the agent doesn't own in
 // the CRM (no matching contact). Surfaced from the conflict alert when the
 // user clicks an orphan event. Lets them see the details without leaving
@@ -996,7 +1036,17 @@ function App(){
       window.alert(msg);
     }
   };
-  const nav=<div className="top-nav"><div className="tn-logo"><img src="gabriels_logowhite.png" alt="Gabriels Digital Marketing Suite" style={{height:38}}/></div><div className="tn-center">{TN.map(n=>{const isC=n==="Contacts";const isA=n==="Account";return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave={()=>setHv(null)}><div className="tn-item" onClick={()=>{if(isA)return;setTn(n);setDc(null);if(isC)setCp("contacts");}}>{n}</div>{isC&&hv==="Contacts"&&<div className="tn-dd">{CRM_NAV.map(p2=><div key={p2.key} className={"tn-dd-item"+(cp===p2.key?" active":"")} onClick={()=>{setCp(p2.key);setTn("Contacts");setHv(null);setDc(null);}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}{isA&&hv==="Account"&&<div className="tn-dd">{ACCOUNT_NAV.map(p2=><div key={p2.key} className="tn-dd-item" onClick={()=>{setHv(null);if(p2.key==="users")setUsersModalOpen(true);else if(p2.key==="reset")handleResetDemoData();}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}</div>;})}</div><div className="tn-user-wrap" onMouseEnter={openUserMenu} onMouseLeave={closeUserMenuSoon} style={{position:"absolute",right:0,top:"50%",transform:"translateY(-50%)",height:48,width:160,display:"flex",alignItems:"center",justifyContent:"flex-end",paddingRight:38}}><div className="tn-user" style={{position:"relative",right:0,top:0,transform:"none"}} onClick={()=>setUserMenu(p=>!p)}><svg width="48" height="48" viewBox="0 0 48 48" style={{position:"absolute",inset:0,pointerEvents:"none"}}><circle cx="24" cy="24" r="23" fill="none" stroke="#fff" strokeOpacity="0.25" strokeWidth="2" vectorEffect="non-scaling-stroke"/></svg>{avatarInitials}{emailLoading&&<span className="tn-user-orbit"/>}{emailUser&&!emailLoading&&<span className={"tn-user-dot"+(dotLeaving?" tn-user-dot-leaving":"")} style={emailWarning?{background:"#f59e0b",boxShadow:"0 0 6px rgba(245,158,11,.7)"}:undefined}/>}</div>{userMenu&&<div style={{position:"absolute",right:38,top:"calc(50% + 30px)",zIndex:200}}><div className="tn-dd" style={{position:"relative",right:0,left:"auto",minWidth:0,width:"max-content",top:0,padding:0,borderRadius:6}}>{emailUser?[<Tip key="s" text={emailUser.username||""} pos="top" delay={500} gap={24} portal={true} anchorRef={connectedIconRef} wrapStyle={{display:"block"}} tipStyle={{background:"#262626",border:"1px solid #404040",color:"#e5e5e5",padding:"7px 14px",boxShadow:"0 4px 12px rgba(0,0,0,.5)"}} arrowBg="#262626" arrowBorder="#404040"><div className="tn-dd-item" style={{color:emailWarning?"#f59e0b":"#F4BD58",cursor:"pointer",width:"100%",borderTopLeftRadius:6,borderTopRightRadius:6}}><span ref={connectedIconRef} style={{display:"inline-flex",alignItems:"center"}}>{providerIc}</span>Connected</div></Tip>,emailWarning&&<div key="w" className="tn-dd-item" style={{fontSize:10,color:"#f59e0b",cursor:"default",padding:"4px 18px",lineHeight:1.4,whiteSpace:"normal"}}>{emailWarning}</div>,<div key="d" className="tn-dd-item" style={{borderBottomLeftRadius:6,borderBottomRightRadius:6}} onClick={handleLogout}><Ic name="LogOut" size={15}/>Logout</div>]:[<div key="gmail" className="tn-dd-item" style={{borderTopLeftRadius:6,borderTopRightRadius:6}} onClick={()=>{setUserMenu(false);connectProvider("gmail");}}>{GMAIL_IC}{emailLoading?"Connecting...":"Google"}</div>,<div key="m365" className="tn-dd-item" style={{borderBottomLeftRadius:6,borderBottomRightRadius:6}} onClick={()=>{setUserMenu(false);connectProvider("microsoft365");}}>{M365_IC}{emailLoading?"Connecting...":"Microsoft 365"}</div>]}</div></div>}</div></div>;
+  const nav=<div className="top-nav"><div className="tn-logo"><img src="gabriels_logowhite.png" alt="Gabriels Digital Marketing Suite" style={{height:38}}/></div><div className="tn-center">{TN.map(n=>{const isC=n==="Contacts";const isA=n==="Account";return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave={()=>setHv(null)}><div className="tn-item" onClick={()=>{if(isA)return;setTn(n);setDc(null);if(isC)setCp("contacts");}}>{n}</div>{isC&&hv==="Contacts"&&<div className="tn-dd">{CRM_NAV.map(p2=><div key={p2.key} className={"tn-dd-item"+(cp===p2.key?" active":"")} onClick={()=>{setCp(p2.key);setTn("Contacts");setHv(null);setDc(null);}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}{isA&&hv==="Account"&&<div className="tn-dd">{ACCOUNT_NAV.map(p2=><div key={p2.key} className="tn-dd-item" onClick={()=>{setHv(null);if(p2.key==="users")setUsersModalOpen(true);else if(p2.key==="reset")handleResetDemoData();}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}</div>;})}</div>{/* Live online-clients indicator — sits left of the avatar wrap. */}
+<div style={{position:"absolute",right:160,top:"50%",transform:"translateY(-50%)",height:48,display:"flex",alignItems:"center",paddingRight:8}}>
+  <OnlineNavIndicator onClick={()=>{
+    setTn("Contacts");
+    setCp("contacts");
+    setDc(null);
+    // Defer so the page is mounted before the filter is set.
+    requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent("velocity:set-online-filter",{detail:{on:true}})));
+  }}/>
+</div>
+<div className="tn-user-wrap" onMouseEnter={openUserMenu} onMouseLeave={closeUserMenuSoon} style={{position:"absolute",right:0,top:"50%",transform:"translateY(-50%)",height:48,width:160,display:"flex",alignItems:"center",justifyContent:"flex-end",paddingRight:38}}><div className="tn-user" style={{position:"relative",right:0,top:0,transform:"none"}} onClick={()=>setUserMenu(p=>!p)}><svg width="48" height="48" viewBox="0 0 48 48" style={{position:"absolute",inset:0,pointerEvents:"none"}}><circle cx="24" cy="24" r="23" fill="none" stroke="#fff" strokeOpacity="0.25" strokeWidth="2" vectorEffect="non-scaling-stroke"/></svg>{avatarInitials}{emailLoading&&<span className="tn-user-orbit"/>}{emailUser&&!emailLoading&&<span className={"tn-user-dot"+(dotLeaving?" tn-user-dot-leaving":"")} style={emailWarning?{background:"#f59e0b",boxShadow:"0 0 6px rgba(245,158,11,.7)"}:undefined}/>}</div>{userMenu&&<div style={{position:"absolute",right:38,top:"calc(50% + 30px)",zIndex:200}}><div className="tn-dd" style={{position:"relative",right:0,left:"auto",minWidth:0,width:"max-content",top:0,padding:0,borderRadius:6}}>{emailUser?[<Tip key="s" text={emailUser.username||""} pos="top" delay={500} gap={24} portal={true} anchorRef={connectedIconRef} wrapStyle={{display:"block"}} tipStyle={{background:"#262626",border:"1px solid #404040",color:"#e5e5e5",padding:"7px 14px",boxShadow:"0 4px 12px rgba(0,0,0,.5)"}} arrowBg="#262626" arrowBorder="#404040"><div className="tn-dd-item" style={{color:emailWarning?"#f59e0b":"#F4BD58",cursor:"pointer",width:"100%",borderTopLeftRadius:6,borderTopRightRadius:6}}><span ref={connectedIconRef} style={{display:"inline-flex",alignItems:"center"}}>{providerIc}</span>Connected</div></Tip>,emailWarning&&<div key="w" className="tn-dd-item" style={{fontSize:10,color:"#f59e0b",cursor:"default",padding:"4px 18px",lineHeight:1.4,whiteSpace:"normal"}}>{emailWarning}</div>,<div key="d" className="tn-dd-item" style={{borderBottomLeftRadius:6,borderBottomRightRadius:6}} onClick={handleLogout}><Ic name="LogOut" size={15}/>Logout</div>]:[<div key="gmail" className="tn-dd-item" style={{borderTopLeftRadius:6,borderTopRightRadius:6}} onClick={()=>{setUserMenu(false);connectProvider("gmail");}}>{GMAIL_IC}{emailLoading?"Connecting...":"Google"}</div>,<div key="m365" className="tn-dd-item" style={{borderBottomLeftRadius:6,borderBottomRightRadius:6}} onClick={()=>{setUserMenu(false);connectProvider("microsoft365");}}>{M365_IC}{emailLoading?"Connecting...":"Microsoft 365"}</div>]}</div></div>}</div></div>;
   const pageTitle=tn==="Dashboard"?"Dashboard":(tn==="Contacts"?pt:tn);
   const showPtb=tn==="Dashboard"||tn==="Contacts";
   // Detail page renders as an overlay on top of the originating list/dashboard

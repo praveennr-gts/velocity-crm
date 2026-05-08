@@ -80,12 +80,12 @@ function useOnlineCount(){
 function OnlineFilterButton({active, onToggle}){
   const n=useOnlineCount();
   const state=active?"selected":(n>0?"active":"inactive");
-  const PeopleIcon=({color})=>(
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-      <circle cx="9" cy="7" r="4"/>
-      <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
-      <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+  // Single-user icon, closed-bottom body — same glyph used for the
+  // 'Created' activity in icons.jsx so the visual vocabulary is shared.
+  // Filled with currentColor; the wrapper sets the color per state.
+  const UserIcon=({color})=>(
+    <svg width="15" height="15" viewBox="0 0 24 24" fill={color} style={{display:"block"}}>
+      <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/>
     </svg>
   );
   const tooltip = state==="inactive" ? "No Clients Are Currently Online"
@@ -96,23 +96,21 @@ function OnlineFilterButton({active, onToggle}){
     justifyContent:"center",position:"relative",cursor:state==="inactive"?"default":"pointer",
     transition:"background .15s,border-color .15s",border:"1px solid",
   };
-  const stateStyle = state==="inactive" ? {background:"#fff",borderColor:"#e5e7eb",opacity:.55}
+  const stateStyle = state==="inactive" ? {background:"#fff",borderColor:"#e5e7eb"}
                    : state==="active"   ? {background:"#fff",borderColor:"#d4d4e8"}
                    : /* selected */       {background:"#22c55e",borderColor:"#16a34a"};
-  const iconColor = state==="selected" ? "#fff" : (state==="inactive"?"#9ca3af":"#475569");
-  const dot = state==="active"
-    ? <span style={{position:"absolute",top:-3,right:-3,width:9,height:9,borderRadius:"50%",background:"#22c55e",border:"1.5px solid #fff",boxShadow:"0 0 4px rgba(34,197,94,.6)"}}/>
-    : state==="selected"
-    ? <span style={{position:"absolute",top:-3,right:-3,width:9,height:9,borderRadius:"50%",background:"#fff",border:"1.5px solid #16a34a"}}/>
-    : null;
+  // Color encodes presence: gray when no one's online, green when at
+  // least one is online, white when filter is engaged.
+  const iconColor = state==="inactive" ? "#cbd5e1"
+                   : state==="active"   ? "#22c55e"
+                   : /* selected */       "#fff";
   const click = ()=>{
     if(state==="inactive") return;
     onToggle();
   };
   return<Tip text={tooltip} pos="top">
     <button onClick={click} style={{...baseStyle,...stateStyle}}>
-      <PeopleIcon color={iconColor}/>
-      {dot}
+      <UserIcon color={iconColor}/>
     </button>
   </Tip>;
 }
