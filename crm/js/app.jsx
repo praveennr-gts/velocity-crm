@@ -65,7 +65,8 @@ function OnlineNavIndicator({onClick, contacts}){
       <div
         onMouseEnter={cancelHide}
         onMouseLeave={scheduleHide}
-        style={{position:"fixed",top:60,right:98,minWidth:200,background:"#0f1720",color:"#fff",border:"1px solid #2a3444",borderRadius:8,boxShadow:"0 12px 32px rgba(15,23,32,.4)",padding:"10px 12px",fontSize:12,fontFamily:"'Open Sans',sans-serif",zIndex:9999}}
+        onClick={()=>{ cancelHide(); setHover(false); onClick&&onClick(); }}
+        style={{position:"fixed",top:60,right:98,minWidth:200,background:"#0f1720",color:"#fff",border:"1px solid #2a3444",borderRadius:8,boxShadow:"0 12px 32px rgba(15,23,32,.4)",padding:"10px 12px",fontSize:12,fontFamily:"'Open Sans',sans-serif",zIndex:9999,cursor:"pointer"}}
       >
       <div style={{fontSize:10.5,fontWeight:700,color:"#94a3b8",letterSpacing:".06em",textTransform:"uppercase",marginBottom:6}}>{list.length} Online</div>
       <div style={{display:"flex",flexDirection:"column",gap:4}}>
