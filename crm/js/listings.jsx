@@ -1239,6 +1239,16 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
       setSending(false);
     }
   };
+  // Entry animation — start off-screen right, then transition in on
+  // mount so opening the panel feels like a slide-in instead of a hard
+  // pop. Mirrors the website-side chat panel behavior for visual
+  // consistency.
+  const[panelOpen,setPanelOpen]=useState(false);
+  useEffect(()=>{
+    const r=requestAnimationFrame(()=>setPanelOpen(true));
+    return()=>cancelAnimationFrame(r);
+  },[]);
+
   const initials=(contact?.name||"").split(" ").map(s=>s[0]||"").join("").slice(0,2).toUpperCase()||"??";
   // Per-listing chrome — guarded so direct-mode (no listing) doesn't crash.
   const pflio=isDirect?null:(listing?.pflio||"Suggested");
@@ -1247,7 +1257,7 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
   const headerDate=fmtDate(messages[messages.length-1]?new Date(messages[messages.length-1].ts):today);
   const suggestedDate=fmtDate(new Date(seedDate.getTime()-80*24*60*60*1000));
   const imgIdx=isDirect?0:(Math.abs((listing?.id||"").split("").reduce((a,c)=>a+c.charCodeAt(0),0))%LISTING_IMGS_LG.length);
-  return<div style={{position:"fixed",top:0,right:0,bottom:0,width:400,background:"#fff",borderLeft:"1px solid #e2e8f0",boxShadow:"-12px 0 32px rgba(15,23,32,.10)",zIndex:1200,display:"flex",flexDirection:"column",fontFamily:"'Open Sans',sans-serif"}}>
+  return<div style={{position:"fixed",top:0,right:0,bottom:0,width:400,background:"#fff",borderLeft:"1px solid #e2e8f0",boxShadow:"-12px 0 32px rgba(15,23,32,.10)",zIndex:1200,display:"flex",flexDirection:"column",fontFamily:"'Open Sans',sans-serif",transform:panelOpen?"translateX(0)":"translateX(100%)",transition:"transform .35s cubic-bezier(.2,.85,.3,1.05)"}}>
     <div style={{background:"#000",color:"#fff",padding:"12px 16px",display:"flex",alignItems:"center",gap:10,flexShrink:0}}>
       {isDirect
         ? <div style={{display:"inline-flex",alignItems:"center",gap:6,fontSize:11,fontWeight:600,color:"#a5a0ff"}}><span>💬 Direct</span></div>
