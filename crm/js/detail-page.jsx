@@ -601,7 +601,7 @@ return<div style={{display:"flex",flexDirection:"column",height:"100%",overflow:
     {heroName}
     {/* Live presence dot — same green-on-white-ring affordance the
         contact list uses, so the agent's eye finds it instantly. */}
-    {window.PresenceDot ? <window.PresenceDot email={f.email}/> : null}
+    {window.PresenceDot ? <window.PresenceDot email={f.email} noBorder/> : null}
   </div>
   {heroSub&&<div style={{fontSize:12,fontWeight:500,color:"rgba(255,255,255,.55)",marginTop:1}}>{heroSub}</div>}
 </div>
@@ -752,7 +752,20 @@ return<table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tabl
 </tr></thead>
 <tbody>{actPaged.map((a,i)=>{const il=isLast2(i);const canEdit=!!ACT_TYPE_TO_KEY[a.t];const isEmail=a.synced&&a.msgId;const openRow=()=>{if(isEmail)setReadEmail(a);else if(canEdit)setEditAct({contact:f,action:ACT_TYPE_TO_KEY[a.t]});};return<tr key={a.id} className={"trow act-row"+(i%2?" trow-even":"")}>
 <td style={{...TD2,padding:"6px 4px 6px 8px",width:180,...(il?tdFirstL2:tdFirst2)}}><div className="act-name-zone" onClick={openRow}><div className="nav act-av" style={{width:30,height:30,borderRadius:"50%",border:"1.5px solid #e2e8f0",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:700,color:"#94a3b8",flexShrink:0}}>{getIni(a.n)}</div><span className="cname act-name-txt" style={{fontWeight:600,fontSize:12,color:TXT,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",transition:"color .15s",marginLeft:4}}>{a.n}</span></div></td>
-<td className="act-action-cell" style={{...TD2,paddingLeft:14,...(il?tdMidL2:{})}}><div className="act-action-zone" onClick={openRow}><div className="act-action-inner" style={{display:"flex",alignItems:"center",gap:6,transition:"color .15s"}}><span className="act-action-ic" style={{display:"inline-flex",alignItems:"center",flexShrink:0,opacity:.5,transition:"opacity .15s"}}><ActIc type={a.t} size={13} style={{color:"currentColor"}}/></span><span style={{fontSize:12}}>{a.t}{a.sub&&<span style={{color:TXTSUB}}>{" · "+a.sub}</span>}</span></div></div></td>
+<td className="act-action-cell" style={{...TD2,paddingLeft:14,...(il?tdMidL2:{})}}><div className="act-action-zone" onClick={openRow}><div className="act-action-inner" style={{display:"flex",alignItems:"center",gap:6,transition:"color .15s"}}><span className="act-action-ic" style={{display:"inline-flex",alignItems:"center",flexShrink:0,opacity:.5,transition:"opacity .15s"}}><ActIc type={a.t} size={13} style={{color:"currentColor"}}/></span><span style={{fontSize:12}}>{a.t}{(()=>{
+  // For Chat rows we receive subtype = listingId (or 'Direct message').
+  // Resolve listingId → address via LISTING_DATA so the agent sees a
+  // readable label instead of the raw MLS string. The listingId stays
+  // in a.sub as a stable handle for any "Open chat" follow-up wiring.
+  if(a.t==="Chat" && a.sub && a.sub!=="Direct message"){
+    const det = (typeof LISTING_DATA!=="undefined" && Array.isArray(LISTING_DATA))
+      ? LISTING_DATA.find(l=>l.id===a.sub) : null;
+    const label = det && det.addr ? det.addr : a.sub;
+    const dirIc = a.direction==="outbound" ? " ↗" : a.direction==="inbound" ? " ↘" : "";
+    return <span style={{color:TXTSUB}}>{" · "+label+dirIc}</span>;
+  }
+  return a.sub ? <span style={{color:TXTSUB}}>{" · "+a.sub}</span> : null;
+})()}</span></div></div></td>
 <td style={{...TD2,fontSize:12,...(il?tdMidL2:{})}}>{fmtActD(a.d)}{a.dt&&(()=>{try{const dd=new Date(a.dt);if(isNaN(dd))return"";const h=dd.getHours();const m=dd.getMinutes();const ap=h>=12?"PM":"AM";const h12=h===0?12:h>12?h-12:h;return<span style={{color:"#94a3b8",marginLeft:6,fontSize:12}}>{String(h12).padStart(2,"0")+":"+String(m).padStart(2,"0")+ap}</span>;}catch(e){return"";}})()}</td>
 <td style={{...TD2,fontWeight:500,fontSize:12,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",...(il?tdMidL2:{})}}><SubjectCell subj={a.t==="Tour"?a.l:(a.subject||"")} clickable={isEmail||canEdit} onOpen={openRow}/></td>
 <td style={{...TD2,fontSize:12,color:TXTSUB,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",...(il?tdMidL2:{})}}>{(()=>{let prev=(a.preview||a.m||"")

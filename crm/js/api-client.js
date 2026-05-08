@@ -170,7 +170,7 @@
     "name","email","phone","source","message","listing",
   ];
   const ACTIVITY_NULLABLE_FIELDS=[
-    "subject","message","location","subtype","externalId","externalEtag",
+    "subject","message","location","subtype","externalId","externalEtag","direction",
   ];
   function contactFromApi(c){
     if(!c)return c;

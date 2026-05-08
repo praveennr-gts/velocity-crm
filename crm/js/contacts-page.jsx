@@ -119,7 +119,7 @@ function OnlineFilterButton({active, onToggle}){
 // Tooltip shows "Viewing 159 Jennings Rd" if currentListingId is known.
 // Resolves the listing address via window.LISTING_DATA so the dot stays
 // informative even before the agent navigates anywhere.
-function PresenceDot({email}){
+function PresenceDot({email,noBorder}){
   const p=usePresence(email);
   if(!p || p.state!=="online") return null;
   let title="Online";
@@ -127,9 +127,15 @@ function PresenceDot({email}){
     const m=window.LISTING_DATA.find(l=>l.id===p.currentListingId);
     if(m) title="Viewing "+m.addr;
   }
+  // The white outer ring reads cleanly on light list rows but looks like a
+  // border on the dark detail-page hero. `noBorder` strips just that ring,
+  // keeping the soft glow so the dot still feels alive.
+  const shadow = noBorder
+    ? "0 0 6px rgba(34,197,94,.6)"
+    : "0 0 0 2px #fff, 0 0 6px rgba(34,197,94,.6)";
   return<span title={title} style={{
     display:"inline-block",width:9,height:9,borderRadius:"50%",
-    background:"#22c55e",boxShadow:"0 0 0 2px #fff, 0 0 6px rgba(34,197,94,.6)",
+    background:"#22c55e",boxShadow:shadow,
     flexShrink:0,marginLeft:2
   }}/>;
 }

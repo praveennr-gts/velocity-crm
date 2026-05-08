@@ -1135,7 +1135,10 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
                       ?<EmailReplyBtn label="Reply" onClick={()=>setActModal({contact:c,itemId:item.id,action:"email",origItem:item})}/>
                       :<Tip text="Reply Text" pos="top"><button className="aicon" onClick={()=>setActModal({contact:c,itemId:item.id,action:"sms",origItem:item})}><ActIc type="Text" size={13}/></button></Tip>
                   }
-                  {!isChat && <Tip text="Call" pos="top"><button className="aicon" onClick={()=>setActModal({contact:c,itemId:item.id,action:"call",origItem:item})}><ActIc type="Call" size={13}/></button></Tip>}
+                  {/* Call button shown for ALL types (Email/Text/Chat) so the
+                      agent can pick up the phone instead of replying via the
+                      same channel — common preference for hot leads. */}
+                  <Tip text="Call" pos="top"><button className="aicon" onClick={()=>setActModal({contact:c,itemId:item.id,action:"call",origItem:item})}><ActIc type="Call" size={13}/></button></Tip>
                   <Tip text="Mark Read" pos="top"><button className="aicon" onClick={()=>{
                     if(isChat){
                       // Chat unread state lives in vRealtime, not the

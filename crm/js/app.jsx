@@ -317,38 +317,136 @@ function App(){
   // ── velocity:open-contact-chat — routing handler for toast click-through.
   // The realtime-toast.js dispatches this DOM event with detail
   // {visitorEmail, listingId, accountId} when the agent clicks a "new
-  // message" toast. We:
-  //   1. Look up the matching CRM contact by email
-  //   2. Stash the listingId in a window-scoped handoff slot that
-  //      PortfolioTab consumes on mount (it reads window.__pendingChatRequest
-  //      and auto-opens setChatListing for the matching listing)
-  //   3. Set the detail page's initial tab to Portfolio
-  //   4. Open the contact's detail page (setDc)
-  // Why a window handoff instead of prop drilling: PortfolioTab is several
-  // layers deep inside DetailPage and we don't want to thread an
-  // "auto-open chat" prop through every intermediary just for this.
+  // message" toast.
+  //
+  // Behavior is intentionally minimal: we only open the chat panel —
+  // we do NOT navigate to the contact's detail page. The agent stays
+  // wherever they are (Dashboard, another contact, etc.) so their flow
+  // isn't disrupted. From the chat panel they can click the listing
+  // tile to drill into the listing's detail page if they want — that
+  // dispatches velocity:navigate-to-listing (handled below).
+  //
+  // We DO resolve the Portfolio account synchronously here (via
+  // listAccountsForAgent + members lookup) so the chat panel opens with
+  // a real account on first paint — without this we hit a race where
+  // the panel mounted before any async hook had loaded the account,
+  // showing the "Contact has no Portfolio account yet" disabled-reply
+  // empty state.
   React.useEffect(()=>{
-    const handler=(e)=>{
+    const handler=async(e)=>{
       const detail=(e&&e.detail)||{};
       const wantEmail=String(detail.visitorEmail||"").toLowerCase().trim();
       console.log("[velocity:open-contact-chat] received", detail, "→ looking for email:", wantEmail);
       if(!wantEmail){console.warn("[velocity:open-contact-chat] no visitorEmail in event detail");return;}
-      // Use the live ref so we always see the latest contacts state,
-      // not whatever was captured at handler-registration time.
       const target=contactsRef.current.find(c=>String(c.email||"").toLowerCase().trim()===wantEmail);
       if(!target){
         console.warn("[velocity:open-contact-chat] no CRM contact found for", wantEmail,
           "— total contacts:", contactsRef.current.length);
         return;
       }
-      console.log("[velocity:open-contact-chat] navigating to", target.name, target.id, "listingId:", detail.listingId);
-      window.__pendingChatRequest={visitorEmail:wantEmail, listingId: detail.listingId||null};
-      // Tab keys in DetailPage are lowercase ("contact","listings","portfolio",...).
-      setInitialDetailTab("portfolio");
-      setDc(target);
+      try{
+        const listing = (detail.listingId && Array.isArray(window.LISTING_DATA))
+          ? window.LISTING_DATA.find(l=>l.id===detail.listingId) || null
+          : null;
+
+        let account = null;
+        if(window.vPortfolioApi && window.vPortfolioApi.listAccountsForAgent){
+          const r = await window.vPortfolioApi.listAccountsForAgent();
+          const rows = (r && r.data) || [];
+          if(detail.accountId){
+            account = rows.find(a => a.id === detail.accountId) || null;
+          }
+          if(!account){
+            for(const a of rows){
+              try{
+                const mr = await window.vPortfolioApi.getAccountMembers(a.id);
+                const members = (mr && mr.data) || [];
+                if(members.some(m=>String(m.email||"").toLowerCase().trim()===wantEmail)){
+                  account = a; break;
+                }
+              }catch{}
+            }
+          }
+        }
+        if(!account){
+          console.warn("[velocity:open-contact-chat] no Portfolio account resolved for",
+            wantEmail, "accountId hint:", detail.accountId);
+        }
+        if(window.__velocityChat && window.__velocityChat.open){
+          window.__velocityChat.open({contact: target, listing, account});
+        }
+      }catch(err){
+        console.warn("[velocity:open-contact-chat] account resolution failed:",
+          err && err.message || err);
+      }
     };
     window.addEventListener("velocity:open-contact-chat", handler);
     return ()=>window.removeEventListener("velocity:open-contact-chat", handler);
+  },[]);
+
+  // ── velocity:navigate-to-listing — listing-tile click in chat panel.
+  // Dispatched by ListingChatPanel when the agent clicks the listing
+  // header tile. Routes them to the contact's detail page → Listings
+  // tab and stashes a handoff so ListingsTab auto-opens the listing
+  // detail overlay for that listing on mount. This is the explicit
+  // "I want to dig into this property" path — we don't fire it
+  // automatically because most chat opens shouldn't disrupt the
+  // agent's current view.
+  React.useEffect(()=>{
+    const handler=(e)=>{
+      const detail=(e&&e.detail)||{};
+      const wantEmail=String(detail.visitorEmail||"").toLowerCase().trim();
+      const listingId=detail.listingId;
+      if(!wantEmail||!listingId)return;
+      const target=contactsRef.current.find(c=>String(c.email||"").toLowerCase().trim()===wantEmail);
+      if(!target){console.warn("[velocity:navigate-to-listing] no contact for",wantEmail);return;}
+      window.__pendingListingOpen={listingId};
+      setInitialDetailTab("listings");
+      setDc(target);
+    };
+    window.addEventListener("velocity:navigate-to-listing", handler);
+    return ()=>window.removeEventListener("velocity:navigate-to-listing", handler);
+  },[]);
+
+  // ── Live activity refresh on incoming chat messages ─────────────────
+  // Activities are loaded once at boot. Without this, a Chat row written
+  // by the Portfolio bridge wouldn't appear in the agent's Activity tab
+  // until they navigated away and back. We subscribe to the existing
+  // listing_message_created SSE event and refetch ONLY this contact's
+  // Chat-type activities — a cheap indexed query (`(contact_id, dt DESC)
+  // WHERE type='Chat'` partial index added in migration 0008).
+  //
+  // We replace all Chat rows for the contact rather than diff-merge,
+  // because the bridge collapses bursts at write time: an existing row
+  // may have been UPDATEd in place rather than a new one inserted, and
+  // a wholesale replace handles both cases without manual reconciliation.
+  React.useEffect(()=>{
+    if(!window.vPortfolioApi || typeof window.vPortfolioApi.onEvent !== "function") return;
+    const off = window.vPortfolioApi.onEvent(({type, data}) => {
+      if(type !== "listing_message_created") return;
+      if(!data || !data.visitorEmail) return;
+      const wantEmail = String(data.visitorEmail).toLowerCase().trim();
+      const target = contactsRef.current.find(c =>
+        String(c.email||"").toLowerCase().trim() === wantEmail);
+      if(!target || !window.vApi) return;
+      (async () => {
+        try{
+          const r = await window.vApi.get("/activities", {
+            contactId: target.id, type: "Chat", limit: 100,
+          });
+          const rows = (r && r.data || []).map(window.vApi.activityFromApi);
+          _setActivitiesRaw(prev => {
+            const existing = prev[target.id] || [];
+            const nonChat = existing.filter(a => a.t !== "Chat");
+            return {...prev, [target.id]: [...nonChat, ...rows]};
+          });
+        }catch(err){
+          console.warn("[velocity] live activity refresh failed:",
+            err && err.message || err);
+        }
+      })();
+    });
+    return () => { try{off();}catch{} };
   },[]);
 
   // ── Live contact ingest from Portfolio events ──────────────────────────

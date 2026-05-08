@@ -20,6 +20,7 @@ import { and, asc, eq, isNull } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { requireAnyAuth } from '../lib/auth.js';
 import { canActorAccessAccount } from '../lib/account-access.js';
+import { logCrmChatActivity } from '../lib/crm-bridge.js';
 
 const IdParams = z.object({ id: z.string().uuid() });
 
@@ -80,6 +81,45 @@ export async function listingMessagesRoutes(fastify: FastifyInstance): Promise<v
       authorAgentId:  actor.type === 'agent'   ? actor.agentId : null,
     }).returning();
     if (!created) return reply.internalServerError('Insert returned no row');
+
+    // ── Project to CRM activities timeline ─────────────────────────────
+    // Both inbound (visitor) and outbound (agent) messages contribute to
+    // the SAME contact's timeline (the visitor's CRM contact). We resolve
+    // the visitor email via the account's primary user and let the bridge
+    // handle CRM-side dedup + 30-min burst-collapse.
+    //
+    // Fire-and-forget on a separate microtask so a CRM hiccup never delays
+    // the chat send response. The bridge already swallows its own errors.
+    void (async () => {
+      try {
+        const accountRows = await db.select({ primaryUserId: schema.portfolioAccounts.primaryUserId })
+          .from(schema.portfolioAccounts)
+          .where(eq(schema.portfolioAccounts.id, body.accountId))
+          .limit(1);
+        const primaryUserId = accountRows[0]?.primaryUserId;
+        if (!primaryUserId) return;
+        const userRows = await db.select({ email: schema.portfolioUsers.email })
+          .from(schema.portfolioUsers)
+          .where(eq(schema.portfolioUsers.id, primaryUserId))
+          .limit(1);
+        const visitorEmail = userRows[0]?.email;
+        if (!visitorEmail) return;
+        await logCrmChatActivity({
+          visitorEmail,
+          listingId:  created.listingId,
+          direction:  actor.type === 'agent' ? 'outbound' : 'inbound',
+          body:       created.body,
+          messageId:  created.id,
+          occurredAt: created.createdAt instanceof Date
+            ? created.createdAt.toISOString()
+            : String(created.createdAt),
+        });
+      } catch (err) {
+        console.warn('[listing-messages] activity projection failed:',
+          err instanceof Error ? err.message : err);
+      }
+    })();
+
     return reply.code(201).send(created);
   });
 

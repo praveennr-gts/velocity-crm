@@ -114,6 +114,9 @@ export const activities = pgTable('activities', {
   location:        text('location'),
   invitees:        jsonb('invitees'),
   source:          text('source').notNull().default('crm'),
+  // 'inbound' | 'outbound' | null. Populated by Chat writers (always); future
+  // Email/Text writers may populate. Null = unspecified (existing rows pre-0008).
+  direction:       text('direction'),
   externalId:      text('external_id'),
   externalEtag:    text('external_etag'),
   lastSyncedAt:    timestamp('last_synced_at', { withTimezone: true }),

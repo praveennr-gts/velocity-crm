@@ -131,6 +131,190 @@ async function logCrmWebActivity(args: {
 }
 
 /**
+ * Log (or burst-collapse) a Chat activity on a CRM contact's timeline.
+ *
+ * Why burst-collapse:
+ *   A natural visitor↔agent exchange can produce 10+ messages in 60 seconds.
+ *   Logging one activity row per message would drown out emails, calls, and
+ *   tours in the timeline. Industry pattern (HubSpot, Salesforce) is to
+ *   "thread" or "engage-merge" tightly-clustered comms events into a single
+ *   row that summarizes the conversation burst. We adopt the same pattern.
+ *
+ * Collapse rule:
+ *   If a Chat activity exists for (contactId, externalId='chat-thread:{listingIdOrDirect}',
+ *   direction) with dt within the last BURST_WINDOW_MS, UPDATE that row:
+ *     • dt           → latest message timestamp
+ *     • subject      → latest message preview (~200 chars)
+ *     • message      → full latest message body
+ *     • invitees     → bumped count + lastMessageId metadata
+ *   Else INSERT a new row.
+ *
+ * Direction is split (inbound vs outbound) so the timeline reads as a
+ * back-and-forth instead of a single mashed-together blob.
+ *
+ * Best-effort. CRM outage MUST NOT break the chat send — failures are
+ * logged and swallowed.
+ */
+const BURST_WINDOW_MS = 30 * 60 * 1000; // 30 minutes — see CLAUDE.md / migration 0008
+
+function chatThreadKey(listingId: string | null): string {
+  // Stable per (contact, thread). 'direct' is the sentinel for null-listing
+  // (direct-message) threads — mirrors the website's listing_messages convention.
+  return 'chat-thread:' + (listingId || 'direct');
+}
+
+function previewBody(body: string, max = 200): string {
+  const flat = body.replace(/\s+/g, ' ').trim();
+  return flat.length > max ? flat.slice(0, max - 1) + '…' : flat;
+}
+
+type ChatActivityRow = {
+  id: string;
+  dt: string | null;
+  d: string;
+  invitees: unknown;
+};
+
+async function findRecentChatActivity(args: {
+  contactId: string;
+  externalId: string;
+  direction: 'inbound' | 'outbound';
+}): Promise<ChatActivityRow | null> {
+  const url = new URL('/activities', env.CRM_API_BASE);
+  url.searchParams.set('contactId',  args.contactId);
+  url.searchParams.set('type',       'Chat');
+  url.searchParams.set('externalId', args.externalId);
+  url.searchParams.set('direction',  args.direction);
+  url.searchParams.set('limit',      '1');
+  const res = await fetch(url.toString(), {
+    headers: {
+      'Accept':         'application/json',
+      'X-Dev-Org-Id':   env.CRM_DEV_ORG_ID,
+      'X-Dev-Agent-Id': env.CRM_DEV_AGENT_ID,
+    },
+  });
+  if (!res.ok) {
+    throw new Error(`CRM list activities failed: ${res.status} ${await res.text().catch(() => '')}`);
+  }
+  const body = await res.json() as { data?: ChatActivityRow[] };
+  const row = (body.data || [])[0];
+  if (!row) return null;
+  // The list endpoint orders by (d DESC, dt DESC), so [0] is the most recent.
+  // We still re-check the window here in case the row is older than 30 min.
+  const rowMs = row.dt ? new Date(row.dt).getTime() : new Date(row.d).getTime();
+  if (Date.now() - rowMs > BURST_WINDOW_MS) return null;
+  return row;
+}
+
+export async function logCrmChatActivity(args: {
+  // Caller supplies visitor email; we resolve to CRM contact via the same
+  // dedup-by-email lookup the registration bridge uses. This keeps all
+  // CRM-id concerns inside the bridge (listing-messages.ts stays clean).
+  visitorEmail:  string;
+  listingId:     string | null;        // null → direct thread
+  direction:     'inbound' | 'outbound';
+  body:          string;
+  messageId:     string;
+  occurredAt:    string;                // ISO timestamp
+}): Promise<void> {
+  const externalId = chatThreadKey(args.listingId);
+  const isoDate    = args.occurredAt.slice(0, 10); // YYYY-MM-DD
+  const preview    = previewBody(args.body);
+  // subtype is the human-readable thread label. For per-listing threads we
+  // store the raw listingId here (max 40 chars per the activities CHECK);
+  // the CRM frontend resolves it to an address for display via LISTING_DATA.
+  // For direct threads we store 'Direct message' which renders as-is.
+  const threadLabel = args.listingId
+    ? args.listingId.slice(0, 40)
+    : 'Direct message';
+
+  try {
+    // Resolve the CRM contactId. If the visitor isn't yet in CRM (race with
+    // registration, or pre-existing visitor on a fresh CRM), we silently
+    // skip — the chat message itself is still persisted in listing_messages,
+    // and the activity row will pick up on the next message after the
+    // contact lands. This is intentional: never block a chat send on the
+    // CRM lookup.
+    const crmContact = await findCrmContactByEmail(args.visitorEmail);
+    if (!crmContact) {
+      console.warn('[crm-bridge] logCrmChatActivity: no CRM contact for', args.visitorEmail);
+      return;
+    }
+    const contactId = crmContact.id;
+
+    const existing = await findRecentChatActivity({
+      contactId,
+      externalId,
+      direction:  args.direction,
+    });
+
+    if (existing) {
+      // ── COLLAPSE: bump the existing burst row ────────────────────────
+      const prevMeta = (existing.invitees && typeof existing.invitees === 'object')
+        ? existing.invitees as { count?: number }
+        : {};
+      const nextCount = (prevMeta.count || 1) + 1;
+      const res = await fetch(new URL(`/activities/${existing.id}`, env.CRM_API_BASE).toString(), {
+        method: 'PATCH',
+        headers: {
+          'Accept':         'application/json',
+          'Content-Type':   'application/json',
+          'X-Dev-Org-Id':   env.CRM_DEV_ORG_ID,
+          'X-Dev-Agent-Id': env.CRM_DEV_AGENT_ID,
+        },
+        body: JSON.stringify({
+          d:        isoDate,
+          dt:       args.occurredAt,
+          subject:  preview,
+          message:  args.body,
+          // invitees re-purposed as a small metadata stash for chat bursts.
+          // Schema-wise it's already JSONB and unused for non-event types.
+          invitees: [
+            { email: 'chat@meta.local', name: String(nextCount), source: args.messageId },
+          ],
+        }),
+      });
+      if (!res.ok) {
+        throw new Error(`CRM patch chat activity failed: ${res.status} ${await res.text().catch(() => '')}`);
+      }
+      return;
+    }
+
+    // ── NEW BURST: insert fresh row ────────────────────────────────────
+    const res = await fetch(new URL('/activities', env.CRM_API_BASE).toString(), {
+      method: 'POST',
+      headers: {
+        'Accept':         'application/json',
+        'Content-Type':   'application/json',
+        'X-Dev-Org-Id':   env.CRM_DEV_ORG_ID,
+        'X-Dev-Agent-Id': env.CRM_DEV_AGENT_ID,
+      },
+      body: JSON.stringify({
+        contactId,
+        type:       'Chat',
+        subtype:    threadLabel,
+        status:     'completed',
+        d:          isoDate,
+        dt:         args.occurredAt,
+        subject:    preview,
+        message:    args.body,
+        source:     'portfolio',
+        direction:  args.direction,
+        externalId,
+        invitees: [
+          { email: 'chat@meta.local', name: '1', source: args.messageId },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`CRM create chat activity failed: ${res.status} ${await res.text().catch(() => '')}`);
+    }
+  } catch (err) {
+    console.warn('[crm-bridge] logCrmChatActivity failed:', err instanceof Error ? err.message : err);
+  }
+}
+
+/**
  * The single function callers use. On visitor registration, call this with
  * the new visitor's identity. Outcomes:
  *   • dedup hit  → returns { contactId, created: false }

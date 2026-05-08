@@ -2,7 +2,7 @@
 
 Current snapshot of project state for AI agent continuity. **If you're picking up a session after a context loss, read this end-to-end first.** Then check `git log --oneline` and `CLAUDE.md`.
 
-Last updated: **May 7, 2026** — end of Phase 6 Step D (general messaging + visitor inbox + thread-switcher).
+Last updated: **May 8, 2026** — chat-in-Activity timeline projection + UX flow polish.
 
 ---
 
@@ -13,12 +13,15 @@ Last updated: **May 7, 2026** — end of Phase 6 Step D (general messaging + vis
 **Phase 6a (real-time):** ✅ done — SSE, toasts, presence, unread badges
 **Step C (anonymous chat + magic-link auth):** ✅ done
 **Step D (direct messages + visitor inbox):** ✅ done — uses thread-switcher dropdown on both chat panels (Messages page deleted)
+**Chat-in-Inbox (Dashboard):** ✅ done — Chat type renders alongside Lead/Email/Text; row clears on agent reply; Call button on every row
+**Chat-in-Activity timeline:** ✅ done — Portfolio bridge projects each chat into a CRM `activities` row with 30-min burst-collapse, indexed for scale; live-refresh on SSE event
+**Toast click flow:** ✅ refined — opens chat panel only (no navigation); listing tile in chat panel is clickable and routes to detail page → Listings tab → listing detail overlay
 **SendGrid integration (Step C-2 / Phase 6b):** ⏭ deferred — magic link returned in API response in dev, silently auto-verifies
 **Step E (Suggest with Note):** ⏭ next planned
 **Phase 6e (persist read_at + hydrate vRealtime on boot):** ⏭ pending
-**Phase 6f (dashboard "Conversations" inbox):** ⏭ pending
+**Phase 6f (dashboard "Conversations" inbox):** ⏭ subsumed by Chat-in-Inbox
 **Real auth (replace dev-mode headers):** ⏭ pending
-**Programmer review checkpoint:** ⏭ planned after E/6e/6f
+**Programmer review checkpoint:** ⏭ planned after E/6e
 
 ---
 
@@ -55,7 +58,9 @@ Velocity CRM/                  ← project root
 │   │   └── ...
 │   └── db/migrations/
 │       ├── 0001_init.sql … 0006_status_allow_empty.sql
-│       └── 0007_activities_web_type.sql ← Web/portfolio activity type
+│       ├── 0007_activities_web_type.sql ← Web/portfolio activity type
+│       └── 0008_activities_chat_type.sql ← Chat type + direction column +
+│                                          partial index for burst-collapse
 │
 ├── website/                   ← simulated public broker websites
 │   ├── affinity_listing.html  ← listing detail; chat panel + thread switcher + anon popover
@@ -140,6 +145,13 @@ curl http://localhost:3001/health   # → {"status":"ok","db":true}
 CRM API logs should show `[crm events-bus] connected to Portfolio DB`.
 Portfolio API logs should show `[events-bus] connected, listening on portfolio_events`.
 
+> ⚠ **Gotcha:** the CRM API needs **both** `DATABASE_URL` (its own DB) AND
+> `PORTFOLIO_DATABASE_URL` (for the events-bus `LISTEN`). Missing the
+> second silently disables agent realtime — toasts won't pop, presence
+> won't update, live-refresh won't fire. The signature log line is
+> `[crm events-bus] PORTFOLIO_DATABASE_URL not set; agent realtime disabled`.
+> Always include both env vars when rebuilding the CRM API container.
+
 ### Test URLs
 
 - CRM (admin mode): `http://localhost:8091/crm/velocity_crm.html?admin=1`
@@ -155,7 +167,7 @@ Portfolio API logs should show `[events-bus] connected, listening on portfolio_e
 
 CRM (`velocity` database):
 ```bash
-for f in 0001_init 0002_org_scoping 0003_soft_deletes_and_audit 0004_dismissed_provider_contacts 0005_social_fields 0006_status_allow_empty 0007_activities_web_type; do
+for f in 0001_init 0002_org_scoping 0003_soft_deletes_and_audit 0004_dismissed_provider_contacts 0005_social_fields 0006_status_allow_empty 0007_activities_web_type 0008_activities_chat_type; do
   docker cp "crm/db/migrations/$f.sql" velocity-pg:/tmp/m.sql
   docker exec velocity-pg psql -U postgres -d velocity -f /tmp/m.sql
 done

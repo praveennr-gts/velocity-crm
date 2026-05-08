@@ -1260,13 +1260,11 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
     return()=>{cancelled=true;};
   },[account?.id,activeListing?.id,isDirect]);
   useEffect(()=>{if(scrollRef.current)scrollRef.current.scrollTop=scrollRef.current.scrollHeight;},[messages.length]);
-  // Clear the unread badge for this (contact, listing) the moment the
-  // agent opens the chat panel. This is the in-memory mirror; once the
-  // server's read_at field is wired (Phase 6b), this also persists.
-  useEffect(()=>{
-    if(!contact?.email || !activeListing?.id || !window.vRealtime) return;
-    window.vRealtime.markRead(contact.email, activeListing.id);
-  },[contact?.email, activeListing?.id]);
+  // NOTE: We intentionally do NOT clear the unread badge on panel
+  // open. The Inbox row should persist until the agent actually
+  // replies — opening the panel and walking away shouldn't make the
+  // ticket disappear. markRead is fired below in send() after a
+  // successful POST instead.
   // Register the active chat scope so realtime-toast.js can suppress
   // toasts for the thread the agent is currently viewing. Cleared on
   // unmount (panel closes OR is minimized).
@@ -1313,6 +1311,12 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
       // Re-fetch threads so a freshly-started thread (first message
       // on a listing) joins the dropdown without remounting.
       setThreadsRefresh(n=>n+1);
+      // Now that the agent has actually replied, clear the unread
+      // badge / Inbox row for this thread. Pass null for direct so
+      // markRead removes the right key in vRealtime.
+      if(contact?.email && window.vRealtime){
+        window.vRealtime.markRead(contact.email, isDirect ? null : activeListing.id);
+      }
     }catch(e){
       console.warn("[ListingChatPanel] sendMessage failed:",e?.message||e);
       alert("Couldn't send message: "+(e?.message||e));
@@ -1379,7 +1383,31 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
       {onMinimize&&<button onClick={onMinimize} title="Minimize" style={{marginLeft:6,background:"transparent",border:"none",color:"rgba(255,255,255,.7)",cursor:"pointer",padding:2,display:"flex",alignItems:"center",fontSize:18,lineHeight:1,fontWeight:700}} onMouseEnter={e=>e.currentTarget.style.color="#fff"} onMouseLeave={e=>e.currentTarget.style.color="rgba(255,255,255,.7)"}>—</button>}
       <button onClick={onClose} style={{marginLeft:6,background:"transparent",border:"none",color:"rgba(255,255,255,.7)",cursor:"pointer",padding:2,display:"flex",alignItems:"center"}} onMouseEnter={e=>e.currentTarget.style.color="#fff"} onMouseLeave={e=>e.currentTarget.style.color="rgba(255,255,255,.7)"}><Ic name="X" size={16}/></button>
     </div>
-    <div style={{padding:"14px 16px",display:"flex",gap:12,alignItems:"center",borderBottom:"1px solid #eef1f6",flexShrink:0}}>
+    {/* Listing tile — clickable when a listing is in scope. Click takes
+        the agent to this contact's detail page → Listings tab with the
+        listing's detail overlay auto-opened (see velocity:navigate-to-
+        listing handler in app.jsx). The hover affordance (subtle bg +
+        right-chevron fade) tells the agent it's interactive without
+        being noisy. Direct threads have no listing context, so this
+        whole strip is replaced by the muted "Direct message" label. */}
+    <div onClick={isDirect ? undefined : (()=>{
+      try{
+        window.dispatchEvent(new CustomEvent("velocity:navigate-to-listing", {
+          detail: {visitorEmail: contact?.email, listingId: activeListing?.id},
+        }));
+      }catch{}
+    })}
+    onMouseEnter={isDirect ? undefined : (e=>{
+      e.currentTarget.style.background="#f8fafc";
+      const ch=e.currentTarget.querySelector(".chat-hdr-chev");
+      if(ch) ch.style.opacity="1";
+    })}
+    onMouseLeave={isDirect ? undefined : (e=>{
+      e.currentTarget.style.background="#fff";
+      const ch=e.currentTarget.querySelector(".chat-hdr-chev");
+      if(ch) ch.style.opacity="0";
+    })}
+    style={{padding:"14px 16px",display:"flex",gap:12,alignItems:"center",borderBottom:"1px solid #eef1f6",flexShrink:0,cursor:isDirect?"default":"pointer",background:"#fff",transition:"background .15s"}}>
       {isDirect ? null : <>
         <div style={{width:74,height:58,borderRadius:6,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={LISTING_IMGS_LG[imgIdx]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
         <div style={{flex:1,minWidth:0}}>
@@ -1387,6 +1415,9 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
           <div style={{fontSize:12,color:"#64748b",marginTop:2}}>{activeListing.city}</div>
           <div style={{fontSize:12,color:"#0f1f75",marginTop:4,fontWeight:600}}>{fmtP(activeListing.price)} | {activeListing.beds} BD | {activeListing.baths} BA</div>
         </div>
+        <span className="chat-hdr-chev" title="Open listing details" style={{display:"inline-flex",alignItems:"center",color:"#94a3b8",opacity:0,transition:"opacity .15s",flexShrink:0}}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </span>
       </>}
       {isDirect && <div style={{flex:1,minWidth:0}}>
         <div style={{fontSize:13,fontWeight:600,color:"#0f1f75"}}>Direct message</div>
@@ -1451,6 +1482,24 @@ const handlePflioChange=(listing,uiStatus)=>persistPflioChange({
   listing,uiStatus,apiByListingId,portfolioAccount,setPflioMap,reloadListings,where:"ListingsTab"
 });
 const hasSwitchedRef=useRef(false);const[exitingMap,setExitingMap]=useState(false);const fromMapExitRef=useRef(false);
+// ── Listing-tile-click handoff from ListingChatPanel ──────────────────
+// When the agent clicks the listing tile inside the chat panel, app.jsx
+// stashes window.__pendingListingOpen={listingId} and routes us here.
+// On mount we consume the slot and auto-open the listing detail overlay
+// for that listing, then clear the slot so a later remount doesn't
+// re-trigger. Mirrors __pendingChatRequest's pattern.
+useEffect(()=>{
+  const req=window.__pendingListingOpen;
+  if(!req||!req.listingId)return;
+  const target=LISTING_DATA.find(l=>l.id===req.listingId);
+  if(target){
+    setSelListing(target);
+    // selListingIdx is used by the overlay's prev/next; pick the index
+    // within LISTING_DATA so navigation stays consistent.
+    setSelListingIdx(LISTING_DATA.indexOf(target));
+  }
+  window.__pendingListingOpen=null;
+},[]);
 const setVmAnim=(v)=>{hasSwitchedRef.current=true;if(vm==="map"&&v!=="map"&&!exitingMap){setExitingMap(true);fromMapExitRef.current=true;setTimeout(()=>{setExitingMap(false);setVm(v);},380);}else{fromMapExitRef.current=false;setVm(v);}};
 const mapDivRef=useRef(null);const mapRef=useRef(null);const boundaryLayerRef=useRef(null);
 const radiusLayerRef=useRef(null);const radiusHandleRef=useRef(null);const radiusStateRef=useRef({km:15,center:[40.7128,-73.9352]});

@@ -17,12 +17,16 @@ import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
 
 // 'Web' activities are system-generated entries from the Portfolio website
-// (registration, save listing, listing comments, status changes). They use
-// the existing schema with subtype to disambiguate (e.g. subtype='Registered').
-// 'portfolio' is the source for those rows.
-const ACTIVITY_TYPES = ['Call','Tour','Meeting','Email','Text','Web'] as const;
+// (registration, save listing, status changes). They use the existing schema
+// with subtype to disambiguate (e.g. subtype='Registered'). 'Chat' activities
+// project the per-listing visitor↔agent message stream into the timeline; a
+// single row represents a "burst" of messages within a 30-minute window
+// (see crm-bridge.ts → logCrmChatActivity for the collapse rule).
+// 'portfolio' is the source for both Web and Chat rows.
+const ACTIVITY_TYPES = ['Call','Tour','Meeting','Email','Text','Web','Chat'] as const;
 const ACTIVITY_STATUSES = ['planned','completed','cancelled'] as const;
 const ACTIVITY_SOURCES = ['crm','google','outlook','portfolio'] as const;
+const ACTIVITY_DIRECTIONS = ['inbound','outbound'] as const;
 
 const ActivityBody = z.object({
   contactId:       z.string().uuid().nullish(),
@@ -42,6 +46,7 @@ const ActivityBody = z.object({
     source: z.string().optional(),
   })).optional(),
   source:          z.enum(ACTIVITY_SOURCES).optional(),
+  direction:       z.enum(ACTIVITY_DIRECTIONS).nullish(),
   externalId:      z.string().nullish(),
   externalEtag:    z.string().nullish(),
 });
@@ -52,13 +57,18 @@ const CreateBody = ActivityBody.extend({ id: z.string().uuid().optional() });
 const UpdateBody = ActivityBody.partial();
 
 const ListQuery = z.object({
-  contactId: z.string().uuid().optional(),
-  type:      z.enum(ACTIVITY_TYPES).optional(),
-  status:    z.enum(ACTIVITY_STATUSES).optional(),
-  from:      z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  to:        z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  limit:     z.coerce.number().int().positive().max(10000).default(100),
-  offset:    z.coerce.number().int().nonnegative().default(0),
+  contactId:  z.string().uuid().optional(),
+  type:       z.enum(ACTIVITY_TYPES).optional(),
+  status:     z.enum(ACTIVITY_STATUSES).optional(),
+  from:       z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  to:         z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  // Used by the Portfolio chat-activity bridge to find the most recent
+  // burst row for a (contact, thread, direction) tuple. The composite
+  // partial index `activities_chat_collapse_idx` covers these predicates.
+  externalId: z.string().max(255).optional(),
+  direction:  z.enum(ACTIVITY_DIRECTIONS).optional(),
+  limit:      z.coerce.number().int().positive().max(10000).default(100),
+  offset:     z.coerce.number().int().nonnegative().default(0),
 });
 
 const IdParams = z.object({ id: z.string().uuid() });
@@ -69,18 +79,20 @@ export async function activitiesRoutes(fastify: FastifyInstance): Promise<void> 
   // ─── List ──────────────────────────────────────────────────────────────
   f.get('/activities', { schema: { querystring: ListQuery } }, async (req) => {
     const { orgId, agentId } = req.scope;
-    const { contactId, type, status, from, to, limit, offset } = req.query;
+    const { contactId, type, status, from, to, externalId, direction, limit, offset } = req.query;
 
     const conditions = [
       eq(schema.activities.orgId, orgId),
       eq(schema.activities.agentId, agentId),
       isNull(schema.activities.deletedAt),
     ];
-    if (contactId) conditions.push(eq(schema.activities.contactId, contactId));
-    if (type)      conditions.push(eq(schema.activities.type, type));
-    if (status)    conditions.push(eq(schema.activities.status, status));
-    if (from)      conditions.push(gte(schema.activities.d, from));
-    if (to)        conditions.push(lte(schema.activities.d, to));
+    if (contactId)  conditions.push(eq(schema.activities.contactId, contactId));
+    if (type)       conditions.push(eq(schema.activities.type, type));
+    if (status)     conditions.push(eq(schema.activities.status, status));
+    if (from)       conditions.push(gte(schema.activities.d, from));
+    if (to)         conditions.push(lte(schema.activities.d, to));
+    if (externalId) conditions.push(eq(schema.activities.externalId, externalId));
+    if (direction)  conditions.push(eq(schema.activities.direction, direction));
 
     const [rows, countRows] = await Promise.all([
       db.select().from(schema.activities).where(and(...conditions))
@@ -129,6 +141,7 @@ export async function activitiesRoutes(fastify: FastifyInstance): Promise<void> 
       location:        body.location ?? null,
       invitees:        body.invitees ?? null,
       source:          body.source ?? 'crm',
+      direction:       body.direction ?? null,
       externalId:      body.externalId ?? null,
       externalEtag:    body.externalEtag ?? null,
     }).returning();
