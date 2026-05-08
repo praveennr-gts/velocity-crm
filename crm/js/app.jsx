@@ -49,12 +49,7 @@ function OnlineNavIndicator({onClick, contacts}){
         <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/>
       </svg>
     </button>
-    {hover && <div style={{position:"fixed",top:62,right:78,minWidth:200,background:"#0f1720",color:"#fff",border:"1px solid #2a3444",borderRadius:8,boxShadow:"0 12px 32px rgba(15,23,32,.4)",padding:"10px 12px",fontSize:12,fontFamily:"'Open Sans',sans-serif",zIndex:9999,pointerEvents:"none"}}>
-      {/* Arrow pointing up to the icon — visually connects the popover
-          to the trigger and disambiguates which icon owns this menu. */}
-      <span style={{position:"absolute",top:-6,right:14,width:12,height:6,overflow:"hidden"}}>
-        <span style={{position:"absolute",top:1,left:0,width:12,height:12,background:"#0f1720",border:"1px solid #2a3444",transform:"rotate(45deg)",transformOrigin:"center"}}/>
-      </span>
+    {hover && <div style={{position:"fixed",top:64,right:98,minWidth:200,background:"#0f1720",color:"#fff",border:"1px solid #2a3444",borderRadius:8,boxShadow:"0 12px 32px rgba(15,23,32,.4)",padding:"10px 12px",fontSize:12,fontFamily:"'Open Sans',sans-serif",zIndex:9999,pointerEvents:"none"}}>
       <div style={{fontSize:10.5,fontWeight:700,color:"#94a3b8",letterSpacing:".06em",textTransform:"uppercase",marginBottom:6}}>{list.length} Online</div>
       <div style={{display:"flex",flexDirection:"column",gap:4}}>
         {list.slice(0,6).map(p=><div key={p.email} style={{display:"flex",alignItems:"center",gap:8}}>
