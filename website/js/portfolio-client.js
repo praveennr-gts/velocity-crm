@@ -466,15 +466,25 @@
         subtitle: data.listingId ? ("About " + addr) : "Direct message",
         body:     data.body || "",
         onClick:  () => {
-          if(data.listingId){
-            // Per-listing reply → listing detail page with the chat
-            // panel auto-opening (the page reads ?openChat=1 on load).
-            window.location.href = "affinity_listing.html?id=" + encodeURIComponent(data.listingId) + "&openChat=1";
-          } else {
-            // Direct message → Messages inbox with the direct thread
-            // pre-selected.
-            window.location.href = "affinity_messages.html?thread=direct";
+          // We always land the visitor on a listing detail page (the
+          // chat panel lives there). The thread switcher dropdown
+          // inside the panel handles direct vs per-listing context.
+          // For direct messages, route to the LAST listing the
+          // visitor opened — falls back to whatever's first in the
+          // catalog.
+          let targetListing = data.listingId;
+          if(!targetListing){
+            targetListing = localStorage.getItem("velocity:lastListingId");
+            if(!targetListing){
+              try{
+                const raw = localStorage.getItem("affinity:listings");
+                if(raw){ const a = JSON.parse(raw); if(Array.isArray(a) && a.length) targetListing = a[0].id; }
+              }catch{}
+            }
           }
+          if(!targetListing) return;
+          const threadParam = data.listingId ? '' : '&thread=direct';
+          window.location.href = "affinity_listing.html?id=" + encodeURIComponent(targetListing) + "&openChat=1" + threadParam;
         },
       });
     });
@@ -502,10 +512,15 @@
     fab.addEventListener("click", async () => {
       const id = readIdentity();
       if(id && id.accountId){
-        // Signed in → straight to the Messages inbox with the direct
-        // thread pre-selected. The visitor sees the full conversation
-        // history and can reply inline.
-        window.location.href = "affinity_messages.html?thread=direct";
+        // Signed in → route to a listing detail page with the chat
+        // panel open and the thread switcher set to 'direct' so the
+        // visitor can flip threads from the dropdown. Pick the
+        // last-viewed listing (or first in catalog) as the host page.
+        let target = localStorage.getItem("velocity:lastListingId");
+        if(!target){
+          try{ const raw = localStorage.getItem("affinity:listings"); if(raw){ const a = JSON.parse(raw); if(Array.isArray(a) && a.length) target = a[0].id; } }catch{}
+        }
+        if(target){ window.location.href = "affinity_listing.html?id=" + encodeURIComponent(target) + "&openChat=1&thread=direct"; }
         return;
       }
       // Logged out → open the existing sign-in / register modal.

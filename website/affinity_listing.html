@@ -248,7 +248,6 @@ img,svg{display:block}
     <a href="#">Offices</a>
     <a href="#">About</a>
     <a href="affinity_portfolio.html">My Portfolio</a>
-    <a href="affinity_messages.html">Messages</a>
   </nav>
   <div class="hdr-actions">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5" stroke-linecap="round"/></svg>
@@ -408,7 +407,6 @@ img,svg{display:block}
     <a href="#">Offices</a>
     <a href="#">About</a>
     <a href="affinity_portfolio.html">My Portfolio</a>
-    <a href="affinity_messages.html">Messages</a>
   </div>
   <div class="social">
     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM8.34 18H5.67V9.94h2.67V18zM7 8.77a1.55 1.55 0 1 1 0-3.1 1.55 1.55 0 0 1 0 3.1zM18.34 18h-2.67v-3.92c0-.94-.02-2.14-1.3-2.14-1.31 0-1.51 1.02-1.51 2.07V18h-2.67V9.94h2.56v1.1h.04c.36-.68 1.23-1.4 2.53-1.4 2.7 0 3.2 1.78 3.2 4.1V18z"/></svg>
@@ -453,11 +451,18 @@ img,svg{display:block}
   </div>
 </aside>
 <aside id="chatPanel" class="chat-panel" aria-hidden="true">
+  <!-- Thread switcher — at the very top, above the dark header.
+       Mirrors the agent-side panel. Lets the visitor flip between
+       conversations (per-listing + direct) without leaving the panel. -->
+  <div id="chatThreadBar" style="padding:10px 14px;border-bottom:1px solid #e2e8f0;background:#f1f5f9;display:flex;align-items:center;gap:10px;flex-shrink:0;font-family:'Montserrat',sans-serif">
+    <span style="font-size:10.5px;color:#475569;font-weight:700;letter-spacing:.06em;text-transform:uppercase;flex-shrink:0">Thread</span>
+    <select id="chatThreadSelect" style="flex:1;padding:7px 28px 7px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:12.5px;color:#1f1f1f;cursor:pointer;font-family:inherit;font-weight:500;height:34px"></select>
+  </div>
   <div class="chat-hdr">
-    <div class="chat-hdr-title">Chat About This Listing</div>
+    <div class="chat-hdr-title" id="chatHdrTitle">Chat</div>
     <button id="chatClose" class="chat-hdr-close" aria-label="Close">×</button>
   </div>
-  <div class="chat-listing-strip">
+  <div class="chat-listing-strip" id="chatListingStrip">
     <div class="ph"><img id="chatPhoto" alt=""/></div>
     <div class="info">
       <div class="a" id="chatAddr"></div>
@@ -485,6 +490,10 @@ img,svg{display:block}
 window.AFFINITY_DOMAIN = "affinity.example.com";
 
 const A = window.AFFINITY;
+
+// Remember the listing the visitor last opened so global FAB / toast
+// click on non-listing pages can route here with a sensible host page.
+try{ if(A.getQuery("id")) localStorage.setItem("velocity:lastListingId", A.getQuery("id")); }catch{}
 const id = A.getQuery("id");
 const listing = A.findListing(id);
 const s = A.synth(listing);
@@ -638,14 +647,45 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
     const bodyEl     = document.getElementById("chatBody");
     const inputEl    = document.getElementById("chatInput");
     const sendEl     = document.getElementById("chatSend");
+    const threadSel  = document.getElementById("chatThreadSelect");
+    const listingStripEl = document.getElementById("chatListingStrip");
+    const hdrTitle   = document.getElementById("chatHdrTitle");
     if(!fab || !panel) return;
 
-    // Populate the listing strip in the chat header.
-    document.getElementById("chatPhoto").src = PEXELS[photoIdx % PEXELS.length];
-    document.getElementById("chatAddr").textContent = listing.addr;
-    document.getElementById("chatCity").textContent = listing.city;
-    document.getElementById("chatPriceSpecs").textContent =
-      A.fmtPrice(listing.price) + ' · ' + (listing.beds||0) + ' BD · ' + (listing.baths||0) + ' BA';
+    // ── Active thread state (mirrors the agent-side panel) ─────────
+    // Thread switcher lets the visitor flip between conversations
+    // without leaving the panel. The current page's listing is the
+    // initial selection; '__direct__' is the no-listing thread.
+    let activeListing = listing;        // null = direct thread
+    let isDirect      = !activeListing;
+    let threads       = [];
+
+    function paintListingStrip(){
+      if(isDirect){
+        listingStripEl.style.display = "none";
+        hdrTitle.textContent = "Direct message";
+        return;
+      }
+      listingStripEl.style.display = "flex";
+      hdrTitle.textContent = "Chat About This Listing";
+      // For the visitor, the "current page's listing" is always the
+      // detail page they're on. When switching to ANOTHER listing's
+      // thread we use the catalog from localStorage to fill in the
+      // strip.
+      const detail = activeListing || null;
+      if(!detail) return;
+      const photoUrl = (detail.id === listing.id)
+        ? PEXELS[photoIdx % PEXELS.length]
+        : "https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg?auto=compress&cs=tinysrgb&w=600";
+      document.getElementById("chatPhoto").src = photoUrl;
+      document.getElementById("chatAddr").textContent = detail.addr || "";
+      document.getElementById("chatCity").textContent = detail.city || "";
+      document.getElementById("chatPriceSpecs").textContent =
+        (detail.price ? A.fmtPrice(detail.price) : "") +
+        (detail.beds!=null ? ' · ' + detail.beds + ' BD' : '') +
+        (detail.baths!=null ? ' · ' + detail.baths + ' BA' : '');
+    }
+    paintListingStrip();
 
     const fmtTime = ts => {
       const d = new Date(ts); let h = d.getHours(); const m = String(d.getMinutes()).padStart(2,"0");
@@ -676,20 +716,88 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
     async function loadThread(){
       const id = VP.currentUser();
       if(!id || !id.accountId){
-        // Defensive — openPanel() shouldn't reach here when logged-out
-        // (the FAB click handler routes to the anon popover instead).
-        // Render a friendly placeholder just in case.
         bodyEl.innerHTML = '<div class="empty">Sign in to chat about this listing.</div>';
         return;
       }
       bodyEl.innerHTML = '<div class="empty">Loading…</div>';
       try{
-        const r = await VP.listMessages(id.accountId, listing.id);
+        // Active listing drives the load. 'direct' is the API sentinel
+        // for the no-listing thread.
+        const want = isDirect ? "direct" : (activeListing && activeListing.id);
+        const r = await VP.listMessages(id.accountId, want);
         renderMessages(r.data || []);
       }catch(e){
         bodyEl.innerHTML = '<div class="empty" style="color:#b91c1c">Couldn\'t load messages: '+(e?.message||e)+'</div>';
       }
     }
+
+    // ── Threads list + dropdown wiring ────────────────────────────────
+    // Mirrors the agent-side panel. Fetch every message for the
+    // visitor's account, group by listing_id (NULL → 'direct'), build
+    // a dropdown so the visitor can flip threads without leaving the
+    // panel.
+    async function refreshThreadList(){
+      const id = VP.currentUser();
+      if(!id || !id.accountId) return;
+      try{
+        const r = await VP.listMessages(id.accountId, undefined);
+        const groups = new Map();
+        for(const m of (r.data||[])){
+          const k = m.listingId || '__direct__';
+          if(!groups.has(k)) groups.set(k, { listingId:m.listingId, messages:[] });
+          groups.get(k).messages.push(m);
+        }
+        // Resolve listing details from the catalog the CRM publishes.
+        let catalog = [];
+        try{ const raw = localStorage.getItem("affinity:listings"); if(raw){ const p = JSON.parse(raw); if(Array.isArray(p)) catalog = p; } }catch{}
+        const byId = {};
+        for(const l of catalog) byId[l.id] = l;
+
+        const ts = [];
+        // Always include the Direct option.
+        const dg = groups.get('__direct__');
+        ts.push({
+          id:'__direct__', listing:null,
+          label:'💬 Direct message',
+          lastAt: dg ? dg.messages[dg.messages.length-1].createdAt : null,
+        });
+        // Per-listing threads.
+        for(const [k, g] of groups){
+          if(k === '__direct__') continue;
+          const detail = byId[k] || (k === listing.id ? listing : null);
+          ts.push({
+            id: k, listing: detail,
+            label: detail ? detail.addr : ('Listing ' + String(k).slice(0,8)),
+            lastAt: g.messages[g.messages.length-1].createdAt,
+          });
+        }
+        // Surface the current page's listing even if no messages exist.
+        if(listing && !ts.find(t => t.id === listing.id)){
+          ts.push({ id: listing.id, listing: listing, label: listing.addr + ' (new)', lastAt: null });
+        }
+        ts.sort((a,b) => (b.lastAt||'').localeCompare(a.lastAt||''));
+        threads = ts;
+        // Re-render the dropdown.
+        const currentVal = isDirect ? '__direct__' : (activeListing && activeListing.id) || listing.id;
+        threadSel.innerHTML = ts.map(t =>
+          '<option value="' + t.id + '"' + (t.id===currentVal?' selected':'') + '>' + escapeHtml(t.label) + '</option>'
+        ).join('');
+      }catch(e){
+        console.warn('[chat threads] refresh failed:', e?.message||e);
+      }
+    }
+    threadSel.onchange = (e) => {
+      const id = e.target.value;
+      if(id === '__direct__'){
+        activeListing = null; isDirect = true;
+      } else {
+        const t = threads.find(x => x.id === id);
+        activeListing = t ? (t.listing || {id}) : {id};
+        isDirect = false;
+      }
+      paintListingStrip();
+      loadThread();
+    };
 
     // ── Anonymous lead-capture popover (Stage 1) ──────────────────────
     // Visitor not signed in: clicking the FAB opens this small dark
@@ -954,9 +1062,11 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
     function openPanel(){
       panel.classList.add("open");
       panel.setAttribute("aria-hidden","false");
-      // Opening the panel triggers a fresh thread fetch (the listing
-      // that just had a new message). This also clears unread state.
       unread = 0; renderBadge();
+      // Pull thread list (populates the dropdown) and the current
+      // thread's messages in parallel. Fast — both share the cached
+      // SSE auth.
+      refreshThreadList();
       loadThread();
       inputEl.focus();
     }
@@ -969,7 +1079,9 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
     // Echo-back of the visitor's own messages is suppressed server-side.
     VP.onEvent(({type, data}) => {
       if(type !== "listing_message_created") return;
-      if(data.listingId !== listing.id) return;
+      // Match the active thread (per-listing OR direct).
+      const wantId = isDirect ? null : (activeListing ? activeListing.id : null);
+      if((data.listingId || null) !== wantId) return;
       const id = VP.currentUser();
       if(!id || data.accountId !== id.accountId) return;
       if(panel.classList.contains("open")){
@@ -1092,10 +1204,16 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
 
     // Auto-open the chat panel on page load if requested via the URL
     // (e.g. visitor clicked a notification toast on another page →
-    // portfolio-client.js navigated here with ?openChat=1).
+    // portfolio-client.js navigated here with ?openChat=1). When the
+    // URL also says ?thread=direct, pre-select the direct thread so
+    // the visitor lands on the conversation the toast was about.
     if(VP.currentUser() && /[?&]openChat=1\b/.test(window.location.search)){
-      // Wait a tick so the slide-in animation reads as a deliberate
-      // motion rather than competing with the page paint.
+      const wantDirect = /[?&]thread=direct\b/.test(window.location.search);
+      if(wantDirect){
+        activeListing = null;
+        isDirect = true;
+        paintListingStrip();
+      }
       setTimeout(openPanel, 250);
     }
     closeBtn.addEventListener("click", closePanel);
@@ -1111,7 +1229,11 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
       if(!text || !id || !id.accountId) return;
       sendEl.disabled = true; inputEl.disabled = true;
       try{
-        await VP.sendMessage(id.accountId, listing.id, text);
+        // Send goes to the currently-active thread.
+        await VP.sendMessage(id.accountId, isDirect ? null : (activeListing && activeListing.id) || listing.id, text);
+        // Refresh thread list so a brand-new thread shows up in the
+        // dropdown after first send.
+        refreshThreadList();
         inputEl.value = "";
         await loadThread();
       }catch(e){
