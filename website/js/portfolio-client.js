@@ -485,6 +485,46 @@
   window.vPortfolioVisitor.setListingPageContext   = setListingPageContext;
   window.vPortfolioVisitor.clearListingPageContext = clearListingPageContext;
 
+  // ── Global "Ask Your Agent" FAB on every page ───────────────────────
+  // Pages that already have their own FAB (listing detail page sets
+  // up a per-listing pill in its own HTML) skip this — we just check
+  // for an existing #chatFab. Otherwise we inject a small floating
+  // pill bottom-right that opens the lead-capture popover (logged-out)
+  // OR jumps to the Messages inbox (signed-in).
+  function _injectGlobalFab(){
+    if(document.getElementById("chatFab")) return;  // page has its own
+    const fab = document.createElement("button");
+    fab.id = "chatFab";
+    fab.type = "button";
+    fab.style.cssText = "position:fixed;right:24px;bottom:24px;background:#404078;color:#fff;padding:13px 20px;border-radius:30px;font-size:13px;font-weight:600;letter-spacing:.03em;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.18);display:flex;align-items:center;gap:8px;z-index:900;border:none;font-family:'Montserrat',sans-serif";
+    fab.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Ask Your Agent';
+    document.body.appendChild(fab);
+    fab.addEventListener("click", async () => {
+      const id = readIdentity();
+      if(id && id.accountId){
+        // Signed in → straight to the Messages inbox with the direct
+        // thread pre-selected. The visitor sees the full conversation
+        // history and can reply inline.
+        window.location.href = "affinity_messages.html?thread=direct";
+        return;
+      }
+      // Logged out → open the existing sign-in / register modal.
+      // (The richer LiveChat-style popover lives on the listing detail
+      // page since it ties to listingId; on other pages we just need
+      // to get the visitor into the system.)
+      const sid = window.AFFINITY_SITE_ID || (window.AFFINITY_DOMAIN
+        ? await request("GET","/sites/by-domain",{ params:{ domain: window.AFFINITY_DOMAIN } }).then(s=>{ window.AFFINITY_SITE_ID = s.id; return s.id; }).catch(()=>null)
+        : null);
+      if(!sid) { alert("Couldn't reach the Portfolio service."); return; }
+      try{
+        const newId = await ensureSignedIn(sid);
+        if(newId && newId.accountId){
+          window.location.href = "affinity_messages.html?thread=direct";
+        }
+      }catch{ /* user cancelled */ }
+    });
+  }
+
   // Auto-render the header chip and (if signed in) open the event stream
   // once the DOM is ready. Wire the global toast at the same time so it
   // listens for the rest of the page's lifetime.
@@ -492,6 +532,7 @@
     renderHeader();
     if(readIdentity()) _openEventStream();
     _wireGlobalToast();
+    _injectGlobalFab();
   }
   if(document.readyState==="loading"){
     document.addEventListener("DOMContentLoaded", _bootDom);
