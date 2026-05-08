@@ -2,11 +2,27 @@
 
 Current snapshot of project state for AI agent continuity. **If you're picking up a session after a context loss, read this end-to-end first.** Then check `git log --oneline` and `CLAUDE.md`.
 
-Last updated: **May 7, 2026** — mid-Phase 4 of Portfolio service build.
+Last updated: **May 7, 2026** — end of Phase 6 Step D (general messaging + visitor inbox + thread-switcher).
 
 ---
 
-## Project structure (post-reorg)
+## Where we are
+
+**Phase 4 (CRM frontend ↔ Portfolio API):** ✅ done
+**Phase 5 (visitor website ↔ Portfolio API):** ✅ done
+**Phase 6a (real-time):** ✅ done — SSE, toasts, presence, unread badges
+**Step C (anonymous chat + magic-link auth):** ✅ done
+**Step D (direct messages + visitor inbox):** ✅ done — uses thread-switcher dropdown on both chat panels (Messages page deleted)
+**SendGrid integration (Step C-2 / Phase 6b):** ⏭ deferred — magic link returned in API response in dev, silently auto-verifies
+**Step E (Suggest with Note):** ⏭ next planned
+**Phase 6e (persist read_at + hydrate vRealtime on boot):** ⏭ pending
+**Phase 6f (dashboard "Conversations" inbox):** ⏭ pending
+**Real auth (replace dev-mode headers):** ⏭ pending
+**Programmer review checkpoint:** ⏭ planned after E/6e/6f
+
+---
+
+## Project structure
 
 ```
 Velocity CRM/                  ← project root
@@ -14,80 +30,94 @@ Velocity CRM/                  ← project root
 ├── CLAUDE.md                  ← AI agent context, file map
 ├── SESSION_HANDOFF.md         ← this file
 ├── .gitignore
-├── .git/                      ← Git initialized May 7, 2026
+├── .git/                      ← Git initialized May 7
 │
 ├── crm/                       ← Velocity CRM application
 │   ├── velocity_crm.html      ← main app shell
 │   ├── agents.html, ...
-│   ├── js/                    ← all CRM frontend JSX
+│   ├── js/                    ← all CRM frontend JSX/JS
+│   │   ├── app.jsx            ← root, holds activeChat state for app-level chat panel
+│   │   ├── listings.jsx       ← ListingsTab, PortfolioTab, ListingChatPanel, ChatBubble
+│   │   ├── api-client.js      ← window.vApi (CRM) + window.vPortfolioApi (Portfolio)
+│   │   │                        + onEvent(SSE)
+│   │   ├── realtime-state.js  ← window.vRealtime: unread + presence tracking
+│   │   ├── realtime-toast.js  ← global toast renderer (vanilla JS)
+│   │   ├── contacts-page.jsx  ← Active Clients list, UnreadDot + PresenceDot
+│   │   ├── dashboard-page.jsx ← Dashboard with embedded Active Clients widget (also gets dots)
+│   │   └── detail-page.jsx    ← contact detail; hero has "Message" button (direct chat)
 │   ├── api/                   ← CRM Fastify API (port 3000)
-│   └── db/migrations/         ← CRM Postgres migrations
+│   │   ├── src/
+│   │   │   ├── server.ts
+│   │   │   ├── lib/{env,events-bus}.ts      ← LISTEN/NOTIFY → SSE fanout
+│   │   │   ├── middleware/auth.ts
+│   │   │   └── routes/{contacts,activities,leads,agents,admin,people,
+│   │   │              dismissed,events}.ts
+│   │   └── ...
+│   └── db/migrations/
+│       ├── 0001_init.sql … 0006_status_allow_empty.sql
+│       └── 0007_activities_web_type.sql ← Web/portfolio activity type
 │
-├── website/                   ← simulated public broker / agent websites
-│   ├── affinity_listing.html
-│   ├── affinity_listings.html
+├── website/                   ← simulated public broker websites
+│   ├── affinity_listing.html  ← listing detail; chat panel + thread switcher + anon popover
+│   ├── affinity_listings.html ← search results page
+│   ├── affinity_portfolio.html ← My Portfolio
 │   ├── print_listing.html
-│   └── js/affinity-data.js
+│   └── js/
+│       ├── affinity-data.js    ← listings catalog
+│       └── portfolio-client.js ← visitor Portfolio API client; injects global FAB,
+│                                  global toast, header chip; setListingPageContext;
+│                                  chatLead/verifyMagicLink/establishSession helpers
 │
-├── portfolio/                 ← Portfolio service (saved searches, listings, alerts)
-│   ├── db/migrations/0001_portfolio_init.sql
+├── portfolio/                 ← Portfolio service (saved searches, listings, chat, presence)
+│   ├── db/migrations/
+│   │   ├── 0001_portfolio_init.sql
+│   │   ├── 0002_notify_triggers.sql        ← pg_notify on listing_messages insert
+│   │   ├── 0003_notify_includes_visitor.sql ← payload now includes email/name
+│   │   ├── 0004_magic_link_tokens.sql      ← passwordless auth columns
+│   │   └── 0005_messages_listing_optional.sql ← listing_id NULL = direct thread
 │   └── api/                   ← Portfolio Fastify API (port 3001)
 │       ├── src/
 │       │   ├── server.ts
-│       │   ├── lib/{env,auth,account-access}.ts
+│       │   ├── lib/{env,auth,account-access,events-bus,presence,crm-bridge}.ts
 │       │   ├── db/{schema,client}.ts
-│       │   └── routes/{sites,users,accounts,saved-searches,saved-listings,listing-messages,notifications}.ts
-│       ├── package.json, tsconfig.json, Dockerfile
-│       └── README.md
+│       │   └── routes/{sites,users,accounts,saved-searches,saved-listings,
+│       │              listing-messages,notifications,events,chat-leads}.ts
+│       └── ...
 │
-├── listings/                  ← MLS read-only consumer (scaffolding only — DB connection layer not yet built)
-│   └── README.md
-│
-└── docs/                      ← project plans, deploy handoff, sync notes
-    ├── VELOCITY_CRM_DEPLOY_HANDOFF.{html,pdf}
-    ├── Social Media Project Plan.pdf
-    └── SYNC_HELP_NOTES.md
+├── listings/                  ← MLS read-only consumer (scaffolding)
+└── docs/                      ← out-of-band documentation
 ```
 
 ---
 
-## Git checkpoints (most recent first)
+## Two backend services + Postgres
 
-```
-880bb96  Portfolio Phase 3 follow-up: listing-messages + notifications routes
-1c2df85  Portfolio Phase 3: API package + core route handlers (verified end-to-end)
-a7229ca  Portfolio Phase 2: Drizzle schema.ts + db client.ts in portfolio/db/
-ae866e9  Portfolio Phase 1: initial schema + migration applied
-ea8fc3a  Add website/js/affinity-data.js — listing data bridge for simulation pages
-c44600a  Reorganize: partition project into crm/, website/, portfolio/, listings/, docs/
-c463cf2  Baseline: Velocity CRM pre-reorganization
-```
+| Service | Folder | Port | Database |
+|---|---|---|---|
+| CRM API | `crm/api/` | 3000 | `velocity` |
+| Portfolio API | `portfolio/api/` | 3001 | `velocity_portfolio` |
 
-Any commit can be reached with `git reset --hard <hash>`. Use `git log --stat <hash>` to see what each touched.
+Both run in Docker against the same `velocity-pg` container. CRM API also opens a dedicated `LISTEN` connection to the Portfolio DB so it can receive presence + chat events.
 
----
-
-## Two backend services (separate Fastify processes)
-
-| Service | Folder | Port | Database | Status |
-|---|---|---|---|---|
-| CRM API | `crm/api/` | 3000 | `velocity` (Postgres) | Production-ready for sync slice 1 |
-| Portfolio API | `portfolio/api/` | 3001 | `velocity_portfolio` (Postgres) | Routes complete, frontend wiring in progress |
-
-Both run in Docker against the same `velocity-pg` container today. In production they may move to separate Postgres servers via env-var URL changes alone — code never assumes same-server.
-
-### Run both APIs locally
+### Run all three locally
 
 ```bash
-# CRM API (port 3000)
+# Postgres (already running per docker ps)
+docker run -d --rm --name velocity-pg -p 5432:5432 \
+  -e POSTGRES_PASSWORD=postgres \
+  -v velocity-pg-data:/var/lib/postgresql/data \
+  postgres:16
+
+# CRM API
 cd crm/api
 docker build -t velocity-crm-api:dev .
 docker run -d --rm --name velocity-api -p 3000:3000 \
   -e DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/velocity" \
+  -e PORTFOLIO_DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/velocity_portfolio" \
   --add-host=host.docker.internal:host-gateway \
   velocity-crm-api:dev
 
-# Portfolio API (port 3001)
+# Portfolio API
 cd ../../portfolio/api
 docker build -t velocity-portfolio-api:dev .
 docker run -d --rm --name velocity-portfolio-api -p 3001:3001 \
@@ -96,120 +126,222 @@ docker run -d --rm --name velocity-portfolio-api -p 3001:3001 \
   --add-host=host.docker.internal:host-gateway \
   velocity-portfolio-api:dev
 
+# Frontend (no build step) — Windows/PowerShell:
+powershell -ExecutionPolicy Bypass -File ".claude\serve.ps1"
+# → http://localhost:8091/
+```
+
+Verify both APIs:
+```bash
 curl http://localhost:3000/health   # → {"status":"ok","db":true}
 curl http://localhost:3001/health   # → {"status":"ok","db":true}
 ```
 
-### Frontend (no build step)
+CRM API logs should show `[crm events-bus] connected to Portfolio DB`.
+Portfolio API logs should show `[events-bus] connected, listening on portfolio_events`.
 
+### Test URLs
+
+- CRM (admin mode): `http://localhost:8091/crm/velocity_crm.html?admin=1`
+- Visitor website listing detail: `http://localhost:8091/website/affinity_listing.html?id=<listingId>`
+- Visitor website search results: `http://localhost:8091/website/affinity_listings.html`
+- Visitor My Portfolio: `http://localhost:8091/website/affinity_portfolio.html`
+
+(Messages page `affinity_messages.html` was DELETED in Step D — its UX is now in the chat panel's thread dropdown.)
+
+---
+
+## Apply all migrations on a fresh DB
+
+CRM (`velocity` database):
 ```bash
-# .claude/serve.ps1 serves the project root on http://localhost:8091/
-# (port 8091 because OneDrive holds an old urlacl on 8090 on this machine).
-powershell -ExecutionPolicy Bypass -File ".claude\serve.ps1"
+for f in 0001_init 0002_org_scoping 0003_soft_deletes_and_audit 0004_dismissed_provider_contacts 0005_social_fields 0006_status_allow_empty 0007_activities_web_type; do
+  docker cp "crm/db/migrations/$f.sql" velocity-pg:/tmp/m.sql
+  docker exec velocity-pg psql -U postgres -d velocity -f /tmp/m.sql
+done
+```
 
-# Open in browser:
-http://localhost:8091/crm/velocity_crm.html?admin=1
+Portfolio (`velocity_portfolio` database):
+```bash
+for f in 0001_portfolio_init 0002_notify_triggers 0003_notify_includes_visitor 0004_magic_link_tokens 0005_messages_listing_optional; do
+  docker cp "portfolio/db/migrations/$f.sql" velocity-pg:/tmp/p.sql
+  docker exec velocity-pg psql -U postgres -d velocity_portfolio -f /tmp/p.sql
+done
 ```
 
 ---
 
-## Where Phase 4 picks up (current in-flight task)
+## Real-time architecture (Phase 6a)
 
-**Goal:** wire the CRM Listings + Portfolio tabs (Alex's design from Claude Design, currently in `crm/js/listings.jsx`) to call the real Portfolio API at `http://localhost:3001`. Replace the mock `LISTING_DATA` arrays and in-memory saved-search/saved-listing state with real `fetch()` calls.
+Visitor and agent chat live-updates via Server-Sent Events:
 
-**Endpoints the CRM frontend will use:**
-- `GET /accounts/by-agent` — list accounts the current agent owns
-- `GET /accounts/:id/members` — see who's on each account (the visitors)
-- `GET /saved-searches?accountId=...` — pull a contact's saved searches
-- `POST /saved-searches` — agent creates a saved search FOR a visitor (source=agent_suggestion)
-- `GET /saved-listings?accountId=...` — pull a contact's saved listings + status
-- `POST /saved-listings` — agent suggests a listing (source=agent_suggestion, status=Suggested)
-- `PATCH /saved-listings/:id` — change status (Interested → Toured, etc.)
-- `GET /listing-messages?accountId=...&listingId=...` — read a chat thread
-- `POST /listing-messages` — agent replies in a thread
-
-**CRM-side auth header for Portfolio API calls (dev mode):**
 ```
-X-Portfolio-Auth-Type: agent
-X-Portfolio-Agent-Id: <agentId from CRM session>
+┌─ Visitor browser ──────┐                    ┌─ Agent browser (CRM) ─┐
+│ EventSource → /events  │                    │ EventSource → /events │
+│ (Portfolio API :3001)  │                    │ (CRM API :3000)       │
+└──────┬─────────────────┘                    └──────┬────────────────┘
+       │ SSE                                         │ SSE
+       │                                             │
+   Portfolio API ◄── pg_notify('portfolio_events') ──┐
+       │                                             │
+       └───────────► Postgres (velocity_portfolio) ──┘
+                              │ trigger on
+                              │ INSERT/UPDATE listing_messages
+                              ▼
+                     CRM API ◄── LISTEN on portfolio_events ── (separate pg client)
+                              │
+                              ▼
+                     CRM API → its own SSE clients
 ```
 
-**Files that need editing:**
-- `crm/js/api-client.js` — add `window.vPortfolioApi` parallel to `window.vApi` for Portfolio calls
-- `crm/js/listings.jsx` — `ListingsTab` and `PortfolioTab` components
-- Possibly `crm/js/data.js` — replace `LISTING_DATA` mock or repurpose it for ElasticSearch responses (TBD with the listings team)
+Event types currently emitted:
+- `listing_message_created` — new chat message (per-listing OR direct)
+- `presence_changed` — visitor online/offline / current listing changed
 
-**Architectural note:** the Portfolio API does NOT serve listing details — only listing IDs and metadata (status, notes, who saved it). Actual listing details (price, photos, address, beds, baths) are sourced from the listings infrastructure (ElasticSearch + MLS database). For now, while the listings backend isn't wired up, we'll use the existing `LISTING_DATA` mock as the listing-detail source. When the real listings backend ships, that mock gets swapped for actual API calls.
+Both APIs have separate `events-bus.ts` modules. Both subscribe to the SAME Postgres NOTIFY channel from different DB connections. To swap to Redis Pub/Sub later: replace those two files only, rest of the code unchanged.
+
+### Presence tracking
+
+`portfolio/api/src/lib/presence.ts` holds an in-memory `Map<userId, entry>`. Visitor SSE-open marks online, SSE-close marks offline. The visitor's website also POSTs `/presence` with `currentListingId` on each listing detail page load. Cleanup ticker every 15s evicts entries idle >60s. Each transition fires `presence_changed`.
+
+CRM agent sees:
+- Green dot next to each visitor in Active Clients (and Dashboard widget)
+- Tooltip: "Viewing 159 Jennings Rd"
 
 ---
 
-## What's been verified working (don't re-test unless something regressed)
+## What's verified working
 
 ### Sync slice 1 (CRM ↔ Google Contacts)
+✅ All 7 sync test scenarios — see git log around `c463cf2`. Linkage persistence, bidirectional push/pull, multi-person households, manual dismiss/restore, bulk import, field-level merge.
 
-✅ All 7 sync test scenarios end-to-end (see git log around `c463cf2` and earlier commits before Git was initialized — the sync work happened in the session immediately preceding this one). Highlights:
-- Linkage persistence (syncId / resourceName / syncSource) survives refresh
-- Bidirectional push and pull
-- Multi-person household sync
-- Manual dismiss + restore
-- Bulk import
-- Field-level merge with deletion-aware semantics
+### Phase 4: CRM listings + portfolio tabs
+✅ Saved searches (Listings tab), saved listings (Portfolio tab), status dropdown wired to PATCH /saved-listings/:id, listing chat panel reads/writes /listing-messages.
 
-### Portfolio API (Phase 3)
+### Phase 5: visitor website
+✅ Sign-in / register modal (`portfolio-client.js`), Save (heart) button (POST /saved-listings), My Portfolio page with status dropdown, listing chat panel, lead-capture bridge creates CRM contact + 🌐 Registered activity on registration.
 
-✅ Verified end-to-end via curl on May 7:
-1. Agent created a broker site
-2. Visitor registered (auto-account + member created)
-3. Visitor lists their accounts (visitor auth path)
-4. Visitor creates a saved search → `source='visitor'`
-5. Agent reads the same saved search (agent auth path)
-6. Visitor sends a `listing_messages` message about a listing
-7. Agent replies in the same thread; both can read in time order with correct author attribution
-8. `notifications/unread-count` returns clean empty feed
+### Phase 6a: real-time
+✅ Visitor chat panel live-updates on agent reply.
+✅ CRM toast slide-in (bottom-right, 14s with hover pause + progress bar).
+✅ Soft chime + tab title flicker.
+✅ Click-through routing (toast → contact detail → Portfolio tab → chat panel auto-opens with listing).
+✅ Live ingest of new contacts (lead arrives, appears in Active Clients within ~1s without refresh).
+✅ Unread red dot/badge on contact rows + listing rows; clears when agent opens that thread.
+✅ Live presence: green dot + "Viewing X" sub-line, updates as visitor pages.
+
+### Step C: anonymous chat + magic-link
+✅ Anonymous lead-capture popover on listing detail (Drift/LiveChat-style growth animation: ~650ms).
+✅ Returning user with password → password sign-in form inside the popover.
+✅ Returning user without password → "Check your email" + dev silent auto-verify.
+✅ Magic-link token: 32 random bytes hex, 15-min expiry, single-use, server-validated.
+✅ Account-existence not revealed (uniform response shape, no enumeration).
+
+### Step D: direct messages + thread switcher
+✅ Schema: `listing_messages.listing_id` nullable; NULL = direct thread.
+✅ POST `/listing-messages` accepts `listingId: null`; GET supports `listingId='direct'` filter.
+✅ Agent CRM hero "Message" button opens chat panel with `💬 Direct` badge.
+✅ ListingChatPanel + visitor chat panel both have a thread dropdown at top.
+✅ Switching the dropdown loads that thread on the same surface (no remount/navigation).
+✅ `affinity_messages.html` deleted; nav links removed.
+✅ Toast click + global FAB navigate to last-viewed listing's detail page (`localStorage.velocity:lastListingId`) with chat auto-opened, dropdown set to direct via `?thread=direct`.
+
+### Performance hardening
+✅ FAB injection deferred to `requestIdleCallback` so it never blocks initial paint.
+✅ `<link rel="preconnect" href="http://localhost:3001">` on all visitor pages.
+✅ SSE only opens after sign-in (logged-out visitors pay nothing).
+✅ Production deploy notes in commit message of `7dfd622`: defer attribute, CDN minify, hashed cache filenames.
+
+---
+
+## Where the next session should pick up
+
+**Step E — Suggest with Note** is queued. Build:
+- Agent on Listings tab clicks a "Suggest with Note" affordance on a listing row.
+- Modal: pick status (default Suggested) + type a quick message.
+- One submit → POSTs `/saved-listings` (status=Suggested, source=agent_suggestion) AND `/listing-messages` (the note, on that listing's thread).
+- Visitor's Portfolio tab + chat panel both show the suggestion + the message in real time.
+
+After E:
+- **Phase 6e** — persist `read_at`. Add server endpoint that bulk-marks a thread read; CRM hydrates `vRealtime` on boot from a `GET /listing-messages/unread-summary` so badges survive reload.
+- **Phase 6f** — dashboard "Conversations" inbox showing all unread chats grouped by contact, click → open chat panel.
+
+Then optional: **Step C-2 (SendGrid)**, **real auth**, **programmer review checkpoint**.
 
 ---
 
 ## Known issues / quirks
 
-1. **Empty `api/` folder reappeared at root?** It was deleted earlier but OneDrive sometimes recreates empty folders. Safe to delete; not tracked by Git.
-2. **Port 8090 is reserved by Windows HTTP.SYS** on this machine (stale URL ACL from a prior session). The serve script uses 8091 instead.
-3. **Em-dashes in JSON request bodies via curl** can trigger `FST_ERR_CTP_INVALID_CONTENT_LENGTH`. This is a curl/bash issue, not an API bug — real frontend code is unaffected.
-4. **Password hashing in `portfolio/api/src/routes/users.ts`** uses a placeholder (`hashPasswordDevOnly`). Real implementation (bcrypt or argon2id) is a TODO — the dev team should swap before any production traffic.
-5. **Real auth for Portfolio API is TBD.** Today, dev-mode header auth (`X-Portfolio-Auth-Type`, `X-Portfolio-User-Id`, `X-Portfolio-Agent-Id`) is the only path. Production needs visitor-session validation against broker websites + agent JWT validation against the host platform.
+1. **`affinity_messages.html` is gone** — its UX is in the chat panel's thread dropdown now. If you see references in old commits, ignore them.
+2. **Magic link in dev** — `POST /chat-leads` returns `magicLinkToken` in the response when `NODE_ENV !== 'production'`. Frontend silently auto-verifies after 1.5s, simulating the email-click flow. In production, the token is omitted and the visitor must click the actual email link.
+3. **Mock listing IDs** — `crm/js/data.js` derives listing ids deterministically from address+city via `stableUid` (so they survive page reloads). The CRM publishes `LISTING_DATA` to `localStorage["affinity:listings"]`; the website reads from that.
+4. **`message` payload** — the SSE NOTIFY payload caps message body at 200 chars (server-side). Full body comes through `GET /listing-messages` when the panel opens or refreshes.
+5. **Presence cleanup** — visitor entries age out after 60s of no SSE heartbeat. If a visitor's network drops, they show "online" for up to 60s after.
+6. **CRM "Message" button on contact hero** — fails gracefully (alerts) if the contact hasn't registered on a Portfolio site (no `portfolio_users.email` match → no account to open the direct thread on).
+7. **Em-dashes in JSON via curl** — `FST_ERR_CTP_INVALID_CONTENT_LENGTH`. curl/bash issue, not API bug. Real frontend code is unaffected.
+8. **Password hashing in `portfolio/api/src/routes/users.ts` and `chat-leads.ts`** — placeholder `hashPasswordDevOnly`. Replace with bcrypt or argon2id before production.
+9. **Real auth for both APIs is TBD.** Today, dev-mode header auth is the only path. Production needs visitor-session validation + agent JWT.
+10. **No SendGrid yet.** Magic link emails + Phase 6 digest emails both pending.
 
 ---
 
-## Diagnostic helpers (live in browser console)
+## Diagnostic helpers (browser console)
 
 While running the CRM frontend:
 
 ```javascript
-window.__velocityDismissed()     // inspect dismissed-set state across in-memory + localStorage + server
-window.__velocityForceSync()     // force a bidirectional Google Contacts sync (skips debounce)
-window.__velocityDebugDismissed = true   // re-enable per-call addDismissed stack traces
+window.__contacts                  // live React state
+window.__velocityDismissed()       // dismissed-set state
+window.__velocityForceSync()       // force bidirectional Google Contacts sync
+window.__velocityChat              // {open, close, minimize, expand} for chat panel
+window.__velocityActiveChatScope   // {accountId, listingId} when chat panel is open
+window.vRealtime.snapshot()        // unread + presence state
+window.vPortfolioApi.onEvent(fn)   // subscribe raw to SSE events for debugging
+```
+
+While running the website:
+
+```javascript
+window.vPortfolioVisitor.currentUser()   // local identity (email, accountId, userId)
+window.vPortfolioVisitor.snapshot()      // (n/a — use currentUser + currentAccount)
+window.AFFINITY_SITE_ID                  // resolved site uuid
+localStorage.getItem("velocity:lastListingId")
 ```
 
 ---
 
-## What's deferred / on the roadmap
+## Git checkpoints (most recent first)
 
-| Item | Status | Notes |
-|---|---|---|
-| Phase 4: CRM frontend wiring to Portfolio API | **In progress** | Where to resume |
-| Phase 5: Website simulation pages → Portfolio API | Pending | Same pattern, different surface |
-| Phase 6: SendGrid email pipeline + side-effect notification creation | Pending | Need SendGrid API key |
-| Real Portfolio auth (replacing dev-mode headers) | Pending | Needs broker-site + host-platform integration |
-| Phase 2 multi-member account invites | Pending | Schema supports it; UI is post-launch |
-| Buyer Profile modal (driven by Listings tab fields) | Pending | Was queued before Portfolio service moved up the priority |
-| Outlook Microsoft Graph contact sync | Deferred | Mirrors Gmail; user is on Gmail |
-| Email + Calendar full test cycles | Deferred | Same rigor as contact sync slice 1 |
-| Last-Action investigation | Resolved | Was a UX call (label flips Last Action / Last Contact / "Created") — see PFLIO_CFG in data.js |
+```
+6672add  Visitor chat: thread-switcher dropdown + remove Messages page
+e9c209a  Fix white screen: messages.length in threads useEffect was TDZ
+a6ecf53  Always render the thread switcher bar
+55104b2  Agent chat panel: thread-switcher dropdown at the top
+4ea679d  Load portfolio-client.js on affinity_listings.html search results page
+0d478ff  Global 'Ask Your Agent' FAB on every website page
+7dfd622  Production hardening for chat: idle FAB inject + preconnect hint
+23d6072  Visitor toast routing: direct → Messages inbox, listing → auto-opened chat
+e7d0071  Phase 6 Step D (2/2): visitor Messages inbox  ← later replaced by 6672add
+d68da57  Phase 6 Step D (1/2): direct messages — agent side
+00f7b7a  Slow popover entry to ~1s
+... (many more — see `git log --oneline`)
+ceaa60d  Phase 6a step 1/4: SSE infrastructure on Portfolio API + visitor live chat
+880bb96  Portfolio Phase 3 follow-up: listing-messages + notifications routes
+1c2df85  Portfolio Phase 3: API package + core route handlers
+a7229ca  Portfolio Phase 2: Drizzle schema.ts + db client.ts
+ae866e9  Portfolio Phase 1: initial schema + migration applied
+ea8fc3a  Add website/js/affinity-data.js
+c44600a  Reorganize: partition project into crm/, website/, portfolio/, listings/, docs/
+c463cf2  Baseline: Velocity CRM pre-reorganization
+```
+
+Use `git log --stat <hash>` to see what changed in any prior commit.
 
 ---
 
 ## When in doubt
 
-1. Read the per-folder `README.md` (one in each top-level folder) — they explain ownership, scope, integration points
-2. `git log --stat <commit-hash>` — see exactly what changed in any prior commit
-3. The CRM API and Portfolio API both have heavily-commented `routes/` files — pattern-match from existing handlers when adding new ones
+1. Read the per-folder `README.md` (one in each top-level folder).
+2. `git log --stat <commit-hash>` — see exactly what changed.
+3. Both Fastify API folders have heavily-commented `routes/` files — pattern-match from existing handlers.
 4. **Don't speculate about state — verify with curl or psql.** Diagnostic helpers exist for a reason.
