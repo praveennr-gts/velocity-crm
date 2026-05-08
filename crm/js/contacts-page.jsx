@@ -83,22 +83,21 @@ function OnlineFilterButton({active, onToggle}){
   // Closed-bottom user glyph — same path as the 'Created' icon in
   // icons.jsx for visual consistency.
   const UserIcon=({color})=>(
-    <svg width="13" height="13" viewBox="0 0 24 24" fill={color} style={{display:"block"}}>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill={color} style={{display:"block"}}>
       <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/>
     </svg>
   );
   const tooltip = state==="inactive" ? "No Clients Are Currently Online"
                 : state==="active"   ? n+" "+(n===1?"client":"clients")+" online — click to filter"
                 : "Showing online clients only — click to clear";
-  // Match the .vbtn / .vbtn-add toolbar button: no border on the
-  // primary state, solid background, same 30×30 footprint via the
-  // shared class. Color encodes presence; bg encodes the filter state.
+  // Match the .vbtn / .vbtn-add toolbar button shape. Background is
+  // explicit per state so the green icon pops against white.
   const cls = state==="selected" ? "vbtn on vbtn-add" : "vbtn";
-  // For active state, override the bg via inline style so it reads
-  // green-tinted without losing the .vbtn shape.
   const inlineStyle =
       state==="inactive" ? {cursor:"default"}
-    : state==="active"   ? {}
+    // Active: white bg makes the green icon stand out clearly.
+    : state==="active"   ? {background:"#fff",borderColor:"#d4d4e8"}
+    // Selected: solid green bg + white icon, no border (matches Add Contact).
     : /* selected */       {background:"#22c55e",borderColor:"#22c55e"};
   // Color encodes presence: gray when no one's online, green when ≥1
   // is online, white when the filter is engaged.

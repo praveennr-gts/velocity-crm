@@ -39,13 +39,13 @@ function OnlineNavIndicator({onClick, contacts}){
     <button
       onClick={onClick}
       aria-label={list.length+" online"}
-      style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:30,height:30,padding:0,background:"transparent",border:"none",cursor:"pointer",borderRadius:6}}
+      style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:32,height:32,padding:0,background:"transparent",border:"none",cursor:"pointer",borderRadius:6,position:"relative",zIndex:5}}
       onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,.10)";}}
       onMouseLeave={e=>{e.currentTarget.style.background="transparent";}}
     >
       {/* Filled green user — matches the OnlineFilterButton glyph
           (closed-bottom user from icons.jsx) for visual consistency. */}
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="#22c55e" style={{display:"block",filter:"drop-shadow(0 0 4px rgba(34,197,94,.55))"}}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="#22c55e" style={{display:"block",filter:"drop-shadow(0 0 3px rgba(34,197,94,.5))"}}>
         <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/>
       </svg>
     </button>
@@ -1060,9 +1060,11 @@ function App(){
       window.alert(msg);
     }
   };
-  const nav=<div className="top-nav"><div className="tn-logo"><img src="gabriels_logowhite.png" alt="Gabriels Digital Marketing Suite" style={{height:38}}/></div><div className="tn-center">{TN.map(n=>{const isC=n==="Contacts";const isA=n==="Account";return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave={()=>setHv(null)}><div className="tn-item" onClick={()=>{if(isA)return;setTn(n);setDc(null);if(isC)setCp("contacts");}}>{n}</div>{isC&&hv==="Contacts"&&<div className="tn-dd">{CRM_NAV.map(p2=><div key={p2.key} className={"tn-dd-item"+(cp===p2.key?" active":"")} onClick={()=>{setCp(p2.key);setTn("Contacts");setHv(null);setDc(null);}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}{isA&&hv==="Account"&&<div className="tn-dd">{ACCOUNT_NAV.map(p2=><div key={p2.key} className="tn-dd-item" onClick={()=>{setHv(null);if(p2.key==="users")setUsersModalOpen(true);else if(p2.key==="reset")handleResetDemoData();}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}</div>;})}</div>{/* Live online-clients indicator — small green user icon tucked
-    just left of the avatar. Hover popover lists the names. */}
-<div style={{position:"absolute",right:90,top:"50%",transform:"translateY(-50%)",height:48,display:"flex",alignItems:"center"}}>
+  const nav=<div className="top-nav"><div className="tn-logo"><img src="gabriels_logowhite.png" alt="Gabriels Digital Marketing Suite" style={{height:38}}/></div><div className="tn-center">{TN.map(n=>{const isC=n==="Contacts";const isA=n==="Account";return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave={()=>setHv(null)}><div className="tn-item" onClick={()=>{if(isA)return;setTn(n);setDc(null);if(isC)setCp("contacts");}}>{n}</div>{isC&&hv==="Contacts"&&<div className="tn-dd">{CRM_NAV.map(p2=><div key={p2.key} className={"tn-dd-item"+(cp===p2.key?" active":"")} onClick={()=>{setCp(p2.key);setTn("Contacts");setHv(null);setDc(null);}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}{isA&&hv==="Account"&&<div className="tn-dd">{ACCOUNT_NAV.map(p2=><div key={p2.key} className="tn-dd-item" onClick={()=>{setHv(null);if(p2.key==="users")setUsersModalOpen(true);else if(p2.key==="reset")handleResetDemoData();}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}</div>;})}</div>{/* Live online-clients indicator. Sits LEFT of the avatar wrap's
+    hover zone (which spans right:0 → right:160) so the indicator's
+    own hover popover doesn't conflict with the user-menu hover.
+    Higher z-index also ensures the icon stays clickable. */}
+<div style={{position:"absolute",right:170,top:"50%",transform:"translateY(-50%)",height:48,display:"flex",alignItems:"center",zIndex:5}}>
   <OnlineNavIndicator contacts={contacts} onClick={()=>{
     setTn("Contacts");
     setCp("contacts");
