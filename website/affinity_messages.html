@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>Affinity — Messages</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+:root{--gray:#58585a;--gray-mute:#999;--light-gray:#e8e8e8;--neutral-gray:#ccc;--row-alt:#f5f5fa;--btn:#404078;--btn-hover:#33335f;}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;font-family:"Montserrat",sans-serif;color:var(--gray);background:#fff;font-size:12px;line-height:1.5;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button,select,input{font-family:inherit}
+img,svg{display:block}
+
+/* Header — matches affinity_listing(s).html */
+.site-hdr{background:#fff;border-bottom:1px solid var(--neutral-gray);height:88px;display:flex;align-items:center;justify-content:space-between;padding:19px 20px;position:relative}
+.brand{font-size:30px;font-weight:800;letter-spacing:.02em;color:#1f1f1f;line-height:1;width:150px;height:50px;display:flex;align-items:center}
+.nav-main{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:20px;font-size:12px;font-weight:600;color:var(--gray);text-transform:uppercase}
+.nav-main a:hover,.nav-main a.active{color:var(--btn)}
+.hdr-actions{display:flex;gap:23px;align-items:center;color:var(--gray);padding:7px}
+.hdr-actions svg{width:16px;height:16px;cursor:pointer}
+.flag{width:16px;height:14px;display:inline-block;background:linear-gradient(to bottom,#b22234 0 33%,#fff 33% 67%,#3c3b6e 67% 100%);border-radius:1px;cursor:pointer}
+
+/* Page body */
+.wrap{padding:32px 60px;max-width:1280px;margin:0 auto;display:grid;grid-template-columns:340px 1fr;gap:24px;height:calc(100vh - 88px)}
+.page-title{font-size:24px;font-weight:600;color:#1f1f1f;margin:0 0 18px;letter-spacing:.02em}
+.gate{padding:60px 24px;text-align:center;background:#fafafa;border:1px solid var(--light-gray);border-radius:6px;grid-column:1/-1}
+.gate h2{font-size:18px;font-weight:600;color:#1f1f1f;margin:0 0 8px}
+.gate p{font-size:13px;color:var(--gray);margin:0 0 20px}
+.gate button{padding:10px 24px;background:var(--btn);color:#fff;border:none;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer}
+
+/* Thread list (left column) */
+.thread-list{display:flex;flex-direction:column;background:#fff;border:1px solid var(--light-gray);border-radius:8px;overflow:hidden;min-height:0}
+.thread-list-hdr{padding:14px 16px;border-bottom:1px solid var(--light-gray);display:flex;align-items:center;justify-content:space-between}
+.thread-list-hdr h2{font-size:13px;font-weight:700;color:#1f1f1f;margin:0;letter-spacing:.04em;text-transform:uppercase}
+.thread-list-hdr .count{font-size:11px;color:var(--gray-mute)}
+.thread-scroll{flex:1;overflow-y:auto;min-height:0}
+.thread-row{padding:14px 16px;border-bottom:1px solid #f0f0f4;cursor:pointer;display:flex;gap:12px;transition:background .12s}
+.thread-row:hover{background:#fafbfd}
+.thread-row.active{background:#eef0ff}
+.thread-row:last-child{border-bottom:none}
+.thread-thumb{width:42px;height:42px;border-radius:50%;flex-shrink:0;background:#404078;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;overflow:hidden}
+.thread-thumb img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.thread-meta{flex:1;min-width:0}
+.thread-meta-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.thread-name{font-size:13px;font-weight:600;color:#1f1f1f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.thread-time{font-size:10.5px;color:var(--gray-mute);flex-shrink:0}
+.thread-preview{font-size:11.5px;color:var(--gray);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.thread-row.unread .thread-name{color:var(--btn);font-weight:700}
+.thread-row.unread .thread-preview{color:#1f1f1f;font-weight:600}
+.thread-row.unread::before{content:"";width:8px;height:8px;border-radius:50%;background:#ef4444;display:inline-block;flex-shrink:0;align-self:center;margin-right:-4px}
+.thread-empty{padding:40px 24px;text-align:center;font-size:12px;color:var(--gray-mute)}
+
+/* Conversation surface (right column) */
+.convo{display:flex;flex-direction:column;background:#fff;border:1px solid var(--light-gray);border-radius:8px;min-height:0;overflow:hidden}
+.convo-hdr{padding:14px 18px;border-bottom:1px solid var(--light-gray);display:flex;gap:14px;align-items:center}
+.convo-hdr-thumb{width:40px;height:40px;border-radius:6px;background:#e2e8f0;flex-shrink:0;overflow:hidden}
+.convo-hdr-thumb img{width:100%;height:100%;object-fit:cover}
+.convo-hdr-info{flex:1;min-width:0}
+.convo-hdr-info .a{font-size:14px;font-weight:700;color:#1f1f1f;line-height:1.3}
+.convo-hdr-info .b{font-size:11.5px;color:var(--gray-mute);margin-top:2px}
+.convo-body{flex:1;overflow-y:auto;padding:18px 18px 8px;display:flex;flex-direction:column;gap:12px}
+.convo-empty{margin:auto;color:var(--gray-mute);font-size:12.5px;text-align:center;padding:0 24px}
+.msg-agent,.msg-visitor{font-size:12.5px;line-height:1.5;max-width:78%;padding:10px 12px;word-break:break-word}
+.msg-agent{align-self:flex-start;background:#f1f5f9;color:#334155;border-radius:4px 12px 12px 12px}
+.msg-visitor{align-self:flex-end;background:#dde2f5;color:#1e293b;border-radius:12px 4px 12px 12px}
+.msg-time{font-size:10px;color:var(--gray-mute);align-self:var(--align,flex-start);margin-top:-8px}
+.convo-input{padding:12px 16px;border-top:1px solid var(--light-gray);background:#fafbfd;display:flex;gap:8px;align-items:center}
+.convo-input input{flex:1;background:#fff;border:1px solid #d4d4e8;border-radius:8px;padding:9px 12px;font-size:13px;outline:none;font-family:inherit}
+.convo-input button{width:36px;height:36px;border:none;border-radius:8px;background:var(--btn);color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.convo-input button:disabled{background:#cbd5e1;cursor:default}
+.convo-input button svg{width:14px;height:14px}
+.no-thread{margin:auto;color:var(--gray-mute);font-size:13px;text-align:center;padding:0 24px}
+
+@media(max-width:900px){
+  .nav-main{display:none}
+  .wrap{padding:20px;grid-template-columns:1fr;height:auto}
+  .thread-list,.convo{height:auto;min-height:300px}
+}
+</style>
+</head>
+<body>
+
+<header class="site-hdr">
+  <a class="brand" href="affinity_listings.html">AFFINITY</a>
+  <nav class="nav-main">
+    <a href="affinity_listings.html">Sales</a>
+    <a href="affinity_listings.html?type=Rentals">Rentals</a>
+    <a href="#">Agents</a>
+    <a href="#">About</a>
+    <a href="affinity_portfolio.html">My Portfolio</a>
+    <a class="active" href="affinity_messages.html">Messages</a>
+  </nav>
+  <div class="hdr-actions">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5" stroke-linecap="round"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>
+    <span class="flag" title="EN"></span>
+  </div>
+</header>
+
+<main class="wrap" id="wrap">
+  <!-- Auth gate (rendered when no visitor is signed in) -->
+  <div id="gate" class="gate" style="display:none">
+    <h2>Sign in to view your Messages</h2>
+    <p>See your conversations with your agent across listings and direct chats.</p>
+    <button id="gateBtn">Sign In / Register</button>
+  </div>
+
+  <!-- Thread list (left) + active conversation (right) -->
+  <section id="threadList" class="thread-list" style="display:none">
+    <div class="thread-list-hdr">
+      <h2>Conversations</h2>
+      <span class="count" id="threadCount">—</span>
+    </div>
+    <div id="threadScroll" class="thread-scroll">
+      <div class="thread-empty">Loading…</div>
+    </div>
+  </section>
+
+  <section id="convo" class="convo" style="display:none">
+    <div id="convoHdr" class="convo-hdr" style="display:none">
+      <div class="convo-hdr-thumb"><img id="convoThumb" alt=""/></div>
+      <div class="convo-hdr-info">
+        <div class="a" id="convoTitle">—</div>
+        <div class="b" id="convoSub">—</div>
+      </div>
+    </div>
+    <div id="convoBody" class="convo-body">
+      <div class="no-thread">Select a conversation on the left.</div>
+    </div>
+    <div id="convoInput" class="convo-input" style="display:none">
+      <input id="convoText" type="text" placeholder="Type a message…" autocomplete="off"/>
+      <button id="convoSend" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg>
+      </button>
+    </div>
+  </section>
+</main>
+
+<script src="js/affinity-data.js"></script>
+<script src="js/portfolio-client.js"></script>
+<script>
+window.AFFINITY_DOMAIN = "affinity.example.com";
+
+const A  = window.AFFINITY;
+const VP = window.vPortfolioVisitor;
+
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtTime = ts => {
+  const d = new Date(ts); let h = d.getHours(); const m = String(d.getMinutes()).padStart(2,"0");
+  const ap = h>=12?"PM":"AM"; h = h%12 || 12;
+  const today = new Date(); const sameDay = d.toDateString()===today.toDateString();
+  if(sameDay) return h+":"+m+" "+ap;
+  return (d.getMonth()+1)+"/"+d.getDate();
+};
+const fmtFullTime = ts => {
+  const d = new Date(ts); let h = d.getHours(); const m = String(d.getMinutes()).padStart(2,"0");
+  const ap = h>=12?"PM":"AM"; h = h%12 || 12;
+  return (d.getMonth()+1)+"/"+d.getDate()+" "+h+":"+m+" "+ap;
+};
+
+// ── Resolve listing details (for thread thumbnails and titles) ──────
+function loadListingsCatalog(){
+  try{
+    const raw = localStorage.getItem("affinity:listings");
+    if(!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  }catch{ return []; }
+}
+
+// State
+let allMessages = [];
+let activeThreadId = null; // listingId or '__direct__'
+const PEXELS_THUMB = "https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg?auto=compress&cs=tinysrgb&w=300";
+
+// ── Auth gate ───────────────────────────────────────────────────────
+async function ensureSiteId(){
+  if(window.AFFINITY_SITE_ID) return window.AFFINITY_SITE_ID;
+  try{
+    const site = await VP.request("GET","/sites/by-domain",{ params:{ domain: window.AFFINITY_DOMAIN } });
+    window.AFFINITY_SITE_ID = site.id;
+    return site.id;
+  }catch(e){ alert("Couldn't reach the Portfolio service: " + (e?.message||e)); return null; }
+}
+document.getElementById("gateBtn").addEventListener("click", async ()=>{
+  const sid = await ensureSiteId();
+  if(!sid) return;
+  try{ await VP.ensureSignedIn(sid); render(); }catch{}
+});
+
+// ── Group messages into threads ─────────────────────────────────────
+// One thread per distinct listingId (with NULL listingId becoming the
+// '__direct__' bucket). Each thread row shows the most-recent message
+// preview + timestamp. Unread = at least one inbound (agent-authored)
+// message with read_at IS NULL.
+function buildThreads(messages){
+  const groups = new Map();
+  for(const m of messages){
+    const key = m.listingId || '__direct__';
+    if(!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(m);
+  }
+  const catalog = loadListingsCatalog();
+  const byId = {};
+  for(const l of catalog) byId[l.id] = l;
+  const threads = [];
+  for(const [key, msgs] of groups){
+    msgs.sort((a,b) => a.createdAt.localeCompare(b.createdAt));
+    const last = msgs[msgs.length - 1];
+    const isDirect = key === '__direct__';
+    const detail = isDirect ? null : byId[key];
+    threads.push({
+      id: key,
+      isDirect,
+      title: isDirect ? "Direct message" : (detail ? detail.addr : "Listing"),
+      subtitle: isDirect ? "From your agent" : (detail ? detail.city : ""),
+      lastBody: last ? last.body : "",
+      lastFrom: last ? (last.authorAgentId ? "agent" : "you") : "",
+      lastAt: last ? last.createdAt : null,
+      unread: msgs.some(m => m.authorAgentId && !m.readAt),
+      messages: msgs,
+      detail,
+    });
+  }
+  // Most recently active threads first.
+  threads.sort((a,b) => (b.lastAt||"").localeCompare(a.lastAt||""));
+  return threads;
+}
+
+function renderThreadList(threads){
+  const el = document.getElementById("threadScroll");
+  document.getElementById("threadCount").textContent = threads.length;
+  if(threads.length === 0){
+    el.innerHTML = '<div class="thread-empty">No conversations yet. Open a listing and tap "Ask Your Agent" to start one.</div>';
+    return;
+  }
+  el.innerHTML = threads.map(t => {
+    const initials = t.isDirect ? "A" : (t.title || "L").split(" ").map(s=>s[0]||"").join("").slice(0,2).toUpperCase();
+    return `
+      <div class="thread-row${t.id===activeThreadId?' active':''}${t.unread?' unread':''}" data-id="${escapeHtml(t.id)}">
+        <div class="thread-thumb">${initials}</div>
+        <div class="thread-meta">
+          <div class="thread-meta-top">
+            <div class="thread-name">${escapeHtml(t.title)}</div>
+            <div class="thread-time">${t.lastAt?fmtTime(t.lastAt):""}</div>
+          </div>
+          <div class="thread-preview">${t.lastFrom==="you"?"You: ":""}${escapeHtml(t.lastBody||"")}</div>
+        </div>
+      </div>`;
+  }).join("");
+  el.querySelectorAll(".thread-row").forEach(row => {
+    row.addEventListener("click", () => {
+      activeThreadId = row.dataset.id;
+      render();
+    });
+  });
+}
+
+function renderActiveThread(threads){
+  const t = threads.find(x => x.id === activeThreadId);
+  const hdr = document.getElementById("convoHdr");
+  const body = document.getElementById("convoBody");
+  const inp  = document.getElementById("convoInput");
+  if(!t){
+    hdr.style.display = "none";
+    body.innerHTML = '<div class="no-thread">Select a conversation on the left.</div>';
+    inp.style.display = "none";
+    return;
+  }
+  hdr.style.display = "flex";
+  inp.style.display = "flex";
+  document.getElementById("convoTitle").textContent = t.title;
+  document.getElementById("convoSub").textContent   = t.subtitle || "";
+  const thumb = document.getElementById("convoThumb");
+  thumb.src = t.isDirect ? "" : PEXELS_THUMB;
+  thumb.style.display = t.isDirect ? "none" : "block";
+  body.innerHTML = t.messages.map(m => {
+    const mine = !!m.authorUserId;
+    const cls = mine ? "msg-visitor" : "msg-agent";
+    const align = mine ? "flex-end" : "flex-start";
+    return ''
+      + '<div class="msg-time" style="--align:'+align+'">'+fmtFullTime(m.createdAt)+'</div>'
+      + '<div class="'+cls+'">'+escapeHtml(m.body)+'</div>';
+  }).join("");
+  body.scrollTop = body.scrollHeight;
+  // Wire send.
+  const text = document.getElementById("convoText");
+  const send = document.getElementById("convoSend");
+  text.value = "";
+  send.disabled = true;
+  text.oninput = () => { send.disabled = !text.value.trim(); };
+  text.onkeydown = e => { if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); send.click(); } };
+  send.onclick = async () => {
+    const id = VP.currentUser();
+    if(!id || !id.accountId) return;
+    const msg = text.value.trim();
+    if(!msg) return;
+    text.disabled = true; send.disabled = true;
+    try{
+      await VP.sendMessage(id.accountId, t.isDirect ? null : t.id, msg);
+      text.value = "";
+      // Re-fetch the inbox so we see our new message + agent replies.
+      await loadInbox();
+    }catch(e){
+      alert("Couldn't send: " + (e?.message||e));
+    }finally{
+      text.disabled = false;
+    }
+  };
+}
+
+async function loadInbox(){
+  const id = VP.currentUser();
+  if(!id || !id.accountId) return;
+  // listingId omitted → all messages for the account.
+  const r = await VP.listMessages(id.accountId, undefined);
+  allMessages = r.data || [];
+  const threads = buildThreads(allMessages);
+  // If no active thread is set, pick the first.
+  if(!activeThreadId && threads.length) activeThreadId = threads[0].id;
+  renderThreadList(threads);
+  renderActiveThread(threads);
+}
+
+// ── Top-level render ────────────────────────────────────────────────
+async function render(){
+  const id = VP.currentUser();
+  if(!id || !id.accountId){
+    document.getElementById("gate").style.display = "block";
+    document.getElementById("threadList").style.display = "none";
+    document.getElementById("convo").style.display = "none";
+    return;
+  }
+  document.getElementById("gate").style.display = "none";
+  document.getElementById("threadList").style.display = "flex";
+  document.getElementById("convo").style.display = "flex";
+  await loadInbox();
+}
+
+// ── Live updates: any inbound listing_message_created for my account
+// triggers an inbox refresh. Visitors don't receive their own echoes
+// (server suppresses), so this is fine to call on every event.
+if(VP && typeof VP.onEvent === "function"){
+  VP.onEvent(({type, data}) => {
+    if(type !== "listing_message_created") return;
+    const id = VP.currentUser();
+    if(!id || !id.accountId || data.accountId !== id.accountId) return;
+    loadInbox();
+  });
+}
+
+render();
+</script>
+</body>
+</html>
