@@ -40,6 +40,16 @@ export type PortfolioEvent =
       createdAt: string;
       visitorEmail?: string | null;
       visitorName?:  string | null;
+    }
+  | {
+      type: 'presence_changed';
+      userId: string;
+      accountId: string;
+      agentId: string;
+      state: 'online' | 'offline';
+      currentListingId: string | null;
+      visitorEmail: string;
+      visitorName: string | null;
     };
 
 type Subscriber = (ev: PortfolioEvent) => void;

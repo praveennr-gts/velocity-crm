@@ -34,7 +34,15 @@
 
   function key(email){ return String(email||"").trim().toLowerCase(); }
 
+  // ── Presence tracking ────────────────────────────────────────────
+  // Map<emailLower, {state:'online'|'offline', currentListingId, since}>
+  // Fed by presence_changed events over the SSE bus. UI components
+  // subscribe via the same vRealtime.subscribe(fn) mechanism as unread.
+  const presenceByEmail = new Map();
+  function presenceKey(email){ return key(email); }
+
   const api = {
+    // ── Unread listings ───────────────────────────────────────────
     getUnreadListings(email){
       const k = key(email);
       return unread.get(k) || new Set();
@@ -69,14 +77,34 @@
       if(s.size === 0) unread.delete(k);
       if(changed) notify();
     },
+    // ── Presence ──────────────────────────────────────────────────
+    // getPresence(email) → { state, currentListingId, since } or null
+    getPresence(email){
+      return presenceByEmail.get(presenceKey(email)) || null;
+    },
+    isOnline(email){
+      const p = presenceByEmail.get(presenceKey(email));
+      return !!(p && p.state === "online");
+    },
+    setPresence(email, state, currentListingId){
+      const k = presenceKey(email);
+      if(!k) return;
+      const cur = presenceByEmail.get(k);
+      const next = { state, currentListingId: currentListingId || null, since: Date.now() };
+      // Suppress no-op notifications.
+      if(cur && cur.state === next.state && (cur.currentListingId||"") === (next.currentListingId||"")) return;
+      presenceByEmail.set(k, next);
+      notify();
+    },
+    // ── Subscription / diagnostics ────────────────────────────────
     subscribe(fn){
       subs.add(fn);
       return () => subs.delete(fn);
     },
-    // Diagnostic helper
     snapshot(){
-      const o = {};
-      for(const [k, v] of unread) o[k] = Array.from(v);
+      const o = {unread:{}, presence:{}};
+      for(const [k, v] of unread) o.unread[k] = Array.from(v);
+      for(const [k, v] of presenceByEmail) o.presence[k] = v;
       return o;
     },
   };
@@ -91,11 +119,17 @@
       return false;
     }
     window.vPortfolioApi.onEvent(({type, data}) => {
-      if(type !== "listing_message_created") return;
-      // Skip the agent's own messages (would never reach here anyway —
-      // server suppresses echo — but defensive).
-      if(data.authorAgentId) return;
-      api.addUnread(data.visitorEmail, data.listingId);
+      if(type === "listing_message_created"){
+        // Skip the agent's own messages (would never reach here anyway —
+        // server suppresses echo — but defensive).
+        if(data.authorAgentId) return;
+        api.addUnread(data.visitorEmail, data.listingId);
+        return;
+      }
+      if(type === "presence_changed"){
+        api.setPresence(data.visitorEmail, data.state, data.currentListingId);
+        return;
+      }
     });
     console.log("[vRealtime] subscribed to vPortfolioApi.onEvent");
     return true;

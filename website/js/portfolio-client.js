@@ -335,8 +335,28 @@
   // the visitor is already viewing — that page has its own per-listing
   // toast/badge UX.
   let _scopedListingId = null;
-  function setListingPageContext(listingId){ _scopedListingId = String(listingId||"") || null; }
-  function clearListingPageContext(){ _scopedListingId = null; }
+  function setListingPageContext(listingId){
+    _scopedListingId = String(listingId||"") || null;
+    // Tell the server the visitor is now "viewing" this listing so the
+    // agent's CRM presence dot can show "Viewing 159 Jennings Rd".
+    // Best-effort; failures are logged but don't break the page.
+    if(readIdentity()){
+      request("POST", "/presence", { body:{ currentListingId: _scopedListingId } })
+        .catch(e => console.warn("[vp presence] POST /presence failed:", e?.message||e));
+    }
+  }
+  function clearListingPageContext(){
+    _scopedListingId = null;
+    // No "left this listing" presence update needed — when the visitor
+    // navigates to another page, that page either calls
+    // setListingPageContext (new listing → server transition) OR doesn't
+    // (server keeps the old listingId until SSE close clears it).
+    // For accurate "no longer on a listing" UX (e.g. visitor went to
+    // search results), the server can be told explicitly:
+    if(readIdentity()){
+      request("POST", "/presence", { body:{ currentListingId: null } }).catch(()=>{});
+    }
+  }
 
   function _escapeHtml(s){
     return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));

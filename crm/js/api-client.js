@@ -474,12 +474,16 @@
           const es = new EventSource(url);
           _es = es;
           es.addEventListener("error", () => { if(es.readyState===2)_es=null; });
-          es.addEventListener("listing_message_created", (e) => {
+          // Forward each event type to all subscribers. Add new types
+          // here as the server emits them (presence, status changes, etc.).
+          const dispatch = (type) => (e) => {
             try{
               const data = JSON.parse(e.data);
-              for(const fn of subs){ try{ fn({type:"listing_message_created", data}); }catch(err){ console.warn("[crm onEvent]", err); } }
+              for(const fn of subs){ try{ fn({type, data}); }catch(err){ console.warn("[crm onEvent]", err); } }
             }catch{}
-          });
+          };
+          es.addEventListener("listing_message_created", dispatch("listing_message_created"));
+          es.addEventListener("presence_changed",        dispatch("presence_changed"));
         }catch(e){
           console.warn("[crm onEvent] open failed:", e?.message||e);
         }

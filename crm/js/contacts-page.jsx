@@ -30,6 +30,41 @@ function UnreadDot({email}){
   }}>{n>9?"9+":n}</span>;
 }
 
+// ── usePresence(email) ───────────────────────────────────────────────
+// Subscribes to vRealtime presence state. Returns:
+//   { state:'online'|'offline', currentListingId, since } | null
+// Components use this to render the green-dot + "Viewing X" sub-line.
+function usePresence(email){
+  const initial=(window.vRealtime && window.vRealtime.getPresence(email))||null;
+  const[p,setP]=useState(initial);
+  useEffect(()=>{
+    if(!window.vRealtime) return;
+    const update=()=>setP(window.vRealtime.getPresence(email));
+    update();
+    return window.vRealtime.subscribe(update);
+  },[email]);
+  return p;
+}
+
+// ── PresenceDot — green dot when the contact's visitor is online.
+// Tooltip shows "Viewing 159 Jennings Rd" if currentListingId is known.
+// Resolves the listing address via window.LISTING_DATA so the dot stays
+// informative even before the agent navigates anywhere.
+function PresenceDot({email}){
+  const p=usePresence(email);
+  if(!p || p.state!=="online") return null;
+  let title="Online";
+  if(p.currentListingId && window.LISTING_DATA){
+    const m=window.LISTING_DATA.find(l=>l.id===p.currentListingId);
+    if(m) title="Viewing "+m.addr;
+  }
+  return<span title={title} style={{
+    display:"inline-block",width:9,height:9,borderRadius:"50%",
+    background:"#22c55e",boxShadow:"0 0 0 2px #fff, 0 0 6px rgba(34,197,94,.6)",
+    flexShrink:0,marginLeft:2
+  }}/>;
+}
+
 // ContactForm moved to js/contact-form.jsx
 
 // ── Single source of truth for syncable contact fields ─────────────────
@@ -945,6 +980,7 @@ return<table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tabl
             <div className="cname" style={{fontWeight:600,color:TXTNAME,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{c.displayAs==="company"&&c.company?c.company:c.name}</div>
             <div style={{fontSize:11,color:TXTSUB,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{c.displayAs==="company"&&c.company?c.name:c.email}</div>
           </div>
+          <PresenceDot email={c.email}/>
           <UnreadDot email={c.email}/>
         </div>
       </div>
