@@ -67,6 +67,13 @@ export async function eventsRoutes(fastify: FastifyInstance): Promise<void> {
         // Agent's own message → drop the echo (their UI already updated).
         if (ev.authorAgentId === agentId) return;
         send(ev.type, ev);
+        return;
+      }
+      if (ev.type === 'presence_changed') {
+        // Forward only presence for visitors this agent owns.
+        if (ev.agentId !== agentId) return;
+        send(ev.type, ev);
+        return;
       }
     };
 
