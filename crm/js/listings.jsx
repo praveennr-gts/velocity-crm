@@ -1340,16 +1340,23 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
       if(detail) setActiveListing(detail);
     }
   };
+  // Fallback option list — render even before the threads fetch
+  // resolves so the dropdown bar isn't blank on first paint.
+  const fallbackOption = isDirect
+    ? { id:'__direct__', label:'💬 Direct message' }
+    : { id: activeListing?.id || '__direct__', label: activeListing?.addr || '💬 Direct message' };
+  const dropdownOptions = threads.length > 0 ? threads : [fallbackOption];
   return<div style={{position:"fixed",top:0,right:0,bottom:0,width:400,background:"#fff",borderLeft:"1px solid #e2e8f0",boxShadow:"-12px 0 32px rgba(15,23,32,.10)",zIndex:1200,display:"flex",flexDirection:"column",fontFamily:"'Open Sans',sans-serif",transform:panelOpen?"translateX(0)":"translateX(100%)",transition:"transform .35s cubic-bezier(.2,.85,.3,1.05)"}}>
-    {/* Thread switcher — at the very top so the agent can flip between
-        every conversation they have with this contact without leaving
-        the panel. Per Phase 6 Step D UX spec. */}
-    {threads.length>0 && <div style={{padding:"8px 12px",borderBottom:"1px solid #e2e8f0",background:"#f8fafc",display:"flex",alignItems:"center",gap:8,flexShrink:0}}>
-      <span style={{fontSize:10.5,color:"#64748b",fontWeight:700,letterSpacing:".06em",textTransform:"uppercase"}}>Thread</span>
-      <select value={switcherValue} onChange={onSwitchThread} style={{flex:1,padding:"6px 24px 6px 8px",border:"1px solid #d4d4e8",borderRadius:5,background:"#fff",fontSize:12,color:"#1f1f1f",cursor:"pointer",fontFamily:"inherit"}}>
-        {threads.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+    {/* Thread switcher — at the very top, ABOVE the black header,
+        so the agent can flip between conversations with this contact
+        without leaving the panel. Always rendered so there's no
+        layout shift between initial paint and threads-loaded. */}
+    <div style={{padding:"10px 14px",borderBottom:"1px solid #e2e8f0",background:"#f1f5f9",display:"flex",alignItems:"center",gap:10,flexShrink:0}}>
+      <span style={{fontSize:10.5,color:"#475569",fontWeight:700,letterSpacing:".06em",textTransform:"uppercase",flexShrink:0}}>Thread</span>
+      <select value={switcherValue} onChange={onSwitchThread} style={{flex:1,padding:"7px 28px 7px 10px",border:"1px solid #cbd5e1",borderRadius:6,background:"#fff",fontSize:12.5,color:"#1f1f1f",cursor:"pointer",fontFamily:"inherit",fontWeight:500,height:34}}>
+        {dropdownOptions.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
       </select>
-    </div>}
+    </div>
     <div style={{background:"#000",color:"#fff",padding:"12px 16px",display:"flex",alignItems:"center",gap:10,flexShrink:0}}>
       {isDirect
         ? <div style={{display:"inline-flex",alignItems:"center",gap:6,fontSize:11,fontWeight:600,color:"#a5a0ff"}}><span>💬 Direct</span></div>
