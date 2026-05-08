@@ -171,7 +171,9 @@ export const savedListings = pgTable('saved_listings', {
 export const listingMessages = pgTable('listing_messages', {
   id:               uuid('id').primaryKey().defaultRandom(),
   accountId:        uuid('account_id').notNull().references(() => portfolioAccounts.id, { onDelete: 'cascade' }),
-  listingId:        text('listing_id').notNull(),
+  // NULL = direct thread (no listing context). NOT NULL = per-listing
+  // thread. See migration 0005_messages_listing_optional.sql.
+  listingId:        text('listing_id'),
 
   body:             text('body').notNull(),
   authorUserId:     uuid('author_user_id').references(() => portfolioUsers.id),

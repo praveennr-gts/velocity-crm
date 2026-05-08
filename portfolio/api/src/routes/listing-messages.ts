@@ -23,15 +23,19 @@ import { canActorAccessAccount } from '../lib/account-access.js';
 
 const IdParams = z.object({ id: z.string().uuid() });
 
+// listingId nullable: null/undefined = direct thread (no listing).
 const CreateBody = z.object({
   accountId: z.string().uuid(),
-  listingId: z.string().min(1).max(255),
+  listingId: z.string().min(1).max(255).nullable().optional(),
   body:      z.string().min(1).max(10000),
 });
 
+// On the read side: omit listingId entirely → all threads for the account
+// (visitor inbox view). listingId='direct' → direct thread only. Specific
+// listing id → that listing's thread only.
 const ListQuery = z.object({
   accountId: z.string().uuid(),
-  listingId: z.string().min(1).max(255).optional(),
+  listingId: z.string().min(1).max(255).optional(),  // 'direct' resolves to NULL filter
 });
 
 export async function listingMessagesRoutes(fastify: FastifyInstance): Promise<void> {
@@ -47,7 +51,12 @@ export async function listingMessagesRoutes(fastify: FastifyInstance): Promise<v
       eq(schema.listingMessages.accountId, req.query.accountId),
       isNull(schema.listingMessages.deletedAt),
     ];
-    if (req.query.listingId) conditions.push(eq(schema.listingMessages.listingId, req.query.listingId));
+    if (req.query.listingId === 'direct') {
+      // Direct thread: rows with NULL listing_id.
+      conditions.push(isNull(schema.listingMessages.listingId));
+    } else if (req.query.listingId) {
+      conditions.push(eq(schema.listingMessages.listingId, req.query.listingId));
+    }
     const rows = await db.select().from(schema.listingMessages)
       .where(and(...conditions))
       .orderBy(asc(schema.listingMessages.createdAt));
@@ -64,7 +73,8 @@ export async function listingMessagesRoutes(fastify: FastifyInstance): Promise<v
     const actor = req.actor!;
     const [created] = await db.insert(schema.listingMessages).values({
       accountId:      body.accountId,
-      listingId:      body.listingId,
+      // listingId omitted/null → direct thread (no listing context).
+      listingId:      body.listingId ?? null,
       body:           body.body,
       authorUserId:   actor.type === 'visitor' ? actor.userId  : null,
       authorAgentId:  actor.type === 'agent'   ? actor.agentId : null,

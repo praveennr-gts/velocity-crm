@@ -1130,6 +1130,12 @@ function ChatBubble({contact, listing, onExpand, onClose}){
 }
 
 function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
+  // Direct-thread mode: no listing context. Used by the "Message
+  // Visitor" affordance on the contact detail page so an agent can
+  // chat without picking a property first. The same component
+  // handles both flavors — direct mode hides the listing strip in
+  // the header and uses listingId=null on send / 'direct' on read.
+  const isDirect = !listing;
   const fmtDate=d=>{const m=String(d.getMonth()+1).padStart(2,"0"),dd=String(d.getDate()).padStart(2,"0"),y=String(d.getFullYear()).slice(-2);return`${m}-${dd}-${y}`;};
   const fmtTime=d=>{let h=d.getHours();const m=String(d.getMinutes()).padStart(2,"0");const ap=h>=12?"PM":"AM";h=h%12||12;return`${h}:${m} ${ap}`;};
   const today=new Date();
@@ -1159,11 +1165,12 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
   // updates are a future Phase 6 concern.)
   useEffect(()=>{
     let cancelled=false;
-    if(!account||!listing?.id){setMessages([]);setLoading(false);return;}
+    if(!account||(!isDirect && !listing?.id)){setMessages([]);setLoading(false);return;}
     setLoading(true);setLoadError(null);
     (async()=>{
       try{
-        const r=await window.vPortfolioApi.listMessages(account.id,listing.id);
+        // 'direct' is the API sentinel for "rows with NULL listing_id".
+        const r=await window.vPortfolioApi.listMessages(account.id, isDirect ? "direct" : listing.id);
         if(cancelled)return;
         setMessages((r.data||[]).map(fromApi));
       }catch(e){
@@ -1186,10 +1193,16 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
   // toasts for the thread the agent is currently viewing. Cleared on
   // unmount (panel closes OR is minimized).
   useEffect(()=>{
-    if(!account?.id || !listing?.id) return;
-    window.__velocityActiveChatScope = { accountId: account.id, listingId: listing.id };
+    if(!account?.id) return;
+    // listingId === null in scope means "direct thread" — the
+    // toast-suppression check matches null === null for direct
+    // messages while the agent has the direct panel open.
+    window.__velocityActiveChatScope = {
+      accountId: account.id,
+      listingId: isDirect ? null : (listing?.id || null),
+    };
     return () => { window.__velocityActiveChatScope = null; };
-  },[account?.id, listing?.id]);
+  },[account?.id, listing?.id, isDirect]);
   // Live-append: subscribe to the CRM's SSE stream and add incoming
   // visitor messages to the open thread without a refresh. The server
   // suppresses echo of the agent's own messages, so we only see visitor
@@ -1198,7 +1211,10 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
     if(!account || !listing?.id || !window.vPortfolioApi || !window.vPortfolioApi.onEvent) return;
     const off = window.vPortfolioApi.onEvent(({type, data}) => {
       if(type !== "listing_message_created") return;
-      if(data.accountId !== account.id || data.listingId !== listing.id) return;
+      if(data.accountId !== account.id) return;
+      // Match per-listing OR direct-thread messages depending on mode.
+      const wantId = isDirect ? null : listing?.id || null;
+      if((data.listingId || null) !== wantId) return;
       setMessages(prev => prev.some(m => m.id === data.id) ? prev : [...prev, fromApi({
         id: data.id, body: data.body, createdAt: data.createdAt,
         authorUserId: data.authorUserId, authorAgentId: data.authorAgentId,
@@ -1212,7 +1228,8 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
     if(!t||!account||sending)return;
     setSending(true);
     try{
-      const created=await window.vPortfolioApi.sendMessage(account.id,listing.id,t);
+      // listingId=null on the wire signals a direct-thread message.
+      const created=await window.vPortfolioApi.sendMessage(account.id, isDirect ? null : listing.id, t);
       setMessages(m=>[...m,fromApi(created)]);
       setDraft("");
     }catch(e){
@@ -1223,36 +1240,45 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
     }
   };
   const initials=(contact?.name||"").split(" ").map(s=>s[0]||"").join("").slice(0,2).toUpperCase()||"??";
-  const pflio=listing.pflio||"Suggested";
-  const pflioColor=(PFLIO_CFG[pflio]||{c:"#94a3b8",bg:"#f1f5f9"});
+  // Per-listing chrome — guarded so direct-mode (no listing) doesn't crash.
+  const pflio=isDirect?null:(listing?.pflio||"Suggested");
+  const pflioColor=isDirect?null:(PFLIO_CFG[pflio]||{c:"#94a3b8",bg:"#f1f5f9"});
   const fmtP=v=>"$"+v.toLocaleString();
   const headerDate=fmtDate(messages[messages.length-1]?new Date(messages[messages.length-1].ts):today);
   const suggestedDate=fmtDate(new Date(seedDate.getTime()-80*24*60*60*1000));
-  const imgIdx=Math.abs((listing.id||"").split("").reduce((a,c)=>a+c.charCodeAt(0),0))%LISTING_IMGS_LG.length;
+  const imgIdx=isDirect?0:(Math.abs((listing?.id||"").split("").reduce((a,c)=>a+c.charCodeAt(0),0))%LISTING_IMGS_LG.length);
   return<div style={{position:"fixed",top:0,right:0,bottom:0,width:400,background:"#fff",borderLeft:"1px solid #e2e8f0",boxShadow:"-12px 0 32px rgba(15,23,32,.10)",zIndex:1200,display:"flex",flexDirection:"column",fontFamily:"'Open Sans',sans-serif"}}>
     <div style={{background:"#000",color:"#fff",padding:"12px 16px",display:"flex",alignItems:"center",gap:10,flexShrink:0}}>
-      <div style={{display:"inline-flex",alignItems:"center",gap:6,fontSize:11,fontWeight:600}}>
-        <div style={{width:10,height:10,borderRadius:2,background:pflioColor.c}}/>
-        <span>{pflio}</span>
-      </div>
+      {isDirect
+        ? <div style={{display:"inline-flex",alignItems:"center",gap:6,fontSize:11,fontWeight:600,color:"#a5a0ff"}}><span>💬 Direct</span></div>
+        : <div style={{display:"inline-flex",alignItems:"center",gap:6,fontSize:11,fontWeight:600}}>
+            <div style={{width:10,height:10,borderRadius:2,background:pflioColor.c}}/>
+            <span>{pflio}</span>
+          </div>}
       <div style={{flex:1,textAlign:"center",fontSize:13,fontWeight:600,letterSpacing:".2px"}}>{contact?.name||"Contact"}</div>
       <div style={{fontSize:11,color:"rgba(255,255,255,.65)"}}>{headerDate}</div>
       {onMinimize&&<button onClick={onMinimize} title="Minimize" style={{marginLeft:6,background:"transparent",border:"none",color:"rgba(255,255,255,.7)",cursor:"pointer",padding:2,display:"flex",alignItems:"center",fontSize:18,lineHeight:1,fontWeight:700}} onMouseEnter={e=>e.currentTarget.style.color="#fff"} onMouseLeave={e=>e.currentTarget.style.color="rgba(255,255,255,.7)"}>—</button>}
       <button onClick={onClose} style={{marginLeft:6,background:"transparent",border:"none",color:"rgba(255,255,255,.7)",cursor:"pointer",padding:2,display:"flex",alignItems:"center"}} onMouseEnter={e=>e.currentTarget.style.color="#fff"} onMouseLeave={e=>e.currentTarget.style.color="rgba(255,255,255,.7)"}><Ic name="X" size={16}/></button>
     </div>
     <div style={{padding:"14px 16px",display:"flex",gap:12,alignItems:"center",borderBottom:"1px solid #eef1f6",flexShrink:0}}>
-      <div style={{width:74,height:58,borderRadius:6,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={LISTING_IMGS_LG[imgIdx]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
-      <div style={{flex:1,minWidth:0}}>
-        <div style={{fontSize:14,fontWeight:700,color:"#0f1f75",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{listing.addr}</div>
-        <div style={{fontSize:12,color:"#64748b",marginTop:2}}>{listing.city}</div>
-        <div style={{fontSize:12,color:"#0f1f75",marginTop:4,fontWeight:600}}>{fmtP(listing.price)} | {listing.beds} BD | {listing.baths} BA</div>
-      </div>
+      {isDirect ? null : <>
+        <div style={{width:74,height:58,borderRadius:6,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={LISTING_IMGS_LG[imgIdx]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
+        <div style={{flex:1,minWidth:0}}>
+          <div style={{fontSize:14,fontWeight:700,color:"#0f1f75",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{listing.addr}</div>
+          <div style={{fontSize:12,color:"#64748b",marginTop:2}}>{listing.city}</div>
+          <div style={{fontSize:12,color:"#0f1f75",marginTop:4,fontWeight:600}}>{fmtP(listing.price)} | {listing.beds} BD | {listing.baths} BA</div>
+        </div>
+      </>}
+      {isDirect && <div style={{flex:1,minWidth:0}}>
+        <div style={{fontSize:13,fontWeight:600,color:"#0f1f75"}}>Direct message</div>
+        <div style={{fontSize:11.5,color:"#64748b",marginTop:2}}>Not tied to a specific listing.</div>
+      </div>}
     </div>
-    <div style={{background:"#e8eaf6",padding:"8px 16px",display:"flex",alignItems:"center",gap:8,flexShrink:0,borderBottom:"1px solid #d8dbe8"}}>
+    {!isDirect && <div style={{background:"#e8eaf6",padding:"8px 16px",display:"flex",alignItems:"center",gap:8,flexShrink:0,borderBottom:"1px solid #d8dbe8"}}>
       <span style={{display:"inline-flex",color:"#64748b"}}><Ic name="ThumbsUp" size={13}/></span>
       <span style={{fontSize:11,fontWeight:600,color:"#475569",flex:1}}>Suggested</span>
       <span style={{fontSize:11,color:"#94a3b8"}}>{suggestedDate}</span>
-    </div>
+    </div>}
     <div ref={scrollRef} style={{flex:1,overflowY:"auto",padding:"16px 16px 8px",background:"#fff",display:"flex",flexDirection:"column",gap:14}}>
       {!account?<div style={{margin:"auto 0",textAlign:"center",fontSize:12,color:"#94a3b8",padding:"0 24px"}}>This contact doesn't have a Portfolio account yet — there's no thread to load. Once they register on a Portfolio website, messages will appear here.</div>:null}
       {account&&loading?<div style={{margin:"auto",fontSize:12,color:"#94a3b8"}}>Loading messages…</div>:null}

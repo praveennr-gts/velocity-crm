@@ -656,6 +656,32 @@ return<div style={{display:"flex",flexDirection:"column",height:"100%",overflow:
 })()}</div>
 <div style={{display:"flex",alignItems:"center",gap:6,flex:1,justifyContent:"flex-end"}}>
 {[["email","Email","Email",14],["call","Call","Call",14],["tour","Tour","Tour",14],["meeting","Meeting","Meeting",16],["sms","Text","Text",14],["task","Task",null,14]].map(([key,tt,actType,sz])=><HeroActBtn key={key} label={tt} onClick={()=>setEditAct({contact:f,action:key})} icon={actType?<ActIc type={actType} size={sz} dark style={{color:"currentColor"}}/>:<Ic name="CheckSquare" size={sz}/>}/>)}
+{/* Direct message — opens the chat panel without a listing context.
+    The visitor's website 'Messages' inbox surfaces this thread alongside
+    per-listing threads. */}
+<HeroActBtn label="Message" onClick={async ()=>{
+  if(!window.__velocityChat || !window.vPortfolioApi){return;}
+  // Resolve the contact's Portfolio account (same lookup the Portfolio
+  // tab uses) so we can open a direct thread.
+  try{
+    const acctRes = await window.vPortfolioApi.listAccountsForAgent();
+    const target = (f.email||"").trim().toLowerCase();
+    let matchedAccount = null;
+    for(const acct of (acctRes.data||[])){
+      const m = await window.vPortfolioApi.getAccountMembers(acct.id);
+      if((m.data||[]).some(x => (x.email||"").trim().toLowerCase() === target)){
+        matchedAccount = acct; break;
+      }
+    }
+    if(!matchedAccount){
+      alert("This contact hasn't registered on a Portfolio website yet — direct chat is unavailable until they sign up.");
+      return;
+    }
+    window.__velocityChat.open({contact:f, listing:null, account:matchedAccount});
+  }catch(e){
+    console.warn("[message direct] resolve account failed:", e?.message||e);
+  }
+}} icon={<svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>}/>
 <div style={{width:1,height:22,background:"rgba(255,255,255,.12)",margin:"0 4px"}}/>
 {[["left",!hasPrev,()=>hasPrev&&onNavigate(contacts[ci-1])],["right",!hasNext,()=>hasNext&&onNavigate(contacts[ci+1])]].map(([dir,dis,fn])=><div key={dir} onClick={fn} style={{width:28,height:28,borderRadius:6,background:dis?"transparent":"#262626",border:"1px solid "+(dis?"#454545":"#454545"),display:"flex",alignItems:"center",justifyContent:"center",cursor:dis?"default":"pointer",color:dis?"rgba(255,255,255,.35)":"rgba(255,255,255,.5)",transition:"all .15s"}} onMouseEnter={e=>{if(!dis){e.currentTarget.style.background="#000";e.currentTarget.style.color="#F4BD58";}}} onMouseLeave={e=>{if(!dis){e.currentTarget.style.background="#262626";e.currentTarget.style.color="rgba(255,255,255,.5)";}}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points={dir==="left"?"15 18 9 12 15 6":"9 18 15 12 9 6"}/></svg></div>)}
 </div>
