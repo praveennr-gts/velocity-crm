@@ -596,7 +596,15 @@ return<div style={{display:"flex",flexDirection:"column",height:"100%",overflow:
 <div style={{display:"flex",alignItems:"center",gap:12,flex:1}}>
 <div onClick={onBack} style={{width:28,height:28,borderRadius:6,background:"#262626",border:"1px solid #454545",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.5)",transition:"all .15s",flexShrink:0}} onMouseEnter={e=>{e.currentTarget.style.background="#000";e.currentTarget.style.color="#F4BD58";}} onMouseLeave={e=>{e.currentTarget.style.background="#262626";e.currentTarget.style.color="rgba(255,255,255,.5)";}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg></div>
 <div style={{width:46,height:46,borderRadius:"50%",background:"rgba(255,255,255,.10)",border:"1.5px solid rgba(255,255,255,.15)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:700,color:"rgba(255,255,255,.7)",flexShrink:0}}>{ini}</div>
-<div><div style={{fontSize:18,fontWeight:700,color:"#fff",lineHeight:heroSub?"1.2":"normal"}}>{heroName}</div>{heroSub&&<div style={{fontSize:12,fontWeight:500,color:"rgba(255,255,255,.55)",marginTop:1}}>{heroSub}</div>}</div>
+<div>
+  <div style={{fontSize:18,fontWeight:700,color:"#fff",lineHeight:heroSub?"1.2":"normal",display:"inline-flex",alignItems:"center",gap:8}}>
+    {heroName}
+    {/* Live presence dot — same green-on-white-ring affordance the
+        contact list uses, so the agent's eye finds it instantly. */}
+    {window.PresenceDot ? <window.PresenceDot email={f.email}/> : null}
+  </div>
+  {heroSub&&<div style={{fontSize:12,fontWeight:500,color:"rgba(255,255,255,.55)",marginTop:1}}>{heroSub}</div>}
+</div>
 </div>
 <div style={{display:"flex",alignItems:"flex-end",gap:8,flexShrink:0}}><HeroField label="Status" value={f.status} color={sColor(f.status)} options={STATUSES} dotFn={sColor} onSelect={v=>{
   // Map "None" sentinel to empty string — see STATUSES comment in data.js.

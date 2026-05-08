@@ -46,6 +46,77 @@ function usePresence(email){
   return p;
 }
 
+// ── useOnlineCount — total visitors currently marked online ──────────
+// Subscribes to vRealtime and re-renders the calling component whenever
+// presence state changes. Used by the OnlineFilterButton to drive its
+// 3-state visual + by the top-nav indicator (added separately) to show
+// an ambient count.
+function useOnlineCount(){
+  const get=()=>{
+    if(!window.vRealtime||!window.vRealtime.snapshot)return 0;
+    const s=window.vRealtime.snapshot();
+    let n=0;
+    for(const k in (s.presence||{})) if(s.presence[k]&&s.presence[k].state==="online") n+=1;
+    return n;
+  };
+  const[n,setN]=useState(get);
+  useEffect(()=>{
+    if(!window.vRealtime)return;
+    const update=()=>setN(get());
+    update();
+    return window.vRealtime.subscribe(update);
+  },[]);
+  return n;
+}
+
+// ── OnlineFilterButton — three-state toolbar toggle ──────────────────
+// • Inactive (no one online) → dim icon, no dot, no-op on click
+// • Active (≥1 online, filter off) → normal icon + green dot in corner
+// • Selected (filter engaged) → green button background, white people
+//   icon + white dot inside; click clears the filter
+//
+// The component receives the current filter state + setter from the
+// parent so multiple instances (one per view-mode toolbar) stay in sync.
+function OnlineFilterButton({active, onToggle}){
+  const n=useOnlineCount();
+  const state=active?"selected":(n>0?"active":"inactive");
+  const PeopleIcon=({color})=>(
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+      <circle cx="9" cy="7" r="4"/>
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+      <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+    </svg>
+  );
+  const tooltip = state==="inactive" ? "No Clients Are Currently Online"
+                : state==="active"   ? n+" "+(n===1?"client":"clients")+" online — click to filter"
+                : "Showing online clients only — click to clear";
+  const baseStyle={
+    width:30,height:30,borderRadius:5,display:"inline-flex",alignItems:"center",
+    justifyContent:"center",position:"relative",cursor:state==="inactive"?"default":"pointer",
+    transition:"background .15s,border-color .15s",border:"1px solid",
+  };
+  const stateStyle = state==="inactive" ? {background:"#fff",borderColor:"#e5e7eb",opacity:.55}
+                   : state==="active"   ? {background:"#fff",borderColor:"#d4d4e8"}
+                   : /* selected */       {background:"#22c55e",borderColor:"#16a34a"};
+  const iconColor = state==="selected" ? "#fff" : (state==="inactive"?"#9ca3af":"#475569");
+  const dot = state==="active"
+    ? <span style={{position:"absolute",top:-3,right:-3,width:9,height:9,borderRadius:"50%",background:"#22c55e",border:"1.5px solid #fff",boxShadow:"0 0 4px rgba(34,197,94,.6)"}}/>
+    : state==="selected"
+    ? <span style={{position:"absolute",top:-3,right:-3,width:9,height:9,borderRadius:"50%",background:"#fff",border:"1.5px solid #16a34a"}}/>
+    : null;
+  const click = ()=>{
+    if(state==="inactive") return;
+    onToggle();
+  };
+  return<Tip text={tooltip} pos="top">
+    <button onClick={click} style={{...baseStyle,...stateStyle}}>
+      <PeopleIcon color={iconColor}/>
+      {dot}
+    </button>
+  </Tip>;
+}
+
 // ── PresenceDot — green dot when the contact's visitor is online.
 // Tooltip shows "Viewing 159 Jennings Rd" if currentListingId is known.
 // Resolves the listing address via window.LISTING_DATA so the dot stays
@@ -330,8 +401,32 @@ const bulkDel=()=>{
   clearSel();
 };
 const togSort=k=>{if(sk===k)setSd2(d=>d==="asc"?"desc":"asc");else{setSk(k);setSd2(k==="name"?"asc":"desc");}};
-const fl=useMemo(()=>{let f2=contacts.filter(c=>{if(search&&search.length>=3){const q=search.toLowerCase();const topMatch=c.name.toLowerCase().includes(q)||(c.company||"").toLowerCase().includes(q);const peopleMatch=(c.people||[]).some(p=>(p.name||"").toLowerCase().includes(q)||(p.company||"").toLowerCase().includes(q));if(!topMatch&&!peopleMatch)return false;}if(fS.length&&!fS.some(s=>s==="None"?!c.status:s===c.status))return false;if(fT.length&&!fT.some(t=>t==="None"?c.types.length===0:c.types.includes(t)))return false;if(fTg.length&&!fTg.some(t=>t==="None"?(c.tags||[]).length===0:(c.tags||[]).includes(t)))return false;if(fSo.length&&!fSo.some(s=>s==="None"?!c.source:c.source===s))return false;return true;});return sortC(f2,sk,sd2);},[contacts,search,fS,fT,fTg,fSo,sk,sd2]);
-useEffect(()=>{if(filteredRef)filteredRef.current=fl;},[fl]);useEffect(()=>setPage(1),[search,fS,fT,fTg,fSo]);
+// "Online only" filter — toggled by the OnlineFilterButton in the
+// toolbar. Independent axis from Status / Types / Tags / Sources so
+// the agent can combine "Hot AND online", etc. Cleared when the agent
+// clicks the button again or navigates away.
+const[onlineFilter,setOnlineFilter]=useState(false);
+// Subscribe to vRealtime so changes in presence state cause `fl` to
+// re-evaluate (recomputing which contacts are online without a refresh).
+const[onlineRev,setOnlineRev]=useState(0);
+useEffect(()=>{
+  if(!window.vRealtime)return;
+  const update=()=>setOnlineRev(r=>r+1);
+  return window.vRealtime.subscribe(update);
+},[]);
+// Cross-page entry: top-nav indicator (added separately) dispatches
+// 'velocity:set-online-filter' to engage the filter when the agent
+// clicks the global pill from another page.
+useEffect(()=>{
+  const handler=(e)=>{
+    if(e&&e.detail&&typeof e.detail.on==="boolean") setOnlineFilter(e.detail.on);
+    else setOnlineFilter(true);
+  };
+  window.addEventListener("velocity:set-online-filter", handler);
+  return ()=>window.removeEventListener("velocity:set-online-filter", handler);
+},[]);
+const fl=useMemo(()=>{let f2=contacts.filter(c=>{if(search&&search.length>=3){const q=search.toLowerCase();const topMatch=c.name.toLowerCase().includes(q)||(c.company||"").toLowerCase().includes(q);const peopleMatch=(c.people||[]).some(p=>(p.name||"").toLowerCase().includes(q)||(p.company||"").toLowerCase().includes(q));if(!topMatch&&!peopleMatch)return false;}if(fS.length&&!fS.some(s=>s==="None"?!c.status:s===c.status))return false;if(fT.length&&!fT.some(t=>t==="None"?c.types.length===0:c.types.includes(t)))return false;if(fTg.length&&!fTg.some(t=>t==="None"?(c.tags||[]).length===0:(c.tags||[]).includes(t)))return false;if(fSo.length&&!fSo.some(s=>s==="None"?!c.source:c.source===s))return false;if(onlineFilter && window.vRealtime && !window.vRealtime.isOnline(c.email))return false;return true;});return sortC(f2,sk,sd2);},[contacts,search,fS,fT,fTg,fSo,sk,sd2,onlineFilter,onlineRev]);
+useEffect(()=>{if(filteredRef)filteredRef.current=fl;},[fl]);useEffect(()=>setPage(1),[search,fS,fT,fTg,fSo,onlineFilter]);
 const pg=fl.slice((page-1)*PP,page*PP);
 const save=result=>{// Draft import: when the user saves the edit modal on the in-progress draft,
 // merge the form result INTO the draft and commit it. The integrator's POST
@@ -933,17 +1028,26 @@ return<div style={{display:"flex",flexDirection:"column",height:"100%",paddingBo
 </div><SyncBoard contacts={draftImport?[...fl,draftImport]:fl} onChangeStatus={chSt} onClickContact={onViewContact} syncContacts={syncList} onOpenImport={doImp} onDismissSync={disSync} onDeleteSync={delSync} onDeleteCrmContact={del} onContactAction={save} onImportSync={impSync} onCreateDraftImport={createDraftImport} onCommitDraftImport={commitDraftImport} draftImportId={draftImport?draftImport.id:null} draftSyncId={draftImport?draftImport.syncId:null} onCancelImport={cancelImport} onMarkPendingImport={markPendingImport} editModalContact={modal} onUpdateImported={updateImported} onMergeSync={mergeSync} syncLoading={syncLoading} syncNextPage={allSyncRef.current.length>recentLimit?"more":syncNextPage} onLoadMoreSync={()=>{if(allSyncRef.current.length>recentLimit){const nl=recentLimit+RECENT_PAGE_SIZE;setRecentLimit(nl);setSyncList(applySyncFilter(allSyncRef.current,nl));}else{doSyncContacts(syncNextPage);}}} emailUser={emailUser} seenSyncIdsRef={seenSyncIdsRef} seenDismissedIdsRef={seenDismissedIdsRef} dismissedContacts={dismissedContacts} dismissedCount={dismissedCount} showDismissed={showDismissed} onToggleDismissed={toggleDismissed} onRestoreSync={restoreSync} syncSearch={syncSearch} onSyncSearchChange={setSyncSearch} syncApiSearching={syncApiSearching} tags={tags} sources={sources} types={types} mode={syncMode} onModeReset={()=>setSyncMode("quick")} onOpenEditModal={(c,anchor)=>{if(c){setModal(c);setModalAnchorTop(anchor||null);}}} onManageTypes={()=>setCfManage({title:"Manage Types",items:types,onAdd:addType,onRename:renType,onDelete:delType,contacts,contactKey:"types",icon:"UserType"})} onManageSources={()=>setCfManage({title:"Manage Sources",items:sources,onAdd:addSource,onRename:renSource,onDelete:delSource,contacts,contactKey:"source",icon:"Globe"})} onAddTag={addTag}/></>:vm==="pipeline"?<><div style={{padding:"20px 24px",display:"flex",alignItems:"center"}}>
   <div style={{display:"flex",gap:6,width:130}}>{["list","grid","pipeline","sync"].map(v=><Tip key={v} text={v==="list"?"List View":v==="grid"?"Grid View":v==="pipeline"?"Client Pipeline":"Sync Contacts"} pos="top"><button className={"vbtn"+(vm===v?" on":"")} onClick={()=>handleViewClick(v)}><Ic name={v==="list"?"List":v==="grid"?"Grid":v==="pipeline"?"Signal":"Sync"} size={v==="pipeline"?15:13}/></button></Tip>)}</div>
   <div style={{flex:1,textAlign:"center"}}><span style={{fontSize:13,fontWeight:600,color:"#94a3b8"}}>{fl.length} Contact{fl.length!==1?"s":""}</span></div>
-  <div style={{width:130,display:"flex",justifyContent:"flex-end"}}><Tip text="Add Contact" pos="top"><button className="vbtn on vbtn-add" onClick={()=>setModal("add")}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button></Tip></div>
+  <div style={{width:130,display:"flex",justifyContent:"flex-end",gap:8,alignItems:"center"}}>
+    <OnlineFilterButton active={onlineFilter} onToggle={()=>setOnlineFilter(v=>!v)}/>
+    <Tip text="Add Contact" pos="top"><button className="vbtn on vbtn-add" onClick={()=>setModal("add")}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button></Tip>
+  </div>
 </div><ClientBoard contacts={fl} onChangeStatus={chSt} onClickContact={onViewContact}/></>:vm==="grid"?<><div style={{padding:"20px 24px",display:"flex",alignItems:"center"}}>
   <div style={{display:"flex",gap:6,width:130}}>{["list","grid","pipeline","sync"].map(v=><Tip key={v} text={v==="list"?"List View":v==="grid"?"Grid View":v==="pipeline"?"Client Pipeline":"Sync Contacts"} pos="top"><button className={"vbtn"+(vm===v?" on":"")} onClick={()=>handleViewClick(v)}><Ic name={v==="list"?"List":v==="grid"?"Grid":v==="pipeline"?"Signal":"Sync"} size={v==="pipeline"?15:13}/></button></Tip>)}</div>
   <div style={{flex:1,textAlign:"center"}}><span style={{fontSize:13,fontWeight:600,color:"#94a3b8"}}>{fl.length} Contact{fl.length!==1?"s":""}</span></div>
-  <div style={{width:130,display:"flex",justifyContent:"flex-end"}}><Tip text="Add Contact" pos="top"><button className="vbtn on vbtn-add" onClick={()=>setModal("add")}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button></Tip></div>
+  <div style={{width:130,display:"flex",justifyContent:"flex-end",gap:8,alignItems:"center"}}>
+    <OnlineFilterButton active={onlineFilter} onToggle={()=>setOnlineFilter(v=>!v)}/>
+    <Tip text="Add Contact" pos="top"><button className="vbtn on vbtn-add" onClick={()=>setModal("add")}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button></Tip>
+  </div>
 </div><div style={{flex:1,overflow:"auto"}}><GridView contacts={fl} onViewContact={onViewContact} activities={activities} sel={sel} togSel={togSel}/></div></>:
 <div style={{flex:1,display:"flex",flexDirection:"column",minHeight:0}}>
 <div style={{padding:"20px 24px",display:"flex",alignItems:"center",flexShrink:0}}>
   <div style={{display:"flex",gap:6,width:130}}>{["list","grid","pipeline","sync"].map(v=><Tip key={v} text={v==="list"?"List View":v==="grid"?"Grid View":v==="pipeline"?"Client Pipeline":"Sync Contacts"} pos="top"><button className={"vbtn"+(vm===v?" on":"")} onClick={()=>handleViewClick(v)}><Ic name={v==="list"?"List":v==="grid"?"Grid":v==="pipeline"?"Signal":"Sync"} size={v==="pipeline"?15:13}/></button></Tip>)}</div>
   <div style={{flex:1,textAlign:"center"}}><span style={{fontSize:13,fontWeight:600,color:"#94a3b8"}}>{fl.length} Contact{fl.length!==1?"s":""}</span></div>
-  <div style={{width:130,display:"flex",justifyContent:"flex-end"}}><Tip text="Add Contact" pos="top"><button className="vbtn on vbtn-add" onClick={()=>setModal("add")}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button></Tip></div>
+  <div style={{width:130,display:"flex",justifyContent:"flex-end",gap:8,alignItems:"center"}}>
+    <OnlineFilterButton active={onlineFilter} onToggle={()=>setOnlineFilter(v=>!v)}/>
+    <Tip text="Add Contact" pos="top"><button className="vbtn on vbtn-add" onClick={()=>setModal("add")}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button></Tip>
+  </div>
 </div>
 <div className="tbl-scroll" style={{flex:1,minHeight:0}}>
 <div style={{marginLeft:24,paddingRight:16}}>{(()=>{
