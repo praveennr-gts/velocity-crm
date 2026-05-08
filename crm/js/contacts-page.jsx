@@ -1069,4 +1069,4 @@ return<div style={{position:"fixed",left:0,right:0,bottom:0,zIndex:1100,padding:
   {tagModal&&<TwoColModal open={tagModal} onClose={()=>setTagModal(false)} title="Tags" icon={TAG_ICON} contactName={selLabel} allItems={tags} assigned={[]} onToggle={()=>{}} onAddNew={onAddTag} onDelete={onDeleteTag} singularLabel="Tag" newPlaceholder="Add Tag" batchMode onBulkApply={onBulkApplyTags} onBulkReplace={onBulkReplaceTags}/>}
 </div>;}
 
-Object.assign(window,{ContactForm,GridView,ContactsPage});
+Object.assign(window,{ContactForm,GridView,ContactsPage,UnreadDot,PresenceDot});
