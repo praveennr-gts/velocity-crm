@@ -166,7 +166,8 @@ img,svg{display:block}
    slide-in panel anchored to the right edge. Visually consistent with the
    CRM agent's chat panel so the same thread reads identically on both
    sides. */
-.chat-fab{position:fixed;right:24px;bottom:24px;background:#404078;color:#fff;padding:13px 20px;border-radius:30px;font-size:13px;font-weight:600;letter-spacing:.03em;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.18);display:flex;align-items:center;gap:8px;z-index:900;border:none;font-family:inherit}
+.chat-fab{position:fixed;right:24px;bottom:24px;background:#404078;color:#fff;padding:13px 20px;border-radius:30px;font-size:13px;font-weight:600;letter-spacing:.03em;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.18);display:flex;align-items:center;gap:8px;z-index:900;border:none;font-family:inherit;transform-origin:bottom right;transition:transform .45s cubic-bezier(.4,0,.6,1), opacity .35s ease}
+.chat-fab.morphing{transform:scale(.25);opacity:0;pointer-events:none}
 .chat-fab:hover{background:#33335f}
 .chat-fab svg{width:16px;height:16px}
 .chat-panel{position:fixed;top:0;right:0;bottom:0;width:400px;max-width:100vw;background:#fff;border-left:1px solid #e2e8f0;box-shadow:-12px 0 32px rgba(15,23,32,.10);z-index:1200;display:flex;flex-direction:column;font-family:inherit;transform:translateX(100%);transition:transform .32s cubic-bezier(.2,.9,.3,1.05);visibility:hidden;pointer-events:none}
@@ -203,7 +204,7 @@ img,svg{display:block}
    the right edge.
    Mirrors the look-and-feel of widely-used chat widgets (LiveChat,
    Drift, Intercom) so visitors recognize the affordance immediately. */
-.anon-pop{position:fixed;right:24px;bottom:24px;width:340px;max-width:calc(100vw - 32px);height:500px;max-height:calc(100vh - 48px);background:#0f1720;color:#fff;border-radius:12px;box-shadow:0 0 60px rgba(255,255,255,.18), 0 0 30px rgba(255,255,255,.12), 0 18px 50px rgba(15,23,32,.45);z-index:1300;display:none;flex-direction:column;font-family:'Montserrat',sans-serif;overflow:hidden;transform:translateY(60px) scale(.78);transform-origin:bottom right;opacity:0;transition:transform .80s cubic-bezier(.2,.85,.3,1.05), opacity .65s ease}
+.anon-pop{position:fixed;right:24px;bottom:24px;width:340px;max-width:calc(100vw - 32px);height:500px;max-height:calc(100vh - 48px);background:#0f1720;color:#fff;border-radius:12px;box-shadow:0 0 60px rgba(255,255,255,.18), 0 0 30px rgba(255,255,255,.12), 0 18px 50px rgba(15,23,32,.45);z-index:1300;display:none;flex-direction:column;font-family:'Montserrat',sans-serif;overflow:hidden;transform:scale(.18);transform-origin:bottom right;opacity:0;transition:transform .55s cubic-bezier(.2,.85,.3,1.05), opacity .35s ease}
 .anon-pop.open{display:flex;transform:translateY(0) scale(1);opacity:1}
 .anon-pop-hdr{padding:14px 16px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #2a3444}
 .anon-pop-hdr-avatar{width:44px;height:44px;border-radius:50%;background:#5a52e0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;color:#fff;flex-shrink:0;position:relative}
@@ -703,12 +704,17 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
       form.email.value = "";
       form.querySelector(".anon-pop-submit").disabled = false;
       pop.setAttribute("aria-hidden","false");
+      // Morph the FAB out so the popover visibly grows from where the
+      // pill was, instead of two stacked elements.
+      fab.classList.add("morphing");
       requestAnimationFrame(() => pop.classList.add("open"));
-      setTimeout(() => { try{ form.name.focus(); }catch{} }, 250);
+      setTimeout(() => { try{ form.name.focus(); }catch{} }, 400);
 
       const closePop = () => {
         pop.classList.remove("open");
         pop.setAttribute("aria-hidden","true");
+        // Restore the FAB after the popover finishes its exit transition.
+        setTimeout(() => fab.classList.remove("morphing"), 200);
       };
       closeX.onclick = closePop;
       form.onsubmit = async e => {
