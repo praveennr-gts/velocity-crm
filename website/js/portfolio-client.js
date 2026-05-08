@@ -528,21 +528,128 @@
         if(target){ window.location.href = "affinity_listing.html?id=" + encodeURIComponent(target) + "&openChat=1&thread=direct"; }
         return;
       }
-      // Logged out → open the existing sign-in / register modal.
-      // (The richer LiveChat-style popover lives on the listing detail
-      // page since it ties to listingId; on other pages we just need
-      // to get the visitor into the system.)
+      // Logged out → open the dark LiveChat-style popover (same look
+      // as the listing detail page's anonymous form). Lifted into
+      // portfolio-client.js so EVERY page gets it, not just listing
+      // detail. On non-listing pages we don't capture a listingId;
+      // after registration we navigate to the visitor's last-viewed
+      // listing with chat auto-opened.
       const sid = window.AFFINITY_SITE_ID || (window.AFFINITY_DOMAIN
         ? await request("GET","/sites/by-domain",{ params:{ domain: window.AFFINITY_DOMAIN } }).then(s=>{ window.AFFINITY_SITE_ID = s.id; return s.id; }).catch(()=>null)
         : null);
       if(!sid) { alert("Couldn't reach the Portfolio service."); return; }
-      try{
-        const newId = await ensureSignedIn(sid);
-        if(newId && newId.accountId){
-          window.location.href = "affinity_messages.html?thread=direct";
-        }
-      }catch{ /* user cancelled */ }
+      _openGlobalAnonPopover(sid);
     });
+  }
+
+  // ── Global LiveChat-style anonymous popover ──────────────────────────
+  // Shown by the global FAB on every non-listing-detail page (search
+  // results, My Portfolio, etc.). Same dark welcome card UX as the
+  // listing detail page's openAnonPopover but no message field — the
+  // visitor's first chat message happens on whatever listing detail
+  // page they land on after registration.
+  //
+  // Why not just lift the existing one? The listing-page version is
+  // tightly coupled to its in-page chat panel (renders the form
+  // inline, transitions to chat panel on submit). This one is fully
+  // self-contained — injects its own DOM, animates open/close, and
+  // navigates the visitor on success.
+  function _openGlobalAnonPopover(siteId){
+    // If a popover is already open, close it.
+    const existing = document.getElementById("__velocityAnonPop");
+    if(existing){ existing.remove(); return; }
+    const fab = document.getElementById("chatFab");
+    if(fab){ fab.style.opacity = "0"; fab.style.pointerEvents = "none"; }
+    const pop = document.createElement("aside");
+    pop.id = "__velocityAnonPop";
+    pop.style.cssText = "position:fixed;right:24px;bottom:24px;width:340px;max-width:calc(100vw - 32px);height:460px;max-height:calc(100vh - 48px);background:#0f1720;color:#fff;border-radius:12px;box-shadow:0 0 60px rgba(255,255,255,.15),0 18px 50px rgba(15,23,32,.45);z-index:1300;display:flex;flex-direction:column;font-family:'Montserrat',sans-serif;overflow:hidden;transform:scale(.18);transform-origin:bottom right;opacity:0;transition:transform .65s cubic-bezier(.2,.85,.3,1.05),opacity .45s ease .12s";
+    pop.innerHTML = ''
+      + '<div style="padding:14px 16px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #2a3444">'
+      +   '<div style="width:44px;height:44px;border-radius:50%;background:#5a52e0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;color:#fff;flex-shrink:0;position:relative">A'
+      +     '<span style="position:absolute;right:-2px;bottom:-2px;width:12px;height:12px;border-radius:50%;background:#22c55e;border:2px solid #0f1720"></span>'
+      +   '</div>'
+      +   '<div style="flex:1;line-height:1.3">'
+      +     '<div style="font-size:13.5px;font-weight:700">Affinity Real Estate</div>'
+      +     '<div style="font-size:11.5px;color:#94a3b8">Live agent</div>'
+      +   '</div>'
+      +   '<span data-act="x" style="cursor:pointer;color:#94a3b8;font-size:18px;line-height:1;padding:0 4px">×</span>'
+      + '</div>'
+      + '<div style="flex:1;overflow-y:auto;padding:18px 18px 12px">'
+      +   '<div style="font-size:13px;line-height:1.55;color:#e2e8f0;margin-bottom:18px"><b style="color:#fff">Hi! 👋</b><br/>Tell us a bit about yourself and we\'ll connect you with an agent.</div>'
+      +   '<form data-form="lead">'
+      +     '<label style="display:block;font-size:11px;font-weight:600;color:#cbd5e1;margin-bottom:5px;letter-spacing:.04em;text-transform:uppercase">Name</label>'
+      +     '<input name="name" type="text" placeholder="Full name" required autocomplete="name" style="width:100%;background:#1a2129;color:#fff;border:1px solid #2a3444;border-radius:6px;padding:10px 12px;font-size:13px;font-family:inherit;margin-bottom:14px;outline:none;transition:border-color .15s"/>'
+      +     '<label style="display:block;font-size:11px;font-weight:600;color:#cbd5e1;margin-bottom:5px;letter-spacing:.04em;text-transform:uppercase">Email</label>'
+      +     '<input name="email" type="email" placeholder="you@example.com" required autocomplete="email" style="width:100%;background:#1a2129;color:#fff;border:1px solid #2a3444;border-radius:6px;padding:10px 12px;font-size:13px;font-family:inherit;margin-bottom:14px;outline:none;transition:border-color .15s"/>'
+      +     '<button type="submit" style="width:100%;padding:12px;background:#5a52e0;color:#fff;border:none;border-radius:6px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit;letter-spacing:.02em">Start Chat</button>'
+      +     '<div style="margin-top:14px;font-size:10.5px;color:#64748b;text-align:center;line-height:1.55">Already have an account? Use the same email — we\'ll send you a sign-in link.</div>'
+      +   '</form>'
+      +   '<div data-status style="margin-top:14px;font-size:12px;color:#94a3b8;line-height:1.5;min-height:14px"></div>'
+      + '</div>';
+    document.body.appendChild(pop);
+    requestAnimationFrame(() => { pop.style.transform = "scale(1)"; pop.style.opacity = "1"; });
+
+    const close = () => {
+      pop.style.transform = "scale(.18)"; pop.style.opacity = "0";
+      setTimeout(() => { pop.remove(); if(fab){ fab.style.opacity = ""; fab.style.pointerEvents = ""; } }, 600);
+    };
+    pop.querySelector("[data-act='x']").onclick = close;
+    pop.querySelector("[data-form='lead']").onsubmit = async (e) => {
+      e.preventDefault();
+      const name  = e.target.name.value.trim();
+      const email = e.target.email.value.trim();
+      const statusEl = pop.querySelector("[data-status]");
+      if(!name || !email) return;
+      statusEl.textContent = "Connecting…";
+      try{
+        const r = await request("POST","/chat-leads",{ body:{ sourceSiteId: siteId, email, name } });
+        if(r.created){
+          // New user: silent registration. Navigate to a listing detail
+          // page so they land somewhere they can chat from.
+          writeIdentity({
+            userId: r.user.id, accountId: r.account.id,
+            email: r.user.email, name: r.user.name || name,
+            siteId: siteId,
+          });
+          renderHeader();
+          _openEventStream();
+          let target = localStorage.getItem("velocity:lastListingId");
+          if(!target){
+            try{ const raw = localStorage.getItem("affinity:listings"); if(raw){ const a = JSON.parse(raw); if(Array.isArray(a) && a.length) target = a[0].id; } }catch{}
+          }
+          if(target){
+            window.location.href = "affinity_listing.html?id=" + encodeURIComponent(target) + "&openChat=1&thread=direct";
+          } else {
+            close();
+          }
+        } else if(r.needsVerify){
+          // Existing email — magic-link path, mirrors listing detail.
+          // For dev, auto-verify silently.
+          const formEl = pop.querySelector("[data-form='lead']");
+          formEl.style.display = "none";
+          statusEl.innerHTML = '<div style="background:#1a2129;border:1px solid #2a3444;border-radius:6px;padding:14px"><h4 style="font-size:13px;font-weight:700;color:#fff;margin:0 0 6px">Check your email</h4><p style="font-size:12px;color:#cbd5e1;margin:0 0 6px;line-height:1.5">We sent a sign-in link to <b>' + email.replace(/[<>&]/g,"") + '</b>. Click the link to continue.</p><div style="font-size:11px;color:#94a3b8">The link expires in 15 minutes.</div></div>';
+          if(r.magicLinkToken){
+            setTimeout(async () => {
+              try{
+                const v = await request("GET","/users/verify",{ params:{ token: r.magicLinkToken } });
+                writeIdentity({ userId:v.user.id, accountId:v.account.id, email:v.user.email, name:v.user.name||"", siteId });
+                renderHeader();
+                _openEventStream();
+                let target = localStorage.getItem("velocity:lastListingId");
+                if(!target){
+                  try{ const raw = localStorage.getItem("affinity:listings"); if(raw){ const a = JSON.parse(raw); if(Array.isArray(a) && a.length) target = a[0].id; } }catch{}
+                }
+                if(target){
+                  window.location.href = "affinity_listing.html?id=" + encodeURIComponent(target) + "&openChat=1&thread=direct";
+                } else { close(); }
+              }catch{ /* leave the message on screen */ }
+            }, 1500);
+          }
+        }
+      }catch(err){
+        statusEl.innerHTML = '<div style="color:#fca5a5">Couldn\'t send: ' + (err && err.message || "") + '</div>';
+      }
+    };
   }
 
   // Auto-render the header chip and (if signed in) open the event stream
