@@ -1130,12 +1130,83 @@ function ChatBubble({contact, listing, onExpand, onClose}){
 }
 
 function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
-  // Direct-thread mode: no listing context. Used by the "Message
-  // Visitor" affordance on the contact detail page so an agent can
-  // chat without picking a property first. The same component
-  // handles both flavors — direct mode hides the listing strip in
-  // the header and uses listingId=null on send / 'direct' on read.
-  const isDirect = !listing;
+  // Active thread state. The panel shows ONE conversation at a time
+  // but a dropdown at the top lets the agent flip between every
+  // conversation they have with this contact (per-listing threads
+  // + direct thread). Initial selection comes from the listing prop
+  // (null = direct).
+  //
+  // The dropdown is the user's preferred UX while the broader chat
+  // surface design is settled — see thread-switcher commit notes.
+  const[activeListing,setActiveListing]=useState(listing||null);
+  // Direct-thread mode: no listing context. Direct mode hides the
+  // listing strip in the header and uses listingId=null on send /
+  // 'direct' on read.
+  const isDirect = !activeListing;
+  // Re-sync if the parent re-mounts with a new listing prop
+  // (clicking message icon on a different listing while the panel
+  // is already open).
+  useEffect(()=>{ setActiveListing(listing||null); },[listing?.id]);
+
+  // ── Thread switcher options ─────────────────────────────────────
+  // Fetch every message for the contact's account once and group by
+  // listing_id (NULL → 'direct'). Each group becomes a dropdown
+  // option. We also include a synthetic option for the listing the
+  // panel was opened with (so the agent can start a brand-new thread
+  // by sending the first message — without it the dropdown would be
+  // empty for fresh contacts).
+  const[threads,setThreads]=useState([]);
+  useEffect(()=>{
+    let cancelled=false;
+    if(!account?.id || !window.vPortfolioApi) return;
+    (async()=>{
+      try{
+        const r=await window.vPortfolioApi.listMessages(account.id, undefined);
+        if(cancelled)return;
+        const groups=new Map();
+        for(const m of (r.data||[])){
+          const k=m.listingId||'__direct__';
+          if(!groups.has(k))groups.set(k,{listingId:m.listingId,messages:[]});
+          groups.get(k).messages.push(m);
+        }
+        const ts=[];
+        // Always include a 'Direct message' option.
+        const directGroup=groups.get('__direct__');
+        ts.push({
+          id:'__direct__',
+          listing:null,
+          label:'💬 Direct message',
+          lastAt:directGroup?directGroup.messages[directGroup.messages.length-1].createdAt:null,
+        });
+        // One option per listing the contact has messages on.
+        for(const[k,g] of groups){
+          if(k==='__direct__')continue;
+          const detail=(typeof LISTING_DATA!=='undefined' && Array.isArray(LISTING_DATA))
+            ? LISTING_DATA.find(l=>l.id===g.listingId)
+            : null;
+          ts.push({
+            id:g.listingId,
+            listing:detail,
+            label:detail?detail.addr:('Listing '+String(g.listingId).slice(0,8)),
+            lastAt:g.messages[g.messages.length-1].createdAt,
+          });
+        }
+        // If the panel was opened on a listing that has NO existing
+        // thread, surface it in the dropdown anyway so the agent can
+        // start one by sending the first message.
+        if(listing && listing.id && !ts.find(t=>t.id===listing.id)){
+          ts.push({id:listing.id, listing:listing, label:listing.addr+' (new)', lastAt:null});
+        }
+        // Sort: most recent activity first; direct sits with the rest
+        // by recency. Ties stay in insertion order.
+        ts.sort((a,b)=>(b.lastAt||'').localeCompare(a.lastAt||''));
+        setThreads(ts);
+      }catch(e){
+        if(!cancelled)console.warn('[ListingChatPanel] threads fetch failed:',e?.message||e);
+      }
+    })();
+    return()=>{cancelled=true;};
+  },[account?.id, listing?.id, messages.length]);
   const fmtDate=d=>{const m=String(d.getMonth()+1).padStart(2,"0"),dd=String(d.getDate()).padStart(2,"0"),y=String(d.getFullYear()).slice(-2);return`${m}-${dd}-${y}`;};
   const fmtTime=d=>{let h=d.getHours();const m=String(d.getMinutes()).padStart(2,"0");const ap=h>=12?"PM":"AM";h=h%12||12;return`${h}:${m} ${ap}`;};
   const today=new Date();
@@ -1165,12 +1236,12 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
   // updates are a future Phase 6 concern.)
   useEffect(()=>{
     let cancelled=false;
-    if(!account||(!isDirect && !listing?.id)){setMessages([]);setLoading(false);return;}
+    if(!account||(!isDirect && !activeListing?.id)){setMessages([]);setLoading(false);return;}
     setLoading(true);setLoadError(null);
     (async()=>{
       try{
         // 'direct' is the API sentinel for "rows with NULL listing_id".
-        const r=await window.vPortfolioApi.listMessages(account.id, isDirect ? "direct" : listing.id);
+        const r=await window.vPortfolioApi.listMessages(account.id, isDirect ? "direct" : activeListing.id);
         if(cancelled)return;
         setMessages((r.data||[]).map(fromApi));
       }catch(e){
@@ -1180,15 +1251,15 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
       }
     })();
     return()=>{cancelled=true;};
-  },[account?.id,listing?.id]);
+  },[account?.id,activeListing?.id,isDirect]);
   useEffect(()=>{if(scrollRef.current)scrollRef.current.scrollTop=scrollRef.current.scrollHeight;},[messages.length]);
   // Clear the unread badge for this (contact, listing) the moment the
   // agent opens the chat panel. This is the in-memory mirror; once the
   // server's read_at field is wired (Phase 6b), this also persists.
   useEffect(()=>{
-    if(!contact?.email || !listing?.id || !window.vRealtime) return;
-    window.vRealtime.markRead(contact.email, listing.id);
-  },[contact?.email, listing?.id]);
+    if(!contact?.email || !activeListing?.id || !window.vRealtime) return;
+    window.vRealtime.markRead(contact.email, activeListing.id);
+  },[contact?.email, activeListing?.id]);
   // Register the active chat scope so realtime-toast.js can suppress
   // toasts for the thread the agent is currently viewing. Cleared on
   // unmount (panel closes OR is minimized).
@@ -1199,21 +1270,21 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
     // messages while the agent has the direct panel open.
     window.__velocityActiveChatScope = {
       accountId: account.id,
-      listingId: isDirect ? null : (listing?.id || null),
+      listingId: isDirect ? null : (activeListing?.id || null),
     };
     return () => { window.__velocityActiveChatScope = null; };
-  },[account?.id, listing?.id, isDirect]);
+  },[account?.id, activeListing?.id, isDirect]);
   // Live-append: subscribe to the CRM's SSE stream and add incoming
   // visitor messages to the open thread without a refresh. The server
   // suppresses echo of the agent's own messages, so we only see visitor
   // posts here.
   useEffect(()=>{
-    if(!account || !listing?.id || !window.vPortfolioApi || !window.vPortfolioApi.onEvent) return;
+    if(!account || !window.vPortfolioApi || !window.vPortfolioApi.onEvent) return;
     const off = window.vPortfolioApi.onEvent(({type, data}) => {
       if(type !== "listing_message_created") return;
       if(data.accountId !== account.id) return;
       // Match per-listing OR direct-thread messages depending on mode.
-      const wantId = isDirect ? null : listing?.id || null;
+      const wantId = isDirect ? null : activeListing?.id || null;
       if((data.listingId || null) !== wantId) return;
       setMessages(prev => prev.some(m => m.id === data.id) ? prev : [...prev, fromApi({
         id: data.id, body: data.body, createdAt: data.createdAt,
@@ -1221,7 +1292,7 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
       })]);
     });
     return () => off();
-  },[account?.id, listing?.id]);
+  },[account?.id, activeListing?.id, isDirect]);
   const canSend=!!account && !!draft.trim() && !sending;
   const send=async()=>{
     const t=draft.trim();
@@ -1229,7 +1300,7 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
     setSending(true);
     try{
       // listingId=null on the wire signals a direct-thread message.
-      const created=await window.vPortfolioApi.sendMessage(account.id, isDirect ? null : listing.id, t);
+      const created=await window.vPortfolioApi.sendMessage(account.id, isDirect ? null : activeListing.id, t);
       setMessages(m=>[...m,fromApi(created)]);
       setDraft("");
     }catch(e){
@@ -1251,13 +1322,34 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
 
   const initials=(contact?.name||"").split(" ").map(s=>s[0]||"").join("").slice(0,2).toUpperCase()||"??";
   // Per-listing chrome — guarded so direct-mode (no listing) doesn't crash.
-  const pflio=isDirect?null:(listing?.pflio||"Suggested");
+  const pflio=isDirect?null:(activeListing?.pflio||"Suggested");
   const pflioColor=isDirect?null:(PFLIO_CFG[pflio]||{c:"#94a3b8",bg:"#f1f5f9"});
   const fmtP=v=>"$"+v.toLocaleString();
   const headerDate=fmtDate(messages[messages.length-1]?new Date(messages[messages.length-1].ts):today);
   const suggestedDate=fmtDate(new Date(seedDate.getTime()-80*24*60*60*1000));
-  const imgIdx=isDirect?0:(Math.abs((listing?.id||"").split("").reduce((a,c)=>a+c.charCodeAt(0),0))%LISTING_IMGS_LG.length);
+  const imgIdx=isDirect?0:(Math.abs((activeListing?.id||"").split("").reduce((a,c)=>a+c.charCodeAt(0),0))%LISTING_IMGS_LG.length);
+  // Thread switcher value — match the active selection.
+  const switcherValue = isDirect ? '__direct__' : (activeListing?.id || '');
+  const onSwitchThread = (e) => {
+    const id = e.target.value;
+    if(id === '__direct__'){ setActiveListing(null); return; }
+    const t = threads.find(x => x.id === id);
+    if(t && t.listing){ setActiveListing(t.listing); }
+    else if(typeof LISTING_DATA !== 'undefined' && Array.isArray(LISTING_DATA)){
+      const detail = LISTING_DATA.find(l => l.id === id);
+      if(detail) setActiveListing(detail);
+    }
+  };
   return<div style={{position:"fixed",top:0,right:0,bottom:0,width:400,background:"#fff",borderLeft:"1px solid #e2e8f0",boxShadow:"-12px 0 32px rgba(15,23,32,.10)",zIndex:1200,display:"flex",flexDirection:"column",fontFamily:"'Open Sans',sans-serif",transform:panelOpen?"translateX(0)":"translateX(100%)",transition:"transform .35s cubic-bezier(.2,.85,.3,1.05)"}}>
+    {/* Thread switcher — at the very top so the agent can flip between
+        every conversation they have with this contact without leaving
+        the panel. Per Phase 6 Step D UX spec. */}
+    {threads.length>0 && <div style={{padding:"8px 12px",borderBottom:"1px solid #e2e8f0",background:"#f8fafc",display:"flex",alignItems:"center",gap:8,flexShrink:0}}>
+      <span style={{fontSize:10.5,color:"#64748b",fontWeight:700,letterSpacing:".06em",textTransform:"uppercase"}}>Thread</span>
+      <select value={switcherValue} onChange={onSwitchThread} style={{flex:1,padding:"6px 24px 6px 8px",border:"1px solid #d4d4e8",borderRadius:5,background:"#fff",fontSize:12,color:"#1f1f1f",cursor:"pointer",fontFamily:"inherit"}}>
+        {threads.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+      </select>
+    </div>}
     <div style={{background:"#000",color:"#fff",padding:"12px 16px",display:"flex",alignItems:"center",gap:10,flexShrink:0}}>
       {isDirect
         ? <div style={{display:"inline-flex",alignItems:"center",gap:6,fontSize:11,fontWeight:600,color:"#a5a0ff"}}><span>💬 Direct</span></div>
@@ -1274,9 +1366,9 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
       {isDirect ? null : <>
         <div style={{width:74,height:58,borderRadius:6,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={LISTING_IMGS_LG[imgIdx]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
         <div style={{flex:1,minWidth:0}}>
-          <div style={{fontSize:14,fontWeight:700,color:"#0f1f75",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{listing.addr}</div>
-          <div style={{fontSize:12,color:"#64748b",marginTop:2}}>{listing.city}</div>
-          <div style={{fontSize:12,color:"#0f1f75",marginTop:4,fontWeight:600}}>{fmtP(listing.price)} | {listing.beds} BD | {listing.baths} BA</div>
+          <div style={{fontSize:14,fontWeight:700,color:"#0f1f75",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{activeListing.addr}</div>
+          <div style={{fontSize:12,color:"#64748b",marginTop:2}}>{activeListing.city}</div>
+          <div style={{fontSize:12,color:"#0f1f75",marginTop:4,fontWeight:600}}>{fmtP(activeListing.price)} | {activeListing.beds} BD | {activeListing.baths} BA</div>
         </div>
       </>}
       {isDirect && <div style={{flex:1,minWidth:0}}>
