@@ -528,11 +528,21 @@
   // Auto-render the header chip and (if signed in) open the event stream
   // once the DOM is ready. Wire the global toast at the same time so it
   // listens for the rest of the page's lifetime.
+  //
+  // Performance: critical-path work (header chip + event stream so chat
+  // works) runs immediately on DOMContentLoaded. The FAB injection and
+  // toast wiring are deferred to browser-idle time via requestIdleCallback
+  // so they never compete with the visitor's first interaction or the
+  // page's Core Web Vitals (LCP/CLS/INP). Falls back to setTimeout on
+  // browsers without requestIdleCallback (older Safari).
   function _bootDom(){
     renderHeader();
     if(readIdentity()) _openEventStream();
-    _wireGlobalToast();
-    _injectGlobalFab();
+    const _idle = window.requestIdleCallback || (cb => setTimeout(cb, 1));
+    _idle(() => {
+      _wireGlobalToast();
+      _injectGlobalFab();
+    }, { timeout: 2000 });
   }
   if(document.readyState==="loading"){
     document.addEventListener("DOMContentLoaded", _bootDom);
