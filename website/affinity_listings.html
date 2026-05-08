@@ -346,6 +346,12 @@ input{font-family:inherit}
 </footer>
 
 <script src="js/affinity-data.js"></script>
+<script src="js/portfolio-client.js"></script>
+<script>
+// Site-by-domain config so portfolio-client.js can resolve the API
+// site_id and inject the global FAB / sign-in chip.
+window.AFFINITY_DOMAIN = "affinity.example.com";
+</script>
 <script>
 const A = window.AFFINITY;
 const listings = A.loadListings().slice(0, 4);
