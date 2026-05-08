@@ -957,12 +957,53 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
     const m=full.match(/^(.+?)\s+(\d{1,2}:\d{2}\s*[AP]M)$/);
     return m?{date:m[1],time:m[2]}:{date:full,time:""};
   };
+  // Track vRealtime so chat-message Inbox items refresh live as visitors
+  // post messages and as the agent reads them. Counter-based subscribe so
+  // useMemo recomputes on every change.
+  const[chatRev,setChatRev]=useStateD(0);
+  React.useEffect(()=>{
+    if(!window.vRealtime)return;
+    return window.vRealtime.subscribe(()=>setChatRev(r=>r+1));
+  },[]);
   const rows=useMemoD(()=>{
-    return (inbox||[]).map(item=>{
+    // Regular inbox items (emails + texts).
+    const out=(inbox||[]).map(item=>{
       const c=contacts.find(x=>x.name===item.contactName||(x.people||[]).some(p=>p.name===item.contactName));
       return c?{item,c}:null;
-    }).filter(Boolean).sort((a,b)=>(b.item.dt||"").localeCompare(a.item.dt||""));
-  },[inbox,contacts]);
+    }).filter(Boolean);
+    // Synthetic Chat items pulled from vRealtime — visitors who have
+    // unread messages on per-listing OR direct threads. Each becomes
+    // an Inbox row of channel='chat'. Looked up by email so the row
+    // shows the proper contact name + avatar.
+    const chatItems=(window.vRealtime && window.vRealtime.getUnreadInboxItems
+      ? window.vRealtime.getUnreadInboxItems() : []);
+    for(const ci of chatItems){
+      const target=String(ci.visitorEmail||"").toLowerCase().trim();
+      const c=contacts.find(x=>String(x.email||"").toLowerCase().trim()===target);
+      if(!c) continue;
+      // Resolve listing detail (address) for the Subject column.
+      let listingAddr="Direct Message";
+      if(!ci.isDirect && window.LISTING_DATA && Array.isArray(window.LISTING_DATA)){
+        const m=window.LISTING_DATA.find(l=>l.id===ci.listingId);
+        if(m) listingAddr=m.addr;
+      }
+      out.push({
+        item:{
+          id:           ci.id,
+          dt:           ci.createdAt,
+          channel:      "chat",
+          subtype:      ci.isDirect ? "Chat (Direct)" : "Chat",
+          subject:      listingAddr,
+          snippet:      ci.body,
+          listingId:    ci.listingId,
+          isDirect:     ci.isDirect,
+          visitorEmail: ci.visitorEmail,
+        },
+        c,
+      });
+    }
+    return out.sort((a,b)=>(b.item.dt||"").localeCompare(a.item.dt||""));
+  },[inbox,contacts,chatRev]);
   const visibleRows=expanded?rows:rows.slice(0,COLLAPSED_LIMIT);
   const hasFooter=rows.length>COLLAPSED_LIMIT;
   // FLIP reorder animation — same pattern as the leads section. Refs are
@@ -1030,6 +1071,7 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
             const tdFirstL={boxShadow:`inset 1px 0 0 ${DB_BC}, inset 0 -1px 0 ${DB_BC}`,borderRadius:"0 0 0 8px"};
             const tdLastL={boxShadow:`inset -1px 0 0 ${DB_BC}, inset 0 -1px 0 ${DB_BC}`,borderRadius:"0 0 8px 0"};
             const tdMidL={boxShadow:`inset 0 -1px 0 ${DB_BC}`};
+            const isChat=item.channel==="chat";
             const dispName=c.displayAs==="company"&&c.company?c.company:c.name;
             const isEmail=item.channel==="email";
             // Subtype: "Lead" if this incoming email came in as a lead form
@@ -1047,25 +1089,63 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
               </td>
               <td style={{...DB_TD,...(isLast?tdMidL:{}),whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
                 <span style={{display:"inline-flex",alignItems:"center",gap:6,color:TXT}}>
-                  <span style={{opacity:.5,display:"inline-flex",alignItems:"center",flexShrink:0,width:14,height:14}}><ActIc type={isEmail?"Email":"Text"} size={14} style={{color:"currentColor"}}/></span>
-                  <span style={{fontSize:12}}>{subtype==="Lead"?"Lead":(isEmail?"Email":"Text")}</span>
+                  <span style={{opacity:.5,display:"inline-flex",alignItems:"center",flexShrink:0,width:14,height:14}}>
+                    {isChat
+                      ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                      : <ActIc type={isEmail?"Email":"Text"} size={14} style={{color:"currentColor"}}/>}
+                  </span>
+                  <span style={{fontSize:12}}>{isChat?"Chat":(subtype==="Lead"?"Lead":(isEmail?"Email":"Text"))}</span>
                 </span>
               </td>
               <td style={{...DB_TD,...(isLast?tdMidL:{}),whiteSpace:"nowrap",fontSize:12}}>{(()=>{const{date,time}=splitInboxDateTime(item.dt);return<>{date}{time&&<span style={{color:TXTSUB,marginLeft:6}}>{time}</span>}</>;})()}</td>
               <td style={{...DB_TD,...(isLast?tdMidL:{}),whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
-                {item.subtype==="Lead"&&item.listing
-                  ?<ListingLink listing={item.listing} onClick={handleListingClick}/>
-                  :(isEmail?item.subject:"")}
+                {isChat
+                  ? <span style={{fontSize:12,color:item.isDirect?"#94a3b8":TXT}}>{item.subject}</span>
+                  : (item.subtype==="Lead"&&item.listing
+                      ?<ListingLink listing={item.listing} onClick={handleListingClick}/>
+                      :(isEmail?item.subject:""))}
               </td>
               <td style={{...DB_TD,...(isLast?tdMidL:{})}}><OverflowCell text={item.snippet}/></td>
               <td style={{...DB_TD,...(isLast?tdLastL:tdLast),padding:"6px 14px 6px 0"}}>
                 <div style={{display:"flex",gap:6,alignItems:"center",justifyContent:"flex-end"}}>
-                  {isEmail
-                    ?<EmailReplyBtn label="Reply" onClick={()=>setActModal({contact:c,itemId:item.id,action:"email",origItem:item})}/>
-                    :<Tip text="Reply Text" pos="top"><button className="aicon" onClick={()=>setActModal({contact:c,itemId:item.id,action:"sms",origItem:item})}><ActIc type="Text" size={13}/></button></Tip>
+                  {isChat
+                    ? <Tip text="Open Chat" pos="top"><button className="aicon" onClick={async ()=>{
+                        // Resolve account for this contact, then open
+                        // the chat panel via the lifted app-level state.
+                        if(!window.__velocityChat || !window.vPortfolioApi) return;
+                        try{
+                          const acctRes = await window.vPortfolioApi.listAccountsForAgent();
+                          const target = (c.email||"").trim().toLowerCase();
+                          let matchedAccount = null;
+                          for(const acct of (acctRes.data||[])){
+                            const m = await window.vPortfolioApi.getAccountMembers(acct.id);
+                            if((m.data||[]).some(x => (x.email||"").trim().toLowerCase() === target)){ matchedAccount = acct; break; }
+                          }
+                          if(!matchedAccount) return;
+                          let listing = null;
+                          if(!item.isDirect && item.listingId && window.LISTING_DATA){
+                            listing = window.LISTING_DATA.find(l => l.id === item.listingId) || null;
+                          }
+                          window.__velocityChat.open({contact:c, listing, account:matchedAccount});
+                        }catch(e){ console.warn("[inbox open chat] failed:", e?.message||e); }
+                      }}>
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                      </button></Tip>
+                    : isEmail
+                      ?<EmailReplyBtn label="Reply" onClick={()=>setActModal({contact:c,itemId:item.id,action:"email",origItem:item})}/>
+                      :<Tip text="Reply Text" pos="top"><button className="aicon" onClick={()=>setActModal({contact:c,itemId:item.id,action:"sms",origItem:item})}><ActIc type="Text" size={13}/></button></Tip>
                   }
-                  <Tip text="Call" pos="top"><button className="aicon" onClick={()=>setActModal({contact:c,itemId:item.id,action:"call",origItem:item})}><ActIc type="Call" size={13}/></button></Tip>
-                  <Tip text="Mark Read" pos="top"><button className="aicon" onClick={()=>dismiss(item.id)}>
+                  {!isChat && <Tip text="Call" pos="top"><button className="aicon" onClick={()=>setActModal({contact:c,itemId:item.id,action:"call",origItem:item})}><ActIc type="Call" size={13}/></button></Tip>}
+                  <Tip text="Mark Read" pos="top"><button className="aicon" onClick={()=>{
+                    if(isChat){
+                      // Chat unread state lives in vRealtime, not the
+                      // inbox prop. Mark read there so the synthetic
+                      // row drops out on next render.
+                      if(window.vRealtime) window.vRealtime.markRead(item.visitorEmail, item.isDirect ? null : item.listingId);
+                    } else {
+                      dismiss(item.id);
+                    }
+                  }}>
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><polyline points="8 12 11 15 16 9"/></svg>
                   </button></Tip>
                 </div>

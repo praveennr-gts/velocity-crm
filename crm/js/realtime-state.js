@@ -25,14 +25,21 @@
  *                               returns an unsubscribe function
  */
 (function(){
-  // emailLower -> Set<listingId>
+  // emailLower -> Set<listingId | '__direct__'>
   const unread = new Map();
+  // emailLower -> Map<listingId | '__direct__', {messageId, body, createdAt, contactId?}>
+  // Holds enough metadata to render an Inbox row for each unread thread.
+  const unreadDetails = new Map();
   // Subscribers: fired on any state change. UI components register here
   // and re-render with fresh counts.
   const subs = new Set();
   const notify = () => { for(const fn of subs){ try{ fn(); }catch(e){ console.warn("[vRealtime sub]", e); } } };
 
   function key(email){ return String(email||"").trim().toLowerCase(); }
+  // Use a string sentinel for direct threads so the same Map handles
+  // both per-listing and direct unread state.
+  const DIRECT = '__direct__';
+  function listingKey(listingId){ return listingId ? String(listingId) : DIRECT; }
 
   // ── Presence tracking ────────────────────────────────────────────
   // Map<emailLower, {state:'online'|'offline', currentListingId, since}>
@@ -57,25 +64,77 @@
     },
     addUnread(email, listingId){
       const k = key(email);
-      if(!k || !listingId) return;
+      if(!k) return;
+      const lk = listingKey(listingId);
       let s = unread.get(k);
       if(!s){ s = new Set(); unread.set(k, s); }
       const before = s.size;
-      s.add(listingId);
+      s.add(lk);
       if(s.size !== before) notify();
+    },
+    // Same as addUnread but also captures the message body + timestamp
+    // so the Dashboard Inbox can render a row with a real preview.
+    recordUnreadMessage(email, listingId, info){
+      const k = key(email);
+      if(!k) return;
+      const lk = listingKey(listingId);
+      let s = unread.get(k);
+      if(!s){ s = new Set(); unread.set(k, s); }
+      s.add(lk);
+      let dm = unreadDetails.get(k);
+      if(!dm){ dm = new Map(); unreadDetails.set(k, dm); }
+      dm.set(lk, {
+        messageId: info && info.messageId,
+        body:      info && info.body || "",
+        createdAt: info && info.createdAt || new Date().toISOString(),
+        listingId: listingId || null,
+        visitorEmail: email,
+        visitorName:  info && info.visitorName || null,
+      });
+      notify();
     },
     markRead(email, listingId){
       const k = key(email);
       const s = unread.get(k);
       if(!s) return;
       let changed = false;
-      if(listingId){
-        if(s.delete(listingId)) changed = true;
+      if(listingId !== undefined){
+        const lk = listingKey(listingId);
+        if(s.delete(lk)) changed = true;
+        const dm = unreadDetails.get(k);
+        if(dm){ dm.delete(lk); if(dm.size === 0) unreadDetails.delete(k); }
       } else {
         if(s.size > 0){ s.clear(); changed = true; }
+        unreadDetails.delete(k);
       }
       if(s.size === 0) unread.delete(k);
       if(changed) notify();
+    },
+    // Returns one entry per unread thread (per-listing OR direct), with
+    // the latest message metadata. Used by the Dashboard Inbox to
+    // surface chat messages alongside emails and texts.
+    getUnreadInboxItems(){
+      const out = [];
+      for(const [emailKey, dm] of unreadDetails){
+        for(const [lk, info] of dm){
+          out.push({
+            // Synthetic id stable across renders so React keys + the
+            // pin/dismiss machinery in InboxSection don't churn.
+            id:           "chat:" + emailKey + ":" + lk,
+            type:         "chat",
+            visitorEmail: info.visitorEmail,
+            visitorName:  info.visitorName,
+            listingId:    info.listingId,
+            isDirect:     lk === DIRECT,
+            body:         info.body,
+            createdAt:    info.createdAt,
+            messageId:    info.messageId,
+          });
+        }
+      }
+      // Most recent unread first.
+      out.sort((a,b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+      return out;
     },
     // ── Presence ──────────────────────────────────────────────────
     // getPresence(email) → { state, currentListingId, since } or null
@@ -142,10 +201,16 @@
     hydrateFromSnapshot();
     window.vPortfolioApi.onEvent(({type, data}) => {
       if(type === "listing_message_created"){
-        // Skip the agent's own messages (would never reach here anyway —
-        // server suppresses echo — but defensive).
+        // Skip the agent's own messages (server suppresses echo, but defensive).
         if(data.authorAgentId) return;
-        api.addUnread(data.visitorEmail, data.listingId);
+        // Record full message info so the Dashboard Inbox can render a
+        // proper row, not just a count.
+        api.recordUnreadMessage(data.visitorEmail, data.listingId, {
+          messageId:   data.id,
+          body:        data.body || "",
+          createdAt:   data.createdAt,
+          visitorName: data.visitorName,
+        });
         return;
       }
       if(type === "presence_changed"){
