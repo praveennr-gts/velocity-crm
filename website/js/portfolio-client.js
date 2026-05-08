@@ -305,6 +305,47 @@
     ensureSignedIn,
     renderHeader,
     onEvent,    // subscribe to server-pushed events: onEvent(({type, data}) => { ... })
+    // ── Chat lead capture (anonymous → registered in one step) ────
+    // Posts {sourceSiteId, email, name?, listingId?, message?} to
+    // /chat-leads. Returns either:
+    //   {created:true, user, account, sessionUserId}
+    //     → caller stores the identity in localStorage and proceeds as
+    //       if signed in.
+    //   {created:false, needsVerify:true, devToken, devVerifyUrl}
+    //     → email already registered. Caller shows "check your email"
+    //       UX. In DEV the response includes a dev verify URL so the
+    //       simulation page can present a clickable button.
+    chatLead: (siteId, email, opts) => request(
+      "POST", "/chat-leads", { body: {
+        sourceSiteId: siteId,
+        email,
+        name:      opts && opts.name,
+        phone:     opts && opts.phone,
+        listingId: opts && opts.listingId,
+        message:   opts && opts.message,
+      }}
+    ),
+    // Verify a magic-link token → returns {user, account, sessionUserId}.
+    verifyMagicLink: (token) => request("GET", "/users/verify", {
+      params: { token }
+    }),
+    // After a successful chat-lead or verify, persist the identity
+    // locally and re-open the SSE event stream so chat works.
+    establishSession: (data) => {
+      if(!data || !data.user || !data.account) return null;
+      const id = {
+        userId:    data.user.id,
+        accountId: data.account.id,
+        email:     data.user.email,
+        name:      data.user.name || "",
+        siteId:    data.user.sourceSiteId,
+      };
+      writeIdentity(id);
+      renderHeader();
+      _openEventStream();
+      return id;
+    },
+
     // Convenience for the listing detail page.
     saveListing: (accountId, listingId, status, notes)=>request(
       "POST","/saved-listings",{ body:{ accountId, listingId, status:status||"Interested", notes:notes||undefined } }

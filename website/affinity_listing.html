@@ -714,16 +714,101 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
       }
     });
 
+    // ── Anonymous-chat first-contact form ────────────────────────────
+    // When the visitor clicks "Ask Your Agent" while NOT signed in, we
+    // skip the heavyweight register/login modal and pop a single-step
+    // form: name + email + first message. Submit hits /chat-leads, which
+    // either silently creates a new user (and immediately opens the
+    // chat with the message already sent) OR — for an existing email —
+    // shows "we sent you a link" with a clickable dev verify URL.
+    function showAnonForm(){
+      const overlay = document.createElement("div");
+      overlay.style.cssText = "position:fixed;inset:0;background:rgba(15,23,32,.55);z-index:5000;display:flex;align-items:center;justify-content:center;font-family:'Montserrat',sans-serif";
+      overlay.innerHTML = ''
+        + '<div style="background:#fff;border-radius:8px;padding:26px 26px 22px;width:400px;max-width:calc(100vw - 32px);box-shadow:0 20px 60px rgba(0,0,0,.25)">'
+        + '  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">'
+        + '    <div style="font-size:14px;font-weight:700;color:#1f1f1f">Ask About This Listing</div>'
+        + '    <span data-act="close" style="cursor:pointer;color:#999;font-size:20px;line-height:1">×</span>'
+        + '  </div>'
+        + '  <div style="font-size:12px;color:#58585a;margin-bottom:14px">Send a message to your agent. We\'ll start your portfolio at the same time.</div>'
+        + '  <form data-form="lead" style="display:flex;flex-direction:column;gap:10px">'
+        + '    <input name="name"  type="text"  placeholder="Full name" required style="padding:10px 12px;border:1px solid #ccc;border-radius:4px;font-size:13px;font-family:inherit"/>'
+        + '    <input name="email" type="email" placeholder="Email"     required style="padding:10px 12px;border:1px solid #ccc;border-radius:4px;font-size:13px;font-family:inherit"/>'
+        + '    <textarea name="message" rows="3" placeholder="Type your question…" required style="padding:10px 12px;border:1px solid #ccc;border-radius:4px;font-size:13px;font-family:inherit;resize:vertical"></textarea>'
+        + '    <button type="submit" style="margin-top:6px;padding:11px;background:#404078;color:#fff;border:none;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit">Send Message</button>'
+        + '    <div style="font-size:10.5px;color:#999;text-align:center;line-height:1.45">Already have an account? Just enter the same email — we\'ll email you a link to continue.</div>'
+        + '  </form>'
+        + '  <div data-status style="margin-top:12px;font-size:12px;min-height:14px"></div>'
+        + '</div>';
+      document.body.appendChild(overlay);
+      const close = ()=>overlay.remove();
+      overlay.querySelector("[data-act='close']").addEventListener("click", close);
+      overlay.addEventListener("click", e=>{ if(e.target===overlay) close(); });
+      const status = overlay.querySelector("[data-status]");
+
+      overlay.querySelector("[data-form='lead']").addEventListener("submit", async e => {
+        e.preventDefault();
+        const name = e.target.name.value.trim();
+        const email = e.target.email.value.trim();
+        const message = e.target.message.value.trim();
+        if(!name || !email || !message) return;
+        status.textContent = "Sending…"; status.style.color = "#999";
+        try{
+          const r = await VP.chatLead(siteId, email, { name, listingId: listing.id, message });
+          if(r.created){
+            // New user — immediately establish session + open chat panel.
+            VP.establishSession({user:r.user, account:r.account});
+            close();
+            openPanel();
+          } else if(r.needsVerify){
+            // Existing email. In production the link is in their inbox.
+            // For dev we display the inline link button so the demo flows.
+            status.innerHTML = ''
+              + '<div style="background:#f5f5fa;border:1px solid #d4d4e8;border-radius:6px;padding:14px;color:#1f1f1f;font-size:12.5px;line-height:1.5">'
+              +   '<div style="font-weight:700;margin-bottom:6px">Check your email</div>'
+              +   '<div>We\'ve sent a sign-in link to <b>' + escapeHtml(email) + '</b>. Click it to continue your conversation.</div>'
+              +   (r.devVerifyUrl
+                    ? '<a href="' + r.devVerifyUrl + '" data-dev style="display:inline-block;margin-top:10px;padding:8px 14px;background:#404078;color:#fff;border-radius:4px;text-decoration:none;font-size:12px;font-weight:600">Dev: open verify link</a>'
+                    : '')
+              + '</div>';
+            const dev = status.querySelector("[data-dev]");
+            if(dev){
+              dev.addEventListener("click", async ev => {
+                ev.preventDefault();
+                try{
+                  const v = await VP.verifyMagicLink(r.devToken);
+                  VP.establishSession({user:v.user, account:v.account});
+                  // After sign-in, post the original message they typed.
+                  if(message){
+                    try{ await VP.sendMessage(v.account.id, listing.id, message); }catch{}
+                  }
+                  close();
+                  openPanel();
+                }catch(err){
+                  status.innerHTML = '<div style="color:#b91c1c">Verify failed: ' + escapeHtml(err.message||"") + '</div>';
+                }
+              });
+            }
+          } else {
+            status.textContent = "Unexpected response";
+            status.style.color = "#b91c1c";
+          }
+        }catch(err){
+          status.textContent = "Couldn't send: " + (err?.message||err);
+          status.style.color = "#b91c1c";
+        }
+      });
+    }
+
     fab.addEventListener("click", async () => {
-      try{
-        // Gate: ensure signed in. ensureSignedIn either no-ops or opens the
-        // sign-in/register modal. After it returns we know we have an
-        // accountId for the API calls.
-        const cur = await VP.ensureSignedIn(siteId);
-        if(!cur || !cur.accountId) return;
-        // openPanel internally calls loadThread + clears unread badge.
-        openPanel();
-      }catch(e){ /* user cancelled the modal */ }
+      const id = VP.currentUser();
+      if(!id || !id.accountId){
+        // Not signed in → anonymous lead-capture form (the demo moment).
+        showAnonForm();
+        return;
+      }
+      // Signed in → straight to the chat panel.
+      openPanel();
     });
     closeBtn.addEventListener("click", closePanel);
 

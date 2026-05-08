@@ -56,6 +56,12 @@ export const portfolioUsers = pgTable('portfolio_users', {
   passwordResetToken:       text('password_reset_token'),
   passwordResetExpiresAt:   timestamp('password_reset_expires_at', { withTimezone: true }),
 
+  // Magic link / passwordless auth (issued by /chat-leads, consumed by
+  // /users/verify). See migration 0004_magic_link_tokens.sql.
+  magicLinkToken:           text('magic_link_token'),
+  magicLinkExpiresAt:       timestamp('magic_link_expires_at', { withTimezone: true }),
+  magicLinkAttempts:        integer('magic_link_attempts').notNull().default(0),
+
   // OAuth auth (mutually compatible with email/password)
   oauthProvider:            text('oauth_provider'),  // 'google' | 'facebook' | 'apple' | null
   oauthSubject:             text('oauth_subject'),
