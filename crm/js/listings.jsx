@@ -1155,7 +1155,14 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
   // panel was opened with (so the agent can start a brand-new thread
   // by sending the first message — without it the dropdown would be
   // empty for fresh contacts).
+  //
+  // `threadsRefresh` is a counter we bump after a successful send so
+  // the threads list re-fetches and a brand-new thread shows up in
+  // the dropdown without remounting the panel. We can't use
+  // messages.length here because messages is declared further down
+  // (TDZ).
   const[threads,setThreads]=useState([]);
+  const[threadsRefresh,setThreadsRefresh]=useState(0);
   useEffect(()=>{
     let cancelled=false;
     if(!account?.id || !window.vPortfolioApi) return;
@@ -1206,7 +1213,7 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
       }
     })();
     return()=>{cancelled=true;};
-  },[account?.id, listing?.id, messages.length]);
+  },[account?.id, listing?.id, threadsRefresh]);
   const fmtDate=d=>{const m=String(d.getMonth()+1).padStart(2,"0"),dd=String(d.getDate()).padStart(2,"0"),y=String(d.getFullYear()).slice(-2);return`${m}-${dd}-${y}`;};
   const fmtTime=d=>{let h=d.getHours();const m=String(d.getMinutes()).padStart(2,"0");const ap=h>=12?"PM":"AM";h=h%12||12;return`${h}:${m} ${ap}`;};
   const today=new Date();
@@ -1303,6 +1310,9 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
       const created=await window.vPortfolioApi.sendMessage(account.id, isDirect ? null : activeListing.id, t);
       setMessages(m=>[...m,fromApi(created)]);
       setDraft("");
+      // Re-fetch threads so a freshly-started thread (first message
+      // on a listing) joins the dropdown without remounting.
+      setThreadsRefresh(n=>n+1);
     }catch(e){
       console.warn("[ListingChatPanel] sendMessage failed:",e?.message||e);
       alert("Couldn't send message: "+(e?.message||e));
