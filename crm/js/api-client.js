@@ -484,6 +484,7 @@
           };
           es.addEventListener("listing_message_created", dispatch("listing_message_created"));
           es.addEventListener("presence_changed",        dispatch("presence_changed"));
+          es.addEventListener("lead_created",            dispatch("lead_created"));
         }catch(e){
           console.warn("[crm onEvent] open failed:", e?.message||e);
         }

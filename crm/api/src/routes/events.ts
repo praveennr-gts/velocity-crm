@@ -75,6 +75,13 @@ export async function eventsRoutes(fastify: FastifyInstance): Promise<void> {
         send(ev.type, ev);
         return;
       }
+      if (ev.type === 'lead_created') {
+        // Forward inquiry-form leads to their owning agent. Drives the
+        // Dashboard "New Leads" widget's live update without a refresh.
+        if (ev.agentId !== agentId) return;
+        send(ev.type, ev);
+        return;
+      }
     };
 
     const unsubscribe = subscribe(dispatch);

@@ -169,8 +169,8 @@ input::placeholder,.sb input::placeholder,.multicell-input::placeholder{color:#c
 <script type="text/babel">
 const {useEffect,useMemo,useRef,useState}=React;
 
-const TN=["Dashboard","Contacts","Websites","Company","Account","Help"];
-const CRM_NAV=[{key:"contacts",label:"Contacts",icon:"Users"},{key:"properties",label:"Properties",icon:"Building"},{key:"pipeline",label:"Pipeline",icon:"DollarSign"},{key:"tasks",label:"Tasks",icon:"CheckSquare"},{key:"ai",label:"AI Assistant",icon:"Sparkles"}];
+const TN=["Dashboard","Velocity","Websites","Company","Account","Help"];
+const CRM_NAV=[{key:"contacts",label:"Contacts",icon:"Users"},{key:"properties",label:"Properties",icon:"Building"},{key:"pipeline",label:"Pipeline",icon:"DollarSign"},{key:"tasks",label:"Tasks",icon:"CheckSquare"},{key:"ai",label:"AI Assistant",icon:"Sparkles"},{key:"social",label:"Social Marketing",icon:"Share2"}];
 const PAGE_SIZE=15;
 const AGENT_DATA=[
   {id:"ag1",name:"Travis Hawkins",email:"travis.hawkins@sothebys.com",market:"Luxury Condos",address:"13 Maple Street",city:"Springfield, IL",primary:"347-358-8673",secondary:"347-358-8711",bio:true,social:true,testimonials:true,press:true,featured:false,websiteState:"launch",status:"Active",volume:"$18.4M",specialty:"Relocation + new development"},
@@ -851,7 +851,7 @@ function App(){
   }
 
   function handleNavClick(item){
-    if(item==="Contacts"){
+    if(item==="Velocity"){
       window.location.href="crm_v4.html";
       return;
     }
@@ -874,11 +874,11 @@ function App(){
       </div>
       <div className="tn-center">
         {TN.map(item=>{
-          const isContacts=item==="Contacts";
+          const isVelocity=item==="Velocity";
           return (
             <div key={item} className="tn-wrap" onMouseEnter={()=>setHoveredNav(item)} onMouseLeave={()=>setHoveredNav(null)}>
               <div className={"tn-item"+(item==="Company"?" active":"")} onClick={()=>handleNavClick(item)}>{item}</div>
-              {isContacts && hoveredNav==="Contacts" && (
+              {isVelocity && hoveredNav==="Velocity" && (
                 <div className="tn-dd">
                   {CRM_NAV.map(entry=>(
                     <div key={entry.key} className={"tn-dd-item"+(entry.key==="contacts"?" active":"")} onClick={()=>handleCrmNavClick(entry)}>

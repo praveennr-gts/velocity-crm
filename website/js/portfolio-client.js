@@ -330,6 +330,24 @@
         message:   opts && opts.message,
       }}
     ),
+    // ── Inquiry-form lead capture (un-qualified tip) ──────────────
+    // Distinct from chatLead: the visitor isn't committing to becoming
+    // a portfolio user — they just filled out the right-rail "Request
+    // Information" form. This writes ONLY a CRM `leads` row that lands
+    // in the agent's "New Leads" dashboard widget. No portfolio_user,
+    // no portfolio_account, no auto-signed-in session. Returns
+    // {leadId} on success.
+    leadInquiry: (siteId, opts) => request(
+      "POST", "/lead-inquiry", { body: {
+        sourceSiteId: siteId,
+        name:         opts && opts.name,
+        email:        opts && opts.email,
+        phone:        opts && opts.phone,
+        listingId:    opts && opts.listingId,
+        listingLabel: opts && opts.listingLabel,
+        message:      opts && opts.message,
+      }}
+    ),
     // Verify a magic-link token → returns {user, account, sessionUserId}.
     verifyMagicLink: (token) => request("GET", "/users/verify", {
       params: { token }
@@ -581,6 +599,8 @@
       +     '<input name="name" type="text" placeholder="Full name" required autocomplete="name" style="width:100%;background:#1a2129;color:#fff;border:1px solid #2a3444;border-radius:6px;padding:10px 12px;font-size:13px;font-family:inherit;margin-bottom:14px;outline:none;transition:border-color .15s"/>'
       +     '<label style="display:block;font-size:11px;font-weight:600;color:#cbd5e1;margin-bottom:5px;letter-spacing:.04em;text-transform:uppercase">Email</label>'
       +     '<input name="email" type="email" placeholder="you@example.com" required autocomplete="email" style="width:100%;background:#1a2129;color:#fff;border:1px solid #2a3444;border-radius:6px;padding:10px 12px;font-size:13px;font-family:inherit;margin-bottom:14px;outline:none;transition:border-color .15s"/>'
+      +     '<label style="display:block;font-size:11px;font-weight:600;color:#cbd5e1;margin-bottom:5px;letter-spacing:.04em;text-transform:uppercase">Phone <span style="color:#64748b;font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></label>'
+      +     '<input name="phone" type="tel" placeholder="(555) 555-1234" autocomplete="tel" style="width:100%;background:#1a2129;color:#fff;border:1px solid #2a3444;border-radius:6px;padding:10px 12px;font-size:13px;font-family:inherit;margin-bottom:14px;outline:none;transition:border-color .15s"/>'
       +     '<button type="submit" style="width:100%;padding:12px;background:#5a52e0;color:#fff;border:none;border-radius:6px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit;letter-spacing:.02em">Start Chat</button>'
       +     '<div style="margin-top:14px;font-size:10.5px;color:#64748b;text-align:center;line-height:1.55">Already have an account? Use the same email — we\'ll send you a sign-in link.</div>'
       +   '</form>'
@@ -598,11 +618,15 @@
       e.preventDefault();
       const name  = e.target.name.value.trim();
       const email = e.target.email.value.trim();
+      const phone = e.target.phone ? e.target.phone.value.trim() : "";
       const statusEl = pop.querySelector("[data-status]");
       if(!name || !email) return;
       statusEl.textContent = "Connecting…";
       try{
-        const r = await request("POST","/chat-leads",{ body:{ sourceSiteId: siteId, email, name } });
+        // Phone is optional. When provided, lands on the portfolio_user
+        // and the auto-created CRM contact so the agent has a callback
+        // number alongside the email channel.
+        const r = await request("POST","/chat-leads",{ body:{ sourceSiteId: siteId, email, name, phone: phone || undefined } });
         if(r.created){
           // New user: silent registration. Navigate to a listing detail
           // page so they land somewhere they can chat from.

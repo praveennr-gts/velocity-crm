@@ -14,11 +14,20 @@ function Ic({name,size,style:s2}){
     Edit:<svg {...p}><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>,
     Trash:<svg {...p}><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3"/></svg>,
     Sparkles:<svg {...p}><path d="M12 3l1.9 5.8a2 2 0 001.3 1.3L21 12l-5.8 1.9a2 2 0 00-1.3 1.3L12 21l-1.9-5.8a2 2 0 00-1.3-1.3L3 12l5.8-1.9a2 2 0 001.3-1.3z"/></svg>,
+    /* Stars — multi-sparkle cluster (one main 4-point star + two
+       smaller accent stars). Used to denote "AI generates the whole
+       thing" actions like the CREATE button on the social-marketing
+       modal. Distinct from the simpler Sparkles single-star above so
+       the visual vocabulary stays meaningful: Sparkles = "AI helps
+       with this field", Stars = "AI built this whole thing." */
+    Stars:<svg style={base} viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M9 4L11.45 8.55L16 11L11.45 13.45L9 18L6.55 13.45L2 11L6.55 8.55Z"/><path d="M18 3L19.35 5.65L22 7L19.35 8.35L18 11L16.65 8.35L14 7L16.65 5.65Z"/><path d="M18.5 14L19.5 16L21.5 17L19.5 18L18.5 20L17.5 18L15.5 17L17.5 16Z"/></svg>,
     Bolt:<svg {...p}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>,
     Timer:<svg {...p}><circle cx="12" cy="13" r="10"/><path d="M12 7v6l3.5 2.2M9 2h6"/></svg>,
     Database:<svg {...p}><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>,
     Mail:<svg {...p}><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/></svg>,
     Mobile:<svg {...p} strokeWidth="1.8"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="10" y1="18" x2="14" y2="18"/></svg>,
+    Volume2:<svg {...p}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 010 7.07"/><path d="M19.07 4.93a10 10 0 010 14.14"/></svg>,
+    VolumeX:<svg {...p}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>,
     Calendar:<svg {...p}><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>,
     Activity:<svg {...p} strokeWidth="1.8"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>,
     Kanban:<svg {...p} strokeWidth="1.8"><rect x="2" y="3" width="6" height="14" rx="1"/><rect x="9" y="3" width="6" height="18" rx="1"/><rect x="16" y="3" width="6" height="10" rx="1"/></svg>,
@@ -69,7 +78,10 @@ function Ic({name,size,style:s2}){
     TabNote:<svg viewBox="0 0 24 24" style={base} fill="currentColor"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.89 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>,
     TabCampaign:<svg viewBox="0 0 24 24" style={base} fill="currentColor"><path d="M12 15.5A3.5 3.5 0 018.5 12 3.5 3.5 0 0112 8.5a3.5 3.5 0 013.5 3.5 3.5 3.5 0 01-3.5 3.5zm7.43-2.47c.04-.32.07-.65.07-.97s-.03-.66-.07-1l2.16-1.63c.19-.15.24-.42.12-.64l-2.04-3.53c-.12-.22-.39-.3-.61-.22l-2.55 1.03c-.52-.4-1.08-.73-1.69-.98L14.37 3c-.04-.24-.24-.42-.49-.42h-4c-.25 0-.46.18-.49.42L9.1 5.55c-.61.25-1.17.59-1.69.98L4.86 5.5c-.23-.09-.49 0-.61.22L2.21 9.25c-.13.22-.07.49.12.64L4.5 11.5c-.04.34-.07.67-.07 1s.03.65.07.97l-2.16 1.66c-.19.15-.24.42-.12.64l2.04 3.52c.12.22.39.3.61.22l2.55-1.02c.52.4 1.08.73 1.69.98l.38 2.55c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.55c.61-.25 1.17-.58 1.69-.98l2.55 1.02c.23.08.49 0 .61-.22l2.04-3.52c.12-.22.07-.49-.12-.64l-2.14-1.66z"/></svg>,
     TabDeals:<svg viewBox="0 0 24 24" style={base} fill="currentColor"><path d="M11 5.08V2c-5 .5-9 4.81-9 10s4 9.5 9 10v-3.08c-3-.48-6-3.4-6-6.92s3-6.44 6-6.92zM18.97 11H22c-.47-5-4-8.53-9-9v3.08C16 5.51 18.54 8 18.97 11zM13 18.92V22c5-.47 8.53-4 9-9h-3.03c-.43 3-2.97 5.49-5.97 5.92z"/></svg>,
-    Funnel:<svg width={sz} height={sz} viewBox="0 0 24 24" fill="currentColor" stroke="none" style={base}><path d="M3 3h18a1 1 0 01.78 1.62L15 13.2V20a1 1 0 01-1.45.9l-4-2A1 1 0 019 18v-4.8L2.22 4.62A1 1 0 013 3z"/></svg>
+    Funnel:<svg width={sz} height={sz} viewBox="0 0 24 24" fill="currentColor" stroke="none" style={base}><path d="M3 3h18a1 1 0 01.78 1.62L15 13.2V20a1 1 0 01-1.45.9l-4-2A1 1 0 019 18v-4.8L2.22 4.62A1 1 0 013 3z"/></svg>,
+    // Three-dot network/share icon (feather "share-2"). Used for the
+    // Social Marketing submenu entry in the Velocity nav.
+    Share2:<svg {...p}><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
   };
   return I[name]||null;
 }

@@ -180,9 +180,72 @@ const LST_THUMB_BGCLR=["#c7d2fe","#bbf7d0","#fde68a","#fecaca","#e9d5ff","#bfdbf
 // refresh. Without this, every reload regenerates ids and previously-saved
 // listings appear as orphans in the Portfolio tab. When the real listings
 // backend (ElasticSearch / MLS) ships, those ids will come from there.
-function mkL(addr,city,price,beds,baths,sqft,type,status,pflio,laIc,laDt,laAct){return{id:stableUid(addr+"|"+city),addr,city,price,beds,baths,sqft,type,status,pflio:pflio||"",laIc:laIc||"",laDt:laDt||"",laAct:laAct||""};}
+//
+// ── Listing photos ─────────────────────────────────────────────────
+// Demo photo pool — curated Pexels real-estate IDs that already render on
+// the simulated public website (website/affinity_listing.html). Each
+// listing is assigned 8 photos via a deterministic offset so listings
+// don't all share an identical photo set, but the same listing ALWAYS
+// gets the same photos across reloads (offset is derived from the
+// listing's index in LISTING_DATA, set inside mkL via a closure).
+//
+// In production the photos array will come from MLS / a real listings
+// service — this seed is just enough to demo Social Marketing's
+// auto-photo-grab behaviour.
+//
+// IMPORTANT — every URL here must be a HOME / property photo, not an
+// agent / person photo. Agent imagery comes from the agents table and
+// is rendered separately on the social post end card. Earlier the
+// pool included three thumbnail-sized URLs from the website that
+// turned out to be person photos; those are removed.
+const PEXELS_LISTING_PHOTOS=[
+  "https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg?auto=compress&cs=tinysrgb&w=1600",
+  "https://images.pexels.com/photos/2089696/pexels-photo-2089696.jpeg?auto=compress&cs=tinysrgb&w=1600",
+  "https://images.pexels.com/photos/1396132/pexels-photo-1396132.jpeg?auto=compress&cs=tinysrgb&w=1600",
+  "https://images.pexels.com/photos/261102/pexels-photo-261102.jpeg?auto=compress&cs=tinysrgb&w=1600",
+  "https://images.pexels.com/photos/1438832/pexels-photo-1438832.jpeg?auto=compress&cs=tinysrgb&w=1600",
+  "https://images.pexels.com/photos/2724749/pexels-photo-2724749.jpeg?auto=compress&cs=tinysrgb&w=1600",
+  "https://images.pexels.com/photos/2102587/pexels-photo-2102587.jpeg?auto=compress&cs=tinysrgb&w=1600",
+];
+let _mkLCounter=0;
+function mkL(addr,city,price,beds,baths,sqft,type,status,pflio,laIc,laDt,laAct){
+  const idx=_mkLCounter++;
+  // Take 7 photos starting at a per-listing offset, wrapping around the
+  // pool. Each listing gets a different rotation so two adjacent
+  // listings don't show identical first photos. (7 photos = full pool;
+  // every listing shows every home photo in a unique order.)
+  const photoCount=7;
+  const photos=[];
+  for(let i=0;i<photoCount;i++){
+    photos.push(PEXELS_LISTING_PHOTOS[(idx+i)%PEXELS_LISTING_PHOTOS.length]);
+  }
+  return{id:stableUid(addr+"|"+city),addr,city,price,beds,baths,sqft,type,status,pflio:pflio||"",laIc:laIc||"",laDt:laDt||"",laAct:laAct||"",photos};
+}
 const LISTING_DATA=[mkL("16075 Tuscany Estates Drive","New York, NY",4180000,2,3,1200,"Condominium","Listed","Interested","Mobile","05-15-24","Connected"),mkL("63-24 254th St","New York, NY",1575000,3,2,1800,"Single Family","Increased","Go Tour","Mail","05-15-24","Received"),mkL("159 Jennings Rd","New York, NY",5950000,5,2,1796,"Single Family","Contract","Suggested","Mail","05-15-24","Sent"),mkL("9 Windy Hill Ln","New York, NY",818000,2,2,1796,"Condominium","Reduced","Interested","Video","05-15-24","Attended"),mkL("3030 Suncrest Dr, 412","New York, NY",319900,1,2,1800,"Single Family","Increased","","Globe","05-15-24","Inquiry"),mkL("1261 Ribolla Drive","New York, NY",700000,0,0,1200,"Condominium","Reduced","Toured","Home","05-15-24","Toured"),mkL("1431 N Beverly Glen","New York, NY",6280000,4,6,1800,"Condominium","Reduced","Interested","Send","05-15-24","Suggested"),mkL("15 Sydney St","New York, NY",3290000,3,1,1200,"Condominium","Listed","","","",""),mkL("289 Vista Dr","New York, NY",2395000,2,0,456,"Single Family","Contract","Suggested","CheckSquare","05-15-24","Done"),mkL("851 NE 1st Ave, 3124","New York, NY",795000,0,0,1200,"Condominium","Listed","","Mail","05-15-24","Sent"),mkL("16075 Tuscany Estates Drive","New York, NY",4180000,2,3,1200,"Condominium","Listed","","","",""),mkL("63-24 254th St","New York, NY",1575000,3,2,1800,"Single Family","Contract","Suggested","Send","05-15-24","Suggested"),mkL("159 Jennings Rd","New York, NY",5950000,5,2,1796,"Single Family","Reduced","","","",""),mkL("9 Windy Hill Ln","New York, NY",818000,2,2,1796,"Condominium","Listed","","","",""),mkL("3030 Suncrest Dr, 20A","New York, NY",319900,1,0,953,"Single Family","Listed","Go Tour","CheckSquare","05-15-24","Done"),mkL("450 Park Ave, 18C","New York, NY",8500000,3,3,2100,"Condominium","Listed","Interested","Mail","05-14-24","Sent"),mkL("22 River Terrace, 5A","New York, NY",1250000,2,2,980,"Condominium","Listed","Go Tour","Mobile","05-14-24","Connected"),mkL("777 Madison Ave, 42F","New York, NY",12500000,4,4,3200,"Condominium","Contract","Suggested","Video","05-14-24","Attended"),mkL("88 Morningside Dr","New York, NY",625000,3,2,1450,"Single Family","Reduced","Toured","Home","05-13-24","Toured"),mkL("310 West 52nd St, 20B","New York, NY",2100000,2,2,1050,"Condominium","Listed","Interested","Mail","05-13-24","Received"),mkL("55 Water St, 31D","New York, NY",945000,1,1,780,"Condominium","Listed","","","",""),mkL("1 Columbus Pl, 28N","New York, NY",1875000,2,2,1120,"Co-op","Listed","Go Tour","Mail","05-12-24","Sent"),mkL("215 E 68th St, 14C","New York, NY",4250000,3,3,1900,"Co-op","Contract","Suggested","Mobile","05-12-24","Connected"),mkL("101 W 78th St","New York, NY",3750000,4,3,2400,"Townhouse","Listed","Interested","Video","05-11-24","Attended"),mkL("500 W 56th St, 6J","New York, NY",788000,1,1,650,"Condominium","Reduced","Toured","Home","05-11-24","Toured"),mkL("120 Riverside Blvd, 22A","New York, NY",1650000,2,2,1050,"Condominium","Listed","","Mail","05-10-24","Sent"),mkL("330 E 49th St, 12H","New York, NY",895000,1,1,720,"Condominium","Increased","Interested","Send","05-10-24","Suggested"),mkL("40 Mercer St, 4B","New York, NY",2850000,2,2,1650,"Condominium","Contract","Go Tour","Mobile","05-09-24","Connected"),mkL("175 W 73rd St","New York, NY",5200000,5,4,3100,"Townhouse","Listed","Suggested","Mail","05-09-24","Received"),mkL("260 Park Ave S, 8E","New York, NY",1125000,1,1,850,"Co-op","Listed","","","","")];
 const LD_PP=10;
+
+// Special-case: 777 Madison Ave gets a larger photo set (~21) so the
+// "+ Add photos" flow in Social Marketing has more than the 8 default
+// to choose from. Production listings can have up to 50 photos via
+// MLS feed; this is a stand-in to demo the picker modal at scale.
+// The pool gets cycled with cache-bust query params so React treats
+// each as a distinct entry; visually some images repeat (we only
+// have 7 unique home photos in the safe pool right now).
+(function expand777Photos(){
+  const m777=LISTING_DATA.find(l=>l.addr==="777 Madison Ave, 42F");
+  if(!m777)return;
+  const extended=[];
+  for(let cycle=0;cycle<3;cycle++){
+    PEXELS_LISTING_PHOTOS.forEach((url,j)=>{
+      // Append a unique query so React keys differ even when the
+      // underlying image is the same. The Pexels server ignores
+      // unknown params so the URL still resolves.
+      const sep=url.includes("?")?"&":"?";
+      extended.push(cycle===0?url:`${url}${sep}_=${cycle}_${j}`);
+    });
+  }
+  m777.photos=extended;
+})();
 
 // Publish LISTING_DATA to localStorage so the simulated public website
 // (affinity-data.js) sees the SAME listings + ids the CRM is using. Without
@@ -222,8 +285,19 @@ const ROW_PAD=14;
 const COL_NAME="18%";const COL_REST="13.67%";const COL_PAD=14;
 
 // ── Nav config ──────────────────────────────────────────────
-const CRM_NAV=[{key:"contacts",label:"Contacts",icon:"Users"},{key:"properties",label:"Properties",icon:"Building"},{key:"pipeline",label:"Pipeline",icon:"DollarSign"},{key:"tasks",label:"Tasks",icon:"CheckSquare"},{key:"ai",label:"AI Assistant",icon:"Sparkles"}];
-const TN=["Dashboard","Contacts","Websites","Company","Account","Help"];
+// CRM_NAV is the submenu inside the "Velocity" top-nav item — every
+// product feature inside Velocity (CRM-side and Marketing-side) lives
+// here. Today only "contacts" is built; the others are placeholder
+// pages so the nav structure is in place as we build them out.
+// Social Marketing is the first marketing-side entry — see
+// docs/Social Media Project Plan.pdf for the full Phase 1–3 roadmap.
+const CRM_NAV=[{key:"contacts",label:"Contacts",icon:"Users"},{key:"properties",label:"Properties",icon:"Building"},{key:"pipeline",label:"Pipeline",icon:"DollarSign"},{key:"tasks",label:"Tasks",icon:"CheckSquare"},{key:"ai",label:"AI Assistant",icon:"Sparkles"},{key:"social",label:"Social Marketing",icon:"Share2"}];
+// TN is the top-level nav. "Velocity" is the umbrella for the CRM +
+// Marketing product (renamed from "Contacts" since the dropdown holds
+// far more than contacts). When this CRM is folded into the Gabriels
+// suite chrome, "Velocity" becomes one product slot among peers
+// (Website Studio, Velocity, etc.) — same dropdown contents either way.
+const TN=["Dashboard","Velocity","Websites","Company","Account","Help"];
 // Website lead sources — the 3 inbound channels we currently track.
 const LEAD_SOURCES=["Broker Website","Agent Website","Property Website"];
 // Seeds upcoming/scheduled activities across the next ~2 weeks for the
@@ -298,8 +372,16 @@ function partitionLeadsByMatch(leads,contacts){
         subject:"Lead from "+(lead.source||"website"),
         snippet:lead.message||"",
         listing:lead.listing||"",
-        dt:(lead.date||"")+"T09:00:00",
-        leadId:lead.id
+        // Prefer full receivedAt timestamp when available so the inbox
+        // can sort and roll up by precise submission time. Falls back
+        // to "<date>T09:00:00" for legacy/seed leads with no time.
+        dt:lead.receivedAt||((lead.date||"")+"T09:00:00"),
+        leadId:lead.id,
+        // Email is duplicated onto the inbox row so the InboxSection
+        // can group multiple Lead rows from the same person without
+        // needing a join through contacts. Mirrors the WebsiteLeadsSection
+        // rollup pattern.
+        email:lead.email||""
       });
     }else{
       unmatched.push(lead);

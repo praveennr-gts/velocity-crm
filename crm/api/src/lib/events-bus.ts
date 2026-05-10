@@ -50,6 +50,20 @@ export type PortfolioEvent =
       currentListingId: string | null;
       visitorEmail: string;
       visitorName: string | null;
+    }
+  | {
+      // Inquiry-form lead capture (Portfolio API → CRM API → SSE).
+      // Lets the Dashboard "New Leads" widget light up without a refresh.
+      type: 'lead_created';
+      leadId: string;
+      agentId: string;
+      name: string | null;
+      email: string | null;
+      phone: string | null;
+      source: string | null;
+      message: string | null;
+      listing: string | null;
+      receivedAt: string;
     };
 
 type Subscriber = (ev: PortfolioEvent) => void;

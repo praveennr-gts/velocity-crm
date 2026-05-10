@@ -376,22 +376,23 @@ img,svg{display:block}
         </div>
       </div>
 
-      <div class="inquiry">
+      <div class="inquiry" id="inquiry-form">
         <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="1"/><polyline points="3 7 12 13 21 7"/></svg>Request Information</h3>
         <div class="form">
-          <input placeholder="*Name"/>
-          <input placeholder="*Email"/>
-          <input placeholder="Phone"/>
-          <textarea placeholder="Message"></textarea>
+          <input id="lf-name" name="name" placeholder="*Name" required autocomplete="name"/>
+          <input id="lf-email" name="email" type="email" placeholder="*Email" required autocomplete="email"/>
+          <input id="lf-phone" name="phone" type="tel" placeholder="Phone" autocomplete="tel"/>
+          <textarea id="lf-message" name="message" placeholder="Message"></textarea>
         </div>
         <div class="tour-block">
           <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="1"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></svg>Schedule Property Tour</h3>
           <div class="tour-opts">
-            <div class="tour-opt"><span class="cb"></span>In Person Onsite Tour</div>
-            <div class="tour-opt"><span class="cb"></span>Virtual Online Tour</div>
+            <div class="tour-opt" data-tour="in-person"><span class="cb"></span>In Person Onsite Tour</div>
+            <div class="tour-opt" data-tour="virtual"><span class="cb"></span>Virtual Online Tour</div>
           </div>
         </div>
-        <button class="btn-submit">Submit</button>
+        <button class="btn-submit" id="lf-submit" type="button">Submit</button>
+        <div class="lf-status" id="lf-status" style="display:none"></div>
         <div class="captcha-note">Protected by reCAPTCHA, Google terms apply.</div>
       </div>
     </div>
@@ -444,6 +445,8 @@ img,svg{display:block}
       <input id="anonName" name="name" type="text" placeholder="Full name" required autocomplete="name"/>
       <label for="anonEmail">Email</label>
       <input id="anonEmail" name="email" type="email" placeholder="you@example.com" required autocomplete="email"/>
+      <label for="anonPhone">Phone <span style="color:#64748b;font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></label>
+      <input id="anonPhone" name="phone" type="tel" placeholder="(555) 555-1234" autocomplete="tel"/>
       <button type="submit" class="anon-pop-submit">Start Chat</button>
       <div class="anon-pop-helper">Already have an account? Use the same email — we'll send you a sign-in link.</div>
     </form>
@@ -816,6 +819,7 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
       statusEl.innerHTML = "";
       form.name.value = "";
       form.email.value = "";
+      if(form.phone) form.phone.value = "";
       form.querySelector(".anon-pop-submit").disabled = false;
       pop.setAttribute("aria-hidden","false");
       // Morph the FAB out so the popover visibly grows from where the
@@ -835,13 +839,17 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
         e.preventDefault();
         const name  = form.name.value.trim();
         const email = form.email.value.trim();
+        const phone = form.phone ? form.phone.value.trim() : "";
         if(!name || !email) return;
         const submitBtn = form.querySelector(".anon-pop-submit");
         submitBtn.disabled = true;
         statusEl.style.color = "#94a3b8";
         statusEl.textContent = "Connecting you to your agent…";
         try{
-          const r = await VP.chatLead(siteId, email, { name, listingId: listing.id });
+          // Phone is optional. When provided, the bridge stores it on
+          // the new portfolio_user AND on the auto-created CRM contact
+          // (status='New') so the agent has a number to call back on.
+          const r = await VP.chatLead(siteId, email, { name, phone: phone || undefined, listingId: listing.id });
           if(r.created){
             // Brand-new user — silent registration; jump straight to
             // the chat panel.
@@ -1215,6 +1223,16 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
         paintListingStrip();
       }
       setTimeout(openPanel, 250);
+      // Strip the auto-open params from the URL so a manual refresh
+      // (or share/copy of the link) doesn't keep re-triggering the
+      // chat panel. We preserve other params (like ?id=) and the
+      // listing's hash fragment.
+      try{
+        const u = new URL(window.location.href);
+        u.searchParams.delete("openChat");
+        u.searchParams.delete("thread");
+        window.history.replaceState({}, "", u.pathname + (u.search ? u.search : "") + u.hash);
+      }catch{}
     }
     closeBtn.addEventListener("click", closePanel);
 
@@ -1261,6 +1279,173 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
       if(e && e.message === "Cancelled") return;
       console.warn("[affinity] save failed:", e?.message||e);
       alert("Couldn't save: " + (e?.message||e));
+    }
+  });
+})();
+
+// ── Inquiry / Lead-capture form ────────────────────────────────────────
+// The right-rail "Request Information" form on the listing detail page.
+// Submitting funnels into /lead-inquiry, which writes ONLY a CRM `leads`
+// row (source='Property Website') that lands in the agent's "New Leads"
+// dashboard widget. The agent reviews and decides whether to convert to
+// a contact.
+//
+// This is intentionally different from the chat / save / sign-up flow,
+// which goes through /chat-leads and creates a portfolio user + account
+// + CRM contact + auto-signed-in session. A form-fill is "I'm asking";
+// chat is "I'm committing".
+//
+// Tour selection is appended to the message body as a [Tour requested:
+// ...] suffix so the agent sees the request in the lead's message —
+// no schema change needed and it surfaces where they already look.
+//
+// TODO(SendGrid / Phase 6b): once SendGrid is wired, the bridge should
+// also fire a transactional email to the agent on every successful
+// submission ("New lead from {name} on {listingAddress}"). Real estate
+// websites universally do this — email is the instant alert, the
+// dashboard row is the persistent record.
+(function wireInquiryForm(){
+  const VP = window.vPortfolioVisitor;
+  const root = document.getElementById("inquiry-form");
+  if(!VP || !root) return;
+  const nameEl    = document.getElementById("lf-name");
+  const emailEl   = document.getElementById("lf-email");
+  const phoneEl   = document.getElementById("lf-phone");
+  const msgEl     = document.getElementById("lf-message");
+  const submitBtn = document.getElementById("lf-submit");
+  const statusEl  = document.getElementById("lf-status");
+  const tourEls   = root.querySelectorAll(".tour-opt");
+
+  // ── Tour-option toggle ────────────────────────────────────────────
+  // Click anywhere on the row toggles the filled-state class. We track
+  // the selected tour types in a Set so multiple can be selected (an
+  // agent might want to show in person AND offer virtual as fallback).
+  const tourState = new Set();
+  tourEls.forEach(el => {
+    el.style.cursor = "pointer";
+    el.addEventListener("click", () => {
+      const k = el.dataset.tour;
+      if(tourState.has(k)){
+        tourState.delete(k);
+        el.classList.remove("on");
+        const cb = el.querySelector(".cb"); if(cb) cb.style.background = "";
+      }else{
+        tourState.add(k);
+        el.classList.add("on");
+        const cb = el.querySelector(".cb"); if(cb){
+          cb.style.background = "#0f1f75";
+          cb.style.borderColor = "#0f1f75";
+        }
+      }
+    });
+  });
+
+  // ── Prepopulate when signed in ─────────────────────────────────────
+  // Returning visitors shouldn't have to retype their own contact info.
+  // Standard real estate site pattern (Zillow, Redfin, Compass all do
+  // this). We pull the full profile (which includes phone — localStorage
+  // identity only has name + email) and seed the empty fields. We never
+  // overwrite a field the visitor has already typed into; that would
+  // feel like the form is fighting them.
+  (async function prepopulateFromProfile(){
+    if(!VP.currentUser()) return; // not signed in → leave empty
+    try{
+      const me = await VP.request("GET", "/users/me");
+      if(!me) return;
+      // Fill only fields that are still blank. If the visitor started
+      // typing a different name (e.g. spouse), respect their input.
+      if(!nameEl.value  && me.name)  nameEl.value  = me.name;
+      if(!emailEl.value && me.email) emailEl.value = me.email;
+      if(!phoneEl.value && me.phone) phoneEl.value = me.phone;
+    }catch(e){
+      // Silent fail — form still works, just empty. Don't show an error
+      // for what's purely a UX nicety.
+      console.warn("[inquiry-form] prepopulate failed:", e?.message||e);
+    }
+  })();
+
+  function setStatus(text, kind){
+    if(!statusEl) return;
+    if(!text){ statusEl.style.display = "none"; statusEl.textContent = ""; return; }
+    statusEl.style.display    = "block";
+    statusEl.style.marginTop  = "10px";
+    statusEl.style.padding    = "8px 12px";
+    statusEl.style.borderRadius = "6px";
+    statusEl.style.fontSize   = "12px";
+    statusEl.style.lineHeight = "1.4";
+    if(kind === "error"){
+      statusEl.style.background = "#fef2f2";
+      statusEl.style.color      = "#b91c1c";
+      statusEl.style.border     = "1px solid #fecaca";
+    } else if(kind === "ok"){
+      statusEl.style.background = "#f0fdf4";
+      statusEl.style.color      = "#166534";
+      statusEl.style.border     = "1px solid #bbf7d0";
+    } else {
+      statusEl.style.background = "#f1f5f9";
+      statusEl.style.color      = "#334155";
+      statusEl.style.border     = "1px solid #cbd5e1";
+    }
+    statusEl.textContent = text;
+  }
+
+  function buildMessage(){
+    const parts = [];
+    const m = (msgEl.value || "").trim();
+    if(m) parts.push(m);
+    if(tourState.size > 0){
+      const labels = [];
+      if(tourState.has("in-person")) labels.push("In Person Onsite Tour");
+      if(tourState.has("virtual"))   labels.push("Virtual Online Tour");
+      parts.push(`[Tour requested: ${labels.join(", ")}]`);
+    }
+    return parts.join("\n\n");
+  }
+
+  submitBtn.addEventListener("click", async () => {
+    const siteId = window.AFFINITY_SITE_ID;
+    if(!siteId){
+      setStatus("Site not registered — can't submit. Refresh the page and try again.", "error");
+      return;
+    }
+    const name  = (nameEl.value  || "").trim();
+    const email = (emailEl.value || "").trim();
+    const phone = (phoneEl.value || "").trim();
+    if(!name)  { setStatus("Please enter your name.",  "error"); nameEl.focus();  return; }
+    if(!email) { setStatus("Please enter your email.", "error"); emailEl.focus(); return; }
+    // Cheap email sanity check — the server will validate authoritatively.
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+      setStatus("That doesn't look like a valid email.", "error"); emailEl.focus(); return;
+    }
+    const message = buildMessage();
+
+    submitBtn.disabled = true;
+    const originalLabel = submitBtn.textContent;
+    submitBtn.textContent = "Sending…";
+    setStatus("Sending your request…", "info");
+
+    try{
+      await VP.leadInquiry(siteId, {
+        name, email,
+        phone:        phone || undefined,
+        listingId:    listing.id,
+        listingLabel: listing.addr ? `${listing.addr}${listing.city ? `, ${listing.city}` : ''}` : undefined,
+        message:      message || undefined,
+      });
+      setStatus("Thanks — your agent has been notified. We'll follow up shortly.", "ok");
+      nameEl.value = ""; emailEl.value = ""; phoneEl.value = ""; msgEl.value = "";
+      tourState.clear();
+      tourEls.forEach(el => {
+        el.classList.remove("on");
+        const cb = el.querySelector(".cb");
+        if(cb){ cb.style.background = ""; cb.style.borderColor = ""; }
+      });
+    }catch(e){
+      console.warn("[inquiry-form] submit failed:", e);
+      setStatus("Couldn't submit: " + (e && e.message ? e.message : "please try again."), "error");
+    }finally{
+      submitBtn.disabled = false;
+      submitBtn.textContent = originalLabel;
     }
   });
 })();

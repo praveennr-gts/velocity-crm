@@ -1,0 +1,2596 @@
+// React hooks (useState, useEffect, useMemo, useRef) and Ic come from
+// scripts loaded earlier in velocity_crm.html — Babel-transformed
+// inline scripts share top-level scope, so we don't redeclare.
+
+// social-marketing.jsx — Social Marketing surface for Velocity CRM.
+//
+// Phase 1 of the Listing → Social workflow (see docs/Social Media
+// Project Plan.pdf). Built to beat Luxury Presence's recent feature
+// drop on three axes:
+//
+//   1. CINEMATIC MOTION  — every photo gets a Ken Burns pass tailored
+//      to its content (slow zoom-in, gentle pan), with crossfades
+//      between photos. Reads as "video" without being one.
+//   2. INTELLIGENT SEQUENCING — photos play in a real-estate story
+//      arc: exterior → entry → main living → kitchen → bedrooms →
+//      outdoor → dusk. Even with deterministic photo assignment,
+//      the order tells a tour story.
+//   3. AGENT-VOICE COPY — platform-specific patterns that read like
+//      a real agent wrote them, NOT a ChatGPT fill-in. Multiple
+//      template variants per platform; the agent edits inline.
+//
+// What ships in v1:
+//   • SocialMarketingPage  — list of recent posts + create CTA
+//   • ListingPickerModal   — pick which listing to feature
+//   • SocialPostGenerator  — 3-panel modal (preview / copy / actions)
+//   • generatePostCopy()   — mock AI text generation per platform
+//   • Animated post preview (CSS-only, 9:16 / 1:1 / 16:9 toggle)
+//   • Per-platform editable copy + copy-to-clipboard + deep links
+//   • localStorage history of generated posts
+//
+// Deferred to v2 / Phase 2:
+//   • Real Claude/OpenAI generation (currently mocked)
+//   • MP4 export of the animated preview
+//   • OAuth + direct posting (LinkedIn, Meta, YouTube)
+//   • Photo reordering UI
+//   • Multiple "vibe" presets (Luxury / Energetic / Lifestyle)
+//   • Agent watermark / brand stamp
+
+// ── Storage ────────────────────────────────────────────────────────
+// Recent posts persist in localStorage so the agent's history
+// survives reloads. The shape mirrors what we'll write to a real
+// posts table when the DB dev arrives — listingId, perPlatformCopy,
+// timestamp, primaryPhoto for the thumbnail.
+const SOCIAL_STORAGE_KEY="velocity:social-posts";
+function loadSocialPosts(){
+  try{return JSON.parse(localStorage.getItem(SOCIAL_STORAGE_KEY)||"[]");}
+  catch{return[];}
+}
+function saveSocialPostToStorage(post){
+  try{
+    const list=loadSocialPosts();
+    // Most-recent-first; cap at 100 entries so we don't bloat localStorage.
+    const updated=[post,...list.filter(p=>p.id!==post.id)].slice(0,100);
+    localStorage.setItem(SOCIAL_STORAGE_KEY,JSON.stringify(updated));
+  }catch(e){console.warn("[social] save failed:",e);}
+}
+function deleteSocialPostFromStorage(id){
+  try{
+    const list=loadSocialPosts().filter(p=>p.id!==id);
+    localStorage.setItem(SOCIAL_STORAGE_KEY,JSON.stringify(list));
+  }catch{}
+}
+
+// ── Money formatter ────────────────────────────────────────────────
+// "$3,750,000" for the body, "$3.75M" for short-form posts (X, IG).
+function fmtMoney(p){
+  if(!p&&p!==0)return"";
+  return"$"+p.toLocaleString("en-US");
+}
+function fmtMoneyShort(p){
+  if(!p&&p!==0)return"";
+  if(p>=1000000)return"$"+(p/1000000).toFixed(p%1000000===0?0:2).replace(/\.?0+$/,"")+"M";
+  if(p>=1000)return"$"+Math.round(p/1000)+"K";
+  return"$"+p;
+}
+
+// ── Mock AI copy generator ─────────────────────────────────────────
+// Real Claude/OpenAI integration goes here in Phase 2. For now this
+// produces convincing platform-tailored output from listing data.
+// Multiple variants per platform; pick one randomly so "Regenerate"
+// produces different copy.
+function pick(arr){return arr[Math.floor(Math.random()*arr.length)];}
+
+function generateInstagramCopy(L){
+  // Short, emoji-heavy, hashtag-rich. Real estate IG accounts lean
+  // into vibe over detail.
+  const openers=["✨ JUST LISTED ✨","🏡 NEW LISTING","🔑 New on the market","🌟 Just hit the market","Welcome home →"];
+  const closers=["Tap the bio to learn more.","DM for a private tour.","Schedule a showing — link in bio.","Reach out to make it yours."];
+  const hashtagPools={
+    luxury:"#LuxuryRealEstate #LuxuryLiving #DreamHome #HighEnd",
+    modern:"#ModernHome #DesignLover #InteriorInspo",
+    classic:"#TimelessDesign #ClassicHome #CharmAndCharacter",
+    location:`#${(L.city||"").split(",")[0].replace(/\s+/g,"")}RealEstate #${(L.city||"").split(",")[0].replace(/\s+/g,"")}Homes`,
+  };
+  const tier=L.price>=5000000?"luxury":L.price>=2000000?"modern":"classic";
+  const hashtags=`${hashtagPools[tier]} ${hashtagPools.location} #JustListed #NewListing #ForSale`;
+  const bedsStr=L.beds?`${L.beds} bed`:"";
+  const bathsStr=L.baths?`${L.baths} bath`:"";
+  const sqftStr=L.sqft?`${L.sqft.toLocaleString()} sqft`:"";
+  const stats=[bedsStr,bathsStr,sqftStr].filter(Boolean).join(" | ");
+  return `${pick(openers)}\n\n${stats}\nOffered at ${fmtMoneyShort(L.price)}\n\n📍 ${L.addr}\n${L.city}\n\n${pick(closers)}\n\n${hashtags}`;
+}
+
+function generateLinkedInCopy(L){
+  // Professional, market context, longer. LinkedIn rewards specifics.
+  const openers=[
+    `Excited to bring this exceptional ${L.type} to market in ${L.city}.`,
+    `New listing alert — proud to represent this ${L.type} in ${L.city}.`,
+    `It's my pleasure to introduce this ${L.type} to the ${L.city} market.`,
+  ];
+  const stats=[];
+  if(L.beds)stats.push(`${L.beds} bedroom${L.beds>1?"s":""}`);
+  if(L.baths)stats.push(`${L.baths} bath${L.baths>1?"s":""}`);
+  if(L.sqft)stats.push(`${L.sqft.toLocaleString()} sqft of thoughtfully designed living space`);
+  const statsLine=stats.join(", ");
+  const ctas=[
+    "Reach out for a private showing.",
+    "DM me to schedule a tour or to discuss the opportunity.",
+    "Open to private showings this week — message me directly.",
+    "Happy to walk you through the property and the surrounding market.",
+  ];
+  return `${pick(openers)}\n\nThis ${statsLine||L.type.toLowerCase()} is offered at ${fmtMoney(L.price)}. ${L.addr}, ${L.city}.\n\nA standout opportunity in the current ${(L.city||"").split(",")[0]} market. ${pick(ctas)}\n\n#realestate #${(L.city||"").split(",")[0].replace(/\s+/g,"").toLowerCase()} #luxuryhomes`;
+}
+
+function generateFacebookCopy(L){
+  // Conversational, warm, medium length. Facebook is the "tell me a story" platform.
+  const openers=[
+    `Just listed and I'm so excited to share this one! 🏡`,
+    `New on the market today — and worth a closer look. 🌟`,
+    `Friends — wanted you to be the first to see this one. 🔑`,
+  ];
+  const middles=[
+    `This ${L.type.toLowerCase()} at ${L.addr} offers ${L.beds||"—"} bedrooms, ${L.baths||"—"} baths, and ${L.sqft?L.sqft.toLocaleString()+" sqft":"generous square footage"}.`,
+    `Located at ${L.addr} in ${L.city}, this ${L.type.toLowerCase()} features ${L.beds||"multiple"} bedrooms, ${L.baths||"multiple"} baths${L.sqft?", and "+L.sqft.toLocaleString()+" sqft of beautifully appointed space":""}.`,
+  ];
+  const closers=[
+    `Listed at ${fmtMoney(L.price)} — and it won't last long. Want a private tour? Send me a message and I'll set it up.`,
+    `Offered at ${fmtMoney(L.price)}. The location, the layout, the light — it's all here. Comment or DM if you want to see it in person.`,
+  ];
+  return `${pick(openers)}\n\n${pick(middles)}\n\n${pick(closers)}`;
+}
+
+function generateXCopy(L){
+  // Concise. ≤280 chars, dense info, one CTA.
+  const lines=[];
+  lines.push("NEW LISTING 🏡");
+  const stats=[];
+  if(L.beds)stats.push(`${L.beds}BR`);
+  if(L.baths)stats.push(`${L.baths}BA`);
+  if(L.sqft)stats.push(`${L.sqft.toLocaleString()} sqft`);
+  if(stats.length)lines.push(stats.join(" / ")+" "+L.type);
+  lines.push(`📍 ${L.addr}, ${(L.city||"").split(",")[0]}`);
+  lines.push(`💰 ${fmtMoneyShort(L.price)}`);
+  lines.push("DM for a showing →");
+  return lines.join("\n");
+}
+
+function generateEmailCopy(L,contactName){
+  // Email is longer-form. Include a personal opener, the core listing
+  // facts, a "why it stands out" beat, and a concrete CTA. Subject
+  // line written to drive open rate without being clickbait.
+  const greet=contactName?`Hi ${contactName.split(" ")[0]},`:`Hi there,`;
+  const subject=`New listing in ${(L.city||"").split(",")[0]}: ${L.type} at ${L.addr} — ${fmtMoney(L.price)}`;
+  const intros=[
+    `I wanted to share a new listing I think you'll love.`,
+    `Just listed — and based on what we've talked about, I had to send this your way.`,
+    `New to the market today; thought of you immediately.`,
+  ];
+  const body=`${greet}\n\n${pick(intros)}\n\n📍 ${L.addr}\n     ${L.city}\n\nThe details:\n  • ${L.beds||"—"} bedrooms\n  • ${L.baths||"—"} bathrooms\n  • ${L.sqft?L.sqft.toLocaleString()+" sqft":"Generous square footage"}\n  • ${L.type}\n  • Offered at ${fmtMoney(L.price)}\n\nIf you'd like to walk through, I can set up a private showing this week. Just reply to this email or give me a call.\n\nTalk soon,`;
+  return{subject,body};
+}
+
+function generatePostCopy(listing,contactName){
+  return{
+    instagram:generateInstagramCopy(listing),
+    linkedin:generateLinkedInCopy(listing),
+    facebook:generateFacebookCopy(listing),
+    x:generateXCopy(listing),
+    email:generateEmailCopy(listing,contactName),
+  };
+}
+
+// Universal caption — written once, posted everywhere. Hybrid of
+// the IG / FB style (emoji-friendly opener, clean stats, location
+// pin, hashtag tail) that works across Instagram, Facebook, and
+// LinkedIn without modification. X has a 280-char limit and the
+// agent gets a warning + can trim manually if posting there.
+//
+// The earlier per-platform tabs were over-engineered — agents
+// post the same content everywhere in real life. Single caption
+// matches the real workflow.
+function generateUniversalCaption(L){
+  const opens=[
+    "✨ JUST LISTED ✨",
+    "🏡 NEW LISTING",
+    "🔑 New on the market",
+    "🌟 Just hit the market",
+    "Welcome home →",
+  ];
+  const stats=[];
+  if(L.beds)stats.push(`${L.beds} bed`);
+  if(L.baths)stats.push(`${L.baths} bath`);
+  if(L.sqft)stats.push(`${L.sqft.toLocaleString()} sqft`);
+  const statLine=stats.join(" | ");
+  const tier=L.price>=5000000?"luxury":L.price>=2000000?"modern":"classic";
+  const hashtagPools={
+    luxury:"#LuxuryRealEstate #LuxuryLiving #DreamHome #HighEnd",
+    modern:"#ModernHome #DesignLover #NewListing",
+    classic:"#TimelessDesign #ClassicHome #JustListed",
+  };
+  const cityClean=(L.city||"").split(",")[0].replace(/\s+/g,"");
+  const hashtags=`${hashtagPools[tier]} #${cityClean}RealEstate #ForSale`;
+  const closers=[
+    "DM for a private tour.",
+    "Schedule a showing — link in bio.",
+    "Reach out to make it yours.",
+    "Tap the bio to learn more.",
+  ];
+  return `${pick(opens)}\n\n${statLine}\nOffered at ${fmtMoneyShort(L.price)}\n\n📍 ${L.addr}\n${L.city}\n\n${pick(closers)}\n\n${hashtags}`;
+}
+
+// ── Voiceover narration generator ──────────────────────────────────
+// Produces a 30-45 second narration script (~150-250 words) for the
+// listing — agent can preview, edit, regenerate. Phase 2 ships the
+// script + selected voice to the backend, which calls Microsoft
+// Azure Speech Service to synthesize the MP3 and mixes it under the
+// post's animation. For the demo the agent can preview using the
+// browser's SpeechSynthesis API (quality varies by OS — production
+// uses Azure consistently).
+// Compute the narration character budget from video duration. Speaking
+// rate is ~150 wpm ≈ 750 chars/min ≈ 12.5 chars/sec for typical TTS;
+// we target 85% of that to leave breathing room (intentional pauses,
+// slight rate variation between voices). Floored at 60 so even very
+// short videos generate something usable rather than a stub.
+function computeNarrationBudget({tone,photoCount}){
+  const slot=tone==="energetic"?2400:tone==="luxury"?4500:3500;
+  const photos=Math.max(1,photoCount||8);
+  const loopSec=Math.round(slot*(photos+1)/1000);
+  return Math.max(60,Math.round(loopSec*12.5*0.85));
+}
+
+// Narration generator — now budget-aware. Builds the script from
+// prioritized chunks (opening → stats → highlight → price → close)
+// and concatenates as many as fit under `budgetChars`. The OPENING is
+// always included (otherwise the narration starts mid-sentence); every
+// other chunk is added only if its addition stays within budget. If
+// nothing else fits we trim the opening at the last sentence boundary.
+//
+// `budgetChars` is the soft target — we never go OVER even if it means
+// dropping the close. Real estate TTS that runs past the loop sounds
+// broken on every social platform, so under-budget is always preferred.
+function generateNarrationScript(listing,budgetChars){
+  // Default budget = 8 photos + cinematic tone (most common starting
+  // state). Caller passes a budget to override on regenerate.
+  const budget=typeof budgetChars==="number"?budgetChars:computeNarrationBudget({tone:"cinematic",photoCount:8});
+  const opens=[
+    `Welcome to ${listing.addr}.`,
+    `Step inside ${listing.addr}.`,
+    `Allow me to introduce ${listing.addr}.`,
+    `Now showing — ${listing.addr}.`,
+  ];
+  const stats=[];
+  if(listing.beds)stats.push(`${listing.beds} bedroom${listing.beds>1?"s":""}`);
+  if(listing.baths)stats.push(`${listing.baths} bath${listing.baths>1?"s":""}`);
+  const statLine=stats.length?`Featuring ${stats.join(" and ")}`:"A standout offering";
+  const sqftLine=listing.sqft?`across ${listing.sqft.toLocaleString()} square feet of refined living space.`:"in an exceptional setting.";
+  const highlights=[
+    `Located in ${listing.city}, this ${listing.type.toLowerCase()} represents a rare opportunity.`,
+    `This ${listing.type.toLowerCase()} in ${listing.city} brings together craftsmanship, design, and an unbeatable address.`,
+    `Set in ${listing.city}, this ${listing.type.toLowerCase()} delivers the lifestyle today's buyers are seeking.`,
+  ];
+  // Shorter alternatives for tight budgets — we fall through to these
+  // if the standard highlight wouldn't fit. Same idea, half the words.
+  const highlightsShort=[
+    `A rare ${listing.city} ${listing.type.toLowerCase()}.`,
+    `Refined ${listing.type.toLowerCase()} in ${listing.city}.`,
+  ];
+  const priceLine=listing.price?`Offered at ${fmtMoney(listing.price)}.`:"Inquire for pricing.";
+  const closes=[
+    `Reach out today to schedule your private tour.`,
+    `Get in touch to make this home yours.`,
+    `Contact me for a private showing — opportunities like this don't last.`,
+    `Let's tour together — call or message anytime.`,
+  ];
+  // Tighter close fallback for short videos.
+  const closesShort=[
+    `Schedule your private tour today.`,
+    `Reach out for a showing.`,
+    `Inquire for a private tour.`,
+  ];
+  // Lifestyle / feature lines that fill remaining budget when we have
+  // room. These are added ONLY if there's space after the core script
+  // (open + stats + highlight + price + close) — agents don't want
+  // padding when the video is short, but a 32s video reads thin without
+  // them. Drawn from a generic real-estate-luxury vocabulary so they
+  // work for any listing without specific MLS feature data.
+  const fillers=[
+    `Every detail has been considered.`,
+    `Designed for those who appreciate the finer things.`,
+    `A residence that defines its category.`,
+    `Where architectural integrity meets modern living.`,
+    `Bright, open, and unmistakably elevated.`,
+    `Crafted with care, finished with intention.`,
+    `Spaces that invite, surfaces that endure.`,
+    `Quietly distinguished from the moment you arrive.`,
+  ];
+  // Build incrementally — never exceed budget. tryAdd appends only if
+  // the result still fits; otherwise the chunk is dropped.
+  const parts=[pick(opens)]; // opening always included
+  const tryAdd=(chunk)=>{
+    if(!chunk)return false;
+    const next=parts.concat(chunk).join(" ");
+    if(next.length<=budget){parts.push(chunk);return true;}
+    return false;
+  };
+  tryAdd(`${statLine} ${sqftLine}`);
+  // Highlight: try standard, fall through to short, fall through to skip.
+  if(parts.concat(pick(highlights)).join(" ").length<=budget){
+    tryAdd(pick(highlights));
+  }else{
+    tryAdd(pick(highlightsShort));
+  }
+  tryAdd(priceLine);
+  // Close: prefer full close, fall through to short close.
+  if(parts.concat(pick(closes)).join(" ").length<=budget){
+    tryAdd(pick(closes));
+  }else{
+    tryAdd(pick(closesShort));
+  }
+  // Filler pass — only runs if we still have meaningful budget remaining
+  // (>40 chars, roughly enough for one more sentence). Insert before the
+  // close line so the script ends on the call-to-action, not on filler.
+  // Picks from filler pool without repetition until budget is ~95% used.
+  const closeLine=parts[parts.length-1];
+  const used=parts.slice(0,-1);
+  const usedFillers=new Set();
+  while(true){
+    const remaining=budget-(used.concat(closeLine).join(" ").length);
+    if(remaining<40)break;
+    const candidates=fillers.filter(f=>!usedFillers.has(f)&&f.length<=remaining-1);
+    if(!candidates.length)break;
+    const next=pick(candidates);
+    if(used.concat(next,closeLine).join(" ").length>budget)break;
+    used.push(next);
+    usedFillers.add(next);
+  }
+  parts.length=0;
+  parts.push(...used,closeLine);
+  let out=parts.join(" ");
+  // Final guard — if even the opening blew the budget (very short
+  // video + long address), trim at last sentence break. Never cut
+  // mid-word; better to ship a slightly-shorter line than garbled audio.
+  if(out.length>budget){
+    const cut=out.slice(0,budget);
+    const lastDot=Math.max(cut.lastIndexOf("."),cut.lastIndexOf("!"),cut.lastIndexOf("?"));
+    out=lastDot>20?cut.slice(0,lastDot+1):cut.replace(/\s+\S*$/,"")+"…";
+  }
+  return out;
+}
+
+// Voice presets — production maps these to specific Microsoft Azure
+// neural voice names. The browser-TTS preview attempts to match
+// each preset to the closest voice available on the agent's machine
+// (so Mac agents hear something close to the production voice; Win
+// agents get a rougher approximation).
+const VOICE_PRESETS=[
+  {value:"none",  label:"No Voiceover"},
+  {value:"jenny", label:"Jenny — Warm Female",         azure:"en-US-JennyNeural",   browserHints:["Samantha","Microsoft Aria","Google US English","female"]},
+  {value:"aria",  label:"Aria — Professional Female",  azure:"en-US-AriaNeural",    browserHints:["Microsoft Aria","Karen","Samantha","female"]},
+  {value:"amber", label:"Amber — Energetic Female",    azure:"en-US-AmberNeural",   browserHints:["Microsoft Jenny","Samantha","female"]},
+  {value:"davis", label:"Davis — Casual Male",         azure:"en-US-DavisNeural",   browserHints:["Microsoft Davis","Alex","Daniel","male"]},
+  {value:"guy",   label:"Guy — Newscaster Male",       azure:"en-US-GuyNeural",     browserHints:["Microsoft Guy","Alex","Daniel","male"]},
+  {value:"tony",  label:"Tony — Friendly Male",        azure:"en-US-TonyNeural",    browserHints:["Microsoft Tony","Daniel","Alex","male"]},
+  {value:"cloned",label:"Your Cloned Voice (Phase 2)", azure:"_cloned_",            browserHints:[]},
+];
+
+// ── Animated post preview ──────────────────────────────────────────
+// Pure CSS animation: each photo gets a Ken Burns pass (slow zoom +
+// gentle pan), photos crossfade between slots. Timing is controlled
+// by the `--slot-duration` CSS var so we can speed up / slow down
+// without re-coding. Text overlays (address, price, beds/baths,
+// outro CTA) are stamped at scripted moments tied to the same
+// duration cycle.
+//
+// Why CSS-only over canvas: zero dependencies, looks great in every
+// modern browser, mobile-friendly, and easy to swap photo content
+// without re-rendering. Trade-off: can't be exported as MP4 — that's
+// Phase 2 (ffmpeg.wasm or server-side rendering).
+// Agent end card — closing slide that follows the photo sequence.
+// Why this exists: every Luxury-Presence-style listing post should
+// CLOSE with the agent's brand, not just trail off after the last
+// photo. Adds a recognizable end frame the viewer associates with
+// the agent. We render real agent data from window.vApi when
+// available; placeholder otherwise.
+function resolveAgent(agentProp){
+  // Prefer the explicit prop, fall back to active agent in api-client.
+  if(agentProp) return agentProp;
+  try{
+    if(window.vApi&&window.vApi.getActiveAgent){
+      const a=window.vApi.getActiveAgent();
+      if(a) return a;
+    }
+  }catch{}
+  return{name:"Your Agent",initials:"YA",email:"hello@gabriels.com"};
+}
+
+function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusText,priceText,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,tone,audioMuted,onToggleMute}){
+  // aspectRatio: "9:16" (Reels/TikTok), "1:1" (IG feed), "16:9" (LinkedIn/FB)
+  // headline / subhead / statusText: optional agent overrides for the
+  //   text overlays. Default to listing.addr / listing.city / auto-
+  //   computed from listing.status.
+  // priceText: optional override (e.g., "Inquire" or "$3.75M+").
+  // hidePrice / hideStats / hideStatus / hideEnd: hide individual
+  //   overlay elements. Pure CSS effect, no behavior change.
+  // tone: "cinematic" | "energetic" | "lifestyle" | "luxury" — adjusts
+  //   the animation pace and a subtle filter overlay.
+  const photos=(listing&&listing.photos)||[];
+  // Tone preset adjusts per-photo dwell time and an optional filter.
+  // "energetic" speeds the cycle up; "luxury" slows it down. The
+  // filter is a subtle hue/contrast tweak; "cinematic" stays neutral.
+  const TONE_PRESETS={
+    cinematic:{slot:3500,filter:"none"},
+    energetic:{slot:2400,filter:"saturate(1.15) contrast(1.05)"},
+    lifestyle:{slot:3500,filter:"saturate(1.05) brightness(1.03) sepia(.05)"},
+    luxury:   {slot:4500,filter:"saturate(.92) contrast(1.08) brightness(.98)"},
+  };
+  const tonePreset=TONE_PRESETS[tone||"cinematic"]||TONE_PRESETS.cinematic;
+  const SLOT_MS=tonePreset.slot;
+  // Total slots = N photos + 1 agent end card. The end card
+  // shares the same per-slot duration so every cycle ends with the
+  // agent's brand frame before looping back to photo 0.
+  const totalSlots=Math.max(photos.length,1)+1;   // +1 = end card
+  const TOTAL_MS=SLOT_MS*totalSlots;
+  const endCardDelayMs=photos.length*SLOT_MS;
+  const a=resolveAgent(agent);
+  // Re-key the preview when listing or aspect changes so the animation
+  // restarts from photo 1 (otherwise CSS animation keeps running with
+  // the previous timing, mid-cycle when the user toggles aspect).
+  const animKey=`${listing?.id||""}-${aspectRatio}-${photos.length}`;
+  // Aspect ratio is enforced via aspect-ratio + a uniform 380×380
+  // BOUNDING BOX that the frame is centered within. Every aspect
+  // shrinks to fit: 9:16 → 214w × 380h, 1:1 → 380×380, 16:9 → 380w
+  // × 214h. Because the bounding box is constant, the panel height
+  // never changes when the agent toggles the aspect — only the
+  // frame inside changes shape. No more modal resizing.
+  // No square bounding box — we let the frame fill the available
+  // panel space using max-width/max-height: 100% with aspect-ratio.
+  // 9:16 (tall) fills the column's HEIGHT (giving ~378×672 instead
+  // of being capped at 460×460); 1:1 fills as a square inside the
+  // column; 16:9 fills the WIDTH (and gets ~width × 9/16 height).
+  // Modal stays the same height because the panel container is
+  // fixed-height and the frame sizes itself within.
+  const aspectStyle=(()=>{
+    if(aspectRatio==="9:16")return{aspectRatio:"9 / 16"};
+    if(aspectRatio==="1:1") return{aspectRatio:"1 / 1"};
+    return{aspectRatio:"16 / 9"};
+  })();
+  if(!listing||!photos.length){
+    return (
+      <div style={{...aspectStyle,background:"#0e0a1c",borderRadius:14,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",color:"#94a3b8",fontSize:13,textAlign:"center",padding:"24px 32px",gap:10,border:"1px dashed #2d2640"}}>
+        <Ic name="Building" size={28} style={{color:"#5a52e0",opacity:.6}}/>
+        <div style={{fontSize:13,fontWeight:600,color:"#cbd5e1"}}>Add photos to start</div>
+        <div style={{fontSize:11,color:"#64748b",lineHeight:1.5,maxWidth:200}}>This listing doesn't have any photos yet. Upload some to generate a social post.</div>
+      </div>
+    );
+  }
+  // Resolved overlay text — fall back to MLS data when no override.
+  const resolvedHeadline=headline&&headline.trim()?headline:listing.addr;
+  const resolvedSubhead =subhead&&subhead.trim()?subhead:listing.city;
+  // statusText is now an object: {label, color}. Older callers may
+  // still pass a plain string — normalize either form so the pill
+  // always has both a label string and a color.
+  const _st=statusText&&typeof statusText==="object"?statusText:{label:String(statusText||""),color:"#d4af37"};
+  const resolvedStatus     =_st.label&&_st.label.trim()?_st.label:"Featured Listing";
+  const resolvedStatusColor=_st.color||"#d4af37";
+  // Status pill text uses the same gold as the Beds/Baths/Sq Ft
+  // labels (the brand accent color). The semantic-color switch
+  // (green/red/amber/blue) was removed when Status became a free-
+  // text field — there's no longer a closed list of preset values
+  // to map to specific colors.
+
+  return (
+    // Three-section vertical layout — top spacer / frame / bottom
+    // region. Top and bottom flex:1 so margins above and below the
+    // frame are EQUAL, regardless of which aspect is selected. The
+    // caption text sits centered inside the bottom region (so it's
+    // vertically centered within that bottom margin), giving wide
+    // aspects like 16:9 a balanced composition with the caption
+    // floating in the empty space below.
+    // Three-section layout — top spacer (flex:1) / frame / bottom
+    // region (flex:1, caption centered inside it). Equal flex on
+    // top and bottom = EQUAL margins above and below the frame.
+    // Caption sits centered in the bottom margin so it's perfectly
+    // visible without needing space outside the post block.
+    // Frame max-height reserves enough room (60px) so the bottom
+    // region always has space for the caption to breathe even when
+    // the aspect is tall (9:16).
+    <div style={{display:"flex",flexDirection:"column",alignItems:"center",height:"100%",width:"100%"}}>
+      <div style={{flex:1,minHeight:0,width:"100%"}}/>
+      <div key={animKey} className="vp-frame" style={{...aspectStyle,maxWidth:"100%",maxHeight:"calc(100% - 70px)",width:aspectRatio==="9:16"?"auto":"100%",height:aspectRatio==="9:16"?"100%":"auto",position:"relative",background:"#000",borderRadius:14,overflow:"hidden",boxShadow:"0 25px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08)",filter:tonePreset.filter}}>
+        {/* Mute toggle — IG/TikTok/Reels-style chrome on the video
+            itself, top-right of the frame. Tuned to be "there but not
+            in the way": small (26px), low-opacity at rest (~45%), only
+            fully visible on hover. Sits above all overlays via z-index
+            so it's always tappable even during the agent end card. */}
+        {onToggleMute&&(
+          <button
+            onClick={(e)=>{e.stopPropagation();onToggleMute();}}
+            title={audioMuted?"Unmute":"Mute"}
+            style={{position:"absolute",top:10,right:10,width:26,height:26,borderRadius:"50%",background:"rgba(0,0,0,.4)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:20,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",opacity:.55,transition:"opacity .15s, background .15s, transform .15s"}}
+            onMouseEnter={e=>{e.currentTarget.style.opacity="1";e.currentTarget.style.background="rgba(0,0,0,.65)";e.currentTarget.style.transform="scale(1.08)";}}
+            onMouseLeave={e=>{e.currentTarget.style.opacity=".55";e.currentTarget.style.background="rgba(0,0,0,.4)";e.currentTarget.style.transform="";}}
+          >
+            <Ic name={audioMuted?"VolumeX":"Volume2"} size={13}/>
+          </button>
+        )}
+        {/* Cinematic motion patterns — six distinct moves cycle across
+            photos so the eye never sees the same Ken Burns twice in a
+            row. Each pattern is expressed as four CSS variables driving
+            the start/end transform; the keyframe consumes them so the
+            animation engine handles everything. Patterns:
+              0 = zoom in toward TOP-LEFT
+              1 = zoom in toward BOTTOM-RIGHT
+              2 = horizontal pan (left → right, no zoom)
+              3 = zoom in toward TOP-RIGHT
+              4 = zoom OUT from center (subject pulls back)
+              5 = zoom in toward BOTTOM-LEFT
+            With 7 photos and 6 patterns, every photo gets a different
+            motion than its neighbours and the cycle never repeats two
+            in a row. */}
+        {photos.map((src,i)=>{
+          const PATTERNS=[
+            // Bigger range than before — zoom from 1.05 (slight) to
+            // 1.35 (significant push-in) so the motion reads clearly
+            // rather than as a subtle drift. Pan pattern moves 14% of
+            // frame width (was 6%); zoom-out range bumped to 1.35→1.02
+            // for a visible pull-back.
+            {sf:1.05,st:1.35,tx0:0, tx1:0, ty0:0, ty1:0, ox:"25%",oy:"25%"}, // push to TL
+            {sf:1.05,st:1.35,tx0:0, tx1:0, ty0:0, ty1:0, ox:"75%",oy:"75%"}, // push to BR
+            {sf:1.15,st:1.15,tx0:-7,tx1:7, ty0:0, ty1:0, ox:"50%",oy:"50%"}, // pan L→R
+            {sf:1.05,st:1.35,tx0:0, tx1:0, ty0:0, ty1:0, ox:"75%",oy:"25%"}, // push to TR
+            {sf:1.35,st:1.02,tx0:0, tx1:0, ty0:0, ty1:0, ox:"50%",oy:"50%"}, // pull back
+            {sf:1.05,st:1.35,tx0:0, tx1:0, ty0:0, ty1:0, ox:"25%",oy:"75%"}, // push to BL
+          ];
+          const p=PATTERNS[i%PATTERNS.length];
+          return (
+            <div key={i} className="vp-slot" style={{
+              position:"absolute",inset:0,opacity:0,
+              // LINEAR easing for opacity gives a perfect 50/50
+              // crossfade — at any moment during the overlap, photo i
+              // and photo i+1 sum to 1.0 brightness. Cubic-bezier
+              // curves caused a dim moment because the easing made the
+              // fade-out and fade-in non-symmetric.
+              animation:`vp-slot ${TOTAL_MS}ms linear ${i*SLOT_MS}ms infinite`,
+              backgroundImage:`url("${src}")`,backgroundSize:"cover",backgroundPosition:"center",
+              transformOrigin:`${p.ox} ${p.oy}`,
+              willChange:"opacity, transform",
+              // CSS variables consumed by the @keyframes vp-slot rule.
+              "--sf":p.sf,"--st":p.st,
+              "--tx0":p.tx0+"%","--tx1":p.tx1+"%",
+              "--ty0":p.ty0+"%","--ty1":p.ty1+"%",
+            }}/>
+          );
+        })}
+        {/* Agent end card — wrapped in hideEnd toggle so the agent
+            can suppress it if they want a photos-only post. */}
+        {!hideEnd&&<>
+        {/* Agent end card — final slot of the cycle, branded close.
+            Uses vp-end keyframes (fade only, no Ken Burns scale) so
+            the gradient + text stay sharp. Layered above photos via
+            stacking order; while the cycle plays photos, this slot
+            sits at opacity 0 thanks to its delayed animation. */}
+        <div className="vp-end-card" style={{position:"absolute",inset:0,opacity:0,animation:`vp-end ${TOTAL_MS}ms ease-in-out ${endCardDelayMs}ms infinite`,background:"linear-gradient(135deg, #1a1a2e 0%, #2d3a55 45%, #5a52e0 100%)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"40px 24px",textAlign:"center"}}>
+          {/* Subtle radial light so the gradient feels dimensional */}
+          <div style={{position:"absolute",inset:0,backgroundImage:"radial-gradient(circle at 30% 25%, rgba(244,189,88,.18), transparent 50%), radial-gradient(circle at 70% 80%, rgba(255,255,255,.08), transparent 50%)",pointerEvents:"none"}}/>
+          {/* Avatar circle (initials in gold ring) */}
+          <div style={{position:"relative",width:78,height:78,borderRadius:"50%",border:"2px solid rgba(244,189,88,.65)",background:"rgba(15,23,32,.55)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:26,fontWeight:800,color:"#F4BD58",letterSpacing:".5px",marginBottom:18,boxShadow:"0 0 24px rgba(244,189,88,.25), inset 0 0 12px rgba(244,189,88,.08)"}}>
+            {a.initials||"?"}
+          </div>
+          {/* Agent name */}
+          <div style={{position:"relative",fontSize:aspectRatio==="9:16"?20:18,fontWeight:700,color:"#fff",letterSpacing:"-0.01em",marginBottom:4}}>{a.name||"Your Agent"}</div>
+          {/* Tagline (small caps) */}
+          <div style={{position:"relative",fontSize:9.5,fontWeight:600,color:"rgba(244,189,88,.9)",letterSpacing:"2px",textTransform:"uppercase",marginBottom:14}}>Let's tour together</div>
+          {/* Contact info — email + brand line */}
+          <div style={{position:"relative",fontSize:11,color:"rgba(255,255,255,.85)",lineHeight:1.55,maxWidth:240}}>
+            {a.email||""}
+            {a.email&&<div style={{height:1,background:"rgba(255,255,255,.18)",margin:"10px auto",width:60}}/>}
+            <div style={{fontSize:10,color:"rgba(255,255,255,.55)",letterSpacing:".5px"}}>Powered by Velocity · Gabriels</div>
+          </div>
+        </div>
+        </>}
+        {/* Bottom dark gradient so text overlays are always legible */}
+        <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.75) 0%, rgba(0,0,0,.25) 35%, transparent 60%)",pointerEvents:"none"}}/>
+        {/* Top-left status pill — slides in from the left with a
+            subtle scale at the start of each cycle, holds across
+            photos, fades out before the agent end card. */}
+        {!hideStatus&&<div className="vp-status" style={{position:"absolute",top:14,left:14,padding:"7px 14px",background:"rgba(255,255,255,.96)",borderRadius:20,fontSize:10,fontWeight:800,color:"#0f1720",letterSpacing:".7px",textTransform:"uppercase",boxShadow:"0 4px 12px rgba(0,0,0,.35)",opacity:0,transform:"translateX(-30px) scale(.85)",animation:`vp-status ${TOTAL_MS}ms cubic-bezier(.2,.85,.3,1.05) infinite`,display:"inline-flex",alignItems:"center",gap:7,whiteSpace:"nowrap"}}>
+          {/* Small gold dot before the text — keeps the brand
+              accent without compromising the badge legibility.
+              Same approach Sotheby's / Christie's use on their
+              status badges (dark text + small color accent dot). */}
+          <span style={{width:9,height:9,borderRadius:"50%",background:resolvedStatusColor,flexShrink:0,boxShadow:"0 0 6px "+resolvedStatusColor+"99"}}/>
+          {resolvedStatus}
+        </div>}
+        {/* Text overlay stack — flex column with explicit gap so
+            address ↔ stats ↔ price all have proper breathing room.
+            Each element animates ONCE per master cycle (duration =
+            TOTAL_MS, not SLOT_MS) so the agent's eye isn't constantly
+            re-reading the same text every photo. They fade in early,
+            hold across photos 1-7, fade out before the agent end card. */}
+        <div style={{position:"absolute",left:18,right:18,bottom:26,display:"flex",flexDirection:"column",gap:12,pointerEvents:"none"}}>
+          {/* Address + city */}
+          {(!hideHeadline||!hideSubhead)&&<div className="vp-address" style={{color:"#fff",fontSize:aspectRatio==="9:16"?20:18,fontWeight:700,lineHeight:1.2,letterSpacing:"-0.01em",textShadow:"0 2px 8px rgba(0,0,0,.5)",opacity:0,animation:`vp-address ${TOTAL_MS}ms ease-in-out infinite`}}>
+            {!hideHeadline&&resolvedHeadline}
+            {!hideSubhead&&<div style={{fontSize:aspectRatio==="9:16"?12:11,fontWeight:500,opacity:.85,marginTop:!hideHeadline?3:0}}>{resolvedSubhead}</div>}
+          </div>}
+          {/* Stats — stacked magazine layout. Number on top, gold
+              uppercase label below. Compact horizontally so the
+              ribbon fits even in 9:16 (narrow) without wrapping.
+              Number-on-top reads like a luxury real estate flyer
+              ("THE PRESS" / Christie's / Sotheby's house style). */}
+          {!hideStats&&<div className="vp-stats" style={{display:"inline-flex",alignSelf:"flex-start",alignItems:"center",gap:14,padding:"8px 14px",background:"rgba(15,23,32,.72)",borderRadius:6,opacity:0,transform:"translateX(40px)",animation:`vp-stats ${TOTAL_MS}ms ease-out infinite`,backdropFilter:"blur(3px)"}}>
+            {listing.beds>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}>
+              <span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.beds}</span>
+              <span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Bed{listing.beds>1?"s":""}</span>
+            </div>}
+            {listing.beds>0&&listing.baths>0&&<span style={{width:3,height:3,borderRadius:"50%",background:"rgba(244,189,88,.7)"}}/>}
+            {listing.baths>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}>
+              <span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.baths}</span>
+              <span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Bath{listing.baths>1?"s":""}</span>
+            </div>}
+            {(listing.beds>0||listing.baths>0)&&listing.sqft>0&&<span style={{width:3,height:3,borderRadius:"50%",background:"rgba(244,189,88,.7)"}}/>}
+            {listing.sqft>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}>
+              {/* No comma on sqft — agreed it reads cleaner without
+                  the thousands separator at this size + against the
+                  small gold "Sq Ft" label below. Price keeps comma
+                  because 6-9 digits without a separator is unreadable. */}
+              <span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.sqft}</span>
+              <span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Sq Ft</span>
+            </div>}
+          </div>}
+          {/* Price — slides up from below. Uses custom override if
+              the agent supplied one (e.g. "Inquire" or "$3.75M+"),
+              otherwise the MLS price formatted as currency. */}
+          {!hidePrice&&<div className="vp-price" style={{color:"#fff",fontSize:aspectRatio==="9:16"?28:24,fontWeight:800,letterSpacing:"-0.02em",textShadow:"0 2px 12px rgba(0,0,0,.6)",opacity:0,transform:"translateY(20px)",animation:`vp-price ${TOTAL_MS}ms ease-out infinite`}}>
+            {priceText&&priceText.trim()?priceText:fmtMoney(listing.price)}
+          </div>}
+        </div>
+        {/* Photo position dots — bottom-center indicator. Subtle on
+            purpose: pure white at full opacity competed with the bold
+            white price text directly above it. Now the unfilled track
+            is rgba(255,255,255,.18) and the filled sweep is .65 — still
+            readable as "playback chrome", no longer fights the price. */}
+        <div style={{position:"absolute",bottom:6,left:"50%",transform:"translateX(-50%)",display:"flex",gap:3}}>
+          {Array.from({length:totalSlots}).map((_,i)=>(
+            <div key={i} className="vp-dot" style={{width:12,height:2,borderRadius:1.5,background:"rgba(255,255,255,.18)",overflow:"hidden",position:"relative"}}>
+              <div style={{position:"absolute",inset:0,background:"rgba(255,255,255,.65)",transformOrigin:"left",animation:`vp-dot ${TOTAL_MS}ms linear ${i*SLOT_MS}ms infinite`}}/>
+            </div>
+          ))}
+        </div>
+      </div>
+      {/* Bottom spacer — kept (with no caption) so the preview panel
+          maintains symmetric margins around the frame. The "Loops
+          every Xs · N photos" summary moved to the Photos section in
+          the Tools column where it's tied to the cause (photo count). */}
+      <div style={{flex:1,minHeight:0}}/>
+    </div>
+  );
+}
+
+// CSS for the animations — injected once on first preview mount.
+function ensureSocialStyles(){
+  if(document.getElementById("velocity-social-styles"))return;
+  // Keyframe percentages for the photo slot are calibrated for an
+  // 8-photo cycle (each photo gets 12.5% of the total). If photo
+  // count changes, fade-in (1.5%), hold-end (11%), and fade-out end
+  // (12.5%) need to be recomputed proportionally. The overlays
+  // (address / price / stats) use SLOT_MS as their duration so they
+  // run 0-100% per photo and naturally repeat — no recalibration
+  // needed when photo count changes.
+  const css=`
+    /* Each photo: fade up to opacity 1, hold visible while a slow
+       Ken Burns zoom drifts across its focal area, then fade out as
+       the next photo fades in (overlap ~140ms). Each photo's
+       transform-origin is set inline in JS so the motion direction
+       varies — the eye never sees identical pans back-to-back. */
+    @keyframes vp-slot{
+      0%    { opacity: 0; transform: scale(var(--sf,1.04)) translate(var(--tx0,0%), var(--ty0,0%)); }
+      5%    { opacity: 1; }
+      12.5% { opacity: 1; }
+      17.5% { opacity: 0; transform: scale(var(--st,1.18)) translate(var(--tx1,0%), var(--ty1,0%)); }
+      100%  { opacity: 0; transform: scale(var(--sf,1.04)) translate(var(--tx0,0%), var(--ty0,0%)); }
+    }
+    /* Why fade-out extends to 15% (past the photo's 12.5% slot end):
+       lets it crossfade with the next photo. The next photo's
+       animation-delay = SLOT_MS makes its 0%-4% fade-in run
+       3500-4620ms absolute; this photo's 11%-15% fade-out runs
+       3080-4200ms absolute. Overlap window of ~700ms gives a
+       smooth crossfade — neither photo is fully invisible during
+       the transition. CSS variables --sf/--st (scale from/to) and
+       --tx0/--tx1/--ty0/--ty1 (translate from/to) are set per
+       photo in JS, letting each photo run a different cinematic
+       motion (zoom-in-corner, pan, zoom-out) while sharing one
+       keyframe rule. */
+    /* "Just Listed" status pill — slides in from the left with a
+       gentle scale-up at the start of the cycle (the cubic-bezier
+       gives a tiny overshoot for liveliness), holds across photos,
+       then slides back slightly while fading out before the end card. */
+    @keyframes vp-status{
+      0%   { opacity: 0; transform: translateX(-30px) scale(.85); }
+      4%   { opacity: 1; transform: translateX(0) scale(1); }
+      80%  { opacity: 1; transform: translateX(0) scale(1); }
+      84%  { opacity: 0; transform: translateX(-10px) scale(.95); }
+      100% { opacity: 0; transform: translateX(-10px) scale(.95); }
+    }
+    /* Address / Stats / Price — animate ONCE per master cycle
+       (duration = TOTAL_MS in inline style). With 7 photos + end
+       card, the photo phase runs 0%-87.5% of cycle; end card runs
+       87.5%-100%. Overlays fade in early, HOLD across all 7 photos
+       (eye reads them once and they stay), fade out at ~84% so the
+       end card has clean visual space to take over.
+       Stagger: address → stats → price by ~3% so they cascade in. */
+    @keyframes vp-address{
+      0%   { opacity: 0; transform: translateY(8px); }
+      3%   { opacity: 1; transform: translateY(0); }
+      80%  { opacity: 1; transform: translateY(0); }
+      84%  { opacity: 0; transform: translateY(-4px); }
+      100% { opacity: 0; transform: translateY(-4px); }
+    }
+    @keyframes vp-stats{
+      0%   { opacity: 0; transform: translateX(40px); }
+      4%   { opacity: 0; transform: translateX(40px); }
+      7%   { opacity: 1; transform: translateX(0); }
+      80%  { opacity: 1; transform: translateX(0); }
+      84%  { opacity: 0; transform: translateX(8px); }
+      100% { opacity: 0; transform: translateX(8px); }
+    }
+    @keyframes vp-price{
+      0%   { opacity: 0; transform: translateY(20px); }
+      6%   { opacity: 0; transform: translateY(20px); }
+      10%  { opacity: 1; transform: translateY(0); }
+      80%  { opacity: 1; transform: translateY(0); }
+      84%  { opacity: 0; transform: translateY(-4px); }
+      100% { opacity: 0; transform: translateY(-4px); }
+    }
+    /* Agent end card — fade-only (no Ken Burns scale on text /
+       gradient). Same fade timing as photos so the visible window
+       lines up with the final slot, but no transform = sharp text
+       and stable gradient throughout. */
+    @keyframes vp-end{
+      0%    { opacity: 0; }
+      5%    { opacity: 1; }   /* matches vp-slot fade-in for clean crossfade with photo 6's fade-out */
+      11%   { opacity: 1; }
+      12.5% { opacity: 0; }   /* fade-out at end of slot, end card fully gone by cycle end */
+      100%  { opacity: 0; }
+    }
+    /* Dark-themed scrollbar for any container inside the social
+       modals — track matches the modal's #0f172a background so the
+       scrollbar reads as part of the chrome rather than a stark
+       light-grey strip. Thumb is a slightly lighter navy that's
+       still legible against the dark track. Falls back gracefully
+       on Firefox via scrollbar-color / scrollbar-width. */
+    .vp-scroll-dark{
+      scrollbar-width: thin;
+      scrollbar-color: #3a304f #181426;
+    }
+    .vp-scroll-dark::-webkit-scrollbar{
+      width: 10px;
+      height: 10px;
+    }
+    .vp-scroll-dark::-webkit-scrollbar-track{
+      background: #181426;
+    }
+    .vp-scroll-dark::-webkit-scrollbar-thumb{
+      background: #3a304f;
+      border-radius: 6px;
+      border: 2px solid #181426;
+    }
+    .vp-scroll-dark::-webkit-scrollbar-thumb:hover{
+      background: #534477;
+    }
+    .vp-scroll-dark::-webkit-scrollbar-corner{
+      background: #181426;
+    }
+    /* Story-dot progress fill — sweeps left-to-right during each
+       slot (1/9 = 11.1% of the cycle for 8 photos + 1 end card).
+       Uses TOTAL_MS like the photos (with per-slot delay). */
+    @keyframes vp-dot{
+      0%        { transform: scaleX(0); }
+      11.1%     { transform: scaleX(1); }
+      11.6%,100%{ transform: scaleX(0); }
+    }
+  `;
+  const s=document.createElement("style");
+  s.id="velocity-social-styles";
+  s.textContent=css;
+  document.head.appendChild(s);
+}
+
+// ── Generator modal ────────────────────────────────────────────────
+// Three-panel layout (preview | platform copy editor | actions).
+// On a narrower screen this stacks vertically — the modal scrolls.
+// ── Tools panel field helpers ──────────────────────────────────────
+// ToolField wraps each control in the Tools panel with a consistent
+// label row (uppercase muted label + optional eye/trailing slot) and
+// the input below. The eye toggle replaces the old standalone
+// Show/Hide grid: each field that has a visibility flag gets an eye
+// icon in its label row that flips the corresponding hide* state.
+//
+// When `hidden=true` the input is dimmed to ~50% so the agent can
+// still see what's there but knows it's not appearing on the post.
+function ToolField({label,hidden,onToggleHidden,trailing,children}){
+  return (
+    <div>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:6,minHeight:14}}>
+        <div style={{fontSize:11.5,color:"#64748b",fontWeight:700,letterSpacing:".1px",opacity:hidden?.55:1,transition:"opacity .15s"}}>{label}</div>
+        {trailing}
+      </div>
+      {/* Input wrapper — relative-positioned so the eye toggle (when
+          provided) can sit inside the input on the right edge,
+          vertically aligned with dropdown chevrons. The input itself
+          must reserve paddingRight to make room for the icon. */}
+      <div style={{position:"relative",opacity:hidden?.55:1,transition:"opacity .15s"}}>
+        {children}
+        {/* Tip wraps children in its own position:relative inline-flex
+            container, which broke our prior attempts to absolute-position
+            the button relative to the field. The fix: tell Tip itself to
+            span the full field height via wrapStyle, then render the
+            button in normal flow inside it. Now flexbox alignItems:center
+            on the Tip wrapper centers the eye perfectly within the field. */}
+        {onToggleHidden&&(
+          <Tip text={hidden?"Show on post":"Hide on post"} pos="top" delay={400} wrapStyle={{position:"absolute",right:6,top:0,bottom:0,alignItems:"center",zIndex:2}}>
+            <button onClick={onToggleHidden} style={{width:24,height:24,background:"transparent",border:"none",cursor:"pointer",padding:0,lineHeight:0,display:"flex",alignItems:"center",justifyContent:"center",color:"#64748b",transition:"color .15s"}} onMouseEnter={e=>{e.currentTarget.style.color="#cbd5e1";}} onMouseLeave={e=>{e.currentTarget.style.color="#64748b";}}>
+              {hidden?<Ic name="EyeOff" size={14}/>:<Ic name="Eye" size={14}/>}
+            </button>
+          </Tip>
+        )}
+      </div>
+    </div>
+  );
+}
+// StatusField — bespoke input for the Status field that combines:
+//   1. A clickable color SWATCH on the left → opens a small color
+//      picker popover so the agent can recolor a custom label.
+//   2. An editable text input in the middle → free-text override.
+//   3. A presets dropdown that opens on focus → click a preset to set
+//      both label + color in one shot.
+//   4. The standard eye toggle on the right (visibility).
+//
+// State is owned by the parent (label + color); this component is
+// purely presentational + emits onChange.
+function StatusField({label,color,onChange,hidden,onToggleHidden}){
+  const[focused,setFocused]=useState(false);
+  const[swatchOpen,setSwatchOpen]=useState(false);
+  // Close the dropdown a tick after blur so a click on a preset has
+  // time to fire. setTimeout(0) is enough — focusOut fires first, the
+  // click handler runs, then we close.
+  const blurTimer=useRef(null);
+  const inputRef=useRef(null);
+  return (
+    <div>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:6,minHeight:14}}>
+        <div style={{fontSize:11.5,color:"#64748b",fontWeight:700,letterSpacing:".1px",opacity:hidden?.55:1,transition:"opacity .15s"}}>Status</div>
+      </div>
+      <div style={{position:"relative",opacity:hidden?.55:1,transition:"opacity .15s"}}>
+        {/* When the dropdown is open, the input row drops its bottom
+            corners and bottom border — same trick SimpleSelect uses to
+            visually fuse the trigger with the dropdown popup below. */}
+        <div style={{position:"relative",display:"flex",alignItems:"center",background:"#181426",border:"1px solid #2d2640",borderRadius:focused?"6px 6px 0 0":6,borderBottomColor:focused?"#181426":"#2d2640",paddingLeft:12,paddingRight:36,zIndex:focused?31:1}}>
+          {/* Color swatch — clickable, opens picker popover. */}
+          <button
+            onClick={(e)=>{e.stopPropagation();setSwatchOpen(v=>!v);}}
+            title="Change color"
+            style={{flexShrink:0,width:10,height:10,borderRadius:"50%",background:color,border:"none",cursor:"pointer",padding:0,boxShadow:"0 0 6px "+color+"66",transition:"transform .15s, box-shadow .15s"}}
+            onMouseEnter={e=>{e.currentTarget.style.transform="scale(1.4)";e.currentTarget.style.boxShadow="0 0 10px "+color+"cc";}}
+            onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.boxShadow="0 0 6px "+color+"66";}}
+          />
+          {/* Text input — free-form label. We attach a ref so we can
+              actively blur it after a preset is selected; without that,
+              the input keeps focus and the dropdown stays closed (since
+              focused=false but focus is still on the input → re-clicking
+              the input doesn't fire onFocus again). Blurring forces a
+              fresh focus cycle on the next click. */}
+          <input
+            ref={inputRef}
+            value={label}
+            onChange={e=>onChange({label:e.target.value,color})}
+            onFocus={()=>{clearTimeout(blurTimer.current);setFocused(true);}}
+            onBlur={()=>{blurTimer.current=setTimeout(()=>setFocused(false),140);}}
+            style={{flex:1,minWidth:0,background:"transparent",border:"none",padding:"8px 10px",fontSize:12.5,color:"#cbd5e1",fontFamily:"inherit",outline:"none"}}
+          />
+        </div>
+        {/* Eye visibility toggle (mirrors ToolField pattern). */}
+        {onToggleHidden&&(
+          <Tip text={hidden?"Show on post":"Hide on post"} pos="top" delay={400} wrapStyle={{position:"absolute",right:6,top:0,bottom:0,alignItems:"center",zIndex:2}}>
+            <button onClick={onToggleHidden} style={{width:24,height:24,background:"transparent",border:"none",cursor:"pointer",padding:0,lineHeight:0,display:"flex",alignItems:"center",justifyContent:"center",color:"#64748b",transition:"color .15s"}} onMouseEnter={e=>{e.currentTarget.style.color="#cbd5e1";}} onMouseLeave={e=>{e.currentTarget.style.color="#64748b";}}>
+              {hidden?<Ic name="EyeOff" size={14}/>:<Ic name="Eye" size={14}/>}
+            </button>
+          </Tip>
+        )}
+        {/* Presets dropdown — shown when input is focused. Each row is
+            a {dot + label} so the agent can see the color match before
+            selecting. mousedown (not click) so the input's blur doesn't
+            close the dropdown before the selection registers. */}
+        {focused&&(
+          // Connected dropdown — top:100% (no gap), borderTop:none and
+          // a top-corner zero-radius so the popup looks like an extension
+          // of the input row above. Matches SimpleSelect's visual fuse.
+          <div style={{position:"absolute",top:"100%",left:0,right:0,background:"#181426",border:"1px solid #2d2640",borderTop:"none",borderRadius:"0 0 6px 6px",boxShadow:"0 14px 30px rgba(0,0,0,.5)",zIndex:30,overflow:"hidden"}}>
+            {STATUS_PRESETS.map(p=>(
+              <div
+                key={p.label}
+                onMouseDown={(e)=>{
+                  e.preventDefault();
+                  onChange({label:p.label,color:p.color});
+                  setFocused(false);
+                  // Force-blur the input so the next click on the field
+                  // fires onFocus again and reopens the dropdown.
+                  // Without this, focus stays on the input and clicking
+                  // it does nothing (focused=false, but no focus event).
+                  if(inputRef.current)inputRef.current.blur();
+                }}
+                style={{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",fontSize:12.5,color:"#cbd5e1",cursor:"pointer",transition:"background .12s"}}
+                onMouseEnter={e=>e.currentTarget.style.background="#1d172e"}
+                onMouseLeave={e=>e.currentTarget.style.background=""}
+              >
+                <span style={{width:10,height:10,borderRadius:"50%",background:p.color,boxShadow:"0 0 6px "+p.color+"66"}}/>
+                {p.label}
+              </div>
+            ))}
+          </div>
+        )}
+        {/* Color picker popover — opens from the swatch click. Closes
+            on outside click via the backdrop layer. */}
+        {swatchOpen&&(
+          <>
+            <div onClick={()=>setSwatchOpen(false)} style={{position:"fixed",inset:0,zIndex:40}}/>
+            <div style={{position:"absolute",top:"calc(100% + 4px)",left:0,background:"#100c1a",border:"1px solid #2d2640",borderRadius:8,boxShadow:"0 12px 32px rgba(0,0,0,.55)",zIndex:50,padding:10,display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:8,minWidth:160}}>
+              {STATUS_COLOR_SWATCHES.map(c=>(
+                <button
+                  key={c}
+                  onClick={()=>{onChange({label,color:c});setSwatchOpen(false);}}
+                  style={{width:26,height:26,borderRadius:"50%",background:c,border:c===color?"2px solid #fff":"1.5px solid rgba(255,255,255,.15)",cursor:"pointer",padding:0,boxShadow:"0 0 6px "+c+"66",transition:"transform .12s"}}
+                  onMouseEnter={e=>e.currentTarget.style.transform="scale(1.15)"}
+                  onMouseLeave={e=>e.currentTarget.style.transform=""}
+                />
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+function fieldInputStyle(hidden){
+  return {
+    width:"100%",
+    background:"#181426",
+    border:"1px solid #2d2640",
+    borderRadius:6,
+    padding:"8px 10px",
+    fontSize:12.5,
+    // Slate-300 (#cbd5e1) — softer than near-white. Easier on the
+    // eye against the dark-navy input backgrounds while staying
+    // legible. Matches the textarea text color too so values look
+    // identical across input fields, dropdowns, and the textarea.
+    color:"#cbd5e1",
+    fontFamily:"inherit",
+    outline:"none",
+    boxSizing:"border-box",
+  };
+}
+
+// Themed dropdown — replaces native <select> so we can fully control
+// hover states (the OS-level dropdown menu didn't match our chrome),
+// chevron arrow size + spacing (now small + subtle, like the contacts
+// filters), and exclude the currently-selected option from the open
+// list (no point showing what's already chosen).
+function SimpleSelect({value,options,onChange}){
+  const[open,setOpen]=useState(false);
+  const ref=useRef(null);
+  // Close when clicking outside the component.
+  useEffect(()=>{
+    if(!open)return;
+    const handler=(e)=>{
+      if(ref.current&&!ref.current.contains(e.target))setOpen(false);
+    };
+    document.addEventListener("mousedown",handler);
+    return ()=>document.removeEventListener("mousedown",handler);
+  },[open]);
+  const current=options.find(o=>o.value===value);
+  // Trigger button — matches fieldInputStyle but when the dropdown
+  // is open we round only the TOP corners + remove the bottom border
+  // so the panel below appears as a continuation of the trigger
+  // (consistent with `.tn-dd` elsewhere in the CRM).
+  // Explicit borderBottomColor in BOTH states so React reconciles
+  // cleanly when the dropdown closes. Earlier the closed state
+  // simply omitted the property; React sometimes left the previous
+  // "transparent" value sticking to the DOM, leaving the bottom of
+  // the trigger looking unbordered after the panel closed.
+  const triggerStyle={
+    ...fieldInputStyle(),
+    textAlign:"left",
+    cursor:"pointer",
+    display:"flex",
+    alignItems:"center",
+    justifyContent:"space-between",
+    gap:8,
+    // When open: square the bottom corners + keep the bottom border
+    // visible (so a single hairline separates the trigger from the
+    // panel below — matching the standard CRM dropdown pattern).
+    ...(open
+      ?{borderBottomLeftRadius:0,borderBottomRightRadius:0,borderBottomColor:"#2d2640",position:"relative",zIndex:51}
+      :{borderBottomColor:"#2d2640"}
+    ),
+  };
+  return (
+    <div ref={ref} style={{position:"relative"}}>
+      <button onClick={()=>setOpen(o=>!o)} type="button" style={triggerStyle}>
+        <span style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{current?current.label:""}</span>
+        <Ic name="ChevronDown" size={11} style={{color:"#64748b",flexShrink:0,transform:open?"rotate(180deg)":"rotate(0)",transition:"transform .15s"}}/>
+      </button>
+      {open&&(
+        // Panel is FLUSH with the trigger (top:100%, no gap, top-
+        // corners squared, top-border absent) so the two visually
+        // merge into one continuous surface — same connected look
+        // as the navbar dropdown (.tn-dd).
+        <div className="vp-scroll-dark" style={{position:"absolute",top:"100%",left:0,right:0,background:"#181426",border:"1px solid #2d2640",borderTop:"none",borderRadius:"0 0 6px 6px",boxShadow:"0 14px 30px rgba(0,0,0,.5)",zIndex:50,maxHeight:280,overflowY:"auto",padding:0}}>
+          {options.filter(o=>o.value!==value).map(o=>(
+            <div
+              key={o.value}
+              onClick={()=>{onChange(o.value);setOpen(false);}}
+              style={{padding:"9px 12px",fontSize:12.5,color:"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s"}}
+              onMouseEnter={e=>{e.currentTarget.style.background="rgba(90,82,224,.22)";e.currentTarget.style.color="#fff";}}
+              onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#cbd5e1";}}
+            >
+              {o.label}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Auto-suggest the status pill text from the listing's MLS status.
+// Agents can override via the dropdown in Tools.
+// Status presets — 4 canonical options, each with a brand color that
+// matches the rest of the CRM's status palette. Order is intentional:
+// New Listing first (most common post), then Open House, Price Reduced
+// (urgency), Featured Listing (the catch-all default for evergreen posts).
+//
+// We deliberately dropped "Under Contract" — agents very rarely post a
+// listing that already has a deal on it; if they want a victory-lap
+// post we'll add a "Just Sold" status in Phase 2 with its own card style.
+const STATUS_PRESETS=[
+  {label:"New Listing",      color:"#10b981"}, // emerald
+  {label:"Open House",       color:"#3b82f6"}, // blue
+  {label:"Price Reduced",    color:"#ef4444"}, // red
+  {label:"Featured Listing", color:"#d4af37"}, // gold (default)
+];
+// Free-form color swatches the agent can pick from when overriding the
+// preset color (e.g. they want a custom label like "Coming Soon" with
+// a custom color). Curated to the same brand palette so the post still
+// feels on-brand.
+const STATUS_COLOR_SWATCHES=[
+  "#10b981","#3b82f6","#ef4444","#d4af37",
+  "#8b5cf6","#ec4899","#f97316","#0f1720",
+];
+function defaultStatusPreset(L){
+  // Map MLS status → preset. Anything that doesn't match a current
+  // brand status falls back to Featured Listing (the gold default).
+  const s=L&&L.status?String(L.status).toLowerCase():"";
+  if(s==="listed")  return STATUS_PRESETS[0]; // New Listing
+  if(s==="reduced"||s==="increased") return STATUS_PRESETS[2]; // Price Reduced
+  if(s==="open_house"||s==="oh")     return STATUS_PRESETS[1]; // Open House
+  return STATUS_PRESETS[3]; // Featured Listing (default)
+}
+// Back-compat: some older code still calls defaultStatusText() expecting
+// a plain string. Keep it as a thin wrapper around defaultStatusPreset.
+function defaultStatusText(L){return defaultStatusPreset(L).label;}
+
+// ─────────────────────────────────────────────────────────────────
+// Typeable Date / Time pickers — same UX as the Call modal in
+// activity.jsx (text input + parser + popup), reskinned for the
+// dark-violet social marketing modal palette. Logic mirrors
+// activity.jsx so behavior stays consistent across the app.
+// ─────────────────────────────────────────────────────────────────
+function parseSocialDate(s){
+  if(!s)return null;
+  s=s.trim();
+  const mt=s.match(/^(\d{1,2})[\/\-\.](\d{1,2})(?:[\/\-\.](\d{2,4}))?$/);
+  if(!mt)return null;
+  const mo=parseInt(mt[1]);const da=parseInt(mt[2]);
+  let yr=mt[3]?parseInt(mt[3]):new Date().getFullYear();
+  if(yr<100)yr+=2000;
+  if(mo<1||mo>12||da<1||da>31)return null;
+  const dim=new Date(yr,mo,0).getDate();
+  if(da>dim)return null;
+  return yr+"-"+String(mo).padStart(2,"0")+"-"+String(da).padStart(2,"0");
+}
+function parseSocialTime(s){
+  if(!s)return null;
+  s=s.trim().toLowerCase().replace(/\s+/g,"");
+  let ap=null;
+  if(s.endsWith("am")){ap="am";s=s.slice(0,-2);}
+  else if(s.endsWith("pm")){ap="pm";s=s.slice(0,-2);}
+  else if(s.endsWith("a")){ap="am";s=s.slice(0,-1);}
+  else if(s.endsWith("p")){ap="pm";s=s.slice(0,-1);}
+  let h,m;
+  if(s.includes(":")){const parts=s.split(":");h=parseInt(parts[0]);m=parseInt(parts[1]||"0");}
+  else if(s.length<=2){h=parseInt(s);m=0;}
+  else if(s.length===3){h=parseInt(s.slice(0,1));m=parseInt(s.slice(1));}
+  else if(s.length===4){h=parseInt(s.slice(0,2));m=parseInt(s.slice(2));}
+  else return null;
+  if(isNaN(h)||isNaN(m))return null;
+  if(ap==="pm"&&h<12)h+=12;
+  if(ap==="am"&&h===12)h=0;
+  if(ap==null&&h<8)h+=12;
+  if(h<0||h>23||m<0||m>59)return null;
+  return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0");
+}
+function fmtSocialDateDisplay(ymd){
+  if(!ymd)return"";
+  const p=ymd.split("-");
+  if(p.length!==3)return ymd;
+  return String(parseInt(p[1]))+"/"+String(parseInt(p[2]))+"/"+p[0].slice(2);
+}
+function fmtSocialTimeDisplay(hhmm){
+  if(!hhmm)return"";
+  const p=hhmm.split(":");
+  let h=parseInt(p[0]);const m=parseInt(p[1]||"0");
+  const ap=h>=12?"PM":"AM";
+  h=h%12;if(h===0)h=12;
+  return h+":"+String(m).padStart(2,"0")+" "+ap;
+}
+
+// Dark popup palette (matches modal Aubergine):
+const DT_POP_BG="#100c1a";
+const DT_POP_BORDER="#2d2640";
+const DT_POP_HOVER="#1d172e";
+const DT_BRAND="#5a52e0";
+const DT_MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const DT_DAYS=["S","M","T","W","T","F","S"];
+
+function DatePickerField({value,onChange}){
+  const[text,setText]=useState(()=>fmtSocialDateDisplay(value));
+  const[open,setOpen]=useState(false);
+  const wrapRef=useRef(null);
+  const inputRef=useRef(null);
+  const initial=(value||"").split("-");
+  const[calMonth,setCalMonth]=useState(initial[1]?parseInt(initial[1])-1:new Date().getMonth());
+  const[calYear, setCalYear ]=useState(initial[0]?parseInt(initial[0]):new Date().getFullYear());
+  // Keep the visible text in sync if `value` changes externally.
+  useEffect(()=>{if(!open)setText(fmtSocialDateDisplay(value));},[value,open]);
+  // Click outside closes the popup.
+  useEffect(()=>{
+    const h=(e)=>{if(wrapRef.current&&!wrapRef.current.contains(e.target))setOpen(false);};
+    document.addEventListener("mousedown",h);
+    return()=>document.removeEventListener("mousedown",h);
+  },[]);
+  const commit=()=>{
+    const p=parseSocialDate(text);
+    if(p){onChange(p);setText(fmtSocialDateDisplay(p));}
+    else if(value){setText(fmtSocialDateDisplay(value));}
+    else setText("");
+  };
+  // Build calendar grid for the current calMonth/calYear.
+  const firstDow=new Date(calYear,calMonth,1).getDay();
+  const dim=new Date(calYear,calMonth+1,0).getDate();
+  const cells=[];
+  for(let i=0;i<firstDow;i++)cells.push(null);
+  for(let d=1;d<=dim;d++)cells.push(d);
+  const today=new Date();
+  const[ty,tm,td]=[today.getFullYear(),today.getMonth(),today.getDate()];
+  const[sy,sm,sd]=value?value.split("-").map(Number):[null,null,null];
+  return (
+    <div ref={wrapRef} style={{position:"relative"}}>
+      <div style={{position:"relative"}}>
+        {/* Calendar icon — clickable focus trigger so the input opens
+            the popup even when the user clicks the icon itself, with
+            a hand cursor + brand-purple hover state to read as
+            interactive. zIndex above the input so the click registers. */}
+        <div
+          onClick={()=>{if(inputRef.current)inputRef.current.focus();}}
+          onMouseEnter={e=>{e.currentTarget.style.color="#5a52e0";}}
+          onMouseLeave={e=>{e.currentTarget.style.color="#64748b";}}
+          style={{position:"absolute",left:10,top:0,bottom:0,display:"flex",alignItems:"center",color:"#64748b",cursor:"pointer",transition:"color .15s",zIndex:2}}
+        >
+          <Ic name="Calendar" size={14}/>
+        </div>
+        <input
+          ref={inputRef}
+          value={text}
+          placeholder="MM/DD/YY"
+          onChange={e=>setText(e.target.value)}
+          onFocus={(e)=>{setOpen(true);e.target.select();}}
+          onBlur={commit}
+          onKeyDown={(e)=>{if(e.key==="Enter"){commit();setOpen(false);e.target.blur();}else if(e.key==="Escape"){setOpen(false);e.target.blur();}}}
+          style={{...fieldInputStyle(),paddingLeft:32,cursor:"text"}}
+        />
+      </div>
+      {(
+        // Popup opens UPWARD because the Publish field sits near the
+        // bottom of the Tools column. Always rendered + opacity-toggled
+        // (rather than conditionally mounted) so the unmount/remount
+        // cycle doesn't cause a brief paint flash when closing.
+        <div style={{position:"absolute",bottom:"calc(100% + 4px)",left:0,right:0,background:DT_POP_BG,border:"1px solid "+DT_POP_BORDER,borderRadius:8,boxShadow:"0 -12px 32px rgba(0,0,0,.55)",zIndex:open?60:-1,overflow:"hidden",opacity:open?1:0,pointerEvents:open?"auto":"none",transition:"opacity .12s",visibility:open?"visible":"hidden"}}>
+          {/* Month/year header */}
+          <div style={{background:DT_BRAND,padding:"8px 10px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+            <button onMouseDown={e=>e.preventDefault()} onClick={()=>{if(calMonth===0){setCalMonth(11);setCalYear(y=>y-1);}else setCalMonth(m=>m-1);}} style={{background:"transparent",border:"none",color:"#fff",cursor:"pointer",padding:2,display:"flex"}}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".3px"}}>{DT_MONTHS[calMonth]} {calYear}</span>
+            <button onMouseDown={e=>e.preventDefault()} onClick={()=>{if(calMonth===11){setCalMonth(0);setCalYear(y=>y+1);}else setCalMonth(m=>m+1);}} style={{background:"transparent",border:"none",color:"#fff",cursor:"pointer",padding:2,display:"flex"}}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+          </div>
+          {/* Day-of-week labels — sit on a tinted band that matches the
+              Call modal's gray-on-light treatment, reskinned to a
+              slightly-lighter Aubergine so the row visually separates
+              from the day grid below. */}
+          <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",borderBottom:"1px solid "+DT_POP_BORDER,background:"#251c40"}}>
+            {DT_DAYS.map((d,i)=><div key={i} style={{padding:"7px 0",textAlign:"center",fontSize:9.5,fontWeight:700,color:"#cbd5e1",textTransform:"uppercase",letterSpacing:".6px"}}>{d}</div>)}
+          </div>
+          {/* Day grid */}
+          <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gridAutoRows:"28px",padding:4}}>
+            {cells.map((d,i)=>{
+              if(!d)return<div key={"e"+i}/>;
+              const isT=d===td&&calMonth===tm&&calYear===ty;
+              const isS=d===sd&&calMonth===sm-1&&calYear===sy;
+              return (
+                <div
+                  key={i}
+                  onMouseDown={(e)=>{
+                    e.preventDefault();
+                    const picked=calYear+"-"+String(calMonth+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");
+                    onChange(picked);
+                    setText(fmtSocialDateDisplay(picked));
+                    setOpen(false);
+                  }}
+                  style={{margin:"0 auto",width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:isS?700:isT?600:500,color:isS?"#fff":isT?DT_BRAND:"#cbd5e1",background:isS?DT_BRAND:"transparent",borderRadius:4,cursor:"pointer",transition:"background .12s"}}
+                  onMouseEnter={e=>{if(!isS)e.currentTarget.style.background=DT_POP_HOVER;}}
+                  onMouseLeave={e=>{if(!isS)e.currentTarget.style.background="transparent";}}
+                >{d}</div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TimePickerField({value,onChange}){
+  const[text,setText]=useState(()=>fmtSocialTimeDisplay(value));
+  const[open,setOpen]=useState(false);
+  const wrapRef=useRef(null);
+  const listRef=useRef(null);
+  const inputRef=useRef(null);
+  useEffect(()=>{if(!open)setText(fmtSocialTimeDisplay(value));},[value,open]);
+  useEffect(()=>{
+    const h=(e)=>{if(wrapRef.current&&!wrapRef.current.contains(e.target))setOpen(false);};
+    document.addEventListener("mousedown",h);
+    return()=>document.removeEventListener("mousedown",h);
+  },[]);
+  const commit=()=>{
+    const p=parseSocialTime(text);
+    if(p){onChange(p);setText(fmtSocialTimeDisplay(p));}
+    else if(value){setText(fmtSocialTimeDisplay(value));}
+    else setText("");
+  };
+  // 30-min increments across 24 hours.
+  const allTimes=[];
+  for(let h=0;h<24;h++)for(let m of[0,30])allTimes.push(String(h).padStart(2,"0")+":"+String(m).padStart(2,"0"));
+  // Auto-scroll to current value when opening. We scroll the LIST
+  // container directly via scrollTop instead of using scrollIntoView,
+  // which by default scrolls every ancestor (including the page and
+  // the modal body) — that was causing a visible "flash" / page jump
+  // when the time popup opened and again when it closed.
+  useEffect(()=>{
+    if(!open||!listRef.current)return;
+    const idx=allTimes.indexOf(value);
+    if(idx<0)return;
+    const el=listRef.current.children[idx];
+    if(!el)return;
+    listRef.current.scrollTop=el.offsetTop-(listRef.current.clientHeight/2)+(el.clientHeight/2);
+  },[open]);
+  return (
+    <div ref={wrapRef} style={{position:"relative"}}>
+      <div style={{position:"relative"}}>
+        <div
+          onClick={()=>{if(inputRef.current)inputRef.current.focus();}}
+          onMouseEnter={e=>{e.currentTarget.style.color="#5a52e0";}}
+          onMouseLeave={e=>{e.currentTarget.style.color="#64748b";}}
+          style={{position:"absolute",left:10,top:0,bottom:0,display:"flex",alignItems:"center",color:"#64748b",cursor:"pointer",transition:"color .15s",zIndex:2}}
+        >
+          <Ic name="Timer" size={14}/>
+        </div>
+        <input
+          ref={inputRef}
+          value={text}
+          placeholder="HH:MM AM/PM"
+          onChange={e=>setText(e.target.value)}
+          onFocus={(e)=>{setOpen(true);e.target.select();}}
+          onBlur={commit}
+          onKeyDown={(e)=>{if(e.key==="Enter"){commit();setOpen(false);e.target.blur();}else if(e.key==="Escape"){setOpen(false);e.target.blur();}}}
+          style={{...fieldInputStyle(),paddingLeft:32,cursor:"text"}}
+        />
+      </div>
+      {(
+        // Same upward-flip as the date picker. Always-rendered with
+        // opacity toggle to avoid mount/unmount paint flash on close.
+        <div ref={listRef} className="vp-scroll-dark" style={{position:"absolute",bottom:"calc(100% + 4px)",left:0,right:0,maxHeight:220,overflowY:"auto",background:DT_POP_BG,border:"1px solid "+DT_POP_BORDER,borderRadius:8,boxShadow:"0 -12px 32px rgba(0,0,0,.55)",zIndex:open?60:-1,opacity:open?1:0,pointerEvents:open?"auto":"none",transition:"opacity .12s",visibility:open?"visible":"hidden"}}>
+          {allTimes.map(t=>{
+            const sel=t===value;
+            return (
+              <div
+                key={t}
+                onMouseDown={(e)=>{e.preventDefault();onChange(t);setText(fmtSocialTimeDisplay(t));setOpen(false);}}
+                style={{padding:"7px 12px",fontSize:12,color:sel?"#fff":"#cbd5e1",background:sel?DT_BRAND:"transparent",cursor:"pointer",transition:"background .1s",fontWeight:sel?700:500}}
+                onMouseEnter={e=>{if(!sel)e.currentTarget.style.background=DT_POP_HOVER;}}
+                onMouseLeave={e=>{if(!sel)e.currentTarget.style.background="transparent";}}
+              >{fmtSocialTimeDisplay(t)}</div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SocialPostGenerator({listing,agent,onClose,onSave,setToast}){
+  const[aspectRatio,setAspectRatio]=useState("9:16");
+  // Single universal caption — same text used across all platforms.
+  // Earlier we had per-platform tabs (Instagram / LinkedIn / FB / X
+  // / Email) but agents post the same content everywhere in
+  // practice, so the multi-tab editor was added cognitive load
+  // without value. Email was also misplaced here — emailing a
+  // listing to a contact is a CRM action that lives on the contact
+  // detail page, not in social marketing.
+  const[caption,setCaption]=useState(()=>generateUniversalCaption(listing));
+  // Customization state — pre-filled with the MLS defaults so all
+  // input fields show their actual current value (in regular text
+  // color) instead of empty + placeholder text. Visually
+  // consistent with dropdown fields like Music ("No Music"),
+  // which show their selected value in the same color. Agent edits
+  // the value to override; clearing the field falls back to the
+  // MLS default again via the resolved* logic in the preview.
+  const[customHeadline,setCustomHeadline]=useState(listing.addr||"");
+  const[customSubhead, setCustomSubhead] =useState(listing.city||"");
+  // Status carries BOTH a label and a color now (was just a string).
+  // Defaults to the preset matched against the listing's MLS status,
+  // falling back to "Featured Listing" gold for anything unmatched.
+  const[customStatus,  setCustomStatus]  =useState(()=>defaultStatusPreset(listing));
+  const[customPrice,   setCustomPrice]   =useState(fmtMoney(listing.price));
+  // Hide overlays — toggled by per-field eye icons. Each major
+  // overlay (status / headline / subhead / price) has its own
+  // visibility flag; the eye in the field's header row flips it.
+  const[hideStatus,  setHideStatus]  =useState(false);
+  const[hideHeadline,setHideHeadline]=useState(false);
+  const[hideSubhead, setHideSubhead] =useState(false);
+  const[hidePrice,   setHidePrice]   =useState(false);
+  // Stats and end card don't have corresponding fields, so they
+  // stay always-on for v1 (Phase 2 may surface a separate toggle
+  // if customer feedback wants it).
+  const hideStats=false;
+  const hideEnd=false;
+  // Tone preset — drives animation pace + an optional filter overlay.
+  // "cinematic" (default) = current calm Ken Burns; others bias the
+  // motion or color treatment. Pure-CSS effects, no backend.
+  const[tone,setTone]=useState("cinematic");
+  // Background music — preset selection. Drives a small Web Audio
+  // synthesizer (see useEffect below) that plays ambient drone
+  // tones in the agent's browser while they preview the post. The
+  // selected preset also persists with the saved post so Phase 2
+  // can mix in the corresponding licensed track when rendering MP4.
+  // Music + Voice both default ON so agents discover the features —
+  // BUT actual audio playback is gated by `audioMuted` (true by default)
+  // so the modal never auto-plays sound. The agent toggles a mute
+  // button on the preview to actually hear the post.
+  const[music,setMusic]=useState("luxury");
+  // Voiceover — agent picks an Azure neural voice for the listing
+  // narration. Script is auto-generated from MLS data, editable
+  // inline. Phase 2 ships script + voice id to the backend → Azure
+  // Speech Service → MP3 cached on our CDN → mixed into the post.
+  const[voice,setVoice]=useState("aria");
+  // Mute state — gates BOTH music synth output and voice preview. Default
+  // true so opening the modal is silent. Single toggle button on the
+  // preview panel flips this, and the music useEffect re-runs to start
+  // playback when unmuted.
+  const[audioMuted,setAudioMuted]=useState(true);
+  const[narrationScript,setNarrationScript]=useState(()=>generateNarrationScript(listing));
+  const[isPreviewingVoice,setIsPreviewingVoice]=useState(false);
+  // Use browser SpeechSynthesis to preview the narration — quality
+  // varies by OS, but it's enough for the agent to evaluate timing
+  // and script. Production will use Azure for consistent quality.
+  const previewVoice=()=>{
+    if(!window.speechSynthesis)return;
+    // Stop any currently-playing utterance first.
+    window.speechSynthesis.cancel();
+    if(isPreviewingVoice){setIsPreviewingVoice(false);return;}
+    const utterance=new SpeechSynthesisUtterance(narrationScript);
+    utterance.rate=0.95;     // slightly slower than default — sounds more cinematic
+    utterance.pitch=1.0;
+    utterance.volume=0.95;
+    // Try to match the selected voice to the closest browser voice.
+    try{
+      const voices=window.speechSynthesis.getVoices();
+      const preset=VOICE_PRESETS.find(v=>v.value===voice);
+      if(preset&&preset.browserHints&&voices.length){
+        for(const hint of preset.browserHints){
+          const match=voices.find(v=>v.name.toLowerCase().includes(hint.toLowerCase()));
+          if(match){utterance.voice=match;break;}
+        }
+      }
+    }catch{}
+    utterance.onend=()=>setIsPreviewingVoice(false);
+    utterance.onerror=()=>setIsPreviewingVoice(false);
+    setIsPreviewingVoice(true);
+    window.speechSynthesis.speak(utterance);
+  };
+  // Stop any preview audio when the modal unmounts.
+  useEffect(()=>()=>{try{window.speechSynthesis&&window.speechSynthesis.cancel();}catch{}},[]);
+  // Auto-play voiceover whenever audio is unmuted (and we have a real
+  // voice + script). Re-speaks on `onend` after a short pause so the
+  // narration loops along with the music. Pulls the latest script from
+  // a ref so editing narration mid-playback doesn't restart the line —
+  // edits are picked up on the next loop iteration instead. Cancelled
+  // and torn down whenever the user mutes, switches voice, or unmounts.
+  const narrationRef=useRef(narrationScript);
+  useEffect(()=>{narrationRef.current=narrationScript;},[narrationScript]);
+  useEffect(()=>{
+    if(!window.speechSynthesis)return;
+    if(audioMuted||voice==="none"||voice==="cloned"){
+      try{window.speechSynthesis.cancel();}catch{}
+      setIsPreviewingVoice(false);
+      return;
+    }
+    let cancelled=false;
+    let loopTimer=null;
+    const speak=()=>{
+      if(cancelled)return;
+      const text=(narrationRef.current||"").trim();
+      if(!text)return;
+      const u=new SpeechSynthesisUtterance(text);
+      u.rate=0.95;u.pitch=1.0;u.volume=0.95;
+      try{
+        const voices=window.speechSynthesis.getVoices();
+        const preset=VOICE_PRESETS.find(v=>v.value===voice);
+        if(preset&&preset.browserHints&&voices.length){
+          for(const hint of preset.browserHints){
+            const match=voices.find(v=>v.name.toLowerCase().includes(hint.toLowerCase()));
+            if(match){u.voice=match;break;}
+          }
+        }
+      }catch{}
+      u.onend=()=>{
+        if(cancelled)return;
+        // Brief pause between loops — feels less robotic than back-
+        // to-back recitation and gives the music a beat to breathe.
+        loopTimer=setTimeout(speak,1800);
+      };
+      u.onerror=()=>{if(!cancelled)loopTimer=setTimeout(speak,1800);};
+      window.speechSynthesis.speak(u);
+    };
+    setIsPreviewingVoice(true);
+    speak();
+    return ()=>{
+      cancelled=true;
+      if(loopTimer)clearTimeout(loopTimer);
+      try{window.speechSynthesis.cancel();}catch{}
+      setIsPreviewingVoice(false);
+    };
+  },[audioMuted,voice]);
+  // Web Audio context — created lazily on first non-"none" preset.
+  // Persists across music changes so we don't tear down/rebuild on
+  // every dropdown change. AudioContext creation is gated by a
+  // user gesture (the dropdown click) to satisfy autoplay policies.
+  const audioCtxRef=useRef(null);
+  const audioNodesRef=useRef([]);
+  useEffect(()=>{
+    // Stop any currently-playing tones with a fade-out so we don't
+    // get a hard click when switching presets or selecting "None".
+    const stopExisting=()=>{
+      const ctx=audioCtxRef.current;
+      if(!ctx)return;
+      const nodes=audioNodesRef.current||[];
+      nodes.forEach(({osc,gain})=>{
+        try{
+          gain.gain.cancelScheduledValues(ctx.currentTime);
+          gain.gain.linearRampToValueAtTime(0,ctx.currentTime+0.35);
+          setTimeout(()=>{try{osc.stop();}catch{}},420);
+        }catch{}
+      });
+      audioNodesRef.current=[];
+    };
+    stopExisting();
+    if(music==="none")return;
+    // Audio is muted — don't spin up oscillators at all. We re-run
+    // this effect when audioMuted flips so playback starts on unmute.
+    if(audioMuted)return;
+    // Lazily create the AudioContext on first play. iOS Safari
+    // requires this to happen during a user gesture (the click on
+    // the dropdown counts).
+    if(!audioCtxRef.current){
+      try{audioCtxRef.current=new (window.AudioContext||window.webkitAudioContext)();}catch{return;}
+    }
+    const ctx=audioCtxRef.current;
+    // Resume context if it was auto-suspended by the browser
+    // (Chrome auto-suspends until user gesture; resume() is a noop
+    // if it's already running).
+    try{if(ctx.state==="suspended")ctx.resume();}catch{}
+    // ── Music presets — chord + bass + reverb recipes ───────────
+    // Each preset is a chord stack + a low bass note. The synth
+    // engine adds 3 detuned voices per chord note (chorus richness)
+    // plus a synthesized convolution reverb (~3s tail) for hall
+    // ambience. Sounds noticeably more pleasant than naked oscillators.
+    // Won't match licensed tracks (Phase 2 work) but gives the demo
+    // real audio that varies meaningfully by preset.
+    const PRESETS={
+      inspirational:{wave:"sine",    bass:130.81, notes:[261.63,329.63,392.00,523.25],            reverb:0.55}, // C maj add 8va
+      cinematic:    {wave:"sawtooth",bass:98.00,  notes:[196.00,233.08,293.66,349.23],            reverb:0.7},  // G min triad
+      upbeat:       {wave:"triangle",bass:110.00, notes:[220.00,277.18,329.63,415.30,554.37],     reverb:0.4},  // A maj7
+      ambient:      {wave:"sine",    bass:65.41,  notes:[130.81,196.00,261.63,392.00],            reverb:0.65}, // C ambient stack
+      luxury:       {wave:"sine",    bass:87.31,  notes:[174.61,220.00,261.63,329.63,440.00],     reverb:0.6},  // F maj7 + 9
+    };
+    const preset=PRESETS[music];
+    if(!preset)return;
+    // Build a synthesized hall reverb by generating an exponential-
+    // decay impulse response in a 2-channel buffer. Gives diffuse
+    // tail without needing an external impulse file.
+    const buildReverb=()=>{
+      const seconds=2.8;
+      const length=Math.floor(ctx.sampleRate*seconds);
+      const buffer=ctx.createBuffer(2,length,ctx.sampleRate);
+      for(let ch=0;ch<2;ch++){
+        const data=buffer.getChannelData(ch);
+        for(let i=0;i<length;i++){
+          data[i]=(Math.random()*2-1)*Math.pow(1-i/length,2.2);
+        }
+      }
+      const conv=ctx.createConvolver();
+      conv.buffer=buffer;
+      return conv;
+    };
+    const master=ctx.createGain();
+    master.gain.value=0.075;
+    master.connect(ctx.destination);
+    const reverb=buildReverb();
+    const wetGain=ctx.createGain();
+    wetGain.gain.value=preset.reverb;
+    reverb.connect(wetGain).connect(master);
+    const dryGain=ctx.createGain();
+    dryGain.gain.value=1-preset.reverb*0.3;
+    dryGain.connect(master);
+    // Low-pass filter to soften harsh edges of saw/triangle waves.
+    const filter=ctx.createBiquadFilter();
+    filter.type="lowpass";
+    filter.frequency.value=2200;
+    filter.Q.value=0.4;
+    filter.connect(dryGain);
+    filter.connect(reverb);
+    const startVoice=(freq,detuneCents,gainTarget,attackSec,wave)=>{
+      const osc=ctx.createOscillator();
+      osc.type=wave||preset.wave;
+      osc.frequency.value=freq;
+      osc.detune.value=detuneCents;
+      const gain=ctx.createGain();
+      // Slow attack so the chord swells in pleasantly (film-score pad feel).
+      gain.gain.setValueAtTime(0,ctx.currentTime);
+      gain.gain.linearRampToValueAtTime(gainTarget,ctx.currentTime+attackSec);
+      osc.connect(gain).connect(filter);
+      osc.start();
+      return{osc,gain};
+    };
+    const nodes=[];
+    // Bass — single low note, sine wave, slow attack.
+    nodes.push(startVoice(preset.bass,0,0.5,2.4,"sine"));
+    // Chord — three detuned voices per note for chorus richness.
+    preset.notes.forEach((freq,i)=>{
+      const baseGain=0.35-i*0.04;
+      [-7,0,7].forEach(detune=>{
+        nodes.push(startVoice(freq,detune,baseGain,1.6+i*0.15));
+      });
+    });
+    audioNodesRef.current=nodes;
+    return ()=>{
+      // Cleanup on unmount or next music change — fade out + stop.
+      nodes.forEach(({osc,gain})=>{
+        try{
+          gain.gain.cancelScheduledValues(ctx.currentTime);
+          gain.gain.linearRampToValueAtTime(0,ctx.currentTime+0.35);
+          setTimeout(()=>{try{osc.stop();}catch{}},420);
+        }catch{}
+      });
+    };
+  },[music,audioMuted]);
+  // Stop audio fully when the modal unmounts (close).
+  useEffect(()=>()=>{
+    try{
+      audioNodesRef.current.forEach(({osc})=>{try{osc.stop();}catch{}});
+      if(audioCtxRef.current&&audioCtxRef.current.state!=="closed"){
+        audioCtxRef.current.close();
+      }
+    }catch{}
+  },[]);
+  // Schedule — when set, the post is saved with a scheduled-publish
+  // timestamp. UI only for now; Phase 2 wires this to a real job
+  // queue + platform OAuth so the post actually fires at that time.
+  // Publish defaults to NOW (current date + current time). Two separate
+  // inputs (date + time) so the agent can change one without re-entering
+  // the other. If the user leaves both at the current moment, posting is
+  // immediate; if they bump the date/time forward it becomes a schedule.
+  const _pubInit=(()=>{
+    const t=new Date();
+    const pad=(n)=>String(n).padStart(2,"0");
+    return {
+      date:`${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`,
+      time:`${pad(t.getHours())}:${pad(t.getMinutes())}`,
+    };
+  })();
+  const[publishDate,setPublishDate]=useState(_pubInit.date);
+  const[publishTime,setPublishTime]=useState(_pubInit.time);
+  // Derived: combined ISO-ish string for save payload + schedule check.
+  const scheduleAt=`${publishDate}T${publishTime}`;
+  const scheduleEnabled=(()=>{
+    // "Scheduled" = chosen datetime is more than 60s in the future.
+    const when=new Date(scheduleAt).getTime();
+    return Number.isFinite(when)&&when>Date.now()+60000;
+  })();
+  const setScheduleAt=(v)=>{
+    // Back-compat shim — older callers (datetime-local input) used a
+    // single combined value. Split it back into date + time.
+    const [d,t]=String(v||"").split("T");
+    if(d) setPublishDate(d);
+    if(t) setPublishTime(t.slice(0,5));
+  };
+  const setScheduleEnabled=()=>{}; // no-op now (always implicit from date/time)
+  // Photo state — ordered list of {idx, included} where idx points
+  // back into listing.photos. Preserves both selection (toggle on/off)
+  // and ORDER (drag-drop reorder). Default: first 8 photos selected
+  // (typical post is a 4×2 grid; Instagram caps a carousel at 10
+  // anyway). Listings with more photos than 8 default to first 8
+  // selected; agent uses "+ Add photos" to bring more in.
+  const DEFAULT_PHOTO_COUNT=8;
+  const[photoState,setPhotoState]=useState(()=>
+    (listing.photos||[]).map((_,i)=>({idx:i,included:i<DEFAULT_PHOTO_COUNT}))
+  );
+  const[photoPickerOpen,setPhotoPickerOpen]=useState(false);
+  const[draggedPos,setDraggedPos]=useState(null);
+  // Position the drop indicator hovers over while dragging — gives
+  // the agent a clear visual of "drop will happen HERE" instead of
+  // relying on the browser's faded-ghost feedback alone.
+  const[dragOverPos,setDragOverPos]=useState(null);
+  // Mouse position used to render our custom drag ghost. Native HTML5
+  // drag image is a frozen snapshot from dragstart, so we suppress it
+  // (transparent setDragImage) and follow the cursor manually here.
+  // Updates on every dragover event from the photo grid.
+  const[ghostPos,setGhostPos]=useState({x:0,y:0});
+  // Card dimensions captured at dragstart so the floating ghost matches
+  // the actual photo card size in the grid. Without this the ghost was
+  // hard-coded to 60×60 which looked tiny compared to the source.
+  const[ghostSize,setGhostSize]=useState({w:120,h:80});
+  // Which photo card the cursor is currently over (for hover overlay
+  // visibility). Stored as React state instead of mutated inline DOM
+  // style — when cards reorder on drop, React reuses DOM nodes and
+  // any leftover inline opacity:1 from the previous position would
+  // visibly stick to the wrong card. State-driven hover avoids that.
+  const[hoveredPos,setHoveredPos]=useState(null);
+  const togglePhotoAt=(pos)=>{
+    setPhotoState(prev=>{
+      const next=prev.map((p,i)=>i===pos?{...p,included:!p.included}:p);
+      // At least one photo must remain selected.
+      if(!next.some(p=>p.included)){
+        setToast&&setToast("Keep at least one photo","");
+        return prev;
+      }
+      return next;
+    });
+  };
+  const movePhoto=(fromPos,toPos)=>{
+    if(fromPos===toPos)return;
+    setPhotoState(prev=>{
+      const next=[...prev];
+      const[moved]=next.splice(fromPos,1);
+      next.splice(toPos,0,moved);
+      return next;
+    });
+  };
+  // Build the photo subset the preview animates over.
+  const effectivePhotos=photoState.filter(p=>p.included).map(p=>listing.photos[p.idx]);
+  const effectiveListing={...listing,photos:effectivePhotos};
+  useEffect(()=>{ensureSocialStyles();},[]);
+  // Mount-in animation parity with the connect-modal pattern.
+  const[mounted,setMounted]=useState(false);
+  useEffect(()=>{const t=setTimeout(()=>setMounted(true),60);return()=>clearTimeout(t);},[]);
+
+  // Accurate platform SVG marks instead of generic emojis. Each is a
+  // simplified single-path version of the brand glyph (Instagram
+  // camera outline, LinkedIn "in" tile, Facebook "f", X mark, mail
+  // envelope) drawn in the tab's text color so the selected-tab
+  // brand color flows through naturally.
+  const PlatformGlyph=({platform,size})=>{
+    const sz=size||14;
+    const p={width:sz,height:sz,viewBox:"0 0 24 24",style:{flexShrink:0}};
+    if(platform==="instagram")return <svg {...p} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>;
+    if(platform==="linkedin")return <svg {...p} fill="currentColor"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.45v6.29zM5.34 7.43a2.06 2.06 0 110-4.12 2.06 2.06 0 010 4.12zM7.12 20.45H3.55V9h3.57v11.45zM22.23 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.46c.97 0 1.77-.77 1.77-1.73V1.73C24 .77 23.2 0 22.22 0h.01z"/></svg>;
+    if(platform==="facebook")return <svg {...p} fill="currentColor"><path d="M24 12.07C24 5.45 18.63.07 12 .07S0 5.45 0 12.07c0 5.99 4.39 10.95 10.13 11.85v-8.38H7.08v-3.47h3.05V9.43c0-3.01 1.79-4.67 4.53-4.67 1.31 0 2.69.23 2.69.23v2.95h-1.51c-1.49 0-1.96.93-1.96 1.87v2.25h3.33l-.53 3.47h-2.8v8.38C19.61 23.03 24 18.06 24 12.07z"/></svg>;
+    if(platform==="x")return <svg {...p} fill="currentColor"><path d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24H16.17l-5.21-6.82-5.97 6.82H1.68l7.73-8.84L1.25 2.25H8.08l4.71 6.23 5.45-6.23zm-1.16 17.52h1.83L7.08 4.13H5.12l11.96 15.64z"/></svg>;
+    if(platform==="email")return <svg {...p} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>;
+    return null;
+  };
+  // Platform metadata kept around for the future "Open in <platform>"
+  // share actions in Phase 2 (when we wire OAuth posting). The
+  // platformMeta + PlatformGlyph helpers above stay as utilities;
+  // the in-modal tab UI was removed since the agent now writes a
+  // single universal caption.
+  const _unused_platformMeta_kept_for_phase2={
+    instagram:{label:"Instagram",color:"#E1306C"},
+    linkedin: {label:"LinkedIn", color:"#0A66C2"},
+    facebook: {label:"Facebook", color:"#1877F2"},
+    x:        {label:"X",        color:"#FFFFFF"},
+    email:    {label:"Email",    color:"#5a52e0"},
+  };
+  // Regenerate the universal caption — gives a different variant
+  // each time (the generator picks randomly from multiple openers,
+  // closers, and hashtag pools).
+  const regenerate=()=>{
+    setCaption(generateUniversalCaption(listing));
+    setToast&&setToast("Generated new caption","");
+  };
+
+  // (Removed: copyToClipboard + openInPlatform helpers.) Direct
+  // posting is Phase 2 work — it needs platform OAuth + app review.
+  // Until then, the agent edits the caption inline and clicks Save
+  // to keep the post in their history; pasting into a platform is a
+  // manual step done outside this app.
+
+  // Save → write to localStorage history + close.
+  const handleSave=()=>{
+    const post={
+      id:"sp_"+Date.now()+"_"+Math.random().toString(36).slice(2,8),
+      listingId:listing.id,
+      listingAddr:listing.addr,
+      listingCity:listing.city,
+      primaryPhoto:effectivePhotos[0]||(listing.photos||[])[0]||"",
+      caption,
+      aspectRatio,
+      // Customization snapshot — persisted so re-opening the post in
+      // the generator restores everything the agent had set up.
+      customHeadline,customSubhead,customStatus,customPrice,
+      tone,music,voice,narrationScript,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,
+      // Photo state — preserves the agent's reorder + selection.
+      photoOrder:photoState,
+      // Schedule — null when "Save Now" is selected, otherwise the
+      // ISO timestamp the agent chose. Phase 2's job runner consumes
+      // this to actually fire the post at that time.
+      scheduledAt:scheduleEnabled?scheduleAt:null,
+      createdAt:new Date().toISOString(),
+    };
+    saveSocialPostToStorage(post);
+    onSave&&onSave(post);
+    if(scheduleEnabled){
+      const when=new Date(scheduleAt);
+      const niceWhen=when.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" at "+when.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
+      setToast&&setToast(`Scheduled for ${niceWhen}`,"");
+    } else {
+      setToast&&setToast("Post created · Saved to your history","");
+    }
+    onClose();
+  };
+
+  return (
+    <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1500,padding:24,opacity:mounted?1:0,transition:"opacity .35s ease-out"}}>
+      <div onClick={e=>e.stopPropagation()} style={{background:"#0f172a",borderRadius:14,width:"100%",maxWidth:1500,maxHeight:"calc(100vh - 48px)",display:"flex",flexDirection:"column",boxShadow:"0 30px 80px rgba(0,0,0,.45)",overflow:"hidden",transform:mounted?"scale(1) translateY(0)":"scale(.96) translateY(-12px)",transition:"transform .45s cubic-bezier(.2,.9,.3,1.05)"}}>
+        {/* Header — title on the left, social platform icons absolute-
+            centered (showing where the post is going), close X on
+            the right. Centering the icons makes the modal's purpose
+            immediately legible: this is for posting to social media. */}
+        <div style={{background:"#5a52e0",padding:"14px 20px",display:"flex",alignItems:"center",flexShrink:0,borderBottom:"1px solid rgba(255,255,255,.1)",position:"relative"}}>
+          <div style={{display:"flex",alignItems:"center",gap:10}}>
+            <Ic name="Send" size={18} style={{color:"#fff"}}/>
+            <span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".4px",textTransform:"uppercase"}}>Create Social Media Post</span>
+          </div>
+          {/* Platform icons — absolute-centered so they sit at the
+              true visual middle of the header regardless of title /
+              close button widths. Color: light gold accent so they
+              read clearly against the purple chrome. */}
+          <div style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%,-50%)",display:"flex",alignItems:"center",gap:14,color:"rgba(255,255,255,.95)"}}>
+            {/* Instagram is OUTLINED while the others are FILLED, so
+                visually reads smaller at the same numeric size. Bumping
+                Instagram size to balance the optical weight across all
+                four platform marks. */}
+            <PlatformGlyph platform="instagram" size={17}/>
+            <PlatformGlyph platform="linkedin" size={15}/>
+            <PlatformGlyph platform="facebook" size={15}/>
+            <PlatformGlyph platform="x" size={14}/>
+          </div>
+          <div style={{marginLeft:"auto",cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:4,transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.color="#fff";e.currentTarget.style.background="rgba(255,255,255,.15)";}} onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";e.currentTarget.style.background="transparent";}} onClick={onClose}>
+            <Ic name="X" size={16}/>
+          </div>
+        </div>
+        {/* Body — three EQUAL columns (Preview / Tools / Caption+Save).
+            overflow-x: hidden prevents the modal from ever showing a
+            horizontal scrollbar; per-column overflow:auto handles
+            internal vertical scroll. */}
+        <div style={{flex:1,minHeight:0,display:"flex",overflowX:"hidden",overflowY:"hidden"}}>
+          {/* PREVIEW PANEL — flex:1 (equal share). Just the post,
+              centered. Tools and Caption columns share the same
+              flex:1 below, giving all three equal generous space. */}
+          <div style={{flex:1,minWidth:0,padding:"24px",borderRight:"1px solid #2d2640",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",height:"min(820px, calc(100vh - 110px))",background:"#000"}}>
+            <AnimatedPostPreview
+              listing={effectiveListing}
+              agent={agent}
+              aspectRatio={aspectRatio}
+              headline={customHeadline}
+              subhead={customSubhead}
+              statusText={customStatus}
+              priceText={customPrice}
+              hidePrice={hidePrice}
+              hideStats={hideStats}
+              hideStatus={hideStatus}
+              hideHeadline={hideHeadline}
+              hideSubhead={hideSubhead}
+              hideEnd={hideEnd}
+              tone={tone}
+              audioMuted={audioMuted}
+              onToggleMute={()=>setAudioMuted(m=>!m)}
+            />
+          </div>
+          {/* TOOLS PANEL — flex:1 equal share. Controls for the post.
+              Aspect, tone, status, headline / subhead overrides,
+              photo grid with drag-reorder + toggle. Scrolls
+              vertically if content exceeds the panel height. */}
+          <div className="vp-scroll-dark" style={{flex:1,minWidth:0,padding:"28px 22px 14px",borderRight:"1px solid #2d2640",display:"flex",flexDirection:"column",gap:18,height:"min(820px, calc(100vh - 110px))",overflowY:"auto",background:"#0e0a1c"}}>
+            {/* VIDEO PRODUCTION section — visual + audio styling fields */}
+            <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase",marginBottom:-2}}>Video Production</div>
+            {/* Paired-field rows save vertical space — Format/Tone,
+                Voiceover/Music. */}
+            <div style={{display:"flex",gap:14}}>
+              <div style={{flex:1,minWidth:0}}>
+                <ToolField label="Format">
+                  <SimpleSelect value={aspectRatio} onChange={setAspectRatio} options={[
+                    {value:"9:16",label:"Reels – 9:16"},
+                    {value:"1:1", label:"Feed – 1:1"},
+                    {value:"16:9",label:"LinkedIn – 16:9"},
+                  ]}/>
+                </ToolField>
+              </div>
+              <div style={{flex:1,minWidth:0}}>
+                <ToolField label="Tone">
+                  <SimpleSelect value={tone} onChange={setTone} options={[
+                    {value:"cinematic",label:"Cinematic"},
+                    {value:"energetic",label:"Energetic"},
+                    {value:"lifestyle",label:"Lifestyle"},
+                    {value:"luxury",   label:"Luxury"},
+                  ]}/>
+                </ToolField>
+              </div>
+            </div>
+            <div style={{display:"flex",gap:14}}>
+              <div style={{flex:1,minWidth:0}}>
+                <ToolField label="Voiceover">
+                  <SimpleSelect
+                    value={voice}
+                    onChange={(v)=>{
+                      // The auto-play useEffect tears down the current
+                      // utterance whenever `voice` changes, so we just
+                      // need to set the new value — no manual cancel.
+                      setVoice(v);
+                    }}
+                    options={VOICE_PRESETS.map(p=>({
+                      value:p.value,
+                      label:p.value==="cloned"?"Cloned (Phase 2)":p.label.split(" — ")[0],
+                    }))}
+                  />
+                </ToolField>
+              </div>
+              <div style={{flex:1,minWidth:0}}>
+                <ToolField label="Music">
+                  <SimpleSelect value={music} onChange={setMusic} options={[
+                    {value:"none",         label:"No Music"},
+                    {value:"inspirational",label:"Inspirational"},
+                    {value:"cinematic",    label:"Cinematic"},
+                    {value:"upbeat",       label:"Upbeat"},
+                    {value:"ambient",      label:"Ambient"},
+                    {value:"luxury",       label:"Luxury"},
+                  ]}/>
+                </ToolField>
+              </div>
+            </div>
+            {/* LISTING DETAILS section — text overlays drawn on top
+                of the post (Status Tag, Headline, Subhead, Price). */}
+            <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase",marginBottom:-2,marginTop:10}}>Listing Details</div>
+            <div style={{display:"flex",gap:14}}>
+              <div style={{flex:1,minWidth:0}}>
+                <StatusField
+                  label={customStatus.label}
+                  color={customStatus.color}
+                  onChange={setCustomStatus}
+                  hidden={hideStatus}
+                  onToggleHidden={()=>setHideStatus(!hideStatus)}
+                />
+              </div>
+              <div style={{flex:1,minWidth:0}}>
+                <ToolField label="Headline" hidden={hideHeadline} onToggleHidden={()=>setHideHeadline(!hideHeadline)}>
+                  <input value={customHeadline} onChange={e=>setCustomHeadline(e.target.value)} placeholder={listing.addr} style={{...fieldInputStyle(),paddingRight:36}}/>
+                </ToolField>
+              </div>
+            </div>
+            <div style={{display:"flex",gap:14}}>
+              <div style={{flex:1,minWidth:0}}>
+                <ToolField label="Subhead" hidden={hideSubhead} onToggleHidden={()=>setHideSubhead(!hideSubhead)}>
+                  <input value={customSubhead} onChange={e=>setCustomSubhead(e.target.value)} placeholder={listing.city} style={{...fieldInputStyle(),paddingRight:36}}/>
+                </ToolField>
+              </div>
+              <div style={{flex:1,minWidth:0}}>
+                <ToolField label="Price" hidden={hidePrice} onToggleHidden={()=>setHidePrice(!hidePrice)}>
+                  <input value={customPrice} onChange={e=>setCustomPrice(e.target.value)} placeholder={fmtMoney(listing.price)} style={{...fieldInputStyle(),paddingRight:36}}/>
+                </ToolField>
+              </div>
+            </div>
+            {/* Publish — moved to the Caption column footer to free
+                vertical space here in Tools so the photo strip
+                consistently fits without panel scroll. */}
+            {/* Photo strip — shows only INCLUDED photos in a 4-column
+                grid. Drag to reorder, hover an entry to reveal an X
+                that removes it from the post (the photo stays in the
+                listing's full set, just deselected). Total post photo
+                count + "+ Add photos" link sit below the grid. */}
+            <div style={{marginTop:10}}>
+              {/* Photos section title — promoted to the same visual
+                  weight as VIDEO PRODUCTION / LISTING DETAILS / PUBLISH
+                  since it's a top-level section, not a field. The
+                  "+ Add photos" action lives inline on the right of the
+                  title row instead of as a separate dashed button —
+                  fewer visual lanes, more like Notion / Linear inline
+                  actions. */}
+              <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",marginBottom:10}}>
+                <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase"}}>Photos</div>
+                {photoState.some(p=>!p.included)&&(
+                  <button onClick={()=>setPhotoPickerOpen(true)} style={{background:"transparent",border:"none",color:"#64748b",fontSize:11,fontWeight:700,cursor:"pointer",padding:"0 2px",display:"inline-flex",alignItems:"center",gap:4,letterSpacing:".2px",transition:"color .15s"}} onMouseEnter={e=>e.currentTarget.style.color="#5a52e0"} onMouseLeave={e=>e.currentTarget.style.color="#64748b"}>
+                    <Ic name="Plus" size={12}/> Add Photos
+                  </button>
+                )}
+              </div>
+              {/* Photo strip — natural height, no internal scroll.
+                  Earlier we capped this at maxHeight: 280 with
+                  overflow: auto, but that nested a scroll INSIDE the
+                  panel's own scroll — when 8 photos sat at the bottom
+                  of a panel that was already scrolling, only the first
+                  row was visible until the user scrolled the strip
+                  too. With natural height the panel handles all
+                  scrolling and 2 rows of 8 photos always render fully
+                  once the section comes into view. */}
+              <div style={{display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:6}}>
+                {photoState.map((p,pos)=>p.included&&(
+                  <div
+                    key={`${p.idx}-${pos}`}
+                    draggable
+                    onDragStart={(e)=>{
+                      setDraggedPos(pos);
+                      try{e.dataTransfer.effectAllowed="move";}catch{}
+                      // Suppress the browser's native drag image (a
+                      // 1×1 transparent canvas) so our custom floating
+                      // ghost can show the live destination number.
+                      try{
+                        const c=document.createElement("canvas");c.width=1;c.height=1;
+                        e.dataTransfer.setDragImage(c,0,0);
+                      }catch{}
+                      // Capture the source card's actual dimensions so
+                      // the floating ghost is the same size as the card
+                      // — matches the user's expectation of "this thing
+                      // I'm dragging" rather than a tiny 60px thumbnail.
+                      const r=e.currentTarget.getBoundingClientRect();
+                      setGhostSize({w:r.width,h:r.height});
+                      setGhostPos({x:e.clientX,y:e.clientY});
+                    }}
+                    onDragOver={(e)=>{e.preventDefault();setGhostPos({x:e.clientX,y:e.clientY});if(draggedPos!==null&&draggedPos!==pos)setDragOverPos(pos);}}
+                    onDragLeave={(e)=>{if(dragOverPos===pos)setDragOverPos(null);}}
+                    onDrop={(e)=>{
+                      e.preventDefault();
+                      if(draggedPos!==null&&draggedPos!==pos)movePhoto(draggedPos,pos);
+                      setDraggedPos(null);
+                      setDragOverPos(null);
+                    }}
+                    onDragEnd={()=>{setDraggedPos(null);setDragOverPos(null);}}
+                    style={{
+                      position:"relative",
+                      aspectRatio:"3 / 2",
+                      borderRadius:6,
+                      overflow:"hidden",
+                      // grab/grabbing cursor matches the actual drag
+                      // state — when the agent grabs a photo and is
+                      // dragging it, cursor switches to grabbing.
+                      cursor:draggedPos===pos?"grabbing":"grab",
+                      // Strong purple highlight on the drop-target
+                      // photo so the agent SEES exactly where the
+                      // dragged photo will be placed.
+                      border:dragOverPos===pos?"2px solid #5a52e0":"1.5px solid #2d2640",
+                      // Source photo dims while being dragged.
+                      opacity:draggedPos===pos?.4:1,
+                      transition:"opacity .15s, border-color .15s",
+                    }}
+                    onMouseEnter={()=>setHoveredPos(pos)}
+                    onMouseLeave={()=>setHoveredPos(p=>p===pos?null:p)}
+                  >
+                    <div style={{position:"absolute",inset:0,backgroundImage:`url("${listing.photos[p.idx]}")`,backgroundSize:"cover",backgroundPosition:"center"}}/>
+                    {/* Position number — circular dark badge, always
+                        visible in upper-left. While dragging, the badge
+                        on the SOURCE card displays the *destination*
+                        position instead of its own — so the dimmed
+                        source card visually previews "this is where
+                        I'll land if I drop here." The browser's native
+                        drag image is a static snapshot from dragstart
+                        and can't be mutated mid-drag, so updating the
+                        source card itself (opacity .4 makes it the
+                        clear "ghost") is the pragmatic substitute. */}
+                    <div style={{position:"absolute",top:4,left:4,width:18,height:18,borderRadius:"50%",background:"rgba(0,0,0,.7)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:600,color:"#fff",letterSpacing:0,pointerEvents:"none",zIndex:1,WebkitFontSmoothing:"antialiased",MozOsxFontSmoothing:"grayscale"}}>
+                      {pos+1}
+                    </div>
+                    {/* Hover overlay — translucent dark wash + a
+                        subtle centered move icon (smaller, dimmer
+                        than before) cueing "you can drag this". */}
+                    <div style={{position:"absolute",inset:0,background:"rgba(0,0,0,.35)",opacity:hoveredPos===pos?1:0,transition:"opacity .15s",pointerEvents:"none",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.75)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/>
+                      </svg>
+                    </div>
+                    {/* Hover-revealed X for remove. */}
+                    <div
+                      onClick={(e)=>{e.stopPropagation();togglePhotoAt(pos);}}
+                      onMouseEnter={e=>{e.currentTarget.style.background="rgba(239,68,68,.95)";}}
+                      onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.7)";}}
+                      style={{position:"absolute",top:4,right:4,width:18,height:18,borderRadius:"50%",background:"rgba(0,0,0,.7)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",opacity:hoveredPos===pos?1:0,transition:"opacity .15s, background .15s",color:"#fff",zIndex:2,pointerEvents:hoveredPos===pos?"auto":"none",boxShadow:"0 1px 3px rgba(0,0,0,.4)"}}>
+                      <Ic name="X" size={10}/>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {/* Custom drag ghost — follows the cursor while dragging
+                  a photo. Shows the LIVE destination number (where the
+                  photo will land if dropped now), which is what the
+                  user actually wants to see. Rendered via portal-style
+                  fixed positioning so it floats above all panel chrome.
+                  Hidden by pointer-events:none so it doesn't block the
+                  drop targets underneath. */}
+              {draggedPos!==null&&(()=>{
+                const src=photoState[draggedPos];
+                if(!src)return null;
+                const targetNum=(dragOverPos!==null?dragOverPos:draggedPos)+1;
+                // Ghost matches the source card's exact dimensions so
+                // it visually reads as "the card you grabbed", anchored
+                // to the cursor at the card's center.
+                return ReactDOM.createPortal(
+                  <div style={{position:"fixed",top:ghostPos.y-ghostSize.h/2,left:ghostPos.x-ghostSize.w/2,width:ghostSize.w,height:ghostSize.h,borderRadius:6,backgroundImage:`url("${listing.photos[src.idx]}")`,backgroundSize:"cover",backgroundPosition:"center",pointerEvents:"none",zIndex:9999,boxShadow:"0 12px 32px rgba(0,0,0,.55), 0 0 0 2px #5a52e0",opacity:.95}}>
+                    <div style={{position:"absolute",top:4,left:4,width:18,height:18,borderRadius:"50%",background:"rgba(0,0,0,.7)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:600,color:"#fff",boxShadow:"0 1px 3px rgba(0,0,0,.4)"}}>{targetNum}</div>
+                  </div>,
+                  document.body
+                );
+              })()}
+              {/* Loops-every summary — sits below the grid since photo
+                  count is what drives loop length. Cause-and-effect
+                  link is now visually obvious. Slot timing comes from
+                  the tone preset (cinematic 3.5s / energetic 2.4s /
+                  lifestyle 3.5s / luxury 4.5s) plus +1 slot for the
+                  agent end card. */}
+              <div style={{marginTop:10,fontSize:11,color:"#64748b",letterSpacing:".2px",textAlign:"center"}}>
+                {(()=>{
+                  const slot=tone==="energetic"?2400:tone==="luxury"?4500:3500;
+                  const included=photoState.filter(p=>p.included).length||1;
+                  return Math.round(slot*(included+1)/1000);
+                })()}s Video · {photoState.filter(p=>p.included).length} Photos
+              </div>
+            </div>
+            {/* PUBLISH — section header (matches VIDEO PRODUCTION /
+                LISTING DETAILS style) followed by a Date + Time pair.
+                Both default to "now" so the post fires immediately
+                unless the agent bumps the datetime forward. */}
+            <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase",marginTop:10,marginBottom:-2}}>Publish</div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
+              <ToolField label="Date">
+                <DatePickerField value={publishDate} onChange={setPublishDate}/>
+              </ToolField>
+              <ToolField label="Time">
+                <TimePickerField value={publishTime} onChange={setPublishTime}/>
+              </ToolField>
+            </div>
+            {/* SAVE button — anchored at the bottom of Tools (centered).
+                Moved here from the Caption column so the Caption column
+                can give Post + Narration textareas more vertical room. */}
+            <div style={{display:"flex",alignItems:"center",justifyContent:"center",marginTop:6}}>
+              <button onClick={handleSave} style={{background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}>
+                {/* Stars (multi-sparkle cluster) — distinct from the
+                    single Sparkles used on per-field AI Generate
+                    buttons. Wrapping the text in an explicit span so
+                    the icon + label are an explicit two-flex-item pair
+                    centered inside the button via justifyContent. */}
+                <Ic name="Stars" size={15}/>
+                <span>{scheduleEnabled?"SCHEDULE":"CREATE"}</span>
+              </button>
+            </div>
+          </div>
+          {/* CAPTION + SAVE — flex:1 equal share. Platform tabs +
+              editable copy + regenerate + Save button at bottom. */}
+          <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",padding:"28px 24px 24px",gap:28,height:"min(820px, calc(100vh - 110px))",background:"#0e0a1c"}}>
+            {/* Platform tabs — compacted padding/gap so all 5 fit
+                inside an equal-share column without overflow. Each
+                tab gets just enough padding to read cleanly; the
+                selected one is bolded + colored-underline. */}
+            {/* POST compose box — flex:1 share with the Narration
+                compose box below, so both have equal height. */}
+            <div style={{flex:1,minHeight:0,display:"flex",flexDirection:"column"}}>
+              {/* Title row — same hierarchy as Column B's section
+                  headers (VIDEO PRODUCTION etc.) since this IS a
+                  section title, not a field label. Character indicator
+                  pairs with the title on the right and behaves like a
+                  Twitter-style countdown so agents instantly recognize
+                  the pattern: gray when there's plenty of room, amber
+                  in the last 30, red once they go over. The 280 cap is
+                  the most restrictive of the social platforms (X);
+                  IG/LinkedIn/FB tolerate much more so 280 is a
+                  practical lowest-common-denominator. */}
+              <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",marginBottom:10}}>
+                <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase"}}>Social Media Post</div>
+                {(()=>{
+                  const MAX=280;
+                  const remaining=MAX-caption.length;
+                  const color=remaining<0?"#ef4444":remaining<=30?"#f4bd58":"#64748b";
+                  const num=remaining<0?Math.abs(remaining):remaining;
+                  const verb=remaining<0?"Over":"Left";
+                  // "Characters" spelled out here (vs. just "Left") so
+                  // the agent learns the unit. The narration counter
+                  // doesn't repeat it — once you've seen it on the post
+                  // counter, you know what's being measured, and the
+                  // narration line already runs longer ("for 32s Video"
+                  // tail) so adding the word would make it too dense.
+                  return (
+                    <div style={{fontSize:11,color,letterSpacing:".2px",fontWeight:remaining<=30?700:500,transition:"color .15s"}}>
+                      {num} Characters {verb} of {MAX} Max
+                    </div>
+                  );
+                })()}
+              </div>
+              <div style={{flex:1,minHeight:0,position:"relative",display:"flex",flexDirection:"column",border:"1px solid #2d2640",borderRadius:8,overflow:"hidden",background:"#181426"}}>
+                <textarea className="vp-scroll-dark" value={caption} onChange={e=>setCaption(e.target.value)} style={{flex:1,minHeight:80,background:"#181426",border:"none",padding:"12px 14px",fontSize:13,color:"#cbd5e1",fontFamily:"inherit",lineHeight:1.55,resize:"none",outline:"none",whiteSpace:"pre-wrap"}}/>
+                <button onClick={regenerate} style={{width:"100%",background:"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:"#cbd5e1",fontSize:12,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px"}} onMouseEnter={e=>{e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
+                  <Ic name="Sparkles" size={14} style={{color:"currentColor"}}/>
+                  AI Generate
+                </button>
+              </div>
+            </div>
+            {/* Voiceover dropdown moved to Tools column (paired with
+                Music). Narration script stays here in Caption since
+                it's a textarea — appears when a voice is selected. */}
+            {/* Narration Script — same compose-box shape as POST so
+                they read as a matched pair. flex:1 share gives them
+                equal height. Footer has Regenerate + Preview side by
+                side instead of a single AI Generate button. */}
+            {voice!=="none"&&(
+              <div style={{flex:1,minHeight:0,display:"flex",flexDirection:"column"}}>
+                {/* Title + dynamic budget. Narration is read aloud over
+                    the looping video, so any script longer than the loop
+                    gets cut off mid-sentence on restart. Budget =
+                    loop_seconds × ~12.5 chars/sec (typical TTS speaking
+                    rate of ~150 wpm). Updates live as photos / tone
+                    change. Same color cadence as the post countdown:
+                    gray → amber (last 15%) → red (over). */}
+                <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",marginBottom:10}}>
+                  <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase"}}>Video Narration</div>
+                  {(()=>{
+                    const slot=tone==="energetic"?2400:tone==="luxury"?4500:3500;
+                    const included=photoState.filter(p=>p.included).length||1;
+                    const loopSec=Math.round(slot*(included+1)/1000);
+                    const budget=computeNarrationBudget({tone,photoCount:included});
+                    const remaining=budget-narrationScript.length;
+                    // Narration uses gray (under) → red (over) only.
+                    // The amber warning band that the post counter uses
+                    // doesn't make sense here: AI Generate intentionally
+                    // fills ~95% of the budget, which would trigger the
+                    // amber state right after generation — looking like
+                    // a warning when the script is actually correct.
+                    const over=remaining<0;
+                    const color=over?"#ef4444":"#64748b";
+                    const num=over?Math.abs(remaining):remaining;
+                    const verb=over?"Over":"Left";
+                    return (
+                      <div style={{fontSize:11,color,letterSpacing:".2px",fontWeight:over?700:500,transition:"color .15s"}}>
+                        {num} {verb} of {budget} for {loopSec}s Video
+                      </div>
+                    );
+                  })()}
+                </div>
+                <div style={{flex:1,minHeight:0,position:"relative",display:"flex",flexDirection:"column",border:"1px solid #2d2640",borderRadius:8,overflow:"hidden",background:"#181426"}}>
+                  <textarea className="vp-scroll-dark" value={narrationScript} onChange={e=>setNarrationScript(e.target.value)} style={{flex:1,minHeight:80,background:"#181426",border:"none",padding:"16px 18px",fontSize:13,color:"#cbd5e1",fontFamily:"inherit",lineHeight:2.4,resize:"none",outline:"none",whiteSpace:"pre-wrap"}}/>
+                  {/* AI Generate — full width now that the standalone
+                      Preview button is gone. Voiceover plays live in
+                      the post preview when the agent unmutes, so a
+                      separate preview action is redundant. */}
+                  <button onClick={()=>{
+                    // Re-fit narration to the CURRENT video duration on
+                    // every explicit click. Initial load uses the
+                    // 8-photo cinematic default (in useState); after
+                    // that we only regenerate when the agent asks for
+                    // it, so we never overwrite their edits behind their
+                    // back. If the photo count or tone changed since the
+                    // last generate, the character indicator goes
+                    // amber/red — that's their cue to click again.
+                    const photoCount=photoState.filter(p=>p.included).length;
+                    setNarrationScript(generateNarrationScript(listing,computeNarrationBudget({tone,photoCount})));
+                  }} style={{width:"100%",background:"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:"#cbd5e1",fontSize:12,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px"}} onMouseEnter={e=>{e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
+                    <Ic name="Sparkles" size={14}/> AI Generate
+                  </button>
+                </div>
+                {voice==="cloned"&&(
+                  <div style={{fontSize:9.5,color:"#475569",marginTop:6,lineHeight:1.5}}>
+                    Your cloned voice ships in Phase 2 — record 60s of audio once, narrate every listing forever.
+                  </div>
+                )}
+              </div>
+            )}
+            {/* Publish + Save moved to Tools column (below Photos)
+                so Caption column can give Post + Narration textareas
+                more vertical room. */}
+          </div>
+        </div>
+      </div>
+      {/* Photo picker — opens when agent clicks "+ Add photos" in the
+          Tools panel. Shows every photo in the listing's set with
+          its current selection state; click to toggle. Closing the
+          modal commits the selection back to photoState. */}
+      {photoPickerOpen&&(
+        <PhotoPickerModal
+          allPhotos={listing.photos||[]}
+          photoState={photoState}
+          onTogglePhoto={(idx)=>{
+            setPhotoState(prev=>{
+              const pos=prev.findIndex(p=>p.idx===idx);
+              if(pos<0)return prev;
+              const next=prev.map((p,i)=>i===pos?{...p,included:!p.included}:p);
+              if(!next.some(p=>p.included)){
+                setToast&&setToast("Keep at least one photo","");
+                return prev;
+              }
+              return next;
+            });
+          }}
+          onClose={()=>setPhotoPickerOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── Photo picker modal ─────────────────────────────────────────────
+// Full-set photo selector. Agent toggles which photos to include in
+// the post; selected photos appear in the Tools panel strip in the
+// post-generator. Modal scrolls vertically when there are many
+// photos (50+ on production listings).
+function PhotoPickerModal({allPhotos,photoState,onTogglePhoto,onClose}){
+  const[mounted,setMounted]=useState(false);
+  useEffect(()=>{const t=setTimeout(()=>setMounted(true),60);return()=>clearTimeout(t);},[]);
+  const includedSet=new Set(photoState.filter(p=>p.included).map(p=>p.idx));
+  return (
+    <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1700,padding:24,opacity:mounted?1:0,transition:"opacity .3s ease-out"}}>
+      <div onClick={e=>e.stopPropagation()} style={{background:"#0f172a",borderRadius:14,width:"100%",maxWidth:920,height:"min(720px, calc(100vh - 96px))",display:"flex",flexDirection:"column",boxShadow:"0 30px 80px rgba(0,0,0,.5)",overflow:"hidden",transform:mounted?"scale(1) translateY(0)":"scale(.96) translateY(-12px)",transition:"transform .35s cubic-bezier(.2,.9,.3,1.05)"}}>
+        <div style={{background:"#5a52e0",padding:"14px 20px",display:"flex",alignItems:"center",gap:10,flexShrink:0,borderBottom:"1px solid rgba(255,255,255,.1)"}}>
+          <Ic name="Grid" size={18} style={{color:"#fff"}}/>
+          <span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".4px",textTransform:"uppercase"}}>Choose Photos</span>
+          <span style={{fontSize:11,color:"rgba(255,255,255,.7)",marginLeft:6}}>· {includedSet.size} selected · {allPhotos.length} total</span>
+          <div style={{marginLeft:"auto",cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:4}} onClick={onClose}>
+            <Ic name="X" size={16}/>
+          </div>
+        </div>
+        {/* 4-column grid — 8 photos always lay out as a clean 2×4
+            with no scroll. 9+ photos (e.g. 777 Madison's 21) push
+            into a 3rd row and trigger vertical scroll. */}
+        <div className="vp-scroll-dark" style={{flex:1,minHeight:0,overflow:"auto",padding:"22px 22px 26px",display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:14,alignContent:"start"}}>
+          {allPhotos.map((src,idx)=>{
+            const sel=includedSet.has(idx);
+            return (
+              <div key={idx} onClick={()=>onTogglePhoto(idx)} style={{position:"relative",aspectRatio:"1 / 1",borderRadius:8,overflow:"hidden",cursor:"pointer",border:sel?"2px solid #5a52e0":"2px solid transparent",transition:"border-color .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";if(!sel)e.currentTarget.style.borderColor="#475569";}} onMouseLeave={e=>{e.currentTarget.style.transform="";if(!sel)e.currentTarget.style.borderColor="transparent";}}>
+                <div style={{position:"absolute",inset:0,backgroundImage:`url("${src}")`,backgroundSize:"cover",backgroundPosition:"center"}}/>
+                {/* Selected: gold check mark badge top-right.
+                    Unselected: dim overlay so the agent's eye is drawn
+                    to currently-included photos first. */}
+                {!sel&&<div style={{position:"absolute",inset:0,background:"rgba(0,0,0,.45)"}}/>}
+                <div style={{position:"absolute",top:8,right:8,width:24,height:24,borderRadius:12,background:sel?"#F4BD58":"rgba(0,0,0,.55)",border:sel?"none":"1.5px solid rgba(255,255,255,.5)",display:"flex",alignItems:"center",justifyContent:"center",color:sel?"#1a2029":"#fff",boxShadow:"0 2px 8px rgba(0,0,0,.4)"}}>
+                  {sel?<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>:<Ic name="Plus" size={12}/>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div style={{padding:"14px 20px",borderTop:"1px solid #1e293b",display:"flex",justifyContent:"flex-end",gap:10}}>
+          <button onClick={onClose} style={{background:"#5a52e0",border:"1px solid #5a52e0",color:"#fff",padding:"9px 22px",borderRadius:6,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Done</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Listing picker modal ───────────────────────────────────────────
+// Shows the listings grid; click one to launch the generator on it.
+function ListingPickerModal({listings,onPick,onClose}){
+  const[mounted,setMounted]=useState(false);
+  useEffect(()=>{const t=setTimeout(()=>setMounted(true),60);return()=>clearTimeout(t);},[]);
+  // Styles include the dark scrollbar theme; ensure they're injected
+  // even if the user opens the picker before opening the generator
+  // (which would otherwise be the first to call ensureSocialStyles).
+  useEffect(()=>{ensureSocialStyles();},[]);
+  // Sort by price descending — luxury listings first. Most agents
+  // post their highest-value listings to social, so leading with
+  // those reduces scroll for the common case.
+  const sortedListings=React.useMemo(
+    ()=>[...(listings||[])].sort((a,b)=>(b.price||0)-(a.price||0)),
+    [listings]
+  );
+  return (
+    <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.35)",display:"flex",alignItems:"flex-start",justifyContent:"center",zIndex:1500,padding:"60px 24px 24px",opacity:mounted?1:0,transition:"opacity .3s ease-out"}}>
+      <div onClick={e=>e.stopPropagation()} style={{background:"#0f172a",borderRadius:14,width:"100%",maxWidth:980,maxHeight:"calc(100vh - 96px)",display:"flex",flexDirection:"column",boxShadow:"0 30px 80px rgba(0,0,0,.45)",overflow:"hidden",transform:mounted?"scale(1) translateY(0)":"scale(.96) translateY(-12px)",transition:"transform .4s cubic-bezier(.2,.9,.3,1.05)"}}>
+        <div style={{background:"#5a52e0",padding:"14px 20px",display:"flex",alignItems:"center",gap:10,flexShrink:0}}>
+          <Ic name="Building" size={18} style={{color:"#fff"}}/>
+          <span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".4px",textTransform:"uppercase"}}>Pick a listing</span>
+          <div style={{marginLeft:"auto",cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:4}} onClick={onClose}>
+            <Ic name="X" size={16}/>
+          </div>
+        </div>
+        {/* Grid sized to fit exactly 3 cards across at modal max width.
+            980 modal − 36 padding (18+18) = 944 content. Three cards
+            with two 18px gaps = 3 × 296 + 36 = 924; gives a touch of
+            breathing room. Cards collapse to 2 across on narrower
+            screens via auto-fill + minmax. */}
+        <div className="vp-scroll-dark" style={{flex:1,minHeight:0,overflow:"auto",padding:18,display:"grid",gridTemplateColumns:"repeat(auto-fill, minmax(280px, 1fr))",gap:18}}>
+          {sortedListings.slice(0,30).map(L=>(
+            // Outer tile is just a wrapper for the photo container.
+            // The photo container has an EXPLICIT height (300px) — we
+            // gave up trying to coax the grid to compute height from
+            // aspect-ratio or padding-top because both kept collapsing
+            // in this nested flex+grid+overflow:auto context. Fixed
+            // height is bulletproof and guarantees consistent tiles.
+            <div key={L.id} onClick={()=>onPick(L)} style={{display:"block",background:"#1c2740",border:"1px solid #2d3a55",borderRadius:10,overflow:"hidden",cursor:"pointer",transition:"transform .15s, border-color .15s, box-shadow .15s",alignSelf:"start",minHeight:300}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";e.currentTarget.style.borderColor="#5a52e0";e.currentTarget.style.boxShadow="0 10px 24px rgba(0,0,0,.35)";}} onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.borderColor="#2d3a55";e.currentTarget.style.boxShadow="";}}>
+              {/* Photo container: explicit 300px tall, position:relative
+                  so the absolute-positioned photo / gradient / price /
+                  address overlays anchor to it. min-height beats height
+                  in case any inherited rule tries to set height:auto. */}
+              <div style={{position:"relative",height:300,minHeight:300,overflow:"hidden",display:"block"}}>
+                {/* Photo */}
+                <div style={{position:"absolute",inset:0,backgroundImage:`url("${(L.photos||[])[0]||""}")`,backgroundSize:"cover",backgroundPosition:"center",backgroundColor:"#0f172a"}}/>
+                {/* Strong bottom gradient — guarantees address legibility
+                    on any photo (sky / dark / busy / etc.). */}
+                <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.92) 0%, rgba(0,0,0,.7) 25%, rgba(0,0,0,.0) 55%)",pointerEvents:"none"}}/>
+                {/* Price pill — top-right */}
+                <div style={{position:"absolute",top:12,right:12,padding:"6px 12px",background:"rgba(244,189,88,.97)",color:"#1a2029",borderRadius:14,fontSize:12,fontWeight:800,letterSpacing:".2px",boxShadow:"0 4px 10px rgba(0,0,0,.4)"}}>
+                  {fmtMoneyShort(L.price)}
+                </div>
+                {/* Address block — bottom of tile */}
+                <div style={{position:"absolute",left:16,right:16,bottom:14,color:"#fff"}}>
+                  <div style={{fontSize:15,fontWeight:700,lineHeight:1.25,letterSpacing:"-0.01em",textShadow:"0 2px 6px rgba(0,0,0,.7)",wordBreak:"break-word"}}>{L.addr}</div>
+                  <div style={{fontSize:11.5,color:"rgba(255,255,255,.85)",marginTop:3,marginBottom:9,textShadow:"0 1px 4px rgba(0,0,0,.6)"}}>{L.city}</div>
+                  <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+                    {L.beds>0&&<div style={{padding:"3px 8px",background:"rgba(0,0,0,.65)",borderRadius:4,fontSize:10,fontWeight:700,color:"#fff",letterSpacing:".3px"}}>{L.beds} BD</div>}
+                    {L.baths>0&&<div style={{padding:"3px 8px",background:"rgba(0,0,0,.65)",borderRadius:4,fontSize:10,fontWeight:700,color:"#fff",letterSpacing:".3px"}}>{L.baths} BA</div>}
+                    {L.sqft>0&&<div style={{padding:"3px 8px",background:"rgba(0,0,0,.65)",borderRadius:4,fontSize:10,fontWeight:700,color:"#fff",letterSpacing:".3px"}}>{L.sqft.toLocaleString()} SF</div>}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Recent posts grid card ─────────────────────────────────────────
+function RecentPostCard({post,onOpen,onDelete}){
+  // Scheduled posts get a gold time chip in the upper-left so the
+  // agent sees their pipeline at a glance. Past-due scheduled posts
+  // (when Phase 2's job runner is live, these would have already
+  // fired) are flagged in red until the agent clears them.
+  const scheduled=post.scheduledAt?new Date(post.scheduledAt):null;
+  const isFuture=scheduled&&scheduled.getTime()>Date.now();
+  return (
+    <div style={{background:"#1c2740",border:"1px solid #2d3a55",borderRadius:10,overflow:"hidden",position:"relative",transition:"transform .15s, border-color .15s",cursor:"pointer"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.borderColor="#2d3a55";}} onClick={onOpen}>
+      <div style={{aspectRatio:"9 / 12",backgroundImage:`url("${post.primaryPhoto}")`,backgroundSize:"cover",backgroundPosition:"center",position:"relative"}}>
+        <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.85), transparent 50%)"}}/>
+        {scheduled&&(
+          <div style={{position:"absolute",top:10,left:10,padding:"4px 8px",background:isFuture?"rgba(244,189,88,.95)":"rgba(220,38,38,.95)",color:isFuture?"#1a2029":"#fff",borderRadius:4,fontSize:9.5,fontWeight:700,letterSpacing:".3px",textTransform:"uppercase",display:"inline-flex",alignItems:"center",gap:4,boxShadow:"0 2px 8px rgba(0,0,0,.4)"}}>
+            <Ic name="Calendar" size={10}/>
+            {scheduled.toLocaleDateString("en-US",{month:"short",day:"numeric"})} · {scheduled.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}
+          </div>
+        )}
+        <div style={{position:"absolute",bottom:10,left:12,right:12,color:"#fff"}}>
+          <div style={{fontSize:13,fontWeight:700,lineHeight:1.25,textShadow:"0 2px 6px rgba(0,0,0,.6)"}}>{post.listingAddr}</div>
+          <div style={{fontSize:10.5,color:"rgba(255,255,255,.85)",marginTop:2}}>{new Date(post.createdAt).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</div>
+        </div>
+      </div>
+      <div style={{padding:"8px 12px",fontSize:10.5,color:"#94a3b8",display:"flex",alignItems:"center",gap:6}}>
+        <Ic name="Share2" size={11}/>
+        5 platform variants
+      </div>
+      <div onClick={e=>{e.stopPropagation();onDelete(post.id);}} style={{position:"absolute",top:8,right:8,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(220,38,38,.85)";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
+        <Ic name="Trash" size={11}/>
+      </div>
+    </div>
+  );
+}
+
+// ── Main page ──────────────────────────────────────────────────────
+// ── Connected Accounts panel ────────────────────────────────────────
+// Lives on the Social Marketing main page. Shows each social
+// platform with its connection status (which agent account it's
+// linked to, when relevant). v1 is UI scaffold only — the Connect
+// buttons are disabled with a "Phase 2 — OAuth" label since
+// actual OAuth flows need server-side handling. When the DB dev
+// arrives, this component reads connection status from the agents
+// table and the Connect buttons launch real OAuth flows per platform.
+//
+// Why it lives here (Social Marketing) and not in account settings:
+// social-account connections are MARKETING infrastructure. Keeping
+// them in the marketing surface gives the agent a clear "everything
+// social-related lives here" mental model. Same pattern Buffer /
+// Hootsuite use — accounts manager is in the same product as the
+// post composer.
+const SOCIAL_ACCOUNTS_KEY="velocity:social-accounts";
+function loadSocialAccounts(){
+  try{return JSON.parse(localStorage.getItem(SOCIAL_ACCOUNTS_KEY)||"{}");}
+  catch{return{};}
+}
+function saveSocialAccountsToStorage(map){
+  try{localStorage.setItem(SOCIAL_ACCOUNTS_KEY,JSON.stringify(map));}catch{}
+}
+function ConnectedAccountsPanel({agent}){
+  // accounts[platform] = { handle, connectedAt } or undefined
+  const[accounts,setAccounts]=useState(()=>loadSocialAccounts());
+  const platforms=[
+    {key:"instagram",label:"Instagram",color:"#E1306C",sample:"@sarah.realestate"},
+    {key:"linkedin", label:"LinkedIn", color:"#0A66C2",sample:"Sarah Mitchell"},
+    {key:"facebook", label:"Facebook", color:"#1877F2",sample:"Sarah Mitchell Real Estate"},
+    {key:"x",        label:"X",        color:"#000",   sample:"@sarahmitchell"},
+  ];
+  // v1 stub: clicking Connect simulates a successful connection.
+  // Phase 2 replaces this with the real OAuth flow per platform.
+  const fakeConnect=(key,sample)=>{
+    const next={...accounts,[key]:{handle:sample,connectedAt:new Date().toISOString()}};
+    setAccounts(next);
+    saveSocialAccountsToStorage(next);
+  };
+  const disconnect=(key)=>{
+    const next={...accounts};delete next[key];
+    setAccounts(next);
+    saveSocialAccountsToStorage(next);
+  };
+  return (
+    <div style={{marginTop:32}}>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
+        <h2 style={{fontSize:14,fontWeight:700,color:"#0f1720",margin:0,letterSpacing:".2px"}}>
+          Connected accounts
+        </h2>
+        <div style={{fontSize:11,color:"#64748b"}}>
+          Real OAuth connections ship in Phase 2 — these cards demo the workflow
+        </div>
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill, minmax(220px, 1fr))",gap:12}}>
+        {platforms.map(p=>{
+          const acct=accounts[p.key];
+          const connected=!!acct;
+          return (
+            <div key={p.key} style={{background:"#fff",border:"1px solid "+(connected?"#5a52e0":"#e2e8f0"),borderRadius:10,padding:"14px 16px",display:"flex",flexDirection:"column",gap:8,transition:"border-color .15s",boxShadow:connected?"0 2px 8px rgba(90,82,224,.08)":"0 1px 2px rgba(0,0,0,.03)"}}>
+              <div style={{display:"flex",alignItems:"center",gap:10}}>
+                <div style={{width:32,height:32,borderRadius:8,background:p.color,display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",flexShrink:0}}>
+                  {/* Reuse the modal's PlatformGlyph for consistency */}
+                  {p.key==="instagram"?<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
+                  :p.key==="linkedin"?<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.45v6.29zM5.34 7.43a2.06 2.06 0 110-4.12 2.06 2.06 0 010 4.12zM7.12 20.45H3.55V9h3.57v11.45zM22.23 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.46c.97 0 1.77-.77 1.77-1.73V1.73C24 .77 23.2 0 22.22 0h.01z"/></svg>
+                  :p.key==="facebook"?<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.07C24 5.45 18.63.07 12 .07S0 5.45 0 12.07c0 5.99 4.39 10.95 10.13 11.85v-8.38H7.08v-3.47h3.05V9.43c0-3.01 1.79-4.67 4.53-4.67 1.31 0 2.69.23 2.69.23v2.95h-1.51c-1.49 0-1.96.93-1.96 1.87v2.25h3.33l-.53 3.47h-2.8v8.38C19.61 23.03 24 18.06 24 12.07z"/></svg>
+                  :<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24H16.17l-5.21-6.82-5.97 6.82H1.68l7.73-8.84L1.25 2.25H8.08l4.71 6.23 5.45-6.23zm-1.16 17.52h1.83L7.08 4.13H5.12l11.96 15.64z"/></svg>}
+                </div>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:13,fontWeight:700,color:"#0f1720",lineHeight:1.2}}>{p.label}</div>
+                  <div style={{fontSize:11,color:connected?"#0f1720":"#94a3b8",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
+                    {connected?<><span style={{color:"#22c55e",fontWeight:700}}>✓</span> {acct.handle}</>:<span>Not connected</span>}
+                  </div>
+                </div>
+              </div>
+              {connected?(
+                <button onClick={()=>disconnect(p.key)} style={{background:"transparent",border:"1px solid #e2e8f0",color:"#64748b",padding:"6px 10px",borderRadius:6,fontSize:11,fontWeight:600,cursor:"pointer",transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.borderColor="#ef4444";e.currentTarget.style.color="#ef4444";}} onMouseLeave={e=>{e.currentTarget.style.borderColor="#e2e8f0";e.currentTarget.style.color="#64748b";}}>Disconnect</button>
+              ):(
+                <button onClick={()=>fakeConnect(p.key,p.sample)} style={{background:"#5a52e0",border:"1px solid #5a52e0",color:"#fff",padding:"6px 10px",borderRadius:6,fontSize:11,fontWeight:700,cursor:"pointer",transition:"transform .15s, box-shadow .15s",boxShadow:"0 2px 8px rgba(90,82,224,.25)"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-1px)";e.currentTarget.style.boxShadow="0 4px 12px rgba(90,82,224,.4)";}} onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.boxShadow="0 2px 8px rgba(90,82,224,.25)";}}>Connect {p.label}</button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function SocialMarketingPage({listings,agent,setToast}){
+  const[recent,setRecent]=useState(()=>loadSocialPosts());
+  const[pickerOpen,setPickerOpen]=useState(false);
+  const[generatorListing,setGeneratorListing]=useState(null);
+  const[reopenPost,setReopenPost]=useState(null);
+
+  const handlePostSaved=(post)=>{
+    setRecent(loadSocialPosts());
+  };
+  const handleOpenRecent=(post)=>{
+    // Re-open the generator with the original listing, if we can find it.
+    const L=(listings||[]).find(l=>l.id===post.listingId);
+    if(L){setGeneratorListing(L);}
+    else{setToast&&setToast("Listing no longer available","");}
+  };
+  const handleDeletePost=(id)=>{
+    deleteSocialPostFromStorage(id);
+    setRecent(loadSocialPosts());
+    setToast&&setToast("Post deleted","");
+  };
+
+  return (
+    <div style={{flex:1,padding:"28px 36px 60px",background:"#f8fafc",minHeight:0,overflow:"auto"}}>
+      {/* Hero band — gradient + headline + create CTA */}
+      <div style={{borderRadius:16,padding:"36px 36px 32px",background:"linear-gradient(135deg, #5a52e0 0%, #8b5cf6 60%, #6366f1 100%)",color:"#fff",position:"relative",overflow:"hidden",boxShadow:"0 12px 40px rgba(90,82,224,.25)"}}>
+        <div style={{position:"absolute",inset:0,backgroundImage:"radial-gradient(circle at 80% 20%, rgba(244,189,88,.18), transparent 50%), radial-gradient(circle at 10% 90%, rgba(255,255,255,.12), transparent 40%)",pointerEvents:"none"}}/>
+        <div style={{position:"relative",display:"flex",alignItems:"center",gap:32,flexWrap:"wrap"}}>
+          <div style={{flex:1,minWidth:280}}>
+            <div style={{display:"inline-flex",alignItems:"center",gap:6,padding:"4px 10px",background:"rgba(255,255,255,.18)",borderRadius:20,fontSize:10.5,fontWeight:700,letterSpacing:".5px",textTransform:"uppercase",marginBottom:14}}>
+              <Ic name="Sparkles" size={12}/> AI-Powered
+            </div>
+            <h1 style={{fontSize:30,fontWeight:800,lineHeight:1.15,letterSpacing:"-0.02em",margin:0,marginBottom:10}}>
+              Turn any listing into a week of social posts in 30 seconds.
+            </h1>
+            <p style={{fontSize:14,lineHeight:1.55,margin:0,opacity:.92,maxWidth:540}}>
+              Pick a listing — Velocity grabs the photos, builds an animated post, and writes platform-tailored copy for Instagram, LinkedIn, Facebook, X, and email. Edit anything, post in a click.
+            </p>
+            <button onClick={()=>setPickerOpen(true)} style={{marginTop:22,background:"#fff",color:"#5a52e0",border:"none",padding:"12px 22px",borderRadius:10,fontSize:14,fontWeight:700,cursor:"pointer",display:"inline-flex",alignItems:"center",gap:8,boxShadow:"0 8px 20px rgba(0,0,0,.18)",transition:"transform .15s, box-shadow .15s"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";e.currentTarget.style.boxShadow="0 12px 28px rgba(0,0,0,.22)";}} onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.boxShadow="0 8px 20px rgba(0,0,0,.18)";}}>
+              <Ic name="Sparkles" size={15}/> Create New Post
+            </button>
+          </div>
+          {/* Sample mini animated frames — visual hook */}
+          <div style={{display:"flex",gap:10,flexShrink:0}}>
+            {[0,1,2].map(i=>{
+              const sample=(listings||[])[i%(listings||[]).length];
+              if(!sample||!sample.photos)return null;
+              return(
+                <div key={i} style={{width:84,aspectRatio:"9 / 16",borderRadius:8,backgroundImage:`url("${sample.photos[0]}")`,backgroundSize:"cover",backgroundPosition:"center",boxShadow:"0 8px 18px rgba(0,0,0,.3)",border:"1px solid rgba(255,255,255,.2)",transform:i===1?"translateY(-12px)":i===2?"translateY(-6px)":"none",transition:"transform .3s"}}/>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      {/* Connected Accounts — agent's social platform connections.
+          v1: scaffold UI showing each platform with Connect button
+          (disabled with "Phase 2 — OAuth" label). When the DB dev
+          arrives and we wire real OAuth, the same cards drive the
+          actual connection state and which platforms a post goes to.
+          Lives here in Social Marketing (rather than the post modal)
+          because connections apply across ALL posts, not per-post. */}
+      <ConnectedAccountsPanel agent={agent}/>
+      {/* Recent posts grid */}
+      <div style={{marginTop:36}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
+          <h2 style={{fontSize:14,fontWeight:700,color:"#0f1720",margin:0,letterSpacing:".2px"}}>
+            Recent posts {recent.length>0&&<span style={{color:"#64748b",fontWeight:500,marginLeft:6}}>· {recent.length}</span>}
+          </h2>
+          {recent.length>0&&(
+            <button onClick={()=>setPickerOpen(true)} style={{background:"#5a52e0",border:"none",color:"#fff",padding:"7px 13px",borderRadius:6,fontSize:11.5,fontWeight:600,cursor:"pointer",display:"inline-flex",alignItems:"center",gap:5}}>
+              <Ic name="Plus" size={12}/> New Post
+            </button>
+          )}
+        </div>
+        {recent.length===0?(
+          <div style={{padding:"50px 20px",textAlign:"center",background:"#fff",borderRadius:12,border:"1px dashed #cbd5e1",color:"#64748b"}}>
+            <div style={{fontSize:42,marginBottom:8}}>📱</div>
+            <div style={{fontSize:14,fontWeight:600,color:"#0f1720",marginBottom:4}}>No posts yet</div>
+            <div style={{fontSize:12.5,maxWidth:360,margin:"0 auto"}}>Click <b>Create New Post</b> above to generate your first listing-aware social post.</div>
+          </div>
+        ):(
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill, minmax(180px, 1fr))",gap:14}}>
+            {recent.map(p=>(
+              <RecentPostCard key={p.id} post={p} onOpen={()=>handleOpenRecent(p)} onDelete={handleDeletePost}/>
+            ))}
+          </div>
+        )}
+      </div>
+      {/* Modals */}
+      {pickerOpen&&(
+        <ListingPickerModal listings={listings} onClose={()=>setPickerOpen(false)} onPick={(L)=>{setPickerOpen(false);setGeneratorListing(L);}}/>
+      )}
+      {generatorListing&&(
+        <SocialPostGenerator listing={generatorListing} agent={agent} onClose={()=>setGeneratorListing(null)} onSave={handlePostSaved} setToast={setToast}/>
+      )}
+    </div>
+  );
+}

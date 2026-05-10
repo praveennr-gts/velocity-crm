@@ -122,17 +122,42 @@ function StatusPick({value,onChange}){
 
 // Module shell: dark header bar (rounded top) + body. Body has no top radius so
 // the table's first th row visually butts up against the header.
-function ModuleCard({title,icon,headerRight,children,accent,accentLabel,titleColor,titleTip}){
+function ModuleCard({title,icon,headerRight,children,accent,accentLabel,titleColor,titleTip,helpSection}){
   // No outer border — the table's first/last th + first/last td cells already
   // paint side borders via inset box-shadow (matching list view). Outer border
   // would double-up visually on the sides.
   // accent: optional color for a thin left strip + small badge in the header,
   // signals "this module is here because it needs attention" (e.g. New Leads
   // pinned to the top of the dashboard while non-empty).
+  // helpSection: when provided, the icon+title becomes a clickable help
+  // entry-point. Hovering reveals a gold "?" pill; clicking opens the
+  // help tour starting at that section. Self-discovery affordance —
+  // agents who get stuck on a specific widget can jump straight into
+  // tour content for it instead of starting from the top.
+  const iconEl = icon&&<span style={{display:"inline-flex",alignItems:"center",color:titleColor||"rgba(255,255,255,.85)",flexShrink:0}}><Ic name={icon} size={17}/></span>;
+  const titleEl = <h2 style={{fontSize:11.5,fontWeight:600,color:titleColor||"rgba(255,255,255,.85)",letterSpacing:".5px",textTransform:"uppercase",margin:0,flex:"0 0 auto",minWidth:0}}>{title}</h2>;
+  const helpPill = helpSection
+    ? <span className="vh-help-pill" aria-hidden="true">?</span>
+    : null;
+  const onHelpClick = helpSection
+    ? () => { try{ window.VelocityHelp && window.VelocityHelp.runDashboardTour && window.VelocityHelp.runDashboardTour({source:"title-click",startSection:helpSection}); }catch{} }
+    : null;
+  // Pointer cursor (hand), not "help" — the gold "?" pill is the
+  // affordance, so the cursor doesn't need to repeat the same hint.
+  // No hover background tint either; the pill alone signals interactivity.
+  // Click is gated by the .vh-help-trigger CSS rule on the body class so
+  // the title becomes inert during an active tour (the user is already
+  // in help, no need to re-trigger).
+  const titleGroup = helpSection
+    ? <span className="vh-help-trigger"
+        onClick={onHelpClick}
+        style={{display:"inline-flex",alignItems:"center",gap:10,cursor:"pointer"}}>
+        {iconEl}{titleEl}{helpPill}
+      </span>
+    : <>{iconEl}{titleEl}</>;
   return<div style={{background:"#fff",borderRadius:8,boxShadow:"0 1px 2px rgba(15,23,32,.04)",borderLeft:accent?`3px solid ${accent}`:"none"}}>
     <div style={{background:"#283345",borderRadius:accent?"5px 8px 0 0":"8px 8px 0 0",padding:"8px 14px",display:"flex",alignItems:"center",gap:10,minHeight:44,boxSizing:"border-box"}}>
-      {icon&&<span style={{display:"inline-flex",alignItems:"center",color:titleColor||"rgba(255,255,255,.85)",flexShrink:0}}><Ic name={icon} size={17}/></span>}
-      <h2 style={{fontSize:11.5,fontWeight:600,color:titleColor||"rgba(255,255,255,.85)",letterSpacing:".5px",textTransform:"uppercase",margin:0,flex:"0 0 auto",minWidth:0}}>{title}</h2>
+      {titleGroup}
       {titleTip&&<Tip text={titleTip} pos="top" portal persistent={true}><span style={{display:"inline-flex",alignItems:"center",color:titleColor||"rgba(255,255,255,.55)",cursor:"pointer",transition:"color .15s"}} onMouseEnter={e=>{e.currentTarget.style.color="#a78bfa";}} onMouseLeave={e=>{e.currentTarget.style.color=titleColor||"rgba(255,255,255,.55)";}}><Ic name="Info" size={13}/></span></Tip>}
       {accent&&accentLabel&&<span style={{fontSize:10,fontWeight:600,letterSpacing:".5px",textTransform:"uppercase",color:accent,background:`${accent}1f`,border:`1px solid ${accent}55`,borderRadius:4,padding:"2px 7px",lineHeight:1.2}}>{accentLabel}</span>}
       <div style={{flex:1}}/>
@@ -298,7 +323,7 @@ function ActiveClientsSection(props){
     setEditModal(null);
   };
   return<>
-    <ModuleCard title="Active Clients" icon="TabUser" headerRight={<StatusPick value={status} onChange={(s)=>{skipFlipRef.current=true;setStatus(s);}}/>}>
+    <ModuleCard title="Active Clients" icon="TabUser" helpSection="active" headerRight={<StatusPick value={status} onChange={(s)=>{skipFlipRef.current=true;setStatus(s);}}/>}>
       <div style={expanded?{maxHeight:SCROLL_MAX,overflowY:"auto"}:undefined}>
       <table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed"}}>
         <colgroup>
@@ -315,16 +340,14 @@ function ActiveClientsSection(props){
           // user hovers an active column, the arrow flips to preview the *next*
           // direction a click would apply — clearer affordance than just a
           // hover color change.
-          const SH=({l,k,extra,align,tip})=>{
+          const SH=({l,k,extra,align,tip,dataTour})=>{
             const a=sortKey===k;
             const hovActive=a&&hoverSortKey===k;
             const dir=hovActive?(sortDir==="asc"?"desc":"asc"):sortDir;
             const arrow=<span className="th-arrow" style={{display:"inline-flex",color:a?"#5a52e0":"#cbd5e1",transform:dir==="desc"?"rotate(180deg)":"",opacity:a?1:0,transition:"transform .15s"}}><Ic name="ChevronDown" size={11}/></span>;
-            // For centered columns: render an invisible mirror-arrow on the left
-            // so the label text stays optically centered in the column rather
-            // than shifting left when the real arrow appears on the right.
             const labelEl=tip?<Tip text={tip} pos="top" portal>{l}</Tip>:l;
             return<th
+              data-tour={dataTour}
               style={{...DB_TH,cursor:"pointer",userSelect:"none",textAlign:align||"left",...(extra||{})}}
               onClick={()=>togSort(k)}
               onMouseEnter={()=>setHoverSortKey(k)}
@@ -337,13 +360,13 @@ function ActiveClientsSection(props){
             </th>;
           };
           return<thead><tr>
-            <SH l="Name" k="name" extra={{boxShadow:`inset 0 -1px 0 ${DB_BC}, inset 1px 0 0 ${DB_BC}`}}/>
-            <th style={DB_TH}>Phone</th>
-            <th style={DB_TH}>Status</th>
-            <th style={DB_TH}>Type</th>
-            <th style={DB_TH}>Last Action</th>
-            <SH l="Days" k="days" align="center" tip="Days Since Last Action"/>
-            <th style={{...DB_TH,boxShadow:`inset 0 -1px 0 ${DB_BC}, inset -1px 0 0 ${DB_BC}`}}></th>
+            <SH l="Name" k="name" extra={{boxShadow:`inset 0 -1px 0 ${DB_BC}, inset 1px 0 0 ${DB_BC}`}} dataTour="ac-col-name"/>
+            <th style={DB_TH} data-tour="ac-col-phone">Phone</th>
+            <th style={DB_TH} data-tour="ac-col-status">Status</th>
+            <th style={DB_TH} data-tour="ac-col-type">Type</th>
+            <th style={DB_TH} data-tour="ac-col-lastaction">Last Action</th>
+            <SH l="Days" k="days" align="center" tip="Days Since Last Action" dataTour="ac-col-days"/>
+            <th style={{...DB_TH,boxShadow:`inset 0 -1px 0 ${DB_BC}, inset -1px 0 0 ${DB_BC}`}} data-tour="ac-col-actions"></th>
           </tr></thead>;
         })()}
         <tbody>
@@ -412,7 +435,7 @@ function ActiveClientsSection(props){
                 })()}
               </td>
               <td style={{...DB_TD,...(isLast?tdLastL:tdLast)}}>
-                <div style={{display:"flex",gap:6,alignItems:"center",justifyContent:"flex-end"}}>
+                <div data-tour="ac-actions" style={{display:"flex",gap:6,alignItems:"center",justifyContent:"flex-end"}}>
                   <QuickActions contact={c} onAction={(c2,act)=>setActModal({contact:c2,action:act})}/>
                   <TagIconBtn contact={c} allTags={tags} onUpdate={onUpdateContactTags} onAddTag={onAddTag} onDeleteTag={onDeleteTag}/>
                   <Tip text="Edit" pos="top"><button className="aicon" onClick={()=>setEditModal(c)}><Ic name="Edit" size={13}/></button></Tip>
@@ -527,14 +550,20 @@ function WebsiteLeadsSection({leads,setLeads,contacts,setContacts,sources,types,
       g.members.push(lead);
       groups.set(key,g);
     });
+    // Sort key is the full receivedAt timestamp (ISO with time) when
+    // available, falling back to the date-only string for legacy seed
+    // rows. Without the timestamp, multiple leads on the same calendar
+    // day collapse to identical sort keys and the agent can't tell
+    // which arrived more recently.
+    const sortKeyFor = lead => lead.receivedAt || lead.date || "";
     const arr=Array.from(groups.values()).map(g=>{
-      const members=[...g.members].sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+      const members=[...g.members].sort((a,b)=>sortKeyFor(b).localeCompare(sortKeyFor(a)));
       return{...g,members,primary:members[0],older:members.slice(1)};
     });
     arr.sort((a,b)=>{
       let cmp=0;
       if(sortKey==="name")cmp=(a.primary.name||"").localeCompare(b.primary.name||"");
-      else cmp=(a.primary.date||"").localeCompare(b.primary.date||"");
+      else cmp=sortKeyFor(a.primary).localeCompare(sortKeyFor(b.primary));
       return sortDir==="asc"?cmp:-cmp;
     });
     return arr;
@@ -681,7 +710,7 @@ function WebsiteLeadsSection({leads,setLeads,contacts,setContacts,sources,types,
   // stays coherent; cid is overwritten on save inside handleActivityLog.
   const actContact=actModal?{id:actModal.lead.id,name:actModal.lead.name,email:actModal.lead.email,phone1:actModal.lead.phone||"",phone1Type:"mobile",source:actModal.lead.source||"",company:""}:null;
   return<>
-    <ModuleCard title="New Leads" icon="Funnel" headerRight={
+    <ModuleCard title="New Leads" icon="Funnel" helpSection="leads" headerRight={
       <Tip pos="bottom" portal persistent align="right" rightInset={-14} arrowOffset={19} tipStyle={{padding:"10px 14px",fontSize:12,maxWidth:340,whiteSpace:"normal",lineHeight:1.5}} text={
         <div style={{textAlign:"center"}}>
           <div style={{display:"inline-flex",alignItems:"center",gap:6,flexWrap:"wrap",justifyContent:"center"}}>
@@ -965,6 +994,18 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
     if(!window.vRealtime)return;
     return window.vRealtime.subscribe(()=>setChatRev(r=>r+1));
   },[]);
+  // Lead rows roll up by contact email so multiple inquiries from the
+  // same person (matched to the same CRM contact) collapse into one
+  // queue row. Click the row's count badge to reveal the older inquiries
+  // inline. Mirrors WebsiteLeadsSection's pattern for consistency. The
+  // rollup is intentionally Lead-only — Email/Text/Chat rows have
+  // distinct content per row and shouldn't coalesce.
+  const[expandedInboxLeadGroups,setExpandedInboxLeadGroups]=useStateD(()=>new Set());
+  const[hoverInboxLeadGroup,setHoverInboxLeadGroup]=useStateD(null);
+  const toggleInboxLeadGroup=key=>{
+    setExpandedInboxLeadGroups(p=>{const n=new Set(p);if(n.has(key))n.delete(key);else n.add(key);return n;});
+  };
+
   const rows=useMemoD(()=>{
     // Regular inbox items (emails + texts).
     const out=(inbox||[]).map(item=>{
@@ -1002,7 +1043,35 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
         c,
       });
     }
-    return out.sort((a,b)=>(b.item.dt||"").localeCompare(a.item.dt||""));
+    // Roll up Lead-type rows by email. We split the list into Lead vs
+    // non-Lead, group Leads by lower-case email (or contact id as
+    // fallback), keep newest as primary with the rest stashed as
+    // `older`, then rejoin with non-Lead rows and sort the whole
+    // thing by dt desc. Non-Lead rows pass through untouched.
+    const leadRows = out.filter(r => r.item.subtype === "Lead");
+    const otherRows = out.filter(r => r.item.subtype !== "Lead");
+    const groups = new Map();
+    for(const row of leadRows){
+      const key = (row.item.email || "").trim().toLowerCase()
+        || ("__cid__" + (row.c?.id || row.item.contactId || row.item.id));
+      const g = groups.get(key) || {key, members:[]};
+      g.members.push(row);
+      groups.set(key, g);
+    }
+    const collapsed = [];
+    for(const g of groups.values()){
+      const sorted = [...g.members].sort((a,b) =>
+        (b.item.dt||"").localeCompare(a.item.dt||""));
+      const primary = sorted[0];
+      const older   = sorted.slice(1);
+      // Attach group metadata to the primary row's item so the renderer
+      // can show the count badge + expand without changing its props.
+      primary.item._leadGroupKey = g.key;
+      primary.item._leadGroupOlder = older;
+      collapsed.push(primary);
+    }
+    const merged = [...otherRows, ...collapsed];
+    return merged.sort((a,b)=>(b.item.dt||"").localeCompare(a.item.dt||""));
   },[inbox,contacts,chatRev]);
   const visibleRows=expanded?rows:rows.slice(0,COLLAPSED_LIMIT);
   const hasFooter=rows.length>COLLAPSED_LIMIT;
@@ -1040,7 +1109,7 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
     prevOrderRef.current=order;
   });
   return<>
-    <ModuleCard title="Inbox" icon="Mail">
+    <ModuleCard title="Unread Inbox" icon="Mail" helpSection="inbox">
       <div style={expanded?{maxHeight:SCROLL_MAX,overflowY:"auto"}:undefined}>
       <table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed"}}>
         <colgroup>
@@ -1077,11 +1146,30 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
             // Subtype: "Lead" if this incoming email came in as a lead form
             // submission and got auto-attached; otherwise "Received".
             const subtype=item.subtype||"Received";
-            return<tr key={item.id} data-inbox-row={item.id} className="db-trow" style={{background:i%2?"#f9fafb":"#fff"}}>
-              <td style={{...DB_TD,...(isLast?tdFirstL:tdFirst)}} className="name-cell">
-                <div style={{display:"flex",alignItems:"center",gap:10,minWidth:0,cursor:"pointer"}} onClick={()=>onViewContact&&onViewContact(c,null,"activity")}>
-                  <div className="nav" style={{width:30,height:30,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:600,color:"#c0c8d4",flexShrink:0,border:"1.5px solid #e2e8f0",lineHeight:1,transition:"background .15s,border-color .15s,color .15s"}}>{dispName?dispName.split(" ").map(w=>w[0]).join("").slice(0,2):"?"}</div>
-                  <div className="cname" style={{fontSize:12,fontWeight:500,color:TXTNAME,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",minWidth:0,flex:1}}>{dispName}</div>
+            // Lead-rollup state: when this row is a primary that has older
+            // inquiries collapsed under it, render a count badge and make
+            // the row clickable to expand. Non-Lead rows or single-member
+            // Lead groups behave normally.
+            const isLeadGroup = item.subtype==="Lead" && Array.isArray(item._leadGroupOlder) && item._leadGroupOlder.length>0;
+            const groupKey   = item._leadGroupKey;
+            const groupOlder = item._leadGroupOlder || [];
+            const groupCount = groupOlder.length + 1;
+            const isGroupOpen = isLeadGroup && expandedInboxLeadGroups.has(groupKey);
+            const isGroupHover = isLeadGroup && hoverInboxLeadGroup===groupKey;
+            return<React.Fragment key={item.id}>
+            <tr data-inbox-row={item.id} className="db-trow" style={{background:i%2?"#f9fafb":"#fff"}}>
+              <td style={{...DB_TD,...(isLast&&!isGroupOpen?tdFirstL:tdFirst)}} className="name-cell">
+                <div style={{display:"flex",alignItems:"center",gap:10,minWidth:0,cursor:isLeadGroup?"pointer":"pointer"}}
+                     onClick={()=>{if(isLeadGroup){toggleInboxLeadGroup(groupKey);}else{onViewContact&&onViewContact(c,null,"activity");}}}
+                     onMouseEnter={()=>{if(isLeadGroup)setHoverInboxLeadGroup(groupKey);}}
+                     onMouseLeave={()=>{if(isLeadGroup)setHoverInboxLeadGroup(null);}}>
+                  {isLeadGroup
+                    ? <div style={{width:30,height:30,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:700,color:(isGroupHover||isGroupOpen)?"#5a52e0":TXTSUB,flexShrink:0,border:(isGroupHover||isGroupOpen)?"1.5px solid #c7d2fe":"1.5px solid #e2e8f0",background:(isGroupHover||isGroupOpen)?"#eef0ff":"#fff",lineHeight:1,transition:"background .15s,color .15s,border-color .15s"}}>{groupCount}</div>
+                    : <div className="nav" style={{width:30,height:30,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:600,color:"#c0c8d4",flexShrink:0,border:"1.5px solid #e2e8f0",lineHeight:1,transition:"background .15s,border-color .15s,color .15s"}}>{dispName?dispName.split(" ").map(w=>w[0]).join("").slice(0,2):"?"}</div>}
+                  <div style={{display:"flex",alignItems:"center",gap:6,minWidth:0,flex:1}}>
+                    <span className="cname" style={{fontSize:12,fontWeight:500,color:isLeadGroup&&(isGroupHover||isGroupOpen)?"#5a52e0":TXTNAME,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",minWidth:0,transition:"color .15s"}}>{dispName}</span>
+                    {isLeadGroup&&(isGroupHover||isGroupOpen)&&<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0,transform:isGroupOpen?"rotate(180deg)":"none",transition:"transform .15s"}}><polyline points="6 9 12 15 18 9"/></svg>}
+                  </div>
                 </div>
               </td>
               <td style={{...DB_TD,...(isLast?tdMidL:{}),whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
@@ -1145,6 +1233,17 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
                       // inbox prop. Mark read there so the synthetic
                       // row drops out on next render.
                       if(window.vRealtime) window.vRealtime.markRead(item.visitorEmail, item.isDirect ? null : item.listingId);
+                    } else if(isLeadGroup){
+                      // Mark Read on a rolled-up Lead group dismisses
+                      // every member of the group at once (the agent
+                      // is acknowledging they've handled the whole
+                      // burst). Without this, dismissing the primary
+                      // would leave the older inquiries orphaned in
+                      // the underlying inbox state and they'd re-form
+                      // a group on next render.
+                      const ids = [item.id, ...groupOlder.map(o=>o.item.id)];
+                      refreshFlipBaseline();
+                      setInbox(p=>(p||[]).filter(i=>!ids.includes(i.id)));
                     } else {
                       dismiss(item.id);
                     }
@@ -1153,7 +1252,36 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
                   </button></Tip>
                 </div>
               </td>
-            </tr>;
+            </tr>
+            {/* Older rolled-up inquiries — only rendered when the agent
+                clicked the primary row's count badge. Kept visually
+                light: indented Name column (no avatar), TXTSUB color
+                throughout, no actions (group-level only). */}
+            {isGroupOpen && groupOlder.map((og,j)=>{
+              const ogIsLast = isLast && j===groupOlder.length-1;
+              const ogTdFirst = ogIsLast
+                ? {boxShadow:`inset 1px 0 0 ${DB_BC}, inset 0 -1px 0 ${DB_BC}`,borderRadius:"0 0 0 8px"}
+                : {boxShadow:`inset 1px 0 0 ${DB_BC}, inset 0 -1px 0 #e8eaef`};
+              const ogTdMid = ogIsLast
+                ? {boxShadow:`inset 0 -1px 0 ${DB_BC}`}
+                : {boxShadow:"inset 0 -1px 0 #e8eaef"};
+              const ogTdLast = ogIsLast
+                ? {boxShadow:`inset -1px 0 0 ${DB_BC}, inset 0 -1px 0 ${DB_BC}`,borderRadius:"0 0 8px 0"}
+                : {boxShadow:`inset -1px 0 0 ${DB_BC}, inset 0 -1px 0 #e8eaef`};
+              const subPad="6px 16px";
+              return<tr key={og.item.id} className="db-trow" style={{background:"#fcfcfd"}}>
+                <td style={{...DB_TD,padding:subPad,paddingLeft:54,...ogTdFirst,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",fontSize:12,color:TXTSUB}}>{og.c.displayAs==="company"&&og.c.company?og.c.company:og.c.name}</td>
+                <td style={{...DB_TD,padding:subPad,...ogTdMid,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",fontSize:12,color:TXTSUB}}>{og.c.phone1||""}</td>
+                <td style={{...DB_TD,padding:subPad,...ogTdMid,whiteSpace:"nowrap",overflow:"hidden",fontSize:12,color:TXTSUB}}>Lead</td>
+                <td style={{...DB_TD,padding:subPad,...ogTdMid,whiteSpace:"nowrap",fontSize:12,color:TXTSUB}}>{(()=>{const{date,time}=splitInboxDateTime(og.item.dt);return<>{date}{time&&<span style={{color:TXTSUB,marginLeft:6}}>{time}</span>}</>;})()}</td>
+                <td style={{...DB_TD,padding:subPad,...ogTdMid,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",fontSize:12,color:TXTSUB}}>{og.item.listing
+                  ?<ListingLink listing={og.item.listing} onClick={handleListingClick}/>
+                  :(og.item.subject||"")}</td>
+                <td style={{...DB_TD,padding:subPad,...ogTdMid}}><OverflowCell text={og.item.snippet}/></td>
+                <td style={{...DB_TD,padding:subPad,...ogTdLast}}></td>
+              </tr>;
+            })}
+            </React.Fragment>;
           })}
         </tbody>
       </table>
@@ -1272,7 +1400,7 @@ function ScheduleSection({contacts,activities,onViewContact,onLogActivity,onChan
     prevOrderRef.current=order;
   });
   return<>
-    <ModuleCard title="Schedule" icon="Calendar">
+    <ModuleCard title="Schedule" icon="Calendar" helpSection="schedule">
       <table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed"}}>
         <colgroup>
           <col style={{width:"18%"}}/>
@@ -1509,20 +1637,20 @@ function DashboardPage(props){
   });
   const scrollTo=ref=>{if(ref.current)ref.current.scrollIntoView({behavior:"smooth",block:"start"});};
   const filterActive=s=>{setActiveFilter({status:s,t:Date.now()});setTimeout(()=>scrollTo(activeRef),50);};
-  return<div ref={dashRef} style={{padding:"24px",display:"flex",flexDirection:"column",gap:24}}>
-    <div style={{display:"flex",gap:32}}>
+  return<div ref={dashRef} data-tour="dashboard-root" style={{padding:"24px",display:"flex",flexDirection:"column",gap:24}}>
+    <div data-tour="dashboard-stats" style={{display:"flex",gap:32}}>
       <StatCard icon="TabUser" color="#22c55e" value={stats.newClients} label="New Clients" onClick={()=>filterActive("New")}/>
       <StatCard icon="TabUser" color="#f59e0b" value={stats.warm} label="Warm Clients" onClick={()=>filterActive("Warm")}/>
       <StatCard icon="TabUser" color="#ef4444" value={stats.hot} label="Hot Clients" onClick={()=>filterActive("Hot")}/>
-      <StatCard icon="Mail" color="#06b6d4" value={stats.inbox} label="Inbox" onClick={()=>scrollTo(inboxRef)}/>
+      <StatCard icon="Mail" color="#06b6d4" value={stats.inbox} label="Unread Inbox" onClick={()=>scrollTo(inboxRef)}/>
       <StatCard icon="Calendar" color="#3b82f6" value={stats.scheduledToday} label="Schedule" onClick={()=>scrollTo(scheduleRef)}/>
       <StatCard icon="Globe" color="#5a52e0" value={stats.agentWebsite} label="Agent Website" onClick={()=>{}}/>
       <StatCard icon="TabHome" iconSize={17} color="#14b8a6" value={stats.propertyWebsites} label="Property Website" onClick={()=>{}}/>
     </div>
-    {stats.leads>0&&<div ref={leadsRef} style={{scrollMarginTop:24}}><WebsiteLeadsSection leads={props.leads} setLeads={props.setLeads} contacts={props.contacts} setContacts={props.setContacts} sources={props.sources} types={props.types} tags={props.tags} onLogActivity={props.onLogActivity} onContactCreated={props.onContactCreated} onToast={props.onToast} pinToggle={pinToggle}/></div>}
-    <div ref={activeRef} style={{scrollMarginTop:24}}><ActiveClientsSection {...props} pinToggle={pinToggle} forceFilter={activeFilter}/></div>
-    <div ref={inboxRef} style={{scrollMarginTop:24}}><InboxSection inbox={props.inbox} setInbox={props.setInbox} contacts={props.contacts} onViewContact={props.onViewContact} onLogActivity={props.onLogActivity} pinToggle={pinToggle} pinAction={pinAction}/></div>
-    <div ref={scheduleRef} style={{scrollMarginTop:24}}><ScheduleSection contacts={props.contacts} activities={props.activities} setActivities={props.setActivities} onViewContact={props.onViewContact} pinToggle={pinToggle}/></div>
+    {stats.leads>0&&<div ref={leadsRef} data-tour="dashboard-leads" style={{scrollMarginTop:24}}><WebsiteLeadsSection leads={props.leads} setLeads={props.setLeads} contacts={props.contacts} setContacts={props.setContacts} sources={props.sources} types={props.types} tags={props.tags} onLogActivity={props.onLogActivity} onContactCreated={props.onContactCreated} onToast={props.onToast} pinToggle={pinToggle}/></div>}
+    <div ref={activeRef} data-tour="dashboard-active" style={{scrollMarginTop:24}}><ActiveClientsSection {...props} pinToggle={pinToggle} forceFilter={activeFilter}/></div>
+    <div ref={inboxRef} data-tour="dashboard-inbox" style={{scrollMarginTop:24}}><InboxSection inbox={props.inbox} setInbox={props.setInbox} contacts={props.contacts} onViewContact={props.onViewContact} onLogActivity={props.onLogActivity} pinToggle={pinToggle} pinAction={pinAction}/></div>
+    <div ref={scheduleRef} data-tour="dashboard-schedule" style={{scrollMarginTop:24}}><ScheduleSection contacts={props.contacts} activities={props.activities} setActivities={props.setActivities} onViewContact={props.onViewContact} pinToggle={pinToggle}/></div>
     <div style={{height:spacerHeight,flexShrink:0}} aria-hidden="true"/>
   </div>;
 }

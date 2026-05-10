@@ -315,6 +315,65 @@ export async function logCrmChatActivity(args: {
 }
 
 /**
+ * Create a row in the CRM `leads` table from a visitor's website inquiry
+ * (the "Request Information" form on the listing detail page). This is
+ * intentionally NOT the same as `ensureCrmContactForVisitor`:
+ *
+ *   • A chat lead (chat-leads.ts) means the visitor is committing to
+ *     becoming a portfolio_user — they get an account and a CRM
+ *     *contact* with status='New' so the agent can immediately
+ *     correspond with them.
+ *
+ *   • An inquiry-form lead is unqualified — the visitor just asked a
+ *     question. It belongs in the agent's "New Leads" inbox where they
+ *     can review and decide whether to convert to a contact. We write
+ *     ONLY a `leads` row; no portfolio_user, no portfolio_account, no
+ *     CRM contact, no Registered activity.
+ *
+ * The `source` and `listing` field convention matches the seed data:
+ *   • source = 'Property Website' for listing-detail-page submissions
+ *   • listing = the listing's display address (free text)
+ *
+ * Best-effort. Errors are logged and re-thrown so the route layer can
+ * tell the visitor "couldn't submit, try again" — unlike the chat
+ * bridge, we don't silently swallow because there's no underlying
+ * action that succeeded already (compare: a chat message is persisted
+ * in listing_messages even if the activity projection fails).
+ */
+export async function createCrmLeadInquiry(args: {
+  name:    string;
+  email:   string;
+  phone?:  string | null;
+  message?: string | null;
+  source:  string;       // 'Property Website' | 'Broker Website' | …
+  listing?: string | null; // human-readable listing label (address)
+}): Promise<{ id: string }> {
+  const res = await fetch(new URL('/leads', env.CRM_API_BASE).toString(), {
+    method: 'POST',
+    headers: {
+      'Accept':         'application/json',
+      'Content-Type':   'application/json',
+      'X-Dev-Org-Id':   env.CRM_DEV_ORG_ID,
+      'X-Dev-Agent-Id': env.CRM_DEV_AGENT_ID,
+    },
+    body: JSON.stringify({
+      name:    args.name,
+      email:   args.email,
+      phone:   args.phone ?? null,
+      source:  args.source,
+      message: args.message ?? null,
+      listing: args.listing ?? null,
+      status:  'new',
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`CRM create lead failed: ${res.status} ${await res.text().catch(() => '')}`);
+  }
+  const body = await res.json() as { id: string };
+  return { id: body.id };
+}
+
+/**
  * The single function callers use. On visitor registration, call this with
  * the new visitor's identity. Outcomes:
  *   • dedup hit  → returns { contactId, created: false }

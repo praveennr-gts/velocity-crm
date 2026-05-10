@@ -130,8 +130,8 @@ input::placeholder,.sb input::placeholder{color:#c0c8d4;opacity:1}
 <script type="text/babel">
 const {useEffect,useMemo,useRef,useState}=React;
 
-const TN=["Dashboard","Contacts","Websites","Company","Account","Help"];
-const CRM_NAV=[{key:"contacts",label:"Contacts",icon:"Users"},{key:"properties",label:"Properties",icon:"Building"},{key:"pipeline",label:"Pipeline",icon:"DollarSign"},{key:"tasks",label:"Tasks",icon:"CheckSquare"},{key:"ai",label:"AI Assistant",icon:"Sparkles"}];
+const TN=["Dashboard","Velocity","Websites","Company","Account","Help"];
+const CRM_NAV=[{key:"contacts",label:"Contacts",icon:"Users"},{key:"properties",label:"Properties",icon:"Building"},{key:"pipeline",label:"Pipeline",icon:"DollarSign"},{key:"tasks",label:"Tasks",icon:"CheckSquare"},{key:"ai",label:"AI Assistant",icon:"Sparkles"},{key:"social",label:"Social Marketing",icon:"Share2"}];
 const PAGE_SIZE=10;
 const PHONE_TYPE_OPTIONS=["Mobile","Work","Home"];
 
@@ -484,7 +484,7 @@ function App(){
   }
 
   function handleNavClick(item){
-    if(item==="Contacts"){window.location.href="crm_v4.html";return;}
+    if(item==="Velocity"){window.location.href="crm_v4.html";return;}
     flash(`${item} is not wired on this page`);
   }
 
@@ -501,11 +501,11 @@ function App(){
       </div>
       <div className="tn-center">
         {TN.map(item=>{
-          const isContacts=item==="Contacts";
+          const isVelocity=item==="Velocity";
           return (
             <div key={item} className="tn-wrap" onMouseEnter={()=>setHoveredNav(item)} onMouseLeave={()=>setHoveredNav(null)}>
               <div className={"tn-item"+(item==="Company"?" active":"")} onClick={()=>handleNavClick(item)}>{item}</div>
-              {isContacts && hoveredNav==="Contacts" && (
+              {isVelocity && hoveredNav==="Velocity" && (
                 <div className="tn-dd">
                   {CRM_NAV.map(entry=>(
                     <div key={entry.key} className={"tn-dd-item"+(entry.key==="contacts"?" active":"")} onClick={()=>handleCrmNavClick(entry)}>

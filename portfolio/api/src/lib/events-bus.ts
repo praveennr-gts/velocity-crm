@@ -51,6 +51,27 @@ export type PortfolioEvent =
       currentListingId: string | null;
       visitorEmail: string;
       visitorName: string | null;
+    }
+  | {
+      // Fired when a website inquiry-form submission creates a new row
+      // in the CRM `leads` table. The publisher is the Portfolio API's
+      // /lead-inquiry route (after the CRM bridge succeeds). The CRM
+      // API's events-bus forwards it onto the agent's SSE so the
+      // Dashboard's "New Leads" widget appears without a refresh.
+      //
+      // Only the IDs + display-relevant fields travel on the wire. The
+      // CRM frontend already has /leads loaded; on this event it can
+      // refetch or splice in the new row directly.
+      type: 'lead_created';
+      leadId: string;
+      agentId: string;
+      name: string | null;
+      email: string | null;
+      phone: string | null;
+      source: string | null;
+      message: string | null;
+      listing: string | null;
+      receivedAt: string;
     };
 
 type Subscriber = (ev: PortfolioEvent) => void;
@@ -107,6 +128,35 @@ export async function startEventsBus(): Promise<void> {
 export function subscribe(fn: Subscriber): () => void {
   subs.add(fn);
   return () => subs.delete(fn);
+}
+
+/**
+ * Publish an event onto the portfolio_events channel from app code
+ * (vs. via a Postgres trigger). Used for events whose source row lives
+ * in another database — most notably `lead_created`, where the canonical
+ * row is in the CRM database but the agent SSE pipeline runs through
+ * the Portfolio events-bus.
+ *
+ * This opens a short-lived connection per call. The pattern is fine
+ * for low-volume events (leads come in rarely). For high-volume
+ * channels we'd reuse a pool — but we're nowhere near that.
+ */
+export async function publishEvent(ev: PortfolioEvent): Promise<void> {
+  const url = process.env.PORTFOLIO_DATABASE_URL;
+  if (!url) {
+    console.warn('[events-bus] publishEvent: PORTFOLIO_DATABASE_URL not set; dropping event');
+    return;
+  }
+  const client = new pg.Client({ connectionString: url });
+  try {
+    await client.connect();
+    // pg_notify accepts text, max 8KB. Our event payloads are tiny.
+    await client.query('SELECT pg_notify($1, $2)', ['portfolio_events', JSON.stringify(ev)]);
+  } catch (e) {
+    console.warn('[events-bus] publishEvent failed:', e instanceof Error ? e.message : e);
+  } finally {
+    try { await client.end(); } catch { /* ignore */ }
+  }
 }
 
 /** For tests / shutdown. */
