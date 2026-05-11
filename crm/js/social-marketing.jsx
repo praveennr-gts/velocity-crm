@@ -477,11 +477,15 @@ function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRa
             photo content. Click jumps to adjacent photo. */}
         {postType==="carousel"&&photoCount>1&&hovered&&(
           <>
-            <button onClick={(e)=>{e.stopPropagation();prevPhoto();}} title="Previous photo" style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",width:32,height:32,borderRadius:"50%",background:"rgba(0,0,0,.55)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:18,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",transition:"background .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(0,0,0,.75)";e.currentTarget.style.transform="translateY(-50%) scale(1.08)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.transform="translateY(-50%)";}}>
-              <Ic name="ChevronLeft" size={16}/>
+            <button onClick={(e)=>{e.stopPropagation();prevPhoto();}} title="Previous photo" style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",width:32,height:32,borderRadius:"50%",background:"rgba(0,0,0,.5)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:18,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",transition:"background .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(0,0,0,.85)";e.currentTarget.style.transform="translateY(-50%) scale(1.1)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.5)";e.currentTarget.style.transform="translateY(-50%)";}}>
+              {/* pointerEvents:none on the icon so the cursor +
+                  click target stay on the button itself (otherwise
+                  some browsers render the SVG-default cursor when
+                  hovering directly over the icon). */}
+              <Ic name="ChevronLeft" size={16} style={{pointerEvents:"none"}}/>
             </button>
-            <button onClick={(e)=>{e.stopPropagation();nextPhoto();}} title="Next photo" style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",width:32,height:32,borderRadius:"50%",background:"rgba(0,0,0,.55)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:18,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",transition:"background .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(0,0,0,.75)";e.currentTarget.style.transform="translateY(-50%) scale(1.08)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.transform="translateY(-50%)";}}>
-              <Ic name="ChevronRight" size={16}/>
+            <button onClick={(e)=>{e.stopPropagation();nextPhoto();}} title="Next photo" style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",width:32,height:32,borderRadius:"50%",background:"rgba(0,0,0,.5)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:18,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",transition:"background .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(0,0,0,.85)";e.currentTarget.style.transform="translateY(-50%) scale(1.1)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.5)";e.currentTarget.style.transform="translateY(-50%)";}}>
+              <Ic name="ChevronRight" size={16} style={{pointerEvents:"none"}}/>
             </button>
           </>
         )}
