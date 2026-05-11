@@ -737,37 +737,54 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             motion than its neighbours and the cycle never repeats two
             in a row. */}
         {photos.map((src,i)=>{
-          // Ken Burns patterns rebuilt around the real-estate
-          // geometry problem: a 3:2 landscape photo at cover-fit
-          // in a 9:16 vertical frame is 2.67× wider than the frame,
-          // so only ~37% of the photo's width is visible at any
-          // moment. Each pattern's motion now TRAVERSES the photo
-          // over the slot duration so the viewer sees the entire
-          // house across time, not just a center vertical strip.
+          // Ken Burns patterns — now using background-position for
+          // the pan and transform: scale for the zoom. This is the
+          // RIGHT way to do it for cover-fit backgrounds: the div
+          // stays exactly frame-sized (no element-translate gaps),
+          // and background-position slides the photo WITHIN the div.
           //
-          // Pan range goes ±55% (was ±7%) — enough to walk the
-          // camera across most of a 3:2 photo edge-to-edge. Combined
-          // with subtle zoom (10–12%), the motion feels cinematic
-          // AND shows the whole house.
+          // background-position percentages slide the photo:
+          //   0%  = far-left edge of photo aligned with div's left
+          //   50% = photo centered (default)
+          //   100% = far-right edge aligned
           //
-          // All patterns stay at scale ≥ 1.0 so cover-fit never
-          // breaks (going below 1.0 would create visible gaps where
-          // the photo doesn't reach the frame edges).
+          // The photo always covers the div (no gaps possible at
+          // any scale ≥ 1). Pan ranges can go 0%→100% if we want
+          // full edge-to-edge traversal. Combined with scale for
+          // zoom, we get true Ken Burns motion without breaking
+          // the frame.
+          //
+          // bp0/bp1 = background-position at start / end of slot.
+          // sf/st = scale at start / end. All scales ≥ 1.0 to keep
+          // the photo fully covering the frame.
+          // Eight patterns combining direction (pan L→R, R→L, full
+          // traverse, diagonal-leaning, center push), zoom (in, out,
+          // big push, none), and zoom-origin (upper-left, upper-right,
+          // lower-left, lower-right, center) for maximum variety. With
+          // 8 patterns and the seed cycling photo→pattern by index,
+          // neighbouring photos NEVER repeat the same motion.
+          //
+          // bp0/bp1 = background-position at start/end (X% Y%)
+          // sf/st  = transform scale at start/end (all ≥ 1.0)
+          // ox/oy  = transform-origin (which corner of frame the zoom
+          //          anchors to — gives diagonal feel to scale changes)
           const PATTERNS=[
-            // Pan L→R with slight push-in: shows left side first,
-            // pushes diagonally into a right-side detail
-            {sf:1.0,  st:1.10, tx0: 55, tx1:-25, ty0:0,  ty1:0,   ox:"75%",oy:"50%"},
-            // Pan R→L with slight push-in (mirror of above)
-            {sf:1.0,  st:1.10, tx0:-55, tx1: 25, ty0:0,  ty1:0,   ox:"25%",oy:"50%"},
-            // Pure horizontal traverse — full edge-to-edge pan
-            {sf:1.0,  st:1.0,  tx0: 55, tx1:-55, ty0:0,  ty1:0,   ox:"50%",oy:"50%"},
-            // Pan L→R with pull-back: starts pushed in on left,
-            // pulls back as it pans toward right side
-            {sf:1.10, st:1.0,  tx0: 25, tx1:-55, ty0:0,  ty1:0,   ox:"50%",oy:"50%"},
-            // Pan R→L with pull-back (mirror)
-            {sf:1.10, st:1.0,  tx0:-25, tx1: 55, ty0:0,  ty1:0,   ox:"50%",oy:"50%"},
-            // Diagonal pan + slight push-in for variety
-            {sf:1.0,  st:1.12, tx0: 30, tx1:-30, ty0: 8, ty1:-8,  ox:"50%",oy:"50%"},
+            // 1. Pan L→R, push into upper-right (diagonal up-right feel)
+            {sf:1.0,  st:1.18, bp0:"15% 50%", bp1:"85% 50%", ox:"80%",oy:"20%"},
+            // 2. Pan R→L, push into lower-left (diagonal down-left feel)
+            {sf:1.0,  st:1.18, bp0:"85% 50%", bp1:"15% 50%", ox:"20%",oy:"80%"},
+            // 3. Big push-in to center with subtle pan (zoom-focused)
+            {sf:1.0,  st:1.25, bp0:"40% 50%", bp1:"60% 50%", ox:"50%",oy:"50%"},
+            // 4. Pull back from lower-right while panning L→R (reveal)
+            {sf:1.18, st:1.0,  bp0:"25% 50%", bp1:"80% 50%", ox:"80%",oy:"80%"},
+            // 5. Pull back from upper-left while panning R→L (reveal)
+            {sf:1.18, st:1.0,  bp0:"75% 50%", bp1:"20% 50%", ox:"20%",oy:"20%"},
+            // 6. Full edge-to-edge pan with slight zoom, anchored low
+            {sf:1.0,  st:1.08, bp0:"5% 50%",  bp1:"95% 50%", ox:"50%",oy:"75%"},
+            // 7. Pan L→R, push into lower-right (diagonal down-right)
+            {sf:1.0,  st:1.18, bp0:"20% 50%", bp1:"80% 50%", ox:"75%",oy:"75%"},
+            // 8. Pan R→L, push into upper-left (diagonal up-left)
+            {sf:1.0,  st:1.18, bp0:"80% 50%", bp1:"20% 50%", ox:"25%",oy:"25%"},
           ];
           const p=PATTERNS[i%PATTERNS.length];
           return (
@@ -779,13 +796,13 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
               // curves caused a dim moment because the easing made the
               // fade-out and fade-in non-symmetric.
               animation:`vp-slot ${TOTAL_MS}ms linear ${i*SLOT_MS}ms infinite`,
-              backgroundImage:`url("${src}")`,backgroundSize:"cover",backgroundPosition:"center",
+              backgroundImage:`url("${src}")`,backgroundSize:"cover",backgroundPosition:p.bp0,
               transformOrigin:`${p.ox} ${p.oy}`,
-              willChange:"opacity, transform",
+              willChange:"opacity, transform, background-position",
               // CSS variables consumed by the @keyframes vp-slot rule.
+              // bp0/bp1 = background-position; sf/st = transform scale.
               "--sf":p.sf,"--st":p.st,
-              "--tx0":p.tx0+"%","--tx1":p.tx1+"%",
-              "--ty0":p.ty0+"%","--ty1":p.ty1+"%",
+              "--bp0":p.bp0,"--bp1":p.bp1,
             }}/>
           );
         })}
@@ -918,11 +935,11 @@ function ensureSocialStyles(){
        transform-origin is set inline in JS so the motion direction
        varies — the eye never sees identical pans back-to-back. */
     @keyframes vp-slot{
-      0%    { opacity: 0; transform: scale(var(--sf,1.04)) translate(var(--tx0,0%), var(--ty0,0%)); }
+      0%    { opacity: 0; transform: scale(var(--sf,1.0)); background-position: var(--bp0, 50% 50%); }
       5%    { opacity: 1; }
       12.5% { opacity: 1; }
-      17.5% { opacity: 0; transform: scale(var(--st,1.18)) translate(var(--tx1,0%), var(--ty1,0%)); }
-      100%  { opacity: 0; transform: scale(var(--sf,1.04)) translate(var(--tx0,0%), var(--ty0,0%)); }
+      17.5% { opacity: 0; transform: scale(var(--st,1.15)); background-position: var(--bp1, 50% 50%); }
+      100%  { opacity: 0; transform: scale(var(--sf,1.0)); background-position: var(--bp0, 50% 50%); }
     }
     /* Why fade-out extends to 15% (past the photo's 12.5% slot end):
        lets it crossfade with the next photo. The next photo's
