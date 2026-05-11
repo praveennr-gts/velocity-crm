@@ -478,12 +478,15 @@ function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRa
           <div key={i} style={{position:"absolute",inset:0,backgroundImage:`url("${src}")`,backgroundSize:"cover",backgroundPosition:"center",opacity:i===currentIdx?1:0,transition:"opacity .6s ease-in-out"}}/>
         ))}
         <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.75) 0%, rgba(0,0,0,.25) 35%, transparent 60%)",pointerEvents:"none"}}/>
-        {!hideStatus&&(
-          <div style={{position:"absolute",top:14,left:14,padding:"7px 14px",background:"rgba(255,255,255,.96)",borderRadius:20,fontSize:10,fontWeight:800,color:"#0f1720",letterSpacing:".7px",textTransform:"uppercase",boxShadow:"0 4px 12px rgba(0,0,0,.35)",display:"inline-flex",alignItems:"center",gap:7,whiteSpace:"nowrap"}}>
-            {resolvedStatusColor&&resolvedStatusColor!=="transparent"&&<span style={{width:9,height:9,borderRadius:"50%",background:resolvedStatusColor,flexShrink:0,boxShadow:"0 0 6px "+resolvedStatusColor+"99"}}/>}
-            {resolvedStatus}
-          </div>
-        )}
+        {!hideStatus&&(()=>{
+          const noDot=!resolvedStatusColor||resolvedStatusColor==="transparent";
+          return (
+            <div style={{position:"absolute",top:14,left:14,padding:"7px 14px",background:"rgba(255,255,255,.96)",borderRadius:20,fontSize:10,fontWeight:800,color:"#0f1720",letterSpacing:".7px",textTransform:"uppercase",boxShadow:"0 4px 12px rgba(0,0,0,.35)",display:"inline-flex",alignItems:"center",gap:noDot?0:7,whiteSpace:"nowrap",justifyContent:noDot?"center":"flex-start"}}>
+              {!noDot&&<span style={{width:9,height:9,borderRadius:"50%",background:resolvedStatusColor,flexShrink:0,boxShadow:"0 0 6px "+resolvedStatusColor+"99"}}/>}
+              {resolvedStatus}
+            </div>
+          );
+        })()}
         <div style={{position:"absolute",left:18,right:18,bottom:26,display:"flex",flexDirection:"column",gap:12,pointerEvents:"none"}}>
           {(!hideHeadline||!hideSubhead)&&(
             <div style={{color:"#fff",fontSize:aspectRatio==="9:16"?20:18,fontWeight:700,lineHeight:1.2,letterSpacing:"-0.01em",textShadow:"0 2px 8px rgba(0,0,0,.5)"}}>
@@ -745,14 +748,20 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
         {/* Top-left status pill — slides in from the left with a
             subtle scale at the start of each cycle, holds across
             photos, fades out before the agent end card. */}
-        {!hideStatus&&<div className="vp-status" style={{position:"absolute",top:14,left:14,padding:"7px 14px",background:"rgba(255,255,255,.96)",borderRadius:20,fontSize:10,fontWeight:800,color:"#0f1720",letterSpacing:".7px",textTransform:"uppercase",boxShadow:"0 4px 12px rgba(0,0,0,.35)",opacity:0,transform:"translateX(-30px) scale(.85)",animation:`vp-status ${TOTAL_MS}ms cubic-bezier(.2,.85,.3,1.05) infinite`,display:"inline-flex",alignItems:"center",gap:7,whiteSpace:"nowrap"}}>
-          {/* Small gold dot before the text — keeps the brand
-              accent without compromising the badge legibility.
-              Same approach Sotheby's / Christie's use on their
-              status badges (dark text + small color accent dot). */}
-          <span style={{width:9,height:9,borderRadius:"50%",background:resolvedStatusColor,flexShrink:0,boxShadow:"0 0 6px "+resolvedStatusColor+"99"}}/>
-          {resolvedStatus}
-        </div>}
+        {!hideStatus&&(()=>{
+          // Transparent (no dot) status pill: drop the dot, center
+          // the text. The pill itself stays the same shape and size
+          // so the agent's "label-only" choice is intentional, not
+          // accidental. Same approach Sotheby's / Christie's print
+          // ads use when the label is the entire branding.
+          const noDot=!resolvedStatusColor||resolvedStatusColor==="transparent";
+          return (
+            <div className="vp-status" style={{position:"absolute",top:14,left:14,padding:"7px 14px",background:"rgba(255,255,255,.96)",borderRadius:20,fontSize:10,fontWeight:800,color:"#0f1720",letterSpacing:".7px",textTransform:"uppercase",boxShadow:"0 4px 12px rgba(0,0,0,.35)",opacity:0,transform:"translateX(-30px) scale(.85)",animation:`vp-status ${TOTAL_MS}ms cubic-bezier(.2,.85,.3,1.05) infinite`,display:"inline-flex",alignItems:"center",gap:noDot?0:7,whiteSpace:"nowrap",justifyContent:noDot?"center":"flex-start"}}>
+              {!noDot&&<span style={{width:9,height:9,borderRadius:"50%",background:resolvedStatusColor,flexShrink:0,boxShadow:"0 0 6px "+resolvedStatusColor+"99"}}/>}
+              {resolvedStatus}
+            </div>
+          );
+        })()}
         {/* Text overlay stack — flex column with explicit gap so
             address ↔ stats ↔ price all have proper breathing room.
             Each element animates ONCE per master cycle (duration =
@@ -1017,15 +1026,27 @@ function StatusField({label,color,onChange,hidden,onToggleHidden}){
         {/* When the dropdown is open, the input row drops its bottom
             corners and bottom border — same trick SimpleSelect uses to
             visually fuse the trigger with the dropdown popup below. */}
-        <div style={{position:"relative",display:"flex",alignItems:"center",background:"#181426",border:"1px solid #2d2640",borderRadius:focused?"6px 6px 0 0":6,borderBottomColor:focused?"#181426":"#2d2640",paddingLeft:12,paddingRight:36,zIndex:focused?31:1}}>
-          {/* Color swatch — clickable, opens picker popover. */}
-          <button
-            onClick={(e)=>{e.stopPropagation();setSwatchOpen(v=>!v);}}
-            title="Change color"
-            style={{flexShrink:0,width:10,height:10,borderRadius:"50%",background:color,border:"none",cursor:"pointer",padding:0,boxShadow:"0 0 6px "+color+"66",transition:"transform .15s, box-shadow .15s"}}
-            onMouseEnter={e=>{e.currentTarget.style.transform="scale(1.4)";e.currentTarget.style.boxShadow="0 0 10px "+color+"cc";}}
-            onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.boxShadow="0 0 6px "+color+"66";}}
-          />
+        <div style={{position:"relative",display:"flex",alignItems:"center",background:"#181426",border:"1px solid #2d2640",borderRadius:(focused||swatchOpen)?"6px 6px 0 0":6,borderBottomColor:(focused||swatchOpen)?"#181426":"#2d2640",paddingLeft:12,paddingRight:36,zIndex:(focused||swatchOpen)?31:1}}>
+          {/* Color swatch — clickable, opens picker popover.
+              Transparent state: renders as outlined ring with a
+              diagonal slash to match the picker's visual. Dark / near-
+              black color: gets a subtle white border so it's visible
+              against the dark field background. */}
+          {(()=>{
+            const isTransparent=color==="transparent"||!color;
+            const isDarkBlack=color==="#0f1720"||color==="#000"||color==="#000000";
+            return (
+              <button
+                onClick={(e)=>{e.stopPropagation();setSwatchOpen(v=>!v);}}
+                title="Change color"
+                style={{position:"relative",flexShrink:0,width:10,height:10,borderRadius:"50%",background:isTransparent?"transparent":color,border:isTransparent?"1px solid rgba(255,255,255,.45)":(isDarkBlack?"1px solid rgba(255,255,255,.25)":"none"),boxSizing:"border-box",cursor:"pointer",padding:0,boxShadow:isTransparent?"none":"0 0 6px "+color+"66",transition:"transform .15s, box-shadow .15s",overflow:"hidden"}}
+                onMouseEnter={e=>{e.currentTarget.style.transform="scale(1.4)";if(!isTransparent)e.currentTarget.style.boxShadow="0 0 10px "+color+"cc";}}
+                onMouseLeave={e=>{e.currentTarget.style.transform="";if(!isTransparent)e.currentTarget.style.boxShadow="0 0 6px "+color+"66";}}
+              >
+                {isTransparent&&<span style={{position:"absolute",top:"50%",left:"50%",width:14,height:1,background:"rgba(255,255,255,.55)",transform:"translate(-50%,-50%) rotate(-45deg)"}}/>}
+              </button>
+            );
+          })()}
           {/* Text input — free-form label. We attach a ref so we can
               actively blur it after a preset is selected; without that,
               the input keeps focus and the dropdown stays closed (since
@@ -1079,47 +1100,74 @@ function StatusField({label,color,onChange,hidden,onToggleHidden}){
                 {p.label}
               </div>
             ))}
-            {/* Custom — fifth row, visually distinct (no color dot,
-                pencil icon, italic). Communicates "you can also just
-                type your own label." Clicking it clears the input,
-                refocuses for typing, and keeps the current color so
-                the agent can pick fresh. */}
+            {/* Custom — 5th row. Matches the preset rows' visual
+                style: dot + label, same padding, same font. The dot
+                is BLACK with a subtle white outline so it reads as a
+                "no specific color picked yet" placeholder against
+                the dark popup. Clicking clears the input, refocuses
+                for typing, and seeds the color black (agent can swap
+                via the color picker on the field's swatch). */}
             <div
               onMouseDown={(e)=>{
                 e.preventDefault();
-                onChange({label:"",color});
+                onChange({label:"",color:"#0f1720"});
                 setFocused(false);
                 if(inputRef.current){
                   inputRef.current.blur();
-                  // Re-focus next tick so the dropdown re-opens
-                  // cleanly with the field empty for typing.
                   setTimeout(()=>{if(inputRef.current){inputRef.current.focus();}},20);
                 }
               }}
-              style={{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",fontSize:12.5,color:"#94a3b8",cursor:"pointer",transition:"background .12s",borderTop:"1px solid #2d2640",fontStyle:"italic"}}
+              style={{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",fontSize:12.5,color:"#cbd5e1",cursor:"pointer",transition:"background .12s",borderTop:"1px solid #2d2640"}}
               onMouseEnter={e=>e.currentTarget.style.background="#1d172e"}
               onMouseLeave={e=>e.currentTarget.style.background=""}
             >
-              <Ic name="Edit" size={11} style={{color:"#5a52e0"}}/>
-              Custom — type your own
+              <span style={{width:10,height:10,borderRadius:"50%",background:"#0f1720",border:"1px solid rgba(255,255,255,.25)",boxSizing:"border-box",flexShrink:0}}/>
+              Custom
             </div>
           </div>
         )}
-        {/* Color picker popover — opens from the swatch click. Closes
-            on outside click via the backdrop layer. */}
+        {/* Color picker popover — connected to the field below (no
+            gap, shared border) the same way the preset dropdown
+            connects. Renders 8 swatches in a 4×2 grid with even
+            spacing. Outside click closes via the backdrop layer. */}
         {swatchOpen&&(
           <>
             <div onClick={()=>setSwatchOpen(false)} style={{position:"fixed",inset:0,zIndex:40}}/>
-            <div style={{position:"absolute",top:"calc(100% + 4px)",left:0,background:"#100c1a",border:"1px solid #2d2640",borderRadius:8,boxShadow:"0 12px 32px rgba(0,0,0,.55)",zIndex:50,padding:10,display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:8,minWidth:160}}>
-              {STATUS_COLOR_SWATCHES.map(c=>(
-                <button
-                  key={c}
-                  onClick={()=>{onChange({label,color:c});setSwatchOpen(false);}}
-                  style={{width:26,height:26,borderRadius:"50%",background:c,border:c===color?"2px solid #fff":"1.5px solid rgba(255,255,255,.15)",cursor:"pointer",padding:0,boxShadow:"0 0 6px "+c+"66",transition:"transform .12s"}}
-                  onMouseEnter={e=>e.currentTarget.style.transform="scale(1.15)"}
-                  onMouseLeave={e=>e.currentTarget.style.transform=""}
-                />
-              ))}
+            <div style={{position:"absolute",top:"100%",left:0,right:0,background:"#181426",border:"1px solid #2d2640",borderTop:"none",borderRadius:"0 0 6px 6px",boxShadow:"0 14px 30px rgba(0,0,0,.5)",zIndex:50,padding:"12px 14px",display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:10,justifyItems:"center"}}>
+              {STATUS_COLOR_SWATCHES.map(c=>{
+                const isTransparent=c==="transparent";
+                const isSelected=c===color;
+                // Transparent renders as a hollow ring with a
+                // diagonal slash — the universal "no color" mark.
+                // Same dimensions as colored dots so the grid stays
+                // even.
+                if(isTransparent){
+                  return (
+                    <button
+                      key={c}
+                      onClick={()=>{onChange({label,color:c});setSwatchOpen(false);}}
+                      title="No dot — center the label"
+                      style={{position:"relative",width:26,height:26,borderRadius:"50%",background:"transparent",border:isSelected?"2px solid #fff":"1.5px solid rgba(255,255,255,.45)",cursor:"pointer",padding:0,transition:"transform .12s",overflow:"hidden"}}
+                      onMouseEnter={e=>e.currentTarget.style.transform="scale(1.15)"}
+                      onMouseLeave={e=>e.currentTarget.style.transform=""}
+                    >
+                      {/* Diagonal slash — top-right to bottom-left,
+                          rendered as a thin rotated line so it sits
+                          inside the circular clip cleanly. */}
+                      <span style={{position:"absolute",top:"50%",left:"50%",width:"calc(100% + 4px)",height:1.5,background:"rgba(255,255,255,.55)",transform:"translate(-50%,-50%) rotate(-45deg)"}}/>
+                    </button>
+                  );
+                }
+                return (
+                  <button
+                    key={c}
+                    onClick={()=>{onChange({label,color:c});setSwatchOpen(false);}}
+                    style={{width:26,height:26,borderRadius:"50%",background:c,border:isSelected?"2px solid #fff":"1.5px solid rgba(255,255,255,.15)",cursor:"pointer",padding:0,boxShadow:"0 0 6px "+c+"66",transition:"transform .12s"}}
+                    onMouseEnter={e=>e.currentTarget.style.transform="scale(1.15)"}
+                    onMouseLeave={e=>e.currentTarget.style.transform=""}
+                  />
+                );
+              })}
             </div>
           </>
         )}
@@ -1257,10 +1305,18 @@ const STATUS_PRESETS=[
 // preset color (e.g. they want a custom label like "Coming Soon" with
 // a custom color). Curated to the same brand palette so the post still
 // feels on-brand.
+// 8 swatches in a 4×2 grid. First 4 are the brand status preset
+// colors so any custom label can re-use a recognized hue; next 3
+// are brand-adjacent extras for free-form labels; the 8th is a
+// "transparent" sentinel that removes the dot entirely and
+// centers the status text in the post (label-only mode).
 const STATUS_COLOR_SWATCHES=[
   "#10b981","#3b82f6","#ef4444","#d4af37",
-  "#8b5cf6","#ec4899","#f97316","#0f1720",
+  "#8b5cf6","#ec4899","#f97316","transparent",
 ];
+// Sentinel for "no color" — used in place of a real hex so the
+// status-pill render can detect it cleanly and skip the dot.
+const STATUS_COLOR_NONE="transparent";
 function defaultStatusPreset(L){
   // Map MLS status → preset. Anything that doesn't match a current
   // brand status falls back to Featured Listing (the gold default).
@@ -2374,8 +2430,13 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       // first-included card) reads as active. Others
                       // dim + desaturate so the agent sees their full
                       // selection but knows what's actually being used.
+                      // HOVER on an inactive card pops it back to full
+                      // opacity + no grayscale — gives the agent a
+                      // clear preview of "what this photo would look
+                      // like if I dragged it to position 1."
                       const inactiveInPhotoMode=postType==="photo"&&pos!==firstIncludedPos;
-                      const baseOpacity=inactiveInPhotoMode?.32:1;
+                      const isHovered=hoveredPos===pos;
+                      const showDimmed=inactiveInPhotoMode&&!isHovered;
                       return {
                         position:"relative",
                         aspectRatio:"3 / 2",
@@ -2383,8 +2444,8 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                         overflow:"hidden",
                         cursor:draggedPos===pos?"grabbing":"grab",
                         border:dragOverPos===pos?"2px solid #5a52e0":(postType==="photo"&&pos===firstIncludedPos?"2px solid #5a52e0":"1.5px solid #2d2640"),
-                        opacity:draggedPos===pos?.4:baseOpacity,
-                        filter:inactiveInPhotoMode?"grayscale(40%)":"none",
+                        opacity:draggedPos===pos?.4:(showDimmed?.32:1),
+                        filter:showDimmed?"grayscale(40%)":"none",
                         transition:"opacity .2s, border-color .15s, filter .2s",
                         boxShadow:postType==="photo"&&pos===firstIncludedPos?"0 0 0 1px rgba(90,82,224,.25), 0 4px 12px rgba(90,82,224,.18)":"none",
                       };
