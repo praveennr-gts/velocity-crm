@@ -503,7 +503,7 @@ const SEED_SOCIAL_POSTS_FACTORY=()=>{
       customStatus:{label:"Featured Listing",color:"#d4af37"},
       tone:"luxury",
       music:"luxury",
-      voice:"sage",
+      voice:"guy",
       narrationScript:"Welcome to seven seventy seven Madison Avenue, forty second floor. Four bedrooms, four baths, thirty two hundred square feet on a private full floor. Corner exposures across the Manhattan skyline. Offered at twelve million five hundred thousand. Reach out today to schedule your private tour.",
       scheduledAt:iso(now+1*oneDay+9*3600000),
       createdAt:iso(now-2*oneDay),

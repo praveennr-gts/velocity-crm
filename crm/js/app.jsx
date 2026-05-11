@@ -1298,7 +1298,16 @@ return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave=
   // contacts list; Marketing lands on Social Media (the only built
   // surface — Campaigns is "coming soon"). Submenu items override
   // these defaults below.
-  if(isC)setCp("contacts");
+  if(isC){
+    setCp("contacts");
+    // Parent-click semantics: "show me everything". If the agent was
+    // previously on Active Clients (or any narrower submenu view),
+    // clear the per-axis filters so they actually see all contacts.
+    // ContactsPage listens for this and resets status/type/tag/source
+    // axes only if they're set — manual mid-filter selections stay
+    // untouched in normal flows.
+    requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent("velocity:clear-active-filter")));
+  }
   else if(isM)setCp("social");
 }}>{n}</div>{isC&&hv==="Contacts"&&<div className="tn-dd">{CONTACTS_NAV.map(p2=><div key={p2.key} className={"tn-dd-item"+(cp===p2.key?" active":"")} onClick={()=>{
   setCp(p2.key);setTn("Contacts");setHv(null);setDc(null);

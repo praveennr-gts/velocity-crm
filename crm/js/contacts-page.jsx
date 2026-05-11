@@ -445,6 +445,19 @@ useEffect(()=>{
   window.addEventListener("velocity:apply-active-filter", handler);
   return ()=>window.removeEventListener("velocity:apply-active-filter", handler);
 },[]);
+// Contacts parent-nav click dispatches this to clear narrower views
+// (Active Clients) back to the full contacts list. Only clears axes
+// that are currently engaged so an in-flight manual filter the agent
+// is mid-applying isn't wiped accidentally.
+useEffect(()=>{
+  const handler=()=>{
+    setFS([]);setFT([]);setFTg([]);setFSo([]);
+    setOnlineFilter(false);
+    setSearch("");
+  };
+  window.addEventListener("velocity:clear-active-filter", handler);
+  return ()=>window.removeEventListener("velocity:clear-active-filter", handler);
+},[]);
 const fl=useMemo(()=>{let f2=contacts.filter(c=>{if(search&&search.length>=3){const q=search.toLowerCase();const topMatch=c.name.toLowerCase().includes(q)||(c.company||"").toLowerCase().includes(q);const peopleMatch=(c.people||[]).some(p=>(p.name||"").toLowerCase().includes(q)||(p.company||"").toLowerCase().includes(q));if(!topMatch&&!peopleMatch)return false;}if(fS.length&&!fS.some(s=>s==="None"?!c.status:s===c.status))return false;if(fT.length&&!fT.some(t=>t==="None"?c.types.length===0:c.types.includes(t)))return false;if(fTg.length&&!fTg.some(t=>t==="None"?(c.tags||[]).length===0:(c.tags||[]).includes(t)))return false;if(fSo.length&&!fSo.some(s=>s==="None"?!c.source:c.source===s))return false;if(onlineFilter && window.vRealtime && !window.vRealtime.isOnline(c.email))return false;return true;});return sortC(f2,sk,sd2);},[contacts,search,fS,fT,fTg,fSo,sk,sd2,onlineFilter,onlineRev]);
 useEffect(()=>{if(filteredRef)filteredRef.current=fl;},[fl]);useEffect(()=>setPage(1),[search,fS,fT,fTg,fSo,onlineFilter]);
 const pg=fl.slice((page-1)*PP,page*PP);
