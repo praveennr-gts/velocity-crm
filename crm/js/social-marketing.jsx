@@ -1444,6 +1444,42 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // preview panel flips this, and the music useEffect re-runs to start
   // playback when unmuted.
   const[audioMuted,setAudioMuted]=useState(true);
+  // Per-post platform selection. Defaults to all four (broadcast-to-
+  // all) since that's the most common case. Agent can toggle off any
+  // platform via the chips in the modal header. Hydrated from the
+  // saved post on reopen so prior selections persist. The chips ARE
+  // the publish-target selector — same pattern Buffer / Later /
+  // Hootsuite use, agents who've used any other social tool will
+  // recognize it immediately.
+  const PLATFORM_KEYS=["instagram","facebook","linkedin","tiktok"];
+  const[selectedPlatforms,setSelectedPlatforms]=useState(()=>{
+    if(_init.platforms&&Array.isArray(_init.platforms))return new Set(_init.platforms);
+    return new Set(PLATFORM_KEYS);
+  });
+  const togglePlatform=(key)=>{
+    setSelectedPlatforms(prev=>{
+      const next=new Set(prev);
+      if(next.has(key))next.delete(key);
+      else next.add(key);
+      // Don't allow zero-platform posts — silently keep the last one
+      // selected. Agents who want to "save a draft for nobody" should
+      // just close without saving.
+      if(next.size===0)next.add(key);
+      return next;
+    });
+  };
+  // Auto-correct the aspect ratio when platform changes invalidate it.
+  // Today this is just the TikTok-requires-9:16 case — switching to a
+  // platform set that includes TikTok forces 9:16. Toast tells the
+  // agent why their format silently changed so it doesn't feel like a
+  // bug. Effect runs whenever the selected set changes; aspectRatio
+  // value drives the body, so this is the canonical place to enforce.
+  useEffect(()=>{
+    if(selectedPlatforms.has("tiktok")&&aspectRatio!=="9:16"){
+      setAspectRatio("9:16");
+      setToast&&setToast("Switched to 9:16 — required by TikTok","");
+    }
+  },[selectedPlatforms,aspectRatio]);
   const[narrationScript,setNarrationScript]=useState(()=>typeof _init.narrationScript==="string"?_init.narrationScript:generateNarrationScript(listing));
   const[isPreviewingVoice,setIsPreviewingVoice]=useState(false);
   // Use browser SpeechSynthesis to preview the narration — quality
@@ -1831,6 +1867,10 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       tone,music,voice,narrationScript,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,
       // Photo state — preserves the agent's reorder + selection.
       photoOrder:photoState,
+      // Per-post platform selection — which platforms the post goes
+      // out to when the Phase 2 publishing pipeline lands. Stored as
+      // a plain array (not Set) so localStorage / JSON round-trip.
+      platforms:Array.from(selectedPlatforms),
       // Schedule — null when "Save Now" is selected, otherwise the
       // ISO timestamp the agent chose. Phase 2's job runner consumes
       // this to actually fire the post at that time.
@@ -1893,16 +1933,42 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               true visual middle of the header regardless of title /
               close button widths. Color: light gold accent so they
               read clearly against the purple chrome. */}
-          <div style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%,-50%)",display:"flex",alignItems:"center",gap:14,color:"rgba(255,255,255,.95)"}}>
-            {/* Instagram is OUTLINED while the others are FILLED, so
-                visually reads smaller at the same numeric size. Bumping
-                Instagram size to balance the optical weight across all
-                four platform marks. */}
-            <PlatformGlyph platform="instagram" size={17}/>
-            <PlatformGlyph platform="facebook" size={15}/>
-            <PlatformGlyph platform="linkedin" size={15}/>
-            <PlatformGlyph platform="tiktok" size={15}/>
-            <PlatformGlyph platform="x" size={14}/>
+          {/* Platform chips — clickable toggles that select which
+              platforms the post will publish to. Repurposed from the
+              decorative chrome they used to be: same visual position,
+              but now they're functional. POST TO label above + count
+              line below make the role legible at a glance. */}
+          <div style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%,-50%)",display:"flex",flexDirection:"column",alignItems:"center",gap:2,color:"rgba(255,255,255,.95)"}}>
+            <div style={{fontSize:8.5,fontWeight:700,color:"rgba(255,255,255,.55)",letterSpacing:"1.4px",textTransform:"uppercase"}}>Post To</div>
+            <div style={{display:"flex",alignItems:"center",gap:14}}>
+              {PLATFORM_KEYS.map(k=>{
+                const on=selectedPlatforms.has(k);
+                const sz=k==="instagram"?17:15;
+                const label=k.charAt(0).toUpperCase()+k.slice(1);
+                return (
+                  <button
+                    key={k}
+                    onClick={()=>togglePlatform(k)}
+                    title={on?`Posting to ${label} — click to remove`:`Click to add ${label}`}
+                    style={{
+                      background:"transparent",
+                      border:"none",
+                      padding:0,
+                      cursor:"pointer",
+                      color:on?"rgba(255,255,255,.98)":"rgba(255,255,255,.32)",
+                      display:"flex",
+                      alignItems:"center",
+                      transition:"color .15s, transform .12s",
+                      lineHeight:0,
+                    }}
+                    onMouseEnter={e=>{e.currentTarget.style.transform="scale(1.12)";if(!on)e.currentTarget.style.color="rgba(255,255,255,.6)";}}
+                    onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.color=on?"rgba(255,255,255,.98)":"rgba(255,255,255,.32)";}}
+                  >
+                    <PlatformGlyph platform={k} size={sz}/>
+                  </button>
+                );
+              })}
+            </div>
           </div>
           <div style={{marginLeft:"auto",cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:4,transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.color="#fff";e.currentTarget.style.background="rgba(255,255,255,.15)";}} onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";e.currentTarget.style.background="transparent";}} onClick={onClose}>
             <Ic name="X" size={16}/>
@@ -1948,11 +2014,22 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
             <div style={{display:"flex",gap:14}}>
               <div style={{flex:1,minWidth:0}}>
                 <ToolField label="Format">
-                  <SimpleSelect value={aspectRatio} onChange={setAspectRatio} options={[
-                    {value:"9:16",label:"Reels – 9:16"},
-                    {value:"1:1", label:"Feed – 1:1"},
-                    {value:"16:9",label:"LinkedIn – 16:9"},
-                  ]}/>
+                  {(()=>{
+                    // Platform-aware format list. TikTok only accepts
+                    // 9:16, so picking TikTok narrows the options to a
+                    // single choice. Other platforms support the full
+                    // range. If the agent had a wider format and then
+                    // enables TikTok, we auto-switch to 9:16 below.
+                    const hasTikTok=selectedPlatforms.has("tiktok");
+                    const opts=hasTikTok?[
+                      {value:"9:16",label:"9:16 Vertical · Universal"},
+                    ]:[
+                      {value:"9:16",label:"9:16 Vertical · Reels · Stories"},
+                      {value:"1:1", label:"1:1 Square · Feed posts"},
+                      {value:"16:9",label:"16:9 Horizontal · LinkedIn"},
+                    ];
+                    return <SimpleSelect value={aspectRatio} onChange={setAspectRatio} options={opts}/>;
+                  })()}
                 </ToolField>
               </div>
               <div style={{flex:1,minWidth:0}}>

@@ -452,7 +452,7 @@ const SEED_SOCIAL_POSTS_FACTORY=()=>{
   // Universal helper — builds a post payload with the schema
   // SocialPostGenerator's handleSave emits. Photos default to the
   // first 8 selected (in listing order). hide* flags all off.
-  const mkPost=({listing,id,caption,customStatus,customHeadline,customSubhead,customPrice,tone,music,voice,narrationScript,scheduledAt,createdAt})=>{
+  const mkPost=({listing,id,caption,customStatus,customHeadline,customSubhead,customPrice,tone,music,voice,narrationScript,scheduledAt,createdAt,platforms})=>{
     if(!listing)return null;
     const photos=listing.photos||[];
     return {
@@ -473,6 +473,11 @@ const SEED_SOCIAL_POSTS_FACTORY=()=>{
       narrationScript,
       hidePrice:false,hideStats:false,hideStatus:false,hideHeadline:false,hideSubhead:false,hideEnd:false,
       photoOrder:photos.slice(0,8).map((_,i)=>({idx:i,included:true})),
+      // Platforms — defaults to all 4 (broadcast). Specific seed posts
+      // override to demo subset publishing (e.g., LinkedIn-only luxury
+      // post for Madison Ave — that audience prefers professional
+      // platforms, less TikTok).
+      platforms:Array.isArray(platforms)?platforms:["instagram","facebook","linkedin","tiktok"],
       scheduledAt:scheduledAt||null,
       createdAt:createdAt||iso(now-3*oneDay),
     };
@@ -509,6 +514,10 @@ const SEED_SOCIAL_POSTS_FACTORY=()=>{
       music:"luxury",
       voice:"guy",
       narrationScript:"Welcome to seven seventy seven Madison Avenue, forty second floor. Four bedrooms, four baths, thirty two hundred square feet on a private full floor. Corner exposures across the Manhattan skyline. Offered at twelve million five hundred thousand. Reach out today to schedule your private tour.",
+      // Subset platforms — ultra-luxury listings typically skip TikTok
+      // because the audience-match is poor. Demo this in the seed so
+      // agents see the per-post platform feature in action.
+      platforms:["instagram","facebook","linkedin"],
       scheduledAt:iso(now+1*oneDay+9*3600000),
       createdAt:iso(now-2*oneDay),
     }),
