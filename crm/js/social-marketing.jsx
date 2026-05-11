@@ -210,6 +210,17 @@ function generatePostCopy(listing,contactName){
 // The earlier per-platform tabs were over-engineered — agents
 // post the same content everywhere in real life. Single caption
 // matches the real workflow.
+// Build the listing's public-facing URL — what the caption's "View
+// listing" link points to. Today this targets the simulated website's
+// affinity_listing.html; production hands off to whatever live URL
+// the broker site exposes (LD_PP / portfolio link). Falls back to
+// the broker root if a listing id isn't available, so the URL is
+// never broken-looking.
+function generateListingUrl(L){
+  if(!L||!L.id)return"https://gabriels.com/listings/";
+  return `https://gabriels.com/listings/${encodeURIComponent(L.id)}`;
+}
+
 function generateUniversalCaption(L){
   const opens=[
     "✨ JUST LISTED ✨",
@@ -233,11 +244,17 @@ function generateUniversalCaption(L){
   const hashtags=`${hashtagPools[tier]} #${cityClean}RealEstate #ForSale`;
   const closers=[
     "DM for a private tour.",
-    "Schedule a showing — link in bio.",
     "Reach out to make it yours.",
-    "Tap the bio to learn more.",
+    "Schedule a showing today.",
   ];
-  return `${pick(opens)}\n\n${statLine}\nOffered at ${fmtMoneyShort(L.price)}\n\n📍 ${L.addr}\n${L.city}\n\n${pick(closers)}\n\n${hashtags}`;
+  // URL line: lives BETWEEN the closer and the hashtags. Why there?
+  // Hashtags push the link out of the visible preview on most feeds;
+  // putting the URL just-above-hashtags keeps it visible while
+  // remaining clickable on LinkedIn/Facebook. Instagram/TikTok don't
+  // render it as a link (platform restriction) — agents handle those
+  // via "Link in Bio" using the smart-link feature (Phase 2).
+  const url=generateListingUrl(L);
+  return `${pick(opens)}\n\n${statLine}\nOffered at ${fmtMoneyShort(L.price)}\n\n📍 ${L.addr}\n${L.city}\n\n${pick(closers)}\n${url}\n\n${hashtags}`;
 }
 
 // ── Voiceover narration generator ──────────────────────────────────
@@ -1765,7 +1782,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     if(platform==="instagram")return <svg {...p} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>;
     if(platform==="linkedin")return <svg {...p} fill="currentColor"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.45v6.29zM5.34 7.43a2.06 2.06 0 110-4.12 2.06 2.06 0 010 4.12zM7.12 20.45H3.55V9h3.57v11.45zM22.23 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.46c.97 0 1.77-.77 1.77-1.73V1.73C24 .77 23.2 0 22.22 0h.01z"/></svg>;
     if(platform==="facebook")return <svg {...p} fill="currentColor"><path d="M24 12.07C24 5.45 18.63.07 12 .07S0 5.45 0 12.07c0 5.99 4.39 10.95 10.13 11.85v-8.38H7.08v-3.47h3.05V9.43c0-3.01 1.79-4.67 4.53-4.67 1.31 0 2.69.23 2.69.23v2.95h-1.51c-1.49 0-1.96.93-1.96 1.87v2.25h3.33l-.53 3.47h-2.8v8.38C19.61 23.03 24 18.06 24 12.07z"/></svg>;
-    if(platform==="x")return <svg {...p} fill="currentColor"><path d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24H16.17l-5.21-6.82-5.97 6.82H1.68l7.73-8.84L1.25 2.25H8.08l4.71 6.23 5.45-6.23zm-1.16 17.52h1.83L7.08 4.13H5.12l11.96 15.64z"/></svg>;
+    if(platform==="tiktok")return <svg {...p} fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005.8 20.1a6.34 6.34 0 0010.86-4.43V8.42a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1.84-.85z"/></svg>;
     if(platform==="email")return <svg {...p} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>;
     return null;
   };
@@ -1882,8 +1899,9 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 Instagram size to balance the optical weight across all
                 four platform marks. */}
             <PlatformGlyph platform="instagram" size={17}/>
-            <PlatformGlyph platform="linkedin" size={15}/>
             <PlatformGlyph platform="facebook" size={15}/>
+            <PlatformGlyph platform="linkedin" size={15}/>
+            <PlatformGlyph platform="tiktok" size={15}/>
             <PlatformGlyph platform="x" size={14}/>
           </div>
           <div style={{marginLeft:"auto",cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:4,transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.color="#fff";e.currentTarget.style.background="rgba(255,255,255,.15)";}} onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";e.currentTarget.style.background="transparent";}} onClick={onClose}>
@@ -2239,6 +2257,18 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   AI Generate
                 </button>
               </div>
+              {/* Platform-aware link hint — explains that the listing
+                  URL the AI inserts into the caption is only directly
+                  clickable on Facebook and LinkedIn. Instagram and
+                  TikTok strip the link's clickability at the platform
+                  level; agents handle those via Link in Bio (Phase 2
+                  smart-link page). Showing this here, right under the
+                  field, prevents the "why isn't my link working on IG"
+                  support ticket. */}
+              <div style={{display:"flex",alignItems:"center",gap:6,marginTop:8,fontSize:10.5,color:"#64748b",letterSpacing:".1px",lineHeight:1.5}}>
+                <Ic name="Info" size={11} style={{color:"#5a52e0",flexShrink:0}}/>
+                <span>URL clickable on <b style={{color:"#94a3b8"}}>Facebook</b> &amp; <b style={{color:"#94a3b8"}}>LinkedIn</b>. <b style={{color:"#94a3b8"}}>Instagram</b> &amp; <b style={{color:"#94a3b8"}}>TikTok</b> use Link in Bio.</span>
+              </div>
             </div>
             {/* Voiceover dropdown moved to Tools column (paired with
                 Music). Narration script stays here in Caption since
@@ -2546,9 +2576,9 @@ function ConnectedAccountsPanel({agent}){
   const[accounts,setAccounts]=useState(()=>loadSocialAccounts());
   const platforms=[
     {key:"instagram",label:"Instagram",color:"#E1306C",sample:"@sarah.realestate"},
-    {key:"linkedin", label:"LinkedIn", color:"#0A66C2",sample:"Sarah Mitchell"},
     {key:"facebook", label:"Facebook", color:"#1877F2",sample:"Sarah Mitchell Real Estate"},
-    {key:"x",        label:"X",        color:"#000",   sample:"@sarahmitchell"},
+    {key:"linkedin", label:"LinkedIn", color:"#0A66C2",sample:"Sarah Mitchell"},
+    {key:"tiktok",   label:"TikTok",   color:"#000",   sample:"@sarah.realestate"},
   ];
   // v1 stub: clicking Connect simulates a successful connection.
   // Phase 2 replaces this with the real OAuth flow per platform.
@@ -2586,7 +2616,7 @@ function ConnectedAccountsPanel({agent}){
                   {p.key==="instagram"?<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
                   :p.key==="linkedin"?<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.45v6.29zM5.34 7.43a2.06 2.06 0 110-4.12 2.06 2.06 0 010 4.12zM7.12 20.45H3.55V9h3.57v11.45zM22.23 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.46c.97 0 1.77-.77 1.77-1.73V1.73C24 .77 23.2 0 22.22 0h.01z"/></svg>
                   :p.key==="facebook"?<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.07C24 5.45 18.63.07 12 .07S0 5.45 0 12.07c0 5.99 4.39 10.95 10.13 11.85v-8.38H7.08v-3.47h3.05V9.43c0-3.01 1.79-4.67 4.53-4.67 1.31 0 2.69.23 2.69.23v2.95h-1.51c-1.49 0-1.96.93-1.96 1.87v2.25h3.33l-.53 3.47h-2.8v8.38C19.61 23.03 24 18.06 24 12.07z"/></svg>
-                  :<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24H16.17l-5.21-6.82-5.97 6.82H1.68l7.73-8.84L1.25 2.25H8.08l4.71 6.23 5.45-6.23zm-1.16 17.52h1.83L7.08 4.13H5.12l11.96 15.64z"/></svg>}
+                  :<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005.8 20.1a6.34 6.34 0 0010.86-4.43V8.42a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1.84-.85z"/></svg>}
                 </div>
                 <div style={{flex:1,minWidth:0}}>
                   <div style={{fontSize:13,fontWeight:700,color:"#0f1720",lineHeight:1.2}}>{p.label}</div>

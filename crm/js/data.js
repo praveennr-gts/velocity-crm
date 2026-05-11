@@ -483,11 +483,15 @@ const SEED_SOCIAL_POSTS_FACTORY=()=>{
   //   2. Scheduled · Featured  (tomorrow morning, primary listing)
   //   3. Draft     · New Listing (just-listed, not yet scheduled)
   //   4. Draft     · Price Reduced (price-drop callout)
+  // Helper — inline URL builder for seed captions. Mirrors
+  // generateListingUrl() in social-marketing.jsx (kept inline so this
+  // file has no cross-file dependency on the social-marketing module).
+  const urlFor=(L)=>L&&L.id?`https://gabriels.com/listings/${encodeURIComponent(L.id)}`:"https://gabriels.com/listings/";
   const posts=[
     mkPost({
       listing:byAddr("101 W 78th St"),
       id:"sp_seed_pastdue_openhouse",
-      caption:"OPEN HOUSE this Sunday 1–3pm. Townhouse living on the Upper West Side — 4BR, 3BA, ~2,400 sq ft, original mantelpieces, modern kitchen. Come walk through with me. DM for directions.",
+      caption:"OPEN HOUSE this Sunday 1–3pm. Townhouse living on the Upper West Side — 4BR, 3BA, ~2,400 sq ft, original mantelpieces, modern kitchen. Come walk through with me. DM for directions.\n"+urlFor(byAddr("101 W 78th St"))+"\n\n#OpenHouse #NYCRealEstate #UpperWestSide #Townhouse",
       customStatus:{label:"Open House",color:"#3b82f6"},
       tone:"lifestyle",
       music:"ambient",
@@ -499,7 +503,7 @@ const SEED_SOCIAL_POSTS_FACTORY=()=>{
     mkPost({
       listing:byAddr("777 Madison Ave, 42F"),
       id:"sp_seed_scheduled_featured",
-      caption:"Manhattan from 42 floors up. 4BR, 4BA, 3,200 sq ft on Madison — corner exposures, full-floor private elevator, every finish considered. Offered at $12,500,000. Reach out for a private tour.",
+      caption:"Manhattan from 42 floors up. 4BR, 4BA, 3,200 sq ft on Madison — corner exposures, full-floor private elevator, every finish considered. Offered at $12,500,000. Reach out for a private tour.\n"+urlFor(byAddr("777 Madison Ave, 42F"))+"\n\n#LuxuryRealEstate #ManhattanLuxury #MadisonAve #LuxuryLiving",
       customStatus:{label:"Featured Listing",color:"#d4af37"},
       tone:"luxury",
       music:"luxury",
@@ -511,7 +515,7 @@ const SEED_SOCIAL_POSTS_FACTORY=()=>{
     mkPost({
       listing:byAddr("159 Jennings Rd"),
       id:"sp_seed_draft_newlisting",
-      caption:"Just listed — 159 Jennings Rd. 5BR / 2BA single family on a quiet block, ~1,800 sq ft, recently updated kitchen and roof. $5,950,000. Tour requests filling fast — message me.",
+      caption:"Just listed — 159 Jennings Rd. 5BR / 2BA single family on a quiet block, ~1,800 sq ft, recently updated kitchen and roof. $5,950,000. Tour requests filling fast — message me.\n"+urlFor(byAddr("159 Jennings Rd"))+"\n\n#JustListed #NYCHomes #SingleFamily #NewListing",
       customStatus:{label:"New Listing",color:"#10b981"},
       tone:"energetic",
       music:"upbeat",
@@ -523,7 +527,7 @@ const SEED_SOCIAL_POSTS_FACTORY=()=>{
     mkPost({
       listing:byAddr("9 Windy Hill Ln"),
       id:"sp_seed_draft_pricereduced",
-      caption:"Price drop on 9 Windy Hill Ln — now $818K. 2BR / 2BA condo, ~1,800 sq ft, deeded parking included. This one's been quiet but the new number changes the math. DM if you want to walk it this week.",
+      caption:"Price drop on 9 Windy Hill Ln — now $818K. 2BR / 2BA condo, ~1,800 sq ft, deeded parking included. This one's been quiet but the new number changes the math. DM if you want to walk it this week.\n"+urlFor(byAddr("9 Windy Hill Ln"))+"\n\n#PriceReduced #NYCCondo #DealAlert #JustReduced",
       customStatus:{label:"Price Reduced",color:"#ef4444"},
       tone:"cinematic",
       music:"cinematic",
