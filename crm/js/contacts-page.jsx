@@ -429,6 +429,22 @@ useEffect(()=>{
   window.addEventListener("velocity:set-online-filter", handler);
   return ()=>window.removeEventListener("velocity:set-online-filter", handler);
 },[]);
+// Active Clients entry — the nav's "Active Clients" submenu under
+// Contacts dispatches this event to apply the working-pipeline status
+// filter (New / Warm / Hot / Cold). Implemented as an event rather
+// than a prop so the nav doesn't need to reach into ContactsPage's
+// internal filter state. Also clears the other filter axes so the
+// agent sees the pure "active clients" view, not a stale combination.
+useEffect(()=>{
+  const handler=()=>{
+    setFS(Array.isArray(ACTIVE_STATUSES)?[...ACTIVE_STATUSES]:[]);
+    setFT([]);setFTg([]);setFSo([]);
+    setOnlineFilter(false);
+    setSearch("");
+  };
+  window.addEventListener("velocity:apply-active-filter", handler);
+  return ()=>window.removeEventListener("velocity:apply-active-filter", handler);
+},[]);
 const fl=useMemo(()=>{let f2=contacts.filter(c=>{if(search&&search.length>=3){const q=search.toLowerCase();const topMatch=c.name.toLowerCase().includes(q)||(c.company||"").toLowerCase().includes(q);const peopleMatch=(c.people||[]).some(p=>(p.name||"").toLowerCase().includes(q)||(p.company||"").toLowerCase().includes(q));if(!topMatch&&!peopleMatch)return false;}if(fS.length&&!fS.some(s=>s==="None"?!c.status:s===c.status))return false;if(fT.length&&!fT.some(t=>t==="None"?c.types.length===0:c.types.includes(t)))return false;if(fTg.length&&!fTg.some(t=>t==="None"?(c.tags||[]).length===0:(c.tags||[]).includes(t)))return false;if(fSo.length&&!fSo.some(s=>s==="None"?!c.source:c.source===s))return false;if(onlineFilter && window.vRealtime && !window.vRealtime.isOnline(c.email))return false;return true;});return sortC(f2,sk,sd2);},[contacts,search,fS,fT,fTg,fSo,sk,sd2,onlineFilter,onlineRev]);
 useEffect(()=>{if(filteredRef)filteredRef.current=fl;},[fl]);useEffect(()=>setPage(1),[search,fS,fT,fTg,fSo,onlineFilter]);
 const pg=fl.slice((page-1)*PP,page*PP);

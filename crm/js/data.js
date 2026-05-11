@@ -285,19 +285,42 @@ const ROW_PAD=14;
 const COL_NAME="18%";const COL_REST="13.67%";const COL_PAD=14;
 
 // ── Nav config ──────────────────────────────────────────────
-// CRM_NAV is the submenu inside the "Velocity" top-nav item — every
-// product feature inside Velocity (CRM-side and Marketing-side) lives
-// here. Today only "contacts" is built; the others are placeholder
-// pages so the nav structure is in place as we build them out.
-// Social Marketing is the first marketing-side entry — see
-// docs/Social Media Project Plan.pdf for the full Phase 1–3 roadmap.
-const CRM_NAV=[{key:"contacts",label:"Contacts",icon:"Users"},{key:"properties",label:"Properties",icon:"Building"},{key:"pipeline",label:"Pipeline",icon:"DollarSign"},{key:"tasks",label:"Tasks",icon:"CheckSquare"},{key:"ai",label:"AI Assistant",icon:"Sparkles"},{key:"social",label:"Social Marketing",icon:"Share2"}];
-// TN is the top-level nav. "Velocity" is the umbrella for the CRM +
-// Marketing product (renamed from "Contacts" since the dropdown holds
-// far more than contacts). When this CRM is folded into the Gabriels
-// suite chrome, "Velocity" becomes one product slot among peers
-// (Website Studio, Velocity, etc.) — same dropdown contents either way.
-const TN=["Dashboard","Velocity","Websites","Company","Account","Help"];
+// Top-level nav and per-tab submenus. Restructured to match the
+// industry-standard real-estate-CRM IA (Follow Up Boss / Sierra /
+// kvCORE / BoomTown all use: Contacts as primary CRM hub, Marketing
+// as its own top-level for campaigns + social + collateral).
+//
+// CONTACTS submenu — daily-driver views narrower than "all contacts":
+//   • Active Clients (filtered to working-pipeline statuses)
+//   • Inbox (full Gmail/Outlook-style threads page)
+//   • Calendar (Outlook-style full-screen calendar)
+// Parent "Contacts" tab itself shows the full contacts list — submenu
+// items are NARROWER views beneath it.
+const CONTACTS_NAV=[
+  {key:"active",  label:"Active Clients", icon:"Users"},
+  {key:"inbox",   label:"Inbox",          icon:"Mail"},
+  {key:"calendar",label:"Calendar",       icon:"Calendar"}
+];
+// MARKETING submenu — agent's outbound-growth product surfaces.
+// Social Media (built) is the daily-use action; Campaigns is the
+// aggregate view of drip/email campaigns (paired with the contact-
+// detail Campaigns tab which shows per-contact campaign membership).
+const MARKETING_NAV=[
+  {key:"social",   label:"Social Media", icon:"Share2"},
+  {key:"campaigns",label:"Campaigns",    icon:"Sparkles", comingSoon:true}
+];
+// Backward-compat: agents.html and offices.html still reference
+// CRM_NAV. Re-expose it as a flat union of Contacts + Marketing items
+// so their sidebar nav continues to render every product surface.
+const CRM_NAV=[
+  {key:"contacts", label:"Contacts",       icon:"Users"},
+  ...CONTACTS_NAV,
+  ...MARKETING_NAV
+];
+// TN is the top-level nav. Contacts is the primary CRM hub; Marketing
+// is its sibling for growth-side tools. When this CRM folds into the
+// Gabriels suite chrome these become two of several product slots.
+const TN=["Dashboard","Contacts","Marketing","Websites","Company","Account","Help"];
 // Website lead sources — the 3 inbound channels we currently track.
 const LEAD_SOURCES=["Broker Website","Agent Website","Property Website"];
 // Seeds upcoming/scheduled activities across the next ~2 weeks for the
@@ -462,4 +485,4 @@ const SEED_ORPHAN_GCAL_EVENTS=[
 ];
 
 // ── Exports ─────────────────────────────────────────────────
-Object.assign(window,{fmtD,uid,TXT,TXTSUB,TXTNAME,STATUSES,STATUSES_FILTER,ACTIVE_STATUSES,ACTIVE_THRESHOLDS,TYPES,TIERS,sColor,snapScore,ACT_TYPE_SEED,DTABS,ACT_ICON_MAP,ACT_TYPE_TO_KEY,DD_STYLE,DD_WRAP_OPEN,TINT,KB_COLS,KB_DEF,KB_SORTS,sortC,PP,IS,PC,IMP_SRC,mkC,IC,IG,IT,seedActivities,seedUpcomingActivities,seedEventsTabDemo,SEED_ORPHAN_GCAL_EVENTS,deriveActivityStatus,getLastAction,PFLIO_CFG,LST_STAT_CLR,LST_THUMB_BGCLR,mkL,LISTING_DATA,LD_PP,HBG,HBDR,HLBL,HVAL,BOX,LBL,VAL,CARD,CARD_HDR,CARD_TITLE,CARD_BODY,IBOX,AM_C,AM_SP,AM_IC_CLR,ROW_PAD,COL_NAME,COL_REST,COL_PAD,CRM_NAV,TN,LEAD_SOURCES,SEED_LEADS,SEED_INBOX,findContactByLeadEmail,partitionLeadsByMatch});
+Object.assign(window,{fmtD,uid,TXT,TXTSUB,TXTNAME,STATUSES,STATUSES_FILTER,ACTIVE_STATUSES,ACTIVE_THRESHOLDS,TYPES,TIERS,sColor,snapScore,ACT_TYPE_SEED,DTABS,ACT_ICON_MAP,ACT_TYPE_TO_KEY,DD_STYLE,DD_WRAP_OPEN,TINT,KB_COLS,KB_DEF,KB_SORTS,sortC,PP,IS,PC,IMP_SRC,mkC,IC,IG,IT,seedActivities,seedUpcomingActivities,seedEventsTabDemo,SEED_ORPHAN_GCAL_EVENTS,deriveActivityStatus,getLastAction,PFLIO_CFG,LST_STAT_CLR,LST_THUMB_BGCLR,mkL,LISTING_DATA,LD_PP,HBG,HBDR,HLBL,HVAL,BOX,LBL,VAL,CARD,CARD_HDR,CARD_TITLE,CARD_BODY,IBOX,AM_C,AM_SP,AM_IC_CLR,ROW_PAD,COL_NAME,COL_REST,COL_PAD,CRM_NAV,CONTACTS_NAV,MARKETING_NAV,TN,LEAD_SOURCES,SEED_LEADS,SEED_INBOX,findContactByLeadEmail,partitionLeadsByMatch});

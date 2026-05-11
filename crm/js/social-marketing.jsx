@@ -1330,8 +1330,15 @@ function TimePickerField({value,onChange}){
   );
 }
 
-function SocialPostGenerator({listing,agent,onClose,onSave,setToast}){
-  const[aspectRatio,setAspectRatio]=useState("9:16");
+function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}){
+  // When reopening an existing post, every state hook below seeds from
+  // the saved snapshot via _init.<field>; otherwise it falls back to
+  // the same defaults a brand-new post uses. We also remember
+  // `initialPost.id` so handleSave can UPDATE that post in place
+  // instead of inserting a duplicate row.
+  const _init=initialPost||{};
+  const _editingId=initialPost?.id||null;
+  const[aspectRatio,setAspectRatio]=useState(_init.aspectRatio||"9:16");
   // Single universal caption — same text used across all platforms.
   // Earlier we had per-platform tabs (Instagram / LinkedIn / FB / X
   // / Email) but agents post the same content everywhere in
@@ -1339,7 +1346,7 @@ function SocialPostGenerator({listing,agent,onClose,onSave,setToast}){
   // without value. Email was also misplaced here — emailing a
   // listing to a contact is a CRM action that lives on the contact
   // detail page, not in social marketing.
-  const[caption,setCaption]=useState(()=>generateUniversalCaption(listing));
+  const[caption,setCaption]=useState(()=>typeof _init.caption==="string"?_init.caption:generateUniversalCaption(listing));
   // Customization state — pre-filled with the MLS defaults so all
   // input fields show their actual current value (in regular text
   // color) instead of empty + placeholder text. Visually
@@ -1347,20 +1354,29 @@ function SocialPostGenerator({listing,agent,onClose,onSave,setToast}){
   // which show their selected value in the same color. Agent edits
   // the value to override; clearing the field falls back to the
   // MLS default again via the resolved* logic in the preview.
-  const[customHeadline,setCustomHeadline]=useState(listing.addr||"");
-  const[customSubhead, setCustomSubhead] =useState(listing.city||"");
+  const[customHeadline,setCustomHeadline]=useState(typeof _init.customHeadline==="string"?_init.customHeadline:(listing.addr||""));
+  const[customSubhead, setCustomSubhead] =useState(typeof _init.customSubhead==="string"?_init.customSubhead:(listing.city||""));
   // Status carries BOTH a label and a color now (was just a string).
   // Defaults to the preset matched against the listing's MLS status,
   // falling back to "Featured Listing" gold for anything unmatched.
-  const[customStatus,  setCustomStatus]  =useState(()=>defaultStatusPreset(listing));
-  const[customPrice,   setCustomPrice]   =useState(fmtMoney(listing.price));
+  const[customStatus,  setCustomStatus]  =useState(()=>{
+    // Saved posts may carry customStatus either as the new {label,color}
+    // object or as a legacy plain string (pre-Status-field-redesign).
+    // Normalize both forms back to {label,color} so the field stays
+    // consistent regardless of when the post was created.
+    const v=_init.customStatus;
+    if(v&&typeof v==="object"&&v.label)return v;
+    if(typeof v==="string"&&v.trim())return{label:v,color:"#d4af37"};
+    return defaultStatusPreset(listing);
+  });
+  const[customPrice,   setCustomPrice]   =useState(typeof _init.customPrice==="string"?_init.customPrice:fmtMoney(listing.price));
   // Hide overlays — toggled by per-field eye icons. Each major
   // overlay (status / headline / subhead / price) has its own
   // visibility flag; the eye in the field's header row flips it.
-  const[hideStatus,  setHideStatus]  =useState(false);
-  const[hideHeadline,setHideHeadline]=useState(false);
-  const[hideSubhead, setHideSubhead] =useState(false);
-  const[hidePrice,   setHidePrice]   =useState(false);
+  const[hideStatus,  setHideStatus]  =useState(!!_init.hideStatus);
+  const[hideHeadline,setHideHeadline]=useState(!!_init.hideHeadline);
+  const[hideSubhead, setHideSubhead] =useState(!!_init.hideSubhead);
+  const[hidePrice,   setHidePrice]   =useState(!!_init.hidePrice);
   // Stats and end card don't have corresponding fields, so they
   // stay always-on for v1 (Phase 2 may surface a separate toggle
   // if customer feedback wants it).
@@ -1369,7 +1385,7 @@ function SocialPostGenerator({listing,agent,onClose,onSave,setToast}){
   // Tone preset — drives animation pace + an optional filter overlay.
   // "cinematic" (default) = current calm Ken Burns; others bias the
   // motion or color treatment. Pure-CSS effects, no backend.
-  const[tone,setTone]=useState("cinematic");
+  const[tone,setTone]=useState(_init.tone||"cinematic");
   // Background music — preset selection. Drives a small Web Audio
   // synthesizer (see useEffect below) that plays ambient drone
   // tones in the agent's browser while they preview the post. The
@@ -1379,18 +1395,18 @@ function SocialPostGenerator({listing,agent,onClose,onSave,setToast}){
   // BUT actual audio playback is gated by `audioMuted` (true by default)
   // so the modal never auto-plays sound. The agent toggles a mute
   // button on the preview to actually hear the post.
-  const[music,setMusic]=useState("luxury");
+  const[music,setMusic]=useState(_init.music||"luxury");
   // Voiceover — agent picks an Azure neural voice for the listing
   // narration. Script is auto-generated from MLS data, editable
   // inline. Phase 2 ships script + voice id to the backend → Azure
   // Speech Service → MP3 cached on our CDN → mixed into the post.
-  const[voice,setVoice]=useState("aria");
+  const[voice,setVoice]=useState(_init.voice||"aria");
   // Mute state — gates BOTH music synth output and voice preview. Default
   // true so opening the modal is silent. Single toggle button on the
   // preview panel flips this, and the music useEffect re-runs to start
   // playback when unmuted.
   const[audioMuted,setAudioMuted]=useState(true);
-  const[narrationScript,setNarrationScript]=useState(()=>generateNarrationScript(listing));
+  const[narrationScript,setNarrationScript]=useState(()=>typeof _init.narrationScript==="string"?_init.narrationScript:generateNarrationScript(listing));
   const[isPreviewingVoice,setIsPreviewingVoice]=useState(false);
   // Use browser SpeechSynthesis to preview the narration — quality
   // varies by OS, but it's enough for the agent to evaluate timing
@@ -1613,6 +1629,14 @@ function SocialPostGenerator({listing,agent,onClose,onSave,setToast}){
   // the other. If the user leaves both at the current moment, posting is
   // immediate; if they bump the date/time forward it becomes a schedule.
   const _pubInit=(()=>{
+    // Reopening a post — hydrate from the saved scheduledAt so the
+    // agent sees the same publish moment they previously chose.
+    if(_init.scheduledAt){
+      const s=String(_init.scheduledAt);
+      const [d,t]=s.split("T");
+      if(d&&t)return{date:d,time:t.slice(0,5)};
+    }
+    // Brand-new post — default to NOW.
     const t=new Date();
     const pad=(n)=>String(n).padStart(2,"0");
     return {
@@ -1644,9 +1668,22 @@ function SocialPostGenerator({listing,agent,onClose,onSave,setToast}){
   // anyway). Listings with more photos than 8 default to first 8
   // selected; agent uses "+ Add photos" to bring more in.
   const DEFAULT_PHOTO_COUNT=8;
-  const[photoState,setPhotoState]=useState(()=>
-    (listing.photos||[]).map((_,i)=>({idx:i,included:i<DEFAULT_PHOTO_COUNT}))
-  );
+  const[photoState,setPhotoState]=useState(()=>{
+    // Restore the saved photo order + selection when reopening. Filter
+    // out any indices that no longer exist (listing photos can change
+    // out from under a saved post if the MLS feed swaps assets), then
+    // top up with any new photo indices so they appear deselected at
+    // the end — agent can drag them into the order if they want.
+    if(Array.isArray(_init.photoOrder)&&_init.photoOrder.length){
+      const photoCount=(listing.photos||[]).length;
+      const validSaved=_init.photoOrder.filter(p=>p&&typeof p.idx==="number"&&p.idx<photoCount);
+      const seen=new Set(validSaved.map(p=>p.idx));
+      const newOnes=[];
+      for(let i=0;i<photoCount;i++)if(!seen.has(i))newOnes.push({idx:i,included:false});
+      if(validSaved.length)return[...validSaved,...newOnes];
+    }
+    return (listing.photos||[]).map((_,i)=>({idx:i,included:i<DEFAULT_PHOTO_COUNT}));
+  });
   const[photoPickerOpen,setPhotoPickerOpen]=useState(false);
   const[draggedPos,setDraggedPos]=useState(null);
   // Position the drop indicator hovers over while dragging — gives
@@ -1737,10 +1774,13 @@ function SocialPostGenerator({listing,agent,onClose,onSave,setToast}){
   // to keep the post in their history; pasting into a platform is a
   // manual step done outside this app.
 
-  // Save → write to localStorage history + close.
+  // Save → write to localStorage history + close. When reopening a
+  // saved post (`_editingId` set), we preserve the original id and
+  // createdAt so the recent-posts grid updates in place instead of
+  // duplicating. New posts get a fresh id + createdAt as before.
   const handleSave=()=>{
     const post={
-      id:"sp_"+Date.now()+"_"+Math.random().toString(36).slice(2,8),
+      id:_editingId||("sp_"+Date.now()+"_"+Math.random().toString(36).slice(2,8)),
       listingId:listing.id,
       listingAddr:listing.addr,
       listingCity:listing.city,
@@ -1757,16 +1797,44 @@ function SocialPostGenerator({listing,agent,onClose,onSave,setToast}){
       // ISO timestamp the agent chose. Phase 2's job runner consumes
       // this to actually fire the post at that time.
       scheduledAt:scheduleEnabled?scheduleAt:null,
-      createdAt:new Date().toISOString(),
+      createdAt:_init.createdAt||new Date().toISOString(),
+      updatedAt:new Date().toISOString(),
     };
     saveSocialPostToStorage(post);
     onSave&&onSave(post);
-    if(scheduleEnabled){
-      const when=new Date(scheduleAt);
-      const niceWhen=when.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" at "+when.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
-      setToast&&setToast(`Scheduled for ${niceWhen}`,"");
-    } else {
-      setToast&&setToast("Post created · Saved to your history","");
+    // Snap-to-card flight animation — fire a global event with the
+    // post preview frame's bounding rect so SocialMarketingPage can
+    // render a flying clone that lands on the new card's slot in the
+    // grid. Only for NEW posts (creating); edits skip the flight
+    // because the card already exists in the grid.
+    let willAnimate=false;
+    if(!_editingId){
+      const frameEl=document.querySelector(".vp-frame");
+      if(frameEl){
+        const r=frameEl.getBoundingClientRect();
+        const sourceRect={top:r.top,left:r.left,width:r.width,height:r.height};
+        // Pull a primary photo to render inside the flying clone — use
+        // the first selected photo (same one persisted as primaryPhoto).
+        const primaryPhoto=post.primaryPhoto;
+        try{
+          window.dispatchEvent(new CustomEvent("velocity:social-post-flight",{
+            detail:{post,sourceRect,primaryPhoto},
+          }));
+          willAnimate=true;
+        }catch{}
+      }
+    }
+    // Toast: for edits or when no flight is happening, fire immediately.
+    // For new-post flights, SocialMarketingPage fires the toast at the
+    // end of the animation so the order feels: animate → land → toast.
+    if(!willAnimate){
+      if(scheduleEnabled){
+        const when=new Date(scheduleAt);
+        const niceWhen=when.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" at "+when.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
+        setToast&&setToast(_editingId?`Updated · Scheduled for ${niceWhen}`:`Scheduled for ${niceWhen}`,"");
+      } else {
+        setToast&&setToast(_editingId?"Post updated · Saved to your history":"Post created · Saved to your history","");
+      }
     }
     onClose();
   };
@@ -1781,7 +1849,7 @@ function SocialPostGenerator({listing,agent,onClose,onSave,setToast}){
         <div style={{background:"#5a52e0",padding:"14px 20px",display:"flex",alignItems:"center",flexShrink:0,borderBottom:"1px solid rgba(255,255,255,.1)",position:"relative"}}>
           <div style={{display:"flex",alignItems:"center",gap:10}}>
             <Ic name="Send" size={18} style={{color:"#fff"}}/>
-            <span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".4px",textTransform:"uppercase"}}>Create Social Media Post</span>
+            <span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".4px",textTransform:"uppercase"}}>{_editingId?"Edit Social Media Post":"Create Social Media Post"}</span>
           </div>
           {/* Platform icons — absolute-centered so they sit at the
               true visual middle of the header regardless of title /
@@ -2098,7 +2166,7 @@ function SocialPostGenerator({listing,agent,onClose,onSave,setToast}){
                     the icon + label are an explicit two-flex-item pair
                     centered inside the button via justifyContent. */}
                 <Ic name="Stars" size={15}/>
-                <span>{scheduleEnabled?"SCHEDULE":"CREATE"}</span>
+                <span>{scheduleEnabled?(_editingId?"RESCHEDULE":"SCHEDULE"):(_editingId?"UPDATE":"CREATE")}</span>
               </button>
             </div>
           </div>
@@ -2375,33 +2443,53 @@ function ListingPickerModal({listings,onPick,onClose}){
 }
 
 // ── Recent posts grid card ─────────────────────────────────────────
-function RecentPostCard({post,onOpen,onDelete}){
-  // Scheduled posts get a gold time chip in the upper-left so the
-  // agent sees their pipeline at a glance. Past-due scheduled posts
-  // (when Phase 2's job runner is live, these would have already
-  // fired) are flagged in red until the agent clears them.
+function RecentPostCard({post,onOpen,onDelete,justLanded}){
+  // Three-state lifecycle:
+  //   • Draft       — no scheduledAt set. Post is sitting in history.
+  //   • Scheduled   — scheduledAt is in the future. Job runner will
+  //                   publish it then (Phase 2).
+  //   • Past due    — scheduledAt is in the past. In Phase 1 this is
+  //                   a stuck state (no publisher); when Phase 2's
+  //                   job runner lands, past-due flips to "Posted".
+  // Each state has its own pill — color + label + (when relevant) the
+  // schedule timestamp. Lives in the upper-left of the photo tile.
   const scheduled=post.scheduledAt?new Date(post.scheduledAt):null;
   const isFuture=scheduled&&scheduled.getTime()>Date.now();
+  const status=!scheduled?"draft":(isFuture?"scheduled":"pastdue");
+  const STATUS_TOKENS={
+    draft:    {bg:"rgba(15,23,32,.78)",  color:"#fff", label:"Draft"},
+    scheduled:{bg:"rgba(244,189,88,.97)",color:"#1a2029", label:"Scheduled"},
+    pastdue:  {bg:"rgba(220,38,38,.92)", color:"#fff", label:"Past due"},
+  };
+  const tok=STATUS_TOKENS[status];
+  // Photo count + loop length — surface what's actually in the post
+  // instead of the stale "5 platform variants" subtitle. Loop time
+  // uses the same formula the modal uses (tone slot × (photos+1)).
+  const photoCount=(post.photoOrder||[]).filter(p=>p&&p.included).length||(post.photoOrder||[]).length||0;
+  const slot=post.tone==="energetic"?2400:post.tone==="luxury"?4500:3500;
+  const loopSec=Math.round(slot*(photoCount+1)/1000);
   return (
-    <div style={{background:"#1c2740",border:"1px solid #2d3a55",borderRadius:10,overflow:"hidden",position:"relative",transition:"transform .15s, border-color .15s",cursor:"pointer"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.borderColor="#2d3a55";}} onClick={onOpen}>
+    <div data-post-card-id={post.id} style={{background:"#1c2740",border:"1px solid "+(justLanded?"#5a52e0":"#2d3a55"),borderRadius:10,overflow:"hidden",position:"relative",transition:"transform .15s, border-color .35s, box-shadow .35s, opacity .35s",cursor:"pointer",opacity:justLanded?0:1,boxShadow:justLanded?"0 0 0 3px rgba(90,82,224,.25), 0 8px 24px rgba(90,82,224,.35)":"none"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";if(!justLanded)e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.transform="";if(!justLanded)e.currentTarget.style.borderColor="#2d3a55";}} onClick={onOpen}>
       <div style={{aspectRatio:"9 / 12",backgroundImage:`url("${post.primaryPhoto}")`,backgroundSize:"cover",backgroundPosition:"center",position:"relative"}}>
         <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.85), transparent 50%)"}}/>
-        {scheduled&&(
-          <div style={{position:"absolute",top:10,left:10,padding:"4px 8px",background:isFuture?"rgba(244,189,88,.95)":"rgba(220,38,38,.95)",color:isFuture?"#1a2029":"#fff",borderRadius:4,fontSize:9.5,fontWeight:700,letterSpacing:".3px",textTransform:"uppercase",display:"inline-flex",alignItems:"center",gap:4,boxShadow:"0 2px 8px rgba(0,0,0,.4)"}}>
-            <Ic name="Calendar" size={10}/>
-            {scheduled.toLocaleDateString("en-US",{month:"short",day:"numeric"})} · {scheduled.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}
-          </div>
-        )}
+        {/* Status pill — upper-left. Compound for scheduled posts
+            (label + date/time) so the agent sees when it goes live
+            without opening the post. */}
+        <div style={{position:"absolute",top:10,left:10,padding:"4px 9px",background:tok.bg,color:tok.color,borderRadius:4,fontSize:9.5,fontWeight:700,letterSpacing:".3px",textTransform:"uppercase",display:"inline-flex",alignItems:"center",gap:5,boxShadow:"0 2px 8px rgba(0,0,0,.4)",backdropFilter:status==="draft"?"blur(4px)":"none"}}>
+          {status==="scheduled"||status==="pastdue"?<Ic name="Calendar" size={10}/>:<Ic name="Edit" size={10}/>}
+          <span>{tok.label}</span>
+          {scheduled&&<><span style={{opacity:.65,fontWeight:500}}>·</span><span style={{fontWeight:600}}>{scheduled.toLocaleDateString("en-US",{month:"short",day:"numeric"})} · {scheduled.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}</span></>}
+        </div>
         <div style={{position:"absolute",bottom:10,left:12,right:12,color:"#fff"}}>
           <div style={{fontSize:13,fontWeight:700,lineHeight:1.25,textShadow:"0 2px 6px rgba(0,0,0,.6)"}}>{post.listingAddr}</div>
-          <div style={{fontSize:10.5,color:"rgba(255,255,255,.85)",marginTop:2}}>{new Date(post.createdAt).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</div>
+          <div style={{fontSize:10.5,color:"rgba(255,255,255,.85)",marginTop:2}}>Created {new Date(post.createdAt).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</div>
         </div>
       </div>
       <div style={{padding:"8px 12px",fontSize:10.5,color:"#94a3b8",display:"flex",alignItems:"center",gap:6}}>
-        <Ic name="Share2" size={11}/>
-        5 platform variants
+        <Ic name="Video" size={11}/>
+        {loopSec}s · {photoCount} {photoCount===1?"photo":"photos"}
       </div>
-      <div onClick={e=>{e.stopPropagation();onDelete(post.id);}} style={{position:"absolute",top:8,right:8,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(220,38,38,.85)";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
+      <div onClick={e=>{e.stopPropagation();onDelete(post.id);}} title="Delete post" style={{position:"absolute",top:8,right:8,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(220,38,38,.85)";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
         <Ic name="Trash" size={11}/>
       </div>
     </div>
@@ -2453,14 +2541,16 @@ function ConnectedAccountsPanel({agent}){
     setAccounts(next);
     saveSocialAccountsToStorage(next);
   };
+  const connectedCount=platforms.filter(p=>accounts[p.key]).length;
   return (
     <div style={{marginTop:32}}>
-      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
+      <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",marginBottom:14,gap:14,flexWrap:"wrap"}}>
         <h2 style={{fontSize:14,fontWeight:700,color:"#0f1720",margin:0,letterSpacing:".2px"}}>
           Connected accounts
+          {connectedCount>0&&<span style={{color:"#64748b",fontWeight:500,marginLeft:6,fontSize:13}}>· {connectedCount} of {platforms.length} connected</span>}
         </h2>
-        <div style={{fontSize:11,color:"#64748b"}}>
-          Real OAuth connections ship in Phase 2 — these cards demo the workflow
+        <div style={{fontSize:11,color:connectedCount===0?"#f59e0b":"#64748b",fontWeight:connectedCount===0?600:400,display:"inline-flex",alignItems:"center",gap:5}}>
+          {connectedCount===0?<><Ic name="AlertTriangle" size={12} style={{color:"#f59e0b"}}/> Connect at least one account to publish posts</>:<>Real publishing ships in Phase 2 — these cards demo the workflow</>}
         </div>
       </div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill, minmax(220px, 1fr))",gap:12}}>
@@ -2502,14 +2592,86 @@ function SocialMarketingPage({listings,agent,setToast}){
   const[pickerOpen,setPickerOpen]=useState(false);
   const[generatorListing,setGeneratorListing]=useState(null);
   const[reopenPost,setReopenPost]=useState(null);
+  // Snap-to-card flight state. When the post-creator modal fires the
+  // `velocity:social-post-flight` event we set { post, sourceRect,
+  // primaryPhoto, targetRect, phase } here; a portal-rendered element
+  // animates from sourceRect → targetRect, then fades into the new
+  // card that just landed in the grid. Phase machine:
+  //   "start"  — render flying element at sourceRect (no transition)
+  //   "fly"    — kick off transition to targetRect (next animation frame)
+  //   "settle" — animation done; fade the flyer out, fire toast
+  //   null     — idle, no flyer rendered
+  const[flight,setFlight]=React.useState(null);
+  // Ref to the freshly-saved post id so we can also briefly pulse the
+  // landed card (extra polish — purple glow ring fades over 600ms).
+  const[justLandedId,setJustLandedId]=React.useState(null);
 
   const handlePostSaved=(post)=>{
     setRecent(loadSocialPosts());
   };
+
+  // Listen for the flight event fired by SocialPostGenerator on save.
+  // We add the post to the grid first (so the destination card exists
+  // in the DOM), then on the next frame measure the new card's rect
+  // and kick off the animation. Toast fires when the animation ends.
+  React.useEffect(()=>{
+    const handler=(e)=>{
+      const{post,sourceRect,primaryPhoto}=e.detail||{};
+      if(!post||!sourceRect)return;
+      // 1. Land the post in the grid immediately. The card renders
+      //    underneath the flying element. We mark it as just-landed
+      //    so its initial opacity is 0 — the flyer's settle phase
+      //    hands off visually to the card fading in.
+      setJustLandedId(post.id);
+      setRecent(loadSocialPosts());
+      setFlight({post,sourceRect,primaryPhoto,targetRect:null,phase:"start"});
+      // 2. On the next frame, query the rendered card's rect and start
+      //    the transition. requestAnimationFrame×2 ensures the card
+      //    has actually painted before we measure.
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        const cardEl=document.querySelector(`[data-post-card-id="${post.id}"]`);
+        let targetRect;
+        if(cardEl){
+          const r=cardEl.getBoundingClientRect();
+          targetRect={top:r.top,left:r.left,width:r.width,height:r.height};
+        }else{
+          // Fallback: scale down toward grid area approximate position.
+          targetRect={top:sourceRect.top+260,left:sourceRect.left+40,width:sourceRect.width*0.4,height:sourceRect.height*0.4};
+        }
+        setFlight(f=>f?{...f,targetRect,phase:"fly"}:f);
+      }));
+      // 3. After the transition completes, fade the flyer + fade in
+      //    the card + fire the toast in that order.
+      const TRANSITION_MS=650;
+      setTimeout(()=>{
+        setFlight(f=>f?{...f,phase:"settle"}:f);
+      },TRANSITION_MS);
+      setTimeout(()=>{
+        setFlight(null);
+        setJustLandedId(null);
+        // Toast fires at the END so the perceived order is:
+        //   animate → land → "Post created · Saved to your history"
+        const scheduled=post.scheduledAt?new Date(post.scheduledAt):null;
+        const isFuture=scheduled&&scheduled.getTime()>Date.now();
+        if(isFuture){
+          const niceWhen=scheduled.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" at "+scheduled.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
+          setToast&&setToast(`Scheduled for ${niceWhen}`,"");
+        }else{
+          setToast&&setToast("Post created · Saved to your history","");
+        }
+      },TRANSITION_MS+220);
+    };
+    window.addEventListener("velocity:social-post-flight",handler);
+    return()=>window.removeEventListener("velocity:social-post-flight",handler);
+  },[setToast]);
   const handleOpenRecent=(post)=>{
-    // Re-open the generator with the original listing, if we can find it.
+    // Re-open the generator with the original listing + the saved
+    // post snapshot. The generator hydrates every state hook from the
+    // snapshot (caption, photo order, narration, schedule, tone, etc.)
+    // so the agent picks up exactly where they left off, and saving
+    // updates the same record in place (no duplicates in the grid).
     const L=(listings||[]).find(l=>l.id===post.listingId);
-    if(L){setGeneratorListing(L);}
+    if(L){setReopenPost(post);setGeneratorListing(L);}
     else{setToast&&setToast("Listing no longer available","");}
   };
   const handleDeletePost=(id)=>{
@@ -2529,10 +2691,10 @@ function SocialMarketingPage({listings,agent,setToast}){
               <Ic name="Sparkles" size={12}/> AI-Powered
             </div>
             <h1 style={{fontSize:30,fontWeight:800,lineHeight:1.15,letterSpacing:"-0.02em",margin:0,marginBottom:10}}>
-              Turn any listing into a week of social posts in 30 seconds.
+              Turn any listing into a polished social post in 30 seconds.
             </h1>
             <p style={{fontSize:14,lineHeight:1.55,margin:0,opacity:.92,maxWidth:540}}>
-              Pick a listing — Velocity grabs the photos, builds an animated post, and writes platform-tailored copy for Instagram, LinkedIn, Facebook, X, and email. Edit anything, post in a click.
+              Pick a listing — Velocity grabs the photos, builds an animated video with music and voiceover, and writes the caption. Edit anything, schedule when to post, share to every platform.
             </p>
             <button onClick={()=>setPickerOpen(true)} style={{marginTop:22,background:"#fff",color:"#5a52e0",border:"none",padding:"12px 22px",borderRadius:10,fontSize:14,fontWeight:700,cursor:"pointer",display:"inline-flex",alignItems:"center",gap:8,boxShadow:"0 8px 20px rgba(0,0,0,.18)",transition:"transform .15s, box-shadow .15s"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";e.currentTarget.style.boxShadow="0 12px 28px rgba(0,0,0,.22)";}} onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.boxShadow="0 8px 20px rgba(0,0,0,.18)";}}>
               <Ic name="Sparkles" size={15}/> Create New Post
@@ -2564,22 +2726,24 @@ function SocialMarketingPage({listings,agent,setToast}){
           <h2 style={{fontSize:14,fontWeight:700,color:"#0f1720",margin:0,letterSpacing:".2px"}}>
             Recent posts {recent.length>0&&<span style={{color:"#64748b",fontWeight:500,marginLeft:6}}>· {recent.length}</span>}
           </h2>
-          {recent.length>0&&(
-            <button onClick={()=>setPickerOpen(true)} style={{background:"#5a52e0",border:"none",color:"#fff",padding:"7px 13px",borderRadius:6,fontSize:11.5,fontWeight:600,cursor:"pointer",display:"inline-flex",alignItems:"center",gap:5}}>
-              <Ic name="Plus" size={12}/> New Post
-            </button>
-          )}
+          {/* Header "+ New Post" button removed — the hero CTA right
+              above is the single primary action. Two CTAs in the same
+              viewport read as noise. If/when the grid grows past a
+              screenful, we'll add a sticky scroll-aware toolbar button
+              (Buffer/Hootsuite pattern) — Phase 2 polish. */}
         </div>
         {recent.length===0?(
           <div style={{padding:"50px 20px",textAlign:"center",background:"#fff",borderRadius:12,border:"1px dashed #cbd5e1",color:"#64748b"}}>
-            <div style={{fontSize:42,marginBottom:8}}>📱</div>
+            <div style={{width:64,height:64,margin:"0 auto 14px",borderRadius:"50%",background:"linear-gradient(135deg, #ede9fe 0%, #c4b5fd 100%)",display:"flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",boxShadow:"0 4px 12px rgba(90,82,224,.18)"}}>
+              <Ic name="Stars" size={28}/>
+            </div>
             <div style={{fontSize:14,fontWeight:600,color:"#0f1720",marginBottom:4}}>No posts yet</div>
-            <div style={{fontSize:12.5,maxWidth:360,margin:"0 auto"}}>Click <b>Create New Post</b> above to generate your first listing-aware social post.</div>
+            <div style={{fontSize:12.5,maxWidth:360,margin:"0 auto"}}>Click <b>Create New Post</b> above to turn any listing into an animated social post in under a minute.</div>
           </div>
         ):(
           <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill, minmax(180px, 1fr))",gap:14}}>
             {recent.map(p=>(
-              <RecentPostCard key={p.id} post={p} onOpen={()=>handleOpenRecent(p)} onDelete={handleDeletePost}/>
+              <RecentPostCard key={p.id} post={p} onOpen={()=>handleOpenRecent(p)} onDelete={handleDeletePost} justLanded={justLandedId===p.id&&flight?.phase!=="settle"}/>
             ))}
           </div>
         )}
@@ -2589,8 +2753,49 @@ function SocialMarketingPage({listings,agent,setToast}){
         <ListingPickerModal listings={listings} onClose={()=>setPickerOpen(false)} onPick={(L)=>{setPickerOpen(false);setGeneratorListing(L);}}/>
       )}
       {generatorListing&&(
-        <SocialPostGenerator listing={generatorListing} agent={agent} onClose={()=>setGeneratorListing(null)} onSave={handlePostSaved} setToast={setToast}/>
+        <SocialPostGenerator listing={generatorListing} agent={agent} initialPost={reopenPost} onClose={()=>{setGeneratorListing(null);setReopenPost(null);}} onSave={handlePostSaved} setToast={setToast}/>
       )}
+      {/* Snap-to-card flying clone — portal to body so it floats above
+          the modal backdrop fade-out and the page itself. Style is
+          driven entirely by inline transitions so React state changes
+          (sourceRect → targetRect) animate via CSS, no JS RAF needed.
+          The clone shows the post's primary photo with a purple ring
+          and drop shadow, scaling + translating from preview frame
+          to grid card slot in 650ms. */}
+      {flight&&typeof ReactDOM!=="undefined"&&ReactDOM.createPortal((()=>{
+        const{sourceRect,targetRect,primaryPhoto,phase}=flight;
+        // Phase "start" keeps the clone at source dims with no
+        // transition; phase "fly" sets target dims with a transition;
+        // phase "settle" fades out the clone (card has faded in).
+        const rect=(phase==="fly"||phase==="settle")&&targetRect?targetRect:sourceRect;
+        const opacity=phase==="settle"?0:1;
+        const transitionTiming="650ms cubic-bezier(.55,.05,.25,1)";
+        const transition=phase==="start"?"none":`top ${transitionTiming}, left ${transitionTiming}, width ${transitionTiming}, height ${transitionTiming}, opacity 220ms ease-out, box-shadow ${transitionTiming}, border-radius ${transitionTiming}`;
+        return (
+          <div style={{
+            position:"fixed",
+            top:rect.top,
+            left:rect.left,
+            width:rect.width,
+            height:rect.height,
+            backgroundImage:`url("${primaryPhoto}")`,
+            backgroundSize:"cover",
+            backgroundPosition:"center",
+            backgroundColor:"#0f172a",
+            borderRadius:phase==="start"?14:10,
+            boxShadow:phase==="start"?"0 25px 60px rgba(0,0,0,.55), 0 0 0 2px rgba(90,82,224,.55)":"0 12px 28px rgba(90,82,224,.45), 0 0 0 2px rgba(90,82,224,.7)",
+            opacity,
+            transition,
+            zIndex:2000,
+            pointerEvents:"none",
+            overflow:"hidden",
+          }}>
+            {/* Subtle gradient on the clone so it visually matches the
+                grid card's bottom-darkened look during the landing. */}
+            <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.6), transparent 60%)"}}/>
+          </div>
+        );
+      })(),document.body)}
     </div>
   );
 }

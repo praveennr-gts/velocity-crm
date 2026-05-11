@@ -1180,7 +1180,20 @@ function App(){
   const changeContactStatus=useCallback((cid,ns)=>setContacts(p=>p.map(c=>c.id!==cid?c:{...c,status:ns,score:snapScore(ns,c.score)})),[]);
   const addTag=useCallback(v=>setTags(p=>p.includes(v)?p:[...p,v].sort()),[]);
   const deleteTag=useCallback(v=>{setTags(p=>p.filter(t=>t!==v));setContacts(p=>p.map(c=>c.tags?.includes(v)?{...c,tags:c.tags.filter(t=>t!==v)}:c));},[]);
-  const pt=CRM_NAV.find(p=>p.key===cp)?.label||"Contacts";
+  // Page title resolves against whichever submenu the current tab uses.
+  // Contacts top-level shows "Contacts" by default, or the submenu
+  // label (Active Clients / Inbox / Calendar) when one is selected.
+  // Marketing top-level shows the selected submenu label.
+  const pt=(()=>{
+    if(tn==="Contacts"){
+      if(cp==="contacts")return "Contacts";
+      return CONTACTS_NAV.find(p=>p.key===cp)?.label||"Contacts";
+    }
+    if(tn==="Marketing"){
+      return MARKETING_NAV.find(p=>p.key===cp)?.label||"Marketing";
+    }
+    return "Contacts";
+  })();
   const[userMenu,setUserMenu]=useState(false);
   // Close-delay timer for the avatar dropdown. Without a delay, slipping the
   // cursor a few pixels off the avatar (especially toward the page-title to
@@ -1254,7 +1267,7 @@ function App(){
       window.alert(msg);
     }
   };
-  const nav=<div className="top-nav"><div className="tn-logo"><img src="gabriels_logowhite.png" alt="Gabriels Digital Marketing Suite" style={{height:38}}/></div><div className="tn-center">{TN.map(n=>{const isC=n==="Velocity";const isA=n==="Account";const isHelp=n==="Help";
+  const nav=<div className="top-nav"><div className="tn-logo"><img src="gabriels_logowhite.png" alt="Gabriels Digital Marketing Suite" style={{height:38}}/></div><div className="tn-center">{TN.map(n=>{const isC=n==="Contacts";const isM=n==="Marketing";const isA=n==="Account";const isHelp=n==="Help";
 // Help nav item is special: clicking summons the floating help FAB
 // (purple "?" bottom-right). The FAB is the user's persistent quick-
 // access — they can hover it for a close button, or click to run the
@@ -1271,21 +1284,40 @@ return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave=
     }
     return;
   }
-  setTn(n);setDc(null);if(isC)setCp("contacts");
-}}>{n}</div>{isC&&hv==="Velocity"&&<div className="tn-dd">{CRM_NAV.map(p2=><div key={p2.key} className={"tn-dd-item"+(cp===p2.key?" active":"")} onClick={()=>{setCp(p2.key);setTn("Velocity");setHv(null);setDc(null);}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}{isA&&hv==="Account"&&<div className="tn-dd">{ACCOUNT_NAV.map(p2=><div key={p2.key} className="tn-dd-item" onClick={()=>{setHv(null);if(p2.key==="users")setUsersModalOpen(true);else if(p2.key==="reset")handleResetDemoData();}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}</div>;})}</div>{/* Live online-clients indicator — sits just left of the avatar.
+  setTn(n);setDc(null);
+  // Default landing for each top-level. Contacts lands on the full
+  // contacts list; Marketing lands on Social Media (the only built
+  // surface — Campaigns is "coming soon"). Submenu items override
+  // these defaults below.
+  if(isC)setCp("contacts");
+  else if(isM)setCp("social");
+}}>{n}</div>{isC&&hv==="Contacts"&&<div className="tn-dd">{CONTACTS_NAV.map(p2=><div key={p2.key} className={"tn-dd-item"+(cp===p2.key?" active":"")} onClick={()=>{
+  setCp(p2.key);setTn("Contacts");setHv(null);setDc(null);
+  // Active Clients = contacts list with the working-pipeline status
+  // filter applied. Dispatched as an event so ContactsPage applies it
+  // without us reaching into its internal filter state from here.
+  if(p2.key==="active"){
+    requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent("velocity:apply-active-filter")));
+  }
+}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}{isM&&hv==="Marketing"&&<div className="tn-dd">{MARKETING_NAV.map(p2=><div key={p2.key} className={"tn-dd-item"+(cp===p2.key?" active":"")+(p2.comingSoon?" coming-soon":"")} onClick={()=>{
+  // Coming-soon items are non-interactive — the parent shows a "Soon"
+  // badge so agents see what's on the roadmap without false hope.
+  if(p2.comingSoon)return;
+  setCp(p2.key);setTn("Marketing");setHv(null);setDc(null);
+}}><Ic name={p2.icon} size={15}/> {p2.label}{p2.comingSoon&&<span style={{marginLeft:"auto",fontSize:9,fontWeight:700,color:"#5a52e0",background:"rgba(90,82,224,.12)",border:"1px solid rgba(90,82,224,.3)",borderRadius:3,padding:"1px 6px",letterSpacing:".4px"}}>SOON</span>}</div>)}</div>}{isA&&hv==="Account"&&<div className="tn-dd">{ACCOUNT_NAV.map(p2=><div key={p2.key} className="tn-dd-item" onClick={()=>{setHv(null);if(p2.key==="users")setUsersModalOpen(true);else if(p2.key==="reset")handleResetDemoData();}}><Ic name={p2.icon} size={15}/> {p2.label}</div>)}</div>}</div>;})}</div>{/* Live online-clients indicator — sits just left of the avatar.
     The avatar wrap below is intentionally narrowed to ~90px so the
     avatar-menu hover doesn't eat the indicator's own hover/click. */}
 <div style={{position:"absolute",right:98,top:"50%",transform:"translateY(-50%)",height:48,display:"flex",alignItems:"center",zIndex:5}}>
   <OnlineNavIndicator contacts={contacts} onClick={()=>{
-    setTn("Velocity");
+    setTn("Contacts");
     setCp("contacts");
     setDc(null);
     requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent("velocity:set-online-filter",{detail:{on:true}})));
   }}/>
 </div>
 <div className="tn-user-wrap" onMouseEnter={openUserMenu} onMouseLeave={closeUserMenuSoon} style={{position:"absolute",right:0,top:"50%",transform:"translateY(-50%)",height:48,width:90,display:"flex",alignItems:"center",justifyContent:"flex-end",paddingRight:38}}><div className="tn-user" style={{position:"relative",right:0,top:0,transform:"none"}} onClick={()=>setUserMenu(p=>!p)}><svg width="48" height="48" viewBox="0 0 48 48" style={{position:"absolute",inset:0,pointerEvents:"none"}}><circle cx="24" cy="24" r="23" fill="none" stroke="#fff" strokeOpacity="0.25" strokeWidth="2" vectorEffect="non-scaling-stroke"/></svg>{avatarInitials}{emailLoading&&<span className="tn-user-orbit"/>}{emailUser&&!emailLoading&&<span className={"tn-user-dot"+(dotLeaving?" tn-user-dot-leaving":"")} style={emailWarning?{background:"#f59e0b",boxShadow:"0 0 6px rgba(245,158,11,.7)"}:undefined}/>}</div>{userMenu&&<div style={{position:"absolute",right:38,top:"calc(50% + 30px)",zIndex:200}}><div className="tn-dd" style={{position:"relative",right:0,left:"auto",minWidth:0,width:"max-content",top:0,padding:0,borderRadius:6}}>{emailUser?[<Tip key="s" text={emailUser.username||""} pos="top" delay={500} gap={24} portal={true} anchorRef={connectedIconRef} wrapStyle={{display:"block"}} tipStyle={{background:"#262626",border:"1px solid #404040",color:"#e5e5e5",padding:"7px 14px",boxShadow:"0 4px 12px rgba(0,0,0,.5)"}} arrowBg="#262626" arrowBorder="#404040"><div className="tn-dd-item" style={{color:emailWarning?"#f59e0b":"#F4BD58",cursor:"pointer",width:"100%",borderTopLeftRadius:6,borderTopRightRadius:6}}><span ref={connectedIconRef} style={{display:"inline-flex",alignItems:"center"}}>{providerIc}</span>Connected</div></Tip>,emailWarning&&<div key="w" className="tn-dd-item" style={{fontSize:10,color:"#f59e0b",cursor:"default",padding:"4px 18px",lineHeight:1.4,whiteSpace:"normal"}}>{emailWarning}</div>,<div key="d" className="tn-dd-item" style={{borderBottomLeftRadius:6,borderBottomRightRadius:6}} onClick={handleLogout}><Ic name="LogOut" size={15}/>Logout</div>]:[<div key="gmail" className="tn-dd-item" style={{borderTopLeftRadius:6,borderTopRightRadius:6}} onClick={()=>{setUserMenu(false);connectProvider("gmail");}}>{GMAIL_IC}{emailLoading?"Connecting...":"Google"}</div>,<div key="m365" className="tn-dd-item" style={{borderBottomLeftRadius:6,borderBottomRightRadius:6}} onClick={()=>{setUserMenu(false);connectProvider("microsoft365");}}>{M365_IC}{emailLoading?"Connecting...":"Microsoft 365"}</div>]}</div></div>}</div></div>;
-  const pageTitle=tn==="Dashboard"?"Dashboard":(tn==="Velocity"?pt:tn);
-  const showPtb=tn==="Dashboard"||tn==="Velocity";
+  const pageTitle=tn==="Dashboard"?"Dashboard":((tn==="Contacts"||tn==="Marketing")?pt:tn);
+  const showPtb=tn==="Dashboard"||tn==="Contacts"||tn==="Marketing";
   // Detail page renders as an overlay on top of the originating list/dashboard
   // page. The list page stays mounted underneath, so its scroll position,
   // filters, sort, FLIP refs, and any other view state survive untouched.
@@ -1308,8 +1340,8 @@ return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave=
     none when not active so its UI doesn't render but its effects keep
     running. When emailUser is null we still render it so persona-change
     hydration runs as soon as a provider is connected. */}
-<div style={{display:(tn==="Velocity"&&cp==="contacts")?"flex":"none",flex:1,flexDirection:"column",minHeight:0,width:"100%"}}><ContactsPage contacts={contacts} setContacts={setContacts} tags={tags} setTags={setTags} sources={sources} setSources={setSources} types={types} setTypes={setTypes} onViewContact={(c,personId)=>{scrollToPersonRef.current=personId||null;setDc(c);}} filteredRef={filteredRef} onLogActivity={logActivity} onContactCreated={logContactCreated} activities={activities} onDeleteContact={deleteContactCascade} onPersonTransfer={transferPlannedActivities} onContactAction={handleContactAction} emailUser={emailUser} connectProvider={connectProvider} disconnectProvider={disconnectProvider} openConnectModal={openConnectModal} contactsConnectIntentRef={contactsConnectIntentRef}/></div>
-{tn==="Dashboard"?<DashboardPage contacts={contacts} setContacts={setContacts} activities={activities} setActivities={setActivities} tags={tags} sources={sources} types={types} leads={leads} setLeads={setLeads} inbox={inbox} setInbox={setInbox} glowIds={glowIds} viewReset={viewReset} onViewContact={(c,personId,tab)=>{scrollToPersonRef.current=personId||null;setInitialDetailTab(tab||null);setDc(c);}} onLogActivity={logActivity} onContactCreated={logContactCreated} onUpdateContactTags={updateContactTags} onUpdateContactTypes={updateContactTypes} onAddTag={addTag} onDeleteTag={deleteTag} onEditContact={applyContactUpdate} onDeleteContact={deleteContactCascade} onContactAction={handleContactAction} onChangeStatus={changeContactStatus} onToast={(m,d)=>{setToast(m);setTimeout(()=>setToast(null),d||2500);}}/>:tn==="Velocity"&&cp==="contacts"?null:tn==="Velocity"&&cp==="social"?<SocialMarketingPage
+<div style={{display:(tn==="Contacts"&&(cp==="contacts"||cp==="active"))?"flex":"none",flex:1,flexDirection:"column",minHeight:0,width:"100%"}}><ContactsPage contacts={contacts} setContacts={setContacts} tags={tags} setTags={setTags} sources={sources} setSources={setSources} types={types} setTypes={setTypes} onViewContact={(c,personId)=>{scrollToPersonRef.current=personId||null;setDc(c);}} filteredRef={filteredRef} onLogActivity={logActivity} onContactCreated={logContactCreated} activities={activities} onDeleteContact={deleteContactCascade} onPersonTransfer={transferPlannedActivities} onContactAction={handleContactAction} emailUser={emailUser} connectProvider={connectProvider} disconnectProvider={disconnectProvider} openConnectModal={openConnectModal} contactsConnectIntentRef={contactsConnectIntentRef}/></div>
+{tn==="Dashboard"?<DashboardPage contacts={contacts} setContacts={setContacts} activities={activities} setActivities={setActivities} tags={tags} sources={sources} types={types} leads={leads} setLeads={setLeads} inbox={inbox} setInbox={setInbox} glowIds={glowIds} viewReset={viewReset} onViewContact={(c,personId,tab)=>{scrollToPersonRef.current=personId||null;setInitialDetailTab(tab||null);setDc(c);}} onLogActivity={logActivity} onContactCreated={logContactCreated} onUpdateContactTags={updateContactTags} onUpdateContactTypes={updateContactTypes} onAddTag={addTag} onDeleteTag={deleteTag} onEditContact={applyContactUpdate} onDeleteContact={deleteContactCascade} onContactAction={handleContactAction} onChangeStatus={changeContactStatus} onToast={(m,d)=>{setToast(m);setTimeout(()=>setToast(null),d||2500);}}/>:tn==="Contacts"&&(cp==="contacts"||cp==="active")?null:tn==="Marketing"&&cp==="social"?<SocialMarketingPage
   /* In production this list will be the agent's EXCLUSIVE listings
      (a small subset of the MLS feed they hold the listing agreement
      for), pulled from the listings service filtered by agent_id /
@@ -1317,7 +1349,7 @@ return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave=
      it's small and all listings are notionally the agent's. */
   listings={typeof LISTING_DATA!=="undefined"?LISTING_DATA:[]}
   agent={activeAgent}
-  setToast={(m,d)=>{setToast(m);setTimeout(()=>setToast(null),d||2500);}}/>:tn==="Velocity"&&cp!=="contacts"?<div style={{padding:40,textAlign:"center",color:TXTSUB}}>{pt} — coming soon</div>:<div style={{padding:40,textAlign:"center",color:TXTSUB}}>{tn}</div>}</div>{dc&&<div style={{position:"absolute",inset:0,background:"#fff",display:"flex",flexDirection:"column",zIndex:10}}><DetailPage contact={dc} scrollToPersonRef={scrollToPersonRef} initialTab={initialDetailTab} tags={tags} onAddTag={addTag} onBack={()=>{setInitialDetailTab(null);setDc(null);}} onSave={u=>{setContacts(p=>p.map(c=>c.id===u.id?u:c));setDc(u);}} contacts={filteredRef.current} allContacts={contacts} onNavigate={c=>setDc(c)} activities={activities} gCalOrphans={gCalOrphans} onLogActivity={logActivity} onDeleteActivity={deleteActivity} onDeleteOrphan={deleteGCalOrphan} onDeleteContact={()=>{deleteContactCascade(dc.id);setDc(null);setToast("Contact deleted");}} onContactAction={r=>{handleContactAction(r);}} emailUser={emailUser} connectProvider={connectProvider} disconnectProvider={disconnectProvider} openConnectModal={openConnectModal}/></div>}</div>{!activeAgent&&!adminMode&&typeof InviteGate==="function"&&<InviteGate/>}{usersModalOpen&&typeof UsersModal==="function"&&<UsersModal onClose={()=>setUsersModalOpen(false)}/>}{typeof ApiTestPanel==="function"&&<ApiTestPanel/>}{/* App-level chat panel — rendered here so it persists across navigation
+  setToast={(m,d)=>{setToast(m);setTimeout(()=>setToast(null),d||2500);}}/>:tn==="Contacts"&&cp==="inbox"&&typeof InboxPage==="function"?<InboxPage contacts={contacts} activities={activities} onViewContact={(c)=>setDc(c)}/>:tn==="Contacts"&&cp==="calendar"&&typeof CalendarPage==="function"?<CalendarPage contacts={contacts} activities={activities} onViewContact={(c)=>setDc(c)}/>:(tn==="Contacts"||tn==="Marketing")?<div style={{padding:40,textAlign:"center",color:TXTSUB}}>{pt} — coming soon</div>:<div style={{padding:40,textAlign:"center",color:TXTSUB}}>{tn}</div>}</div>{dc&&<div style={{position:"absolute",inset:0,background:"#fff",display:"flex",flexDirection:"column",zIndex:10}}><DetailPage contact={dc} scrollToPersonRef={scrollToPersonRef} initialTab={initialDetailTab} tags={tags} onAddTag={addTag} onBack={()=>{setInitialDetailTab(null);setDc(null);}} onSave={u=>{setContacts(p=>p.map(c=>c.id===u.id?u:c));setDc(u);}} contacts={filteredRef.current} allContacts={contacts} onNavigate={c=>setDc(c)} activities={activities} gCalOrphans={gCalOrphans} onLogActivity={logActivity} onDeleteActivity={deleteActivity} onDeleteOrphan={deleteGCalOrphan} onDeleteContact={()=>{deleteContactCascade(dc.id);setDc(null);setToast("Contact deleted");}} onContactAction={r=>{handleContactAction(r);}} emailUser={emailUser} connectProvider={connectProvider} disconnectProvider={disconnectProvider} openConnectModal={openConnectModal}/></div>}</div>{!activeAgent&&!adminMode&&typeof InviteGate==="function"&&<InviteGate/>}{usersModalOpen&&typeof UsersModal==="function"&&<UsersModal onClose={()=>setUsersModalOpen(false)}/>}{typeof ApiTestPanel==="function"&&<ApiTestPanel/>}{/* App-level chat panel — rendered here so it persists across navigation
    (Dashboard ↔ Contacts ↔ contact detail). Minimized state collapses
    it to a small floating bubble bottom-right; click to re-expand. */}
 {activeChat&&!activeChat.minimized&&typeof ListingChatPanel==="function"&&
