@@ -800,11 +800,18 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             {sf:1.20, st:1.0,  bp0:"60% 50%",  bp1:"0% 50%",   ox:"50%",oy:"50%", bgSize:"cover"},
             // 4. Zoom-out reveal + R→L pan — MAX WIDE at END
             {sf:1.20, st:1.0,  bp0:"40% 50%",  bp1:"100% 50%", ox:"50%",oy:"50%", bgSize:"cover"},
-            // 5. Vertical pan top→bottom — needs Y slack (cost: slight
-            //    baseline zoom, never at absolute max-wide)
-            {sf:1.0,  st:1.10, bp0:"50% 0%",   bp1:"50% 100%", ox:"50%",oy:"50%", bgSize:"auto 120%"},
-            // 6. Diagonal upper-left → lower-right — needs Y slack
-            {sf:1.0,  st:1.15, bp0:"0% 0%",    bp1:"100% 100%",ox:"50%",oy:"50%", bgSize:"auto 120%"},
+            // 5. Vertical pan top→bottom + zoom OUT — start zoomed
+            //    in on the top of the home, pull back to max-wide as
+            //    we pan down. Combined motion lets the viewer see
+            //    the WHOLE house emerge as the pan progresses
+            //    ("tilt up while pulling back" — classic cinema move).
+            {sf:1.20, st:1.0,  bp0:"50% 0%",   bp1:"50% 100%", ox:"50%",oy:"50%", bgSize:"auto 120%"},
+            // 6. Diagonal upper-left → lower-right + zoom OUT — same
+            //    idea, but diagonal. Starts zoomed in on upper-left
+            //    detail, pulls back to wide while panning to lower-
+            //    right corner. Viewer sees most of the photo over
+            //    the slot.
+            {sf:1.20, st:1.0,  bp0:"0% 0%",    bp1:"100% 100%",ox:"50%",oy:"50%", bgSize:"auto 120%"},
             // 7. Pure full-width pan, no zoom — MAX WIDE throughout
             {sf:1.0,  st:1.0,  bp0:"0% 50%",   bp1:"100% 50%", ox:"50%",oy:"50%", bgSize:"cover"},
             // 8. Pure center push-in — MAX WIDE at start
@@ -834,7 +841,16 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
               // bp0/bp1 = background-position; sf/st = transform scale.
               "--sf":p.sf,"--st":p.st,
               "--bp0":p.bp0,"--bp1":p.bp1,
-            }}/>
+            }}>
+              {/* DEBUG-ONLY pattern label — small chip in the upper-
+                  right corner showing "P{n} of 8" so the agent /
+                  designer can identify which pattern is currently
+                  playing on the current photo. Remove this <div>
+                  entirely when patterns are tuned to taste. */}
+              <div style={{position:"absolute",top:14,right:50,padding:"4px 8px",background:"rgba(0,0,0,.7)",color:"#fff",fontSize:10,fontWeight:700,letterSpacing:".5px",borderRadius:4,zIndex:10,pointerEvents:"none",textTransform:"uppercase"}}>
+                P{(i%PATTERNS.length)+1} of {PATTERNS.length}
+              </div>
+            </div>
           );
         })}
         {/* Agent end card — wrapped in hideEnd toggle so the agent
