@@ -757,34 +757,41 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
           // bp0/bp1 = background-position at start / end of slot.
           // sf/st = scale at start / end. All scales ≥ 1.0 to keep
           // the photo fully covering the frame.
-          // Eight patterns combining direction (pan L→R, R→L, full
-          // traverse, diagonal-leaning, center push), zoom (in, out,
-          // big push, none), and zoom-origin (upper-left, upper-right,
-          // lower-left, lower-right, center) for maximum variety. With
-          // 8 patterns and the seed cycling photo→pattern by index,
-          // neighbouring photos NEVER repeat the same motion.
+          // Eight DIFFERENT motion types so the agent's video has real
+          // variety — not just "everything pans left-right." Three
+          // axes of variation combined per pattern:
+          //   • pan direction: horizontal / vertical / diagonal / none
+          //   • zoom direction: in / out / none
+          //   • bp range: edge-to-edge (0%↔100%) / partial / static
           //
-          // bp0/bp1 = background-position at start/end (X% Y%)
-          // sf/st  = transform scale at start/end (all ≥ 1.0)
-          // ox/oy  = transform-origin (which corner of frame the zoom
-          //          anchors to — gives diagonal feel to scale changes)
+          // background-size:auto 120% (set on each slot below) gives
+          // 10% Y overflow per side AND ~62% X overflow per side, so
+          // Y panning actually moves the photo (cover-fit alone has
+          // zero Y slack for landscape-photo-in-vertical-frame).
+          //
+          // bp values now reach 0% / 100% on the wide patterns so the
+          // photo's actual edges are visible at pattern extremes.
+          //
+          // bp0/bp1 = background-position start/end as "X% Y%"
+          // sf/st  = transform scale start/end (≥ 1.0; no gaps)
+          // ox/oy  = transform-origin (zoom anchor in the frame)
           const PATTERNS=[
-            // 1. Pan L→R, push into upper-right (diagonal up-right feel)
-            {sf:1.0,  st:1.18, bp0:"15% 50%", bp1:"85% 50%", ox:"80%",oy:"20%"},
-            // 2. Pan R→L, push into lower-left (diagonal down-left feel)
-            {sf:1.0,  st:1.18, bp0:"85% 50%", bp1:"15% 50%", ox:"20%",oy:"80%"},
-            // 3. Big push-in to center with subtle pan (zoom-focused)
-            {sf:1.0,  st:1.25, bp0:"40% 50%", bp1:"60% 50%", ox:"50%",oy:"50%"},
-            // 4. Pull back from lower-right while panning L→R (reveal)
-            {sf:1.18, st:1.0,  bp0:"25% 50%", bp1:"80% 50%", ox:"80%",oy:"80%"},
-            // 5. Pull back from upper-left while panning R→L (reveal)
-            {sf:1.18, st:1.0,  bp0:"75% 50%", bp1:"20% 50%", ox:"20%",oy:"20%"},
-            // 6. Full edge-to-edge pan with slight zoom, anchored low
-            {sf:1.0,  st:1.08, bp0:"5% 50%",  bp1:"95% 50%", ox:"50%",oy:"75%"},
-            // 7. Pan L→R, push into lower-right (diagonal down-right)
-            {sf:1.0,  st:1.18, bp0:"20% 50%", bp1:"80% 50%", ox:"75%",oy:"75%"},
-            // 8. Pan R→L, push into upper-left (diagonal up-left)
-            {sf:1.0,  st:1.18, bp0:"80% 50%", bp1:"20% 50%", ox:"25%",oy:"25%"},
+            // 1. Wide L→R pan with diagonal push to upper-right
+            {sf:1.0,  st:1.18, bp0:"0% 50%",   bp1:"100% 30%", ox:"80%",oy:"30%"},
+            // 2. Wide R→L pan with diagonal push to lower-left
+            {sf:1.0,  st:1.18, bp0:"100% 50%", bp1:"0% 70%",   ox:"20%",oy:"70%"},
+            // 3. Vertical pan top→bottom with slight zoom-in
+            {sf:1.0,  st:1.10, bp0:"50% 0%",   bp1:"50% 100%", ox:"50%",oy:"50%"},
+            // 4. Diagonal pan upper-left → lower-right (full traverse)
+            {sf:1.0,  st:1.20, bp0:"0% 0%",    bp1:"100% 100%",ox:"50%",oy:"50%"},
+            // 5. Diagonal pan lower-right → upper-left (opposite)
+            {sf:1.0,  st:1.20, bp0:"100% 100%",bp1:"0% 0%",    ox:"50%",oy:"50%"},
+            // 6. Pull-back reveal from upper-right corner
+            {sf:1.20, st:1.0,  bp0:"75% 25%",  bp1:"25% 75%",  ox:"75%",oy:"25%"},
+            // 7. Pure edge-to-edge horizontal pan (no zoom)
+            {sf:1.0,  st:1.0,  bp0:"0% 50%",   bp1:"100% 50%", ox:"50%",oy:"50%"},
+            // 8. Pure center push-in (no pan, big zoom)
+            {sf:1.0,  st:1.30, bp0:"50% 50%",  bp1:"50% 50%",  ox:"50%",oy:"50%"},
           ];
           const p=PATTERNS[i%PATTERNS.length];
           return (
@@ -796,7 +803,15 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
               // curves caused a dim moment because the easing made the
               // fade-out and fade-in non-symmetric.
               animation:`vp-slot ${TOTAL_MS}ms linear ${i*SLOT_MS}ms infinite`,
-              backgroundImage:`url("${src}")`,backgroundSize:"cover",backgroundPosition:p.bp0,
+              backgroundImage:`url("${src}")`,
+              // auto 120% sizes the photo to 120% of frame height
+              // with proportional width. Gives ~10% Y overflow per
+              // side (so Y panning actually moves the photo) and
+              // ~62% X overflow per side (plenty of horizontal pan
+              // room) for a typical 3:2 landscape photo. cover-fit
+              // alone provided ZERO Y slack — Y bp values silently
+              // did nothing, which is why everything looked L-R.
+              backgroundSize:"auto 120%",backgroundPosition:p.bp0,
               transformOrigin:`${p.ox} ${p.oy}`,
               willChange:"opacity, transform, background-position",
               // CSS variables consumed by the @keyframes vp-slot rule.
