@@ -775,23 +775,40 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
           // bp0/bp1 = background-position start/end as "X% Y%"
           // sf/st  = transform scale start/end (≥ 1.0; no gaps)
           // ox/oy  = transform-origin (zoom anchor in the frame)
+          // Eight patterns. SIX of them reach the absolute max-wide
+          // cover-fit view at one extreme (scale 1.0 with bg cover —
+          // photo fills the frame at minimum zoom, edges aligned).
+          // TWO patterns (vertical + diagonal) trade max-wide for Y-
+          // axis motion capability, which requires the photo to be
+          // slightly oversized (bg auto 120%) so it has vertical slack.
+          //
+          // bgSize is per-pattern so the trade-off is opt-in, not
+          // global. Most patterns show max photo at their extreme;
+          // motion-variety patterns accept slight zoom as the cost
+          // of diagonal/vertical movement.
+          //
+          // bp0/bp1 = background-position start/end (X% Y%)
+          // sf/st   = transform scale start/end (≥ 1.0; no gaps)
+          // ox/oy   = transform-origin (zoom anchor in frame)
+          // bgSize  = "cover" (max wide possible) or "auto 120%" (Y slack)
           const PATTERNS=[
-            // 1. Wide L→R pan with diagonal push to upper-right
-            {sf:1.0,  st:1.18, bp0:"0% 50%",   bp1:"100% 30%", ox:"80%",oy:"30%"},
-            // 2. Wide R→L pan with diagonal push to lower-left
-            {sf:1.0,  st:1.18, bp0:"100% 50%", bp1:"0% 70%",   ox:"20%",oy:"70%"},
-            // 3. Vertical pan top→bottom with slight zoom-in
-            {sf:1.0,  st:1.10, bp0:"50% 0%",   bp1:"50% 100%", ox:"50%",oy:"50%"},
-            // 4. Diagonal pan upper-left → lower-right (full traverse)
-            {sf:1.0,  st:1.20, bp0:"0% 0%",    bp1:"100% 100%",ox:"50%",oy:"50%"},
-            // 5. Diagonal pan lower-right → upper-left (opposite)
-            {sf:1.0,  st:1.20, bp0:"100% 100%",bp1:"0% 0%",    ox:"50%",oy:"50%"},
-            // 6. Pull-back reveal from upper-right corner
-            {sf:1.20, st:1.0,  bp0:"75% 25%",  bp1:"25% 75%",  ox:"75%",oy:"25%"},
-            // 7. Pure edge-to-edge horizontal pan (no zoom)
-            {sf:1.0,  st:1.0,  bp0:"0% 50%",   bp1:"100% 50%", ox:"50%",oy:"50%"},
-            // 8. Pure center push-in (no pan, big zoom)
-            {sf:1.0,  st:1.30, bp0:"50% 50%",  bp1:"50% 50%",  ox:"50%",oy:"50%"},
+            // 1. Wide L→R 0%→100% + zoom in — MAX WIDE at start
+            {sf:1.0,  st:1.20, bp0:"0% 50%",   bp1:"100% 50%", ox:"80%",oy:"30%", bgSize:"cover"},
+            // 2. Wide R→L 100%→0% + zoom in — MAX WIDE at start
+            {sf:1.0,  st:1.20, bp0:"100% 50%", bp1:"0% 50%",   ox:"20%",oy:"30%", bgSize:"cover"},
+            // 3. Zoom-out reveal + L→R pan — MAX WIDE at END
+            {sf:1.20, st:1.0,  bp0:"60% 50%",  bp1:"0% 50%",   ox:"50%",oy:"50%", bgSize:"cover"},
+            // 4. Zoom-out reveal + R→L pan — MAX WIDE at END
+            {sf:1.20, st:1.0,  bp0:"40% 50%",  bp1:"100% 50%", ox:"50%",oy:"50%", bgSize:"cover"},
+            // 5. Vertical pan top→bottom — needs Y slack (cost: slight
+            //    baseline zoom, never at absolute max-wide)
+            {sf:1.0,  st:1.10, bp0:"50% 0%",   bp1:"50% 100%", ox:"50%",oy:"50%", bgSize:"auto 120%"},
+            // 6. Diagonal upper-left → lower-right — needs Y slack
+            {sf:1.0,  st:1.15, bp0:"0% 0%",    bp1:"100% 100%",ox:"50%",oy:"50%", bgSize:"auto 120%"},
+            // 7. Pure full-width pan, no zoom — MAX WIDE throughout
+            {sf:1.0,  st:1.0,  bp0:"0% 50%",   bp1:"100% 50%", ox:"50%",oy:"50%", bgSize:"cover"},
+            // 8. Pure center push-in — MAX WIDE at start
+            {sf:1.0,  st:1.30, bp0:"50% 50%",  bp1:"50% 50%",  ox:"50%",oy:"50%", bgSize:"cover"},
           ];
           const p=PATTERNS[i%PATTERNS.length];
           return (
@@ -804,14 +821,13 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
               // fade-out and fade-in non-symmetric.
               animation:`vp-slot ${TOTAL_MS}ms linear ${i*SLOT_MS}ms infinite`,
               backgroundImage:`url("${src}")`,
-              // auto 120% sizes the photo to 120% of frame height
-              // with proportional width. Gives ~10% Y overflow per
-              // side (so Y panning actually moves the photo) and
-              // ~62% X overflow per side (plenty of horizontal pan
-              // room) for a typical 3:2 landscape photo. cover-fit
-              // alone provided ZERO Y slack — Y bp values silently
-              // did nothing, which is why everything looked L-R.
-              backgroundSize:"auto 120%",backgroundPosition:p.bp0,
+              // Per-pattern bgSize. "cover" = max photo visible at
+              // scale 1.0 (absolute wide). "auto 120%" = photo 20%
+              // oversized vertically, giving Y slack for the
+              // vertical/diagonal pattern variants. Most patterns
+              // use "cover" so the agent sees max-wide regularly.
+              backgroundSize:p.bgSize||"cover",
+              backgroundPosition:p.bp0,
               transformOrigin:`${p.ox} ${p.oy}`,
               willChange:"opacity, transform, background-position",
               // CSS variables consumed by the @keyframes vp-slot rule.
