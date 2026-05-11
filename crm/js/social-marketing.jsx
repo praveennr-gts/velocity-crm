@@ -1468,18 +1468,15 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       return next;
     });
   };
-  // Auto-correct the aspect ratio when platform changes invalidate it.
-  // Today this is just the TikTok-requires-9:16 case — switching to a
-  // platform set that includes TikTok forces 9:16. Toast tells the
-  // agent why their format silently changed so it doesn't feel like a
-  // bug. Effect runs whenever the selected set changes; aspectRatio
-  // value drives the body, so this is the canonical place to enforce.
-  useEffect(()=>{
-    if(selectedPlatforms.has("tiktok")&&aspectRatio!=="9:16"){
-      setAspectRatio("9:16");
-      setToast&&setToast("Switched to 9:16 — required by TikTok","");
-    }
-  },[selectedPlatforms,aspectRatio]);
+  // Recommended format for the current platform set. Used in the
+  // Format dropdown to mark which option is optimal — agent still
+  // picks freely; this is guidance, not enforcement. Logic:
+  //   • TikTok in set → 9:16 (TikTok's only well-rendered format)
+  //   • Otherwise   → 1:1 (universal feed format across IG/FB/LinkedIn)
+  // We DON'T auto-switch the agent's choice anymore; we trust them
+  // to read the recommendation and decide. Forcing a switch on
+  // platform change felt like a bug ("why did my video reflow?").
+  const recommendedFormat=selectedPlatforms.has("tiktok")?"9:16":"1:1";
   const[narrationScript,setNarrationScript]=useState(()=>typeof _init.narrationScript==="string"?_init.narrationScript:generateNarrationScript(listing));
   const[isPreviewingVoice,setIsPreviewingVoice]=useState(false);
   // Use browser SpeechSynthesis to preview the narration — quality
@@ -2016,18 +2013,15 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               <div style={{flex:1,minWidth:0}}>
                 <ToolField label="Format">
                   {(()=>{
-                    // Platform-aware format list. TikTok only accepts
-                    // 9:16, so picking TikTok narrows the options to a
-                    // single choice. Other platforms support the full
-                    // range. If the agent had a wider format and then
-                    // enables TikTok, we auto-switch to 9:16 below.
-                    const hasTikTok=selectedPlatforms.has("tiktok");
-                    const opts=hasTikTok?[
-                      {value:"9:16",label:"9:16 Vertical · Universal"},
-                    ]:[
-                      {value:"9:16",label:"9:16 Vertical · Reels · Stories"},
-                      {value:"1:1", label:"1:1 Square · Feed posts"},
-                      {value:"16:9",label:"16:9 Horizontal · LinkedIn"},
+                    // All three formats always available. The optimal
+                    // one for the selected platform set gets a "·
+                    // Recommended" suffix — guidance, not gating.
+                    // Agent stays in control; we just help them pick.
+                    const recBadge=" · Recommended";
+                    const opts=[
+                      {value:"9:16",label:"9:16 Vertical"+(recommendedFormat==="9:16"?recBadge:"")},
+                      {value:"1:1", label:"1:1 Square"+(recommendedFormat==="1:1"?recBadge:"")},
+                      {value:"16:9",label:"16:9 Horizontal"+(recommendedFormat==="16:9"?recBadge:"")},
                     ];
                     return <SimpleSelect value={aspectRatio} onChange={setAspectRatio} options={opts}/>;
                   })()}
