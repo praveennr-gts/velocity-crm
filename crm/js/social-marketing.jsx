@@ -442,7 +442,7 @@ function resolveAgent(agentProp){
   return{name:"Your Agent",initials:"YA",email:"hello@gabriels.com"};
 }
 
-function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusText,priceText,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,tone,audioMuted,onToggleMute}){
+function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusText,priceText,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,tone,audioMuted,onToggleMute,postType}){
   // aspectRatio: "9:16" (Reels/TikTok), "1:1" (IG feed), "16:9" (LinkedIn/FB)
   // headline / subhead / statusText: optional agent overrides for the
   //   text overlays. Default to listing.addr / listing.city / auto-
@@ -516,6 +516,75 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
   // (green/red/amber/blue) was removed when Status became a free-
   // text field — there's no longer a closed list of preset values
   // to map to specific colors.
+
+  // Static render branch — Carousel and Photo post types. No Ken
+  // Burns animation, no end card, no overlay entrance animations.
+  // Carousel adds dot indicators at the bottom. Photo just shows
+  // the first photo with the overlay stack. Mute button still
+  // renders so music (if any) can be toggled.
+  if(postType==="carousel"||postType==="photo"){
+    const photoCount=postType==="carousel"?Math.max(photos.length,1):1;
+    const a=resolveAgent(agent);
+    return (
+      <div style={{display:"flex",flexDirection:"column",alignItems:"center",height:"100%",width:"100%"}}>
+        <div style={{flex:1,minHeight:0,width:"100%"}}/>
+        <div className="vp-frame" style={{...aspectStyle,maxWidth:"100%",maxHeight:"calc(100% - 70px)",width:aspectRatio==="9:16"?"auto":"100%",height:aspectRatio==="9:16"?"100%":"auto",position:"relative",background:"#000",borderRadius:14,overflow:"hidden",boxShadow:"0 25px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08)",filter:tonePreset.filter}}>
+          {/* Mute toggle — keep visible so music (if any) can be
+              toggled. Same chrome treatment as the video frame. */}
+          {onToggleMute&&(
+            <button onClick={(e)=>{e.stopPropagation();onToggleMute();}} title={audioMuted?"Unmute":"Mute"} style={{position:"absolute",top:10,right:10,width:26,height:26,borderRadius:"50%",background:"rgba(0,0,0,.4)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:20,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",opacity:.55,transition:"opacity .15s, background .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.opacity="1";e.currentTarget.style.background="rgba(0,0,0,.65)";e.currentTarget.style.transform="scale(1.08)";}} onMouseLeave={e=>{e.currentTarget.style.opacity=".55";e.currentTarget.style.background="rgba(0,0,0,.4)";e.currentTarget.style.transform="";}}>
+              <Ic name={audioMuted?"VolumeX":"Volume2"} size={13}/>
+            </button>
+          )}
+          {/* Background photo — first photo only. Static, no Ken Burns. */}
+          <div style={{position:"absolute",inset:0,backgroundImage:`url("${photos[0]}")`,backgroundSize:"cover",backgroundPosition:"center"}}/>
+          <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.75) 0%, rgba(0,0,0,.25) 35%, transparent 60%)",pointerEvents:"none"}}/>
+          {/* Status pill — top-left, static (no slide-in animation). */}
+          {!hideStatus&&(
+            <div style={{position:"absolute",top:14,left:14,padding:"7px 14px",background:"rgba(255,255,255,.96)",borderRadius:20,fontSize:10,fontWeight:800,color:"#0f1720",letterSpacing:".7px",textTransform:"uppercase",boxShadow:"0 4px 12px rgba(0,0,0,.35)",display:"inline-flex",alignItems:"center",gap:7,whiteSpace:"nowrap"}}>
+              <span style={{width:9,height:9,borderRadius:"50%",background:resolvedStatusColor,flexShrink:0,boxShadow:"0 0 6px "+resolvedStatusColor+"99"}}/>
+              {resolvedStatus}
+            </div>
+          )}
+          {/* Address / stats / price stack — static, same positions
+              as video preview but without the entrance keyframes. */}
+          <div style={{position:"absolute",left:18,right:18,bottom:26,display:"flex",flexDirection:"column",gap:12,pointerEvents:"none"}}>
+            {(!hideHeadline||!hideSubhead)&&(
+              <div style={{color:"#fff",fontSize:aspectRatio==="9:16"?20:18,fontWeight:700,lineHeight:1.2,letterSpacing:"-0.01em",textShadow:"0 2px 8px rgba(0,0,0,.5)"}}>
+                {!hideHeadline&&resolvedHeadline}
+                {!hideSubhead&&<div style={{fontSize:aspectRatio==="9:16"?12:11,fontWeight:500,opacity:.85,marginTop:!hideHeadline?3:0}}>{resolvedSubhead}</div>}
+              </div>
+            )}
+            {!hideStats&&(
+              <div style={{display:"inline-flex",alignSelf:"flex-start",alignItems:"center",gap:14,padding:"8px 14px",background:"rgba(15,23,32,.72)",borderRadius:6,backdropFilter:"blur(3px)"}}>
+                {listing.beds>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}><span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.beds}</span><span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Bed{listing.beds>1?"s":""}</span></div>}
+                {listing.beds>0&&listing.baths>0&&<span style={{width:3,height:3,borderRadius:"50%",background:"rgba(244,189,88,.7)"}}/>}
+                {listing.baths>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}><span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.baths}</span><span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Bath{listing.baths>1?"s":""}</span></div>}
+                {(listing.beds>0||listing.baths>0)&&listing.sqft>0&&<span style={{width:3,height:3,borderRadius:"50%",background:"rgba(244,189,88,.7)"}}/>}
+                {listing.sqft>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}><span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.sqft}</span><span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Sq Ft</span></div>}
+              </div>
+            )}
+            {!hidePrice&&(
+              <div style={{color:"#fff",fontSize:aspectRatio==="9:16"?28:24,fontWeight:800,letterSpacing:"-0.02em",textShadow:"0 2px 12px rgba(0,0,0,.6)"}}>
+                {priceText&&priceText.trim()?priceText:fmtMoney(listing.price)}
+              </div>
+            )}
+          </div>
+          {/* Carousel dot indicators — at the bottom, centered. Photo
+              type has no indicators. Indicators communicate "this is
+              a swipe gallery" so the agent visualizes the post type. */}
+          {postType==="carousel"&&photoCount>1&&(
+            <div style={{position:"absolute",bottom:6,left:"50%",transform:"translateX(-50%)",display:"flex",gap:5}}>
+              {Array.from({length:Math.min(photoCount,10)}).map((_,i)=>(
+                <div key={i} style={{width:i===0?14:6,height:6,borderRadius:3,background:i===0?"rgba(255,255,255,.95)":"rgba(255,255,255,.45)"}}/>
+              ))}
+            </div>
+          )}
+        </div>
+        <div style={{flex:1,minHeight:0}}/>
+      </div>
+    );
+  }
 
   return (
     // Three-section vertical layout — top spacer / frame / bottom
@@ -990,6 +1059,25 @@ function StatusField({label,color,onChange,hidden,onToggleHidden}){
     </div>
   );
 }
+// FieldGate — wraps a Media Production field so it visually
+// inactivates (dim + non-clickable) when the current postType doesn't
+// support it. Tone / Voiceover / Narration are video-specific; gating
+// them keeps the modal layout stable (vs hiding) so the Tools column
+// height never reflows when the agent switches between Video /
+// Carousel / Photo. The optional hint badge in the top-right of the
+// gated field tells the agent why it's dimmed.
+function FieldGate({active,hint,children}){
+  if(active)return children;
+  return (
+    <div style={{position:"relative",opacity:.42,pointerEvents:"none",transition:"opacity .2s",userSelect:"none"}}>
+      {children}
+      {hint&&(
+        <div style={{position:"absolute",top:0,right:0,fontSize:8.5,color:"#5a52e0",fontWeight:700,letterSpacing:".5px",textTransform:"uppercase",background:"rgba(90,82,224,.12)",border:"1px solid rgba(90,82,224,.35)",borderRadius:3,padding:"1px 5px"}}>{hint}</div>
+      )}
+    </div>
+  );
+}
+
 function fieldInputStyle(hidden){
   return {
     width:"100%",
@@ -1376,6 +1464,12 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // instead of inserting a duplicate row.
   const _init=initialPost||{};
   const _editingId=initialPost?.id||null;
+  // Aspect ratio — hardcoded to 9:16 in v1 (universal across all
+  // platforms, highest engagement in 2024-2025 data). Phase 2 brings
+  // back format choice or auto-adapts server-side per platform.
+  // Kept as state (vs constant) so handleSave still emits the field
+  // and so reopened legacy posts with other ratios still hydrate
+  // (we just don't expose the switch anymore).
   const[aspectRatio,setAspectRatio]=useState(_init.aspectRatio||"9:16");
   // Single universal caption — same text used across all platforms.
   // Earlier we had per-platform tabs (Instagram / LinkedIn / FB / X
@@ -1452,6 +1546,32 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // Hootsuite use, agents who've used any other social tool will
   // recognize it immediately.
   const PLATFORM_KEYS=["instagram","facebook","linkedin","tiktok"];
+  // Post type — drives which Media Production fields are active and
+  // how the preview + photo grid render. Three values:
+  //   "video"    — current animated Ken Burns + music + voiceover
+  //   "carousel" — multi-photo swipe gallery (static, music allowed)
+  //   "photo"    — single static photo, no audio by default
+  // Hydrated from a saved post on reopen; defaults to "video" for new.
+  const[postType,setPostType]=useState(_init.postType||"video");
+  // When switching INTO photo mode for the first time, auto-set music
+  // to "none" — single photos rarely have music. Switching back to
+  // video / carousel keeps the user's current music selection. Run
+  // once-per-transition rather than every render. Tracked by previous-
+  // type ref so we don't fire on the initial mount.
+  const prevPostTypeRef=useRef(postType);
+  useEffect(()=>{
+    const prev=prevPostTypeRef.current;
+    if(prev!==postType){
+      if(postType==="photo"&&music!=="none")setMusic("none");
+      // Voiceover gets neutralized to "none" when type isn't video,
+      // since voiceover narration is video-specific. Saved value is
+      // restored if the agent switches back to video.
+      if((postType==="carousel"||postType==="photo")&&voice!=="none"){
+        if(typeof window.speechSynthesis!=="undefined")try{window.speechSynthesis.cancel();}catch{}
+      }
+      prevPostTypeRef.current=postType;
+    }
+  },[postType]);
   const[selectedPlatforms,setSelectedPlatforms]=useState(()=>{
     if(_init.platforms&&Array.isArray(_init.platforms))return new Set(_init.platforms);
     return new Set(PLATFORM_KEYS);
@@ -1796,6 +1916,10 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       return next;
     });
   };
+  // First-included photoState index — in Photo mode this is the only
+  // "active" photo card; others render dimmed + greyscale to signal
+  // they're not in use until dragged into position 1.
+  const firstIncludedPos=photoState.findIndex(p=>p.included);
   // Build the photo subset the preview animates over.
   const effectivePhotos=photoState.filter(p=>p.included).map(p=>listing.photos[p.idx]);
   const effectiveListing={...listing,photos:effectivePhotos};
@@ -1868,6 +1992,9 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       // out to when the Phase 2 publishing pipeline lands. Stored as
       // a plain array (not Set) so localStorage / JSON round-trip.
       platforms:Array.from(selectedPlatforms),
+      // Post type — Video / Carousel / Photo. Drives the preview
+      // render path + which Media Production fields apply.
+      postType,
       // Schedule — null when "Save Now" is selected, otherwise the
       // ISO timestamp the agent chose. Phase 2's job runner consumes
       // this to actually fire the post at that time.
@@ -1998,6 +2125,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               tone={tone}
               audioMuted={audioMuted}
               onToggleMute={()=>setAudioMuted(m=>!m)}
+              postType={postType}
             />
           </div>
           {/* TOOLS PANEL — flex:1 equal share. Controls for the post.
@@ -2006,55 +2134,51 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               vertically if content exceeds the panel height. */}
           <div className="vp-scroll-dark" style={{flex:1,minWidth:0,padding:"28px 22px 14px",borderRight:"1px solid #2d2640",display:"flex",flexDirection:"column",gap:18,height:"min(820px, calc(100vh - 110px))",overflowY:"auto",background:"#0e0a1c"}}>
             {/* VIDEO PRODUCTION section — visual + audio styling fields */}
-            <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase",marginBottom:-2}}>Video Production</div>
+            <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase",marginBottom:-2}}>Media Production</div>
             {/* Paired-field rows save vertical space — Format/Tone,
                 Voiceover/Music. */}
             <div style={{display:"flex",gap:14}}>
               <div style={{flex:1,minWidth:0}}>
-                <ToolField label="Format">
-                  {(()=>{
-                    // All three formats always available. The optimal
-                    // one for the selected platform set gets a "·
-                    // Recommended" suffix — guidance, not gating.
-                    // Agent stays in control; we just help them pick.
-                    const recBadge=" · Recommended";
-                    const opts=[
-                      {value:"9:16",label:"9:16 Vertical"+(recommendedFormat==="9:16"?recBadge:"")},
-                      {value:"1:1", label:"1:1 Square"+(recommendedFormat==="1:1"?recBadge:"")},
-                      {value:"16:9",label:"16:9 Horizontal"+(recommendedFormat==="16:9"?recBadge:"")},
-                    ];
-                    return <SimpleSelect value={aspectRatio} onChange={setAspectRatio} options={opts}/>;
-                  })()}
+                <ToolField label="Type">
+                  <SimpleSelect value={postType} onChange={setPostType} options={[
+                    {value:"video",   label:"Video"},
+                    {value:"carousel",label:"Carousel"},
+                    {value:"photo",   label:"Photo"},
+                  ]}/>
                 </ToolField>
               </div>
               <div style={{flex:1,minWidth:0}}>
-                <ToolField label="Tone">
-                  <SimpleSelect value={tone} onChange={setTone} options={[
-                    {value:"cinematic",label:"Cinematic"},
-                    {value:"energetic",label:"Energetic"},
-                    {value:"lifestyle",label:"Lifestyle"},
-                    {value:"luxury",   label:"Luxury"},
-                  ]}/>
-                </ToolField>
+                <FieldGate active={postType==="video"} hint="Video only">
+                  <ToolField label="Tone">
+                    <SimpleSelect value={tone} onChange={setTone} options={[
+                      {value:"cinematic",label:"Cinematic"},
+                      {value:"energetic",label:"Energetic"},
+                      {value:"lifestyle",label:"Lifestyle"},
+                      {value:"luxury",   label:"Luxury"},
+                    ]}/>
+                  </ToolField>
+                </FieldGate>
               </div>
             </div>
             <div style={{display:"flex",gap:14}}>
               <div style={{flex:1,minWidth:0}}>
-                <ToolField label="Voiceover">
-                  <SimpleSelect
-                    value={voice}
-                    onChange={(v)=>{
-                      // The auto-play useEffect tears down the current
-                      // utterance whenever `voice` changes, so we just
-                      // need to set the new value — no manual cancel.
-                      setVoice(v);
-                    }}
-                    options={VOICE_PRESETS.map(p=>({
-                      value:p.value,
-                      label:p.value==="cloned"?"Cloned (Phase 2)":p.label.split(" — ")[0],
-                    }))}
-                  />
-                </ToolField>
+                <FieldGate active={postType==="video"} hint="Video only">
+                  <ToolField label="Voiceover">
+                    <SimpleSelect
+                      value={voice}
+                      onChange={(v)=>{
+                        // The auto-play useEffect tears down the current
+                        // utterance whenever `voice` changes, so we just
+                        // need to set the new value — no manual cancel.
+                        setVoice(v);
+                      }}
+                      options={VOICE_PRESETS.map(p=>({
+                        value:p.value,
+                        label:p.value==="cloned"?"Cloned (Phase 2)":p.label.split(" — ")[0],
+                      }))}
+                    />
+                  </ToolField>
+                </FieldGate>
               </div>
               <div style={{flex:1,minWidth:0}}>
                 <ToolField label="Music">
@@ -2133,6 +2257,22 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   too. With natural height the panel handles all
                   scrolling and 2 rows of 8 photos always render fully
                   once the section comes into view. */}
+              {/* In Photo mode, only the first included photo is the
+                  "active" photo for the post. Other included photos
+                  stay visible but dimmed + ungraded so the agent can
+                  see their full selection and drag a different photo
+                  into position 1 to swap. Single-photo posts post
+                  whatever is at position 1. */}
+              {postType==="photo"&&(()=>{
+                const inc=photoState.filter(p=>p.included).length;
+                if(inc<=1)return null;
+                return (
+                  <div style={{fontSize:10.5,color:"#64748b",marginBottom:6,marginTop:-4,display:"flex",alignItems:"center",gap:5}}>
+                    <Ic name="Info" size={11} style={{color:"#5a52e0",flexShrink:0}}/>
+                    Drag a photo to position 1 to use it
+                  </div>
+                );
+              })()}
               <div style={{display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:6}}>
                 {photoState.map((p,pos)=>p.included&&(
                   <div
@@ -2165,23 +2305,26 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       setDragOverPos(null);
                     }}
                     onDragEnd={()=>{setDraggedPos(null);setDragOverPos(null);}}
-                    style={{
-                      position:"relative",
-                      aspectRatio:"3 / 2",
-                      borderRadius:6,
-                      overflow:"hidden",
-                      // grab/grabbing cursor matches the actual drag
-                      // state — when the agent grabs a photo and is
-                      // dragging it, cursor switches to grabbing.
-                      cursor:draggedPos===pos?"grabbing":"grab",
-                      // Strong purple highlight on the drop-target
-                      // photo so the agent SEES exactly where the
-                      // dragged photo will be placed.
-                      border:dragOverPos===pos?"2px solid #5a52e0":"1.5px solid #2d2640",
-                      // Source photo dims while being dragged.
-                      opacity:draggedPos===pos?.4:1,
-                      transition:"opacity .15s, border-color .15s",
-                    }}
+                    style={(()=>{
+                      // Photo-mode visual gate: only position 1 (the
+                      // first-included card) reads as active. Others
+                      // dim + desaturate so the agent sees their full
+                      // selection but knows what's actually being used.
+                      const inactiveInPhotoMode=postType==="photo"&&pos!==firstIncludedPos;
+                      const baseOpacity=inactiveInPhotoMode?.32:1;
+                      return {
+                        position:"relative",
+                        aspectRatio:"3 / 2",
+                        borderRadius:6,
+                        overflow:"hidden",
+                        cursor:draggedPos===pos?"grabbing":"grab",
+                        border:dragOverPos===pos?"2px solid #5a52e0":(postType==="photo"&&pos===firstIncludedPos?"2px solid #5a52e0":"1.5px solid #2d2640"),
+                        opacity:draggedPos===pos?.4:baseOpacity,
+                        filter:inactiveInPhotoMode?"grayscale(40%)":"none",
+                        transition:"opacity .2s, border-color .15s, filter .2s",
+                        boxShadow:postType==="photo"&&pos===firstIncludedPos?"0 0 0 1px rgba(90,82,224,.25), 0 4px 12px rgba(90,82,224,.18)":"none",
+                      };
+                    })()}
                     onMouseEnter={()=>setHoveredPos(pos)}
                     onMouseLeave={()=>setHoveredPos(p=>p===pos?null:p)}
                   >
@@ -2196,9 +2339,19 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                         and can't be mutated mid-drag, so updating the
                         source card itself (opacity .4 makes it the
                         clear "ghost") is the pragmatic substitute. */}
-                    <div style={{position:"absolute",top:4,left:4,width:18,height:18,borderRadius:"50%",background:"rgba(0,0,0,.7)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:600,color:"#fff",letterSpacing:0,pointerEvents:"none",zIndex:1,WebkitFontSmoothing:"antialiased",MozOsxFontSmoothing:"grayscale"}}>
-                      {pos+1}
-                    </div>
+                    {(()=>{
+                      // Number badge hidden on inactive Photo-mode
+                      // cards (they're not numbered because they're
+                      // not in the post). Active card always shows
+                      // its position number.
+                      const inactiveInPhotoMode=postType==="photo"&&pos!==firstIncludedPos;
+                      if(inactiveInPhotoMode)return null;
+                      return (
+                        <div style={{position:"absolute",top:4,left:4,width:18,height:18,borderRadius:"50%",background:postType==="photo"?"#5a52e0":"rgba(0,0,0,.7)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:600,color:"#fff",letterSpacing:0,pointerEvents:"none",zIndex:1,WebkitFontSmoothing:"antialiased",MozOsxFontSmoothing:"grayscale"}}>
+                          {pos+1}
+                        </div>
+                      );
+                    })()}
                     {/* Hover overlay — translucent dark wash + a
                         subtle centered move icon (smaller, dimmer
                         than before) cueing "you can drag this". */}
@@ -2247,10 +2400,15 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   agent end card. */}
               <div style={{marginTop:10,fontSize:11,color:"#64748b",letterSpacing:".2px",textAlign:"center"}}>
                 {(()=>{
+                  const includedCount=photoState.filter(p=>p.included).length;
+                  if(postType==="photo")return "Single Photo";
+                  if(postType==="carousel")return `Carousel · ${includedCount} ${includedCount===1?"Photo":"Photos"}`;
+                  // Video — show loop length using the tone-driven slot.
                   const slot=tone==="energetic"?2400:tone==="luxury"?4500:3500;
-                  const included=photoState.filter(p=>p.included).length||1;
-                  return Math.round(slot*(included+1)/1000);
-                })()}s Video · {photoState.filter(p=>p.included).length} Photos
+                  const included=includedCount||1;
+                  const sec=Math.round(slot*(included+1)/1000);
+                  return `${sec}s Video · ${includedCount} ${includedCount===1?"Photo":"Photos"}`;
+                })()}
               </div>
             </div>
             {/* PUBLISH — section header (matches VIDEO PRODUCTION /
@@ -2349,7 +2507,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 they read as a matched pair. flex:1 share gives them
                 equal height. Footer has Regenerate + Preview side by
                 side instead of a single AI Generate button. */}
-            {voice!=="none"&&(
+            {postType==="video"&&voice!=="none"&&(
               <div style={{flex:1,minHeight:0,display:"flex",flexDirection:"column"}}>
                 {/* Title + dynamic budget. Narration is read aloud over
                     the looping video, so any script longer than the loop
@@ -2585,12 +2743,17 @@ function RecentPostCard({post,onOpen,onDelete,justLanded}){
     pastdue:  {bg:"rgba(220,38,38,.92)", color:"#fff", label:"Past due"},
   };
   const tok=STATUS_TOKENS[status];
-  // Photo count + loop length — surface what's actually in the post
-  // instead of the stale "5 platform variants" subtitle. Loop time
-  // uses the same formula the modal uses (tone slot × (photos+1)).
+  // Photo count + post-type subtitle. Video shows loop length; Carousel
+  // shows photo count; Photo just says "Single photo".
   const photoCount=(post.photoOrder||[]).filter(p=>p&&p.included).length||(post.photoOrder||[]).length||0;
   const slot=post.tone==="energetic"?2400:post.tone==="luxury"?4500:3500;
   const loopSec=Math.round(slot*(photoCount+1)/1000);
+  const postTypeIcon=post.postType==="photo"?"Square":post.postType==="carousel"?"Layers":"Video";
+  const postTypeSubtitle=post.postType==="photo"
+    ?"Single photo"
+    :post.postType==="carousel"
+      ?`Carousel · ${photoCount} ${photoCount===1?"photo":"photos"}`
+      :`${loopSec}s · ${photoCount} ${photoCount===1?"photo":"photos"}`;
   return (
     <div data-post-card-id={post.id} style={{background:"#1c2740",border:"1px solid "+(justLanded?"#5a52e0":"#2d3a55"),borderRadius:10,overflow:"hidden",position:"relative",transition:"transform .15s, border-color .35s, box-shadow .35s, opacity .35s",cursor:"pointer",opacity:justLanded?0:1,boxShadow:justLanded?"0 0 0 3px rgba(90,82,224,.25), 0 8px 24px rgba(90,82,224,.35)":"none"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";if(!justLanded)e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.transform="";if(!justLanded)e.currentTarget.style.borderColor="#2d3a55";}} onClick={onOpen}>
       <div style={{aspectRatio:"9 / 12",backgroundImage:`url("${post.primaryPhoto}")`,backgroundSize:"cover",backgroundPosition:"center",position:"relative"}}>
@@ -2609,8 +2772,8 @@ function RecentPostCard({post,onOpen,onDelete,justLanded}){
         </div>
       </div>
       <div style={{padding:"8px 12px",fontSize:10.5,color:"#94a3b8",display:"flex",alignItems:"center",gap:6}}>
-        <Ic name="Video" size={11}/>
-        {loopSec}s · {photoCount} {photoCount===1?"photo":"photos"}
+        <Ic name={postTypeIcon} size={11}/>
+        {postTypeSubtitle}
       </div>
       <div onClick={e=>{e.stopPropagation();onDelete(post.id);}} title="Delete post" style={{position:"absolute",top:8,right:8,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(220,38,38,.85)";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
         <Ic name="Trash" size={11}/>
