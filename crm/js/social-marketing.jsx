@@ -450,11 +450,19 @@ function resolveAgent(agentProp){
 // Instagram auto-previews a carousel before the user swipes.
 function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRatio,tonePreset,audioMuted,onToggleMute,hideStatus,hideHeadline,hideSubhead,hideStats,hidePrice,resolvedStatus,resolvedStatusColor,resolvedHeadline,resolvedSubhead,priceText,listing}){
   const[idx,setIdx]=useState(0);
+  const[hovered,setHovered]=useState(false);
+  // Auto-advance speed comes from the active Tone preset's slot
+  // duration — same knob that drives the video Ken Burns timing.
+  // Cinematic/Lifestyle ~3.5s, Energetic ~2s, Luxury ~5s. So the
+  // Tone field controls both modes' pacing in a consistent way.
+  const advanceMs=(tonePreset&&tonePreset.slot)||2500;
+  const prevPhoto=()=>setIdx(i=>(i-1+photoCount)%photoCount);
+  const nextPhoto=()=>setIdx(i=>(i+1)%photoCount);
   useEffect(()=>{
     if(postType!=="carousel"||photoCount<=1)return;
-    const t=setInterval(()=>setIdx(i=>(i+1)%photoCount),2500);
+    const t=setInterval(()=>setIdx(i=>(i+1)%photoCount),advanceMs);
     return()=>clearInterval(t);
-  },[postType,photoCount]);
+  },[postType,photoCount,advanceMs]);
   // Photo mode always shows photo 0 (the active post image — the
   // photo grid's position-1 card determines which photo is at
   // index 0 of the photos array).
@@ -462,7 +470,21 @@ function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRa
   return (
     <div style={{display:"flex",flexDirection:"column",alignItems:"center",height:"100%",width:"100%"}}>
       <div style={{flex:1,minHeight:0,width:"100%"}}/>
-      <div className="vp-frame" style={{...aspectStyle,maxWidth:"100%",maxHeight:"calc(100% - 70px)",width:aspectRatio==="9:16"?"auto":"100%",height:aspectRatio==="9:16"?"100%":"auto",position:"relative",background:"#000",borderRadius:14,overflow:"hidden",boxShadow:"0 25px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08)",filter:tonePreset.filter}}>
+      <div className="vp-frame" onMouseEnter={()=>setHovered(true)} onMouseLeave={()=>setHovered(false)} style={{...aspectStyle,maxWidth:"100%",maxHeight:"calc(100% - 70px)",width:aspectRatio==="9:16"?"auto":"100%",height:aspectRatio==="9:16"?"100%":"auto",position:"relative",background:"#000",borderRadius:14,overflow:"hidden",boxShadow:"0 25px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08)",filter:tonePreset.filter}}>
+        {/* Prev / next arrows — appear on hover for carousels with
+            >1 photo. Subtle chrome treatment (low-opacity dark
+            circle with chevron) so they don't compete with the
+            photo content. Click jumps to adjacent photo. */}
+        {postType==="carousel"&&photoCount>1&&hovered&&(
+          <>
+            <button onClick={(e)=>{e.stopPropagation();prevPhoto();}} title="Previous photo" style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",width:32,height:32,borderRadius:"50%",background:"rgba(0,0,0,.55)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:18,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",transition:"background .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(0,0,0,.75)";e.currentTarget.style.transform="translateY(-50%) scale(1.08)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.transform="translateY(-50%)";}}>
+              <Ic name="ChevronLeft" size={16}/>
+            </button>
+            <button onClick={(e)=>{e.stopPropagation();nextPhoto();}} title="Next photo" style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",width:32,height:32,borderRadius:"50%",background:"rgba(0,0,0,.55)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:18,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",transition:"background .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(0,0,0,.75)";e.currentTarget.style.transform="translateY(-50%) scale(1.08)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.transform="translateY(-50%)";}}>
+              <Ic name="ChevronRight" size={16}/>
+            </button>
+          </>
+        )}
         {/* Mute toggle */}
         {onToggleMute&&(
           <button onClick={(e)=>{e.stopPropagation();onToggleMute();}} title={audioMuted?"Unmute":"Mute"} style={{position:"absolute",top:10,right:10,width:26,height:26,borderRadius:"50%",background:"rgba(0,0,0,.4)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:20,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",opacity:.55,transition:"opacity .15s, background .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.opacity="1";e.currentTarget.style.background="rgba(0,0,0,.65)";e.currentTarget.style.transform="scale(1.08)";}} onMouseLeave={e=>{e.currentTarget.style.opacity=".55";e.currentTarget.style.background="rgba(0,0,0,.4)";e.currentTarget.style.transform="";}}>
@@ -509,11 +531,22 @@ function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRa
             </div>
           )}
         </div>
-        {/* Carousel dot indicators — current photo is wider/brighter */}
+        {/* Carousel dot indicators — uniform circles (no widening
+            pill on the active one), toned down so they read as
+            chrome rather than competing with the photo content.
+            Same .65 alpha as the video progress bar's fill.
+            Clickable: tap a dot to jump to that photo. */}
         {postType==="carousel"&&photoCount>1&&(
-          <div style={{position:"absolute",bottom:6,left:"50%",transform:"translateX(-50%)",display:"flex",gap:5}}>
+          <div style={{position:"absolute",bottom:10,left:"50%",transform:"translateX(-50%)",display:"flex",gap:6}}>
             {Array.from({length:Math.min(photoCount,10)}).map((_,i)=>(
-              <div key={i} style={{width:i===currentIdx?14:6,height:6,borderRadius:3,background:i===currentIdx?"rgba(255,255,255,.95)":"rgba(255,255,255,.45)",transition:"width .4s, background .4s"}}/>
+              <button
+                key={i}
+                onClick={(e)=>{e.stopPropagation();setIdx(i);}}
+                title={`Photo ${i+1}`}
+                style={{width:6,height:6,borderRadius:"50%",background:i===currentIdx?"rgba(255,255,255,.65)":"rgba(255,255,255,.22)",border:"none",padding:0,cursor:"pointer",transition:"background .3s, transform .15s"}}
+                onMouseEnter={e=>e.currentTarget.style.transform="scale(1.4)"}
+                onMouseLeave={e=>e.currentTarget.style.transform=""}
+              />
             ))}
           </div>
         )}
@@ -537,11 +570,18 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
   // Tone preset adjusts per-photo dwell time and an optional filter.
   // "energetic" speeds the cycle up; "luxury" slows it down. The
   // filter is a subtle hue/contrast tweak; "cinematic" stays neutral.
+  // Tone presets — push the differences further than v1 so the
+  // agent can actually see what each option does. Earlier values
+  // were too subtle; agents reported "they all look the same."
+  //   • cinematic — slow + neutral (3.6s/photo, untouched colors)
+  //   • energetic — fast + saturated pop (2.0s/photo, vivid)
+  //   • lifestyle — medium + warm sepia tint (3.4s/photo)
+  //   • luxury    — slow + desaturated moody (5.0s/photo)
   const TONE_PRESETS={
-    cinematic:{slot:3500,filter:"none"},
-    energetic:{slot:2400,filter:"saturate(1.15) contrast(1.05)"},
-    lifestyle:{slot:3500,filter:"saturate(1.05) brightness(1.03) sepia(.05)"},
-    luxury:   {slot:4500,filter:"saturate(.92) contrast(1.08) brightness(.98)"},
+    cinematic:{slot:3600,filter:"none"},
+    energetic:{slot:2000,filter:"saturate(1.35) contrast(1.12)"},
+    lifestyle:{slot:3400,filter:"saturate(1.10) brightness(1.05) sepia(.18)"},
+    luxury:   {slot:5000,filter:"saturate(.78) contrast(1.18) brightness(.92)"},
   };
   const tonePreset=TONE_PRESETS[tone||"cinematic"]||TONE_PRESETS.cinematic;
   const SLOT_MS=tonePreset.slot;
@@ -1058,6 +1098,7 @@ function StatusField({label,color,onChange,hidden,onToggleHidden}){
             value={label}
             onChange={e=>onChange({label:e.target.value,color})}
             onFocus={()=>{clearTimeout(blurTimer.current);setFocused(true);}}
+            onClick={()=>{clearTimeout(blurTimer.current);setFocused(true);}}
             onBlur={()=>{blurTimer.current=setTimeout(()=>setFocused(false),140);}}
             style={{flex:1,minWidth:0,background:"transparent",border:"none",padding:"8px 10px",fontSize:12.5,color:"#cbd5e1",fontFamily:"inherit",outline:"none"}}
           />
@@ -1075,10 +1116,13 @@ function StatusField({label,color,onChange,hidden,onToggleHidden}){
             selecting. mousedown (not click) so the input's blur doesn't
             close the dropdown before the selection registers. */}
         {focused&&(
-          // Connected dropdown — top:100% (no gap), borderTop:none and
-          // a top-corner zero-radius so the popup looks like an extension
-          // of the input row above. Matches SimpleSelect's visual fuse.
-          <div style={{position:"absolute",top:"100%",left:0,right:0,background:"#181426",border:"1px solid #2d2640",borderTop:"none",borderRadius:"0 0 6px 6px",boxShadow:"0 14px 30px rgba(0,0,0,.5)",zIndex:30,overflow:"hidden"}}>
+          // Dropdown — top:100% so it sits flush against the field
+          // with no gap, but keeps a borderTop:1px so there's a clear
+          // visual separator line between the field's current value
+          // and the preset options below. Connected enough to read as
+          // one surface; separated enough that the agent's eye knows
+          // where the input ends and the options begin.
+          <div style={{position:"absolute",top:"100%",left:0,right:0,background:"#181426",border:"1px solid #2d2640",borderRadius:"0 0 6px 6px",boxShadow:"0 14px 30px rgba(0,0,0,.5)",zIndex:30,overflow:"hidden"}}>
             {STATUS_PRESETS.map(p=>(
               <div
                 key={p.label}
@@ -1109,15 +1153,20 @@ function StatusField({label,color,onChange,hidden,onToggleHidden}){
                 via the color picker on the field's swatch). */}
             <div
               onMouseDown={(e)=>{
+                // Clear the label, seed a black dot, and close the
+                // dropdown — but DON'T blur the input. Input keeps
+                // focus so the agent can type their custom text
+                // immediately. The input's onClick handler reopens
+                // the dropdown if they decide to browse presets
+                // again. Earlier we did a blur-then-refocus dance
+                // here that caused a visible flicker; this version
+                // is cleaner.
                 e.preventDefault();
                 onChange({label:"",color:"#0f1720"});
                 setFocused(false);
-                if(inputRef.current){
-                  inputRef.current.blur();
-                  setTimeout(()=>{if(inputRef.current){inputRef.current.focus();}},20);
-                }
+                clearTimeout(blurTimer.current);
               }}
-              style={{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",fontSize:12.5,color:"#cbd5e1",cursor:"pointer",transition:"background .12s",borderTop:"1px solid #2d2640"}}
+              style={{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",fontSize:12.5,color:"#cbd5e1",cursor:"pointer",transition:"background .12s"}}
               onMouseEnter={e=>e.currentTarget.style.background="#1d172e"}
               onMouseLeave={e=>e.currentTarget.style.background=""}
             >
@@ -2278,13 +2327,16 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 </ToolField>
               </div>
               <div style={{flex:1,minWidth:0}}>
-                <FieldGate active={postType==="video"} hint="Video only">
+                <FieldGate active={postType!=="photo"} hint="Not for photo">
                   <ToolField label="Tone">
                     <SimpleSelect value={tone} onChange={setTone} options={[
-                      {value:"cinematic",label:"Cinematic"},
-                      {value:"energetic",label:"Energetic"},
-                      {value:"lifestyle",label:"Lifestyle"},
-                      {value:"luxury",   label:"Luxury"},
+                      // Labels now sketch the actual difference so
+                      // agents picking from the dropdown know what
+                      // each one does. Speed cue first, vibe second.
+                      {value:"cinematic",label:"Cinematic — Slow, neutral"},
+                      {value:"energetic",label:"Energetic — Fast, vivid"},
+                      {value:"lifestyle",label:"Lifestyle — Medium, warm"},
+                      {value:"luxury",   label:"Luxury — Slow, moody"},
                     ]}/>
                   </ToolField>
                 </FieldGate>
