@@ -1933,23 +1933,24 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               true visual middle of the header regardless of title /
               close button widths. Color: light gold accent so they
               read clearly against the purple chrome. */}
-          {/* Platform chips — clickable toggles that select which
-              platforms the post will publish to. Repurposed from the
-              decorative chrome they used to be: same visual position,
-              but now they're functional. POST TO label above + count
-              line below make the role legible at a glance. */}
-          <div style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%,-50%)",display:"flex",flexDirection:"column",alignItems:"center",gap:2,color:"rgba(255,255,255,.95)"}}>
-            <div style={{fontSize:8.5,fontWeight:700,color:"rgba(255,255,255,.55)",letterSpacing:"1.4px",textTransform:"uppercase"}}>Post To</div>
-            <div style={{display:"flex",alignItems:"center",gap:14}}>
-              {PLATFORM_KEYS.map(k=>{
-                const on=selectedPlatforms.has(k);
-                const sz=k==="instagram"?17:15;
-                const label=k.charAt(0).toUpperCase()+k.slice(1);
-                return (
+          {/* Platform chips — clickable toggles. Larger now, label
+              dropped. Tooltip on hover communicates the action
+              (Add / Remove) so discoverability holds without the
+              shouty "POST TO" header. Uses the app's Tip component
+              for consistent styling with the rest of the modal. */}
+          <div style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%,-50%)",display:"flex",alignItems:"center",gap:18,color:"rgba(255,255,255,.95)"}}>
+            {PLATFORM_KEYS.map(k=>{
+              const on=selectedPlatforms.has(k);
+              // Instagram is OUTLINED while the others are FILLED, so
+              // visually reads smaller at the same numeric size.
+              // Bumping Instagram one step to balance optical weight.
+              const sz=k==="instagram"?24:22;
+              const label=k.charAt(0).toUpperCase()+k.slice(1);
+              const tipText=on?`Remove ${label}`:`Add ${label}`;
+              return (
+                <Tip key={k} text={tipText} pos="bottom" delay={250} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
                   <button
-                    key={k}
                     onClick={()=>togglePlatform(k)}
-                    title={on?`Posting to ${label} — click to remove`:`Click to add ${label}`}
                     style={{
                       background:"transparent",
                       border:"none",
@@ -1961,14 +1962,14 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       transition:"color .15s, transform .12s",
                       lineHeight:0,
                     }}
-                    onMouseEnter={e=>{e.currentTarget.style.transform="scale(1.12)";if(!on)e.currentTarget.style.color="rgba(255,255,255,.6)";}}
+                    onMouseEnter={e=>{e.currentTarget.style.transform="scale(1.15)";if(!on)e.currentTarget.style.color="rgba(255,255,255,.6)";}}
                     onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.color=on?"rgba(255,255,255,.98)":"rgba(255,255,255,.32)";}}
                   >
                     <PlatformGlyph platform={k} size={sz}/>
                   </button>
-                );
-              })}
-            </div>
+                </Tip>
+              );
+            })}
           </div>
           <div style={{marginLeft:"auto",cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:4,transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.color="#fff";e.currentTarget.style.background="rgba(255,255,255,.15)";}} onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";e.currentTarget.style.background="transparent";}} onClick={onClose}>
             <Ic name="X" size={16}/>
