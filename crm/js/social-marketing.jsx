@@ -1035,6 +1035,30 @@ function StatusField({label,color,onChange,hidden,onToggleHidden}){
                 {p.label}
               </div>
             ))}
+            {/* Custom — fifth row, visually distinct (no color dot,
+                pencil icon, italic). Communicates "you can also just
+                type your own label." Clicking it clears the input,
+                refocuses for typing, and keeps the current color so
+                the agent can pick fresh. */}
+            <div
+              onMouseDown={(e)=>{
+                e.preventDefault();
+                onChange({label:"",color});
+                setFocused(false);
+                if(inputRef.current){
+                  inputRef.current.blur();
+                  // Re-focus next tick so the dropdown re-opens
+                  // cleanly with the field empty for typing.
+                  setTimeout(()=>{if(inputRef.current){inputRef.current.focus();}},20);
+                }
+              }}
+              style={{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",fontSize:12.5,color:"#94a3b8",cursor:"pointer",transition:"background .12s",borderTop:"1px solid #2d2640",fontStyle:"italic"}}
+              onMouseEnter={e=>e.currentTarget.style.background="#1d172e"}
+              onMouseLeave={e=>e.currentTarget.style.background=""}
+            >
+              <Ic name="Edit" size={11} style={{color:"#5a52e0"}}/>
+              Custom — type your own
+            </div>
           </div>
         )}
         {/* Color picker popover — opens from the swatch click. Closes
@@ -1563,10 +1587,11 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     const prev=prevPostTypeRef.current;
     if(prev!==postType){
       if(postType==="photo"&&music!=="none")setMusic("none");
-      // Voiceover gets neutralized to "none" when type isn't video,
-      // since voiceover narration is video-specific. Saved value is
-      // restored if the agent switches back to video.
-      if((postType==="carousel"||postType==="photo")&&voice!=="none"){
+      // Voiceover is supported for Video AND Carousel — Carousel
+      // narration plays as ambient audio while the user swipes
+      // (same way IG/TikTok handle audio-on-carousels). Only Photo
+      // mode cancels the current voice preview.
+      if(postType==="photo"&&voice!=="none"){
         if(typeof window.speechSynthesis!=="undefined")try{window.speechSynthesis.cancel();}catch{}
       }
       prevPostTypeRef.current=postType;
@@ -2068,7 +2093,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               // Instagram is OUTLINED while the others are FILLED, so
               // visually reads smaller at the same numeric size.
               // Bumping Instagram one step to balance optical weight.
-              const sz=k==="instagram"?24:22;
+              const sz=k==="instagram"?26:22;
               const label=k.charAt(0).toUpperCase()+k.slice(1);
               const tipText=on?`Remove ${label}`:`Add ${label}`;
               return (
@@ -2141,9 +2166,9 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               <div style={{flex:1,minWidth:0}}>
                 <ToolField label="Type">
                   <SimpleSelect value={postType} onChange={setPostType} options={[
-                    {value:"video",   label:"Video"},
-                    {value:"carousel",label:"Carousel"},
-                    {value:"photo",   label:"Photo"},
+                    {value:"video",   label:"AI Video"},
+                    {value:"carousel",label:"Photo Carousel"},
+                    {value:"photo",   label:"Single Photo"},
                   ]}/>
                 </ToolField>
               </div>
@@ -2162,7 +2187,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
             </div>
             <div style={{display:"flex",gap:14}}>
               <div style={{flex:1,minWidth:0}}>
-                <FieldGate active={postType==="video"} hint="Video only">
+                <FieldGate active={postType!=="photo"} hint="Not for photo">
                   <ToolField label="Voiceover">
                     <SimpleSelect
                       value={voice}
@@ -2257,22 +2282,12 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   too. With natural height the panel handles all
                   scrolling and 2 rows of 8 photos always render fully
                   once the section comes into view. */}
-              {/* In Photo mode, only the first included photo is the
-                  "active" photo for the post. Other included photos
-                  stay visible but dimmed + ungraded so the agent can
-                  see their full selection and drag a different photo
-                  into position 1 to swap. Single-photo posts post
-                  whatever is at position 1. */}
-              {postType==="photo"&&(()=>{
-                const inc=photoState.filter(p=>p.included).length;
-                if(inc<=1)return null;
-                return (
-                  <div style={{fontSize:10.5,color:"#64748b",marginBottom:6,marginTop:-4,display:"flex",alignItems:"center",gap:5}}>
-                    <Ic name="Info" size={11} style={{color:"#5a52e0",flexShrink:0}}/>
-                    Drag a photo to position 1 to use it
-                  </div>
-                );
-              })()}
+              {/* Photo-mode drag hint removed — adding it caused
+                  layout shift in the Tools column. The intent is
+                  conveyed visually: position 1 lights up in brand
+                  purple, others go grayscale. Drag-to-reorder is
+                  a learned interaction across the modal anyway.
+                  Help docs explain it explicitly. */}
               <div style={{display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:6}}>
                 {photoState.map((p,pos)=>p.included&&(
                   <div
@@ -2507,7 +2522,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 they read as a matched pair. flex:1 share gives them
                 equal height. Footer has Regenerate + Preview side by
                 side instead of a single AI Generate button. */}
-            {postType==="video"&&voice!=="none"&&(
+            {postType!=="photo"&&voice!=="none"&&(
               <div style={{flex:1,minHeight:0,display:"flex",flexDirection:"column"}}>
                 {/* Title + dynamic budget. Narration is read aloud over
                     the looping video, so any script longer than the loop
