@@ -42,9 +42,30 @@
 // posts table when the DB dev arrives — listingId, perPlatformCopy,
 // timestamp, primaryPhoto for the thumbnail.
 const SOCIAL_STORAGE_KEY="velocity:social-posts";
+// Seeded-once flag — set after the first auto-seed so we don't keep
+// re-seeding posts the user has intentionally deleted. Reset Demo
+// Data clears both this flag and the posts list so testers get a
+// fresh seeded state on reset.
+const SOCIAL_SEEDED_KEY="velocity:social-posts-seeded";
 function loadSocialPosts(){
-  try{return JSON.parse(localStorage.getItem(SOCIAL_STORAGE_KEY)||"[]");}
-  catch{return[];}
+  try{
+    const raw=localStorage.getItem(SOCIAL_STORAGE_KEY);
+    if(raw){const list=JSON.parse(raw);if(Array.isArray(list))return list;}
+    // First-run path — seed from SEED_SOCIAL_POSTS_FACTORY (defined in
+    // data.js). Factory builds posts against the current LISTING_DATA
+    // so seeded photos / IDs always resolve. Guarded by SOCIAL_SEEDED_
+    // KEY so re-seeding only happens via explicit Reset Demo Data.
+    if(localStorage.getItem(SOCIAL_SEEDED_KEY)==="1")return[];
+    if(typeof SEED_SOCIAL_POSTS_FACTORY==="function"){
+      const seeded=SEED_SOCIAL_POSTS_FACTORY();
+      if(Array.isArray(seeded)&&seeded.length){
+        localStorage.setItem(SOCIAL_STORAGE_KEY,JSON.stringify(seeded));
+        localStorage.setItem(SOCIAL_SEEDED_KEY,"1");
+        return seeded;
+      }
+    }
+    return[];
+  }catch{return[];}
 }
 function saveSocialPostToStorage(post){
   try{

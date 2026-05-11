@@ -1253,6 +1253,15 @@ function App(){
       // resurrecting the entries we just wiped. Clear local cache too so
       // the cleanup actually sticks.
       try{localStorage.removeItem("syncDismissed");}catch(e){}
+      // Also clear social-marketing localStorage so the social grid
+      // resets cleanly. Posts list + seeded flag both go — next visit
+      // to Social Marketing re-seeds the demo posts via SEED_SOCIAL_
+      // POSTS_FACTORY. Connected-accounts mock state stays untouched.
+      try{
+        localStorage.removeItem("velocity:social-posts");
+        localStorage.removeItem("velocity:social-posts-seeded");
+        localStorage.removeItem("velocity:inbox-last-opened");
+      }catch(e){}
       setToast(`Reset complete — ${r.contacts} contacts, ${r.activities} activities, ${r.leads} leads`);
       setTimeout(()=>setToast(null),3500);
       await fetchContactsFromApi();

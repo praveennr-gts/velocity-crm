@@ -434,6 +434,108 @@ const SEED_LEADS=[
 // Seed inbox — incoming email + text from existing contacts that the agent
 // hasn't responded to yet. Resolved via contactName at render time so we don't
 // have to track the runtime uid().
+// Sample social-marketing posts seeded into localStorage on first
+// run so beta testers land on a populated Recent Posts grid instead
+// of an empty state. Each post demos a different lifecycle pill
+// (Draft / Scheduled / Past due) and a different status preset, so
+// the surface shows its visual variety in one screen.
+//
+// Lookups against LISTING_DATA happen at first-load time (the
+// loadSocialPosts boot path) — see SEED_SOCIAL_POSTS_FACTORY below.
+// Listings are referenced by address since LISTING_DATA ids are
+// generated at runtime via mkL() and aren't stable across reloads.
+const SEED_SOCIAL_POSTS_FACTORY=()=>{
+  const byAddr=(addr)=>LISTING_DATA.find(l=>l.addr===addr);
+  const now=Date.now();
+  const oneDay=86400000;
+  const iso=(t)=>new Date(t).toISOString();
+  // Universal helper — builds a post payload with the schema
+  // SocialPostGenerator's handleSave emits. Photos default to the
+  // first 8 selected (in listing order). hide* flags all off.
+  const mkPost=({listing,id,caption,customStatus,customHeadline,customSubhead,customPrice,tone,music,voice,narrationScript,scheduledAt,createdAt})=>{
+    if(!listing)return null;
+    const photos=listing.photos||[];
+    return {
+      id,
+      listingId:listing.id,
+      listingAddr:listing.addr,
+      listingCity:listing.city,
+      primaryPhoto:photos[0]||"",
+      caption,
+      aspectRatio:"9:16",
+      customHeadline:customHeadline||listing.addr,
+      customSubhead :customSubhead ||listing.city,
+      customStatus,
+      customPrice:customPrice||("$"+Number(listing.price||0).toLocaleString()),
+      tone:tone||"cinematic",
+      music:music||"luxury",
+      voice:voice||"aria",
+      narrationScript,
+      hidePrice:false,hideStats:false,hideStatus:false,hideHeadline:false,hideSubhead:false,hideEnd:false,
+      photoOrder:photos.slice(0,8).map((_,i)=>({idx:i,included:true})),
+      scheduledAt:scheduledAt||null,
+      createdAt:createdAt||iso(now-3*oneDay),
+    };
+  };
+  // Four posts demoing the lifecycle states + status palette:
+  //   1. Past due  · Open House (the agent meant to post for last
+  //                  weekend's showing but missed it)
+  //   2. Scheduled · Featured  (tomorrow morning, primary listing)
+  //   3. Draft     · New Listing (just-listed, not yet scheduled)
+  //   4. Draft     · Price Reduced (price-drop callout)
+  const posts=[
+    mkPost({
+      listing:byAddr("101 W 78th St"),
+      id:"sp_seed_pastdue_openhouse",
+      caption:"OPEN HOUSE this Sunday 1–3pm. Townhouse living on the Upper West Side — 4BR, 3BA, ~2,400 sq ft, original mantelpieces, modern kitchen. Come walk through with me. DM for directions.",
+      customStatus:{label:"Open House",color:"#3b82f6"},
+      tone:"lifestyle",
+      music:"ambient",
+      voice:"aria",
+      narrationScript:"Open House this Sunday, one to three PM. A four bedroom Upper West Side townhouse with original mantelpieces, a modern kitchen, and twenty four hundred square feet of refined living space. Come walk through with me.",
+      scheduledAt:iso(now-1*oneDay-3*3600000),
+      createdAt:iso(now-3*oneDay),
+    }),
+    mkPost({
+      listing:byAddr("777 Madison Ave, 42F"),
+      id:"sp_seed_scheduled_featured",
+      caption:"Manhattan from 42 floors up. 4BR, 4BA, 3,200 sq ft on Madison — corner exposures, full-floor private elevator, every finish considered. Offered at $12,500,000. Reach out for a private tour.",
+      customStatus:{label:"Featured Listing",color:"#d4af37"},
+      tone:"luxury",
+      music:"luxury",
+      voice:"sage",
+      narrationScript:"Welcome to seven seventy seven Madison Avenue, forty second floor. Four bedrooms, four baths, thirty two hundred square feet on a private full floor. Corner exposures across the Manhattan skyline. Offered at twelve million five hundred thousand. Reach out today to schedule your private tour.",
+      scheduledAt:iso(now+1*oneDay+9*3600000),
+      createdAt:iso(now-2*oneDay),
+    }),
+    mkPost({
+      listing:byAddr("159 Jennings Rd"),
+      id:"sp_seed_draft_newlisting",
+      caption:"Just listed — 159 Jennings Rd. 5BR / 2BA single family on a quiet block, ~1,800 sq ft, recently updated kitchen and roof. $5,950,000. Tour requests filling fast — message me.",
+      customStatus:{label:"New Listing",color:"#10b981"},
+      tone:"energetic",
+      music:"upbeat",
+      voice:"jenny",
+      narrationScript:"Just listed at one fifty nine Jennings Road. Five bedrooms, two baths, eighteen hundred square feet on a quiet block. Recently updated kitchen and roof. Offered at five million nine fifty. Reach out today to schedule your private tour.",
+      scheduledAt:null,
+      createdAt:iso(now-1*oneDay-5*3600000),
+    }),
+    mkPost({
+      listing:byAddr("9 Windy Hill Ln"),
+      id:"sp_seed_draft_pricereduced",
+      caption:"Price drop on 9 Windy Hill Ln — now $818K. 2BR / 2BA condo, ~1,800 sq ft, deeded parking included. This one's been quiet but the new number changes the math. DM if you want to walk it this week.",
+      customStatus:{label:"Price Reduced",color:"#ef4444"},
+      tone:"cinematic",
+      music:"cinematic",
+      voice:"aria",
+      narrationScript:"Price reduced on nine Windy Hill Lane. A two bedroom condo with deeded parking and eighteen hundred square feet. Now offered at eight hundred eighteen thousand. Message me to schedule a walkthrough this week.",
+      scheduledAt:null,
+      createdAt:iso(now-6*3600000),
+    }),
+  ].filter(Boolean);
+  return posts;
+};
+
 const SEED_INBOX=[
   {id:"in_1",contactName:"Sarah Mitchell",channel:"email",subject:"Re: Riverside listing tour",snippet:"Saturday at 2pm works perfectly. Should I bring my partner along?",dt:"2026-04-30T08:32:00"},
   {id:"in_2",contactName:"Emily Chen",channel:"text",subject:"",snippet:"Hey — can you send me the disclosures for the Bayview condo when you get a chance?",dt:"2026-04-30T07:15:00"},
@@ -485,4 +587,4 @@ const SEED_ORPHAN_GCAL_EVENTS=[
 ];
 
 // ── Exports ─────────────────────────────────────────────────
-Object.assign(window,{fmtD,uid,TXT,TXTSUB,TXTNAME,STATUSES,STATUSES_FILTER,ACTIVE_STATUSES,ACTIVE_THRESHOLDS,TYPES,TIERS,sColor,snapScore,ACT_TYPE_SEED,DTABS,ACT_ICON_MAP,ACT_TYPE_TO_KEY,DD_STYLE,DD_WRAP_OPEN,TINT,KB_COLS,KB_DEF,KB_SORTS,sortC,PP,IS,PC,IMP_SRC,mkC,IC,IG,IT,seedActivities,seedUpcomingActivities,seedEventsTabDemo,SEED_ORPHAN_GCAL_EVENTS,deriveActivityStatus,getLastAction,PFLIO_CFG,LST_STAT_CLR,LST_THUMB_BGCLR,mkL,LISTING_DATA,LD_PP,HBG,HBDR,HLBL,HVAL,BOX,LBL,VAL,CARD,CARD_HDR,CARD_TITLE,CARD_BODY,IBOX,AM_C,AM_SP,AM_IC_CLR,ROW_PAD,COL_NAME,COL_REST,COL_PAD,CRM_NAV,CONTACTS_NAV,MARKETING_NAV,TN,LEAD_SOURCES,SEED_LEADS,SEED_INBOX,findContactByLeadEmail,partitionLeadsByMatch});
+Object.assign(window,{fmtD,uid,TXT,TXTSUB,TXTNAME,STATUSES,STATUSES_FILTER,ACTIVE_STATUSES,ACTIVE_THRESHOLDS,TYPES,TIERS,sColor,snapScore,ACT_TYPE_SEED,DTABS,ACT_ICON_MAP,ACT_TYPE_TO_KEY,DD_STYLE,DD_WRAP_OPEN,TINT,KB_COLS,KB_DEF,KB_SORTS,sortC,PP,IS,PC,IMP_SRC,mkC,IC,IG,IT,seedActivities,seedUpcomingActivities,seedEventsTabDemo,SEED_ORPHAN_GCAL_EVENTS,deriveActivityStatus,getLastAction,PFLIO_CFG,LST_STAT_CLR,LST_THUMB_BGCLR,mkL,LISTING_DATA,LD_PP,HBG,HBDR,HLBL,HVAL,BOX,LBL,VAL,CARD,CARD_HDR,CARD_TITLE,CARD_BODY,IBOX,AM_C,AM_SP,AM_IC_CLR,ROW_PAD,COL_NAME,COL_REST,COL_PAD,CRM_NAV,CONTACTS_NAV,MARKETING_NAV,TN,LEAD_SOURCES,SEED_LEADS,SEED_INBOX,SEED_SOCIAL_POSTS_FACTORY,findContactByLeadEmail,partitionLeadsByMatch});
