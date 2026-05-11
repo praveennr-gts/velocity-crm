@@ -442,6 +442,84 @@ function resolveAgent(agentProp){
   return{name:"Your Agent",initials:"YA",email:"hello@gabriels.com"};
 }
 
+// CarouselOrPhotoPreview — static (Photo) or auto-rotating (Carousel)
+// preview frame. Extracted as its own component so we can use hooks
+// (useState/useEffect) for the carousel auto-advance without
+// violating React's hooks-in-conditionals rule inside the parent's
+// early-return branch. Cycles ~2.5s per photo; matches the way
+// Instagram auto-previews a carousel before the user swipes.
+function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRatio,tonePreset,audioMuted,onToggleMute,hideStatus,hideHeadline,hideSubhead,hideStats,hidePrice,resolvedStatus,resolvedStatusColor,resolvedHeadline,resolvedSubhead,priceText,listing}){
+  const[idx,setIdx]=useState(0);
+  useEffect(()=>{
+    if(postType!=="carousel"||photoCount<=1)return;
+    const t=setInterval(()=>setIdx(i=>(i+1)%photoCount),2500);
+    return()=>clearInterval(t);
+  },[postType,photoCount]);
+  // Photo mode always shows photo 0 (the active post image — the
+  // photo grid's position-1 card determines which photo is at
+  // index 0 of the photos array).
+  const currentIdx=postType==="photo"?0:idx;
+  return (
+    <div style={{display:"flex",flexDirection:"column",alignItems:"center",height:"100%",width:"100%"}}>
+      <div style={{flex:1,minHeight:0,width:"100%"}}/>
+      <div className="vp-frame" style={{...aspectStyle,maxWidth:"100%",maxHeight:"calc(100% - 70px)",width:aspectRatio==="9:16"?"auto":"100%",height:aspectRatio==="9:16"?"100%":"auto",position:"relative",background:"#000",borderRadius:14,overflow:"hidden",boxShadow:"0 25px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08)",filter:tonePreset.filter}}>
+        {/* Mute toggle */}
+        {onToggleMute&&(
+          <button onClick={(e)=>{e.stopPropagation();onToggleMute();}} title={audioMuted?"Unmute":"Mute"} style={{position:"absolute",top:10,right:10,width:26,height:26,borderRadius:"50%",background:"rgba(0,0,0,.4)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:20,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",opacity:.55,transition:"opacity .15s, background .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.opacity="1";e.currentTarget.style.background="rgba(0,0,0,.65)";e.currentTarget.style.transform="scale(1.08)";}} onMouseLeave={e=>{e.currentTarget.style.opacity=".55";e.currentTarget.style.background="rgba(0,0,0,.4)";e.currentTarget.style.transform="";}}>
+            <Ic name={audioMuted?"VolumeX":"Volume2"} size={13}/>
+          </button>
+        )}
+        {/* All photo layers stacked with cross-fade opacity. Each
+            layer holds one photo; only the current one is visible
+            (opacity 1); others stay at opacity 0. CSS transition
+            handles the cross-fade on idx change. Much smoother than
+            swapping a single background-image. */}
+        {photos.map((src,i)=>(
+          <div key={i} style={{position:"absolute",inset:0,backgroundImage:`url("${src}")`,backgroundSize:"cover",backgroundPosition:"center",opacity:i===currentIdx?1:0,transition:"opacity .6s ease-in-out"}}/>
+        ))}
+        <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.75) 0%, rgba(0,0,0,.25) 35%, transparent 60%)",pointerEvents:"none"}}/>
+        {!hideStatus&&(
+          <div style={{position:"absolute",top:14,left:14,padding:"7px 14px",background:"rgba(255,255,255,.96)",borderRadius:20,fontSize:10,fontWeight:800,color:"#0f1720",letterSpacing:".7px",textTransform:"uppercase",boxShadow:"0 4px 12px rgba(0,0,0,.35)",display:"inline-flex",alignItems:"center",gap:7,whiteSpace:"nowrap"}}>
+            {resolvedStatusColor&&resolvedStatusColor!=="transparent"&&<span style={{width:9,height:9,borderRadius:"50%",background:resolvedStatusColor,flexShrink:0,boxShadow:"0 0 6px "+resolvedStatusColor+"99"}}/>}
+            {resolvedStatus}
+          </div>
+        )}
+        <div style={{position:"absolute",left:18,right:18,bottom:26,display:"flex",flexDirection:"column",gap:12,pointerEvents:"none"}}>
+          {(!hideHeadline||!hideSubhead)&&(
+            <div style={{color:"#fff",fontSize:aspectRatio==="9:16"?20:18,fontWeight:700,lineHeight:1.2,letterSpacing:"-0.01em",textShadow:"0 2px 8px rgba(0,0,0,.5)"}}>
+              {!hideHeadline&&resolvedHeadline}
+              {!hideSubhead&&<div style={{fontSize:aspectRatio==="9:16"?12:11,fontWeight:500,opacity:.85,marginTop:!hideHeadline?3:0}}>{resolvedSubhead}</div>}
+            </div>
+          )}
+          {!hideStats&&(
+            <div style={{display:"inline-flex",alignSelf:"flex-start",alignItems:"center",gap:14,padding:"8px 14px",background:"rgba(15,23,32,.72)",borderRadius:6,backdropFilter:"blur(3px)"}}>
+              {listing.beds>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}><span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.beds}</span><span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Bed{listing.beds>1?"s":""}</span></div>}
+              {listing.beds>0&&listing.baths>0&&<span style={{width:3,height:3,borderRadius:"50%",background:"rgba(244,189,88,.7)"}}/>}
+              {listing.baths>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}><span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.baths}</span><span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Bath{listing.baths>1?"s":""}</span></div>}
+              {(listing.beds>0||listing.baths>0)&&listing.sqft>0&&<span style={{width:3,height:3,borderRadius:"50%",background:"rgba(244,189,88,.7)"}}/>}
+              {listing.sqft>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}><span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.sqft}</span><span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Sq Ft</span></div>}
+            </div>
+          )}
+          {!hidePrice&&(
+            <div style={{color:"#fff",fontSize:aspectRatio==="9:16"?28:24,fontWeight:800,letterSpacing:"-0.02em",textShadow:"0 2px 12px rgba(0,0,0,.6)"}}>
+              {priceText&&priceText.trim()?priceText:fmtMoney(listing.price)}
+            </div>
+          )}
+        </div>
+        {/* Carousel dot indicators — current photo is wider/brighter */}
+        {postType==="carousel"&&photoCount>1&&(
+          <div style={{position:"absolute",bottom:6,left:"50%",transform:"translateX(-50%)",display:"flex",gap:5}}>
+            {Array.from({length:Math.min(photoCount,10)}).map((_,i)=>(
+              <div key={i} style={{width:i===currentIdx?14:6,height:6,borderRadius:3,background:i===currentIdx?"rgba(255,255,255,.95)":"rgba(255,255,255,.45)",transition:"width .4s, background .4s"}}/>
+            ))}
+          </div>
+        )}
+      </div>
+      <div style={{flex:1,minHeight:0}}/>
+    </div>
+  );
+}
+
 function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusText,priceText,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,tone,audioMuted,onToggleMute,postType}){
   // aspectRatio: "9:16" (Reels/TikTok), "1:1" (IG feed), "16:9" (LinkedIn/FB)
   // headline / subhead / statusText: optional agent overrides for the
@@ -525,67 +603,33 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
   if(postType==="carousel"||postType==="photo"){
     const photoCount=postType==="carousel"?Math.max(photos.length,1):1;
     const a=resolveAgent(agent);
-    return (
-      <div style={{display:"flex",flexDirection:"column",alignItems:"center",height:"100%",width:"100%"}}>
-        <div style={{flex:1,minHeight:0,width:"100%"}}/>
-        <div className="vp-frame" style={{...aspectStyle,maxWidth:"100%",maxHeight:"calc(100% - 70px)",width:aspectRatio==="9:16"?"auto":"100%",height:aspectRatio==="9:16"?"100%":"auto",position:"relative",background:"#000",borderRadius:14,overflow:"hidden",boxShadow:"0 25px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08)",filter:tonePreset.filter}}>
-          {/* Mute toggle — keep visible so music (if any) can be
-              toggled. Same chrome treatment as the video frame. */}
-          {onToggleMute&&(
-            <button onClick={(e)=>{e.stopPropagation();onToggleMute();}} title={audioMuted?"Unmute":"Mute"} style={{position:"absolute",top:10,right:10,width:26,height:26,borderRadius:"50%",background:"rgba(0,0,0,.4)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:20,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",opacity:.55,transition:"opacity .15s, background .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.opacity="1";e.currentTarget.style.background="rgba(0,0,0,.65)";e.currentTarget.style.transform="scale(1.08)";}} onMouseLeave={e=>{e.currentTarget.style.opacity=".55";e.currentTarget.style.background="rgba(0,0,0,.4)";e.currentTarget.style.transform="";}}>
-              <Ic name={audioMuted?"VolumeX":"Volume2"} size={13}/>
-            </button>
-          )}
-          {/* Background photo — first photo only. Static, no Ken Burns. */}
-          <div style={{position:"absolute",inset:0,backgroundImage:`url("${photos[0]}")`,backgroundSize:"cover",backgroundPosition:"center"}}/>
-          <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.75) 0%, rgba(0,0,0,.25) 35%, transparent 60%)",pointerEvents:"none"}}/>
-          {/* Status pill — top-left, static (no slide-in animation). */}
-          {!hideStatus&&(
-            <div style={{position:"absolute",top:14,left:14,padding:"7px 14px",background:"rgba(255,255,255,.96)",borderRadius:20,fontSize:10,fontWeight:800,color:"#0f1720",letterSpacing:".7px",textTransform:"uppercase",boxShadow:"0 4px 12px rgba(0,0,0,.35)",display:"inline-flex",alignItems:"center",gap:7,whiteSpace:"nowrap"}}>
-              <span style={{width:9,height:9,borderRadius:"50%",background:resolvedStatusColor,flexShrink:0,boxShadow:"0 0 6px "+resolvedStatusColor+"99"}}/>
-              {resolvedStatus}
-            </div>
-          )}
-          {/* Address / stats / price stack — static, same positions
-              as video preview but without the entrance keyframes. */}
-          <div style={{position:"absolute",left:18,right:18,bottom:26,display:"flex",flexDirection:"column",gap:12,pointerEvents:"none"}}>
-            {(!hideHeadline||!hideSubhead)&&(
-              <div style={{color:"#fff",fontSize:aspectRatio==="9:16"?20:18,fontWeight:700,lineHeight:1.2,letterSpacing:"-0.01em",textShadow:"0 2px 8px rgba(0,0,0,.5)"}}>
-                {!hideHeadline&&resolvedHeadline}
-                {!hideSubhead&&<div style={{fontSize:aspectRatio==="9:16"?12:11,fontWeight:500,opacity:.85,marginTop:!hideHeadline?3:0}}>{resolvedSubhead}</div>}
-              </div>
-            )}
-            {!hideStats&&(
-              <div style={{display:"inline-flex",alignSelf:"flex-start",alignItems:"center",gap:14,padding:"8px 14px",background:"rgba(15,23,32,.72)",borderRadius:6,backdropFilter:"blur(3px)"}}>
-                {listing.beds>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}><span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.beds}</span><span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Bed{listing.beds>1?"s":""}</span></div>}
-                {listing.beds>0&&listing.baths>0&&<span style={{width:3,height:3,borderRadius:"50%",background:"rgba(244,189,88,.7)"}}/>}
-                {listing.baths>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}><span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.baths}</span><span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Bath{listing.baths>1?"s":""}</span></div>}
-                {(listing.beds>0||listing.baths>0)&&listing.sqft>0&&<span style={{width:3,height:3,borderRadius:"50%",background:"rgba(244,189,88,.7)"}}/>}
-                {listing.sqft>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}><span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.sqft}</span><span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Sq Ft</span></div>}
-              </div>
-            )}
-            {!hidePrice&&(
-              <div style={{color:"#fff",fontSize:aspectRatio==="9:16"?28:24,fontWeight:800,letterSpacing:"-0.02em",textShadow:"0 2px 12px rgba(0,0,0,.6)"}}>
-                {priceText&&priceText.trim()?priceText:fmtMoney(listing.price)}
-              </div>
-            )}
-          </div>
-          {/* Carousel dot indicators — at the bottom, centered. Photo
-              type has no indicators. Indicators communicate "this is
-              a swipe gallery" so the agent visualizes the post type. */}
-          {postType==="carousel"&&photoCount>1&&(
-            <div style={{position:"absolute",bottom:6,left:"50%",transform:"translateX(-50%)",display:"flex",gap:5}}>
-              {Array.from({length:Math.min(photoCount,10)}).map((_,i)=>(
-                <div key={i} style={{width:i===0?14:6,height:6,borderRadius:3,background:i===0?"rgba(255,255,255,.95)":"rgba(255,255,255,.45)"}}/>
-              ))}
-            </div>
-          )}
-        </div>
-        <div style={{flex:1,minHeight:0}}/>
-      </div>
-    );
+    // Carousel preview cycles through the photos so the agent sees
+    // what their swipe gallery will look like. ~2.5s per photo —
+    // brisk enough to feel like browsing, slow enough to dwell on
+    // each shot. Photo mode stays static (single photo, no cycle).
+    return <CarouselOrPhotoPreview
+      key={(listing&&listing.id)+"-"+postType+"-"+photos.length}
+      photos={photos}
+      photoCount={photoCount}
+      postType={postType}
+      aspectStyle={aspectStyle}
+      aspectRatio={aspectRatio}
+      tonePreset={tonePreset}
+      audioMuted={audioMuted}
+      onToggleMute={onToggleMute}
+      hideStatus={hideStatus}
+      hideHeadline={hideHeadline}
+      hideSubhead={hideSubhead}
+      hideStats={hideStats}
+      hidePrice={hidePrice}
+      resolvedStatus={resolvedStatus}
+      resolvedStatusColor={resolvedStatusColor}
+      resolvedHeadline={resolvedHeadline}
+      resolvedSubhead={resolvedSubhead}
+      priceText={priceText}
+      listing={listing}
+    />;
   }
-
   return (
     // Three-section vertical layout — top spacer / frame / bottom
     // region. Top and bottom flex:1 so margins above and below the
@@ -1586,13 +1630,18 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   useEffect(()=>{
     const prev=prevPostTypeRef.current;
     if(prev!==postType){
-      if(postType==="photo"&&music!=="none")setMusic("none");
-      // Voiceover is supported for Video AND Carousel — Carousel
-      // narration plays as ambient audio while the user swipes
-      // (same way IG/TikTok handle audio-on-carousels). Only Photo
-      // mode cancels the current voice preview.
-      if(postType==="photo"&&voice!=="none"){
-        if(typeof window.speechSynthesis!=="undefined")try{window.speechSynthesis.cancel();}catch{}
+      // Carousel + Photo both default to silent — most carousels
+      // in real estate are scrolled-without-audio; agents who want
+      // sound on the carousel pick a track manually. Voice stays
+      // technically supported for carousel (rare but valid), just
+      // not enabled by default. Photo always silent — voiceover
+      // doesn't make sense for a single static image.
+      if(postType==="carousel"||postType==="photo"){
+        if(music!=="none")setMusic("none");
+        if(voice!=="none"){
+          setVoice("none");
+          if(typeof window.speechSynthesis!=="undefined")try{window.speechSynthesis.cancel();}catch{}
+        }
       }
       prevPostTypeRef.current=postType;
     }
@@ -2076,7 +2125,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
         <div style={{background:"#5a52e0",padding:"14px 20px",display:"flex",alignItems:"center",flexShrink:0,borderBottom:"1px solid rgba(255,255,255,.1)",position:"relative"}}>
           <div style={{display:"flex",alignItems:"center",gap:10}}>
             <Ic name="Send" size={18} style={{color:"#fff"}}/>
-            <span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".4px",textTransform:"uppercase"}}>{_editingId?"Edit Social Media Post":"Create Social Media Post"}</span>
+            <span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".4px",textTransform:"uppercase"}}>Social Media Post</span>
           </div>
           {/* Platform icons — absolute-centered so they sit at the
               true visual middle of the header regardless of title /
