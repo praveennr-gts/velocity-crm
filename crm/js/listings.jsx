@@ -681,7 +681,21 @@ const agentFooter=()=><div style={{height:80,background:"#1b2f59",display:"flex"
     <div style={{fontSize:8,fontWeight:700,letterSpacing:".32em",marginTop:3,textTransform:"uppercase"}}>International Realty</div>
   </div>
 </div>;
-const sectionHdr=(label)=><div style={{height:36,background:"#f0f0f4",borderBottom:"1px solid #e0e0e8",display:"flex",alignItems:"center",padding:"0 16px",fontSize:11,fontWeight:600,color:"#666",letterSpacing:".08em",textTransform:"uppercase",fontFamily:"'Open Sans',sans-serif"}}>{label}</div>;
+const sectionHdr=(label)=><div style={{height:28,background:"#f0f0f4",borderBottom:"1px solid #e0e0e8",display:"flex",alignItems:"center",padding:"0 12px",fontSize:9,fontWeight:600,color:"#666",letterSpacing:".08em",textTransform:"uppercase",fontFamily:"'Open Sans',sans-serif"}}>{label}</div>;
+const darkPageHeader=()=><div style={{height:81,background:"#1b2f59",display:"flex",alignItems:"center",paddingRight:16,color:"#fff",position:"relative",flexShrink:0}}>
+  <img src="https://images.pexels.com/photos/3760263/pexels-photo-3760263.jpeg?auto=compress&cs=tinysrgb&w=200&h=240&fit=crop" alt="" style={{width:65,height:81,objectFit:"cover",flexShrink:0,background:"#2b3f6a",display:"block"}}/>
+  <div style={{padding:"14px 0 14px 14px",display:"flex",flexDirection:"column",justifyContent:"center",gap:6,flex:1}}>
+    <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:700,fontSize:13,color:"#fff",lineHeight:1.1}}>Stephan Huggins</div>
+    <div style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"#fff",fontWeight:400}}><Ic name="Phone" size={11} style={{color:"#fff"}}/><span>917-957-7554</span></div>
+    <div style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"#fff",fontWeight:400}}><Ic name="Mobile" size={11} style={{color:"#fff"}}/><span>917-957-7556</span></div>
+  </div>
+  <div style={{position:"absolute",right:16,top:"50%",transform:"translateY(-50%)",textAlign:"right",color:"#fff",lineHeight:1.05}}>
+    <div style={{fontFamily:"'Times New Roman',serif",fontStyle:"italic",fontSize:18,fontWeight:700,letterSpacing:".02em"}}>Sotheby's</div>
+    <div style={{fontSize:8,fontWeight:700,letterSpacing:".32em",marginTop:3,textTransform:"uppercase"}}>International Realty</div>
+  </div>
+</div>;
+const chunkArr=(arr,size)=>{const out=[];for(let i=0;i<arr.length;i+=size)out.push(arr.slice(i,i+size));return out;};
+const CARDS_PER_PAGE={detail:3,cards:4,showcase:6};
 const thumbRow=(l)=>{
   const idx=Math.max(0,LISTING_DATA.findIndex(x=>x.id===l.id));
   return<div style={{display:"flex",gap:4,marginTop:8}}>
@@ -757,26 +771,26 @@ const renderPrintCard=(l,i)=>{
     const showNew=badge==="NEW LISTING"||idx%3===1;
     const newDays=(idx*2+3)%9+2;
     return<div key={l.id} style={{background:"#fff",border:"1px solid #e8e8e8",overflow:"hidden",breakInside:"avoid",marginBottom:15,display:"inline-block",width:"100%",fontFamily:"'Montserrat',sans-serif",color:"#58585a"}}>
-      <div style={{position:"relative",aspectRatio:"340/250",background:"#0d1628",overflow:"hidden"}}>
+      <div style={{position:"relative",aspectRatio:"340/220",background:"#0d1628",overflow:"hidden"}}>
         <img src={getListingImgLg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
-        {showNew&&<div style={{position:"absolute",left:0,bottom:0,display:"flex",height:30,zIndex:2,color:"#fff",fontSize:11,fontWeight:600,letterSpacing:".06em",textTransform:"uppercase"}}>
-          <span style={{background:"#7ab560",width:30,height:"100%"}}/>
-          <span style={{background:"rgba(0,0,0,.7)",padding:"0 14px",display:"flex",alignItems:"center",height:"100%"}}>{badge==="NEW LISTING"?"NEW LISTING "+newDays+" DAYS AGO":badge||"NEW LISTING "+newDays+" DAYS AGO"}</span>
+        {showNew&&<div style={{position:"absolute",left:0,bottom:0,display:"flex",height:24,zIndex:2,color:"#fff",fontSize:9,fontWeight:600,letterSpacing:".06em",textTransform:"uppercase"}}>
+          <span style={{background:"#7ab560",width:24,height:"100%"}}/>
+          <span style={{background:"rgba(0,0,0,.7)",padding:"0 10px",display:"flex",alignItems:"center",height:"100%"}}>{badge==="NEW LISTING"?"NEW LISTING "+newDays+" DAYS AGO":badge||"NEW LISTING "+newDays+" DAYS AGO"}</span>
         </div>}
       </div>
-      <div style={{padding:"15px 20px",display:"flex",flexDirection:"column",gap:10,position:"relative",background:"#fff"}}>
-        <div style={{fontSize:13,fontWeight:600,color:"#8080a5",textTransform:"uppercase",letterSpacing:".02em"}}>{cityShort}</div>
-        <div style={{fontSize:15,fontWeight:600,color:"#54565a",lineHeight:"22px"}}>{l.addr}</div>
-        <div style={{fontSize:12,color:"#666",fontWeight:400}}>{l.city}</div>
+      <div style={{padding:"12px 16px",display:"flex",flexDirection:"column",gap:6,position:"relative",background:"#fff"}}>
+        <div style={{fontSize:11,fontWeight:600,color:"#8080a5",textTransform:"uppercase",letterSpacing:".02em",lineHeight:1.2}}>{cityShort}</div>
+        <div style={{fontSize:13,fontWeight:600,color:"#54565a",lineHeight:1.3}}>{l.addr}</div>
+        <div style={{fontSize:11,color:"#666",fontWeight:400,lineHeight:1.3}}>{l.city}</div>
       </div>
-      <div style={{background:"#f8f8f8",display:"flex",justifyContent:"space-between",alignItems:"flex-start",padding:"15px 20px",gap:10}}>
-        <div style={{display:"flex",flexDirection:"column",gap:10}}>
-          <span style={{fontSize:12,color:"#666",fontWeight:400,lineHeight:1}}>{l.beds} BD | {l.baths} BA</span>
-          <span style={{fontSize:15,fontWeight:600,lineHeight:"22px",color:"#00004b"}}>{"$"+l.price.toLocaleString()}</span>
+      <div style={{background:"#f8f8f8",display:"flex",justifyContent:"space-between",alignItems:"flex-start",padding:"12px 16px",gap:10}}>
+        <div style={{display:"flex",flexDirection:"column",gap:6}}>
+          <span style={{fontSize:11,color:"#666",fontWeight:400,lineHeight:1}}>{l.beds} BD | {l.baths} BA</span>
+          <span style={{fontSize:13,fontWeight:600,lineHeight:1.3,color:"#00004b"}}>{"$"+l.price.toLocaleString()}</span>
         </div>
-        <div style={{display:"flex",flexDirection:"column",gap:10,alignItems:"flex-end",textAlign:"right"}}>
-          <span style={{fontSize:12,color:"#666",fontWeight:400,lineHeight:1}}>{l.type||""}</span>
-          <span style={{fontSize:15,fontWeight:600,lineHeight:"22px",color:"#58585a"}}>{l.sqft.toLocaleString()} SF</span>
+        <div style={{display:"flex",flexDirection:"column",gap:6,alignItems:"flex-end",textAlign:"right"}}>
+          <span style={{fontSize:11,color:"#666",fontWeight:400,lineHeight:1}}>{l.type||""}</span>
+          <span style={{fontSize:13,fontWeight:600,lineHeight:1.3,color:"#58585a"}}>{l.sqft.toLocaleString()} SF</span>
         </div>
       </div>
     </div>;
@@ -807,12 +821,13 @@ const renderPrintCard=(l,i)=>{
     const finRows=[["Price","$"+l.price.toLocaleString()],["Price / Sq Ft","$"+ppsf.toLocaleString()],["Monthly Fees","$3,500"],["Monthly Taxes","$2,250"],["Annual Taxes","$22,500"]];
     const detRows=[["Type",l.type||"Single Family"],["Schools","School District 5"],["Year Built",2018],["Listing ID",listingId],["Days Posted",67]];
     const openHouse=[["8-10-22","1:30PM-3:00PM"],["8-11-22","1:30PM-3:00PM"],["8-12-22","1:30PM-3:00PM"]];
-    const renderTable=(rows)=><div>{rows.map(([k,v],ri)=><div key={ri} style={{display:"flex",justifyContent:"space-between",padding:"9px 16px",fontSize:11,color:"#58585a",background:ri%2===0?"#fff":"#f5f5fa",fontFamily:"'Open Sans',sans-serif"}}><span>{k}</span><span style={{fontWeight:400}}>{v}</span></div>)}</div>;
-    const pageStyle={width:narrow?"100%":612,maxWidth:"100%",background:"#fff",breakInside:"avoid",pageBreakAfter:"always",display:"flex",flexDirection:"column",overflow:"hidden",border:"1px solid #e5e7eb"};
+    const renderTable=(rows)=><div>{rows.map(([k,v],ri)=><div key={ri} style={{display:"flex",justifyContent:"space-between",padding:"6px 12px",fontSize:9,color:"#58585a",background:ri%2===0?"#fff":"#f5f5fa",fontFamily:"'Open Sans',sans-serif"}}><span>{k}</span><span style={{fontWeight:400}}>{v}</span></div>)}</div>;
+    const pageStyle={width:narrow?"100%":612,height:narrow?"auto":792,maxWidth:"100%",background:"#fff",breakInside:"avoid",pageBreakAfter:"always",display:"flex",flexDirection:"column",overflow:"hidden",border:"1px solid #c8c8c8",boxShadow:"0 1px 3px rgba(0,0,0,.08)"};
+    const pageClass="pm-print-page";
     const lastPageStyle={...pageStyle,pageBreakAfter:"auto",marginBottom:0};
-    return<div key={l.id} style={{display:"flex",flexDirection:"column",gap:24,width:"100%",alignItems:"center"}}>
+    return<div key={l.id} className="pm-listing-pages" style={{display:"flex",flexDirection:"column",gap:24,width:"100%",alignItems:"center"}}>
       {/* PAGE 1 — HERO */}
-      <div style={pageStyle}>
+      <div className={pageClass} style={pageStyle}>
         <div style={{height:80,background:"#1b2f59",display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 20px",color:"#fff"}}>
           <div style={{minWidth:0,flex:1}}>
             <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:700,fontSize:16,letterSpacing:".04em",textTransform:"uppercase",lineHeight:1.2}}>{l.addr}</div>
@@ -826,47 +841,51 @@ const renderPrintCard=(l,i)=>{
             </div>
           </div>
         </div>
-        <div style={{aspectRatio:"612/360",background:"#cccccc",overflow:"hidden"}}>
+        <div style={{flex:"1 1 0",background:"#cccccc",overflow:"hidden",minHeight:0}}>
           <img src={getListingImgLg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
         </div>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:0,aspectRatio:"612/220"}}>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:0,height:240,flexShrink:0}}>
           <div style={{background:"#cccccc",overflow:"hidden"}}><img src={LISTING_IMGS_LG[(idx+1)%n]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
           <div style={{background:"#cccccc",overflow:"hidden"}}><img src={LISTING_IMGS_LG[(idx+2)%n]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
         </div>
         {agentFooter()}
       </div>
       {/* PAGE 2 — DETAILS */}
-      <div style={pageStyle}>
-        {sectionHdr("Open House")}
-        <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",padding:"14px 16px",fontSize:12,color:"#58585a",fontFamily:"'Open Sans',sans-serif",columnGap:8,borderBottom:"1px solid #f0f0f4"}}>
-          {openHouse.map(([d,t],oi)=><div key={oi} style={{display:"flex",justifyContent:"space-between",padding:"0 6px"}}><span>{d}</span><span>{t}</span></div>)}
+      <div className={pageClass} style={pageStyle}>
+        <div style={{padding:"10px 12px 0"}}>
+          <div style={{border:"1px solid #e8e8ec"}}>
+            {sectionHdr("Open House")}
+            <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",padding:"8px 12px",fontSize:9,color:"#58585a",fontFamily:"'Open Sans',sans-serif",columnGap:8}}>
+              {openHouse.map(([d,t],oi)=><div key={oi} style={{display:"flex",justifyContent:"space-between",padding:"0 6px"}}><span>{d}</span><span>{t}</span></div>)}
+            </div>
+          </div>
         </div>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",columnGap:14,padding:"14px 16px"}}>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",columnGap:10,padding:"10px 12px"}}>
           <div style={{border:"1px solid #e8e8ec"}}>{sectionHdr("Size")}{renderTable(sizeRows)}</div>
           <div style={{border:"1px solid #e8e8ec"}}>{sectionHdr("Financial")}{renderTable(finRows)}</div>
           <div style={{border:"1px solid #e8e8ec"}}>{sectionHdr("Details")}{renderTable(detRows)}</div>
         </div>
-        <div style={{padding:"0 16px 14px"}}>
+        <div style={{padding:"0 12px 10px"}}>
           <div style={{border:"1px solid #e8e8ec"}}>
             {sectionHdr("Description")}
-            <div style={{padding:"14px 16px",fontSize:11,color:"#58585a",fontFamily:"'Open Sans',sans-serif",lineHeight:1.7,textAlign:"justify"}}>
-              <div style={{marginBottom:10,fontWeight:600}}>{l.addr}, {l.city}</div>
+            <div style={{padding:"8px 12px",fontSize:9,color:"#58585a",fontFamily:"'Open Sans',sans-serif",lineHeight:1.5,textAlign:"justify"}}>
+              <div style={{marginBottom:6,fontWeight:600}}>{l.addr}, {l.city}</div>
               <div>{descText}</div>
             </div>
           </div>
         </div>
-        <div style={{padding:"0 16px 14px"}}>
+        <div style={{padding:"0 12px 10px"}}>
           <div style={{border:"1px solid #e8e8ec"}}>
             {sectionHdr("Amenities")}
-            <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",rowGap:10,columnGap:10,padding:"14px 16px",fontSize:11,color:"#58585a",fontFamily:"'Open Sans',sans-serif"}}>
-              {amenities.map((a,ai)=><div key={ai} style={{display:"flex",alignItems:"center",gap:6}}><span style={{width:5,height:5,borderRadius:"50%",background:"#8ca3c7",flexShrink:0}}/><span>{a}</span></div>)}
+            <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",rowGap:6,columnGap:8,padding:"8px 12px",fontSize:9,color:"#58585a",fontFamily:"'Open Sans',sans-serif"}}>
+              {amenities.map((a,ai)=><div key={ai} style={{display:"flex",alignItems:"center",gap:5}}><span style={{width:4,height:4,borderRadius:"50%",background:"#8ca3c7",flexShrink:0}}/><span>{a}</span></div>)}
             </div>
           </div>
         </div>
-        <div style={{padding:"0 16px 14px"}}>
-          <div style={{border:"1px solid #e8e8ec"}}>
+        <div style={{padding:"0 12px 10px",flex:1,minHeight:0,display:"flex",flexDirection:"column"}}>
+          <div style={{border:"1px solid #e8e8ec",flex:1,display:"flex",flexDirection:"column",minHeight:0}}>
             {sectionHdr("Location")}
-            <div style={{height:200,background:"#e8eced",position:"relative",backgroundImage:"linear-gradient(45deg,#dde6e8 25%,transparent 25%),linear-gradient(-45deg,#dde6e8 25%,transparent 25%)",backgroundSize:"40px 40px",display:"flex",alignItems:"center",justifyContent:"center",flexDirection:"column",gap:8,color:"#666"}}>
+            <div style={{flex:1,minHeight:0,background:"#e8eced",position:"relative",backgroundImage:"linear-gradient(45deg,#dde6e8 25%,transparent 25%),linear-gradient(-45deg,#dde6e8 25%,transparent 25%)",backgroundSize:"40px 40px",display:"flex",alignItems:"center",justifyContent:"center",flexDirection:"column",gap:8,color:"#666"}}>
               <Ic name="MapPin" size={36} style={{color:"#b04444"}}/>
               <div style={{fontSize:11,fontFamily:"'Open Sans',sans-serif"}}>{l.addr}, {l.city}</div>
             </div>
@@ -875,10 +894,14 @@ const renderPrintCard=(l,i)=>{
         {agentFooter()}
       </div>
       {/* PAGE 3 — PHOTO GALLERY */}
-      <div style={lastPageStyle}>
-        {sectionHdr("Photo Gallery")}
-        <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8,padding:14}}>
-          {Array.from({length:15}).map((_,gi)=><div key={gi} style={{aspectRatio:"4/3",background:"#cccccc",overflow:"hidden"}}><img src={LISTING_IMGS_LG[(idx+gi)%n]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>)}
+      <div className={pageClass} style={lastPageStyle}>
+        <div style={{padding:"10px 12px",flex:1,minHeight:0,display:"flex",flexDirection:"column"}}>
+          <div style={{border:"1px solid #e8e8ec",flex:1,display:"flex",flexDirection:"column",minHeight:0}}>
+            {sectionHdr("Photo Gallery")}
+            <div style={{flex:1,minHeight:0,display:"grid",gridTemplateColumns:"repeat(3,1fr)",gridAutoRows:"1fr",gap:6,padding:8}}>
+              {Array.from({length:15}).map((_,gi)=><div key={gi} style={{overflow:"hidden",background:"#cccccc",minHeight:0}}><img src={LISTING_IMGS_LG[(idx+gi)%n]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>)}
+            </div>
+          </div>
         </div>
         {agentFooter()}
       </div>
@@ -972,13 +995,25 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
           </div>}
         </div>
         <div style={{flex:1,minWidth:0,display:"flex",justifyContent:"flex-end"}}>
-          <button type="button" style={MK_SEND_BTN} onMouseEnter={mkSendBtnHover} onMouseLeave={mkSendBtnLeave}>
+          <button type="button" onClick={()=>window.print()} style={MK_SEND_BTN} onMouseEnter={mkSendBtnHover} onMouseLeave={mkSendBtnLeave}>
             <span>Print</span>
             <Ic name="Print" size={13} style={{color:"#a0a8b8",transition:"color .15s"}}/>
           </button>
         </div>
       </div>
-      <div style={{flex:stacked?"0 0 auto":1,overflow:stacked?"visible":"auto",padding:0,background:"#fff",position:"relative"}}>
+      <style>{`@media print{
+        @page{size:letter;margin:0}
+        html,body{margin:0!important;padding:0!important;background:#fff!important;height:auto!important;overflow:visible!important}
+        *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important}
+        body *:not(:has(.pm-print-area)):not(.pm-print-area):not(.pm-print-area *){display:none!important}
+        body *:has(.pm-print-area){display:contents!important}
+        .pm-print-area{display:block!important;position:static!important;overflow:visible!important;padding:0!important;background:#fff!important;width:auto!important;height:auto!important;margin:0!important}
+        .pm-print-area>div{padding:0!important;gap:0!important;align-items:flex-start!important;margin:0!important;background:transparent!important}
+        .pm-listing-pages{display:block!important;gap:0!important}
+        .pm-print-page{transform:scale(1.33333)!important;transform-origin:top left!important;page-break-after:always;break-after:page;margin:0 0 264px 0!important;flex-shrink:0!important}
+        .pm-print-page:last-child{page-break-after:auto;break-after:auto;margin-bottom:0!important}
+      }`}</style>
+      <div className="pm-print-area" style={{flex:stacked?"0 0 auto":1,overflow:stacked?"visible":"auto",padding:0,background:"#ededed",position:"relative"}}>
         {titleOpen&&<div style={{padding:"14px 16px",background:"#eef1f6",borderBottom:"1px solid #d5d9e2",position:"relative"}}>
           <input value={titleMode} onChange={e=>setTitleMode(e.target.value)} placeholder="Print Title" style={{width:"100%",padding:"12px 36px 12px 14px",border:"1px solid #d4d4e8",borderRadius:6,background:"#fff",fontSize:13,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none",boxSizing:"border-box"}}/>
           <button type="button" onClick={()=>setTitleOpen(false)} aria-label="Close" style={{position:"absolute",top:22,right:24,width:24,height:24,border:"none",background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#94a3b8"}}>
@@ -991,27 +1026,17 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
             <Ic name="Close" size={16}/>
           </button>
         </div>}
-        <div style={{width:narrow?"100%":612,maxWidth:"100%",margin:"0 auto",border:"none",background:template==="complete"?"transparent":"#fff",boxShadow:"none",fontFamily:"'Open Sans',sans-serif",color:"#58585a",fontSize:12,lineHeight:1.4}}>
-          {template!=="complete"&&<div style={{height:narrow?64:81,background:"#1b2f59",display:"flex",alignItems:"center",paddingRight:16,color:"#fff",position:"relative"}}>
-            <img src="https://images.pexels.com/photos/3760263/pexels-photo-3760263.jpeg?auto=compress&cs=tinysrgb&w=200&h=240&fit=crop" alt="" style={{width:65,height:narrow?64:81,objectFit:"cover",flexShrink:0,background:"#2b3f6a",display:"block"}}/>
-            <div style={{padding:"14px 0 14px 14px",display:"flex",flexDirection:"column",justifyContent:"center",gap:6,flex:1}}>
-              <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:700,fontSize:13,color:"#fff",lineHeight:1.1}}>Stephan Huggins</div>
-              <div style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"#fff",fontWeight:400}}><Ic name="Phone" size={11} style={{color:"#fff"}}/><span>917-957-7554</span></div>
-              <div style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"#fff",fontWeight:400}}><Ic name="Mobile" size={11} style={{color:"#fff"}}/><span>917-957-7556</span></div>
-            </div>
-            <div style={{position:"absolute",right:16,top:"50%",transform:"translateY(-50%)",textAlign:"right",color:"#fff",lineHeight:1.05}}>
-              <div style={{fontFamily:"'Times New Roman',serif",fontStyle:"italic",fontSize:18,fontWeight:700,letterSpacing:".02em"}}>Sotheby's</div>
-              <div style={{fontSize:8,fontWeight:700,letterSpacing:".32em",marginTop:3,textTransform:"uppercase"}}>International Realty</div>
-            </div>
-          </div>}
-          {template!=="detail"&&template!=="complete"&&prIntroText&&<div style={{padding:narrow?"18px 16px":"20px 24px",fontSize:13,color:"#374151",lineHeight:1.6,background:"#f8f8f8",borderBottom:"1px solid #e5e7eb"}}>{prIntroText}</div>}
-          {selectedListings.length?<div style={template==="detail"?{padding:15,display:"flex",flexDirection:"column",gap:18}:template==="complete"?{padding:0,display:"flex",flexDirection:"column",gap:24}:isDouble?{padding:15,display:"grid",gridTemplateColumns:narrow?"1fr":"1fr 1fr",gap:15}:{padding:15,display:"flex",flexDirection:"column",gap:15}}>
-            {selectedListings.map((l,i)=>renderPrintCard(l,i))}
-          </div>:<div style={{padding:"48px 24px",textAlign:"center",fontSize:13,color:"#94a3b8"}}>Add listings on the left to populate the print preview.</div>}
-          {template!=="detail"&&template!=="complete"&&<div style={{background:accentColor,color:"#fff",padding:"16px 24px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",fontSize:11}}>
-            <span style={{opacity:.8}}>Generated from Real Estate CRM</span>
-            <span style={{opacity:.92}}>Sotheby's International Realty · New York, NY</span>
-          </div>}
+        <div style={{padding:"24px 0",display:"flex",flexDirection:"column",gap:24,alignItems:"center",fontFamily:"'Open Sans',sans-serif",color:"#58585a",fontSize:12,lineHeight:1.4}}>
+          {selectedListings.length?(template==="complete"
+            ?selectedListings.map((l,i)=>renderPrintCard(l,i))
+            :chunkArr(selectedListings,CARDS_PER_PAGE[template]||2).map((pg,pi)=>{
+              const cardsStyle=template==="detail"?{padding:15,display:"flex",flexDirection:"column",gap:18,flex:1,overflow:"hidden"}:isDouble?{padding:15,display:"grid",gridTemplateColumns:narrow?"1fr":"1fr 1fr",gap:15,flex:1,overflow:"hidden",alignContent:"start"}:{padding:15,display:"flex",flexDirection:"column",gap:15,flex:1,overflow:"hidden"};
+              return<div key={pi} className="pm-print-page" style={{width:narrow?"100%":612,height:narrow?"auto":792,maxWidth:"100%",background:"#fff",border:"1px solid #c8c8c8",boxShadow:"0 1px 3px rgba(0,0,0,.08)",overflow:"hidden",display:"flex",flexDirection:"column",breakInside:"avoid",pageBreakAfter:"always"}}>
+                {darkPageHeader()}
+                <div style={cardsStyle}>{pg.map((l,li)=>renderPrintCard(l,pi*(CARDS_PER_PAGE[template]||2)+li))}</div>
+              </div>;
+            })
+          ):<div style={{padding:"48px 24px",textAlign:"center",fontSize:13,color:"#94a3b8"}}>Add listings on the left to populate the print preview.</div>}
         </div>
       </div>
     </div>
@@ -1101,18 +1126,6 @@ return<div style={{position:"fixed",left:0,right:0,bottom:0,zIndex:1100,padding:
   </button>
 </div>;}
 
-// ListingChatPanel — agent's view of the per-listing comment thread for a
-// specific contact. Reads/writes via the Portfolio API:
-//   • on open  → GET /listing-messages?accountId=&listingId=
-//   • on send  → POST /listing-messages, then append to the list
-// `account` (the matched Portfolio account for the contact) is passed in
-// from the parent so we don't duplicate the email-match work the parent
-// already did. If no account exists yet, the panel renders an empty
-// "no thread" state and the input is disabled.
-// ── ChatBubble — minimized representation of an active chat ──────────
-// Floating circle bottom-right that shows the contact's initials. Click
-// to expand the panel; × to close entirely. Lives at app level alongside
-// ListingChatPanel.
 function ChatBubble({contact, listing, onExpand, onClose}){
   const initials=(contact?.name||"").split(" ").map(s=>s[0]||"").join("").slice(0,2).toUpperCase()||"?";
   return<div style={{position:"fixed",right:24,bottom:24,zIndex:1199,display:"flex",alignItems:"center",gap:10,fontFamily:"'Open Sans',sans-serif"}}>
