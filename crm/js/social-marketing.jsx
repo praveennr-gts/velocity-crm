@@ -737,18 +737,30 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             motion than its neighbours and the cycle never repeats two
             in a row. */}
         {photos.map((src,i)=>{
+          // Ken Burns patterns. Every pattern ALWAYS shows the full
+          // photo at ONE extreme of the motion — start frame for the
+          // push-ins, end frame for the pull-back, slight zoom for
+          // the pan. This is critical for real estate posts: the
+          // agent needs the buyer to see the whole house at some
+          // point during the slot, not just zoomed-in details.
+          //
+          // zoom amount comes from tonePreset.zoomDelta so the
+          // motion intensity stays consistent with whatever the
+          // active Tone dictates (20% across all tones in v1).
+          //
+          // Pan pattern uses ±7% horizontal translation, which needs
+          // at least 1.14× zoom to stay inside the photo's bounds
+          // (otherwise the edges show through). 1.15× gives a 1%
+          // safety margin.
+          const z=(tonePreset&&tonePreset.zoomDelta)||0.20;
+          const zoomedIn=1+z;
           const PATTERNS=[
-            // Bigger range than before — zoom from 1.05 (slight) to
-            // 1.35 (significant push-in) so the motion reads clearly
-            // rather than as a subtle drift. Pan pattern moves 14% of
-            // frame width (was 6%); zoom-out range bumped to 1.35→1.02
-            // for a visible pull-back.
-            {sf:1.05,st:1.35,tx0:0, tx1:0, ty0:0, ty1:0, ox:"25%",oy:"25%"}, // push to TL
-            {sf:1.05,st:1.35,tx0:0, tx1:0, ty0:0, ty1:0, ox:"75%",oy:"75%"}, // push to BR
-            {sf:1.15,st:1.15,tx0:-7,tx1:7, ty0:0, ty1:0, ox:"50%",oy:"50%"}, // pan L→R
-            {sf:1.05,st:1.35,tx0:0, tx1:0, ty0:0, ty1:0, ox:"75%",oy:"25%"}, // push to TR
-            {sf:1.35,st:1.02,tx0:0, tx1:0, ty0:0, ty1:0, ox:"50%",oy:"50%"}, // pull back
-            {sf:1.05,st:1.35,tx0:0, tx1:0, ty0:0, ty1:0, ox:"25%",oy:"75%"}, // push to BL
+            {sf:1.0,      st:zoomedIn,tx0:0, tx1:0, ty0:0, ty1:0, ox:"25%",oy:"25%"}, // push to TL — full photo at start
+            {sf:1.0,      st:zoomedIn,tx0:0, tx1:0, ty0:0, ty1:0, ox:"75%",oy:"75%"}, // push to BR — full photo at start
+            {sf:1.15,     st:1.15,    tx0:-7,tx1:7, ty0:0, ty1:0, ox:"50%",oy:"50%"}, // pan L→R — slight zoom for safe pan
+            {sf:1.0,      st:zoomedIn,tx0:0, tx1:0, ty0:0, ty1:0, ox:"75%",oy:"25%"}, // push to TR — full photo at start
+            {sf:zoomedIn, st:1.0,     tx0:0, tx1:0, ty0:0, ty1:0, ox:"50%",oy:"50%"}, // pull back — full photo at END
+            {sf:1.0,      st:zoomedIn,tx0:0, tx1:0, ty0:0, ty1:0, ox:"25%",oy:"75%"}, // push to BL — full photo at start
           ];
           const p=PATTERNS[i%PATTERNS.length];
           return (
