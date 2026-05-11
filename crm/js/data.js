@@ -498,7 +498,7 @@ const SEED_SOCIAL_POSTS_FACTORY=()=>{
       id:"sp_seed_pastdue_openhouse",
       caption:"OPEN HOUSE this Sunday 1–3pm. Townhouse living on the Upper West Side — 4BR, 3BA, ~2,400 sq ft, original mantelpieces, modern kitchen. Come walk through with me. DM for directions.\n"+urlFor(byAddr("101 W 78th St"))+"\n\n#OpenHouse #NYCRealEstate #UpperWestSide #Townhouse",
       customStatus:{label:"Open House",color:"#3b82f6"},
-      tone:"lifestyle",
+      tone:"cinematic",
       music:"ambient",
       voice:"aria",
       narrationScript:"Open House this Sunday, one to three PM. A four bedroom Upper West Side townhouse with original mantelpieces, a modern kitchen, and twenty four hundred square feet of refined living space. Come walk through with me.",

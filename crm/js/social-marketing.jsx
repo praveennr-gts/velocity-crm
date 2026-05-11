@@ -271,7 +271,7 @@ function generateUniversalCaption(L){
 // slight rate variation between voices). Floored at 60 so even very
 // short videos generate something usable rather than a stub.
 function computeNarrationBudget({tone,photoCount}){
-  const slot=tone==="energetic"?2400:tone==="luxury"?4500:3500;
+  const slot=tone==="energetic"?2000:tone==="luxury"?5000:3500;
   const photos=Math.max(1,photoCount||8);
   const loopSec=Math.round(slot*(photos+1)/1000);
   return Math.max(60,Math.round(loopSec*12.5*0.85));
@@ -501,7 +501,7 @@ function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRa
             handles the cross-fade on idx change. Much smoother than
             swapping a single background-image. */}
         {photos.map((src,i)=>(
-          <div key={i} style={{position:"absolute",inset:0,backgroundImage:`url("${src}")`,backgroundSize:"cover",backgroundPosition:"center",opacity:i===currentIdx?1:0,transition:"opacity .6s ease-in-out"}}/>
+          <div key={i} style={{position:"absolute",inset:0,backgroundImage:`url("${src}")`,backgroundSize:"cover",backgroundPosition:"center",opacity:i===currentIdx?1:0,transition:`opacity ${(tonePreset&&tonePreset.crossFade)||600}ms ease-in-out`}}/>
         ))}
         <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.75) 0%, rgba(0,0,0,.25) 35%, transparent 60%)",pointerEvents:"none"}}/>
         {!hideStatus&&(()=>{
@@ -574,20 +574,30 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
   // Tone preset adjusts per-photo dwell time and an optional filter.
   // "energetic" speeds the cycle up; "luxury" slows it down. The
   // filter is a subtle hue/contrast tweak; "cinematic" stays neutral.
-  // Tone presets — push the differences further than v1 so the
-  // agent can actually see what each option does. Earlier values
-  // were too subtle; agents reported "they all look the same."
-  //   • cinematic — slow + neutral (3.6s/photo, untouched colors)
-  //   • energetic — fast + saturated pop (2.0s/photo, vivid)
-  //   • lifestyle — medium + warm sepia tint (3.4s/photo)
-  //   • luxury    — slow + desaturated moody (5.0s/photo)
+  // Tone presets — three options, even 1.5s steps between speeds.
+  // No color filters; photos render true-to-life (NAR Article 12 +
+  // MLS rules require accurate property representation). The
+  // differentiation is pacing + transition + Ken Burns motion.
+  //
+  // Every tone uses the SAME total Ken Burns zoom (20% over the
+  // slot duration). Same camera move, three speeds — the
+  // cinematographer's instinct. zoom is the percentage delta; the
+  // animation engine scales it across the slot via CSS keyframes.
+  //   • energetic — 2.0s/photo, fast camera move
+  //   • cinematic — 3.5s/photo, classic pace
+  //   • luxury    — 5.0s/photo, slow drift
+  //
+  // crossFade controls the carousel cross-fade duration. Roughly
+  // 20% of slot (400 / 700 / 1000 ms) so transitions feel
+  // proportional to the pacing.
   const TONE_PRESETS={
-    cinematic:{slot:3600,filter:"none"},
-    energetic:{slot:2000,filter:"saturate(1.35) contrast(1.12)"},
-    lifestyle:{slot:3400,filter:"saturate(1.10) brightness(1.05) sepia(.18)"},
-    luxury:   {slot:5000,filter:"saturate(.78) contrast(1.18) brightness(.92)"},
+    energetic:{slot:2000,filter:"none",zoomDelta:0.20,crossFade:400},
+    cinematic:{slot:3500,filter:"none",zoomDelta:0.20,crossFade:700},
+    luxury:   {slot:5000,filter:"none",zoomDelta:0.20,crossFade:1000},
   };
-  const tonePreset=TONE_PRESETS[tone||"cinematic"]||TONE_PRESETS.cinematic;
+  // Lifestyle was retired — map any legacy saved post that used
+  // it back to cinematic (the closest pace at ~3.5s/photo).
+  const tonePreset=TONE_PRESETS[tone]||TONE_PRESETS.cinematic;
   const SLOT_MS=tonePreset.slot;
   // Total slots = N photos + 1 agent end card. The end card
   // shares the same per-slot duration so every cycle ends with the
@@ -2334,13 +2344,12 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 <FieldGate active={postType!=="photo"} hint="Not for photo">
                   <ToolField label="Tone">
                     <SimpleSelect value={tone} onChange={setTone} options={[
-                      // Labels now sketch the actual difference so
-                      // agents picking from the dropdown know what
-                      // each one does. Speed cue first, vibe second.
-                      {value:"cinematic",label:"Cinematic — Slow, neutral"},
-                      {value:"energetic",label:"Energetic — Fast, vivid"},
-                      {value:"lifestyle",label:"Lifestyle — Medium, warm"},
-                      {value:"luxury",   label:"Luxury — Slow, moody"},
+                      // 3 tones, ordered fast → slow. Each option
+                      // describes ONLY the pace; no color cues since
+                      // photos render true-to-life (no filters).
+                      {value:"energetic",label:"Energetic – Fast"},
+                      {value:"cinematic",label:"Cinematic – Steady"},
+                      {value:"luxury",   label:"Luxury – Slow"},
                     ]}/>
                   </ToolField>
                 </FieldGate>
@@ -2583,10 +2592,16 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 {(()=>{
                   const includedCount=photoState.filter(p=>p.included).length;
                   if(postType==="photo")return "Single Photo";
-                  if(postType==="carousel")return `Carousel · ${includedCount} ${includedCount===1?"Photo":"Photos"}`;
-                  // Video — show loop length using the tone-driven slot.
-                  const slot=tone==="energetic"?2400:tone==="luxury"?4500:3500;
+                  const slot=tone==="energetic"?2000:tone==="luxury"?5000:3500;
                   const included=includedCount||1;
+                  if(postType==="carousel"){
+                    // Auto-cycle duration for the preview = slot × N
+                    // photos. No end card on carousel posts. Same
+                    // format as Video so the subtitle stays consistent.
+                    const sec=Math.round(slot*included/1000);
+                    return `${sec}s · ${includedCount} ${includedCount===1?"Photo":"Photos"}`;
+                  }
+                  // Video — adds +1 slot for the agent end card.
                   const sec=Math.round(slot*(included+1)/1000);
                   return `${sec}s Video · ${includedCount} ${includedCount===1?"Photo":"Photos"}`;
                 })()}
@@ -2700,7 +2715,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",marginBottom:10}}>
                   <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase"}}>Video Narration</div>
                   {(()=>{
-                    const slot=tone==="energetic"?2400:tone==="luxury"?4500:3500;
+                    const slot=tone==="energetic"?2000:tone==="luxury"?5000:3500;
                     const included=photoState.filter(p=>p.included).length||1;
                     const loopSec=Math.round(slot*(included+1)/1000);
                     const budget=computeNarrationBudget({tone,photoCount:included});
@@ -2927,14 +2942,16 @@ function RecentPostCard({post,onOpen,onDelete,justLanded}){
   // Photo count + post-type subtitle. Video shows loop length; Carousel
   // shows photo count; Photo just says "Single photo".
   const photoCount=(post.photoOrder||[]).filter(p=>p&&p.included).length||(post.photoOrder||[]).length||0;
-  const slot=post.tone==="energetic"?2400:post.tone==="luxury"?4500:3500;
-  const loopSec=Math.round(slot*(photoCount+1)/1000);
+  const slot=post.tone==="energetic"?2000:post.tone==="luxury"?5000:3500;
+  // Video adds +1 slot for the agent end card; carousel doesn't.
+  const videoSec=Math.round(slot*(photoCount+1)/1000);
+  const carouselSec=Math.round(slot*photoCount/1000);
   const postTypeIcon=post.postType==="photo"?"Square":post.postType==="carousel"?"Layers":"Video";
   const postTypeSubtitle=post.postType==="photo"
     ?"Single photo"
     :post.postType==="carousel"
-      ?`Carousel · ${photoCount} ${photoCount===1?"photo":"photos"}`
-      :`${loopSec}s · ${photoCount} ${photoCount===1?"photo":"photos"}`;
+      ?`${carouselSec}s · ${photoCount} ${photoCount===1?"photo":"photos"}`
+      :`${videoSec}s · ${photoCount} ${photoCount===1?"photo":"photos"}`;
   return (
     <div data-post-card-id={post.id} style={{background:"#1c2740",border:"1px solid "+(justLanded?"#5a52e0":"#2d3a55"),borderRadius:10,overflow:"hidden",position:"relative",transition:"transform .15s, border-color .35s, box-shadow .35s, opacity .35s",cursor:"pointer",opacity:justLanded?0:1,boxShadow:justLanded?"0 0 0 3px rgba(90,82,224,.25), 0 8px 24px rgba(90,82,224,.35)":"none"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";if(!justLanded)e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.transform="";if(!justLanded)e.currentTarget.style.borderColor="#2d3a55";}} onClick={onOpen}>
       <div style={{aspectRatio:"9 / 12",backgroundImage:`url("${post.primaryPhoto}")`,backgroundSize:"cover",backgroundPosition:"center",position:"relative"}}>
