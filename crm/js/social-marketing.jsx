@@ -2711,6 +2711,14 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     onDragStart={(e)=>{
                       setDraggedPos(pos);
                       try{e.dataTransfer.effectAllowed="move";}catch{}
+                      // Force the "grabbing" cursor everywhere on the
+                      // document during the active drag. HTML5 native
+                      // drag often falls back to the default arrow
+                      // cursor (or a "no" indicator) once dragstart
+                      // fires — overriding via body.style.cursor keeps
+                      // the closed-hand visible while the agent drags
+                      // the photo. Reset in onDragEnd / onDrop.
+                      try{document.body.style.cursor="grabbing";}catch{}
                       // Suppress the browser's native drag image (a
                       // 1×1 transparent canvas) so our custom floating
                       // ghost can show the live destination number.
@@ -2733,8 +2741,9 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       if(draggedPos!==null&&draggedPos!==pos)movePhoto(draggedPos,pos);
                       setDraggedPos(null);
                       setDragOverPos(null);
+                      try{document.body.style.cursor="";}catch{}
                     }}
-                    onDragEnd={()=>{setDraggedPos(null);setDragOverPos(null);}}
+                    onDragEnd={()=>{setDraggedPos(null);setDragOverPos(null);try{document.body.style.cursor="";}catch{}}}
                     style={(()=>{
                       // Photo-mode visual gate: only position 1 (the
                       // first-included card) reads as active. Others
@@ -2798,14 +2807,17 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     {/* Hover-revealed X for remove. Bare heavy-weight
                         X (no circle background) so it doesn't visually
                         compete with the position-number circle in the
-                        upper-left. Color shifts white → red on hover so
-                        the destructive intent is still obvious. */}
+                        upper-left. Softer-white at rest (a hard #fff
+                        was too bright against varied photo content);
+                        bright red on hover. Strong drop-shadow on both
+                        states so the X reads clearly regardless of
+                        photo brightness underneath. */}
                     <div
                       onClick={(e)=>{e.stopPropagation();togglePhotoAt(pos);}}
-                      onMouseEnter={e=>{e.currentTarget.style.color="#ef4444";}}
-                      onMouseLeave={e=>{e.currentTarget.style.color="#fff";}}
-                      style={{position:"absolute",top:2,right:4,width:18,height:18,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",opacity:hoveredPos===pos?1:0,transition:"opacity .15s, color .15s",color:"#fff",zIndex:2,pointerEvents:hoveredPos===pos?"auto":"none",filter:"drop-shadow(0 1px 2px rgba(0,0,0,.85))"}}>
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+                      onMouseEnter={e=>{e.currentTarget.style.color="#f87171";}}
+                      onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";}}
+                      style={{position:"absolute",top:2,right:4,width:22,height:22,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",opacity:hoveredPos===pos?1:0,transition:"opacity .15s, color .15s",color:"rgba(255,255,255,.85)",zIndex:2,pointerEvents:hoveredPos===pos?"auto":"none",filter:"drop-shadow(0 1px 3px rgba(0,0,0,.95)) drop-shadow(0 0 4px rgba(0,0,0,.7))"}}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
                     </div>
                   </div>
                 ))}
@@ -3058,12 +3070,22 @@ function PhotoPickerModal({allPhotos,photoState,onTogglePhoto,onClose}){
   return (
     <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1700,padding:24,opacity:mounted?1:0,transition:"opacity .3s ease-out"}}>
       <div onClick={e=>e.stopPropagation()} style={{background:"#0f172a",borderRadius:14,width:"100%",maxWidth:920,height:"min(720px, calc(100vh - 96px))",display:"flex",flexDirection:"column",boxShadow:"0 30px 80px rgba(0,0,0,.5)",overflow:"hidden",transform:mounted?"scale(1) translateY(0)":"scale(.96) translateY(-12px)",transition:"transform .35s cubic-bezier(.2,.9,.3,1.05)"}}>
-        <div style={{background:"#5a52e0",padding:"14px 20px",display:"flex",alignItems:"center",gap:10,flexShrink:0,borderBottom:"1px solid rgba(255,255,255,.1)"}}>
-          <Ic name="Grid" size={18} style={{color:"#fff"}}/>
-          <span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".4px",textTransform:"uppercase"}}>Choose Photos</span>
-          <span style={{fontSize:11,color:"rgba(255,255,255,.7)",marginLeft:6}}>· {includedSet.size} / {MAX_POST_PHOTOS} selected · {allPhotos.length} available</span>
-          <div style={{marginLeft:"auto",cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:4}} onClick={onClose}>
-            <Ic name="X" size={16}/>
+        <div style={{background:"#5a52e0",padding:"14px 20px",display:"flex",alignItems:"center",flexShrink:0,borderBottom:"1px solid rgba(255,255,255,.1)"}}>
+          {/* Three-section header — icon left, title + count
+              centered, close button right. Title is title case (was
+              all-uppercase) and the count info reads naturally inline
+              after the title. */}
+          <div style={{display:"flex",alignItems:"center",gap:10,minWidth:24}}>
+            <Ic name="Grid" size={18} style={{color:"#fff"}}/>
+          </div>
+          <div style={{flex:1,display:"flex",alignItems:"baseline",justifyContent:"center",gap:8}}>
+            <span style={{fontSize:13,fontWeight:700,color:"#fff",letterSpacing:".2px"}}>Choose Photos</span>
+            <span style={{fontSize:11,color:"rgba(255,255,255,.7)"}}>· {includedSet.size} / {MAX_POST_PHOTOS} selected · {allPhotos.length} available</span>
+          </div>
+          <div style={{minWidth:24,display:"flex",justifyContent:"flex-end"}}>
+            <div style={{cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:4}} onClick={onClose}>
+              <Ic name="X" size={16}/>
+            </div>
           </div>
         </div>
         {/* 4-column grid — 8 photos always lay out as a clean 2×4
@@ -3091,8 +3113,8 @@ function PhotoPickerModal({allPhotos,photoState,onTogglePhoto,onClose}){
             );
           })}
         </div>
-        <div style={{padding:"14px 20px",borderTop:"1px solid #1e293b",display:"flex",justifyContent:"flex-end",gap:10}}>
-          <button onClick={onClose} style={{background:"#5a52e0",border:"1px solid #5a52e0",color:"#fff",padding:"9px 22px",borderRadius:6,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Done</button>
+        <div style={{padding:"14px 20px",borderTop:"1px solid #1e293b",display:"flex",justifyContent:"center",gap:10}}>
+          <button onClick={onClose} style={{background:"#5a52e0",border:"1px solid #5a52e0",color:"#fff",padding:"9px 32px",borderRadius:6,fontSize:11.5,fontWeight:700,cursor:"pointer",letterSpacing:".5px",textTransform:"uppercase"}}>Done</button>
         </div>
       </div>
     </div>
