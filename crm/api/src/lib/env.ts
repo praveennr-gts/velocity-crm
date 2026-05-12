@@ -48,6 +48,20 @@ const EnvSchema = z.object({
   // 'v1' is the paid production endpoint. Default to stage so dev
   // accounts don't accidentally burn paid credits.
   SHOTSTACK_ENV: z.enum(['stage', 'v1']).default('stage'),
+
+  // Azure AI Speech (TTS) — used by Stage 3 to render the narration
+  // script into voiceover audio. Free F0 tier covers 500K chars/month
+  // standard or 5 hours/month neural — more than enough for v1
+  // (a 100-agent deployment at 5 posts/week ≈ 400K chars/month).
+  // When unset, the synthesize-voice route runs in MOCK mode (returns
+  // a placeholder silent-audio URL so the rest of the pipeline can
+  // exercise the full flow).
+  AZURE_SPEECH_KEY: z.string().optional().or(z.literal('')),
+  // Azure region the Speech resource is deployed in (e.g., 'eastus',
+  // 'westus2'). Required when AZURE_SPEECH_KEY is set — the REST
+  // endpoint URL is region-specific:
+  //   https://<region>.tts.speech.microsoft.com/cognitiveservices/v1
+  AZURE_SPEECH_REGION: z.string().optional().or(z.literal('')),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

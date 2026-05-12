@@ -25,6 +25,7 @@ import { env } from '../lib/env.js';
 import { submitRender, registerMockCallbackDispatcher, isShotstackLive } from '../lib/shotstack.js';
 import { buildShotstackEdit } from '../lib/shotstack-spec.js';
 import { listingsDb, schema as listingsSchema } from '../db/listings-client.js';
+import { synthesizeVoice, isAzureSpeechLive } from '../lib/azure-speech.js';
 
 // ── Zod schemas ─────────────────────────────────────────────────────────────
 const POST_TYPES    = ['video', 'carousel', 'photo'] as const;
@@ -540,4 +541,79 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
   // Mock-mode dispatcher: bypass HTTP, just invoke the handler directly
   // ~5s after submission (per shotstack.ts setTimeout).
   registerMockCallbackDispatcher(processRenderCallback);
+
+  // ─── Synthesize voiceover (Azure AI Speech) ──────────────────────────────
+  // Renders the post's narration_script into an MP3 via Azure's neural
+  // TTS, stores the result on the post as narration_audio_url. In mock
+  // mode (no AZURE_SPEECH_KEY) returns a tiny silent audio data URL so
+  // the rest of the pipeline can be exercised.
+  //
+  // The audio URL is what Stage 2b will mux into the Shotstack render
+  // as the voiceover track (separate from any background music from
+  // Stage 4). For now it's just stored — the composer can play it
+  // back via the audio preview when the agent unmutes.
+  f.post('/social-posts/:id/synthesize-voice', { schema: { params: IdParams } }, async (req, reply) => {
+    const { orgId, agentId } = req.scope;
+    const { id } = req.params;
+
+    const existing = await db.select().from(schema.socialPosts).where(and(
+      eq(schema.socialPosts.id, id),
+      eq(schema.socialPosts.orgId, orgId),
+      eq(schema.socialPosts.agentId, agentId),
+      isNull(schema.socialPosts.deletedAt),
+    )).limit(1);
+    if (existing.length === 0) return reply.notFound('Social post not found');
+    const post = existing[0]!;
+
+    if (!post.narrationScript?.trim()) {
+      return reply.badRequest('Post has no narration_script — nothing to synthesize');
+    }
+    if (!post.voice || post.voice === 'none') {
+      return reply.badRequest('Post has no voice selected');
+    }
+
+    let result;
+    try {
+      result = await synthesizeVoice({
+        text: post.narrationScript,
+        voice: post.voice,
+        // Map tone → speaking rate. Energetic / cinematic / luxury
+        // (the post's tone) doesn't perfectly translate to speech
+        // pace, but a gentle association feels natural: energetic
+        // posts get a slightly faster narration, luxury slows down.
+        rate: post.tone === 'energetic' ? 'fast'
+            : post.tone === 'luxury'    ? 'slow'
+            :                              'medium',
+      });
+    } catch (err: any) {
+      req.log.error({ err }, 'azure tts failed');
+      return reply.serviceUnavailable('Voice synthesis failed: ' + (err?.message ?? 'unknown'));
+    }
+
+    await db.update(schema.socialPosts).set({
+      narrationAudioUrl: result.audioUrl,
+    }).where(eq(schema.socialPosts.id, id));
+
+    await recordAudit({
+      request: req,
+      action: 'other',
+      entityType: 'social_post',
+      entityId: id,
+      metadata: {
+        event: 'voice_synthesized',
+        voice: post.voice,
+        chars: post.narrationScript.length,
+        durationMs: result.durationMs,
+        mock: result.mock,
+      },
+    });
+
+    return {
+      ok: true,
+      durationMs: result.durationMs,
+      mock: result.mock,
+      // Don't return the audioUrl in the response — it's a potentially
+      // large data: URL. The frontend re-fetches the post (GET) to get it.
+    };
+  });
 }
