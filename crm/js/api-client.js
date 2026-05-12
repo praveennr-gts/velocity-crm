@@ -573,6 +573,17 @@
     // URL itself is written to narration_audio_url on the post — the
     // frontend re-fetches the post via getPost(id) to retrieve it.
     synthesizeVoice:(id)  =>request("POST",  "/social-posts/"+encodeURIComponent(id)+"/synthesize-voice"),
+    // AI-generate a caption from listing data via Anthropic Claude.
+    // Returns { ok, text, mock }. Also writes text to the post's
+    // caption column server-side. In mock mode (no ANTHROPIC_API_KEY)
+    // returns a deterministic template — same as the frontend's old
+    // local templates — so the AI Generate button keeps working.
+    generateCaption: (id,params)=>request("POST","/social-posts/"+encodeURIComponent(id)+"/generate-caption",{params:params||{}}),
+    // AI-generate a narration script. Server picks the default char
+    // budget based on the post's tone + photo count (matches the
+    // composer's narration budget math). Caller can override via
+    // params.maxChars. Returns { ok, text, mock, maxChars }.
+    generateNarration:(id,params)=>request("POST","/social-posts/"+encodeURIComponent(id)+"/generate-narration",{params:params||{}}),
     listAccounts:    (params)=>request("GET",   "/social-accounts",{params:params||{}}),
     getAccount:      (id)    =>request("GET",   "/social-accounts/"+encodeURIComponent(id)),
     upsertAccount:   (body)  =>request("POST",  "/social-accounts",{body}),

@@ -62,6 +62,22 @@ const EnvSchema = z.object({
   // endpoint URL is region-specific:
   //   https://<region>.tts.speech.microsoft.com/cognitiveservices/v1
   AZURE_SPEECH_REGION: z.string().optional().or(z.literal('')),
+
+  // Anthropic Claude — used by Stage 7 to generate real-LLM captions
+  // and narration scripts from listing data. Replaces the deterministic
+  // templates that the demo seed has been using. When unset, the
+  // generation routes fall back to template-based output (current
+  // behavior) so the system stays functional without an API key.
+  // Get a key at console.anthropic.com → API Keys. Never commit; only
+  // set as an env var on the API container.
+  ANTHROPIC_API_KEY: z.string().optional().or(z.literal('')),
+  // Model selector. claude-sonnet-4-5 is the current best-balance
+  // option for our caption/narration shape (concise output, real-estate
+  // knowledge, fast). Override per-environment when Anthropic releases
+  // newer models. Cost: ~$0.003 per 1k input tokens, $0.015 per 1k
+  // output tokens — caption generation ≈ 200 input + 100 output tokens
+  // ≈ $0.002 per generation.
+  ANTHROPIC_MODEL: z.string().default('claude-sonnet-4-5'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

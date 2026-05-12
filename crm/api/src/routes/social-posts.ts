@@ -26,6 +26,7 @@ import { submitRender, registerMockCallbackDispatcher, isShotstackLive } from '.
 import { buildShotstackEdit } from '../lib/shotstack-spec.js';
 import { listingsDb, schema as listingsSchema } from '../db/listings-client.js';
 import { synthesizeVoice, isAzureSpeechLive } from '../lib/azure-speech.js';
+import { generateCopy, isAnthropicLive } from '../lib/anthropic.js';
 
 // ── Zod schemas ─────────────────────────────────────────────────────────────
 const POST_TYPES    = ['video', 'carousel', 'photo'] as const;
@@ -615,5 +616,179 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       // Don't return the audioUrl in the response — it's a potentially
       // large data: URL. The frontend re-fetches the post (GET) to get it.
     };
+  });
+
+  // ─── AI-generated caption / narration (Anthropic Claude) ─────────────────
+  // Generates a fresh caption OR narration script from the post's
+  // listing data via Claude. Replaces the deterministic template
+  // output the frontend's AI Generate buttons currently produce.
+  //
+  // Two routes (one per copy type) so the agent can regenerate either
+  // independently and the prompt is tuned per output (caption is
+  // punchy + hashtagged; narration is spoken-word + no hashtags).
+  //
+  // The result is returned in the response body AND written to the
+  // appropriate post column (caption or narration_script). Frontend
+  // can either use the response directly (fast) or re-fetch the post
+  // (canonical).
+  //
+  // When ANTHROPIC_API_KEY isn't set, the routes still work — they
+  // return the same templated string the frontend used to generate
+  // locally, so existing behavior is preserved.
+  const GenerateQuery = z.object({
+    // Hard char cap, used by the LLM as a soft constraint and by the
+    // server as a hard post-process truncation. Defaults match the
+    // composer's defaults (280 for caption / dynamic for narration).
+    maxChars: z.coerce.number().int().positive().max(2000).optional(),
+    agentVoiceNotes: z.string().max(500).optional(),
+  });
+
+  async function loadPostAndListing(id: string, scope: { orgId: string; agentId: string }, reply: any) {
+    const existing = await db.select().from(schema.socialPosts).where(and(
+      eq(schema.socialPosts.id, id),
+      eq(schema.socialPosts.orgId, scope.orgId),
+      eq(schema.socialPosts.agentId, scope.agentId),
+      isNull(schema.socialPosts.deletedAt),
+    )).limit(1);
+    if (existing.length === 0) { reply.notFound('Social post not found'); return null; }
+    const post = existing[0]!;
+
+    if (!listingsDb) {
+      reply.serviceUnavailable('Listings service unavailable — cannot read listing data for caption generation');
+      return null;
+    }
+    const listingRows = await listingsDb.select().from(listingsSchema.listings)
+      .where(eq(listingsSchema.listings.id, post.listingId)).limit(1);
+    if (listingRows.length === 0) {
+      reply.unprocessableEntity('Listing for this post no longer exists');
+      return null;
+    }
+    return { post, listing: listingRows[0]! };
+  }
+
+  f.post('/social-posts/:id/generate-caption', {
+    schema: { params: IdParams, querystring: GenerateQuery },
+  }, async (req, reply) => {
+    const ctx = await loadPostAndListing(req.params.id, req.scope, reply);
+    if (!ctx) return;
+    const { post, listing } = ctx;
+    const maxChars = req.query.maxChars ?? 280;
+
+    let result;
+    try {
+      result = await generateCopy({
+        kind: 'caption',
+        listing: {
+          addr: listing.addr,
+          city: listing.city,
+          state: listing.state,
+          price: Number(listing.price),
+          beds: listing.beds,
+          baths: listing.baths,
+          sqft: listing.sqft,
+          type: listing.type,
+          status: listing.status,
+          description: listing.description ?? null,
+        },
+        tone: post.tone as 'energetic' | 'cinematic' | 'luxury',
+        maxChars,
+        agentVoiceNotes: req.query.agentVoiceNotes,
+      });
+    } catch (err: any) {
+      req.log.error({ err }, 'caption generation failed');
+      return reply.serviceUnavailable('Caption generation failed: ' + (err?.message ?? 'unknown'));
+    }
+
+    // Hard-truncate at maxChars in case the model overshot. Drops mid-
+    // word; the agent can edit. Better than blowing the platform limit.
+    const text = result.text.length > maxChars
+      ? result.text.slice(0, maxChars).trim()
+      : result.text;
+
+    await db.update(schema.socialPosts).set({ caption: text })
+      .where(eq(schema.socialPosts.id, post.id));
+
+    await recordAudit({
+      request: req,
+      action: 'other',
+      entityType: 'social_post',
+      entityId: post.id,
+      metadata: {
+        event: 'caption_generated',
+        mock: result.mock,
+        inputTokens: result.inputTokens,
+        outputTokens: result.outputTokens,
+        chars: text.length,
+      },
+    });
+
+    return { ok: true, text, mock: result.mock };
+  });
+
+  f.post('/social-posts/:id/generate-narration', {
+    schema: { params: IdParams, querystring: GenerateQuery },
+  }, async (req, reply) => {
+    const ctx = await loadPostAndListing(req.params.id, req.scope, reply);
+    if (!ctx) return;
+    const { post, listing } = ctx;
+    // Narration budget = video duration × ~12.5 chars/sec. Use the
+    // composer's same math so the LLM's output naturally fits the loop.
+    const slotMs = post.tone === 'energetic' ? 4500
+                : post.tone === 'luxury'    ? 7500
+                :                              6000;
+    const includedPhotos = (post.photoOrder as { idx: number; included: boolean }[] | null ?? [])
+      .filter(p => p.included).length || 1;
+    const loopSec = Math.round(slotMs * (includedPhotos + 1) / 1000);
+    const defaultMax = Math.max(80, Math.round(loopSec * 12.5));
+    const maxChars = req.query.maxChars ?? defaultMax;
+
+    let result;
+    try {
+      result = await generateCopy({
+        kind: 'narration',
+        listing: {
+          addr: listing.addr,
+          city: listing.city,
+          state: listing.state,
+          price: Number(listing.price),
+          beds: listing.beds,
+          baths: listing.baths,
+          sqft: listing.sqft,
+          type: listing.type,
+          status: listing.status,
+          description: listing.description ?? null,
+        },
+        tone: post.tone as 'energetic' | 'cinematic' | 'luxury',
+        maxChars,
+        agentVoiceNotes: req.query.agentVoiceNotes,
+      });
+    } catch (err: any) {
+      req.log.error({ err }, 'narration generation failed');
+      return reply.serviceUnavailable('Narration generation failed: ' + (err?.message ?? 'unknown'));
+    }
+
+    const text = result.text.length > maxChars
+      ? result.text.slice(0, maxChars).trim()
+      : result.text;
+
+    await db.update(schema.socialPosts).set({ narrationScript: text })
+      .where(eq(schema.socialPosts.id, post.id));
+
+    await recordAudit({
+      request: req,
+      action: 'other',
+      entityType: 'social_post',
+      entityId: post.id,
+      metadata: {
+        event: 'narration_generated',
+        mock: result.mock,
+        inputTokens: result.inputTokens,
+        outputTokens: result.outputTokens,
+        chars: text.length,
+        loopSec,
+      },
+    });
+
+    return { ok: true, text, mock: result.mock, maxChars };
   });
 }
