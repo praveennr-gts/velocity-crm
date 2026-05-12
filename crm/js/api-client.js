@@ -584,6 +584,12 @@
     // composer's narration budget math). Caller can override via
     // params.maxChars. Returns { ok, text, mock, maxChars }.
     generateNarration:(id,params)=>request("POST","/social-posts/"+encodeURIComponent(id)+"/generate-narration",{params:params||{}}),
+    // STATELESS generation — no post id required, nothing written to
+    // the DB. Composer uses these on AI Generate so the agent can
+    // preview AI output without committing the post. body = {
+    // listingId, tone, maxChars?, agentVoiceNotes?, photoCount? }.
+    generateCaptionStateless:  (body)=>request("POST","/social-marketing/generate-caption",  {body}),
+    generateNarrationStateless:(body)=>request("POST","/social-marketing/generate-narration",{body}),
     listAccounts:    (params)=>request("GET",   "/social-accounts",{params:params||{}}),
     getAccount:      (id)    =>request("GET",   "/social-accounts/"+encodeURIComponent(id)),
     upsertAccount:   (body)  =>request("POST",  "/social-accounts",{body}),

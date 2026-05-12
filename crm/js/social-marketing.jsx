@@ -1954,7 +1954,13 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // `initialPost.id` so handleSave can UPDATE that post in place
   // instead of inserting a duplicate row.
   const _init=initialPost||{};
-  const _editingId=initialPost?.id||null;
+  // _editingId starts from the initial post (if reopening) but is now
+  // STATE rather than a constant, so flows like "auto-save on first AI
+  // Generate" can promote a brand-new post to having a real API UUID
+  // without remounting the composer. Once set, every subsequent
+  // operation (AI Generate, Render, Save) treats this as an UPDATE
+  // against the same DB row instead of creating duplicates.
+  const[_editingId,_setEditingId]=useState(initialPost?.id||null);
   // Aspect ratio — hardcoded to 9:16 in v1 (universal across all
   // platforms, highest engagement in 2024-2025 data). Phase 2 brings
   // back format choice or auto-adapts server-side per platform.
@@ -2484,10 +2490,21 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // The API endpoint itself also has a mock fallback when no
   // ANTHROPIC_API_KEY is set, so it's always safe to call.
   const regenerate=async()=>{
-    const apiId=_editingId&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(_editingId)?_editingId:null;
-    if(apiId&&window.vSocialApi){
+    // STATELESS generation — calls Claude with the listing data
+    // inline, no post is created or modified. This matches the user
+    // intent of "show me what AI would write" — pure preview action.
+    // The post only gets persisted when the agent explicitly clicks
+    // Save / Publish. Avoids abandoned-draft pollution when the agent
+    // experiments with AI Generate then closes the composer without
+    // saving. (For automation pipelines that DO want to write the
+    // result to a specific post row, the per-post variant of this
+    // endpoint still exists — see vSocialApi.generateCaption(id).)
+    if(window.vSocialApi&&listing?.id){
       try{
-        const r=await window.vSocialApi.generateCaption(apiId);
+        const r=await window.vSocialApi.generateCaptionStateless({
+          listingId:listing.id,
+          tone,
+        });
         if(r&&typeof r.text==="string"){
           setCaption(r.text);
           setToast&&setToast(r.mock?"Generated new caption (template)":"Generated new caption (AI)","");
@@ -2497,7 +2514,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
         console.warn("[social] API caption generation failed, falling back to local:",e?.message||e);
       }
     }
-    // Local fallback — preserves prior behavior when offline / unsaved.
+    // Local fallback — preserves prior behavior when offline / API down.
     setCaption(generateUniversalCaption(listing));
     setToast&&setToast("Generated new caption","");
   };
@@ -2507,6 +2524,55 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // Until then, the agent edits the caption inline and clicks Save
   // to keep the post in their history; pasting into a platform is a
   // manual step done outside this app.
+
+  // Build the API payload from the current composer state. Used by
+  // both handleSave and ensureApiPostId (auto-save-on-first-action).
+  // Centralized so adding a new field only requires one edit.
+  const buildPostBodyForApi=()=>({
+    listingId:listing.id,
+    listingAddr:listing.addr,
+    listingCity:listing.city,
+    primaryPhoto:effectivePhotos[0]||(listing.photos||[])[0]||"",
+    caption,
+    narrationScript,
+    postType,
+    aspectRatio,
+    tone,
+    voice,
+    music,
+    customHeadline,
+    customSubhead,
+    customStatus,
+    customPrice,
+    hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,
+    photoOrder:photoState,
+    platforms:Array.from(selectedPlatforms),
+    scheduledAt:scheduleEnabled?scheduleAt:null,
+  });
+
+  // Ensure the composer has a real API post UUID. If the post was
+  // opened from the Recent Posts grid (or auto-promoted earlier in
+  // this session) _editingId is already a UUID and this is a no-op.
+  // Otherwise we POST the current composer state to /social-posts to
+  // create the row, promote _editingId so subsequent operations PATCH
+  // the same row, and return the new UUID. Callers that need an API
+  // id (AI Generate, Render, Publish) use this so the agent never has
+  // to manually save first.
+  const isUuid=(s)=>typeof s==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+  const ensureApiPostId=async()=>{
+    if(isUuid(_editingId))return _editingId;
+    if(!window.vSocialApi)return null;
+    try{
+      const created=await window.vSocialApi.createPost(buildPostBodyForApi());
+      if(created&&created.id){
+        _setEditingId(created.id);
+        return created.id;
+      }
+    }catch(e){
+      console.warn("[social] auto-save before AI action failed:",e?.message||e);
+    }
+    return null;
+  };
 
   // Save → write to localStorage history + close. When reopening a
   // saved post (`_editingId` set), we preserve the original id and
@@ -3157,10 +3223,18 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     //     local deterministic template, preserving
                     //     prior behavior.
                     const photoCount=photoState.filter(p=>p.included).length;
-                    const apiId=_editingId&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(_editingId)?_editingId:null;
-                    if(apiId&&window.vSocialApi){
+                    // STATELESS generation — server uses listing data
+                    // inline, doesn't write to any post row. Matches the
+                    // caption AI Generate pattern. Agent can preview AI
+                    // output without committing the post; the script
+                    // only gets persisted when they click Save / Publish.
+                    if(window.vSocialApi&&listing?.id){
                       try{
-                        const r=await window.vSocialApi.generateNarration(apiId);
+                        const r=await window.vSocialApi.generateNarrationStateless({
+                          listingId:listing.id,
+                          tone,
+                          photoCount,
+                        });
                         if(r&&typeof r.text==="string"){
                           setNarrationScript(r.text);
                           setToast&&setToast(r.mock?"Generated narration (template)":"Generated narration (AI)","");

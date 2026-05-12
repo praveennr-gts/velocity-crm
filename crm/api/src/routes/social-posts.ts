@@ -725,6 +725,90 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     return { ok: true, text, mock: result.mock };
   });
 
+  // ─── Stateless generation (no post required) ────────────────────────────
+  // Generates a caption or narration WITHOUT persisting anything. Used by
+  // the composer's AI Generate buttons so the agent can preview AI output
+  // without committing the post to the DB. The post-specific endpoints
+  // below ALSO exist for cases where we DO want to write the result back
+  // to a saved post (e.g., from an automation pipeline).
+  const StatelessGenerateBody = z.object({
+    listingId: z.string().min(1),
+    tone: z.enum(['energetic', 'cinematic', 'luxury']),
+    maxChars: z.coerce.number().int().positive().max(2000).optional(),
+    agentVoiceNotes: z.string().max(500).optional(),
+    // For narration only — used to size the script to the video loop.
+    photoCount: z.coerce.number().int().positive().max(50).optional(),
+  });
+
+  async function loadListing(listingId: string, reply: any) {
+    if (!listingsDb) {
+      reply.serviceUnavailable('Listings service unavailable');
+      return null;
+    }
+    const rows = await listingsDb.select().from(listingsSchema.listings)
+      .where(eq(listingsSchema.listings.id, listingId)).limit(1);
+    if (rows.length === 0) { reply.notFound('Listing not found'); return null; }
+    return rows[0]!;
+  }
+
+  f.post('/social-marketing/generate-caption', { schema: { body: StatelessGenerateBody } }, async (req, reply) => {
+    const { listingId, tone, maxChars: requestedMax, agentVoiceNotes } = req.body;
+    const listing = await loadListing(listingId, reply);
+    if (!listing) return;
+    const maxChars = requestedMax ?? 280;
+    let result;
+    try {
+      result = await generateCopy({
+        kind: 'caption',
+        listing: {
+          addr: listing.addr, city: listing.city, state: listing.state,
+          price: Number(listing.price), beds: listing.beds, baths: listing.baths,
+          sqft: listing.sqft, type: listing.type, status: listing.status,
+          description: listing.description ?? null,
+        },
+        tone, maxChars, agentVoiceNotes,
+      });
+    } catch (err: any) {
+      req.log.error({ err }, 'stateless caption generation failed');
+      return reply.serviceUnavailable('Caption generation failed: ' + (err?.message ?? 'unknown'));
+    }
+    const text = result.text.length > maxChars ? result.text.slice(0, maxChars).trim() : result.text;
+    return { ok: true, text, mock: result.mock };
+  });
+
+  f.post('/social-marketing/generate-narration', { schema: { body: StatelessGenerateBody } }, async (req, reply) => {
+    const { listingId, tone, maxChars: requestedMax, agentVoiceNotes, photoCount } = req.body;
+    const listing = await loadListing(listingId, reply);
+    if (!listing) return;
+    const slotMs = tone === 'energetic' ? 4500 : tone === 'luxury' ? 7500 : 6000;
+    const count = photoCount ?? 8;
+    const loopSec = Math.round(slotMs * (count + 1) / 1000);
+    const defaultMax = Math.max(80, Math.round(loopSec * 12.5));
+    const maxChars = requestedMax ?? defaultMax;
+    let result;
+    try {
+      result = await generateCopy({
+        kind: 'narration',
+        listing: {
+          addr: listing.addr, city: listing.city, state: listing.state,
+          price: Number(listing.price), beds: listing.beds, baths: listing.baths,
+          sqft: listing.sqft, type: listing.type, status: listing.status,
+          description: listing.description ?? null,
+        },
+        tone, maxChars, agentVoiceNotes,
+      });
+    } catch (err: any) {
+      req.log.error({ err }, 'stateless narration generation failed');
+      return reply.serviceUnavailable('Narration generation failed: ' + (err?.message ?? 'unknown'));
+    }
+    const text = result.text.length > maxChars ? result.text.slice(0, maxChars).trim() : result.text;
+    return { ok: true, text, mock: result.mock, maxChars };
+  });
+
+  // ─── Post-scoped generation (writes to a saved post) ─────────────────────
+  // Use these when you want the generation persisted on a specific post
+  // row (e.g. automation pipelines, or post-save regeneration). The
+  // composer's AI Generate buttons use the stateless variants above.
   f.post('/social-posts/:id/generate-narration', {
     schema: { params: IdParams, querystring: GenerateQuery },
   }, async (req, reply) => {
