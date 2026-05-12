@@ -842,43 +842,20 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             //    top-to-bottom. bp1 = -6% overshoots past 0% so the
             //    photo's left edge reaches the viewport while bright.
             {sf:1.50, st:1.0,  bp0:"100% 50%", bp1:"-6% 50%",  ox:"100%",oy:"50%", bgSize:"cover"},
-            // 5. Vertical T→B + zoom IN — settles zoomed on the property.
-            //    Starts wide at the top (full sky + property), pans
-            //    down while zooming in to land on the BOTTOM edge
-            //    (where the house / yard / landscaping is). ox:50%,
-            //    oy:100% pins the bottom edge so the zoom-in doesn't
-            //    pull the destination off-screen as scale grows.
-            {sf:1.0,  st:1.50, bp0:"50% 0%",   bp1:"50% 100%", ox:"50%", oy:"100%", bgSize:"auto 120%"},
-            // 6. Vertical B→T + zoom IN — exact zoom-mirror direction
-            //    of P5. Starts wide at the bottom, pans up while
-            //    zooming in to land on the TOP edge. ox:50%, oy:0%
-            //    pins the top destination edge.
-            {sf:1.0,  st:1.50, bp0:"50% 100%", bp1:"50% 0%",   ox:"50%", oy:"0%",   bgSize:"auto 120%"},
-            // 7. Vertical T→B + zoom OUT — mirror of P3/P4 but vertical.
-            //    Starts zoomed in on the TOP of the photo (oy:0% pins
-            //    the top edge during the enlarged state), pans down
-            //    while shrinking back to scale 1.0, ends at the BOTTOM
-            //    edge of the photo. bp1 Y overshoots 100% → 106% so
-            //    the yard/landscape at the bottom of the photo is
-            //    actually visible during the bright window, not just
-            //    during the fade-out.
-            {sf:1.50, st:1.0,  bp0:"50% 0%",   bp1:"50% 106%", ox:"50%", oy:"0%",   bgSize:"auto 120%"},
-            // 8. Vertical B→T + zoom OUT — exact mirror of P7.
-            //    Starts zoomed in on the BOTTOM (oy:100% pins bottom
-            //    edge during enlarged state), pans up while shrinking,
-            //    ends at the TOP edge. bp1 Y = -6% overshoots past 0%.
-            {sf:1.50, st:1.0,  bp0:"50% 100%", bp1:"50% -6%",  ox:"50%", oy:"100%", bgSize:"auto 120%"},
-            // 9. Diagonal TL→BR + zoom IN — settles zoomed on bottom-
+            // 5. Diagonal TL→BR + zoom IN — settles zoomed on bottom-
             //    right corner of the photo (property edge for many
             //    exterior shots). Starts wide at top-left, pans down-
             //    right while zooming in to land on BR. ox:100%, oy:100%
             //    pins the bottom-right destination so it stays at the
-            //    viewport corner as scale grows.
+            //    viewport corner as scale grows. Unlike pure vertical
+            //    pans, diagonals sweep through the whole photo (every
+            //    pixel is visible at some point) because bp X and bp Y
+            //    both traverse 0%→100%.
             {sf:1.0,  st:1.50, bp0:"0% 0%",    bp1:"100% 100%",ox:"100%",oy:"100%", bgSize:"auto 120%"},
-            // 10. Diagonal TR→BL + zoom IN — mirror of P9. Settles
-            //     zoomed on bottom-left corner. ox:0%, oy:100% pins BL.
+            // 6. Diagonal TR→BL + zoom IN — mirror of P5. Settles
+            //    zoomed on bottom-left corner. ox:0%, oy:100% pins BL.
             {sf:1.0,  st:1.50, bp0:"100% 0%",  bp1:"0% 100%",  ox:"0%",  oy:"100%", bgSize:"auto 120%"},
-            // 11. Diagonal BL→TR + zoom OUT — designed for real estate.
+            // 7. Diagonal BL→TR + zoom OUT — designed for real estate (was P11).
             //     Exterior shots typically have the subject (house) in
             //     the bottom-middle and sky in the upper portion. So we
             //     START zoomed in on the bottom-left corner (a tight
@@ -891,26 +868,28 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             //     bp1 X/Y overshoot (106% / -6%) so the top-right
             //     corner of the photo is reached during full visibility.
             {sf:1.50, st:1.0,  bp0:"0% 100%",  bp1:"106% -6%", ox:"0%",  oy:"100%", bgSize:"auto 120%"},
-            // 12. Diagonal BR→TL + zoom OUT — exact mirror of P11.
-            //     Starts zoomed on the bottom-RIGHT corner, pans up and
-            //     left to the top-left while pulling back to scale 1.0.
-            //     ox:100%, oy:100% pins the bottom-right during start.
-            //     bp1 X/Y = -6% / -6% overshoot past the top-left.
+            // 8. Diagonal BR→TL + zoom OUT — exact mirror of P7.
+            //    Starts zoomed on the bottom-RIGHT corner, pans up and
+            //    left to the top-left while pulling back to scale 1.0.
+            //    ox:100%, oy:100% pins the bottom-right during start.
+            //    bp1 X/Y = -6% / -6% overshoot past the top-left.
             {sf:1.50, st:1.0,  bp0:"100% 100%",bp1:"-6% -6%",  ox:"100%",oy:"100%", bgSize:"auto 120%"},
-            // 13. Pure horizontal pan L→R, no zoom. Calm surveying feel
-            //     — shows the whole image edge-to-edge without zoom drama.
-            //     Works particularly well in 9:16 where the eye benefits
-            //     from time to take in detail. bp1 overshoots to 106% so
-            //     the right edge is reached during the bright window.
+            // 9. Pure horizontal pan L→R, no zoom. Calm surveying feel
+            //    — shows the whole image edge-to-edge without zoom drama.
+            //    Works particularly well in 9:16 where the eye benefits
+            //    from time to take in detail. bp1 overshoots to 106% so
+            //    the right edge is reached during the bright window.
             {sf:1.0,  st:1.0,  bp0:"0% 50%",   bp1:"106% 50%", ox:"50%", oy:"50%",  bgSize:"cover"},
-            // 14. Pure horizontal pan R→L, no zoom. Mirror of P13.
+            // 10. Pure horizontal pan R→L, no zoom. Mirror of P9.
             {sf:1.0,  st:1.0,  bp0:"100% 50%", bp1:"-6% 50%",  ox:"50%", oy:"50%",  bgSize:"cover"},
-            // NOTE: 8 additional patterns were evaluated and retired from
-            // this Social Marketing set (sky-landing diagonals, pure
-            // center zooms, pure vertical pans). They may be strong
-            // candidates for the future Listing Video / YouTube product
-            // (16:9 aspect). Full specs preserved in
-            // docs/KEN_BURNS_PATTERNS_REFERENCE.md so we don't re-derive.
+            // NOTE: 12 additional patterns were evaluated and retired
+            // from this Social Marketing set: 4 vertical pan+zoom variants
+            // (only show ~65% of photo width — center slice only), plus
+            // 4 sky-landing diagonals, 2 pure center zooms, and 2 pure
+            // vertical pans. All retired patterns may be strong candidates
+            // for the future Listing Video / YouTube product (16:9 aspect)
+            // where the geometry inverts and they become viable. Full
+            // specs preserved in docs/KEN_BURNS_PATTERNS_REFERENCE.md.
           ];
           // DEBUG override: when overridePattern is a number 0..7,
           // every photo uses that single pattern so it can be
@@ -2571,7 +2550,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 patterns are finalized. */}
             {postType==="video"&&(
               <div style={{marginTop:14,display:"flex",flexWrap:"wrap",gap:6,justifyContent:"center",alignItems:"center",maxWidth:"100%"}}>
-                {[0,1,2,3,4,5,6,7,8,9,10,11,12,13].map(n=>{
+                {[0,1,2,3,4,5,6,7,8,9].map(n=>{
                   const active=overridePattern===n;
                   return(
                     <button key={n} onClick={()=>setOverridePattern(n)} style={{padding:"4px 7px",borderRadius:4,border:active?"1px solid #5a52e0":"1px solid #2d2640",background:active?"#5a52e0":"#181426",color:active?"#fff":"#94a3b8",fontSize:10,fontWeight:700,letterSpacing:".4px",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",transition:"background .12s, border-color .12s, color .12s",minWidth:22}}>{n+1}</button>
