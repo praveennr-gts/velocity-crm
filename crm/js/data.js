@@ -206,15 +206,21 @@ const PEXELS_LISTING_PHOTOS=[
   "https://images.pexels.com/photos/1438832/pexels-photo-1438832.jpeg?auto=compress&cs=tinysrgb&w=1600",
   "https://images.pexels.com/photos/2724749/pexels-photo-2724749.jpeg?auto=compress&cs=tinysrgb&w=1600",
   "https://images.pexels.com/photos/2102587/pexels-photo-2102587.jpeg?auto=compress&cs=tinysrgb&w=1600",
+  // Pool expanded to 10 so Social Marketing previews can exercise all
+  // 8 Ken Burns patterns (P1-P8) plus a couple of repeats for testing
+  // continuity across pattern wraparound.
+  "https://images.pexels.com/photos/1029599/pexels-photo-1029599.jpeg?auto=compress&cs=tinysrgb&w=1600",
+  "https://images.pexels.com/photos/259588/pexels-photo-259588.jpeg?auto=compress&cs=tinysrgb&w=1600",
+  "https://images.pexels.com/photos/2360673/pexels-photo-2360673.jpeg?auto=compress&cs=tinysrgb&w=1600",
 ];
 let _mkLCounter=0;
 function mkL(addr,city,price,beds,baths,sqft,type,status,pflio,laIc,laDt,laAct){
   const idx=_mkLCounter++;
-  // Take 7 photos starting at a per-listing offset, wrapping around the
-  // pool. Each listing gets a different rotation so two adjacent
-  // listings don't show identical first photos. (7 photos = full pool;
-  // every listing shows every home photo in a unique order.)
-  const photoCount=7;
+  // Take 10 photos starting at a per-listing offset, wrapping around
+  // the pool. Each listing gets a different rotation so two adjacent
+  // listings don't show identical first photos. (10 photos = full
+  // pool; every listing shows every home photo in a unique order.)
+  const photoCount=10;
   const photos=[];
   for(let i=0;i<photoCount;i++){
     photos.push(PEXELS_LISTING_PHOTOS[(idx+i)%PEXELS_LISTING_PHOTOS.length]);
