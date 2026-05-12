@@ -26,7 +26,7 @@ import { submitRender, registerMockCallbackDispatcher, isShotstackLive } from '.
 import { buildShotstackEdit } from '../lib/shotstack-spec.js';
 import { listingsDb, schema as listingsSchema } from '../db/listings-client.js';
 import { synthesizeVoice, isAzureSpeechLive } from '../lib/azure-speech.js';
-import { generateCopy, isAnthropicLive } from '../lib/anthropic.js';
+import { generateCopy, isAnthropicLive, lintCopy } from '../lib/anthropic.js';
 
 // ── Zod schemas ─────────────────────────────────────────────────────────────
 const POST_TYPES    = ['video', 'carousel', 'photo'] as const;
@@ -803,6 +803,31 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     }
     const text = result.text.length > maxChars ? result.text.slice(0, maxChars).trim() : result.text;
     return { ok: true, text, mock: result.mock, maxChars };
+  });
+
+  // ─── Compliance lint (Stage 8) ──────────────────────────────────────────
+  // Fair Housing Act gatekeeper. The frontend Calls this with the current
+  // caption / narration; the response is a list of issues with snippet,
+  // severity, reason, and a suggested rewrite. The agent decides whether
+  // to act — we never block Publish on lint output. It's an advisor, not
+  // a guard. (Blocking would create perverse incentive: agents start
+  // working around the linter instead of writing better copy.)
+  //
+  // Stateless: doesn't read or write any post row. The current draft
+  // lives in the composer's local state until Save.
+  const LintBody = z.object({
+    text: z.string().min(1).max(5000),
+    kind: z.enum(['caption', 'narration']),
+  });
+  f.post('/social-marketing/lint-copy', { schema: { body: LintBody } }, async (req, reply) => {
+    const { text, kind } = req.body;
+    try {
+      const result = await lintCopy({ text, kind });
+      return { ok: true, issues: result.issues, mock: result.mock };
+    } catch (err: any) {
+      req.log.error({ err }, 'compliance lint failed');
+      return reply.serviceUnavailable('Compliance check failed: ' + (err?.message ?? 'unknown'));
+    }
   });
 
   // ─── Post-scoped generation (writes to a saved post) ─────────────────────

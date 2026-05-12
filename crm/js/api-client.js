@@ -590,6 +590,9 @@
     // listingId, tone, maxChars?, agentVoiceNotes?, photoCount? }.
     generateCaptionStateless:  (body)=>request("POST","/social-marketing/generate-caption",  {body}),
     generateNarrationStateless:(body)=>request("POST","/social-marketing/generate-narration",{body}),
+    // Stage 8 compliance lint. body = { text, kind:"caption"|"narration" }.
+    // Returns { issues:[{snippet, severity, reason, suggestion, category?}], mock }.
+    lintCopy:                  (body)=>request("POST","/social-marketing/lint-copy",         {body}),
     listAccounts:    (params)=>request("GET",   "/social-accounts",{params:params||{}}),
     getAccount:      (id)    =>request("GET",   "/social-accounts/"+encodeURIComponent(id)),
     upsertAccount:   (body)  =>request("POST",  "/social-accounts",{body}),

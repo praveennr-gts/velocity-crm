@@ -367,6 +367,71 @@ function generateUniversalCaption(L){
 // we target 85% of that to leave breathing room (intentional pauses,
 // slight rate variation between voices). Floored at 60 so even very
 // short videos generate something usable rather than a stub.
+// ── Stage 8 compliance lint panel ─────────────────────────────────────────
+// Renders below caption / narration textareas after the agent clicks
+// "Check FHA". Three visual states:
+//   - issues.length === 0 → small green confirmation strip
+//   - issues.length  >  0 → list of issue cards (severity-colored, with
+//     snippet, reason, suggested rewrite, and an Apply button that does
+//     an in-place search/replace)
+//   - stale === true      → amber strip prompting the agent to re-check,
+//     since they've edited since the last lint
+// onApply: (issue) => void — applies the suggestion in place.
+// onRecheck: () => void — re-runs the lint with current text.
+// onDismiss: () => void — clears the panel.
+function LintPanel({issues,mock,stale,onApply,onRecheck,onDismiss}){
+  // Severity → border + accent color. Matches the rest of the dark UI
+  // (#ef4444 red high, #f59e0b amber medium, #64748b slate low).
+  const colorBySev={high:"#ef4444",medium:"#f59e0b",low:"#64748b"};
+  const labelBySev={high:"FHA VIOLATION",medium:"RISKY LANGUAGE",low:"STYLE"};
+  // Clean state (no issues found) — collapsed strip with a check icon.
+  if(!issues.length){
+    return (
+      <div style={{marginTop:10,display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 12px",background:"rgba(16,185,129,.10)",border:"1px solid rgba(16,185,129,.35)",borderRadius:8,fontSize:11,color:"#10b981",fontWeight:600,letterSpacing:".2px"}}>
+        <span style={{display:"inline-flex",alignItems:"center",gap:6}}>
+          <span style={{width:14,height:14,borderRadius:"50%",background:"#10b981",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#fff",fontSize:9,fontWeight:900}}>✓</span>
+          No Fair Housing concerns found{mock?" (regex check)":""}
+        </span>
+        <button onClick={onDismiss} style={{background:"transparent",border:"none",color:"#64748b",cursor:"pointer",padding:"2px 6px",fontSize:11,fontWeight:600}} title="Dismiss">×</button>
+      </div>
+    );
+  }
+  return (
+    <div style={{marginTop:10,display:"flex",flexDirection:"column",gap:6}}>
+      {/* Header strip — issue count + recheck/dismiss actions. */}
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"8px 12px",background:"rgba(239,68,68,.08)",border:"1px solid rgba(239,68,68,.35)",borderRadius:8,fontSize:11,color:"#fca5a5",fontWeight:700,letterSpacing:".2px"}}>
+        <span>{issues.length} Fair Housing issue{issues.length===1?"":"s"} to review{mock?" (regex check)":""}</span>
+        <span style={{display:"inline-flex",gap:6}}>
+          {stale&&(<button onClick={onRecheck} style={{background:"#0f1720",border:"1px solid rgba(245,158,11,.5)",color:"#f59e0b",cursor:"pointer",padding:"3px 8px",fontSize:10,fontWeight:700,borderRadius:4,letterSpacing:".2px"}}>Re-check</button>)}
+          <button onClick={onDismiss} style={{background:"transparent",border:"none",color:"#64748b",cursor:"pointer",padding:"2px 6px",fontSize:14,fontWeight:600}} title="Dismiss">×</button>
+        </span>
+      </div>
+      {/* Per-issue cards. Severity color drives the left border accent
+          so the eye picks out reds before yellows. */}
+      {issues.map((issue,idx)=>{
+        const c=colorBySev[issue.severity]||"#64748b";
+        return (
+          <div key={idx} style={{padding:"10px 12px",background:"#0f1720",border:"1px solid #2d2640",borderLeft:`3px solid ${c}`,borderRadius:6,fontSize:11.5,color:"#cbd5e1",lineHeight:1.5}}>
+            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
+              <span style={{fontSize:9,fontWeight:800,letterSpacing:".5px",color:c,background:`${c}22`,padding:"2px 6px",borderRadius:3}}>{labelBySev[issue.severity]||issue.severity?.toUpperCase()}</span>
+              {issue.category&&(<span style={{fontSize:9,color:"#64748b",letterSpacing:".3px",textTransform:"uppercase"}}>{issue.category}</span>)}
+            </div>
+            <div style={{marginBottom:4}}>
+              <span style={{color:"#94a3b8"}}>Flagged: </span>
+              <span style={{color:"#fbbf24",fontWeight:600}}>&ldquo;{issue.snippet}&rdquo;</span>
+            </div>
+            <div style={{color:"#94a3b8",marginBottom:6}}>{issue.reason}</div>
+            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,padding:"6px 8px",background:"rgba(90,82,224,.08)",border:"1px dashed rgba(90,82,224,.4)",borderRadius:4}}>
+              <span style={{flex:1,minWidth:0,color:"#cbd5e1"}}><span style={{color:"#5a52e0",fontWeight:700}}>Suggestion: </span>{issue.suggestion}</span>
+              <button onClick={()=>onApply(issue)} style={{background:"#5a52e0",border:"none",color:"#fff",cursor:"pointer",padding:"4px 10px",fontSize:10,fontWeight:700,borderRadius:4,letterSpacing:".3px",whiteSpace:"nowrap"}}>Apply</button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function computeNarrationBudget({tone,photoCount}){
   const slot=tone==="energetic"?2000:tone==="luxury"?5000:3500;
   const photos=Math.max(1,photoCount||8);
@@ -2046,6 +2111,60 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // in the LATER response overwriting the EARLIER one's text).
   const[captionBusy,setCaptionBusy]=useState(false);
   const[narrationBusy,setNarrationBusy]=useState(false);
+  // Stage 8 compliance lint. Per-textarea: { busy, issues, lastTextAtCheck }.
+  // lastTextAtCheck records the text snapshot the issues were derived from
+  // so we can show a stale-warning badge if the agent edits afterward.
+  const[captionLint,setCaptionLint]=useState({busy:false,issues:null,checkedAt:null});
+  const[narrationLint,setNarrationLint]=useState({busy:false,issues:null,checkedAt:null});
+  // Run a compliance lint on either the caption or the narration. The
+  // server is Claude-powered (Fair Housing trained system prompt) with
+  // a regex fallback when no ANTHROPIC_API_KEY is set, so this always
+  // returns SOMETHING — never throws "no AI configured."
+  const runLint=async(kind)=>{
+    const text=kind==="caption"?caption:narrationScript;
+    if(!text||!text.trim())return;
+    const setLint=kind==="caption"?setCaptionLint:setNarrationLint;
+    setLint(prev=>({...prev,busy:true}));
+    try{
+      if(window.vSocialApi){
+        const r=await window.vSocialApi.lintCopy({text,kind});
+        if(r&&Array.isArray(r.issues)){
+          setLint({busy:false,issues:r.issues,checkedAt:text,mock:!!r.mock});
+          setToast&&setToast(r.issues.length?`${r.issues.length} compliance issue${r.issues.length===1?"":"s"} found`:"No compliance issues found","");
+          return;
+        }
+      }
+      // No API client (shouldn't happen in normal flow) — surface a hint.
+      setLint({busy:false,issues:[],checkedAt:text});
+      setToast&&setToast("Compliance check unavailable","");
+    }catch(e){
+      console.warn("[social] lint failed:",e?.message||e);
+      setLint(prev=>({...prev,busy:false}));
+      setToast&&setToast("Compliance check failed","");
+    }
+  };
+  // Apply a single suggestion in place. We do a simple first-occurrence
+  // replace — the snippet from the lint response is always a verbatim
+  // substring of the original text, so indexOf is safe. The issue is
+  // removed from the panel after apply so the agent sees forward
+  // progress.
+  const applyLintSuggestion=(kind,issue)=>{
+    const text=kind==="caption"?caption:narrationScript;
+    const setText=kind==="caption"?setCaption:setNarrationScript;
+    const setLint=kind==="caption"?setCaptionLint:setNarrationLint;
+    const idx=text.indexOf(issue.snippet);
+    if(idx<0){
+      setToast&&setToast("Couldn't locate the flagged phrase — it may have been edited","");
+      return;
+    }
+    const next=text.slice(0,idx)+issue.suggestion+text.slice(idx+issue.snippet.length);
+    setText(next);
+    setLint(prev=>({...prev,issues:(prev.issues||[]).filter(i=>i!==issue),checkedAt:next}));
+  };
+  const dismissLint=(kind)=>{
+    const setLint=kind==="caption"?setCaptionLint:setNarrationLint;
+    setLint({busy:false,issues:null,checkedAt:null});
+  };
   // Per-post platform selection. Defaults to all four (broadcast-to-
   // all) since that's the most common case. Agent can toggle off any
   // platform via the chips in the modal header. Hydrated from the
@@ -3147,24 +3266,28 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   practical lowest-common-denominator. */}
               <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",marginBottom:10}}>
                 <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase"}}>Social Media Post</div>
-                {(()=>{
-                  const MAX=280;
-                  const remaining=MAX-caption.length;
-                  const over=remaining<0;
-                  const num=over?Math.abs(remaining):remaining;
-                  const verb=over?"Over":"Left";
-                  // Only the count + verb turn red when over the limit.
-                  // The trailing "of {MAX} Char Max" stays muted gray so
-                  // the eye is drawn to the action item (the number),
-                  // not the static context. Amber warning band removed
-                  // — only two visual states (under = gray, over = red).
-                  return (
-                    <div style={{fontSize:11,letterSpacing:".2px",fontWeight:over?700:500,transition:"color .15s",color:"#64748b"}}>
-                      <span style={{color:over?"#ef4444":"#64748b"}}>{num} {verb}</span>
-                      {" of "}{MAX}{" Char Max"}
-                    </div>
-                  );
-                })()}
+                {/* Right side: Check FHA link + character counter. Stage 8
+                    compliance lint lives inline next to the counter since
+                    they're both "post-write status" indicators — bundling
+                    them keeps the eye in one spot. */}
+                <div style={{display:"flex",alignItems:"baseline",gap:10}}>
+                  <button onClick={()=>runLint("caption")} disabled={captionLint.busy||!caption.trim()} title="Run a Fair Housing Act compliance check on this caption" style={{background:"transparent",border:"none",padding:0,cursor:captionLint.busy?"wait":(caption.trim()?"pointer":"not-allowed"),fontSize:11,fontWeight:700,letterSpacing:".2px",color:captionLint.busy?"#5a52e0":(caption.trim()?"#94a3b8":"#475569"),display:"inline-flex",alignItems:"center",gap:5,opacity:caption.trim()?1:.6}} onMouseEnter={e=>{if(captionLint.busy||!caption.trim())return;e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(captionLint.busy||!caption.trim())return;e.currentTarget.style.color="#94a3b8";}}>
+                    {captionLint.busy?<span className="v-busydots" aria-label="Checking"><span/><span/><span/></span>:(<><Ic name="ShieldCheck" size={12} style={{color:"currentColor"}}/>Check FHA</>)}
+                  </button>
+                  {(()=>{
+                    const MAX=280;
+                    const remaining=MAX-caption.length;
+                    const over=remaining<0;
+                    const num=over?Math.abs(remaining):remaining;
+                    const verb=over?"Over":"Left";
+                    return (
+                      <div style={{fontSize:11,letterSpacing:".2px",fontWeight:over?700:500,transition:"color .15s",color:"#64748b"}}>
+                        <span style={{color:over?"#ef4444":"#64748b"}}>{num} {verb}</span>
+                        {" of "}{MAX}{" Char Max"}
+                      </div>
+                    );
+                  })()}
+                </div>
               </div>
               <div style={{flex:1,minHeight:0,position:"relative",display:"flex",flexDirection:"column",border:"1px solid #2d2640",borderRadius:8,overflow:"hidden",background:"#181426"}}>
                 <textarea className="vp-scroll-dark" value={caption} onChange={e=>setCaption(e.target.value)} style={{flex:1,minHeight:80,background:"#181426",border:"none",padding:"12px 14px",fontSize:13,color:"#cbd5e1",fontFamily:"inherit",lineHeight:1.55,resize:"none",outline:"none",whiteSpace:"pre-wrap"}}/>
@@ -3176,10 +3299,30 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     regenerate() busy guard, but the disabled visual
                     is the real fix). */}
                 <button onClick={regenerate} disabled={captionBusy} style={{width:"100%",background:captionBusy?"#100c20":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:captionBusy?"#5a52e0":"#cbd5e1",fontSize:12,fontWeight:700,cursor:captionBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px"}} onMouseEnter={e=>{if(captionBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(captionBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
-                  <Ic name={captionBusy?"RefreshCw":"Sparkles"} size={14} style={{color:"currentColor",animation:captionBusy?"spin 1s linear infinite":undefined}}/>
-                  {captionBusy?<>Generating<span className="v-busydots"><span/><span/><span/></span></>:"AI Generate"}
+                  {captionBusy?(
+                    <span className="v-busydots" aria-label="Generating"><span/><span/><span/></span>
+                  ):(<>
+                    <Ic name="Sparkles" size={14} style={{color:"currentColor"}}/>
+                    AI Generate
+                  </>)}
                 </button>
               </div>
+              {/* Compliance lint result panel — only renders after Check
+                  FHA has been clicked. Empty array = clean (small green
+                  confirmation); non-empty = list of issue cards with
+                  suggestion + Apply. The stale indicator triggers when
+                  the caption text differs from the snapshot at check
+                  time, so the agent knows to re-run after edits. */}
+              {captionLint.issues!==null&&(
+                <LintPanel
+                  issues={captionLint.issues}
+                  mock={captionLint.mock}
+                  stale={captionLint.checkedAt!==caption}
+                  onApply={(issue)=>applyLintSuggestion("caption",issue)}
+                  onRecheck={()=>runLint("caption")}
+                  onDismiss={()=>dismissLint("caption")}
+                />
+              )}
             </div>
             {/* Voiceover dropdown moved to Tools column (paired with
                 Music). Narration script stays here in Caption since
@@ -3199,6 +3342,10 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     gray → amber (last 15%) → red (over). */}
                 <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",marginBottom:10}}>
                   <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase"}}>Video Narration</div>
+                  <div style={{display:"flex",alignItems:"baseline",gap:10}}>
+                  <button onClick={()=>runLint("narration")} disabled={narrationLint.busy||!narrationScript.trim()} title="Run a Fair Housing Act compliance check on this narration" style={{background:"transparent",border:"none",padding:0,cursor:narrationLint.busy?"wait":(narrationScript.trim()?"pointer":"not-allowed"),fontSize:11,fontWeight:700,letterSpacing:".2px",color:narrationLint.busy?"#5a52e0":(narrationScript.trim()?"#94a3b8":"#475569"),display:"inline-flex",alignItems:"center",gap:5,opacity:narrationScript.trim()?1:.6}} onMouseEnter={e=>{if(narrationLint.busy||!narrationScript.trim())return;e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(narrationLint.busy||!narrationScript.trim())return;e.currentTarget.style.color="#94a3b8";}}>
+                    {narrationLint.busy?<span className="v-busydots" aria-label="Checking"><span/><span/><span/></span>:(<><Ic name="ShieldCheck" size={12} style={{color:"currentColor"}}/>Check FHA</>)}
+                  </button>
                   {(()=>{
                     const slot=tone==="energetic"?2000:tone==="luxury"?5000:3500;
                     const included=photoState.filter(p=>p.included).length||1;
@@ -3221,6 +3368,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       </div>
                     );
                   })()}
+                  </div>
                 </div>
                 <div style={{flex:1,minHeight:0,position:"relative",display:"flex",flexDirection:"column",border:"1px solid #2d2640",borderRadius:8,overflow:"hidden",background:"#181426"}}>
                   {/* lineHeight matches the caption textarea (1.55) —
@@ -3285,9 +3433,23 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       setNarrationBusy(false);
                     }
                   }} disabled={narrationBusy} style={{width:"100%",background:narrationBusy?"#100c20":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:narrationBusy?"#5a52e0":"#cbd5e1",fontSize:12,fontWeight:700,cursor:narrationBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px"}} onMouseEnter={e=>{if(narrationBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(narrationBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
-                    <Ic name={narrationBusy?"RefreshCw":"Sparkles"} size={14} style={{animation:narrationBusy?"spin 1s linear infinite":undefined}}/> {narrationBusy?<>Generating<span className="v-busydots"><span/><span/><span/></span></>:"AI Generate"}
+                    {narrationBusy?(
+                      <span className="v-busydots" aria-label="Generating"><span/><span/><span/></span>
+                    ):(<>
+                      <Ic name="Sparkles" size={14}/> AI Generate
+                    </>)}
                   </button>
                 </div>
+                {narrationLint.issues!==null&&(
+                  <LintPanel
+                    issues={narrationLint.issues}
+                    mock={narrationLint.mock}
+                    stale={narrationLint.checkedAt!==narrationScript}
+                    onApply={(issue)=>applyLintSuggestion("narration",issue)}
+                    onRecheck={()=>runLint("narration")}
+                    onDismiss={()=>dismissLint("narration")}
+                  />
+                )}
                 {voice==="cloned"&&(
                   <div style={{fontSize:9.5,color:"#475569",marginTop:6,lineHeight:1.5}}>
                     Your cloned voice ships in Phase 2 — record 60s of audio once, narrate every listing forever.

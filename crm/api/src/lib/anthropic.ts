@@ -304,3 +304,205 @@ export async function generateCopy(input: GenerateInput): Promise<GenerateResult
   }
   return callAnthropic(input);
 }
+
+// ── Compliance lint (Stage 8) ───────────────────────────────────────────────
+// Real estate posts are a Fair Housing Act minefield. A caption that
+// mentions "great schools" or "perfect family neighborhood" can trigger
+// HUD complaints — and brokerages get fined, not the agent. This linter
+// is the safety net before the agent hits Publish.
+//
+// Two modes (same pattern as the generator):
+//   • MOCK (no key): regex-based detection across the known violation
+//     vocabulary. Catches the obvious phrases, misses subtle stuff.
+//   • LIVE (key set): Claude with a Fair-Housing-trained prompt that
+//     understands context (e.g., "family room" = OK furniture term;
+//     "great for families" = familial-status discrimination).
+
+export interface LintIssue {
+  /** The flagged text (verbatim substring of the input). */
+  snippet: string;
+  /** 'high' = clear FHA violation, 'medium' = risky language,
+   *  'low' = stylistic concern (overstatement, vague claim). */
+  severity: 'high' | 'medium' | 'low';
+  /** Plain-English explanation suitable for showing the agent. */
+  reason: string;
+  /** Suggested replacement (kept short — a single phrase / sentence). */
+  suggestion: string;
+  /** Which Fair Housing protected class this hits, when applicable. */
+  category?: 'race' | 'color' | 'religion' | 'national-origin' | 'sex' | 'familial-status' | 'disability' | 'style';
+}
+
+export interface LintInput {
+  text: string;
+  kind: 'caption' | 'narration';
+}
+
+export interface LintResult {
+  issues: LintIssue[];
+  mock: boolean;
+  inputTokens?: number;
+  outputTokens?: number;
+}
+
+// ── Mock mode: regex sweep ─────────────────────────────────────────────────
+// Covers the canonical HUD examples + the common-sense extensions
+// (private schools, walking distance to X). Each pattern has a fixed
+// suggestion + severity. Phrases meant to match WORD-BOUNDED to avoid
+// false positives ("masters" matches "master suite" — guarded with \b).
+const REGEX_RULES: Array<{
+  pattern: RegExp;
+  severity: LintIssue['severity'];
+  category: LintIssue['category'];
+  reason: string;
+  suggestion: string;
+}> = [
+  // Familial status — most common violation in real estate copy
+  { pattern: /\bperfect\s+(?:for\s+)?famil(?:y|ies)\b/i, severity: 'high', category: 'familial-status',
+    reason: '"Perfect for family" violates FHA familial-status protection.',
+    suggestion: 'Describe the home, not who should live in it ("spacious living areas, generous bedrooms").' },
+  { pattern: /\bgreat\s+(?:for\s+)?(?:kids?|children|famil(?:y|ies))\b/i, severity: 'high', category: 'familial-status',
+    reason: '"Great for kids/families" implies preference based on familial status.',
+    suggestion: 'Lead with features: "five bedrooms, fenced yard, attached garage."' },
+  { pattern: /\bfamily\s+home\b/i, severity: 'medium', category: 'familial-status',
+    reason: '"Family home" can be read as preferring families over individuals/couples.',
+    suggestion: 'Use "spacious home" or describe the bedroom count directly.' },
+  { pattern: /\bideal\s+for\s+(?:retir(?:ees?|ed)|seniors|empty.?nesters)\b/i, severity: 'high', category: 'familial-status',
+    reason: 'Targeting by life-stage is familial-status discrimination.',
+    suggestion: 'Describe the features that make it suitable ("single-level living, low-maintenance lot").' },
+  // National origin / religion / race
+  { pattern: /\b(?:christian|catholic|jewish|muslim|hindu)\s+(?:neighborhood|community|area)\b/i, severity: 'high', category: 'religion',
+    reason: 'Religious descriptors of neighborhoods violate FHA.',
+    suggestion: 'Remove the religious modifier and describe what the area offers (parks, restaurants, transit).' },
+  { pattern: /\b(?:exclusive|select|private)\s+(?:neighborhood|community)\b/i, severity: 'medium', category: 'race',
+    reason: '"Exclusive neighborhood" historically signals racial steering.',
+    suggestion: 'Say what makes it desirable: "gated", "low-traffic", "tree-lined".' },
+  // Disability
+  { pattern: /\bwalking\s+distance\s+to\b/i, severity: 'medium', category: 'disability',
+    reason: '"Walking distance" can exclude buyers with mobility limitations.',
+    suggestion: 'Use "minutes from" or give the actual distance ("0.4 miles to subway").' },
+  { pattern: /\b(?:no\s+wheelchairs?|able.?bodied)\b/i, severity: 'high', category: 'disability',
+    reason: 'Explicit disability exclusion violates FHA.',
+    suggestion: 'Remove entirely.' },
+  // Steering by schools (especially "good schools" / "private schools")
+  { pattern: /\b(?:great|excellent|top.?rated|good)\s+schools?\b/i, severity: 'medium', category: 'familial-status',
+    reason: 'School quality is often a proxy for demographic steering — avoid in copy.',
+    suggestion: 'If schools matter, name the district neutrally ("served by X school district").' },
+  // Vague overstatement (low severity, style concern)
+  { pattern: /\bonce.in.a.lifetime\b/i, severity: 'low', category: 'style',
+    reason: 'Hyperbole that draws skepticism more than interest.',
+    suggestion: 'Lead with a specific fact ("first time on market in 18 years").' },
+  { pattern: /\bmust.see\b/i, severity: 'low', category: 'style',
+    reason: 'Generic phrase that doesn\'t differentiate the listing.',
+    suggestion: 'Show, don\'t tell — describe the one feature that makes it must-see.' },
+];
+
+function lintRegex(text: string): LintIssue[] {
+  const issues: LintIssue[] = [];
+  for (const rule of REGEX_RULES) {
+    const m = text.match(rule.pattern);
+    if (m) {
+      issues.push({
+        snippet: m[0],
+        severity: rule.severity,
+        reason: rule.reason,
+        suggestion: rule.suggestion,
+        category: rule.category,
+      });
+    }
+  }
+  return issues;
+}
+
+// ── Live mode: Claude-as-linter ────────────────────────────────────────────
+const SYSTEM_PROMPT_LINT = `You are a Fair Housing Act compliance reviewer for real-estate marketing copy. Your job is to find phrases that violate FHA's 7 protected classes (race, color, religion, national origin, sex, familial status, disability) OR that read as discriminatory steering even if technically legal.
+
+Method:
+- Read the entire input.
+- Identify the smallest exact substring that triggers each concern.
+- Be precise: "family room" is fine (a furniture term); "great for families" is not (familial status preference).
+- Don't over-flag. Stylistic issues are LOW severity, not HIGH.
+
+For each issue, output an entry with:
+- snippet: the exact substring from the input (must be a verbatim match)
+- severity: "high" (clear FHA violation), "medium" (risky/steering), or "low" (style)
+- category: one of "race", "color", "religion", "national-origin", "sex", "familial-status", "disability", "style"
+- reason: one short sentence the agent will read
+- suggestion: one short rewrite the agent can use directly
+
+Output FORMAT — and this is strict: respond with a single JSON object, no markdown, no preamble:
+{"issues":[{"snippet":"...","severity":"...","category":"...","reason":"...","suggestion":"..."}]}
+
+If the text has no concerns, respond with:
+{"issues":[]}
+
+Output ONLY the JSON. No explanations before or after.`;
+
+async function callAnthropicLint(input: LintInput): Promise<LintResult> {
+  const userPrompt = `Kind: ${input.kind}\n\nText:\n${input.text}`;
+  const res = await fetch(ANTHROPIC_API_URL, {
+    method: 'POST',
+    headers: {
+      'x-api-key': env.ANTHROPIC_API_KEY!,
+      'anthropic-version': ANTHROPIC_VERSION,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: env.ANTHROPIC_MODEL,
+      // Generous cap — issue list could be 5-6 entries on a particularly
+      // bad caption. ~80 tokens per issue × 8 max = 640 tokens, round up.
+      max_tokens: 800,
+      system: SYSTEM_PROMPT_LINT,
+      messages: [{ role: 'user', content: userPrompt }],
+    }),
+  });
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => '');
+    throw new Error(`Anthropic lint failed: ${res.status} ${errBody.slice(0, 500)}`);
+  }
+  const data = await res.json() as {
+    content: Array<{ type: string; text?: string }>;
+    usage?: { input_tokens: number; output_tokens: number };
+  };
+  let raw = (data.content || [])
+    .filter(c => c.type === 'text')
+    .map(c => c.text || '')
+    .join('')
+    .trim();
+  // Strip code fences if Claude adds them despite the prompt.
+  raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+  let parsed: { issues?: LintIssue[] };
+  try { parsed = JSON.parse(raw); } catch {
+    throw new Error('Anthropic lint returned non-JSON: ' + raw.slice(0, 200));
+  }
+  const issues = Array.isArray(parsed.issues) ? parsed.issues : [];
+  // Normalize + filter to known severities/categories so the frontend
+  // doesn't receive surprises from the model.
+  const okSeverity = new Set(['high', 'medium', 'low']);
+  const cleaned: LintIssue[] = issues
+    .filter(i => i && typeof i.snippet === 'string' && okSeverity.has(i.severity))
+    .map(i => ({
+      snippet: String(i.snippet).slice(0, 200),
+      severity: i.severity,
+      reason: String(i.reason || '').slice(0, 300),
+      suggestion: String(i.suggestion || '').slice(0, 300),
+      category: i.category,
+    }));
+  return {
+    issues: cleaned,
+    mock: false,
+    inputTokens: data.usage?.input_tokens,
+    outputTokens: data.usage?.output_tokens,
+  };
+}
+
+/**
+ * Run a Fair Housing compliance lint over a caption or narration.
+ * Falls back to a regex sweep when no ANTHROPIC_API_KEY is set so
+ * the surface always returns something useful.
+ */
+export async function lintCopy(input: LintInput): Promise<LintResult> {
+  if (!isAnthropicLive()) {
+    return { issues: lintRegex(input.text), mock: true };
+  }
+  return callAnthropicLint(input);
+}

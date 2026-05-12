@@ -14,6 +14,11 @@ function Ic({name,size,style:s2}){
     Edit:<svg {...p}><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>,
     Trash:<svg {...p}><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3"/></svg>,
     Sparkles:<svg {...p}><path d="M12 3l1.9 5.8a2 2 0 001.3 1.3L21 12l-5.8 1.9a2 2 0 00-1.3 1.3L12 21l-1.9-5.8a2 2 0 00-1.3-1.3L3 12l5.8-1.9a2 2 0 001.3-1.3z"/></svg>,
+    /* ShieldCheck — outline shield with a checkmark inside. Used for the
+       Stage 8 Fair Housing compliance lint trigger ("Check FHA") so the
+       affordance reads as "this protects you" rather than "this AI does
+       a thing" (which is the Sparkles visual). */
+    ShieldCheck:<svg {...p}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>,
     /* Stars — multi-sparkle cluster (one main 4-point star + two
        smaller accent stars). Used to denote "AI generates the whole
        thing" actions like the CREATE button on the social-marketing

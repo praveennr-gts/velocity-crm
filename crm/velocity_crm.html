@@ -160,8 +160,8 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
    fading opacity .3 → 1 → .3 on a 1.2s loop, staggered 160ms apart so
    they look like a wave (like iOS typing indicator). Fixed width so the
    button label doesn't reflow as the dots pulse. */
-.v-busydots{display:inline-flex;align-items:center;gap:3px;margin-left:6px}
-.v-busydots span{width:4px;height:4px;border-radius:50%;background:currentColor;opacity:.3;animation:vBusyDot 1.2s ease-in-out infinite}
+.v-busydots{display:inline-flex;align-items:center;gap:6px}
+.v-busydots span{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.3;animation:vBusyDot 1.2s ease-in-out infinite}
 .v-busydots span:nth-child(2){animation-delay:.16s}
 .v-busydots span:nth-child(3){animation-delay:.32s}
 @keyframes vBusyDot{0%,100%{opacity:.3;transform:scale(.85)}40%{opacity:1;transform:scale(1)}}
@@ -240,10 +240,10 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 <script src="js/outlook-calendar.js?v=1"></script>
 <script src="js/email-provider.js?v=4"></script>
 <script src="js/data.js?v=28"></script>
-<script src="js/api-client.js?v=9"></script>
+<script src="js/api-client.js?v=10"></script>
 <script src="js/realtime-state.js?v=4"></script>
 <script src="js/realtime-toast.js?v=3"></script>
-<script type="text/babel" src="js/icons.jsx?v=26"></script>
+<script type="text/babel" src="js/icons.jsx?v=27"></script>
 <script type="text/babel" src="js/ui.jsx?v=6"></script>
 <script type="text/babel" src="js/filters.jsx?v=7"></script>
 <script type="text/babel" src="js/cells.jsx?v=11"></script>
@@ -265,7 +265,7 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 <script type="text/babel" src="js/dashboard-page.jsx?v=89"></script>
 <!-- Social Marketing surface — Phase 1 of the Listing → Social workflow.
      Loads BEFORE app.jsx because app.jsx references SocialMarketingPage. -->
-<script type="text/babel" src="js/social-marketing.jsx?v=137"></script>
+<script type="text/babel" src="js/social-marketing.jsx?v=139"></script>
 <script type="text/babel" src="js/inbox-page.jsx?v=1"></script>
 <script type="text/babel" src="js/calendar-page.jsx?v=1"></script>
 <script type="text/babel" src="js/api-test-panel.jsx?v=1"></script>
