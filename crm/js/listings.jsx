@@ -1048,9 +1048,16 @@ const SAVED_SEARCH_GROUPS=[
   {key:"buyer",label:"Buyer Searches",icon:<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 12a5 5 0 100-10 5 5 0 000 10zm0 2c-4.42 0-8 2.69-8 6v2h16v-2c0-3.31-3.58-6-8-6z"/></svg>,items:["Manhattan with Doorman","Non Doorman 3 Bedrooms"]},
   {key:"match",label:"Match Sellers",icon:<svg width="13" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M9 11a4 4 0 100-8 4 4 0 000 8zm8 0a3 3 0 100-6 3 3 0 000 6zM9 13c-4 0-7 2-7 5v2h14v-2c0-3-3-5-7-5zm8 0c-.7 0-1.36.06-1.96.18C16.83 14.34 18 16.05 18 18v2h6v-2c0-2.76-3.13-5-7-5z"/></svg>,items:["Buyer Profile"]},
 ];
-function SavedSearchSelect({value,onChange}){
+function SavedSearchSelect({value,onChange,realSearches,onApply}){
   const r=useRef(null);const[o,setO]=useDrop(r);
   const starIc=<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>;
+  // Merge real saved searches into the first group (Saved Searches),
+  // replacing the hardcoded sample items when real ones are available.
+  const groups=SAVED_SEARCH_GROUPS.map((g,i)=>{
+    if(i!==0)return g;
+    const hasReal=Array.isArray(realSearches)&&realSearches.length>0;
+    return{...g,items:hasReal?realSearches:[],placeholder:hasReal?null:"No saved searches yet"};
+  });
   return<div ref={r} style={{position:"relative",flexShrink:0}}>
     <div onClick={()=>setO(!o)} style={{display:"flex",alignItems:"center",gap:8,height:32,padding:"0 10px",border:"1px solid "+(o?"#a5b4fc":"#d5d9e2"),borderRadius:6,background:"#fff",cursor:"pointer",width:180,fontSize:12,color:"#334155",transition:"border-color .15s, box-shadow .15s",boxShadow:o?"0 0 0 3px rgba(165,180,252,.18)":"none"}}>
       <span style={{color:value?"#818cf8":"#a5b4fc",display:"flex"}}>{starIc}</span>
@@ -1059,15 +1066,22 @@ function SavedSearchSelect({value,onChange}){
       <span style={{color:"#94a3b8",display:"flex",transform:o?"rotate(180deg)":"",transition:"transform .15s"}}><Ic name="ChevronDown" size={14}/></span>
     </div>
     {o&&<div style={{position:"absolute",top:"calc(100% + 4px)",right:0,minWidth:260,background:"#fff",border:"1px solid #e2e6ee",borderRadius:8,boxShadow:"0 12px 32px rgba(15,23,32,.10), 0 2px 6px rgba(15,23,32,.04)",zIndex:200,overflow:"hidden",padding:"4px 0"}}>
-      {SAVED_SEARCH_GROUPS.map((g,gi)=><div key={g.key} style={{paddingTop:gi===0?2:6}}>
+      {groups.map((g,gi)=><div key={g.key} style={{paddingTop:gi===0?2:6}}>
         <div style={{display:"flex",alignItems:"center",gap:8,padding:"6px 14px 4px",fontSize:10,fontWeight:600,color:"#94a3b8",letterSpacing:".08em",textTransform:"uppercase"}}>
           <span style={{color:"#a5b4fc",display:"flex"}}>{g.icon}</span>
           <span>{g.label}</span>
         </div>
-        {g.items.map(item=>{const sel=value===item;return<div key={item} onClick={()=>{onChange&&onChange(item);setO(false);}} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 14px 7px 30px",fontSize:13,color:sel?"#5a52e0":"#475569",fontWeight:sel?600:400,cursor:"pointer",background:sel?"#f5f3ff":"#fff",transition:"background .12s, color .12s"}} onMouseEnter={e=>{if(!sel)e.currentTarget.style.background="#f8f9fb";}} onMouseLeave={e=>{if(!sel)e.currentTarget.style.background="#fff";}}>
-          <span style={{flex:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{item}</span>
-          {sel&&<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
-        </div>;})}
+        {g.items.length===0&&g.placeholder?<div style={{padding:"7px 14px 7px 30px",fontSize:12,color:"#94a3b8",fontStyle:"italic"}}>{g.placeholder}</div>:null}
+        {g.items.map(item=>{
+          const isReal=item&&typeof item==="object";
+          const name=isReal?item.name:item;
+          const key=isReal?item.id:item;
+          const sel=value===name;
+          return<div key={key} onClick={()=>{if(isReal&&onApply)onApply(item);onChange&&onChange(name);setO(false);}} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 14px 7px 30px",fontSize:13,color:sel?"#5a52e0":"#475569",fontWeight:sel?600:400,cursor:"pointer",background:sel?"#f5f3ff":"#fff",transition:"background .12s, color .12s"}} onMouseEnter={e=>{if(!sel)e.currentTarget.style.background="#f8f9fb";}} onMouseLeave={e=>{if(!sel)e.currentTarget.style.background="#fff";}}>
+            <span style={{flex:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{name}</span>
+            {sel&&<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
+          </div>;
+        })}
       </div>)}
     </div>}
   </div>;
@@ -1485,6 +1499,28 @@ const unreadListingSet=useListingUnreadSet(contact?.email||"");
 // versa. See useContactSavedListings near the top of this file.
 const portfolioData=useContactSavedListings(contact);
 const{byListingId:apiByListingId,reloadListings,account:portfolioAccount}=portfolioData;
+const[realSavedSearches,setRealSavedSearches]=useState([]);
+useEffect(()=>{
+  if(!portfolioAccount){setRealSavedSearches([]);return;}
+  let cancelled=false;
+  (async()=>{
+    try{
+      const r=await window.vPortfolioApi.listSavedSearches(portfolioAccount.id);
+      if(!cancelled)setRealSavedSearches(r.data||[]);
+    }catch(e){
+      console.warn("[ListingsTab] listSavedSearches failed:",e?.message||e);
+    }
+  })();
+  return()=>{cancelled=true;};
+},[portfolioAccount?.id,savedSearchesVersion]);
+const applySavedSearch=(s)=>{
+  const c=s.criteria||{};
+  setPriceF(c.price||"");
+  setBedsF(c.beds||"");
+  setBathsF(c.baths||"");
+  setSqftF(c.sqft||"");
+  setTypeF(Array.isArray(c.types)?c.types:[]);
+};
 const effPflio=l=>{
   const apiRow=apiByListingId[l.id];
   if(apiRow)return fromApiStatus(apiRow.status);
@@ -1641,7 +1677,7 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
     <div className="vbtn" title="Save Search" onClick={()=>setSaveOpen(true)}>{starIcon}</div>
   </div>
   <div style={{textAlign:"center"}}><span style={{fontSize:13,fontWeight:600,color:"#94a3b8"}}>{filtered.length} {sType} Listings in New York City</span></div>
-  <div style={{flex:1,display:"flex",justifyContent:"flex-end"}}><SavedSearchSelect value={savedSearch} onChange={setSavedSearch}/></div>
+  <div style={{flex:1,display:"flex",justifyContent:"flex-end"}}><SavedSearchSelect value={savedSearch} onChange={setSavedSearch} realSearches={realSavedSearches} onApply={applySavedSearch}/></div>
 </div>
 
 <div style={{paddingRight:24,marginBottom:16}}>
