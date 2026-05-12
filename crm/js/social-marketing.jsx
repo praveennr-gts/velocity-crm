@@ -982,20 +982,20 @@ function ensureSocialStyles(){
        transform-origin is set inline in JS so the motion direction
        varies — the eye never sees identical pans back-to-back. */
     @keyframes vp-slot{
-      /* Motion spans the ENTIRE photo lifecycle (0%→17.5%) so the
-         flow never stops at photo boundaries. Photo N's motion is
-         still going during its fade-out while Photo N+1's motion
-         starts during its fade-in — overlap during the crossfade
-         means motion is continuous across transitions.
-         Fades shortened from 5% to 3% so the visible window covers
-         more of the motion (visible portion sees ~66% of pan range
-         instead of ~43% with the original 5% fades). Photo edges
-         technically reach bp 0% / 100% during fade-in/out so the
-         pattern's range plays out fully even though the agent's
-         eye registers the bulk during the visible 3%→14.5% window. */
+      /* Motion is anchored to the FULLY-VISIBLE window (3%→14.5%) so
+         the full bp0→bp1 pan and sf→st zoom play out entirely while
+         the photo is at opacity 1. This means the agent's eye sees
+         100% of the pan range — pan actually reaches photo edges
+         during the visible portion, not during the fade.
+         Trade-off: during the 3% fade-out (~525ms on cycle), the
+         photo holds at bp1/st while the next photo fades in. That
+         brief crossfade IS the transition — the dissolve provides
+         the sense of motion-to-next-shot rather than a continued
+         pan, similar to how cinema cuts between shots that each
+         have their own internal camera moves. */
       0%    { opacity: 0; transform: scale(var(--sf,1.0)); background-position: var(--bp0, 50% 50%); }
-      3%    { opacity: 1; }
-      14.5% { opacity: 1; }
+      3%    { opacity: 1; transform: scale(var(--sf,1.0)); background-position: var(--bp0, 50% 50%); }
+      14.5% { opacity: 1; transform: scale(var(--st,1.15)); background-position: var(--bp1, 50% 50%); }
       17.5% { opacity: 0; transform: scale(var(--st,1.15)); background-position: var(--bp1, 50% 50%); }
       100%  { opacity: 0; transform: scale(var(--sf,1.0)); background-position: var(--bp0, 50% 50%); }
     }
