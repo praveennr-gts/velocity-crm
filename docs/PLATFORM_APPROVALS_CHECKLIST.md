@@ -1,6 +1,6 @@
 # Platform Approvals Checklist — Social Marketing
 
-**Owner:** Bala (systems lead, coordinator) with contributions from Alex (product knowledge for demos) and founder (privacy policy + business verification sign-off).
+**Owner:** Coordinator (TBD), with contributions from the founder (privacy policy + business verification sign-off) and the dev team (demo videos + technical specifics).
 
 **Goal:** Get Velocity CRM approved by Meta, TikTok, and LinkedIn to publish posts on behalf of connected agent accounts. None of this code-side work blocks; we ship the infrastructure with mocks, then drop in real OAuth credentials when approvals come through.
 
@@ -174,17 +174,17 @@ YouTube has a free quota (10,000 quota units/day, ~6 uploads). For production sc
 
 ## Tracking template
 
-Suggest Bala maintains a tracking sheet with these columns:
+Suggest the coordinator maintains a tracking sheet with these columns:
 
 | Platform | Step | Status | Owner | Submitted | Approved | Notes |
 |---|---|---|---|---|---|---|
-| Meta | Business Verification | | Bala+founder | | | |
-| Meta | App Created | | Bala | | | |
-| Meta | App Review Submitted | | Bala+Alex | | | |
+| Meta | Business Verification | | Coord + Founder | | | |
+| Meta | App Created | | Coord | | | |
+| Meta | App Review Submitted | | Coord + Dev | | | |
 | Meta | instagram_content_publish | | | | | |
-| TikTok | Account Created | | Bala | | | |
+| TikTok | Account Created | | Coord | | | |
 | TikTok | Content Posting API Access | | | | | |
-| LinkedIn | Account + App | | Bala | | | |
+| LinkedIn | Account + App | | Coord | | | |
 | LinkedIn | Marketing Platform | | | | | |
 
 ---
@@ -210,8 +210,3 @@ Once each approval lands, hand these to dev (eventually goes into the CRM API's 
 
 ---
 
-## Alternative: contractor option
-
-If the team can't dedicate cycles to this, agencies specialize in Meta / TikTok / LinkedIn app approvals — typical cost $500-1500 for the full submission package for all three platforms. Search "social media API app approval consultant" or check Upwork. Pros: faster, more likely to pass on first submission. Cons: cost, less internal knowledge of the process.
-
-Recommend internal coordination (Bala) for the first round and using contractors as a backup if a submission gets bogged down in revisions.

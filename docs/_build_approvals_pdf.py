@@ -141,16 +141,8 @@ story.append(para(
 ))
 story.append(bullet("<b>Primary coordinator</b> drives the process across all three platforms"))
 story.append(bullet("<b>Founder</b> approves privacy policy + ToS, provides business verification documents (LLC, EIN, business address)"))
-story.append(bullet("<b>Developer (Alex)</b> records demo videos and provides technical specifics for use-case write-ups (~2 hours of his time total across the whole process)"))
+story.append(bullet("<b>Developer</b> records demo videos and provides technical specifics for use-case write-ups (~2 hours total across the whole process)"))
 story.append(bullet("<b>Legal counsel</b> drafts privacy policy and Terms of Service"))
-
-story.append(Spacer(1, 6))
-story.append(para(
-    "<b>Alternative:</b> Agencies specialize in Meta/TikTok/LinkedIn app approval submissions. "
-    "Typical cost is $500–1,500 for the full submission package across all three platforms. "
-    'Search "social media API app approval consultant" or look on Upwork. Pros: faster, '
-    "higher first-pass approval rate. Cons: cost, less internal knowledge built up."
-))
 
 # Prerequisites
 story.append(PageBreak())
@@ -346,7 +338,7 @@ story.append(heading("Questions?", H1))
 story.append(para(
     "All approval-related questions should go to the project's coordinator. "
     "Technical questions about the OAuth integration code (once approvals land) "
-    "go to Alex or the dev team. For each platform's documentation:"
+    "go to the dev team. For each platform's documentation:"
 ))
 story.append(bullet("Meta: <font color='#5a52e0'>developers.facebook.com/docs/app-review</font>"))
 story.append(bullet("TikTok: <font color='#5a52e0'>developers.tiktok.com/doc/content-posting-api-get-started</font>"))
