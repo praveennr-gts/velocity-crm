@@ -594,26 +594,24 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
   // slot duration). Same camera move, three speeds — the
   // cinematographer's instinct. zoom is the percentage delta; the
   // animation engine scales it across the slot via CSS keyframes.
-  //   • energetic — 4.0s/photo, brisk camera move
-  //   • cinematic — 5.5s/photo, classic pace
-  //   • luxury    — 7.0s/photo, slow drift
+  //   • energetic — 4.5s/photo, brisk camera move
+  //   • cinematic — 6.0s/photo, classic pace
+  //   • luxury    — 7.5s/photo, slow drift
   //
   // crossFade controls the carousel cross-fade duration. Roughly
-  // 20% of slot (800 / 1100 / 1400 ms) so transitions feel
+  // 20% of slot (900 / 1200 / 1500 ms) so transitions feel
   // proportional to the pacing.
   //
   // Speeds re-tuned alongside the 8-photo hard cap (see MAX_POST_PHOTOS).
   // At 8 photos + 1 end card per video, total lengths land at:
-  //   energetic 4.0s/photo → 36s total — calm and brisk, not rushed
-  //   cinematic 5.5s/photo → 49.5s total — peak Reels engagement window
-  //   luxury    7.0s/photo → 63s total — premium, just over Shorts limit
-  // 1.5s gap between tiers — earlier 2.5s/4.5/6.5 baseline still felt
-  // rushed at the "fast" end, so each tier got pulled toward
-  // contemplative without losing the relative pacing.
+  //   energetic 4.5s/photo → 40.5s total — brisk, not rushed
+  //   cinematic 6.0s/photo → 54s total — Reels engagement window
+  //   luxury    7.5s/photo → 67.5s total — premium showcase
+  // 1.5s gap between tiers.
   const TONE_PRESETS={
-    energetic:{slot:4000,filter:"none",zoomDelta:0.20,crossFade:800},
-    cinematic:{slot:5500,filter:"none",zoomDelta:0.20,crossFade:1100},
-    luxury:   {slot:7000,filter:"none",zoomDelta:0.20,crossFade:1400},
+    energetic:{slot:4500,filter:"none",zoomDelta:0.20,crossFade:900},
+    cinematic:{slot:6000,filter:"none",zoomDelta:0.20,crossFade:1200},
+    luxury:   {slot:7500,filter:"none",zoomDelta:0.20,crossFade:1500},
   };
   // Lifestyle was retired — map any legacy saved post that used
   // it back to cinematic (the closest pace at ~3.5s/photo).
