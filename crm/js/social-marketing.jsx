@@ -2474,10 +2474,30 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     x:        {label:"X",        color:"#FFFFFF"},
     email:    {label:"Email",    color:"#5a52e0"},
   };
-  // Regenerate the universal caption — gives a different variant
-  // each time (the generator picks randomly from multiple openers,
-  // closers, and hashtag pools).
-  const regenerate=()=>{
+  // Regenerate the universal caption. Two paths:
+  //   1. If the post has been saved (has an API UUID), hit the new
+  //      /social-posts/:id/generate-caption endpoint which uses
+  //      Anthropic Claude server-side (real LLM generation tuned to
+  //      this specific listing's data).
+  //   2. Otherwise (unsaved or API down), fall back to the local
+  //      deterministic template generator — same behavior as before.
+  // The API endpoint itself also has a mock fallback when no
+  // ANTHROPIC_API_KEY is set, so it's always safe to call.
+  const regenerate=async()=>{
+    const apiId=_editingId&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(_editingId)?_editingId:null;
+    if(apiId&&window.vSocialApi){
+      try{
+        const r=await window.vSocialApi.generateCaption(apiId);
+        if(r&&typeof r.text==="string"){
+          setCaption(r.text);
+          setToast&&setToast(r.mock?"Generated new caption (template)":"Generated new caption (AI)","");
+          return;
+        }
+      }catch(e){
+        console.warn("[social] API caption generation failed, falling back to local:",e?.message||e);
+      }
+    }
+    // Local fallback — preserves prior behavior when offline / unsaved.
     setCaption(generateUniversalCaption(listing));
     setToast&&setToast("Generated new caption","");
   };
@@ -3122,16 +3142,33 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       Preview button is gone. Voiceover plays live in
                       the post preview when the agent unmutes, so a
                       separate preview action is redundant. */}
-                  <button onClick={()=>{
+                  <button onClick={async()=>{
                     // Re-fit narration to the CURRENT video duration on
-                    // every explicit click. Initial load uses the
-                    // 8-photo cinematic default (in useState); after
-                    // that we only regenerate when the agent asks for
-                    // it, so we never overwrite their edits behind their
-                    // back. If the photo count or tone changed since the
-                    // last generate, the character indicator goes
-                    // amber/red — that's their cue to click again.
+                    // every explicit click. If the photo count or tone
+                    // changed since the last generate, the character
+                    // indicator goes amber/red — that's their cue to click.
+                    //
+                    // Two paths (same pattern as the caption regenerate):
+                    //  1. Saved post (API UUID): hit the server's
+                    //     /generate-narration endpoint, which uses
+                    //     Anthropic Claude to produce real-LLM output
+                    //     sized to the current photo count + tone.
+                    //  2. Unsaved / API unreachable: fall back to the
+                    //     local deterministic template, preserving
+                    //     prior behavior.
                     const photoCount=photoState.filter(p=>p.included).length;
+                    const apiId=_editingId&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(_editingId)?_editingId:null;
+                    if(apiId&&window.vSocialApi){
+                      try{
+                        const r=await window.vSocialApi.generateNarration(apiId);
+                        if(r&&typeof r.text==="string"){
+                          setNarrationScript(r.text);
+                          return;
+                        }
+                      }catch(e){
+                        console.warn("[social] API narration generation failed, falling back to local:",e?.message||e);
+                      }
+                    }
                     setNarrationScript(generateNarrationScript(listing,computeNarrationBudget({tone,photoCount})));
                   }} style={{width:"100%",background:"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:"#cbd5e1",fontSize:12,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px"}} onMouseEnter={e=>{e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
                     <Ic name="Sparkles" size={14}/> AI Generate
