@@ -2,7 +2,7 @@
 
 Current snapshot of project state for AI agent continuity. **If you're picking up a session after a context loss, read this end-to-end first.** Then check `git log --oneline` and `CLAUDE.md`.
 
-Last updated: **May 8, 2026** — chat-in-Activity timeline projection + UX flow polish.
+Last updated: **May 11, 2026** — Social Marketing Ken Burns pattern overhaul (video preview).
 
 ---
 
@@ -22,6 +22,42 @@ Last updated: **May 8, 2026** — chat-in-Activity timeline projection + UX flow
 **Phase 6f (dashboard "Conversations" inbox):** ⏭ subsumed by Chat-in-Inbox
 **Real auth (replace dev-mode headers):** ⏭ pending
 **Programmer review checkpoint:** ⏭ planned after E/6e
+
+---
+
+## May 11 session — Social Marketing video previews
+
+Entire session focused on `crm/js/social-marketing.jsx` (with one
+small seed-data tweak in `crm/js/data.js`). **No changes to contact
+details, ListingsTab, PortfolioTab, contacts page, or any backend.**
+
+What changed:
+- Unified the 8 Ken Burns patterns (P1–P8) into a clean
+  `(direction × zoom-direction)` matrix at 1.0 ↔ 1.50 zoom
+  magnitude. All patterns now share the same structure; they
+  differ only in pan direction and whether zoom is IN or OUT.
+- Split the photo-slot animation into two stacked CSS animations:
+  `vp-opacity` (linear easing → clean crossfade with no dim
+  moment) and `vp-motion` (ease-in-out → continuous motion
+  through transitions, no "freeze at edge").
+- For zoom-OUT patterns (P3–P8), `bp1` is overshot by ~6% so the
+  destination edge of the photo is reached at the END of the
+  fully-visible window (not during fade-out). For zoom-IN
+  patterns (P1/P2), the `transform-origin` is pinned to the pan
+  destination so scale-up doesn't pull the destination edge
+  off-screen.
+- P7/P8 were re-designed for real estate framing: they now START
+  zoomed on the BOTTOM corners (property detail) and reveal
+  upward, instead of starting zoomed on the sky.
+- Demo photo pool expanded from 7 → 10 in `data.js` so previews
+  exercise all 8 patterns plus repeat-wrap.
+
+Open question (next session): whether to add 3 zoom-IN counterparts
+(vertical T→B + zoom IN, and two diagonal zoom-INs ending on the
+bottom corners) to balance the 2-IN / 6-OUT split currently in the
+matrix.
+
+Cache versions bumped: `social-marketing.jsx?v=107`, `data.js?v=24`.
 
 ---
 
