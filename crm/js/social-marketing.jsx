@@ -796,11 +796,11 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             //    ox:100% anchors the zoom to the right edge so the
             //    scale doesn't pull the photo's right edge away from
             //    the viewport edge as the pan arrives there.
-            {sf:1.0,  st:1.20, bp0:"0% 50%",   bp1:"100% 50%", ox:"100%",oy:"50%", bgSize:"cover"},
+            {sf:1.0,  st:1.40, bp0:"0% 50%",   bp1:"100% 50%", ox:"100%",oy:"50%", bgSize:"cover"},
             // 2. Wide R→L 100%→0% + zoom in — MAX WIDE at start.
             //    ox:0% anchors the zoom to the left edge (pan target)
             //    so scaling doesn't pull the left edge off-screen.
-            {sf:1.0,  st:1.20, bp0:"100% 50%", bp1:"0% 50%",   ox:"0%",  oy:"50%", bgSize:"cover"},
+            {sf:1.0,  st:1.40, bp0:"100% 50%", bp1:"0% 50%",   ox:"0%",  oy:"50%", bgSize:"cover"},
             // 3. Wide L→R 0%→100% + zoom OUT — exact zoom-mirror of P1.
             //    Starts zoomed in on the LEFT edge (ox:0% pins the
             //    start edge during the enlarged state), pans right
@@ -809,12 +809,12 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             //    photo height = frame height, so top and bottom are
             //    flush with the frame at end). Cinematic reveal —
             //    "tight detail of left edge → wide vista at right."
-            {sf:1.20, st:1.0,  bp0:"0% 50%",   bp1:"100% 50%", ox:"0%",  oy:"50%", bgSize:"cover"},
+            {sf:1.40, st:1.0,  bp0:"0% 50%",   bp1:"100% 50%", ox:"0%",  oy:"50%", bgSize:"cover"},
             // 4. Wide R→L 100%→0% + zoom OUT — exact zoom-mirror of P2.
             //    Starts zoomed in on the RIGHT edge (ox:100%), pans
             //    left while shrinking, ends at the LEFT edge full
             //    top-to-bottom.
-            {sf:1.20, st:1.0,  bp0:"100% 50%", bp1:"0% 50%",   ox:"100%",oy:"50%", bgSize:"cover"},
+            {sf:1.40, st:1.0,  bp0:"100% 50%", bp1:"0% 50%",   ox:"100%",oy:"50%", bgSize:"cover"},
             // 5. Vertical pan top→bottom + zoom OUT — start zoomed
             //    in on the top of the home, pull back to max-wide as
             //    we pan down. Combined motion lets the viewer see
