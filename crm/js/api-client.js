@@ -593,6 +593,14 @@
     // Stage 8 compliance lint. body = { text, kind:"caption"|"narration" }.
     // Returns { issues:[{snippet, severity, reason, suggestion, category?}], mock }.
     lintCopy:                  (body)=>request("POST","/social-marketing/lint-copy",         {body}),
+    // Stage 4 music library. params = { style?: "cinematic"|"luxury"|"inspirational"|"upbeat"|"ambient" }.
+    // Returns { tracks:[{id, title, style, durationMs, url, available}] }.
+    // `url` is the path under the API base (e.g. /music/cinematic-1.mp3).
+    // `available` is true when the underlying MP3 file is on disk —
+    // grey out unavailable entries in the UI. The actual audio is
+    // served unauthenticated at GET /music/<file> so the browser
+    // <audio> element can fetch directly without API headers.
+    listMusicTracks:           (params)=>request("GET","/social-marketing/music-tracks",     {params:params||{}}),
     listAccounts:    (params)=>request("GET",   "/social-accounts",{params:params||{}}),
     getAccount:      (id)    =>request("GET",   "/social-accounts/"+encodeURIComponent(id)),
     upsertAccount:   (body)  =>request("POST",  "/social-accounts",{body}),

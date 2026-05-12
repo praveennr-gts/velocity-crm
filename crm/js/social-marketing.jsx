@@ -2090,6 +2090,40 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // so the modal never auto-plays sound. The agent toggles a mute
   // button on the preview to actually hear the post.
   const[music,setMusic]=useState(_init.music||"luxury");
+  // Stage 4 music library. Loaded from /social-marketing/music-tracks
+  // whenever the music style changes. When the library has at least
+  // one track with available=true (file is on disk), we play the real
+  // MP3 via an <audio> element below; otherwise we fall back to the
+  // existing Web Audio synth so the preview still has SOMETHING.
+  const[musicTracks,setMusicTracks]=useState([]);
+  const[musicTrack,setMusicTrack]=useState(null); // currently-playing track
+  useEffect(()=>{
+    let cancelled=false;
+    if(music==="none"){
+      setMusicTracks([]);setMusicTrack(null);
+      return;
+    }
+    (async()=>{
+      try{
+        if(!window.vSocialApi)return;
+        const r=await window.vSocialApi.listMusicTracks({style:music});
+        if(cancelled)return;
+        const tracks=(r&&r.tracks)||[];
+        setMusicTracks(tracks);
+        // Auto-pick the FIRST available track so preview matches what
+        // the render endpoint would pick (server uses random — close
+        // enough for v1; if exact-match becomes a concern we add a
+        // per-post musicTrackId field). When no track is available
+        // the synth fallback kicks in.
+        const firstAvailable=tracks.find(t=>t.available);
+        setMusicTrack(firstAvailable||null);
+      }catch(e){
+        // Network blip / API down → leave tracks empty so synth plays.
+        console.warn("[social] music library load failed:",e?.message||e);
+      }
+    })();
+    return()=>{cancelled=true;};
+  },[music]);
   // Voiceover — agent picks an Azure neural voice for the listing
   // narration. Script is auto-generated from MLS data, editable
   // inline. Phase 2 ships script + voice id to the backend → Azure
@@ -2346,6 +2380,12 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     // Audio is muted — don't spin up oscillators at all. We re-run
     // this effect when audioMuted flips so playback starts on unmute.
     if(audioMuted)return;
+    // Stage 4: if we have a real licensed MP3 to play, the synth is
+    // redundant noise. Skip the oscillator path; the <audio ref="…">
+    // element below handles real-music playback. Synth only runs as
+    // fallback when the music library doesn't have a usable track for
+    // the current style (file not yet on disk).
+    if(musicTrack&&musicTrack.url)return;
     // Lazily create the AudioContext on first play. iOS Safari
     // requires this to happen during a user gesture (the click on
     // the dropdown counts).
@@ -2441,7 +2481,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
         }catch{}
       });
     };
-  },[music,audioMuted]);
+  },[music,audioMuted,musicTrack]);
   // Stop audio fully when the modal unmounts (close).
   useEffect(()=>()=>{
     try{
@@ -2870,6 +2910,38 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               onToggleMute={()=>setAudioMuted(m=>!m)}
               postType={postType}
             />
+            {/* Stage 4: real-music playback in the preview. Hidden
+                <audio> element drives MP3 playback when the library has
+                a track for the current style. The audio tag's `muted`
+                attribute is bound to the preview mute toggle so the
+                single mute button in AnimatedPostPreview controls BOTH
+                voiceover (speechSynthesis) and music (this element).
+                Looping: tracks are typically 90-130s vs the post loop
+                is 30-50s, so the browser won't actually hit loop in a
+                normal preview session, but we set it anyway so very
+                short tracks don't trail off into silence. Volume is
+                bumped to 0.6 because in-browser playback feels quiet
+                next to the system's other sounds — the rendered MP4
+                uses Shotstack's -18 dB ducking (volume:0.13) which is
+                a different equalization context. */}
+            {music!=="none"&&musicTrack&&musicTrack.url&&(
+              <audio
+                src={(window.VELOCITY_API_BASE||"http://localhost:3000")+musicTrack.url}
+                autoPlay
+                loop
+                muted={audioMuted}
+                style={{display:"none"}}
+                onError={(e)=>{
+                  // 404 / network failure on the MP3. Surface to the
+                  // console so the agent / curator notices, then let
+                  // the synth fallback kick in by clearing the chosen
+                  // track. The library refetch on next dropdown change
+                  // will pick this back up if the file appears.
+                  console.warn("[social] music MP3 failed to load:",musicTrack.url,e?.message||"");
+                  setMusicTrack(null);
+                }}
+              />
+            )}
           </div>
           {/* TOOLS PANEL — flex:1 equal share. Controls for the post.
               Aspect, tone, status, headline / subhead overrides,
@@ -2936,6 +3008,24 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     {value:"ambient",      label:"Ambient"},
                     {value:"luxury",       label:"Luxury"},
                   ]}/>
+                  {/* Show the auto-picked track when the library has a real
+                      MP3 for this style. When no track is on disk yet
+                      (musicTrack==null), we silently fall back to the
+                      in-browser synth (existing behavior) so the agent
+                      still has audio in preview. The hint reads as info,
+                      not a warning — eventual licensed catalog will fill
+                      this in for every style. */}
+                  {music!=="none"&&musicTrack&&(
+                    <div style={{fontSize:9.5,color:"#475569",marginTop:6,lineHeight:1.5,display:"flex",alignItems:"center",gap:6}}>
+                      <Ic name="Volume2" size={10} style={{color:"#5a52e0"}}/>
+                      Track: <span style={{color:"#94a3b8"}}>{musicTrack.title}</span>
+                    </div>
+                  )}
+                  {music!=="none"&&!musicTrack&&musicTracks.length>0&&(
+                    <div style={{fontSize:9.5,color:"#f59e0b",marginTop:6,lineHeight:1.4}}>
+                      Library has no audio file yet for this style — using preview synth.
+                    </div>
+                  )}
                 </ToolField>
               </div>
             </div>

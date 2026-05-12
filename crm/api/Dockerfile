@@ -8,6 +8,11 @@ RUN npm install
 
 COPY tsconfig.json ./
 COPY src ./src
+# Static assets — currently just the music library for Stage 4. Copied
+# alongside src so the build stage can see them if a future migration
+# needs to read manifest sidecar files. Forwarded into the runtime
+# image below.
+COPY static ./static
 RUN npm run build
 
 # Prune dev deps so the runtime image only ships production deps.
@@ -25,6 +30,9 @@ USER node
 COPY --from=builder --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/dist ./dist
 COPY --from=builder --chown=node:node /app/package.json ./package.json
+# Static assets — read at runtime by the /music/:file route. MUSIC_DIR
+# in routes/social-posts.ts resolves this via process.cwd() = /app.
+COPY --from=builder --chown=node:node /app/static ./static
 
 EXPOSE 3000
 

@@ -68,6 +68,9 @@ export interface ShotstackClip {
   };
   start: number;
   length: number;
+  /** Linear volume 0..1. Shotstack treats 1.0 as the source level.
+   *  Audio asset clips only — ignored on image/video/html clips. */
+  volume?: number;
   transition?: { in?: string; out?: string };
   // Shotstack ships several built-in pan/zoom presets that approximate
   // Ken Burns without us shipping per-frame keyframes. v1 uses these.

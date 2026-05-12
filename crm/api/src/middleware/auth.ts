@@ -68,6 +68,15 @@ export async function registerAuth(fastify: FastifyInstance): Promise<void> {
     // query params because browser EventSource can't send custom headers.
     if (req.url === '/health' || req.url === '/') return;
     if (req.url === '/events' || req.url.startsWith('/events?')) return;
+    // /music/* serves background music MP3s used by social-post videos.
+    // Public so Shotstack render workers (and the browser <audio>
+    // element in the composer preview) can fetch without our headers.
+    // Static-asset route; can't carry sensitive data.
+    if (req.url.startsWith('/music/')) return;
+    // Shotstack render webhook. Their stage tier doesn't sign callbacks,
+    // so the route is unauthenticated by design. Production hardening
+    // will swap to a shared-secret header check inside the route handler.
+    if (req.url === '/social-renders/callback') return;
 
     req.scope = jwtConfigured
       ? await extractFromJwt(req)

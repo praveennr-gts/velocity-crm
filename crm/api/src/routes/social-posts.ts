@@ -24,6 +24,12 @@ import { recordAudit } from '../lib/audit.js';
 import { env } from '../lib/env.js';
 import { submitRender, registerMockCallbackDispatcher, isShotstackLive } from '../lib/shotstack.js';
 import { buildShotstackEdit } from '../lib/shotstack-spec.js';
+import {
+  MUSIC_TRACKS, type MusicStyle, type MusicTrackPublic,
+  toPublic, tracksByStyle, selectTrackForRender,
+} from '../lib/music-library.js';
+import { promises as fs, createReadStream, statSync } from 'node:fs';
+import { join as joinPath, normalize as normalizePath } from 'node:path';
 import { listingsDb, schema as listingsSchema } from '../db/listings-client.js';
 import { synthesizeVoice, isAzureSpeechLive } from '../lib/azure-speech.js';
 import { generateCopy, isAnthropicLive, lintCopy } from '../lib/anthropic.js';
@@ -424,12 +430,32 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     const callbackUrl = env.CRM_API_PUBLIC_URL
       ? `${env.CRM_API_PUBLIC_URL.replace(/\/$/, '')}/social-renders/callback`
       : undefined;
+
+    // Resolve music + voiceover URLs. Both are PUBLIC URLs that
+    // Shotstack workers can fetch. CRM_API_PUBLIC_URL is required for
+    // the live path — in dev (mock Shotstack) we'd hand a localhost URL
+    // that Shotstack can't reach, which is fine because mock mode never
+    // actually fetches anything. Mock just stores the URL alongside the
+    // edit so we can inspect what would be sent.
+    const publicBase = env.CRM_API_PUBLIC_URL?.replace(/\/$/, '') || '';
+    const musicStyle = (post.music as MusicStyle) || 'none';
+    const selectedTrack = await selectTrackForRender(musicStyle, musicFileExists);
+    const musicUrl = selectedTrack ? `${publicBase}/music/${selectedTrack.file}` : undefined;
+    // Stage 3 stores the voiceover audio URL on the post row directly
+    // (narrationAudioUrl, written by /synthesize-voice). data: URLs DO
+    // work in Shotstack's audio asset src but are size-limited; a
+    // future pass will swap that for an S3-hosted URL for larger
+    // narrations.
+    const voiceoverUrl = post.narrationAudioUrl || undefined;
+
     const edit = buildShotstackEdit({
       postId: id,
       photos: finalPhotos,
       tone: post.tone,
       aspectRatio: post.aspectRatio as '9:16' | '1:1' | '16:9',
       callbackUrl: isShotstackLive() ? callbackUrl : undefined,
+      musicUrl,
+      voiceoverUrl,
     });
 
     // Submit to Shotstack (or trigger mock).
@@ -828,6 +854,92 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       req.log.error({ err }, 'compliance lint failed');
       return reply.serviceUnavailable('Compliance check failed: ' + (err?.message ?? 'unknown'));
     }
+  });
+
+  // ─── Music library (Stage 4) ─────────────────────────────────────────────
+  // Three concerns live together:
+  //  1. Serving the actual MP3 files (static file route, GET /music/*).
+  //  2. Listing the curated catalog so the frontend can populate the
+  //     composer's music override + play tracks in preview.
+  //  3. fileExists helper used by the render selector — quietly skips
+  //     manifest entries whose file isn't on disk so the system stays
+  //     functional while the curator is still building the catalog.
+  //
+  // The directory is crm/api/static/music/ (inside the container after
+  // the Dockerfile copies it). Mounted read-only — agent uploads happen
+  // through a different path (none today; future user-music feature).
+  // Resolved off __dirname so it works both in dev (src/) and prod
+  // (dist/) — dist/routes/social-posts.js → ../../static/music.
+  const MUSIC_DIR = (() => {
+    // import.meta.url style would work for ESM, but the project compiles
+    // to module=es20xx with node module resolution and the dist layout
+    // is dist/routes/social-posts.js. Walk up from cwd to the api root
+    // and append static/music.
+    return joinPath(process.cwd(), 'static', 'music');
+  })();
+  async function musicFileExists(file: string): Promise<boolean> {
+    try {
+      const safe = normalizePath(file);
+      // Reject anything that escapes the music dir. file names are
+      // expected to be flat (no slashes) since the manifest enforces
+      // <style>-<n>.mp3.
+      if (safe.includes('..') || safe.includes('/') || safe.includes('\\')) return false;
+      await fs.access(joinPath(MUSIC_DIR, safe));
+      return true;
+    } catch { return false; }
+  }
+
+  // GET /music/<file>.mp3 — public, no auth. Serves the static MP3.
+  // We want this PUBLIC so Shotstack's render workers can fetch it
+  // without needing our auth headers. The file name is constrained
+  // via the same path-traversal guard as musicFileExists so an
+  // attacker can't read arbitrary files via this route.
+  // Auth bypass is in middleware/auth.ts (URL allowlist). Don't refactor
+  // this without updating that file in lockstep — Shotstack workers must
+  // be able to GET this without auth headers.
+  f.get<{ Params: { file: string } }>('/music/:file', {
+    schema: { params: z.object({ file: z.string().min(1).max(100) }) },
+  }, async (req, reply) => {
+    const { file } = req.params;
+    const safe = normalizePath(file);
+    if (safe.includes('..') || safe.includes('/') || safe.includes('\\') || !safe.toLowerCase().endsWith('.mp3')) {
+      return reply.notFound();
+    }
+    const full = joinPath(MUSIC_DIR, safe);
+    if (!await musicFileExists(safe)) return reply.notFound();
+    const stat = statSync(full);
+    reply.header('content-type', 'audio/mpeg');
+    reply.header('content-length', stat.size);
+    // Allow caching — tracks are immutable for the life of the file.
+    reply.header('cache-control', 'public, max-age=86400');
+    return reply.send(createReadStream(full));
+  });
+
+  // GET /social-marketing/music-tracks — list the catalog. Optional
+  // ?style filters to one style. We also annotate each track with
+  // `available` (true when the underlying file is on disk) so the
+  // frontend can grey out missing entries instead of letting the
+  // agent pick a track that will silently fail to play.
+  type MusicListItem = MusicTrackPublic & { url: string; available: boolean };
+  const MusicListQuery = z.object({
+    style: z.enum(['cinematic', 'luxury', 'inspirational', 'upbeat', 'ambient']).optional(),
+  });
+  f.get('/social-marketing/music-tracks', { schema: { querystring: MusicListQuery } }, async (req) => {
+    const base = req.query.style
+      ? tracksByStyle(req.query.style)
+      : MUSIC_TRACKS;
+    const out: MusicListItem[] = [];
+    for (const t of base) {
+      const available = await musicFileExists(t.file);
+      out.push({
+        ...toPublic(t),
+        // Frontend builds the absolute URL by combining its API base
+        // with this path — same pattern as our other public assets.
+        url: `/music/${t.file}`,
+        available,
+      });
+    }
+    return { ok: true, tracks: out };
   });
 
   // ─── Post-scoped generation (writes to a saved post) ─────────────────────

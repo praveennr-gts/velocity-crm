@@ -28,7 +28,7 @@
  *   • Correct aspect ratio / output dimensions.
  *   • PATTERN_ORDER interleave (so consecutive photos cross family).
  */
-import type { ShotstackEdit, ShotstackClip } from './shotstack.js';
+import type { ShotstackEdit, ShotstackClip, ShotstackTrack } from './shotstack.js';
 
 // ── Pattern mapping ─────────────────────────────────────────────────────────
 // 8 patterns × Shotstack preset effects. Pixel-perfect match isn't
@@ -77,16 +77,27 @@ export interface RenderInput {
   tone: string;               // 'energetic' | 'cinematic' | 'luxury'
   aspectRatio: '9:16' | '1:1' | '16:9';
   callbackUrl?: string;       // public webhook URL Shotstack will POST to when done
+  // Stage 4 music. Public URL of the MP3 to play under the carousel.
+  // Optional — when undefined, the render goes out silent (a fine
+  // result for "no music" or when no library file is on disk).
+  musicUrl?: string;
+  // Stage 3 voiceover audio. Public URL of the WAV/MP3 narration.
+  // When present we mix it ABOVE the music layer and the music is
+  // attenuated (-9dB to make space for the voice).
+  voiceoverUrl?: string;
 }
 
 export function buildShotstackEdit(input: RenderInput): ShotstackEdit {
-  const { photos, tone, aspectRatio, callbackUrl } = input;
+  const { photos, tone, aspectRatio, callbackUrl, musicUrl, voiceoverUrl } = input;
   if (photos.length === 0) {
     throw new Error('buildShotstackEdit: at least one photo required');
   }
 
   const slotSec = (SLOT_MS_BY_TONE[tone] ?? SLOT_MS_BY_TONE.cinematic!) / 1000;
   const fadeSec = crossfadeSecondsForTone(tone);
+  // Total video duration — slot length per photo, minus fade overlap
+  // between adjacent photos. Music + voiceover both extend to this.
+  const totalSec = photos.length * slotSec - (photos.length - 1) * fadeSec;
 
   // Build one clip per photo. Adjacent clips overlap by fadeSec so the
   // crossfade has something to interpolate between (Shotstack treats
@@ -115,10 +126,48 @@ export function buildShotstackEdit(input: RenderInput): ShotstackEdit {
   // '1080'). 1080 maps to 1920×1080 for 16:9, scaled to the actual
   // aspect ratio for 9:16 and 1:1 outputs. 1080 is the right call for
   // social — it's IG / TikTok / FB's accepted upload quality.
+  //
+  // Audio tracks. Shotstack composes tracks top-down: the FIRST track
+  // in the array is the topmost layer (renders on top of everything
+  // below it). For audio that means topmost = loudest by default, so
+  // we put voiceover first when present. Music goes below voiceover,
+  // ducked so the voice cuts through. Photos / image clips go at the
+  // bottom (visual content — track ordering matters less for image
+  // composition since clips don't temporally overlap on the same track).
+  const tracks: ShotstackTrack[] = [];
+  if (voiceoverUrl) {
+    tracks.push({
+      clips: [{
+        asset: { type: 'audio', src: voiceoverUrl },
+        start: 0,
+        length: totalSec,
+        // Voiceover plays at full volume. The narration script is
+        // budgeted to fit `totalSec` (see computeNarrationBudget on
+        // the frontend) so this should not get truncated.
+        volume: 1.0,
+      }],
+    });
+  }
+  if (musicUrl) {
+    tracks.push({
+      clips: [{
+        asset: { type: 'audio', src: musicUrl },
+        start: 0,
+        length: totalSec,
+        // Volume: -18dB equivalent (~0.13 linear) when there's no
+        // voiceover, -24dB equivalent (~0.06) when ducking under
+        // voice so dialogue stays intelligible. These are reasonable
+        // defaults for "music sits behind the picture"; per-post
+        // override could land in a follow-up if agents start asking.
+        volume: voiceoverUrl ? 0.06 : 0.13,
+      }],
+    });
+  }
+  tracks.push({ clips });
   const edit: ShotstackEdit = {
     timeline: {
       background: '#000000',
-      tracks: [{ clips }],
+      tracks,
     },
     output: {
       format: 'mp4',
