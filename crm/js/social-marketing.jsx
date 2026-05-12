@@ -897,6 +897,42 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             //     ox:100%, oy:100% pins the bottom-right during start.
             //     bp1 X/Y = -6% / -6% overshoot past the top-left.
             {sf:1.50, st:1.0,  bp0:"100% 100%",bp1:"-6% -6%",  ox:"100%",oy:"100%", bgSize:"auto 120%"},
+            // ── EVALUATION-ONLY patterns (P13–P22) ─────────────────────
+            // Added so the full direction × zoom matrix can be evaluated
+            // before narrowing the production set to ~8-10 patterns.
+            // ──────────────────────────────────────────────────────────
+            // 13. Diagonal TL→BR + zoom OUT — starts zoomed on top-left.
+            //     For exterior shots that means starting zoomed on sky;
+            //     for interior shots it can be a meaningful framing.
+            //     Mirror of P11 with the pan axis flipped.
+            {sf:1.50, st:1.0,  bp0:"0% 0%",    bp1:"106% 106%",ox:"0%",  oy:"0%",   bgSize:"auto 120%"},
+            // 14. Diagonal TR→BL + zoom OUT — starts zoomed on top-right.
+            //     Mirror of P12 with the pan axis flipped.
+            {sf:1.50, st:1.0,  bp0:"100% 0%",  bp1:"-6% 106%", ox:"100%",oy:"0%",   bgSize:"auto 120%"},
+            // 15. Diagonal BL→TR + zoom IN — ends zoomed on top-right.
+            //     Mirror of P9 with the pan axis flipped.
+            {sf:1.0,  st:1.50, bp0:"0% 100%",  bp1:"100% 0%",  ox:"100%",oy:"0%",   bgSize:"auto 120%"},
+            // 16. Diagonal BR→TL + zoom IN — ends zoomed on top-left.
+            //     Mirror of P10 with the pan axis flipped.
+            {sf:1.0,  st:1.50, bp0:"100% 100%",bp1:"0% 0%",    ox:"0%",  oy:"0%",   bgSize:"auto 120%"},
+            // 17. Pure zoom IN, no pan. Centered push-in for hero /
+            //     detail framing. bp0=bp1=center; only scale changes.
+            {sf:1.0,  st:1.50, bp0:"50% 50%",  bp1:"50% 50%",  ox:"50%", oy:"50%",  bgSize:"cover"},
+            // 18. Pure zoom OUT, no pan. Centered pull-back for
+            //     reveal-style framing.
+            {sf:1.50, st:1.0,  bp0:"50% 50%",  bp1:"50% 50%",  ox:"50%", oy:"50%",  bgSize:"cover"},
+            // 19. Pure horizontal pan L→R, no zoom. Calm surveying feel.
+            //     bp1 overshoots to 106% so the right edge is reached
+            //     during the bright window (matches the zoom-OUT
+            //     overshoot convention).
+            {sf:1.0,  st:1.0,  bp0:"0% 50%",   bp1:"106% 50%", ox:"50%", oy:"50%",  bgSize:"cover"},
+            // 20. Pure horizontal pan R→L, no zoom. Mirror of P19.
+            {sf:1.0,  st:1.0,  bp0:"100% 50%", bp1:"-6% 50%",  ox:"50%", oy:"50%",  bgSize:"cover"},
+            // 21. Pure vertical pan T→B, no zoom. Needs bgSize auto 120%
+            //     for Y overscan (a 4:3 cover photo has no vertical slack).
+            {sf:1.0,  st:1.0,  bp0:"50% 0%",   bp1:"50% 106%", ox:"50%", oy:"50%",  bgSize:"auto 120%"},
+            // 22. Pure vertical pan B→T, no zoom. Mirror of P21.
+            {sf:1.0,  st:1.0,  bp0:"50% 100%", bp1:"50% -6%",  ox:"50%", oy:"50%",  bgSize:"auto 120%"},
           ];
           // DEBUG override: when overridePattern is a number 0..7,
           // every photo uses that single pattern so it can be
@@ -2557,7 +2593,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 patterns are finalized. */}
             {postType==="video"&&(
               <div style={{marginTop:14,display:"flex",flexWrap:"wrap",gap:6,justifyContent:"center",alignItems:"center",maxWidth:"100%"}}>
-                {[0,1,2,3,4,5,6,7,8,9,10,11].map(n=>{
+                {[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21].map(n=>{
                   const active=overridePattern===n;
                   return(
                     <button key={n} onClick={()=>setOverridePattern(n)} style={{padding:"4px 9px",borderRadius:4,border:active?"1px solid #5a52e0":"1px solid #2d2640",background:active?"#5a52e0":"#181426",color:active?"#fff":"#94a3b8",fontSize:10,fontWeight:700,letterSpacing:".4px",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",transition:"background .12s, border-color .12s, color .12s"}}>{`P${n+1}`}</button>
