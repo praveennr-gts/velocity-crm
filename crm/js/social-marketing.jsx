@@ -47,6 +47,17 @@ const SOCIAL_STORAGE_KEY="velocity:social-posts";
 // Data clears both this flag and the posts list so testers get a
 // fresh seeded state on reset.
 const SOCIAL_SEEDED_KEY="velocity:social-posts-seeded";
+// Hard cap on photos per social post. Capped at 8 for three reasons:
+// (1) Instagram Reels / TikTok / YouTube Shorts engagement peaks at
+// 5-10 photos per video — viewer retention drops noticeably beyond
+// that. (2) Total video length stays predictable: at the 8-photo cap,
+// even the slowest "luxury" tone (7s/photo) tops out at 63s, fitting
+// every platform's hard limits. (3) Most competitor tools (BombBomb,
+// Animoto, Coffee & Contracts, Listing Copilot) cluster around 5-10
+// photos as their typical reel count. Enforced both at the picker
+// (can't select a 9th photo) AND at initial selection (when the post
+// modal opens with a fresh listing, take the first 8 photos).
+const MAX_POST_PHOTOS=8;
 function loadSocialPosts(){
   try{
     const raw=localStorage.getItem(SOCIAL_STORAGE_KEY);
@@ -583,24 +594,25 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
   // slot duration). Same camera move, three speeds — the
   // cinematographer's instinct. zoom is the percentage delta; the
   // animation engine scales it across the slot via CSS keyframes.
-  //   • energetic — 2.5s/photo, fast camera move
-  //   • cinematic — 4.5s/photo, classic pace
-  //   • luxury    — 6.5s/photo, slow drift
+  //   • energetic — 3.0s/photo, fast camera move
+  //   • cinematic — 5.0s/photo, classic pace
+  //   • luxury    — 7.0s/photo, slow drift
   //
   // crossFade controls the carousel cross-fade duration. Roughly
-  // 20% of slot (500 / 900 / 1300 ms) so transitions feel
+  // 20% of slot (600 / 1000 / 1400 ms) so transitions feel
   // proportional to the pacing.
   //
-  // Speeds re-tuned after the test pool was locked to uniform 4:3
-  // photos (the smaller horizontal overflow per photo made the old
-  // 2.0/3.5/5.0 timings feel rushed). New baseline: 2.5/4.5/6.5 with
-  // a deliberate 2.0s gap between tiers so each is meaningfully
-  // distinct. 12-photo cinematic = 58.5s (fits YouTube Shorts);
-  // 12-photo luxury = 84.5s (fits Instagram Reels 90s max).
+  // Speeds re-tuned alongside the 8-photo hard cap (see MAX_POST_PHOTOS).
+  // With at most 8 photos + 1 end card per video, we can comfortably
+  // slow each tier without total length crossing platform limits:
+  //   energetic 3.0s/photo → 27s total — calm enough to not feel rushed
+  //   cinematic 5.0s/photo → 45s total — peak Reels engagement window
+  //   luxury    7.0s/photo → 63s total — premium, just over Shorts limit
+  // 2.0s gap between tiers makes each meaningfully distinct.
   const TONE_PRESETS={
-    energetic:{slot:2500,filter:"none",zoomDelta:0.20,crossFade:500},
-    cinematic:{slot:4500,filter:"none",zoomDelta:0.20,crossFade:900},
-    luxury:   {slot:6500,filter:"none",zoomDelta:0.20,crossFade:1300},
+    energetic:{slot:3000,filter:"none",zoomDelta:0.20,crossFade:600},
+    cinematic:{slot:5000,filter:"none",zoomDelta:0.20,crossFade:1000},
+    luxury:   {slot:7000,filter:"none",zoomDelta:0.20,crossFade:1400},
   };
   // Lifestyle was retired — map any legacy saved post that used
   // it back to cinematic (the closest pace at ~3.5s/photo).
@@ -2245,8 +2257,8 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // and ORDER (drag-drop reorder). Default: first 8 photos selected
   // (typical post is a 4×2 grid; Instagram caps a carousel at 10
   // anyway). Listings with more photos than 8 default to first 8
-  // selected; agent uses "+ Add photos" to bring more in.
-  const DEFAULT_PHOTO_COUNT=8;
+  // selected; agent uses "+ Add photos" to bring more in. Both default
+  // and max are MAX_POST_PHOTOS (8) — the default IS the cap.
   const[photoState,setPhotoState]=useState(()=>{
     // Restore the saved photo order + selection when reopening. Filter
     // out any indices that no longer exist (listing photos can change
@@ -2255,13 +2267,24 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     // the end — agent can drag them into the order if they want.
     if(Array.isArray(_init.photoOrder)&&_init.photoOrder.length){
       const photoCount=(listing.photos||[]).length;
-      const validSaved=_init.photoOrder.filter(p=>p&&typeof p.idx==="number"&&p.idx<photoCount);
+      let validSaved=_init.photoOrder.filter(p=>p&&typeof p.idx==="number"&&p.idx<photoCount);
+      // Defensive: if a pre-cap saved post has > MAX_POST_PHOTOS
+      // included, trim the excess (keep the first MAX in order). This
+      // can happen for posts saved before the cap was introduced.
+      let inc=0;
+      validSaved=validSaved.map(p=>{
+        if(p.included){
+          if(inc>=MAX_POST_PHOTOS)return{...p,included:false};
+          inc++;
+        }
+        return p;
+      });
       const seen=new Set(validSaved.map(p=>p.idx));
       const newOnes=[];
       for(let i=0;i<photoCount;i++)if(!seen.has(i))newOnes.push({idx:i,included:false});
       if(validSaved.length)return[...validSaved,...newOnes];
     }
-    return (listing.photos||[]).map((_,i)=>({idx:i,included:i<DEFAULT_PHOTO_COUNT}));
+    return (listing.photos||[]).map((_,i)=>({idx:i,included:i<MAX_POST_PHOTOS}));
   });
   const[photoPickerOpen,setPhotoPickerOpen]=useState(false);
   const[draggedPos,setDraggedPos]=useState(null);
@@ -2997,6 +3020,17 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
             setPhotoState(prev=>{
               const pos=prev.findIndex(p=>p.idx===idx);
               if(pos<0)return prev;
+              const currentlyIncluded=prev[pos].included;
+              // Hard cap: can't add a 9th photo. See MAX_POST_PHOTOS
+              // comment near top of file for the engagement / video-length
+              // rationale.
+              if(!currentlyIncluded){
+                const includedCount=prev.filter(p=>p.included).length;
+                if(includedCount>=MAX_POST_PHOTOS){
+                  setToast&&setToast(`Max ${MAX_POST_PHOTOS} photos per post`,"");
+                  return prev;
+                }
+              }
               const next=prev.map((p,i)=>i===pos?{...p,included:!p.included}:p);
               if(!next.some(p=>p.included)){
                 setToast&&setToast("Keep at least one photo","");
@@ -3027,7 +3061,7 @@ function PhotoPickerModal({allPhotos,photoState,onTogglePhoto,onClose}){
         <div style={{background:"#5a52e0",padding:"14px 20px",display:"flex",alignItems:"center",gap:10,flexShrink:0,borderBottom:"1px solid rgba(255,255,255,.1)"}}>
           <Ic name="Grid" size={18} style={{color:"#fff"}}/>
           <span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".4px",textTransform:"uppercase"}}>Choose Photos</span>
-          <span style={{fontSize:11,color:"rgba(255,255,255,.7)",marginLeft:6}}>· {includedSet.size} selected · {allPhotos.length} total</span>
+          <span style={{fontSize:11,color:"rgba(255,255,255,.7)",marginLeft:6}}>· {includedSet.size} / {MAX_POST_PHOTOS} selected · {allPhotos.length} available</span>
           <div style={{marginLeft:"auto",cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:4}} onClick={onClose}>
             <Ic name="X" size={16}/>
           </div>
@@ -3038,8 +3072,13 @@ function PhotoPickerModal({allPhotos,photoState,onTogglePhoto,onClose}){
         <div className="vp-scroll-dark" style={{flex:1,minHeight:0,overflow:"auto",padding:"22px 22px 26px",display:"grid",gridTemplateColumns:"repeat(4, 1fr)",rowGap:24,columnGap:14,alignContent:"start"}}>
           {allPhotos.map((src,idx)=>{
             const sel=includedSet.has(idx);
+            // When at the cap, unselected tiles render as disabled —
+            // can't pick a 9th. Still clickable so the toggle handler
+            // can fire the toast; the parent enforces the cap.
+            const atCap=includedSet.size>=MAX_POST_PHOTOS;
+            const disabled=!sel&&atCap;
             return (
-              <div key={idx} onClick={()=>onTogglePhoto(idx)} style={{position:"relative",aspectRatio:"3 / 2",borderRadius:8,overflow:"hidden",cursor:"pointer",border:sel?"2px solid #5a52e0":"2px solid transparent",transition:"border-color .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";if(!sel)e.currentTarget.style.borderColor="#475569";}} onMouseLeave={e=>{e.currentTarget.style.transform="";if(!sel)e.currentTarget.style.borderColor="transparent";}}>
+              <div key={idx} onClick={()=>onTogglePhoto(idx)} style={{position:"relative",aspectRatio:"3 / 2",borderRadius:8,overflow:"hidden",cursor:disabled?"not-allowed":"pointer",border:sel?"2px solid #5a52e0":"2px solid transparent",transition:"border-color .15s, transform .15s, opacity .15s",opacity:disabled?.4:1}} onMouseEnter={e=>{if(disabled)return;e.currentTarget.style.transform="translateY(-2px)";if(!sel)e.currentTarget.style.borderColor="#475569";}} onMouseLeave={e=>{e.currentTarget.style.transform="";if(!sel)e.currentTarget.style.borderColor="transparent";}}>
                 <div style={{position:"absolute",inset:0,backgroundImage:`url("${src}")`,backgroundSize:"cover",backgroundPosition:"center"}}/>
                 {/* Selected: gold check mark badge top-right.
                     Unselected: dim overlay so the agent's eye is drawn
