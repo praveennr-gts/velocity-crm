@@ -560,7 +560,7 @@ function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRa
   );
 }
 
-function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusText,priceText,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,tone,audioMuted,onToggleMute,postType}){
+function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusText,priceText,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,tone,audioMuted,onToggleMute,postType,overridePattern}){
   // aspectRatio: "9:16" (Reels/TikTok), "1:1" (IG feed), "16:9" (LinkedIn/FB)
   // headline / subhead / statusText: optional agent overrides for the
   //   text overlays. Default to listing.addr / listing.city / auto-
@@ -609,7 +609,7 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
   // Re-key the preview when listing or aspect changes so the animation
   // restarts from photo 1 (otherwise CSS animation keeps running with
   // the previous timing, mid-cycle when the user toggles aspect).
-  const animKey=`${listing?.id||""}-${aspectRatio}-${photos.length}`;
+  const animKey=`${listing?.id||""}-${aspectRatio}-${photos.length}-${overridePattern==null?"auto":"p"+overridePattern}`;
   // Aspect ratio is enforced via aspect-ratio + a uniform 380×380
   // BOUNDING BOX that the frame is centered within. Every aspect
   // shrinks to fit: 9:16 → 214w × 380h, 1:1 → 380×380, 16:9 → 380w
@@ -858,7 +858,11 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             //    bp1 X/Y = -6% / -6% overshoot past the top-left.
             {sf:1.50, st:1.0,  bp0:"100% 100%",bp1:"-6% -6%",  ox:"100%",oy:"100%", bgSize:"auto 120%"},
           ];
-          const p=PATTERNS[i%PATTERNS.length];
+          // DEBUG override: when overridePattern is a number 0..7,
+          // every photo uses that single pattern so it can be
+          // evaluated against varied image content. null = normal
+          // P1..P8 cycling.
+          const p=PATTERNS[(overridePattern!=null?overridePattern:i)%PATTERNS.length];
           return (
             <div key={i} className="vp-slot" style={{
               position:"absolute",inset:0,opacity:0,
@@ -899,7 +903,7 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
                   playing on the current photo. Remove this <div>
                   entirely when patterns are tuned to taste. */}
               <div style={{position:"absolute",top:14,right:50,padding:"4px 8px",background:"rgba(0,0,0,.7)",color:"#fff",fontSize:10,fontWeight:700,letterSpacing:".5px",borderRadius:4,zIndex:10,pointerEvents:"none",textTransform:"uppercase"}}>
-                P{(i%PATTERNS.length)+1} of {PATTERNS.length}
+                P{((overridePattern!=null?overridePattern:i)%PATTERNS.length)+1} of {PATTERNS.length}
               </div>
             </div>
           );
@@ -1879,6 +1883,14 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // preview panel flips this, and the music useEffect re-runs to start
   // playback when unmuted.
   const[audioMuted,setAudioMuted]=useState(true);
+  // DEBUG-ONLY: pin the Ken Burns pattern. null = normal cycling
+  // (each photo gets the next pattern in P1..P8). 0..7 = force ALL
+  // photos to use that one pattern so the agent / designer can study
+  // it across different image compositions. Toggled by the row of
+  // debug buttons under the video preview. Remove the state + the
+  // buttons + the `overridePattern` prop on AnimatedPostPreview when
+  // the patterns are finalized.
+  const[overridePattern,setOverridePattern]=useState(null);
   // Per-post platform selection. Defaults to all four (broadcast-to-
   // all) since that's the most common case. Agent can toggle off any
   // platform via the chips in the modal header. Hydrated from the
@@ -2473,7 +2485,27 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               audioMuted={audioMuted}
               onToggleMute={()=>setAudioMuted(m=>!m)}
               postType={postType}
+              overridePattern={overridePattern}
             />
+            {/* DEBUG-ONLY pattern-pin buttons. Pin the Ken Burns pattern
+                to a single value so the agent / designer can study it
+                across every photo. "Auto" returns to normal P1..P8
+                cycling. Only shows for the AI Video post type (where
+                Ken Burns motion is active); Carousel + Single Photo
+                use no animation patterns. Remove this whole block when
+                patterns are finalized. */}
+            {postType==="video"&&(
+              <div style={{marginTop:14,display:"flex",flexWrap:"wrap",gap:6,justifyContent:"center",alignItems:"center",maxWidth:"100%"}}>
+                <div style={{fontSize:9,fontWeight:700,letterSpacing:".5px",textTransform:"uppercase",color:"#64748b",marginRight:4}}>Debug · Pin Pattern</div>
+                {[0,1,2,3,4,5,6,7].map(n=>{
+                  const active=overridePattern===n;
+                  return(
+                    <button key={n} onClick={()=>setOverridePattern(n)} style={{padding:"4px 9px",borderRadius:4,border:active?"1px solid #5a52e0":"1px solid #2d2640",background:active?"#5a52e0":"#181426",color:active?"#fff":"#94a3b8",fontSize:10,fontWeight:700,letterSpacing:".4px",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",transition:"background .12s, border-color .12s, color .12s"}}>{`P${n+1}`}</button>
+                  );
+                })}
+                <button onClick={()=>setOverridePattern(null)} style={{padding:"4px 9px",borderRadius:4,border:overridePattern===null?"1px solid #22c55e":"1px solid #2d2640",background:overridePattern===null?"#22c55e":"#181426",color:overridePattern===null?"#000":"#94a3b8",fontSize:10,fontWeight:700,letterSpacing:".4px",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",transition:"background .12s, border-color .12s, color .12s",marginLeft:4}}>Auto</button>
+              </div>
+            )}
           </div>
           {/* TOOLS PANEL — flex:1 equal share. Controls for the post.
               Aspect, tone, status, headline / subhead overrides,
