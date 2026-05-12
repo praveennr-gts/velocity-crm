@@ -996,7 +996,7 @@ function ensureSocialStyles(){
        the next photo fades in (overlap ~140ms). Each photo's
        transform-origin is set inline in JS so the motion direction
        varies — the eye never sees identical pans back-to-back. */
-    /* OPACITY keyframes — driven by `vp-opacity` with LINEAR easing.
+    /* OPACITY keyframes — driven by 'vp-opacity' with LINEAR easing.
        Two photos overlapping linearly always sum to 1.0 brightness,
        so the crossfade has no dim spot. */
     @keyframes vp-opacity{
@@ -1006,7 +1006,7 @@ function ensureSocialStyles(){
       17.5% { opacity: 0; }
       100%  { opacity: 0; }
     }
-    /* MOTION keyframes — driven by `vp-motion` with EASE-IN-OUT
+    /* MOTION keyframes — driven by 'vp-motion' with EASE-IN-OUT
        easing. Motion spans the ENTIRE photo lifecycle (0%→17.5%)
        so it's already happening (slowly) during the fade-in and
        still happening (slowly) during the fade-out. The ease curve
