@@ -164,6 +164,106 @@ export const auditEvents = pgTable('audit_events', {
   ts:           timestamp('ts', { withTimezone: true }).notNull().defaultNow(),
 });
 
+// ─── Social Marketing (migration 0009) ──────────────────────────────────────
+// Three tables that move the post composer off localStorage and onto the
+// CRM DB. See 0009_social_marketing.sql for the full schema rationale.
+
+export const socialAccounts = pgTable('social_accounts', {
+  id:                  uuid('id').primaryKey().defaultRandom(),
+  orgId:               uuid('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+  agentId:             uuid('agent_id').notNull().references(() => agents.id, { onDelete: 'cascade' }),
+  platform:            text('platform').notNull(),
+  externalAccountId:   text('external_account_id').notNull(),
+  accountLabel:        text('account_label').notNull(),
+  accountAvatarUrl:    text('account_avatar_url'),
+  accessToken:         text('access_token').notNull(),
+  refreshToken:        text('refresh_token'),
+  tokenExpiresAt:      timestamp('token_expires_at', { withTimezone: true }),
+  scopes:              jsonb('scopes').$type<string[]>().notNull().default([]),
+  connectedAt:         timestamp('connected_at', { withTimezone: true }).notNull().defaultNow(),
+  lastUsedAt:          timestamp('last_used_at', { withTimezone: true }),
+  disconnectedAt:      timestamp('disconnected_at', { withTimezone: true }),
+  metadata:            jsonb('metadata').notNull().default({}),
+  createdAt:           createdAt(),
+  updatedAt:           updatedAt(),
+  deletedAt:           deletedAt(),
+});
+
+export const socialPosts = pgTable('social_posts', {
+  id:                       uuid('id').primaryKey().defaultRandom(),
+  orgId:                    uuid('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+  agentId:                  uuid('agent_id').notNull().references(() => agents.id, { onDelete: 'cascade' }),
+
+  // Logical FK to the listings DB — stored as text since the listing
+  // record lives in a separate database.
+  listingId:                text('listing_id').notNull(),
+  listingAddr:              text('listing_addr'),
+  listingCity:              text('listing_city'),
+  primaryPhoto:             text('primary_photo'),
+
+  caption:                  text('caption').notNull().default(''),
+  narrationScript:          text('narration_script').notNull().default(''),
+
+  postType:                 text('post_type').notNull(),   // video | carousel | photo
+  aspectRatio:              text('aspect_ratio').notNull(),// 9:16 | 1:1 | 16:9
+  tone:                     text('tone').notNull(),        // energetic | cinematic | luxury (speed)
+  voice:                    text('voice').notNull().default('none'),
+  music:                    text('music').notNull().default('none'),
+
+  customHeadline:           text('custom_headline'),
+  customSubhead:            text('custom_subhead'),
+  customStatus:             jsonb('custom_status').$type<{ label: string; color: string } | null>(),
+  customPrice:              text('custom_price'),
+
+  hidePrice:                boolean('hide_price').notNull().default(false),
+  hideStats:                boolean('hide_stats').notNull().default(false),
+  hideStatus:               boolean('hide_status').notNull().default(false),
+  hideHeadline:             boolean('hide_headline').notNull().default(false),
+  hideSubhead:              boolean('hide_subhead').notNull().default(false),
+  hideEnd:                  boolean('hide_end').notNull().default(false),
+
+  photoOrder:               jsonb('photo_order').$type<{ idx: number; included: boolean }[]>().notNull().default([]),
+  platforms:                jsonb('platforms').$type<string[]>().notNull().default([]),
+
+  status:                   text('status').notNull().default('draft'),
+  scheduledAt:              timestamp('scheduled_at', { withTimezone: true }),
+  firstPublishedAt:         timestamp('first_published_at', { withTimezone: true }),
+
+  renderedVideoUrl:         text('rendered_video_url'),
+  renderedVideoDurationMs:  integer('rendered_video_duration_ms'),
+  narrationAudioUrl:        text('narration_audio_url'),
+
+  createdAt:                createdAt(),
+  updatedAt:                updatedAt(),
+  deletedAt:                deletedAt(),
+});
+
+export const socialPostPublishes = pgTable('social_post_publishes', {
+  id:                  uuid('id').primaryKey().defaultRandom(),
+  orgId:               uuid('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+  postId:              uuid('post_id').notNull().references(() => socialPosts.id, { onDelete: 'cascade' }),
+  agentId:             uuid('agent_id').notNull().references(() => agents.id, { onDelete: 'cascade' }),
+
+  platform:            text('platform').notNull(),
+  socialAccountId:     uuid('social_account_id').references(() => socialAccounts.id, { onDelete: 'set null' }),
+
+  externalPostId:      text('external_post_id'),
+  externalPermalink:   text('external_permalink'),
+
+  status:              text('status').notNull().default('pending'),
+  errorCode:           text('error_code'),
+  errorMessage:        text('error_message'),
+  retryCount:          integer('retry_count').notNull().default(0),
+  nextRetryAt:         timestamp('next_retry_at', { withTimezone: true }),
+
+  queuedAt:            timestamp('queued_at', { withTimezone: true }).notNull().defaultNow(),
+  attemptedAt:         timestamp('attempted_at', { withTimezone: true }),
+  postedAt:            timestamp('posted_at', { withTimezone: true }),
+
+  createdAt:           createdAt(),
+  updatedAt:           updatedAt(),
+});
+
 // Type exports for downstream consumers.
 export type Contact = typeof contacts.$inferSelect;
 export type NewContact = typeof contacts.$inferInsert;
@@ -173,3 +273,9 @@ export type Lead = typeof leads.$inferSelect;
 export type NewLead = typeof leads.$inferInsert;
 export type Agent = typeof agents.$inferSelect;
 export type Organization = typeof organizations.$inferSelect;
+export type SocialAccount = typeof socialAccounts.$inferSelect;
+export type NewSocialAccount = typeof socialAccounts.$inferInsert;
+export type SocialPost = typeof socialPosts.$inferSelect;
+export type NewSocialPost = typeof socialPosts.$inferInsert;
+export type SocialPostPublish = typeof socialPostPublishes.$inferSelect;
+export type NewSocialPostPublish = typeof socialPostPublishes.$inferInsert;
