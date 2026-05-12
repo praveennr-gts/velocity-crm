@@ -252,10 +252,13 @@ try{
 // Special-case: 777 Madison Ave is the designated "controlled testing"
 // listing for the Social Marketing video preview (Ken Burns patterns
 // and, eventually, the Listing Videos / YouTube surface). It gets a
-// curated set of 12 photos that are ALL standard 3:2 real-estate
-// landscape aspect — same shape ensures every pattern pans / zooms the
-// same pixel distance regardless of which photo is on screen, so the
-// agent / designer can evaluate transitions consistently.
+// curated set of 12 photos forced to a uniform **4:3 landscape**
+// aspect — the most common aspect for real-estate MLS imagery
+// (interior shots especially benefit from 4:3 because the taller
+// frame captures more ceiling + floor than a 3:2 crop). Locking the
+// aspect ratio ensures every pattern pans / zooms the same pixel
+// distance regardless of which photo is on screen, so transitions
+// can be evaluated consistently.
 //
 // Why 12: matches the 12-pattern matrix (P1–P12) so one full cycle
 // hits every pattern once, then a second pass with a different photo
@@ -263,25 +266,25 @@ try{
 // Instagram Reels typically use 6–15 photos; 12 sits squarely in the
 // recommended range.
 //
-// Why these specific URLs: chosen from Pexels' real-estate set with
-// consistent 3:2 landscape framing (verified via image-dimensions
-// inspection at curation time). Mix of exteriors / kitchens /
-// living rooms / bedrooms / bathrooms so the patterns get tested
-// against varied compositions without the aspect-ratio variance that
-// was throwing off pan distances earlier.
+// How 4:3 is enforced: Pexels uses imgix-style URL params, so passing
+// `&w=1600&h=1200` makes the CDN server-side crop each image to a
+// 1600×1200 (= exactly 4:3) JPEG before serving. Whatever the source
+// photo's native aspect was (3:2 DSLR, 16:9 wide, etc.), every photo
+// returned here is the same shape. Center crop (Pexels' default when
+// both w and h are specified).
 const SEVEN_SEVEN_SEVEN_TEST_PHOTOS=[
-  "https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg?auto=compress&cs=tinysrgb&w=1600",
-  "https://images.pexels.com/photos/2089696/pexels-photo-2089696.jpeg?auto=compress&cs=tinysrgb&w=1600",
-  "https://images.pexels.com/photos/1438832/pexels-photo-1438832.jpeg?auto=compress&cs=tinysrgb&w=1600",
-  "https://images.pexels.com/photos/2724749/pexels-photo-2724749.jpeg?auto=compress&cs=tinysrgb&w=1600",
-  "https://images.pexels.com/photos/2102587/pexels-photo-2102587.jpeg?auto=compress&cs=tinysrgb&w=1600",
-  "https://images.pexels.com/photos/1029599/pexels-photo-1029599.jpeg?auto=compress&cs=tinysrgb&w=1600",
-  "https://images.pexels.com/photos/2360673/pexels-photo-2360673.jpeg?auto=compress&cs=tinysrgb&w=1600",
-  "https://images.pexels.com/photos/1571460/pexels-photo-1571460.jpeg?auto=compress&cs=tinysrgb&w=1600",
-  "https://images.pexels.com/photos/1080721/pexels-photo-1080721.jpeg?auto=compress&cs=tinysrgb&w=1600",
-  "https://images.pexels.com/photos/271624/pexels-photo-271624.jpeg?auto=compress&cs=tinysrgb&w=1600",
-  "https://images.pexels.com/photos/1457847/pexels-photo-1457847.jpeg?auto=compress&cs=tinysrgb&w=1600",
-  "https://images.pexels.com/photos/271743/pexels-photo-271743.jpeg?auto=compress&cs=tinysrgb&w=1600",
+  "https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
+  "https://images.pexels.com/photos/2089696/pexels-photo-2089696.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
+  "https://images.pexels.com/photos/1438832/pexels-photo-1438832.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
+  "https://images.pexels.com/photos/2724749/pexels-photo-2724749.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
+  "https://images.pexels.com/photos/2102587/pexels-photo-2102587.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
+  "https://images.pexels.com/photos/1029599/pexels-photo-1029599.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
+  "https://images.pexels.com/photos/2360673/pexels-photo-2360673.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
+  "https://images.pexels.com/photos/1571460/pexels-photo-1571460.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
+  "https://images.pexels.com/photos/1080721/pexels-photo-1080721.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
+  "https://images.pexels.com/photos/271624/pexels-photo-271624.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
+  "https://images.pexels.com/photos/1457847/pexels-photo-1457847.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
+  "https://images.pexels.com/photos/271743/pexels-photo-271743.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
 ];
 (function expand777Photos(){
   const m777=LISTING_DATA.find(l=>l.addr==="777 Madison Ave, 42F");
