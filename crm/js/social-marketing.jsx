@@ -792,10 +792,15 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
           // ox/oy   = transform-origin (zoom anchor in frame)
           // bgSize  = "cover" (max wide possible) or "auto 120%" (Y slack)
           const PATTERNS=[
-            // 1. Wide L→R 0%→100% + zoom in — MAX WIDE at start
-            {sf:1.0,  st:1.20, bp0:"0% 50%",   bp1:"100% 50%", ox:"80%",oy:"30%", bgSize:"cover"},
-            // 2. Wide R→L 100%→0% + zoom in — MAX WIDE at start
-            {sf:1.0,  st:1.20, bp0:"100% 50%", bp1:"0% 50%",   ox:"20%",oy:"30%", bgSize:"cover"},
+            // 1. Wide L→R 0%→100% + zoom in — MAX WIDE at start.
+            //    ox:100% anchors the zoom to the right edge so the
+            //    scale doesn't pull the photo's right edge away from
+            //    the viewport edge as the pan arrives there.
+            {sf:1.0,  st:1.20, bp0:"0% 50%",   bp1:"100% 50%", ox:"100%",oy:"50%", bgSize:"cover"},
+            // 2. Wide R→L 100%→0% + zoom in — MAX WIDE at start.
+            //    ox:0% anchors the zoom to the left edge (pan target)
+            //    so scaling doesn't pull the left edge off-screen.
+            {sf:1.0,  st:1.20, bp0:"100% 50%", bp1:"0% 50%",   ox:"0%",  oy:"50%", bgSize:"cover"},
             // 3. Zoom-out reveal + L→R pan — MAX WIDE at END
             {sf:1.20, st:1.0,  bp0:"60% 50%",  bp1:"0% 50%",   ox:"50%",oy:"50%", bgSize:"cover"},
             // 4. Zoom-out reveal + R→L pan — MAX WIDE at END
