@@ -571,7 +571,7 @@ function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRa
   );
 }
 
-function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusText,priceText,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,tone,audioMuted,onToggleMute,postType,overridePattern}){
+function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusText,priceText,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,tone,audioMuted,onToggleMute,postType}){
   // aspectRatio: "9:16" (Reels/TikTok), "1:1" (IG feed), "16:9" (LinkedIn/FB)
   // headline / subhead / statusText: optional agent overrides for the
   //   text overlays. Default to listing.addr / listing.city / auto-
@@ -627,7 +627,7 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
   // Re-key the preview when listing or aspect changes so the animation
   // restarts from photo 1 (otherwise CSS animation keeps running with
   // the previous timing, mid-cycle when the user toggles aspect).
-  const animKey=`${listing?.id||""}-${aspectRatio}-${photos.length}-${overridePattern==null?"auto":"p"+overridePattern}`;
+  const animKey=`${listing?.id||""}-${aspectRatio}-${photos.length}`;
   // Aspect ratio is enforced via aspect-ratio + a uniform 380×380
   // BOUNDING BOX that the frame is centered within. Every aspect
   // shrinks to fit: 9:16 → 214w × 380h, 1:1 → 380×380, 16:9 → 380w
@@ -880,11 +880,25 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             // the geometry inverts and many become viable. Full specs
             // preserved in docs/KEN_BURNS_PATTERNS_REFERENCE.md.
           ];
-          // DEBUG override: when overridePattern is a number 0..7,
-          // every photo uses that single pattern so it can be
-          // evaluated against varied image content. null = normal
-          // P1..P8 cycling.
-          const p=PATTERNS[(overridePattern!=null?overridePattern:i)%PATTERNS.length];
+          // Pattern assignment — INTERLEAVED so consecutive photos never
+          // come from the same pattern family. The 8 patterns above split
+          // into 4 families:
+          //   H zoom-IN  (P1, P2)  — indexes 0, 1
+          //   H zoom-OUT (P3, P4)  — indexes 2, 3
+          //   D zoom-OUT (P5, P6)  — indexes 4, 5
+          //   pure H pan (P7, P8)  — indexes 6, 7
+          // PATTERN_ORDER visits every family before repeating any family.
+          // Photo i uses PATTERNS[PATTERN_ORDER[i % 8]].
+          //   i=0 → P1 (H IN)           i=4 → P2 (H IN, opposite dir)
+          //   i=1 → P5 (D OUT)          i=5 → P6 (D OUT, opposite dir)
+          //   i=2 → P7 (pure pan)       i=6 → P8 (pure pan, opposite dir)
+          //   i=3 → P3 (H OUT)          i=7 → P4 (H OUT, opposite dir)
+          // Result: each consecutive pair crosses family boundaries; the
+          // same family doesn't appear back-to-back. Deterministic so the
+          // same listing always gets the same pattern sequence (stable
+          // previews + saved posts).
+          const PATTERN_ORDER=[0,4,6,2,1,5,7,3];
+          const p=PATTERNS[PATTERN_ORDER[i%PATTERN_ORDER.length]];
           return (
             <div key={i} className="vp-slot" style={{
               position:"absolute",inset:0,opacity:0,
@@ -919,16 +933,7 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
               // bp0/bp1 = background-position; sf/st = transform scale.
               "--sf":p.sf,"--st":p.st,
               "--bp0":p.bp0,"--bp1":p.bp1,
-            }}>
-              {/* DEBUG-ONLY pattern label — small chip in the upper-
-                  right corner showing "P{n} of 8" so the agent /
-                  designer can identify which pattern is currently
-                  playing on the current photo. Remove this <div>
-                  entirely when patterns are tuned to taste. */}
-              <div style={{position:"absolute",top:14,right:50,padding:"4px 8px",background:"rgba(0,0,0,.7)",color:"#fff",fontSize:10,fontWeight:700,letterSpacing:".5px",borderRadius:4,zIndex:10,pointerEvents:"none",textTransform:"uppercase"}}>
-                P{((overridePattern!=null?overridePattern:i)%PATTERNS.length)+1} of {PATTERNS.length}
-              </div>
-            </div>
+            }}/>
           );
         })}
         {/* Agent end card — wrapped in hideEnd toggle so the agent
@@ -1915,14 +1920,6 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // preview panel flips this, and the music useEffect re-runs to start
   // playback when unmuted.
   const[audioMuted,setAudioMuted]=useState(true);
-  // DEBUG-ONLY: pin the Ken Burns pattern. null = normal cycling
-  // (each photo gets the next pattern in P1..P8). 0..7 = force ALL
-  // photos to use that one pattern so the agent / designer can study
-  // it across different image compositions. Toggled by the row of
-  // debug buttons under the video preview. Remove the state + the
-  // buttons + the `overridePattern` prop on AnimatedPostPreview when
-  // the patterns are finalized.
-  const[overridePattern,setOverridePattern]=useState(null);
   // Per-post platform selection. Defaults to all four (broadcast-to-
   // all) since that's the most common case. Agent can toggle off any
   // platform via the chips in the modal header. Hydrated from the
@@ -2528,26 +2525,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               audioMuted={audioMuted}
               onToggleMute={()=>setAudioMuted(m=>!m)}
               postType={postType}
-              overridePattern={overridePattern}
             />
-            {/* DEBUG-ONLY pattern-pin buttons. Pin the Ken Burns pattern
-                to a single value so the agent / designer can study it
-                across every photo. "Auto" returns to normal P1..P8
-                cycling. Only shows for the AI Video post type (where
-                Ken Burns motion is active); Carousel + Single Photo
-                use no animation patterns. Remove this whole block when
-                patterns are finalized. */}
-            {postType==="video"&&(
-              <div style={{marginTop:14,display:"flex",flexWrap:"wrap",gap:6,justifyContent:"center",alignItems:"center",maxWidth:"100%"}}>
-                {[0,1,2,3,4,5,6,7].map(n=>{
-                  const active=overridePattern===n;
-                  return(
-                    <button key={n} onClick={()=>setOverridePattern(n)} style={{padding:"4px 7px",borderRadius:4,border:active?"1px solid #5a52e0":"1px solid #2d2640",background:active?"#5a52e0":"#181426",color:active?"#fff":"#94a3b8",fontSize:10,fontWeight:700,letterSpacing:".4px",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",transition:"background .12s, border-color .12s, color .12s",minWidth:22}}>{n+1}</button>
-                  );
-                })}
-                <button onClick={()=>setOverridePattern(null)} style={{padding:"4px 9px",borderRadius:4,border:overridePattern===null?"1px solid #22c55e":"1px solid #2d2640",background:overridePattern===null?"#22c55e":"#181426",color:overridePattern===null?"#000":"#94a3b8",fontSize:10,fontWeight:700,letterSpacing:".4px",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",transition:"background .12s, border-color .12s, color .12s",marginLeft:4}}>Auto</button>
-              </div>
-            )}
           </div>
           {/* TOOLS PANEL — flex:1 equal share. Controls for the post.
               Aspect, tone, status, headline / subhead overrides,
