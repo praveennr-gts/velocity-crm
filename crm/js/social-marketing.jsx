@@ -2975,11 +2975,11 @@ function PhotoPickerModal({allPhotos,photoState,onTogglePhoto,onClose}){
         {/* 4-column grid — 8 photos always lay out as a clean 2×4
             with no scroll. 9+ photos (e.g. 777 Madison's 21) push
             into a 3rd row and trigger vertical scroll. */}
-        <div className="vp-scroll-dark" style={{flex:1,minHeight:0,overflow:"auto",padding:"22px 22px 26px",display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:14,alignContent:"start"}}>
+        <div className="vp-scroll-dark" style={{flex:1,minHeight:0,overflow:"auto",padding:"22px 22px 26px",display:"grid",gridTemplateColumns:"repeat(4, 1fr)",rowGap:24,columnGap:14,alignContent:"start"}}>
           {allPhotos.map((src,idx)=>{
             const sel=includedSet.has(idx);
             return (
-              <div key={idx} onClick={()=>onTogglePhoto(idx)} style={{position:"relative",aspectRatio:"1 / 1",borderRadius:8,overflow:"hidden",cursor:"pointer",border:sel?"2px solid #5a52e0":"2px solid transparent",transition:"border-color .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";if(!sel)e.currentTarget.style.borderColor="#475569";}} onMouseLeave={e=>{e.currentTarget.style.transform="";if(!sel)e.currentTarget.style.borderColor="transparent";}}>
+              <div key={idx} onClick={()=>onTogglePhoto(idx)} style={{position:"relative",aspectRatio:"3 / 2",borderRadius:8,overflow:"hidden",cursor:"pointer",border:sel?"2px solid #5a52e0":"2px solid transparent",transition:"border-color .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";if(!sel)e.currentTarget.style.borderColor="#475569";}} onMouseLeave={e=>{e.currentTarget.style.transform="";if(!sel)e.currentTarget.style.borderColor="transparent";}}>
                 <div style={{position:"absolute",inset:0,backgroundImage:`url("${src}")`,backgroundSize:"cover",backgroundPosition:"center"}}/>
                 {/* Selected: gold check mark badge top-right.
                     Unselected: dim overlay so the agent's eye is drawn
