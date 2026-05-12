@@ -2509,6 +2509,11 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
           const r=await window.vSocialApi.generateCaptionStateless({
             listingId:listing.id,
             tone,
+            // Pin to the same 280 cap the composer's character counter
+            // enforces (X's lowest-common-denominator). Without this the
+            // server would fall back to its own default and Claude's
+            // output could exceed what the UI considers "in budget."
+            maxChars:280,
           });
           if(r&&typeof r.text==="string"){
             setCaption(r.text);
@@ -3172,7 +3177,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     is the real fix). */}
                 <button onClick={regenerate} disabled={captionBusy} style={{width:"100%",background:captionBusy?"#100c20":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:captionBusy?"#5a52e0":"#cbd5e1",fontSize:12,fontWeight:700,cursor:captionBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px"}} onMouseEnter={e=>{if(captionBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(captionBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
                   <Ic name={captionBusy?"RefreshCw":"Sparkles"} size={14} style={{color:"currentColor",animation:captionBusy?"spin 1s linear infinite":undefined}}/>
-                  {captionBusy?"GENERATING…":"AI Generate"}
+                  {captionBusy?"Generating…":"AI Generate"}
                 </button>
               </div>
             </div>
@@ -3256,6 +3261,14 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                             listingId:listing.id,
                             tone,
                             photoCount,
+                            // Pin the budget to what the UI is showing.
+                            // Server-side slot constants differ from the
+                            // frontend preview's (4500/6000/7500 vs
+                            // 2000/3500/5000), so without an explicit
+                            // maxChars the server would compute roughly
+                            // 2× the budget the agent sees and Claude's
+                            // output would land "over" the displayed cap.
+                            maxChars:computeNarrationBudget({tone,photoCount}),
                           });
                           if(r&&typeof r.text==="string"){
                             setNarrationScript(r.text);
@@ -3272,7 +3285,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       setNarrationBusy(false);
                     }
                   }} disabled={narrationBusy} style={{width:"100%",background:narrationBusy?"#100c20":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:narrationBusy?"#5a52e0":"#cbd5e1",fontSize:12,fontWeight:700,cursor:narrationBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px"}} onMouseEnter={e=>{if(narrationBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(narrationBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
-                    <Ic name={narrationBusy?"RefreshCw":"Sparkles"} size={14} style={{animation:narrationBusy?"spin 1s linear infinite":undefined}}/> {narrationBusy?"GENERATING…":"AI Generate"}
+                    <Ic name={narrationBusy?"RefreshCw":"Sparkles"} size={14} style={{animation:narrationBusy?"spin 1s linear infinite":undefined}}/> {narrationBusy?"Generating…":"AI Generate"}
                   </button>
                 </div>
                 {voice==="cloned"&&(
