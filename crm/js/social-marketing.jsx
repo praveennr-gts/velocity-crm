@@ -824,7 +824,19 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             //    top-to-bottom. bp1 = -6% overshoots past 0% so the
             //    photo's left edge reaches the viewport while bright.
             {sf:1.50, st:1.0,  bp0:"100% 50%", bp1:"-6% 50%",  ox:"100%",oy:"50%", bgSize:"cover"},
-            // 5. Vertical T→B + zoom OUT — mirror of P3/P4 but vertical.
+            // 5. Vertical T→B + zoom IN — settles zoomed on the property.
+            //    Starts wide at the top (full sky + property), pans
+            //    down while zooming in to land on the BOTTOM edge
+            //    (where the house / yard / landscaping is). ox:50%,
+            //    oy:100% pins the bottom edge so the zoom-in doesn't
+            //    pull the destination off-screen as scale grows.
+            {sf:1.0,  st:1.50, bp0:"50% 0%",   bp1:"50% 100%", ox:"50%", oy:"100%", bgSize:"auto 120%"},
+            // 6. Vertical B→T + zoom IN — exact zoom-mirror direction
+            //    of P5. Starts wide at the bottom, pans up while
+            //    zooming in to land on the TOP edge. ox:50%, oy:0%
+            //    pins the top destination edge.
+            {sf:1.0,  st:1.50, bp0:"50% 100%", bp1:"50% 0%",   ox:"50%", oy:"0%",   bgSize:"auto 120%"},
+            // 7. Vertical T→B + zoom OUT — mirror of P3/P4 but vertical.
             //    Starts zoomed in on the TOP of the photo (oy:0% pins
             //    the top edge during the enlarged state), pans down
             //    while shrinking back to scale 1.0, ends at the BOTTOM
@@ -833,29 +845,39 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             //    actually visible during the bright window, not just
             //    during the fade-out.
             {sf:1.50, st:1.0,  bp0:"50% 0%",   bp1:"50% 106%", ox:"50%", oy:"0%",   bgSize:"auto 120%"},
-            // 6. Vertical B→T + zoom OUT — exact mirror of P5.
+            // 8. Vertical B→T + zoom OUT — exact mirror of P7.
             //    Starts zoomed in on the BOTTOM (oy:100% pins bottom
             //    edge during enlarged state), pans up while shrinking,
             //    ends at the TOP edge. bp1 Y = -6% overshoots past 0%.
             {sf:1.50, st:1.0,  bp0:"50% 100%", bp1:"50% -6%",  ox:"50%", oy:"100%", bgSize:"auto 120%"},
-            // 7. Diagonal BL→TR + zoom OUT — designed for real estate.
-            //    Exterior shots typically have the subject (house) in
-            //    the bottom-middle and sky in the upper portion. So we
-            //    START zoomed in on the bottom-left corner (a tight
-            //    detail of the property) and PAN UP to the top-right
-            //    while zooming OUT to scale 1.0 (wide reveal of the
-            //    full property and sky/skyline). Much more cinematic
-            //    than starting on a patch of blue sky.
-            //    ox:0%, oy:100% pins the bottom-left corner during the
-            //    enlarged start frame so that corner stays locked.
-            //    bp1 X/Y overshoot (106% / -6%) so the top-right
-            //    corner of the photo is reached during full visibility.
+            // 9. Diagonal TL→BR + zoom IN — settles zoomed on bottom-
+            //    right corner of the photo (property edge for many
+            //    exterior shots). Starts wide at top-left, pans down-
+            //    right while zooming in to land on BR. ox:100%, oy:100%
+            //    pins the bottom-right destination so it stays at the
+            //    viewport corner as scale grows.
+            {sf:1.0,  st:1.50, bp0:"0% 0%",    bp1:"100% 100%",ox:"100%",oy:"100%", bgSize:"auto 120%"},
+            // 10. Diagonal TR→BL + zoom IN — mirror of P9. Settles
+            //     zoomed on bottom-left corner. ox:0%, oy:100% pins BL.
+            {sf:1.0,  st:1.50, bp0:"100% 0%",  bp1:"0% 100%",  ox:"0%",  oy:"100%", bgSize:"auto 120%"},
+            // 11. Diagonal BL→TR + zoom OUT — designed for real estate.
+            //     Exterior shots typically have the subject (house) in
+            //     the bottom-middle and sky in the upper portion. So we
+            //     START zoomed in on the bottom-left corner (a tight
+            //     detail of the property) and PAN UP to the top-right
+            //     while zooming OUT to scale 1.0 (wide reveal of the
+            //     full property and sky/skyline). Much more cinematic
+            //     than starting on a patch of blue sky.
+            //     ox:0%, oy:100% pins the bottom-left corner during the
+            //     enlarged start frame so that corner stays locked.
+            //     bp1 X/Y overshoot (106% / -6%) so the top-right
+            //     corner of the photo is reached during full visibility.
             {sf:1.50, st:1.0,  bp0:"0% 100%",  bp1:"106% -6%", ox:"0%",  oy:"100%", bgSize:"auto 120%"},
-            // 8. Diagonal BR→TL + zoom OUT — exact mirror of P7.
-            //    Starts zoomed on the bottom-RIGHT corner, pans up and
-            //    left to the top-left while pulling back to scale 1.0.
-            //    ox:100%, oy:100% pins the bottom-right during start.
-            //    bp1 X/Y = -6% / -6% overshoot past the top-left.
+            // 12. Diagonal BR→TL + zoom OUT — exact mirror of P11.
+            //     Starts zoomed on the bottom-RIGHT corner, pans up and
+            //     left to the top-left while pulling back to scale 1.0.
+            //     ox:100%, oy:100% pins the bottom-right during start.
+            //     bp1 X/Y = -6% / -6% overshoot past the top-left.
             {sf:1.50, st:1.0,  bp0:"100% 100%",bp1:"-6% -6%",  ox:"100%",oy:"100%", bgSize:"auto 120%"},
           ];
           // DEBUG override: when overridePattern is a number 0..7,
@@ -2496,8 +2518,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 patterns are finalized. */}
             {postType==="video"&&(
               <div style={{marginTop:14,display:"flex",flexWrap:"wrap",gap:6,justifyContent:"center",alignItems:"center",maxWidth:"100%"}}>
-                <div style={{fontSize:9,fontWeight:700,letterSpacing:".5px",textTransform:"uppercase",color:"#64748b",marginRight:4}}>Debug · Pin Pattern</div>
-                {[0,1,2,3,4,5,6,7].map(n=>{
+                {[0,1,2,3,4,5,6,7,8,9,10,11].map(n=>{
                   const active=overridePattern===n;
                   return(
                     <button key={n} onClick={()=>setOverridePattern(n)} style={{padding:"4px 9px",borderRadius:4,border:active?"1px solid #5a52e0":"1px solid #2d2640",background:active?"#5a52e0":"#181426",color:active?"#fff":"#94a3b8",fontSize:10,fontWeight:700,letterSpacing:".4px",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",transition:"background .12s, border-color .12s, color .12s"}}>{`P${n+1}`}</button>
