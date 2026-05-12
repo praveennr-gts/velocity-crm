@@ -583,17 +583,24 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
   // slot duration). Same camera move, three speeds — the
   // cinematographer's instinct. zoom is the percentage delta; the
   // animation engine scales it across the slot via CSS keyframes.
-  //   • energetic — 2.0s/photo, fast camera move
-  //   • cinematic — 3.5s/photo, classic pace
-  //   • luxury    — 5.0s/photo, slow drift
+  //   • energetic — 2.5s/photo, fast camera move
+  //   • cinematic — 4.5s/photo, classic pace
+  //   • luxury    — 6.5s/photo, slow drift
   //
   // crossFade controls the carousel cross-fade duration. Roughly
-  // 20% of slot (400 / 700 / 1000 ms) so transitions feel
+  // 20% of slot (500 / 900 / 1300 ms) so transitions feel
   // proportional to the pacing.
+  //
+  // Speeds re-tuned after the test pool was locked to uniform 4:3
+  // photos (the smaller horizontal overflow per photo made the old
+  // 2.0/3.5/5.0 timings feel rushed). New baseline: 2.5/4.5/6.5 with
+  // a deliberate 2.0s gap between tiers so each is meaningfully
+  // distinct. 12-photo cinematic = 58.5s (fits YouTube Shorts);
+  // 12-photo luxury = 84.5s (fits Instagram Reels 90s max).
   const TONE_PRESETS={
-    energetic:{slot:2000,filter:"none",zoomDelta:0.20,crossFade:400},
-    cinematic:{slot:3500,filter:"none",zoomDelta:0.20,crossFade:700},
-    luxury:   {slot:5000,filter:"none",zoomDelta:0.20,crossFade:1000},
+    energetic:{slot:2500,filter:"none",zoomDelta:0.20,crossFade:500},
+    cinematic:{slot:4500,filter:"none",zoomDelta:0.20,crossFade:900},
+    luxury:   {slot:6500,filter:"none",zoomDelta:0.20,crossFade:1300},
   };
   // Lifestyle was retired — map any legacy saved post that used
   // it back to cinematic (the closest pace at ~3.5s/photo).
