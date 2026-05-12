@@ -2,7 +2,7 @@
 
 Current snapshot of project state for AI agent continuity. **If you're picking up a session after a context loss, read this end-to-end first.** Then check `git log --oneline` and `CLAUDE.md`.
 
-Last updated: **May 11, 2026** — Social Marketing Ken Burns pattern overhaul (video preview).
+Last updated: **May 12, 2026** — Listings service stood up (temporary local DB + CRM API route + frontend boot fetch).
 
 ---
 
@@ -24,6 +24,96 @@ Last updated: **May 11, 2026** — Social Marketing Ken Burns pattern overhaul (
 **Programmer review checkpoint:** ⏭ planned after E/6e
 
 ---
+
+## May 12 session — Listings service (temporary local DB)
+
+**Branch:** `add-listings-service` (NOT merged to main yet — review first).
+
+Listings were a JS const in `crm/js/data.js` until this session. That made
+Alex's work on the Listings tab / Portfolio tab / website listings shaky:
+he had no real data layer to build production-grade interactions against.
+This session stood up the real data path end-to-end:
+
+- **New `velocity_listings` Postgres database** (separate from `velocity`
+  and `velocity_portfolio`, lives in the same Docker container).
+- **Migrations** in `listings/db/migrations/` —
+  `0001_listings_init.sql` (schema + 7 indexes), `0002_seed_demo_listings.sql`
+  (30 demo NYC listings with ids matching the existing `stableUid` output
+  so existing `saved_listings.listing_id` references still resolve),
+  `0003_grant_reader_role.sql` (creates `listings_reader` SELECT-only role).
+- **Drizzle schema** and **read-only DB client** in `listings/db/`.
+- **CRM API route** `crm/api/src/routes/listings.ts` exposes
+  `GET /listings` (with price/beds/baths/sqft/type/city/status/pagination
+  filters) and `GET /listings/:id`. Returns 503 when
+  `LISTINGS_DATABASE_URL` isn't set.
+- **Frontend boot loader** in `crm/js/data.js` fetches `/listings` on
+  app start and replaces the JS const's contents with API data. Falls
+  back to the JS seed if the API is unreachable so the CRM still works.
+- **`window.vListingsApi`** added to `crm/js/api-client.js` for any
+  future client-side fetches (filters, single-listing pulls).
+- **`app.jsx` loading gate** — awaits `window.LISTINGS_READY` (the boot
+  fetch promise) before mounting `<App/>`. 5s hard ceiling so the gate
+  never blocks forever. Renders a small "Loading listings…" spinner
+  meanwhile.
+
+**Important: this is the TEMPORARY local stand-in.** Jeya will swap
+either the env var or `listings/db/client.ts` over to the real listings
+source when he joins. See `listings/README.md` for the migration path.
+
+### Setup for anyone picking this up (Alex on May 13)
+
+```bash
+git pull origin main             # if branch has been merged
+# OR:
+git checkout add-listings-service git pull origin add-listings-service
+
+# 1. Create the velocity_listings database (one-time)
+docker exec velocity-pg psql -U postgres -c "CREATE DATABASE velocity_listings"
+
+# 2. Run the three migrations in order
+docker cp listings/db/migrations/0001_listings_init.sql velocity-pg:/tmp/
+docker cp listings/db/migrations/0002_seed_demo_listings.sql velocity-pg:/tmp/
+docker cp listings/db/migrations/0003_grant_reader_role.sql velocity-pg:/tmp/
+docker exec velocity-pg psql -U postgres -d velocity_listings -f /tmp/0001_listings_init.sql
+docker exec velocity-pg psql -U postgres -d velocity_listings -f /tmp/0002_seed_demo_listings.sql
+docker exec velocity-pg psql -U postgres -d velocity_listings -f /tmp/0003_grant_reader_role.sql
+
+# 3. Verify
+docker exec velocity-pg psql -U postgres -d velocity_listings -c "SELECT count(*) FROM listings"
+# → 30
+
+# 4. Rebuild + restart the CRM API container with the new env var
+cd crm/api && docker build -t velocity-crm-api:dev . && cd ../..
+docker stop velocity-api 2>/dev/null
+docker run -d --rm --name velocity-api -p 3000:3000 \
+  -e DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/velocity" \
+  -e PORTFOLIO_DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/velocity_portfolio" \
+  -e LISTINGS_DATABASE_URL="postgres://listings_reader:readonly@host.docker.internal:5432/velocity_listings" \
+  --add-host=host.docker.internal:host-gateway \
+  velocity-crm-api:dev
+
+# 5. Test
+curl -s -H "X-Dev-Org-Id: 00000000-0000-0000-0000-000000000001" \
+        -H "X-Dev-Agent-Id: 00000000-0000-0000-0000-000000000002" \
+     "http://localhost:3000/listings?limit=3"
+```
+
+If Alex skips step 4 (forgets the env var), the CRM API returns 503 on
+`/listings`, the frontend logs a warning, and falls back to the JS seed
+data. So nothing is hard-broken — but he'll be working against stale
+data instead of the real DB.
+
+### What this means for Alex's work tomorrow
+
+- The Listings tab in the contact detail panel now sources from a real
+  DB. Filters can move to server-side calls (use `window.vListingsApi.list({priceMin, priceMax, beds, ...})`)
+  when scale matters — but the current client-side filter on
+  `window.LISTING_DATA` still works without changes.
+- The Portfolio tab's saved-listings references resolve correctly because
+  the seeded ids match the existing `stableUid(addr|city)` output.
+- The website's `affinity:listings` localStorage bridge is still
+  populated (now from API data instead of the JS const) — no website
+  changes needed.
 
 ## May 11 session — Social Marketing video previews
 

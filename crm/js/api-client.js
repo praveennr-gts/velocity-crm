@@ -527,4 +527,27 @@
     markNotificationRead: (id)=>portfolioRequest("PATCH","/notifications/"+id+"/read"),
     markAllNotificationsRead: ()=>portfolioRequest("POST","/notifications/mark-all-read"),
   };
+
+  // ── window.vListingsApi — read-only listings catalog ────────────────
+  //
+  // The Listings service exposes a read-only HTTP surface backed by the
+  // velocity_listings Postgres DB (dev) — or, eventually, an MLS-mirror /
+  // listings service that Jeya wires up. From the frontend's perspective
+  // it's the same API either way.
+  //
+  // Surface:
+  //   window.vListingsApi.list(filters)     → { data, page, limit, total }
+  //   window.vListingsApi.get(id)           → { data: <listing> }
+  //
+  // filters is an object whose keys map directly to /listings query params
+  // (priceMin, priceMax, sqftMin, sqftMax, beds, baths, type, city, status,
+  // page, limit). Unset filters are omitted from the request.
+  //
+  // The endpoint lives on the CRM API (port 3000) — NOT on a separate
+  // service — to keep CORS and auth simple. The CRM API connects to the
+  // listings DB as a SELECT-only role internally.
+  window.vListingsApi={
+    list: (filters)=>request("GET","/listings",{params:filters||{}}),
+    get:  (id)     =>request("GET","/listings/"+encodeURIComponent(id)),
+  };
 })();

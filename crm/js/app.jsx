@@ -1386,4 +1386,32 @@ return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave=
 {toast&&<Toast msg={toast} onDone={()=>setToast(null)}/>}{conflictOpen&&conflictOpen.orphan&&<GoogleEventViewer event={conflictOpen.activity} onClose={()=>setConflictOpen(null)}/>}{conflictOpen&&!conflictOpen.orphan&&(()=>{const a=conflictOpen.activity;const c=contactsRef.current?.find(x=>x.id===a.cid);const actionKey={Call:"call",Tour:"tour",Meeting:"meeting",Text:"sms",Task:"task"}[a.t];if(!actionKey||!c)return null;return<ActivityModalShared contact={c} action={actionKey} existing={a} zIndex={1200} onClose={()=>setConflictOpen(null)} onLog={(rec)=>{logActivity(rec);setConflictOpen(null);}}/>;})()}</div>;
 }
 
-ReactDOM.render(<App/>,document.getElementById("root"));
+// ── Listings boot gate ───────────────────────────────────────────────
+// crm/js/data.js exposes window.LISTINGS_READY, a promise that resolves
+// once the boot-time GET /listings call against the CRM API either
+// succeeds (LISTING_DATA replaced with live API data) or falls back to
+// the JS const seed. We block the initial React mount on it so the very
+// first render already sees a populated LISTING_DATA — no flash-of-empty,
+// no race between components that read window.LISTING_DATA and the
+// async fetch that populates it. Resolves in a few hundred ms when the
+// API is up; falls through to the seed almost instantly when it isn't.
+(async function mountWhenListingsReady(){
+  // Loading splash shown while LISTINGS_READY resolves. Inline so it can't
+  // race with React itself. Kept deliberately minimal.
+  const root=document.getElementById("root");
+  if(root){
+    root.innerHTML='<div style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:\'Open Sans\',sans-serif;color:#94a3b8;font-size:13px"><div style="display:flex;flex-direction:column;align-items:center;gap:12px"><div style="width:28px;height:28px;border:3px solid #e2e8f0;border-top-color:#5a52e0;border-radius:50%;animation:vel-spin .8s linear infinite"></div><div>Loading listings…</div></div><style>@keyframes vel-spin{to{transform:rotate(360deg)}}</style></div>';
+  }
+  try{
+    // 5s hard ceiling so we never block forever if the API hangs without
+    // responding. After timeout the seed fallback is already in place,
+    // so the CRM still works — just with the JS const data.
+    await Promise.race([
+      window.LISTINGS_READY||Promise.resolve(),
+      new Promise(res=>setTimeout(res,5000)),
+    ]);
+  }catch(e){
+    console.warn("[app.jsx] LISTINGS_READY rejected — proceeding with seed:",e);
+  }
+  ReactDOM.render(<App/>,document.getElementById("root"));
+})();
