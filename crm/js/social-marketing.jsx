@@ -1081,9 +1081,18 @@ function ensureSocialStyles(){
        Two photos overlapping linearly always sum to 1.0 brightness,
        so the crossfade has no dim spot. */
     @keyframes vp-opacity{
+      /* 2% fade-in / 2% fade-out (was 3%/3%). Gives each photo more
+         "moment" at full opacity before the next starts crossfading
+         in. Transition durations at each tone:
+           energetic (40.5s total) → 810ms fade
+           cinematic (54s total)   → 1080ms fade
+           luxury    (67.5s total) → 1350ms fade
+         Total fully-visible window per photo widens from 11.5% to
+         13.5% of the cycle, so the photo's actual edges land closer
+         to the visible end with the linear vp-motion easing. */
       0%    { opacity: 0; }
-      3%    { opacity: 1; }
-      14.5% { opacity: 1; }
+      2%    { opacity: 1; }
+      15.5% { opacity: 1; }
       17.5% { opacity: 0; }
       100%  { opacity: 0; }
     }
