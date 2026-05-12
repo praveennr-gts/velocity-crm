@@ -564,6 +564,15 @@
     updatePost:   (id,body)=>request("PATCH","/social-posts/"+encodeURIComponent(id),{body}),
     deletePost:   (id)    =>request("DELETE","/social-posts/"+encodeURIComponent(id)),
     publishPost:  (id)    =>request("POST",  "/social-posts/"+encodeURIComponent(id)+"/publish"),
+    // Trigger a Shotstack render of the post. Returns { jobId, mock }.
+    // Frontend should then poll getPost(id) until rendered_video_url
+    // is populated (typically ~5-30s end-to-end).
+    renderPost:   (id)    =>request("POST",  "/social-posts/"+encodeURIComponent(id)+"/render"),
+    // Synthesize voiceover audio (Azure AI Speech) from the post's
+    // narration_script. Returns { ok, durationMs, mock }. The audio
+    // URL itself is written to narration_audio_url on the post — the
+    // frontend re-fetches the post via getPost(id) to retrieve it.
+    synthesizeVoice:(id)  =>request("POST",  "/social-posts/"+encodeURIComponent(id)+"/synthesize-voice"),
     listAccounts:    (params)=>request("GET",   "/social-accounts",{params:params||{}}),
     getAccount:      (id)    =>request("GET",   "/social-accounts/"+encodeURIComponent(id)),
     upsertAccount:   (body)  =>request("POST",  "/social-accounts",{body}),
