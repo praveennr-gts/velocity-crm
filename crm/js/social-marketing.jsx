@@ -910,18 +910,19 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
               //   1. vp-opacity (LINEAR)       — perfect 50/50 crossfade
               //      with no dim moment, since linear opacity overlap
               //      sums to 1.0 at every instant.
-              //   2. vp-motion  (EASE-IN-OUT)  — pan/zoom is slow at
-              //      the start (during fade-in) and slow at the end
-              //      (during fade-out) and fast through the middle.
-              //      Result: the incoming photo is already drifting
-              //      while it fades in, and the outgoing photo keeps
-              //      drifting while it fades out — motion feels
-              //      continuous across transitions instead of
-              //      "freezing" at the edge between shots. The photo
-              //      edge (bp1) is reached at the very last frame of
-              //      fade-out so the agent sees the full image
-              //      end-to-end.
-              animation:`vp-opacity ${TOTAL_MS}ms linear ${i*SLOT_MS}ms infinite, vp-motion ${TOTAL_MS}ms ease-in-out ${i*SLOT_MS}ms infinite`,
+              //   2. vp-motion  (LINEAR — EXPERIMENT)  — every photo
+              //      pans/zooms at constant speed end-to-end. Previously
+              //      used ease-in-out (slow at the start during fade-in,
+              //      fast through the middle, slow at the end during
+              //      fade-out) which made motion feel "cinematic" but
+              //      varied per-photo. Linear gives a uniform pace
+              //      across every photo for evaluation. If we revert,
+              //      restore `ease-in-out` here and the bp1 destination
+              //      edge will once again be reached during the bright
+              //      window (with linear, bp1 lands later in the
+              //      lifecycle, so the destination edge is reached at
+              //      ~83% through the visible window rather than ~94%).
+              animation:`vp-opacity ${TOTAL_MS}ms linear ${i*SLOT_MS}ms infinite, vp-motion ${TOTAL_MS}ms linear ${i*SLOT_MS}ms infinite`,
               backgroundImage:`url("${src}")`,
               // Per-pattern bgSize. "cover" = max photo visible at
               // scale 1.0 (absolute wide). "auto 120%" = photo 20%
