@@ -18,6 +18,18 @@
     {id:"l12",addr:"412 Mountain Vista",city:"Aspen, CO",price:9850000,beds:5,baths:6,sqft:6200,type:"Single Family",status:"Listed"}
   ];
 
+  // Seed localStorage on first load so consumers that read the key
+  // directly (instead of going through loadListings) also get data.
+  try{
+    const existing = localStorage.getItem("affinity:listings");
+    let needsSeed = !existing;
+    if(existing){
+      try{ const p = JSON.parse(existing); if(!Array.isArray(p) || !p.length) needsSeed = true; }
+      catch(e){ needsSeed = true; }
+    }
+    if(needsSeed) localStorage.setItem("affinity:listings", JSON.stringify(SEED));
+  }catch(e){}
+
   function loadListings(){
     try{
       const raw = localStorage.getItem("affinity:listings");
