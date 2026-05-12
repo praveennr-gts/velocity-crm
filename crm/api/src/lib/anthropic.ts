@@ -121,7 +121,8 @@ Rules:
 - NEVER use Fair Housing-violating language: avoid "perfect family home", "great for kids", "exclusive neighborhood", religious or ethnic descriptors, "safe area", "walking distance to schools", etc.
 - NEVER fabricate facts. Only use the listing data provided.
 - Keep emoji sparing — 0 to 2 max, only when they meaningfully add personality.
-- Stay under the character cap given in the user message.`;
+- Stay under the character cap given in the user message.
+- Output ONLY the caption text itself. No heading, no label, no "Here is the caption:" preamble, no markdown bold lines, no horizontal rule. The first character of your response is the first character of the caption.`;
 
 const SYSTEM_PROMPT_NARRATION = `You are a real-estate voiceover scriptwriter. Write narration scripts that will be spoken aloud over a 30–60 second listing video.
 
@@ -156,6 +157,42 @@ function buildUserPrompt(input: GenerateInput): string {
   return agentVoiceNotes
     ? `${lines}\n\nAgent voice notes: ${agentVoiceNotes}`
     : lines;
+}
+
+/**
+ * Strip any preamble / heading Claude adds before the actual content.
+ * Even with explicit "output ONLY the narration" instructions, the
+ * model sometimes prefixes things like:
+ *   **VOICEOVER SCRIPT – 777 Madison Ave, 42F**
+ *   ---
+ *   <actual narration>
+ * or "Here is the script:" plain-text prefaces. This walks any leading
+ * markdown-bold lines, horizontal rules, "VOICEOVER SCRIPT" / "Script:"
+ * style headings, and "Here is..." preambles, then returns the rest.
+ *
+ * Conservative: only strips what's clearly metadata. If the first line
+ * doesn't match a known preamble pattern, returns the text unchanged.
+ */
+function stripPreamble(text: string): string {
+  const PREAMBLE_PATTERNS = [
+    /^\*\*[^*\n]+\*\*\s*$/i,             // **bold heading**
+    /^#{1,6}\s+.+$/,                       // # markdown heading
+    /^-{3,}\s*$/,                          // --- horizontal rule
+    /^={3,}\s*$/,                          // === underline
+    /^voiceover\s+script[:\s\-–—].*$/i,    // VOICEOVER SCRIPT - ...
+    /^narration(\s+script)?[:\s\-–—].*$/i, // NARRATION: ...
+    /^script[:\s\-–—].*$/i,                // SCRIPT: ...
+    /^here(\s+is|'s)\s+(the\s+|your\s+).*[:.]?\s*$/i, // "Here is the script:"
+    /^\s*$/,                               // blank line
+  ];
+  const lines = text.split(/\r?\n/);
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i] ?? '';
+    if (!PREAMBLE_PATTERNS.some(p => p.test(line))) break;
+    i++;
+  }
+  return lines.slice(i).join('\n').trim();
 }
 
 /**
@@ -238,9 +275,12 @@ async function callAnthropic(input: GenerateInput): Promise<GenerateResult> {
     .trim();
   if (!text) throw new Error('Anthropic returned empty content');
 
-  // Safety net: enforce the budget even when the model drifted over.
-  // The prompt asks for it explicitly, the token cap usually catches
-  // it, this catches whatever slipped through.
+  // Safety nets — applied in order:
+  //  1. stripPreamble drops markdown headings, "VOICEOVER SCRIPT — ..."
+  //     prefixes, "Here is the script:" preambles that Claude sometimes
+  //     adds despite the prompt explicitly forbidding them.
+  //  2. trimToBudget enforces the char cap if the model drifted over.
+  text = stripPreamble(text);
   text = trimToBudget(text, input.maxChars);
 
   return {
