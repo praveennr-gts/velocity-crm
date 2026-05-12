@@ -982,10 +982,20 @@ function ensureSocialStyles(){
        transform-origin is set inline in JS so the motion direction
        varies — the eye never sees identical pans back-to-back. */
     @keyframes vp-slot{
+      /* Photo enters: fade in from 0→5%, motion parked at start */
       0%    { opacity: 0; transform: scale(var(--sf,1.0)); background-position: var(--bp0, 50% 50%); }
-      5%    { opacity: 1; }
-      12.5% { opacity: 1; }
+      5%    { opacity: 1; transform: scale(var(--sf,1.0)); background-position: var(--bp0, 50% 50%); }
+      /* Photo fully visible 5→12.5%: this is when the camera moves.
+         Earlier keyframes had bp/scale animating across the whole
+         0%→17.5% range, which meant only ~43% of the motion was
+         visible during the agent's view (the rest happened while
+         the photo was fading in/out). Now the FULL motion plays
+         entirely within the visible window. */
+      12.5% { opacity: 1; transform: scale(var(--st,1.15)); background-position: var(--bp1, 50% 50%); }
+      /* Photo exits: fade out 12.5→17.5%, motion parked at end */
       17.5% { opacity: 0; transform: scale(var(--st,1.15)); background-position: var(--bp1, 50% 50%); }
+      /* Reset to start values during invisible tail so the next
+         loop begins cleanly without a visible snap. */
       100%  { opacity: 0; transform: scale(var(--sf,1.0)); background-position: var(--bp0, 50% 50%); }
     }
     /* Why fade-out extends to 15% (past the photo's 12.5% slot end):
