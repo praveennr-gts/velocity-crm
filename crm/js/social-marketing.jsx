@@ -2596,7 +2596,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 {[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21].map(n=>{
                   const active=overridePattern===n;
                   return(
-                    <button key={n} onClick={()=>setOverridePattern(n)} style={{padding:"4px 9px",borderRadius:4,border:active?"1px solid #5a52e0":"1px solid #2d2640",background:active?"#5a52e0":"#181426",color:active?"#fff":"#94a3b8",fontSize:10,fontWeight:700,letterSpacing:".4px",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",transition:"background .12s, border-color .12s, color .12s"}}>{`P${n+1}`}</button>
+                    <button key={n} onClick={()=>setOverridePattern(n)} style={{padding:"4px 7px",borderRadius:4,border:active?"1px solid #5a52e0":"1px solid #2d2640",background:active?"#5a52e0":"#181426",color:active?"#fff":"#94a3b8",fontSize:10,fontWeight:700,letterSpacing:".4px",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",transition:"background .12s, border-color .12s, color .12s",minWidth:22}}>{n+1}</button>
                   );
                 })}
                 <button onClick={()=>setOverridePattern(null)} style={{padding:"4px 9px",borderRadius:4,border:overridePattern===null?"1px solid #22c55e":"1px solid #2d2640",background:overridePattern===null?"#22c55e":"#181426",color:overridePattern===null?"#000":"#94a3b8",fontSize:10,fontWeight:700,letterSpacing:".4px",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",transition:"background .12s, border-color .12s, color .12s",marginLeft:4}}>Auto</button>
