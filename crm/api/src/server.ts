@@ -16,8 +16,10 @@ import { adminRoutes } from './routes/admin.js';
 import { peopleRoutes } from './routes/people.js';
 import { dismissedRoutes } from './routes/dismissed.js';
 import { eventsRoutes } from './routes/events.js';
+import { listingsRoutes } from './routes/listings.js';
 import { startEventsBus } from './lib/events-bus.js';
 import { pool } from './db/client.js';
+import { listingsPool } from './db/listings-client.js';
 
 const app = Fastify({
   logger: {
@@ -62,6 +64,7 @@ await app.register(adminRoutes);
 await app.register(peopleRoutes);
 await app.register(dismissedRoutes);
 await app.register(eventsRoutes);
+await app.register(listingsRoutes);
 
 // Boot the LISTEN/NOTIFY bridge for real-time agent events. Connects to
 // the Portfolio DB on a dedicated client and feeds in-process SSE
@@ -74,6 +77,7 @@ const shutdown = async (signal: string) => {
   try {
     await app.close();
     await pool.end();
+    if (listingsPool) await listingsPool.end();
     process.exit(0);
   } catch (err) {
     app.log.error(err, 'error during shutdown');

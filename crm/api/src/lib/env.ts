@@ -22,6 +22,14 @@ const EnvSchema = z.object({
   // via SSE. Optional — when unset, real-time agent notifications are
   // disabled and the CRM falls back to refresh-to-see behavior.
   PORTFOLIO_DATABASE_URL: z.string().optional().or(z.literal('')),
+
+  // Listings service connection. Read-only Postgres URL pointing at the
+  // velocity_listings database (or, in production, the MLS-mirror DB owned
+  // by another team). The CRM API exposes /listings backed by this. When
+  // unset, /listings returns 503 and the frontend falls back to an empty
+  // catalog with a console warning — the rest of the CRM still works.
+  // See listings/README.md for setup.
+  LISTINGS_DATABASE_URL: z.string().optional().or(z.literal('')),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

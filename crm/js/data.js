@@ -291,6 +291,98 @@ try {
   ));
 } catch (e) { /* localStorage unavailable; website falls back to its SEED */ }
 
+// ── Boot-time listings fetch from the CRM API (/listings) ──────────────────
+//
+// Until today this file was the canonical source of listings (the JS const
+// above). Going forward listings live in a real DB (the temporary
+// velocity_listings Postgres in dev, the production MLS-mirror eventually)
+// and the frontend fetches them on app boot.
+//
+// The boot sequence:
+//   1. The const seed above runs synchronously — gives us a baseline so any
+//      module that reads LISTING_DATA at import time doesn't see undefined.
+//   2. window.LISTING_DATA is explicitly assigned so window-prefixed reads
+//      (used in app.jsx / dashboard / realtime-toast) resolve the same array.
+//   3. window.LISTINGS_READY = a promise that the API fetch hangs on. app.jsx
+//      awaits this before mounting <App/> so React only sees the post-fetch
+//      data — no flash-of-stale-listings.
+//   4. On a successful fetch, LISTING_DATA's contents are replaced in place
+//      (we splice rather than reassign so any code that captured a reference
+//      sees the updated rows).
+//   5. If the API is unreachable (CRM API down or LISTINGS_DATABASE_URL not
+//      set on the API side), the boot still resolves — we just fall back to
+//      the JS const seed. The CRM stays usable; only freshness suffers.
+//
+// When Jeya wires up the real listings source he won't need to change this
+// file. The /listings endpoint shape stays the same; only what's behind it
+// changes (listings/db/client.ts).
+window.LISTING_DATA = LISTING_DATA;
+window.LISTINGS_READY = (async function bootstrapListings(){
+  // The CRM API base mirrors api-client.js's VELOCITY_API_BASE convention.
+  const base = window.VELOCITY_API_BASE || "http://localhost:3000";
+  try{
+    // Pull every listing (limit=500 is the API's hard cap). When the catalog
+    // grows past a few hundred, this fetch becomes paginated and the Listings
+    // tab moves to server-side filter calls — see crm/api/src/routes/listings.ts
+    // for the filter contract that's already in place.
+    const r = await fetch(base+"/listings?limit=500", {
+      headers:{
+        "X-Dev-Org-Id":   "00000000-0000-0000-0000-000000000001",
+        "X-Dev-Agent-Id": "00000000-0000-0000-0000-000000000002",
+      },
+    });
+    if(!r.ok){
+      console.warn("[data.js] /listings returned",r.status,"— using JS seed fallback");
+      return {source:"seed-fallback",count:LISTING_DATA.length};
+    }
+    const body = await r.json();
+    const apiRows = Array.isArray(body?.data) ? body.data : [];
+    if(!apiRows.length){
+      console.warn("[data.js] /listings returned empty array — using JS seed fallback");
+      return {source:"seed-fallback",count:LISTING_DATA.length};
+    }
+    // Map API rows to the legacy LISTING_DATA shape the rest of the CRM
+    // expects. The API returns fields snake-cased per Drizzle's column names;
+    // the JS array uses camelCase. Add the legacy fields (pflio, laIc, laDt,
+    // laAct) as empty strings — those are CRM-only annotations not stored
+    // in the listings DB.
+    const mapped = apiRows.map(row => ({
+      id:     row.id,
+      addr:   row.addr,
+      city:   row.state ? (row.city + ", " + row.state) : row.city,
+      price:  row.price,
+      beds:   row.beds,
+      baths:  row.baths,
+      sqft:   row.sqft,
+      type:   row.type,
+      status: row.status,
+      photos: Array.isArray(row.photos) ? row.photos : [],
+      // Legacy CRM annotations — not in the listings DB. Frontend components
+      // may overlay these from contact/portfolio state.
+      pflio:  "",
+      laIc:   "",
+      laDt:   "",
+      laAct:  "",
+    }));
+    // In-place replace so external references stay valid.
+    LISTING_DATA.splice(0, LISTING_DATA.length, ...mapped);
+    // Re-publish the same payload to localStorage so the simulated public
+    // website (website/js/affinity-data.js) sees the API-sourced data too.
+    try{
+      localStorage.setItem("affinity:listings", JSON.stringify(
+        LISTING_DATA.map(l => ({
+          id:l.id, addr:l.addr, city:l.city, price:l.price,
+          beds:l.beds, baths:l.baths, sqft:l.sqft, type:l.type, status:l.status,
+        }))
+      ));
+    }catch(e){}
+    return {source:"api",count:LISTING_DATA.length};
+  }catch(e){
+    console.warn("[data.js] /listings fetch failed:",e?.message||e,"— using JS seed fallback");
+    return {source:"seed-fallback",count:LISTING_DATA.length,error:String(e?.message||e)};
+  }
+})();
+
 // ── Detail page style constants ────────────────────────────
 const HBG="rgba(0,0,0,.05)";const HBDR="rgba(255,255,255,.20)";const HLBL="rgba(255,255,255,.70)";const HVAL="#fff";
 const BOX={display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"8px 0",background:HBG,border:"1px solid "+HBDR,borderRadius:6,width:90,flexShrink:0};
