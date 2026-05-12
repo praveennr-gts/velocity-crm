@@ -593,6 +593,12 @@
     // Stage 8 compliance lint. body = { text, kind:"caption"|"narration" }.
     // Returns { issues:[{snippet, severity, reason, suggestion, category?}], mock }.
     lintCopy:                  (body)=>request("POST","/social-marketing/lint-copy",         {body}),
+    // Stage 3 stateless voice synthesis. body = { text, voice, rate?: "slow"|"medium"|"fast" }.
+    // Returns { audioUrl, durationMs, mock }. audioUrl is either a
+    // public CDN URL (live mode) or a base64 data URL (mock + small
+    // outputs). The composer plays it via <audio> in the preview;
+    // on Save it's persisted as the post's narrationAudioUrl.
+    synthesizeVoiceStateless:  (body)=>request("POST","/social-marketing/synthesize-voice",  {body}),
     // Stage 4 music library. params = { style?: "cinematic"|"luxury"|"inspirational"|"upbeat"|"ambient" }.
     // Returns { tracks:[{id, title, style, durationMs, url, available}] }.
     // `url` is the path under the API base (e.g. /music/cinematic-1.mp3).

@@ -2129,6 +2129,56 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // inline. Phase 2 ships script + voice id to the backend → Azure
   // Speech Service → MP3 cached on our CDN → mixed into the post.
   const[voice,setVoice]=useState(_init.voice||"aria");
+  // Stage 3 synthesized voiceover audio. Populated by the "Generate Voice"
+  // button below the narration. Stored as { audioUrl, scriptAtSynth,
+  // voiceAtSynth, rateAtSynth } so we can detect staleness: if the
+  // current script/voice/tone differs from the snapshot, the UI shows
+  // a "Re-generate" hint instead of letting the agent ship voiceover
+  // that doesn't match the script they've been editing.
+  //
+  // Hydrate from saved post if the row already has a narrationAudioUrl —
+  // means voice was synthesized in a previous session and we should
+  // play THAT audio in preview rather than re-synthesizing.
+  const[voiceAudio,setVoiceAudio]=useState(_init.narrationAudioUrl?{
+    audioUrl:_init.narrationAudioUrl,
+    scriptAtSynth:_init.narrationScript||"",
+    voiceAtSynth:_init.voice||"aria",
+    rateAtSynth:_init.tone==="energetic"?"fast":_init.tone==="luxury"?"slow":"medium",
+    mock:false,
+  }:null);
+  const[voiceBusy,setVoiceBusy]=useState(false);
+  // Run voice synthesis on the current narrationScript + voice + tone.
+  // STATELESS — server doesn't write to any post row. We hold the
+  // returned audio URL in local state and persist it to the post on
+  // Save (or auto-Save before Render).
+  const synthesizeCurrentVoice=async()=>{
+    if(voiceBusy)return;
+    const script=(narrationScript||"").trim();
+    if(!script){setToast&&setToast("Write or generate a narration script first","");return;}
+    if(!voice||voice==="none"){setToast&&setToast("Pick a voice first","");return;}
+    setVoiceBusy(true);
+    try{
+      const rate=tone==="energetic"?"fast":tone==="luxury"?"slow":"medium";
+      const r=await window.vSocialApi.synthesizeVoiceStateless({text:script,voice,rate});
+      if(r&&r.audioUrl){
+        setVoiceAudio({
+          audioUrl:r.audioUrl,
+          scriptAtSynth:script,
+          voiceAtSynth:voice,
+          rateAtSynth:rate,
+          mock:!!r.mock,
+        });
+        setToast&&setToast(r.mock?"Generated voice (mock — add Azure key for real)":"Generated voice","");
+      }else{
+        setToast&&setToast("Voice synthesis failed","");
+      }
+    }catch(e){
+      console.warn("[social] voice synthesis failed:",e?.message||e);
+      setToast&&setToast("Voice synthesis failed","");
+    }finally{
+      setVoiceBusy(false);
+    }
+  };
   // Mute state — gates BOTH music synth output and voice preview. Default
   // true so opening the modal is silent. Single toggle button on the
   // preview panel flips this, and the music useEffect re-runs to start
@@ -2311,6 +2361,22 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       setIsPreviewingVoice(false);
       return;
     }
+    // Stage 3: if we have synthesized voiceover for the CURRENT
+    // script/voice combination, the <audio> element below handles
+    // preview playback (matches what the rendered MP4 will sound
+    // like). Suppress the browser-TTS fallback in that case so the
+    // two don't double up. Stale synth (script edited since) falls
+    // through to browser TTS so the agent still hears their edits.
+    const rate=tone==="energetic"?"fast":tone==="luxury"?"slow":"medium";
+    const hasFreshSynth=!!voiceAudio?.audioUrl
+      && voiceAudio.scriptAtSynth===narrationScript
+      && voiceAudio.voiceAtSynth===voice
+      && voiceAudio.rateAtSynth===rate;
+    if(hasFreshSynth){
+      try{window.speechSynthesis.cancel();}catch{}
+      setIsPreviewingVoice(false);
+      return;
+    }
     let cancelled=false;
     let loopTimer=null;
     const speak=()=>{
@@ -2352,7 +2418,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     // Music is intentionally NOT included here; it has its own preset
     // and the ambient layers feel better with smooth transitions than
     // hard restarts.
-  },[audioMuted,voice,tone]);
+  },[audioMuted,voice,tone,voiceAudio,narrationScript]);
   // Web Audio context — created lazily on first non-"none" preset.
   // Persists across music changes so we don't tear down/rebuild on
   // every dropdown change. AudioContext creation is gated by a
@@ -2700,27 +2766,40 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // Build the API payload from the current composer state. Used by
   // both handleSave and ensureApiPostId (auto-save-on-first-action).
   // Centralized so adding a new field only requires one edit.
-  const buildPostBodyForApi=()=>({
-    listingId:listing.id,
-    listingAddr:listing.addr,
-    listingCity:listing.city,
-    primaryPhoto:effectivePhotos[0]||(listing.photos||[])[0]||"",
-    caption,
-    narrationScript,
-    postType,
-    aspectRatio,
-    tone,
-    voice,
-    music,
-    customHeadline,
-    customSubhead,
-    customStatus,
-    customPrice,
-    hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,
-    photoOrder:photoState,
-    platforms:Array.from(selectedPlatforms),
-    scheduledAt:scheduleEnabled?scheduleAt:null,
-  });
+  const buildPostBodyForApi=()=>{
+    // Only persist the synthesized voiceover URL if it matches the
+    // CURRENT script/voice/tone. If the agent edited any of those
+    // since synthesizing, the cached audio is stale and shipping it
+    // to the render would produce mismatched voiceover. Better to
+    // skip it; the agent can click Generate Voice again to refresh.
+    const rate=tone==="energetic"?"fast":tone==="luxury"?"slow":"medium";
+    const voiceFresh=!!voiceAudio?.audioUrl
+      && voiceAudio.scriptAtSynth===narrationScript
+      && voiceAudio.voiceAtSynth===voice
+      && voiceAudio.rateAtSynth===rate;
+    return {
+      listingId:listing.id,
+      listingAddr:listing.addr,
+      listingCity:listing.city,
+      primaryPhoto:effectivePhotos[0]||(listing.photos||[])[0]||"",
+      caption,
+      narrationScript,
+      narrationAudioUrl:voiceFresh?voiceAudio.audioUrl:null,
+      postType,
+      aspectRatio,
+      tone,
+      voice,
+      music,
+      customHeadline,
+      customSubhead,
+      customStatus,
+      customPrice,
+      hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,
+      photoOrder:photoState,
+      platforms:Array.from(selectedPlatforms),
+      scheduledAt:scheduleEnabled?scheduleAt:null,
+    };
+  };
 
   // Ensure the composer has a real API post UUID. If the post was
   // opened from the Recent Posts grid (or auto-promoted earlier in
@@ -2924,6 +3003,38 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 next to the system's other sounds — the rendered MP4
                 uses Shotstack's -18 dB ducking (volume:0.13) which is
                 a different equalization context. */}
+            {/* Stage 3 synthesized voiceover playback. Plays the actual
+                Azure-rendered audio in preview ONLY when fresh — staleness
+                guard mirrors the suppression check in the speechSynthesis
+                effect above so the two systems can never run in parallel.
+                src handles both data: URLs (mock + small live outputs)
+                and absolute https:// URLs (future S3-backed live mode). */}
+            {(()=>{
+              const rate=tone==="energetic"?"fast":tone==="luxury"?"slow":"medium";
+              const fresh=!!voiceAudio?.audioUrl
+                && voiceAudio.scriptAtSynth===narrationScript
+                && voiceAudio.voiceAtSynth===voice
+                && voiceAudio.rateAtSynth===rate;
+              if(!fresh)return null;
+              // data: URLs are self-contained, https URLs go through as
+              // is, relative URLs (future "/voiceovers/abc.mp3") get the
+              // API base prefix.
+              const src=voiceAudio.audioUrl.startsWith("data:")||voiceAudio.audioUrl.startsWith("http")
+                ? voiceAudio.audioUrl
+                : (window.VELOCITY_API_BASE||"http://localhost:3000")+voiceAudio.audioUrl;
+              return (
+                <audio
+                  src={src}
+                  autoPlay
+                  loop
+                  muted={audioMuted}
+                  style={{display:"none"}}
+                  onError={(e)=>{
+                    console.warn("[social] voiceover audio failed:",e?.message||"");
+                  }}
+                />
+              );
+            })()}
             {music!=="none"&&musicTrack&&musicTrack.url&&(
               <audio
                 src={(window.VELOCITY_API_BASE||"http://localhost:3000")+musicTrack.url}
@@ -3530,6 +3641,41 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     </>)}
                   </button>
                 </div>
+                {/* Generate Voice — Stage 3 wiring. Synthesizes the
+                    current narration script with the chosen voice via
+                    Azure Speech. Without this, preview uses the OS's
+                    browser TTS (which varies per device) and the
+                    rendered MP4 has no voiceover. With it, both preview
+                    and render use the same neural voice.
+                    Three visual states:
+                      - "Generate Voice" — never synthesized for the
+                        current script. Default.
+                      - busy pulsing dots — synthesis in flight.
+                      - "Voice ready • Re-generate" — synthesized once,
+                        amber-bordered when the script/voice/tone has
+                        drifted since synthesis (stale indicator). */}
+                {(()=>{
+                  const rate=tone==="energetic"?"fast":tone==="luxury"?"slow":"medium";
+                  const ready=!!voiceAudio?.audioUrl;
+                  const stale=ready&&(
+                    voiceAudio.scriptAtSynth!==narrationScript||
+                    voiceAudio.voiceAtSynth!==voice||
+                    voiceAudio.rateAtSynth!==rate
+                  );
+                  const labelColor=voiceBusy?"#5a52e0":(ready&&!stale?"#10b981":(stale?"#f59e0b":"#cbd5e1"));
+                  return (
+                    <button onClick={synthesizeCurrentVoice} disabled={voiceBusy||!narrationScript.trim()||voice==="none"} style={{marginTop:8,width:"100%",background:voiceBusy?"#100c20":"rgba(90,82,224,.10)",border:`1px solid ${stale?"rgba(245,158,11,.5)":"rgba(90,82,224,.4)"}`,borderRadius:8,padding:"10px 14px",color:labelColor,fontSize:12,fontWeight:700,cursor:voiceBusy?"wait":(narrationScript.trim()&&voice!=="none"?"pointer":"not-allowed"),display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s, border-color .15s",letterSpacing:".2px",opacity:(narrationScript.trim()&&voice!=="none")?1:.55}} onMouseEnter={e=>{if(voiceBusy||!narrationScript.trim()||voice==="none")return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(voiceBusy||!narrationScript.trim()||voice==="none")return;e.currentTarget.style.background="rgba(90,82,224,.10)";e.currentTarget.style.color=labelColor;}}>
+                      {voiceBusy?(
+                        <span className="v-busydots" aria-label="Generating voice"><span/><span/><span/></span>
+                      ):ready?(<>
+                        <Ic name="Volume2" size={14} style={{color:stale?"#f59e0b":"#10b981"}}/>
+                        {stale?"Re-generate Voice (script changed)":(voiceAudio.mock?"Voice Ready (mock — add Azure key)":"Voice Ready • Re-generate")}
+                      </>):(<>
+                        <Ic name="Volume2" size={14}/> Generate Voice
+                      </>)}
+                    </button>
+                  );
+                })()}
                 {narrationLint.issues!==null&&(
                   <LintPanel
                     issues={narrationLint.issues}

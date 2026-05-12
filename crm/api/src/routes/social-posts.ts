@@ -831,6 +831,41 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     return { ok: true, text, mock: result.mock, maxChars };
   });
 
+  // ─── Stateless voice synthesis (Stage 3 — composer-driven) ──────────────
+  // Mirrors the stateless caption/narration generation endpoints: no
+  // post row is touched. The composer holds the narration script in
+  // local state, sends it here on "Generate Voice", and gets back an
+  // audio URL it can play in the preview and persist on Save.
+  //
+  // Why stateless (vs the existing post-scoped /social-posts/:id/
+  // synthesize-voice): the agent typically wants to hear the voice
+  // BEFORE saving a draft, so they can audition combinations
+  // (script + voice + tone) without committing a post row. Same
+  // rationale as the caption/narration generation split.
+  const StatelessSynthesizeBody = z.object({
+    text: z.string().min(1).max(2000),
+    voice: z.string().min(1).max(50),
+    rate: z.enum(['slow', 'medium', 'fast']).optional(),
+  });
+  f.post('/social-marketing/synthesize-voice', { schema: { body: StatelessSynthesizeBody } }, async (req, reply) => {
+    const { text, voice, rate } = req.body;
+    if (voice === 'none') {
+      return reply.badRequest('voice must not be "none" — pick a voice first');
+    }
+    try {
+      const result = await synthesizeVoice({ text, voice, rate });
+      return {
+        ok: true,
+        audioUrl: result.audioUrl,
+        durationMs: result.durationMs,
+        mock: result.mock,
+      };
+    } catch (err: any) {
+      req.log.error({ err }, 'stateless voice synthesis failed');
+      return reply.serviceUnavailable('Voice synthesis failed: ' + (err?.message ?? 'unknown'));
+    }
+  });
+
   // ─── Compliance lint (Stage 8) ──────────────────────────────────────────
   // Fair Housing Act gatekeeper. The frontend Calls this with the current
   // caption / narration; the response is a list of issues with snippet,
