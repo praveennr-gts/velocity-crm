@@ -155,6 +155,16 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .toast{position:fixed;bottom:24px;right:24px;background:#1e293b;color:#fff;padding:12px 20px;border-radius:8px;font-size:12px;font-weight:600;display:flex;align-items:center;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:2000;animation:toastIn .3s ease-out}
 @keyframes toastIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 @keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+/* Pulsing-dots indicator used by AI Generate / Generating state and any
+   other "working" button label. Three 4px circles separated by 3px, each
+   fading opacity .3 → 1 → .3 on a 1.2s loop, staggered 160ms apart so
+   they look like a wave (like iOS typing indicator). Fixed width so the
+   button label doesn't reflow as the dots pulse. */
+.v-busydots{display:inline-flex;align-items:center;gap:3px;margin-left:6px}
+.v-busydots span{width:4px;height:4px;border-radius:50%;background:currentColor;opacity:.3;animation:vBusyDot 1.2s ease-in-out infinite}
+.v-busydots span:nth-child(2){animation-delay:.16s}
+.v-busydots span:nth-child(3){animation-delay:.32s}
+@keyframes vBusyDot{0%,100%{opacity:.3;transform:scale(.85)}40%{opacity:1;transform:scale(1)}}
 /* Avatar orbit indicator — fires after OAuth popup closes while we
    finalize the connection. A glowing #F4BD58 dot orbits the avatar
    perimeter (44px ring outside the 40px circle) with a fading "comet"
@@ -255,7 +265,7 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 <script type="text/babel" src="js/dashboard-page.jsx?v=89"></script>
 <!-- Social Marketing surface — Phase 1 of the Listing → Social workflow.
      Loads BEFORE app.jsx because app.jsx references SocialMarketingPage. -->
-<script type="text/babel" src="js/social-marketing.jsx?v=136"></script>
+<script type="text/babel" src="js/social-marketing.jsx?v=137"></script>
 <script type="text/babel" src="js/inbox-page.jsx?v=1"></script>
 <script type="text/babel" src="js/calendar-page.jsx?v=1"></script>
 <script type="text/babel" src="js/api-test-panel.jsx?v=1"></script>

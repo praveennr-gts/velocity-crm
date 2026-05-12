@@ -3177,7 +3177,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     is the real fix). */}
                 <button onClick={regenerate} disabled={captionBusy} style={{width:"100%",background:captionBusy?"#100c20":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:captionBusy?"#5a52e0":"#cbd5e1",fontSize:12,fontWeight:700,cursor:captionBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px"}} onMouseEnter={e=>{if(captionBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(captionBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
                   <Ic name={captionBusy?"RefreshCw":"Sparkles"} size={14} style={{color:"currentColor",animation:captionBusy?"spin 1s linear infinite":undefined}}/>
-                  {captionBusy?"Generating…":"AI Generate"}
+                  {captionBusy?<>Generating<span className="v-busydots"><span/><span/><span/></span></>:"AI Generate"}
                 </button>
               </div>
             </div>
@@ -3285,7 +3285,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       setNarrationBusy(false);
                     }
                   }} disabled={narrationBusy} style={{width:"100%",background:narrationBusy?"#100c20":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:narrationBusy?"#5a52e0":"#cbd5e1",fontSize:12,fontWeight:700,cursor:narrationBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px"}} onMouseEnter={e=>{if(narrationBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(narrationBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
-                    <Ic name={narrationBusy?"RefreshCw":"Sparkles"} size={14} style={{animation:narrationBusy?"spin 1s linear infinite":undefined}}/> {narrationBusy?"Generating…":"AI Generate"}
+                    <Ic name={narrationBusy?"RefreshCw":"Sparkles"} size={14} style={{animation:narrationBusy?"spin 1s linear infinite":undefined}}/> {narrationBusy?<>Generating<span className="v-busydots"><span/><span/><span/></span></>:"AI Generate"}
                   </button>
                 </div>
                 {voice==="cloned"&&(
