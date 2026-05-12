@@ -3079,7 +3079,7 @@ function PhotoPickerModal({allPhotos,photoState,onTogglePhoto,onClose}){
             <Ic name="Grid" size={18} style={{color:"#fff"}}/>
           </div>
           <div style={{flex:1,display:"flex",alignItems:"baseline",justifyContent:"center",gap:8}}>
-            <span style={{fontSize:13,fontWeight:700,color:"#fff",letterSpacing:".2px"}}>Choose Photos</span>
+            <span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".4px",textTransform:"uppercase"}}>Choose Photos</span>
             <span style={{fontSize:11,color:"rgba(255,255,255,.7)"}}>· {includedSet.size} / {MAX_POST_PHOTOS} selected · {allPhotos.length} available</span>
           </div>
           <div style={{minWidth:24,display:"flex",justifyContent:"flex-end"}}>
