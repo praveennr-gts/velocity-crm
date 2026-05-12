@@ -815,22 +815,29 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             //    left while shrinking, ends at the LEFT edge full
             //    top-to-bottom.
             {sf:1.40, st:1.0,  bp0:"100% 50%", bp1:"0% 50%",   ox:"100%",oy:"50%", bgSize:"cover"},
-            // 5. Vertical pan top→bottom + zoom OUT — start zoomed
-            //    in on the top of the home, pull back to max-wide as
-            //    we pan down. Combined motion lets the viewer see
-            //    the WHOLE house emerge as the pan progresses
-            //    ("tilt up while pulling back" — classic cinema move).
-            {sf:1.20, st:1.0,  bp0:"50% 0%",   bp1:"50% 100%", ox:"50%",oy:"50%", bgSize:"auto 120%"},
-            // 6. Diagonal upper-left → lower-right + zoom OUT — same
-            //    idea, but diagonal. Starts zoomed in on upper-left
-            //    detail, pulls back to wide while panning to lower-
-            //    right corner. Viewer sees most of the photo over
-            //    the slot.
-            {sf:1.20, st:1.0,  bp0:"0% 0%",    bp1:"100% 100%",ox:"50%",oy:"50%", bgSize:"auto 120%"},
-            // 7. Pure full-width pan, no zoom — MAX WIDE throughout
-            {sf:1.0,  st:1.0,  bp0:"0% 50%",   bp1:"100% 50%", ox:"50%",oy:"50%", bgSize:"cover"},
-            // 8. Pure center push-in — MAX WIDE at start
-            {sf:1.0,  st:1.30, bp0:"50% 50%",  bp1:"50% 50%",  ox:"50%",oy:"50%", bgSize:"cover"},
+            // 5. Vertical T→B + zoom OUT — mirror of P3/P4 but vertical.
+            //    Starts zoomed in on the TOP of the photo (oy:0% pins
+            //    the top edge during the enlarged state), pans down
+            //    while shrinking back to scale 1.0, ends at the BOTTOM
+            //    edge of the photo. bgSize "auto 120%" gives 20%
+            //    vertical overscan so the bp Y pan has slack to travel.
+            {sf:1.40, st:1.0,  bp0:"50% 0%",   bp1:"50% 100%", ox:"50%", oy:"0%",   bgSize:"auto 120%"},
+            // 6. Vertical B→T + zoom OUT — exact mirror of P5.
+            //    Starts zoomed in on the BOTTOM (oy:100% pins bottom
+            //    edge during enlarged state), pans up while shrinking,
+            //    ends at the TOP edge of the photo.
+            {sf:1.40, st:1.0,  bp0:"50% 100%", bp1:"50% 0%",   ox:"50%", oy:"100%", bgSize:"auto 120%"},
+            // 7. Diagonal TL→BR + zoom IN — mirror of P1/P2 but diagonal.
+            //    ox:100%, oy:100% pins the bottom-right corner (pan
+            //    destination) so the zoom doesn't pull the destination
+            //    corner away. bgSize "auto 120%" gives Y overscan so
+            //    the diagonal actually moves vertically too (with
+            //    "cover" there'd be no Y slack and it'd be horizontal).
+            {sf:1.0,  st:1.40, bp0:"0% 0%",    bp1:"100% 100%",ox:"100%",oy:"100%", bgSize:"auto 120%"},
+            // 8. Diagonal BR→TL + zoom IN — exact mirror of P7.
+            //    Pans from bottom-right corner to top-left corner with
+            //    zoom-in pinned at the top-left destination.
+            {sf:1.0,  st:1.40, bp0:"100% 100%",bp1:"0% 0%",    ox:"0%",  oy:"0%",   bgSize:"auto 120%"},
           ];
           const p=PATTERNS[i%PATTERNS.length];
           return (
