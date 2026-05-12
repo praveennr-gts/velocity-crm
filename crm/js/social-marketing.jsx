@@ -801,10 +801,20 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             //    ox:0% anchors the zoom to the left edge (pan target)
             //    so scaling doesn't pull the left edge off-screen.
             {sf:1.0,  st:1.20, bp0:"100% 50%", bp1:"0% 50%",   ox:"0%",  oy:"50%", bgSize:"cover"},
-            // 3. Zoom-out reveal + L→R pan — MAX WIDE at END
-            {sf:1.20, st:1.0,  bp0:"60% 50%",  bp1:"0% 50%",   ox:"50%",oy:"50%", bgSize:"cover"},
-            // 4. Zoom-out reveal + R→L pan — MAX WIDE at END
-            {sf:1.20, st:1.0,  bp0:"40% 50%",  bp1:"100% 50%", ox:"50%",oy:"50%", bgSize:"cover"},
+            // 3. Wide L→R 0%→100% + zoom OUT — exact zoom-mirror of P1.
+            //    Starts zoomed in on the LEFT edge (ox:0% pins the
+            //    start edge during the enlarged state), pans right
+            //    while shrinking back to scale 1.0, ends at the RIGHT
+            //    edge full top-to-bottom (cover at scale 1.0 means
+            //    photo height = frame height, so top and bottom are
+            //    flush with the frame at end). Cinematic reveal —
+            //    "tight detail of left edge → wide vista at right."
+            {sf:1.20, st:1.0,  bp0:"0% 50%",   bp1:"100% 50%", ox:"0%",  oy:"50%", bgSize:"cover"},
+            // 4. Wide R→L 100%→0% + zoom OUT — exact zoom-mirror of P2.
+            //    Starts zoomed in on the RIGHT edge (ox:100%), pans
+            //    left while shrinking, ends at the LEFT edge full
+            //    top-to-bottom.
+            {sf:1.20, st:1.0,  bp0:"100% 50%", bp1:"0% 50%",   ox:"100%",oy:"50%", bgSize:"cover"},
             // 5. Vertical pan top→bottom + zoom OUT — start zoomed
             //    in on the top of the home, pull back to max-wide as
             //    we pan down. Combined motion lets the viewer see
