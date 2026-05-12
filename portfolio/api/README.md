@@ -22,7 +22,7 @@ Coming in subsequent phases:
 
 ## Run locally
 
-Prereqs: `velocity-pg` Postgres container running, `velocity_portfolio` database created and migration `0001_portfolio_init.sql` applied (see `../db/migrations/`).
+Prereqs: `velocity-pg` Postgres container running, `portfolio` database created and migration `0001_portfolio_init.sql` applied (see `../db/migrations/`).
 
 ```bash
 # Build the image
@@ -31,7 +31,7 @@ docker build -t velocity-portfolio-api:dev .
 
 # Run on port 3001 (CRM API uses 3000)
 docker run -d --rm --name velocity-portfolio-api -p 3001:3001 \
-  -e PORTFOLIO_DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/velocity_portfolio" \
+  -e PORTFOLIO_DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/portfolio" \
   -e NODE_ENV=development \
   --add-host=host.docker.internal:host-gateway \
   velocity-portfolio-api:dev

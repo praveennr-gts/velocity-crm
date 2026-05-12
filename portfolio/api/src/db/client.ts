@@ -20,7 +20,7 @@ const PORTFOLIO_DATABASE_URL = process.env.PORTFOLIO_DATABASE_URL;
 if (!PORTFOLIO_DATABASE_URL) {
   throw new Error(
     '[portfolio/db/client] PORTFOLIO_DATABASE_URL is not set. ' +
-    'Expected something like: postgres://postgres:postgres@host.docker.internal:5432/velocity_portfolio'
+    'Expected something like: postgres://postgres:postgres@host.docker.internal:5432/portfolio'
   );
 }
 

@@ -56,7 +56,7 @@ portfolio/
 When this service is built:
 
 ```
-PORTFOLIO_DATABASE_URL=postgres://user:pass@host:5432/velocity_portfolio
+PORTFOLIO_DATABASE_URL=postgres://user:pass@host:5432/portfolio
 ```
 
 In dev, this can point to the same Postgres instance as the CRM (just a different database). In production, it can point to a separate server. Code should not assume same-server.

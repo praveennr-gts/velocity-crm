@@ -2,7 +2,7 @@
 
 Current snapshot of project state for AI agent continuity. **If you're picking up a session after a context loss, read this end-to-end first.** Then check `git log --oneline` and `CLAUDE.md`.
 
-Last updated: **May 12, 2026** — Listings service stood up (temporary local DB + CRM API route + frontend boot fetch).
+Last updated: **May 12, 2026** (afternoon) — Listings service stood up; Portfolio DB renamed (`velocity_portfolio` → `portfolio`) + production scale notes captured for Jeya.
 
 ---
 
@@ -25,6 +25,81 @@ Last updated: **May 12, 2026** — Listings service stood up (temporary local DB
 
 ---
 
+## May 12 (afternoon) — Portfolio DB clarification + scale notes
+
+### What the Portfolio service actually is
+
+The **Portfolio service is a shared backend for visitor experiences on
+broker websites** — NOT a CRM-specific service. The naming previously
+suggested otherwise; the DB has been renamed from `velocity_portfolio`
+to plain `portfolio` to reflect this.
+
+It stores:
+- **Registered visitor accounts** (`portfolio_users`) — people who sign
+  up on a broker site to save listings
+- **Saved listings** (`saved_listings`) — visitor-saved or
+  agent-suggested
+- **Saved searches** (`saved_searches`) — with criteria + alert
+  frequency (instant/daily/weekly/off)
+- **Email alerts** (`alert_deliveries`) — the saved-search → digest
+  pipeline, with SendGrid tracking ids
+- **Listing chat** (`listing_messages`) — visitor ↔ agent conversation
+  on a property
+- **In-app notifications** (`notifications`) — for visitor and agent
+- **Multi-tenant sites** (`portfolio_sites`) — one row per broker
+  website; every other table chains to a `site_id`
+
+The CRM consumes Portfolio data too (so agents can see visitors' saved
+searches, suggest listings, chat with visitors), but the visitor-facing
+broker websites are the primary user.
+
+### Production scale context
+
+This Postgres database will **replace an existing MSSQL Server portfolio
+DB** that today supports thousands of broker websites including
+**Sothebys** (our largest partner). DB sizing decisions are driven by
+visitor volume from those broker sites, not CRM agent count.
+
+The schema is production-ready (multi-tenant root, soft-deletes, audit
+columns, source attribution on saved_searches/saved_listings). The work
+to reach Sothebys-scale traffic is operational, not schematic.
+
+**Production topology:** the Portfolio DB will live on its own server /
+cluster (separate from CRM DB and Listings source). Each service
+connects via its own env var (DATABASE_URL, PORTFOLIO_DATABASE_URL,
+LISTINGS_DATABASE_URL), so separating into three hosts is a config
+change, not a code change. There's exactly one cross-DB connection: the
+CRM API opens a dedicated LISTEN connection to the Portfolio DB primary
+for pg_notify-driven SSE events.
+
+**Full deployment + scale checklist** for Jeya is in
+`docs/PORTFOLIO_DEPLOYMENT_NOTES.md`. Covers PgBouncer, read replicas,
+RLS for tenant isolation, partitioning of historical tables, monitoring,
+and the MSSQL → Postgres migration considerations.
+
+### Local rename impact (Alex, May 13)
+
+The DB name change requires recreating the local DB once:
+
+```bash
+# Drop old (only if you have data you don't need)
+docker exec velocity-pg psql -U postgres -c "DROP DATABASE IF EXISTS velocity_portfolio"
+
+# Create new
+docker exec velocity-pg psql -U postgres -c "CREATE DATABASE portfolio"
+
+# Rerun migrations
+for f in portfolio/db/migrations/*.sql; do
+  docker cp "$f" velocity-pg:/tmp/p.sql
+  docker exec velocity-pg psql -U postgres -d portfolio -f /tmp/p.sql
+done
+
+# Restart Portfolio API + CRM API with updated env vars (just the
+# DB name in PORTFOLIO_DATABASE_URL changes — var name stays the same)
+```
+
+---
+
 ## May 12 session — Listings service (temporary local DB)
 
 **Branch:** `add-listings-service` (NOT merged to main yet — review first).
@@ -35,7 +110,7 @@ he had no real data layer to build production-grade interactions against.
 This session stood up the real data path end-to-end:
 
 - **New `velocity_listings` Postgres database** (separate from `velocity`
-  and `velocity_portfolio`, lives in the same Docker container).
+  and `portfolio`, lives in the same Docker container).
 - **Migrations** in `listings/db/migrations/` —
   `0001_listings_init.sql` (schema + 7 indexes), `0002_seed_demo_listings.sql`
   (30 demo NYC listings with ids matching the existing `stableUid` output
@@ -87,7 +162,7 @@ cd crm/api && docker build -t velocity-crm-api:dev . && cd ../..
 docker stop velocity-api 2>/dev/null
 docker run -d --rm --name velocity-api -p 3000:3000 \
   -e DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/velocity" \
-  -e PORTFOLIO_DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/velocity_portfolio" \
+  -e PORTFOLIO_DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/portfolio" \
   -e LISTINGS_DATABASE_URL="postgres://listings_reader:readonly@host.docker.internal:5432/velocity_listings" \
   --add-host=host.docker.internal:host-gateway \
   velocity-crm-api:dev
@@ -226,7 +301,7 @@ Velocity CRM/                  ← project root
 | Service | Folder | Port | Database |
 |---|---|---|---|
 | CRM API | `crm/api/` | 3000 | `velocity` |
-| Portfolio API | `portfolio/api/` | 3001 | `velocity_portfolio` |
+| Portfolio API | `portfolio/api/` | 3001 | `portfolio` |
 
 Both run in Docker against the same `velocity-pg` container. CRM API also opens a dedicated `LISTEN` connection to the Portfolio DB so it can receive presence + chat events.
 
@@ -244,7 +319,7 @@ cd crm/api
 docker build -t velocity-crm-api:dev .
 docker run -d --rm --name velocity-api -p 3000:3000 \
   -e DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/velocity" \
-  -e PORTFOLIO_DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/velocity_portfolio" \
+  -e PORTFOLIO_DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/portfolio" \
   --add-host=host.docker.internal:host-gateway \
   velocity-crm-api:dev
 
@@ -252,7 +327,7 @@ docker run -d --rm --name velocity-api -p 3000:3000 \
 cd ../../portfolio/api
 docker build -t velocity-portfolio-api:dev .
 docker run -d --rm --name velocity-portfolio-api -p 3001:3001 \
-  -e PORTFOLIO_DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/velocity_portfolio" \
+  -e PORTFOLIO_DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/portfolio" \
   -e NODE_ENV=development \
   --add-host=host.docker.internal:host-gateway \
   velocity-portfolio-api:dev
@@ -299,11 +374,11 @@ for f in 0001_init 0002_org_scoping 0003_soft_deletes_and_audit 0004_dismissed_p
 done
 ```
 
-Portfolio (`velocity_portfolio` database):
+Portfolio (`portfolio` database):
 ```bash
 for f in 0001_portfolio_init 0002_notify_triggers 0003_notify_includes_visitor 0004_magic_link_tokens 0005_messages_listing_optional; do
   docker cp "portfolio/db/migrations/$f.sql" velocity-pg:/tmp/p.sql
-  docker exec velocity-pg psql -U postgres -d velocity_portfolio -f /tmp/p.sql
+  docker exec velocity-pg psql -U postgres -d portfolio -f /tmp/p.sql
 done
 ```
 
@@ -322,7 +397,7 @@ Visitor and agent chat live-updates via Server-Sent Events:
        │                                             │
    Portfolio API ◄── pg_notify('portfolio_events') ──┐
        │                                             │
-       └───────────► Postgres (velocity_portfolio) ──┘
+       └───────────► Postgres (portfolio) ──┘
                               │ trigger on
                               │ INSERT/UPDATE listing_messages
                               ▼

@@ -83,7 +83,7 @@ Add `LISTINGS_DATABASE_URL` to the existing CRM API `docker run` command:
 ```bash
 docker run -d --rm --name velocity-api -p 3000:3000 \
   -e DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/velocity" \
-  -e PORTFOLIO_DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/velocity_portfolio" \
+  -e PORTFOLIO_DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/portfolio" \
   -e LISTINGS_DATABASE_URL="postgres://listings_reader:readonly@host.docker.internal:5432/velocity_listings" \
   --add-host=host.docker.internal:host-gateway \
   velocity-crm-api:dev

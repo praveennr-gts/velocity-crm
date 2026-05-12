@@ -56,7 +56,7 @@ The project is organized around **three logical applications** plus the CRM, str
 | Application | Folder | DB | Notes |
 |---|---|---|---|
 | Velocity CRM | `crm/` | `velocity` (Postgres) | Owned by this project. Standalone. |
-| Portfolio service | `portfolio/` | `velocity_portfolio` (Postgres, may move to its own server) | Shared between CRM and public broker websites. |
+| Portfolio service | `portfolio/` | `portfolio` (Postgres, may move to its own server) | Shared between CRM and public broker websites. |
 | Listings (MLS data) | `listings/` | External — read-only | Already exists; this project is just a consumer. |
 | Public website (simulation) | `website/` | None | Dev simulation only. Production replaces with real broker site URLs. |
 
