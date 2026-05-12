@@ -528,6 +528,48 @@
     markAllNotificationsRead: ()=>portfolioRequest("POST","/notifications/mark-all-read"),
   };
 
+  // ── window.vSocialApi — Social Marketing posts + platform accounts ──
+  //
+  // Phase 1 (DB foundation): replaces the localStorage-based
+  // velocity:social-posts store with real CRM DB persistence. Posts are
+  // saved on every composer interaction (autosave); the recent-posts
+  // grid lists them; publish records the intent (the actual upload +
+  // post to platforms ships in a later stage).
+  //
+  // Conventions:
+  //   - Field names are camelCase on the wire (Drizzle does the
+  //     snake_case translation server-side).
+  //   - status field on the post drives the lifecycle: draft →
+  //     scheduled / publishing → published / failed / archived.
+  //   - Soft delete: DELETE sets deletedAt; list endpoint hides
+  //     deleted rows automatically.
+  //
+  // Posts surface:
+  //   window.vSocialApi.listPosts({ status, listingId, limit, offset })
+  //   window.vSocialApi.getPost(id)
+  //   window.vSocialApi.createPost(body)
+  //   window.vSocialApi.updatePost(id, body)        // PATCH
+  //   window.vSocialApi.deletePost(id)
+  //   window.vSocialApi.publishPost(id)             // queues platform fanout
+  //
+  // Connected accounts surface:
+  //   window.vSocialApi.listAccounts({ platform })
+  //   window.vSocialApi.getAccount(id)
+  //   window.vSocialApi.upsertAccount(body)         // OAuth callback writes here
+  //   window.vSocialApi.disconnectAccount(id)
+  window.vSocialApi={
+    listPosts:    (params)=>request("GET",   "/social-posts",{params:params||{}}),
+    getPost:      (id)    =>request("GET",   "/social-posts/"+encodeURIComponent(id)),
+    createPost:   (body)  =>request("POST",  "/social-posts",{body}),
+    updatePost:   (id,body)=>request("PATCH","/social-posts/"+encodeURIComponent(id),{body}),
+    deletePost:   (id)    =>request("DELETE","/social-posts/"+encodeURIComponent(id)),
+    publishPost:  (id)    =>request("POST",  "/social-posts/"+encodeURIComponent(id)+"/publish"),
+    listAccounts:    (params)=>request("GET",   "/social-accounts",{params:params||{}}),
+    getAccount:      (id)    =>request("GET",   "/social-accounts/"+encodeURIComponent(id)),
+    upsertAccount:   (body)  =>request("POST",  "/social-accounts",{body}),
+    disconnectAccount:(id)   =>request("DELETE","/social-accounts/"+encodeURIComponent(id)),
+  };
+
   // ── window.vListingsApi — read-only listings catalog ────────────────
   //
   // The Listings service exposes a read-only HTTP surface backed by the

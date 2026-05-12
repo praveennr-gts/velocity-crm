@@ -17,6 +17,8 @@ import { peopleRoutes } from './routes/people.js';
 import { dismissedRoutes } from './routes/dismissed.js';
 import { eventsRoutes } from './routes/events.js';
 import { listingsRoutes } from './routes/listings.js';
+import { socialPostsRoutes } from './routes/social-posts.js';
+import { socialAccountsRoutes } from './routes/social-accounts.js';
 import { startEventsBus } from './lib/events-bus.js';
 import { pool } from './db/client.js';
 import { listingsPool } from './db/listings-client.js';
@@ -65,6 +67,8 @@ await app.register(peopleRoutes);
 await app.register(dismissedRoutes);
 await app.register(eventsRoutes);
 await app.register(listingsRoutes);
+await app.register(socialPostsRoutes);
+await app.register(socialAccountsRoutes);
 
 // Boot the LISTEN/NOTIFY bridge for real-time agent events. Connects to
 // the Portfolio DB on a dedicated client and feeds in-process SSE

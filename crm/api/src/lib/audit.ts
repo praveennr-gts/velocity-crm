@@ -10,8 +10,16 @@
 import type { FastifyRequest } from 'fastify';
 import { db, schema } from '../db/client.js';
 
-export type AuditAction = 'create' | 'update' | 'delete' | 'restore' | 'login' | 'sync' | 'other';
-export type AuditEntityType = 'contact' | 'activity' | 'lead' | 'attachment' | 'person' | 'sync' | 'session';
+export type AuditAction =
+  | 'create' | 'update' | 'delete' | 'restore'
+  | 'login' | 'sync' | 'other'
+  // Social Marketing-specific actions (migration 0009).
+  | 'connect' | 'reconnect' | 'disconnect'
+  | 'publish_queued';
+export type AuditEntityType =
+  | 'contact' | 'activity' | 'lead' | 'attachment' | 'person' | 'sync' | 'session'
+  // Social Marketing entity types (migration 0009).
+  | 'social_post' | 'social_account';
 
 export interface AuditInput {
   request: FastifyRequest;

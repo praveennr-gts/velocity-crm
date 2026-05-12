@@ -58,14 +58,19 @@ const SOCIAL_SEEDED_KEY="velocity:social-posts-seeded";
 // (can't select a 9th photo) AND at initial selection (when the post
 // modal opens with a fresh listing, take the first 8 photos).
 const MAX_POST_PHOTOS=8;
+// ── Legacy localStorage persistence (kept as fallback) ──────────────────────
+// Posts now live in the CRM DB via window.vSocialApi. These localStorage
+// helpers stay around as a graceful-degradation path: if the API is
+// unreachable (CRM API down, offline development), reads return the last
+// known state from localStorage. Writes are best-effort to both API and
+// localStorage so the composer keeps working even when the network is
+// flaky. When LOCAL_FALLBACK_ENABLED is flipped off (see below), this
+// path is fully retired.
+const LOCAL_FALLBACK_ENABLED=true;
 function loadSocialPosts(){
   try{
     const raw=localStorage.getItem(SOCIAL_STORAGE_KEY);
     if(raw){const list=JSON.parse(raw);if(Array.isArray(list))return list;}
-    // First-run path — seed from SEED_SOCIAL_POSTS_FACTORY (defined in
-    // data.js). Factory builds posts against the current LISTING_DATA
-    // so seeded photos / IDs always resolve. Guarded by SOCIAL_SEEDED_
-    // KEY so re-seeding only happens via explicit Reset Demo Data.
     if(localStorage.getItem(SOCIAL_SEEDED_KEY)==="1")return[];
     if(typeof SEED_SOCIAL_POSTS_FACTORY==="function"){
       const seeded=SEED_SOCIAL_POSTS_FACTORY();
@@ -81,16 +86,97 @@ function loadSocialPosts(){
 function saveSocialPostToStorage(post){
   try{
     const list=loadSocialPosts();
-    // Most-recent-first; cap at 100 entries so we don't bloat localStorage.
     const updated=[post,...list.filter(p=>p.id!==post.id)].slice(0,100);
     localStorage.setItem(SOCIAL_STORAGE_KEY,JSON.stringify(updated));
-  }catch(e){console.warn("[social] save failed:",e);}
+  }catch(e){console.warn("[social] localStorage save failed:",e);}
 }
 function deleteSocialPostFromStorage(id){
   try{
     const list=loadSocialPosts().filter(p=>p.id!==id);
     localStorage.setItem(SOCIAL_STORAGE_KEY,JSON.stringify(list));
   }catch{}
+}
+
+// ── API-backed persistence (primary) ────────────────────────────────────────
+// Wraps window.vSocialApi with try/catch and a localStorage fallback so
+// the composer keeps working even if the CRM API is down. Legacy
+// localStorage posts (with 'sp_*' string ids) are migrated lazily on
+// first save — they get re-created server-side with a fresh UUID.
+function isApiPostId(id){
+  return typeof id==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+}
+// Strip fields the server owns / rejects (id on create, server-managed
+// timestamps, the embedded publishes array on read-back).
+function postBodyForApi(post){
+  const{id,createdAt,updatedAt,deletedAt,publishes,orgId,agentId,firstPublishedAt,...rest}=post||{};
+  // Filter undefined so PATCH semantics stay clean (undefined = "don't touch").
+  const out={};
+  for(const k of Object.keys(rest))if(rest[k]!==undefined)out[k]=rest[k];
+  return out;
+}
+async function loadSocialPostsAsync(){
+  if(!window.vSocialApi){
+    return LOCAL_FALLBACK_ENABLED?loadSocialPosts():[];
+  }
+  try{
+    const r=await window.vSocialApi.listPosts({limit:100});
+    const apiPosts=Array.isArray(r?.data)?r.data:[];
+    // One-time seed: if API has zero posts AND localStorage has the
+    // demo factory output, push those seed posts up so the Recent Posts
+    // grid isn't empty on a brand-new dev DB. Subsequent loads come
+    // entirely from the API.
+    if(apiPosts.length===0&&LOCAL_FALLBACK_ENABLED){
+      const local=loadSocialPosts();
+      if(local.length>0&&localStorage.getItem("velocity:social-posts-api-seeded")!=="1"){
+        for(const p of local){
+          try{
+            const created=await window.vSocialApi.createPost(postBodyForApi(p));
+            // Map sp_xxx → real UUID so subsequent saves PATCH instead of duplicating.
+            if(created&&created.id)p.id=created.id;
+          }catch(e){console.warn("[social] one-time seed of",p.id,"failed:",e?.message||e);}
+        }
+        try{localStorage.setItem("velocity:social-posts-api-seeded","1");}catch{}
+        // Re-fetch so we return what the API now has (with real UUIDs + timestamps).
+        try{
+          const r2=await window.vSocialApi.listPosts({limit:100});
+          return Array.isArray(r2?.data)?r2.data:local;
+        }catch{return local;}
+      }
+    }
+    return apiPosts;
+  }catch(e){
+    console.warn("[social] API list failed, falling back to localStorage:",e?.message||e);
+    return LOCAL_FALLBACK_ENABLED?loadSocialPosts():[];
+  }
+}
+async function saveSocialPostAsync(post){
+  // Always update localStorage too — gives offline resilience and keeps
+  // the legacy fallback in sync. Cheap (single JSON write).
+  if(LOCAL_FALLBACK_ENABLED)saveSocialPostToStorage(post);
+  if(!window.vSocialApi)return post;
+  try{
+    const body=postBodyForApi(post);
+    if(isApiPostId(post.id)){
+      const updated=await window.vSocialApi.updatePost(post.id,body);
+      return updated||post;
+    }
+    // Fresh / legacy 'sp_*' id → create on the API; mutate the post id
+    // in place so subsequent saves PATCH the same row instead of
+    // re-creating. Caller is expected to retain the post reference.
+    const created=await window.vSocialApi.createPost(body);
+    if(created&&created.id){post.id=created.id;}
+    return created||post;
+  }catch(e){
+    console.warn("[social] API save failed (localStorage still updated):",e?.message||e);
+    return post;
+  }
+}
+async function deleteSocialPostAsync(id){
+  if(LOCAL_FALLBACK_ENABLED)deleteSocialPostFromStorage(id);
+  if(!window.vSocialApi)return;
+  if(!isApiPostId(id))return;   // legacy id only existed in localStorage
+  try{await window.vSocialApi.deletePost(id);}
+  catch(e){console.warn("[social] API delete failed:",e?.message||e);}
 }
 
 // ── Money formatter ────────────────────────────────────────────────
@@ -2430,7 +2516,12 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       createdAt:_init.createdAt||new Date().toISOString(),
       updatedAt:new Date().toISOString(),
     };
-    saveSocialPostToStorage(post);
+    // Primary persistence path: API (with localStorage as graceful
+    // fallback when offline / API down — handled inside the helper).
+    // Fire and forget — the composer doesn't block on the save promise
+    // because the local state update + onSave callback are what the
+    // user sees; the network round-trip happens in the background.
+    void saveSocialPostAsync(post);
     onSave&&onSave(post);
     // Snap-to-card flight animation — fire a global event with the
     // post preview frame's bounding rect so SocialMarketingPage can
@@ -3347,7 +3438,24 @@ function ConnectedAccountsPanel({agent}){
 }
 
 function SocialMarketingPage({listings,agent,setToast}){
+  // Initial state seeds from localStorage (instant; no flash of empty
+  // grid). On mount, an async refresh below pulls the canonical list
+  // from the CRM DB via window.vSocialApi and replaces the state.
+  // When the API returns, any localStorage seed data on a fresh dev
+  // DB also gets one-time-pushed up so the recent-posts grid carries
+  // forward (see loadSocialPostsAsync for the seed logic).
   const[recent,setRecent]=useState(()=>loadSocialPosts());
+  // Refresh from API on mount. Failures fall through to the seeded
+  // localStorage state above, so the grid is never blank even if the
+  // API is down.
+  React.useEffect(()=>{
+    let cancelled=false;
+    (async()=>{
+      const list=await loadSocialPostsAsync();
+      if(!cancelled)setRecent(list);
+    })();
+    return()=>{cancelled=true;};
+  },[]);
   const[pickerOpen,setPickerOpen]=useState(false);
   const[generatorListing,setGeneratorListing]=useState(null);
   const[reopenPost,setReopenPost]=useState(null);
@@ -3366,7 +3474,8 @@ function SocialMarketingPage({listings,agent,setToast}){
   const[justLandedId,setJustLandedId]=React.useState(null);
 
   const handlePostSaved=(post)=>{
-    setRecent(loadSocialPosts());
+    // Refresh from API so the grid reflects the canonical server state.
+    loadSocialPostsAsync().then(setRecent);
   };
 
   // Listen for the flight event fired by SocialPostGenerator on save.
@@ -3382,7 +3491,7 @@ function SocialMarketingPage({listings,agent,setToast}){
       //    so its initial opacity is 0 — the flyer's settle phase
       //    hands off visually to the card fading in.
       setJustLandedId(post.id);
-      setRecent(loadSocialPosts());
+      loadSocialPostsAsync().then(setRecent);
       setFlight({post,sourceRect,primaryPhoto,targetRect:null,phase:"start"});
       // 2. On the next frame, query the rendered card's rect and start
       //    the transition. requestAnimationFrame×2 ensures the card
@@ -3434,8 +3543,12 @@ function SocialMarketingPage({listings,agent,setToast}){
     else{setToast&&setToast("Listing no longer available","");}
   };
   const handleDeletePost=(id)=>{
-    deleteSocialPostFromStorage(id);
-    setRecent(loadSocialPosts());
+    // Optimistic UI: remove from local state immediately so the card
+    // disappears without waiting for the API round-trip. If the API
+    // call fails, the next mount-time refresh will resurrect it (and
+    // the helper has its localStorage fallback for the offline case).
+    setRecent(prev=>prev.filter(p=>p.id!==id));
+    void deleteSocialPostAsync(id);
     setToast&&setToast("Post deleted","");
   };
 
