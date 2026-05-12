@@ -2,7 +2,7 @@
 
 **Audience:** Anyone working on the Social Marketing video preview OR the future Listing Videos / YouTube product. Captures the full 22-pattern matrix we evaluated on May 12, 2026 so we don't re-derive it later.
 
-**Current production state (Social Marketing, 9:16 aspect):** 10 patterns — 4 horizontal pan+zoom, 4 diagonal pan+zoom, 2 pure horizontal pans. Vertical pan+zoom patterns were retired because in 9:16 they only show the center ~65% of photo width (the left and right ~17.5% are never visible). 12 patterns from the evaluation set were retired from the Social Marketing surface but **may be useful for Listing Video / YouTube (16:9 aspect)** — see notes per-pattern below.
+**Current production state (Social Marketing, 9:16 aspect):** 8 patterns — 4 horizontal pan+zoom, 2 diagonal pan+zoom (zoom-OUT only), 2 pure horizontal pans. 8 = the default photo cap, so each photo in a typical post gets a unique pattern with no repetition. Vertical pan+zoom and diagonal zoom-IN variants were retired (end-frame photo coverage too narrow). 14 patterns from the evaluation set were retired from Social Marketing but **may be useful for Listing Video / YouTube (16:9 aspect)** — see notes per-pattern below.
 
 ---
 
@@ -20,7 +20,7 @@ These apply to every pattern unless noted otherwise:
 
 ---
 
-## ✅ Production patterns (kept in Social Marketing — 10 total)
+## ✅ Production patterns (kept in Social Marketing — 8 total)
 
 ### Horizontal pan with zoom — P1–P4
 
@@ -31,23 +31,23 @@ These apply to every pattern unless noted otherwise:
 | P3 | L→R | OUT (1.50 → 1.0) | `bp0:"0% 50%", bp1:"106% 50%", ox:"0%", oy:"50%", bgSize:"cover"` |
 | P4 | R→L | OUT (1.50 → 1.0) | `bp0:"100% 50%", bp1:"-6% 50%", ox:"100%", oy:"50%", bgSize:"cover"` |
 
-### Diagonal pan with zoom (real-estate-optimized) — P5–P8
+### Diagonal pan with zoom OUT only — P5–P6
 
 | # | Pan | Zoom | Spec |
 |---|---|---|---|
-| P5 | TL→BR | IN  (1.0 → 1.50) | `bp0:"0% 0%", bp1:"100% 100%", ox:"100%", oy:"100%", bgSize:"auto 120%"` |
-| P6 | TR→BL | IN  (1.0 → 1.50) | `bp0:"100% 0%", bp1:"0% 100%", ox:"0%", oy:"100%", bgSize:"auto 120%"` |
-| P7 | BL→TR | OUT (1.50 → 1.0) | `bp0:"0% 100%", bp1:"106% -6%", ox:"0%", oy:"100%", bgSize:"auto 120%"` |
-| P8 | BR→TL | OUT (1.50 → 1.0) | `bp0:"100% 100%", bp1:"-6% -6%", ox:"100%", oy:"100%", bgSize:"auto 120%"` |
+| P5 | BL→TR | OUT (1.50 → 1.0) | `bp0:"0% 100%", bp1:"106% -6%", ox:"0%", oy:"100%", bgSize:"auto 120%"` |
+| P6 | BR→TL | OUT (1.50 → 1.0) | `bp0:"100% 100%", bp1:"-6% -6%", ox:"100%", oy:"100%", bgSize:"auto 120%"` |
 
-Diagonals deliberately land the zoomed moment on the BOTTOM corners (where the property sits in exterior shots). Unlike pure vertical pans, diagonals sweep through the whole photo — every pixel is visible at some point because bp X and bp Y both traverse the full 0%→100% range.
+Diagonal zoom-IN variants (formerly P5/P6) were retired because their END frame (zoomed at bottom corner) shows ~half the photo coverage of the zoom-OUT counterpart's END frame (wide at top corner). Since the eye lingers on the end of each pan, zoom-OUT diagonals are the strictly better cinematic choice in this aspect.
 
-### Pure horizontal pan, no zoom — P9–P10
+Diagonals deliberately START at the BOTTOM corners (where the property sits in exterior shots). Unlike pure vertical pans, diagonals sweep through the whole photo — every pixel is visible at some point because bp X and bp Y both traverse the full 0%→100% range.
+
+### Pure horizontal pan, no zoom — P7–P8
 
 | # | Pan | Zoom | Spec |
 |---|---|---|---|
-| P9  | L→R | none | `bp0:"0% 50%", bp1:"106% 50%", ox:"50%", oy:"50%", bgSize:"cover"` |
-| P10 | R→L | none | `bp0:"100% 50%", bp1:"-6% 50%", ox:"50%", oy:"50%", bgSize:"cover"` |
+| P7 | L→R | none | `bp0:"0% 50%", bp1:"106% 50%", ox:"50%", oy:"50%", bgSize:"cover"` |
+| P8 | R→L | none | `bp0:"100% 50%", bp1:"-6% 50%", ox:"50%", oy:"50%", bgSize:"cover"` |
 
 Calm surveying feel — shows the whole image in a different way without the zoom drama. Particularly good for 9:16 vertical posts where the eye benefits from time to take in detail.
 
@@ -55,7 +55,16 @@ Calm surveying feel — shows the whole image in a different way without the zoo
 
 ## 🗄️ Retired from Social Marketing (Listing Video / 16:9 candidates)
 
-These 12 patterns were evaluated but didn't make the Social Marketing cut for the 9:16 aspect. They're documented here because **most are likely strong picks for the Listing Video / YouTube product** at the 16:9 landscape aspect (see `LISTING_VIDEOS_PRODUCT_BRIEF.md`). When that product ships, revisit these.
+These 14 patterns were evaluated but didn't make the Social Marketing cut for the 9:16 aspect. They're documented here because **most are likely strong picks for the Listing Video / YouTube product** at the 16:9 landscape aspect (see `LISTING_VIDEOS_PRODUCT_BRIEF.md`). When that product ships, revisit these.
+
+### Diagonal pan with zoom IN (retired May 12)
+
+End-frame photo coverage is roughly half that of the zoom-OUT counterparts (P5/P6 in current production). At scale 1.50 zoomed in at the bottom corner, only ~23% × ~56% of the photo is visible at the moment the eye lingers. Zoom-OUT variants land at scale 1.0 with ~35% × ~83% visible — the better cinematic finish for 9:16. In 16:9 Listing Video this trade-off may flip.
+
+| Original # | Pan | Zoom | Spec |
+|---|---|---|---|
+| P5 (v2) | TL→BR | IN  | `sf:1.0, st:1.50, bp0:"0% 0%", bp1:"100% 100%", ox:"100%", oy:"100%", bgSize:"auto 120%"` |
+| P6 (v2) | TR→BL | IN  | `sf:1.0, st:1.50, bp0:"100% 0%", bp1:"0% 100%", ox:"0%", oy:"100%", bgSize:"auto 120%"` |
 
 ### Vertical pan with zoom (retired May 12)
 
