@@ -809,24 +809,35 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             //    photo height = frame height, so top and bottom are
             //    flush with the frame at end). Cinematic reveal —
             //    "tight detail of left edge → wide vista at right."
-            {sf:1.50, st:1.0,  bp0:"0% 50%",   bp1:"100% 50%", ox:"0%",  oy:"50%", bgSize:"cover"},
+            //    bp1 overshoots 100% → 106% so the destination edge
+            //    (right edge of photo) is flush with viewport during
+            //    the FULLY-VISIBLE end of the pan, not during fade-out.
+            //    Ease-in-out timing covers ~94% of bp range during the
+            //    bright window, so 100/0.94 ≈ 106% overshoot lands the
+            //    photo's actual edge at the viewport edge while bright.
+            //    During the brief fade-out, bp continues to 106% which
+            //    creates a tiny background sliver, masked by fade.
+            {sf:1.50, st:1.0,  bp0:"0% 50%",   bp1:"106% 50%", ox:"0%",  oy:"50%", bgSize:"cover"},
             // 4. Wide R→L 100%→0% + zoom OUT — exact zoom-mirror of P2.
             //    Starts zoomed in on the RIGHT edge (ox:100%), pans
             //    left while shrinking, ends at the LEFT edge full
-            //    top-to-bottom.
-            {sf:1.50, st:1.0,  bp0:"100% 50%", bp1:"0% 50%",   ox:"100%",oy:"50%", bgSize:"cover"},
+            //    top-to-bottom. bp1 = -6% overshoots past 0% so the
+            //    photo's left edge reaches the viewport while bright.
+            {sf:1.50, st:1.0,  bp0:"100% 50%", bp1:"-6% 50%",  ox:"100%",oy:"50%", bgSize:"cover"},
             // 5. Vertical T→B + zoom OUT — mirror of P3/P4 but vertical.
             //    Starts zoomed in on the TOP of the photo (oy:0% pins
             //    the top edge during the enlarged state), pans down
             //    while shrinking back to scale 1.0, ends at the BOTTOM
-            //    edge of the photo. bgSize "auto 120%" gives 20%
-            //    vertical overscan so the bp Y pan has slack to travel.
-            {sf:1.50, st:1.0,  bp0:"50% 0%",   bp1:"50% 100%", ox:"50%", oy:"0%",   bgSize:"auto 120%"},
+            //    edge of the photo. bp1 Y overshoots 100% → 106% so
+            //    the yard/landscape at the bottom of the photo is
+            //    actually visible during the bright window, not just
+            //    during the fade-out.
+            {sf:1.50, st:1.0,  bp0:"50% 0%",   bp1:"50% 106%", ox:"50%", oy:"0%",   bgSize:"auto 120%"},
             // 6. Vertical B→T + zoom OUT — exact mirror of P5.
             //    Starts zoomed in on the BOTTOM (oy:100% pins bottom
             //    edge during enlarged state), pans up while shrinking,
-            //    ends at the TOP edge of the photo.
-            {sf:1.50, st:1.0,  bp0:"50% 100%", bp1:"50% 0%",   ox:"50%", oy:"100%", bgSize:"auto 120%"},
+            //    ends at the TOP edge. bp1 Y = -6% overshoots past 0%.
+            {sf:1.50, st:1.0,  bp0:"50% 100%", bp1:"50% -6%",  ox:"50%", oy:"100%", bgSize:"auto 120%"},
             // 7. Diagonal BL→TR + zoom OUT — designed for real estate.
             //    Exterior shots typically have the subject (house) in
             //    the bottom-middle and sky in the upper portion. So we
@@ -837,12 +848,15 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             //    than starting on a patch of blue sky.
             //    ox:0%, oy:100% pins the bottom-left corner during the
             //    enlarged start frame so that corner stays locked.
-            {sf:1.50, st:1.0,  bp0:"0% 100%",  bp1:"100% 0%",  ox:"0%",  oy:"100%", bgSize:"auto 120%"},
+            //    bp1 X/Y overshoot (106% / -6%) so the top-right
+            //    corner of the photo is reached during full visibility.
+            {sf:1.50, st:1.0,  bp0:"0% 100%",  bp1:"106% -6%", ox:"0%",  oy:"100%", bgSize:"auto 120%"},
             // 8. Diagonal BR→TL + zoom OUT — exact mirror of P7.
             //    Starts zoomed on the bottom-RIGHT corner, pans up and
             //    left to the top-left while pulling back to scale 1.0.
             //    ox:100%, oy:100% pins the bottom-right during start.
-            {sf:1.50, st:1.0,  bp0:"100% 100%",bp1:"0% 0%",    ox:"100%",oy:"100%", bgSize:"auto 120%"},
+            //    bp1 X/Y = -6% / -6% overshoot past the top-left.
+            {sf:1.50, st:1.0,  bp0:"100% 100%",bp1:"-6% -6%",  ox:"100%",oy:"100%", bgSize:"auto 120%"},
           ];
           const p=PATTERNS[i%PATTERNS.length];
           return (
