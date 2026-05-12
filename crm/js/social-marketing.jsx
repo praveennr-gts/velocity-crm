@@ -880,24 +880,37 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             // the geometry inverts and many become viable. Full specs
             // preserved in docs/KEN_BURNS_PATTERNS_REFERENCE.md.
           ];
-          // Pattern assignment — INTERLEAVED so consecutive photos never
-          // come from the same pattern family. The 8 patterns above split
-          // into 4 families:
+          // Pattern assignment — NARRATIVE-ORDERED with cinematic
+          // bookends. The 8 patterns above split into 4 families:
           //   H zoom-IN  (P1, P2)  — indexes 0, 1
           //   H zoom-OUT (P3, P4)  — indexes 2, 3
           //   D zoom-OUT (P5, P6)  — indexes 4, 5
           //   pure H pan (P7, P8)  — indexes 6, 7
-          // PATTERN_ORDER visits every family before repeating any family.
-          // Photo i uses PATTERNS[PATTERN_ORDER[i % 8]].
-          //   i=0 → P1 (H IN)           i=4 → P2 (H IN, opposite dir)
-          //   i=1 → P5 (D OUT)          i=5 → P6 (D OUT, opposite dir)
-          //   i=2 → P7 (pure pan)       i=6 → P8 (pure pan, opposite dir)
-          //   i=3 → P3 (H OUT)          i=7 → P4 (H OUT, opposite dir)
-          // Result: each consecutive pair crosses family boundaries; the
-          // same family doesn't appear back-to-back. Deterministic so the
+          //
+          // PATTERN_ORDER visits every family without ever placing two
+          // adjacent photos from the same family. It also intentionally
+          // bookends the post with the most cinematic moves (diagonal
+          // wide reveals — P5 and P6) and flows L→R then R→L so the
+          // eye doesn't get whiplash:
+          //
+          //   Photo 1 → P5 (D OUT, BL→TR)   ⭐ wide-reveal opener
+          //   Photo 2 → P1 (H IN, L→R)
+          //   Photo 3 → P7 (pure pan, L→R)
+          //   Photo 4 → P3 (H OUT, L→R)
+          //   Photo 5 → P2 (H IN, R→L)
+          //   Photo 6 → P4 (H OUT, R→L)
+          //   Photo 7 → P8 (pure pan, R→L)
+          //   Photo 8 → P6 (D OUT, BR→TL)   ⭐ wide-reveal closer
+          //
+          // Real estate convention: photo 1 is almost always the hero
+          // exterior shot. Opening on a diagonal zoom-OUT (tight detail
+          // of the property → wide vista) is the classic
+          // "movie establishing shot" — the strongest possible first
+          // impression. Closing on the mirror move gives a polished
+          // bookend before the agent end card. Deterministic so the
           // same listing always gets the same pattern sequence (stable
           // previews + saved posts).
-          const PATTERN_ORDER=[0,4,6,2,1,5,7,3];
+          const PATTERN_ORDER=[4,0,6,2,1,3,7,5];
           const p=PATTERNS[PATTERN_ORDER[i%PATTERN_ORDER.length]];
           return (
             <div key={i} className="vp-slot" style={{
