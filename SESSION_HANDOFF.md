@@ -25,6 +25,37 @@ Last updated: **May 12, 2026** (afternoon) — Listings service stood up; Portfo
 
 ---
 
+## Social Marketing — DB work deferred until posting integration
+
+Current Social Marketing surface is entirely client-side: the video
+preview generator (Ken Burns patterns + photo carousel), the post
+composer UI, and the recent-posts list (stored in localStorage
+under `velocity:social-posts`). Fine for the design / preview-tuning
+phase we're in.
+
+When real posting integration ships (Phase 2 — wire up Instagram,
+Facebook, TikTok APIs), the following tables will be needed in the
+CRM DB. Capturing here so they're not forgotten:
+
+- **`social_accounts`** — agent's connected platform accounts
+  (OAuth tokens for Instagram, Facebook page tokens, TikTok creds).
+  One row per (agent, platform).
+- **`social_posts`** — record of each post the agent creates.
+  Columns: caption, photos JSONB, post type (carousel/video/single),
+  listing_id (FK), tone, status (draft/scheduled/published/failed),
+  scheduled_for, published_at, created_by_agent_id.
+- **`social_post_publishes`** — per-platform publish attempts.
+  One post fans out to N platforms; each gets its own row with
+  platform-specific external id, status, error message. Lets us
+  retry a failed Facebook publish without re-doing the Instagram
+  one that already succeeded.
+- **`social_post_analytics`** (optional v1) — synced view /
+  engagement counts pulled back from each platform's API.
+
+Not blocking current work. Build when wiring real posting APIs.
+
+---
+
 ## May 12 (afternoon) — Portfolio DB clarification + scale notes
 
 ### What the Portfolio service actually is
