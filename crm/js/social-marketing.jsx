@@ -827,17 +827,22 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             //    edge during enlarged state), pans up while shrinking,
             //    ends at the TOP edge of the photo.
             {sf:1.40, st:1.0,  bp0:"50% 100%", bp1:"50% 0%",   ox:"50%", oy:"100%", bgSize:"auto 120%"},
-            // 7. Diagonal TL→BR + zoom IN — mirror of P1/P2 but diagonal.
-            //    ox:100%, oy:100% pins the bottom-right corner (pan
-            //    destination) so the zoom doesn't pull the destination
-            //    corner away. bgSize "auto 120%" gives Y overscan so
-            //    the diagonal actually moves vertically too (with
-            //    "cover" there'd be no Y slack and it'd be horizontal).
-            {sf:1.0,  st:1.40, bp0:"0% 0%",    bp1:"100% 100%",ox:"100%",oy:"100%", bgSize:"auto 120%"},
-            // 8. Diagonal BR→TL + zoom IN — exact mirror of P7.
-            //    Pans from bottom-right corner to top-left corner with
-            //    zoom-in pinned at the top-left destination.
-            {sf:1.0,  st:1.40, bp0:"100% 100%",bp1:"0% 0%",    ox:"0%",  oy:"0%",   bgSize:"auto 120%"},
+            // 7. Diagonal BL→TR + zoom OUT — designed for real estate.
+            //    Exterior shots typically have the subject (house) in
+            //    the bottom-middle and sky in the upper portion. So we
+            //    START zoomed in on the bottom-left corner (a tight
+            //    detail of the property) and PAN UP to the top-right
+            //    while zooming OUT to scale 1.0 (wide reveal of the
+            //    full property and sky/skyline). Much more cinematic
+            //    than starting on a patch of blue sky.
+            //    ox:0%, oy:100% pins the bottom-left corner during the
+            //    enlarged start frame so that corner stays locked.
+            {sf:1.40, st:1.0,  bp0:"0% 100%",  bp1:"100% 0%",  ox:"0%",  oy:"100%", bgSize:"auto 120%"},
+            // 8. Diagonal BR→TL + zoom OUT — exact mirror of P7.
+            //    Starts zoomed on the bottom-RIGHT corner, pans up and
+            //    left to the top-left while pulling back to scale 1.0.
+            //    ox:100%, oy:100% pins the bottom-right during start.
+            {sf:1.40, st:1.0,  bp0:"100% 100%",bp1:"0% 0%",    ox:"100%",oy:"100%", bgSize:"auto 120%"},
           ];
           const p=PATTERNS[i%PATTERNS.length];
           return (
