@@ -571,7 +571,7 @@ function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRa
   );
 }
 
-function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusText,priceText,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,tone,audioMuted,onToggleMute,postType}){
+function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusText,priceText,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,tone,audioMuted,onToggleMute,postType,voice}){
   // aspectRatio: "9:16" (Reels/TikTok), "1:1" (IG feed), "16:9" (LinkedIn/FB)
   // headline / subhead / statusText: optional agent overrides for the
   //   text overlays. Default to listing.addr / listing.city / auto-
@@ -627,7 +627,17 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
   // Re-key the preview when listing or aspect changes so the animation
   // restarts from photo 1 (otherwise CSS animation keeps running with
   // the previous timing, mid-cycle when the user toggles aspect).
-  const animKey=`${listing?.id||""}-${aspectRatio}-${photos.length}`;
+  // animKey drives a remount of the vp-frame whenever it changes, which
+  // restarts every CSS animation in the preview from t=0 (photo 1, end
+  // card delay reset, status pill reset, etc.). We include the fields
+  // that meaningfully affect timing / narration so the agent gets a
+  // fresh-start preview when they change them — speed because the slot
+  // duration changes per-tone (mid-cycle speed swap would visibly
+  // jitter), voice because narration is tied to the listing's opening
+  // beat (catching a new voice mid-sentence is disorienting). Music is
+  // intentionally NOT included — it's ambient background and smooth
+  // transitions feel better than a hard reset.
+  const animKey=`${listing?.id||""}-${aspectRatio}-${photos.length}-${tone}-${voice}`;
   // Aspect ratio is enforced via aspect-ratio + a uniform 380×380
   // BOUNDING BOX that the frame is centered within. Every aspect
   // shrinks to fit: 9:16 → 214w × 380h, 1:1 → 380×380, 16:9 → 380w
@@ -2080,7 +2090,13 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       try{window.speechSynthesis.cancel();}catch{}
       setIsPreviewingVoice(false);
     };
-  },[audioMuted,voice]);
+    // `tone` in the deps so the narration restarts from line 1 whenever
+    // the speed changes — keeps voice in sync with the video, which
+    // also restarts on speed change (see animKey in AnimatedPostPreview).
+    // Music is intentionally NOT included here; it has its own preset
+    // and the ambient layers feel better with smooth transitions than
+    // hard restarts.
+  },[audioMuted,voice,tone]);
   // Web Audio context — created lazily on first non-"none" preset.
   // Persists across music changes so we don't tear down/rebuild on
   // every dropdown change. AudioContext creation is gated by a
@@ -2535,6 +2551,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               hideSubhead={hideSubhead}
               hideEnd={hideEnd}
               tone={tone}
+              voice={voice}
               audioMuted={audioMuted}
               onToggleMute={()=>setAudioMuted(m=>!m)}
               postType={postType}
