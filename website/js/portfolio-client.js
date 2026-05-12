@@ -385,6 +385,12 @@
     sendMessage: (accountId, listingId, body)=>request(
       "POST","/listing-messages",{ body:{ accountId, listingId, body } }
     ),
+    listSavedSearches: (accountId)=>request(
+      "GET","/saved-searches",{ params:{ accountId } }
+    ),
+    createSavedSearch: (accountId, name, criteria, alertFrequency)=>request(
+      "POST","/saved-searches",{ body:{ accountId, name, criteria: criteria||{}, alertFrequency: alertFrequency||"off" } }
+    ),
   };
 
   // ── Global agent-reply toast ─────────────────────────────────────────
