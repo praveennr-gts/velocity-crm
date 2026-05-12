@@ -1345,7 +1345,7 @@ function StatusField({label,color,onChange,hidden,onToggleHidden}){
           // one surface; separated enough that the agent's eye knows
           // where the input ends and the options begin.
           <div style={{position:"absolute",top:"100%",left:0,right:0,background:"#181426",border:"1px solid #2d2640",borderRadius:"0 0 6px 6px",boxShadow:"0 14px 30px rgba(0,0,0,.5)",zIndex:30,overflow:"hidden"}}>
-            {STATUS_PRESETS.map(p=>(
+            {STATUS_PRESETS.filter(p=>p.label!==label).map(p=>(
               <div
                 key={p.label}
                 onMouseDown={(e)=>{
@@ -2561,14 +2561,15 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               </div>
               <div style={{flex:1,minWidth:0}}>
                 <FieldGate active={postType!=="photo"} hint="Not for photo">
-                  <ToolField label="Tone">
+                  <ToolField label="Speed">
                     <SimpleSelect value={tone} onChange={setTone} options={[
-                      // 3 tones, ordered fast → slow. Each option
-                      // describes ONLY the pace; no color cues since
-                      // photos render true-to-life (no filters).
-                      {value:"energetic",label:"Energetic – Fast"},
-                      {value:"cinematic",label:"Cinematic – Steady"},
-                      {value:"luxury",   label:"Luxury – Slow"},
+                      // Speed options, ordered slow → fast. Internal
+                      // keys (luxury / cinematic / energetic) preserved
+                      // for saved-post backward compatibility; only the
+                      // user-facing labels were renamed.
+                      {value:"luxury",   label:"Slow"},
+                      {value:"cinematic",label:"Medium"},
+                      {value:"energetic",label:"Fast"},
                     ]}/>
                   </ToolField>
                 </FieldGate>
@@ -2658,7 +2659,15 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase"}}>Photos</div>
                 {photoState.some(p=>!p.included)&&(
                   <button onClick={()=>setPhotoPickerOpen(true)} style={{background:"transparent",border:"none",color:"#64748b",fontSize:11,fontWeight:700,cursor:"pointer",padding:"0 2px",display:"inline-flex",alignItems:"center",gap:4,letterSpacing:".2px",transition:"color .15s"}} onMouseEnter={e=>e.currentTarget.style.color="#5a52e0"} onMouseLeave={e=>e.currentTarget.style.color="#64748b"}>
-                    <Ic name="Plus" size={12}/> Add Photos
+                    {/* Slightly larger + heavier stroke than the default
+                        Ic Plus (size 12, stroke ~2) so the + reads at
+                        the same visual weight as the 'Add Photos' label
+                        text. Using inline SVG so stroke="currentColor"
+                        exactly matches the parent button color (the
+                        Ic component renders with its own anti-aliasing
+                        that read slightly off-color from the text). */}
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0}}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Add Photos
                   </button>
                 )}
               </div>
@@ -2769,13 +2778,17 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                         <polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/>
                       </svg>
                     </div>
-                    {/* Hover-revealed X for remove. */}
+                    {/* Hover-revealed X for remove. Bare heavy-weight
+                        X (no circle background) so it doesn't visually
+                        compete with the position-number circle in the
+                        upper-left. Color shifts white → red on hover so
+                        the destructive intent is still obvious. */}
                     <div
                       onClick={(e)=>{e.stopPropagation();togglePhotoAt(pos);}}
-                      onMouseEnter={e=>{e.currentTarget.style.background="rgba(239,68,68,.95)";}}
-                      onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.7)";}}
-                      style={{position:"absolute",top:4,right:4,width:18,height:18,borderRadius:"50%",background:"rgba(0,0,0,.7)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",opacity:hoveredPos===pos?1:0,transition:"opacity .15s, background .15s",color:"#fff",zIndex:2,pointerEvents:hoveredPos===pos?"auto":"none",boxShadow:"0 1px 3px rgba(0,0,0,.4)"}}>
-                      <Ic name="X" size={10}/>
+                      onMouseEnter={e=>{e.currentTarget.style.color="#ef4444";}}
+                      onMouseLeave={e=>{e.currentTarget.style.color="#fff";}}
+                      style={{position:"absolute",top:2,right:4,width:18,height:18,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",opacity:hoveredPos===pos?1:0,transition:"opacity .15s, color .15s",color:"#fff",zIndex:2,pointerEvents:hoveredPos===pos?"auto":"none",filter:"drop-shadow(0 1px 2px rgba(0,0,0,.85))"}}>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
                     </div>
                   </div>
                 ))}
@@ -2879,18 +2892,18 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 {(()=>{
                   const MAX=280;
                   const remaining=MAX-caption.length;
-                  const color=remaining<0?"#ef4444":remaining<=30?"#f4bd58":"#64748b";
-                  const num=remaining<0?Math.abs(remaining):remaining;
-                  const verb=remaining<0?"Over":"Left";
-                  // "Characters" spelled out here (vs. just "Left") so
-                  // the agent learns the unit. The narration counter
-                  // doesn't repeat it — once you've seen it on the post
-                  // counter, you know what's being measured, and the
-                  // narration line already runs longer ("for 32s Video"
-                  // tail) so adding the word would make it too dense.
+                  const over=remaining<0;
+                  const num=over?Math.abs(remaining):remaining;
+                  const verb=over?"Over":"Left";
+                  // Only the count + verb turn red when over the limit.
+                  // The trailing "of {MAX} Char Max" stays muted gray so
+                  // the eye is drawn to the action item (the number),
+                  // not the static context. Amber warning band removed
+                  // — only two visual states (under = gray, over = red).
                   return (
-                    <div style={{fontSize:11,color,letterSpacing:".2px",fontWeight:remaining<=30?700:500,transition:"color .15s"}}>
-                      {num} Characters {verb} of {MAX} Max
+                    <div style={{fontSize:11,letterSpacing:".2px",fontWeight:over?700:500,transition:"color .15s",color:"#64748b"}}>
+                      <span style={{color:over?"#ef4444":"#64748b"}}>{num} {verb}</span>
+                      {" of "}{MAX}{" Char Max"}
                     </div>
                   );
                 })()}
@@ -2901,18 +2914,6 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   <Ic name="Sparkles" size={14} style={{color:"currentColor"}}/>
                   AI Generate
                 </button>
-              </div>
-              {/* Platform-aware link hint — explains that the listing
-                  URL the AI inserts into the caption is only directly
-                  clickable on Facebook and LinkedIn. Instagram and
-                  TikTok strip the link's clickability at the platform
-                  level; agents handle those via Link in Bio (Phase 2
-                  smart-link page). Showing this here, right under the
-                  field, prevents the "why isn't my link working on IG"
-                  support ticket. */}
-              <div style={{display:"flex",alignItems:"center",gap:6,marginTop:8,fontSize:10.5,color:"#64748b",letterSpacing:".1px",lineHeight:1.5}}>
-                <Ic name="Info" size={11} style={{color:"#5a52e0",flexShrink:0}}/>
-                <span>URL clickable on <b style={{color:"#94a3b8"}}>Facebook</b> &amp; <b style={{color:"#94a3b8"}}>LinkedIn</b>. <b style={{color:"#94a3b8"}}>Instagram</b> &amp; <b style={{color:"#94a3b8"}}>TikTok</b> use Link in Bio.</span>
               </div>
             </div>
             {/* Voiceover dropdown moved to Tools column (paired with
@@ -2939,19 +2940,19 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     const loopSec=Math.round(slot*(included+1)/1000);
                     const budget=computeNarrationBudget({tone,photoCount:included});
                     const remaining=budget-narrationScript.length;
-                    // Narration uses gray (under) → red (over) only.
-                    // The amber warning band that the post counter uses
-                    // doesn't make sense here: AI Generate intentionally
-                    // fills ~95% of the budget, which would trigger the
-                    // amber state right after generation — looking like
-                    // a warning when the script is actually correct.
+                    // Only the count + verb turn red when over budget;
+                    // the trailing context stays muted gray. Matches the
+                    // post counter's pattern. No amber band — AI Generate
+                    // intentionally fills ~95% of the budget, which would
+                    // trigger amber right after generation and read as a
+                    // warning when the script is actually correct.
                     const over=remaining<0;
-                    const color=over?"#ef4444":"#64748b";
                     const num=over?Math.abs(remaining):remaining;
                     const verb=over?"Over":"Left";
                     return (
-                      <div style={{fontSize:11,color,letterSpacing:".2px",fontWeight:over?700:500,transition:"color .15s"}}>
-                        {num} {verb} of {budget} for {loopSec}s Video
+                      <div style={{fontSize:11,letterSpacing:".2px",fontWeight:over?700:500,transition:"color .15s",color:"#64748b"}}>
+                        <span style={{color:over?"#ef4444":"#64748b"}}>{num} {verb}</span>
+                        {" of "}{budget}{" for "}{loopSec}{"s Video"}
                       </div>
                     );
                   })()}
