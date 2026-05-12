@@ -30,6 +30,24 @@ const EnvSchema = z.object({
   // catalog with a console warning — the rest of the CRM still works.
   // See listings/README.md for setup.
   LISTINGS_DATABASE_URL: z.string().optional().or(z.literal('')),
+
+  // Shotstack video rendering API key. Used by Stage 2 of the Social
+  // Marketing rollout to render a social_post into an actual MP4. When
+  // unset, the render route runs in MOCK mode — completes after a fake
+  // delay and returns a placeholder video URL, so the full save → render
+  // → poll → display pipeline can be exercised without paid API access.
+  // Drop in the real key (shotstack.io → developer dashboard) when ready
+  // for production rendering.
+  SHOTSTACK_API_KEY: z.string().optional().or(z.literal('')),
+  // Public URL of this CRM API, used as the Shotstack webhook callback
+  // (Shotstack posts back when a render completes). When unset, mock
+  // mode short-circuits the callback in-process. In production this
+  // is something like https://api.velocity-crm.com.
+  CRM_API_PUBLIC_URL: z.string().optional().or(z.literal('')),
+  // Shotstack environment selector. 'stage' is the free dev sandbox;
+  // 'v1' is the paid production endpoint. Default to stage so dev
+  // accounts don't accidentally burn paid credits.
+  SHOTSTACK_ENV: z.enum(['stage', 'v1']).default('stage'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

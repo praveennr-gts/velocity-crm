@@ -564,6 +564,10 @@
     updatePost:   (id,body)=>request("PATCH","/social-posts/"+encodeURIComponent(id),{body}),
     deletePost:   (id)    =>request("DELETE","/social-posts/"+encodeURIComponent(id)),
     publishPost:  (id)    =>request("POST",  "/social-posts/"+encodeURIComponent(id)+"/publish"),
+    // Trigger a Shotstack render of the post. Returns { jobId, mock }.
+    // Frontend should then poll getPost(id) until rendered_video_url
+    // is populated (typically ~5-30s end-to-end).
+    renderPost:   (id)    =>request("POST",  "/social-posts/"+encodeURIComponent(id)+"/render"),
     listAccounts:    (params)=>request("GET",   "/social-accounts",{params:params||{}}),
     getAccount:      (id)    =>request("GET",   "/social-accounts/"+encodeURIComponent(id)),
     upsertAccount:   (body)  =>request("POST",  "/social-accounts",{body}),

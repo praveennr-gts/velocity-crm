@@ -2029,6 +2029,11 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // preview panel flips this, and the music useEffect re-runs to start
   // playback when unmuted.
   const[audioMuted,setAudioMuted]=useState(true);
+  // Render trigger state. True while a Shotstack render submission is
+  // in flight (POST /social-posts/:id/render). The actual MP4
+  // generation happens server-side / async; the button just shows
+  // "rendering…" until the API confirms the job was queued.
+  const[renderBusy,setRenderBusy]=useState(false);
   // Per-post platform selection. Defaults to all four (broadcast-to-
   // all) since that's the most common case. Agent can toggle off any
   // platform via the chips in the modal header. Hydrated from the
@@ -2972,10 +2977,12 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 <TimePickerField value={publishTime} onChange={setPublishTime}/>
               </ToolField>
             </div>
-            {/* SAVE button — anchored at the bottom of Tools (centered).
-                Moved here from the Caption column so the Caption column
-                can give Post + Narration textareas more vertical room. */}
-            <div style={{display:"flex",alignItems:"center",justifyContent:"center",marginTop:6}}>
+            {/* SAVE + RENDER buttons — anchored at the bottom of Tools
+                (centered). Render is enabled only after the post has
+                been saved to the API (so the render route has a real
+                post UUID to look up). Mock mode renders complete in
+                ~5s; live Shotstack renders take ~30-60s. */}
+            <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:10,marginTop:6}}>
               <button onClick={handleSave} style={{background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}>
                 {/* Stars (multi-sparkle cluster) — distinct from the
                     single Sparkles used on per-field AI Generate
@@ -2985,6 +2992,38 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 <Ic name="Stars" size={15}/>
                 <span>{scheduleEnabled?(_editingId?"RESCHEDULE":"SCHEDULE"):(_editingId?"UPDATE":"CREATE")}</span>
               </button>
+              {/* RENDER button — only visible for video post type
+                  (carousel + photo posts don't need MP4 rendering).
+                  Disabled when no API id exists yet (post hasn't
+                  hit the DB) — agent saves first, then renders. */}
+              {postType==="video"&&(()=>{
+                const apiId=_editingId&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(_editingId)?_editingId:null;
+                const ready=!!apiId&&!renderBusy;
+                return (
+                  <button
+                    onClick={async()=>{
+                      if(!ready)return;
+                      setRenderBusy(true);
+                      try{
+                        const r=await window.vSocialApi.renderPost(apiId);
+                        setToast&&setToast(r?.mock?"Render queued (mock — completes in ~5s)":"Render queued — completes in ~30-60s","");
+                      }catch(e){
+                        setToast&&setToast("Render failed: "+(e?.message||e),"");
+                      }finally{
+                        setRenderBusy(false);
+                      }
+                    }}
+                    disabled={!ready}
+                    title={apiId?"Render this post into an MP4 video":"Save the post first, then render"}
+                    style={{background:"transparent",border:"1.5px solid "+(ready?"#5a52e0":"#2d2640"),color:ready?"#5a52e0":"#475569",padding:"9px 18px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:ready?"pointer":"not-allowed",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,opacity:ready?1:.55}}
+                    onMouseEnter={e=>{if(!ready)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}}
+                    onMouseLeave={e=>{if(!ready)return;e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}
+                  >
+                    <Ic name={renderBusy?"RefreshCw":"Film"} size={14}/>
+                    <span>{renderBusy?"RENDERING…":"RENDER VIDEO"}</span>
+                  </button>
+                );
+              })()}
             </div>
           </div>
           {/* CAPTION + SAVE — flex:1 equal share. Platform tabs +

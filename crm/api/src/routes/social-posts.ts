@@ -21,6 +21,10 @@ import { z } from 'zod';
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
+import { env } from '../lib/env.js';
+import { submitRender, registerMockCallbackDispatcher, isShotstackLive } from '../lib/shotstack.js';
+import { buildShotstackEdit } from '../lib/shotstack-spec.js';
+import { listingsDb, schema as listingsSchema } from '../db/listings-client.js';
 
 // ── Zod schemas ─────────────────────────────────────────────────────────────
 const POST_TYPES    = ['video', 'carousel', 'photo'] as const;
@@ -366,4 +370,174 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
 
     return { ok: true, publishes: created };
   });
+
+  // ─── Render ──────────────────────────────────────────────────────────────
+  // Triggers a Shotstack render for this post. Returns immediately with
+  // the Shotstack job id; the actual MP4 lands via the webhook below
+  // (`/social-renders/callback`) which updates the post's
+  // rendered_video_url. Frontend polls GET /social-posts/:id to detect
+  // completion.
+  //
+  // In mock mode (no SHOTSTACK_API_KEY set) the entire flow still runs
+  // — the mock callback dispatcher is registered below and fires after
+  // a fake delay with a placeholder MP4 URL.
+  f.post('/social-posts/:id/render', { schema: { params: IdParams } }, async (req, reply) => {
+    const { orgId, agentId } = req.scope;
+    const { id } = req.params;
+
+    const existing = await db.select().from(schema.socialPosts).where(and(
+      eq(schema.socialPosts.id, id),
+      eq(schema.socialPosts.orgId, orgId),
+      eq(schema.socialPosts.agentId, agentId),
+      isNull(schema.socialPosts.deletedAt),
+    )).limit(1);
+    if (existing.length === 0) return reply.notFound('Social post not found');
+    const post = existing[0]!;
+
+    // Materialize the photo list. The post stores photo_order (array of
+    // { idx, included }); the actual URLs live on the listing row in
+    // the listings DB. Pull them, then filter+order.
+    if (!listingsDb) {
+      return reply.serviceUnavailable('Listings service unavailable — cannot resolve photo URLs');
+    }
+    const listingRows = await listingsDb.select().from(listingsSchema.listings)
+      .where(eq(listingsSchema.listings.id, post.listingId)).limit(1);
+    if (listingRows.length === 0) {
+      return reply.unprocessableEntity('Listing for this post no longer exists');
+    }
+    const listingPhotos = (listingRows[0]!.photos as string[]) ?? [];
+    const photoOrder = (post.photoOrder ?? []) as { idx: number; included: boolean }[];
+    const orderedIncluded = photoOrder
+      .filter(p => p.included && p.idx >= 0 && p.idx < listingPhotos.length)
+      .map(p => listingPhotos[p.idx]!);
+    // Fallback: if photo_order is empty (shouldn't happen but defend
+    // against legacy localStorage migrations), use the listing photos
+    // up to the 8-photo cap.
+    const finalPhotos = orderedIncluded.length > 0 ? orderedIncluded : listingPhotos.slice(0, 8);
+    if (finalPhotos.length === 0) {
+      return reply.unprocessableEntity('No photos selected for this post');
+    }
+
+    // Build the Shotstack edit JSON.
+    const callbackUrl = env.CRM_API_PUBLIC_URL
+      ? `${env.CRM_API_PUBLIC_URL.replace(/\/$/, '')}/social-renders/callback`
+      : undefined;
+    const edit = buildShotstackEdit({
+      postId: id,
+      photos: finalPhotos,
+      tone: post.tone,
+      aspectRatio: post.aspectRatio as '9:16' | '1:1' | '16:9',
+      callbackUrl: isShotstackLive() ? callbackUrl : undefined,
+    });
+
+    // Submit to Shotstack (or trigger mock).
+    let submit;
+    try {
+      submit = await submitRender(edit);
+    } catch (err: any) {
+      req.log.error({ err }, 'shotstack submit failed');
+      return reply.serviceUnavailable('Render service unavailable: ' + (err?.message ?? 'unknown'));
+    }
+
+    // Persist the job id in metadata. Even in mock mode this lets the
+    // callback handler reverse-lookup the post when it fires.
+    const updatedMetadata: Record<string, unknown> = {
+      shotstackJobId: submit.jobId,
+      mock: submit.mock,
+      submittedAt: new Date().toISOString(),
+    };
+    await db.update(schema.socialPosts).set({
+      // Reset previous render URL — the frontend uses null to mean
+      // "render in progress, please poll."
+      renderedVideoUrl: null,
+      // No status enum change here — render is independent of the
+      // post publish lifecycle (a post may render multiple times
+      // during composition before the agent hits Publish).
+    }).where(eq(schema.socialPosts.id, id));
+
+    await recordAudit({
+      request: req,
+      action: 'other',
+      entityType: 'social_post',
+      entityId: id,
+      metadata: { event: 'render_submitted', ...updatedMetadata },
+    });
+
+    return { ok: true, jobId: submit.jobId, mock: submit.mock };
+  });
+
+  // ─── Render callback (Shotstack webhook OR mock dispatcher) ──────────────
+  // POST /social-renders/callback — Shotstack hits this when a render
+  // completes (or fails). The body looks like:
+  //   { type:'render', action:'render', id:<jobId>, status:'done', url:<mp4> }
+  //
+  // Mock mode (no SHOTSTACK_API_KEY) reuses the same handler in-process
+  // via registerMockCallbackDispatcher (see below).
+  //
+  // Auth: this is a PUBLIC route (Shotstack doesn't sign callbacks by
+  // default in the free tier). In production we'd add a shared-secret
+  // header. For mock + dev, an unauthenticated handler is fine.
+  async function processRenderCallback(payload: any) {
+    const jobId = String(payload?.id ?? '');
+    const status = String(payload?.status ?? '');
+    const url = payload?.url ?? null;
+    if (!jobId) return;
+
+    // Find the post by Shotstack job id. We can't index audit_events
+    // directly so we scan posts that haven't been rendered yet — for
+    // typical agent volume (low) this is fine; if it scales, store the
+    // job id on the post row directly in a follow-up.
+    const candidates = await db.select().from(schema.socialPosts).where(and(
+      isNull(schema.socialPosts.deletedAt),
+      isNull(schema.socialPosts.renderedVideoUrl),
+    )).limit(500);
+
+    // Match via audit metadata — recordAudit stored shotstackJobId
+    // when we submitted. Linear scan is OK at small scale.
+    for (const post of candidates) {
+      const auditRows = await db.select().from(schema.auditEvents)
+        .where(and(
+          eq(schema.auditEvents.entityType, 'social_post'),
+          eq(schema.auditEvents.entityId, post.id),
+        ))
+        .orderBy(desc(schema.auditEvents.ts))
+        .limit(20);
+      const match = auditRows.find(a => {
+        const meta = a.metadata as Record<string, unknown> | null;
+        return meta && meta.shotstackJobId === jobId;
+      });
+      if (!match) continue;
+
+      // Found our post. Update it.
+      if (status === 'done' && url) {
+        await db.update(schema.socialPosts).set({
+          renderedVideoUrl: url,
+        }).where(eq(schema.socialPosts.id, post.id));
+      } else if (status === 'failed') {
+        // Leave renderedVideoUrl null so the frontend keeps showing
+        // "render failed — try again." A future commit can persist the
+        // failure reason on the post row.
+        console.warn(`[render-callback] post ${post.id} render failed:`, payload?.error);
+      }
+      // Match found — stop looking.
+      return;
+    }
+    console.warn(`[render-callback] received jobId ${jobId} but no matching post found`);
+  }
+
+  // Public webhook endpoint. No auth in v1 (Shotstack stage env doesn't
+  // sign callbacks). Production hardening: shared secret in header.
+  fastify.post('/social-renders/callback', async (req, reply) => {
+    try {
+      await processRenderCallback(req.body);
+      return { ok: true };
+    } catch (err: any) {
+      req.log.error({ err }, 'render-callback processing failed');
+      return reply.internalServerError('callback processing failed');
+    }
+  });
+
+  // Mock-mode dispatcher: bypass HTTP, just invoke the handler directly
+  // ~5s after submission (per shotstack.ts setTimeout).
+  registerMockCallbackDispatcher(processRenderCallback);
 }
