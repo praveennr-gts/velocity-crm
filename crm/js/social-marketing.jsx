@@ -3218,7 +3218,11 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   })()}
                 </div>
                 <div style={{flex:1,minHeight:0,position:"relative",display:"flex",flexDirection:"column",border:"1px solid #2d2640",borderRadius:8,overflow:"hidden",background:"#181426"}}>
-                  <textarea className="vp-scroll-dark" value={narrationScript} onChange={e=>setNarrationScript(e.target.value)} style={{flex:1,minHeight:80,background:"#181426",border:"none",padding:"16px 18px",fontSize:13,color:"#cbd5e1",fontFamily:"inherit",lineHeight:2.4,resize:"none",outline:"none",whiteSpace:"pre-wrap"}}/>
+                  {/* lineHeight matches the caption textarea (1.55) —
+                      anything higher and each sentence reads as its own
+                      paragraph with a blank line, so the agent has to
+                      scroll to see content that easily fits. */}
+                  <textarea className="vp-scroll-dark" value={narrationScript} onChange={e=>setNarrationScript(e.target.value)} style={{flex:1,minHeight:80,background:"#181426",border:"none",padding:"12px 14px",fontSize:13,color:"#cbd5e1",fontFamily:"inherit",lineHeight:1.55,resize:"none",outline:"none",whiteSpace:"pre-wrap"}}/>
                   {/* AI Generate — full width now that the standalone
                       Preview button is gone. Voiceover plays live in
                       the post preview when the agent unmutes, so a

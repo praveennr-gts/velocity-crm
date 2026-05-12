@@ -134,8 +134,9 @@ Style:
 Rules:
 - NEVER use Fair Housing-violating language (no "perfect family", "great schools", etc.).
 - NEVER fabricate facts.
-- Length must fit the character budget given in the user message — going over means the narration gets cut off mid-sentence when the video loops.
-- No hashtags. No emoji. This is spoken aloud.`;
+- HARD LENGTH CAP. The user message gives a "Maximum characters" budget. Your entire output, including spaces and punctuation, MUST be AT OR UNDER that number. Going over means the narration is cut off mid-sentence when the video loops — that is a failure. Count characters as you write. If you are approaching the cap, end with the call-to-action immediately. Do not include any preamble like "Here is the script:" — output ONLY the narration text itself.
+- No hashtags. No emoji. This is spoken aloud.
+- Do not include a title, heading, label, or any meta commentary. The first character of your response is the first character of the narration.`;
 
 function buildUserPrompt(input: GenerateInput): string {
   const { listing, tone, maxChars, agentVoiceNotes } = input;
@@ -157,10 +158,54 @@ function buildUserPrompt(input: GenerateInput): string {
     : lines;
 }
 
+/**
+ * Hard truncate that prefers a sentence boundary near the cap. Used as
+ * a belt-and-suspenders after the prompt's HARD LENGTH CAP rule — if
+ * Claude still drifts over (it sometimes does on luxury tone, long
+ * descriptions), we trim to the last sentence-end inside the budget.
+ * Falls back to a word boundary, then a hard char chop, so we never
+ * return text longer than maxChars regardless of input shape.
+ */
+function trimToBudget(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  const slice = text.slice(0, maxChars);
+  // Prefer the last sentence-ending punctuation we can find.
+  const lastSentence = Math.max(
+    slice.lastIndexOf('. '),
+    slice.lastIndexOf('! '),
+    slice.lastIndexOf('? '),
+    slice.lastIndexOf('.\n'),
+    slice.lastIndexOf('!\n'),
+    slice.lastIndexOf('?\n'),
+  );
+  if (lastSentence > maxChars * 0.6) {
+    // +1 to include the punctuation itself.
+    return slice.slice(0, lastSentence + 1).trim();
+  }
+  // Fall back to last word boundary.
+  const lastSpace = slice.lastIndexOf(' ');
+  if (lastSpace > maxChars * 0.6) return slice.slice(0, lastSpace).trim();
+  return slice.trim();
+}
+
 // ── Live mode (Anthropic Messages API) ──────────────────────────────────────
 async function callAnthropic(input: GenerateInput): Promise<GenerateResult> {
   const systemPrompt = input.kind === 'caption' ? SYSTEM_PROMPT_CAPTION : SYSTEM_PROMPT_NARRATION;
   const userPrompt = buildUserPrompt(input);
+
+  // Bound max_tokens to the actual budget. Claude was given a 1024-token
+  // ceiling regardless of the maxChars budget, so on long descriptions
+  // it would happily generate a 700-char narration when the budget was
+  // 340. ~3.5 chars/token is the standard estimate for English; we add
+  // a 30% buffer to account for short words + punctuation but still
+  // cap server-side via trimToBudget. The math:
+  //   maxChars=340  → ~97 tokens × 1.3 ≈ 126 tokens
+  //   maxChars=600  → ~171 tokens × 1.3 ≈ 222 tokens
+  // Tokens we don't budget for are tokens that get clipped — Claude
+  // stops cleanly at max_tokens, so the worst case is a slightly short
+  // narration, not an overage.
+  const estimatedTokens = Math.ceil(input.maxChars / 3.5);
+  const maxTokens = Math.max(80, Math.ceil(estimatedTokens * 1.3));
 
   const res = await fetch(ANTHROPIC_API_URL, {
     method: 'POST',
@@ -171,7 +216,7 @@ async function callAnthropic(input: GenerateInput): Promise<GenerateResult> {
     },
     body: JSON.stringify({
       model: env.ANTHROPIC_MODEL,
-      max_tokens: 1024,
+      max_tokens: maxTokens,
       system: systemPrompt,
       messages: [{ role: 'user', content: userPrompt }],
     }),
@@ -186,12 +231,17 @@ async function callAnthropic(input: GenerateInput): Promise<GenerateResult> {
     content: Array<{ type: string; text?: string }>;
     usage?: { input_tokens: number; output_tokens: number };
   };
-  const text = (data.content || [])
+  let text = (data.content || [])
     .filter(c => c.type === 'text')
     .map(c => c.text || '')
     .join('')
     .trim();
   if (!text) throw new Error('Anthropic returned empty content');
+
+  // Safety net: enforce the budget even when the model drifted over.
+  // The prompt asks for it explicitly, the token cap usually catches
+  // it, this catches whatever slipped through.
+  text = trimToBudget(text, input.maxChars);
 
   return {
     text,
