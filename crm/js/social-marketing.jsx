@@ -3163,6 +3163,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                         const r=await window.vSocialApi.generateNarration(apiId);
                         if(r&&typeof r.text==="string"){
                           setNarrationScript(r.text);
+                          setToast&&setToast(r.mock?"Generated narration (template)":"Generated narration (AI)","");
                           return;
                         }
                       }catch(e){
@@ -3170,6 +3171,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       }
                     }
                     setNarrationScript(generateNarrationScript(listing,computeNarrationBudget({tone,photoCount})));
+                    setToast&&setToast("Generated narration","");
                   }} style={{width:"100%",background:"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:"#cbd5e1",fontSize:12,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px"}} onMouseEnter={e=>{e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
                     <Ic name="Sparkles" size={14}/> AI Generate
                   </button>
