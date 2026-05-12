@@ -2040,6 +2040,12 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // generation happens server-side / async; the button just shows
   // "rendering…" until the API confirms the job was queued.
   const[renderBusy,setRenderBusy]=useState(false);
+  // Loading state for AI Generate buttons. Disables the trigger
+  // while a generation is in-flight so impatient agents don't fire
+  // multiple parallel requests (which costs LLM tokens AND results
+  // in the LATER response overwriting the EARLIER one's text).
+  const[captionBusy,setCaptionBusy]=useState(false);
+  const[narrationBusy,setNarrationBusy]=useState(false);
   // Per-post platform selection. Defaults to all four (broadcast-to-
   // all) since that's the most common case. Agent can toggle off any
   // platform via the chips in the modal header. Hydrated from the
@@ -2490,33 +2496,35 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // The API endpoint itself also has a mock fallback when no
   // ANTHROPIC_API_KEY is set, so it's always safe to call.
   const regenerate=async()=>{
-    // STATELESS generation — calls Claude with the listing data
-    // inline, no post is created or modified. This matches the user
-    // intent of "show me what AI would write" — pure preview action.
-    // The post only gets persisted when the agent explicitly clicks
-    // Save / Publish. Avoids abandoned-draft pollution when the agent
-    // experiments with AI Generate then closes the composer without
-    // saving. (For automation pipelines that DO want to write the
-    // result to a specific post row, the per-post variant of this
-    // endpoint still exists — see vSocialApi.generateCaption(id).)
-    if(window.vSocialApi&&listing?.id){
-      try{
-        const r=await window.vSocialApi.generateCaptionStateless({
-          listingId:listing.id,
-          tone,
-        });
-        if(r&&typeof r.text==="string"){
-          setCaption(r.text);
-          setToast&&setToast(r.mock?"Generated new caption (template)":"Generated new caption (AI)","");
-          return;
+    if(captionBusy)return;        // ignore double-clicks while one is in-flight
+    setCaptionBusy(true);
+    try{
+      // STATELESS generation — calls Claude with the listing data
+      // inline, no post is created or modified. Pure preview action.
+      // The post only gets persisted when the agent explicitly clicks
+      // Save / Publish. (See generateCaption(id) for the per-post
+      // variant used by automation pipelines.)
+      if(window.vSocialApi&&listing?.id){
+        try{
+          const r=await window.vSocialApi.generateCaptionStateless({
+            listingId:listing.id,
+            tone,
+          });
+          if(r&&typeof r.text==="string"){
+            setCaption(r.text);
+            setToast&&setToast(r.mock?"Generated new caption (template)":"Generated new caption (AI)","");
+            return;
+          }
+        }catch(e){
+          console.warn("[social] API caption generation failed, falling back to local:",e?.message||e);
         }
-      }catch(e){
-        console.warn("[social] API caption generation failed, falling back to local:",e?.message||e);
       }
+      // Local fallback — preserves prior behavior when offline / API down.
+      setCaption(generateUniversalCaption(listing));
+      setToast&&setToast("Generated new caption","");
+    }finally{
+      setCaptionBusy(false);
     }
-    // Local fallback — preserves prior behavior when offline / API down.
-    setCaption(generateUniversalCaption(listing));
-    setToast&&setToast("Generated new caption","");
   };
 
   // (Removed: copyToClipboard + openInPlatform helpers.) Direct
@@ -3155,9 +3163,16 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               </div>
               <div style={{flex:1,minHeight:0,position:"relative",display:"flex",flexDirection:"column",border:"1px solid #2d2640",borderRadius:8,overflow:"hidden",background:"#181426"}}>
                 <textarea className="vp-scroll-dark" value={caption} onChange={e=>setCaption(e.target.value)} style={{flex:1,minHeight:80,background:"#181426",border:"none",padding:"12px 14px",fontSize:13,color:"#cbd5e1",fontFamily:"inherit",lineHeight:1.55,resize:"none",outline:"none",whiteSpace:"pre-wrap"}}/>
-                <button onClick={regenerate} style={{width:"100%",background:"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:"#cbd5e1",fontSize:12,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px"}} onMouseEnter={e=>{e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
-                  <Ic name="Sparkles" size={14} style={{color:"currentColor"}}/>
-                  AI Generate
+                {/* AI Generate — disabled + spinner while in-flight so
+                    the agent doesn't double-click. Network round-trip
+                    to Claude can take 2-4s; without visible feedback
+                    they assume nothing happened and click again, which
+                    we used to silently allow (now ignored by the
+                    regenerate() busy guard, but the disabled visual
+                    is the real fix). */}
+                <button onClick={regenerate} disabled={captionBusy} style={{width:"100%",background:captionBusy?"rgba(90,82,224,.08)":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:captionBusy?"#64748b":"#cbd5e1",fontSize:12,fontWeight:700,cursor:captionBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px",opacity:captionBusy?.7:1}} onMouseEnter={e=>{if(captionBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(captionBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
+                  <Ic name={captionBusy?"RefreshCw":"Sparkles"} size={14} style={{color:"currentColor",animation:captionBusy?"spin 1s linear infinite":undefined}}/>
+                  {captionBusy?"GENERATING…":"AI Generate"}
                 </button>
               </div>
             </div>
@@ -3222,32 +3237,38 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     //  2. Unsaved / API unreachable: fall back to the
                     //     local deterministic template, preserving
                     //     prior behavior.
-                    const photoCount=photoState.filter(p=>p.included).length;
-                    // STATELESS generation — server uses listing data
-                    // inline, doesn't write to any post row. Matches the
-                    // caption AI Generate pattern. Agent can preview AI
-                    // output without committing the post; the script
-                    // only gets persisted when they click Save / Publish.
-                    if(window.vSocialApi&&listing?.id){
-                      try{
-                        const r=await window.vSocialApi.generateNarrationStateless({
-                          listingId:listing.id,
-                          tone,
-                          photoCount,
-                        });
-                        if(r&&typeof r.text==="string"){
-                          setNarrationScript(r.text);
-                          setToast&&setToast(r.mock?"Generated narration (template)":"Generated narration (AI)","");
-                          return;
+                    if(narrationBusy)return;        // ignore double-clicks while one is in-flight
+                    setNarrationBusy(true);
+                    try{
+                      const photoCount=photoState.filter(p=>p.included).length;
+                      // STATELESS generation — server uses listing data
+                      // inline, doesn't write to any post row. Matches the
+                      // caption AI Generate pattern. Agent can preview AI
+                      // output without committing the post; the script
+                      // only gets persisted when they click Save / Publish.
+                      if(window.vSocialApi&&listing?.id){
+                        try{
+                          const r=await window.vSocialApi.generateNarrationStateless({
+                            listingId:listing.id,
+                            tone,
+                            photoCount,
+                          });
+                          if(r&&typeof r.text==="string"){
+                            setNarrationScript(r.text);
+                            setToast&&setToast(r.mock?"Generated narration (template)":"Generated narration (AI)","");
+                            return;
+                          }
+                        }catch(e){
+                          console.warn("[social] API narration generation failed, falling back to local:",e?.message||e);
                         }
-                      }catch(e){
-                        console.warn("[social] API narration generation failed, falling back to local:",e?.message||e);
                       }
+                      setNarrationScript(generateNarrationScript(listing,computeNarrationBudget({tone,photoCount})));
+                      setToast&&setToast("Generated narration","");
+                    }finally{
+                      setNarrationBusy(false);
                     }
-                    setNarrationScript(generateNarrationScript(listing,computeNarrationBudget({tone,photoCount})));
-                    setToast&&setToast("Generated narration","");
-                  }} style={{width:"100%",background:"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:"#cbd5e1",fontSize:12,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px"}} onMouseEnter={e=>{e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
-                    <Ic name="Sparkles" size={14}/> AI Generate
+                  }} disabled={narrationBusy} style={{width:"100%",background:narrationBusy?"rgba(90,82,224,.08)":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:narrationBusy?"#64748b":"#cbd5e1",fontSize:12,fontWeight:700,cursor:narrationBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px",opacity:narrationBusy?.7:1}} onMouseEnter={e=>{if(narrationBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(narrationBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
+                    <Ic name={narrationBusy?"RefreshCw":"Sparkles"} size={14} style={{animation:narrationBusy?"spin 1s linear infinite":undefined}}/> {narrationBusy?"GENERATING…":"AI Generate"}
                   </button>
                 </div>
                 {voice==="cloned"&&(
