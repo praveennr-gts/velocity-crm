@@ -826,12 +826,22 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
           return (
             <div key={i} className="vp-slot" style={{
               position:"absolute",inset:0,opacity:0,
-              // LINEAR easing for opacity gives a perfect 50/50
-              // crossfade — at any moment during the overlap, photo i
-              // and photo i+1 sum to 1.0 brightness. Cubic-bezier
-              // curves caused a dim moment because the easing made the
-              // fade-out and fade-in non-symmetric.
-              animation:`vp-slot ${TOTAL_MS}ms linear ${i*SLOT_MS}ms infinite`,
+              // TWO STACKED animations on the same element:
+              //   1. vp-opacity (LINEAR)       — perfect 50/50 crossfade
+              //      with no dim moment, since linear opacity overlap
+              //      sums to 1.0 at every instant.
+              //   2. vp-motion  (EASE-IN-OUT)  — pan/zoom is slow at
+              //      the start (during fade-in) and slow at the end
+              //      (during fade-out) and fast through the middle.
+              //      Result: the incoming photo is already drifting
+              //      while it fades in, and the outgoing photo keeps
+              //      drifting while it fades out — motion feels
+              //      continuous across transitions instead of
+              //      "freezing" at the edge between shots. The photo
+              //      edge (bp1) is reached at the very last frame of
+              //      fade-out so the agent sees the full image
+              //      end-to-end.
+              animation:`vp-opacity ${TOTAL_MS}ms linear ${i*SLOT_MS}ms infinite, vp-motion ${TOTAL_MS}ms ease-in-out ${i*SLOT_MS}ms infinite`,
               backgroundImage:`url("${src}")`,
               // Per-pattern bgSize. "cover" = max photo visible at
               // scale 1.0 (absolute wide). "auto 120%" = photo 20%
@@ -986,23 +996,32 @@ function ensureSocialStyles(){
        the next photo fades in (overlap ~140ms). Each photo's
        transform-origin is set inline in JS so the motion direction
        varies — the eye never sees identical pans back-to-back. */
-    @keyframes vp-slot{
-      /* Motion is anchored to the FULLY-VISIBLE window (3%→14.5%) so
-         the full bp0→bp1 pan and sf→st zoom play out entirely while
-         the photo is at opacity 1. This means the agent's eye sees
-         100% of the pan range — pan actually reaches photo edges
-         during the visible portion, not during the fade.
-         Trade-off: during the 3% fade-out (~525ms on cycle), the
-         photo holds at bp1/st while the next photo fades in. That
-         brief crossfade IS the transition — the dissolve provides
-         the sense of motion-to-next-shot rather than a continued
-         pan, similar to how cinema cuts between shots that each
-         have their own internal camera moves. */
-      0%    { opacity: 0; transform: scale(var(--sf,1.0)); background-position: var(--bp0, 50% 50%); }
-      3%    { opacity: 1; transform: scale(var(--sf,1.0)); background-position: var(--bp0, 50% 50%); }
-      14.5% { opacity: 1; transform: scale(var(--st,1.15)); background-position: var(--bp1, 50% 50%); }
-      17.5% { opacity: 0; transform: scale(var(--st,1.15)); background-position: var(--bp1, 50% 50%); }
-      100%  { opacity: 0; transform: scale(var(--sf,1.0)); background-position: var(--bp0, 50% 50%); }
+    /* OPACITY keyframes — driven by `vp-opacity` with LINEAR easing.
+       Two photos overlapping linearly always sum to 1.0 brightness,
+       so the crossfade has no dim spot. */
+    @keyframes vp-opacity{
+      0%    { opacity: 0; }
+      3%    { opacity: 1; }
+      14.5% { opacity: 1; }
+      17.5% { opacity: 0; }
+      100%  { opacity: 0; }
+    }
+    /* MOTION keyframes — driven by `vp-motion` with EASE-IN-OUT
+       easing. Motion spans the ENTIRE photo lifecycle (0%→17.5%)
+       so it's already happening (slowly) during the fade-in and
+       still happening (slowly) during the fade-out. The ease curve
+       slows the pan at the start and end and accelerates it
+       through the middle, so the eye sees most of the pan range
+       during the fully-visible window while still perceiving
+       continuous motion across the transition between photos.
+       bp1 (and scale st) are reached at the very last frame of
+       fade-out — the agent sees the full photo end-to-end with
+       the photo's edge being the last thing visible before the
+       next photo takes over. */
+    @keyframes vp-motion{
+      0%    { transform: scale(var(--sf,1.0));  background-position: var(--bp0, 50% 50%); }
+      17.5% { transform: scale(var(--st,1.15)); background-position: var(--bp1, 50% 50%); }
+      100%  { transform: scale(var(--sf,1.0));  background-position: var(--bp0, 50% 50%); }
     }
     /* Why fade-out extends to 15% (past the photo's 12.5% slot end):
        lets it crossfade with the next photo. The next photo's
