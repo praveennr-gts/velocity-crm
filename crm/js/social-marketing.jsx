@@ -2739,13 +2739,14 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     rateAtSynth:_init.tone==="energetic"?"fast":_init.tone==="luxury"?"slow":"medium",
     mock:false,
   }:null);
-  const[previewBusy,setPreviewBusy]=useState(false);
-  // Preview plays through ONCE then stops — see runPreview + the
-  // synth audio's onEnded handler. previewPlaying flips true when
-  // Preview starts and back to false when the voice audio ends
-  // (or fails), at which point we pause music too so the whole
-  // simulation feels like "one cycle, then quiet."
-  const[previewPlaying,setPreviewPlaying]=useState(false);
+  // Single state for the whole Preview lifecycle: flips true the
+  // moment the agent clicks Preview, stays true through synthesis
+  // AND the one-shot playback, flips back to false when the voice
+  // audio finishes (or the agent cancels by clicking again).
+  // Drives the button's pulsing-dots indicator end-to-end, so the
+  // agent has a visible signal that the preview is running and a
+  // way to stop it mid-playback.
+  const[previewActive,setPreviewActive]=useState(false);
   // Ref to the in-modal synthesized-narration <audio> element so
   // runPreview can drive playback imperatively + the live-volume
   // useEffect can update without remounting.
@@ -2808,8 +2809,21 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // the synth in previewAudio; re-clicking with the same inputs
   // skips re-synthesis). Saves the agent from triggering a paid
   // Shotstack render to evaluate the result.
+  // Stop an in-flight preview. Used both by the onClick-while-active
+  // path (agent wants to cancel) and by the synth audio's onEnded
+  // (preview finished naturally). Doesn't pause music — music loops
+  // as background ambiance independent of the preview lifecycle.
+  const stopPreview=()=>{
+    if(synthAudioRef.current){
+      try{synthAudioRef.current.pause();}catch{}
+    }
+    setPreviewActive(false);
+  };
   const runPreview=async()=>{
-    if(previewBusy)return;
+    // Click-during-active = cancel + bail. Lets the agent stop
+    // the preview mid-playback without waiting for the voice to
+    // finish reading the script.
+    if(previewActive){stopPreview();return;}
     const script=(narrationScript||"").trim();
     // Allow Preview with voice="none" (music-only). Only require a
     // script when a voice IS selected.
@@ -2817,7 +2831,10 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       setToast&&setToast("Write or generate a narration script first","");
       return;
     }
-    setPreviewBusy(true);
+    // previewActive flips true IMMEDIATELY so the button switches
+    // to dots even when synthesis is cached and skipped (otherwise
+    // the dots would flash for ~10ms and disappear, looking broken).
+    setPreviewActive(true);
     try{
       const rate=tone==="energetic"?"fast":tone==="luxury"?"slow":"medium";
       let pa=previewAudio;
@@ -2837,11 +2854,6 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       // Auto-unmute — the agent clicked Preview specifically to
       // experience the audio.
       setAudioMuted(false);
-      // Flag preview-playing state. The synth audio's onEnded
-      // handler reads this to know it should stop music + flip
-      // the flag back to false. While true, the synth audio
-      // doesn't loop (one-shot simulation).
-      setPreviewPlaying(true);
       // Restart photo carousel (remount via animKey bump).
       setAnimKey(k=>k+1);
       // Restart music + voice from time 0 imperatively (faster than
@@ -2852,11 +2864,16 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       if(synthAudioRef.current){
         try{synthAudioRef.current.currentTime=0;synthAudioRef.current.play().catch(()=>{});}catch{}
       }
+      // If voice is "none", there's no synth audio to drive onEnded,
+      // so the dots would stay forever. Auto-clear after a beat so
+      // the music-only case behaves predictably.
+      if(voice==="none"){
+        setTimeout(()=>setPreviewActive(false),1500);
+      }
     }catch(e){
       console.warn("[social] preview failed:",e?.message||e);
       setToast&&setToast("Preview failed","");
-    }finally{
-      setPreviewBusy(false);
+      setPreviewActive(false);
     }
   };
   // Mute state — gates BOTH music synth output and voice preview. Default
@@ -3772,18 +3789,15 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   muted={audioMuted}
                   style={{display:"none"}}
                   onEnded={()=>{
-                    // Stop music when voice finishes — the simulation
-                    // is over. Carousel keeps its CSS animation
-                    // running (visually fine, no audio), agent can
-                    // click Preview again to replay.
-                    if(musicAudioRef.current){
-                      try{musicAudioRef.current.pause();}catch{}
-                    }
-                    setPreviewPlaying(false);
+                    // Voice finished — preview is "over." Music keeps
+                    // playing (loops as background ambiance), only
+                    // the narration was one-shot. Carousel keeps its
+                    // CSS animation running.
+                    setPreviewActive(false);
                   }}
                   onError={(e)=>{
                     console.warn("[social] voiceover audio failed:",e?.message||"");
-                    setPreviewPlaying(false);
+                    setPreviewActive(false);
                   }}
                 />
               );
@@ -4145,20 +4159,19 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               {postType==="video"&&(
                 <button
                   onClick={runPreview}
-                  disabled={previewBusy}
-                  title="Play a synchronized simulation of your video with current music, voice, and narration"
-                  // minWidth pins both Preview + Create to the same
-                  // visual width regardless of which label the Create
-                  // button is rendering (CREATE / UPDATE / SCHEDULE /
-                  // RESCHEDULE — RESCHEDULE is the longest). Centered
-                  // content stays centered within the fixed footprint
-                  // so the button pair reads as symmetrical.
-                  style={{background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 19px 9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:previewBusy?"wait":"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,opacity:previewBusy?.8:1,minWidth:180,boxSizing:"border-box"}}
-                  onMouseEnter={e=>{if(previewBusy)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}}
-                  onMouseLeave={e=>{if(previewBusy)return;e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}
+                  title={previewActive?"Click to stop the preview":"Play a synchronized simulation of your video with current music, voice, and narration"}
+                  // minWidth chosen to fit the longest CREATE-button
+                  // label (RESCHEDULE) with comfortable side padding
+                  // — anything wider felt visually heavy. Both
+                  // buttons share this width so they read as a
+                  // symmetric pair regardless of which label Create
+                  // is showing.
+                  style={{background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 19px 9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,minWidth:150,boxSizing:"border-box"}}
+                  onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}}
+                  onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}
                 >
-                  {previewBusy?(
-                    <span className="v-busydots" aria-label="Preparing preview"><span/><span/><span/></span>
+                  {previewActive?(
+                    <span className="v-busydots" aria-label="Preview playing — click to stop"><span/><span/><span/></span>
                   ):(<>
                     <Ic name="Volume2" size={15}/>
                     <span>PREVIEW</span>
@@ -4170,7 +4183,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   Shotstack; the modal closes immediately. The toast
                   confirms render is queued. Server auto-synthesizes
                   voice if not already cached. */}
-              <button onClick={handleSave} style={{background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 19px 9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,minWidth:180,boxSizing:"border-box"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}>
+              <button onClick={handleSave} style={{background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 19px 9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,minWidth:150,boxSizing:"border-box"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}>
                 <Ic name="Stars" size={15}/>
                 <span>{scheduleEnabled?(_editingId?"RESCHEDULE":"SCHEDULE"):(_editingId?"UPDATE":"CREATE")}</span>
               </button>
