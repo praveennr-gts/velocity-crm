@@ -160,6 +160,12 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
    fading opacity .3 → 1 → .3 on a 1.2s loop, staggered 160ms apart so
    they look like a wave (like iOS typing indicator). Fixed width so the
    button label doesn't reflow as the dots pulse. */
+/* Photo tile remove-X: same pattern as the kanban .kb-card-del — on
+   hover, strokeWidth bumps so the red appears brighter without the
+   color value actually shifting. Avoids the "shouty saturation jump"
+   that comes from changing the hex on hover. */
+.v-photo-x svg{transition:stroke-width .12s}
+.v-photo-x:hover svg{stroke-width:4}
 .v-busydots{display:inline-flex;align-items:center;gap:6px}
 .v-busydots span{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.3;animation:vBusyDot 1.2s ease-in-out infinite}
 .v-busydots span:nth-child(2){animation-delay:.16s}
@@ -279,7 +285,7 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 <script type="text/babel" src="js/dashboard-page.jsx?v=89"></script>
 <!-- Social Marketing surface — Phase 1 of the Listing → Social workflow.
      Loads BEFORE app.jsx because app.jsx references SocialMarketingPage. -->
-<script type="text/babel" src="js/social-marketing.jsx?v=162"></script>
+<script type="text/babel" src="js/social-marketing.jsx?v=163"></script>
 <script type="text/babel" src="js/inbox-page.jsx?v=1"></script>
 <script type="text/babel" src="js/calendar-page.jsx?v=1"></script>
 <script type="text/babel" src="js/api-test-panel.jsx?v=1"></script>

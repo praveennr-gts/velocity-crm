@@ -3815,6 +3815,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                         states so the X reads clearly regardless of
                         photo brightness underneath. */}
                     <div
+                      className="v-photo-x"
                       onClick={(e)=>{e.stopPropagation();togglePhotoAt(pos);}}
                       onMouseEnter={e=>{e.currentTarget.style.color="#f87171";}}
                       onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";}}
