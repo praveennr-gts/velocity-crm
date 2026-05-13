@@ -2740,6 +2740,12 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     mock:false,
   }:null);
   const[previewBusy,setPreviewBusy]=useState(false);
+  // Preview plays through ONCE then stops — see runPreview + the
+  // synth audio's onEnded handler. previewPlaying flips true when
+  // Preview starts and back to false when the voice audio ends
+  // (or fails), at which point we pause music too so the whole
+  // simulation feels like "one cycle, then quiet."
+  const[previewPlaying,setPreviewPlaying]=useState(false);
   // Ref to the in-modal synthesized-narration <audio> element so
   // runPreview can drive playback imperatively + the live-volume
   // useEffect can update without remounting.
@@ -2831,6 +2837,11 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       // Auto-unmute — the agent clicked Preview specifically to
       // experience the audio.
       setAudioMuted(false);
+      // Flag preview-playing state. The synth audio's onEnded
+      // handler reads this to know it should stop music + flip
+      // the flag back to false. While true, the synth audio
+      // doesn't loop (one-shot simulation).
+      setPreviewPlaying(true);
       // Restart photo carousel (remount via animKey bump).
       setAnimKey(k=>k+1);
       // Restart music + voice from time 0 imperatively (faster than
@@ -3750,15 +3761,29 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               return (
                 <audio
                   // synthAudioRef lets the live-volume useEffect update
-                  // .volume without remounting (no loop restart).
+                  // .volume without remounting + lets runPreview drive
+                  // playback imperatively.
                   ref={synthAudioRef}
                   src={src}
                   autoPlay
-                  loop
+                  // No `loop` — Preview is a one-shot simulation.
+                  // After the narration ends, onEnded stops music too
+                  // so the whole preview concludes naturally.
                   muted={audioMuted}
                   style={{display:"none"}}
+                  onEnded={()=>{
+                    // Stop music when voice finishes — the simulation
+                    // is over. Carousel keeps its CSS animation
+                    // running (visually fine, no audio), agent can
+                    // click Preview again to replay.
+                    if(musicAudioRef.current){
+                      try{musicAudioRef.current.pause();}catch{}
+                    }
+                    setPreviewPlaying(false);
+                  }}
                   onError={(e)=>{
                     console.warn("[social] voiceover audio failed:",e?.message||"");
+                    setPreviewPlaying(false);
                   }}
                 />
               );
@@ -4167,14 +4192,11 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   practical lowest-common-denominator. */}
               <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",marginBottom:10}}>
                 <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase"}}>Social Media Post</div>
-                {/* Right side: Check FHA link + character counter. Stage 8
-                    compliance lint lives inline next to the counter since
-                    they're both "post-write status" indicators — bundling
-                    them keeps the eye in one spot. */}
+                {/* Check FHA link removed from header — surfacing it
+                    will move into the help affordance later. Lint
+                    code paths remain wired (runLint, LintPanel)
+                    so we can reintroduce easily. */}
                 <div style={{display:"flex",alignItems:"baseline",gap:10}}>
-                  <button onClick={()=>runLint("caption")} disabled={captionLint.busy||!caption.trim()} title="Run a Fair Housing Act compliance check on this caption" style={{background:"transparent",border:"none",padding:0,cursor:captionLint.busy?"wait":(caption.trim()?"pointer":"not-allowed"),fontSize:11,fontWeight:700,letterSpacing:".2px",color:captionLint.busy?"#5a52e0":(caption.trim()?"#94a3b8":"#475569"),display:"inline-flex",alignItems:"center",gap:5,opacity:caption.trim()?1:.6}} onMouseEnter={e=>{if(captionLint.busy||!caption.trim())return;e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(captionLint.busy||!caption.trim())return;e.currentTarget.style.color="#94a3b8";}}>
-                    {captionLint.busy?<span className="v-busydots" aria-label="Checking"><span/><span/><span/></span>:(<><Ic name="ShieldCheck" size={12} style={{color:"currentColor"}}/>Check FHA</>)}
-                  </button>
                   {(()=>{
                     const MAX=280;
                     const remaining=MAX-caption.length;
@@ -4244,9 +4266,8 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",marginBottom:10}}>
                   <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase"}}>Video Narration</div>
                   <div style={{display:"flex",alignItems:"baseline",gap:10}}>
-                  <button onClick={()=>runLint("narration")} disabled={narrationLint.busy||!narrationScript.trim()} title="Run a Fair Housing Act compliance check on this narration" style={{background:"transparent",border:"none",padding:0,cursor:narrationLint.busy?"wait":(narrationScript.trim()?"pointer":"not-allowed"),fontSize:11,fontWeight:700,letterSpacing:".2px",color:narrationLint.busy?"#5a52e0":(narrationScript.trim()?"#94a3b8":"#475569"),display:"inline-flex",alignItems:"center",gap:5,opacity:narrationScript.trim()?1:.6}} onMouseEnter={e=>{if(narrationLint.busy||!narrationScript.trim())return;e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(narrationLint.busy||!narrationScript.trim())return;e.currentTarget.style.color="#94a3b8";}}>
-                    {narrationLint.busy?<span className="v-busydots" aria-label="Checking"><span/><span/><span/></span>:(<><Ic name="ShieldCheck" size={12} style={{color:"currentColor"}}/>Check FHA</>)}
-                  </button>
+                  {/* Check FHA link removed from header — see caption
+                      header for rationale. Lint code paths preserved. */}
                   {(()=>{
                     const slot=tone==="energetic"?2000:tone==="luxury"?5000:3500;
                     const included=photoState.filter(p=>p.included).length||1;
