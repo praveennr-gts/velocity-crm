@@ -1576,7 +1576,7 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
                         <Tip text="Unmute" pos="top" delay={300} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
                           <span
                             onClick={(e)=>{e.stopPropagation();onUnmute();}}
-                            style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"2px",transition:"color .12s",lineHeight:0,flexShrink:0}}
+                            style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",transition:"color .12s",lineHeight:0,flexShrink:0}}
                             onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
                             onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
                           >
@@ -1728,7 +1728,7 @@ function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
                           <Tip text="Unmute" pos="top" delay={300} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
                             <span
                               onClick={(e)=>{e.stopPropagation();onUnmute();}}
-                              style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"2px",transition:"color .12s",lineHeight:0}}
+                              style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",transition:"color .12s",lineHeight:0,flexShrink:0}}
                               onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
                               onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
                             >
@@ -2140,7 +2140,7 @@ function SimpleSelect({value,options,onChange,keepOpenOnSelect,audioMuted,onUnmu
                   <Tip text="Unmute" pos="top" delay={300}>
                     <span
                       onClick={(e)=>{e.stopPropagation();onUnmute();}}
-                      style={{position:"absolute",right:8,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"2px",transition:"color .12s",lineHeight:0}}
+                      style={{position:"absolute",right:8,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",transition:"color .12s",lineHeight:0}}
                       onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
                       onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
                     >
