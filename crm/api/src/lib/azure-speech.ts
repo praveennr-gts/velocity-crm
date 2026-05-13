@@ -119,8 +119,25 @@ function buildSsml(text: string, voiceName: string, rate: 'slow' | 'medium' | 'f
 // the conservative middle.
 const CHARS_PER_SEC = 12.5;
 
+/**
+ * Pre-process text for natural-sounding TTS. Currently:
+ *   - Flatten "City, ST" patterns (e.g., "Brooklyn, NY") to just the
+ *     city. The comma + state-abbrev forces an unnatural pause and
+ *     causes the TTS to spell out two-letter state codes letter by
+ *     letter ("N-Y"), neither of which is how a human would say it.
+ *
+ * Applied to ALL synthesize calls — Claude-generated narration,
+ * template-generated narration, agent-typed narration. Cheap and
+ * universal cleanup so no source of script can produce that
+ * pause-then-letter-spell pattern.
+ */
+function preprocessForTts(text: string): string {
+  return text.replace(/,\s*([A-Z]{2})\b/g, '');
+}
+
 export async function synthesizeVoice(input: VoiceSynthesisInput): Promise<VoiceSynthesisResult> {
-  const { text, voice, rate = 'medium' } = input;
+  const { voice, rate = 'medium' } = input;
+  const text = preprocessForTts(input.text || '');
   if (!text || !text.trim()) {
     throw new Error('synthesizeVoice: text is required');
   }

@@ -137,7 +137,11 @@ Rules:
 - NEVER fabricate facts.
 - HARD LENGTH CAP. The user message gives a "Maximum characters" budget. Your entire output, including spaces and punctuation, MUST be AT OR UNDER that number. Going over means the narration is cut off mid-sentence when the video loops — that is a failure. Count characters as you write. If you are approaching the cap, end with the call-to-action immediately. Do not include any preamble like "Here is the script:" — output ONLY the narration text itself.
 - No hashtags. No emoji. This is spoken aloud.
-- Do not include a title, heading, label, or any meta commentary. The first character of your response is the first character of the narration.`;
+- Do not include a title, heading, label, or any meta commentary. The first character of your response is the first character of the narration.
+- This script will be read aloud by a TTS voice. Write for the EAR, not the page. Specifically:
+  - Don't use "City, ST" formatting (e.g., "Brooklyn, NY"). The comma forces an unnatural pause. Use the city name alone, or rephrase ("Brooklyn", or "in the heart of Brooklyn").
+  - Avoid abbreviations the TTS would read letter-by-letter ("sq ft", "BR", "BA"). Spell out: "square feet", "bedrooms", "bathrooms".
+  - Prefer natural spoken cadence: short, flowing sentences over comma-heavy lists.`;
 
 function buildUserPrompt(input: GenerateInput): string {
   const { listing, tone, maxChars, agentVoiceNotes } = input;
@@ -193,6 +197,25 @@ function stripPreamble(text: string): string {
     i++;
   }
   return lines.slice(i).join('\n').trim();
+}
+
+/**
+ * Strip "City, ST" patterns that sound bad through TTS.
+ *
+ * Real-estate narration often references the listing's location.
+ * "Brooklyn, NY" reads fine on paper but the TTS pauses at the comma,
+ * which sounds unnatural — people don't pause when saying "Brooklyn New
+ * York" out loud. Flatten the pattern: comma + 2-letter state code →
+ * empty. Keeps the city, drops the state.
+ *
+ * Conservative regex — only matches the canonical 2-letter state
+ * abbreviation form (caps, word boundary on both sides). Won't touch
+ * "Brooklyn, New York" (full state name) or unrelated commas.
+ */
+function flattenCityStateForTts(text: string): string {
+  // Match ", XX" where XX is two capital letters at a word boundary
+  // (end of token). Replaces with empty so "Brooklyn, NY!" → "Brooklyn!"
+  return text.replace(/,\s*([A-Z]{2})\b/g, '');
 }
 
 /**
@@ -279,8 +302,15 @@ async function callAnthropic(input: GenerateInput): Promise<GenerateResult> {
   //  1. stripPreamble drops markdown headings, "VOICEOVER SCRIPT — ..."
   //     prefixes, "Here is the script:" preambles that Claude sometimes
   //     adds despite the prompt explicitly forbidding them.
-  //  2. trimToBudget enforces the char cap if the model drifted over.
+  //  2. For narration only: flatten "City, ST" patterns to just the
+  //     city name so the TTS doesn't insert an awkward pause between
+  //     them. Belt-and-suspenders on top of the prompt's instructions —
+  //     Claude generally complies but the regex catches edge cases.
+  //  3. trimToBudget enforces the char cap if the model drifted over.
   text = stripPreamble(text);
+  if (input.kind === 'narration') {
+    text = flattenCityStateForTts(text);
+  }
   text = trimToBudget(text, input.maxChars);
 
   return {
