@@ -2139,25 +2139,30 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   const[musicTracks,setMusicTracks]=useState([]);
   const[musicTrack,setMusicTrack]=useState(null); // currently-playing track
   const musicAudioRef=useRef(null);
-  // Imperatively drive music playback when the chosen track changes.
-  // Same reasoning as the voice-sample useEffect — relying on
-  // <audio autoPlay> after a src swap is unreliable across browsers
-  // and React reconciliation paths. Explicit .load() + .play() with
-  // a cache-busting timestamp guarantees a fresh fetch each time.
   useEffect(()=>{
     const el=musicAudioRef.current;
-    if(!el)return;
+    if(!el){
+      console.warn("[social] music audio element not mounted");
+      return;
+    }
     if(!musicTrack||!musicTrack.url){
+      console.log("[social] music: no track selected — pausing");
       try{el.pause();}catch{}
       return;
     }
     const base=window.VELOCITY_API_BASE||"http://localhost:3000";
-    el.src=`${base}${musicTrack.url}?t=${Date.now()}`;
+    const url=`${base}${musicTrack.url}?t=${Date.now()}`;
+    console.log("[social] loading music track:",musicTrack.id,"→",url,"audioMuted=",audioMuted);
+    el.src=url;
     el.load();
     if(!audioMuted){
-      el.play().catch(err=>{
-        console.warn("[social] music play failed:",err?.message||err);
+      el.play().then(()=>{
+        console.log("[social] music playback started:",musicTrack.id);
+      }).catch(err=>{
+        console.warn("[social] music play() rejected:",musicTrack.id,err?.message||err);
       });
+    }else{
+      console.log("[social] music loaded but audio is muted — will start on unmute");
     }
   },[musicTrack,audioMuted]);
   useEffect(()=>{
@@ -2168,27 +2173,25 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     }
     (async()=>{
       try{
-        if(!window.vSocialApi)return;
-        // First try the requested style.
+        if(!window.vSocialApi){console.warn("[social] vSocialApi not available");return;}
+        console.log("[social] music: fetching tracks for style:",music);
         const r=await window.vSocialApi.listMusicTracks({style:music});
         if(cancelled)return;
         const tracks=(r&&r.tracks)||[];
+        console.log("[social] music: style="+music+" → received",tracks.length,"tracks, available:",tracks.filter(t=>t.available).map(t=>t.id));
         setMusicTracks(tracks);
         let firstAvailable=tracks.find(t=>t.available);
-        // Cross-style fallback (matches the server's selectTrackForRender
-        // behavior). During demo prep when only one track is curated,
-        // we want it to play under every style the agent picks instead
-        // of dropping back to the synth for empty slots. Once the
-        // operator drops files for every style, the in-style path
-        // above always wins.
         if(!firstAvailable){
+          console.log("[social] music: no tracks available in style, falling back to library-wide");
           const all=await window.vSocialApi.listMusicTracks({});
           if(cancelled)return;
-          firstAvailable=((all&&all.tracks)||[]).find(t=>t.available);
+          const allTracks=(all&&all.tracks)||[];
+          console.log("[social] music: library-wide → received",allTracks.length,"tracks, available:",allTracks.filter(t=>t.available).map(t=>t.id));
+          firstAvailable=allTracks.find(t=>t.available);
         }
+        console.log("[social] music: selected track:",firstAvailable?firstAvailable.id:"(none — synth fallback)");
         setMusicTrack(firstAvailable||null);
       }catch(e){
-        // Network blip / API down → leave tracks empty so synth plays.
         console.warn("[social] music library load failed:",e?.message||e);
       }
     })();
@@ -2233,31 +2236,22 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     if(lastSampledVoiceRef.current===voice)return;
     lastSampledVoiceRef.current=voice;
     if(audioMuted||voice==="none")return;
-    // Imperatively drive playback rather than relying on React's
-    // autoPlay attribute. autoPlay only fires on element mount, and
-    // browser autoplay policy / src-change races can leave the
-    // element silently never starting. By explicitly setting .src,
-    // calling .load() (forces a fresh fetch + reset of internal
-    // state), then .play() (with a fresh user-gesture context from
-    // the dropdown click), we guarantee a clean restart on every
-    // voice change. Bypasses the issue where "only Andrew and Jenny
-    // sounded different" — that was the element silently keeping
-    // earlier audio loaded for some transitions.
+    const el=voiceSampleRef.current;
+    if(!el){
+      console.warn("[social] voice sample audio element not mounted — cannot play",voice);
+      return;
+    }
+    const base=window.VELOCITY_API_BASE||"http://localhost:3000";
+    const url=`${base}/voice-samples/${voice}.mp3?t=${Date.now()}`;
+    console.log("[social] playing voice sample:",voice,"→",url);
     setVoiceSamplePlaying(true);
-    // Give React a tick to render the <audio> element if it wasn't
-    // mounted yet (first non-initial voice change). Then drive it.
-    setTimeout(()=>{
-      const el=voiceSampleRef.current;
-      if(!el)return;
-      const base=window.VELOCITY_API_BASE||"http://localhost:3000";
-      // Bust browser cache aggressively per-play so we never serve
-      // a stale prior-voice audio buffer.
-      el.src=`${base}/voice-samples/${voice}.mp3?t=${Date.now()}`;
-      el.load();
-      el.play().catch(err=>{
-        console.warn("[social] voice sample play failed:",err?.message||err);
-      });
-    },0);
+    el.src=url;
+    el.load();
+    el.play().then(()=>{
+      console.log("[social] voice sample playback started:",voice);
+    }).catch(err=>{
+      console.warn("[social] voice sample play() rejected:",voice,err?.message||err);
+    });
   },[voice,audioMuted]);
   // Run voice synthesis on the current narrationScript + voice + tone.
   // STATELESS — server doesn't write to any post row. We hold the
@@ -3130,27 +3124,22 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 suppressed via voiceSamplePlaying flag. Sample is cached by
                 the browser after first play (cache-control on the API)
                 so re-selecting a voice is instant. */}
-            {voice!=="none"&&voiceSamplePlaying&&!audioMuted&&(
-              <audio
-                ref={voiceSampleRef}
-                // src is set IMPERATIVELY by the useEffect that watches
-                // `voice` — see the synthesizeCurrentVoice block above.
-                // Leaving src out of the JSX guarantees React never
-                // races against the imperative .src=... + .load() +
-                // .play() sequence (which forces a fresh fetch every
-                // time the agent picks a different voice).
-                muted={audioMuted}
-                style={{display:"none"}}
-                onEnded={()=>setVoiceSamplePlaying(false)}
-                onError={(e)=>{
-                  // Sample missing on disk → just bail; the other audio
-                  // systems (TTS / synth) will take over. Logged once for
-                  // the operator to regenerate via the README recipe.
-                  console.warn("[social] voice sample not available for",voice,"— falling back to TTS");
-                  setVoiceSamplePlaying(false);
-                }}
-              />
-            )}
+            {/* Always-rendered voice sample audio. Conditional rendering
+                was leaving voiceSampleRef.current null when the effect
+                tried to drive playback — by the time React mounted the
+                element, the effect had already early-returned. Now the
+                element is permanently in the tree and the effect just
+                pokes it (.src, .load, .play) on each voice change. */}
+            <audio
+              ref={voiceSampleRef}
+              muted={audioMuted}
+              style={{display:"none"}}
+              onEnded={()=>setVoiceSamplePlaying(false)}
+              onError={(e)=>{
+                console.warn("[social] voice sample audio element error:",e?.message||e);
+                setVoiceSamplePlaying(false);
+              }}
+            />
             {/* Stage 3 synthesized voiceover playback. Plays the actual
                 Azure-rendered audio in preview ONLY when fresh — staleness
                 guard mirrors the suppression check in the speechSynthesis
@@ -3183,28 +3172,19 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 />
               );
             })()}
-            {music!=="none"&&musicTrack&&musicTrack.url&&(
-              <audio
-                ref={musicAudioRef}
-                // src is set imperatively by the useEffect that watches
-                // musicTrack — leave the JSX src empty so React doesn't
-                // race against the imperative load. Same pattern as the
-                // voice sample audio element.
-                autoPlay
-                loop
-                muted={audioMuted}
-                style={{display:"none"}}
-                onError={(e)=>{
-                  // 404 / network failure on the MP3. Surface to the
-                  // console so the agent / curator notices, then let
-                  // the synth fallback kick in by clearing the chosen
-                  // track. The library refetch on next dropdown change
-                  // will pick this back up if the file appears.
-                  console.warn("[social] music MP3 failed to load:",musicTrack.url,e?.message||"");
-                  setMusicTrack(null);
-                }}
-              />
-            )}
+            {/* Always-rendered music audio. Same rationale as the voice
+                sample <audio> above — conditional rendering was leaving
+                musicAudioRef.current null when the music load effect
+                tried to drive playback. */}
+            <audio
+              ref={musicAudioRef}
+              loop
+              muted={audioMuted}
+              style={{display:"none"}}
+              onError={(e)=>{
+                console.warn("[social] music audio element error:",e?.message||"");
+              }}
+            />
           </div>
           {/* TOOLS PANEL — flex:1 equal share. Controls for the post.
               Aspect, tone, status, headline / subhead overrides,
