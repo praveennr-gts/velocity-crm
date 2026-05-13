@@ -1551,19 +1551,20 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
                           this icon comes back the next time they
                           select a row. */}
                       {selected&&audioMuted&&onUnmute&&(
-                        <Tip text="Unmute" pos="left" delay={300}>
+                        <Tip text="Unmute" pos="top" delay={300}>
                           <span
                             onClick={(e)=>{e.stopPropagation();onUnmute();}}
-                            // Hover color matches the gold pulse that
-                            // fires on the preview mute button when
-                            // the agent clicks here — visually links
-                            // the dropdown action with its
-                            // consequence on the preview.
-                            style={{position:"absolute",right:8,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"3px 5px",borderRadius:4,transition:"background .12s, color .12s"}}
-                            onMouseEnter={e=>{e.currentTarget.style.background="rgba(244,189,88,.18)";e.currentTarget.style.color="#F4BD58";}}
-                            onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}
+                            // Hover color matches the gold pulse on
+                            // the preview mute button. No background
+                            // tint — the gold icon stands out
+                            // enough on its own. Tooltip positioned
+                            // above to match other Tip usages in
+                            // this modal.
+                            style={{position:"absolute",right:8,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"2px",transition:"color .12s",lineHeight:0}}
+                            onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
+                            onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
                           >
-                            <Ic name="Volume2" size={14}/>
+                            <Ic name="Volume2" size={16}/>
                           </span>
                         </Tip>
                       )}
@@ -1663,31 +1664,46 @@ function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
                 </div>
                 {expanded&&g.voices.map(v=>{
                   const selected=value===v.value;
+                  // Row layout: flex row with three pieces.
+                  //   LEFT inline-flex:  [10px gutter] ✓-slot + name + (optional) 🔊
+                  //   RIGHT:             descriptor pinned to the right
+                  // The 🔊 icon sits BETWEEN the name and the
+                  // descriptor with equal gap on both sides of the
+                  // name (10/10). When the icon disappears (audio
+                  // unmuted) the descriptor stays anchored to the
+                  // right edge — no reflow that pushes other rows
+                  // around. ✓-slot reserves a fixed 14px width even
+                  // when not selected so names align across rows.
+                  // No selected-row background — it competed with
+                  // the category header color; the ✓ + purple text
+                  // already mark selection clearly.
                   return (
                     <div
                       key={v.value}
                       onClick={()=>{if(!selected)onChange(v.value);/* keep open for audition */}}
-                      style={{padding:"9px 12px 9px 28px",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:selected?"rgba(90,82,224,.14)":"transparent",position:"relative",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #2d2640",display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}
-                      onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.18)";e.currentTarget.style.color="#fff";}}}
+                      style={{padding:"9px 12px",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:"transparent",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #2d2640",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}
+                      onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.10)";e.currentTarget.style.color="#fff";}}}
                       onMouseLeave={e=>{if(!selected){e.currentTarget.style.background="transparent";e.currentTarget.style.color="#94a3b8";}}}
                     >
-                      {selected&&(<span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1}}>✓</span>)}
-                      <span>{v.label}</span>
-                      <span style={{display:"inline-flex",alignItems:"center",gap:8,fontSize:10.5,color:selected?"#a5b4fc":"#64748b",fontWeight:400,letterSpacing:".1px",paddingRight:selected&&audioMuted?28:0}}>
+                      <span style={{display:"inline-flex",alignItems:"center",gap:10,minWidth:0}}>
+                        <span style={{width:14,display:"inline-flex",justifyContent:"center",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1,flexShrink:0}}>{selected?"✓":""}</span>
+                        <span>{v.label}</span>
+                        {selected&&audioMuted&&onUnmute&&(
+                          <Tip text="Unmute" pos="top" delay={300}>
+                            <span
+                              onClick={(e)=>{e.stopPropagation();onUnmute();}}
+                              style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"2px",transition:"color .12s",lineHeight:0}}
+                              onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
+                              onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
+                            >
+                              <Ic name="Volume2" size={16}/>
+                            </span>
+                          </Tip>
+                        )}
+                      </span>
+                      <span style={{fontSize:10.5,color:selected?"#a5b4fc":"#64748b",fontWeight:400,letterSpacing:".1px",flexShrink:0}}>
                         {v.descriptor}
                       </span>
-                      {selected&&audioMuted&&onUnmute&&(
-                        <Tip text="Unmute" pos="left" delay={300}>
-                          <span
-                            onClick={(e)=>{e.stopPropagation();onUnmute();}}
-                            style={{position:"absolute",right:8,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"3px 5px",borderRadius:4,transition:"background .12s, color .12s"}}
-                            onMouseEnter={e=>{e.currentTarget.style.background="rgba(244,189,88,.18)";e.currentTarget.style.color="#F4BD58";}}
-                            onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}
-                          >
-                            <Ic name="Volume2" size={14}/>
-                          </span>
-                        </Tip>
-                      )}
                     </div>
                   );
                 })}
@@ -2085,17 +2101,14 @@ function SimpleSelect({value,options,onChange,keepOpenOnSelect,audioMuted,onUnmu
                     button. Excluded from None because muting a
                     "no voice" pick is meaningless. */}
                 {selected&&o.value!=="none"&&audioMuted&&onUnmute&&(
-                  <Tip text="Unmute" pos="left" delay={300}>
+                  <Tip text="Unmute" pos="top" delay={300}>
                     <span
                       onClick={(e)=>{e.stopPropagation();onUnmute();}}
-                      // Gold hover matches the preview mute button's
-                      // gold pulse that follows — same pattern as
-                      // MusicSelect.
-                      style={{position:"absolute",right:8,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"3px 5px",borderRadius:4,transition:"background .12s, color .12s"}}
-                      onMouseEnter={e=>{e.currentTarget.style.background="rgba(244,189,88,.18)";e.currentTarget.style.color="#F4BD58";}}
-                      onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}
+                      style={{position:"absolute",right:8,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"2px",transition:"color .12s",lineHeight:0}}
+                      onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
+                      onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
                     >
-                      <Ic name="Volume2" size={14}/>
+                      <Ic name="Volume2" size={16}/>
                     </span>
                   </Tip>
                 )}
