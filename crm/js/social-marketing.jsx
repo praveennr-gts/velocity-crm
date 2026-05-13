@@ -2527,16 +2527,33 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // instead of inserting a duplicate row.
   const _init=initialPost||{};
   // User preferences — sticky defaults for the composer's "style"
-  // fields (postType, tone, voice, music, aspectRatio, volumes).
-  // Persisted to localStorage on every change so the next new
-  // post the agent composes inherits their most-recent picks
-  // instead of resetting to factory defaults. Editing an existing
-  // post still hydrates from `_init.<field>` first — user prefs
-  // only fill in fields the post itself didn't specify.
+  // fields. Two scopes:
+  //
+  //   • Per-postType  (tone, voice, music, aspectRatio)
+  //     Nested under prefs[postType]. Switching Video → Carousel and
+  //     back restores the agent's last Video picks; same for Carousel
+  //     and Photo. Prevents "I made a quick photo post and now my
+  //     Video defaults are wrong" friction.
+  //
+  //   • Global         (musicVolume, voiceVolume, lastType)
+  //     Top-level. Volume preferences are about the agent's listening
+  //     setup, not the post style — should carry across all post
+  //     types. lastType records what was last chosen so a fresh
+  //     modal lands on it instead of a hardcoded default.
+  //
+  // Shape:
+  //   { lastType, musicVolume, voiceVolume,
+  //     video:    { tone, voice, music, aspectRatio },
+  //     carousel: { tone, voice, music, aspectRatio },
+  //     photo:    { tone, voice, music, aspectRatio } }
   const _userPrefs=(()=>{
     try{return JSON.parse(localStorage.getItem("velocity:social-marketing:user-prefs")||"{}");}
     catch{return{};}
   })();
+  // Resolve the postType FIRST so the per-type defaults below can
+  // reference its prefs bucket.
+  const _initialPostType=_init.postType||_userPrefs.lastType||"video";
+  const _initialTypePrefs=_userPrefs[_initialPostType]||{};
   // _editingId starts from the initial post (if reopening) but is now
   // STATE rather than a constant, so flows like "auto-save on first AI
   // Generate" can promote a brand-new post to having a real API UUID
@@ -2550,7 +2567,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // Kept as state (vs constant) so handleSave still emits the field
   // and so reopened legacy posts with other ratios still hydrate
   // (we just don't expose the switch anymore).
-  const[aspectRatio,setAspectRatio]=useState(_init.aspectRatio||_userPrefs.aspectRatio||"9:16");
+  const[aspectRatio,setAspectRatio]=useState(_init.aspectRatio||_initialTypePrefs.aspectRatio||"9:16");
   // Single universal caption — same text used across all platforms.
   // Earlier we had per-platform tabs (Instagram / LinkedIn / FB / X
   // / Email) but agents post the same content everywhere in
@@ -2597,7 +2614,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // Tone preset — drives animation pace + an optional filter overlay.
   // "cinematic" (default) = current calm Ken Burns; others bias the
   // motion or color treatment. Pure-CSS effects, no backend.
-  const[tone,setTone]=useState(_init.tone||_userPrefs.tone||"cinematic");
+  const[tone,setTone]=useState(_init.tone||_initialTypePrefs.tone||"cinematic");
   // Background music — preset selection. Drives a small Web Audio
   // synthesizer (see useEffect below) that plays ambient drone
   // tones in the agent's browser while they preview the post. The
@@ -2612,7 +2629,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // Luxury but heard Cinematic because cross-style fallback kicked in"
   // confusion. Flip back to whatever you want once each style has its
   // own curated track.
-  const[music,setMusic]=useState(_init.music||_userPrefs.music||"cinematic");
+  const[music,setMusic]=useState(_init.music||_initialTypePrefs.music||"cinematic");
   // Stage 4 music library. Loaded from /social-marketing/music-tracks
   // whenever the music style changes. When the library has at least
   // one track with available=true (file is on disk), we play the real
@@ -2733,7 +2750,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // narration. Script is auto-generated from MLS data, editable
   // inline. Phase 2 ships script + voice id to the backend → Azure
   // Speech Service → MP3 cached on our CDN → mixed into the post.
-  const[voice,setVoice]=useState(_init.voice||_userPrefs.voice||"aria");
+  const[voice,setVoice]=useState(_init.voice||_initialTypePrefs.voice||"aria");
   // Preview state — when the agent clicks PREVIEW at the bottom of
   // the modal, we synthesize the narration via Azure and start a
   // synchronized in-modal playback: photo carousel restarts, music
@@ -3039,17 +3056,50 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   //   "carousel" — multi-photo swipe gallery (static, music allowed)
   //   "photo"    — single static photo, no audio by default
   // Hydrated from a saved post on reopen; defaults to "video" for new.
-  const[postType,setPostType]=useState(_init.postType||_userPrefs.postType||"video");
-  // Persist the agent's style picks every time they change, so the
-  // next NEW post inherits them as defaults. No need to wait for Save
-  // — even abandoned modals leave the prefs behind. Editing an
-  // existing post still writes here too (their pick is "current
-  // intent"); next new post picks it up.
+  const[postType,setPostType]=useState(_initialPostType);
+  // Two prefs effects working together:
+  //
+  // 1. Load-on-postType-change. When the agent flips Video → Carousel
+  //    (or back), we re-hydrate tone/voice/music/aspectRatio from
+  //    that postType's saved prefs bucket. Skipped on initial mount
+  //    via prevPostTypeRef — state is already correctly initialized
+  //    from prefs above. skipNextSaveRef tells the save effect to
+  //    bail one cycle so it doesn't overwrite the newly-loaded
+  //    prefs with the previous postType's stale field values.
+  //
+  // 2. Save-on-change. Writes per-postType style settings AND
+  //    global volume / lastType every time anything changes.
+  const prevPostTypeRef=useRef(_initialPostType);
+  const skipNextSaveRef=useRef(false);
   useEffect(()=>{
+    if(prevPostTypeRef.current===postType)return;
+    prevPostTypeRef.current=postType;
+    let prefs={};
+    try{prefs=JSON.parse(localStorage.getItem("velocity:social-marketing:user-prefs")||"{}");}catch{}
+    const tp=prefs[postType]||{};
+    // Only flip the skip flag if we actually have something to load
+    // — otherwise the save effect would skip needlessly and the
+    // current state wouldn't get saved under the new postType.
+    let anyLoaded=false;
+    if(tp.tone){setTone(tp.tone);anyLoaded=true;}
+    if(tp.voice){setVoice(tp.voice);anyLoaded=true;}
+    if(tp.music){setMusic(tp.music);anyLoaded=true;}
+    if(tp.aspectRatio){setAspectRatio(tp.aspectRatio);anyLoaded=true;}
+    if(anyLoaded)skipNextSaveRef.current=true;
+  },[postType]);
+  useEffect(()=>{
+    if(skipNextSaveRef.current){
+      skipNextSaveRef.current=false;
+      return;
+    }
     try{
-      localStorage.setItem("velocity:social-marketing:user-prefs",JSON.stringify({
-        postType,tone,voice,music,aspectRatio,musicVolume,voiceVolume,
-      }));
+      let prefs={};
+      try{prefs=JSON.parse(localStorage.getItem("velocity:social-marketing:user-prefs")||"{}");}catch{}
+      prefs.lastType=postType;
+      prefs[postType]={tone,voice,music,aspectRatio};
+      prefs.musicVolume=musicVolume;
+      prefs.voiceVolume=voiceVolume;
+      localStorage.setItem("velocity:social-marketing:user-prefs",JSON.stringify(prefs));
     }catch{}
   },[postType,tone,voice,music,aspectRatio,musicVolume,voiceVolume]);
   // When switching INTO photo mode for the first time, auto-set music
@@ -3867,15 +3917,17 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               </div>
               <div style={{flex:1,minWidth:0}}>
                 <FieldGate active={postType!=="photo"} hint="Not for photo">
-                  <ToolField label="Speed">
+                  <ToolField label="Tone">
                     <SimpleSelect value={tone} onChange={setTone} options={[
-                      // Speed options, ordered slow → fast. Internal
-                      // keys (luxury / cinematic / energetic) preserved
-                      // for saved-post backward compatibility; only the
-                      // user-facing labels were renamed.
-                      {value:"luxury",   label:"Slow"},
-                      {value:"cinematic",label:"Medium"},
-                      {value:"energetic",label:"Fast"},
+                      // Tone values match the internal `tone` state
+                      // 1:1 — keeps the UI vocabulary aligned with
+                      // the code (slot-length math, prompt routing,
+                      // Azure rate mapping all reference these
+                      // exact names). Saves a future dev from
+                      // having to mentally translate "Fast" → "energetic".
+                      {value:"luxury",   label:"Luxury"},
+                      {value:"cinematic",label:"Cinematic"},
+                      {value:"energetic",label:"Energetic"},
                     ]}/>
                   </ToolField>
                 </FieldGate>
