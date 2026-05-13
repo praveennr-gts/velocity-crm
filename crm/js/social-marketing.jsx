@@ -2130,7 +2130,12 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // BUT actual audio playback is gated by `audioMuted` (true by default)
   // so the modal never auto-plays sound. The agent toggles a mute
   // button on the preview to actually hear the post.
-  const[music,setMusic]=useState(_init.music||"luxury");
+  // Default to Cinematic — it's currently the only style with a real
+  // MP3 on disk, so making it the default eliminates the "I picked
+  // Luxury but heard Cinematic because cross-style fallback kicked in"
+  // confusion. Flip back to whatever you want once each style has its
+  // own curated track.
+  const[music,setMusic]=useState(_init.music||"cinematic");
   // Stage 4 music library. Loaded from /social-marketing/music-tracks
   // whenever the music style changes. When the library has at least
   // one track with available=true (file is on disk), we play the real
@@ -2138,6 +2143,18 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // existing Web Audio synth so the preview still has SOMETHING.
   const[musicTracks,setMusicTracks]=useState([]);
   const[musicTrack,setMusicTrack]=useState(null); // currently-playing track
+  // Music volume preset — agent-controlled via the 3-bar indicator
+  // next to the Music label. Voiceover sits at full volume; music
+  // sits under it. Linear values chosen so "medium" feels like a
+  // typical "music behind narration" mix without overpowering.
+  // Default LOW because most users were complaining the music was
+  // burying the voice — better to err on the quiet side.
+  const[musicVolume,setMusicVolume]=useState(_init.musicVolume||"low");
+  // All three levels are quiet by social-media-music convention —
+  // even "high" sits at ~ -14dB (0.20 linear) so it never competes
+  // with the voiceover. The previous defaults played the MP3 at its
+  // native level (effectively 1.0) which was way too loud.
+  const MUSIC_VOLUME_LEVELS={low:0.04,medium:0.10,high:0.20};
   const musicAudioRef=useRef(null);
   useEffect(()=>{
     const el=musicAudioRef.current;
@@ -2152,19 +2169,30 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     }
     const base=window.VELOCITY_API_BASE||"http://localhost:3000";
     const url=`${base}${musicTrack.url}?t=${Date.now()}`;
-    console.log("[social] loading music track:",musicTrack.id,"→",url,"audioMuted=",audioMuted);
+    console.log("[social] loading music track:",musicTrack.id,"→",url,"audioMuted=",audioMuted,"volume=",musicVolume);
     el.src=url;
+    el.volume=MUSIC_VOLUME_LEVELS[musicVolume]??MUSIC_VOLUME_LEVELS.low;
     el.load();
     if(!audioMuted){
       el.play().then(()=>{
         console.log("[social] music playback started:",musicTrack.id);
       }).catch(err=>{
-        console.warn("[social] music play() rejected:",musicTrack.id,err?.message||err);
+        if(err?.name!=="AbortError"){
+          console.warn("[social] music play() rejected:",musicTrack.id,err?.message||err);
+        }
       });
     }else{
       console.log("[social] music loaded but audio is muted — will start on unmute");
     }
   },[musicTrack,audioMuted]);
+  // Apply volume changes live (no reload). Separate effect so the
+  // agent can drag the volume control while music is playing
+  // without restarting the track.
+  useEffect(()=>{
+    const el=musicAudioRef.current;
+    if(!el)return;
+    el.volume=MUSIC_VOLUME_LEVELS[musicVolume]??MUSIC_VOLUME_LEVELS.low;
+  },[musicVolume]);
   useEffect(()=>{
     let cancelled=false;
     if(music==="none"){
@@ -2241,6 +2269,14 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       console.warn("[social] voice sample audio element not mounted — cannot play",voice);
       return;
     }
+    // Hard-stop whatever was playing before swapping src. Without
+    // pause() first, the previous .play() promise can resolve AFTER
+    // we set the new src, which causes the OLD audio to keep playing
+    // alongside the new one. This was the "voices speaking over each
+    // other" bug. .load() then resets the element to a clean state
+    // so the new src starts fresh.
+    try{el.pause();}catch{}
+    el.currentTime=0;
     const base=window.VELOCITY_API_BASE||"http://localhost:3000";
     const url=`${base}/voice-samples/${voice}.mp3?t=${Date.now()}`;
     console.log("[social] playing voice sample:",voice,"→",url);
@@ -2250,7 +2286,11 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     el.play().then(()=>{
       console.log("[social] voice sample playback started:",voice);
     }).catch(err=>{
-      console.warn("[social] voice sample play() rejected:",voice,err?.message||err);
+      // AbortError is expected when a new play() interrupts an
+      // in-flight one — not a real failure, swallow quietly.
+      if(err?.name!=="AbortError"){
+        console.warn("[social] voice sample play() rejected:",voice,err?.message||err);
+      }
     });
   },[voice,audioMuted]);
   // Run voice synthesis on the current narrationScript + voice + tone.
@@ -3248,7 +3288,44 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 </FieldGate>
               </div>
               <div style={{flex:1,minWidth:0}}>
-                <ToolField label="Music">
+                <ToolField label="Music" trailing={music!=="none"?(
+                  // 3-bar volume selector. Low / Medium / High preset
+                  // levels — no continuous slider since fine-grained
+                  // mixing isn't a feature agents need at this stage
+                  // and three discrete clicks are easier to nail.
+                  // Bars grow in height left→right (visual metaphor
+                  // for increasing loudness); selected level fills
+                  // with brand purple; unselected stay muted gray.
+                  // Click any bar to set that level live (no track
+                  // restart, applied via the separate musicVolume
+                  // useEffect).
+                  <div style={{display:"inline-flex",alignItems:"flex-end",gap:3,cursor:"pointer",padding:"2px 0"}}>
+                    {[
+                      {key:"low",   h:6},
+                      {key:"medium",h:10},
+                      {key:"high",  h:14},
+                    ].map(({key,h})=>{
+                      const on=musicVolume===key;
+                      return (
+                        <div
+                          key={key}
+                          onClick={()=>setMusicVolume(key)}
+                          title={key.charAt(0).toUpperCase()+key.slice(1)+" volume"}
+                          style={{
+                            width:5,
+                            height:h,
+                            background:on?"#5a52e0":"#374151",
+                            borderRadius:1,
+                            transition:"background .15s",
+                            cursor:"pointer",
+                          }}
+                          onMouseEnter={e=>{if(!on)e.currentTarget.style.background="#64748b";}}
+                          onMouseLeave={e=>{if(!on)e.currentTarget.style.background="#374151";}}
+                        />
+                      );
+                    })}
+                  </div>
+                ):null}>
                   {/* Alpha order with "None" pinned at top. Mirrors the
                       Voice dropdown's pattern — None = disable, then
                       all real styles A→Z. */}
@@ -3260,11 +3337,6 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     {value:"luxury",       label:"Luxury"},
                     {value:"upbeat",       label:"Upbeat"},
                   ]}/>
-                  {/* Helper hints under the dropdown were removed —
-                      they threw off the Tools column row alignment.
-                      The auto-picked track title still flows to the
-                      backend on render; agents can verify in the
-                      browser console if needed. */}
                 </ToolField>
               </div>
             </div>
