@@ -1511,14 +1511,16 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
               <div key={g.style} style={{borderTop:"1px solid #2d2640"}}>
                 <div
                   onClick={()=>setExpandedStyle(expanded?null:g.style)}
-                  // Expanded header uses the AI Generate at-rest color
-                  // (rgba(90,82,224,.16)) so the open category reads
-                  // as a clearly-active section instead of a faint
-                  // tint. Collapsed stays transparent so categories
-                  // recede until clicked.
-                  style={{padding:"9px 12px",fontSize:12.5,color:containsSelection?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:expanded?"rgba(90,82,224,.16)":"transparent",fontWeight:containsSelection?600:500,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}
-                  onMouseEnter={e=>{e.currentTarget.style.background=expanded?"rgba(90,82,224,.22)":"rgba(90,82,224,.08)";}}
-                  onMouseLeave={e=>{e.currentTarget.style.background=expanded?"rgba(90,82,224,.16)":"transparent";}}
+                  // Expanded header uses a NEUTRAL darker bg (#241e3a)
+                  // rather than the previous purple tint. Previous
+                  // version (rgba(90,82,224,.16)) was the same family
+                  // as the row-hover color, so an open header read
+                  // like a hovered row — visual confusion. Neutral
+                  // dark reads as "section open" without competing
+                  // with purple hover/selected states.
+                  style={{padding:"9px 12px",fontSize:12.5,color:containsSelection?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:expanded?"#241e3a":"transparent",fontWeight:containsSelection?600:500,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}
+                  onMouseEnter={e=>{e.currentTarget.style.background=expanded?"#2c2547":"rgba(90,82,224,.08)";}}
+                  onMouseLeave={e=>{e.currentTarget.style.background=expanded?"#241e3a":"transparent";}}
                 >
                   <span style={{display:"inline-flex",alignItems:"center",gap:6}}>
                     <Ic name="ChevronDown" size={10} style={{color:"#64748b",transform:expanded?"rotate(0)":"rotate(-90deg)",transition:"transform .15s"}}/>
@@ -1558,11 +1560,16 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
                         <Tip text="Unmute" pos="left" delay={300}>
                           <span
                             onClick={(e)=>{e.stopPropagation();onUnmute();}}
-                            style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"2px 4px",borderRadius:3,transition:"background .12s"}}
-                            onMouseEnter={e=>{e.currentTarget.style.background="rgba(90,82,224,.25)";}}
-                            onMouseLeave={e=>{e.currentTarget.style.background="transparent";}}
+                            // Hover color matches the gold pulse that
+                            // fires on the preview mute button when
+                            // the agent clicks here — visually links
+                            // the dropdown action with its
+                            // consequence on the preview.
+                            style={{position:"absolute",right:8,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"3px 5px",borderRadius:4,transition:"background .12s, color .12s"}}
+                            onMouseEnter={e=>{e.currentTarget.style.background="rgba(244,189,88,.18)";e.currentTarget.style.color="#F4BD58";}}
+                            onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}
                           >
-                            <Ic name="Volume2" size={12}/>
+                            <Ic name="Volume2" size={14}/>
                           </span>
                         </Tip>
                       )}
@@ -1966,11 +1973,14 @@ function SimpleSelect({value,options,onChange,keepOpenOnSelect,audioMuted,onUnmu
                   <Tip text="Unmute" pos="left" delay={300}>
                     <span
                       onClick={(e)=>{e.stopPropagation();onUnmute();}}
-                      style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"2px 4px",borderRadius:3,transition:"background .12s"}}
-                      onMouseEnter={e=>{e.currentTarget.style.background="rgba(90,82,224,.25)";}}
-                      onMouseLeave={e=>{e.currentTarget.style.background="transparent";}}
+                      // Gold hover matches the preview mute button's
+                      // gold pulse that follows — same pattern as
+                      // MusicSelect.
+                      style={{position:"absolute",right:8,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"3px 5px",borderRadius:4,transition:"background .12s, color .12s"}}
+                      onMouseEnter={e=>{e.currentTarget.style.background="rgba(244,189,88,.18)";e.currentTarget.style.color="#F4BD58";}}
+                      onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}
                     >
-                      <Ic name="Volume2" size={12}/>
+                      <Ic name="Volume2" size={14}/>
                     </span>
                   </Tip>
                 )}
