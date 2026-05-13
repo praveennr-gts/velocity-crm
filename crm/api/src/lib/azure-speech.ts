@@ -61,25 +61,27 @@ export interface VoiceSynthesisInput {
 // (The full Azure catalog has ~400+ voices; this list is the curated
 // subset that matches the voice options exposed to agents in the
 // composer. Keep in sync with VOICE_PRESETS in social-marketing.jsx.)
-// Curated for perceptual DISTINCTNESS. Azure has dozens of
-// "professional female" voices that sound nearly identical — we pick
-// from different age / register / mood buckets so the agent's voice
-// dropdown feels like real choices instead of variants on a theme.
+// 10-voice curated set, 5 female + 5 male. Keep in sync with
+// VOICE_PRESETS in crm/js/social-marketing.jsx. British voices
+// (Sonia, Ryan) use en-GB-* locale; everything else is en-US-*.
 const VOICE_PRESETS: Record<string, string> = {
-  // Female voices
+  // Female
   aria:    'en-US-AriaNeural',         // friendly, professional
-  jenny:   'en-US-JennyNeural',        // warm, gentle
   ava:     'en-US-AvaNeural',          // casual, younger
-  // Male voices
+  emma:    'en-US-EmmaNeural',         // refined, mature
+  jenny:   'en-US-JennyNeural',        // warm, gentle
+  sonia:   'en-GB-SoniaNeural',        // British, polished female
+  // Male
   andrew:  'en-US-AndrewNeural',       // deep, conversational
+  brian:   'en-US-BrianNeural',        // warm, professional
   davis:   'en-US-DavisNeural',        // mature, casual
+  ryan:    'en-GB-RyanNeural',         // British, calm male
   tony:    'en-US-TonyNeural',         // friendly, upbeat
-  // Legacy aliases — kept so old saved posts that referenced
-  // amber/guy/emma/brandon don't break. Maps to nearest equivalent
-  // in the new lineup. Remove after a migration window.
+  // Legacy aliases — kept so old saved posts referencing the
+  // older shortlist still resolve to a sensible voice. Remove
+  // after a migration window.
   amber:   'en-US-AriaNeural',
   guy:     'en-US-AndrewNeural',
-  emma:    'en-US-JennyNeural',
   brandon: 'en-US-DavisNeural',
 };
 const DEFAULT_VOICE = 'en-US-JennyNeural';

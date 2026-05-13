@@ -563,33 +563,27 @@ function generateNarrationScript(listing,budgetChars){
 // each preset to the closest voice available on the agent's machine
 // (so Mac agents hear something close to the production voice; Win
 // agents get a rougher approximation).
-// Voices in alpha order with "None" pinned at the top. The agent
-// expects the dropdown to be browseable A→Z; "None" is the
-// disable-voiceover option which naturally lives at the top instead
-// of getting buried mid-list.
-// Voices in alpha order with "None" pinned at the top. Mix is chosen
-// to MAXIMIZE perceptual distinctness — Azure has many "professional
-// female" voices that sound very similar (Aria / Amber / Emma all
-// land in the same timbre) so we pick voices from different age /
-// register / mood buckets:
-//   • Andrew = deep, conversational male (very distinct from Davis/Tony)
-//   • Aria = professional energetic female (the classic Azure voice)
-//   • Ava  = casual younger female (clearly different timbre from Aria)
-//   • Davis = casual mature male
-//   • Jenny = warm, gentle female (slower cadence than Aria)
-//   • Tony = friendly upbeat male
+// Curated 10-voice set, 5 female + 5 male. Each voice has a gender
+// field so the accordion dropdown can group them; descriptor is the
+// secondary label shown next to the name ("Aria — Professional"
+// instead of just "Aria"). British voices (Sonia, Ryan) are en-GB-*
+// — included because high-end / luxury listings often benefit from a
+// refined accent. Brian + Emma replace the legacy aliases that
+// previously redirected to other voices.
 const VOICE_PRESETS=[
-  {value:"none",   label:"None"},
-  {value:"andrew", label:"Andrew — Deep Male",          azure:"en-US-AndrewNeural",  browserHints:["Microsoft Mark","Daniel","Alex","male"]},
-  {value:"aria",   label:"Aria — Professional Female",  azure:"en-US-AriaNeural",    browserHints:["Microsoft Aria","Karen","Samantha","female"]},
-  {value:"ava",    label:"Ava — Casual Female",         azure:"en-US-AvaNeural",     browserHints:["Microsoft Aria","Samantha","female"]},
-  {value:"davis",  label:"Davis — Casual Male",         azure:"en-US-DavisNeural",   browserHints:["Microsoft Davis","Alex","Daniel","male"]},
-  {value:"jenny",  label:"Jenny — Warm Female",         azure:"en-US-JennyNeural",   browserHints:["Samantha","Microsoft Aria","Google US English","female"]},
-  {value:"tony",   label:"Tony — Friendly Male",        azure:"en-US-TonyNeural",    browserHints:["Microsoft Tony","Daniel","Alex","male"]},
-  // "Your Cloned Voice (Phase 2)" was removed — without an actual
-  // voice-cloning provider integration (ElevenLabs Voice Lab, Azure
-  // Custom Neural Voice, etc.) it's just a placeholder that creates
-  // false expectations. Re-add when cloning is actually wired.
+  {value:"none",   label:"None",   descriptor:"",             gender:"none"},
+  // ── Female ──
+  {value:"aria",   label:"Aria",   descriptor:"Professional", gender:"female", azure:"en-US-AriaNeural"},
+  {value:"ava",    label:"Ava",    descriptor:"Casual",       gender:"female", azure:"en-US-AvaNeural"},
+  {value:"emma",   label:"Emma",   descriptor:"Refined",      gender:"female", azure:"en-US-EmmaNeural"},
+  {value:"jenny",  label:"Jenny",  descriptor:"Warm",         gender:"female", azure:"en-US-JennyNeural"},
+  {value:"sonia",  label:"Sonia",  descriptor:"British",      gender:"female", azure:"en-GB-SoniaNeural"},
+  // ── Male ──
+  {value:"andrew", label:"Andrew", descriptor:"Deep",         gender:"male",   azure:"en-US-AndrewNeural"},
+  {value:"brian",  label:"Brian",  descriptor:"Warm",         gender:"male",   azure:"en-US-BrianNeural"},
+  {value:"davis",  label:"Davis",  descriptor:"Casual",       gender:"male",   azure:"en-US-DavisNeural"},
+  {value:"ryan",   label:"Ryan",   descriptor:"British",      gender:"male",   azure:"en-GB-RyanNeural"},
+  {value:"tony",   label:"Tony",   descriptor:"Friendly",     gender:"male",   azure:"en-US-TonyNeural"},
 ];
 
 // ── Animated post preview ──────────────────────────────────────────
@@ -1565,6 +1559,127 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
                             // the agent clicks here — visually links
                             // the dropdown action with its
                             // consequence on the preview.
+                            style={{position:"absolute",right:8,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"3px 5px",borderRadius:4,transition:"background .12s, color .12s"}}
+                            onMouseEnter={e=>{e.currentTarget.style.background="rgba(244,189,88,.18)";e.currentTarget.style.color="#F4BD58";}}
+                            onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}
+                          >
+                            <Ic name="Volume2" size={14}/>
+                          </span>
+                        </Tip>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// VoiceSelect — accordion dropdown for voice picking. Same shape
+// as MusicSelect (two-level: None + 2 gender categories, only one
+// category expanded at a time, audition-on-click) but with voices
+// instead of tracks. Each row shows the voice name + descriptor
+// (e.g. "Aria" + "Professional"). Voices are pre-grouped by gender
+// in VOICE_PRESETS.
+function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
+  const[open,setOpen]=useState(false);
+  const ref=useRef(null);
+  useEffect(()=>{
+    if(!open)return;
+    const handler=(e)=>{if(ref.current&&!ref.current.contains(e.target))setOpen(false);};
+    document.addEventListener("mousedown",handler);
+    return()=>document.removeEventListener("mousedown",handler);
+  },[open]);
+  const currentVoice=voices.find(v=>v.value===value);
+  const currentGender=currentVoice?currentVoice.gender:null;
+  const[expandedGender,setExpandedGender]=useState(currentGender);
+  useEffect(()=>{if(open)setExpandedGender(currentGender);},[open,currentGender]);
+  // Trigger label — voice name (no descriptor — closed trigger
+  // should stay compact). "Aria" / "Sonia" / "None".
+  const displayLabel=(value==="none"||!value)?"None":(currentVoice?currentVoice.label:value.charAt(0).toUpperCase()+value.slice(1));
+  // Group: Female first, Male second (alpha). None is rendered
+  // separately at top of the panel, like MusicSelect.
+  const GROUPS=[
+    {gender:"female",label:"Female"},
+    {gender:"male",  label:"Male"},
+  ];
+  const grouped=GROUPS.map(g=>({
+    ...g,
+    voices:voices.filter(v=>v.gender===g.gender),
+  })).filter(g=>g.voices.length>0);
+  const triggerStyle={
+    ...fieldInputStyle(),
+    textAlign:"left",
+    cursor:"pointer",
+    display:"flex",
+    alignItems:"center",
+    justifyContent:"space-between",
+    gap:8,
+    ...(open?{borderBottomLeftRadius:0,borderBottomRightRadius:0,borderBottomColor:"#2d2640",position:"relative",zIndex:51}:{borderBottomColor:"#2d2640"}),
+  };
+  return (
+    <div ref={ref} style={{position:"relative"}}>
+      <button onClick={()=>setOpen(o=>!o)} type="button" style={triggerStyle}>
+        <span style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{displayLabel}</span>
+        <Ic name="ChevronDown" size={11} style={{color:"#64748b",flexShrink:0,transform:open?"rotate(180deg)":"rotate(0)",transition:"transform .15s"}}/>
+      </button>
+      {open&&(
+        <div className="vp-scroll-dark" style={{position:"absolute",top:"100%",left:0,right:0,background:"#181426",border:"1px solid #2d2640",borderTop:"none",borderRadius:"0 0 6px 6px",boxShadow:"0 14px 30px rgba(0,0,0,.5)",zIndex:50,maxHeight:340,overflowY:"auto",padding:0}}>
+          {/* None row */}
+          {(()=>{
+            const selected=value==="none"||!value;
+            return (
+              <div
+                onClick={()=>{if(!selected)onChange("none");setOpen(false);}}
+                style={{padding:"9px 12px 9px 28px",fontSize:12.5,color:selected?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:selected?"rgba(90,82,224,.14)":"transparent",position:"relative",fontWeight:selected?600:400}}
+                onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.22)";e.currentTarget.style.color="#fff";}}}
+                onMouseLeave={e=>{if(!selected){e.currentTarget.style.background="transparent";e.currentTarget.style.color="#cbd5e1";}}}
+              >
+                {selected&&(<span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1}}>✓</span>)}
+                None
+              </div>
+            );
+          })()}
+          {grouped.map(g=>{
+            const expanded=expandedGender===g.gender;
+            const containsSelection=currentGender===g.gender;
+            return (
+              <div key={g.gender} style={{borderTop:"1px solid #2d2640"}}>
+                <div
+                  onClick={()=>setExpandedGender(expanded?null:g.gender)}
+                  style={{padding:"9px 12px",fontSize:12.5,color:containsSelection?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:expanded?"#241e3a":"transparent",fontWeight:containsSelection?600:500,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}
+                  onMouseEnter={e=>{e.currentTarget.style.background=expanded?"#2c2547":"rgba(90,82,224,.08)";}}
+                  onMouseLeave={e=>{e.currentTarget.style.background=expanded?"#241e3a":"transparent";}}
+                >
+                  <span style={{display:"inline-flex",alignItems:"center",gap:6}}>
+                    <Ic name="ChevronDown" size={10} style={{color:"#64748b",transform:expanded?"rotate(0)":"rotate(-90deg)",transition:"transform .15s"}}/>
+                    {g.label}
+                  </span>
+                  <span style={{fontSize:10,color:"#475569",fontWeight:500}}>{g.voices.length} voices</span>
+                </div>
+                {expanded&&g.voices.map(v=>{
+                  const selected=value===v.value;
+                  return (
+                    <div
+                      key={v.value}
+                      onClick={()=>{if(!selected)onChange(v.value);/* keep open for audition */}}
+                      style={{padding:"9px 12px 9px 28px",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:selected?"rgba(90,82,224,.14)":"transparent",position:"relative",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #2d2640",display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}
+                      onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.18)";e.currentTarget.style.color="#fff";}}}
+                      onMouseLeave={e=>{if(!selected){e.currentTarget.style.background="transparent";e.currentTarget.style.color="#94a3b8";}}}
+                    >
+                      {selected&&(<span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1}}>✓</span>)}
+                      <span>{v.label}</span>
+                      <span style={{display:"inline-flex",alignItems:"center",gap:8,fontSize:10.5,color:selected?"#a5b4fc":"#64748b",fontWeight:400,letterSpacing:".1px",paddingRight:selected&&audioMuted?28:0}}>
+                        {v.descriptor}
+                      </span>
+                      {selected&&audioMuted&&onUnmute&&(
+                        <Tip text="Unmute" pos="left" delay={300}>
+                          <span
+                            onClick={(e)=>{e.stopPropagation();onUnmute();}}
                             style={{position:"absolute",right:8,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"3px 5px",borderRadius:4,transition:"background .12s, color .12s"}}
                             onMouseEnter={e=>{e.currentTarget.style.background="rgba(244,189,88,.18)";e.currentTarget.style.color="#F4BD58";}}
                             onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}
@@ -3482,26 +3597,17 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   <ToolField label="Voice" trailing={voice!=="none"?(
                     <VolumeBars value={voiceVolume} onChange={setVoiceVolume}/>
                   ):null}>
-                    {/* keepOpenOnSelect: voice is the one dropdown the
-                        agent AUDITIONS through — each click plays a
-                        sample. Keep the menu open so they can click
-                        through all 6 without reopening. Clicking
-                        outside (or the trigger again) closes. */}
-                    <SimpleSelect
-                      keepOpenOnSelect
+                    {/* Accordion picker — None at top, then Female and
+                        Male categories each with 5 voices. Audition
+                        on click: dropdown stays open so the agent can
+                        click through all 10 without reopening; click
+                        outside closes. */}
+                    <VoiceSelect
+                      value={voice}
+                      voices={VOICE_PRESETS.filter(p=>p.value!=="none")}
+                      onChange={setVoice}
                       audioMuted={audioMuted}
                       onUnmute={triggerUnmute}
-                      value={voice}
-                      onChange={(v)=>{
-                        // The auto-play useEffect tears down the current
-                        // utterance whenever `voice` changes, so we just
-                        // need to set the new value — no manual cancel.
-                        setVoice(v);
-                      }}
-                      options={VOICE_PRESETS.map(p=>({
-                        value:p.value,
-                        label:p.value==="cloned"?"Cloned (Phase 2)":p.label.split(" — ")[0],
-                      }))}
                     />
                   </ToolField>
                 </FieldGate>
