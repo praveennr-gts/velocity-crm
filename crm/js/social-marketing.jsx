@@ -1576,17 +1576,26 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
                         <span style={{width:14,display:"inline-flex",justifyContent:"center",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1,flexShrink:0}}>{selected?"✓":""}</span>
                         <span>{t.title}</span>
                       </span>
-                      {selected&&audioMuted&&onUnmute&&(
-                        <Tip text="Unmute" pos="top" delay={300} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
-                          <span
-                            onClick={(e)=>{e.stopPropagation();onUnmute();}}
-                            style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",transition:"color .12s",lineHeight:0,flexShrink:0}}
-                            onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
-                            onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
-                          >
-                            <Ic name="Volume2" size={16}/>
-                          </span>
-                        </Tip>
+                      {/* Reserved 16x16 icon slot on the SELECTED
+                          row. Always rendered while selected so
+                          unmuting (which hides the icon but keeps
+                          the slot) doesn't collapse the row's
+                          right edge — no visual shift on click. */}
+                      {selected&&(
+                        <span style={{width:16,height:16,display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0,lineHeight:0}}>
+                          {audioMuted&&onUnmute&&(
+                            <Tip text="Unmute" pos="top" delay={300} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
+                              <span
+                                onClick={(e)=>{e.stopPropagation();onUnmute();}}
+                                style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",transition:"color .12s",lineHeight:0}}
+                                onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
+                                onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
+                              >
+                                <Ic name="Volume2" size={16}/>
+                              </span>
+                            </Tip>
+                          )}
+                        </span>
                       )}
                     </div>
                   );
@@ -1729,17 +1738,27 @@ function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
                       <span style={{display:"inline-flex",alignItems:"center",gap:10,minWidth:0}}>
                         <span style={{width:14,display:"inline-flex",justifyContent:"center",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1,flexShrink:0}}>{selected?"✓":""}</span>
                         <span>{v.label}</span>
-                        {selected&&audioMuted&&onUnmute&&(
-                          <Tip text="Unmute" pos="top" delay={300} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
-                            <span
-                              onClick={(e)=>{e.stopPropagation();onUnmute();}}
-                              style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",transition:"color .12s",lineHeight:0,flexShrink:0}}
-                              onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
-                              onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
-                            >
-                              <Ic name="Volume2" size={16}/>
-                            </span>
-                          </Tip>
+                        {/* Reserved 16x16 icon slot on the SELECTED
+                            row only. Always rendered while selected
+                            so clicking unmute (which hides the icon
+                            but keeps the slot) doesn't collapse the
+                            row's flex gap — eliminates the horizontal
+                            shift the agent was seeing on click. */}
+                        {selected&&(
+                          <span style={{width:16,height:16,display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0,lineHeight:0}}>
+                            {audioMuted&&onUnmute&&(
+                              <Tip text="Unmute" pos="top" delay={300} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
+                                <span
+                                  onClick={(e)=>{e.stopPropagation();onUnmute();}}
+                                  style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",transition:"color .12s",lineHeight:0}}
+                                  onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
+                                  onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
+                                >
+                                  <Ic name="Volume2" size={16}/>
+                                </span>
+                              </Tip>
+                            )}
+                          </span>
                         )}
                       </span>
                       <span style={{fontSize:10.5,color:selected?"#a5b4fc":"#64748b",fontWeight:400,letterSpacing:".1px",flexShrink:0}}>
