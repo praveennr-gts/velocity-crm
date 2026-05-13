@@ -185,6 +185,51 @@ return<div style={{background:"#5a52e0",padding:"16px 18px",display:"flex",align
   <div style={{cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:2,transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.color="#fff";e.currentTarget.style.background="rgba(255,255,255,.15)";}} onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";e.currentTarget.style.background="transparent";}} onClick={onClose}><Ic name="X" size={15}/></div>
 </div>;}
 
+// Drag-to-reorder hook shared by the three marketing panes (Suggest, Email,
+// Print). The parent owns selection via a Set (unordered); this hook keeps
+// a local ordering on top, reconciling as listings are added/removed.
+function useListingOrder(selectedListings){
+  const[orderIds,setOrderIds]=useState(()=>selectedListings.map(l=>l.id));
+  useEffect(()=>{
+    setOrderIds(prev=>{
+      const incoming=selectedListings.map(l=>l.id);
+      const incomingSet=new Set(incoming);
+      const kept=prev.filter(id=>incomingSet.has(id));
+      const keptSet=new Set(kept);
+      const appended=incoming.filter(id=>!keptSet.has(id));
+      return[...kept,...appended];
+    });
+  },[selectedListings]);
+  const orderedListings=useMemo(()=>{
+    const byId=new Map(selectedListings.map(l=>[l.id,l]));
+    return orderIds.map(id=>byId.get(id)).filter(Boolean);
+  },[orderIds,selectedListings]);
+  const[dragId,setDragId]=useState(null);
+  const[dragOverId,setDragOverId]=useState(null);
+  const rowProps=(id)=>({
+    draggable:true,
+    onDragStart:e=>{setDragId(id);try{e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",id);}catch(_){}},
+    onDragOver:e=>{e.preventDefault();if(dragOverId!==id)setDragOverId(id);try{e.dataTransfer.dropEffect="move";}catch(_){}},
+    onDrop:e=>{
+      e.preventDefault();const from=dragId;setDragId(null);setDragOverId(null);
+      if(!from||from===id)return;
+      setOrderIds(prev=>{const next=prev.filter(x=>x!==from);const idx=next.indexOf(id);if(idx<0)return prev;next.splice(idx,0,from);return next;});
+    },
+    onDragLeave:()=>{if(dragOverId===id)setDragOverId(null);},
+    onDragEnd:()=>{setDragId(null);setDragOverId(null);},
+  });
+  const classFor=(id)=>"pm-list-row"+(dragId===id?" pm-dragging":"")+(dragOverId===id&&dragId&&dragId!==id?" pm-drag-over":"");
+  return{orderedListings,rowProps,classFor};
+}
+const LISTING_DRAG_STYLE=<style>{`
+  .pm-list-row{position:relative;transition:opacity .15s,box-shadow .15s}
+  .pm-list-row .pm-grip{opacity:0;transition:opacity .15s;cursor:grab;display:inline-flex;align-items:center;color:#94a3b8;position:absolute;left:-2px;top:50%;transform:translateY(-50%);pointer-events:none}
+  .pm-list-row:hover .pm-grip{opacity:1;pointer-events:auto}
+  .pm-list-row.pm-dragging{opacity:.4}
+  .pm-list-row.pm-drag-over{box-shadow:inset 0 2px 0 #5a52e0}
+  .pm-list-row .pm-grip:active{cursor:grabbing}
+`}</style>;
+
 function SuggestListingsPane({contact,selectedListings,onRemove,onAdd,onClose}){
 const[q,setQ]=useState("");
 const[messageMode,setMessageMode]=useState("Professional");
@@ -207,18 +252,19 @@ const filteredSuggestions=useMemo(()=>{
   if(!nq)return [];
   return LISTING_DATA.filter(l=>!selectedListings.some(sel=>sel.id===l.id)&&(`${l.addr} ${l.city}`).toLowerCase().includes(nq)).slice(0,6);
 },[q,selectedListings]);
+const{orderedListings,rowProps:dragRowProps,classFor:dragClassFor}=useListingOrder(selectedListings);
 const stacked=viewportW<1280;
 const narrow=viewportW<768;
 const theme=SUGGEST_EMAIL_THEMES[colorMode]||SUGGEST_EMAIL_THEMES.Navy;
 const firstName=(contact.name||"Client").trim().split(/\s+/)[0]||"Client";
-const listingCount=selectedListings.length;
+const listingCount=orderedListings.length;
 const listingLabel=listingCount===1?"listing":"listings";
-const locationLabel=selectedListings[0]?.city||contact.city||"your preferred area";
+const locationLabel=orderedListings[0]?.city||contact.city||"your preferred area";
 const copy=SUGGEST_EMAIL_COPY[messageMode]||SUGGEST_EMAIL_COPY.Professional;
 const autoIntro=copy.intro.replace("{location}",locationLabel);
 useEffect(()=>{if(customMessage===""||customMessage===lastAutoMsgRef.current){setCustomMessage(autoIntro);lastAutoMsgRef.current=autoIntro;}},[autoIntro]);
 const introText=(customMessage.trim()||autoIntro);
-const previewListings=selectedListings.slice(0,3);
+const previewListings=orderedListings.slice(0,3);
 const moreCount=Math.max(0,listingCount-previewListings.length);
 const getListingImg=l=>{
   const idx=Math.max(0,LISTING_DATA.findIndex(x=>x.id===l.id));
@@ -249,7 +295,9 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
             </div>}
           </div>
           <div>
-            {selectedListings.map((l,i)=>{const isLast=i===selectedListings.length-1;return<div key={l.id} style={{...MK_LISTING_ROW(i%2),...(isLast?{borderBottom:"none",borderRadius:"0 0 10px 10px"}:{})}}>
+            {LISTING_DRAG_STYLE}
+            {orderedListings.map((l,i)=>{const isLast=i===orderedListings.length-1;return<div key={l.id} className={dragClassFor(l.id)} {...dragRowProps(l.id)} style={{...MK_LISTING_ROW(i%2),...(isLast?{borderBottom:"none",borderRadius:"0 0 10px 10px"}:{})}}>
+              <span className="pm-grip" title="Drag to reorder" aria-label="Drag to reorder"><Ic name="MoreVertical" size={14}/></span>
               <div style={{width:64,height:46,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={getListingImg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
               <div style={{flex:1,minWidth:0}}>
                 <div style={{fontSize:12,color:"#334155",fontWeight:600,lineHeight:1.3}}>{l.addr}</div>
@@ -258,7 +306,7 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
               <div style={{fontSize:12,color:"#64748b",fontWeight:600,whiteSpace:"nowrap"}}>{"$"+l.price.toLocaleString()}</div>
               <button type="button" onClick={()=>onRemove(l.id)} style={MK_REMOVE_BTN} onMouseEnter={mkRemoveBtnHover} onMouseLeave={mkRemoveBtnLeave}><Ic name="X" size={11}/></button>
             </div>;})}
-            {!selectedListings.length&&<div style={{padding:"18px 16px",fontSize:12,color:"#94a3b8",textAlign:"center",borderRadius:"0 0 10px 10px"}}>Select listings to suggest.</div>}
+            {!orderedListings.length&&<div style={{padding:"18px 16px",fontSize:12,color:"#94a3b8",textAlign:"center",borderRadius:"0 0 10px 10px"}}>Select listings to suggest.</div>}
           </div>
         </div>
       </div>
@@ -414,10 +462,11 @@ const filteredSuggestions=useMemo(()=>{
   if(!nq)return [];
   return LISTING_DATA.filter(l=>!selectedListings.some(sel=>sel.id===l.id)&&(`${l.addr} ${l.city}`).toLowerCase().includes(nq)).slice(0,6);
 },[q,selectedListings]);
+const{orderedListings,rowProps:dragRowProps,classFor:dragClassFor}=useListingOrder(selectedListings);
 const stacked=viewportW<1280;
 const narrow=viewportW<768;
 const theme=EMAIL_COLOR_THEMES[colorMode]||EMAIL_COLOR_THEMES.Navy;
-const emLocationLabel=selectedListings[0]?.city||contact.city||"your preferred area";
+const emLocationLabel=orderedListings[0]?.city||contact.city||"your preferred area";
 const emAutoIntro="I'd like to share these properties in "+emLocationLabel+" — selected based on your preferences and ready for you to review.";
 useEffect(()=>{if(customMessage===""||customMessage===emLastAutoMsgRef.current){setCustomMessage(emAutoIntro);emLastAutoMsgRef.current=emAutoIntro;}},[emAutoIntro]);
 const emIntroText=(customMessage.trim()||emAutoIntro);
@@ -446,7 +495,7 @@ const renderListingCard=(l,i)=>{
     <div style={{border:"1px solid #ccc",borderTop:"none",overflow:"hidden"}}>
       <div style={{background:"#fff",padding:"14px 18px"}}>
         <div style={{fontSize:11,fontWeight:700,color:"#9aa6c0",letterSpacing:".12em",marginBottom:8}}>{neighborhoodOf(l)}</div>
-        <div style={{fontSize:16,fontWeight:600,color:"#1f2937",marginBottom:1,letterSpacing:".005em",lineHeight:1.25}}>{l.addr}</div>
+        <div style={{fontSize:16,fontWeight:600,color:"#1f2937",marginBottom:1,letterSpacing:".005em",lineHeight:1.25,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{l.addr}</div>
         <div style={{fontSize:12,color:"#4b5563",lineHeight:1.25}}>{l.city} 10021</div>
       </div>
       <div style={{background:"#f0f2f5",padding:"12px 18px",display:"flex",justifyContent:"space-between",alignItems:"flex-end",gap:14}}>
@@ -480,7 +529,7 @@ const renderListingCard=(l,i)=>{
   // GALLERY — Photo Centric Double Column (image 3): photo fills card, top + bottom overlay strips
   if(template==="gallery")return<div key={l.id} style={{position:"relative",height:230,background:"#222",overflow:"hidden",breakInside:"avoid",marginBottom:15,borderRadius:8}}>
     <img src={getListingImgLg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
-    {badge&&<div style={{position:"absolute",top:80,left:0,background:badge==="REDUCED"?"#c0392b":"#1e3a5f",color:"#fff",fontSize:10,fontWeight:700,letterSpacing:".08em",padding:"6px 14px"}}>{badge}</div>}
+    {badge&&<div style={{position:"absolute",bottom:55,left:0,background:badge==="REDUCED"?"#c0392b":"#1e3a5f",color:"#fff",fontSize:10,fontWeight:700,letterSpacing:".08em",padding:"6px 14px"}}>{badge}</div>}
     <div style={{position:"absolute",top:0,left:0,right:0,background:"rgba(20,28,40,.55)",color:"#fff",display:"flex",justifyContent:"space-between",alignItems:"center",padding:"8px 14px",fontSize:11,fontWeight:600}}>
       <span>{l.beds}BD/{l.baths}BR</span>
       <span style={{opacity:.92}}>{l.sqft.toLocaleString()} SF</span>
@@ -523,7 +572,7 @@ const renderListingCard=(l,i)=>{
 };
 const isDouble=template==="showcase"||template==="gallery";
 const isSingle=template==="single";
-const visibleListings=isSingle?selectedListings.slice(0,1):selectedListings;
+const visibleListings=isSingle?orderedListings.slice(0,1):orderedListings;
 return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,display:"flex",alignItems:"stretch",justifyContent:"flex-start",pointerEvents:"none"}}>
   <div style={{width:stacked?"100%":"min(1120px,100vw)",height:"100%",background:"#f4f6fb",boxShadow:"18px 0 48px rgba(15,23,32,.2)",display:"flex",flexDirection:stacked?"column":"row",pointerEvents:"auto",overflow:stacked?"auto":"hidden"}}>
     <div style={{width:stacked?"100%":440,maxWidth:stacked?"none":500,minWidth:stacked?0:380,display:"flex",flexDirection:"column",borderRight:stacked?"none":"1px solid #d5d9e2",background:"#fff"}}>
@@ -562,7 +611,9 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
             </div>}
           </div>
           <div>
-            {selectedListings.map((l,i)=>{const isLast=i===selectedListings.length-1;return<div key={l.id} style={{...MK_LISTING_ROW(i%2),...(isLast?{borderBottom:"none",borderRadius:"0 0 10px 10px"}:{})}}>
+            {LISTING_DRAG_STYLE}
+            {orderedListings.map((l,i)=>{const isLast=i===orderedListings.length-1;return<div key={l.id} className={dragClassFor(l.id)} {...dragRowProps(l.id)} style={{...MK_LISTING_ROW(i%2),...(isLast?{borderBottom:"none",borderRadius:"0 0 10px 10px"}:{})}}>
+              <span className="pm-grip" title="Drag to reorder" aria-label="Drag to reorder"><Ic name="MoreVertical" size={14}/></span>
               <div style={{width:64,height:46,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={getListingImg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
               <div style={{flex:1,minWidth:0}}>
                 <div style={{fontSize:12,color:"#334155",fontWeight:600,lineHeight:1.3}}>{l.addr}</div>
@@ -571,7 +622,7 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
               <div style={{fontSize:12,color:"#64748b",fontWeight:600,whiteSpace:"nowrap"}}>{"$"+l.price.toLocaleString()}</div>
               <button type="button" onClick={()=>onRemove(l.id)} style={MK_REMOVE_BTN} onMouseEnter={mkRemoveBtnHover} onMouseLeave={mkRemoveBtnLeave}><Ic name="X" size={11}/></button>
             </div>;})}
-            {!selectedListings.length&&<div style={{padding:"18px 16px",fontSize:12,color:"#94a3b8",textAlign:"center"}}>Select listings to include in the email.</div>}
+            {!orderedListings.length&&<div style={{padding:"18px 16px",fontSize:12,color:"#94a3b8",textAlign:"center"}}>Select listings to include in the email.</div>}
           </div>
         </div>
       </div>
@@ -671,6 +722,27 @@ const PRINT_TEMPLATES=[
   {key:"showcase",label:"Gallery Showcase",desc:"Photo Centric Double Column"},
   {key:"complete",label:"Complete Listing",desc:"Single Listing All Details"},
 ];
+// PDF export caps. "complete" emits one multi-page PDF per listing (3 letter
+// pages each) so we hold the hard ceiling low; the other templates batch
+// multiple listings per PDF page, so 20 listings is at most ~7 PDF pages —
+// comfortably within reliable html2canvas+jsPDF memory headroom.
+const PDF_MAX_COMPLETE=10;
+const PDF_MAX_OTHER=30;
+const pdfSlug=(s)=>String(s||"listing").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"listing";
+const pdfDateStamp=()=>{const d=new Date();const p=n=>String(n).padStart(2,"0");return`${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`;};
+const pdfRenderPagesToDoc=async(pages)=>{
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({unit:"pt",format:"letter",orientation:"portrait"});
+  const W=doc.internal.pageSize.getWidth();
+  const H=doc.internal.pageSize.getHeight();
+  for(let i=0;i<pages.length;i++){
+    const canvas=await window.html2canvas(pages[i],{scale:2,useCORS:true,backgroundColor:"#ffffff",logging:false});
+    const img=canvas.toDataURL("image/jpeg",0.92);
+    if(i>0)doc.addPage();
+    doc.addImage(img,"JPEG",0,0,W,H,undefined,"FAST");
+  }
+  return doc;
+};
 const PRINT_BADGES=["","","REDUCED","","OPEN HOUSE","PRICE DROP","","NEW LISTING","","JUST SOLD","","COMING SOON","","PENDING","",""];
 
 function PrintMarketingPane({contact,selectedListings,onRemove,onAdd,onClose}){
@@ -698,9 +770,52 @@ const filteredSuggestions=useMemo(()=>{
   if(!nq)return [];
   return LISTING_DATA.filter(l=>!selectedListings.some(sel=>sel.id===l.id)&&(`${l.addr} ${l.city}`).toLowerCase().includes(nq)).slice(0,6);
 },[q,selectedListings]);
+const{orderedListings,rowProps:dragRowProps,classFor:dragClassFor}=useListingOrder(selectedListings);
 const stacked=viewportW<1280;
 const narrow=viewportW<768;
 const theme=EMAIL_COLOR_THEMES[colorMode]||EMAIL_COLOR_THEMES.Navy;
+const[pdfBusy,setPdfBusy]=useState(false);
+const printAreaRef=useRef(null);
+const handleDownloadPdf=async()=>{
+  if(pdfBusy)return;
+  const n=selectedListings.length;
+  if(!n){window.alert("Select at least one listing before downloading.");return;}
+  const cap=template==="complete"?PDF_MAX_COMPLETE:PDF_MAX_OTHER;
+  if(n>cap){window.alert(`This template allows up to ${cap} listings per export.`);return;}
+  if(!window.jspdf||!window.html2canvas){window.alert("PDF library failed to load. Check your network and reload.");return;}
+  setPdfBusy(true);
+  try{
+    const root=printAreaRef.current||document.querySelector(".pm-print-area");
+    if(!root)throw new Error("Preview area not ready");
+    if(template==="complete"){
+      const wrappers=Array.from(root.querySelectorAll(".pm-listing-pages[data-listing-id]"));
+      for(let i=0;i<wrappers.length;i++){
+        const w=wrappers[i];
+        const id=w.getAttribute("data-listing-id");
+        const listing=selectedListings.find(l=>String(l.id)===String(id))||{addr:"listing-"+(i+1)};
+        const pages=Array.from(w.querySelectorAll(".pm-print-page"));
+        if(!pages.length)continue;
+        const doc=await pdfRenderPagesToDoc(pages);
+        doc.save(`${pdfSlug(listing.addr)}-complete.pdf`);
+        if(i<wrappers.length-1)await new Promise(r=>setTimeout(r,250));
+      }
+    }else{
+      const pages=Array.from(root.querySelectorAll(".pm-print-page"));
+      if(!pages.length)throw new Error("Nothing to export");
+      const doc=await pdfRenderPagesToDoc(pages);
+      doc.save(`listings-${template}-${pdfDateStamp()}.pdf`);
+    }
+  }catch(e){
+    console.error("[pdf] export failed:",e);
+    window.alert("PDF export failed: "+(e&&e.message?e.message:e));
+  }finally{
+    setPdfBusy(false);
+  }
+};
+const pdfCap=template==="complete"?PDF_MAX_COMPLETE:PDF_MAX_OTHER;
+const pdfOverCap=selectedListings.length>pdfCap;
+const pdfDisabled=pdfBusy||!selectedListings.length||pdfOverCap;
+const pdfTitle=pdfBusy?"Generating PDF…":!selectedListings.length?"Select at least one listing":pdfOverCap?`Max ${pdfCap} listings for ${template==="complete"?"Complete Listing":"this template"}`:"Download PDF";
 const prLocationLabel=selectedListings[0]?.city||contact.city||"your preferred area";
 const prAutoIntro="Take a look at these properties in "+prLocationLabel+" — curated for your review.";
 useEffect(()=>{if(customMessage===""||customMessage===prLastAutoMsgRef.current){setCustomMessage(prAutoIntro);prLastAutoMsgRef.current=prAutoIntro;}},[prAutoIntro]);
@@ -719,8 +834,8 @@ const getBadge=l=>{
 };
 const paneRowStyle={display:"flex",alignItems:"center",gap:12,padding:"10px 12px",borderTop:"1px solid #eceff5",background:"#fff"};
 const descText=EMAIL_DESCRIPTIONS[0];
-const agentFooter=()=><div style={{height:80,background:"#1b2f59",display:"flex",alignItems:"center",paddingRight:16,color:"#fff",position:"relative"}}>
-  <img src="https://images.pexels.com/photos/3760263/pexels-photo-3760263.jpeg?auto=compress&cs=tinysrgb&w=200&h=240&fit=crop" alt="" style={{width:65,height:80,objectFit:"cover",flexShrink:0,background:"#2b3f6a",display:"block"}}/>
+const agentFooter=()=><div style={{height:80,background:accentColor,display:"flex",alignItems:"center",paddingRight:16,color:"#fff",position:"relative"}}>
+  <img crossOrigin="anonymous" src="https://images.pexels.com/photos/3760263/pexels-photo-3760263.jpeg?auto=compress&cs=tinysrgb&w=200&h=240&fit=crop" alt="" style={{width:65,height:80,objectFit:"cover",flexShrink:0,background:"#2b3f6a",display:"block"}}/>
   <div style={{padding:"14px 0 14px 14px",display:"flex",flexDirection:"column",justifyContent:"center",gap:6,flex:1}}>
     <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:700,fontSize:13,color:"#fff",lineHeight:1.1}}>Stephan Huggins</div>
     <div style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"#fff",fontWeight:400}}><Ic name="Phone" size={11} style={{color:"#fff"}}/><span>917-957-7554</span></div>
@@ -732,8 +847,8 @@ const agentFooter=()=><div style={{height:80,background:"#1b2f59",display:"flex"
   </div>
 </div>;
 const sectionHdr=(label)=><div style={{height:28,background:"#f0f0f4",borderBottom:"1px solid #e0e0e8",display:"flex",alignItems:"center",padding:"0 12px",fontSize:9,fontWeight:600,color:"#666",letterSpacing:".08em",textTransform:"uppercase",fontFamily:"'Open Sans',sans-serif"}}>{label}</div>;
-const darkPageHeader=()=><div style={{height:81,background:"#1b2f59",display:"flex",alignItems:"center",paddingRight:16,color:"#fff",position:"relative",flexShrink:0}}>
-  <img src="https://images.pexels.com/photos/3760263/pexels-photo-3760263.jpeg?auto=compress&cs=tinysrgb&w=200&h=240&fit=crop" alt="" style={{width:65,height:81,objectFit:"cover",flexShrink:0,background:"#2b3f6a",display:"block"}}/>
+const darkPageHeader=()=><div style={{height:81,background:accentColor,display:"flex",alignItems:"center",paddingRight:16,color:"#fff",position:"relative",flexShrink:0}}>
+  <img crossOrigin="anonymous" src="https://images.pexels.com/photos/3760263/pexels-photo-3760263.jpeg?auto=compress&cs=tinysrgb&w=200&h=240&fit=crop" alt="" style={{width:65,height:81,objectFit:"cover",flexShrink:0,background:"#2b3f6a",display:"block"}}/>
   <div style={{padding:"14px 0 14px 14px",display:"flex",flexDirection:"column",justifyContent:"center",gap:6,flex:1}}>
     <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:700,fontSize:13,color:"#fff",lineHeight:1.1}}>Stephan Huggins</div>
     <div style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"#fff",fontWeight:400}}><Ic name="Phone" size={11} style={{color:"#fff"}}/><span>917-957-7554</span></div>
@@ -875,10 +990,10 @@ const renderPrintCard=(l,i)=>{
     const pageStyle={width:narrow?"100%":612,height:narrow?"auto":792,maxWidth:"100%",background:"#fff",breakInside:"avoid",pageBreakAfter:"always",display:"flex",flexDirection:"column",overflow:"hidden",border:"1px solid #c8c8c8",boxShadow:"0 1px 3px rgba(0,0,0,.08)"};
     const pageClass="pm-print-page";
     const lastPageStyle={...pageStyle,pageBreakAfter:"auto",marginBottom:0};
-    return<div key={l.id} className="pm-listing-pages" style={{display:"flex",flexDirection:"column",gap:24,width:"100%",alignItems:"center"}}>
+    return<div key={l.id} className="pm-listing-pages" data-listing-id={l.id} style={{display:"flex",flexDirection:"column",gap:24,width:"100%",alignItems:"center"}}>
       {/* PAGE 1 — HERO */}
       <div className={pageClass} style={pageStyle}>
-        <div style={{height:80,background:"#1b2f59",display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 20px",color:"#fff"}}>
+        <div style={{height:80,background:accentColor,display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 20px",color:"#fff"}}>
           <div style={{minWidth:0,flex:1}}>
             <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:700,fontSize:16,letterSpacing:".04em",textTransform:"uppercase",lineHeight:1.2}}>{l.addr}</div>
             <div style={{fontFamily:"'Open Sans',sans-serif",fontWeight:400,fontSize:12,color:"rgba(255,255,255,.85)",marginTop:6,display:"flex",alignItems:"center",gap:6}}><Ic name="MapPin" size={11} style={{color:"#fff"}}/>{l.city} {stateZip.replace(/^.*,\s*/,"")}</div>
@@ -997,7 +1112,9 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
             </div>}
           </div>
           <div>
-            {selectedListings.map((l,i)=>{const isLast=i===selectedListings.length-1;return<div key={l.id} style={{...MK_LISTING_ROW(i%2),...(isLast?{borderBottom:"none",borderRadius:"0 0 10px 10px"}:{})}}>
+            {LISTING_DRAG_STYLE}
+            {orderedListings.map((l,i)=>{const isLast=i===orderedListings.length-1;return<div key={l.id} className={dragClassFor(l.id)} {...dragRowProps(l.id)} style={{...MK_LISTING_ROW(i%2),...(isLast?{borderBottom:"none",borderRadius:"0 0 10px 10px"}:{})}}>
+              <span className="pm-grip" title="Drag to reorder" aria-label="Drag to reorder"><Ic name="MoreVertical" size={14}/></span>
               <div style={{width:64,height:46,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={getListingImg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
               <div style={{flex:1,minWidth:0}}>
                 <div style={{fontSize:12,color:"#334155",fontWeight:600,lineHeight:1.3}}>{l.addr}</div>
@@ -1006,7 +1123,7 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
               <div style={{fontSize:12,color:"#64748b",fontWeight:600,whiteSpace:"nowrap"}}>{"$"+l.price.toLocaleString()}</div>
               <button type="button" onClick={()=>onRemove(l.id)} style={MK_REMOVE_BTN} onMouseEnter={mkRemoveBtnHover} onMouseLeave={mkRemoveBtnLeave}><Ic name="X" size={11}/></button>
             </div>;})}
-            {!selectedListings.length&&<div style={{padding:"18px 16px",fontSize:12,color:"#94a3b8",textAlign:"center"}}>Select listings to include in the print.</div>}
+            {!orderedListings.length&&<div style={{padding:"18px 16px",fontSize:12,color:"#94a3b8",textAlign:"center"}}>Select listings to include in the print.</div>}
           </div>
         </div>
       </div>
@@ -1017,16 +1134,8 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
           <Ic name="Print" size={14} style={{color:MK_HC}}/>
           <span style={MK_HDR_LBL}>Preview</span>
         </div>
-        <button type="button" onClick={()=>{setTitleOpen(o=>!o);setMessageOpen(false);setColorOpen(false);}} style={{height:36,border:"1px solid "+(titleOpen?"#5a52e0":"#e2e8f0"),borderRadius:6,padding:"0 12px",fontSize:13,color:"#94a3b8",background:"#fff",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",display:"inline-flex",alignItems:"center",gap:8,minWidth:120,justifyContent:"space-between"}}>
-          <span>Title</span>
-          <span style={{color:"#94a3b8",transform:titleOpen?"rotate(180deg)":"",display:"flex",transition:"transform .2s"}}><Ic name="ChevronDown" size={15}/></span>
-        </button>
-        <button type="button" onClick={()=>{setMessageOpen(o=>!o);setTitleOpen(false);setColorOpen(false);}} style={{height:36,border:"1px solid "+(messageOpen?"#5a52e0":"#e2e8f0"),borderRadius:6,padding:"0 12px",fontSize:13,color:"#94a3b8",background:"#fff",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",display:"inline-flex",alignItems:"center",gap:8,minWidth:120,justifyContent:"space-between"}}>
-          <span>Message</span>
-          <span style={{color:"#94a3b8",transform:messageOpen?"rotate(180deg)":"",display:"flex",transition:"transform .2s"}}><Ic name="ChevronDown" size={15}/></span>
-        </button>
         <div ref={colorBtnRef} style={{position:"relative"}}>
-          <button type="button" onClick={()=>{setColorOpen(o=>!o);setTitleOpen(false);setMessageOpen(false);}} style={{height:36,border:"1px solid "+(colorOpen?"#5a52e0":"#e2e8f0"),borderRadius:6,padding:"0 12px",fontSize:13,color:"#94a3b8",background:"#fff",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",display:"inline-flex",alignItems:"center",gap:8,minWidth:120,justifyContent:"space-between"}}>
+          <button type="button" onClick={()=>setColorOpen(o=>!o)} style={{height:36,border:"1px solid "+(colorOpen?"#5a52e0":"#e2e8f0"),borderRadius:6,padding:"0 12px",fontSize:13,color:"#94a3b8",background:"#fff",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",display:"inline-flex",alignItems:"center",gap:8,minWidth:120,justifyContent:"space-between"}}>
             <span style={{display:"inline-flex",alignItems:"center",gap:8}}>
               <span style={{width:16,height:16,borderRadius:3,background:accentColor,border:"1px solid #d5d9e2",flexShrink:0}}/>
               <span>Color</span>
@@ -1044,10 +1153,14 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
             </label>
           </div>}
         </div>
-        <div style={{flex:1,minWidth:0,display:"flex",justifyContent:"flex-end"}}>
-          <button type="button" onClick={()=>window.print()} style={MK_SEND_BTN} onMouseEnter={mkSendBtnHover} onMouseLeave={mkSendBtnLeave}>
-            <span>Print</span>
-            <Ic name="Print" size={13} style={{color:"#a0a8b8",transition:"color .15s"}}/>
+        <div style={{flex:1,minWidth:0,display:"flex",justifyContent:"flex-end",alignItems:"center",position:"relative"}}>
+          {pdfOverCap&&<div style={{position:"absolute",top:"calc(100% + 8px)",right:0,background:"#1f2937",color:"#fff",padding:"7px 10px",borderRadius:6,fontSize:12,fontWeight:500,whiteSpace:"nowrap",fontFamily:"'Open Sans',sans-serif",boxShadow:"0 6px 16px rgba(15,23,32,.25)",pointerEvents:"none",zIndex:5}}>
+            <span style={{position:"absolute",top:-4,right:24,width:8,height:8,background:"#1f2937",transform:"rotate(45deg)"}}/>
+            Remove {selectedListings.length-pdfCap} listing{selectedListings.length-pdfCap===1?"":"s"} to download (max {pdfCap})
+          </div>}
+          <button type="button" onClick={handleDownloadPdf} disabled={pdfDisabled} title={pdfOverCap?"":pdfTitle} style={{...MK_SEND_BTN,...(pdfDisabled?{opacity:.5,cursor:"not-allowed"}:{})}} onMouseEnter={e=>{if(!pdfDisabled)mkSendBtnHover(e);}} onMouseLeave={e=>{if(!pdfDisabled)mkSendBtnLeave(e);}}>
+            <span>{pdfBusy?"Generating…":"Download PDF"}</span>
+            <Ic name={pdfBusy?"Sync":"Import"} size={13} style={{color:"#a0a8b8",transition:"color .15s"}}/>
           </button>
         </div>
       </div>
@@ -1063,23 +1176,11 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
         .pm-print-page{transform:scale(1.33333)!important;transform-origin:top left!important;page-break-after:always;break-after:page;margin:0 0 264px 0!important;flex-shrink:0!important}
         .pm-print-page:last-child{page-break-after:auto;break-after:auto;margin-bottom:0!important}
       }`}</style>
-      <div className="pm-print-area" style={{flex:stacked?"0 0 auto":1,overflow:stacked?"visible":"auto",padding:0,background:"#ededed",position:"relative"}}>
-        {titleOpen&&<div style={{padding:"14px 16px",background:"#eef1f6",borderBottom:"1px solid #d5d9e2",position:"relative"}}>
-          <input value={titleMode} onChange={e=>setTitleMode(e.target.value)} placeholder="Print Title" style={{width:"100%",padding:"12px 36px 12px 14px",border:"1px solid #d4d4e8",borderRadius:6,background:"#fff",fontSize:13,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none",boxSizing:"border-box"}}/>
-          <button type="button" onClick={()=>setTitleOpen(false)} aria-label="Close" style={{position:"absolute",top:22,right:24,width:24,height:24,border:"none",background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#94a3b8"}}>
-            <Ic name="Close" size={16}/>
-          </button>
-        </div>}
-        {messageOpen&&<div style={{padding:"14px 16px",background:"#eef1f6",borderBottom:"1px solid #d5d9e2",position:"relative"}}>
-          <textarea value={customMessage} onChange={e=>setCustomMessage(e.target.value)} placeholder="Enter Message" style={{width:"100%",minHeight:120,padding:"12px 36px 12px 14px",border:"1px solid #d4d4e8",borderRadius:6,background:"#fff",fontSize:13,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none",resize:"vertical",boxSizing:"border-box"}}/>
-          <button type="button" onClick={()=>setMessageOpen(false)} aria-label="Close" style={{position:"absolute",top:18,right:24,width:24,height:24,border:"none",background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#94a3b8"}}>
-            <Ic name="Close" size={16}/>
-          </button>
-        </div>}
+      <div ref={printAreaRef} className="pm-print-area" style={{flex:stacked?"0 0 auto":1,overflow:stacked?"visible":"auto",padding:0,background:"#ededed",position:"relative"}}>
         <div style={{padding:"24px 0",display:"flex",flexDirection:"column",gap:24,alignItems:"center",fontFamily:"'Open Sans',sans-serif",color:"#58585a",fontSize:12,lineHeight:1.4}}>
-          {selectedListings.length?(template==="complete"
-            ?selectedListings.map((l,i)=>renderPrintCard(l,i))
-            :chunkArr(selectedListings,CARDS_PER_PAGE[template]||2).map((pg,pi)=>{
+          {orderedListings.length?(template==="complete"
+            ?orderedListings.map((l,i)=>renderPrintCard(l,i))
+            :chunkArr(orderedListings,CARDS_PER_PAGE[template]||2).map((pg,pi)=>{
               const cardsStyle=template==="detail"?{padding:15,display:"flex",flexDirection:"column",gap:18,flex:1,overflow:"hidden"}:isDouble?{padding:15,display:"grid",gridTemplateColumns:narrow?"1fr":"1fr 1fr",gap:15,flex:1,overflow:"hidden",alignContent:"start"}:{padding:15,display:"flex",flexDirection:"column",gap:15,flex:1,overflow:"hidden"};
               return<div key={pi} className="pm-print-page" style={{width:narrow?"100%":612,height:narrow?"auto":792,maxWidth:"100%",background:"#fff",border:"1px solid #c8c8c8",boxShadow:"0 1px 3px rgba(0,0,0,.08)",overflow:"hidden",display:"flex",flexDirection:"column",breakInside:"avoid",pageBreakAfter:"always"}}>
                 {darkPageHeader()}
@@ -1882,7 +1983,7 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
     {(()=>{const dis=!saveTitle.trim()||saveBusy||!portfolioAccount;const onSave=async()=>{if(dis)return;setSaveBusy(true);try{const criteria={price:priceF||"",beds:bedsF||"",baths:bathsF||"",sqft:sqftF||"",types:Array.isArray(typeF)?typeF:[]};await window.vPortfolioApi.createSavedSearch(portfolioAccount.id,saveTitle.trim(),criteria,saveAlert?"daily":"off");setSaveOpen(false);setSaveTitle("");setSaveShare(false);setSaveAlert(false);setSavedSearchesVersion(v=>v+1);}catch(e){window.alert("Save failed: "+(e?.message||e));}finally{setSaveBusy(false);}};return<button disabled={dis} onClick={onSave} style={{height:32,width:96,padding:0,borderRadius:6,border:"1px solid "+(dis?"#eceef3":"#d5d9e2"),background:"#fff",fontSize:11,fontWeight:600,color:dis?"#cbd5e1":"#a0a8b8",cursor:dis?"not-allowed":"pointer",fontFamily:"'Open Sans',sans-serif",transition:"all .15s",letterSpacing:".04em",textTransform:"uppercase",display:"inline-flex",alignItems:"center",justifyContent:"center"}} onMouseEnter={e=>{if(dis)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="#fff";e.currentTarget.style.color=dis?"#cbd5e1":"#a0a8b8";e.currentTarget.style.borderColor=dis?"#eceef3":"#d5d9e2";}}>{saveBusy?"Saving…":"Save"}</button>;})()}
   </div>
 </div></div>}
-{selectedCount>0&&<ListingsBulkBar count={selectedCount} onClear={clearSel} onAction={key=>{if(key==="tour"&&onTour){onTour();return;}setSuggestOpen(key==="suggest");setEmailOpen(key==="email");setPrintOpen(key==="print");}}/>}
+{selectedCount>0&&<ListingsBulkBar count={selectedCount} onClear={()=>{clearSel();setSuggestOpen(false);setEmailOpen(false);setPrintOpen(false);}} onAction={key=>{if(key==="tour"&&onTour){onTour();return;}setSuggestOpen(key==="suggest");setEmailOpen(key==="email");setPrintOpen(key==="print");}}/>}
 {actModal&&actModal.action==="email"&&<EmailComposer contact={actModal.contact} onClose={()=>setActModal(null)} onLog={act=>{if(onLogActivity)onLogActivity(act);setActModal(null);}}/>}
 {actModal&&actModal.action!=="email"&&<ActivityModalShared contact={actModal.contact} action={actModal.action} onClose={()=>setActModal(null)} onLog={act=>{if(onLogActivity)onLogActivity(act);setActModal(null);}}/>}
 </div>;}
@@ -2564,7 +2665,7 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
 {suggestOpen&&<SuggestListingsPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setSuggestOpen(false)}/>}
 {emailOpen&&<EmailMarketingPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setEmailOpen(false)}/>}
 {printOpen&&<PrintMarketingPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setPrintOpen(false)}/>}
-{selectedCount>0&&<ListingsBulkBar count={selectedCount} onClear={clearSel} onAction={key=>{setSuggestOpen(key==="suggest");setEmailOpen(key==="email");setPrintOpen(key==="print");if(key==="tour")setVm("tour");}}/>}
+{selectedCount>0&&<ListingsBulkBar count={selectedCount} onClear={()=>{clearSel();setSuggestOpen(false);setEmailOpen(false);setPrintOpen(false);}} onAction={key=>{setSuggestOpen(key==="suggest");setEmailOpen(key==="email");setPrintOpen(key==="print");if(key==="tour")setVm("tour");}}/>}
 {actModal&&actModal.action==="email"&&<EmailComposer contact={actModal.contact} onClose={()=>setActModal(null)} onLog={()=>setActModal(null)}/>}
 {actModal&&actModal.action!=="email"&&<ActivityModalShared contact={actModal.contact} action={actModal.action} onClose={()=>setActModal(null)} onLog={()=>setActModal(null)}/>}
 </div>;}
