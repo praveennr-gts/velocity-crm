@@ -165,6 +165,20 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .v-busydots span:nth-child(2){animation-delay:.16s}
 .v-busydots span:nth-child(3){animation-delay:.32s}
 @keyframes vBusyDot{0%,100%{opacity:.3;transform:scale(.85)}40%{opacity:1;transform:scale(1)}}
+/* Mute-button awareness pulse. Fires when the agent changes a voice
+   or music option while audio is muted — draws attention to the
+   mute toggle so they realize why they're not hearing anything.
+   Two scale pulses with a gold halo + the gold #F4BD58 brand color
+   (same accent as the orbit indicator). Hard-coded to 1.4s; the
+   parent state clears the className after the animation completes. */
+@keyframes vMuteFlash{
+  0%{transform:scale(1);box-shadow:0 0 0 0 rgba(244,189,88,.7)}
+  20%{transform:scale(1.45);box-shadow:0 0 0 8px rgba(244,189,88,.35)}
+  40%{transform:scale(1);box-shadow:0 0 0 14px rgba(244,189,88,0)}
+  60%{transform:scale(1.35);box-shadow:0 0 0 8px rgba(244,189,88,.35)}
+  100%{transform:scale(1);box-shadow:0 0 0 14px rgba(244,189,88,0)}
+}
+.v-mute-flash{animation:vMuteFlash 1.4s ease-out 1}
 /* Avatar orbit indicator — fires after OAuth popup closes while we
    finalize the connection. A glowing #F4BD58 dot orbits the avatar
    perimeter (44px ring outside the 40px circle) with a fading "comet"
@@ -265,7 +279,7 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 <script type="text/babel" src="js/dashboard-page.jsx?v=89"></script>
 <!-- Social Marketing surface — Phase 1 of the Listing → Social workflow.
      Loads BEFORE app.jsx because app.jsx references SocialMarketingPage. -->
-<script type="text/babel" src="js/social-marketing.jsx?v=155"></script>
+<script type="text/babel" src="js/social-marketing.jsx?v=156"></script>
 <script type="text/babel" src="js/inbox-page.jsx?v=1"></script>
 <script type="text/babel" src="js/calendar-page.jsx?v=1"></script>
 <script type="text/babel" src="js/api-test-panel.jsx?v=1"></script>

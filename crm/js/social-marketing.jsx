@@ -740,7 +740,7 @@ function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRa
   );
 }
 
-function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusText,priceText,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,tone,audioMuted,onToggleMute,postType,voice}){
+function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusText,priceText,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,tone,audioMuted,onToggleMute,muteFlash,postType,voice}){
   // aspectRatio: "9:16" (Reels/TikTok), "1:1" (IG feed), "16:9" (LinkedIn/FB)
   // headline / subhead / statusText: optional agent overrides for the
   //   text overlays. Default to listing.addr / listing.city / auto-
@@ -912,9 +912,13 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
           <button
             onClick={(e)=>{e.stopPropagation();onToggleMute();}}
             title={audioMuted?"Unmute":"Mute"}
-            style={{position:"absolute",top:10,right:10,width:26,height:26,borderRadius:"50%",background:"rgba(0,0,0,.4)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:20,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",opacity:.55,transition:"opacity .15s, background .15s, transform .15s"}}
-            onMouseEnter={e=>{e.currentTarget.style.opacity="1";e.currentTarget.style.background="rgba(0,0,0,.65)";e.currentTarget.style.transform="scale(1.08)";}}
-            onMouseLeave={e=>{e.currentTarget.style.opacity=".55";e.currentTarget.style.background="rgba(0,0,0,.4)";e.currentTarget.style.transform="";}}
+            // v-mute-flash class triggers the keyframe pulse defined in
+            // velocity_crm.html. Driven by parent state that flips true
+            // for ~1.4s when the agent changes voice/music while muted.
+            className={muteFlash?"v-mute-flash":undefined}
+            style={{position:"absolute",top:10,right:10,width:26,height:26,borderRadius:"50%",background:muteFlash?"rgba(244,189,88,.85)":"rgba(0,0,0,.4)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:20,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",opacity:muteFlash?1:.55,transition:"opacity .15s, background .15s, transform .15s"}}
+            onMouseEnter={e=>{if(muteFlash)return;e.currentTarget.style.opacity="1";e.currentTarget.style.background="rgba(0,0,0,.65)";e.currentTarget.style.transform="scale(1.08)";}}
+            onMouseLeave={e=>{if(muteFlash)return;e.currentTarget.style.opacity=".55";e.currentTarget.style.background="rgba(0,0,0,.4)";e.currentTarget.style.transform="";}}
           >
             <Ic name={audioMuted?"VolumeX":"Volume2"} size={13}/>
           </button>
@@ -1433,7 +1437,6 @@ function VolumeBars({value,onChange}){
           <div
             key={key}
             onClick={()=>onChange(key)}
-            title={key.charAt(0).toUpperCase()+key.slice(1)+" volume"}
             style={{
               width:7,
               height:h,
@@ -2393,6 +2396,25 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // preview panel flips this, and the music useEffect re-runs to start
   // playback when unmuted.
   const[audioMuted,setAudioMuted]=useState(true);
+  // Mute-button awareness flash. When the agent changes the voice or
+  // music dropdown while audio is muted, briefly pulse the mute
+  // button on the preview so they realize what's about to happen on
+  // unmute. Without this, picking through voices feels broken — they
+  // hear nothing and don't know it's the mute toggle's fault.
+  const[muteFlash,setMuteFlash]=useState(false);
+  const prevVoiceRef=useRef(voice);
+  const prevMusicRef=useRef(music);
+  useEffect(()=>{
+    const voiceChanged=prevVoiceRef.current!==voice;
+    const musicChanged=prevMusicRef.current!==music;
+    prevVoiceRef.current=voice;
+    prevMusicRef.current=music;
+    if((voiceChanged||musicChanged)&&audioMuted){
+      setMuteFlash(true);
+      const t=setTimeout(()=>setMuteFlash(false),1400);
+      return()=>clearTimeout(t);
+    }
+  },[voice,music,audioMuted]);
   // Render trigger state. True while a Shotstack render submission is
   // in flight (POST /social-posts/:id/render). The actual MP4
   // generation happens server-side / async; the button just shows
@@ -3131,6 +3153,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               voice={voice}
               audioMuted={audioMuted}
               onToggleMute={()=>setAudioMuted(m=>!m)}
+              muteFlash={muteFlash}
               postType={postType}
             />
             {/* Stage 4: real-music playback in the preview. Hidden
