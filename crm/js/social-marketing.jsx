@@ -1478,7 +1478,16 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
     alignItems:"center",
     justifyContent:"space-between",
     gap:8,
-    ...(open?{borderBottomLeftRadius:0,borderBottomRightRadius:0,borderBottomColor:"#2d2640",position:"relative",zIndex:51}:{borderBottomColor:"#2d2640"}),
+    // Set BOTH borderBottomLeftRadius and -RightRadius explicitly in
+    // each state — React's diffing sometimes leaves the open-state's
+    // 0-radius "stuck" on the DOM when the panel closes because the
+    // closed-state spread only resets other props. Explicit values in
+    // both states guarantees clean reconciliation. Same trick we use
+    // for borderBottomColor below.
+    ...(open
+      ?{borderBottomLeftRadius:0,borderBottomRightRadius:0,borderBottomColor:"#2d2640",position:"relative",zIndex:51}
+      :{borderBottomLeftRadius:6,borderBottomRightRadius:6,borderBottomColor:"#2d2640"}
+    ),
   };
   return (
     <div ref={ref} style={{position:"relative"}}>
@@ -1494,9 +1503,13 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
             return (
               <div
                 onClick={()=>{if(!selected)onChange("none");setOpen(false);}}
-                style={{padding:"9px 12px 9px 28px",fontSize:12.5,color:selected?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:selected?"rgba(90,82,224,.14)":"transparent",position:"relative",fontWeight:selected?600:400}}
-                onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.22)";e.currentTarget.style.color="#fff";}}}
-                onMouseLeave={e=>{if(!selected){e.currentTarget.style.background="transparent";e.currentTarget.style.color="#cbd5e1";}}}
+                // No selected-bg (matches the rest of the panel); ✓
+                // marks selection. mouseLeave always resets so
+                // selecting from a hover state doesn't leave the
+                // hover bg stuck.
+                style={{padding:"9px 12px 9px 28px",minHeight:34,boxSizing:"border-box",display:"flex",alignItems:"center",fontSize:12.5,color:selected?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:"transparent",position:"relative",fontWeight:selected?600:400}}
+                onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.10)";e.currentTarget.style.color="#fff";}}}
+                onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=selected?"#a5b4fc":"#cbd5e1";}}
               >
                 {selected&&(<span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1}}>✓</span>)}
                 None
@@ -1546,10 +1559,14 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
                   return (
                     <div
                       key={t.id}
-                      onClick={()=>{if(!selected)onChange(t.id);setOpen(false);}}
-                      style={{padding:"9px 12px",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:"transparent",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #2d2640",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}
+                      // Keep the menu open after a track pick so the
+                      // agent can audition multiple tracks without
+                      // reopening (same UX as VoiceSelect). Click
+                      // outside (or the trigger again) to close.
+                      onClick={()=>{if(!selected)onChange(t.id);}}
+                      style={{padding:"9px 12px",minHeight:34,boxSizing:"border-box",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:"transparent",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #2d2640",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}
                       onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.10)";e.currentTarget.style.color="#fff";}}}
-                      onMouseLeave={e=>{if(!selected){e.currentTarget.style.background="transparent";e.currentTarget.style.color="#94a3b8";}}}
+                      onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=selected?"#a5b4fc":"#94a3b8";}}
                     >
                       <span style={{display:"inline-flex",alignItems:"center",gap:10,minWidth:0}}>
                         <span style={{width:14,display:"inline-flex",justifyContent:"center",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1,flexShrink:0}}>{selected?"✓":""}</span>
@@ -1619,7 +1636,16 @@ function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
     alignItems:"center",
     justifyContent:"space-between",
     gap:8,
-    ...(open?{borderBottomLeftRadius:0,borderBottomRightRadius:0,borderBottomColor:"#2d2640",position:"relative",zIndex:51}:{borderBottomColor:"#2d2640"}),
+    // Set BOTH borderBottomLeftRadius and -RightRadius explicitly in
+    // each state — React's diffing sometimes leaves the open-state's
+    // 0-radius "stuck" on the DOM when the panel closes because the
+    // closed-state spread only resets other props. Explicit values in
+    // both states guarantees clean reconciliation. Same trick we use
+    // for borderBottomColor below.
+    ...(open
+      ?{borderBottomLeftRadius:0,borderBottomRightRadius:0,borderBottomColor:"#2d2640",position:"relative",zIndex:51}
+      :{borderBottomLeftRadius:6,borderBottomRightRadius:6,borderBottomColor:"#2d2640"}
+    ),
   };
   return (
     <div ref={ref} style={{position:"relative"}}>
@@ -1635,9 +1661,13 @@ function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
             return (
               <div
                 onClick={()=>{if(!selected)onChange("none");setOpen(false);}}
-                style={{padding:"9px 12px 9px 28px",fontSize:12.5,color:selected?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:selected?"rgba(90,82,224,.14)":"transparent",position:"relative",fontWeight:selected?600:400}}
-                onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.22)";e.currentTarget.style.color="#fff";}}}
-                onMouseLeave={e=>{if(!selected){e.currentTarget.style.background="transparent";e.currentTarget.style.color="#cbd5e1";}}}
+                // No selected-bg (matches the rest of the panel); ✓
+                // marks selection. mouseLeave always resets so
+                // selecting from a hover state doesn't leave the
+                // hover bg stuck.
+                style={{padding:"9px 12px 9px 28px",minHeight:34,boxSizing:"border-box",display:"flex",alignItems:"center",fontSize:12.5,color:selected?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:"transparent",position:"relative",fontWeight:selected?600:400}}
+                onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.10)";e.currentTarget.style.color="#fff";}}}
+                onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=selected?"#a5b4fc":"#cbd5e1";}}
               >
                 {selected&&(<span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1}}>✓</span>)}
                 None
@@ -1680,9 +1710,16 @@ function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
                     <div
                       key={v.value}
                       onClick={()=>{if(!selected)onChange(v.value);/* keep open for audition */}}
-                      style={{padding:"9px 12px",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:"transparent",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #2d2640",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}
+                      // minHeight locks the row at 34px regardless of
+                      // whether the icon is present, so selecting a
+                      // row doesn't push siblings around.
+                      style={{padding:"9px 12px",minHeight:34,boxSizing:"border-box",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:"transparent",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #2d2640",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}
                       onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.10)";e.currentTarget.style.color="#fff";}}}
-                      onMouseLeave={e=>{if(!selected){e.currentTarget.style.background="transparent";e.currentTarget.style.color="#94a3b8";}}}
+                      // mouseLeave always resets — gating on !selected
+                      // left the hover bg "stuck" when the user
+                      // clicked an unselected row (selection flipped
+                      // mid-leave, so the cleanup branch bailed out).
+                      onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=selected?"#a5b4fc":"#94a3b8";}}
                     >
                       <span style={{display:"inline-flex",alignItems:"center",gap:10,minWidth:0}}>
                         <span style={{width:14,display:"inline-flex",justifyContent:"center",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1,flexShrink:0}}>{selected?"✓":""}</span>
