@@ -171,6 +171,17 @@ export async function selectTrackForRender(
   for (const t of candidates) {
     if (await fileExists(t.file)) present.push(t);
   }
-  if (present.length === 0) return null;
-  return present[Math.floor(Math.random() * present.length)]!;
+  if (present.length > 0) {
+    return present[Math.floor(Math.random() * present.length)]!;
+  }
+  // Cross-style fallback. If the requested style has no available
+  // tracks on disk yet (operator hasn't curated that mood), pick any
+  // available track from the whole library so the post still gets
+  // music. Most useful during the demo-prep / one-track-curated phase;
+  // once each style has its own files, the in-style path above always
+  // wins. Logs nothing — this is expected behavior, not an error.
+  for (const t of MUSIC_TRACKS) {
+    if (await fileExists(t.file)) return t;
+  }
+  return null;
 }

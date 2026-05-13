@@ -61,17 +61,26 @@ export interface VoiceSynthesisInput {
 // (The full Azure catalog has ~400+ voices; this list is the curated
 // subset that matches the voice options exposed to agents in the
 // composer. Keep in sync with VOICE_PRESETS in social-marketing.jsx.)
+// Curated for perceptual DISTINCTNESS. Azure has dozens of
+// "professional female" voices that sound nearly identical — we pick
+// from different age / register / mood buckets so the agent's voice
+// dropdown feels like real choices instead of variants on a theme.
 const VOICE_PRESETS: Record<string, string> = {
   // Female voices
   aria:    'en-US-AriaNeural',         // friendly, professional
-  jenny:   'en-US-JennyNeural',        // warm, conversational (Azure default)
-  amber:   'en-US-AmberNeural',        // energetic, upbeat
-  emma:    'en-US-EmmaNeural',         // calm, refined
+  jenny:   'en-US-JennyNeural',        // warm, gentle
+  ava:     'en-US-AvaNeural',          // casual, younger
   // Male voices
-  guy:     'en-US-GuyNeural',          // confident, friendly
-  davis:   'en-US-DavisNeural',        // mature, authoritative
-  tony:    'en-US-TonyNeural',         // casual, upbeat
-  brandon: 'en-US-BrandonNeural',      // warm, professional
+  andrew:  'en-US-AndrewNeural',       // deep, conversational
+  davis:   'en-US-DavisNeural',        // mature, casual
+  tony:    'en-US-TonyNeural',         // friendly, upbeat
+  // Legacy aliases — kept so old saved posts that referenced
+  // amber/guy/emma/brandon don't break. Maps to nearest equivalent
+  // in the new lineup. Remove after a migration window.
+  amber:   'en-US-AriaNeural',
+  guy:     'en-US-AndrewNeural',
+  emma:    'en-US-JennyNeural',
+  brandon: 'en-US-DavisNeural',
 };
 const DEFAULT_VOICE = 'en-US-JennyNeural';
 

@@ -567,14 +567,25 @@ function generateNarrationScript(listing,budgetChars){
 // expects the dropdown to be browseable A→Z; "None" is the
 // disable-voiceover option which naturally lives at the top instead
 // of getting buried mid-list.
+// Voices in alpha order with "None" pinned at the top. Mix is chosen
+// to MAXIMIZE perceptual distinctness — Azure has many "professional
+// female" voices that sound very similar (Aria / Amber / Emma all
+// land in the same timbre) so we pick voices from different age /
+// register / mood buckets:
+//   • Andrew = deep, conversational male (very distinct from Davis/Tony)
+//   • Aria = professional energetic female (the classic Azure voice)
+//   • Ava  = casual younger female (clearly different timbre from Aria)
+//   • Davis = casual mature male
+//   • Jenny = warm, gentle female (slower cadence than Aria)
+//   • Tony = friendly upbeat male
 const VOICE_PRESETS=[
-  {value:"none",  label:"None"},
-  {value:"amber", label:"Amber — Energetic Female",    azure:"en-US-AmberNeural",   browserHints:["Microsoft Jenny","Samantha","female"]},
-  {value:"aria",  label:"Aria — Professional Female",  azure:"en-US-AriaNeural",    browserHints:["Microsoft Aria","Karen","Samantha","female"]},
-  {value:"davis", label:"Davis — Casual Male",         azure:"en-US-DavisNeural",   browserHints:["Microsoft Davis","Alex","Daniel","male"]},
-  {value:"guy",   label:"Guy — Newscaster Male",       azure:"en-US-GuyNeural",     browserHints:["Microsoft Guy","Alex","Daniel","male"]},
-  {value:"jenny", label:"Jenny — Warm Female",         azure:"en-US-JennyNeural",   browserHints:["Samantha","Microsoft Aria","Google US English","female"]},
-  {value:"tony",  label:"Tony — Friendly Male",        azure:"en-US-TonyNeural",    browserHints:["Microsoft Tony","Daniel","Alex","male"]},
+  {value:"none",   label:"None"},
+  {value:"andrew", label:"Andrew — Deep Male",          azure:"en-US-AndrewNeural",  browserHints:["Microsoft Mark","Daniel","Alex","male"]},
+  {value:"aria",   label:"Aria — Professional Female",  azure:"en-US-AriaNeural",    browserHints:["Microsoft Aria","Karen","Samantha","female"]},
+  {value:"ava",    label:"Ava — Casual Female",         azure:"en-US-AvaNeural",     browserHints:["Microsoft Aria","Samantha","female"]},
+  {value:"davis",  label:"Davis — Casual Male",         azure:"en-US-DavisNeural",   browserHints:["Microsoft Davis","Alex","Daniel","male"]},
+  {value:"jenny",  label:"Jenny — Warm Female",         azure:"en-US-JennyNeural",   browserHints:["Samantha","Microsoft Aria","Google US English","female"]},
+  {value:"tony",   label:"Tony — Friendly Male",        azure:"en-US-TonyNeural",    browserHints:["Microsoft Tony","Daniel","Alex","male"]},
   // "Your Cloned Voice (Phase 2)" was removed — without an actual
   // voice-cloning provider integration (ElevenLabs Voice Lab, Azure
   // Custom Neural Voice, etc.) it's just a placeholder that creates
@@ -3056,7 +3067,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 // files (cheap re-fetches via 304), but a fresh URL
                 // each time guarantees the right voice plays even
                 // after the operator regenerates the sample set.
-                src={(window.VELOCITY_API_BASE||"http://localhost:3000")+"/voice-samples/"+voice+".mp3?v=2"}
+                src={(window.VELOCITY_API_BASE||"http://localhost:3000")+"/voice-samples/"+voice+".mp3?v=3"}
                 autoPlay
                 muted={audioMuted}
                 style={{display:"none"}}
@@ -3178,13 +3189,16 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               </div>
               <div style={{flex:1,minWidth:0}}>
                 <ToolField label="Music">
+                  {/* Alpha order with "None" pinned at top. Mirrors the
+                      Voice dropdown's pattern — None = disable, then
+                      all real styles A→Z. */}
                   <SimpleSelect value={music} onChange={setMusic} options={[
-                    {value:"none",         label:"No Music"},
-                    {value:"inspirational",label:"Inspirational"},
-                    {value:"cinematic",    label:"Cinematic"},
-                    {value:"upbeat",       label:"Upbeat"},
+                    {value:"none",         label:"None"},
                     {value:"ambient",      label:"Ambient"},
+                    {value:"cinematic",    label:"Cinematic"},
+                    {value:"inspirational",label:"Inspirational"},
                     {value:"luxury",       label:"Luxury"},
+                    {value:"upbeat",       label:"Upbeat"},
                   ]}/>
                   {/* Helper hints under the dropdown were removed —
                       they threw off the Tools column row alignment.
