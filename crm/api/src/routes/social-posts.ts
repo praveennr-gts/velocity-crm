@@ -454,7 +454,14 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     // post.music can be either a style ("cinematic") or a specific
     // track id ("cinematic-1"). selectTrackForRender accepts either.
     const selectedTrack = await selectTrackForRender(post.music || 'none', musicFileExists);
-    const musicUrl = selectedTrack ? `${publicBase}/music/${selectedTrack.file}` : undefined;
+    // Music URL is only included when CRM_API_PUBLIC_URL is set.
+    // Shotstack workers can't fetch from localhost — without a public
+    // URL the render would fail trying to load the audio. Mock mode
+    // doesn't actually fetch URLs so it's fine without publicBase;
+    // live mode silently skips music when there's no public URL,
+    // producing a silent-but-otherwise-correct MP4 the agent can
+    // still preview to verify photos + animations.
+    const musicUrl = (selectedTrack && publicBase) ? `${publicBase}/music/${selectedTrack.file}` : undefined;
     // Voice synthesis at render time. Previously the composer's
     // Generate Voice button pre-synthesized the audio and stored it
     // on the post row; we removed that button to simplify the UI.
@@ -462,6 +469,13 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     // script, we synthesize on the fly here and cache the result
     // on the post row so subsequent renders of the same post don't
     // burn additional Azure quota.
+    //
+    // Voice URL caveat: same Shotstack-fetch problem as music.
+    // narrationAudioUrl is a base64 data: URL which Shotstack's
+    // render workers won't accept — they want https URLs. So when
+    // there's no public CRM_API_PUBLIC_URL configured AND we're
+    // in live Shotstack mode, we skip voice too. Mock mode doesn't
+    // fetch anything so data: URLs pass through fine.
     let voiceoverUrl: string | undefined = post.narrationAudioUrl || undefined;
     if (!voiceoverUrl && post.voice && post.voice !== 'none' && post.narrationScript?.trim()) {
       try {
@@ -483,6 +497,14 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       }
     }
 
+    // Strip data: URL voiceover when running live Shotstack without
+    // a public CRM URL — Shotstack workers need https. Mock mode is
+    // permissive (no actual fetch happens) so data: URLs are fine
+    // there. Once we have CRM_API_PUBLIC_URL configured we'll switch
+    // to serving the synth audio from a public /voiceovers/<id>.mp3
+    // route and stop passing data: URLs entirely.
+    const safeVoiceoverUrl = (isShotstackLive() && !publicBase && voiceoverUrl?.startsWith('data:'))
+      ? undefined : voiceoverUrl;
     const edit = buildShotstackEdit({
       postId: id,
       photos: finalPhotos,
@@ -490,7 +512,7 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       aspectRatio: post.aspectRatio as '9:16' | '1:1' | '16:9',
       callbackUrl: isShotstackLive() ? callbackUrl : undefined,
       musicUrl,
-      voiceoverUrl,
+      voiceoverUrl: safeVoiceoverUrl,
     });
 
     // Submit to Shotstack (or trigger mock).

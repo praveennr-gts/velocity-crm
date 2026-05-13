@@ -163,5 +163,82 @@ export async function submitRender(edit: ShotstackEdit): Promise<ShotstackSubmit
   if (!data.success || !data.response?.id) {
     throw new Error(`Shotstack render submit unexpected response: ${JSON.stringify(data)}`);
   }
-  return { jobId: data.response.id, mock: false };
+  const jobId = data.response.id;
+  // Kick off server-side polling — Shotstack normally webhooks back
+  // when the render finishes, but that requires a public URL for the
+  // CRM API (CRM_API_PUBLIC_URL). For local dev without a tunnel,
+  // we poll Shotstack's GET /render/:id endpoint until the render
+  // hits 'done' or 'failed', then route the result through the same
+  // mockCallbackDispatcher the in-process mock uses. Frontend's
+  // 6-second poll picks up the resulting post-row update.
+  void pollRenderUntilDone(jobId);
+  return { jobId, mock: false };
+}
+
+/**
+ * Poll Shotstack until the render finishes. Used in live mode when no
+ * public webhook URL is configured — we drive the "render done" event
+ * via polling instead of waiting for a callback we'd never receive.
+ *
+ * Polls every 5 seconds for up to 5 minutes (60 attempts). When the
+ * render hits 'done' (success) or 'failed' (error), the registered
+ * mock callback dispatcher fires with the same payload shape Shotstack
+ * would have webhooked us — so the route handler doesn't need to know
+ * whether the event came from polling or a real webhook.
+ *
+ * Errors during polling (network blips, Shotstack 5xx, etc.) don't
+ * abort the poll loop — they just log and try again next tick. The
+ * 5-minute cap is the safety valve.
+ */
+async function pollRenderUntilDone(jobId: string): Promise<void> {
+  const POLL_INTERVAL_MS = 5000;
+  const MAX_ATTEMPTS = 60;
+  let attempts = 0;
+  const tick = async () => {
+    attempts++;
+    if (attempts > MAX_ATTEMPTS) {
+      console.warn(`[shotstack] poll timeout for ${jobId} after ${MAX_ATTEMPTS} attempts`);
+      return;
+    }
+    try {
+      const res = await fetch(`${SHOTSTACK_BASE()}/render/${jobId}`, {
+        headers: { 'x-api-key': env.SHOTSTACK_API_KEY! },
+      });
+      if (!res.ok) {
+        console.warn(`[shotstack] poll ${jobId}: HTTP ${res.status} — retrying`);
+        setTimeout(tick, POLL_INTERVAL_MS);
+        return;
+      }
+      const data = await res.json() as { response?: { status: string; url?: string; error?: string } };
+      const status = data.response?.status;
+      if (status === 'done') {
+        console.log(`[shotstack] ${jobId} done — ${data.response?.url}`);
+        if (mockCallbackDispatcher) {
+          await mockCallbackDispatcher({
+            type: 'render', action: 'render',
+            id: jobId, status: 'done',
+            url: data.response?.url,
+          });
+        }
+        return;
+      }
+      if (status === 'failed') {
+        console.warn(`[shotstack] ${jobId} failed: ${data.response?.error}`);
+        if (mockCallbackDispatcher) {
+          await mockCallbackDispatcher({
+            type: 'render', action: 'render',
+            id: jobId, status: 'failed',
+            error: data.response?.error,
+          });
+        }
+        return;
+      }
+      // queued / fetching / rendering / saving — keep polling
+      setTimeout(tick, POLL_INTERVAL_MS);
+    } catch (err: any) {
+      console.warn(`[shotstack] poll error for ${jobId}:`, err?.message);
+      setTimeout(tick, POLL_INTERVAL_MS);
+    }
+  };
+  setTimeout(tick, POLL_INTERVAL_MS);
 }
