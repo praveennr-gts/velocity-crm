@@ -947,6 +947,15 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     reply.header('content-length', stat.size);
     // Allow caching — tracks are immutable for the life of the file.
     reply.header('cache-control', 'public, max-age=86400');
+    // CRITICAL: override Helmet's default Cross-Origin-Resource-Policy:
+    // same-origin so the browser allows the CRM frontend (different
+    // origin than the API in dev — page on file:// or localhost:8000,
+    // API on localhost:3000) to actually load the MP3. Without this,
+    // the <audio> element's fetch returns
+    // ERR_BLOCKED_BY_RESPONSE.NotSameOrigin and playback fails silently.
+    // Static audio is intentionally public, no sensitive headers
+    // returned — cross-origin is safe.
+    reply.header('cross-origin-resource-policy', 'cross-origin');
     return reply.send(createReadStream(full));
   });
 
@@ -984,6 +993,10 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     reply.header('content-length', stat.size);
     // Samples are immutable for the life of the file — long cache.
     reply.header('cache-control', 'public, max-age=86400');
+    // Same Cross-Origin-Resource-Policy override as /music — without
+    // this Helmet's default same-origin policy blocks the browser
+    // from loading the MP3 across the dev API/frontend origin split.
+    reply.header('cross-origin-resource-policy', 'cross-origin');
     return reply.send(createReadStream(full));
   });
 
