@@ -563,13 +563,17 @@ function generateNarrationScript(listing,budgetChars){
 // each preset to the closest voice available on the agent's machine
 // (so Mac agents hear something close to the production voice; Win
 // agents get a rougher approximation).
+// Voices in alpha order with "None" pinned at the top. The agent
+// expects the dropdown to be browseable A→Z; "None" is the
+// disable-voiceover option which naturally lives at the top instead
+// of getting buried mid-list.
 const VOICE_PRESETS=[
-  {value:"none",  label:"No Voiceover"},
-  {value:"jenny", label:"Jenny — Warm Female",         azure:"en-US-JennyNeural",   browserHints:["Samantha","Microsoft Aria","Google US English","female"]},
-  {value:"aria",  label:"Aria — Professional Female",  azure:"en-US-AriaNeural",    browserHints:["Microsoft Aria","Karen","Samantha","female"]},
+  {value:"none",  label:"None"},
   {value:"amber", label:"Amber — Energetic Female",    azure:"en-US-AmberNeural",   browserHints:["Microsoft Jenny","Samantha","female"]},
+  {value:"aria",  label:"Aria — Professional Female",  azure:"en-US-AriaNeural",    browserHints:["Microsoft Aria","Karen","Samantha","female"]},
   {value:"davis", label:"Davis — Casual Male",         azure:"en-US-DavisNeural",   browserHints:["Microsoft Davis","Alex","Daniel","male"]},
   {value:"guy",   label:"Guy — Newscaster Male",       azure:"en-US-GuyNeural",     browserHints:["Microsoft Guy","Alex","Daniel","male"]},
+  {value:"jenny", label:"Jenny — Warm Female",         azure:"en-US-JennyNeural",   browserHints:["Samantha","Microsoft Aria","Google US English","female"]},
   {value:"tony",  label:"Tony — Friendly Male",        azure:"en-US-TonyNeural",    browserHints:["Microsoft Tony","Daniel","Alex","male"]},
   // "Your Cloned Voice (Phase 2)" was removed — without an actual
   // voice-cloning provider integration (ElevenLabs Voice Lab, Azure
@@ -3046,7 +3050,13 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
             {voice!=="none"&&voiceSamplePlaying&&!audioMuted&&(
               <audio
                 ref={voiceSampleRef}
-                src={(window.VELOCITY_API_BASE||"http://localhost:3000")+"/voice-samples/"+voice+".mp3"}
+                // Cache-bust the sample URL on each voice change so the
+                // browser doesn't serve a stale copy from disk. The
+                // server still sets 24h Cache-Control on the static
+                // files (cheap re-fetches via 304), but a fresh URL
+                // each time guarantees the right voice plays even
+                // after the operator regenerates the sample set.
+                src={(window.VELOCITY_API_BASE||"http://localhost:3000")+"/voice-samples/"+voice+".mp3?v=2"}
                 autoPlay
                 muted={audioMuted}
                 style={{display:"none"}}
