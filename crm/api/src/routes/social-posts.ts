@@ -269,6 +269,19 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     if (body.renderedVideoDurationMs !== undefined) update.renderedVideoDurationMs = body.renderedVideoDurationMs;
     if (body.narrationAudioUrl !== undefined) update.narrationAudioUrl = body.narrationAudioUrl;
 
+    // Invalidate the cached voiceover when any input that drives
+    // synthesis changes (script text, voice id, tone-derived rate).
+    // The next render re-synthesizes with the new values. Skip when
+    // the caller explicitly passed narrationAudioUrl in the body
+    // (they're authoritative — they may be saving a fresh synth).
+    if (body.narrationAudioUrl === undefined) {
+      const inputChanged =
+        (body.narrationScript !== undefined && body.narrationScript !== existing[0]!.narrationScript) ||
+        (body.voice !== undefined && body.voice !== existing[0]!.voice) ||
+        (body.tone !== undefined && body.tone !== existing[0]!.tone);
+      if (inputChanged) update.narrationAudioUrl = null;
+    }
+
     if (Object.keys(update).length === 0) return existing[0];
 
     const [updated] = await db.update(schema.socialPosts)
@@ -442,12 +455,33 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     // track id ("cinematic-1"). selectTrackForRender accepts either.
     const selectedTrack = await selectTrackForRender(post.music || 'none', musicFileExists);
     const musicUrl = selectedTrack ? `${publicBase}/music/${selectedTrack.file}` : undefined;
-    // Stage 3 stores the voiceover audio URL on the post row directly
-    // (narrationAudioUrl, written by /synthesize-voice). data: URLs DO
-    // work in Shotstack's audio asset src but are size-limited; a
-    // future pass will swap that for an S3-hosted URL for larger
-    // narrations.
-    const voiceoverUrl = post.narrationAudioUrl || undefined;
+    // Voice synthesis at render time. Previously the composer's
+    // Generate Voice button pre-synthesized the audio and stored it
+    // on the post row; we removed that button to simplify the UI.
+    // Now if narrationAudioUrl is null AND the post has a voice +
+    // script, we synthesize on the fly here and cache the result
+    // on the post row so subsequent renders of the same post don't
+    // burn additional Azure quota.
+    let voiceoverUrl: string | undefined = post.narrationAudioUrl || undefined;
+    if (!voiceoverUrl && post.voice && post.voice !== 'none' && post.narrationScript?.trim()) {
+      try {
+        const rate = post.tone === 'energetic' ? 'fast'
+                   : post.tone === 'luxury'    ? 'slow'
+                   :                              'medium';
+        const result = await synthesizeVoice({ text: post.narrationScript, voice: post.voice, rate });
+        voiceoverUrl = result.audioUrl;
+        // Persist the synth result so future renders of this post
+        // reuse it. Invalidation: when the script changes via PATCH,
+        // the update path nulls narrationAudioUrl (see Stage 3
+        // hydration), which triggers a fresh synth next render.
+        await db.update(schema.socialPosts).set({ narrationAudioUrl: result.audioUrl })
+          .where(eq(schema.socialPosts.id, id));
+        req.log.info({ postId: id, mock: result.mock, chars: post.narrationScript.length },
+          'auto-synthesized voiceover on render');
+      } catch (err: any) {
+        req.log.warn({ err, postId: id }, 'auto-synthesis failed — render will proceed without voiceover');
+      }
+    }
 
     const edit = buildShotstackEdit({
       postId: id,

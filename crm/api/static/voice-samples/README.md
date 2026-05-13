@@ -9,18 +9,26 @@ clicks through the voice list.
 
 | Voice | File | Source voice |
 |---|---|---|
-| jenny  | `jenny.mp3`  | `en-US-JennyNeural`  — warm female |
-| aria   | `aria.mp3`   | `en-US-AriaNeural`   — professional female |
-| amber  | `amber.mp3`  | `en-US-AmberNeural`  — energetic female |
-| davis  | `davis.mp3`  | `en-US-DavisNeural`  — casual male |
-| guy    | `guy.mp3`    | `en-US-GuyNeural`    — newscaster male |
-| tony   | `tony.mp3`   | `en-US-TonyNeural`   — friendly male |
+| aria    | `aria.mp3`    | `en-US-AriaNeural`     — professional female |
+| ava     | `ava.mp3`     | `en-US-AvaNeural`      — casual female |
+| emma    | `emma.mp3`    | `en-US-EmmaNeural`     — refined female |
+| jenny   | `jenny.mp3`   | `en-US-JennyNeural`    — warm female |
+| sonia   | `sonia.mp3`   | `en-GB-SoniaNeural`    — British female |
+| andrew  | `andrew.mp3`  | `en-US-AndrewNeural`   — deep male |
+| brian   | `brian.mp3`   | `en-US-BrianNeural`    — warm male |
+| davis   | `davis.mp3`   | `en-US-DavisNeural`    — casual male |
+| ryan    | `ryan.mp3`    | `en-GB-RyanNeural`     — British male |
+| tony    | `tony.mp3`    | `en-US-TonyNeural`     — friendly male |
 
-Each clip is ~40KB / ~6 seconds. All files use the same canonical
-narration so the agent can compare voices apples-to-apples:
+Each clip is ~25-30KB / ~4-5 seconds. All files use the same
+canonical sentence — the only variable is `<NAME>`, which matches
+the voice's display label so the agent can quickly verify which
+voice they're hearing:
 
-> "Welcome to this beautiful four bedroom home in the heart of the
-> city. Schedule your private tour today."
+> "Hi, I am the [Name] voice. Welcome to your new home."
+
+Short, real-estate-flavored, varied enough phonetically to compare
+voice timbre at a glance.
 
 ## Why these are committed (vs music MP3s which aren't)
 
@@ -54,13 +62,14 @@ Re-run when:
 ### Recipe (bash, run from this folder)
 
 ```bash
-for voice in jenny aria amber davis guy tony; do
-  echo "Synthesizing $voice..."
+for voice in andrew aria ava brian davis emma jenny ryan sonia tony; do
+  name=$(echo "$voice" | sed 's/.*/\u&/')   # Capitalize: andrew → Andrew
+  echo "Synthesizing $voice ($name)..."
   curl -s -X POST http://localhost:3000/social-marketing/synthesize-voice \
     -H "Content-Type: application/json" \
     -H "X-Dev-Org-Id: 00000000-0000-0000-0000-000000000001" \
     -H "X-Dev-Agent-Id: 00000000-0000-0000-0000-000000000002" \
-    -d "{\"text\":\"Welcome to this beautiful four bedroom home in the heart of the city. Schedule your private tour today.\",\"voice\":\"$voice\",\"rate\":\"medium\"}" \
+    -d "{\"text\":\"Hi, I am the $name voice. Welcome to your new home.\",\"voice\":\"$voice\",\"rate\":\"medium\"}" \
     | grep -o '"audioUrl":"data:audio/mp3;base64,[^"]*"' \
     | sed 's/.*base64,//' \
     | sed 's/"$//' \
@@ -68,7 +77,7 @@ for voice in jenny aria amber davis guy tony; do
 done
 ```
 
-Total Azure cost: ~480 characters of neural synthesis. F0 free tier
+Total Azure cost: ~520 characters of neural synthesis. F0 free tier
 covers 500K chars/month, so this is well inside the free quota.
 
 ## Adding a new voice
