@@ -20,15 +20,17 @@ clicks through the voice list.
 | ryan    | `ryan.mp3`    | `en-GB-RyanNeural`     — British male |
 | tony    | `tony.mp3`    | `en-US-TonyNeural`     — friendly male |
 
-Each clip is ~25-30KB / ~4-5 seconds. All files use the same
-canonical sentence — the only variable is `<NAME>`, which matches
-the voice's display label so the agent can quickly verify which
-voice they're hearing:
+Each clip is ~7-8 seconds. All files use the same canonical
+sentence — the only variable is `<NAME>`, which matches the voice's
+display label so the agent can quickly verify which voice they're
+hearing:
 
-> "Hi, I am the [Name] voice. Welcome to your new home."
+> "Hi, I am the [Name] voice. Picture floor-to-ceiling windows,
+>  hardwood floors, and quiet streets at dusk."
 
-Short, real-estate-flavored, varied enough phonetically to compare
-voice timbre at a glance.
+Real-estate-flavored with phonetic variety (/f/, /θ/, /w/, /h/, /k/,
+/s/ + contrasting vowels) — gives the voice a chance to show off
+cadence, accent, and how it handles a comma pause.
 
 ## Why these are committed (vs music MP3s which aren't)
 
@@ -69,7 +71,7 @@ for voice in andrew aria ava brian davis emma jenny ryan sonia tony; do
     -H "Content-Type: application/json" \
     -H "X-Dev-Org-Id: 00000000-0000-0000-0000-000000000001" \
     -H "X-Dev-Agent-Id: 00000000-0000-0000-0000-000000000002" \
-    -d "{\"text\":\"Hi, I am the $name voice. Welcome to your new home.\",\"voice\":\"$voice\",\"rate\":\"medium\"}" \
+    -d "{\"text\":\"Hi, I am the $name voice. Picture floor-to-ceiling windows, hardwood floors, and quiet streets at dusk.\",\"voice\":\"$voice\",\"rate\":\"medium\"}" \
     | grep -o '"audioUrl":"data:audio/mp3;base64,[^"]*"' \
     | sed 's/.*base64,//' \
     | sed 's/"$//' \

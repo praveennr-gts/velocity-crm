@@ -4113,13 +4113,10 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 synthesizes voice server-side if not already cached
                 from a Preview click, so the rendered MP4 always
                 has voiceover when a voice is selected.
-                Helper text above explains the flow once, so the
-                voice samples don't need to repeat instructions
-                every time the agent clicks through voices. */}
-            <div style={{textAlign:"center",fontSize:10.5,color:"#64748b",fontWeight:500,letterSpacing:".15px",marginTop:6,lineHeight:1.4}}>
-              Pick voice, music, and narration — then click <span style={{color:"#94a3b8",fontWeight:600}}>Preview</span> to play your full video.
-            </div>
-            <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:10,marginTop:4}}>
+                Workflow help will be surfaced via a dedicated help
+                affordance later — no inline helper text here so the
+                button pair stays clean. */}
+            <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:10,marginTop:6}}>
               {postType==="video"&&(
                 <button
                   onClick={runPreview}
