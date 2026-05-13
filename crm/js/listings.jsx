@@ -48,6 +48,56 @@ const acresFilterText=v=>{if(!v)return"";const min=v.min||0;const max=v.max>=ACR
 const normAcresValue=v=>typeof v==="object"&&v?{min:Math.max(0,Math.min(v.min??0,ACRES_RANGE_MAX)),max:Math.max(0,Math.min(v.max??ACRES_RANGE_MAX,ACRES_RANGE_MAX))}:{min:0,max:ACRES_RANGE_MAX};
 const multiFilterText=v=>Array.isArray(v)&&v.length?v.join(", "):"";
 
+// Listing row thumbnail with a hover-triggered image carousel.
+// On hover the thumb shows a floating preview (positioned via fixed coords so
+// it can break out of the table's overflow) with the property's BD/BR · SF ·
+// price stat bar, the address, and prev/next chevrons cycling through
+// LISTING_IMGS_LG. A short close delay + onMouseEnter on the preview itself
+// lets the user move from thumb → preview without losing the hover state.
+function ListingThumbHover({listing,imgIndex,thumbStyle}){
+  const[open,setOpen]=useState(false);
+  const[ci,setCi]=useState(0);
+  const[pos,setPos]=useState(null);
+  const closeTimer=useRef(null);
+  const thumbRef=useRef(null);
+  const N=LISTING_IMGS_LG.length;
+  const W=300,H=223;
+  const cancelClose=()=>{if(closeTimer.current){clearTimeout(closeTimer.current);closeTimer.current=null;}};
+  const scheduleClose=()=>{cancelClose();closeTimer.current=setTimeout(()=>{setOpen(false);setCi(0);},120);};
+  const openNow=()=>{
+    cancelClose();
+    const r=thumbRef.current&&thumbRef.current.getBoundingClientRect();
+    if(!r)return;
+    let left=r.right+10,top=r.top+r.height/2-H/2;
+    if(left+W>window.innerWidth-12)left=r.left-W-10;
+    if(top<12)top=12;
+    if(top+H>window.innerHeight-12)top=window.innerHeight-H-12;
+    setPos({left,top});setOpen(true);
+  };
+  useEffect(()=>()=>cancelClose(),[]);
+  const baseThumb=thumbStyle||{width:48,height:34,borderRadius:4};
+  return<div ref={thumbRef} onMouseEnter={openNow} onMouseLeave={scheduleClose} style={{...baseThumb,overflow:"hidden",background:"#e2e8f0",flexShrink:0,position:"relative",cursor:"pointer"}}>
+    <img src={LISTING_IMGS[imgIndex%LISTING_IMGS.length]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
+    {open&&pos&&<div onMouseEnter={cancelClose} onMouseLeave={scheduleClose} style={{position:"fixed",left:pos.left,top:pos.top,width:W,height:H,background:"#0d1628",borderRadius:6,overflow:"hidden",boxShadow:"0 18px 40px rgba(0,0,0,.4)",zIndex:1000}}>
+      <img src={LISTING_IMGS_LG[(imgIndex+ci)%N]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
+      <div style={{position:"absolute",left:0,right:0,top:0,height:22,background:"rgba(0,0,0,0.55)",display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 10px",color:"#fff",fontSize:9,fontWeight:700,letterSpacing:".03em",fontFamily:"'Montserrat',sans-serif"}}>
+        <span>{listing.beds}BD/{listing.baths}BR</span>
+        <span>{listing.sqft.toLocaleString()} SF</span>
+        <span>{"$"+listing.price.toLocaleString()}</span>
+      </div>
+      <div style={{position:"absolute",left:0,right:0,bottom:0,height:30,background:"rgba(0,0,0,0.55)",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",padding:"0 10px"}}>
+        <span style={{fontSize:11,fontWeight:600,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{listing.addr}</span>
+      </div>
+      <button type="button" onClick={e=>{e.stopPropagation();setCi(c=>(c-1+N)%N);}} aria-label="Previous" style={{position:"absolute",left:6,top:"50%",transform:"translateY(-50%)",width:26,height:26,borderRadius:"50%",background:"rgba(255,255,255,.92)",border:"none",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#1f2937",boxShadow:"0 2px 6px rgba(0,0,0,.18)"}}>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <button type="button" onClick={e=>{e.stopPropagation();setCi(c=>(c+1)%N);}} aria-label="Next" style={{position:"absolute",right:6,top:"50%",transform:"translateY(-50%)",width:26,height:26,borderRadius:"50%",background:"rgba(255,255,255,.92)",border:"none",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#1f2937",boxShadow:"0 2px 6px rgba(0,0,0,.18)"}}>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+    </div>}
+  </div>;
+}
+
 function PflioBadge({val}){if(!val)return<div style={{width:13,height:13,border:"1.5px solid #d1d5db",borderRadius:3,background:"#fff"}}/>;const c=PFLIO_CFG[val]||{c:"#94a3b8"};return<div style={{display:"flex",alignItems:"center",gap:6}}><div style={{width:12,height:12,borderRadius:3,background:c.c,flexShrink:0}}/><span style={{fontSize:12,color:TXT}}>{val}</span></div>;}
 
 function ListingRowActions({onAction}){
@@ -1692,7 +1742,7 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
       <table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed",minWidth:0}}>
         <colgroup><col style={{width:36}}/><col style={{width:56}}/><col/><col style={{width:110}}/><col style={{width:44}}/><col style={{width:44}}/></colgroup>
         <thead><tr>
-          <th className="th-first" style={{...thPlain,padding:"12px 8px 12px 16px",borderRadius:"8px 0 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset 1px 0 0 ${LBC}`}}/>
+          {(()=>{const all=filtered.length>0&&filtered.every(c=>sel.has(c.id));return<th className="th-first" style={{...thPlain,padding:"12px 0",textAlign:"center",cursor:"pointer",borderRadius:"8px 0 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset 1px 0 0 ${LBC}`}} onClick={()=>{if(all){clearSel();}else{setSel(new Set([...sel,...filtered.map(c=>c.id)]));}}}><div className={"tbl-chk"+(all?" checked":"")}>{all?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div></th>;})()}
           <th style={{...thPlain,padding:"12px 8px",width:64,minWidth:64,maxWidth:64}}/>
           <th onClick={()=>togSort("addr")} style={thStyle("addr")}><div style={{display:"flex",alignItems:"center",gap:3}}>Address {thArr("addr")}</div></th>
           <th onClick={()=>togSort("price")} style={thStyle("price")}><div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"flex-end"}}>Price {thArr("price")}</div></th>
@@ -1703,8 +1753,8 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
           {filtered.map((l,i)=>{
             const isSel=sel.has(l.id);const isLast=i===filtered.length-1;
             return<tr key={l.id} className={"trow"+(i%2?" trow-even":"")}>
-              <td style={{...ltdBase,padding:"12.5px 8px 12.5px 14px",...(isLast?ltdFirstL:ltdFirst)}}><div className={"tbl-chk"+(isSel?" checked":"")} style={{margin:0}} onClick={()=>togSel(l.id)}>{isSel?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div></td>
-              <td style={{...ltdBase,padding:"12.5px 8px",...(isLast?ltdMidL:{})}}><div style={{width:48,height:34,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={LISTING_IMGS[i%LISTING_IMGS.length]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div></td>
+              <td style={{...ltdBase,padding:"12.5px 0",textAlign:"center",...(isLast?ltdFirstL:ltdFirst)}}><div className={"tbl-chk"+(isSel?" checked":"")} onClick={()=>togSel(l.id)}>{isSel?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div></td>
+              <td style={{...ltdBase,padding:"12.5px 8px",...(isLast?ltdMidL:{})}}><ListingThumbHover listing={l} imgIndex={i}/></td>
               <td style={{...ltdBase,overflow:"hidden",...(isLast?ltdMidL:{})}}><div style={{fontWeight:600,color:TXTNAME,fontSize:13,cursor:"pointer",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{l.addr}</div><div style={{fontSize:11,color:TXTSUB}}>{l.city}</div></td>
               <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontWeight:600,color:TXT,fontSize:12,whiteSpace:"nowrap",textAlign:"right"}}>{fmtP(l.price)}</td>
               <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.beds}</td>
@@ -1755,7 +1805,7 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
     <table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed",minWidth:940}}>
       <colgroup><col style={{width:40}}/><col style={{width:64}}/><col style={{width:240}}/><col style={{width:120}}/><col/><col/><col/><col/><col/><col/><col/><col style={{width:120}}/></colgroup>
       <thead><tr>
-        <th className="th-first" style={{...thPlain,padding:"12px 8px 12px 16px",borderRadius:"8px 0 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset 1px 0 0 ${LBC}`}}/>
+        {(()=>{const all=pgItems.length>0&&pgItems.every(c=>sel.has(c.id));return<th className="th-first" style={{...thPlain,padding:"12px 0",textAlign:"center",cursor:"pointer",borderRadius:"8px 0 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset 1px 0 0 ${LBC}`}} onClick={()=>{if(all){clearSel();}else{setSel(new Set([...sel,...pgItems.map(c=>c.id)]));}}}><div className={"tbl-chk"+(all?" checked":"")}>{all?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div></th>;})()}
         <th style={{...thPlain,padding:"12px 8px",width:64,minWidth:64,maxWidth:64}}/>
         <th onClick={()=>togSort("addr")} style={thStyle("addr")}><div style={{display:"flex",alignItems:"center",gap:3}}>Address {thArr("addr")}</div></th>
         <th onClick={()=>togSort("price")} style={thStyle("price")}><div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"flex-end"}}>Price {thArr("price")}</div></th>
@@ -1773,8 +1823,8 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
           const isSel=sel.has(l.id);
           const isLast=i===pgItems.length-1;
           return<tr key={l.id} className={"trow"+(i%2?" trow-even":"")}>
-            <td style={{...ltdBase,padding:"12.5px 8px 12.5px 16px",...(isLast?ltdFirstL:ltdFirst)}}><div className={"tbl-chk"+(isSel?" checked":"")} style={{margin:0}} onClick={()=>togSel(l.id)}>{isSel?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div></td>
-            <td style={{...ltdBase,padding:"12.5px 8px",...(isLast?ltdMidL:{})}}><div style={{width:48,height:34,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={LISTING_IMGS[filtered.indexOf(l)%LISTING_IMGS.length]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div></td>
+            <td style={{...ltdBase,padding:"12.5px 0",textAlign:"center",...(isLast?ltdFirstL:ltdFirst)}}><div className={"tbl-chk"+(isSel?" checked":"")} onClick={()=>togSel(l.id)}>{isSel?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div></td>
+            <td style={{...ltdBase,padding:"12.5px 8px",...(isLast?ltdMidL:{})}}><ListingThumbHover listing={l} imgIndex={filtered.indexOf(l)}/></td>
             <td style={{...ltdBase,overflow:"hidden",padding:"12.5px 8px 12.5px 8px",...(isLast?ltdMidL:{})}}><div onClick={()=>{setSelListing(l);setSelListingIdx(filtered.indexOf(l));}} style={{fontWeight:600,color:TXTNAME,fontSize:13,cursor:"pointer",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{l.addr}</div><div style={{fontSize:11,color:TXTSUB}}>{l.city}</div></td>
             <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontWeight:600,color:TXT,fontSize:12,whiteSpace:"nowrap",textAlign:"right"}}>{fmtP(l.price)}</td>
             <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.beds}</td>
@@ -2360,7 +2410,7 @@ const splitTable=(useLetter)=><div style={{flex:"0 0 50%",overflow:"hidden",disp
     <table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed",minWidth:0}}>
       <colgroup><col style={{width:useLetter?42:36}}/><col style={{width:useLetter?52:56}}/><col/><col style={{width:110}}/><col style={{width:44}}/><col style={{width:44}}/>{useLetter&&<col style={{width:60}}/>}</colgroup>
       <thead><tr>
-        <th className="th-first" style={{...thPlain,padding:"12px 8px 12px "+(useLetter?"12":"14")+"px",borderRadius:"8px 0 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset 1px 0 0 ${LBC}`}}/>
+        {(()=>{const all=filtered.length>0&&filtered.every(c=>sel.has(c.id));return<th className="th-first" style={{...thPlain,padding:"12px 0",textAlign:"center",cursor:"pointer",borderRadius:"8px 0 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset 1px 0 0 ${LBC}`}} onClick={()=>{if(all){clearSel();}else{setSel(new Set([...sel,...filtered.map(c=>c.id)]));}}}><div className={"tbl-chk"+(all?" checked":"")}>{all?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div></th>;})()}
         <th style={{...thPlain,padding:"12px 8px"}}/>
         <th onClick={()=>togSort("addr")} style={thStyle("addr")}><div style={{display:"flex",alignItems:"center",gap:3}}>Address {thArr("addr")}</div></th>
         <th onClick={()=>togSort("price")} style={thStyle("price")}><div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"flex-end"}}>Price {thArr("price")}</div></th>
@@ -2375,7 +2425,7 @@ const splitTable=(useLetter)=><div style={{flex:"0 0 50%",overflow:"hidden",disp
             const letter=i<26?LETTERS[i]:(LETTERS[Math.floor(i/26)-1]+LETTERS[i%26]);
             return<tr key={l.id} className={"trow"+(i%2?" trow-even":"")}>
               <td style={{...ltdBase,padding:"12.5px 8px 12.5px 12px",...(isLast?ltdFirstL:ltdFirst)}}><div style={{width:22,height:22,background:"#3d4f6e",borderRadius:3,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:700,color:"#fff",flexShrink:0}}>{letter}</div></td>
-              <td style={{...ltdBase,padding:"12.5px 8px",...(isLast?ltdMidL:{})}}><div style={{width:48,height:34,borderRadius:3,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={LISTING_IMGS[i%LISTING_IMGS.length]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div></td>
+              <td style={{...ltdBase,padding:"12.5px 8px",...(isLast?ltdMidL:{})}}><ListingThumbHover listing={l} imgIndex={i} thumbStyle={{width:48,height:34,borderRadius:3}}/></td>
               <td style={{...ltdBase,overflow:"hidden",...(isLast?ltdMidL:{})}}><div style={{fontWeight:600,color:TXTNAME,fontSize:13,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{l.addr}</div><div style={{fontSize:11,color:TXTSUB}}>{l.city}</div></td>
               <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontWeight:600,color:TXT,fontSize:12,whiteSpace:"nowrap",textAlign:"right"}}>{fmtP(l.price)}</td>
               <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.beds}</td>
@@ -2385,8 +2435,8 @@ const splitTable=(useLetter)=><div style={{flex:"0 0 50%",overflow:"hidden",disp
           }else{
             const isSel=sel.has(l.id);
             return<tr key={l.id} className={"trow"+(i%2?" trow-even":"")}>
-              <td style={{...ltdBase,padding:"12.5px 8px 12.5px 14px",...(isLast?ltdFirstL:ltdFirst)}}><div className={"tbl-chk"+(isSel?" checked":"")} style={{margin:0}} onClick={()=>togSel(l.id)}>{isSel?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div></td>
-              <td style={{...ltdBase,padding:"12.5px 8px",...(isLast?ltdMidL:{})}}><div style={{width:48,height:34,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={LISTING_IMGS[i%LISTING_IMGS.length]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div></td>
+              <td style={{...ltdBase,padding:"12.5px 0",textAlign:"center",...(isLast?ltdFirstL:ltdFirst)}}><div className={"tbl-chk"+(isSel?" checked":"")} onClick={()=>togSel(l.id)}>{isSel?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div></td>
+              <td style={{...ltdBase,padding:"12.5px 8px",...(isLast?ltdMidL:{})}}><ListingThumbHover listing={l} imgIndex={i}/></td>
               <td style={{...ltdBase,overflow:"hidden",...(isLast?ltdMidL:{})}}><div style={{fontWeight:600,color:TXTNAME,fontSize:13,cursor:"pointer",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{l.addr}</div><div style={{fontSize:11,color:TXTSUB}}>{l.city}</div></td>
               <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontWeight:600,color:TXT,fontSize:12,whiteSpace:"nowrap",textAlign:"right"}}>{fmtP(l.price)}</td>
               <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.beds}</td>
@@ -2462,7 +2512,7 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
     <table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed",minWidth:940}}>
       <colgroup><col style={{width:40}}/><col style={{width:64}}/><col style={{width:240}}/><col style={{width:120}}/><col/><col/><col/><col/><col/><col/><col/><col style={{width:120}}/></colgroup>
       <thead><tr>
-        <th className="th-first" style={{...thPlain,padding:"12px 8px 12px 16px",borderRadius:"8px 0 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset 1px 0 0 ${LBC}`}}/>
+        {(()=>{const all=pgItems.length>0&&pgItems.every(c=>sel.has(c.id));return<th className="th-first" style={{...thPlain,padding:"12px 0",textAlign:"center",cursor:"pointer",borderRadius:"8px 0 0 0",boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset 1px 0 0 ${LBC}`}} onClick={()=>{if(all){clearSel();}else{setSel(new Set([...sel,...pgItems.map(c=>c.id)]));}}}><div className={"tbl-chk"+(all?" checked":"")}>{all?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div></th>;})()}
         <th style={{...thPlain,padding:"12px 8px",width:64,minWidth:64,maxWidth:64}}/>
         <th onClick={()=>togSort("addr")} style={thStyle("addr")}><div style={{display:"flex",alignItems:"center",gap:3}}>Address {thArr("addr")}</div></th>
         <th onClick={()=>togSort("price")} style={thStyle("price")}><div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"flex-end"}}>Price {thArr("price")}</div></th>
@@ -2479,8 +2529,8 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
         {pgItems.map((l,i)=>{
           const isSel=sel.has(l.id);const isLast=i===pgItems.length-1;
           return<tr key={l.id} className={"trow"+(i%2?" trow-even":"")}>
-            <td style={{...ltdBase,padding:"12.5px 8px 12.5px 14px",...(isLast?ltdFirstL:ltdFirst)}}><div className={"tbl-chk"+(isSel?" checked":"")} style={{margin:0}} onClick={()=>togSel(l.id)}>{isSel?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div></td>
-            <td style={{...ltdBase,padding:"12.5px 8px",...(isLast?ltdMidL:{})}}><div style={{width:48,height:34,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={LISTING_IMGS[filtered.indexOf(l)%LISTING_IMGS.length]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div></td>
+            <td style={{...ltdBase,padding:"12.5px 0",textAlign:"center",...(isLast?ltdFirstL:ltdFirst)}}><div className={"tbl-chk"+(isSel?" checked":"")} onClick={()=>togSel(l.id)}>{isSel?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div></td>
+            <td style={{...ltdBase,padding:"12.5px 8px",...(isLast?ltdMidL:{})}}><ListingThumbHover listing={l} imgIndex={filtered.indexOf(l)}/></td>
             <td style={{...ltdBase,overflow:"hidden",...(isLast?ltdMidL:{})}}><div onClick={()=>{setSelListing(l);setSelListingIdx(filtered.indexOf(l));}} style={{fontWeight:600,color:"#334155",fontSize:13,cursor:"pointer",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{l.addr}</div><div style={{fontSize:11,color:TXTSUB}}>{l.city}</div></td>
             <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontWeight:600,color:TXT,fontSize:12,whiteSpace:"nowrap",textAlign:"right"}}>{fmtP(l.price)}</td>
             <td style={{...ltdBase,...(isLast?ltdMidL:{}),fontSize:12,textAlign:"center"}}>{l.beds}</td>
