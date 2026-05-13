@@ -3557,8 +3557,8 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       onClick={(e)=>{e.stopPropagation();togglePhotoAt(pos);}}
                       onMouseEnter={e=>{e.currentTarget.style.color="#f87171";}}
                       onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";}}
-                      style={{position:"absolute",top:2,right:4,width:22,height:22,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",opacity:hoveredPos===pos?1:0,transition:"opacity .15s, color .15s",color:"rgba(255,255,255,.85)",zIndex:2,pointerEvents:hoveredPos===pos?"auto":"none",filter:"drop-shadow(0 1px 3px rgba(0,0,0,.95)) drop-shadow(0 0 4px rgba(0,0,0,.7))"}}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+                      style={{position:"absolute",top:3,right:4,width:18,height:18,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",opacity:hoveredPos===pos?1:0,transition:"opacity .15s, color .15s",color:"rgba(255,255,255,.85)",zIndex:2,pointerEvents:hoveredPos===pos?"auto":"none",filter:"drop-shadow(0 1px 3px rgba(0,0,0,.95)) drop-shadow(0 0 4px rgba(0,0,0,.7))"}}>
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
                     </div>
                   </div>
                 ))}
