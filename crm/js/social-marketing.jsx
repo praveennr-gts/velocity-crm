@@ -1444,13 +1444,19 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
   // never has to scroll to find what they picked last time.
   const[expandedStyle,setExpandedStyle]=useState(currentStyle);
   useEffect(()=>{if(open)setExpandedStyle(currentStyle);},[open,currentStyle]);
-  // Display label on the closed trigger. Track title if we have a
-  // specific track; otherwise the style name (legacy posts) capitalized;
-  // otherwise None.
+  // Display label on the closed trigger. Prefer the resolved track's
+  // title so the trigger always reads the SAME thing as the ✓ row in
+  // the panel — never "Cinematic" up top and "Cinematic Time Lapse"
+  // below. For legacy posts where music is a style name, we look up
+  // the first available track in that style and show its title.
   let displayLabel="None";
   if(value&&value!=="none"){
     if(currentTrack)displayLabel=currentTrack.title;
-    else displayLabel=value.charAt(0).toUpperCase()+value.slice(1);
+    else{
+      // Style-name legacy resolution → show the track that WILL play.
+      const resolved=tracks.find(t=>t.style===value&&t.available)||tracks.find(t=>t.style===value);
+      displayLabel=resolved?resolved.title:(value.charAt(0).toUpperCase()+value.slice(1));
+    }
   }
   // Group tracks by style. Alpha-ordered to match the rest of the UI;
   // styles with no manifest entries are skipped.
@@ -1505,9 +1511,14 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
               <div key={g.style} style={{borderTop:"1px solid #1f1a30"}}>
                 <div
                   onClick={()=>setExpandedStyle(expanded?null:g.style)}
-                  style={{padding:"9px 12px",fontSize:12.5,color:containsSelection?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:expanded?"rgba(90,82,224,.06)":"transparent",fontWeight:containsSelection?600:500,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}
-                  onMouseEnter={e=>{e.currentTarget.style.background=expanded?"rgba(90,82,224,.10)":"rgba(90,82,224,.06)";}}
-                  onMouseLeave={e=>{e.currentTarget.style.background=expanded?"rgba(90,82,224,.06)":"transparent";}}
+                  // Expanded header uses the AI Generate at-rest color
+                  // (rgba(90,82,224,.16)) so the open category reads
+                  // as a clearly-active section instead of a faint
+                  // tint. Collapsed stays transparent so categories
+                  // recede until clicked.
+                  style={{padding:"9px 12px",fontSize:12.5,color:containsSelection?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:expanded?"rgba(90,82,224,.16)":"transparent",fontWeight:containsSelection?600:500,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}
+                  onMouseEnter={e=>{e.currentTarget.style.background=expanded?"rgba(90,82,224,.22)":"rgba(90,82,224,.08)";}}
+                  onMouseLeave={e=>{e.currentTarget.style.background=expanded?"rgba(90,82,224,.16)":"transparent";}}
                 >
                   <span style={{display:"inline-flex",alignItems:"center",gap:6}}>
                     <Ic name="ChevronDown" size={10} style={{color:"#64748b",transform:expanded?"rotate(0)":"rotate(-90deg)",transition:"transform .15s"}}/>
@@ -1517,20 +1528,18 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
                 </div>
                 {expanded&&g.tracks.map(t=>{
                   const selected=value===t.id;
-                  // Tracks left-align with their category header but
-                  // read as subordinate via smaller font + lighter
-                  // weight + slightly dimmer color. ✓ checkmark sits
-                  // in the same column as the category's chevron
-                  // (left:10) so the eye scans vertically without
-                  // jumping. No separator lines between tracks
-                  // within a category — the category header above
-                  // already groups them visually; per-track lines
-                  // would clutter the panel.
+                  // Track rows match category-header height (9px vert
+                  // padding) for a uniform rhythm down the panel. Each
+                  // gets a top border (#1f1a30) so the expanded
+                  // category reads as a list-with-rule-lines under
+                  // its header — feels structured rather than floaty.
+                  // Visual hierarchy still preserved via smaller font
+                  // + lighter weight + dimmer base color.
                   return (
                     <div
                       key={t.id}
                       onClick={()=>{if(!selected)onChange(t.id);setOpen(false);}}
-                      style={{padding:"6px 12px 6px 28px",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:selected?"rgba(90,82,224,.14)":"transparent",position:"relative",fontWeight:selected?600:400,letterSpacing:".1px"}}
+                      style={{padding:"9px 12px 9px 28px",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:selected?"rgba(90,82,224,.14)":"transparent",position:"relative",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #1f1a30"}}
                       onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.18)";e.currentTarget.style.color="#fff";}}}
                       onMouseLeave={e=>{if(!selected){e.currentTarget.style.background="transparent";e.currentTarget.style.color="#94a3b8";}}}
                     >
