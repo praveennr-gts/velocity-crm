@@ -128,15 +128,19 @@ export async function submitRender(edit: ShotstackEdit): Promise<ShotstackSubmit
         console.warn('[shotstack-mock] no callback dispatcher registered — skipping');
         return;
       }
-      // Placeholder MP4 URL. In a real render this would be the signed
-      // Shotstack CDN URL of the rendered file. We use a small public
-      // sample so the resulting <video> element can actually play.
+      // Placeholder MP4 URL. In live mode this is the signed
+      // Shotstack CDN URL of the rendered file; in mock mode it
+      // points at a stable public sample (Big Buck Bunny — the
+      // canonical browser-test video, ~1MB, plays in every player)
+      // so the agent sees something move when they click the play
+      // overlay during dev / demo. Swap in any other public MP4 if
+      // you want a more on-brand placeholder.
       void mockCallbackDispatcher({
         type: 'render',
         action: 'render',
         id: jobId,
         status: 'done',
-        url: 'https://cdn.coverr.co/videos/coverr-modern-house-tour-1234/1080p.mp4',
+        url: 'https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4',
       });
     }, 5000);
     return { jobId, mock: true };

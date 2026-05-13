@@ -4636,8 +4636,58 @@ function ListingPickerModal({listings,onPick,onClose}){
   );
 }
 
+// ── Video preview modal — plays the rendered MP4 ───────────────────
+// Opens from a post card's play-button overlay when the Shotstack
+// render is complete (post.renderedVideoUrl is set). Native HTML5
+// <video controls> so the agent gets browser-standard scrub /
+// volume / fullscreen. Plus a download link so they can save the
+// MP4 for posting elsewhere if they want it locally.
+function VideoPreviewModal({videoUrl,posterUrl,addr,onClose}){
+  // Esc-to-close. Modal already closes on backdrop click and on
+  // the X button; keyboard is the third standard.
+  useEffect(()=>{
+    const h=(e)=>{if(e.key==="Escape")onClose();};
+    window.addEventListener("keydown",h);
+    return()=>window.removeEventListener("keydown",h);
+  },[onClose]);
+  return (
+    <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.88)",zIndex:2200,display:"flex",alignItems:"center",justifyContent:"center",padding:32,backdropFilter:"blur(4px)"}}>
+      <div onClick={e=>e.stopPropagation()} style={{position:"relative",maxWidth:"min(640px, 90vw)",maxHeight:"calc(100vh - 64px)",display:"flex",flexDirection:"column",gap:16}}>
+        {/* Header strip with the listing address (so the agent
+            knows which post this video belongs to) and a Close X. */}
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",color:"#fff",fontSize:13,fontWeight:600,letterSpacing:".2px"}}>
+          <div>{addr||"Rendered video"}</div>
+          <button onClick={onClose} title="Close (Esc)" style={{width:32,height:32,borderRadius:"50%",background:"rgba(255,255,255,.10)",border:"1px solid rgba(255,255,255,.2)",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,.20)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,.10)";}}>
+            <Ic name="X" size={15}/>
+          </button>
+        </div>
+        {/* The video itself. 9:16 portrait shape — matches what the
+            Shotstack render outputs. Browser-native controls. */}
+        <video
+          src={videoUrl}
+          poster={posterUrl}
+          controls
+          autoPlay
+          playsInline
+          style={{maxWidth:"100%",maxHeight:"calc(100vh - 180px)",borderRadius:8,boxShadow:"0 30px 80px rgba(0,0,0,.7)",background:"#000"}}
+        />
+        {/* Action bar — download link + share-eligible URL display.
+            Download triggers the browser's save-as for the MP4; the
+            URL field lets the agent copy a direct link they can
+            paste elsewhere. */}
+        <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:10}}>
+          <a href={videoUrl} download={(addr||"social-post").replace(/[^a-z0-9]+/gi,"-").toLowerCase()+".mp4"} style={{padding:"9px 18px",background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",textDecoration:"none",display:"inline-flex",alignItems:"center",gap:7,cursor:"pointer",transition:"background .15s, color .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}>
+            <Ic name="Import" size={14} style={{transform:"rotate(180deg)"}}/>
+            <span>DOWNLOAD</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Recent posts grid card ─────────────────────────────────────────
-function RecentPostCard({post,onOpen,onDelete,justLanded}){
+function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
   // Three-state lifecycle:
   //   • Draft       — no scheduledAt set. Post is sitting in history.
   //   • Scheduled   — scheduledAt is in the future. Job runner will
@@ -4673,6 +4723,35 @@ function RecentPostCard({post,onOpen,onDelete,justLanded}){
     <div data-post-card-id={post.id} style={{background:"#1c2740",border:"1px solid "+(justLanded?"#5a52e0":"#2d3a55"),borderRadius:10,overflow:"hidden",position:"relative",transition:"transform .15s, border-color .35s, box-shadow .35s, opacity .35s",cursor:"pointer",opacity:justLanded?0:1,boxShadow:justLanded?"0 0 0 3px rgba(90,82,224,.25), 0 8px 24px rgba(90,82,224,.35)":"none"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";if(!justLanded)e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.transform="";if(!justLanded)e.currentTarget.style.borderColor="#2d3a55";}} onClick={onOpen}>
       <div style={{aspectRatio:"9 / 12",backgroundImage:`url("${post.primaryPhoto}")`,backgroundSize:"cover",backgroundPosition:"center",position:"relative"}}>
         <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.85), transparent 50%)"}}/>
+        {/* Play / Rendering overlay — see comment on renderState
+            inside the IIFE below. Lives over the photo so it's the
+            primary visual signal of "this post has a watchable
+            video now" or "we're still working on it." */}
+        {(()=>{
+          const v=post.renderedVideoUrl;
+          const createdMsAgo=Date.now()-new Date(post.createdAt||0).getTime();
+          // Show spinner only briefly after creation (5 min) so legacy
+          // posts that never had a render kicked off don't get a
+          // permanent "rendering..." badge.
+          const expectingRender=post.postType==="video"&&!v&&createdMsAgo<5*60*1000;
+          if(v){
+            return (
+              <div onClick={e=>{e.stopPropagation();onWatch&&onWatch(post);}} title="Play rendered video" style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:54,height:54,borderRadius:"50%",background:"rgba(90,82,224,.92)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.12) inset",zIndex:4,transition:"transform .15s, background .15s"}} onMouseEnter={e=>{e.currentTarget.style.transform="translate(-50%,-50%) scale(1.08)";e.currentTarget.style.background="rgba(90,82,224,1)";}} onMouseLeave={e=>{e.currentTarget.style.transform="translate(-50%,-50%) scale(1)";e.currentTarget.style.background="rgba(90,82,224,.92)";}}>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" style={{marginLeft:3}}>
+                  <path d="M8 5l11 7-11 7V5z"/>
+                </svg>
+              </div>
+            );
+          }
+          if(expectingRender){
+            return (
+              <div title="Rendering video — typically completes in ~5 seconds (mock) or 30-60 seconds (live)" style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:54,height:54,borderRadius:"50%",background:"rgba(15,12,32,.85)",border:"1px solid rgba(90,82,224,.5)",display:"flex",alignItems:"center",justifyContent:"center",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)",zIndex:4}}>
+                <span className="v-busydots" style={{color:"#5a52e0"}}><span/><span/><span/></span>
+              </div>
+            );
+          }
+          return null;
+        })()}
         {/* Status pill — upper-left. Compound for scheduled posts
             (label + date/time) so the agent sees when it goes live
             without opening the post. */}
@@ -4810,6 +4889,33 @@ function SocialMarketingPage({listings,agent,setToast}){
   const[pickerOpen,setPickerOpen]=useState(false);
   const[generatorListing,setGeneratorListing]=useState(null);
   const[reopenPost,setReopenPost]=useState(null);
+  // Video lightbox state — set to the post object when the agent
+  // clicks the play overlay on a rendered card. null = closed.
+  const[videoModalPost,setVideoModalPost]=useState(null);
+  // Render polling. After CREATE kicks off a Shotstack render, the
+  // post row is saved with renderedVideoUrl=null and the MP4 lands
+  // asynchronously via webhook. Without polling, the agent has to
+  // refresh the page to see "rendering" cards flip to "ready".
+  // Polls every 6 seconds while ANY post is in the "waiting for
+  // render" state (video post, no URL, created < 5 min ago).
+  // Stops polling when nothing is pending — no background traffic
+  // when the list is stable.
+  useEffect(()=>{
+    const pending=recent.some(p=>{
+      const created=Date.now()-new Date(p.createdAt||0).getTime();
+      return p.postType==="video"&&!p.renderedVideoUrl&&created<5*60*1000;
+    });
+    if(!pending)return;
+    const t=setInterval(async()=>{
+      try{
+        const list=await loadSocialPostsAsync();
+        if(Array.isArray(list))setRecent(list);
+      }catch(e){
+        console.warn("[social] render-poll failed:",e?.message||e);
+      }
+    },6000);
+    return()=>clearInterval(t);
+  },[recent]);
   // Snap-to-card flight state. When the post-creator modal fires the
   // `velocity:social-post-flight` event we set { post, sourceRect,
   // primaryPhoto, targetRect, phase } here; a portal-rendered element
@@ -4966,7 +5072,7 @@ function SocialMarketingPage({listings,agent,setToast}){
         ):(
           <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill, minmax(180px, 1fr))",gap:14}}>
             {recent.map(p=>(
-              <RecentPostCard key={p.id} post={p} onOpen={()=>handleOpenRecent(p)} onDelete={handleDeletePost} justLanded={justLandedId===p.id&&flight?.phase!=="settle"}/>
+              <RecentPostCard key={p.id} post={p} onOpen={()=>handleOpenRecent(p)} onDelete={handleDeletePost} onWatch={(post)=>setVideoModalPost(post)} justLanded={justLandedId===p.id&&flight?.phase!=="settle"}/>
             ))}
           </div>
         )}
@@ -4977,6 +5083,17 @@ function SocialMarketingPage({listings,agent,setToast}){
       )}
       {generatorListing&&(
         <SocialPostGenerator listing={generatorListing} agent={agent} initialPost={reopenPost} onClose={()=>{setGeneratorListing(null);setReopenPost(null);}} onSave={handlePostSaved} setToast={setToast}/>
+      )}
+      {/* Video preview lightbox — appears when the agent clicks a
+          card's play overlay. Plays the rendered MP4 with native
+          controls plus a download link. */}
+      {videoModalPost&&(
+        <VideoPreviewModal
+          videoUrl={videoModalPost.renderedVideoUrl}
+          posterUrl={videoModalPost.primaryPhoto}
+          addr={videoModalPost.listingAddr}
+          onClose={()=>setVideoModalPost(null)}
+        />
       )}
       {/* Snap-to-card flying clone — portal to body so it floats above
           the modal backdrop fade-out and the page itself. Style is
