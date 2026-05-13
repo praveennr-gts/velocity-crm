@@ -73,6 +73,11 @@ export async function registerAuth(fastify: FastifyInstance): Promise<void> {
     // element in the composer preview) can fetch without our headers.
     // Static-asset route; can't carry sensitive data.
     if (req.url.startsWith('/music/')) return;
+    // /voice-samples/* serves pre-rendered short voice previews (one
+    // per neural voice) so the agent can audition voices on dropdown
+    // change without burning Azure quota every time. Same reasoning
+    // as /music — public static asset, no sensitive data.
+    if (req.url.startsWith('/voice-samples/')) return;
     // Shotstack render webhook. Their stage tier doesn't sign callbacks,
     // so the route is unauthenticated by design. Production hardening
     // will swap to a shared-secret header check inside the route handler.

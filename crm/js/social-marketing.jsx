@@ -2150,6 +2150,28 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     mock:false,
   }:null);
   const[voiceBusy,setVoiceBusy]=useState(false);
+  // Voice sample preview. When the agent changes the voice dropdown
+  // (and audio is unmuted), we play a short pre-rendered sample of
+  // that voice so they can audition without burning Azure quota.
+  // Files live at /voice-samples/<voice>.mp3 on the API. While the
+  // sample is playing, browser TTS / full synthesized narration are
+  // both suppressed — the sample finishes, sampleEnded flips, normal
+  // playback resumes.
+  const[voiceSamplePlaying,setVoiceSamplePlaying]=useState(false);
+  const voiceSampleRef=useRef(null);
+  const lastSampledVoiceRef=useRef(_init.voice||"aria");
+  useEffect(()=>{
+    // First mount: don't auto-play. Only play when the user CHANGES
+    // the voice dropdown after the modal is open.
+    if(lastSampledVoiceRef.current===voice)return;
+    lastSampledVoiceRef.current=voice;
+    if(audioMuted||voice==="none")return;
+    // Reset any in-flight sample, then start the new one. Browser
+    // <audio> will fire load/play automatically since we re-render
+    // with a new src below; we just set the flag here so the other
+    // audio effects suppress themselves during the sample.
+    setVoiceSamplePlaying(true);
+  },[voice,audioMuted]);
   // Run voice synthesis on the current narrationScript + voice + tone.
   // STATELESS — server doesn't write to any post row. We hold the
   // returned audio URL in local state and persist it to the post on
@@ -2364,6 +2386,14 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       setIsPreviewingVoice(false);
       return;
     }
+    // While the voice sample is playing (user just changed dropdown),
+    // suppress all other voice playback so the sample isn't drowned
+    // out by browser TTS or a stale synth loop.
+    if(voiceSamplePlaying){
+      try{window.speechSynthesis.cancel();}catch{}
+      setIsPreviewingVoice(false);
+      return;
+    }
     // Stage 3: if we have synthesized voiceover for the CURRENT
     // script/voice combination, the <audio> element below handles
     // preview playback (matches what the rendered MP4 will sound
@@ -2421,7 +2451,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     // Music is intentionally NOT included here; it has its own preset
     // and the ambient layers feel better with smooth transitions than
     // hard restarts.
-  },[audioMuted,voice,tone,voiceAudio,narrationScript]);
+  },[audioMuted,voice,tone,voiceAudio,narrationScript,voiceSamplePlaying]);
   // Web Audio context — created lazily on first non-"none" preset.
   // Persists across music changes so we don't tear down/rebuild on
   // every dropdown change. AudioContext creation is gated by a
@@ -3006,6 +3036,30 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 next to the system's other sounds — the rendered MP4
                 uses Shotstack's -18 dB ducking (volume:0.13) which is
                 a different equalization context. */}
+            {/* Voice sample preview. Short pre-rendered clip that plays
+                ONCE when the agent changes the voice dropdown — gives them
+                an audition of the voice without burning Azure quota. While
+                playing, all other voice audio (TTS / full synth) is
+                suppressed via voiceSamplePlaying flag. Sample is cached by
+                the browser after first play (cache-control on the API)
+                so re-selecting a voice is instant. */}
+            {voice!=="none"&&voiceSamplePlaying&&!audioMuted&&(
+              <audio
+                ref={voiceSampleRef}
+                src={(window.VELOCITY_API_BASE||"http://localhost:3000")+"/voice-samples/"+voice+".mp3"}
+                autoPlay
+                muted={audioMuted}
+                style={{display:"none"}}
+                onEnded={()=>setVoiceSamplePlaying(false)}
+                onError={(e)=>{
+                  // Sample missing on disk → just bail; the other audio
+                  // systems (TTS / synth) will take over. Logged once for
+                  // the operator to regenerate via the README recipe.
+                  console.warn("[social] voice sample not available for",voice,"— falling back to TTS");
+                  setVoiceSamplePlaying(false);
+                }}
+              />
+            )}
             {/* Stage 3 synthesized voiceover playback. Plays the actual
                 Azure-rendered audio in preview ONLY when fresh — staleness
                 guard mirrors the suppression check in the speechSynthesis
@@ -3018,7 +3072,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 && voiceAudio.scriptAtSynth===narrationScript
                 && voiceAudio.voiceAtSynth===voice
                 && voiceAudio.rateAtSynth===rate;
-              if(!fresh)return null;
+              if(!fresh||voiceSamplePlaying)return null;
               // data: URLs are self-contained, https URLs go through as
               // is, relative URLs (future "/voiceovers/abc.mp3") get the
               // API base prefix.

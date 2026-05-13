@@ -950,6 +950,43 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     return reply.send(createReadStream(full));
   });
 
+  // ─── Voice samples (Stage 3 preview, free playback) ─────────────────────
+  // Pre-rendered short narration clips, one per neural voice. Lets the
+  // composer play a representative sample when the agent changes the
+  // voice dropdown — same UX as speech.microsoft.com/portal/voicegallery
+  // but hosted from our own CDN so no quota is consumed per preview.
+  //
+  // Files live in crm/api/static/voice-samples/<voice>.mp3 and are
+  // regenerated rarely (whenever we change the sample script or add a
+  // voice). See ../static/voice-samples/README.md for the regeneration
+  // recipe.
+  const VOICE_SAMPLES_DIR = joinPath(process.cwd(), 'static', 'voice-samples');
+  async function voiceSampleExists(file: string): Promise<boolean> {
+    try {
+      const safe = normalizePath(file);
+      if (safe.includes('..') || safe.includes('/') || safe.includes('\\')) return false;
+      await fs.access(joinPath(VOICE_SAMPLES_DIR, safe));
+      return true;
+    } catch { return false; }
+  }
+  f.get<{ Params: { file: string } }>('/voice-samples/:file', {
+    schema: { params: z.object({ file: z.string().min(1).max(50) }) },
+  }, async (req, reply) => {
+    const { file } = req.params;
+    const safe = normalizePath(file);
+    if (safe.includes('..') || safe.includes('/') || safe.includes('\\') || !safe.toLowerCase().endsWith('.mp3')) {
+      return reply.notFound();
+    }
+    if (!await voiceSampleExists(safe)) return reply.notFound();
+    const full = joinPath(VOICE_SAMPLES_DIR, safe);
+    const stat = statSync(full);
+    reply.header('content-type', 'audio/mpeg');
+    reply.header('content-length', stat.size);
+    // Samples are immutable for the life of the file — long cache.
+    reply.header('cache-control', 'public, max-age=86400');
+    return reply.send(createReadStream(full));
+  });
+
   // GET /social-marketing/music-tracks — list the catalog. Optional
   // ?style filters to one style. We also annotate each track with
   // `available` (true when the underlying file is on disk) so the
