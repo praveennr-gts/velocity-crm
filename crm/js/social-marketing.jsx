@@ -1503,13 +1503,13 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
             return (
               <div
                 onClick={()=>{if(!selected)onChange("none");setOpen(false);}}
-                // No selected-bg (matches the rest of the panel); ✓
-                // marks selection. mouseLeave always resets so
-                // selecting from a hover state doesn't leave the
-                // hover bg stuck.
-                style={{padding:"9px 12px 9px 28px",minHeight:34,boxSizing:"border-box",display:"flex",alignItems:"center",fontSize:12.5,color:selected?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:"transparent",position:"relative",fontWeight:selected?600:400}}
+                // Visually match the voice/track rows: same fontSize
+                // (11.5), same dimmer base color (#94a3b8), same
+                // minHeight (34). None is "just another row" rather
+                // than a heading-style entry.
+                style={{padding:"9px 12px 9px 28px",minHeight:34,boxSizing:"border-box",display:"flex",alignItems:"center",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:"transparent",position:"relative",fontWeight:selected?600:400,letterSpacing:".1px"}}
                 onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.10)";e.currentTarget.style.color="#fff";}}}
-                onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=selected?"#a5b4fc":"#cbd5e1";}}
+                onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=selected?"#a5b4fc":"#94a3b8";}}
               >
                 {selected&&(<span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1}}>✓</span>)}
                 None
@@ -1523,7 +1523,11 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
             // currently-selected track (so the agent can see at a
             // glance which category their pick belongs to even when
             // it's collapsed elsewhere).
-            const containsSelection=currentStyle===g.style;
+            // containsSelection was previously used to color the
+            // category header purple+bold when it contained the
+            // selected track/voice. Removed — the expanded bg color
+            // is enough indication of which category is active; the
+            // text color/weight no longer changes based on selection.
             return (
               <div key={g.style} style={{borderTop:"1px solid #2d2640"}}>
                 <div
@@ -1535,7 +1539,7 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
                   // like a hovered row — visual confusion. Neutral
                   // dark reads as "section open" without competing
                   // with purple hover/selected states.
-                  style={{padding:"9px 12px",fontSize:12.5,color:containsSelection?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:expanded?"#241e3a":"transparent",fontWeight:containsSelection?600:500,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}
+                  style={{padding:"9px 12px",fontSize:12.5,color:"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:expanded?"#241e3a":"transparent",fontWeight:500,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}
                   onMouseEnter={e=>{e.currentTarget.style.background=expanded?"#2c2547":"rgba(90,82,224,.08)";}}
                   onMouseLeave={e=>{e.currentTarget.style.background=expanded?"#241e3a":"transparent";}}
                 >
@@ -1661,13 +1665,13 @@ function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
             return (
               <div
                 onClick={()=>{if(!selected)onChange("none");setOpen(false);}}
-                // No selected-bg (matches the rest of the panel); ✓
-                // marks selection. mouseLeave always resets so
-                // selecting from a hover state doesn't leave the
-                // hover bg stuck.
-                style={{padding:"9px 12px 9px 28px",minHeight:34,boxSizing:"border-box",display:"flex",alignItems:"center",fontSize:12.5,color:selected?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:"transparent",position:"relative",fontWeight:selected?600:400}}
+                // Visually match the voice/track rows: same fontSize
+                // (11.5), same dimmer base color (#94a3b8), same
+                // minHeight (34). None is "just another row" rather
+                // than a heading-style entry.
+                style={{padding:"9px 12px 9px 28px",minHeight:34,boxSizing:"border-box",display:"flex",alignItems:"center",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:"transparent",position:"relative",fontWeight:selected?600:400,letterSpacing:".1px"}}
                 onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.10)";e.currentTarget.style.color="#fff";}}}
-                onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=selected?"#a5b4fc":"#cbd5e1";}}
+                onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=selected?"#a5b4fc":"#94a3b8";}}
               >
                 {selected&&(<span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1}}>✓</span>)}
                 None
@@ -1676,12 +1680,13 @@ function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
           })()}
           {grouped.map(g=>{
             const expanded=expandedGender===g.gender;
-            const containsSelection=currentGender===g.gender;
+            // (containsSelection removed — see MusicSelect for the
+            // rationale: bg color is enough state indicator.)
             return (
               <div key={g.gender} style={{borderTop:"1px solid #2d2640"}}>
                 <div
                   onClick={()=>setExpandedGender(expanded?null:g.gender)}
-                  style={{padding:"9px 12px",fontSize:12.5,color:containsSelection?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:expanded?"#241e3a":"transparent",fontWeight:containsSelection?600:500,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}
+                  style={{padding:"9px 12px",fontSize:12.5,color:"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:expanded?"#241e3a":"transparent",fontWeight:500,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}
                   onMouseEnter={e=>{e.currentTarget.style.background=expanded?"#2c2547":"rgba(90,82,224,.08)";}}
                   onMouseLeave={e=>{e.currentTarget.style.background=expanded?"#241e3a":"transparent";}}
                 >
