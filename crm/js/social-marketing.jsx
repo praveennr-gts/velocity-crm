@@ -4160,15 +4160,16 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 <button
                   onClick={runPreview}
                   title={previewActive?"Click to stop the preview":"Play a synchronized simulation of your video with current music, voice, and narration"}
-                  // minWidth chosen to fit the longest CREATE-button
-                  // label (RESCHEDULE) with comfortable side padding
-                  // — anything wider felt visually heavy. Both
-                  // buttons share this width so they read as a
-                  // symmetric pair regardless of which label Create
-                  // is showing.
-                  style={{background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 19px 9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,minWidth:150,boxSizing:"border-box"}}
-                  onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}}
-                  onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}
+                  // Active state matches the AI Generate "engaged"
+                  // aesthetic — dark black-purple fill (#100c20)
+                  // with the purple border + purple dots inside.
+                  // Reads as "this is doing something" rather than
+                  // a neutral hover state. Hover handlers are
+                  // suppressed while active so the colors don't
+                  // flicker if the cursor sits over the button.
+                  style={{background:previewActive?"#100c20":"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 19px 9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,minWidth:150,boxSizing:"border-box"}}
+                  onMouseEnter={e=>{if(previewActive)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}}
+                  onMouseLeave={e=>{if(previewActive)return;e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}
                 >
                   {previewActive?(
                     <span className="v-busydots" aria-label="Preview playing — click to stop"><span/><span/><span/></span>
