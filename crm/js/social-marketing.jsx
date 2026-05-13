@@ -910,6 +910,11 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             // velocity_crm.html. Driven by parent state that flips true
             // for ~1.4s when the agent changes voice/music while muted.
             className={muteFlash?"v-mute-flash":undefined}
+            // data-mute-button is the target the FlyingIcon
+            // animation queries via document.querySelector to find
+            // its landing coordinates. Don't remove without
+            // updating triggerUnmute() too.
+            data-mute-button="1"
             style={{position:"absolute",top:10,right:10,width:26,height:26,borderRadius:"50%",background:muteFlash?"rgba(244,189,88,.85)":"rgba(0,0,0,.4)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:20,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",opacity:muteFlash?1:.55,transition:"opacity .15s, background .15s, transform .15s"}}
             onMouseEnter={e=>{if(muteFlash)return;e.currentTarget.style.opacity="1";e.currentTarget.style.background="rgba(0,0,0,.65)";e.currentTarget.style.transform="scale(1.08)";}}
             onMouseLeave={e=>{if(muteFlash)return;e.currentTarget.style.opacity=".55";e.currentTarget.style.background="rgba(0,0,0,.4)";e.currentTarget.style.transform="";}}
@@ -1586,7 +1591,7 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
                           {audioMuted&&onUnmute&&(
                             <Tip text="Unmute" pos="top" delay={300} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
                               <span
-                                onClick={(e)=>{e.stopPropagation();onUnmute();}}
+                                onClick={(e)=>{e.stopPropagation();onUnmute(e);}}
                                 style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",transition:"color .12s",lineHeight:0}}
                                 onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
                                 onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
@@ -1605,6 +1610,44 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+// FlyingIcon — animation that visually "throws" a small Volume2
+// icon from the clicked-unmute spot to the preview's mute button.
+// Renders position:fixed so it floats above the dropdown panel and
+// across the whole viewport. Uses a two-pass mount (initial render
+// at start coords, then requestAnimationFrame flips transform to
+// the destination delta) so the CSS transition has somewhere to go.
+// Slight cubic-bezier overshoot reads as "physical" rather than
+// linear; scale shrinks to 0.6 at landing to suggest the icon
+// "snapping into" the mute button.
+function FlyingIcon({startX,startY,endX,endY,duration}){
+  const[transform,setTransform]=useState("translate(-50%,-50%) scale(1)");
+  useEffect(()=>{
+    let raf=requestAnimationFrame(()=>{
+      raf=requestAnimationFrame(()=>{
+        const dx=endX-startX;
+        const dy=endY-startY;
+        setTransform(`translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.6)`);
+      });
+    });
+    return()=>cancelAnimationFrame(raf);
+  },[endX,endY,startX,startY]);
+  return (
+    <div style={{
+      position:"fixed",
+      left:startX,
+      top:startY,
+      transform,
+      transition:`transform ${duration}ms cubic-bezier(.55,.0,.35,1.25)`,
+      zIndex:9999,
+      pointerEvents:"none",
+      color:"#F4BD58",
+      filter:"drop-shadow(0 2px 8px rgba(244,189,88,.6))",
+    }}>
+      <Ic name="Volume2" size={20}/>
     </div>
   );
 }
@@ -1749,7 +1792,7 @@ function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
                             {audioMuted&&onUnmute&&(
                               <Tip text="Unmute" pos="top" delay={300} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
                                 <span
-                                  onClick={(e)=>{e.stopPropagation();onUnmute();}}
+                                  onClick={(e)=>{e.stopPropagation();onUnmute(e);}}
                                   style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",transition:"color .12s",lineHeight:0}}
                                   onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
                                   onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
@@ -2163,7 +2206,7 @@ function SimpleSelect({value,options,onChange,keepOpenOnSelect,audioMuted,onUnmu
                 {selected&&o.value!=="none"&&audioMuted&&onUnmute&&(
                   <Tip text="Unmute" pos="top" delay={300}>
                     <span
-                      onClick={(e)=>{e.stopPropagation();onUnmute();}}
+                      onClick={(e)=>{e.stopPropagation();onUnmute(e);}}
                       style={{position:"absolute",right:8,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",transition:"color .12s",lineHeight:0}}
                       onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
                       onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
@@ -2785,23 +2828,67 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // preview panel flips this, and the music useEffect re-runs to start
   // playback when unmuted.
   const[audioMuted,setAudioMuted]=useState(true);
-  // Mute-button awareness pulse. Fires ONCE when the agent explicitly
-  // clicks the unmute icon inside a dropdown row (replaces the older
-  // "pulse on every voice/music change" pattern which was noisy).
-  // The pulse points the agent at the preview's mute button so they
-  // know where to re-mute later — discovery moment, then never
-  // again unless they re-mute and unmute again.
+  // Mute-button awareness — two-phase animation when the agent
+  // clicks unmute inside a dropdown row:
+  //   1. A floating Volume2 icon flies from the clicked spot to the
+  //      preview's mute button (~650ms, slight ease-overshoot).
+  //   2. The mute button pulses gold (1.4s, existing keyframe).
+  //
+  // Without this the gold pulse on the preview mute button was
+  // missed because the agent was looking at the dropdown. The
+  // flying icon physically draws their eye to where it lands.
   const[muteFlash,setMuteFlash]=useState(false);
   const muteFlashTimerRef=useRef(null);
-  const triggerUnmute=()=>{
+  const[flyingIcon,setFlyingIcon]=useState(null);
+  const flyingTimerRef=useRef(null);
+  const triggerUnmute=(e)=>{
     setAudioMuted(false);
-    setMuteFlash(true);
-    if(muteFlashTimerRef.current)clearTimeout(muteFlashTimerRef.current);
-    muteFlashTimerRef.current=setTimeout(()=>setMuteFlash(false),1400);
+    // Restart synthesized voiceover from the beginning so the
+    // agent doesn't hear "...schedule a tour today" mid-script
+    // when they unmute. Without this, the audio element has been
+    // playing muted since the modal opened and is at whatever
+    // position. Reset to currentTime=0 to start fresh.
+    if(synthAudioRef.current){
+      try{synthAudioRef.current.currentTime=0;}catch{}
+    }
+    // Compute source + destination rects for the flying icon. If
+    // we can't get them (no event passed, or no mute button on
+    // screen), skip straight to the pulse.
+    const sourceEl=e&&e.currentTarget;
+    const muteBtn=document.querySelector('[data-mute-button="1"]');
+    if(sourceEl&&muteBtn){
+      const s=sourceEl.getBoundingClientRect();
+      const d=muteBtn.getBoundingClientRect();
+      setFlyingIcon({
+        startX:s.left+s.width/2,
+        startY:s.top+s.height/2,
+        endX:d.left+d.width/2,
+        endY:d.top+d.height/2,
+        id:Date.now(),
+      });
+      if(flyingTimerRef.current)clearTimeout(flyingTimerRef.current);
+      // Fire the mute-button pulse ~50ms before the icon lands so
+      // they overlap visually — the pulse "catches" the incoming
+      // icon. 600ms fly + 50ms early = pulse at 550ms after click.
+      flyingTimerRef.current=setTimeout(()=>{
+        setFlyingIcon(null);
+        setMuteFlash(true);
+        if(muteFlashTimerRef.current)clearTimeout(muteFlashTimerRef.current);
+        muteFlashTimerRef.current=setTimeout(()=>setMuteFlash(false),1400);
+      },550);
+    }else{
+      // Fallback: just pulse, no fly.
+      setMuteFlash(true);
+      if(muteFlashTimerRef.current)clearTimeout(muteFlashTimerRef.current);
+      muteFlashTimerRef.current=setTimeout(()=>setMuteFlash(false),1400);
+    }
   };
   // Cleanup on unmount so a pending timer doesn't fire after the
   // modal closes.
-  useEffect(()=>()=>{if(muteFlashTimerRef.current)clearTimeout(muteFlashTimerRef.current);},[]);
+  useEffect(()=>()=>{
+    if(muteFlashTimerRef.current)clearTimeout(muteFlashTimerRef.current);
+    if(flyingTimerRef.current)clearTimeout(flyingTimerRef.current);
+  },[]);
   // Render trigger state. True while a Shotstack render submission is
   // in flight (POST /social-posts/:id/render). The actual MP4
   // generation happens server-side / async; the button just shows
@@ -3750,15 +3837,12 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",marginBottom:10}}>
                 <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase"}}>Photos</div>
                 {photoState.some(p=>!p.included)&&(
-                  <button onClick={()=>setPhotoPickerOpen(true)} style={{background:"transparent",border:"none",color:"#64748b",fontSize:11,fontWeight:700,cursor:"pointer",padding:"0 2px",display:"inline-flex",alignItems:"center",gap:4,letterSpacing:".2px",transition:"color .15s"}} onMouseEnter={e=>e.currentTarget.style.color="#5a52e0"} onMouseLeave={e=>e.currentTarget.style.color="#64748b"}>
-                    {/* Slightly larger + heavier stroke than the default
-                        Ic Plus (size 12, stroke ~2) so the + reads at
-                        the same visual weight as the 'Add Photos' label
-                        text. Using inline SVG so stroke="currentColor"
-                        exactly matches the parent button color (the
-                        Ic component renders with its own anti-aliasing
-                        that read slightly off-color from the text). */}
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0}}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  <button onClick={()=>setPhotoPickerOpen(true)} style={{background:"transparent",border:"none",color:"#64748b",fontSize:11,fontWeight:700,cursor:"pointer",padding:"0 2px",display:"inline-flex",alignItems:"center",gap:2,letterSpacing:".2px",transition:"color .15s"}} onMouseEnter={e=>e.currentTarget.style.color="#5a52e0"} onMouseLeave={e=>e.currentTarget.style.color="#64748b"}>
+                    {/* + glyph sized to match the label's cap height
+                        rather than dominate it. Smaller size + tighter
+                        gap reads as a single token "+Photos" rather
+                        than two separate elements. */}
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0}}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                     Photos
                   </button>
                 )}
@@ -4255,6 +4339,21 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
           </div>
         </div>
       </div>
+      {/* Flying-icon animation that pulls the agent's eye from the
+          clicked unmute toggle to the preview's mute button. Mounted
+          as a sibling of the modal content so its position:fixed sits
+          above everything; unmounts itself ~550ms after click via the
+          flyingIcon state being cleared. */}
+      {flyingIcon&&(
+        <FlyingIcon
+          key={flyingIcon.id}
+          startX={flyingIcon.startX}
+          startY={flyingIcon.startY}
+          endX={flyingIcon.endX}
+          endY={flyingIcon.endY}
+          duration={600}
+        />
+      )}
       {/* Photo picker — opens when agent clicks "+ Add photos" in the
           Tools panel. Shows every photo in the listing's set with
           its current selection state; click to toggle. Closing the
