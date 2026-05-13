@@ -2526,6 +2526,17 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // `initialPost.id` so handleSave can UPDATE that post in place
   // instead of inserting a duplicate row.
   const _init=initialPost||{};
+  // User preferences — sticky defaults for the composer's "style"
+  // fields (postType, tone, voice, music, aspectRatio, volumes).
+  // Persisted to localStorage on every change so the next new
+  // post the agent composes inherits their most-recent picks
+  // instead of resetting to factory defaults. Editing an existing
+  // post still hydrates from `_init.<field>` first — user prefs
+  // only fill in fields the post itself didn't specify.
+  const _userPrefs=(()=>{
+    try{return JSON.parse(localStorage.getItem("velocity:social-marketing:user-prefs")||"{}");}
+    catch{return{};}
+  })();
   // _editingId starts from the initial post (if reopening) but is now
   // STATE rather than a constant, so flows like "auto-save on first AI
   // Generate" can promote a brand-new post to having a real API UUID
@@ -2539,7 +2550,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // Kept as state (vs constant) so handleSave still emits the field
   // and so reopened legacy posts with other ratios still hydrate
   // (we just don't expose the switch anymore).
-  const[aspectRatio,setAspectRatio]=useState(_init.aspectRatio||"9:16");
+  const[aspectRatio,setAspectRatio]=useState(_init.aspectRatio||_userPrefs.aspectRatio||"9:16");
   // Single universal caption — same text used across all platforms.
   // Earlier we had per-platform tabs (Instagram / LinkedIn / FB / X
   // / Email) but agents post the same content everywhere in
@@ -2586,7 +2597,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // Tone preset — drives animation pace + an optional filter overlay.
   // "cinematic" (default) = current calm Ken Burns; others bias the
   // motion or color treatment. Pure-CSS effects, no backend.
-  const[tone,setTone]=useState(_init.tone||"cinematic");
+  const[tone,setTone]=useState(_init.tone||_userPrefs.tone||"cinematic");
   // Background music — preset selection. Drives a small Web Audio
   // synthesizer (see useEffect below) that plays ambient drone
   // tones in the agent's browser while they preview the post. The
@@ -2601,7 +2612,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // Luxury but heard Cinematic because cross-style fallback kicked in"
   // confusion. Flip back to whatever you want once each style has its
   // own curated track.
-  const[music,setMusic]=useState(_init.music||"cinematic");
+  const[music,setMusic]=useState(_init.music||_userPrefs.music||"cinematic");
   // Stage 4 music library. Loaded from /social-marketing/music-tracks
   // whenever the music style changes. When the library has at least
   // one track with available=true (file is on disk), we play the real
@@ -2621,7 +2632,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // typical "music behind narration" mix without overpowering.
   // Default LOW because most users were complaining the music was
   // burying the voice — better to err on the quiet side.
-  const[musicVolume,setMusicVolume]=useState(_init.musicVolume||"medium");
+  const[musicVolume,setMusicVolume]=useState(_init.musicVolume||_userPrefs.musicVolume||"medium");
   // 0.04 (the old low) was effectively inaudible alongside voice at
   // 1.0 — bumped the floor + ceiling so even "low" is hearable and
   // "high" feels assertive but still below voice. All three remain
@@ -2632,7 +2643,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // mix. Defaults to medium so the agent gets a balanced first hit;
   // they can crank to high for solo voice or drop to low when they
   // want music to feel more present.
-  const[voiceVolume,setVoiceVolume]=useState(_init.voiceVolume||"medium");
+  const[voiceVolume,setVoiceVolume]=useState(_init.voiceVolume||_userPrefs.voiceVolume||"medium");
   const VOICE_VOLUME_LEVELS={low:0.45,medium:0.75,high:1.00};
   const musicAudioRef=useRef(null);
   useEffect(()=>{
@@ -2722,7 +2733,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // narration. Script is auto-generated from MLS data, editable
   // inline. Phase 2 ships script + voice id to the backend → Azure
   // Speech Service → MP3 cached on our CDN → mixed into the post.
-  const[voice,setVoice]=useState(_init.voice||"aria");
+  const[voice,setVoice]=useState(_init.voice||_userPrefs.voice||"aria");
   // Preview state — when the agent clicks PREVIEW at the bottom of
   // the modal, we synthesize the narration via Azure and start a
   // synchronized in-modal playback: photo carousel restarts, music
@@ -3028,7 +3039,19 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   //   "carousel" — multi-photo swipe gallery (static, music allowed)
   //   "photo"    — single static photo, no audio by default
   // Hydrated from a saved post on reopen; defaults to "video" for new.
-  const[postType,setPostType]=useState(_init.postType||"video");
+  const[postType,setPostType]=useState(_init.postType||_userPrefs.postType||"video");
+  // Persist the agent's style picks every time they change, so the
+  // next NEW post inherits them as defaults. No need to wait for Save
+  // — even abandoned modals leave the prefs behind. Editing an
+  // existing post still writes here too (their pick is "current
+  // intent"); next new post picks it up.
+  useEffect(()=>{
+    try{
+      localStorage.setItem("velocity:social-marketing:user-prefs",JSON.stringify({
+        postType,tone,voice,music,aspectRatio,musicVolume,voiceVolume,
+      }));
+    }catch{}
+  },[postType,tone,voice,music,aspectRatio,musicVolume,voiceVolume]);
   // When switching INTO photo mode for the first time, auto-set music
   // to "none" — single photos rarely have music. Switching back to
   // video / carousel keeps the user's current music selection. Run
