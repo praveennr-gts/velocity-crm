@@ -4147,7 +4147,13 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   onClick={runPreview}
                   disabled={previewBusy}
                   title="Play a synchronized simulation of your video with current music, voice, and narration"
-                  style={{background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:previewBusy?"wait":"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,opacity:previewBusy?.8:1}}
+                  // minWidth pins both Preview + Create to the same
+                  // visual width regardless of which label the Create
+                  // button is rendering (CREATE / UPDATE / SCHEDULE /
+                  // RESCHEDULE — RESCHEDULE is the longest). Centered
+                  // content stays centered within the fixed footprint
+                  // so the button pair reads as symmetrical.
+                  style={{background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 19px 9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:previewBusy?"wait":"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,opacity:previewBusy?.8:1,minWidth:180,boxSizing:"border-box"}}
                   onMouseEnter={e=>{if(previewBusy)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}}
                   onMouseLeave={e=>{if(previewBusy)return;e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}
                 >
@@ -4164,7 +4170,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   Shotstack; the modal closes immediately. The toast
                   confirms render is queued. Server auto-synthesizes
                   voice if not already cached. */}
-              <button onClick={handleSave} style={{background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}>
+              <button onClick={handleSave} style={{background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 19px 9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,minWidth:180,boxSizing:"border-box"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}>
                 <Ic name="Stars" size={15}/>
                 <span>{scheduleEnabled?(_editingId?"RESCHEDULE":"SCHEDULE"):(_editingId?"UPDATE":"CREATE")}</span>
               </button>
