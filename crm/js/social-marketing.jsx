@@ -1417,8 +1417,12 @@ function ensureSocialStyles(){
 // Selected level fills with brand purple; unselected stay slate
 // with subtle hover to mid-gray.
 function VolumeBars({value,onChange}){
+  // marginRight shifts the bars left so the MIDDLE bar sits visually
+  // above the dropdown's chevron below — chevron is ~12px from the
+  // right edge of the SimpleSelect trigger; shifting the bars left by
+  // a similar amount aligns the center bar with it.
   return (
-    <div style={{display:"inline-flex",alignItems:"flex-end",gap:3,cursor:"pointer",padding:"2px 0"}}>
+    <div style={{display:"inline-flex",alignItems:"flex-end",gap:3,cursor:"pointer",padding:"2px 0",marginRight:9}}>
       {[
         {key:"low",   h:5},
         {key:"medium",h:9},
@@ -2213,22 +2217,24 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     }
     const base=window.VELOCITY_API_BASE||"http://localhost:3000";
     const url=`${base}${musicTrack.url}?t=${Date.now()}`;
-    console.log("[social] loading music track:",musicTrack.id,"→",url,"audioMuted=",audioMuted,"volume=",musicVolume);
+    console.log("[social] loading music track:",musicTrack.id,"→",url,"volume=",musicVolume);
     el.src=url;
     el.volume=MUSIC_VOLUME_LEVELS[musicVolume]??MUSIC_VOLUME_LEVELS.low;
     el.load();
-    if(!audioMuted){
-      el.play().then(()=>{
-        console.log("[social] music playback started:",musicTrack.id);
-      }).catch(err=>{
-        if(err?.name!=="AbortError"){
-          console.warn("[social] music play() rejected:",musicTrack.id,err?.message||err);
-        }
-      });
-    }else{
-      console.log("[social] music loaded but audio is muted — will start on unmute");
-    }
-  },[musicTrack,audioMuted]);
+    // Always call play(). Browsers allow autoplay of MUTED media, so
+    // the element can start playing while the user has audio off; the
+    // <audio muted={audioMuted}> attribute keeps it silent until they
+    // unmute, at which point it becomes audible mid-loop (no restart,
+    // no race against the user-gesture autoplay policy that used to
+    // bite us when play() was gated on !audioMuted).
+    el.play().then(()=>{
+      console.log("[social] music playback started:",musicTrack.id);
+    }).catch(err=>{
+      if(err?.name!=="AbortError"){
+        console.warn("[social] music play() rejected:",musicTrack.id,err?.message||err);
+      }
+    });
+  },[musicTrack]);
   // Apply volume changes live (no reload). Separate effect so the
   // agent can drag the volume control while music is playing
   // without restarting the track.
@@ -2237,12 +2243,13 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     if(!el)return;
     el.volume=MUSIC_VOLUME_LEVELS[musicVolume]??MUSIC_VOLUME_LEVELS.low;
   },[musicVolume]);
-  // Same pattern for the voice sample audio. Live volume changes
-  // apply mid-sample so the agent can adjust while auditioning.
+  // Live volume changes for both voice playback paths — voice sample
+  // (audition) and synthesized-narration <audio>. Both update without
+  // restarting so the agent can adjust while listening.
   useEffect(()=>{
-    const el=voiceSampleRef.current;
-    if(!el)return;
-    el.volume=VOICE_VOLUME_LEVELS[voiceVolume]??VOICE_VOLUME_LEVELS.medium;
+    const v=VOICE_VOLUME_LEVELS[voiceVolume]??VOICE_VOLUME_LEVELS.medium;
+    if(voiceSampleRef.current)voiceSampleRef.current.volume=v;
+    if(synthAudioRef.current)synthAudioRef.current.volume=v;
   },[voiceVolume]);
   useEffect(()=>{
     let cancelled=false;
@@ -2299,6 +2306,10 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     mock:false,
   }:null);
   const[voiceBusy,setVoiceBusy]=useState(false);
+  // Ref to the synthesized-narration <audio> element so the
+  // live-volume useEffect can update it without remounting (and
+  // therefore without restarting the loop).
+  const synthAudioRef=useRef(null);
   // Voice sample preview. When the agent changes the voice dropdown
   // (and audio is unmuted), we play a short pre-rendered sample of
   // that voice so they can audition without burning Azure quota.
@@ -2624,7 +2635,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     // Music is intentionally NOT included here; it has its own preset
     // and the ambient layers feel better with smooth transitions than
     // hard restarts.
-  },[audioMuted,voice,tone,voiceAudio,narrationScript,voiceSamplePlaying]);
+  },[audioMuted,voice,tone,voiceAudio,narrationScript,voiceSamplePlaying,voiceVolume]);
   // Web Audio context — created lazily on first non-"none" preset.
   // Persists across music changes so we don't tear down/rebuild on
   // every dropdown change. AudioContext creation is gated by a
@@ -3253,18 +3264,14 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 : (window.VELOCITY_API_BASE||"http://localhost:3000")+voiceAudio.audioUrl;
               return (
                 <audio
-                  // Volume goes through React's attr so it applies on
-                  // mount; the live-volume useEffect handles subsequent
-                  // changes for the (always-rendered) voice-sample
-                  // element but this synth audio mounts conditionally,
-                  // so set it inline here too. Same VOICE_VOLUME_LEVELS
-                  // map drives both.
+                  // synthAudioRef lets the live-volume useEffect update
+                  // .volume without remounting (no loop restart).
+                  ref={synthAudioRef}
                   src={src}
                   autoPlay
                   loop
                   muted={audioMuted}
                   style={{display:"none"}}
-                  ref={el=>{if(el)el.volume=VOICE_VOLUME_LEVELS[voiceVolume]??VOICE_VOLUME_LEVELS.medium;}}
                   onError={(e)=>{
                     console.warn("[social] voiceover audio failed:",e?.message||"");
                   }}
@@ -3557,8 +3564,8 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       onClick={(e)=>{e.stopPropagation();togglePhotoAt(pos);}}
                       onMouseEnter={e=>{e.currentTarget.style.color="#f87171";}}
                       onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";}}
-                      style={{position:"absolute",top:3,right:4,width:18,height:18,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",opacity:hoveredPos===pos?1:0,transition:"opacity .15s, color .15s",color:"rgba(255,255,255,.85)",zIndex:2,pointerEvents:hoveredPos===pos?"auto":"none",filter:"drop-shadow(0 1px 3px rgba(0,0,0,.95)) drop-shadow(0 0 4px rgba(0,0,0,.7))"}}>
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+                      style={{position:"absolute",top:0,right:0,width:20,height:20,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",opacity:hoveredPos===pos?1:0,transition:"opacity .15s, color .15s",color:"rgba(255,255,255,.85)",zIndex:2,pointerEvents:hoveredPos===pos?"auto":"none",filter:"drop-shadow(0 1px 3px rgba(0,0,0,.95)) drop-shadow(0 0 4px rgba(0,0,0,.7))"}}>
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
                     </div>
                   </div>
                 ))}
