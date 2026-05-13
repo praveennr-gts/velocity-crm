@@ -2,7 +2,111 @@
 
 Current snapshot of project state for AI agent continuity. **If you're picking up a session after a context loss, read this end-to-end first.** Then check `git log --oneline` and `CLAUDE.md`.
 
-Last updated: **May 12, 2026** (afternoon) — Listings service stood up; Portfolio DB renamed (`velocity_portfolio` → `portfolio`) + production scale notes captured for Jeya.
+Last updated: **May 12, 2026** (evening) — Social Marketing Stages 3/4/7/8 wired end-to-end. Real Anthropic Claude + Azure Speech live; music library + voice samples shipped.
+
+---
+
+## 🆕 May 12 (evening) — Notes for Alex
+
+### What shipped tonight (commits `97f1ffa` → `f907c1e`)
+
+The Social Marketing composer is now feature-complete for the demo phase. Everything below is **working live** in dev:
+
+| Stage | What's done | Code |
+|---|---|---|
+| **3 — Voice** | Azure Speech TTS wired end-to-end. "Generate Voice" button below narration synthesizes via real neural voices (6 of them, alpha-ordered). Voice sample audition: clicking each voice in the dropdown plays a 6-sec pre-rendered "Hi, I am the [name] voice…" clip — no Azure quota burned per audition. | `crm/api/src/lib/azure-speech.ts`, `crm/api/static/voice-samples/`, samples + manifest + endpoint |
+| **4 — Music** | Static library at `crm/api/static/music/`. Cross-style fallback (one curated track plays under any style). Volume control (3-bar selector next to Music label, low/med/high, applies live). Render pipeline injects music + voiceover as Shotstack audio layers. | `crm/api/src/lib/music-library.ts`, `crm/api/src/lib/shotstack-spec.ts` |
+| **7 — Claude** | Caption + narration AI generation via real Anthropic Claude API. Stateless endpoints so no abandoned-draft side effects. Length-budgeted (server-side `trimToBudget`) so output always fits the UI counter. Strips preamble (`**VOICEOVER SCRIPT — …**` etc.) that Claude sometimes adds. | `crm/api/src/lib/anthropic.ts` |
+| **8 — Fair Housing lint** | "Check FHA" link in caption + narration headers. Claude-powered when key present, regex fallback otherwise. Inline panel with severity-coded issue cards and one-click Apply suggestions. | `crm/api/src/lib/anthropic.ts` (`lintCopy`), `crm/api/src/routes/social-posts.ts` |
+
+### API container env vars (CRITICAL — these are not in source control)
+
+When restarting the API container, all five of these must be set or the matching feature falls back to mock mode:
+
+```
+DATABASE_URL              postgres://postgres:postgres@host.docker.internal:5432/velocity
+PORTFOLIO_DATABASE_URL    postgres://postgres:postgres@host.docker.internal:5432/portfolio
+LISTINGS_DATABASE_URL     postgres://listings_reader:readonly@host.docker.internal:5432/velocity_listings
+ANTHROPIC_API_KEY         sk-ant-api03-…  ← in Michael's notes; rotate if shared
+AZURE_SPEECH_KEY          30mh…           ← in Michael's notes
+AZURE_SPEECH_REGION       eastus
+```
+
+Restart command (PowerShell, fill in keys):
+
+```powershell
+docker stop velocity-api; docker rm velocity-api
+docker run -d --name velocity-api -p 3000:3000 `
+  -e DATABASE_URL='postgres://postgres:postgres@host.docker.internal:5432/velocity' `
+  -e PORTFOLIO_DATABASE_URL='postgres://postgres:postgres@host.docker.internal:5432/portfolio' `
+  -e LISTINGS_DATABASE_URL='postgres://listings_reader:readonly@host.docker.internal:5432/velocity_listings' `
+  -e ANTHROPIC_API_KEY='<key>' `
+  -e AZURE_SPEECH_KEY='<key>' `
+  -e AZURE_SPEECH_REGION='eastus' `
+  --add-host host.docker.internal:host-gateway `
+  velocity-crm-api:dev
+```
+
+### Music library curation — TODO tomorrow morning (~15 min)
+
+Only one track is in the library so far: `crm/api/static/music/cinematic-1.mp3`. The cross-style fallback plays this under every style until others are added.
+
+**To finish the library:** download 14 more tracks from Mixkit (free, commercial-license, no signup) and drop them into `crm/api/static/music/` with these filenames:
+
+```
+cinematic-2.mp3   cinematic-3.mp3
+luxury-1.mp3      luxury-2.mp3      luxury-3.mp3
+inspirational-1.mp3   inspirational-2.mp3   inspirational-3.mp3
+upbeat-1.mp3      upbeat-2.mp3      upbeat-3.mp3
+ambient-1.mp3     ambient-2.mp3     ambient-3.mp3
+```
+
+Suggested tracks per style are in `crm/api/static/music/README.md`. After dropping the files:
+
+```powershell
+docker cp "<file>" velocity-api:/app/static/music/<filename>
+```
+
+Or rebuild the container — both work, `docker cp` is faster for iteration.
+
+### Open items / known unknowns
+
+1. **Stages 5 + 6 (Meta / TikTok / LinkedIn posting)** — blocked on dev app creation. See `docs/PLATFORM_APPROVALS_CHECKLIST.pdf`. Nothing engineering-side until those approvals land.
+2. **RENDER VIDEO button is currently manual** — agent must click it before MP4 exists. When Stages 5/6 land, `Publish` should auto-render → wait → post in one action, demoting the manual button to "Preview MP4." See conversation discussion (~commit `6a47c58` era).
+3. **Voice preview = synth audio matches MP4**, but only after agent clicks Generate Voice. Modal-open voice preview is intentionally silent now (was auto-playing browser TTS, sounded nothing like the real voice — removed in `f907c1e`).
+4. **Music + voiceover URLs in Shotstack edit are PUBLIC URLs.** Render workers fetch them. The `/music/*` and `/voice-samples/*` routes are CORS-allowed (`Cross-Origin-Resource-Policy: cross-origin`) and auth-bypassed in `middleware/auth.ts`. Don't refactor that without updating both routes.
+5. **Volume defaults** (linear values, all sub-1.0): music low=0.08 / med=0.20 / high=0.40 ; voice low=0.45 / med=0.75 / high=1.00. Apply live via dedicated useEffects, no track restart.
+
+### Files touched tonight (high-traffic, expect to keep iterating)
+
+- `crm/js/social-marketing.jsx` — composer UI (cache key bumped from v=132 to v=155)
+- `crm/api/src/routes/social-posts.ts` — generation + lint + music + voice endpoints
+- `crm/api/src/lib/anthropic.ts` — Claude client + lint
+- `crm/api/src/lib/azure-speech.ts` — TTS client
+- `crm/api/src/lib/music-library.ts` — track manifest + selector
+- `crm/api/src/lib/shotstack-spec.ts` — edit builder (now mixes audio)
+- `crm/api/src/middleware/auth.ts` — `/music/*` + `/voice-samples/*` + `/social-renders/callback` allowlisted public
+
+### What works end-to-end right now
+
+1. Open Social Marketing → pick a listing → compose new post
+2. AI Generate caption → real Claude → fits 280-char counter
+3. Pick voice → audition samples → click Generate Voice → real Azure neural voice synthesizes
+4. Pick music style → real MP3 plays in preview at chosen volume
+5. Check FHA → Claude lints caption for Fair Housing violations
+6. Render Video → Shotstack mock runs in 5 sec → returns placeholder MP4 (real Shotstack needs `SHOTSTACK_API_KEY`)
+7. Save → post persists in DB with music style + voice + caption + script + audio URL
+
+### Volume / UX choices we settled on (no need to revisit)
+
+- Voice "None" + Music "None" both pinned at top of dropdown, rest alpha
+- Voice dropdown stays OPEN while auditioning (clicks elsewhere closes)
+- AI Generate buttons show pulsing dots + "engaged" purple while in-flight
+- Photo X tile button moved to true top-right corner (size 13/20 px)
+- Volume bars: 5/9/13 px heights, 7 px wide, middle bar aligns with dropdown chevron
+- No captions on volume bars or mute button (icons are conventional)
+
+---
 
 ---
 
