@@ -1427,7 +1427,7 @@ function ensureSocialStyles(){
 //                first available track in that style on display.
 //   tracks     = full library (array of {id,title,style,available,url})
 //   onChange   = fired with a track id or "none"
-function MusicSelect({value,tracks,onChange}){
+function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
   const[open,setOpen]=useState(false);
   const ref=useRef(null);
   useEffect(()=>{
@@ -1517,24 +1517,46 @@ function MusicSelect({value,tracks,onChange}){
                 </div>
                 {expanded&&g.tracks.map(t=>{
                   const selected=value===t.id;
-                  const unavailable=!t.available;
+                  // Tracks left-align with their category header but
+                  // read as subordinate via smaller font + lighter
+                  // weight + slightly dimmer color. ✓ checkmark sits
+                  // in the same column as the category's chevron
+                  // (left:10) so the eye scans vertically without
+                  // jumping. No separator lines between tracks
+                  // within a category — the category header above
+                  // already groups them visually; per-track lines
+                  // would clutter the panel.
                   return (
                     <div
                       key={t.id}
-                      onClick={()=>{
-                        if(!selected){onChange(t.id);}
-                        setOpen(false);
-                      }}
-                      style={{padding:"7px 12px 7px 40px",fontSize:12,color:selected?"#a5b4fc":(unavailable?"#475569":"#cbd5e1"),cursor:"pointer",transition:"background .12s, color .12s",background:selected?"rgba(90,82,224,.14)":"transparent",position:"relative",fontWeight:selected?600:400}}
-                      onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.18)";e.currentTarget.style.color=unavailable?"#94a3b8":"#fff";}}}
-                      onMouseLeave={e=>{if(!selected){e.currentTarget.style.background="transparent";e.currentTarget.style.color=unavailable?"#475569":"#cbd5e1";}}}
-                      title={unavailable?"Audio file not in library yet":t.title}
+                      onClick={()=>{if(!selected)onChange(t.id);setOpen(false);}}
+                      style={{padding:"6px 12px 6px 28px",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:selected?"rgba(90,82,224,.14)":"transparent",position:"relative",fontWeight:selected?600:400,letterSpacing:".1px"}}
+                      onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.18)";e.currentTarget.style.color="#fff";}}}
+                      onMouseLeave={e=>{if(!selected){e.currentTarget.style.background="transparent";e.currentTarget.style.color="#94a3b8";}}}
                     >
-                      {selected&&(<span style={{position:"absolute",left:22,top:"50%",transform:"translateY(-50%)",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1}}>✓</span>)}
-                      <span style={{display:"inline-flex",alignItems:"center",gap:6}}>
-                        {t.title}
-                        {unavailable&&(<span style={{fontSize:9,color:"#475569",fontStyle:"italic",letterSpacing:".2px"}}>(not loaded)</span>)}
-                      </span>
+                      {selected&&(<span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1}}>✓</span>)}
+                      {t.title}
+                      {/* Unmute icon — appears only when audio is
+                          muted AND this track is the selected one.
+                          Click unmutes globally AND pulses the
+                          preview's mute button (discovery moment).
+                          After one click the icon disappears
+                          because audioMuted flips false; if the
+                          agent re-mutes via the preview button,
+                          this icon comes back the next time they
+                          select a row. */}
+                      {selected&&audioMuted&&onUnmute&&(
+                        <Tip text="Unmute" pos="left" delay={300}>
+                          <span
+                            onClick={(e)=>{e.stopPropagation();onUnmute();}}
+                            style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"2px 4px",borderRadius:3,transition:"background .12s"}}
+                            onMouseEnter={e=>{e.currentTarget.style.background="rgba(90,82,224,.25)";}}
+                            onMouseLeave={e=>{e.currentTarget.style.background="transparent";}}
+                          >
+                            <Ic name="Volume2" size={12}/>
+                          </span>
+                        </Tip>
+                      )}
                     </div>
                   );
                 })}
@@ -1845,7 +1867,7 @@ function fieldInputStyle(hidden){
 // chevron arrow size + spacing (now small + subtle, like the contacts
 // filters), and exclude the currently-selected option from the open
 // list (no point showing what's already chosen).
-function SimpleSelect({value,options,onChange,keepOpenOnSelect}){
+function SimpleSelect({value,options,onChange,keepOpenOnSelect,audioMuted,onUnmute}){
   const[open,setOpen]=useState(false);
   const ref=useRef(null);
   // Close when clicking outside the component.
@@ -1926,6 +1948,23 @@ function SimpleSelect({value,options,onChange,keepOpenOnSelect}){
                   <span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1}}>✓</span>
                 )}
                 {o.label}
+                {/* Unmute icon on selected non-None row when audio is
+                    muted. Same pattern as MusicSelect — discovery
+                    moment for the agent to find the preview's mute
+                    button. Excluded from None because muting a
+                    "no voice" pick is meaningless. */}
+                {selected&&o.value!=="none"&&audioMuted&&onUnmute&&(
+                  <Tip text="Unmute" pos="left" delay={300}>
+                    <span
+                      onClick={(e)=>{e.stopPropagation();onUnmute();}}
+                      style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"2px 4px",borderRadius:3,transition:"background .12s"}}
+                      onMouseEnter={e=>{e.currentTarget.style.background="rgba(90,82,224,.25)";}}
+                      onMouseLeave={e=>{e.currentTarget.style.background="transparent";}}
+                    >
+                      <Ic name="Volume2" size={12}/>
+                    </span>
+                  </Tip>
+                )}
               </div>
             );
           })}
@@ -2539,25 +2578,23 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // preview panel flips this, and the music useEffect re-runs to start
   // playback when unmuted.
   const[audioMuted,setAudioMuted]=useState(true);
-  // Mute-button awareness flash. When the agent changes the voice or
-  // music dropdown while audio is muted, briefly pulse the mute
-  // button on the preview so they realize what's about to happen on
-  // unmute. Without this, picking through voices feels broken — they
-  // hear nothing and don't know it's the mute toggle's fault.
+  // Mute-button awareness pulse. Fires ONCE when the agent explicitly
+  // clicks the unmute icon inside a dropdown row (replaces the older
+  // "pulse on every voice/music change" pattern which was noisy).
+  // The pulse points the agent at the preview's mute button so they
+  // know where to re-mute later — discovery moment, then never
+  // again unless they re-mute and unmute again.
   const[muteFlash,setMuteFlash]=useState(false);
-  const prevVoiceRef=useRef(voice);
-  const prevMusicRef=useRef(music);
-  useEffect(()=>{
-    const voiceChanged=prevVoiceRef.current!==voice;
-    const musicChanged=prevMusicRef.current!==music;
-    prevVoiceRef.current=voice;
-    prevMusicRef.current=music;
-    if((voiceChanged||musicChanged)&&audioMuted){
-      setMuteFlash(true);
-      const t=setTimeout(()=>setMuteFlash(false),1400);
-      return()=>clearTimeout(t);
-    }
-  },[voice,music,audioMuted]);
+  const muteFlashTimerRef=useRef(null);
+  const triggerUnmute=()=>{
+    setAudioMuted(false);
+    setMuteFlash(true);
+    if(muteFlashTimerRef.current)clearTimeout(muteFlashTimerRef.current);
+    muteFlashTimerRef.current=setTimeout(()=>setMuteFlash(false),1400);
+  };
+  // Cleanup on unmount so a pending timer doesn't fire after the
+  // modal closes.
+  useEffect(()=>()=>{if(muteFlashTimerRef.current)clearTimeout(muteFlashTimerRef.current);},[]);
   // Render trigger state. True while a Shotstack render submission is
   // in flight (POST /social-posts/:id/render). The actual MP4
   // generation happens server-side / async; the button just shows
@@ -3433,6 +3470,8 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                         outside (or the trigger again) closes. */}
                     <SimpleSelect
                       keepOpenOnSelect
+                      audioMuted={audioMuted}
+                      onUnmute={triggerUnmute}
                       value={voice}
                       onChange={(v)=>{
                         // The auto-play useEffect tears down the current
@@ -3459,7 +3498,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       open at a time). Backward-compat: legacy posts
                       where music is a style name show that style's
                       first available track as the "current" pick. */}
-                  <MusicSelect value={music} tracks={musicTracks} onChange={setMusic}/>
+                  <MusicSelect value={music} tracks={musicTracks} onChange={setMusic} audioMuted={audioMuted} onUnmute={triggerUnmute}/>
                 </ToolField>
               </div>
             </div>
