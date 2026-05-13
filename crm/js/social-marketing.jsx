@@ -1414,6 +1414,139 @@ function ensureSocialStyles(){
 //
 // When `hidden=true` the input is dimmed to ~50% so the agent can
 // still see what's there but knows it's not appearing on the post.
+// MusicSelect — accordion dropdown for picking a specific music track.
+// Two-level hierarchy: top-level None + 5 category headers; clicking a
+// header expands that category to show its 3 tracks (auto-collapsing
+// any other open one — only one expanded at a time so the panel stays
+// scannable). The category containing the currently-selected track
+// auto-expands when the panel opens.
+//
+// State:
+//   value      = track id ("cinematic-1") OR "none" OR a legacy style
+//                name ("cinematic"). Legacy form auto-resolves to
+//                first available track in that style on display.
+//   tracks     = full library (array of {id,title,style,available,url})
+//   onChange   = fired with a track id or "none"
+function MusicSelect({value,tracks,onChange}){
+  const[open,setOpen]=useState(false);
+  const ref=useRef(null);
+  useEffect(()=>{
+    if(!open)return;
+    const handler=(e)=>{if(ref.current&&!ref.current.contains(e.target))setOpen(false);};
+    document.addEventListener("mousedown",handler);
+    return()=>document.removeEventListener("mousedown",handler);
+  },[open]);
+  // Resolve `value` to a track + its style for the auto-expand on open.
+  const currentTrack=tracks.find(t=>t.id===value);
+  const currentStyle=currentTrack?currentTrack.style:null;
+  // Which category is expanded inside the panel. Resets to the
+  // selected track's category each time the panel opens — agent
+  // never has to scroll to find what they picked last time.
+  const[expandedStyle,setExpandedStyle]=useState(currentStyle);
+  useEffect(()=>{if(open)setExpandedStyle(currentStyle);},[open,currentStyle]);
+  // Display label on the closed trigger. Track title if we have a
+  // specific track; otherwise the style name (legacy posts) capitalized;
+  // otherwise None.
+  let displayLabel="None";
+  if(value&&value!=="none"){
+    if(currentTrack)displayLabel=currentTrack.title;
+    else displayLabel=value.charAt(0).toUpperCase()+value.slice(1);
+  }
+  // Group tracks by style. Alpha-ordered to match the rest of the UI;
+  // styles with no manifest entries are skipped.
+  const STYLES=["ambient","cinematic","inspirational","luxury","upbeat"];
+  const grouped=STYLES.map(s=>({
+    style:s,
+    label:s.charAt(0).toUpperCase()+s.slice(1),
+    tracks:tracks.filter(t=>t.style===s),
+  })).filter(g=>g.tracks.length>0);
+  const triggerStyle={
+    ...fieldInputStyle(),
+    textAlign:"left",
+    cursor:"pointer",
+    display:"flex",
+    alignItems:"center",
+    justifyContent:"space-between",
+    gap:8,
+    ...(open?{borderBottomLeftRadius:0,borderBottomRightRadius:0,borderBottomColor:"#2d2640",position:"relative",zIndex:51}:{borderBottomColor:"#2d2640"}),
+  };
+  return (
+    <div ref={ref} style={{position:"relative"}}>
+      <button onClick={()=>setOpen(o=>!o)} type="button" style={triggerStyle}>
+        <span style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{displayLabel}</span>
+        <Ic name="ChevronDown" size={11} style={{color:"#64748b",flexShrink:0,transform:open?"rotate(180deg)":"rotate(0)",transition:"transform .15s"}}/>
+      </button>
+      {open&&(
+        <div className="vp-scroll-dark" style={{position:"absolute",top:"100%",left:0,right:0,background:"#181426",border:"1px solid #2d2640",borderTop:"none",borderRadius:"0 0 6px 6px",boxShadow:"0 14px 30px rgba(0,0,0,.5)",zIndex:50,maxHeight:320,overflowY:"auto",padding:0}}>
+          {/* None row — flat, no expand affordance. */}
+          {(()=>{
+            const selected=value==="none"||!value;
+            return (
+              <div
+                onClick={()=>{if(!selected)onChange("none");setOpen(false);}}
+                style={{padding:"9px 12px 9px 28px",fontSize:12.5,color:selected?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:selected?"rgba(90,82,224,.14)":"transparent",position:"relative",fontWeight:selected?600:400}}
+                onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.22)";e.currentTarget.style.color="#fff";}}}
+                onMouseLeave={e=>{if(!selected){e.currentTarget.style.background="transparent";e.currentTarget.style.color="#cbd5e1";}}}
+              >
+                {selected&&(<span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1}}>✓</span>)}
+                None
+              </div>
+            );
+          })()}
+          {/* Category accordion */}
+          {grouped.map(g=>{
+            const expanded=expandedStyle===g.style;
+            // Highlight the category header if it contains the
+            // currently-selected track (so the agent can see at a
+            // glance which category their pick belongs to even when
+            // it's collapsed elsewhere).
+            const containsSelection=currentStyle===g.style;
+            return (
+              <div key={g.style} style={{borderTop:"1px solid #1f1a30"}}>
+                <div
+                  onClick={()=>setExpandedStyle(expanded?null:g.style)}
+                  style={{padding:"9px 12px",fontSize:12.5,color:containsSelection?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:expanded?"rgba(90,82,224,.06)":"transparent",fontWeight:containsSelection?600:500,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}
+                  onMouseEnter={e=>{e.currentTarget.style.background=expanded?"rgba(90,82,224,.10)":"rgba(90,82,224,.06)";}}
+                  onMouseLeave={e=>{e.currentTarget.style.background=expanded?"rgba(90,82,224,.06)":"transparent";}}
+                >
+                  <span style={{display:"inline-flex",alignItems:"center",gap:6}}>
+                    <Ic name="ChevronDown" size={10} style={{color:"#64748b",transform:expanded?"rotate(0)":"rotate(-90deg)",transition:"transform .15s"}}/>
+                    {g.label}
+                  </span>
+                  <span style={{fontSize:10,color:"#475569",fontWeight:500}}>{g.tracks.length} track{g.tracks.length===1?"":"s"}</span>
+                </div>
+                {expanded&&g.tracks.map(t=>{
+                  const selected=value===t.id;
+                  const unavailable=!t.available;
+                  return (
+                    <div
+                      key={t.id}
+                      onClick={()=>{
+                        if(!selected){onChange(t.id);}
+                        setOpen(false);
+                      }}
+                      style={{padding:"7px 12px 7px 40px",fontSize:12,color:selected?"#a5b4fc":(unavailable?"#475569":"#cbd5e1"),cursor:"pointer",transition:"background .12s, color .12s",background:selected?"rgba(90,82,224,.14)":"transparent",position:"relative",fontWeight:selected?600:400}}
+                      onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.18)";e.currentTarget.style.color=unavailable?"#94a3b8":"#fff";}}}
+                      onMouseLeave={e=>{if(!selected){e.currentTarget.style.background="transparent";e.currentTarget.style.color=unavailable?"#475569":"#cbd5e1";}}}
+                      title={unavailable?"Audio file not in library yet":t.title}
+                    >
+                      {selected&&(<span style={{position:"absolute",left:22,top:"50%",transform:"translateY(-50%)",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1}}>✓</span>)}
+                      <span style={{display:"inline-flex",alignItems:"center",gap:6}}>
+                        {t.title}
+                        {unavailable&&(<span style={{fontSize:9,color:"#475569",fontStyle:"italic",letterSpacing:".2px"}}>(not loaded)</span>)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Reusable 3-bar volume preset selector. Used for both Music and
 // Voice. Bars step up in height by EQUAL increments (4px) so the
 // visual reads as a clean linear ramp; widths matched so each is a
@@ -2185,8 +2318,14 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // one track with available=true (file is on disk), we play the real
   // MP3 via an <audio> element below; otherwise we fall back to the
   // existing Web Audio synth so the preview still has SOMETHING.
+  // Full music library — fetched once and reused for both the
+  // composer dropdown (MusicSelect needs all tracks grouped by style)
+  // and the preview-track selector. Refetched whenever `music`
+  // changes so the available-on-disk flags stay fresh.
   const[musicTracks,setMusicTracks]=useState([]);
-  const[musicTrack,setMusicTrack]=useState(null); // currently-playing track
+  // The single track currently chosen for preview playback. Resolved
+  // from `music` state by the useEffect below.
+  const[musicTrack,setMusicTrack]=useState(null);
   // Music volume preset — agent-controlled via the 3-bar indicator
   // next to the Music label. Voiceover sits at full volume; music
   // sits under it. Linear values chosen so "medium" feels like a
@@ -2254,38 +2393,42 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     if(voiceSampleRef.current)voiceSampleRef.current.volume=v;
     if(synthAudioRef.current)synthAudioRef.current.volume=v;
   },[voiceVolume]);
+  // Fetch the full library ONCE per modal mount. The MusicSelect
+  // dropdown needs all tracks grouped by category; the resolver
+  // below picks one of them based on current `music`. Refetching on
+  // every `music` change would be wasteful since the library doesn't
+  // change between picks.
   useEffect(()=>{
     let cancelled=false;
-    if(music==="none"){
-      setMusicTracks([]);setMusicTrack(null);
-      return;
-    }
     (async()=>{
       try{
-        if(!window.vSocialApi){console.warn("[social] vSocialApi not available");return;}
-        console.log("[social] music: fetching tracks for style:",music);
-        const r=await window.vSocialApi.listMusicTracks({style:music});
+        if(!window.vSocialApi)return;
+        const r=await window.vSocialApi.listMusicTracks({});
         if(cancelled)return;
-        const tracks=(r&&r.tracks)||[];
-        console.log("[social] music: style="+music+" → received",tracks.length,"tracks, available:",tracks.filter(t=>t.available).map(t=>t.id));
-        setMusicTracks(tracks);
-        let firstAvailable=tracks.find(t=>t.available);
-        if(!firstAvailable){
-          console.log("[social] music: no tracks available in style, falling back to library-wide");
-          const all=await window.vSocialApi.listMusicTracks({});
-          if(cancelled)return;
-          const allTracks=(all&&all.tracks)||[];
-          console.log("[social] music: library-wide → received",allTracks.length,"tracks, available:",allTracks.filter(t=>t.available).map(t=>t.id));
-          firstAvailable=allTracks.find(t=>t.available);
-        }
-        console.log("[social] music: selected track:",firstAvailable?firstAvailable.id:"(none — synth fallback)");
-        setMusicTrack(firstAvailable||null);
+        setMusicTracks((r&&r.tracks)||[]);
       }catch(e){
         console.warn("[social] music library load failed:",e?.message||e);
       }
     })();
     return()=>{cancelled=true;};
-  },[music]);
+  },[]);
+  // Resolve the chosen `music` value into a concrete track for
+  // playback. Re-runs when either the user's pick changes or the
+  // library loads (so the initial track resolves once the fetch
+  // completes). `music` can be a track id, a style name (legacy),
+  // or "none".
+  useEffect(()=>{
+    if(!musicTracks.length){setMusicTrack(null);return;}
+    if(!music||music==="none"){setMusicTrack(null);return;}
+    //   1. exact track id with file on disk
+    //   2. first available track in the requested style
+    //   3. any available track (curation-phase fallback)
+    let pick=musicTracks.find(t=>t.id===music&&t.available);
+    if(!pick)pick=musicTracks.find(t=>t.style===music&&t.available);
+    if(!pick)pick=musicTracks.find(t=>t.available);
+    console.log("[social] music: pick="+music+" → resolved to:",pick?pick.id:"(none — synth fallback)");
+    setMusicTrack(pick||null);
+  },[music,musicTracks]);
   // Voiceover — agent picks an Azure neural voice for the listing
   // narration. Script is auto-generated from MLS data, editable
   // inline. Phase 2 ships script + voice id to the backend → Azure
@@ -3309,17 +3452,14 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 <ToolField label="Music" trailing={music!=="none"?(
                   <VolumeBars value={musicVolume} onChange={setMusicVolume}/>
                 ):null}>
-                  {/* Alpha order with "None" pinned at top. Mirrors the
-                      Voice dropdown's pattern — None = disable, then
-                      all real styles A→Z. */}
-                  <SimpleSelect value={music} onChange={setMusic} options={[
-                    {value:"none",         label:"None"},
-                    {value:"ambient",      label:"Ambient"},
-                    {value:"cinematic",    label:"Cinematic"},
-                    {value:"inspirational",label:"Inspirational"},
-                    {value:"luxury",       label:"Luxury"},
-                    {value:"upbeat",       label:"Upbeat"},
-                  ]}/>
+                  {/* Accordion picker — None at top, then 5 categories
+                      each containing 3 tracks. Opens with the agent's
+                      current-track category expanded; clicking another
+                      category collapses the previous one (only one
+                      open at a time). Backward-compat: legacy posts
+                      where music is a style name show that style's
+                      first available track as the "current" pick. */}
+                  <MusicSelect value={music} tracks={musicTracks} onChange={setMusic}/>
                 </ToolField>
               </div>
             </div>

@@ -25,7 +25,7 @@ import { env } from '../lib/env.js';
 import { submitRender, registerMockCallbackDispatcher, isShotstackLive } from '../lib/shotstack.js';
 import { buildShotstackEdit } from '../lib/shotstack-spec.js';
 import {
-  MUSIC_TRACKS, type MusicStyle, type MusicTrackPublic,
+  MUSIC_TRACKS, type MusicTrackPublic,
   toPublic, tracksByStyle, selectTrackForRender,
 } from '../lib/music-library.js';
 import { promises as fs, createReadStream, statSync } from 'node:fs';
@@ -438,8 +438,9 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     // actually fetches anything. Mock just stores the URL alongside the
     // edit so we can inspect what would be sent.
     const publicBase = env.CRM_API_PUBLIC_URL?.replace(/\/$/, '') || '';
-    const musicStyle = (post.music as MusicStyle) || 'none';
-    const selectedTrack = await selectTrackForRender(musicStyle, musicFileExists);
+    // post.music can be either a style ("cinematic") or a specific
+    // track id ("cinematic-1"). selectTrackForRender accepts either.
+    const selectedTrack = await selectTrackForRender(post.music || 'none', musicFileExists);
     const musicUrl = selectedTrack ? `${publicBase}/music/${selectedTrack.file}` : undefined;
     // Stage 3 stores the voiceover audio URL on the post row directly
     // (narrationAudioUrl, written by /synthesize-voice). data: URLs DO

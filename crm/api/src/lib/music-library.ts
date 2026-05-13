@@ -150,23 +150,32 @@ export function trackById(id: string): MusicTrack | undefined {
  * The render layer treats null as "no music for this post" — the
  * Shotstack edit just omits the audio layer.
  */
+/**
+ * Resolve the agent's music pick into a concrete track to render.
+ *
+ * The first arg accepts EITHER form:
+ *   - A track id like "cinematic-1" → that exact track (if file on disk)
+ *   - A style name like "cinematic"  → first available track in that
+ *     style (random pick), or cross-style fallback if none on disk
+ *   - "none" or empty → no music
+ *
+ * Single arg keeps the call sites simple — they just pass `post.music`
+ * (which can hold either form depending on whether the agent picked a
+ * specific song or stayed on auto-by-style).
+ *
+ * Returns null when no track file is available anywhere in the library
+ * (render goes out silent — not an error, just an empty library).
+ */
 export async function selectTrackForRender(
-  style: MusicStyle,
+  pick: string,
   fileExists: (file: string) => Promise<boolean>,
-  specificTrackId?: string,
 ): Promise<MusicTrack | null> {
-  if (style === 'none') return null;
-  // Agent picked a specific track in the override dropdown — honor it
-  // if present and the file is on disk.
-  if (specificTrackId) {
-    const exact = trackById(specificTrackId);
-    if (exact && await fileExists(exact.file)) return exact;
-    // Fall through to auto-pick if the chosen track's file is missing.
-  }
-  const candidates = tracksByStyle(style);
-  // Filter to tracks whose file is actually on disk so we never hand
-  // Shotstack a 404 URL (which would silently drop the audio layer
-  // anyway, but logs a confusing warning).
+  if (!pick || pick === 'none') return null;
+  // 1. Track-id match — agent picked a specific song.
+  const exact = trackById(pick);
+  if (exact && await fileExists(exact.file)) return exact;
+  // 2. Style match — agent picked a category (auto-pick a track).
+  const candidates = tracksByStyle(pick as Exclude<MusicStyle, 'none'>);
   const present: MusicTrack[] = [];
   for (const t of candidates) {
     if (await fileExists(t.file)) present.push(t);
@@ -174,12 +183,10 @@ export async function selectTrackForRender(
   if (present.length > 0) {
     return present[Math.floor(Math.random() * present.length)]!;
   }
-  // Cross-style fallback. If the requested style has no available
-  // tracks on disk yet (operator hasn't curated that mood), pick any
-  // available track from the whole library so the post still gets
-  // music. Most useful during the demo-prep / one-track-curated phase;
-  // once each style has its own files, the in-style path above always
-  // wins. Logs nothing — this is expected behavior, not an error.
+  // 3. Cross-library fallback for the curation phase: pick anyone's
+  //    available file rather than going silent. Once each style has
+  //    its own MP3 the in-style path wins; until then a single
+  //    committed track plays under every selection.
   for (const t of MUSIC_TRACKS) {
     if (await fileExists(t.file)) return t;
   }
