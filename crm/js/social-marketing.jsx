@@ -2525,117 +2525,44 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   const recommendedFormat=selectedPlatforms.has("tiktok")?"9:16":"1:1";
   const[narrationScript,setNarrationScript]=useState(()=>typeof _init.narrationScript==="string"?_init.narrationScript:generateNarrationScript(listing));
   const[isPreviewingVoice,setIsPreviewingVoice]=useState(false);
-  // Use browser SpeechSynthesis to preview the narration — quality
-  // varies by OS, but it's enough for the agent to evaluate timing
-  // and script. Production will use Azure for consistent quality.
-  const previewVoice=()=>{
-    if(!window.speechSynthesis)return;
-    // Stop any currently-playing utterance first.
-    window.speechSynthesis.cancel();
-    if(isPreviewingVoice){setIsPreviewingVoice(false);return;}
-    const utterance=new SpeechSynthesisUtterance(narrationScript);
-    utterance.rate=0.95;     // slightly slower than default — sounds more cinematic
-    utterance.pitch=1.0;
-    utterance.volume=VOICE_VOLUME_LEVELS[voiceVolume]??VOICE_VOLUME_LEVELS.medium;
-    // Try to match the selected voice to the closest browser voice.
-    try{
-      const voices=window.speechSynthesis.getVoices();
-      const preset=VOICE_PRESETS.find(v=>v.value===voice);
-      if(preset&&preset.browserHints&&voices.length){
-        for(const hint of preset.browserHints){
-          const match=voices.find(v=>v.name.toLowerCase().includes(hint.toLowerCase()));
-          if(match){utterance.voice=match;break;}
-        }
-      }
-    }catch{}
-    utterance.onend=()=>setIsPreviewingVoice(false);
-    utterance.onerror=()=>setIsPreviewingVoice(false);
-    setIsPreviewingVoice(true);
-    window.speechSynthesis.speak(utterance);
-  };
+  // (Removed) previewVoice browser-TTS function. The voice preview is
+  // now driven entirely by:
+  //   1. /voice-samples/*.mp3 — short audition clips on dropdown change
+  //   2. Synthesized narration <audio> — full Azure neural voice after
+  //      the agent clicks Generate Voice
+  // Both match what the rendered MP4 will contain; browser TTS does
+  // not, so keeping it as a "preview" was misleading the agent.
   // Stop any preview audio when the modal unmounts.
   useEffect(()=>()=>{try{window.speechSynthesis&&window.speechSynthesis.cancel();}catch{}},[]);
-  // Auto-play voiceover whenever audio is unmuted (and we have a real
-  // voice + script). Re-speaks on `onend` after a short pause so the
-  // narration loops along with the music. Pulls the latest script from
-  // a ref so editing narration mid-playback doesn't restart the line —
-  // edits are picked up on the next loop iteration instead. Cancelled
-  // and torn down whenever the user mutes, switches voice, or unmounts.
-  const narrationRef=useRef(narrationScript);
-  useEffect(()=>{narrationRef.current=narrationScript;},[narrationScript]);
+  // No more browser-TTS auto-loop. The old design auto-played the
+  // narration script in the modal preview via window.speechSynthesis,
+  // which sounded NOTHING like the actual Azure neural voice that
+  // ends up in the rendered MP4 — it was a misleading preview and
+  // (per user feedback) it kicked in automatically when the modal
+  // opened, surprising the agent.
+  //
+  // New design: preview audio is silent for voice until the agent
+  // explicitly clicks Generate Voice. At that point the synthesized
+  // <audio> element renders and loops the real neural voice. Voice
+  // SAMPLES still play on dropdown change (audition), independent
+  // of narration. Everything you hear in preview = something the
+  // rendered MP4 will contain.
+  //
+  // This effect now only CANCELS any in-flight TTS — handles the
+  // case where TTS was started by an older code path and the modal
+  // reopened (defensive cleanup).
   useEffect(()=>{
     if(!window.speechSynthesis)return;
-    if(audioMuted||voice==="none"){
-      try{window.speechSynthesis.cancel();}catch{}
-      setIsPreviewingVoice(false);
-      return;
-    }
-    // While the voice sample is playing (user just changed dropdown),
-    // suppress all other voice playback so the sample isn't drowned
-    // out by browser TTS or a stale synth loop.
-    if(voiceSamplePlaying){
-      try{window.speechSynthesis.cancel();}catch{}
-      setIsPreviewingVoice(false);
-      return;
-    }
-    // Stage 3: if we have synthesized voiceover for the CURRENT
-    // script/voice combination, the <audio> element below handles
-    // preview playback (matches what the rendered MP4 will sound
-    // like). Suppress the browser-TTS fallback in that case so the
-    // two don't double up. Stale synth (script edited since) falls
-    // through to browser TTS so the agent still hears their edits.
-    const rate=tone==="energetic"?"fast":tone==="luxury"?"slow":"medium";
-    const hasFreshSynth=!!voiceAudio?.audioUrl
-      && voiceAudio.scriptAtSynth===narrationScript
-      && voiceAudio.voiceAtSynth===voice
-      && voiceAudio.rateAtSynth===rate;
-    if(hasFreshSynth){
-      try{window.speechSynthesis.cancel();}catch{}
-      setIsPreviewingVoice(false);
-      return;
-    }
-    let cancelled=false;
-    let loopTimer=null;
-    const speak=()=>{
-      if(cancelled)return;
-      const text=(narrationRef.current||"").trim();
-      if(!text)return;
-      const u=new SpeechSynthesisUtterance(text);
-      u.rate=0.95;u.pitch=1.0;u.volume=VOICE_VOLUME_LEVELS[voiceVolume]??VOICE_VOLUME_LEVELS.medium;
-      try{
-        const voices=window.speechSynthesis.getVoices();
-        const preset=VOICE_PRESETS.find(v=>v.value===voice);
-        if(preset&&preset.browserHints&&voices.length){
-          for(const hint of preset.browserHints){
-            const match=voices.find(v=>v.name.toLowerCase().includes(hint.toLowerCase()));
-            if(match){u.voice=match;break;}
-          }
-        }
-      }catch{}
-      u.onend=()=>{
-        if(cancelled)return;
-        // Brief pause between loops — feels less robotic than back-
-        // to-back recitation and gives the music a beat to breathe.
-        loopTimer=setTimeout(speak,1800);
-      };
-      u.onerror=()=>{if(!cancelled)loopTimer=setTimeout(speak,1800);};
-      window.speechSynthesis.speak(u);
-    };
-    setIsPreviewingVoice(true);
-    speak();
+    try{window.speechSynthesis.cancel();}catch{}
+    setIsPreviewingVoice(false);
     return ()=>{
-      cancelled=true;
-      if(loopTimer)clearTimeout(loopTimer);
       try{window.speechSynthesis.cancel();}catch{}
       setIsPreviewingVoice(false);
     };
-    // `tone` in the deps so the narration restarts from line 1 whenever
-    // the speed changes — keeps voice in sync with the video, which
-    // also restarts on speed change (see animKey in AnimatedPostPreview).
-    // Music is intentionally NOT included here; it has its own preset
-    // and the ambient layers feel better with smooth transitions than
-    // hard restarts.
-  },[audioMuted,voice,tone,voiceAudio,narrationScript,voiceSamplePlaying,voiceVolume]);
+    // Empty deps — runs once on mount to cancel anything in flight.
+    // The synth/sample paths drive new audio explicitly; this just
+    // ensures we never leak browser TTS that someone else started.
+  },[]);
   // Web Audio context — created lazily on first non-"none" preset.
   // Persists across music changes so we don't tear down/rebuild on
   // every dropdown change. AudioContext creation is gated by a
