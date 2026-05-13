@@ -2747,6 +2747,13 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // agent has a visible signal that the preview is running and a
   // way to stop it mid-playback.
   const[previewActive,setPreviewActive]=useState(false);
+  // Hover state for the Preview button. Tracked in React (not via
+  // imperative onMouseEnter/Leave) because the active state changes
+  // bg+color and React's style-diffing doesn't clean up imperative
+  // inline styles when state transitions — caused the "title stays
+  // white after preview ends" bug. With state-driven styling React
+  // owns every render, no stuck-style ghosts.
+  const[previewHovered,setPreviewHovered]=useState(false);
   // Ref to the in-modal synthesized-narration <audio> element so
   // runPreview can drive playback imperatively + the live-volume
   // useEffect can update without remounting.
@@ -4167,12 +4174,24 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   // a neutral hover state. Hover handlers are
                   // suppressed while active so the colors don't
                   // flicker if the cursor sits over the button.
-                  style={{background:previewActive?"#100c20":"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 19px 9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,minWidth:150,boxSizing:"border-box"}}
-                  onMouseEnter={e=>{if(previewActive)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}}
-                  onMouseLeave={e=>{if(previewActive)return;e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}
+                  // Style is fully derived from React state — no
+                  // imperative DOM writes. Three pieces:
+                  //   active → dark fill, purple text (engaged look)
+                  //   hovered (and not active) → purple fill, white text
+                  //   default → transparent fill, purple text
+                  // When previewActive flips false, React re-renders
+                  // with the correct (hover or default) style; no
+                  // stuck-imperative-color bug.
+                  style={{background:previewActive?"#100c20":(previewHovered?"#5a52e0":"transparent"),border:"1.5px solid #5a52e0",color:previewActive?"#5a52e0":(previewHovered?"#fff":"#5a52e0"),padding:"9px 19px 9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,minWidth:150,boxSizing:"border-box"}}
+                  onMouseEnter={()=>setPreviewHovered(true)}
+                  onMouseLeave={()=>setPreviewHovered(false)}
                 >
                   {previewActive?(
-                    <span className="v-busydots" aria-label="Preview playing — click to stop"><span/><span/><span/></span>
+                    // Explicit color matches the AI Generate buttons'
+                    // busy-state dots (currentColor #5a52e0) so the
+                    // two visual states are identical across the
+                    // composer.
+                    <span className="v-busydots" style={{color:"#5a52e0"}} aria-label="Preview playing — click to stop"><span/><span/><span/></span>
                   ):(<>
                     <Ic name="Volume2" size={15}/>
                     <span>PREVIEW</span>
