@@ -2578,7 +2578,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // typical "music behind narration" mix without overpowering.
   // Default LOW because most users were complaining the music was
   // burying the voice — better to err on the quiet side.
-  const[musicVolume,setMusicVolume]=useState(_init.musicVolume||"low");
+  const[musicVolume,setMusicVolume]=useState(_init.musicVolume||"medium");
   // 0.04 (the old low) was effectively inaudible alongside voice at
   // 1.0 — bumped the floor + ceiling so even "low" is hearable and
   // "high" feels assertive but still below voice. All three remain
@@ -3759,7 +3759,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                         Ic component renders with its own anti-aliasing
                         that read slightly off-color from the text). */}
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0}}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                    Add Photos
+                    Photos
                   </button>
                 )}
               </div>
