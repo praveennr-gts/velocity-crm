@@ -1431,7 +1431,17 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
     return()=>document.removeEventListener("mousedown",handler);
   },[open]);
   // Resolve `value` to a track + its style for the auto-expand on open.
-  const currentTrack=tracks.find(t=>t.id===value);
+  // currentTrack resolves the dropdown's value to a concrete track
+  // record. Three resolution steps so legacy values (where music is
+  // a STYLE NAME like "cinematic" rather than a track id) still
+  // produce a non-null currentTrack — that way the ✓ shows on the
+  // matching track inside the expanded category, matching what the
+  // trigger label displays.
+  //   1. exact track-id match
+  //   2. first available track in the named style
+  //   3. first track in the named style (even if file missing)
+  const currentTrack=tracks.find(t=>t.id===value)
+    ||((value&&value!=="none")?(tracks.find(t=>t.style===value&&t.available)||tracks.find(t=>t.style===value)):null);
   const currentStyle=currentTrack?currentTrack.style:null;
   // Which category is expanded inside the panel. Resets to the
   // selected track's category each time the panel opens — agent
@@ -1523,44 +1533,33 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
                   <span style={{fontSize:10,color:"#475569",fontWeight:500}}>{g.tracks.length} track{g.tracks.length===1?"":"s"}</span>
                 </div>
                 {expanded&&g.tracks.map(t=>{
-                  const selected=value===t.id;
-                  // Track rows match category-header height (9px vert
-                  // padding) for a uniform rhythm down the panel. Each
-                  // gets a top border (#1f1a30) so the expanded
-                  // category reads as a list-with-rule-lines under
-                  // its header — feels structured rather than floaty.
-                  // Visual hierarchy still preserved via smaller font
-                  // + lighter weight + dimmer base color.
+                  const selected=currentTrack&&currentTrack.id===t.id;
+                  // Flex row: title on the left (with ✓-slot reserved
+                  // for alignment regardless of selection), unmute
+                  // icon pinned to the right via space-between. No
+                  // background on the selected row — the ✓ + purple
+                  // text mark it (matches the VoiceSelect pattern).
+                  // Music tracks don't have descriptors, so the
+                  // right slot stays empty when not muted; that
+                  // keeps the icon-position story consistent with
+                  // voice rows.
                   return (
                     <div
                       key={t.id}
                       onClick={()=>{if(!selected)onChange(t.id);setOpen(false);}}
-                      style={{padding:"9px 12px 9px 28px",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:selected?"rgba(90,82,224,.14)":"transparent",position:"relative",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #2d2640"}}
-                      onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.18)";e.currentTarget.style.color="#fff";}}}
+                      style={{padding:"9px 12px",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:"transparent",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #2d2640",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}
+                      onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.10)";e.currentTarget.style.color="#fff";}}}
                       onMouseLeave={e=>{if(!selected){e.currentTarget.style.background="transparent";e.currentTarget.style.color="#94a3b8";}}}
                     >
-                      {selected&&(<span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1}}>✓</span>)}
-                      {t.title}
-                      {/* Unmute icon — appears only when audio is
-                          muted AND this track is the selected one.
-                          Click unmutes globally AND pulses the
-                          preview's mute button (discovery moment).
-                          After one click the icon disappears
-                          because audioMuted flips false; if the
-                          agent re-mutes via the preview button,
-                          this icon comes back the next time they
-                          select a row. */}
+                      <span style={{display:"inline-flex",alignItems:"center",gap:10,minWidth:0}}>
+                        <span style={{width:14,display:"inline-flex",justifyContent:"center",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1,flexShrink:0}}>{selected?"✓":""}</span>
+                        <span>{t.title}</span>
+                      </span>
                       {selected&&audioMuted&&onUnmute&&(
-                        <Tip text="Unmute" pos="top" delay={300}>
+                        <Tip text="Unmute" pos="top" delay={300} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
                           <span
                             onClick={(e)=>{e.stopPropagation();onUnmute();}}
-                            // Hover color matches the gold pulse on
-                            // the preview mute button. No background
-                            // tint — the gold icon stands out
-                            // enough on its own. Tooltip positioned
-                            // above to match other Tip usages in
-                            // this modal.
-                            style={{position:"absolute",right:8,top:"50%",transform:"translateY(-50%)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"2px",transition:"color .12s",lineHeight:0}}
+                            style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"2px",transition:"color .12s",lineHeight:0,flexShrink:0}}
                             onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
                             onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
                           >
@@ -1689,7 +1688,7 @@ function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
                         <span style={{width:14,display:"inline-flex",justifyContent:"center",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1,flexShrink:0}}>{selected?"✓":""}</span>
                         <span>{v.label}</span>
                         {selected&&audioMuted&&onUnmute&&(
-                          <Tip text="Unmute" pos="top" delay={300}>
+                          <Tip text="Unmute" pos="top" delay={300} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
                             <span
                               onClick={(e)=>{e.stopPropagation();onUnmute();}}
                               style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",padding:"2px",transition:"color .12s",lineHeight:0}}
