@@ -1508,7 +1508,7 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
             // it's collapsed elsewhere).
             const containsSelection=currentStyle===g.style;
             return (
-              <div key={g.style} style={{borderTop:"1px solid #1f1a30"}}>
+              <div key={g.style} style={{borderTop:"1px solid #2d2640"}}>
                 <div
                   onClick={()=>setExpandedStyle(expanded?null:g.style)}
                   // Expanded header uses the AI Generate at-rest color
@@ -1539,7 +1539,7 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
                     <div
                       key={t.id}
                       onClick={()=>{if(!selected)onChange(t.id);setOpen(false);}}
-                      style={{padding:"9px 12px 9px 28px",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:selected?"rgba(90,82,224,.14)":"transparent",position:"relative",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #1f1a30"}}
+                      style={{padding:"9px 12px 9px 28px",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:selected?"rgba(90,82,224,.14)":"transparent",position:"relative",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #2d2640"}}
                       onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.18)";e.currentTarget.style.color="#fff";}}}
                       onMouseLeave={e=>{if(!selected){e.currentTarget.style.background="transparent";e.currentTarget.style.color="#94a3b8";}}}
                     >
