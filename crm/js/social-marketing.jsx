@@ -571,7 +571,10 @@ const VOICE_PRESETS=[
   {value:"davis", label:"Davis — Casual Male",         azure:"en-US-DavisNeural",   browserHints:["Microsoft Davis","Alex","Daniel","male"]},
   {value:"guy",   label:"Guy — Newscaster Male",       azure:"en-US-GuyNeural",     browserHints:["Microsoft Guy","Alex","Daniel","male"]},
   {value:"tony",  label:"Tony — Friendly Male",        azure:"en-US-TonyNeural",    browserHints:["Microsoft Tony","Daniel","Alex","male"]},
-  {value:"cloned",label:"Your Cloned Voice (Phase 2)", azure:"_cloned_",            browserHints:[]},
+  // "Your Cloned Voice (Phase 2)" was removed — without an actual
+  // voice-cloning provider integration (ElevenLabs Voice Lab, Azure
+  // Custom Neural Voice, etc.) it's just a placeholder that creates
+  // false expectations. Re-add when cloning is actually wired.
 ];
 
 // ── Animated post preview ──────────────────────────────────────────
@@ -2356,7 +2359,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   useEffect(()=>{narrationRef.current=narrationScript;},[narrationScript]);
   useEffect(()=>{
     if(!window.speechSynthesis)return;
-    if(audioMuted||voice==="none"||voice==="cloned"){
+    if(audioMuted||voice==="none"){
       try{window.speechSynthesis.cancel();}catch{}
       setIsPreviewingVoice(false);
       return;
@@ -3119,24 +3122,11 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     {value:"ambient",      label:"Ambient"},
                     {value:"luxury",       label:"Luxury"},
                   ]}/>
-                  {/* Show the auto-picked track when the library has a real
-                      MP3 for this style. When no track is on disk yet
-                      (musicTrack==null), we silently fall back to the
-                      in-browser synth (existing behavior) so the agent
-                      still has audio in preview. The hint reads as info,
-                      not a warning — eventual licensed catalog will fill
-                      this in for every style. */}
-                  {music!=="none"&&musicTrack&&(
-                    <div style={{fontSize:9.5,color:"#475569",marginTop:6,lineHeight:1.5,display:"flex",alignItems:"center",gap:6}}>
-                      <Ic name="Volume2" size={10} style={{color:"#5a52e0"}}/>
-                      Track: <span style={{color:"#94a3b8"}}>{musicTrack.title}</span>
-                    </div>
-                  )}
-                  {music!=="none"&&!musicTrack&&musicTracks.length>0&&(
-                    <div style={{fontSize:9.5,color:"#f59e0b",marginTop:6,lineHeight:1.4}}>
-                      Library has no audio file yet for this style — using preview synth.
-                    </div>
-                  )}
+                  {/* Helper hints under the dropdown were removed —
+                      they threw off the Tools column row alignment.
+                      The auto-picked track title still flows to the
+                      backend on render; agents can verify in the
+                      browser console if needed. */}
                 </ToolField>
               </div>
             </div>
@@ -3685,11 +3675,6 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     onRecheck={()=>runLint("narration")}
                     onDismiss={()=>dismissLint("narration")}
                   />
-                )}
-                {voice==="cloned"&&(
-                  <div style={{fontSize:9.5,color:"#475569",marginTop:6,lineHeight:1.5}}>
-                    Your cloned voice ships in Phase 2 — record 60s of audio once, narrate every listing forever.
-                  </div>
                 )}
               </div>
             )}
