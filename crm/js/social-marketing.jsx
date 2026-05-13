@@ -1718,17 +1718,31 @@ function SimpleSelect({value,options,onChange}){
         // merge into one continuous surface — same connected look
         // as the navbar dropdown (.tn-dd).
         <div className="vp-scroll-dark" style={{position:"absolute",top:"100%",left:0,right:0,background:"#181426",border:"1px solid #2d2640",borderTop:"none",borderRadius:"0 0 6px 6px",boxShadow:"0 14px 30px rgba(0,0,0,.5)",zIndex:50,maxHeight:280,overflowY:"auto",padding:0}}>
-          {options.filter(o=>o.value!==value).map(o=>(
-            <div
-              key={o.value}
-              onClick={()=>{onChange(o.value);setOpen(false);}}
-              style={{padding:"9px 12px",fontSize:12.5,color:"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s"}}
-              onMouseEnter={e=>{e.currentTarget.style.background="rgba(90,82,224,.22)";e.currentTarget.style.color="#fff";}}
-              onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#cbd5e1";}}
-            >
-              {o.label}
-            </div>
-          ))}
+          {/* Show ALL options including the selected one. The selected
+              row gets a purple tint + checkmark on the left so the
+              agent can see what's currently chosen when auditioning
+              voices/styles (toggling through options used to be
+              confusing because the dropdown hid the current selection
+              entirely). Clicking the selected row is a no-op that
+              just closes the dropdown — handy if the user is just
+              checking what they picked. */}
+          {options.map(o=>{
+            const selected=o.value===value;
+            return (
+              <div
+                key={o.value}
+                onClick={()=>{if(!selected)onChange(o.value);setOpen(false);}}
+                style={{padding:"9px 12px 9px 28px",fontSize:12.5,color:selected?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:selected?"rgba(90,82,224,.14)":"transparent",position:"relative",fontWeight:selected?600:400}}
+                onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.22)";e.currentTarget.style.color="#fff";}}}
+                onMouseLeave={e=>{if(!selected){e.currentTarget.style.background="transparent";e.currentTarget.style.color="#cbd5e1";}}}
+              >
+                {selected&&(
+                  <span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1}}>✓</span>
+                )}
+                {o.label}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
