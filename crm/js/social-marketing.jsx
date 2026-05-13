@@ -2124,16 +2124,23 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     (async()=>{
       try{
         if(!window.vSocialApi)return;
+        // First try the requested style.
         const r=await window.vSocialApi.listMusicTracks({style:music});
         if(cancelled)return;
         const tracks=(r&&r.tracks)||[];
         setMusicTracks(tracks);
-        // Auto-pick the FIRST available track so preview matches what
-        // the render endpoint would pick (server uses random — close
-        // enough for v1; if exact-match becomes a concern we add a
-        // per-post musicTrackId field). When no track is available
-        // the synth fallback kicks in.
-        const firstAvailable=tracks.find(t=>t.available);
+        let firstAvailable=tracks.find(t=>t.available);
+        // Cross-style fallback (matches the server's selectTrackForRender
+        // behavior). During demo prep when only one track is curated,
+        // we want it to play under every style the agent picks instead
+        // of dropping back to the synth for empty slots. Once the
+        // operator drops files for every style, the in-style path
+        // above always wins.
+        if(!firstAvailable){
+          const all=await window.vSocialApi.listMusicTracks({});
+          if(cancelled)return;
+          firstAvailable=((all&&all.tracks)||[]).find(t=>t.available);
+        }
         setMusicTrack(firstAvailable||null);
       }catch(e){
         // Network blip / API down → leave tracks empty so synth plays.
@@ -3060,6 +3067,15 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 so re-selecting a voice is instant. */}
             {voice!=="none"&&voiceSamplePlaying&&!audioMuted&&(
               <audio
+                // key={voice} FORCES React to unmount/remount the audio
+                // element whenever the voice changes. Without this,
+                // React kept the same DOM node and only mutated the src
+                // — which sometimes silently failed to reload the audio
+                // (autoPlay only fires on initial mount, and src change
+                // races with the previous fetch). Keying by voice
+                // guarantees a fresh element + a fresh autoPlay each
+                // time the agent picks a different voice.
+                key={voice}
                 ref={voiceSampleRef}
                 // Cache-bust the sample URL on each voice change so the
                 // browser doesn't serve a stale copy from disk. The
@@ -3115,7 +3131,11 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
             })()}
             {music!=="none"&&musicTrack&&musicTrack.url&&(
               <audio
-                src={(window.VELOCITY_API_BASE||"http://localhost:3000")+musicTrack.url}
+                // key forces remount when the track changes (different
+                // style → different track URL). Same rationale as the
+                // voice sample <audio> above.
+                key={musicTrack.id}
+                src={(window.VELOCITY_API_BASE||"http://localhost:3000")+musicTrack.url+"?v=1"}
                 autoPlay
                 loop
                 muted={audioMuted}
