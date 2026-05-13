@@ -1410,6 +1410,43 @@ function ensureSocialStyles(){
 //
 // When `hidden=true` the input is dimmed to ~50% so the agent can
 // still see what's there but knows it's not appearing on the post.
+// Reusable 3-bar volume preset selector. Used for both Music and
+// Voice. Bars step up in height by EQUAL increments (4px) so the
+// visual reads as a clean linear ramp; widths matched so each is a
+// comfortable click target without dominating the field header.
+// Selected level fills with brand purple; unselected stay slate
+// with subtle hover to mid-gray.
+function VolumeBars({value,onChange}){
+  return (
+    <div style={{display:"inline-flex",alignItems:"flex-end",gap:3,cursor:"pointer",padding:"2px 0"}}>
+      {[
+        {key:"low",   h:5},
+        {key:"medium",h:9},
+        {key:"high",  h:13},
+      ].map(({key,h})=>{
+        const on=value===key;
+        return (
+          <div
+            key={key}
+            onClick={()=>onChange(key)}
+            title={key.charAt(0).toUpperCase()+key.slice(1)+" volume"}
+            style={{
+              width:7,
+              height:h,
+              background:on?"#5a52e0":"#374151",
+              borderRadius:1.5,
+              transition:"background .15s",
+              cursor:"pointer",
+            }}
+            onMouseEnter={e=>{if(!on)e.currentTarget.style.background="#64748b";}}
+            onMouseLeave={e=>{if(!on)e.currentTarget.style.background="#374151";}}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 function ToolField({label,hidden,onToggleHidden,trailing,children}){
   return (
     <div>
@@ -2150,11 +2187,18 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // Default LOW because most users were complaining the music was
   // burying the voice — better to err on the quiet side.
   const[musicVolume,setMusicVolume]=useState(_init.musicVolume||"low");
-  // All three levels are quiet by social-media-music convention —
-  // even "high" sits at ~ -14dB (0.20 linear) so it never competes
-  // with the voiceover. The previous defaults played the MP3 at its
-  // native level (effectively 1.0) which was way too loud.
-  const MUSIC_VOLUME_LEVELS={low:0.04,medium:0.10,high:0.20};
+  // 0.04 (the old low) was effectively inaudible alongside voice at
+  // 1.0 — bumped the floor + ceiling so even "low" is hearable and
+  // "high" feels assertive but still below voice. All three remain
+  // below the file's native level (no track ever plays at 1.0).
+  const MUSIC_VOLUME_LEVELS={low:0.08,medium:0.20,high:0.40};
+  // Voice volume preset — added because the rendered MP3 plays at the
+  // file's native (loud) level by default and was burying the music
+  // mix. Defaults to medium so the agent gets a balanced first hit;
+  // they can crank to high for solo voice or drop to low when they
+  // want music to feel more present.
+  const[voiceVolume,setVoiceVolume]=useState(_init.voiceVolume||"medium");
+  const VOICE_VOLUME_LEVELS={low:0.45,medium:0.75,high:1.00};
   const musicAudioRef=useRef(null);
   useEffect(()=>{
     const el=musicAudioRef.current;
@@ -2193,6 +2237,13 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     if(!el)return;
     el.volume=MUSIC_VOLUME_LEVELS[musicVolume]??MUSIC_VOLUME_LEVELS.low;
   },[musicVolume]);
+  // Same pattern for the voice sample audio. Live volume changes
+  // apply mid-sample so the agent can adjust while auditioning.
+  useEffect(()=>{
+    const el=voiceSampleRef.current;
+    if(!el)return;
+    el.volume=VOICE_VOLUME_LEVELS[voiceVolume]??VOICE_VOLUME_LEVELS.medium;
+  },[voiceVolume]);
   useEffect(()=>{
     let cancelled=false;
     if(music==="none"){
@@ -2279,9 +2330,10 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     el.currentTime=0;
     const base=window.VELOCITY_API_BASE||"http://localhost:3000";
     const url=`${base}/voice-samples/${voice}.mp3?t=${Date.now()}`;
-    console.log("[social] playing voice sample:",voice,"→",url);
+    console.log("[social] playing voice sample:",voice,"→",url,"volume=",voiceVolume);
     setVoiceSamplePlaying(true);
     el.src=url;
+    el.volume=VOICE_VOLUME_LEVELS[voiceVolume]??VOICE_VOLUME_LEVELS.medium;
     el.load();
     el.play().then(()=>{
       console.log("[social] voice sample playback started:",voice);
@@ -2473,7 +2525,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     const utterance=new SpeechSynthesisUtterance(narrationScript);
     utterance.rate=0.95;     // slightly slower than default — sounds more cinematic
     utterance.pitch=1.0;
-    utterance.volume=0.95;
+    utterance.volume=VOICE_VOLUME_LEVELS[voiceVolume]??VOICE_VOLUME_LEVELS.medium;
     // Try to match the selected voice to the closest browser voice.
     try{
       const voices=window.speechSynthesis.getVoices();
@@ -2538,7 +2590,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       const text=(narrationRef.current||"").trim();
       if(!text)return;
       const u=new SpeechSynthesisUtterance(text);
-      u.rate=0.95;u.pitch=1.0;u.volume=0.95;
+      u.rate=0.95;u.pitch=1.0;u.volume=VOICE_VOLUME_LEVELS[voiceVolume]??VOICE_VOLUME_LEVELS.medium;
       try{
         const voices=window.speechSynthesis.getVoices();
         const preset=VOICE_PRESETS.find(v=>v.value===voice);
@@ -3201,11 +3253,18 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 : (window.VELOCITY_API_BASE||"http://localhost:3000")+voiceAudio.audioUrl;
               return (
                 <audio
+                  // Volume goes through React's attr so it applies on
+                  // mount; the live-volume useEffect handles subsequent
+                  // changes for the (always-rendered) voice-sample
+                  // element but this synth audio mounts conditionally,
+                  // so set it inline here too. Same VOICE_VOLUME_LEVELS
+                  // map drives both.
                   src={src}
                   autoPlay
                   loop
                   muted={audioMuted}
                   style={{display:"none"}}
+                  ref={el=>{if(el)el.volume=VOICE_VOLUME_LEVELS[voiceVolume]??VOICE_VOLUME_LEVELS.medium;}}
                   onError={(e)=>{
                     console.warn("[social] voiceover audio failed:",e?.message||"");
                   }}
@@ -3264,7 +3323,9 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
             <div style={{display:"flex",gap:14}}>
               <div style={{flex:1,minWidth:0}}>
                 <FieldGate active={postType!=="photo"} hint="Not for photo">
-                  <ToolField label="Voiceover">
+                  <ToolField label="Voice" trailing={voice!=="none"?(
+                    <VolumeBars value={voiceVolume} onChange={setVoiceVolume}/>
+                  ):null}>
                     {/* keepOpenOnSelect: voice is the one dropdown the
                         agent AUDITIONS through — each click plays a
                         sample. Keep the menu open so they can click
@@ -3289,42 +3350,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               </div>
               <div style={{flex:1,minWidth:0}}>
                 <ToolField label="Music" trailing={music!=="none"?(
-                  // 3-bar volume selector. Low / Medium / High preset
-                  // levels — no continuous slider since fine-grained
-                  // mixing isn't a feature agents need at this stage
-                  // and three discrete clicks are easier to nail.
-                  // Bars grow in height left→right (visual metaphor
-                  // for increasing loudness); selected level fills
-                  // with brand purple; unselected stay muted gray.
-                  // Click any bar to set that level live (no track
-                  // restart, applied via the separate musicVolume
-                  // useEffect).
-                  <div style={{display:"inline-flex",alignItems:"flex-end",gap:3,cursor:"pointer",padding:"2px 0"}}>
-                    {[
-                      {key:"low",   h:6},
-                      {key:"medium",h:10},
-                      {key:"high",  h:14},
-                    ].map(({key,h})=>{
-                      const on=musicVolume===key;
-                      return (
-                        <div
-                          key={key}
-                          onClick={()=>setMusicVolume(key)}
-                          title={key.charAt(0).toUpperCase()+key.slice(1)+" volume"}
-                          style={{
-                            width:5,
-                            height:h,
-                            background:on?"#5a52e0":"#374151",
-                            borderRadius:1,
-                            transition:"background .15s",
-                            cursor:"pointer",
-                          }}
-                          onMouseEnter={e=>{if(!on)e.currentTarget.style.background="#64748b";}}
-                          onMouseLeave={e=>{if(!on)e.currentTarget.style.background="#374151";}}
-                        />
-                      );
-                    })}
-                  </div>
+                  <VolumeBars value={musicVolume} onChange={setMusicVolume}/>
                 ):null}>
                   {/* Alpha order with "None" pinned at top. Mirrors the
                       Voice dropdown's pattern — None = disable, then
