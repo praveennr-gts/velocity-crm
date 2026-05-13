@@ -2138,6 +2138,28 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // existing Web Audio synth so the preview still has SOMETHING.
   const[musicTracks,setMusicTracks]=useState([]);
   const[musicTrack,setMusicTrack]=useState(null); // currently-playing track
+  const musicAudioRef=useRef(null);
+  // Imperatively drive music playback when the chosen track changes.
+  // Same reasoning as the voice-sample useEffect — relying on
+  // <audio autoPlay> after a src swap is unreliable across browsers
+  // and React reconciliation paths. Explicit .load() + .play() with
+  // a cache-busting timestamp guarantees a fresh fetch each time.
+  useEffect(()=>{
+    const el=musicAudioRef.current;
+    if(!el)return;
+    if(!musicTrack||!musicTrack.url){
+      try{el.pause();}catch{}
+      return;
+    }
+    const base=window.VELOCITY_API_BASE||"http://localhost:3000";
+    el.src=`${base}${musicTrack.url}?t=${Date.now()}`;
+    el.load();
+    if(!audioMuted){
+      el.play().catch(err=>{
+        console.warn("[social] music play failed:",err?.message||err);
+      });
+    }
+  },[musicTrack,audioMuted]);
   useEffect(()=>{
     let cancelled=false;
     if(music==="none"){
@@ -2211,11 +2233,31 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     if(lastSampledVoiceRef.current===voice)return;
     lastSampledVoiceRef.current=voice;
     if(audioMuted||voice==="none")return;
-    // Reset any in-flight sample, then start the new one. Browser
-    // <audio> will fire load/play automatically since we re-render
-    // with a new src below; we just set the flag here so the other
-    // audio effects suppress themselves during the sample.
+    // Imperatively drive playback rather than relying on React's
+    // autoPlay attribute. autoPlay only fires on element mount, and
+    // browser autoplay policy / src-change races can leave the
+    // element silently never starting. By explicitly setting .src,
+    // calling .load() (forces a fresh fetch + reset of internal
+    // state), then .play() (with a fresh user-gesture context from
+    // the dropdown click), we guarantee a clean restart on every
+    // voice change. Bypasses the issue where "only Andrew and Jenny
+    // sounded different" — that was the element silently keeping
+    // earlier audio loaded for some transitions.
     setVoiceSamplePlaying(true);
+    // Give React a tick to render the <audio> element if it wasn't
+    // mounted yet (first non-initial voice change). Then drive it.
+    setTimeout(()=>{
+      const el=voiceSampleRef.current;
+      if(!el)return;
+      const base=window.VELOCITY_API_BASE||"http://localhost:3000";
+      // Bust browser cache aggressively per-play so we never serve
+      // a stale prior-voice audio buffer.
+      el.src=`${base}/voice-samples/${voice}.mp3?t=${Date.now()}`;
+      el.load();
+      el.play().catch(err=>{
+        console.warn("[social] voice sample play failed:",err?.message||err);
+      });
+    },0);
   },[voice,audioMuted]);
   // Run voice synthesis on the current narrationScript + voice + tone.
   // STATELESS — server doesn't write to any post row. We hold the
@@ -3090,24 +3132,13 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 so re-selecting a voice is instant. */}
             {voice!=="none"&&voiceSamplePlaying&&!audioMuted&&(
               <audio
-                // key={voice} FORCES React to unmount/remount the audio
-                // element whenever the voice changes. Without this,
-                // React kept the same DOM node and only mutated the src
-                // — which sometimes silently failed to reload the audio
-                // (autoPlay only fires on initial mount, and src change
-                // races with the previous fetch). Keying by voice
-                // guarantees a fresh element + a fresh autoPlay each
-                // time the agent picks a different voice.
-                key={voice}
                 ref={voiceSampleRef}
-                // Cache-bust the sample URL on each voice change so the
-                // browser doesn't serve a stale copy from disk. The
-                // server still sets 24h Cache-Control on the static
-                // files (cheap re-fetches via 304), but a fresh URL
-                // each time guarantees the right voice plays even
-                // after the operator regenerates the sample set.
-                src={(window.VELOCITY_API_BASE||"http://localhost:3000")+"/voice-samples/"+voice+".mp3?v=3"}
-                autoPlay
+                // src is set IMPERATIVELY by the useEffect that watches
+                // `voice` — see the synthesizeCurrentVoice block above.
+                // Leaving src out of the JSX guarantees React never
+                // races against the imperative .src=... + .load() +
+                // .play() sequence (which forces a fresh fetch every
+                // time the agent picks a different voice).
                 muted={audioMuted}
                 style={{display:"none"}}
                 onEnded={()=>setVoiceSamplePlaying(false)}
@@ -3154,11 +3185,11 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
             })()}
             {music!=="none"&&musicTrack&&musicTrack.url&&(
               <audio
-                // key forces remount when the track changes (different
-                // style → different track URL). Same rationale as the
-                // voice sample <audio> above.
-                key={musicTrack.id}
-                src={(window.VELOCITY_API_BASE||"http://localhost:3000")+musicTrack.url+"?v=1"}
+                ref={musicAudioRef}
+                // src is set imperatively by the useEffect that watches
+                // musicTrack — leave the JSX src empty so React doesn't
+                // race against the imperative load. Same pattern as the
+                // voice sample audio element.
                 autoPlay
                 loop
                 muted={audioMuted}
