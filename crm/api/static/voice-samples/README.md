@@ -25,12 +25,11 @@ sentence — the only variable is `<NAME>`, which matches the voice's
 display label so the agent can quickly verify which voice they're
 hearing:
 
-> "Hi, I am the [Name] voice. Picture floor-to-ceiling windows,
->  hardwood floors, and quiet streets at dusk."
+> "Hi, I am the [Name] voice. Welcome to your new home, where
+>  every detail is yours."
 
-Real-estate-flavored with phonetic variety (/f/, /θ/, /w/, /h/, /k/,
-/s/ + contrasting vowels) — gives the voice a chance to show off
-cadence, accent, and how it handles a comma pause.
+Warm, real-estate-on-brand, ~6 seconds. Comma pause lets each
+voice show off pacing.
 
 ## Why these are committed (vs music MP3s which aren't)
 
@@ -71,7 +70,7 @@ for voice in andrew aria ava brian davis emma jenny ryan sonia tony; do
     -H "Content-Type: application/json" \
     -H "X-Dev-Org-Id: 00000000-0000-0000-0000-000000000001" \
     -H "X-Dev-Agent-Id: 00000000-0000-0000-0000-000000000002" \
-    -d "{\"text\":\"Hi, I am the $name voice. Picture floor-to-ceiling windows, hardwood floors, and quiet streets at dusk.\",\"voice\":\"$voice\",\"rate\":\"medium\"}" \
+    -d "{\"text\":\"Hi, I am the $name voice. Welcome to your new home, where every detail is yours.\",\"voice\":\"$voice\",\"rate\":\"medium\"}" \
     | grep -o '"audioUrl":"data:audio/mp3;base64,[^"]*"' \
     | sed 's/.*base64,//' \
     | sed 's/"$//' \
