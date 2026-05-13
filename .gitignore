@@ -38,3 +38,6 @@ _gen_*.py
 
 # Note: api/.gitignore handles api-specific paths (node_modules, dist, .env)
 # inside that subtree. This file covers the project root.
+
+# Office/Word temp lock files
+~$*
