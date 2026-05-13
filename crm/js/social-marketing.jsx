@@ -1668,7 +1668,7 @@ function fieldInputStyle(hidden){
 // chevron arrow size + spacing (now small + subtle, like the contacts
 // filters), and exclude the currently-selected option from the open
 // list (no point showing what's already chosen).
-function SimpleSelect({value,options,onChange}){
+function SimpleSelect({value,options,onChange,keepOpenOnSelect}){
   const[open,setOpen]=useState(false);
   const ref=useRef(null);
   // Close when clicking outside the component.
@@ -1731,7 +1731,16 @@ function SimpleSelect({value,options,onChange}){
             return (
               <div
                 key={o.value}
-                onClick={()=>{if(!selected)onChange(o.value);setOpen(false);}}
+                onClick={()=>{
+                  if(!selected)onChange(o.value);
+                  // keepOpenOnSelect=true keeps the dropdown open after
+                  // a pick so the agent can audition multiple options
+                  // (Voice, where each pick plays a sample) without
+                  // having to reopen the menu six times. For
+                  // set-and-forget dropdowns (Music style, Tone) we
+                  // close immediately — standard select behavior.
+                  if(!keepOpenOnSelect||selected)setOpen(false);
+                }}
                 style={{padding:"9px 12px 9px 28px",fontSize:12.5,color:selected?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:selected?"rgba(90,82,224,.14)":"transparent",position:"relative",fontWeight:selected?600:400}}
                 onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.22)";e.currentTarget.style.color="#fff";}}}
                 onMouseLeave={e=>{if(!selected){e.currentTarget.style.background="transparent";e.currentTarget.style.color="#cbd5e1";}}}
@@ -3205,7 +3214,13 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               <div style={{flex:1,minWidth:0}}>
                 <FieldGate active={postType!=="photo"} hint="Not for photo">
                   <ToolField label="Voiceover">
+                    {/* keepOpenOnSelect: voice is the one dropdown the
+                        agent AUDITIONS through — each click plays a
+                        sample. Keep the menu open so they can click
+                        through all 6 without reopening. Clicking
+                        outside (or the trigger again) closes. */}
                     <SimpleSelect
+                      keepOpenOnSelect
                       value={voice}
                       onChange={(v)=>{
                         // The auto-play useEffect tears down the current
