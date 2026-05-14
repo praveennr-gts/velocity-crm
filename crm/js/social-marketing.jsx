@@ -4747,47 +4747,50 @@ function VideoPreviewModal({videoUrl,posterUrl,addr,onClose,aspectRatio}){
     window.addEventListener("keydown",h);
     return()=>window.removeEventListener("keydown",h);
   },[onClose]);
-  // Minimal lightbox — just the video + a close button. Address title
-  // and download button were here originally but both are redundant
-  // with the card itself: address is visible in the rendered video AND
-  // shown on the card; download icon is on the card. Keeping this
-  // modal as clean as possible lets the agent focus on the playback.
+  // Minimal lightbox — just the video + close X + a centered replay
+  // button that appears after playback ends.
   //
-  // Two intentional UX choices:
-  //   • Backdrop click does NOT close — too easy to misfire and lose
-  //     your viewing state mid-watch. Only the X (or Esc) closes.
-  //   • When playback ends, we reset the video to frame 0 so the
-  //     poster image (the listing's primary photo, same as the
-  //     card's background) re-displays. Agent can re-watch with one
-  //     click on the play control. Without this the browser sticks
-  //     on the last frame (often a fade-to-overlay), which feels
-  //     anti-climactic and makes re-running awkward.
+  // Intentional UX:
+  //   • Backdrop click does NOT close — too easy to misfire mid-watch.
+  //     Only X (or Esc) closes.
+  //   • Plays once, then STOPS — does not auto-replay. After ending
+  //     we show the poster (the listing's primary photo, same image
+  //     the card shows) with a big purple play button overlay just
+  //     like the card. Click → restart playback. Matches the calm
+  //     "finished" state the agent expects, and replay is a clear
+  //     single action instead of fiddling with browser controls.
   const videoRef = React.useRef(null);
+  const [ended, setEnded] = React.useState(false);
   const handleVideoEnded = () => {
     const v = videoRef.current;
     if (!v) return;
     try {
       v.pause();
       v.currentTime = 0;
-      // Force the poster image back into view. Setting currentTime
-      // alone doesn't always clear the last-frame buffer in some
-      // browsers; load() reliably brings the poster back.
+      // load() forces the browser to drop the last-frame buffer and
+      // re-paint the poster image. Setting currentTime alone is
+      // unreliable across Chrome/Safari/Firefox.
       v.load();
     } catch { /* ignore */ }
+    setEnded(true);
+  };
+  const handleReplay = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    setEnded(false);
+    try { v.currentTime = 0; v.play(); } catch { /* ignore */ }
   };
   return (
     <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.88)",zIndex:2200,display:"flex",alignItems:"center",justifyContent:"center",padding:32,backdropFilter:"blur(4px)"}}>
       <div style={{position:"relative",maxWidth:"min(640px, 90vw)",maxHeight:"calc(100vh - 64px)"}}>
-        {/* Close button — floats over the top-right of the video.
-            Always visible (semi-transparent so it doesn't compete with
-            the video content underneath). Esc also closes. */}
-        <button onClick={onClose} style={{position:"absolute",top:12,right:12,zIndex:2,width:36,height:36,borderRadius:"50%",background:"rgba(0,0,0,.55)",border:"1px solid rgba(255,255,255,.18)",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(0,0,0,.85)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";}}>
+        {/* Close X — top-right, semi-transparent so it doesn't fight
+            the video content underneath. Esc also closes. */}
+        <button onClick={onClose} style={{position:"absolute",top:12,right:12,zIndex:3,width:36,height:36,borderRadius:"50%",background:"rgba(0,0,0,.55)",border:"1px solid rgba(255,255,255,.18)",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(0,0,0,.85)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";}}>
           <Ic name="X" size={15}/>
         </button>
-        {/* Video player. Explicit aspect-ratio comes from the post
-            (9:16 / 1:1 / 16:9) so the box is the right shape BEFORE
-            the video metadata loads. object-fit:cover makes the
-            poster image FILL that box (cropped if needed). */}
+        {/* Video player. aspect-ratio is explicit so the box is the
+            right shape BEFORE the video metadata loads; object-fit
+            cover fills the poster into that shape. */}
         {(()=>{
           const ar=aspectRatio==="16:9"?"16 / 9":aspectRatio==="1:1"?"1 / 1":"9 / 16";
           return (
@@ -4799,10 +4802,22 @@ function VideoPreviewModal({videoUrl,posterUrl,addr,onClose,aspectRatio}){
               autoPlay
               playsInline
               onEnded={handleVideoEnded}
+              onPlay={()=>setEnded(false)}
               style={{maxWidth:"100%",maxHeight:"calc(100vh - 128px)",aspectRatio:ar,borderRadius:8,boxShadow:"0 30px 80px rgba(0,0,0,.7)",background:"#000",objectFit:"cover",display:"block"}}
             />
           );
         })()}
+        {/* Replay overlay — only visible after playback ends. Matches
+            the card's play-button style (transparent black, purple
+            on hover) so the agent recognizes it as the SAME affordance
+            they originally clicked to enter this modal. */}
+        {ended ? (
+          <div onClick={handleReplay} title="Replay" style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:80,height:80,borderRadius:"50%",background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",zIndex:2,transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.35)";}}>
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="#fff" style={{marginLeft:4}}>
+              <path d="M8 5l11 7-11 7V5z"/>
+            </svg>
+          </div>
+        ) : null}
       </div>
     </div>
   );
