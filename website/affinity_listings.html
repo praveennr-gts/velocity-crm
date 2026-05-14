@@ -632,7 +632,7 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
 </footer>
 
 <script src="js/affinity-data.js"></script>
-<script src="js/portfolio-client.js?v=2"></script>
+<script src="js/portfolio-client.js?v=8"></script>
 <script>
 // Site-by-domain config so portfolio-client.js can resolve the API
 // site_id and inject the global FAB / sign-in chip.
@@ -2100,16 +2100,32 @@ updateTriggerLabels();
   function renderPortfolio({saved, searches, byId, messages}){
     const sales = saved.filter(s=>(byId[s.listingId]?.price||Infinity) >= RENTAL_THRESHOLD);
     const rentals = saved.filter(s=>(byId[s.listingId]?.price||Infinity) < RENTAL_THRESHOLD);
-    // Unified comments: saved-listing notes + listing-messages (chats), sorted by date desc.
-    const comments = [];
+    // Chats: one row per thread (per-listing OR direct). For each
+    // thread we surface the most recent entry — saved-listing note
+    // OR listing-message — and clicking opens that thread in the chat
+    // drawer.
+    const byThread = new Map();
+    const upsert = (key, entry) => {
+      const cur = byThread.get(key);
+      if(!cur || String(entry.date||"").localeCompare(String(cur.date||"")) > 0){
+        byThread.set(key, entry);
+      }
+    };
     for(const s of saved){
       const txt = noteText(s.notes);
-      if(txt && txt.trim()) comments.push({date: s.statusChangedAt||s.createdAt, listingId: s.listingId, body: txt});
+      if(txt && txt.trim()){
+        const key = s.listingId || "__direct__";
+        upsert(key, {date: s.statusChangedAt||s.createdAt, listingId: s.listingId, body: txt});
+      }
     }
     for(const m of (messages||[])){
-      if(m && m.body && m.body.trim()) comments.push({date: m.createdAt, listingId: m.listingId, body: m.body});
+      if(m && m.body && m.body.trim()){
+        const key = m.listingId || "__direct__";
+        upsert(key, {date: m.createdAt, listingId: m.listingId, body: m.body});
+      }
     }
-    comments.sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
+    const comments = Array.from(byThread.values())
+      .sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
     const secHdr = (icon, title, href)=>
       `<div class="pflio-sec-hdr"><span class="ttl">${icon}${title}</span>${href?`<a class="act" href="${href}" title="View all">${IC.search}</a>`:`<span class="act">${IC.search}</span>`}</div>`;
     const CHEV = '<div class="pflio-sec-foot">»</div>';
@@ -2154,9 +2170,11 @@ updateTriggerLabels();
       <div class="pflio-sec">
         ${secHdr(IC.chat, "Chats")}
         ${comments.length ? comments.map(c=>{
-          const l = byId[c.listingId] || {};
-          return `<div class="pflio-comment" data-listing-id="${c.listingId}" style="cursor:pointer">
-            <div class="row1"><span class="date">${fmtD(c.date)}</span><span class="addr">${escHtml(l.addr||"")}</span></div>
+          const isDirect = !c.listingId;
+          const l = isDirect ? null : (byId[c.listingId] || {});
+          const addrLabel = isDirect ? "💬 Direct message" : (l && l.addr || "");
+          return `<div class="pflio-comment" data-listing-id="${escHtml(c.listingId||"")}" data-direct="${isDirect?"1":"0"}" style="cursor:pointer">
+            <div class="row1"><span class="date">${fmtD(c.date)}</span><span class="addr">${escHtml(addrLabel)}</span></div>
             <div class="txt">${escHtml(c.body)}</div>
           </div>`;}).join("") : `<div class="pflio-empty">No comments yet</div>`}
         ${comments.length ? CHEV : ``}
@@ -2252,18 +2270,30 @@ updateTriggerLabels();
         ));
         for(const l of fetched){ if(l && l.id) byId[l.id] = l; }
       }
-      // Pull listing-messages (chats) for each saved listing in parallel and
-      // merge into the Listing Comments section.
-      const msgResults = await Promise.all(saved.map(s =>
+      // Pull listing-messages (chats) for each saved listing AND the
+      // direct-message thread in parallel, then merge into the Chats
+      // section.
+      const msgPromises = saved.map(s =>
         VP.listMessages(u.accountId, s.listingId).then(r => (r && r.data) || []).catch(()=>[])
-      ));
+      );
+      msgPromises.push(
+        VP.listMessages(u.accountId, "direct").then(r => (r && r.data) || []).catch(()=>[])
+      );
+      const msgResults = await Promise.all(msgPromises);
       const messages = [].concat(...msgResults);
       body.innerHTML = renderPortfolio({saved, searches, byId, messages});
-      // Comment-row click → open the chat drawer (to the left of this modal)
-      body.querySelectorAll(".pflio-comment[data-listing-id]").forEach(row => {
+      // Comment-row click → open a chat drawer. Direct-message rows
+      // route to the global chat drawer (with thread switcher); per-
+      // listing rows use the local per-listing drawer.
+      body.querySelectorAll(".pflio-comment").forEach(row => {
         row.addEventListener("click", () => {
-          const listingId = row.dataset.listingId;
-          if(typeof window.openCommentsDrawer === "function") window.openCommentsDrawer({listingId});
+          if(typeof window.openCommentsDrawer !== "function") return;
+          if(row.dataset.direct === "1"){
+            window.openCommentsDrawer({direct: true});
+          } else {
+            const listingId = row.dataset.listingId;
+            if(listingId) window.openCommentsDrawer({listingId});
+          }
         });
       });
     }catch(e){
@@ -2282,13 +2312,21 @@ updateTriggerLabels();
   }
   function escH(s){ return String(s||"").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
   let drawer = null;
+  let currentListingId = null;
   function close(){
     if(!drawer) return;
     drawer.classList.remove("open");
     document.body.classList.remove("chat-open");
-    setTimeout(()=>{ if(drawer && drawer.parentNode) drawer.remove(); drawer = null; }, 320);
+    const d = drawer; drawer = null; currentListingId = null;
+    setTimeout(()=>{ if(d && d.parentNode) d.remove(); }, 320);
   }
-  async function open({listingId, savedId}){
+  async function open({listingId, savedId, direct}){
+    // Identify the active thread. `direct: true` (or no listingId) opens
+    // the no-listing direct thread; otherwise opens the per-listing one.
+    const isDirect = !!direct || !listingId;
+    const threadKey = isDirect ? "__direct__" : listingId;
+    // Toggle: re-clicking the same trigger closes the drawer.
+    if(drawer && currentListingId === threadKey){ close(); return; }
     const VP = window.vPortfolioVisitor;
     const u = VP && VP.currentUser && VP.currentUser();
     if(!u || !u.accountId){
@@ -2298,28 +2336,42 @@ updateTriggerLabels();
     }
     const user = VP.currentUser();
     if(drawer){ drawer.remove(); drawer = null; }
-    // Find listing details from the catalog if available
-    const listing = (typeof ALL_LISTINGS !== "undefined" ? ALL_LISTINGS.find(l => l.id === listingId) : null) || {};
+    currentListingId = threadKey;
+    // Resolve summary content: listing details for per-listing threads,
+    // a generic "Direct message" card for the no-listing thread.
+    const listing = (!isDirect && typeof ALL_LISTINGS !== "undefined")
+      ? (ALL_LISTINGS.find(l => l.id === listingId) || {}) : {};
     const photo = (Array.isArray(listing.photos) && listing.photos[0]) || "";
     drawer = document.createElement("div");
     drawer.className = "lc-wrap";
     if(document.querySelector(".pflio-modal-wrap.open")) drawer.classList.add("with-pflio");
     const cityLine = (listing.city || "") + (listing.state ? ", "+listing.state : "");
     const priceLine = listing.price ? "$"+Number(listing.price).toLocaleString() : "";
-    drawer.innerHTML = `
-      <div class="lc-drawer">
-        <div class="lc-hdr">
-          <span class="ttl">Chat</span>
-          <button class="x" aria-label="Close">&times;</button>
-        </div>
-        <div class="lc-summary">
+    const summaryHtml = isDirect
+      ? `<div class="lc-summary">
+          <div class="thumb" style="display:flex;align-items:center;justify-content:center;background:#e2e8f0;color:#404078">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <div class="meta">
+            <div class="addr">Direct message</div>
+            <div class="city">Conversation with your agent</div>
+          </div>
+        </div>`
+      : `<div class="lc-summary">
           <div class="thumb" style="${photo?`background-image:url('${photo}')`:""}"></div>
           <div class="meta">
             <div class="addr">${escH(listing.addr || "(Listing unavailable)")}</div>
             <div class="city">${escH(cityLine)}</div>
             <div class="specs">${listing.beds||0} BD · ${listing.baths||0} BA${priceLine?" · "+priceLine:""}</div>
           </div>
+        </div>`;
+    drawer.innerHTML = `
+      <div class="lc-drawer">
+        <div class="lc-hdr">
+          <span class="ttl">Chat</span>
+          <button class="x" aria-label="Close">&times;</button>
         </div>
+        ${summaryHtml}
         <div class="lc-list" id="lcList"><div class="empty">Loading…</div></div>
         <div class="lc-composer">
           <div class="lc-composer-row">
@@ -2348,7 +2400,7 @@ updateTriggerLabels();
     }
     async function refresh(){
       try{
-        const r = await VP.listMessages(user.accountId, listingId);
+        const r = await VP.listMessages(user.accountId, isDirect ? "direct" : listingId);
         paint(r.data || []);
       }catch(e){
         list.innerHTML = `<div class="empty" style="color:#b91c1c">Couldn't load messages</div>`;
@@ -2360,7 +2412,7 @@ updateTriggerLabels();
       const prev = send.innerHTML;
       send.disabled = true;
       try{
-        await VP.sendMessage(user.accountId, listingId, body);
+        await VP.sendMessage(user.accountId, isDirect ? null : listingId, body);
         text.value = "";
         await refresh();
       }catch(err){
