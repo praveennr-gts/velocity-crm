@@ -347,17 +347,19 @@ const AddressBlock: React.FC<{ headline?: string; subhead?: string; t: number; e
     [16, 0],
     { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
   );
-  // Anchored ABOVE the stats pill. Spacing values are tuned so the
-  // three blocks (address → stats → price) sit close together with
-  // ~24px gaps, matching the preview's flex-column gap:12 (scaled up
-  // for the larger canvas).
+  // Three-block stack anchored to the bottom. Spacing tuned so each
+  // block has visible breathing room without crowding (~60-70px of
+  // gap between blocks) AND so the entire stack stays inside the
+  // top ~75% of the frame, leaving a "safe zone" at the very bottom
+  // for native player controls (HTML5, TikTok, IG, etc. all auto-show
+  // a ~50-80px control bar at the bottom on tap/hover).
   return (
     <div
       style={{
         position: 'absolute',
         left: 60,
         right: 60,
-        bottom: 348,
+        bottom: 480,
         opacity: fade * exitAlpha,
         transform: `translateY(${slideY}px)`,
         color: '#ffffff',
@@ -382,11 +384,15 @@ const AddressBlock: React.FC<{ headline?: string; subhead?: string; t: number; e
       {subhead ? (
         <div
           style={{
-            // 36px — preview's headline:subhead ratio = 0.6, so 60 × 0.6.
-            fontSize: 36,
+            // Bumped 36 → 42 per feedback (still felt small under
+            // the headline). Now ratio 60:42 = 0.70 which is closer
+            // to "comfortable subhead" than the preview's tighter
+            // 0.60 — but the preview's frame is much smaller in
+            // pixels so 0.60 there feels right; bigger value here.
+            fontSize: 42,
             fontWeight: 500,
-            opacity: 0.90,
-            marginTop: 10,
+            opacity: 0.92,
+            marginTop: 12,
             textShadow: '0 2px 8px rgba(0,0,0,.5)',
           }}
         >
@@ -425,16 +431,16 @@ const StatsPill: React.FC<{ beds?: number; baths?: number; sqft?: number; t: num
   if (baths && baths > 0) items.push({ n: String(baths), l: baths > 1 ? 'Baths' : 'Bath' });
   if (sqft && sqft > 0) items.push({ n: sqft.toLocaleString('en-US'), l: 'Sq Ft' });
 
-  // Stats pill sits between address (above) and price (below).
-  // Sized so it touches close to both — gaps ~24px on either side.
-  // Numbers/labels bumped 36/16 → 52/24 to match preview proportions
-  // (preview's stats number is ~75% of headline size).
+  // Stats pill sits between address (above) and price (below) with
+  // ~70px gaps on either side — matches the preview's relative
+  // breathing room. Background transparency lightened from .85 → .65
+  // per feedback (was reading as a solid black block, now glass-like).
   return (
     <div
       style={{
         position: 'absolute',
         left: 60,
-        bottom: 220,
+        bottom: 300,
         opacity: fade * exitAlpha,
         transform: `translateX(${slideX}px)`,
       }}
@@ -445,7 +451,7 @@ const StatsPill: React.FC<{ beds?: number; baths?: number; sqft?: number; t: num
           alignItems: 'center',
           gap: 32,
           padding: '20px 32px',
-          background: 'rgba(15,23,32,.85)',
+          background: 'rgba(15,23,32,.65)',
           borderRadius: 12,
           color: '#ffffff',
           fontFamily: "'Open Sans', 'Helvetica Neue', Arial, sans-serif",
@@ -499,21 +505,27 @@ const PriceBlock: React.FC<{ text: string; t: number; exitAlpha: number }> = ({ 
     [30, 0],
     { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
   );
-  // Price sits at the very bottom — visually the most prominent
-  // element. Preview's price:headline ratio is 1.4 (28:20). Scaled
-  // here as 84:60 = 1.4. Previously at 100 — too big per feedback.
+  // Price — the visual hero of the bottom band. Sits ~150px above
+  // the bottom edge to clear native HTML5 / TikTok / IG player
+  // controls (typically 40-80px tall when shown on tap). Most of the
+  // viewing experience controls are auto-hidden and the price is
+  // fully visible; brief overlap when the user interacts with the
+  // scrubber is standard across the industry.
   return (
     <div
       style={{
         position: 'absolute',
         left: 60,
         right: 60,
-        bottom: 90,
+        bottom: 150,
         opacity: fade * exitAlpha,
         transform: `translateY(${slideY}px)`,
         color: '#ffffff',
         fontFamily: "'Open Sans', 'Helvetica Neue', Arial, sans-serif",
-        fontSize: 84,
+        // Slight reduction from 84 → 78 per feedback. Preview ratio
+        // headline:price = 0.71 (20:28); we now have 60:78 = 0.77,
+        // still bigger than the headline but less aggressive.
+        fontSize: 78,
         fontWeight: 800,
         letterSpacing: -1.5,
         textShadow: '0 3px 14px rgba(0,0,0,.6)',

@@ -4753,7 +4753,7 @@ function VideoPreviewModal({videoUrl,posterUrl,addr,onClose,aspectRatio}){
             Always visible (semi-transparent so it doesn't compete with
             the video content underneath). Esc / backdrop click also
             close, but the X gives a visible target. */}
-        <button onClick={onClose} title="Close (Esc)" style={{position:"absolute",top:12,right:12,zIndex:2,width:36,height:36,borderRadius:"50%",background:"rgba(0,0,0,.55)",border:"1px solid rgba(255,255,255,.18)",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(0,0,0,.85)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";}}>
+        <button onClick={onClose} style={{position:"absolute",top:12,right:12,zIndex:2,width:36,height:36,borderRadius:"50%",background:"rgba(0,0,0,.55)",border:"1px solid rgba(255,255,255,.18)",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(0,0,0,.85)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";}}>
           <Ic name="X" size={15}/>
         </button>
         {/* Video player. Explicit aspect-ratio comes from the post
