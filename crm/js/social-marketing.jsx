@@ -4741,25 +4741,25 @@ function VideoPreviewModal({videoUrl,posterUrl,addr,onClose,aspectRatio}){
     window.addEventListener("keydown",h);
     return()=>window.removeEventListener("keydown",h);
   },[onClose]);
+  // Minimal lightbox — just the video + a close button. Address title
+  // and download button were here originally but both are redundant
+  // with the card itself: address is visible in the rendered video AND
+  // shown on the card; download icon is on the card. Keeping this
+  // modal as clean as possible lets the agent focus on the playback.
   return (
     <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.88)",zIndex:2200,display:"flex",alignItems:"center",justifyContent:"center",padding:32,backdropFilter:"blur(4px)"}}>
-      <div onClick={e=>e.stopPropagation()} style={{position:"relative",maxWidth:"min(640px, 90vw)",maxHeight:"calc(100vh - 64px)",display:"flex",flexDirection:"column",gap:16}}>
-        {/* Header strip with the listing address (so the agent
-            knows which post this video belongs to) and a Close X. */}
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",color:"#fff",fontSize:13,fontWeight:600,letterSpacing:".2px"}}>
-          <div>{addr||"Rendered video"}</div>
-          <button onClick={onClose} title="Close (Esc)" style={{width:32,height:32,borderRadius:"50%",background:"rgba(255,255,255,.10)",border:"1px solid rgba(255,255,255,.2)",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,.20)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,.10)";}}>
-            <Ic name="X" size={15}/>
-          </button>
-        </div>
+      <div onClick={e=>e.stopPropagation()} style={{position:"relative",maxWidth:"min(640px, 90vw)",maxHeight:"calc(100vh - 64px)"}}>
+        {/* Close button — floats over the top-right of the video.
+            Always visible (semi-transparent so it doesn't compete with
+            the video content underneath). Esc / backdrop click also
+            close, but the X gives a visible target. */}
+        <button onClick={onClose} title="Close (Esc)" style={{position:"absolute",top:12,right:12,zIndex:2,width:36,height:36,borderRadius:"50%",background:"rgba(0,0,0,.55)",border:"1px solid rgba(255,255,255,.18)",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(0,0,0,.85)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";}}>
+          <Ic name="X" size={15}/>
+        </button>
         {/* Video player. Explicit aspect-ratio comes from the post
             (9:16 / 1:1 / 16:9) so the box is the right shape BEFORE
             the video metadata loads. object-fit:cover makes the
-            poster image FILL that box (cropped if needed) — earlier
-            we used object-fit:contain which letterboxed the poster
-            and gave the impression the video shape was wrong before
-            playback. With cover the poster fills the frame and the
-            video transitions in at the same dimensions, no flash. */}
+            poster image FILL that box (cropped if needed). */}
         {(()=>{
           const ar=aspectRatio==="16:9"?"16 / 9":aspectRatio==="1:1"?"1 / 1":"9 / 16";
           return (
@@ -4769,20 +4769,10 @@ function VideoPreviewModal({videoUrl,posterUrl,addr,onClose,aspectRatio}){
               controls
               autoPlay
               playsInline
-              style={{maxWidth:"100%",maxHeight:"calc(100vh - 180px)",aspectRatio:ar,borderRadius:8,boxShadow:"0 30px 80px rgba(0,0,0,.7)",background:"#000",objectFit:"cover"}}
+              style={{maxWidth:"100%",maxHeight:"calc(100vh - 128px)",aspectRatio:ar,borderRadius:8,boxShadow:"0 30px 80px rgba(0,0,0,.7)",background:"#000",objectFit:"cover",display:"block"}}
             />
           );
         })()}
-        {/* Action bar — download link + share-eligible URL display.
-            Download triggers the browser's save-as for the MP4; the
-            URL field lets the agent copy a direct link they can
-            paste elsewhere. */}
-        <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:10}}>
-          <a href={videoUrl} download={(addr||"social-post").replace(/[^a-z0-9]+/gi,"-").toLowerCase()+".mp4"} style={{padding:"9px 18px",background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",textDecoration:"none",display:"inline-flex",alignItems:"center",gap:7,cursor:"pointer",transition:"background .15s, color .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}>
-            <Ic name="Import" size={14} style={{transform:"rotate(180deg)"}}/>
-            <span>DOWNLOAD</span>
-          </a>
-        </div>
       </div>
     </div>
   );

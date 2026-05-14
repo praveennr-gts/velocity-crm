@@ -258,21 +258,20 @@ export const SocialPostComposition: React.FC<SocialPostProps> = (props) => {
 // ── Sub-components ───────────────────────────────────────────────────
 
 const BottomGradient: React.FC<{ height: number; alpha: number }> = ({ height, alpha }) => {
-  // Gradient occupies the bottom ~37% of the frame. Sized to cover the
-  // address/stats/price stack with room above for the upper text to
-  // fade out against a partial gradient.
-  const bandHeight = Math.round(height * 0.37);
+  // Matches the preview's overlay gradient verbatim — full-frame absolute
+  // fill with a soft black wash that fades out at 60% up from the
+  // bottom. Previous version (37% tall, 94%→65% black) was way too
+  // heavy compared to the preview's 75%→25% taper. The gradient is a
+  // background for legibility, not a visual element of its own.
   return (
     <div
       style={{
         position: 'absolute',
-        left: 0,
-        right: 0,
-        bottom: 0,
-        height: bandHeight,
+        inset: 0,
         opacity: alpha,
         background:
-          'linear-gradient(to top, rgba(0,0,0,.94) 0%, rgba(0,0,0,.65) 55%, rgba(0,0,0,0) 100%)',
+          'linear-gradient(to top, rgba(0,0,0,.75) 0%, rgba(0,0,0,.25) 35%, transparent 60%)',
+        pointerEvents: 'none',
       }}
     />
   );
@@ -368,7 +367,9 @@ const AddressBlock: React.FC<{ headline?: string; subhead?: string; t: number; e
       {headline ? (
         <div
           style={{
-            fontSize: 72,
+            // 60px instead of 72 — at 1080-wide canvas that's 5.6%,
+            // matching the preview's relative scale of headline-to-frame.
+            fontSize: 60,
             fontWeight: 800,
             lineHeight: 1.05,
             letterSpacing: -1,
@@ -381,12 +382,11 @@ const AddressBlock: React.FC<{ headline?: string; subhead?: string; t: number; e
       {subhead ? (
         <div
           style={{
-            // Subhead bumped to 44px (was 28). Preview's headline:subhead
-            // ratio is ~0.6 — at 72px headline that's 43px subhead.
-            fontSize: 44,
+            // 36px — preview's headline:subhead ratio = 0.6, so 60 × 0.6.
+            fontSize: 36,
             fontWeight: 500,
             opacity: 0.90,
-            marginTop: 12,
+            marginTop: 10,
             textShadow: '0 2px 8px rgba(0,0,0,.5)',
           }}
         >
@@ -443,8 +443,8 @@ const StatsPill: React.FC<{ beds?: number; baths?: number; sqft?: number; t: num
         style={{
           display: 'inline-flex',
           alignItems: 'center',
-          gap: 40,
-          padding: '22px 36px',
+          gap: 32,
+          padding: '20px 32px',
           background: 'rgba(15,23,32,.85)',
           borderRadius: 12,
           color: '#ffffff',
@@ -454,13 +454,19 @@ const StatsPill: React.FC<{ beds?: number; baths?: number; sqft?: number; t: num
         {items.map((item, i) => (
           <React.Fragment key={item.l}>
             {i > 0 ? (
-              <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'rgba(244,189,88,.7)' }} />
+              // Bumped dot from 7 → 12 per feedback; was getting lost
+              // between the larger stat blocks.
+              <span style={{ width: 12, height: 12, borderRadius: '50%', background: 'rgba(244,189,88,.7)' }} />
             ) : null}
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1 }}>
-              <span style={{ fontSize: 52, fontWeight: 800, letterSpacing: -0.5 }}>{item.n}</span>
+              <span style={{ fontSize: 44, fontWeight: 800, letterSpacing: -0.5 }}>{item.n}</span>
               <span
                 style={{
-                  fontSize: 24,
+                  // Bumped from 24 → 28 per feedback; the gold label
+                  // looked too small relative to the white number.
+                  // Now matches the preview's stat-number:label ratio
+                  // (15:8.5 = 1.76 in preview; 44:28 ≈ 1.57 here, closer).
+                  fontSize: 28,
                   fontWeight: 700,
                   color: 'rgba(244,189,88,.95)',
                   letterSpacing: 3,
@@ -493,8 +499,9 @@ const PriceBlock: React.FC<{ text: string; t: number; exitAlpha: number }> = ({ 
     [30, 0],
     { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
   );
-  // Price sits at the very bottom — largest visual emphasis, matches
-  // the preview where price is ~1.4× the headline size.
+  // Price sits at the very bottom — visually the most prominent
+  // element. Preview's price:headline ratio is 1.4 (28:20). Scaled
+  // here as 84:60 = 1.4. Previously at 100 — too big per feedback.
   return (
     <div
       style={{
@@ -506,9 +513,9 @@ const PriceBlock: React.FC<{ text: string; t: number; exitAlpha: number }> = ({ 
         transform: `translateY(${slideY}px)`,
         color: '#ffffff',
         fontFamily: "'Open Sans', 'Helvetica Neue', Arial, sans-serif",
-        fontSize: 100,
+        fontSize: 84,
         fontWeight: 800,
-        letterSpacing: -2,
+        letterSpacing: -1.5,
         textShadow: '0 3px 14px rgba(0,0,0,.6)',
       }}
     >
