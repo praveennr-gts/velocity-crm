@@ -534,9 +534,21 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     let voiceoverUrl: string | undefined = post.narrationAudioUrl || undefined;
     if (!voiceoverUrl && post.voice && post.voice !== 'none' && post.narrationScript?.trim()) {
       try {
-        const rate = post.tone === 'energetic' ? 'fast'
-                   : post.tone === 'luxury'    ? 'slow'
-                   :                              'medium';
+        // Voice rate stays MEDIUM regardless of video speed.
+        //
+        // Earlier we mapped fast/slow speed to Azure's fast/slow
+        // prosody — agent feedback was that "slow" speech sounded
+        // robotic and stilted (Azure's slow rate inserts pauses +
+        // elongates vowels in a way that lands "off" for short
+        // copy). Decoupling voice rate from video speed keeps the
+        // narration natural-sounding; the video pacing adjusts to
+        // the script length on its own via slot duration.
+        //
+        // If we ever need to tighten / loosen voice timing
+        // independently, we can expose a "voice tempo" slider
+        // separately from the video speed slider — for now,
+        // medium-natural is the right default.
+        const rate = 'medium';
         const result = await synthesizeVoice({ text: post.narrationScript, voice: post.voice, rate });
         voiceoverUrl = result.audioUrl;
         // For LIVE Shotstack, the data: URL Azure returns is useless

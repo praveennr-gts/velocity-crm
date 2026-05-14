@@ -4875,9 +4875,18 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
   // Photo count + post-type subtitle. Video shows loop length; Carousel
   // shows photo count; Photo just says "Single photo".
   const photoCount=(post.photoOrder||[]).filter(p=>p&&p.included).length||(post.photoOrder||[]).length||0;
-  const slot=post.tone==="energetic"?2000:post.tone==="luxury"?5000:3500;
-  // Video adds +1 slot for the agent end card; carousel doesn't.
-  const videoSec=Math.round(slot*(photoCount+1)/1000);
+  // Slot duration in ms — MUST match TONE_PRESETS in this file AND
+  // SLOT_MS_BY_TONE in crm/render/src/timing.ts. Earlier values
+  // (2000/3500/5000) were stale and produced wrong durations on
+  // the card label vs the actual rendered video.
+  const slot=post.tone==="energetic"?5000:post.tone==="luxury"?8000:6600;
+  // Crossfade overlap (20% of slot) gets subtracted from total
+  // duration because adjacent photos overlap during the fade.
+  // This matches totalDurationSec() in render/src/timing.ts.
+  const crossfade=slot*0.20;
+  // Video shows N photos with (N-1) crossfade overlaps; no end card
+  // yet in the render (Stage 2 deferral) so we don't add the +1 slot.
+  const videoSec=Math.round((photoCount*slot-Math.max(0,photoCount-1)*crossfade)/1000);
   const carouselSec=Math.round(slot*photoCount/1000);
   // Speed label — Title Case, matches the composer's Speed dropdown:
   //   luxury (slow)     → "Slow"
@@ -5397,8 +5406,12 @@ function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,
   const PLATFORM_COLORS={instagram:"#E1306C",facebook:"#1877F2",linkedin:"#0A66C2",tiktok:"#000"};
 
   const photoCount=(post.photoOrder||[]).filter(p=>p&&p.included).length||(post.photoOrder||[]).length||0;
-  const slot=post.tone==="energetic"?2000:post.tone==="luxury"?5000:3500;
-  const videoSec=Math.round(slot*(photoCount+1)/1000);
+  // Slot + crossfade math — match RecentPostCard / TONE_PRESETS /
+  // render's SLOT_MS_BY_TONE. Previously hardcoded stale values
+  // (2000/3500/5000) that produced wrong durations.
+  const slot=post.tone==="energetic"?5000:post.tone==="luxury"?8000:6600;
+  const crossfade=slot*0.20;
+  const videoSec=Math.round((photoCount*slot-Math.max(0,photoCount-1)*crossfade)/1000);
   const carouselSec=Math.round(slot*photoCount/1000);
   const lengthLabel=post.postType==="photo"
     ?"Single photo"

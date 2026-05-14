@@ -36,7 +36,7 @@ import { startHealthServer } from './health-server';
 import pkg from 'pg';
 const { Pool } = pkg;
 import { renderSocialPost, closeBrowser } from './render-job';
-import { muxAudio } from './audio-mux';
+import { muxAudio, addMotionBlur } from './audio-mux';
 import { pickBackend } from './storage';
 import { preparePhotos } from './photo-cache';
 import type { SocialPostProps } from './types';
@@ -113,6 +113,7 @@ const worker = new Worker<SocialPostJob>(QUEUE_NAME, async (job: Job<SocialPostJ
   const t0 = Date.now();
 
   const silentMp4 = path.join(TMP_DIR, `silent-${postId}-${job.id}.mp4`);
+  const muxedMp4 = path.join(TMP_DIR, `muxed-${postId}-${job.id}.mp4`);
   const finalMp4 = path.join(TMP_DIR, `final-${postId}-${job.id}.mp4`);
   // photoCache is set inside the try block; cleanup runs in finally
   // regardless of success/failure to release the local HTTP server.
@@ -198,20 +199,31 @@ const worker = new Worker<SocialPostJob>(QUEUE_NAME, async (job: Job<SocialPostJ
     // 2. Mux voice + music in (if any). Push to 95% before the call
     //    so the bar visibly moves into the "mux" phase; jumping to
     //    95% only after mux finishes would feel like a stall.
-    reportProgress(92);
+    reportProgress(90);
     await muxAudio({
       videoPath: silentMp4,
-      outputPath: finalMp4,
+      outputPath: muxedMp4,
       voiceSrc: voiceSrc ?? undefined,
       musicSrc: musicSrc ?? undefined,
       voiceVolume,
       musicVolume,
     });
-    reportProgress(95);
+    reportProgress(93);
     const muxMs = Date.now() - t0 - renderMs;
     console.log(`[worker] job ${job.id}: mux done in ${muxMs}ms`);
 
-    // 3. Upload to storage. 95→99% while uploading; 100% reserved
+    // 2b. Motion-blur pass. At 30fps the diagonal+zoom patterns
+    //     show visible stepping; blending adjacent frames smooths
+    //     the perceived motion at the cost of ~5-10% extra time
+    //     (ffmpeg has to re-encode the video). Classic cinematic
+    //     technique used for 24/30fps content. Subtle softness on
+    //     fast-moving regions, crisp on static overlays.
+    await addMotionBlur(muxedMp4, finalMp4);
+    reportProgress(96);
+    const blurMs = Date.now() - t0 - renderMs - muxMs;
+    console.log(`[worker] job ${job.id}: motion blur done in ${blurMs}ms`);
+
+    // 3. Upload to storage. 96→99% while uploading; 100% reserved
     //    for "DB row updated, card flipping to play button."
     reportProgress(97);
     const key = `${postId}-${Date.now()}.mp4`;
@@ -244,7 +256,7 @@ const worker = new Worker<SocialPostJob>(QUEUE_NAME, async (job: Job<SocialPostJ
     }
     // Clean up tmp files regardless of success. Skip errors — these
     // are best-effort and the OS will reap /tmp anyway.
-    for (const p of [silentMp4, finalMp4]) {
+    for (const p of [silentMp4, muxedMp4, finalMp4]) {
       try { await fs.unlink(p); } catch { /* ignore */ }
     }
   }

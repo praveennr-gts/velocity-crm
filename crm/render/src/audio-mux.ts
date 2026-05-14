@@ -111,6 +111,46 @@ export async function muxAudio(opts: MuxOptions): Promise<void> {
   await runFfmpeg(args);
 }
 
+/**
+ * Add motion blur to a video by blending consecutive frames. Helps
+ * smooth perceived motion at lower frame rates (30fps) without
+ * actually rendering more frames.
+ *
+ * How it works: ffmpeg's `tblend` filter averages each frame with
+ * the previous one. Fast-moving content (like Ken Burns pan/zoom on
+ * diagonal patterns) gets a subtle blur trail that the eye reads as
+ * "continuous motion" instead of "stepped frames." This is the
+ * classic film technique for making 24fps look smooth.
+ *
+ * Trade-off: subtle softness on fast-moving content. Static content
+ * (text overlays, slow pans) shows zero visible blur because there's
+ * nothing to blend. Net effect for our use case: diagonal+zoom
+ * patterns look noticeably smoother, status pill / address text stay
+ * crisp.
+ *
+ * Cost: ~5-10% added to render time (one extra ffmpeg pass that has
+ * to re-encode video instead of copying).
+ */
+export async function addMotionBlur(inputPath: string, outputPath: string): Promise<void> {
+  await fs.mkdir(path.dirname(outputPath), { recursive: true });
+  await runFfmpeg([
+    '-y',
+    '-i', inputPath,
+    // tblend with mode=average: each output frame is the average of
+    // the current + previous input frame. Subtle, smooth blur.
+    // all_mode=average all_opacity=0.5 — explicit syntax for the
+    // version of ffmpeg that ships with debian:bookworm-slim.
+    '-vf', 'tblend=all_mode=average,framestep=1',
+    '-c:v', 'libx264',
+    '-preset', 'veryfast',
+    '-crf', '21',
+    '-pix_fmt', 'yuv420p',
+    // Copy audio without touching it — we already muxed it in.
+    '-c:a', 'copy',
+    outputPath,
+  ]);
+}
+
 function runFfmpeg(args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
     const proc = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
