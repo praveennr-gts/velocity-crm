@@ -11,11 +11,25 @@
 
 import type { Tone, AspectRatio } from './types';
 
-/** Per-photo slot duration in milliseconds. Matches frontend SLOT_MS_BY_TONE. */
+/** Per-photo slot duration in milliseconds. Matches frontend SLOT_MS_BY_TONE
+ *  (TONE_PRESETS in social-marketing.jsx) — when you change values here,
+ *  change them BOTH places or preview will drift from render.
+ *
+ *  Slowed ~10% from original (4.5/6.0/7.5s) → (5.0/6.6/8.0s) to address
+ *  visible choppiness on the diagonal+zoom patterns (P5/P6) at 30fps.
+ *  Per-frame pixel displacement drops proportionally with slot duration,
+ *  so the eye sees less "stepping" between frames during fast motion.
+ *
+ *  Trade-off: total video length increases ~10% per tone. Fast still
+ *  fits comfortably under Instagram Reels' 60s sweet spot:
+ *    Fast    5.0s × 9 slots = 45.0s
+ *    Medium  6.6s × 9 slots = 59.4s (right at the edge)
+ *    Slow    8.0s × 9 slots = 72.0s (over Reels sweet spot, fine for
+ *                                    longer-form Premium tier) */
 export const SLOT_MS_BY_TONE: Record<Tone, number> = {
-  energetic: 4500,
-  cinematic: 6000,
-  luxury:    7500,
+  energetic: 5000,
+  cinematic: 6600,
+  luxury:    8000,
 };
 
 /** Crossfade between adjacent photos as a fraction of the slot. 20% means
