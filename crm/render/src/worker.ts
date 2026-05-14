@@ -160,21 +160,45 @@ const worker = new Worker<SocialPostJob>(QUEUE_NAME, async (job: Job<SocialPostJ
     const renderConcurrency = explicitConcurrency
       ? parseInt(explicitConcurrency, 10)
       : autoConcurrency;
+    // Progress reporting strategy:
+    //   • Frame render covers 0-90% (the heavy work)
+    //   • Mux covers 90-95%
+    //   • Upload + DB write covers 95-100%
+    // This shifts the "100% but still finalizing" feeling: users
+    // see the bar move smoothly through real work phases instead of
+    // hitting 100% and then waiting silently for 5s.
+    //
+    // Throttling: only push to BullMQ when the integer percent
+    // actually changes. The naive version updated every frame
+    // (~1224 writes per render). With the change-only throttle:
+    // worst case ~90 writes per render (one per percent point).
+    // 90%+ reduction in Redis traffic, with no perceptible UX
+    // difference since the frontend polls at 2.5s intervals
+    // anyway.
+    let lastReportedPct = -1;
+    const reportProgress = (pct: number) => {
+      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      if (clamped !== lastReportedPct) {
+        lastReportedPct = clamped;
+        void job.updateProgress(clamped);
+      }
+    };
     await renderSocialPost({
       props,
       outputPath: silentMp4,
       concurrency: renderConcurrency,
       onProgress: (p) => {
-        // Update job progress so a future status endpoint can report
-        // percent-complete to the frontend. BullMQ broadcasts these.
-        const pct = Math.round((p.renderedFrames / p.totalFrames) * 100);
-        void job.updateProgress(pct);
+        // Map frame progress 0-100% → 0-90% of overall.
+        reportProgress((p.renderedFrames / p.totalFrames) * 90);
       },
     });
     const renderMs = Date.now() - t0;
     console.log(`[worker] job ${job.id}: remotion done in ${renderMs}ms`);
 
-    // 2. Mux voice + music in (if any).
+    // 2. Mux voice + music in (if any). Push to 95% before the call
+    //    so the bar visibly moves into the "mux" phase; jumping to
+    //    95% only after mux finishes would feel like a stall.
+    reportProgress(92);
     await muxAudio({
       videoPath: silentMp4,
       outputPath: finalMp4,
@@ -183,12 +207,16 @@ const worker = new Worker<SocialPostJob>(QUEUE_NAME, async (job: Job<SocialPostJ
       voiceVolume,
       musicVolume,
     });
+    reportProgress(95);
     const muxMs = Date.now() - t0 - renderMs;
     console.log(`[worker] job ${job.id}: mux done in ${muxMs}ms`);
 
-    // 3. Upload to storage.
+    // 3. Upload to storage. 95→99% while uploading; 100% reserved
+    //    for "DB row updated, card flipping to play button."
+    reportProgress(97);
     const key = `${postId}-${Date.now()}.mp4`;
     const { url } = await storage.upload(finalMp4, key);
+    reportProgress(99);
     console.log(`[worker] job ${job.id}: uploaded → ${url}`);
 
     // 4. Write back to the post row. Same column the existing
@@ -201,6 +229,7 @@ const worker = new Worker<SocialPostJob>(QUEUE_NAME, async (job: Job<SocialPostJ
        WHERE id = $2 AND deleted_at IS NULL`,
       [url, postId],
     );
+    reportProgress(100);
     console.log(`[worker] job ${job.id}: post ${postId} updated (${Date.now() - t0}ms total)`);
 
     return { url };

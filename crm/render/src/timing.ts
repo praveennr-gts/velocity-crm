@@ -23,18 +23,30 @@ export const SLOT_MS_BY_TONE: Record<Tone, number> = {
  *  ~1s of overlap at cinematic pace. Matches preview's vp-opacity keyframe. */
 export const CROSSFADE_RATIO = 0.20;
 
-/** Frame rate for output. Bumped 30 → 60 after agent feedback that
- *  motion in the rendered MP4 looked subtly less smooth than the
- *  preview. The preview runs as a CSS animation at the browser's
- *  refresh rate (typically 60Hz), so the eye sees fully twice as
- *  many distinct frames during a pan as a 30fps MP4 produces.
- *  Doubling frame rate cuts the per-frame pixel-step in half, which
- *  is what matters for perceived smoothness of continuous motion.
+/** Frame rate for output. Configurable via the RENDER_FPS env var
+ *  on the worker container; defaults to 60.
  *
- *  Cost: render time roughly doubles (we render twice as many
- *  frames), file size grows ~70-80%. Instagram Reels, TikTok, and
- *  Facebook Reels all support and play back 60fps natively. */
-export const FPS = 60;
+ *  Trade-offs by value:
+ *    • 30 — fastest renders (~15-20s on production hardware,
+ *      ~50s on dev). Motion is acceptable for most viewers but
+ *      noticeably less smooth than the preview during continuous
+ *      pan/zoom (the preview animates at the browser's 60Hz
+ *      refresh rate, so 30fps MP4 sees half as many distinct
+ *      positions per second).
+ *    • 60 — smooth motion that matches the preview (~30-40s
+ *      production, ~90s dev). Instagram Reels, TikTok, and FB
+ *      Reels all support and play back 60fps natively.
+ *    • Other values (24, 45, 48) work technically but are
+ *      NON-STANDARD for short-form social — some platforms will
+ *      transcode them down to 30/60, wasting our render quality.
+ *      Stick with 30 or 60 unless you have a specific reason.
+ *
+ *  Setting RENDER_FPS=30 in production saves about 50% on render
+ *  time + storage. Setting RENDER_FPS=60 is the visual-fidelity
+ *  default. The flag is per-worker so you can A/B test by spinning
+ *  up two pools with different fps and routing percentage of traffic. */
+const _parsed = parseInt(process.env.RENDER_FPS ?? '60', 10);
+export const FPS = Number.isFinite(_parsed) && _parsed >= 24 && _parsed <= 60 ? _parsed : 60;
 
 /** Canvas dimensions per aspect ratio. 1080p on the short side keeps us in
  *  Instagram/TikTok's accepted upload quality without bloating files. */

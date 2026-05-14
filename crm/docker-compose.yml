@@ -117,6 +117,11 @@ services:
       # On a 32-core server with 4 workers/host: each worker uses 8 cores.
       RENDER_CONCURRENCY:       ${RENDER_CONCURRENCY:-}
       RENDER_WORKERS_PER_HOST:  ${RENDER_WORKERS_PER_HOST:-2}
+      # Output frame rate. 30 = fastest render + acceptable smoothness;
+      # 60 = preview-matching smoothness at ~2× render time. Stick to
+      # standard values (24-60); intermediate values like 45 may be
+      # platform-transcoded down to 30/60 anyway, wasting render work.
+      RENDER_FPS:               ${RENDER_FPS:-60}
       # Health + metrics HTTP server. Docker healthcheck below pings
       # /health; monitoring scrapes /metrics for queue depth.
       HEALTH_PORT:              8080
