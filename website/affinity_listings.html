@@ -36,7 +36,7 @@ img,svg{display:block}
 input{font-family:inherit}
 
 /* ── Header ── */
-.site-hdr{background:#fff;border-bottom:1px solid var(--neutral-gray);height:88px;display:flex;align-items:center;justify-content:space-between;padding:19px 20px;position:relative}
+.site-hdr{background:#fff;border-bottom:1px solid var(--neutral-gray);height:88px;display:flex;align-items:center;justify-content:space-between;padding:19px 20px;position:sticky;top:0;z-index:60}
 .brand{font-family:"Montserrat",sans-serif;font-size:30px;font-weight:800;letter-spacing:.02em;color:#1f1f1f;line-height:1;width:150px;height:50px;display:flex;align-items:center}
 .nav-main{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:20px;font-size:12px;font-weight:600;color:var(--gray);text-transform:uppercase}
 .nav-main a:hover, .nav-main a.active{color:var(--btn)}
@@ -46,7 +46,7 @@ input{font-family:inherit}
 .flag{width:16px;height:14px;display:inline-block;background:linear-gradient(to bottom,#b22234 0 33%,#fff 33% 67%,#3c3b6e 67% 100%);border-radius:1px;cursor:pointer}
 
 /* ── Filter Bar ── */
-.filter-bar{display:grid;grid-template-columns:1fr 1fr;background:var(--filter-bg);border-bottom:1px solid var(--neutral-gray);border-top:1px solid var(--neutral-gray)}
+.filter-bar{display:grid;grid-template-columns:1fr 1fr;background:var(--filter-bg);border-bottom:1px solid var(--neutral-gray);position:sticky;top:88px;z-index:55}
 .filter-section{display:flex;gap:0;padding:20px;align-items:center}
 .filter-section.left{border-right:1px solid var(--neutral-gray)}
 .loc-field{flex:1;background:#fff;border:1px solid var(--neutral-gray);height:30px;display:flex;align-items:stretch;font-size:12px;color:var(--gray-mute);border-radius:3px;overflow:hidden;cursor:text}
@@ -66,8 +66,9 @@ input{font-family:inherit}
 .loc-field.has-text .x{display:flex}
 .loc-field .x:hover{color:var(--emphasis)}
 
-/* Location panel (full filter-bar width, anchored below it) */
-.filter-bar{position:relative}
+/* Location panel (full filter-bar width, anchored below it).
+   filter-bar is sticky (above), which already creates a positioning context
+   for the absolutely-positioned loc-pop. */
 .loc-pop{position:absolute;top:100%;left:0;right:0;background:var(--row-alt);border-bottom:1px solid var(--neutral-gray);box-shadow:0 12px 28px rgba(15,23,32,.06);z-index:81;display:flex;min-height:320px}
 .loc-pop .lp-left{flex:1;display:flex;flex-direction:column;border-right:1px solid var(--neutral-gray)}
 .loc-pop.no-map .lp-left{border-right:none}
@@ -129,9 +130,9 @@ body.view-saved .bottom-bar{display:flex}
 .bottom-bar .chk svg{width:14px;height:14px}
 
 /* ── Main split layout ── */
-.split{display:grid;grid-template-columns:1fr 1fr}
+.split{display:grid;grid-template-columns:1fr 1fr;align-items:start}
 .results-pane{padding:20px;display:flex;flex-direction:column;gap:20px;overflow:hidden}
-.map-pane{position:relative;background:#bcbcbc;border-left:1px solid var(--neutral-gray);min-height:800px}
+.map-pane{position:sticky;top:159px;height:calc(100vh - 159px);background:#bcbcbc;border-left:1px solid var(--neutral-gray)}
 
 /* ── Header info ── */
 .title-row{display:flex;flex-direction:column;gap:15px;align-items:center}
@@ -362,6 +363,11 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
 .map{position:absolute;inset:0;background:#bcbcbc}
 .map svg.basemap{width:100%;height:100%;display:block}
 .cluster{position:absolute;background:var(--emphasis);color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:400;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.25);transform:translate(-50%,-50%);cursor:pointer;font-family:"Montserrat",sans-serif}
+.gmap-canvas{position:absolute;inset:0;z-index:0}
+.gmap-price-bubble{background:var(--emphasis);color:#fff;padding:4px 9px;border-radius:14px;font-size:11px;font-weight:600;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.25);font-family:"Montserrat",sans-serif;white-space:nowrap;cursor:pointer;transform:translateY(-50%)}
+.gmap-price-bubble:hover{transform:translateY(-50%) scale(1.06);transition:transform .15s ease}
+.gmap-cluster-bubble{background:var(--emphasis);color:#fff;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;border:3px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.28);font-family:"Montserrat",sans-serif;cursor:pointer;transform:translateY(-50%)}
+.map-pane .map-tabs,.map-pane .map-zoom,.map-pane .map-streetview{z-index:5}
 .map-zoom{position:absolute;left:10px;bottom:106px;width:28px;background:#fff;border-radius:2px;box-shadow:0 1px 3px rgba(0,0,0,0.2);display:flex;flex-direction:column;overflow:hidden}
 .map-zoom button{width:28px;height:26px;border:none;background:#fff;font-size:18px;color:var(--gray);cursor:pointer;border-bottom:1px solid #e6e6e6}
 .map-zoom button:last-child{border-bottom:none}
@@ -631,6 +637,7 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
 // Site-by-domain config so portfolio-client.js can resolve the API
 // site_id and inject the global FAB / sign-in chip.
 window.AFFINITY_DOMAIN = "affinity.example.com";
+window.GMAPS_KEY = "AIzaSyBoxvpVypGZ7NKEPF8EXv-TAw3q0VJUyzE";
 </script>
 <script>
 const A = window.AFFINITY;
@@ -812,7 +819,7 @@ function renderCards(arr){
           <div class="card-city">${l.city} 10021</div>
           <div class="card-fav">
             <svg class="${saved?"heart-on":""}" viewBox="0 0 24 24" fill="${saved?"currentColor":"none"}" stroke="currentColor" stroke-width="1.8"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-            ${SAVED_VIEW && saved ? `<svg data-action="comments" data-saved-id="${saved.id}" data-listing-id="${l.id}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" title="Comments"><path d="M21 11.5a8.4 8.4 0 0 1-1.4 4.7 8.5 8.5 0 0 1-7 3.8 8.4 8.4 0 0 1-3.7-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.7 8.5 8.5 0 0 1 3.8-7 8.4 8.4 0 0 1 4.7-1.4h.5a8.5 8.5 0 0 1 8 8z"/></svg>` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="1"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="18" x2="13" y2="18"/></svg>`}
+            ${SAVED_VIEW && saved ? `<svg data-action="comments" data-saved-id="${saved.id}" data-listing-id="${l.id}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" title="Comments"><path d="M21 11.5a8.4 8.4 0 0 1-1.4 4.7 8.5 8.5 0 0 1-7 3.8 8.4 8.4 0 0 1-3.7-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.7 8.5 8.5 0 0 1 3.8-7 8.4 8.4 0 0 1 4.7-1.4h.5a8.5 8.5 0 0 1 8 8z"/></svg>` : ``}
           </div>
         </div>
         <div class="card-meta">
@@ -832,6 +839,8 @@ function renderCards(arr){
   grid.innerHTML = html;
   if(resultCount) resultCount.textContent = arr.length.toLocaleString();
   renderPager(arr.length);
+  if(typeof renderMapMarkers === "function") renderMapMarkers(arr);
+  else window.__pendingMapVisible = arr;
 }
 
 function renderPager(total){
@@ -2428,6 +2437,210 @@ updateTriggerLabels();
     });
   }
   window.openEditProfileModal = open;
+})();
+
+/* ─────────────────────────────────────────────────────────────
+   Google Maps integration
+   - Loads JS API on demand using window.GMAPS_KEY
+   - Replaces the SVG placeholder with a real map
+   - Drops a price-bubble marker per visible listing
+   - fitBounds() after each renderCards() call
+   - Wires the existing overlay buttons (zoom, map-type tabs)
+   ───────────────────────────────────────────────────────────── */
+(function(){
+  let googleMap = null;
+  let mapMarkers = [];
+  let markerCluster = null;
+  let loaderPromise = null;
+  let clusterLibPromise = null;
+
+  function loadMarkerClusterer(){
+    if(clusterLibPromise) return clusterLibPromise;
+    if(window.markerClusterer) return Promise.resolve(window.markerClusterer);
+    clusterLibPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://unpkg.com/@googlemaps/markerclusterer@2.5.3/dist/index.min.js";
+      s.async = true;
+      s.onload = () => resolve(window.markerClusterer);
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+    return clusterLibPromise;
+  }
+
+  function priceShort(p){
+    if(p == null) return "$?";
+    if(p >= 1e6) return "$" + (p/1e6).toFixed(p % 1e6 === 0 ? 0 : 1) + "M";
+    if(p >= 1e3) return "$" + Math.round(p/1e3) + "K";
+    return "$" + p;
+  }
+
+  // Deterministic NYC-area coords for listings missing lat/lng.
+  // NYC bbox: lat 40.55–40.92, lng -74.05 to -73.70
+  function fallbackCoords(id){
+    let h = 0;
+    const s = String(id || "");
+    for(let i=0;i<s.length;i++) h = (h*31 + s.charCodeAt(i)) >>> 0;
+    // Knuth multiplicative hash to decorrelate lng from lat
+    const h2 = ((h * 2654435761) >>> 0);
+    const lat = 40.55 + ((h % 10000) / 10000) * 0.37;
+    const lng = -74.05 + ((h2 % 10000) / 10000) * 0.35;
+    return { lat, lng };
+  }
+
+  function loadGoogleMaps(){
+    if(loaderPromise) return loaderPromise;
+    const key = window.GMAPS_KEY;
+    if(!key){
+      console.warn("[map] window.GMAPS_KEY not set — keeping SVG placeholder");
+      return Promise.reject(new Error("no-key"));
+    }
+    loaderPromise = new Promise((resolve, reject) => {
+      window.__gmapsReady = () => resolve(window.google);
+      const s = document.createElement("script");
+      s.src = "https://maps.googleapis.com/maps/api/js?key=" +
+        encodeURIComponent(key) + "&libraries=marker&v=weekly&loading=async&callback=__gmapsReady";
+      s.async = true; s.defer = true;
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+    return loaderPromise;
+  }
+
+  function initGoogleMap(){
+    const mapEl = document.querySelector(".map-pane .map");
+    if(!mapEl) return;
+    // Hide the SVG placeholder + faux cluster + faux logo/attrib
+    const svg = mapEl.querySelector("svg.basemap");
+    const cluster = mapEl.querySelector(".cluster");
+    const fakeLogo = mapEl.querySelector(".google-logo");
+    const fakeAttrib = mapEl.querySelector(".map-attrib");
+    if(svg) svg.style.display = "none";
+    if(cluster) cluster.style.display = "none";
+    if(fakeLogo) fakeLogo.style.display = "none";
+    if(fakeAttrib) fakeAttrib.style.display = "none";
+    // Mount canvas under all overlays
+    let canvas = mapEl.querySelector(".gmap-canvas");
+    if(!canvas){
+      canvas = document.createElement("div");
+      canvas.className = "gmap-canvas";
+      mapEl.insertBefore(canvas, mapEl.firstChild);
+    }
+    googleMap = new google.maps.Map(canvas, {
+      center: { lat: 40.7580, lng: -73.9855 }, // Manhattan
+      zoom: 11,
+      mapId: "AFFINITY_LISTINGS",
+      disableDefaultUI: true,
+      gestureHandling: "greedy",
+      clickableIcons: false
+    });
+    wireMapControls();
+    // If renderCards already ran before init, render those markers
+    if(window.__pendingMapVisible){
+      renderMapMarkers(window.__pendingMapVisible);
+      window.__pendingMapVisible = null;
+    }
+  }
+
+  function wireMapControls(){
+    const mapEl = document.querySelector(".map-pane .map");
+    if(!mapEl) return;
+    const [zoomIn, zoomOut] = mapEl.querySelectorAll(".map-zoom button");
+    if(zoomIn) zoomIn.addEventListener("click", () => googleMap.setZoom((googleMap.getZoom()||11) + 1));
+    if(zoomOut) zoomOut.addEventListener("click", () => googleMap.setZoom((googleMap.getZoom()||11) - 1));
+    const sv = mapEl.querySelector(".map-streetview");
+    if(sv) sv.addEventListener("click", () => {
+      const pano = googleMap.getStreetView();
+      pano.setPosition(googleMap.getCenter());
+      pano.setVisible(!pano.getVisible());
+    });
+    // Tabs: Location (default roadmap), Map (toggle satellite),
+    // Radius / Draw left as visual-only toggles for now.
+    const tabs = document.querySelectorAll(".map-pane .map-tabs button");
+    tabs.forEach((btn, i) => {
+      btn.addEventListener("click", () => {
+        tabs.forEach(b => b.classList.remove("on"));
+        btn.classList.add("on");
+        if(i === 0) googleMap.setMapTypeId("roadmap");
+        else if(i === 1) googleMap.setMapTypeId("satellite");
+      });
+    });
+  }
+
+  function buildClusterRenderer(){
+    return {
+      render: ({ count, position }) => {
+        const div = document.createElement("div");
+        div.className = "gmap-cluster-bubble";
+        div.textContent = String(count);
+        return new google.maps.marker.AdvancedMarkerElement({
+          position, content: div,
+          zIndex: 1000 + count
+        });
+      }
+    };
+  }
+
+  window.renderMapMarkers = function renderMapMarkers(arr){
+    if(!googleMap){
+      window.__pendingMapVisible = arr;
+      return;
+    }
+    if(markerCluster){ markerCluster.clearMarkers(); markerCluster = null; }
+    mapMarkers.forEach(m => { m.map = null; });
+    mapMarkers = [];
+    if(!arr || !arr.length) return;
+    const bounds = new google.maps.LatLngBounds();
+    const Adv = google.maps.marker && google.maps.marker.AdvancedMarkerElement;
+    arr.forEach(l => {
+      const hasReal = typeof l.lat === "number" && typeof l.lng === "number" && l.lat && l.lng;
+      const pos = hasReal ? { lat: l.lat, lng: l.lng } : fallbackCoords(l.id);
+      let marker;
+      if(Adv){
+        const bubble = document.createElement("div");
+        bubble.className = "gmap-price-bubble";
+        bubble.textContent = priceShort(l.price);
+        marker = new Adv({ position: pos, content: bubble, title: l.addr || "" });
+        bubble.addEventListener("click", () => focusCard(l.id));
+      } else {
+        marker = new google.maps.Marker({ position: pos, title: l.addr || "" });
+        marker.addListener("click", () => focusCard(l.id));
+      }
+      mapMarkers.push(marker);
+      bounds.extend(pos);
+    });
+    // Attach via clusterer if available; otherwise drop markers on the map directly.
+    loadMarkerClusterer().then(lib => {
+      if(!lib || !lib.MarkerClusterer){
+        mapMarkers.forEach(m => { m.map = googleMap; });
+        return;
+      }
+      markerCluster = new lib.MarkerClusterer({
+        map: googleMap,
+        markers: mapMarkers,
+        renderer: buildClusterRenderer()
+      });
+    }).catch(() => {
+      mapMarkers.forEach(m => { m.map = googleMap; });
+    });
+    if(mapMarkers.length === 1){
+      googleMap.setCenter(bounds.getCenter());
+      googleMap.setZoom(14);
+    } else {
+      googleMap.fitBounds(bounds, 60);
+    }
+  };
+
+  function focusCard(id){
+    const card = document.querySelector('.card[data-id="' + CSS.escape(String(id)) + '"]');
+    if(!card) return;
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    card.style.transition = "box-shadow .25s ease";
+    card.style.boxShadow = "0 0 0 3px var(--btn)";
+    setTimeout(() => { card.style.boxShadow = ""; }, 1400);
+  }
+
+  loadGoogleMaps().then(initGoogleMap).catch(() => {});
 })();
 </script>
 </body>
