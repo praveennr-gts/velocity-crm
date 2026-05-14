@@ -155,21 +155,24 @@ export const SocialPostComposition: React.FC<SocialPostProps> = (props) => {
         // closer), etc. Deterministic so same listing → same motion.
         const p = PATTERNS[PATTERN_ORDER[i % PATTERN_ORDER.length]!]!;
 
-        // Motion uses EASE-IN-OUT, not linear. Matches the preview's
-        // `vp-motion` keyframe easing — slows the pan at the start
-        // and end of the slot, accelerates through the middle. Most
-        // of the visible pan range happens during the bright window.
-        const ease = Easing.bezier(0.4, 0, 0.2, 1);
+        // Motion uses LINEAR easing. The preview deliberately switched
+        // from ease-in-out to linear (see comment in social-marketing.jsx
+        // around line 1106 — "vp-motion (LINEAR — EXPERIMENT)"). Linear
+        // means uniform pan/zoom speed across the slot — no slow-start
+        // ramp-up, no slow-end deceleration. With the bp1 overshoots
+        // (106% / -6%) the photo's destination edge lands flush during
+        // the bright window because the pan is moving uniformly through
+        // the visible portion of the slot.
+        //
+        // Remotion's interpolate() defaults to linear when no easing
+        // is passed — so we just omit the easing option.
         const scale = interpolate(t, [start, end], [p.sf, p.st], {
-          easing: ease,
           extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
         });
         const bpX = interpolate(t, [start, end], [p.bp0[0], p.bp1[0]], {
-          easing: ease,
           extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
         });
         const bpY = interpolate(t, [start, end], [p.bp0[1], p.bp1[1]], {
-          easing: ease,
           extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
         });
 
@@ -283,16 +286,18 @@ const StatusPill: React.FC<{ text: string; bgColor: string; t: number; exitAlpha
   t,
   exitAlpha,
 }) => {
-  // Slide in from the LEFT — the pill starts off-screen (translateX < 0)
-  // and slides to its resting position. Matches preview's vp-status
-  // translateX(-30 → 0) plus a slight overshoot via cubic-bezier.
+  // Slide in from the LEFT with the preview's bouncy overshoot.
+  // Preview uses `cubic-bezier(.2, .85, .3, 1.05)` — the 1.05 on the
+  // fourth param means the curve overshoots its target then settles,
+  // giving the pill a tiny "snap into place" feel.
   const start = OVERLAY_ENTRANCE_SEC.status;
   const end = start + ENTRANCE_DURATION_SEC.status;
+  const bouncy = Easing.bezier(0.2, 0.85, 0.3, 1.05);
   const slideX = interpolate(
     t,
     [start, end],
     [-60, 0],
-    { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
+    { easing: bouncy, extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
   );
   const fade = interpolate(
     t,
@@ -332,20 +337,22 @@ const AddressBlock: React.FC<{ headline?: string; subhead?: string; t: number; e
   t,
   exitAlpha,
 }) => {
-  // Fade-up entrance — matches preview's vp-address (opacity + slight
-  // translateY). Anchored ~520px from the bottom (above stats + price).
+  // Fade-up entrance — matches preview's vp-address easing
+  // (ease-in-out). Symmetric acceleration in/out so the address
+  // "settles" softly rather than snapping.
   const start = OVERLAY_ENTRANCE_SEC.address;
+  const easeInOut = Easing.bezier(0.42, 0, 0.58, 1);
   const fade = interpolate(
     t,
     [start, start + ENTRANCE_DURATION_SEC.address],
     [0, 1],
-    { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
+    { easing: easeInOut, extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
   );
   const slideY = interpolate(
     t,
     [start, start + ENTRANCE_DURATION_SEC.address],
     [16, 0],
-    { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
+    { easing: easeInOut, extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
   );
   // Three-block stack anchored to the bottom. Spacing tuned so each
   // block has visible breathing room without crowding (~60-70px of
@@ -410,20 +417,22 @@ const StatsPill: React.FC<{ beds?: number; baths?: number; sqft?: number; t: num
   t,
   exitAlpha,
 }) => {
-  // Slide in from the RIGHT — preview's vp-stats translateX(40 → 0).
-  // Magazine-style pill: bold number above gold uppercase label.
+  // Slide in from the RIGHT — preview uses EASE-OUT (`vp-stats`),
+  // which decelerates as it arrives. Stats "settle" gently into
+  // place rather than crashing in.
   const start = OVERLAY_ENTRANCE_SEC.stats;
+  const easeOut = Easing.bezier(0, 0, 0.58, 1);
   const fade = interpolate(
     t,
     [start, start + 0.2],
     [0, 1],
-    { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
+    { easing: easeOut, extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
   );
   const slideX = interpolate(
     t,
     [start, start + ENTRANCE_DURATION_SEC.stats],
     [80, 0],
-    { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
+    { easing: easeOut, extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
   );
 
   const items: Array<{ n: string; l: string }> = [];
@@ -491,19 +500,22 @@ const StatsPill: React.FC<{ beds?: number; baths?: number; sqft?: number; t: num
 };
 
 const PriceBlock: React.FC<{ text: string; t: number; exitAlpha: number }> = ({ text, t, exitAlpha }) => {
-  // Rise from below — preview's vp-price translateY(20 → 0).
+  // Rise from below with EASE-OUT — preview's `vp-price` matches.
+  // Same deceleration profile as the stats pill: arrives fast and
+  // settles smoothly.
   const start = OVERLAY_ENTRANCE_SEC.price;
+  const easeOut = Easing.bezier(0, 0, 0.58, 1);
   const fade = interpolate(
     t,
     [start, start + 0.2],
     [0, 1],
-    { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
+    { easing: easeOut, extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
   );
   const slideY = interpolate(
     t,
     [start, start + ENTRANCE_DURATION_SEC.price],
     [30, 0],
-    { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
+    { easing: easeOut, extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
   );
   // Price — the visual hero of the bottom band. Sits ~150px above
   // the bottom edge to clear native HTML5 / TikTok / IG player
