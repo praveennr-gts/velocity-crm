@@ -679,10 +679,12 @@ function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRa
         ))}
         <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.75) 0%, rgba(0,0,0,.25) 35%, transparent 60%)",pointerEvents:"none"}}/>
         {!hideStatus&&(()=>{
-          const noDot=!resolvedStatusColor||resolvedStatusColor==="transparent";
+          // Same solid-color filled pill the AnimatedPostPreview uses.
+          // Kept the two renderings in sync so video and carousel/photo
+          // post types look identical at the status corner.
+          const pillBg=resolvedStatusColor||"#5a52e0";
           return (
-            <div style={{position:"absolute",top:14,left:14,padding:"7px 14px",background:"rgba(255,255,255,.96)",borderRadius:20,fontSize:10,fontWeight:800,color:"#0f1720",letterSpacing:".7px",textTransform:"uppercase",boxShadow:"0 4px 12px rgba(0,0,0,.35)",display:"inline-flex",alignItems:"center",gap:noDot?0:7,whiteSpace:"nowrap",justifyContent:noDot?"center":"flex-start"}}>
-              {!noDot&&<span style={{width:9,height:9,borderRadius:"50%",background:resolvedStatusColor,flexShrink:0,boxShadow:"0 0 6px "+resolvedStatusColor+"99"}}/>}
+            <div style={{position:"absolute",top:14,left:14,padding:"7px 14px",background:pillBg,borderRadius:5,fontSize:10,fontWeight:800,color:"#ffffff",letterSpacing:"1.2px",textTransform:"uppercase",boxShadow:"0 4px 12px rgba(0,0,0,.35)",whiteSpace:"nowrap"}}>
               {resolvedStatus}
             </div>
           );
@@ -1169,10 +1171,15 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
           // so the agent's "label-only" choice is intentional, not
           // accidental. Same approach Sotheby's / Christie's print
           // ads use when the label is the entire branding.
-          const noDot=!resolvedStatusColor||resolvedStatusColor==="transparent";
+          // Solid-color filled pill — matches the rendered MP4's status
+          // pill exactly. Previously we used a white pill with a colored
+          // dot; testing showed the filled-color version reads more
+          // boldly as a "status flag" and matches print-real-estate
+          // conventions ("JUST LISTED" on a colored sticker, not a chip
+          // with a dot). Color from resolvedStatusColor.
+          const pillBg=resolvedStatusColor||"#5a52e0";
           return (
-            <div className="vp-status" style={{position:"absolute",top:14,left:14,padding:"7px 14px",background:"rgba(255,255,255,.96)",borderRadius:20,fontSize:10,fontWeight:800,color:"#0f1720",letterSpacing:".7px",textTransform:"uppercase",boxShadow:"0 4px 12px rgba(0,0,0,.35)",opacity:0,transform:"translateX(-30px) scale(.85)",animation:`vp-status ${TOTAL_MS}ms cubic-bezier(.2,.85,.3,1.05) infinite`,display:"inline-flex",alignItems:"center",gap:noDot?0:7,whiteSpace:"nowrap",justifyContent:noDot?"center":"flex-start"}}>
-              {!noDot&&<span style={{width:9,height:9,borderRadius:"50%",background:resolvedStatusColor,flexShrink:0,boxShadow:"0 0 6px "+resolvedStatusColor+"99"}}/>}
+            <div className="vp-status" style={{position:"absolute",top:14,left:14,padding:"7px 14px",background:pillBg,borderRadius:5,fontSize:10,fontWeight:800,color:"#ffffff",letterSpacing:"1.2px",textTransform:"uppercase",boxShadow:"0 4px 12px rgba(0,0,0,.35)",opacity:0,transform:"translateX(-30px) scale(.85)",animation:`vp-status ${TOTAL_MS}ms cubic-bezier(.2,.85,.3,1.05) infinite`,whiteSpace:"nowrap"}}>
               {resolvedStatus}
             </div>
           );
@@ -4851,7 +4858,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
           const expectingRender=post.postType==="video"&&!v&&createdMsAgo<90*1000;
           if(v){
             return (
-              <div onClick={e=>{e.stopPropagation();onWatch&&onWatch(post);}} title="Play rendered video" style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",zIndex:4,transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.35)";}}>
+              <div onClick={e=>{e.stopPropagation();onWatch&&onWatch(post);}} style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",zIndex:4,transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.35)";}}>
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="#fff">
                   <path d="M8 5l11 7-11 7V5z"/>
                 </svg>

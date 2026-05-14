@@ -91,37 +91,52 @@ export const SocialPostComposition: React.FC<SocialPostProps> = (props) => {
           { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
         );
 
-        // Ken Burns drift — slow scale + translate across the slot.
-        // Direction alternates per photo so the eye never sees two
-        // consecutive identical pans. This is a simplified version of
-        // the preview's PATTERN_ORDER (8 distinct patterns); a fuller
-        // port can map each pattern index here in a follow-up.
-        const direction = i % 4; // 0..3
+        // ── Ken Burns drift ──
+        // Matches the preview's `vp-motion` keyframe range. The
+        // preview scales 1.0 → 1.18 over the slot and translates
+        // ~12-15% of the frame dimension (significant drift, very
+        // visible motion). Earlier values (scale 1.12, ±30px) were
+        // way too subtle — the rendered video felt static compared
+        // to the preview because each photo barely moved.
+        //
+        // 8 pattern cycle mirrors PATTERN_ORDER in social-marketing.jsx:
+        //   0: pan left-to-right, slow zoom in
+        //   1: pan right-to-left, zoom in
+        //   2: pan left-to-right, zoom out
+        //   3: pan right-to-left, zoom out
+        //   4: diagonal BL→TR, zoom out
+        //   5: diagonal BR→TL, zoom out
+        //   6: pure pan L→R, no zoom
+        //   7: pure pan R→L, no zoom
+        // We pick by (i % 8). The preview interleaves these to keep
+        // adjacent photos from feeling identical; same logic here.
+        const pattern = i % 8;
+        const drift = 0.12; // 12% of dimension — visible but not jarring
+        const driftPx = Math.min(width, height) * drift;
+        const zoomFrom = pattern <= 1 ? 1.0 : pattern <= 3 ? 1.18 : pattern <= 5 ? 1.15 : 1.0;
+        const zoomTo   = pattern <= 1 ? 1.18 : pattern <= 3 ? 1.0  : pattern <= 5 ? 1.0  : 1.0;
         const scale = interpolate(
           t,
           [start, end],
-          [1.0, 1.12],
+          [zoomFrom, zoomTo],
           { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
         );
-        const offsetMagnitude = 30; // px drift across the slot
-        const tx = interpolate(
-          t,
-          [start, end],
-          [
-            direction === 0 ? -offsetMagnitude : direction === 2 ? offsetMagnitude : 0,
-            direction === 0 ? offsetMagnitude  : direction === 2 ? -offsetMagnitude : 0,
-          ],
-          { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
-        );
-        const ty = interpolate(
-          t,
-          [start, end],
-          [
-            direction === 1 ? -offsetMagnitude : direction === 3 ? offsetMagnitude : 0,
-            direction === 1 ? offsetMagnitude  : direction === 3 ? -offsetMagnitude : 0,
-          ],
-          { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
-        );
+        // tx/ty directions: each pattern has a (start, end) offset pair.
+        const txDir: [number, number] =
+          pattern === 0 ? [-driftPx,  driftPx] :   // L→R
+          pattern === 1 ? [ driftPx, -driftPx] :   // R→L
+          pattern === 2 ? [-driftPx,  driftPx] :
+          pattern === 3 ? [ driftPx, -driftPx] :
+          pattern === 4 ? [-driftPx,  driftPx] :   // diagonal BL→TR
+          pattern === 5 ? [ driftPx, -driftPx] :   // diagonal BR→TL
+          pattern === 6 ? [-driftPx,  driftPx] :
+                          [ driftPx, -driftPx];
+        const tyDir: [number, number] =
+          pattern === 4 ? [ driftPx, -driftPx] :   // BL→TR: y goes UP (negative)
+          pattern === 5 ? [-driftPx,  driftPx] :   // BR→TL: y goes DOWN
+                          [0, 0];
+        const tx = interpolate(t, [start, end], txDir, { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+        const ty = interpolate(t, [start, end], tyDir, { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
 
         // Skip rendering entirely for invisible frames so headless
         // Chrome doesn't allocate texture memory for off-screen
@@ -292,13 +307,17 @@ const AddressBlock: React.FC<{ headline?: string; subhead?: string; t: number; e
     [16, 0],
     { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
   );
+  // Anchored ABOVE the stats pill. Spacing values are tuned so the
+  // three blocks (address → stats → price) sit close together with
+  // ~24px gaps, matching the preview's flex-column gap:12 (scaled up
+  // for the larger canvas).
   return (
     <div
       style={{
         position: 'absolute',
-        left: 70,
-        right: 70,
-        bottom: 520,
+        left: 60,
+        right: 60,
+        bottom: 348,
         opacity: fade * exitAlpha,
         transform: `translateY(${slideY}px)`,
         color: '#ffffff',
@@ -308,7 +327,7 @@ const AddressBlock: React.FC<{ headline?: string; subhead?: string; t: number; e
       {headline ? (
         <div
           style={{
-            fontSize: 64,
+            fontSize: 72,
             fontWeight: 800,
             lineHeight: 1.05,
             letterSpacing: -1,
@@ -321,10 +340,12 @@ const AddressBlock: React.FC<{ headline?: string; subhead?: string; t: number; e
       {subhead ? (
         <div
           style={{
-            fontSize: 28,
+            // Subhead bumped to 44px (was 28). Preview's headline:subhead
+            // ratio is ~0.6 — at 72px headline that's 43px subhead.
+            fontSize: 44,
             fontWeight: 500,
-            opacity: 0.88,
-            marginTop: 8,
+            opacity: 0.90,
+            marginTop: 12,
             textShadow: '0 2px 8px rgba(0,0,0,.5)',
           }}
         >
@@ -363,12 +384,16 @@ const StatsPill: React.FC<{ beds?: number; baths?: number; sqft?: number; t: num
   if (baths && baths > 0) items.push({ n: String(baths), l: baths > 1 ? 'Baths' : 'Bath' });
   if (sqft && sqft > 0) items.push({ n: sqft.toLocaleString('en-US'), l: 'Sq Ft' });
 
+  // Stats pill sits between address (above) and price (below).
+  // Sized so it touches close to both — gaps ~24px on either side.
+  // Numbers/labels bumped 36/16 → 52/24 to match preview proportions
+  // (preview's stats number is ~75% of headline size).
   return (
     <div
       style={{
         position: 'absolute',
-        left: 70,
-        bottom: 280,
+        left: 60,
+        bottom: 220,
         opacity: fade * exitAlpha,
         transform: `translateX(${slideX}px)`,
       }}
@@ -377,10 +402,10 @@ const StatsPill: React.FC<{ beds?: number; baths?: number; sqft?: number; t: num
         style={{
           display: 'inline-flex',
           alignItems: 'center',
-          gap: 32,
-          padding: '18px 28px',
+          gap: 40,
+          padding: '22px 36px',
           background: 'rgba(15,23,32,.85)',
-          borderRadius: 10,
+          borderRadius: 12,
           color: '#ffffff',
           fontFamily: "'Open Sans', 'Helvetica Neue', Arial, sans-serif",
         }}
@@ -388,18 +413,18 @@ const StatsPill: React.FC<{ beds?: number; baths?: number; sqft?: number; t: num
         {items.map((item, i) => (
           <React.Fragment key={item.l}>
             {i > 0 ? (
-              <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'rgba(244,189,88,.7)' }} />
+              <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'rgba(244,189,88,.7)' }} />
             ) : null}
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1 }}>
-              <span style={{ fontSize: 36, fontWeight: 800, letterSpacing: -0.5 }}>{item.n}</span>
+              <span style={{ fontSize: 52, fontWeight: 800, letterSpacing: -0.5 }}>{item.n}</span>
               <span
                 style={{
-                  fontSize: 16,
+                  fontSize: 24,
                   fontWeight: 700,
                   color: 'rgba(244,189,88,.95)',
-                  letterSpacing: 2.5,
+                  letterSpacing: 3,
                   textTransform: 'uppercase',
-                  marginTop: 7,
+                  marginTop: 10,
                 }}
               >
                 {item.l}
@@ -427,20 +452,22 @@ const PriceBlock: React.FC<{ text: string; t: number; exitAlpha: number }> = ({ 
     [30, 0],
     { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
   );
+  // Price sits at the very bottom — largest visual emphasis, matches
+  // the preview where price is ~1.4× the headline size.
   return (
     <div
       style={{
         position: 'absolute',
-        left: 70,
-        right: 70,
+        left: 60,
+        right: 60,
         bottom: 90,
         opacity: fade * exitAlpha,
         transform: `translateY(${slideY}px)`,
         color: '#ffffff',
         fontFamily: "'Open Sans', 'Helvetica Neue', Arial, sans-serif",
-        fontSize: 72,
+        fontSize: 100,
         fontWeight: 800,
-        letterSpacing: -1.5,
+        letterSpacing: -2,
         textShadow: '0 3px 14px rgba(0,0,0,.6)',
       }}
     >
