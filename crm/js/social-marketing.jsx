@@ -3107,9 +3107,9 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // video / carousel keeps the user's current music selection. Run
   // once-per-transition rather than every render. Tracked by previous-
   // type ref so we don't fire on the initial mount.
-  const prevPostTypeRef=useRef(postType);
+  const prevPostTypeMusicRef=useRef(postType);
   useEffect(()=>{
-    const prev=prevPostTypeRef.current;
+    const prev=prevPostTypeMusicRef.current;
     if(prev!==postType){
       // Carousel + Photo both default to silent — most carousels
       // in real estate are scrolled-without-audio; agents who want
@@ -3124,7 +3124,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
           if(typeof window.speechSynthesis!=="undefined")try{window.speechSynthesis.cancel();}catch{}
         }
       }
-      prevPostTypeRef.current=postType;
+      prevPostTypeMusicRef.current=postType;
     }
   },[postType]);
   const[selectedPlatforms,setSelectedPlatforms]=useState(()=>{
