@@ -4875,12 +4875,22 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
   // Video adds +1 slot for the agent end card; carousel doesn't.
   const videoSec=Math.round(slot*(photoCount+1)/1000);
   const carouselSec=Math.round(slot*photoCount/1000);
-  const postTypeIcon=post.postType==="photo"?"Square":post.postType==="carousel"?"Layers":"Video";
+  // Speed label — Title Case, matches the composer's Speed dropdown:
+  //   luxury (slow)     → "Slow"
+  //   cinematic (medium)→ "Medium"
+  //   energetic (fast)  → "Fast"
+  // Photo posts have no pacing so we drop this token entirely.
+  const speedLabel=post.tone==="luxury"?"Slow":post.tone==="energetic"?"Fast":"Medium";
+  // Per agent feedback: lose the post-type icon (was redundant —
+  // the duration + photo count already convey the type), center
+  // the text, and append the speed at the end. New format:
+  //   "32s · 8 Photos · Medium"
+  //   "Single Photo · Medium"     (no duration for photo posts)
   const postTypeSubtitle=post.postType==="photo"
-    ?"Single photo"
+    ?`Single Photo · ${speedLabel}`
     :post.postType==="carousel"
-      ?`${carouselSec}s · ${photoCount} ${photoCount===1?"photo":"photos"}`
-      :`${videoSec}s · ${photoCount} ${photoCount===1?"photo":"photos"}`;
+      ?`${carouselSec}s · ${photoCount} ${photoCount===1?"Photo":"Photos"} · ${speedLabel}`
+      :`${videoSec}s · ${photoCount} ${photoCount===1?"Photo":"Photos"} · ${speedLabel}`;
   return (
     <div data-post-card-id={post.id} style={{background:"#1c2740",border:"1px solid "+(justLanded?"#5a52e0":"#2d3a55"),borderRadius:10,overflow:"hidden",position:"relative",transition:"border-color .35s, box-shadow .35s, opacity .35s",cursor:"pointer",opacity:justLanded?0:1,boxShadow:justLanded?"0 0 0 3px rgba(90,82,224,.25), 0 8px 24px rgba(90,82,224,.35)":"none"}} onMouseEnter={e=>{if(!justLanded)e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{if(!justLanded)e.currentTarget.style.borderColor="#2d3a55";}} onClick={onOpen}>
       <div style={{aspectRatio:"9 / 12",backgroundImage:`url("${post.primaryPhoto}")`,backgroundSize:"cover",backgroundPosition:"center",position:"relative"}}>
@@ -4982,8 +4992,10 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
           <div style={{fontSize:10.5,color:"rgba(255,255,255,.85)",marginTop:2}}>Created {new Date(post.createdAt).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</div>
         </div>
       </div>
-      <div style={{padding:"8px 12px",fontSize:10.5,color:"#94a3b8",display:"flex",alignItems:"center",gap:6}}>
-        <Ic name={postTypeIcon} size={11}/>
+      {/* Bottom meta row — centered text, no icon. Format:
+          "32s · 8 Photos · Medium". The duration + photo count make
+          the post type self-evident so the icon was redundant. */}
+      <div style={{padding:"8px 12px",fontSize:10.5,color:"#94a3b8",textAlign:"center"}}>
         {postTypeSubtitle}
       </div>
       {/* Download icon — only shown when the rendered video is ready.
