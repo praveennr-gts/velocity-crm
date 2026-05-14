@@ -4861,23 +4861,35 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
             );
           }
           if(expectingRender){
-            // Estimated remaining time — bounded by the 3-min fall-
-            // through cap, but typical renders are 30-60s so we show
-            // a sensible label rather than a real countdown (which
-            // would be wrong if Shotstack runs slow or fast).
+            // Show actual elapsed time instead of a vague guess. The
+            // earlier "~30-60s" / "almost there" labels were stale
+            // (tuned for 30fps Shotstack renders) AND ambiguous —
+            // agents had no idea what "almost there" actually meant
+            // in seconds. An honest elapsed counter is clearer:
+            //   • Reinforces "we're actively working on this"
+            //   • Gives agents a baseline so they know when to worry
+            //     (>2 min on production = something's wrong)
+            //   • Doesn't make promises we can't keep across hardware
+            //
+            // Format: "1m 12s" once over a minute, "45s" under.
+            // Re-renders every 6s with the polling cycle — granular
+            // enough that the agent sees the timer moving.
             const elapsedSec=Math.round(createdMsAgo/1000);
-            const remainEstimate=elapsedSec<30?"~30-60s":elapsedSec<60?"~30s left":"almost there…";
+            const mm=Math.floor(elapsedSec/60);
+            const ss=elapsedSec%60;
+            const elapsedLabel=mm>0?`${mm}m ${ss}s`:`${ss}s`;
             return (
-              <div title="Rendering video — typically completes in 30-60 seconds. The card will flip to a play button automatically." style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",display:"flex",flexDirection:"column",alignItems:"center",gap:8,zIndex:4}}>
+              <div title="Rendering your video. Typical completion: 30-90 seconds on production servers, up to ~2 minutes on a development machine. This card will flip to a play button automatically when done." style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",display:"flex",flexDirection:"column",alignItems:"center",gap:8,zIndex:4}}>
                 <div style={{width:54,height:54,borderRadius:"50%",background:"rgba(15,12,32,.85)",border:"1px solid rgba(90,82,224,.5)",display:"flex",alignItems:"center",justifyContent:"center",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)"}}>
                   <span className="v-busydots" style={{color:"#5a52e0"}}><span/><span/><span/></span>
                 </div>
-                {/* Label beneath the spinner so the agent reads
-                    "Rendering video — ~30s left" without having to
-                    open the post. Pill style matches the status pill
-                    for visual continuity. */}
+                {/* Label beneath the spinner — real elapsed time so
+                    agents see actual progress (the timer ticking up
+                    every 6s) rather than a static promise. Pill
+                    style matches the status pill for visual
+                    continuity. */}
                 <div style={{padding:"3px 10px",background:"rgba(15,12,32,.88)",borderRadius:11,fontSize:9.5,fontWeight:700,color:"#fff",letterSpacing:".3px",textTransform:"uppercase",backdropFilter:"blur(6px)",boxShadow:"0 4px 10px rgba(0,0,0,.4)",whiteSpace:"nowrap"}}>
-                  Rendering · {remainEstimate}
+                  Rendering · {elapsedLabel}
                 </div>
               </div>
             );
