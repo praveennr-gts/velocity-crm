@@ -23,10 +23,18 @@ export const SLOT_MS_BY_TONE: Record<Tone, number> = {
  *  ~1s of overlap at cinematic pace. Matches preview's vp-opacity keyframe. */
 export const CROSSFADE_RATIO = 0.20;
 
-/** Frame rate for output. 30fps is standard for social platforms and is
- *  smooth enough that the eye perceives the Ken Burns drift as continuous.
- *  60fps would double the render time + storage for no perceptible gain. */
-export const FPS = 30;
+/** Frame rate for output. Bumped 30 → 60 after agent feedback that
+ *  motion in the rendered MP4 looked subtly less smooth than the
+ *  preview. The preview runs as a CSS animation at the browser's
+ *  refresh rate (typically 60Hz), so the eye sees fully twice as
+ *  many distinct frames during a pan as a 30fps MP4 produces.
+ *  Doubling frame rate cuts the per-frame pixel-step in half, which
+ *  is what matters for perceived smoothness of continuous motion.
+ *
+ *  Cost: render time roughly doubles (we render twice as many
+ *  frames), file size grows ~70-80%. Instagram Reels, TikTok, and
+ *  Facebook Reels all support and play back 60fps natively. */
+export const FPS = 60;
 
 /** Canvas dimensions per aspect ratio. 1080p on the short side keeps us in
  *  Instagram/TikTok's accepted upload quality without bloating files. */

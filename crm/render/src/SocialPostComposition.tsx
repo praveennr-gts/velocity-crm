@@ -366,7 +366,10 @@ const AddressBlock: React.FC<{ headline?: string; subhead?: string; t: number; e
         position: 'absolute',
         left: 60,
         right: 60,
-        bottom: 480,
+        // Tightened from 480 to 430 to balance the gap above the
+        // stats pill. Combined with stats at bottom 268, the gap
+        // above stats now matches the gap below it (~40px each).
+        bottom: 430,
         opacity: fade * exitAlpha,
         transform: `translateY(${slideY}px)`,
         color: '#ffffff',
@@ -441,15 +444,15 @@ const StatsPill: React.FC<{ beds?: number; baths?: number; sqft?: number; t: num
   if (sqft && sqft > 0) items.push({ n: sqft.toLocaleString('en-US'), l: 'Sq Ft' });
 
   // Stats pill sits between address (above) and price (below) with
-  // ~70px gaps on either side — matches the preview's relative
-  // breathing room. Background transparency lightened from .85 → .65
-  // per feedback (was reading as a solid black block, now glass-like).
+  // balanced ~40px gaps on either side. Tightened from earlier values
+  // (60/72px gaps) per agent feedback that the spacing felt loose.
+  // Background transparency at .65 — glass-like, not solid black.
   return (
     <div
       style={{
         position: 'absolute',
         left: 60,
-        bottom: 300,
+        bottom: 268,
         opacity: fade * exitAlpha,
         transform: `translateX(${slideX}px)`,
       }}
