@@ -101,6 +101,51 @@ export async function enqueueRender(
   return job.id ?? '';
 }
 
+/**
+ * Look up the latest render job for a given post and return its
+ * progress + state. Used by the frontend to drive the per-card
+ * progress percentage during rendering.
+ *
+ * Lookup strategy: scan the last 100 jobs across all relevant states
+ * (active / waiting / delayed / failed / completed), filter by
+ * payload.postId, pick the most recent by job timestamp. This is
+ * fast because BullMQ stores jobs in Redis sorted sets — 100-job
+ * scan is a single Redis call returning in <5ms.
+ *
+ * Returns null when no job exists (post never had a render queued,
+ * OR the job aged out of the kept-history window — see
+ * removeOnComplete in enqueueRender). Callers handle null by
+ * falling back to elapsed-time display.
+ *
+ * BullMQ progress: stored as a number (0-100) when the worker calls
+ * job.updateProgress(pct). We mirror that here — frontend can show
+ * the percentage directly.
+ */
+export async function getRenderJobByPostId(
+  postId: string,
+): Promise<{ progress: number; state: string } | null> {
+  try {
+    const queue = getQueue();
+    const jobs = await queue.getJobs(
+      ['active', 'waiting', 'delayed', 'failed', 'completed'],
+      0, 100,
+    );
+    const candidates = jobs.filter((j) => (j.data as SocialPostJob | undefined)?.postId === postId);
+    if (candidates.length === 0) return null;
+    // Most recent first by job timestamp (creation time in Redis).
+    candidates.sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
+    const job = candidates[0]!;
+    const state = await job.getState();
+    const rawProgress = job.progress;
+    const progress = typeof rawProgress === 'number' ? rawProgress : 0;
+    return { progress, state };
+  } catch {
+    // Redis unreachable / job inspection failed — frontend falls
+    // back to elapsed-time display, no user-facing failure.
+    return null;
+  }
+}
+
 /** Health check — return true if Redis is reachable. Used by /health. */
 export async function checkQueueHealth(): Promise<boolean> {
   try {

@@ -402,6 +402,37 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     return { ok: true, publishes: created };
   });
 
+  // ─── Render progress ─────────────────────────────────────────────────────
+  // Returns the current progress (0-100) and state of the most recent
+  // render job for this post. The frontend polls this every few seconds
+  // while a card is in the "rendering" state so the badge can show
+  // real percent-complete instead of just elapsed time.
+  //
+  // Returns null fields when no job is found (rendered already / job
+  // aged out of BullMQ history). Frontend falls back to elapsed-time
+  // display in that case.
+  f.get('/social-posts/:id/render-progress', { schema: { params: IdParams } }, async (req, reply) => {
+    const { orgId, agentId } = req.scope;
+    const { id } = req.params;
+    // Security: confirm the post belongs to this agent before
+    // disclosing any render state (otherwise this endpoint becomes
+    // a side-channel for guessing post ids across orgs).
+    const existing = await db.select({ id: schema.socialPosts.id })
+      .from(schema.socialPosts)
+      .where(and(
+        eq(schema.socialPosts.id, id),
+        eq(schema.socialPosts.orgId, orgId),
+        eq(schema.socialPosts.agentId, agentId),
+        isNull(schema.socialPosts.deletedAt),
+      ))
+      .limit(1);
+    if (existing.length === 0) return reply.notFound('Social post not found');
+    const { getRenderJobByPostId } = await import('../lib/render-queue.js');
+    const info = await getRenderJobByPostId(id);
+    if (!info) return { progress: null, state: null };
+    return info;
+  });
+
   // ─── Render ──────────────────────────────────────────────────────────────
   // Triggers a Shotstack render for this post. Returns immediately with
   // the Shotstack job id; the actual MP4 lands via the webhook below

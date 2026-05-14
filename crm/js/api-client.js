@@ -568,6 +568,10 @@
     // Frontend should then poll getPost(id) until rendered_video_url
     // is populated (typically ~5-30s end-to-end).
     renderPost:   (id)    =>request("POST",  "/social-posts/"+encodeURIComponent(id)+"/render"),
+    // Poll while a render is in flight to surface real progress %.
+    // Returns {progress: 0-100, state: 'active'|'waiting'|'completed'|'failed'} OR
+    // {progress: null, state: null} when no job is found in BullMQ history.
+    getRenderProgress: (id)=>request("GET", "/social-posts/"+encodeURIComponent(id)+"/render-progress"),
     // Synthesize voiceover audio (Azure AI Speech) from the post's
     // narration_script. Returns { ok, durationMs, mock }. The audio
     // URL itself is written to narration_audio_url on the post — the

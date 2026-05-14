@@ -4801,6 +4801,31 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
   const isFuture=scheduled&&scheduled.getTime()>Date.now();
   const createdMsAgo=Date.now()-new Date(post.createdAt||0).getTime();
   const isVideo=post.postType==="video";
+
+  // ── Real render progress tracking ──
+  // While a card is in the rendering state, poll the API for the
+  // BullMQ job's progress percentage. The worker calls
+  // job.updateProgress(pct) per-frame; this surfaces it.
+  // Falls back to undefined when no job is found OR the API is down,
+  // in which case the badge below shows elapsed-time as a fallback.
+  const[renderProgress,setRenderProgress]=React.useState(null);
+  const _expectingRenderRaw=isVideo&&!post.renderedVideoUrl&&createdMsAgo<3*60*1000;
+  React.useEffect(()=>{
+    if(!_expectingRenderRaw||!window.vSocialApi?.getRenderProgress)return;
+    let cancelled=false;
+    const poll=async()=>{
+      try{
+        const r=await window.vSocialApi.getRenderProgress(post.id);
+        if(!cancelled&&r&&typeof r.progress==="number")setRenderProgress(r.progress);
+      }catch{/* network blip — keep last known progress */}
+    };
+    poll();
+    // 2.5s cadence: fast enough to feel responsive (progress bar
+    // moves visibly during a render), slow enough that 50 simul-
+    // taneous rendering cards = 20 req/sec on the API — easy.
+    const t=setInterval(poll,2500);
+    return()=>{cancelled=true;clearInterval(t);};
+  },[_expectingRenderRaw,post.id]);
   const hasVideo=!!post.renderedVideoUrl;
   const expectingRender=isVideo&&!hasVideo&&createdMsAgo<3*60*1000;
   const renderFailed=isVideo&&!hasVideo&&!expectingRender;
@@ -4861,36 +4886,42 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
             );
           }
           if(expectingRender){
-            // Show actual elapsed time instead of a vague guess. The
-            // earlier "~30-60s" / "almost there" labels were stale
-            // (tuned for 30fps Shotstack renders) AND ambiguous —
-            // agents had no idea what "almost there" actually meant
-            // in seconds. An honest elapsed counter is clearer:
-            //   • Reinforces "we're actively working on this"
-            //   • Gives agents a baseline so they know when to worry
-            //     (>2 min on production = something's wrong)
-            //   • Doesn't make promises we can't keep across hardware
-            //
-            // Format: "1m 12s" once over a minute, "45s" under.
-            // Re-renders every 6s with the polling cycle — granular
-            // enough that the agent sees the timer moving.
+            // Three sources of "how far along is this render?" info,
+            // chosen in this priority order:
+            //   1. REAL PROGRESS — renderProgress is the BullMQ job's
+            //      progress (0-100) reported by the worker per-frame.
+            //      Most accurate signal.
+            //   2. Elapsed time — fallback when progress is null
+            //      (API down, job aged out, or render hasn't started
+            //      executing yet).
+            //   3. The 3-min hard cap eventually flips to "failed".
             const elapsedSec=Math.round(createdMsAgo/1000);
             const mm=Math.floor(elapsedSec/60);
             const ss=elapsedSec%60;
             const elapsedLabel=mm>0?`${mm}m ${ss}s`:`${ss}s`;
+            const hasRealProgress=typeof renderProgress==="number"&&renderProgress>0;
+            const pctLabel=hasRealProgress?`${Math.round(renderProgress)}%`:elapsedLabel;
             return (
-              <div title="Rendering your video. Typical completion: 30-90 seconds on production servers, up to ~2 minutes on a development machine. This card will flip to a play button automatically when done." style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",display:"flex",flexDirection:"column",alignItems:"center",gap:8,zIndex:4}}>
+              <div title={`Rendering your video. ${hasRealProgress?Math.round(renderProgress)+"% complete.":"Elapsed: "+elapsedLabel+"."} Typical completion: 30-90 seconds on production servers, up to ~2 minutes on a development machine.`} style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",display:"flex",flexDirection:"column",alignItems:"center",gap:8,zIndex:4,width:120}}>
                 <div style={{width:54,height:54,borderRadius:"50%",background:"rgba(15,12,32,.85)",border:"1px solid rgba(90,82,224,.5)",display:"flex",alignItems:"center",justifyContent:"center",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)"}}>
                   <span className="v-busydots" style={{color:"#5a52e0"}}><span/><span/><span/></span>
                 </div>
-                {/* Label beneath the spinner — real elapsed time so
-                    agents see actual progress (the timer ticking up
-                    every 6s) rather than a static promise. Pill
-                    style matches the status pill for visual
-                    continuity. */}
+                {/* Label pill: percentage when we have real progress
+                    from the worker, otherwise elapsed time. Same
+                    pill chrome either way so the visual is stable
+                    even if progress flips between sources mid-render. */}
                 <div style={{padding:"3px 10px",background:"rgba(15,12,32,.88)",borderRadius:11,fontSize:9.5,fontWeight:700,color:"#fff",letterSpacing:".3px",textTransform:"uppercase",backdropFilter:"blur(6px)",boxShadow:"0 4px 10px rgba(0,0,0,.4)",whiteSpace:"nowrap"}}>
-                  Rendering · {elapsedLabel}
+                  Rendering · {pctLabel}
                 </div>
+                {/* Thin progress bar when we have real data. Sits
+                    UNDER the label pill, ~90px wide. Fills purple
+                    as the worker reports each frame batch. Hidden
+                    when we're on the elapsed-time fallback. */}
+                {hasRealProgress?(
+                  <div style={{width:90,height:3,borderRadius:2,background:"rgba(255,255,255,.18)",overflow:"hidden",boxShadow:"0 1px 2px rgba(0,0,0,.4)"}}>
+                    <div style={{width:`${Math.max(2,Math.min(100,renderProgress))}%`,height:"100%",background:"#5a52e0",transition:"width .4s ease-out"}}/>
+                  </div>
+                ):null}
               </div>
             );
           }
@@ -5284,9 +5315,28 @@ function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,
   const isVideo=post.postType==="video";
   const hasVideo=!!post.renderedVideoUrl;
   const createdMsAgo=Date.now()-new Date(post.createdAt||0).getTime();
-  // Same 5-minute window the card uses — newer = expect render in
+  // Same 3-minute window the card uses — newer = expect render in
   // progress; older without a URL = render failed / never started.
   const isRendering=isVideo&&!hasVideo&&createdMsAgo<3*60*1000;
+
+  // Real BullMQ progress for the detail panel's render indicator.
+  // Same polling pattern as RecentPostCard — 2.5s cadence while a
+  // render is active. Frontend falls back to a generic spinner when
+  // progress is null.
+  const[detailProgress,setDetailProgress]=React.useState(null);
+  React.useEffect(()=>{
+    if(!isRendering||!window.vSocialApi?.getRenderProgress)return;
+    let cancelled=false;
+    const poll=async()=>{
+      try{
+        const r=await window.vSocialApi.getRenderProgress(post.id);
+        if(!cancelled&&r&&typeof r.progress==="number")setDetailProgress(r.progress);
+      }catch{/* ignore */}
+    };
+    poll();
+    const t=setInterval(poll,2500);
+    return()=>{cancelled=true;clearInterval(t);};
+  },[isRendering,post.id]);
   // "Stale" = video post with no URL that's past the rendering window.
   // Could mean: render failed silently, agent killed it before it
   // finished, or the post predates the render pipeline. Either way we
@@ -5401,15 +5451,35 @@ function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,
             ):(
               <div style={{position:"relative",width:"100%",maxWidth:300,aspectRatio:"9 / 16",borderRadius:10,overflow:"hidden",boxShadow:"0 10px 30px rgba(0,0,0,.5)",backgroundImage:`url("${post.primaryPhoto}")`,backgroundSize:"cover",backgroundPosition:"center"}}>
                 <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.75), transparent 55%)"}}/>
-                {isRendering&&(
-                  <div style={{position:"absolute",inset:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:14}}>
-                    <div style={{padding:"12px 16px",background:"rgba(15,12,32,.88)",borderRadius:12,border:"1px solid rgba(90,82,224,.5)",display:"flex",alignItems:"center",gap:10,color:"#fff",fontSize:12,fontWeight:600,backdropFilter:"blur(8px)"}}>
-                      <span className="v-busydots" style={{color:"#5a52e0"}}><span/><span/><span/></span>
-                      Rendering video…
+                {isRendering&&(()=>{
+                  // Detail panel shows the SAME progress signal as the
+                  // card: real BullMQ progress when available, else
+                  // elapsed time. Larger formatting because this view
+                  // has more visual room.
+                  const elapsedSec=Math.round(createdMsAgo/1000);
+                  const mm=Math.floor(elapsedSec/60);
+                  const ss=elapsedSec%60;
+                  const elapsedLabel=mm>0?`${mm}m ${ss}s`:`${ss}s`;
+                  const hasProgress=typeof detailProgress==="number"&&detailProgress>0;
+                  return (
+                    <div style={{position:"absolute",inset:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:14,padding:20}}>
+                      <div style={{padding:"12px 16px",background:"rgba(15,12,32,.88)",borderRadius:12,border:"1px solid rgba(90,82,224,.5)",display:"flex",alignItems:"center",gap:10,color:"#fff",fontSize:13,fontWeight:600,backdropFilter:"blur(8px)"}}>
+                        <span className="v-busydots" style={{color:"#5a52e0"}}><span/><span/><span/></span>
+                        Rendering video · {hasProgress?`${Math.round(detailProgress)}%`:elapsedLabel}
+                      </div>
+                      {hasProgress?(
+                        <div style={{width:200,height:6,borderRadius:3,background:"rgba(255,255,255,.15)",overflow:"hidden",boxShadow:"0 1px 3px rgba(0,0,0,.4)"}}>
+                          <div style={{width:`${Math.max(2,Math.min(100,detailProgress))}%`,height:"100%",background:"linear-gradient(90deg, #5a52e0, #8b5cf6)",transition:"width .4s ease-out"}}/>
+                        </div>
+                      ):null}
+                      <div style={{fontSize:11,color:"rgba(255,255,255,.7)",textAlign:"center",maxWidth:260,lineHeight:1.45}}>
+                        {hasProgress
+                          ? "Frame-by-frame render in progress. Refreshes every 2.5s."
+                          : "Typical 30–90 seconds on production. Up to 2 min on dev hardware."}
+                      </div>
                     </div>
-                    <div style={{fontSize:10.5,color:"rgba(255,255,255,.7)",textAlign:"center",maxWidth:240,lineHeight:1.4}}>Typically 30–60 seconds. This panel refreshes automatically.</div>
-                  </div>
-                )}
+                  );
+                })()}
                 {isStale&&(
                   <div style={{position:"absolute",inset:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:14,padding:16}}>
                     <div style={{padding:"12px 16px",background:"rgba(220,38,38,.92)",borderRadius:12,display:"flex",alignItems:"center",gap:10,color:"#fff",fontSize:12,fontWeight:600,backdropFilter:"blur(8px)",boxShadow:"0 8px 20px rgba(0,0,0,.4)"}}>
