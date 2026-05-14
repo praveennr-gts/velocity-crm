@@ -4748,13 +4748,35 @@ function VideoPreviewModal({videoUrl,posterUrl,addr,onClose,aspectRatio}){
   // with the card itself: address is visible in the rendered video AND
   // shown on the card; download icon is on the card. Keeping this
   // modal as clean as possible lets the agent focus on the playback.
+  //
+  // Two intentional UX choices:
+  //   • Backdrop click does NOT close — too easy to misfire and lose
+  //     your viewing state mid-watch. Only the X (or Esc) closes.
+  //   • When playback ends, we reset the video to frame 0 so the
+  //     poster image (the listing's primary photo, same as the
+  //     card's background) re-displays. Agent can re-watch with one
+  //     click on the play control. Without this the browser sticks
+  //     on the last frame (often a fade-to-overlay), which feels
+  //     anti-climactic and makes re-running awkward.
+  const videoRef = React.useRef(null);
+  const handleVideoEnded = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    try {
+      v.pause();
+      v.currentTime = 0;
+      // Force the poster image back into view. Setting currentTime
+      // alone doesn't always clear the last-frame buffer in some
+      // browsers; load() reliably brings the poster back.
+      v.load();
+    } catch { /* ignore */ }
+  };
   return (
-    <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.88)",zIndex:2200,display:"flex",alignItems:"center",justifyContent:"center",padding:32,backdropFilter:"blur(4px)"}}>
-      <div onClick={e=>e.stopPropagation()} style={{position:"relative",maxWidth:"min(640px, 90vw)",maxHeight:"calc(100vh - 64px)"}}>
+    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.88)",zIndex:2200,display:"flex",alignItems:"center",justifyContent:"center",padding:32,backdropFilter:"blur(4px)"}}>
+      <div style={{position:"relative",maxWidth:"min(640px, 90vw)",maxHeight:"calc(100vh - 64px)"}}>
         {/* Close button — floats over the top-right of the video.
             Always visible (semi-transparent so it doesn't compete with
-            the video content underneath). Esc / backdrop click also
-            close, but the X gives a visible target. */}
+            the video content underneath). Esc also closes. */}
         <button onClick={onClose} style={{position:"absolute",top:12,right:12,zIndex:2,width:36,height:36,borderRadius:"50%",background:"rgba(0,0,0,.55)",border:"1px solid rgba(255,255,255,.18)",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(0,0,0,.85)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";}}>
           <Ic name="X" size={15}/>
         </button>
@@ -4766,11 +4788,13 @@ function VideoPreviewModal({videoUrl,posterUrl,addr,onClose,aspectRatio}){
           const ar=aspectRatio==="16:9"?"16 / 9":aspectRatio==="1:1"?"1 / 1":"9 / 16";
           return (
             <video
+              ref={videoRef}
               src={videoUrl}
               poster={posterUrl}
               controls
               autoPlay
               playsInline
+              onEnded={handleVideoEnded}
               style={{maxWidth:"100%",maxHeight:"calc(100vh - 128px)",aspectRatio:ar,borderRadius:8,boxShadow:"0 30px 80px rgba(0,0,0,.7)",background:"#000",objectFit:"cover",display:"block"}}
             />
           );
