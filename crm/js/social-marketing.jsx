@@ -3956,17 +3956,19 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               </div>
               <div style={{flex:1,minWidth:0}}>
                 <FieldGate active={postType!=="photo"} hint="Not for photo">
-                  <ToolField label="Tone">
+                  <ToolField label="Speed">
                     <SimpleSelect value={tone} onChange={setTone} options={[
-                      // Tone values match the internal `tone` state
-                      // 1:1 — keeps the UI vocabulary aligned with
-                      // the code (slot-length math, prompt routing,
-                      // Azure rate mapping all reference these
-                      // exact names). Saves a future dev from
-                      // having to mentally translate "Fast" → "energetic".
-                      {value:"luxury",   label:"Luxury"},
-                      {value:"cinematic",label:"Cinematic"},
-                      {value:"energetic",label:"Energetic"},
+                      // UI labels: Slow / Medium / Fast (agent-facing
+                      // vocabulary — speeds up or slows down the
+                      // photo carousel). Internal `tone` values stay
+                      // as luxury/cinematic/energetic because the
+                      // backend (SLOT_MS_BY_TONE, Azure rate map,
+                      // prompt routing) references those names. The
+                      // mapping is intentionally hidden from the UI;
+                      // agents see speed labels, code sees tone names.
+                      {value:"luxury",   label:"Slow"},
+                      {value:"cinematic",label:"Medium"},
+                      {value:"energetic",label:"Fast"},
                     ]}/>
                   </ToolField>
                 </FieldGate>
@@ -4800,7 +4802,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
   const createdMsAgo=Date.now()-new Date(post.createdAt||0).getTime();
   const isVideo=post.postType==="video";
   const hasVideo=!!post.renderedVideoUrl;
-  const expectingRender=isVideo&&!hasVideo&&createdMsAgo<90*1000;
+  const expectingRender=isVideo&&!hasVideo&&createdMsAgo<3*60*1000;
   const renderFailed=isVideo&&!hasVideo&&!expectingRender;
   // Precedence: rendering > failed > schedule status > draft. A post
   // mid-render is the most temporally urgent state; agent shouldn't
@@ -4841,11 +4843,14 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
         {(()=>{
           const v=post.renderedVideoUrl;
           const createdMsAgo=Date.now()-new Date(post.createdAt||0).getTime();
-          // Show spinner only briefly after creation (90s — Shotstack
-          // renders typically finish in 30-60s, so 90s leaves a 50%
-          // safety margin without leaving ghost spinners around on
-          // posts whose render submission silently failed.
-          const expectingRender=post.postType==="video"&&!v&&createdMsAgo<90*1000;
+          // Show spinner during the rendering window (3 min). 60fps
+          // Remotion renders take ~90s on a 32-core box and longer
+          // on dev hardware; the earlier 90s ceiling was right at
+          // the threshold and would flip cards to "failed" while the
+          // render was still in flight. 180s gives comfortable
+          // headroom without leaving ghost spinners around on posts
+          // whose render genuinely failed.
+          const expectingRender=post.postType==="video"&&!v&&createdMsAgo<3*60*1000;
           if(v){
             return (
               <div onClick={e=>{e.stopPropagation();onWatch&&onWatch(post);}} style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",zIndex:4,transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.35)";}}>
@@ -4856,7 +4861,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
             );
           }
           if(expectingRender){
-            // Estimated remaining time — bounded by the 90-second fall-
+            // Estimated remaining time — bounded by the 3-min fall-
             // through cap, but typical renders are 30-60s so we show
             // a sensible label rather than a real countdown (which
             // would be wrong if Shotstack runs slow or fast).
@@ -5269,7 +5274,7 @@ function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,
   const createdMsAgo=Date.now()-new Date(post.createdAt||0).getTime();
   // Same 5-minute window the card uses — newer = expect render in
   // progress; older without a URL = render failed / never started.
-  const isRendering=isVideo&&!hasVideo&&createdMsAgo<90*1000;
+  const isRendering=isVideo&&!hasVideo&&createdMsAgo<3*60*1000;
   // "Stale" = video post with no URL that's past the rendering window.
   // Could mean: render failed silently, agent killed it before it
   // finished, or the post predates the render pipeline. Either way we
@@ -5598,7 +5603,7 @@ function classifyPostStatus(post){
   if(post.postType==="video"){
     if(post.renderedVideoUrl)return"ready";
     const ageMs=Date.now()-new Date(post.createdAt||0).getTime();
-    if(ageMs<90*1000)return"rendering";
+    if(ageMs<3*60*1000)return"rendering";
   }
   return"draft";
 }
@@ -5673,7 +5678,7 @@ function SocialMarketingPage({listings,agent,setToast}){
   useEffect(()=>{
     const pending=recent.some(p=>{
       const created=Date.now()-new Date(p.createdAt||0).getTime();
-      return p.postType==="video"&&!p.renderedVideoUrl&&created<90*1000;
+      return p.postType==="video"&&!p.renderedVideoUrl&&created<3*60*1000;
     });
     if(!pending)return;
     const t=setInterval(async()=>{
