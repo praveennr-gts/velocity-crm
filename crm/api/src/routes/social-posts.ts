@@ -24,6 +24,7 @@ import { recordAudit } from '../lib/audit.js';
 import { env } from '../lib/env.js';
 import { submitRender, registerMockCallbackDispatcher, isShotstackLive } from '../lib/shotstack.js';
 import { buildShotstackEdit } from '../lib/shotstack-spec.js';
+import { ensureMusicOnShotstack, uploadToShotstack } from '../lib/shotstack-ingest.js';
 import {
   MUSIC_TRACKS, type MusicTrackPublic,
   toPublic, tracksByStyle, selectTrackForRender,
@@ -454,14 +455,28 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     // post.music can be either a style ("cinematic") or a specific
     // track id ("cinematic-1"). selectTrackForRender accepts either.
     const selectedTrack = await selectTrackForRender(post.music || 'none', musicFileExists);
-    // Music URL is only included when CRM_API_PUBLIC_URL is set.
-    // Shotstack workers can't fetch from localhost — without a public
-    // URL the render would fail trying to load the audio. Mock mode
-    // doesn't actually fetch URLs so it's fine without publicBase;
-    // live mode silently skips music when there's no public URL,
-    // producing a silent-but-otherwise-correct MP4 the agent can
-    // still preview to verify photos + animations.
-    const musicUrl = (selectedTrack && publicBase) ? `${publicBase}/music/${selectedTrack.file}` : undefined;
+    // Music URL resolution — three paths:
+    //   1. Live Shotstack: upload (once) to Shotstack's Ingest API
+    //      and use the resulting CDN URL. Cached in-process by track
+    //      id; subsequent renders reuse without re-uploading.
+    //   2. Mock Shotstack with CRM_API_PUBLIC_URL set: use that URL.
+    //   3. Mock Shotstack without public URL: local path (mock
+    //      doesn't fetch anything, so this is fine for in-process
+    //      mock callback testing).
+    let musicUrl: string | undefined;
+    if (selectedTrack) {
+      if (isShotstackLive()) {
+        try {
+          const bytes = await fs.readFile(joinPath(MUSIC_DIR, selectedTrack.file));
+          musicUrl = await ensureMusicOnShotstack(selectedTrack.id, bytes);
+          req.log.info({ trackId: selectedTrack.id }, 'music ready on Shotstack CDN');
+        } catch (err: any) {
+          req.log.warn({ err, trackId: selectedTrack.id }, 'Shotstack music upload failed — render proceeds silent');
+        }
+      } else {
+        musicUrl = publicBase ? `${publicBase}/music/${selectedTrack.file}` : `/music/${selectedTrack.file}`;
+      }
+    }
     // Voice synthesis at render time. Previously the composer's
     // Generate Voice button pre-synthesized the audio and stored it
     // on the post row; we removed that button to simplify the UI.
@@ -484,12 +499,30 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
                    :                              'medium';
         const result = await synthesizeVoice({ text: post.narrationScript, voice: post.voice, rate });
         voiceoverUrl = result.audioUrl;
-        // Persist the synth result so future renders of this post
-        // reuse it. Invalidation: when the script changes via PATCH,
-        // the update path nulls narrationAudioUrl (see Stage 3
-        // hydration), which triggers a fresh synth next render.
-        await db.update(schema.socialPosts).set({ narrationAudioUrl: result.audioUrl })
-          .where(eq(schema.socialPosts.id, id));
+        // For LIVE Shotstack, the data: URL Azure returns is useless
+        // — Shotstack workers want an https URL. Upload the raw MP3
+        // bytes to Shotstack's Ingest CDN, then cache that hosted URL
+        // on the post row instead of the data URL. Subsequent renders
+        // reuse the hosted URL with zero re-upload.
+        if (isShotstackLive() && voiceoverUrl.startsWith('data:audio/mp3;base64,')) {
+          const b64 = voiceoverUrl.slice('data:audio/mp3;base64,'.length);
+          const bytes = Buffer.from(b64, 'base64');
+          try {
+            voiceoverUrl = await uploadToShotstack(bytes, `voice:${id}`);
+            req.log.info({ postId: id }, 'voiceover uploaded to Shotstack CDN');
+          } catch (uErr: any) {
+            req.log.warn({ err: uErr, postId: id }, 'Shotstack voice upload failed — render proceeds silent');
+            voiceoverUrl = undefined;
+          }
+        }
+        // Persist whatever URL we ended up with (hosted in live mode,
+        // data URL in mock mode) so future renders skip the synth
+        // step entirely. Invalidation happens in the PATCH route
+        // when script/voice/tone changes.
+        if (voiceoverUrl) {
+          await db.update(schema.socialPosts).set({ narrationAudioUrl: voiceoverUrl })
+            .where(eq(schema.socialPosts.id, id));
+        }
         req.log.info({ postId: id, mock: result.mock, chars: post.narrationScript.length },
           'auto-synthesized voiceover on render');
       } catch (err: any) {
@@ -497,14 +530,10 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       }
     }
 
-    // Strip data: URL voiceover when running live Shotstack without
-    // a public CRM URL — Shotstack workers need https. Mock mode is
-    // permissive (no actual fetch happens) so data: URLs are fine
-    // there. Once we have CRM_API_PUBLIC_URL configured we'll switch
-    // to serving the synth audio from a public /voiceovers/<id>.mp3
-    // route and stop passing data: URLs entirely.
-    const safeVoiceoverUrl = (isShotstackLive() && !publicBase && voiceoverUrl?.startsWith('data:'))
-      ? undefined : voiceoverUrl;
+    // voiceoverUrl by this point is either a Shotstack CDN URL (live
+    // mode, post-ingest), a data: URL (mock mode, OK because mock
+    // doesn't fetch), or undefined (no voice, or upload failed).
+    // All three are safe to pass through to buildShotstackEdit.
     const edit = buildShotstackEdit({
       postId: id,
       photos: finalPhotos,
@@ -512,7 +541,7 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       aspectRatio: post.aspectRatio as '9:16' | '1:1' | '16:9',
       callbackUrl: isShotstackLive() ? callbackUrl : undefined,
       musicUrl,
-      voiceoverUrl: safeVoiceoverUrl,
+      voiceoverUrl,
     });
 
     // Submit to Shotstack (or trigger mock).

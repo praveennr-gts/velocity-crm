@@ -86,9 +86,13 @@ export interface ShotstackClip {
   fit?: 'crop' | 'cover' | 'contain' | 'none';
 }
 
-const SHOTSTACK_BASE = () => env.SHOTSTACK_ENV === 'v1'
-  ? 'https://api.shotstack.io/v1'
-  : 'https://api.shotstack.io/stage';
+// Shotstack splits its REST surface across three top-level paths:
+//   /edit/{env}      — render submission + status polling
+//   /ingest/{env}    — file upload (signed URL flow)
+//   /serve/{env}     — asset distribution (not used here yet)
+// env is "stage" (sandbox, free, watermarked) or "v1" (production, paid).
+export const SHOTSTACK_BASE = () => `https://api.shotstack.io/edit/${env.SHOTSTACK_ENV}`;
+export const SHOTSTACK_INGEST_BASE = () => `https://api.shotstack.io/ingest/${env.SHOTSTACK_ENV}`;
 
 // Single source of truth for "are we live?" — used by submit and by the
 // callback handler (mock callbacks bypass the signature check).
