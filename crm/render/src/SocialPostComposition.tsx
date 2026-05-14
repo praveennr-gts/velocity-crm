@@ -68,27 +68,34 @@ interface Pattern {
   bgSize: string;        // CSS background-size
 }
 const PATTERNS: Pattern[] = [
+  // ── Tamed values per agent feedback (was choppy at 30fps) ──
+  // Zoom range reduced from 1.0↔1.5 to 1.0↔1.3 (40% less zoom
+  // motion per frame). Position overshoots (-6% / 106%) removed in
+  // favor of standard edges (0% / 100%). Net result: less per-frame
+  // pixel displacement on all patterns, smoother at 30fps. Some
+  // cinematic drama lost on the diagonal bookends (P5/P6), but the
+  // diagonals were the patterns causing the most visible choppiness.
+
   // 1. Wide L→R + zoom IN. ox:100% anchors zoom to right edge.
-  { sf: 1.0,  st: 1.50, bp0: [0, 50],   bp1: [100, 50], ox: '100%', oy: '50%',  bgSize: 'cover' },
+  { sf: 1.0,  st: 1.30, bp0: [0, 50],   bp1: [100, 50], ox: '100%', oy: '50%',  bgSize: 'cover' },
   // 2. Wide R→L + zoom IN. ox:0% anchors zoom to left edge.
-  { sf: 1.0,  st: 1.50, bp0: [100, 50], bp1: [0, 50],   ox: '0%',   oy: '50%',  bgSize: 'cover' },
-  // 3. Wide L→R + zoom OUT. Starts zoomed on left, pulls back wide.
-  //    bp1 overshoots 100%→106% so the right edge lands flush during
-  //    the bright window, not during fade-out.
-  { sf: 1.50, st: 1.0,  bp0: [0, 50],   bp1: [106, 50], ox: '0%',   oy: '50%',  bgSize: 'cover' },
+  { sf: 1.0,  st: 1.30, bp0: [100, 50], bp1: [0, 50],   ox: '0%',   oy: '50%',  bgSize: 'cover' },
+  // 3. Wide L→R + zoom OUT (gentler). Starts modestly zoomed on the
+  //    left, pulls back wide. End position is the photo's right
+  //    edge flush with the viewport (no overshoot).
+  { sf: 1.30, st: 1.0,  bp0: [0, 50],   bp1: [100, 50], ox: '0%',   oy: '50%',  bgSize: 'cover' },
   // 4. Wide R→L + zoom OUT. Mirror of P3.
-  { sf: 1.50, st: 1.0,  bp0: [100, 50], bp1: [-6, 50],  ox: '100%', oy: '50%',  bgSize: 'cover' },
-  // 5. Diagonal BL→TR + zoom OUT. Cinematic real-estate reveal.
-  //    Starts on bottom-left (typically tight detail of property),
-  //    pans up and right to wide vista. bgSize:'auto 120%' gives Y
-  //    slack for the vertical pan without losing photo content.
-  { sf: 1.50, st: 1.0,  bp0: [0, 100],  bp1: [106, -6], ox: '0%',   oy: '100%', bgSize: 'auto 120%' },
+  { sf: 1.30, st: 1.0,  bp0: [100, 50], bp1: [0, 50],   ox: '100%', oy: '50%',  bgSize: 'cover' },
+  // 5. Diagonal BL→TR + zoom OUT (gentler). Still the cinematic
+  //    real-estate reveal — tight detail of property → wide vista —
+  //    just less aggressive zoom range so per-frame motion drops.
+  { sf: 1.30, st: 1.0,  bp0: [0, 100],  bp1: [100, 0],  ox: '0%',   oy: '100%', bgSize: 'auto 120%' },
   // 6. Diagonal BR→TL + zoom OUT. Mirror of P5.
-  { sf: 1.50, st: 1.0,  bp0: [100, 100],bp1: [-6, -6],  ox: '100%', oy: '100%', bgSize: 'auto 120%' },
+  { sf: 1.30, st: 1.0,  bp0: [100, 100],bp1: [0, 0],    ox: '100%', oy: '100%', bgSize: 'auto 120%' },
   // 7. Pure horizontal pan L→R, no zoom. Calm surveying.
-  { sf: 1.0,  st: 1.0,  bp0: [0, 50],   bp1: [106, 50], ox: '50%',  oy: '50%',  bgSize: 'cover' },
+  { sf: 1.0,  st: 1.0,  bp0: [0, 50],   bp1: [100, 50], ox: '50%',  oy: '50%',  bgSize: 'cover' },
   // 8. Pure horizontal pan R→L, no zoom. Mirror of P7.
-  { sf: 1.0,  st: 1.0,  bp0: [100, 50], bp1: [-6, 50],  ox: '50%',  oy: '50%',  bgSize: 'cover' },
+  { sf: 1.0,  st: 1.0,  bp0: [100, 50], bp1: [0, 50],   ox: '50%',  oy: '50%',  bgSize: 'cover' },
 ];
 
 // PATTERN_ORDER — NARRATIVE-ORDERED with cinematic bookends.

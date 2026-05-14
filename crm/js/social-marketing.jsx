@@ -997,66 +997,33 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
           // sf/st   = transform scale start/end (≥ 1.0; no gaps)
           // ox/oy   = transform-origin (zoom anchor in frame)
           // bgSize  = "cover" (max wide possible) or "auto 120%" (Y slack)
+          // ── Tamed values per agent feedback (was choppy at 30fps) ──
+          // Zoom range reduced from 1.0↔1.5 to 1.0↔1.3 (40% less zoom
+          // motion). Position overshoots (-6% / 106%) removed; all
+          // pans now stop at standard 0% / 100% edges. Smoother
+          // per-frame motion across all patterns. Render's PATTERNS
+          // in SocialPostComposition.tsx mirrors these values —
+          // change BOTH places or preview drifts from output.
           const PATTERNS=[
-            // 1. Wide L→R 0%→100% + zoom in — MAX WIDE at start.
-            //    ox:100% anchors the zoom to the right edge so the
-            //    scale doesn't pull the photo's right edge away from
-            //    the viewport edge as the pan arrives there.
-            {sf:1.0,  st:1.50, bp0:"0% 50%",   bp1:"100% 50%", ox:"100%",oy:"50%", bgSize:"cover"},
-            // 2. Wide R→L 100%→0% + zoom in — MAX WIDE at start.
-            //    ox:0% anchors the zoom to the left edge (pan target)
-            //    so scaling doesn't pull the left edge off-screen.
-            {sf:1.0,  st:1.50, bp0:"100% 50%", bp1:"0% 50%",   ox:"0%",  oy:"50%", bgSize:"cover"},
-            // 3. Wide L→R 0%→100% + zoom OUT — exact zoom-mirror of P1.
-            //    Starts zoomed in on the LEFT edge (ox:0% pins the
-            //    start edge during the enlarged state), pans right
-            //    while shrinking back to scale 1.0, ends at the RIGHT
-            //    edge full top-to-bottom (cover at scale 1.0 means
-            //    photo height = frame height, so top and bottom are
-            //    flush with the frame at end). Cinematic reveal —
-            //    "tight detail of left edge → wide vista at right."
-            //    bp1 overshoots 100% → 106% so the destination edge
-            //    (right edge of photo) is flush with viewport during
-            //    the FULLY-VISIBLE end of the pan, not during fade-out.
-            //    Ease-in-out timing covers ~94% of bp range during the
-            //    bright window, so 100/0.94 ≈ 106% overshoot lands the
-            //    photo's actual edge at the viewport edge while bright.
-            //    During the brief fade-out, bp continues to 106% which
-            //    creates a tiny background sliver, masked by fade.
-            {sf:1.50, st:1.0,  bp0:"0% 50%",   bp1:"106% 50%", ox:"0%",  oy:"50%", bgSize:"cover"},
-            // 4. Wide R→L 100%→0% + zoom OUT — exact zoom-mirror of P2.
-            //    Starts zoomed in on the RIGHT edge (ox:100%), pans
-            //    left while shrinking, ends at the LEFT edge full
-            //    top-to-bottom. bp1 = -6% overshoots past 0% so the
-            //    photo's left edge reaches the viewport while bright.
-            {sf:1.50, st:1.0,  bp0:"100% 50%", bp1:"-6% 50%",  ox:"100%",oy:"50%", bgSize:"cover"},
-            // 5. Diagonal BL→TR + zoom OUT — designed for real estate.
-            //     Exterior shots typically have the subject (house) in
-            //     the bottom-middle and sky in the upper portion. So we
-            //     START zoomed in on the bottom-left corner (a tight
-            //     detail of the property) and PAN UP to the top-right
-            //     while zooming OUT to scale 1.0 (wide reveal of the
-            //     full property and sky/skyline). Much more cinematic
-            //     than starting on a patch of blue sky.
-            //     ox:0%, oy:100% pins the bottom-left corner during the
-            //     enlarged start frame so that corner stays locked.
-            //     bp1 X/Y overshoot (106% / -6%) so the top-right
-            //     corner of the photo is reached during full visibility.
-            {sf:1.50, st:1.0,  bp0:"0% 100%",  bp1:"106% -6%", ox:"0%",  oy:"100%", bgSize:"auto 120%"},
-            // 6. Diagonal BR→TL + zoom OUT — exact mirror of P5.
-            //    Starts zoomed on the bottom-RIGHT corner, pans up and
-            //    left to the top-left while pulling back to scale 1.0.
-            //    ox:100%, oy:100% pins the bottom-right during start.
-            //    bp1 X/Y = -6% / -6% overshoot past the top-left.
-            {sf:1.50, st:1.0,  bp0:"100% 100%",bp1:"-6% -6%",  ox:"100%",oy:"100%", bgSize:"auto 120%"},
-            // 7. Pure horizontal pan L→R, no zoom. Calm surveying feel
-            //    — shows the whole image edge-to-edge without zoom drama.
-            //    Works particularly well in 9:16 where the eye benefits
-            //    from time to take in detail. bp1 overshoots to 106% so
-            //    the right edge is reached during the bright window.
-            {sf:1.0,  st:1.0,  bp0:"0% 50%",   bp1:"106% 50%", ox:"50%", oy:"50%",  bgSize:"cover"},
+            // 1. Wide L→R + zoom IN. ox:100% anchors zoom to right edge.
+            {sf:1.0,  st:1.30, bp0:"0% 50%",   bp1:"100% 50%", ox:"100%",oy:"50%", bgSize:"cover"},
+            // 2. Wide R→L + zoom IN. ox:0% anchors zoom to left edge.
+            {sf:1.0,  st:1.30, bp0:"100% 50%", bp1:"0% 50%",   ox:"0%",  oy:"50%", bgSize:"cover"},
+            // 3. Wide L→R + zoom OUT (gentler). Starts modestly zoomed
+            //    on the left, pans right while pulling back wide.
+            {sf:1.30, st:1.0,  bp0:"0% 50%",   bp1:"100% 50%", ox:"0%",  oy:"50%", bgSize:"cover"},
+            // 4. Wide R→L + zoom OUT. Mirror of P3.
+            {sf:1.30, st:1.0,  bp0:"100% 50%", bp1:"0% 50%",   ox:"100%",oy:"50%", bgSize:"cover"},
+            // 5. Diagonal BL→TR + zoom OUT — cinematic real-estate
+            //    reveal at gentler zoom range so per-frame motion
+            //    drops below the 30fps choppiness threshold.
+            {sf:1.30, st:1.0,  bp0:"0% 100%",  bp1:"100% 0%",  ox:"0%",  oy:"100%", bgSize:"auto 120%"},
+            // 6. Diagonal BR→TL + zoom OUT. Mirror of P5.
+            {sf:1.30, st:1.0,  bp0:"100% 100%",bp1:"0% 0%",    ox:"100%",oy:"100%", bgSize:"auto 120%"},
+            // 7. Pure horizontal pan L→R, no zoom.
+            {sf:1.0,  st:1.0,  bp0:"0% 50%",   bp1:"100% 50%", ox:"50%", oy:"50%",  bgSize:"cover"},
             // 8. Pure horizontal pan R→L, no zoom. Mirror of P7.
-            {sf:1.0,  st:1.0,  bp0:"100% 50%", bp1:"-6% 50%",  ox:"50%", oy:"50%",  bgSize:"cover"},
+            {sf:1.0,  st:1.0,  bp0:"100% 50%", bp1:"0% 50%",   ox:"50%", oy:"50%",  bgSize:"cover"},
             // NOTE: 14 additional patterns were evaluated and retired
             // from this Social Marketing set: 4 vertical pan+zoom variants
             // (only show ~65% of photo width — center slice only), 2
