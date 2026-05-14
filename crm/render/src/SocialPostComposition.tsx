@@ -104,6 +104,20 @@ const PATTERNS: Pattern[] = [
 // preview file for the design rationale.
 const PATTERN_ORDER = [4, 0, 6, 2, 1, 3, 7, 5];
 
+/** Dev/debug override — when RENDER_PATTERN_OVERRIDE env is set to a
+ *  number 0-7, ALL photos use that single pattern instead of the
+ *  rotation. Lets you isolate which pattern looks bad without having
+ *  to render multiple posts. Read at composition build time; null
+ *  disables (normal PATTERN_ORDER rotation). */
+const _overrideRaw = typeof process !== 'undefined' && process.env
+  ? process.env.RENDER_PATTERN_OVERRIDE
+  : undefined;
+const PATTERN_OVERRIDE: number | null = (() => {
+  if (!_overrideRaw) return null;
+  const n = parseInt(_overrideRaw, 10);
+  return Number.isFinite(n) && n >= 0 && n < PATTERNS.length ? n : null;
+})();
+
 export const SocialPostComposition: React.FC<SocialPostProps> = (props) => {
   const { photos, tone, aspectRatio, overlays } = props;
   const frame = useCurrentFrame();
@@ -156,11 +170,15 @@ export const SocialPostComposition: React.FC<SocialPostProps> = (props) => {
           { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
         );
 
-        // Pick the per-photo motion pattern using the same
-        // PATTERN_ORDER as the preview. Photo 0 always gets P5
-        // (cinematic diagonal opener), photo 7 always gets P6 (mirror
-        // closer), etc. Deterministic so same listing → same motion.
-        const p = PATTERNS[PATTERN_ORDER[i % PATTERN_ORDER.length]!]!;
+        // Pick the per-photo motion pattern. Normally we use
+        // PATTERN_ORDER (so photo 0 → P5, photo 7 → P6, etc). When
+        // RENDER_PATTERN_OVERRIDE env is set, ALL photos use that
+        // single pattern — useful for visually debugging "which
+        // pattern is causing the choppy motion."
+        const patternIdx = PATTERN_OVERRIDE !== null
+          ? PATTERN_OVERRIDE
+          : PATTERN_ORDER[i % PATTERN_ORDER.length]!;
+        const p = PATTERNS[patternIdx]!;
 
         // Motion uses LINEAR easing. The preview deliberately switched
         // from ease-in-out to linear (see comment in social-marketing.jsx

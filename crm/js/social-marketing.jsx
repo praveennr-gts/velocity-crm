@@ -433,10 +433,19 @@ function LintPanel({issues,mock,stale,onApply,onRecheck,onDismiss}){
 }
 
 function computeNarrationBudget({tone,photoCount}){
-  const slot=tone==="energetic"?2000:tone==="luxury"?5000:3500;
+  // Slot values MUST match TONE_PRESETS — previously hardcoded
+  // stale values (2000/3500/5000) that produced narration ~half the
+  // length of the actual video. Agent feedback: "narration finishes
+  // long before the video ends."
+  const slot=tone==="energetic"?5000:tone==="luxury"?8000:6600;
   const photos=Math.max(1,photoCount||8);
   const loopSec=Math.round(slot*(photos+1)/1000);
-  return Math.max(60,Math.round(loopSec*12.5*0.85));
+  // Budget = 70% of the loop. Leaves ~30% of the video as music-
+  // only space for the agent to ADD content (call to action, agent
+  // intro, etc.) without going over. Was 85% which left almost no
+  // editing room.
+  // 12.5 = approximate chars-per-second of natural speech at medium rate.
+  return Math.max(60,Math.round(loopSec*12.5*0.70));
 }
 
 // Narration generator — now budget-aware. Builds the script from
@@ -3490,6 +3499,10 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   const regenerate=async()=>{
     if(captionBusy)return;        // ignore double-clicks while one is in-flight
     setCaptionBusy(true);
+    // Min 450ms spinner so the generating dots are visible even
+    // when the API returns instantly (template fallback when
+    // ANTHROPIC_API_KEY is unset).
+    const _busyStart=Date.now();
     try{
       // STATELESS generation — calls Claude with the listing data
       // inline, no post is created or modified. Pure preview action.
@@ -3520,6 +3533,8 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       setCaption(generateUniversalCaption(listing));
       setToast&&setToast("Generated new caption","");
     }finally{
+      const elapsed=Date.now()-_busyStart;
+      if(elapsed<450)await new Promise(r=>setTimeout(r,450-elapsed));
       setCaptionBusy(false);
     }
   };
@@ -4444,6 +4459,13 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     //     prior behavior.
                     if(narrationBusy)return;        // ignore double-clicks while one is in-flight
                     setNarrationBusy(true);
+                    // Ensure the busy state is visible for at least
+                    // 450ms even when the API returns instantly
+                    // (template fallback when ANTHROPIC_API_KEY is
+                    // unset). Without this, the generating dots
+                    // flicker for ~50ms and agents think the button
+                    // isn't doing anything.
+                    const _busyStart=Date.now();
                     try{
                       const photoCount=photoState.filter(p=>p.included).length;
                       // STATELESS generation — server uses listing data
@@ -4478,6 +4500,9 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       setNarrationScript(generateNarrationScript(listing,computeNarrationBudget({tone,photoCount})));
                       setToast&&setToast("Generated narration","");
                     }finally{
+                      // Keep dots visible for at least 450ms total
+                      const elapsed=Date.now()-_busyStart;
+                      if(elapsed<450)await new Promise(r=>setTimeout(r,450-elapsed));
                       setNarrationBusy(false);
                     }
                   }} disabled={narrationBusy} style={{width:"100%",background:narrationBusy?"#100c20":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:narrationBusy?"#5a52e0":"#cbd5e1",fontSize:12,fontWeight:700,cursor:narrationBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px"}} onMouseEnter={e=>{if(narrationBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(narrationBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
@@ -4915,33 +4940,34 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
             );
           }
           if(expectingRender){
-            // Clear label, no ambiguity. Two states only:
-            //   • REAL PROGRESS available → "65% Rendered" + progress bar
-            //   • NOT YET available (waiting on first BullMQ tick) →
-            //     "Rendering..." (no number, no fake estimate)
-            // Earlier we showed elapsed time as a fallback ("65s",
-            // "1m 5s") which agents misread as a percentage or
-            // some other arbitrary count. Cleaner to just say
-            // "Rendering..." until we have real data to show.
+            // Compact in-circle layout. Per agent feedback: the old
+            // external "Rendering · 65%" pill below the circle was
+            // visually noisy and asymmetric vs the play button.
+            // New design — single circle, same 62px size as the play
+            // button, contains BOTH the animated dots (centered) AND
+            // the percentage (just below, still inside the circle):
+            //   ┌──────────┐
+            //   │   ...    │  ← dots centered
+            //   │   65%    │  ← percent just under the dots
+            //   └──────────┘
+            // Same size + shape as the play button → when the render
+            // finishes, the visual swap from "dots+%" to "play arrow"
+            // is dimensionally identical, no card-layout flicker.
             const hasRealProgress=typeof renderProgress==="number"&&renderProgress>0;
-            const label=hasRealProgress?`${Math.round(renderProgress)}% Rendered`:"Rendering…";
+            const pctLabel=hasRealProgress?`${Math.round(renderProgress)}%`:"";
             return (
-              <div title={hasRealProgress?`${Math.round(renderProgress)}% complete. Card flips to a play button automatically when finished.`:"Render is starting. This card will flip to a play button automatically when finished. Typical 30-90 seconds on production, up to ~2 minutes on dev hardware."} style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",display:"flex",flexDirection:"column",alignItems:"center",gap:8,zIndex:4,width:130}}>
-                <div style={{width:54,height:54,borderRadius:"50%",background:"rgba(15,12,32,.85)",border:"1px solid rgba(90,82,224,.5)",display:"flex",alignItems:"center",justifyContent:"center",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)"}}>
-                  <span className="v-busydots" style={{color:"#5a52e0"}}><span/><span/><span/></span>
-                </div>
-                {/* Label pill: "65% Rendered" when we have real
-                    progress, "Rendering…" while waiting for the
-                    first tick. Same pill chrome either way. */}
-                <div style={{padding:"3px 10px",background:"rgba(15,12,32,.88)",borderRadius:11,fontSize:9.5,fontWeight:700,color:"#fff",letterSpacing:".3px",textTransform:"uppercase",backdropFilter:"blur(6px)",boxShadow:"0 4px 10px rgba(0,0,0,.4)",whiteSpace:"nowrap"}}>
-                  {label}
-                </div>
-                {/* Thin progress bar — only shown once real data is
-                    available. Fills purple as the worker reports
-                    frame batches. */}
+              <div title={hasRealProgress?`${Math.round(renderProgress)}% complete. Card flips to a play button automatically when finished.`:"Render is starting. This card will flip to a play button automatically when finished."} style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(15,12,32,.85)",border:"1px solid rgba(90,82,224,.5)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)",zIndex:4}}>
+                {/* Dots — centered horizontally + vertically within
+                    the upper portion. Use margin-top to push slightly
+                    above the geometric center so the dots+% pair
+                    reads as visually centered. */}
+                <span className="v-busydots" style={{color:"#5a52e0",marginTop:hasRealProgress?-4:0}}><span/><span/><span/></span>
+                {/* Percentage — small text below the dots, inside
+                    the circle, near the bottom edge. Hidden while
+                    we're waiting on the first BullMQ tick. */}
                 {hasRealProgress?(
-                  <div style={{width:96,height:3,borderRadius:2,background:"rgba(255,255,255,.18)",overflow:"hidden",boxShadow:"0 1px 2px rgba(0,0,0,.4)"}}>
-                    <div style={{width:`${Math.max(2,Math.min(100,renderProgress))}%`,height:"100%",background:"#5a52e0",transition:"width .4s ease-out"}}/>
+                  <div style={{fontSize:10,fontWeight:700,color:"#fff",letterSpacing:".3px",marginTop:2,lineHeight:1}}>
+                    {pctLabel}
                   </div>
                 ):null}
               </div>
@@ -5348,6 +5374,24 @@ function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,
   // render is active. Frontend falls back to a generic spinner when
   // progress is null.
   const[detailProgress,setDetailProgress]=React.useState(null);
+  // Same "play once, then stop with a replay button" behavior the
+  // watch modal uses. The detail panel video was inheriting the
+  // browser's loop/replay defaults; agents reported playback
+  // repeating. Now plays once, then shows poster + replay overlay.
+  const detailVideoRef=React.useRef(null);
+  const[detailEnded,setDetailEnded]=React.useState(false);
+  const handleDetailVideoEnded=()=>{
+    const v=detailVideoRef.current;
+    if(!v)return;
+    try{v.pause();v.currentTime=0;v.load();}catch{/* ignore */}
+    setDetailEnded(true);
+  };
+  const handleDetailReplay=()=>{
+    const v=detailVideoRef.current;
+    if(!v)return;
+    setDetailEnded(false);
+    try{v.currentTime=0;v.play();}catch{/* ignore */}
+  };
   React.useEffect(()=>{
     if(!isRendering||!window.vSocialApi?.getRenderProgress)return;
     let cancelled=false;
@@ -5468,13 +5512,20 @@ function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,
           {/* LEFT — preview */}
           <div style={{flex:"1.05 1 0",background:"#0f172a",display:"flex",alignItems:"center",justifyContent:"center",padding:20,minWidth:0,maxHeight:"calc(100vh - 130px)"}}>
             {hasVideo?(
-              // Explicit aspect-ratio + object-fit:cover prevents the
-              // poster-loads-letterboxed → video-fills flash that we
-              // saw with object-fit:contain. Poster now fills the box
-              // (cropped if needed) so the transition to video is
-              // dimensionally identical.
+              // Plays once, stops, shows a centered replay overlay
+              // (matches the card's play button style). Mirrors the
+              // watch-modal behavior so the experience is consistent.
               (()=>{const ar=post.aspectRatio==="16:9"?"16 / 9":post.aspectRatio==="1:1"?"1 / 1":"9 / 16";return (
-                <video src={post.renderedVideoUrl} poster={post.primaryPhoto} controls autoPlay playsInline style={{maxWidth:"100%",maxHeight:"calc(100vh - 170px)",aspectRatio:ar,borderRadius:8,boxShadow:"0 10px 30px rgba(0,0,0,.5)",background:"#000",objectFit:"cover"}}/>
+                <div style={{position:"relative",display:"inline-block",maxWidth:"100%",maxHeight:"calc(100vh - 170px)"}}>
+                  <video ref={detailVideoRef} src={post.renderedVideoUrl} poster={post.primaryPhoto} controls autoPlay playsInline onEnded={handleDetailVideoEnded} onPlay={()=>setDetailEnded(false)} style={{maxWidth:"100%",maxHeight:"calc(100vh - 170px)",aspectRatio:ar,borderRadius:8,boxShadow:"0 10px 30px rgba(0,0,0,.5)",background:"#000",objectFit:"cover",display:"block"}}/>
+                  {detailEnded?(
+                    <div onClick={handleDetailReplay} title="Replay" style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:72,height:72,borderRadius:"50%",background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",zIndex:2,transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.35)";}}>
+                      <svg width="28" height="28" viewBox="0 0 24 24" fill="#fff" style={{marginLeft:3}}>
+                        <path d="M8 5l11 7-11 7V5z"/>
+                      </svg>
+                    </div>
+                  ):null}
+                </div>
               );})()
             ):(
               <div style={{position:"relative",width:"100%",maxWidth:300,aspectRatio:"9 / 16",borderRadius:10,overflow:"hidden",boxShadow:"0 10px 30px rgba(0,0,0,.5)",backgroundImage:`url("${post.primaryPhoto}")`,backgroundSize:"cover",backgroundPosition:"center"}}>
