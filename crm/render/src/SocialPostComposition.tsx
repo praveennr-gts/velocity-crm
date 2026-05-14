@@ -31,7 +31,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
   interpolate,
-  Img,
+  Easing,
 } from 'remotion';
 import type { SocialPostProps } from './types';
 import {
@@ -42,6 +42,60 @@ import {
   ENTRANCE_DURATION_SEC,
   EXIT_FADE_SEC,
 } from './timing';
+
+// ── Ken Burns motion patterns ──
+// PORTED 1:1 from AnimatedPostPreview's PATTERNS array in
+// crm/js/social-marketing.jsx (look for "const PATTERNS=[" around
+// line 996). Every field maps to its CSS counterpart so the render
+// uses the EXACT same motion the agent saw in the preview:
+//   sf / st  → transform: scale at start / end of slot
+//   bp0 / bp1 → background-position at start / end (X%, Y%)
+//   ox / oy  → transform-origin (zoom anchor in frame)
+//   bgSize   → background-size ('cover' or 'auto 120%')
+//
+// Numbers can go outside 0-100 (e.g. 106% / -6%) — that's the
+// "overshoot" baked into patterns 3-6 so the photo's intended edge
+// lands at the viewport edge during the bright-visibility window
+// (not during fade-out). See the preview file for the per-pattern
+// design notes.
+interface Pattern {
+  sf: number;
+  st: number;
+  bp0: [number, number]; // [X%, Y%]
+  bp1: [number, number];
+  ox: string;            // CSS transform-origin X
+  oy: string;            // CSS transform-origin Y
+  bgSize: string;        // CSS background-size
+}
+const PATTERNS: Pattern[] = [
+  // 1. Wide L→R + zoom IN. ox:100% anchors zoom to right edge.
+  { sf: 1.0,  st: 1.50, bp0: [0, 50],   bp1: [100, 50], ox: '100%', oy: '50%',  bgSize: 'cover' },
+  // 2. Wide R→L + zoom IN. ox:0% anchors zoom to left edge.
+  { sf: 1.0,  st: 1.50, bp0: [100, 50], bp1: [0, 50],   ox: '0%',   oy: '50%',  bgSize: 'cover' },
+  // 3. Wide L→R + zoom OUT. Starts zoomed on left, pulls back wide.
+  //    bp1 overshoots 100%→106% so the right edge lands flush during
+  //    the bright window, not during fade-out.
+  { sf: 1.50, st: 1.0,  bp0: [0, 50],   bp1: [106, 50], ox: '0%',   oy: '50%',  bgSize: 'cover' },
+  // 4. Wide R→L + zoom OUT. Mirror of P3.
+  { sf: 1.50, st: 1.0,  bp0: [100, 50], bp1: [-6, 50],  ox: '100%', oy: '50%',  bgSize: 'cover' },
+  // 5. Diagonal BL→TR + zoom OUT. Cinematic real-estate reveal.
+  //    Starts on bottom-left (typically tight detail of property),
+  //    pans up and right to wide vista. bgSize:'auto 120%' gives Y
+  //    slack for the vertical pan without losing photo content.
+  { sf: 1.50, st: 1.0,  bp0: [0, 100],  bp1: [106, -6], ox: '0%',   oy: '100%', bgSize: 'auto 120%' },
+  // 6. Diagonal BR→TL + zoom OUT. Mirror of P5.
+  { sf: 1.50, st: 1.0,  bp0: [100, 100],bp1: [-6, -6],  ox: '100%', oy: '100%', bgSize: 'auto 120%' },
+  // 7. Pure horizontal pan L→R, no zoom. Calm surveying.
+  { sf: 1.0,  st: 1.0,  bp0: [0, 50],   bp1: [106, 50], ox: '50%',  oy: '50%',  bgSize: 'cover' },
+  // 8. Pure horizontal pan R→L, no zoom. Mirror of P7.
+  { sf: 1.0,  st: 1.0,  bp0: [100, 50], bp1: [-6, 50],  ox: '50%',  oy: '50%',  bgSize: 'cover' },
+];
+
+// PATTERN_ORDER — NARRATIVE-ORDERED with cinematic bookends.
+// Photo 0 → P5 (diagonal opener), Photo 7 → P6 (diagonal closer).
+// No two adjacent photos from the same pattern family. See the
+// preview file for the design rationale.
+const PATTERN_ORDER = [4, 0, 6, 2, 1, 3, 7, 5];
 
 export const SocialPostComposition: React.FC<SocialPostProps> = (props) => {
   const { photos, tone, aspectRatio, overlays } = props;
@@ -67,9 +121,13 @@ export const SocialPostComposition: React.FC<SocialPostProps> = (props) => {
   return (
     <AbsoluteFill style={{ background: '#000000' }}>
       {/* ── Photo carousel layer ──
-          Each photo gets its own absolute-positioned layer with its
-          own opacity envelope. The envelopes overlap by `overlapSec`
-          so adjacent photos crossfade rather than hard-cut. */}
+          Each photo gets its own absolute-positioned layer with:
+            • Opacity envelope (fade in / hold / fade out for crossfade)
+            • Ken Burns motion via background-position + scale,
+              driven by the per-photo Pattern picked from PATTERN_ORDER
+          Same CSS mechanics as the preview's vp-slot/vp-motion
+          keyframes, so motion is pixel-identical between preview and
+          rendered MP4. */}
       {photos.map((src, i) => {
         // Slot timing for this photo. First photo starts at 0; each
         // subsequent photo starts `slotSec - overlapSec` later so the
@@ -82,8 +140,8 @@ export const SocialPostComposition: React.FC<SocialPostProps> = (props) => {
         //   - holds at 1 across the middle
         //   - falls 1→0 over the overlap window at the end
         // Two adjacent photos with overlapping fades sum to ~1.0
-        // total brightness across the transition (linear easing
-        // chosen specifically for this property).
+        // total brightness across the transition (LINEAR easing
+        // chosen specifically for this crossfade-sum property).
         const opacity = interpolate(
           t,
           [start, start + overlapSec, end - overlapSec, end],
@@ -91,52 +149,29 @@ export const SocialPostComposition: React.FC<SocialPostProps> = (props) => {
           { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
         );
 
-        // ── Ken Burns drift ──
-        // Matches the preview's `vp-motion` keyframe range. The
-        // preview scales 1.0 → 1.18 over the slot and translates
-        // ~12-15% of the frame dimension (significant drift, very
-        // visible motion). Earlier values (scale 1.12, ±30px) were
-        // way too subtle — the rendered video felt static compared
-        // to the preview because each photo barely moved.
-        //
-        // 8 pattern cycle mirrors PATTERN_ORDER in social-marketing.jsx:
-        //   0: pan left-to-right, slow zoom in
-        //   1: pan right-to-left, zoom in
-        //   2: pan left-to-right, zoom out
-        //   3: pan right-to-left, zoom out
-        //   4: diagonal BL→TR, zoom out
-        //   5: diagonal BR→TL, zoom out
-        //   6: pure pan L→R, no zoom
-        //   7: pure pan R→L, no zoom
-        // We pick by (i % 8). The preview interleaves these to keep
-        // adjacent photos from feeling identical; same logic here.
-        const pattern = i % 8;
-        const drift = 0.12; // 12% of dimension — visible but not jarring
-        const driftPx = Math.min(width, height) * drift;
-        const zoomFrom = pattern <= 1 ? 1.0 : pattern <= 3 ? 1.18 : pattern <= 5 ? 1.15 : 1.0;
-        const zoomTo   = pattern <= 1 ? 1.18 : pattern <= 3 ? 1.0  : pattern <= 5 ? 1.0  : 1.0;
-        const scale = interpolate(
-          t,
-          [start, end],
-          [zoomFrom, zoomTo],
-          { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
-        );
-        // tx/ty directions: each pattern has a (start, end) offset pair.
-        const txDir: [number, number] =
-          pattern === 0 ? [-driftPx,  driftPx] :   // L→R
-          pattern === 1 ? [ driftPx, -driftPx] :   // R→L
-          pattern === 2 ? [-driftPx,  driftPx] :
-          pattern === 3 ? [ driftPx, -driftPx] :
-          pattern === 4 ? [-driftPx,  driftPx] :   // diagonal BL→TR
-          pattern === 5 ? [ driftPx, -driftPx] :   // diagonal BR→TL
-          pattern === 6 ? [-driftPx,  driftPx] :
-                          [ driftPx, -driftPx];
-        const tyDir: [number, number] =
-          pattern === 4 ? [ driftPx, -driftPx] :   // BL→TR: y goes UP (negative)
-          pattern === 5 ? [-driftPx,  driftPx] :   // BR→TL: y goes DOWN
-                          [0, 0];
-        const tx = interpolate(t, [start, end], txDir, { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-        const ty = interpolate(t, [start, end], tyDir, { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+        // Pick the per-photo motion pattern using the same
+        // PATTERN_ORDER as the preview. Photo 0 always gets P5
+        // (cinematic diagonal opener), photo 7 always gets P6 (mirror
+        // closer), etc. Deterministic so same listing → same motion.
+        const p = PATTERNS[PATTERN_ORDER[i % PATTERN_ORDER.length]!]!;
+
+        // Motion uses EASE-IN-OUT, not linear. Matches the preview's
+        // `vp-motion` keyframe easing — slows the pan at the start
+        // and end of the slot, accelerates through the middle. Most
+        // of the visible pan range happens during the bright window.
+        const ease = Easing.bezier(0.4, 0, 0.2, 1);
+        const scale = interpolate(t, [start, end], [p.sf, p.st], {
+          easing: ease,
+          extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
+        });
+        const bpX = interpolate(t, [start, end], [p.bp0[0], p.bp1[0]], {
+          easing: ease,
+          extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
+        });
+        const bpY = interpolate(t, [start, end], [p.bp0[1], p.bp1[1]], {
+          easing: ease,
+          extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
+        });
 
         // Skip rendering entirely for invisible frames so headless
         // Chrome doesn't allocate texture memory for off-screen
@@ -145,14 +180,20 @@ export const SocialPostComposition: React.FC<SocialPostProps> = (props) => {
 
         return (
           <AbsoluteFill key={`photo-${i}`} style={{ opacity }}>
-            <Img
-              src={src}
+            {/* background-image + background-position is the EXACT
+                same mechanism the preview's vp-slot uses. CSS string
+                values must match what the preview produces for bp0
+                and bp1 — see PATTERNS above. */}
+            <div
               style={{
                 width: '100%',
                 height: '100%',
-                objectFit: 'cover',
-                transform: `scale(${scale}) translate(${tx}px, ${ty}px)`,
-                transformOrigin: 'center center',
+                backgroundImage: `url("${src}")`,
+                backgroundSize: p.bgSize,
+                backgroundPosition: `${bpX}% ${bpY}%`,
+                backgroundRepeat: 'no-repeat',
+                transformOrigin: `${p.ox} ${p.oy}`,
+                transform: `scale(${scale})`,
               }}
             />
           </AbsoluteFill>

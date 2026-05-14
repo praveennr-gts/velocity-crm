@@ -66,17 +66,22 @@ export async function preparePhotos(
   // Fetch + resize all photos in parallel. Each Promise:
   //   1. fetch() the source URL
   //   2. read full bytes (small images so streaming gains are minor)
-  //   3. sharp resize to canvas dims (cover, center-cropped) +
-  //      progressive JPEG (loads faster in Chrome) at quality 88
-  //   4. write to tmpDir/{idx}.jpg
+  //   3. sharp resize: PRESERVE aspect ratio, fit within a bounding
+  //      box sized 1.6× the larger canvas dimension. Reasons:
+  //        • Ken Burns patterns go up to scale(1.5) — pre-resizing
+  //          at exactly canvas size means scale(1.5) would upscale
+  //          beyond source resolution = pixelation. 1.6× gives a
+  //          safe margin.
+  //        • Patterns 5/6 use background-size:'auto 120%' which
+  //          PRESERVES source aspect ratio. If we cropped to canvas
+  //          aspect here, that pattern would behave differently from
+  //          the preview. fit:'inside' keeps the original aspect.
+  //   4. write progressive mozjpeg quality 88 to tmpDir/{idx}.jpg
   //
-  // We resize SLIGHTLY larger than the canvas (1.15×) so the Ken
-  // Burns transform has headroom to scale up without revealing edges.
-  // Without this, scale(1.12) would expose black bars at the edges
-  // of a photo that's exactly canvas-sized.
-  const scaleHeadroom = 1.15;
-  const targetW = Math.round(canvasWidth * scaleHeadroom);
-  const targetH = Math.round(canvasHeight * scaleHeadroom);
+  // Net effect: photos go from ~12MP CDN originals to ~3-5MP local
+  // files. Chrome decodes 3-4x faster per frame, AND every motion
+  // pattern works exactly as designed.
+  const maxDim = Math.round(Math.max(canvasWidth, canvasHeight) * 1.6);
 
   await Promise.all(sourceUrls.map(async (url, i) => {
     try {
@@ -86,10 +91,10 @@ export async function preparePhotos(
       const out = path.join(tmpDir, `${i}.jpg`);
       await sharp(buf)
         .resize({
-          width: targetW,
-          height: targetH,
-          fit: 'cover',          // crop to fill, matches Img's object-fit:cover
-          position: 'center',
+          width: maxDim,
+          height: maxDim,
+          fit: 'inside',         // preserve aspect ratio, no crop
+          withoutEnlargement: true, // smaller photos pass through unchanged
         })
         .jpeg({
           quality: 88,
