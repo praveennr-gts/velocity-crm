@@ -53,18 +53,28 @@ interface SourceStatusResponse {
  *   - poll until ready: 2-5s
  *   Total: ~4-8s
  */
-export async function uploadToShotstack(bytes: Buffer, label?: string): Promise<string> {
+export async function uploadToShotstack(bytes: Buffer, label?: string, filename?: string): Promise<string> {
   if (!isShotstackLive()) {
     throw new Error('uploadToShotstack: SHOTSTACK_API_KEY is not configured');
   }
   // ── Step 1: request a signed URL ──
+  // We MUST include a `filename` with a real extension here. Without
+  // it, Shotstack's processing pipeline can't determine the file type
+  // from the upload (we deliberately don't send a Content-Type on the
+  // PUT — see step 2). The processing step then fails with
+  // "The file type could not be detected. Provide a filename with
+  // extension in the upload request, or set a Content-Type header
+  // when uploading the file." Discovered the hard way: every music
+  // upload silently fell back to "no music" on every render.
+  const initBody: Record<string, unknown> = {};
+  if (filename) initBody.filename = filename;
   const initRes = await fetch(`${SHOTSTACK_INGEST_BASE()}/upload`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'x-api-key': env.SHOTSTACK_API_KEY!,
     },
-    body: JSON.stringify({}),
+    body: JSON.stringify(initBody),
   });
   if (!initRes.ok) {
     const body = await initRes.text().catch(() => '');
@@ -137,7 +147,11 @@ export async function ensureMusicOnShotstack(trackId: string, bytes: Buffer): Pr
   const cacheKey = `${env.SHOTSTACK_ENV}:${trackId}`;
   const cached = MUSIC_URL_CACHE.get(cacheKey);
   if (cached) return cached;
-  const url = await uploadToShotstack(bytes, `music:${trackId}`);
+  // Pass a real .mp3 filename — Shotstack needs the extension to
+  // determine the file type for processing (see uploadToShotstack
+  // comment). Manifest track ids are filename-stem-like (e.g.,
+  // "cinematic-1"); appending .mp3 matches the actual format we ship.
+  const url = await uploadToShotstack(bytes, `music:${trackId}`, `${trackId}.mp3`);
   MUSIC_URL_CACHE.set(cacheKey, url);
   return url;
 }

@@ -1,0 +1,37 @@
+{
+  "name": "velocity-render",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Remotion-based video renderer for Velocity CRM social posts. Replaces the Shotstack render path; produces pixel-perfect MP4 versions of the AnimatedPostPreview component.",
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render:demo": "remotion render src/index.ts SocialPost out/demo.mp4 --props=src/demo-props.json",
+    "build": "tsc --noEmit",
+    "render:job": "tsx src/render-job.ts",
+    "worker": "tsx src/worker.ts"
+  },
+  "dependencies": {
+    "@remotion/bundler": "^4.0.180",
+    "@remotion/cli": "^4.0.180",
+    "@remotion/renderer": "^4.0.180",
+    "bullmq": "^5.13.0",
+    "ioredis": "^5.4.1",
+    "pg": "^8.13.0",
+    "sharp": "^0.33.5",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "^4.0.180"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "@types/node": "^20.14.0",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.16.2",
+    "typescript": "^5.5.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

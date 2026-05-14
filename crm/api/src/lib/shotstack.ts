@@ -65,13 +65,36 @@ export interface ShotstackClip {
     src?: string;
     html?: string;
     text?: string;
+    /** Linear volume 0..1. Shotstack treats 1.0 as the source level.
+     *  Only valid for asset.type === 'audio'. Shotstack's schema
+     *  rejects volume at clip level — it must live INSIDE the audio
+     *  asset object. (We learned this the hard way: a clip-level
+     *  volume returned `Unknown property "volume" at timeline.tracks
+     *  [0].clips[0]` and 503'd the render.) */
+    volume?: number;
+    /** HTML asset fields. Used for the text overlay band that
+     *  composites status / address / price / stats on top of the
+     *  photo carousel (see buildOverlayHtmlClip). All four fields
+     *  are required when type === 'html'. */
+    css?: string;
+    width?: number;
+    height?: number;
+    background?: string;
   };
   start: number;
   length: number;
-  /** Linear volume 0..1. Shotstack treats 1.0 as the source level.
-   *  Audio asset clips only — ignored on image/video/html clips. */
-  volume?: number;
   transition?: { in?: string; out?: string };
+  /** Anchor point inside the output frame for this clip. Shotstack
+   *  composites the clip at this anchor; we use it to pin the status
+   *  pill top-left and the info band to the bottom of the frame.
+   *  Without explicit position, Shotstack defaults to "center" which
+   *  caused our v1 single-overlay to render mid-frame instead of
+   *  filling it. */
+  position?: 'top' | 'topRight' | 'right' | 'bottomRight' | 'bottom' | 'bottomLeft' | 'left' | 'topLeft' | 'center';
+  /** Pixel offset from the anchor. Used to inset the status pill from
+   *  the corner so it doesn't hug the edge. Values in pixels relative
+   *  to the output frame; y is positive going DOWN from the anchor. */
+  offset?: { x?: number; y?: number };
   // Shotstack ships several built-in pan/zoom presets that approximate
   // Ken Burns without us shipping per-frame keyframes. v1 uses these.
   // Pixel-perfect match to our preview will land in a follow-up commit

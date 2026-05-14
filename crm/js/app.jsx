@@ -1293,6 +1293,16 @@ return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave=
     }
     return;
   }
+  if(n==="Websites"){
+    // The Websites product is a separate codebase that will be
+    // integrated as its own surface later. For now we serve the
+    // /website static demo on port 8001 and pop it in a new tab so
+    // testers can click into it without leaving the CRM. This URL
+    // will be swapped for the real product link when integration
+    // lands — see project plan.
+    window.open("http://localhost:8001/affinity_portfolio.html","_blank","noopener,noreferrer");
+    return;
+  }
   setTn(n);setDc(null);
   // Default landing for each top-level. Contacts lands on the full
   // contacts list; Marketing lands on Social Media (the only built

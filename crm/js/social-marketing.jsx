@@ -1394,6 +1394,19 @@ function ensureSocialStyles(){
       11.1%     { transform: scaleX(1); }
       11.6%,100%{ transform: scaleX(0); }
     }
+    /* Recent-post card play-button pulse — a soft, continuous breath
+       on the halo ring so the agent's eye is drawn to playable cards
+       in the grid. 2.4s cycle is slow enough that it never feels
+       distracting; opacity tops out at .6 so it doesn't drown the
+       actual photo content underneath. */
+    @keyframes v-play-pulse-anim{
+      0%   { transform: scale(1);    opacity: .6; }
+      70%  { transform: scale(1.35); opacity: 0;  }
+      100% { transform: scale(1.35); opacity: 0;  }
+    }
+    .v-play-pulse{
+      animation: v-play-pulse-anim 2.4s ease-out infinite;
+    }
   `;
   const s=document.createElement("style");
   s.id="velocity-social-styles";
@@ -3107,9 +3120,12 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // video / carousel keeps the user's current music selection. Run
   // once-per-transition rather than every render. Tracked by previous-
   // type ref so we don't fire on the initial mount.
-  const prevPostTypeRef=useRef(postType);
+  // Separate ref from prevPostTypeRef above (which gates the prefs-
+  // reload effect) — same idea, different effect lifecycle, kept
+  // independent to avoid coupling the two responsibilities.
+  const prevPostTypeForSilenceRef=useRef(postType);
   useEffect(()=>{
-    const prev=prevPostTypeRef.current;
+    const prev=prevPostTypeForSilenceRef.current;
     if(prev!==postType){
       // Carousel + Photo both default to silent — most carousels
       // in real estate are scrolled-without-audio; agents who want
@@ -3124,7 +3140,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
           if(typeof window.speechSynthesis!=="undefined")try{window.speechSynthesis.cancel();}catch{}
         }
       }
-      prevPostTypeRef.current=postType;
+      prevPostTypeForSilenceRef.current=postType;
     }
   },[postType]);
   const[selectedPlatforms,setSelectedPlatforms]=useState(()=>{
@@ -3563,6 +3579,10 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       tone,
       voice,
       music,
+      // Agent's preview-time volume slider values — persisted so the
+      // rendered MP4 matches the loudness mix they heard in preview.
+      musicVolume,
+      voiceVolume,
       customHeadline,
       customSubhead,
       customStatus,
@@ -3598,12 +3618,23 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     return null;
   };
 
-  // Save → write to localStorage history + close. When reopening a
-  // saved post (`_editingId` set), we preserve the original id and
-  // createdAt so the recent-posts grid updates in place instead of
-  // duplicating. New posts get a fresh id + createdAt as before.
-  const handleSave=()=>{
-    const post={
+  // Save → persist to API, fire onSave with the canonical post (real
+  // UUID + server timestamps), then close. When reopening a saved post
+  // (`_editingId` set) we preserve the original id + createdAt so the
+  // recent-posts grid updates in place; new posts get fresh ids.
+  //
+  // Why this function is async + awaits the save (changed from the
+  // earlier "fire-and-forget" implementation): the parent's
+  // handlePostSaved fires `loadSocialPostsAsync().then(setRecent)`,
+  // and that GET was racing the POST — the refresh would return the
+  // OLD list before the new post had committed, so the card never
+  // appeared in the grid until the next polling cycle (which never
+  // came for non-pending posts). We also had a duplicate POST going
+  // out from the auto-render block re-saving via ensureApiPostId.
+  // Awaiting once up-front fixes both: parent gets the real post
+  // object to insert, and the render uses the same UUID.
+  const handleSave=async()=>{
+    const draft={
       id:_editingId||("sp_"+Date.now()+"_"+Math.random().toString(36).slice(2,8)),
       listingId:listing.id,
       listingAddr:listing.addr,
@@ -3615,6 +3646,9 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       // the generator restores everything the agent had set up.
       customHeadline,customSubhead,customStatus,customPrice,
       tone,music,voice,narrationScript,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,
+      // Volume preferences — persisted so the rendered MP4 matches the
+      // exact mix the agent set in the composer (preview ≈ render).
+      musicVolume,voiceVolume,
       // Photo state — preserves the agent's reorder + selection.
       photoOrder:photoState,
       // Per-post platform selection — which platforms the post goes
@@ -3631,26 +3665,36 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       createdAt:_init.createdAt||new Date().toISOString(),
       updatedAt:new Date().toISOString(),
     };
-    // Primary persistence path: API (with localStorage as graceful
-    // fallback when offline / API down — handled inside the helper).
-    // Fire and forget — the composer doesn't block on the save promise
-    // because the local state update + onSave callback are what the
-    // user sees; the network round-trip happens in the background.
-    void saveSocialPostAsync(post);
+    // ──── 1. PERSIST ────
+    // Single source of truth: wait for the save to commit so we get
+    // the real server post (UUID, server-side timestamps, default
+    // columns the server populated). If the save fails, fall back to
+    // the local draft — the user still sees their post; the next
+    // page load will reconcile from the API or localStorage.
+    let persisted;
+    try{
+      persisted=await saveSocialPostAsync(draft);
+    }catch(e){
+      console.warn("[social] save failed, using local draft:",e?.message||e);
+      persisted=draft;
+    }
+    const post=persisted&&persisted.id?persisted:draft;
+
+    // ──── 2. NOTIFY PARENT ────
+    // Parent's handlePostSaved refreshes the recent list AFTER this
+    // returns — by now the POST has definitely committed, so the
+    // refresh GET will include the new post. No more race.
     onSave&&onSave(post);
-    // Snap-to-card flight animation — fire a global event with the
-    // post preview frame's bounding rect so SocialMarketingPage can
-    // render a flying clone that lands on the new card's slot in the
-    // grid. Only for NEW posts (creating); edits skip the flight
-    // because the card already exists in the grid.
+
+    // ──── 3. FLIGHT ANIMATION ────
+    // Snap-to-card flying clone. Only for NEW posts (creating); edits
+    // skip because the card already exists in the grid.
     let willAnimate=false;
     if(!_editingId){
       const frameEl=document.querySelector(".vp-frame");
       if(frameEl){
         const r=frameEl.getBoundingClientRect();
         const sourceRect={top:r.top,left:r.left,width:r.width,height:r.height};
-        // Pull a primary photo to render inside the flying clone — use
-        // the first selected photo (same one persisted as primaryPhoto).
         const primaryPhoto=post.primaryPhoto;
         try{
           window.dispatchEvent(new CustomEvent("velocity:social-post-flight",{
@@ -3668,42 +3712,30 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
         const when=new Date(scheduleAt);
         const niceWhen=when.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" at "+when.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
         setToast&&setToast(_editingId?`Updated · Scheduled for ${niceWhen}`:`Scheduled for ${niceWhen}`,"");
-      } else {
+      }else{
         setToast&&setToast(_editingId?"Post updated · Saved to your history":"Post created · Saved to your history","");
       }
     }
-    // Auto-kick the MP4 render for video posts. Replaces the old
-    // separate "RENDER VIDEO" button — save + render happen in one
-    // CREATE click. Fire-and-forget: render runs async via Shotstack
-    // (~30-60s live, ~5s mock), MP4 URL lands on the post via
-    // webhook. Server-side render route auto-synthesizes voice if
-    // not already cached so the rendered video has voiceover.
-    if(postType==="video"&&window.vSocialApi){
-      // We need a real API id to render against. saveSocialPostAsync
-      // resolves to the persisted post with a UUID; queue the render
-      // when that resolves so the post row exists in the DB.
+
+    // ──── 4. AUTO-RENDER (video only) ────
+    // Save + render happen in one CREATE click. Fire-and-forget: the
+    // render runs async via Shotstack (~30-60s live, ~5s mock); the
+    // post row's renderedVideoUrl gets updated when the callback /
+    // poll completes. We use the SAME UUID we already persisted —
+    // no second save needed.
+    const renderId=post.id&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(post.id)?post.id:null;
+    if(postType==="video"&&window.vSocialApi&&renderId){
       (async()=>{
         try{
-          // Wait a tick for saveSocialPostAsync to land. If the
-          // editing path already has a UUID, use it directly;
-          // otherwise look it up from the API by listing the post.
-          let renderId=null;
-          if(_editingId&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(_editingId)){
-            renderId=_editingId;
-          }
-          if(!renderId){
-            // saveSocialPostAsync returns the new API id when the
-            // server round-trip completes. Re-await it here (the
-            // earlier `void` swallowed the promise — we kick a
-            // second await to grab the id).
-            const persisted=await saveSocialPostAsync(post);
-            if(persisted&&persisted.id&&/^[0-9a-f]{8}-/i.test(persisted.id))renderId=persisted.id;
-          }
-          if(renderId){
-            await window.vSocialApi.renderPost(renderId);
-          }
+          await window.vSocialApi.renderPost(renderId);
         }catch(e){
+          // Render submission failed (commonly: Shotstack rejected our
+          // edit JSON, or our key is invalid). Surface a toast so the
+          // agent isn't left staring at a ghost spinner.
           console.warn("[social] auto-render-on-create failed:",e?.message||e);
+          const raw=String(e?.message||e||"unknown error");
+          const clean=raw.replace(/^.*Shotstack render submit failed:\s*\d+\s*/i,"").slice(0,140);
+          setToast&&setToast(`Couldn't start render — open the post and tap Retry. (${clean||"check API logs"})`,"");
         }
       })();
     }
@@ -4694,7 +4726,7 @@ function ListingPickerModal({listings,onPick,onClose}){
 // <video controls> so the agent gets browser-standard scrub /
 // volume / fullscreen. Plus a download link so they can save the
 // MP4 for posting elsewhere if they want it locally.
-function VideoPreviewModal({videoUrl,posterUrl,addr,onClose}){
+function VideoPreviewModal({videoUrl,posterUrl,addr,onClose,aspectRatio}){
   // Esc-to-close. Modal already closes on backdrop click and on
   // the X button; keyboard is the third standard.
   useEffect(()=>{
@@ -4713,16 +4745,27 @@ function VideoPreviewModal({videoUrl,posterUrl,addr,onClose}){
             <Ic name="X" size={15}/>
           </button>
         </div>
-        {/* The video itself. 9:16 portrait shape — matches what the
-            Shotstack render outputs. Browser-native controls. */}
-        <video
-          src={videoUrl}
-          poster={posterUrl}
-          controls
-          autoPlay
-          playsInline
-          style={{maxWidth:"100%",maxHeight:"calc(100vh - 180px)",borderRadius:8,boxShadow:"0 30px 80px rgba(0,0,0,.7)",background:"#000"}}
-        />
+        {/* Video player. Explicit aspect-ratio comes from the post
+            (9:16 / 1:1 / 16:9) so the box is the right shape BEFORE
+            the video metadata loads. object-fit:cover makes the
+            poster image FILL that box (cropped if needed) — earlier
+            we used object-fit:contain which letterboxed the poster
+            and gave the impression the video shape was wrong before
+            playback. With cover the poster fills the frame and the
+            video transitions in at the same dimensions, no flash. */}
+        {(()=>{
+          const ar=aspectRatio==="16:9"?"16 / 9":aspectRatio==="1:1"?"1 / 1":"9 / 16";
+          return (
+            <video
+              src={videoUrl}
+              poster={posterUrl}
+              controls
+              autoPlay
+              playsInline
+              style={{maxWidth:"100%",maxHeight:"calc(100vh - 180px)",aspectRatio:ar,borderRadius:8,boxShadow:"0 30px 80px rgba(0,0,0,.7)",background:"#000",objectFit:"cover"}}
+            />
+          );
+        })()}
         {/* Action bar — download link + share-eligible URL display.
             Download triggers the browser's save-as for the MP4; the
             URL field lets the agent copy a direct link they can
@@ -4740,22 +4783,41 @@ function VideoPreviewModal({videoUrl,posterUrl,addr,onClose}){
 
 // ── Recent posts grid card ─────────────────────────────────────────
 function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
-  // Three-state lifecycle:
-  //   • Draft       — no scheduledAt set. Post is sitting in history.
-  //   • Scheduled   — scheduledAt is in the future. Job runner will
-  //                   publish it then (Phase 2).
-  //   • Past due    — scheduledAt is in the past. In Phase 1 this is
-  //                   a stuck state (no publisher); when Phase 2's
-  //                   job runner lands, past-due flips to "Posted".
-  // Each state has its own pill — color + label + (when relevant) the
-  // schedule timestamp. Lives in the upper-left of the photo tile.
+  // Status lifecycle (mirrors classifyPostStatus + the detail panel
+  // meta row so the pill on the card always agrees with what the
+  // detail panel shows):
+  //   • Rendering   — video post, no MP4 URL yet, within 5min of
+  //                   creation. Amber pill; centered spinner overlay.
+  //   • Draft       — finished/finalized, no scheduledAt set.
+  //   • Scheduled   — scheduledAt in the future.
+  //   • Past due    — scheduledAt in the past (Phase 1 stuck state).
+  //   • Failed      — video post, no MP4 URL, AND outside the 5min
+  //                   window. The render didn't finish — agent can
+  //                   retry from the detail panel.
+  // We surface "Rendering" and "Failed" explicitly so the user never
+  // sees a misleading "DRAFT" badge over a card that's actually mid-
+  // render or post-failure. Each state has its own pill — color +
+  // label + (for scheduled) the timestamp.
   const scheduled=post.scheduledAt?new Date(post.scheduledAt):null;
   const isFuture=scheduled&&scheduled.getTime()>Date.now();
-  const status=!scheduled?"draft":(isFuture?"scheduled":"pastdue");
+  const createdMsAgo=Date.now()-new Date(post.createdAt||0).getTime();
+  const isVideo=post.postType==="video";
+  const hasVideo=!!post.renderedVideoUrl;
+  const expectingRender=isVideo&&!hasVideo&&createdMsAgo<90*1000;
+  const renderFailed=isVideo&&!hasVideo&&!expectingRender;
+  // Precedence: rendering > failed > schedule status > draft. A post
+  // mid-render is the most temporally urgent state; agent shouldn't
+  // see "Scheduled" on a card whose video hasn't even rendered yet.
+  const status=expectingRender?"rendering":renderFailed?"failed":!scheduled?"draft":(isFuture?"scheduled":"pastdue");
   const STATUS_TOKENS={
-    draft:    {bg:"rgba(15,23,32,.78)",  color:"#fff", label:"Draft"},
-    scheduled:{bg:"rgba(244,189,88,.97)",color:"#1a2029", label:"Scheduled"},
-    pastdue:  {bg:"rgba(220,38,38,.92)", color:"#fff", label:"Past due"},
+    // Rendering pill matches the brand purple of the spinner dots
+    // below it so the card reads as one coherent "we're working on
+    // this" gesture rather than two unrelated decorations.
+    draft:    {bg:"rgba(15,23,32,.78)",   color:"#fff",    label:"Draft",       icon:"Edit"},
+    rendering:{bg:"rgba(90,82,224,.95)",  color:"#fff",    label:"Rendering",   icon:"RotateCcw"},
+    failed:   {bg:"rgba(220,38,38,.92)",  color:"#fff",    label:"Render failed",icon:"AlertTriangle"},
+    scheduled:{bg:"rgba(244,189,88,.97)", color:"#1a2029", label:"Scheduled",   icon:"Calendar"},
+    pastdue:  {bg:"rgba(220,38,38,.92)",  color:"#fff",    label:"Past due",    icon:"Calendar"},
   };
   const tok=STATUS_TOKENS[status];
   // Photo count + post-type subtitle. Video shows loop length; Carousel
@@ -4772,7 +4834,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
       ?`${carouselSec}s · ${photoCount} ${photoCount===1?"photo":"photos"}`
       :`${videoSec}s · ${photoCount} ${photoCount===1?"photo":"photos"}`;
   return (
-    <div data-post-card-id={post.id} style={{background:"#1c2740",border:"1px solid "+(justLanded?"#5a52e0":"#2d3a55"),borderRadius:10,overflow:"hidden",position:"relative",transition:"transform .15s, border-color .35s, box-shadow .35s, opacity .35s",cursor:"pointer",opacity:justLanded?0:1,boxShadow:justLanded?"0 0 0 3px rgba(90,82,224,.25), 0 8px 24px rgba(90,82,224,.35)":"none"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";if(!justLanded)e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.transform="";if(!justLanded)e.currentTarget.style.borderColor="#2d3a55";}} onClick={onOpen}>
+    <div data-post-card-id={post.id} style={{background:"#1c2740",border:"1px solid "+(justLanded?"#5a52e0":"#2d3a55"),borderRadius:10,overflow:"hidden",position:"relative",transition:"border-color .35s, box-shadow .35s, opacity .35s",cursor:"pointer",opacity:justLanded?0:1,boxShadow:justLanded?"0 0 0 3px rgba(90,82,224,.25), 0 8px 24px rgba(90,82,224,.35)":"none"}} onMouseEnter={e=>{if(!justLanded)e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{if(!justLanded)e.currentTarget.style.borderColor="#2d3a55";}} onClick={onOpen}>
       <div style={{aspectRatio:"9 / 12",backgroundImage:`url("${post.primaryPhoto}")`,backgroundSize:"cover",backgroundPosition:"center",position:"relative"}}>
         <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.85), transparent 50%)"}}/>
         {/* Play / Rendering overlay — see comment on renderState
@@ -4782,23 +4844,57 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
         {(()=>{
           const v=post.renderedVideoUrl;
           const createdMsAgo=Date.now()-new Date(post.createdAt||0).getTime();
-          // Show spinner only briefly after creation (5 min) so legacy
-          // posts that never had a render kicked off don't get a
-          // permanent "rendering..." badge.
-          const expectingRender=post.postType==="video"&&!v&&createdMsAgo<5*60*1000;
+          // Show spinner only briefly after creation (90s — Shotstack
+          // renders typically finish in 30-60s, so 90s leaves a 50%
+          // safety margin without leaving ghost spinners around on
+          // posts whose render submission silently failed.
+          const expectingRender=post.postType==="video"&&!v&&createdMsAgo<90*1000;
           if(v){
             return (
-              <div onClick={e=>{e.stopPropagation();onWatch&&onWatch(post);}} title="Play rendered video" style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:54,height:54,borderRadius:"50%",background:"rgba(90,82,224,.92)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.12) inset",zIndex:4,transition:"transform .15s, background .15s"}} onMouseEnter={e=>{e.currentTarget.style.transform="translate(-50%,-50%) scale(1.08)";e.currentTarget.style.background="rgba(90,82,224,1)";}} onMouseLeave={e=>{e.currentTarget.style.transform="translate(-50%,-50%) scale(1)";e.currentTarget.style.background="rgba(90,82,224,.92)";}}>
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" style={{marginLeft:3}}>
+              <div onClick={e=>{e.stopPropagation();onWatch&&onWatch(post);}} title="Play rendered video" style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",zIndex:4,transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.35)";}}>
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="#fff">
                   <path d="M8 5l11 7-11 7V5z"/>
                 </svg>
               </div>
             );
           }
           if(expectingRender){
+            // Estimated remaining time — bounded by the 90-second fall-
+            // through cap, but typical renders are 30-60s so we show
+            // a sensible label rather than a real countdown (which
+            // would be wrong if Shotstack runs slow or fast).
+            const elapsedSec=Math.round(createdMsAgo/1000);
+            const remainEstimate=elapsedSec<30?"~30-60s":elapsedSec<60?"~30s left":"almost there…";
             return (
-              <div title="Rendering video — typically completes in ~5 seconds (mock) or 30-60 seconds (live)" style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:54,height:54,borderRadius:"50%",background:"rgba(15,12,32,.85)",border:"1px solid rgba(90,82,224,.5)",display:"flex",alignItems:"center",justifyContent:"center",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)",zIndex:4}}>
-                <span className="v-busydots" style={{color:"#5a52e0"}}><span/><span/><span/></span>
+              <div title="Rendering video — typically completes in 30-60 seconds. The card will flip to a play button automatically." style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",display:"flex",flexDirection:"column",alignItems:"center",gap:8,zIndex:4}}>
+                <div style={{width:54,height:54,borderRadius:"50%",background:"rgba(15,12,32,.85)",border:"1px solid rgba(90,82,224,.5)",display:"flex",alignItems:"center",justifyContent:"center",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)"}}>
+                  <span className="v-busydots" style={{color:"#5a52e0"}}><span/><span/><span/></span>
+                </div>
+                {/* Label beneath the spinner so the agent reads
+                    "Rendering video — ~30s left" without having to
+                    open the post. Pill style matches the status pill
+                    for visual continuity. */}
+                <div style={{padding:"3px 10px",background:"rgba(15,12,32,.88)",borderRadius:11,fontSize:9.5,fontWeight:700,color:"#fff",letterSpacing:".3px",textTransform:"uppercase",backdropFilter:"blur(6px)",boxShadow:"0 4px 10px rgba(0,0,0,.4)",whiteSpace:"nowrap"}}>
+                  Rendering · {remainEstimate}
+                </div>
+              </div>
+            );
+          }
+          if(renderFailed){
+            // Failed-render affordance — small red badge centered so
+            // the agent sees something is wrong at a glance. Clicking
+            // the card opens the detail panel which has the big Retry
+            // button. We don't put a retry button HERE because cards
+            // are small and a primary action inside a clickable card
+            // makes the click target ambiguous.
+            return (
+              <div title="The render didn't finish. Open the post to retry." style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",display:"flex",flexDirection:"column",alignItems:"center",gap:8,zIndex:4}}>
+                <div style={{width:54,height:54,borderRadius:"50%",background:"rgba(220,38,38,.92)",border:"1px solid rgba(255,255,255,.2)",display:"flex",alignItems:"center",justifyContent:"center",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)",color:"#fff"}}>
+                  <Ic name="AlertTriangle" size={22}/>
+                </div>
+                <div style={{padding:"3px 10px",background:"rgba(15,12,32,.88)",borderRadius:11,fontSize:9.5,fontWeight:700,color:"#fff",letterSpacing:".3px",textTransform:"uppercase",backdropFilter:"blur(6px)",boxShadow:"0 4px 10px rgba(0,0,0,.4)",whiteSpace:"nowrap"}}>
+                  Tap to retry
+                </div>
               </div>
             );
           }
@@ -4808,7 +4904,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
             (label + date/time) so the agent sees when it goes live
             without opening the post. */}
         <div style={{position:"absolute",top:10,left:10,padding:"4px 9px",background:tok.bg,color:tok.color,borderRadius:4,fontSize:9.5,fontWeight:700,letterSpacing:".3px",textTransform:"uppercase",display:"inline-flex",alignItems:"center",gap:5,boxShadow:"0 2px 8px rgba(0,0,0,.4)",backdropFilter:status==="draft"?"blur(4px)":"none"}}>
-          {status==="scheduled"||status==="pastdue"?<Ic name="Calendar" size={10}/>:<Ic name="Edit" size={10}/>}
+          <Ic name={tok.icon} size={10}/>
           <span>{tok.label}</span>
           {scheduled&&<><span style={{opacity:.65,fontWeight:500}}>·</span><span style={{fontWeight:600}}>{scheduled.toLocaleDateString("en-US",{month:"short",day:"numeric"})} · {scheduled.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}</span></>}
         </div>
@@ -4821,7 +4917,22 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
         <Ic name={postTypeIcon} size={11}/>
         {postTypeSubtitle}
       </div>
-      <div onClick={e=>{e.stopPropagation();onDelete(post.id);}} title="Delete post" style={{position:"absolute",top:8,right:8,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(220,38,38,.85)";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
+      {/* Download icon — only shown when the rendered video is ready.
+          Click → save the MP4 with a filename built from the listing
+          address. Sits to the LEFT of the trash icon (top-right corner
+          stack) so the most destructive action stays farthest from
+          where the eye lands first. */}
+      {post.renderedVideoUrl&&(
+        <a href={post.renderedVideoUrl} download={(post.listingAddr||"social-post").replace(/[^a-z0-9]+/gi,"-").toLowerCase()+".mp4"} onClick={e=>e.stopPropagation()} title="Download video" style={{position:"absolute",top:8,right:38,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s",textDecoration:"none"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
+          <Ic name="Download" size={11}/>
+        </a>
+      )}
+      {/* Trash icon — routes to the parent's confirm-delete modal
+          (same flow used by the detail panel's Delete button) instead
+          of calling onDelete directly. Keeps every delete path in the
+          app behind the standard ConfirmModal so the agent can never
+          lose a post to a stray click. */}
+      <div onClick={e=>{e.stopPropagation();onDelete(post);}} title="Delete post" style={{position:"absolute",top:8,right:8,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(220,38,38,.85)";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
         <Ic name="Trash" size={11}/>
       </div>
     </div>
@@ -4919,6 +5030,582 @@ function ConnectedAccountsPanel({agent}){
   );
 }
 
+// ── Post-created success overlay ────────────────────────────────────
+// Full-screen celebration shown for ~1.6s right after the agent clicks
+// CREATE in the composer. Three goals:
+//   1. Make "yes, your post was created" unmissable — the composer
+//      closes fast and the existing snap-to-card flight animation,
+//      while elegant, was too subtle (users reported "I clicked but
+//      nothing happened").
+//   2. Set expectations for what happens next — video posts kick off
+//      an async Shotstack render, so the copy tells the agent the
+//      video will appear in Recent posts shortly.
+//   3. Feel polished. Confetti + a satisfying check-draw + a soft pulse
+//      ring around the badge sells the moment.
+// Phase machine: enter (mounted, invisible) → show (animations run,
+// visible 1.4s) → exit (fades out 400ms) → onClose unmounts.
+function PostCreatedSuccess({post,onClose}){
+  const[phase,setPhase]=React.useState("enter");
+  React.useEffect(()=>{
+    // Kick "show" on the next frame so the entrance transition actually
+    // animates (CSS won't transition between two same-frame style sets).
+    requestAnimationFrame(()=>requestAnimationFrame(()=>setPhase("show")));
+    const t1=setTimeout(()=>setPhase("exit"),1500);
+    const t2=setTimeout(()=>onClose(),1900);
+    return()=>{clearTimeout(t1);clearTimeout(t2);};
+  },[onClose]);
+
+  // Headline + subtext keyed off the post payload. We tailor by:
+  //   - schedule state (future → "scheduled", else "created")
+  //   - post type (video gets a "rendering" hint so the agent knows
+  //     why the play button isn't there yet on the new card)
+  const scheduled=post.scheduledAt?new Date(post.scheduledAt):null;
+  const isFuture=scheduled&&scheduled.getTime()>Date.now();
+  const title=isFuture?"Post scheduled!":"Post created!";
+  const subMsg=isFuture
+    ?`Goes live ${scheduled.toLocaleDateString("en-US",{month:"short",day:"numeric"})} at ${scheduled.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}`
+    :post.postType==="video"
+      ?"Rendering your video — it'll appear in Recent posts the moment it's ready."
+      :post.postType==="carousel"
+        ?"Saved to your history. Ready to publish whenever you are."
+        :"Saved to your history. Ready to publish whenever you are.";
+
+  // Confetti: 44 pieces with deterministic-per-mount randomness. Burst
+  // origin is the center of the checkmark badge (top:84, left:50%);
+  // each piece has an outward angle biased UP and to the SIDES with a
+  // positive Y component baked in so gravity reads naturally. Shapes
+  // alternate between circle / square / wide-rect / tall-rect for the
+  // "real confetti" texture that pure squares can't achieve.
+  const confetti=React.useMemo(()=>{
+    const colors=["#5a52e0","#8b5cf6","#f4bd58","#34d399","#fb7185","#60a5fa","#f97316","#a78bfa","#ec4899","#22d3ee"];
+    const arr=[];
+    for(let i=0;i<44;i++){
+      const angle=-Math.PI/2+(Math.random()-0.5)*Math.PI*1.5;
+      const distance=140+Math.random()*240;
+      arr.push({
+        dx:Math.cos(angle)*distance,
+        // +60..160 gravity offset so the cloud sags downward as it
+        // expands — looks "thrown into the air" rather than "exploding
+        // in zero-g". Without this the burst feels mechanical.
+        dy:Math.sin(angle)*distance+60+Math.random()*100,
+        rotate:(Math.random()-0.5)*900,
+        color:colors[i%colors.length],
+        size:7+Math.random()*7,
+        delay:Math.random()*120,
+        duration:950+Math.random()*600,
+        shape:i%4===0?"circle":i%4===1?"rect":i%4===2?"rect-wide":"rect-tall",
+      });
+    }
+    return arr;
+  },[]);
+
+  return (
+    <div role="status" aria-live="polite" style={{
+      position:"fixed",inset:0,zIndex:3000,
+      display:"flex",alignItems:"center",justifyContent:"center",
+      background:phase==="exit"?"rgba(15,23,32,0)":"rgba(15,23,32,.55)",
+      backdropFilter:phase==="exit"?"blur(0px)":"blur(8px)",
+      WebkitBackdropFilter:phase==="exit"?"blur(0px)":"blur(8px)",
+      transition:"background .35s ease, backdrop-filter .35s ease",
+      pointerEvents:phase==="exit"?"none":"auto",
+    }}>
+      <div style={{
+        position:"relative",
+        background:"#fff",
+        borderRadius:22,
+        padding:"42px 56px 36px",
+        boxShadow:"0 30px 80px rgba(0,0,0,.45), 0 0 0 1px rgba(90,82,224,.18)",
+        textAlign:"center",
+        transform:phase==="enter"?"scale(.7) translateY(20px)":phase==="exit"?"scale(.94) translateY(-8px)":"scale(1) translateY(0)",
+        opacity:phase==="enter"?0:phase==="exit"?0:1,
+        transition:"transform .5s cubic-bezier(.16,1.2,.3,1), opacity .35s ease",
+        minWidth:380,maxWidth:440,
+      }}>
+        {/* Confetti layer. Each piece transitions from (0,0) at center
+            to (dx,dy) with rotation; opacity fades out at the tail end
+            of the transit so pieces don't snap-disappear. Pointer-events
+            off so they never block backdrop clicks. */}
+        <div aria-hidden style={{position:"absolute",inset:0,pointerEvents:"none",overflow:"visible"}}>
+          {confetti.map((p,i)=>(
+            <div key={i} style={{
+              position:"absolute",
+              top:84,left:"50%",
+              width:p.shape==="rect-wide"?p.size*1.6:p.shape==="rect-tall"?p.size*.5:p.size,
+              height:p.shape==="rect-wide"?p.size*.45:p.shape==="rect-tall"?p.size*1.6:p.size,
+              marginLeft:-(p.shape==="rect-wide"?p.size*0.8:p.shape==="rect-tall"?p.size*0.25:p.size*0.5),
+              marginTop:-(p.shape==="rect-wide"?p.size*0.225:p.shape==="rect-tall"?p.size*0.8:p.size*0.5),
+              background:p.color,
+              borderRadius:p.shape==="circle"?"50%":2,
+              boxShadow:"0 1px 3px rgba(0,0,0,.18)",
+              transform:phase==="show"||phase==="exit"
+                ?`translate(${p.dx}px, ${p.dy}px) rotate(${p.rotate}deg)`
+                :"translate(0, 0) rotate(0deg)",
+              opacity:phase==="show"?1:phase==="exit"?0:0,
+              transition:`transform ${p.duration}ms cubic-bezier(.14,.65,.35,1) ${p.delay}ms, opacity .5s ease ${Math.max(0,p.duration-300+p.delay)}ms`,
+              willChange:"transform,opacity",
+            }}/>
+          ))}
+        </div>
+
+        {/* Checkmark badge — purple gradient circle with stroke-drawn
+            tick + an expanding ring pulse for extra "ta-da". Stays on
+            top of confetti (zIndex:2) so the visual focal point is
+            clear: the burst radiates FROM this badge. */}
+        <div style={{
+          width:96,height:96,margin:"0 auto 20px",
+          borderRadius:"50%",
+          background:"linear-gradient(135deg, #5a52e0, #8b5cf6)",
+          display:"flex",alignItems:"center",justifyContent:"center",
+          boxShadow:"0 14px 30px rgba(90,82,224,.5), 0 0 0 10px rgba(90,82,224,.10)",
+          transform:phase==="show"||phase==="exit"?"scale(1)":"scale(.4)",
+          opacity:phase==="show"||phase==="exit"?1:0,
+          transition:"transform .55s cubic-bezier(.16,1.4,.3,1) .1s, opacity .35s ease .1s",
+          position:"relative",zIndex:2,
+        }}>
+          {/* Pulse ring — expands outward and fades. Triggers once on
+              show; the .35s delay matches the badge scale-in so the
+              ring reads as "ka-CHUNK" after the badge lands. */}
+          <div style={{
+            position:"absolute",inset:-10,borderRadius:"50%",
+            border:"2px solid rgba(90,82,224,.5)",
+            transform:phase==="show"||phase==="exit"?"scale(1.5)":"scale(1)",
+            opacity:phase==="show"||phase==="exit"?0:.8,
+            transition:"transform 1.2s ease-out .35s, opacity 1.2s ease-out .35s",
+          }}/>
+          {/* Animated stroke-draw check. The path is 44px long
+              (approximate), so stroke-dasharray:44 + offset:44 hides
+              it; transitioning offset to 0 draws it. */}
+          <svg width="50" height="50" viewBox="0 0 50 50" fill="none" style={{position:"relative",zIndex:2}}>
+            <path d="M12 25 L22 35 L38 16"
+              stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"
+              strokeDasharray="44"
+              strokeDashoffset={phase==="show"||phase==="exit"?0:44}
+              style={{transition:"stroke-dashoffset .55s cubic-bezier(.4,0,.2,1) .35s"}}
+            />
+          </svg>
+        </div>
+
+        <h2 style={{
+          fontSize:26,fontWeight:800,color:"#0f1720",
+          margin:0,marginBottom:8,
+          letterSpacing:"-.01em",
+        }}>{title}</h2>
+        <p style={{
+          fontSize:13.5,color:"#475569",
+          margin:0,lineHeight:1.5,
+        }}>{subMsg}</p>
+      </div>
+    </div>
+  );
+}
+
+// Shared button style helper for PostDetailPanel actions. Three
+// variants (primary purple / secondary white / danger outlined red),
+// plus a disabled state used while the video render is in flight so
+// Download/Copy-link gray out instead of being hidden — agents see
+// what'll be available once the render finishes.
+function detailBtnStyle(variant,disabled){
+  const base={
+    padding:"10px 14px",
+    borderRadius:8,
+    fontSize:12,
+    fontWeight:700,
+    cursor:disabled?"not-allowed":"pointer",
+    display:"inline-flex",
+    alignItems:"center",
+    justifyContent:"center",
+    gap:7,
+    letterSpacing:".3px",
+    transition:"transform .15s, background .15s, box-shadow .15s, border-color .15s",
+    opacity:disabled?.45:1,
+  };
+  if(variant==="primary"){
+    return{...base,background:"#5a52e0",color:"#fff",border:"1px solid #5a52e0",boxShadow:"0 2px 8px rgba(90,82,224,.3)"};
+  }
+  if(variant==="danger"){
+    return{...base,background:"#fff",color:"#ef4444",border:"1px solid #fecaca"};
+  }
+  return{...base,background:"#fff",color:"#334155",border:"1px solid #e2e8f0"};
+}
+
+// ── Post detail panel ──────────────────────────────────────────────
+// Opens when the agent clicks a Recent post card. Matches the Buffer /
+// Later / Loomly pattern: card click = preview + metadata + actions,
+// composer only opens from the explicit "Edit" button. This split
+// keeps the dashboard glanceable — the agent can browse posts, watch
+// renders, copy links, and duplicate without descending into the
+// heavyweight editor.
+//
+// Layout: 2-column.
+//   • Left  — preview. Video player (autoplays) once rendered, photo
+//             card with rendering hint otherwise.
+//   • Right — status pill, meta rows (length, created, render state),
+//             platform chips, caption excerpt, action grid.
+//
+// Action grid (2 columns):
+//   Edit · Duplicate
+//   Download · Copy link    ← video posts only, gated on renderedVideoUrl
+//   Reschedule · Delete
+function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,setToast}){
+  const[mounted,setMounted]=React.useState(false);
+  React.useEffect(()=>{
+    requestAnimationFrame(()=>setMounted(true));
+  },[]);
+  React.useEffect(()=>{
+    const h=(e)=>{if(e.key==="Escape")onClose();};
+    window.addEventListener("keydown",h);
+    return()=>window.removeEventListener("keydown",h);
+  },[onClose]);
+
+  const scheduled=post.scheduledAt?new Date(post.scheduledAt):null;
+  const isFuture=scheduled&&scheduled.getTime()>Date.now();
+  const status=!scheduled?"draft":isFuture?"scheduled":"pastdue";
+  const STATUS_TOKENS={
+    draft:    {bg:"#f1f5f9",color:"#334155",border:"#cbd5e1",label:"Draft",icon:"Edit"},
+    scheduled:{bg:"#fef3c7",color:"#92400e",border:"#fcd34d",label:"Scheduled",icon:"Calendar"},
+    pastdue:  {bg:"#fee2e2",color:"#991b1b",border:"#fca5a5",label:"Past due",icon:"AlertTriangle"},
+  };
+  const tok=STATUS_TOKENS[status];
+
+  const isVideo=post.postType==="video";
+  const hasVideo=!!post.renderedVideoUrl;
+  const createdMsAgo=Date.now()-new Date(post.createdAt||0).getTime();
+  // Same 5-minute window the card uses — newer = expect render in
+  // progress; older without a URL = render failed / never started.
+  const isRendering=isVideo&&!hasVideo&&createdMsAgo<90*1000;
+  // "Stale" = video post with no URL that's past the rendering window.
+  // Could mean: render failed silently, agent killed it before it
+  // finished, or the post predates the render pipeline. Either way we
+  // offer a Retry render button so the agent can recover without
+  // having to delete + re-create.
+  const isStale=isVideo&&!hasVideo&&!isRendering;
+  const[retrying,setRetrying]=React.useState(false);
+  const handleRetryRender=async()=>{
+    if(!window.vSocialApi)return;
+    setRetrying(true);
+    try{
+      await window.vSocialApi.renderPost(post.id);
+      setToast&&setToast("Render restarted — checking back in a few seconds…","");
+    }catch(e){
+      setToast&&setToast("Couldn't start render: "+(e?.message||"unknown error"),"");
+      setRetrying(false);
+    }
+    // Leave `retrying` true so the button stays in its loading state
+    // until the parent re-fetches and re-mounts us with fresh data
+    // (the polling loop in SocialMarketingPage handles that within 6s).
+  };
+
+  const platforms=Array.isArray(post.platforms)?post.platforms:[];
+  const PLATFORM_LABELS={instagram:"Instagram",facebook:"Facebook",linkedin:"LinkedIn",tiktok:"TikTok"};
+  const PLATFORM_COLORS={instagram:"#E1306C",facebook:"#1877F2",linkedin:"#0A66C2",tiktok:"#000"};
+
+  const photoCount=(post.photoOrder||[]).filter(p=>p&&p.included).length||(post.photoOrder||[]).length||0;
+  const slot=post.tone==="energetic"?2000:post.tone==="luxury"?5000:3500;
+  const videoSec=Math.round(slot*(photoCount+1)/1000);
+  const carouselSec=Math.round(slot*photoCount/1000);
+  const lengthLabel=post.postType==="photo"
+    ?"Single photo"
+    :post.postType==="carousel"
+      ?`${carouselSec}s · ${photoCount} ${photoCount===1?"photo":"photos"}`
+      :`${videoSec}s · ${photoCount} ${photoCount===1?"photo":"photos"}`;
+
+  // Programmatic download: build an anchor with `download` attr and
+  // click it. Works for cross-origin URLs as long as the response
+  // doesn't disallow it — Shotstack's CDN serves with permissive CORS.
+  const handleDownload=()=>{
+    if(!post.renderedVideoUrl)return;
+    const a=document.createElement("a");
+    a.href=post.renderedVideoUrl;
+    a.download=(post.listingAddr||"social-post").replace(/[^a-z0-9]+/gi,"-").toLowerCase()+".mp4";
+    document.body.appendChild(a);a.click();a.remove();
+    setToast&&setToast("Downloading video…","");
+  };
+  const handleCopyLink=async()=>{
+    if(!post.renderedVideoUrl)return;
+    try{
+      await navigator.clipboard.writeText(post.renderedVideoUrl);
+      setToast&&setToast("Video link copied","");
+    }catch{
+      setToast&&setToast("Couldn't copy — clipboard blocked","");
+    }
+  };
+
+  return (
+    <div onClick={onClose} style={{
+      position:"fixed",inset:0,zIndex:1900,
+      background:mounted?"rgba(15,23,32,.65)":"rgba(15,23,32,0)",
+      backdropFilter:mounted?"blur(6px)":"blur(0px)",
+      WebkitBackdropFilter:mounted?"blur(6px)":"blur(0px)",
+      transition:"background .3s ease, backdrop-filter .3s ease",
+      display:"flex",alignItems:"center",justifyContent:"center",
+      padding:24,
+    }}>
+      <div onClick={e=>e.stopPropagation()} style={{
+        background:"#fff",borderRadius:16,width:"100%",
+        maxWidth:920,maxHeight:"calc(100vh - 48px)",
+        display:"flex",flexDirection:"column",
+        boxShadow:"0 30px 80px rgba(0,0,0,.45)",
+        overflow:"hidden",
+        transform:mounted?"scale(1) translateY(0)":"scale(.94) translateY(20px)",
+        opacity:mounted?1:0,
+        transition:"transform .4s cubic-bezier(.2,.9,.3,1.05), opacity .25s ease",
+      }}>
+        {/* Header — purple gradient bar matching the hero. Lists the
+            listing address + city for orient and a close X. */}
+        <div style={{
+          padding:"16px 20px",
+          background:"linear-gradient(135deg, #5a52e0 0%, #8b5cf6 100%)",
+          color:"#fff",
+          display:"flex",alignItems:"center",gap:14,
+          flexShrink:0,
+        }}>
+          <Ic name="Send" size={18}/>
+          <div style={{flex:1,minWidth:0}}>
+            <div style={{fontSize:13,fontWeight:700,lineHeight:1.2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{post.listingAddr}</div>
+            <div style={{fontSize:11,opacity:.85,marginTop:2}}>{post.listingCity||"Post details"}</div>
+          </div>
+          <button onClick={onClose} title="Close (Esc)" style={{width:32,height:32,borderRadius:"50%",background:"rgba(255,255,255,.18)",border:"1px solid rgba(255,255,255,.25)",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,.30)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,.18)";}}>
+            <Ic name="X" size={15}/>
+          </button>
+        </div>
+
+        {/* Body — 2-column. Preview on the left (dark), metadata + actions
+            on the right (light). Both scroll independently if content
+            overflows so the action grid is always reachable. */}
+        <div style={{display:"flex",flex:1,minHeight:0,overflow:"hidden"}}>
+          {/* LEFT — preview */}
+          <div style={{flex:"1.05 1 0",background:"#0f172a",display:"flex",alignItems:"center",justifyContent:"center",padding:20,minWidth:0,maxHeight:"calc(100vh - 130px)"}}>
+            {hasVideo?(
+              // Explicit aspect-ratio + object-fit:cover prevents the
+              // poster-loads-letterboxed → video-fills flash that we
+              // saw with object-fit:contain. Poster now fills the box
+              // (cropped if needed) so the transition to video is
+              // dimensionally identical.
+              (()=>{const ar=post.aspectRatio==="16:9"?"16 / 9":post.aspectRatio==="1:1"?"1 / 1":"9 / 16";return (
+                <video src={post.renderedVideoUrl} poster={post.primaryPhoto} controls autoPlay playsInline style={{maxWidth:"100%",maxHeight:"calc(100vh - 170px)",aspectRatio:ar,borderRadius:8,boxShadow:"0 10px 30px rgba(0,0,0,.5)",background:"#000",objectFit:"cover"}}/>
+              );})()
+            ):(
+              <div style={{position:"relative",width:"100%",maxWidth:300,aspectRatio:"9 / 16",borderRadius:10,overflow:"hidden",boxShadow:"0 10px 30px rgba(0,0,0,.5)",backgroundImage:`url("${post.primaryPhoto}")`,backgroundSize:"cover",backgroundPosition:"center"}}>
+                <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.75), transparent 55%)"}}/>
+                {isRendering&&(
+                  <div style={{position:"absolute",inset:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:14}}>
+                    <div style={{padding:"12px 16px",background:"rgba(15,12,32,.88)",borderRadius:12,border:"1px solid rgba(90,82,224,.5)",display:"flex",alignItems:"center",gap:10,color:"#fff",fontSize:12,fontWeight:600,backdropFilter:"blur(8px)"}}>
+                      <span className="v-busydots" style={{color:"#5a52e0"}}><span/><span/><span/></span>
+                      Rendering video…
+                    </div>
+                    <div style={{fontSize:10.5,color:"rgba(255,255,255,.7)",textAlign:"center",maxWidth:240,lineHeight:1.4}}>Typically 30–60 seconds. This panel refreshes automatically.</div>
+                  </div>
+                )}
+                {isStale&&(
+                  <div style={{position:"absolute",inset:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:14,padding:16}}>
+                    <div style={{padding:"12px 16px",background:"rgba(220,38,38,.92)",borderRadius:12,display:"flex",alignItems:"center",gap:10,color:"#fff",fontSize:12,fontWeight:600,backdropFilter:"blur(8px)",boxShadow:"0 8px 20px rgba(0,0,0,.4)"}}>
+                      <Ic name="AlertTriangle" size={14}/>
+                      Render didn't finish
+                    </div>
+                    <div style={{fontSize:10.5,color:"rgba(255,255,255,.85)",textAlign:"center",maxWidth:240,lineHeight:1.45}}>The video render didn't complete the first time. Tap retry to kick off a fresh render.</div>
+                    <button onClick={handleRetryRender} disabled={retrying} style={{padding:"9px 18px",background:"#fff",color:"#5a52e0",border:"none",borderRadius:8,fontSize:12,fontWeight:800,cursor:retrying?"wait":"pointer",letterSpacing:".5px",display:"inline-flex",alignItems:"center",gap:7,boxShadow:"0 6px 16px rgba(0,0,0,.4)",opacity:retrying?.75:1}}>
+                      <Ic name="RotateCcw" size={13}/>
+                      {retrying?"Retrying…":"Retry render"}
+                    </button>
+                  </div>
+                )}
+                <div style={{position:"absolute",bottom:14,left:16,right:16,color:"#fff"}}>
+                  <div style={{fontSize:13,fontWeight:700,textShadow:"0 2px 6px rgba(0,0,0,.6)",lineHeight:1.25}}>{post.listingAddr}</div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* RIGHT — details + actions */}
+          <div style={{flex:"1 1 0",padding:"22px 24px 24px",display:"flex",flexDirection:"column",gap:14,minWidth:0,overflow:"auto",background:"#f8fafc"}}>
+            {/* Status pill — at top of right column so it's the first
+                read after the photo. Schedule date inlines when set. */}
+            <div>
+              <div style={{display:"inline-flex",alignItems:"center",gap:6,padding:"5px 10px",background:tok.bg,color:tok.color,border:"1px solid "+tok.border,borderRadius:6,fontSize:10.5,fontWeight:700,letterSpacing:".4px",textTransform:"uppercase"}}>
+                <Ic name={tok.icon} size={11}/>
+                <span>{tok.label}</span>
+                {scheduled&&<><span style={{opacity:.55}}>·</span><span style={{fontWeight:600}}>{scheduled.toLocaleDateString("en-US",{month:"short",day:"numeric"})} · {scheduled.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}</span></>}
+              </div>
+            </div>
+
+            {/* Meta rows — at-a-glance facts about the post */}
+            <div style={{display:"flex",flexDirection:"column",gap:8,fontSize:12,color:"#475569"}}>
+              <div style={{display:"flex",alignItems:"center",gap:8}}>
+                <Ic name={post.postType==="photo"?"Square":post.postType==="carousel"?"Layers":"Video"} size={13} style={{color:"#5a52e0"}}/>
+                <span>{lengthLabel}</span>
+              </div>
+              <div style={{display:"flex",alignItems:"center",gap:8}}>
+                <Ic name="Calendar" size={13} style={{color:"#5a52e0"}}/>
+                <span>Created {new Date(post.createdAt).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}</span>
+              </div>
+              {isVideo&&(
+                <div style={{display:"flex",alignItems:"center",gap:8}}>
+                  <Ic name={hasVideo?"Play":isStale?"AlertTriangle":"RotateCcw"} size={13} style={{color:hasVideo?"#22c55e":isRendering?"#f59e0b":isStale?"#dc2626":"#94a3b8"}}/>
+                  <span style={{color:hasVideo?"#16a34a":isRendering?"#b45309":isStale?"#b91c1c":"#64748b",fontWeight:600}}>{hasVideo?"Video ready":isRendering?"Rendering…":isStale?"Render didn't finish":"Render not started"}</span>
+                  {isStale&&(
+                    <button onClick={handleRetryRender} disabled={retrying} style={{marginLeft:6,padding:"3px 9px",fontSize:10.5,fontWeight:700,background:"#5a52e0",color:"#fff",border:"none",borderRadius:5,cursor:retrying?"wait":"pointer",letterSpacing:".3px",textTransform:"uppercase",opacity:retrying?.7:1}}>{retrying?"Retrying…":"Retry"}</button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Platforms — chips with each connected platform color */}
+            <div>
+              <div style={{fontSize:10.5,fontWeight:700,letterSpacing:".5px",textTransform:"uppercase",color:"#64748b",marginBottom:6}}>Posts to</div>
+              {platforms.length===0?(
+                <div style={{fontSize:12,color:"#94a3b8",fontStyle:"italic"}}>No platforms selected</div>
+              ):(
+                <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
+                  {platforms.map(pl=>(
+                    <span key={pl} style={{display:"inline-flex",alignItems:"center",gap:5,padding:"4px 9px",background:"#fff",border:"1px solid #e2e8f0",borderRadius:14,fontSize:11,color:"#0f1720",fontWeight:600}}>
+                      <span style={{width:8,height:8,borderRadius:"50%",background:PLATFORM_COLORS[pl]||"#94a3b8"}}/>
+                      {PLATFORM_LABELS[pl]||pl}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Caption preview — capped at 120px, scrolls. Pre-wrap so
+                the agent sees the line breaks they actually wrote. */}
+            {post.caption&&(
+              <div>
+                <div style={{fontSize:10.5,fontWeight:700,letterSpacing:".5px",textTransform:"uppercase",color:"#64748b",marginBottom:6}}>Caption</div>
+                <div style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:8,padding:"10px 12px",fontSize:12,lineHeight:1.55,color:"#0f1720",maxHeight:120,overflow:"auto",whiteSpace:"pre-wrap"}}>{post.caption}</div>
+              </div>
+            )}
+
+            <div style={{flex:1,minHeight:8}}/>
+
+            {/* Action grid — 2 cols. Edit is primary, everything else
+                secondary, Delete is danger. Video-only actions render
+                conditionally so non-video posts don't have empty rows. */}
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+              <button onClick={onEdit} style={detailBtnStyle("primary")} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-1px)";e.currentTarget.style.boxShadow="0 4px 14px rgba(90,82,224,.45)";}} onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.boxShadow="0 2px 8px rgba(90,82,224,.3)";}}>
+                <Ic name="Edit" size={13}/> Edit
+              </button>
+              <button onClick={onDuplicate} style={detailBtnStyle("secondary")} onMouseEnter={e=>{e.currentTarget.style.borderColor="#5a52e0";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.borderColor="#e2e8f0";e.currentTarget.style.color="#334155";}}>
+                <Ic name="Copy" size={13}/> Duplicate
+              </button>
+              {isVideo&&(
+                <>
+                  <button onClick={handleDownload} disabled={!hasVideo} title={hasVideo?"Download MP4":"Available once the render finishes"} style={detailBtnStyle("secondary",!hasVideo)} onMouseEnter={e=>{if(!hasVideo)return;e.currentTarget.style.borderColor="#5a52e0";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.borderColor="#e2e8f0";e.currentTarget.style.color="#334155";}}>
+                    <Ic name="Download" size={13}/> Download
+                  </button>
+                  <button onClick={handleCopyLink} disabled={!hasVideo} title={hasVideo?"Copy a direct link to the video":"Available once the render finishes"} style={detailBtnStyle("secondary",!hasVideo)} onMouseEnter={e=>{if(!hasVideo)return;e.currentTarget.style.borderColor="#5a52e0";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.borderColor="#e2e8f0";e.currentTarget.style.color="#334155";}}>
+                    <Ic name="Link" size={13}/> Copy link
+                  </button>
+                </>
+              )}
+              <button onClick={onReschedule} style={detailBtnStyle("secondary")} onMouseEnter={e=>{e.currentTarget.style.borderColor="#5a52e0";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.borderColor="#e2e8f0";e.currentTarget.style.color="#334155";}}>
+                <Ic name="Calendar" size={13}/> {scheduled?"Reschedule":"Schedule"}
+              </button>
+              <button onClick={()=>onDelete(post)} style={detailBtnStyle("danger")} onMouseEnter={e=>{e.currentTarget.style.background="#fef2f2";e.currentTarget.style.borderColor="#ef4444";}} onMouseLeave={e=>{e.currentTarget.style.background="#fff";e.currentTarget.style.borderColor="#fecaca";}}>
+                <Ic name="Trash" size={13}/> Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Recent-posts filters bar ───────────────────────────────────────
+// Sits above the grid. Two pieces:
+//   • Status chips — All / Drafts / Rendering / Ready / Scheduled /
+//     Past due — each with a colored dot + live count. Click to filter.
+//   • Search input — filters posts by listing address (case-insensitive
+//     contains match). Sits flush right.
+// Filter state lives in SocialMarketingPage so URL sharing / persistence
+// can land later. v1: in-memory only.
+function SocialPostFilters({statusFilter,onStatusChange,query,onQueryChange,counts}){
+  const TABS=[
+    {key:"all",      label:"All",       color:"#5a52e0"},
+    {key:"draft",    label:"Drafts",    color:"#64748b"},
+    {key:"rendering",label:"Rendering", color:"#f59e0b"},
+    {key:"ready",    label:"Ready",     color:"#16a34a"},
+    {key:"scheduled",label:"Scheduled", color:"#b45309"},
+    {key:"pastdue",  label:"Past due",  color:"#dc2626"},
+  ];
+  return (
+    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:14,marginBottom:14,flexWrap:"wrap"}}>
+      <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+        {TABS.map(t=>{
+          const active=statusFilter===t.key;
+          const count=counts[t.key]||0;
+          // Hide chips with zero count EXCEPT "all" (always visible) and
+          // the currently active chip (otherwise filtering down to a
+          // category that then becomes 0 would yank the chip out from
+          // under the user's click).
+          if(count===0&&t.key!=="all"&&!active)return null;
+          return (
+            <button key={t.key} onClick={()=>onStatusChange(t.key)} style={{
+              padding:"6px 12px",
+              background:active?"#fff":"transparent",
+              color:active?"#0f1720":"#64748b",
+              border:"1px solid "+(active?"#5a52e0":"#e2e8f0"),
+              borderRadius:20,
+              fontSize:11.5,
+              fontWeight:active?700:600,
+              cursor:"pointer",
+              transition:"all .15s",
+              display:"inline-flex",alignItems:"center",gap:6,
+              boxShadow:active?"0 2px 8px rgba(90,82,224,.15)":"none",
+            }} onMouseEnter={e=>{if(!active)e.currentTarget.style.borderColor="#cbd5e1";}} onMouseLeave={e=>{if(!active)e.currentTarget.style.borderColor="#e2e8f0";}}>
+              <span style={{width:7,height:7,borderRadius:"50%",background:t.color}}/>
+              <span>{t.label}</span>
+              <span style={{fontSize:10,color:active?"#5a52e0":"#94a3b8",fontWeight:700,minWidth:12,textAlign:"center"}}>{count}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div style={{position:"relative",flex:"0 0 auto",minWidth:200,maxWidth:280}}>
+        <span style={{position:"absolute",top:"50%",left:10,transform:"translateY(-50%)",display:"flex",pointerEvents:"none",color:"#94a3b8"}}>
+          <Ic name="Search" size={13}/>
+        </span>
+        <input type="text" value={query} onChange={e=>onQueryChange(e.target.value)} placeholder="Search by address…" style={{
+          width:"100%",
+          padding:"7px 12px 7px 30px",
+          background:"#fff",
+          border:"1px solid #e2e8f0",
+          borderRadius:20,
+          fontSize:12,
+          color:"#0f1720",
+          outline:"none",
+          transition:"border-color .15s, box-shadow .15s",
+          boxSizing:"border-box",
+        }} onFocus={e=>{e.currentTarget.style.borderColor="#5a52e0";e.currentTarget.style.boxShadow="0 0 0 3px rgba(90,82,224,.12)";}} onBlur={e=>{e.currentTarget.style.borderColor="#e2e8f0";e.currentTarget.style.boxShadow="none";}}/>
+        {query&&(
+          <button onClick={()=>onQueryChange("")} title="Clear search" style={{position:"absolute",top:"50%",right:8,transform:"translateY(-50%)",width:18,height:18,borderRadius:"50%",border:"none",background:"#e2e8f0",color:"#64748b",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",padding:0}}>
+            <Ic name="X" size={10}/>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Classify a post into one of the filter chip categories. Mirrors the
+// status logic in RecentPostCard / PostDetailPanel so chip counts and
+// the badge on each card always agree.
+function classifyPostStatus(post){
+  const scheduled=post.scheduledAt?new Date(post.scheduledAt):null;
+  const isFuture=scheduled&&scheduled.getTime()>Date.now();
+  if(scheduled){return isFuture?"scheduled":"pastdue";}
+  // Unscheduled video posts: split into "rendering" (in flight, < 5
+  // min old, no URL yet) vs "ready" (URL present) vs "draft" (older
+  // failed/missing render — treat as draft so the agent can re-open
+  // and re-render). Non-video posts are always "draft" when not
+  // scheduled (they have no render step).
+  if(post.postType==="video"){
+    if(post.renderedVideoUrl)return"ready";
+    const ageMs=Date.now()-new Date(post.createdAt||0).getTime();
+    if(ageMs<90*1000)return"rendering";
+  }
+  return"draft";
+}
+
 function SocialMarketingPage({listings,agent,setToast}){
   // Initial state seeds from localStorage (instant; no flash of empty
   // grid). On mount, an async refresh below pulls the canonical list
@@ -4944,6 +5631,40 @@ function SocialMarketingPage({listings,agent,setToast}){
   // Video lightbox state — set to the post object when the agent
   // clicks the play overlay on a rendered card. null = closed.
   const[videoModalPost,setVideoModalPost]=useState(null);
+  // Detail-panel state — set to the post object when the agent clicks
+  // a Recent post card. The panel replaces the old click-to-edit
+  // behavior; the composer only opens from the panel's Edit button.
+  // This matches the Buffer / Later / Loomly pattern where a card
+  // click previews the post and explicit Edit drops into the editor.
+  const[detailPost,setDetailPost]=useState(null);
+  // Success overlay state — set to the post object when CREATE fires
+  // a flight event. Drives the full-screen "Post created!" celebration
+  // with confetti + check animation. Auto-clears after ~1.9s.
+  const[successPost,setSuccessPost]=useState(null);
+  // Filter chip + search state for the Recent posts grid. In-memory
+  // only in v1; URL persistence + saved filters can land later.
+  const[statusFilter,setStatusFilter]=useState("all");
+  const[searchQuery,setSearchQuery]=useState("");
+  // Track post IDs whose render JUST completed (URL just appeared) so
+  // we can show a "Video ready ▸ Watch" toast exactly once per post.
+  // Without this we'd re-fire the toast on every 6-second poll tick.
+  const announcedReadyRef=React.useRef(new Set());
+  React.useEffect(()=>{
+    recent.forEach(p=>{
+      if(p.postType==="video"&&p.renderedVideoUrl&&!announcedReadyRef.current.has(p.id)){
+        // Skip seed/legacy posts — only announce renders that completed
+        // within the last 2 minutes (otherwise reloading the page would
+        // spam toasts for every previously-rendered post). The 2-min
+        // window is conservative; the polling effect runs every 6s so
+        // any genuine completion gets flagged well within bounds.
+        const ageSec=(Date.now()-new Date(p.updatedAt||p.createdAt||0).getTime())/1000;
+        if(ageSec<120){
+          setToast&&setToast(`Video ready — ${p.listingAddr||"new post"}`,"");
+        }
+        announcedReadyRef.current.add(p.id);
+      }
+    });
+  },[recent,setToast]);
   // Render polling. After CREATE kicks off a Shotstack render, the
   // post row is saved with renderedVideoUrl=null and the MP4 lands
   // asynchronously via webhook. Without polling, the agent has to
@@ -4955,7 +5676,7 @@ function SocialMarketingPage({listings,agent,setToast}){
   useEffect(()=>{
     const pending=recent.some(p=>{
       const created=Date.now()-new Date(p.createdAt||0).getTime();
-      return p.postType==="video"&&!p.renderedVideoUrl&&created<5*60*1000;
+      return p.postType==="video"&&!p.renderedVideoUrl&&created<90*1000;
     });
     if(!pending)return;
     const t=setInterval(async()=>{
@@ -4995,6 +5716,11 @@ function SocialMarketingPage({listings,agent,setToast}){
     const handler=(e)=>{
       const{post,sourceRect,primaryPhoto}=e.detail||{};
       if(!post||!sourceRect)return;
+      // 0. Pop the success overlay. This sits on top of everything
+      //    (z-index 3000) and runs in parallel with the snap-to-card
+      //    flight — overlay reads as "yes! created!" while the flight
+      //    animation underneath quietly delivers the card to its slot.
+      setSuccessPost(post);
       // 1. Land the post in the grid immediately. The card renders
       //    underneath the flying element. We mark it as just-landed
       //    so its initial opacity is 0 — the flyer's settle phase
@@ -5041,15 +5767,92 @@ function SocialMarketingPage({listings,agent,setToast}){
     window.addEventListener("velocity:social-post-flight",handler);
     return()=>window.removeEventListener("velocity:social-post-flight",handler);
   },[setToast]);
+  // Card click now routes to the detail PANEL (not the composer).
+  // This matches Buffer / Later / Loomly: glance + actions live on
+  // the panel, the heavyweight composer only opens from "Edit". Lets
+  // the agent watch a rendered video, copy a link, duplicate, or
+  // delete without descending into the editor.
   const handleOpenRecent=(post)=>{
-    // Re-open the generator with the original listing + the saved
-    // post snapshot. The generator hydrates every state hook from the
-    // snapshot (caption, photo order, narration, schedule, tone, etc.)
-    // so the agent picks up exactly where they left off, and saving
-    // updates the same record in place (no duplicates in the grid).
+    // Refresh from server before opening — the post the user clicked
+    // may have updated (render completed) since the last poll tick.
+    setDetailPost(post);
+    loadSocialPostsAsync().then(list=>{
+      setRecent(list);
+      const fresh=list.find(p=>p.id===post.id);
+      if(fresh)setDetailPost(fresh);
+    }).catch(()=>{});
+  };
+  // Edit from the detail panel — opens the composer hydrated from the
+  // saved post. Reuses the existing reopen-post flow which the
+  // composer already handles correctly (in-place update, no dupe).
+  const handleEditFromDetail=()=>{
+    const post=detailPost;
+    if(!post)return;
     const L=(listings||[]).find(l=>l.id===post.listingId);
-    if(L){setReopenPost(post);setGeneratorListing(L);}
-    else{setToast&&setToast("Listing no longer available","");}
+    if(L){
+      setReopenPost(post);
+      setGeneratorListing(L);
+      setDetailPost(null);
+    }else{
+      setToast&&setToast("Listing no longer available","");
+    }
+  };
+  // Duplicate — clones the post with a fresh id + createdAt, drops
+  // the schedule so the duplicate is a draft, and (for video posts)
+  // kicks off a brand new Shotstack render. The clone lands in the
+  // grid via the snap-to-card flight animation so the agent sees
+  // exactly where it landed. The detail panel closes; the agent can
+  // re-open from the new card if they want to edit.
+  const handleDuplicate=async()=>{
+    const src=detailPost;
+    if(!src)return;
+    setDetailPost(null);
+    const newPost={
+      ...src,
+      id:undefined,                  // let saveSocialPostAsync assign a fresh API id
+      // Strip schedule + render output so the duplicate starts clean
+      scheduledAt:null,
+      renderedVideoUrl:null,
+      renderJobId:null,
+      narrationAudioUrl:null,
+      createdAt:new Date().toISOString(),
+      updatedAt:new Date().toISOString(),
+    };
+    try{
+      // Persist via the same API helper the composer uses. It returns
+      // the post with the server-assigned UUID — needed so we can fire
+      // the render against the real id.
+      const persisted=await saveSocialPostAsync(newPost);
+      // Refresh grid so the duplicate appears.
+      const list=await loadSocialPostsAsync();
+      setRecent(list);
+      if(persisted&&persisted.id&&newPost.postType==="video"&&window.vSocialApi){
+        // Kick the render — same fire-and-forget flow as CREATE.
+        try{await window.vSocialApi.renderPost(persisted.id);}catch(e){console.warn("[social] duplicate render failed:",e?.message||e);}
+      }
+      setToast&&setToast("Post duplicated · "+(newPost.postType==="video"?"Rendering video…":"Saved to Recent posts"),"");
+    }catch(e){
+      console.warn("[social] duplicate failed:",e?.message||e);
+      setToast&&setToast("Couldn't duplicate post","");
+    }
+  };
+  // Reschedule — simplest path: open the composer hydrated from the
+  // post. The agent uses the existing Schedule controls there and
+  // saves, which UPDATE-in-places the post row. v1: doesn't auto-jump
+  // to the schedule section; the composer scrolls naturally and the
+  // schedule controls are on screen at default scroll position.
+  const handleReschedule=()=>{
+    handleEditFromDetail();
+  };
+  // Two-step delete: first show the styled ConfirmModal (matches
+  // every other destructive action in the CRM — Delete Contact,
+  // Delete Group, etc.). Confirm fires the actual deletion. Both the
+  // RecentPostCard trash icon and the detail panel's Delete button
+  // hit `requestDeletePost(post)`; the modal then either confirms or
+  // dismisses. Keeps all delete paths behind one consistent UX.
+  const[confirmDeletePost,setConfirmDeletePost]=useState(null);
+  const requestDeletePost=(post)=>{
+    setConfirmDeletePost(post);
   };
   const handleDeletePost=(id)=>{
     // Optimistic UI: remove from local state immediately so the card
@@ -5059,7 +5862,38 @@ function SocialMarketingPage({listings,agent,setToast}){
     setRecent(prev=>prev.filter(p=>p.id!==id));
     void deleteSocialPostAsync(id);
     setToast&&setToast("Post deleted","");
+    // If the detail panel was open on this post, close it — the post
+    // it was showing no longer exists.
+    setDetailPost(prev=>prev&&prev.id===id?null:prev);
   };
+
+  // Apply status filter + search to the recent posts list. Done at
+  // render time (not stored) so the source of truth stays in `recent`
+  // and the filter/search are pure derivations.
+  const filteredRecent=React.useMemo(()=>{
+    let list=recent;
+    if(statusFilter!=="all"){
+      list=list.filter(p=>classifyPostStatus(p)===statusFilter);
+    }
+    const q=(searchQuery||"").trim().toLowerCase();
+    if(q){
+      list=list.filter(p=>{
+        const addr=(p.listingAddr||"").toLowerCase();
+        const city=(p.listingCity||"").toLowerCase();
+        const caption=(p.caption||"").toLowerCase();
+        return addr.includes(q)||city.includes(q)||caption.includes(q);
+      });
+    }
+    return list;
+  },[recent,statusFilter,searchQuery]);
+  // Counts for the filter chips. Computed once per `recent` change so
+  // chip badges stay in sync as posts move between buckets (e.g., a
+  // rendering post flipping to ready).
+  const filterCounts=React.useMemo(()=>{
+    const c={all:recent.length,draft:0,rendering:0,ready:0,scheduled:0,pastdue:0};
+    recent.forEach(p=>{const k=classifyPostStatus(p);c[k]=(c[k]||0)+1;});
+    return c;
+  },[recent]);
 
   return (
     <div style={{flex:1,padding:"28px 36px 60px",background:"#f8fafc",minHeight:0,overflow:"auto"}}>
@@ -5113,6 +5947,18 @@ function SocialMarketingPage({listings,agent,setToast}){
               screenful, we'll add a sticky scroll-aware toolbar button
               (Buffer/Hootsuite pattern) — Phase 2 polish. */}
         </div>
+        {/* Status chip filters + search — only show once there's
+            something to filter through. Below 3 posts the filters are
+            noise; above that they earn their pixels. */}
+        {recent.length>=3&&(
+          <SocialPostFilters
+            statusFilter={statusFilter}
+            onStatusChange={setStatusFilter}
+            query={searchQuery}
+            onQueryChange={setSearchQuery}
+            counts={filterCounts}
+          />
+        )}
         {recent.length===0?(
           <div style={{padding:"50px 20px",textAlign:"center",background:"#fff",borderRadius:12,border:"1px dashed #cbd5e1",color:"#64748b"}}>
             <div style={{width:64,height:64,margin:"0 auto 14px",borderRadius:"50%",background:"linear-gradient(135deg, #ede9fe 0%, #c4b5fd 100%)",display:"flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",boxShadow:"0 4px 12px rgba(90,82,224,.18)"}}>
@@ -5121,10 +5967,22 @@ function SocialMarketingPage({listings,agent,setToast}){
             <div style={{fontSize:14,fontWeight:600,color:"#0f1720",marginBottom:4}}>No posts yet</div>
             <div style={{fontSize:12.5,maxWidth:360,margin:"0 auto"}}>Click <b>Create New Post</b> above to turn any listing into an animated social post in under a minute.</div>
           </div>
+        ):filteredRecent.length===0?(
+          // Empty STATE for filter — different copy than no-posts at all.
+          // Includes a Clear filters button so the agent never gets stuck
+          // staring at "no posts" when 50 posts exist behind a chip.
+          <div style={{padding:"40px 20px",textAlign:"center",background:"#fff",borderRadius:12,border:"1px dashed #cbd5e1",color:"#64748b"}}>
+            <div style={{width:48,height:48,margin:"0 auto 12px",borderRadius:"50%",background:"#f1f5f9",display:"flex",alignItems:"center",justifyContent:"center",color:"#94a3b8"}}>
+              <Ic name="Search" size={22}/>
+            </div>
+            <div style={{fontSize:13,fontWeight:600,color:"#0f1720",marginBottom:4}}>No posts match those filters</div>
+            <div style={{fontSize:12,marginBottom:12}}>Try a different status or clear the search.</div>
+            <button onClick={()=>{setStatusFilter("all");setSearchQuery("");}} style={{padding:"7px 14px",background:"#fff",border:"1px solid #5a52e0",color:"#5a52e0",borderRadius:6,fontSize:11.5,fontWeight:700,cursor:"pointer"}}>Clear filters</button>
+          </div>
         ):(
           <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill, minmax(180px, 1fr))",gap:14}}>
-            {recent.map(p=>(
-              <RecentPostCard key={p.id} post={p} onOpen={()=>handleOpenRecent(p)} onDelete={handleDeletePost} onWatch={(post)=>setVideoModalPost(post)} justLanded={justLandedId===p.id&&flight?.phase!=="settle"}/>
+            {filteredRecent.map(p=>(
+              <RecentPostCard key={p.id} post={p} onOpen={()=>handleOpenRecent(p)} onDelete={requestDeletePost} onWatch={(post)=>setVideoModalPost(post)} justLanded={justLandedId===p.id&&flight?.phase!=="settle"}/>
             ))}
           </div>
         )}
@@ -5144,7 +6002,68 @@ function SocialMarketingPage({listings,agent,setToast}){
           videoUrl={videoModalPost.renderedVideoUrl}
           posterUrl={videoModalPost.primaryPhoto}
           addr={videoModalPost.listingAddr}
+          aspectRatio={videoModalPost.aspectRatio}
           onClose={()=>setVideoModalPost(null)}
+        />
+      )}
+      {/* Post detail panel — preview + actions. The new card-click
+          target (replaces direct-into-composer). Edit button bridges
+          back to the existing reopen-post flow when the agent wants
+          to actually modify content. Delete routes to the standard
+          ConfirmModal at the bottom of this tree (same as the card
+          trash icon). */}
+      {detailPost&&(
+        <PostDetailPanel
+          post={detailPost}
+          onClose={()=>setDetailPost(null)}
+          onEdit={handleEditFromDetail}
+          onDuplicate={handleDuplicate}
+          onDelete={requestDeletePost}
+          onReschedule={handleReschedule}
+          setToast={setToast}
+        />
+      )}
+      {/* Standard ConfirmModal for post deletion. Matches the pattern
+          used by Delete Contact / Delete Group / Delete Lead — red
+          header, item name + descriptive sub-text, No / Yes buttons.
+          Fires from BOTH the card's trash icon and the detail panel's
+          Delete action so there's exactly one confirmation UX. */}
+      {confirmDeletePost&&typeof window.ConfirmModal!=="undefined"&&(
+        <window.ConfirmModal
+          open
+          destructive
+          icon={<Ic name="Send" size={16} style={{color:"#fff"}}/>}
+          title="Delete Post"
+          itemName={confirmDeletePost.listingAddr||"Social post"}
+          message={(()=>{
+            // Tailor the warning by what's actually attached so the
+            // agent knows what they're losing. Scheduled posts get an
+            // extra line; rendered videos get one too (the MP4 goes
+            // with the post row in our DB).
+            const bits=[];
+            const scheduled=confirmDeletePost.scheduledAt?new Date(confirmDeletePost.scheduledAt):null;
+            const isFuture=scheduled&&scheduled.getTime()>Date.now();
+            if(isFuture)bits.push("scheduled publish time");
+            if(confirmDeletePost.renderedVideoUrl)bits.push("rendered video");
+            if(confirmDeletePost.caption)bits.push("caption");
+            const extras=bits.length?` Removes its ${bits.join(", ")} from your history.`:"";
+            return `Permanently Delete this Social Post?${extras}`;
+          })()}
+          onClose={()=>setConfirmDeletePost(null)}
+          onConfirm={()=>{
+            handleDeletePost(confirmDeletePost.id);
+            setConfirmDeletePost(null);
+          }}
+        />
+      )}
+      {/* Post-created success overlay — full-screen celebration with
+          confetti + check animation. Sits on z-index 3000 (above
+          everything) and auto-clears after ~1.9s. Fired by the same
+          flight event the snap-to-card animation listens to. */}
+      {successPost&&(
+        <PostCreatedSuccess
+          post={successPost}
+          onClose={()=>setSuccessPost(null)}
         />
       )}
       {/* Snap-to-card flying clone — portal to body so it floats above

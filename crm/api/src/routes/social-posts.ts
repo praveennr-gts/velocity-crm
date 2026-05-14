@@ -72,6 +72,11 @@ const PostBody = z.object({
   tone:                     z.enum(TONES),
   voice:                    z.string().max(64).optional(),
   music:                    z.string().max(64).optional(),
+  // Composer volume slider values. Three discrete steps to match the
+  // 3-stop UI control. Render route maps these to Shotstack's 0..1
+  // linear volume scale via VOLUME_LEVELS (shotstack-spec.ts).
+  musicVolume:              z.enum(['low', 'medium', 'high']).optional(),
+  voiceVolume:              z.enum(['low', 'medium', 'high']).optional(),
 
   customHeadline:           z.string().max(500).nullish(),
   customSubhead:            z.string().max(500).nullish(),
@@ -192,6 +197,8 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       tone:             body.tone,
       voice:            body.voice ?? 'none',
       music:            body.music ?? 'none',
+      musicVolume:      body.musicVolume ?? 'medium',
+      voiceVolume:      body.voiceVolume ?? 'medium',
       customHeadline:   body.customHeadline ?? null,
       customSubhead:    body.customSubhead ?? null,
       customStatus:     body.customStatus ?? null,
@@ -252,6 +259,8 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     if (body.tone            !== undefined) update.tone            = body.tone;
     if (body.voice           !== undefined) update.voice           = body.voice;
     if (body.music           !== undefined) update.music           = body.music;
+    if (body.musicVolume     !== undefined) update.musicVolume     = body.musicVolume;
+    if (body.voiceVolume     !== undefined) update.voiceVolume     = body.voiceVolume;
     if (body.customHeadline  !== undefined) update.customHeadline  = body.customHeadline;
     if (body.customSubhead   !== undefined) update.customSubhead   = body.customSubhead;
     if (body.customStatus    !== undefined) update.customStatus    = body.customStatus;
@@ -508,7 +517,11 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
           const b64 = voiceoverUrl.slice('data:audio/mp3;base64,'.length);
           const bytes = Buffer.from(b64, 'base64');
           try {
-            voiceoverUrl = await uploadToShotstack(bytes, `voice:${id}`);
+            // The data URL is "data:audio/mp3;base64,..." — pass .mp3
+            // as the filename so Shotstack's ingest can detect the
+            // file type during processing. Without an extension the
+            // processing step fails and we fall back to silent render.
+            voiceoverUrl = await uploadToShotstack(bytes, `voice:${id}`, `voice-${id}.mp3`);
             req.log.info({ postId: id }, 'voiceover uploaded to Shotstack CDN');
           } catch (uErr: any) {
             req.log.warn({ err: uErr, postId: id }, 'Shotstack voice upload failed — render proceeds silent');
@@ -533,7 +546,133 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     // voiceoverUrl by this point is either a Shotstack CDN URL (live
     // mode, post-ingest), a data: URL (mock mode, OK because mock
     // doesn't fetch), or undefined (no voice, or upload failed).
-    // All three are safe to pass through to buildShotstackEdit.
+    // Build the overlay payload — status pill + address + price +
+    // stats composited over the photos. Pull listing data (price /
+    // beds / baths / sqft) as the canonical source, then layer the
+    // agent's per-post overrides (customStatus / customHeadline /
+    // customPrice) on top. Each "hide_*" boolean toggles its piece
+    // off so agents can suppress data they don't want shown.
+    const listing = listingRows[0]!;
+    // Default status: "JUST LISTED" when no custom status set. Matches
+    // the preview's default-status logic and reads as the most common
+    // real-estate label. Agents can override per-post.
+    const statusLabel = post.hideStatus
+      ? undefined
+      : (post.customStatus?.label || 'JUST LISTED');
+    const statusColor = post.customStatus?.color || '#5a52e0';
+    // Price formatter — match the preview's "$12.5M / $750K / $4,250"
+    // pattern so the rendered MP4 reads the same as what the agent
+    // saw in the editor.
+    const fmtPrice = (n: number | null | undefined): string | undefined => {
+      if (!n || n <= 0) return undefined;
+      if (n >= 1_000_000) {
+        const m = n / 1_000_000;
+        return `$${m >= 10 ? m.toFixed(1).replace(/\.0$/, '') : m.toFixed(2).replace(/\.?0+$/, '')}M`;
+      }
+      if (n >= 10_000) return `$${Math.round(n / 1000)}K`;
+      return `$${n.toLocaleString('en-US')}`;
+    };
+    const priceText = post.customPrice || fmtPrice(listing.price);
+    // Headline / subhead — mirror the AnimatedPostPreview's resolution
+    // pattern exactly so the rendered MP4 reads the same as the
+    // preview. customHeadline overrides; otherwise fall back to the
+    // listing address. Same for subhead → listing city.
+    //
+    // This used to render BOTH the custom headline AND a separate
+    // address line, which produced duplicate text on screen when the
+    // agent set their custom_headline to the address itself. We now
+    // collapse to a single resolved value, exactly like the preview.
+    const headline = post.hideHeadline
+      ? undefined
+      : ((post.customHeadline && post.customHeadline.trim()) || post.listingAddr || undefined);
+    const subhead = post.hideSubhead
+      ? undefined
+      : ((post.customSubhead && post.customSubhead.trim()) || post.listingCity || undefined);
+
+    // ── Render engine selection ──
+    // RENDER_ENGINE=remotion → enqueue a BullMQ job, worker container
+    //                          (crm/render) renders + writes back to
+    //                          the row.
+    // RENDER_ENGINE=shotstack (default for backward compat during
+    //                          cutover) → use the legacy Shotstack
+    //                          submission path below.
+    //
+    // Both paths end the same way: rendered_video_url eventually gets
+    // populated on the social_posts row and the frontend's polling
+    // picks it up. Frontend doesn't know or care which engine ran.
+    const engine = (process.env.RENDER_ENGINE ?? 'shotstack').toLowerCase();
+
+    // Resolve overlay payload — shared by both engines so we have ONE
+    // definition of "what the rendered video should show."
+    const overlays = {
+      status: statusLabel,
+      statusColor,
+      headline,
+      subhead,
+      // Stats — individual fields, rendered magazine-style by both
+      // engines (Remotion via JSX, Shotstack-spec via HTML).
+      beds:  post.hideStats ? undefined : (listing.beds  || undefined),
+      baths: post.hideStats ? undefined : (listing.baths || undefined),
+      sqft:  post.hideStats ? undefined : (listing.sqft  || undefined),
+      // Price — formatted string. Custom override (e.g., "Inquire")
+      // OR the formatted listing price. Suppressed by hide_price.
+      price: post.hidePrice ? undefined : priceText,
+    };
+
+    if (engine === 'remotion') {
+      // Remotion path: enqueue and return immediately. Worker container
+      // pulls the job, renders, muxes voice + music, uploads to storage,
+      // writes rendered_video_url back to this row.
+      //
+      // Volume mapping — the worker takes ALREADY-resolved linear gains,
+      // not slider labels. We translate "low"/"medium"/"high" here
+      // because the API has the slider labels and the worker shouldn't
+      // have to duplicate the table.
+      const VOICE_GAINS: Record<string, number> = { low: 0.60, medium: 0.85, high: 1.00 };
+      // Music ducks when voice is present (broadcast convention).
+      const MUSIC_GAINS_VOICE: Record<string, number> = { low: 0.10, medium: 0.25, high: 0.40 };
+      const MUSIC_GAINS_NO_VOICE: Record<string, number> = { low: 0.30, medium: 0.65, high: 1.00 };
+      const musicVol = (voiceoverUrl ? MUSIC_GAINS_VOICE : MUSIC_GAINS_NO_VOICE)[post.musicVolume] ?? 0.65;
+      const voiceVol = VOICE_GAINS[post.voiceVolume] ?? 0.85;
+
+      // Voice URL handling: if voiceoverUrl is a data: URL (mock mode
+      // or pre-Shotstack-ingest legacy), Remotion's worker can't fetch
+      // it directly. For now we pass it through and let the worker
+      // decode the base64 (TODO: standardize on http(s):// URLs only).
+      // Music URL: the worker mounts the API's /app/static/music
+      // volume so it can read MP3 files by local path. Translate the
+      // selectedTrack id to that path.
+      const musicLocalPath = selectedTrack
+        ? `/static/music/${selectedTrack.id}.mp3`
+        : null;
+
+      const { enqueueRender } = await import('../lib/render-queue.js');
+      try {
+        const jobId = await enqueueRender({
+          postId: id,
+          props: {
+            photos: finalPhotos,
+            tone: post.tone as 'energetic' | 'cinematic' | 'luxury',
+            aspectRatio: post.aspectRatio as '9:16' | '1:1' | '16:9',
+            overlays,
+          },
+          voiceSrc: voiceoverUrl ?? null,
+          musicSrc: musicLocalPath,
+          voiceVolume: voiceVol,
+          musicVolume: musicVol,
+        });
+        req.log.info({ postId: id, jobId }, 'enqueued remotion render');
+        // Note: we don't persist the BullMQ job id on the post row
+        // (social_posts has no metadata column today). If we ever need
+        // job→post lookups for debugging, the worker logs both ids.
+        return { jobId, engine: 'remotion', mock: false };
+      } catch (err: any) {
+        req.log.error({ err }, 'remotion enqueue failed');
+        return reply.serviceUnavailable('Render service unavailable: ' + (err?.message ?? 'unknown'));
+      }
+    }
+
+    // ── Legacy Shotstack path (kept as fallback) ──
     const edit = buildShotstackEdit({
       postId: id,
       photos: finalPhotos,
@@ -542,6 +681,11 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       callbackUrl: isShotstackLive() ? callbackUrl : undefined,
       musicUrl,
       voiceoverUrl,
+      // Volume preferences from the post row — agent's composer-time
+      // slider values, persisted so the render matches what they heard.
+      musicVolume: post.musicVolume as 'low' | 'medium' | 'high',
+      voiceVolume: post.voiceVolume as 'low' | 'medium' | 'high',
+      overlays,
     });
 
     // Submit to Shotstack (or trigger mock).

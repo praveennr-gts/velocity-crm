@@ -209,6 +209,12 @@ export const socialPosts = pgTable('social_posts', {
   tone:                     text('tone').notNull(),        // energetic | cinematic | luxury (speed)
   voice:                    text('voice').notNull().default('none'),
   music:                    text('music').notNull().default('none'),
+  // Volume settings — 3-step slider in the composer ('low' | 'medium'
+  // | 'high'). Persisted per-post so the rendered MP4 matches the
+  // exact mix the agent heard in the preview. Mapped to Shotstack's
+  // linear 0..1 volume scale in the render route (see shotstack-spec).
+  musicVolume:              text('music_volume').notNull().default('medium'),
+  voiceVolume:              text('voice_volume').notNull().default('medium'),
 
   customHeadline:           text('custom_headline'),
   customSubhead:            text('custom_subhead'),

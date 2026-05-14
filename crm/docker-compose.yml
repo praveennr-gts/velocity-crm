@@ -1,0 +1,177 @@
+# Velocity CRM — full local development stack.
+#
+# Usage:
+#   docker compose up -d                  # start everything (default: 2 render workers)
+#   docker compose up -d --scale render-worker=4   # scale workers to 4
+#   docker compose logs -f render-worker  # tail worker logs (all replicas combined)
+#   docker compose down                   # stop everything (keeps volumes)
+#   docker compose down -v                # stop AND wipe volumes (clears renders + DB)
+#
+# Scaling render workers:
+#   Each worker container handles one render at a time. To increase
+#   throughput, scale horizontally:
+#     docker compose up -d --scale render-worker=N
+#   Where N = number of concurrent renders you want.
+#   Rule of thumb: N × RENDER_CONCURRENCY ≤ available CPU cores.
+#   On an 8-core machine: 4 workers × concurrency 2 = good balance.
+#                          2 workers × concurrency 4 = fewer-but-faster renders.
+#
+# Secrets:
+#   Real keys (Shotstack, Azure, R2) belong in a .env file alongside
+#   this compose file, NOT committed. compose auto-loads .env. Without
+#   .env the stack still boots — Shotstack falls back to mock, Azure
+#   voice is skipped, R2 is unused (local storage takes over).
+
+services:
+  # ── Postgres ──
+  # The CRM DB. Hosts the velocity / velocity_listings / velocity_portfolio
+  # databases. Persistent volume so data survives `compose down`.
+  postgres:
+    image: postgres:16
+    container_name: velocity-pg
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: velocity
+    ports:
+      - "5432:5432"
+    volumes:
+      - velocity-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── Redis ──
+  # BullMQ queue backend. Small image, single-node, no persistence
+  # needed (we treat render jobs as ephemeral — if Redis dies, in-flight
+  # renders are lost and the frontend's retry UX handles it).
+  redis:
+    image: redis:7-alpine
+    container_name: velocity-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── API ──
+  # Fastify HTTP API. Talks to Postgres + Redis + (optionally) external
+  # services (Shotstack, Azure, Anthropic). Frontend hits this on :3000.
+  api:
+    image: velocity-api:latest
+    container_name: velocity-api
+    build:
+      context: ./api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL:           postgres://postgres:postgres@postgres:5432/velocity
+      LISTINGS_DATABASE_URL:  postgres://postgres:postgres@postgres:5432/velocity_listings
+      PORTFOLIO_DATABASE_URL: postgres://postgres:postgres@postgres:5432/velocity_portfolio
+      REDIS_URL:              redis://redis:6379
+      # Render engine: 'remotion' (new pipeline, default) or 'shotstack'
+      # (legacy fallback). Both compile in; flag picks at runtime so
+      # rolling back doesn't need a rebuild.
+      RENDER_ENGINE:          ${RENDER_ENGINE:-remotion}
+      # Optional integrations — render engines fall back to mock when
+      # keys are missing so the stack still boots without these.
+      SHOTSTACK_API_KEY:      ${SHOTSTACK_API_KEY:-}
+      SHOTSTACK_ENV:          ${SHOTSTACK_ENV:-stage}
+      AZURE_SPEECH_KEY:       ${AZURE_SPEECH_KEY:-}
+      AZURE_SPEECH_REGION:    ${AZURE_SPEECH_REGION:-eastus}
+      ANTHROPIC_API_KEY:      ${ANTHROPIC_API_KEY:-}
+    ports:
+      - "3000:3000"
+
+  # ── Render workers ──
+  # Long-running daemons that pull render jobs from BullMQ + produce
+  # MP4s via Remotion. Horizontally scalable: each container handles
+  # one render at a time. `docker compose up --scale render-worker=N`
+  # to run N in parallel.
+  #
+  # NO container_name here — compose appends -1, -2, … per replica
+  # when you scale. Otherwise replicas would collide on the name.
+  render-worker:
+    image: velocity-render:latest
+    build:
+      context: ./render
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL:           postgres://postgres:postgres@postgres:5432/velocity
+      REDIS_URL:              redis://redis:6379
+      # ── Worker tuning ──
+      # RENDER_CONCURRENCY: parallel frame renderers within a single
+      # job. Higher = faster per-render, but workers on the same host
+      # compete for CPU. When unset, the worker auto-tunes based on
+      # detected CPU count divided by RENDER_WORKERS_PER_HOST.
+      # On a 32-core server with 4 workers/host: each worker uses 8 cores.
+      RENDER_CONCURRENCY:       ${RENDER_CONCURRENCY:-}
+      RENDER_WORKERS_PER_HOST:  ${RENDER_WORKERS_PER_HOST:-2}
+      # Health + metrics HTTP server. Docker healthcheck below pings
+      # /health; monitoring scrapes /metrics for queue depth.
+      HEALTH_PORT:              8080
+      # Storage: local (default — write to shared docker volume served
+      # by frontend nginx) or r2 (Cloudflare R2 in production).
+      STORAGE_BACKEND:        ${STORAGE_BACKEND:-local}
+      LOCAL_STORAGE_DIR:      /storage/local
+      PUBLIC_BASE_URL:        ${PUBLIC_BASE_URL:-http://localhost:8000}
+      PUBLIC_STORAGE_PREFIX:  renders
+      # R2 — set in .env for production storage.
+      R2_ACCOUNT_ID:          ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID:       ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY:   ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET:              ${R2_BUCKET:-}
+      R2_PUBLIC_BASE_URL:     ${R2_PUBLIC_BASE_URL:-}
+      # Azure for voice synthesis. Worker handles it directly.
+      AZURE_SPEECH_KEY:       ${AZURE_SPEECH_KEY:-}
+      AZURE_SPEECH_REGION:    ${AZURE_SPEECH_REGION:-eastus}
+    volumes:
+      # Shared with the frontend container so nginx can serve the MP4s.
+      - velocity-renders:/storage/local
+      # Music library mounted read-only — worker reads MP3s by local
+      # path to feed into the ffmpeg mux. Same files the API serves.
+      - ./api/static/music:/static/music:ro
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    # Compose restarts unhealthy / crashed workers automatically. Render
+    # jobs that were in-flight when a worker dies get retried by BullMQ
+    # (configured via attempts: 2 in render-queue.ts).
+    restart: unless-stopped
+    # Default to 2 replicas. Override with --scale on the command line:
+    #   docker compose up -d --scale render-worker=8
+    # On a 32-core server, 4-8 replicas is the sweet spot.
+    deploy:
+      replicas: 2
+
+  # ── Frontend ──
+  # nginx serving the CRM static files (crm/*.html and js/*) AND the
+  # rendered MP4s from the shared volume.
+  frontend:
+    image: nginx:alpine
+    container_name: velocity-frontend
+    ports:
+      - "8000:80"
+    volumes:
+      # The CRM app shell — every HTML / JSX file the browser loads.
+      - .:/usr/share/nginx/html:ro
+      # Rendered MP4s — read-only so a misbehaving browser can't
+      # accidentally delete files. Worker writes to the same volume.
+      - velocity-renders:/usr/share/nginx/html/renders:ro
+
+volumes:
+  velocity-pg-data:
+  velocity-renders:

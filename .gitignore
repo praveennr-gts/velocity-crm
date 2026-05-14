@@ -28,6 +28,14 @@ desktop.ini
 # Throwaway scripts used to generate one-off PDFs etc.
 _gen_*.py
 *.tmp
+# Postgres dumps taken during local migrations — data, not source.
+*.backup-dump.sql
+.backup-dump.sql
+# Remotion local render output + Chromium cache.
+crm/render/out/
+crm/render/.remotion/
+# Rendered MP4s served to the browser locally (production uses R2).
+crm/renders/
 
 # ── Docker volumes (data lives outside the repo) ─────────────
 # velocity-pg's actual data lives in a Docker volume, never
