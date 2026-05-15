@@ -3531,7 +3531,10 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // type ref so we don't fire on the initial mount.
   // Separate ref from prevPostTypeRef above (which gates the prefs-
   // reload effect) — same idea, different effect lifecycle, kept
-  // independent to avoid coupling the two responsibilities.
+  // independent to avoid coupling the two responsibilities. Alex's
+  // affinity-search-results branch independently renamed the same
+  // duplicate-const to prevPostTypeMusicRef; resolved here in favor
+  // of the local name since it's already referenced elsewhere.
   const prevPostTypeForSilenceRef=useRef(postType);
   useEffect(()=>{
     const prev=prevPostTypeForSilenceRef.current;

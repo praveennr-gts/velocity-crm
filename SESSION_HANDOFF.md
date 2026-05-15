@@ -2,7 +2,77 @@
 
 Current snapshot of project state for AI agent continuity. **If you're picking up a session after a context loss, read this end-to-end first.** Then check `git log --oneline` and `CLAUDE.md`.
 
-Last updated: **May 12, 2026** (evening) — Social Marketing Stages 3/4/7/8 wired end-to-end. Real Anthropic Claude + Azure Speech live; music library + voice samples shipped.
+Last updated: **May 14, 2026** — Affinity saved-search listing tools (Phases 1–3) on branch `affinity-search-results`.
+
+---
+
+## Active branch — `affinity-search-results`
+
+Worktree: `/Users/arekkusu/Dev/velocity-crm/.claude/worktrees/kind-perlman-4877a7`. Tracking `origin/affinity-search-results`. Latest commit: `41bb5cf` ("Affinity: saved-search listing tools (Phases 1–3)").
+
+Open PR target: `main` (not yet opened from this branch — push includes the `social-marketing.jsx` upstream fix described below; double-check before opening).
+
+### What shipped
+
+All on Affinity, all backed by the existing Portfolio API. **No backend changes.**
+
+- **Saved-view mode** at `affinity_listings.html?view=saved`. The standalone `affinity_portfolio.html` is now a thin redirect (preserves `?type=sales|rentals`). One chrome serves both Sales and My Portfolio.
+- **Filter chrome**: chip-driven Location panel (NY/NJ/CT with Leaflet map), Status / Price / Bedrooms / Bathrooms / More popovers anchored to the filter bar.
+- **Property Portfolio side drawer** (header user-icon → `#pflioBtn`): name + account/sign-out chips, Chats / Saved Sales / Saved Rentals / Saved Searches sections. Uses `vPortfolioVisitor.listSavedListings` + `listSavedSearches`. Unresolved saved-listing UUIDs are joined against the CRM `/listings/:id` endpoint with dev headers so addresses/photos resolve.
+- **Status-action modals** (per-card status pill): Listing Alert, Go Tour, Toured, Remove Saved Listing. All persist via one `PATCH /saved-listings/:id` writing `{status, notes}` where `notes` is a JSON blob: `{text, alerts:{newListings,priceChanges}, freq, keepEmails}`.
+- **Saved-view bottom toolbar**: per-card selection checkboxes, Share Listings (To + Message → `vPortfolioVisitor.sendMessage` per listing), Listing PDF (progress modal + `window.print()` with `@media print` rules hiding chrome), Save All (PATCHes each row to refresh saved-on date), Compare overlay (slide-up, up to 4 columns of attributes).
+- **Chats drawer** (left of the Property Portfolio drawer): styled to mirror `affinity_listing.html`'s `.chat-panel` (black header "Chat", listing strip, agent/visitor bubbles, send-icon input). Z-ordered **under** the portfolio drawer (10950 < 11000) so the portfolio renders on top at the seam; portfolio backdrop is suppressed when `body.chat-open` so the chat isn't darkened. Opens from card chat-icons AND from rows in the Chats section of the portfolio drawer. Closing portfolio also closes chat.
+- **Edit Profile / Register modal**: 4 fields (Name / Phone / Email / Password). Routes through `VP.register(...)` or `PATCH /users/me`.
+- **Pagination**: real, hides when total ≤ page size.
+
+### Unrelated upstream fix included in this commit
+
+`crm/js/social-marketing.jsx` had two `const prevPostTypeRef` declarations in the same scope (introduced in commit `ca35fc1` "Production-grade audio…"). Babel-in-browser fails parsing silently, leaving Velocity's `<App/>` unmounted → blank `velocity_crm.html`. Renamed the second occurrence (line ~3110) to `prevPostTypeMusicRef`. **Worth flagging upstream** — anyone working off recent `main` will hit a blank Velocity page until this lands.
+
+### Figma references
+
+- File: `Mut2MSKWplaA1jRexfrEpd` ("Platform-Pages")
+- Affinity Phase 2 canvas: node `1056:163178` ("My Portfolio Phase 2 Listing Tools") — ~30 frames covering every state implemented above
+- Property Portfolio drawer: `1056:163253`
+- Chat drawer reference: pattern lifted from `affinity_listing.html`'s `.chat-panel`
+
+### Key files / functions (grep-friendly)
+
+- `website/affinity_listings.html` is now a ~2400-line single file housing everything. Major surfaces (search for the exact strings):
+  - `SAVED_VIEW`, `SAVED_TAB`, `SAVED_KIND`, `RENTAL_THRESHOLD`, `selectedSavedIds`
+  - `function applyFilters`, `function renderCards`, `function renderPager`, `function refreshSaved`
+  - `function openLtModal`, `function runStatusAction`, `patchStatusAndNotes`
+  - `function actionShare/actionPrint/actionSave/actionCompare`
+  - `window.openCommentsDrawer`, `window.openEditProfileModal`
+  - `IC` icon dict + `renderPortfolio({saved, searches, byId, messages})` inside the portfolio modal IIFE
+- `website/affinity_portfolio.html` is a 20-line redirect — do not edit.
+- `website/js/portfolio-client.js` is the visitor SDK; new code calls `request("PATCH", ...)` directly when `setListingStatus` is not enough (carries only status). Not modified in this branch.
+
+### What's still open / possibly-next
+
+- **Saved Search modals** in Figma (`1056:163355` Update + `1056:163363` Create) — current "Save This Search" modal covers most; an explicit Update flow is unbuilt.
+- **Print template per listing** (`1056:163342`) — current Print is a stylesheet-based `window.print()`; pixel-perfect template deferred.
+- **Velocity side**: doesn't surface the new `notes` JSON (alerts/freq/keepEmails). The agent currently sees raw text only.
+- **Mobile responsive** — desktop only.
+- **The chat drawer's send button** uses the listing-page `chat-panel` Enter-to-send pattern. The textarea-to-Enter behavior was added but bubble alignment depends on the message `source` field — agent-side messages aren't easy to verify yet because the dev fixture only has visitor messages.
+- **Listing Alert email persistence**: the alert prefs land in `notes` JSON; there's no backend job that actually emails on price changes. Plumbing for an alerts subscription endpoint would be the natural next step.
+
+### Verification quick-start
+
+```
+# Servers (preview)
+http://localhost:8081/affinity_listings.html           # Sales
+http://localhost:8081/affinity_listings.html?view=saved # My Portfolio
+http://localhost:8080/velocity_crm.html?admin=1        # CRM (agent side)
+
+# Smoke-test fast path
+1. Open Sales — should show 42 listings, no saved-bar.
+2. Open ?view=saved — saved-bar visible, only the visitor's saved listings.
+3. Click a card pill → pick "Go Tour" → modal → save → pill flips, notes persisted.
+4. Header user-icon → Property Portfolio drawer slides in from right.
+5. Click a row in the Chats section → chat drawer slides in to the left.
+6. Click × on the Property Portfolio → both close together.
+```
 
 ---
 

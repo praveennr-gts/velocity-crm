@@ -8,6 +8,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link rel="preconnect" href="http://localhost:3001"/>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
 :root{
   --gray:#58585a;
@@ -47,11 +49,52 @@ input{font-family:inherit}
 .filter-bar{display:grid;grid-template-columns:1fr 1fr;background:var(--filter-bg);border-bottom:1px solid var(--neutral-gray);border-top:1px solid var(--neutral-gray)}
 .filter-section{display:flex;gap:0;padding:20px;align-items:center}
 .filter-section.left{border-right:1px solid var(--neutral-gray)}
-.loc-pill{background:var(--light-light-gray);border:1px solid var(--neutral-gray);height:30px;display:inline-flex;align-items:center;gap:5px;padding:7px;border-radius:3px 0 0 3px;font-size:12px;color:var(--emphasis);margin-right:-1px}
-.loc-input{flex:1;background:#fff;border:1px solid var(--neutral-gray);height:30px;display:flex;align-items:center;justify-content:space-between;padding:7px;font-size:12px;color:var(--gray-mute);margin-right:-1px}
-.loc-input input{flex:1;border:none;outline:none;font-size:12px;color:var(--gray);background:transparent;padding:0}
-.loc-input input::placeholder{color:var(--gray-mute)}
-.loc-input .x{color:var(--gray-mute);cursor:pointer;font-size:14px;line-height:1}
+.loc-field{flex:1;background:#fff;border:1px solid var(--neutral-gray);height:30px;display:flex;align-items:stretch;font-size:12px;color:var(--gray-mute);border-radius:3px;overflow:hidden;cursor:text}
+.loc-chips{display:flex;align-items:stretch;flex-wrap:nowrap}
+.loc-chip{display:inline-flex;align-items:center;gap:5px;padding:0 8px;background:var(--light-light-gray);border-right:1px solid var(--neutral-gray);font-size:12px;color:var(--emphasis);white-space:nowrap;max-width:160px}
+.loc-chip .chip-lbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.loc-chip .chip-x{display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border:none;background:transparent;color:var(--gray-mute);cursor:pointer;padding:0;font-size:12px;line-height:1}
+.loc-chip .chip-x:hover{color:var(--emphasis)}
+.loc-more{display:inline-flex;align-items:center;padding:0 8px;background:var(--light-light-gray);border-right:1px solid var(--neutral-gray);font-size:12px;color:var(--emphasis);cursor:pointer;position:relative}
+.loc-more-pop{position:fixed;background:#fff;border:1px solid var(--neutral-gray);box-shadow:0 8px 24px rgba(0,0,0,.14);z-index:200;padding:6px;display:flex;flex-direction:column;gap:2px;min-width:200px}
+.loc-more-pop .lmp-row{display:flex;align-items:center;gap:8px;padding:4px 8px;font-size:12px;color:var(--emphasis)}
+.loc-more-pop .lmp-row .lmp-x{cursor:pointer;color:var(--gray-mute);background:transparent;border:none;padding:0;display:inline-flex;align-items:center}
+.loc-more-pop .lmp-row .lmp-x:hover{color:var(--emphasis)}
+.loc-inp{flex:1;min-width:60px;border:none;outline:none;font-size:12px;color:var(--gray);background:transparent;padding:0 7px}
+.loc-inp::placeholder{color:var(--gray-mute)}
+.loc-field .x{color:var(--gray-mute);cursor:pointer;font-size:14px;line-height:1;padding:0 7px;display:none;align-items:center}
+.loc-field.has-text .x{display:flex}
+.loc-field .x:hover{color:var(--emphasis)}
+
+/* Location panel (full filter-bar width, anchored below it) */
+.filter-bar{position:relative}
+.loc-pop{position:absolute;top:100%;left:0;right:0;background:var(--row-alt);border-bottom:1px solid var(--neutral-gray);box-shadow:0 12px 28px rgba(15,23,32,.06);z-index:81;display:flex;min-height:320px}
+.loc-pop .lp-left{flex:1;display:flex;flex-direction:column;border-right:1px solid var(--neutral-gray)}
+.loc-pop.no-map .lp-left{border-right:none}
+.loc-pop .lp-right{flex:1;background:#e6e9ec}
+.loc-pop.no-map .lp-right{display:none}
+.loc-pop .lp-body{padding:20px 24px;flex:1;display:flex;flex-direction:column;gap:12px}
+.loc-pop .lp-hdr{display:flex;align-items:baseline;gap:6px;font-size:13px;color:var(--gray);font-weight:600;position:relative}
+.loc-pop .lp-hdr .emph{color:var(--emphasis)}
+.loc-pop .lp-hdr .miles{margin-left:auto;font-size:11px;font-weight:600;color:var(--gray-mute);letter-spacing:.04em;text-transform:uppercase}
+.loc-pop .lp-grid{display:grid;grid-template-columns:1fr 1fr;column-gap:24px;row-gap:8px;flex:1;overflow-y:auto;max-height:260px;align-content:start}
+.loc-pop .lp-grid label{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--gray)}
+.loc-pop .lp-grid label .ck{width:14px;height:14px;border:1px solid #ccc;background:#fff;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center}
+.loc-pop .lp-grid label.on .ck{background:#fff;border-color:#ccc}
+.loc-pop .lp-grid label.on .ck::after{content:"";display:block;width:8px;height:5px;border:solid var(--emphasis);border-width:0 0 2px 2px;transform:rotate(-45deg);margin-top:-1px}
+.loc-pop .lp-grid label .lbl{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.loc-pop .lp-grid label .lbl .cnt{color:var(--gray-mute);font-weight:400}
+.loc-pop .lp-grid label .dist{flex-shrink:0;font-size:12px;color:var(--gray-mute);font-variant-numeric:tabular-nums}
+.loc-pop .lp-foot{padding:14px 20px;background:#e6e9f0;border-top:1px solid #d4d4e8;display:flex;align-items:center;justify-content:center}
+.loc-pop .lp-search{height:30px;padding:0 22px;background:var(--emphasis);color:#fff;font-size:12px;font-weight:600;border:none;border-radius:3px;cursor:pointer;font-family:inherit;text-transform:uppercase;letter-spacing:.04em}
+.loc-pop .lp-search[disabled]{opacity:.5;cursor:default}
+.loc-pop .lp-map{width:100%;height:100%;min-height:320px}
+.loc-pop .lp-hdr-sw{display:inline-flex;align-items:center;gap:6px;cursor:pointer;user-select:none}
+.loc-pop .lp-hdr-pop{position:absolute;top:calc(100% + 4px);left:0;min-width:200px;background:#fff;border:1px solid var(--neutral-gray);box-shadow:0 8px 24px rgba(0,0,0,.12);padding:6px;display:flex;flex-direction:column;gap:2px;z-index:5}
+.loc-pop .lp-hdr-pop .opt{padding:6px 10px;font-size:12px;color:var(--gray);cursor:pointer;white-space:nowrap}
+.loc-pop .lp-hdr-pop .opt:hover{background:var(--light-light-gray)}
+.loc-pop .lp-hdr-pop .opt.on{background:#eef2ff;color:var(--emphasis);font-weight:600}
+.loc-pin{background:transparent;border:none}
 .loc-add{background:var(--light-light-gray);border:1px solid var(--neutral-gray);width:30px;height:30px;display:flex;align-items:center;justify-content:center;color:var(--gray);cursor:pointer;border-radius:0 3px 3px 0}
 .loc-add svg{width:12px;height:12px}
 .filter-section.right{display:flex;gap:10px}
@@ -60,12 +103,30 @@ input{font-family:inherit}
 .f-select .caret{color:var(--gray-mute);font-size:8px}
 
 /* ── Saved Listing Bar ── */
-.saved-bar{display:flex;width:100%}
+.saved-bar{display:none;width:100%}
+body.view-saved .saved-bar{display:flex}
 .left-col{display:flex;flex-direction:column}
-.saved-btn{flex:1;height:26px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;color:#fff;letter-spacing:.05em}
+.saved-btn{flex:1;height:26px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;color:#fff;letter-spacing:.05em;background:var(--emphasis);cursor:default}
+body.view-saved .saved-btn{cursor:pointer}
+body.view-saved .title-row .sub{display:none}
+body.view-saved .view-row .view-toggles{display:none}
+body.view-saved .view-row .results-mode{display:none}
+body.view-saved .crumb{display:none}
+.saved-only{display:none}
+body.view-saved .saved-only{display:inline-block}
 .saved-btn.active{background:var(--btn)}
-.saved-btn.zero{background:var(--emphasis);color:var(--gray-mute)}
+.saved-btn.zero{color:var(--gray-mute)}
 .saved-btn.toured{background:var(--emphasis)}
+
+/* ── Bottom toolbar (saved view only) ── */
+.bottom-bar{display:none;align-items:center;gap:14px;padding:12px 20px;background:#8d88c8;color:#fff;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+body.view-saved .bottom-bar{display:flex}
+.bottom-bar .count{width:30px;height:30px;border-radius:50%;background:#fff;color:var(--btn);display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;flex-shrink:0}
+.bottom-bar .btn{flex:1;height:38px;border:1px solid #fff;background:transparent;color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-family:inherit;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+.bottom-bar .btn svg{width:14px;height:14px}
+.bottom-bar .btn:hover{background:rgba(255,255,255,.12)}
+.bottom-bar .chk{width:30px;height:30px;border:1px solid #fff;display:inline-flex;align-items:center;justify-content:center;color:#fff;flex-shrink:0;cursor:pointer}
+.bottom-bar .chk svg{width:14px;height:14px}
 
 /* ── Main split layout ── */
 .split{display:grid;grid-template-columns:1fr 1fr}
@@ -98,6 +159,154 @@ input{font-family:inherit}
 .card-photo svg, .card-photo img{width:100%;height:100%;display:block;object-fit:cover}
 .card-topbar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;height:23px;z-index:2}
 .card-pill{background:rgba(0,0,0,.7);height:23px;display:inline-flex;align-items:center;gap:5px;padding:0 5px;width:90px}
+.card-pill[data-saved-id]{cursor:pointer}
+
+/* ── Listing-tools modals (shared scaffold) ── */
+.lt-modal-wrap{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:10500;display:flex;align-items:flex-start;justify-content:center;padding:48px 16px;overflow-y:auto;font-family:'Montserrat',sans-serif}
+.lt-modal{width:340px;max-width:100%;background:#fff;border-radius:4px;box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden;display:flex;flex-direction:column}
+.lt-hdr{height:44px;background:#00004b;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 14px;flex-shrink:0}
+.lt-hdr .ttl{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.lt-hdr .ttl svg{width:14px;height:14px}
+.lt-hdr .x{cursor:pointer;font-size:18px;line-height:1;background:transparent;border:none;color:#fff;padding:0;width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center}
+.lt-body{background:#f8f8f8;padding:20px;display:flex;flex-direction:column;gap:14px;font-size:12px;color:#58585a}
+.lt-body label{font-size:11px;color:#58585a;font-weight:600}
+.lt-body .row{display:flex;flex-direction:column;gap:5px}
+.lt-body .ck-row,.lt-body .rd-row{display:flex;align-items:center;gap:8px;font-size:12px;color:#58585a;cursor:pointer;user-select:none}
+.lt-body .ck-row .ck,.lt-body .rd-row .rd{width:14px;height:14px;border:1px solid #ccc;background:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.lt-body .rd-row .rd{border-radius:50%}
+.lt-body .ck-row.on .ck::after{content:"";width:8px;height:5px;border:solid #00004b;border-width:0 0 2px 2px;transform:rotate(-45deg);margin-top:-2px}
+.lt-body .rd-row.on .rd::after{content:"";width:6px;height:6px;border-radius:50%;background:#00004b}
+.lt-body input[type=text],.lt-body select,.lt-body textarea{width:100%;border:1px solid #ccc;background:#fff;border-radius:0;font-size:12px;color:#58585a;padding:7px;outline:none;font-family:inherit;box-sizing:border-box}
+.lt-body input[type=text],.lt-body select{height:30px}
+.lt-body textarea{min-height:100px;resize:vertical}
+.lt-body .divider{height:1px;background:#e8e8e8;margin:6px 0}
+.lt-foot{background:#ccc;height:44px;display:flex;align-items:center;justify-content:center;padding:10px}
+.lt-primary{height:26px;width:92px;padding:0;border-radius:3px;border:0;background:#00004b;color:#fff;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;text-transform:uppercase;letter-spacing:.04em}
+.lt-primary[disabled]{opacity:.5;cursor:default}
+.lt-progress{height:8px;background:#e8e8e8;border-radius:2px;overflow:hidden;position:relative}
+.lt-progress .bar{position:absolute;left:0;top:0;bottom:0;width:0%;background:#00004b;transition:width .25s linear}
+.lt-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#00004b;color:#fff;padding:10px 18px;border-radius:4px;font-size:12px;z-index:11200;box-shadow:0 6px 18px rgba(0,0,0,.3);font-family:'Montserrat',sans-serif}
+
+/* ── Per-card selection (saved view only) ── */
+body.view-saved .card-select{position:absolute;top:34px;right:8px;width:24px;height:24px;background:rgba(255,255,255,.92);border:1px solid #ccc;border-radius:3px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:3;color:transparent;transition:background .12s}
+body.view-saved .card-select:hover{background:#fff}
+body.view-saved .card-select.on{background:#00004b;border-color:#00004b;color:#fff}
+body.view-saved .card-select svg{width:14px;height:14px}
+
+/* ── Compare overlay ── */
+.lt-compare-wrap{position:fixed;inset:0;background:#f5f5fa;z-index:10800;font-family:'Montserrat',sans-serif;overflow-y:auto;transform:translateY(40px);opacity:0;transition:transform .28s cubic-bezier(.2,.7,.2,1), opacity .25s ease}
+.lt-compare-wrap.open{transform:translateY(0);opacity:1}
+.lt-compare-hdr{height:60px;background:#00004b;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 24px;position:sticky;top:0;z-index:5}
+.lt-compare-hdr .ttl{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.lt-compare-hdr .sub{font-size:12px;font-weight:400;color:#cfd1e6;margin-left:8px;text-transform:none;letter-spacing:0}
+.lt-compare-hdr .x{cursor:pointer;font-size:22px;line-height:1;background:transparent;border:none;color:#fff;padding:0;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center}
+.lt-compare-body{display:grid;gap:0;padding:0;background:#f5f5fa;min-height:calc(100vh - 60px)}
+.lt-compare-col{display:flex;flex-direction:column;background:#fff;border-right:1px solid #e8e8e8;min-width:0}
+.lt-compare-col:last-child{border-right:none}
+.lt-compare-col .photo{aspect-ratio:340/200;background:#0d1628 center/cover no-repeat}
+.lt-compare-col .head{padding:12px 14px;display:flex;flex-direction:column;gap:2px;border-bottom:1px solid #e8e8e8}
+.lt-compare-col .head .addr{color:#00004b;font-weight:600;font-size:13px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lt-compare-col .head .city{color:#58585a;font-size:11px}
+.lt-compare-col .head .price{color:#58585a;font-weight:600;font-size:13px;margin-top:4px}
+.lt-compare-col .attrs{display:flex;flex-direction:column}
+.lt-compare-col .attrs .row{display:flex;justify-content:space-between;gap:8px;padding:8px 14px;font-size:11px;border-bottom:1px solid #f3f3f5}
+.lt-compare-col .attrs .row .k{color:#8080a5;font-weight:600;text-transform:uppercase;letter-spacing:.04em;font-size:10px}
+.lt-compare-col .attrs .row .v{color:#58585a}
+
+/* ── Chat drawer — mirrors affinity_listing.html's .chat-panel ── */
+.lc-wrap{position:fixed;inset:0;background:rgba(0,0,0,0);z-index:10950;font-family:'Montserrat',sans-serif;pointer-events:none}
+.lc-wrap.open{pointer-events:auto;background:rgba(0,0,0,.10)}
+.lc-wrap.with-pflio{background:transparent !important;pointer-events:none}
+.lc-wrap.with-pflio .lc-drawer{pointer-events:auto}
+.lc-drawer{position:absolute;top:0;bottom:0;right:0;width:400px;max-width:100vw;background:#fff;border-left:1px solid #e2e8f0;box-shadow:-12px 0 32px rgba(15,23,32,.10);overflow:hidden;transform:translateX(100%);transition:transform .32s cubic-bezier(.2,.9,.3,1.05), right .3s cubic-bezier(.2,.7,.2,1);display:flex;flex-direction:column}
+.lc-wrap.open .lc-drawer{transform:translateX(0)}
+.lc-wrap.with-pflio .lc-drawer{right:380px}
+.lc-hdr{background:#000;color:#fff;padding:13px 16px;display:flex;align-items:center;gap:10px;flex-shrink:0}
+.lc-hdr .ttl{flex:1;font-size:13px;font-weight:600;text-align:center}
+.lc-hdr .x{background:transparent;border:none;color:rgba(255,255,255,.7);cursor:pointer;font-size:18px;line-height:1;padding:0 4px}
+.lc-hdr .x:hover{color:#fff}
+.lc-summary{padding:12px 16px;display:flex;gap:12px;align-items:center;border-bottom:1px solid #eef1f6;flex-shrink:0}
+.lc-summary .thumb{width:60px;height:46px;border-radius:5px;background:#e2e8f0 center/cover no-repeat;flex-shrink:0;overflow:hidden}
+.lc-summary .meta{flex:1;min-width:0}
+.lc-summary .meta .addr{font-size:13px;font-weight:700;color:#0f1f75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lc-summary .meta .city{font-size:11.5px;color:#64748b;margin-top:2px}
+.lc-summary .meta .specs{font-size:11.5px;color:#0f1f75;font-weight:600;margin-top:3px}
+.lc-list{flex:1;overflow-y:auto;padding:16px 16px 8px;display:flex;flex-direction:column;gap:12px;background:#fff}
+.lc-list .empty{margin:auto;color:#94a3b8;font-size:12.5px;text-align:center;padding:0 24px;font-style:italic}
+.lc-msg-agent,.lc-msg-visitor{font-size:12.5px;line-height:1.5;max-width:82%;padding:10px 12px;word-break:break-word}
+.lc-msg-agent{align-self:flex-start;background:#f1f5f9;color:#334155;border-radius:4px 12px 12px 12px}
+.lc-msg-visitor{align-self:flex-end;background:#dde2f5;color:#1e293b;border-radius:12px 4px 12px 12px}
+.lc-msg-time{font-size:10px;color:#94a3b8;margin-top:3px}
+.lc-composer{padding:12px 14px;border-top:1px solid #eef1f6;background:#f8fafc;flex-shrink:0}
+.lc-composer-row{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #d4d4e8;border-radius:8px;padding:8px 10px}
+.lc-composer-row input{flex:1;border:none;outline:none;background:transparent;font-size:13px;color:#334155;font-family:inherit}
+.lc-composer-row button{width:30px;height:30px;border-radius:6px;border:none;background:#404078;color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.lc-composer-row button:disabled{background:#cbd5e1;cursor:default}
+.lc-composer-row button svg{width:14px;height:14px}
+
+/* ── Property Portfolio side-drawer modal ── */
+.pflio-modal-wrap{position:fixed;inset:0;background:rgba(0,0,0,0);z-index:11000;font-family:'Montserrat',sans-serif;transition:background .25s ease;pointer-events:none}
+.pflio-modal-wrap.open{background:rgba(0,0,0,.18);pointer-events:auto}
+body.chat-open .pflio-modal-wrap.open{background:transparent;pointer-events:none}
+body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
+.pflio-modal{position:absolute;top:0;right:0;bottom:0;width:380px;max-width:100%;background:#fff;box-shadow:-8px 0 30px rgba(0,0,0,.18);overflow-y:auto;transform:translateX(100%);transition:transform .3s cubic-bezier(.2,.7,.2,1);display:flex;flex-direction:column}
+.pflio-modal-wrap.open .pflio-modal{transform:translateX(0)}
+.pflio-hdr{height:36px;background:#00004b;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 10px;flex-shrink:0}
+.pflio-hdr .ttl{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;text-transform:uppercase;line-height:22px}
+.pflio-hdr .ttl svg{width:16px;height:16px}
+.pflio-hdr .x{cursor:pointer;font-size:18px;line-height:1;background:transparent;border:none;color:#fff;padding:0;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center}
+.pflio-user{height:36px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 10px;flex-shrink:0}
+.pflio-user .name{color:#00004b;font-size:12px;font-weight:400}
+.pflio-user .icons{display:flex;gap:10px}
+.pflio-user .icons button{width:19px;height:19px;border-radius:3px;background:#8080a5;border:none;display:inline-flex;align-items:center;justify-content:center;color:#fff;cursor:pointer;padding:0}
+.pflio-user .icons button:hover{background:#6e6e92}
+.pflio-user .icons svg{width:11px;height:11px}
+.pflio-sec{display:flex;flex-direction:column}
+.pflio-sec-hdr{height:36px;background:#e8e8e8;display:flex;align-items:center;justify-content:space-between;padding:0 10px;color:#58585a;flex-shrink:0}
+.pflio-sec-hdr .ttl{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;text-transform:uppercase;line-height:22px}
+.pflio-sec-hdr .ttl svg{width:14px;height:14px;color:#58585a}
+.pflio-sec-hdr .act{width:19px;height:19px;border-radius:3px;background:#8080a5;display:inline-flex;align-items:center;justify-content:center;color:#fff;cursor:pointer}
+.pflio-sec-hdr .act svg{width:11px;height:11px}
+.pflio-comment{padding:12px 10px;display:flex;flex-direction:column;gap:4px;background:#fff;border-bottom:1px solid #e8e8e8}
+.pflio-comment:nth-child(even of .pflio-comment){background:#f5f5fa}
+.pflio-comment:last-child{border-bottom:none}
+.pflio-comment .row1{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;font-weight:600;color:#00004b}
+.pflio-comment .row1 .date{font-weight:600}
+.pflio-comment .txt{font-size:11px;color:#58585a;font-weight:400;line-height:1.4}
+.pflio-empty{padding:18px 14px;text-align:center;font-size:11px;color:#999;font-style:italic;background:#fff}
+.pflio-card-wrap{display:flex;flex-direction:column;background:#fff;border-bottom:1px solid #e8e8e8}
+.pflio-card-wrap:last-child{border-bottom:none}
+.pflio-card-date{padding:6px 10px;background:#f5f5fa;font-size:11px;color:#58585a;font-weight:400}
+.pflio-card{display:flex;align-items:stretch;background:#fff;min-height:68px}
+.pflio-card .thumb{width:90px;height:68px;background:#cfd3d8 url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa0a8' stroke-width='1.4'><path d='M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/><polyline points='9 22 9 12 15 12 15 22'/></svg>") no-repeat center/36px;background-size:cover;background-position:center;flex-shrink:0}
+.pflio-card .meta{flex:1;display:flex;flex-direction:column;justify-content:center;padding:8px 10px;gap:1px;min-width:0}
+.pflio-card .meta .addr{color:#00004b;font-weight:600;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3}
+.pflio-card .meta .city{color:#58585a;font-size:11px;font-weight:400;line-height:1.3}
+.pflio-card .meta .specs{color:#58585a;font-size:11px;font-weight:600;line-height:1.3}
+.pflio-card .price{align-self:center;padding:0 10px;color:#58585a;font-weight:600;font-size:11px;white-space:nowrap}
+.pflio-sec-foot{height:20px;background:#e8e8e8;color:#999;font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;letter-spacing:.1em;line-height:1}
+.pflio-sec-foot:hover{color:#00004b}
+.pflio-search{min-height:28px;padding:8px 10px;display:flex;align-items:center;gap:10px;background:#fff;border-bottom:1px solid #e8e8e8}
+.pflio-search:last-child{border-bottom:none}
+.pflio-search .lens{width:14px;height:14px;background:#f5f5fa;border-radius:2px;display:inline-flex;align-items:center;justify-content:center;color:#8080a5;flex-shrink:0}
+.pflio-search .lens svg{width:9px;height:9px}
+.pflio-search .body{flex:1;text-align:center;display:flex;flex-direction:column;gap:2px;min-width:0}
+.pflio-search .body .date{font-size:11px;color:#8080a5;font-weight:400}
+.pflio-search .body .desc{font-size:9px;color:#58585a;font-weight:400}
+.pflio-search .right-icons{display:flex;gap:7px;align-items:center}
+.pflio-search .right-icons svg{width:14px;height:14px;cursor:pointer}
+.pflio-search .right-icons .bell{color:#8080a5}
+.pflio-search .right-icons .trash{color:#ccc}
+.pflio-search .right-icons .trash:hover{color:#58585a}
+.pflio-pop{position:fixed;background:#fff;border:1px solid var(--neutral-gray);box-shadow:0 8px 24px rgba(0,0,0,.14);z-index:300;padding:4px;display:flex;flex-direction:column;min-width:140px;font-family:'Montserrat',sans-serif}
+.pflio-pop .opt{display:flex;align-items:center;gap:8px;padding:6px 8px;font-size:11px;color:var(--gray);cursor:pointer;border-radius:2px}
+.pflio-pop .opt:hover{background:var(--light-light-gray)}
+.pflio-pop .opt.on{background:#f4f6ff;color:var(--emphasis);font-weight:600}
+.pflio-pop .opt .sw{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+.pflio-pop .opt .sw.interested{background:var(--status-warm)}
+.pflio-pop .opt .sw.gotour{background:var(--status-new)}
+.pflio-pop .opt .sw.toured{background:var(--status-closed)}
+.pflio-pop .opt .sw.uninterested{background:var(--status-hot)}
 .card-pill .sq{width:11px;height:11px;border-radius:2px;background:var(--status-warm)}
 .card-pill.interested .sq{background:var(--status-warm)}
 .card-pill.gotour .sq{background:var(--status-new)}
@@ -179,6 +388,83 @@ input{font-family:inherit}
   .nav-main{display:none}
   .cards{grid-template-columns:1fr}
 }
+@media print{
+  body.printing-selected .site-hdr,
+  body.printing-selected .filter-bar,
+  body.printing-selected .saved-bar,
+  body.printing-selected .view-row,
+  body.printing-selected .pager,
+  body.printing-selected .crumb,
+  body.printing-selected .map-pane,
+  body.printing-selected .bottom-bar,
+  body.printing-selected .site-ftr,
+  body.printing-selected .pflio-modal-wrap,
+  body.printing-selected .lt-modal-wrap{display:none !important}
+  body.printing-selected .card-select{display:none !important}
+  body.printing-selected #cardGrid{grid-template-columns:1fr !important;gap:12px !important}
+  body.printing-selected .card{break-inside:avoid;page-break-inside:avoid}
+  body.printing-selected #cardGrid .card:not(.print-selected){display:none !important}
+}
+
+/* ── Filter dropdowns / panels ── */
+.filter-section.right{position:relative}
+.f-dd{position:static;flex:1;display:flex}
+.f-dd .f-select{flex:1}
+.f-dd.open .f-select{background:#fff;color:var(--emphasis)}
+.f-dd.open .f-select .caret{color:var(--emphasis);transform:rotate(180deg);display:inline-block}
+.f-dd.open .f-select .lbl{color:var(--emphasis);font-weight:600}
+.f-pop{position:absolute;top:calc(100% + 1px);left:1px;right:0;background:var(--row-alt);border-bottom:1px solid var(--neutral-gray);box-shadow:0 12px 28px rgba(15,23,32,.06);z-index:80;padding:20px;font-size:12px;color:var(--gray)}
+.f-pop .x-close{position:absolute;top:4px;right:6px;width:14px;height:14px;cursor:pointer;color:#58585a;font-size:18px;line-height:1;background:transparent;border:none;padding:0;display:flex;align-items:center;justify-content:center;font-weight:300}
+.f-pop .x-close:hover{color:var(--emphasis)}
+.f-checkboxes{display:flex;flex-direction:column;gap:10px}
+.f-row{display:flex;align-items:center;gap:10px;padding:0;cursor:pointer;user-select:none;min-height:14px;color:var(--gray)}
+.f-row .ck{width:14px;height:14px;border:1px solid #ccc;background:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;border-radius:0}
+.f-row .ck.on{background:#fff;border-color:#ccc}
+.f-row .ck.on::after{content:"";width:8px;height:5px;border:solid var(--emphasis);border-width:0 0 2px 2px;transform:rotate(-45deg);margin-top:-1px}
+.f-row .dot{width:14px;height:14px;border-radius:50%;border:1px solid #ccc;background:#fff;display:inline-block;flex-shrink:0}
+.f-row .dot.gray{background:#dddddd;border-color:#cccccc}
+.f-row .dot.navy{background:#324b72;border-color:#324b72}
+.f-row .dot.olive{background:#748c31;border-color:#748c31}
+.f-row .dot.red{background:#b14232;border-color:#b14232}
+.f-row .lbl{color:var(--gray);font-size:12px}
+.f-children{padding-left:47px;display:flex;flex-direction:column;gap:10px;margin:0}
+
+/* Currency line */
+.f-currency{font-size:12px;color:#58585a;margin-bottom:14px}
+.f-currency b{color:var(--emphasis);font-weight:600;margin-left:4px}
+
+/* Range slider */
+.f-range{position:relative;height:18px;margin:6px 4px 14px}
+.f-range .trk{position:absolute;left:0;right:0;top:7px;height:4px;background:#dbe2f1;border-radius:999px}
+.f-range .fill{position:absolute;top:7px;height:4px;background:var(--emphasis);border-radius:999px}
+.f-range .h{position:absolute;top:0;width:18px;height:18px;border-radius:50%;background:#fff;border:1px solid #c0c4d4;box-shadow:0 1px 3px rgba(0,0,0,.18);cursor:pointer;margin-left:-9px}
+.f-range input[type=range]{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer;background:transparent;-webkit-appearance:none;pointer-events:none}
+.f-range input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;pointer-events:auto;cursor:pointer}
+.f-range input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:none;pointer-events:auto;cursor:pointer}
+.f-minmax{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.f-minmax input{height:34px;border:1px solid #d4d4e8;border-radius:3px;background:#fff;font-size:12px;color:#58585a;padding:0 12px;outline:none;font-family:inherit;text-align:center}
+.f-minmax input::placeholder{color:#a0a0b0}
+
+/* Pill segmented control */
+.f-pills{display:inline-flex;align-items:center}
+.f-pills button{padding:11px 15px;border:1px solid #ccc;background:#fff;font-size:12px;font-weight:400;color:var(--gray);cursor:pointer;border-radius:0;font-family:inherit;margin-right:-1px;line-height:1}
+.f-pills button:last-child{margin-right:0}
+.f-pills button:hover{background:var(--light-light-gray)}
+.f-pills button.on{background:var(--gray);color:#fff;border-color:var(--gray);position:relative;z-index:1}
+
+/* Accordion (More panel) */
+.f-pop[data-flt="more"]{background:#e3e3e4;padding:20px}
+.f-acc{display:flex;flex-direction:column;gap:20px;width:100%}
+.f-acc-sec{width:100%}
+.f-acc-sec .hd{display:flex;align-items:center;justify-content:space-between;height:30px;padding:7px;background:var(--light-light-gray);border:1px solid var(--neutral-gray);cursor:pointer;font-size:12px;color:var(--gray);font-weight:400}
+.f-acc-sec.open .hd{background:var(--row-alt);color:var(--emphasis);border-bottom-color:transparent}
+.f-acc-sec .hd .ar{font-size:10px;color:var(--gray);transition:transform .15s}
+.f-acc-sec.open .hd .ar{color:var(--emphasis);transform:rotate(180deg)}
+.f-acc-sec .bd{display:none;padding:20px;background:var(--row-alt);border:1px solid var(--neutral-gray);border-top:none}
+.f-acc-sec.open .bd{display:block}
+.f-grid3{display:flex;flex-wrap:wrap;gap:15px;align-items:flex-start}
+.f-grid3 .f-row{flex:1 0 0;min-width:190px;gap:5px}
+.f-kw{width:100%;height:30px;border:1px solid var(--neutral-gray);background:#fff;font-size:12px;color:var(--gray);padding:0 7px;outline:none;font-family:inherit}
 </style>
 </head>
 <body>
@@ -196,48 +482,46 @@ input{font-family:inherit}
   </nav>
   <div class="hdr-actions">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5" stroke-linecap="round"/></svg>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>
+    <svg id="pflioBtn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>
     <span class="flag" title="EN"></span>
   </div>
 </header>
 
 <div class="filter-bar">
-  <div class="filter-section left">
-    <div class="loc-pill">Miami</div>
-    <div class="loc-input">
-      <input placeholder="Enter Location"/>
-      <span class="x">×</span>
+  <div class="filter-section left" id="filterBarLeft">
+    <div class="loc-field" id="locField">
+      <div class="loc-chips" id="locChips"></div>
+      <input class="loc-inp" id="locInp" placeholder="Enter Location" autocomplete="off"/>
+      <span class="x" id="locClear">×</span>
     </div>
-    <button class="loc-add" title="Nearby">
-      <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="6" cy="6" r="2"/><line x1="6" y1="0" x2="6" y2="2"/><line x1="6" y1="10" x2="6" y2="12"/><line x1="0" y1="6" x2="2" y2="6"/><line x1="10" y1="6" x2="12" y2="6"/></svg>
-    </button>
   </div>
-  <div class="filter-section right">
-    <div class="f-select"><span>Status</span><span class="caret">▼</span></div>
-    <div class="f-select"><span>Price</span><span class="caret">▼</span></div>
-    <div class="f-select"><span>Bedrooms</span><span class="caret">▼</span></div>
-    <div class="f-select"><span>Bathrooms</span><span class="caret">▼</span></div>
-    <div class="f-select"><span>More</span><span class="caret">▼</span></div>
+  <div class="filter-section right" id="filterBarRight">
+    <div class="f-dd" data-flt="status"><div class="f-select"><span class="lbl">Status</span><span class="caret">▼</span></div></div>
+    <div class="f-dd" data-flt="price"><div class="f-select"><span class="lbl">Price</span><span class="caret">▼</span></div></div>
+    <div class="f-dd" data-flt="beds"><div class="f-select"><span class="lbl">Bedrooms</span><span class="caret">▼</span></div></div>
+    <div class="f-dd" data-flt="baths"><div class="f-select"><span class="lbl">Bathrooms</span><span class="caret">▼</span></div></div>
+    <div class="f-dd" data-flt="more"><div class="f-select"><span class="lbl">More</span><span class="caret">▼</span></div></div>
   </div>
 </div>
 
 <div class="split">
   <div class="left-col">
     <div class="saved-bar">
-      <div class="saved-btn active">35 SAVED</div>
-      <div class="saved-btn zero">0 GO TOUR</div>
-      <div class="saved-btn toured">2 TOURED</div>
+      <div class="saved-btn active" data-tab="all"><span id="cntAll">0</span>&nbsp;SAVED</div>
+      <div class="saved-btn zero" data-tab="gotour"><span id="cntGoTour">0</span>&nbsp;GO TOUR</div>
+      <div class="saved-btn toured" data-tab="toured"><span id="cntToured">0</span>&nbsp;TOURED</div>
     </div>
     <div class="results-pane">
     <div class="title-row">
       <h1>
         <svg id="saveSearchStar" viewBox="0 0 24 24" fill="currentColor" style="cursor:pointer" title="Save this search"><polygon points="12 2 15 9 22 9.5 17 14 18.5 21 12 17.5 5.5 21 7 14 2 9.5 9 9"/></svg>
-        <span id="resultCount">14,818</span> Homes for Sale
+        <span id="resultCount">14,818</span> <span id="resultLabel">Homes for Sale</span>
       </h1>
       <div class="sub">In Battery Park City, Central Park South, Murray Hill, Upper East Side, Upper West Side</div>
     </div>
 
     <div class="view-row">
+      <select class="sort-sel saved-only" id="kindSel"><option value="all">All Listings</option><option value="sales">Sales</option><option value="rentals">Rentals</option></select>
       <div class="view-toggles">
         <button class="view-btn" title="Gallery"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></button>
         <button class="view-btn on" title="Grid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
@@ -257,25 +541,22 @@ input{font-family:inherit}
 
     <div class="cards" id="cardGrid"></div>
 
-    <div class="pager">
-      <a href="#" class="arrow"><svg viewBox="0 0 8 8" fill="currentColor"><polygon points="8,0 8,8 0,4"/></svg></a>
-      <a href="#" class="on">1</a>
-      <a href="#">2</a>
-      <a href="#">3</a>
-      <a href="#">4</a>
-      <a href="#">5</a>
-      <a href="#">21</a>
-      <a href="#">31</a>
-      <a href="#">…</a>
-      <a href="#">34</a>
-      <a href="#" class="arrow"><svg viewBox="0 0 8 8" fill="currentColor"><polygon points="0,0 0,8 8,4"/></svg></a>
-    </div>
+    <div class="pager" id="pager"></div>
 
     <div class="crumb">
       <a href="#">New York</a><span class="sep"><svg viewBox="0 0 5 8" fill="currentColor"><path d="M0 0v8l5-4z"/></svg></span>
       <a href="#">Manhattan</a><span class="sep"><svg viewBox="0 0 5 8" fill="currentColor"><path d="M0 0v8l5-4z"/></svg></span>
       <span style="color:#666">Downtown Manhattan</span>
     </div>
+    </div>
+
+    <div class="bottom-bar" id="bottomBar">
+      <span class="count" id="selCount">0</span>
+      <button class="btn" data-action="compare"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>COMPARE</button>
+      <button class="btn" data-action="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M22 6l-10 7L2 6"/></svg>SHARE</button>
+      <button class="btn" data-action="print"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 2h6v4H9zM6 18v4h12v-4M6 14H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/></svg>PRINT</button>
+      <button class="btn" data-action="save"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>SAVE</button>
+      <span class="chk" id="selAll" title="Select all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>
     </div>
   </div>
 
@@ -353,7 +634,38 @@ window.AFFINITY_DOMAIN = "affinity.example.com";
 </script>
 <script>
 const A = window.AFFINITY;
-const listings = A.loadListings().slice(0, 4);
+const ALL_LISTINGS = A.loadListings();
+let listings = ALL_LISTINGS.slice();
+const SAVED_VIEW = (new URL(location.href).searchParams.get("view") === "saved");
+let SAVED_TAB = "all";
+const selectedSavedIds = new Set();
+
+// Sync the listings catalog from the CRM API (port 3000) so Affinity shows
+// the full set of listings the agent has, not just the local SEED. Same
+// dev headers the CRM frontend uses. Falls back silently on failure.
+(async function syncListingsFromCrm(){
+  try{
+    const CRM_BASE = (window.AFFINITY_API_BASE || "http://localhost:3000");
+    const headers = {"X-Dev-Org-Id":"00000000-0000-0000-0000-000000000001","X-Dev-Agent-Id":"00000000-0000-0000-0000-000000000002"};
+    const r = await fetch(CRM_BASE+"/listings?limit=200", {headers});
+    if(!r.ok) return;
+    const j = await r.json();
+    const fetched = (j && Array.isArray(j.data)) ? j.data : (Array.isArray(j) ? j : []);
+    if(!fetched.length) return;
+    const byId = {};
+    for(const l of ALL_LISTINGS) byId[l.id] = l;
+    for(const l of fetched) byId[l.id] = Object.assign({}, byId[l.id]||{}, l);
+    const merged = Object.values(byId);
+    ALL_LISTINGS.length = 0;
+    Array.prototype.push.apply(ALL_LISTINGS, merged);
+    listings = ALL_LISTINGS.slice();
+    try{ localStorage.setItem("affinity:listings", JSON.stringify(ALL_LISTINGS)); }catch(e){}
+    if(typeof applyFilters === "function") applyFilters();
+    else renderCards(listings);
+  }catch(e){
+    console.warn("[affinity] CRM listings sync failed:", e?.message||e);
+  }
+})();
 
 const PHOTO_PALETTES = [
   ["#3b5b6f","#7a9bac","#c8d6dc","EXTERIOR"],
@@ -380,6 +692,13 @@ function dateLabel(seed){
   const y = 23 + (seed % 3);
   return m+"-"+d+"-"+y;
 }
+function savedDateLabel(saved){
+  const iso = saved && (saved.createdAt || saved.statusChangedAt || saved.updatedAt);
+  if(!iso) return "";
+  const dt = new Date(iso);
+  if(isNaN(dt)) return "";
+  return (dt.getMonth()+1) + "-" + dt.getDate() + "-" + String(dt.getFullYear()).slice(-2);
+}
 
 const STATUSES = [
   { kind:"interested", label:"Interested" },
@@ -398,52 +717,168 @@ function newStripFor(idx){
 }
 
 const grid = document.getElementById("cardGrid");
-const html = listings.map((l, idx) => {
-  const seed = (String(l.id).charCodeAt(0)||80) + idx;
-  const st = statusFor(idx, seed);
-  const strip = newStripFor(idx);
-  const cityShort = (l.city.split(",")[0] || "").toUpperCase();
-  const photoUrl = PEXELS_PHOTOS[seed % PEXELS_PHOTOS.length];
-  return `
-    <div class="card" data-id="${l.id}">
-      <div class="card-photo">
-        <img src="${photoUrl}" alt="${l.addr}" loading="lazy"/>
-        <div class="card-topbar">
-          <div class="card-pill ${st.kind}">
-            <span class="sq"></span>
-            <span class="lbl">${st.label}</span>
-            <span class="drop"></span>
+const resultCount = document.getElementById("resultCount");
+
+// ── Portfolio status: shared with Velocity via Portfolio API ──────────
+const PILL_FROM_API = {
+  "Interested":"interested",
+  "Go Tour":"gotour",
+  "Toured":"toured",
+  "Not Interested":"uninterested",
+  "Suggested":"interested",
+  "Contracted":"toured"
+};
+const VISITOR_PICKABLE = ["Interested","Go Tour","Toured","Not Interested"];
+let savedByListingId = {};
+async function refreshSaved(){
+  const VP = window.vPortfolioVisitor;
+  const u = VP && VP.currentUser && VP.currentUser();
+  if(!u || !u.accountId){ savedByListingId = {}; updateSavedCounts(); applyFilters(); return; }
+  try{
+    const r = await VP.listSavedListings(u.accountId);
+    savedByListingId = {};
+    for(const row of (r.data||[])) savedByListingId[row.listingId] = row;
+  }catch(e){
+    console.warn("[affinity] listSavedListings failed:", e?.message||e);
+    savedByListingId = {};
+  }
+  // Resolve any saved listings whose IDs aren't in the local catalog by
+  // fetching them from the CRM /listings/:id endpoint and merging them in.
+  const missing = Object.keys(savedByListingId).filter(id => !ALL_LISTINGS.some(l => l.id === id));
+  if(missing.length){
+    const headers = {"X-Dev-Org-Id":"00000000-0000-0000-0000-000000000001","X-Dev-Agent-Id":"00000000-0000-0000-0000-000000000002"};
+    const fetched = await Promise.all(missing.map(id =>
+      fetch("http://localhost:3000/listings/"+encodeURIComponent(id),{headers})
+        .then(r=>r.ok?r.json():null).then(j=>j&&j.data?j.data:null).catch(()=>null)
+    ));
+    for(const l of fetched){
+      if(l && l.id){
+        const idx = ALL_LISTINGS.findIndex(x => x.id === l.id);
+        if(idx >= 0) ALL_LISTINGS[idx] = Object.assign({}, ALL_LISTINGS[idx], l);
+        else ALL_LISTINGS.push(l);
+      }
+    }
+    listings = ALL_LISTINGS.slice();
+  }
+  updateSavedCounts();
+  applyFilters();
+}
+
+function updateSavedCounts(){
+  const rows = Object.values(savedByListingId || {});
+  const all = rows.length;
+  const goTour = rows.filter(r => r.status === "Go Tour").length;
+  const toured = rows.filter(r => r.status === "Toured").length;
+  const setText = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = v; };
+  setText("cntAll", all);
+  setText("cntGoTour", goTour);
+  setText("cntToured", toured);
+}
+
+const PAGE_SIZE = 8;
+let currentPage = 1;
+function renderCards(arr){
+  const total = arr.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if(currentPage > totalPages) currentPage = totalPages;
+  const start = (currentPage-1) * PAGE_SIZE;
+  const visible = arr.slice(start, start + PAGE_SIZE);
+  const html = visible.map((l, idx) => {
+    const seed = (String(l.id).charCodeAt(0)||80) + idx;
+    const strip = newStripFor(idx);
+    const cityShort = (l.city.split(",")[0] || "").toUpperCase();
+    const photoUrl = (Array.isArray(l.photos) && l.photos[0]) || PEXELS_PHOTOS[seed % PEXELS_PHOTOS.length];
+    const saved = savedByListingId[l.id];
+    const pillKind = saved ? (PILL_FROM_API[saved.status] || "interested") : null;
+    const pillLabel = saved ? saved.status : "";
+    return `
+      <div class="card" data-id="${l.id}">
+        <div class="card-photo">
+          <img src="${photoUrl}" alt="${l.addr}" loading="lazy"/>
+          ${saved ? `<div class="card-topbar">
+            <div class="card-pill ${pillKind}" data-saved-id="${saved.id}" data-listing-id="${l.id}">
+              <span class="sq"></span>
+              <span class="lbl">${pillLabel}</span>
+              <span class="drop"></span>
+            </div>
+            <div class="card-date">${savedDateLabel(saved)}</div>
+          </div>` : ``}
+          ${strip ? `<div class="new-strip"><span class="green"></span><span class="label">${strip}</span></div>` : ``}
+          ${SAVED_VIEW && saved ? `<div class="card-select${selectedSavedIds.has(saved.id)?" on":""}" data-saved-id="${saved.id}" data-listing-id="${l.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div>` : ``}
+        </div>
+        <div class="card-details">
+          <div class="card-eyebrow">${cityShort}</div>
+          <a class="card-addr" href="affinity_listing.html?id=${encodeURIComponent(l.id)}">${l.addr}</a>
+          <div class="card-city">${l.city} 10021</div>
+          <div class="card-fav">
+            <svg class="${saved?"heart-on":""}" viewBox="0 0 24 24" fill="${saved?"currentColor":"none"}" stroke="currentColor" stroke-width="1.8"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            ${SAVED_VIEW && saved ? `<svg data-action="comments" data-saved-id="${saved.id}" data-listing-id="${l.id}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" title="Comments"><path d="M21 11.5a8.4 8.4 0 0 1-1.4 4.7 8.5 8.5 0 0 1-7 3.8 8.4 8.4 0 0 1-3.7-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.7 8.5 8.5 0 0 1 3.8-7 8.4 8.4 0 0 1 4.7-1.4h.5a8.5 8.5 0 0 1 8 8z"/></svg>` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="1"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="18" x2="13" y2="18"/></svg>`}
           </div>
-          <div class="card-date">${dateLabel(seed)}</div>
         </div>
-        ${strip ? `<div class="new-strip"><span class="green"></span><span class="label">${strip}</span></div>` : ``}
+        <div class="card-meta">
+          <div class="col left">
+            <span class="lbl">${l.beds} BD | ${l.baths} BA</span>
+            <span class="val">${A.fmtPrice(l.price)}</span>
+          </div>
+          <div class="col right">
+            <span class="lbl">${l.type}</span>
+            <span class="val">${A.fmtNum(l.sqft)} SF</span>
+          </div>
+        </div>
+        <div class="card-broker">Listing by: Affinity Realty</div>
       </div>
-      <div class="card-details">
-        <div class="card-eyebrow">${cityShort}</div>
-        <a class="card-addr" href="affinity_listing.html?id=${encodeURIComponent(l.id)}">${l.addr}</a>
-        <div class="card-city">${l.city} 10021</div>
-        <div class="card-fav">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="1"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="18" x2="13" y2="18"/></svg>
-        </div>
-      </div>
-      <div class="card-meta">
-        <div class="col left">
-          <span class="lbl">${l.beds} BD | ${l.baths} BA</span>
-          <span class="val">${A.fmtPrice(l.price)}</span>
-        </div>
-        <div class="col right">
-          <span class="lbl">${l.type}</span>
-          <span class="val">${A.fmtNum(l.sqft)} SF</span>
-        </div>
-      </div>
-      <div class="card-broker">Listing by: Affinity Realty</div>
-    </div>
-  `;
-}).join("");
-grid.innerHTML = html;
+    `;
+  }).join("");
+  grid.innerHTML = html;
+  if(resultCount) resultCount.textContent = arr.length.toLocaleString();
+  renderPager(arr.length);
+}
+
+function renderPager(total){
+  const pager = document.getElementById("pager");
+  if(!pager) return;
+  const totalPages = Math.ceil(total / PAGE_SIZE);
+  if(totalPages <= 1){ pager.innerHTML = ""; pager.style.display = "none"; return; }
+  pager.style.display = "";
+  // Build a compact list: prev | 1..min(5,total) | (mid) | last | next, dedup
+  const set = new Set();
+  for(let i=1;i<=Math.min(5,totalPages);i++) set.add(i);
+  if(totalPages > 6){ set.add(Math.floor(totalPages/2)); }
+  set.add(totalPages);
+  const nums = [...set].sort((a,b)=>a-b);
+  let html = '<a class="arrow" data-prev><svg viewBox="0 0 8 8" fill="currentColor"><polygon points="8,0 8,8 0,4"/></svg></a>';
+  let prev = 0;
+  for(const n of nums){
+    if(n - prev > 1) html += '<a>…</a>';
+    html += `<a class="${n===currentPage?"on":""}" data-page="${n}">${n}</a>`;
+    prev = n;
+  }
+  html += '<a class="arrow" data-next><svg viewBox="0 0 8 8" fill="currentColor"><polygon points="0,0 0,8 8,4"/></svg></a>';
+  pager.innerHTML = html;
+}
+
+// Delegate pager clicks
+(function(){
+  const pager = document.getElementById("pager");
+  if(!pager) return;
+  pager.addEventListener("click",(e)=>{
+    const a = e.target.closest("a"); if(!a) return;
+    e.preventDefault();
+    if(a.hasAttribute("data-prev"))      currentPage = Math.max(1, currentPage-1);
+    else if(a.hasAttribute("data-next")) currentPage = currentPage + 1;
+    else if(a.hasAttribute("data-page")) currentPage = parseInt(a.dataset.page,10) || 1;
+    else return;
+    if(typeof applyFilters === "function") applyFilters();
+    else renderCards(listings);
+    try{ window.scrollTo({top:0,behavior:"smooth"}); }catch{}
+  });
+})();
+renderCards(listings);
 
 grid.addEventListener("click",(e)=>{
+  const pill = e.target.closest(".card-pill[data-saved-id]");
+  if(pill){ e.stopPropagation(); openStatusPopover(pill); return; }
+  if(e.target.closest(".card-select")) return;
   const card = e.target.closest(".card");
   if(!card) return;
   if(e.target.closest(".card-fav")) return;
@@ -451,12 +886,1084 @@ grid.addEventListener("click",(e)=>{
   window.location.href = "affinity_listing.html?id="+encodeURIComponent(card.dataset.id);
 });
 
+// ── Status popover (per-card) ────────────────────────────────────────
+let pflioPop = null;
+function closePflioPop(){
+  if(pflioPop){ pflioPop.remove(); pflioPop = null; document.removeEventListener("mousedown", pflioPopOutside); }
+}
+function pflioPopOutside(e){
+  if(pflioPop && !pflioPop.contains(e.target)) closePflioPop();
+}
+function openStatusPopover(pill){
+  closePflioPop();
+  const savedId = pill.dataset.savedId;
+  const listingId = pill.dataset.listingId;
+  const cur = savedByListingId[listingId]?.status;
+  const r = pill.getBoundingClientRect();
+  pflioPop = document.createElement("div");
+  pflioPop.className = "pflio-pop";
+  pflioPop.style.top = (r.bottom + 4) + "px";
+  pflioPop.style.left = r.left + "px";
+  pflioPop.innerHTML = VISITOR_PICKABLE.map(s=>{
+    const kind = PILL_FROM_API[s] || "";
+    return `<div class="opt${s===cur?" on":""}" data-st="${s}"><span class="sw ${kind}"></span>${s}</div>`;
+  }).join("");
+  document.body.appendChild(pflioPop);
+  setTimeout(()=>document.addEventListener("mousedown", pflioPopOutside), 0);
+  pflioPop.querySelectorAll(".opt").forEach(opt=>{
+    opt.addEventListener("click", (e)=>{
+      e.stopPropagation();
+      const next = opt.dataset.st;
+      closePflioPop();
+      if(next === cur && cur) return;
+      runStatusAction({pill, savedId, listingId, next});
+    });
+  });
+}
+
+// ── Listing-tools shared modal helper ────────────────────────────────────
+function openLtModal({title, icon, bodyHtml, primaryLabel, onSave, validate}){
+  const wrap = document.createElement("div");
+  wrap.className = "lt-modal-wrap";
+  wrap.innerHTML = `
+    <div class="lt-modal">
+      <div class="lt-hdr"><span class="ttl">${icon||""}${title}</span><button class="x" aria-label="Close">&times;</button></div>
+      <div class="lt-body">${bodyHtml}</div>
+      <div class="lt-foot"><button class="lt-primary">${primaryLabel||"SAVE"}</button></div>
+    </div>`;
+  document.body.appendChild(wrap);
+  const body = wrap.querySelector(".lt-body");
+  const primary = wrap.querySelector(".lt-primary");
+  function close(){ wrap.remove(); document.removeEventListener("keydown", esc); }
+  function esc(e){ if(e.key === "Escape") close(); }
+  wrap.querySelector(".x").addEventListener("click", close);
+  wrap.addEventListener("click",(e)=>{ if(e.target === wrap) close(); });
+  document.addEventListener("keydown", esc);
+  // Wire generic checkbox / radio toggles inside the body
+  body.querySelectorAll(".ck-row").forEach(row => row.addEventListener("click",()=>row.classList.toggle("on")));
+  body.querySelectorAll(".rd-row").forEach(row => row.addEventListener("click",()=>{
+    const group = row.dataset.group;
+    body.querySelectorAll('.rd-row[data-group="'+group+'"]').forEach(r => r.classList.toggle("on", r === row));
+  }));
+  if(typeof validate === "function"){
+    const update = ()=>{ primary.disabled = !validate(body); };
+    body.addEventListener("input", update);
+    body.addEventListener("click", update);
+    update();
+  }
+  primary.addEventListener("click", async ()=>{
+    primary.disabled = true; primary.textContent = "Saving…";
+    try{ await onSave(body, close); }
+    catch(err){ alert("Couldn't save: " + (err?.message||err)); primary.disabled = false; primary.textContent = primaryLabel||"SAVE"; }
+  });
+  return {wrap, body, close};
+}
+
+function parseNotes(notes){
+  if(!notes) return {};
+  if(typeof notes !== "string") return notes;
+  try{ const j = JSON.parse(notes); return (j && typeof j === "object") ? j : {text: notes}; }
+  catch{ return {text: notes}; }
+}
+
+async function patchStatusAndNotes({savedId, status, notes}){
+  // PATCH /saved-listings/:id with body { status, notes } via the visitor client's request()
+  return window.vPortfolioVisitor.request("PATCH","/saved-listings/"+encodeURIComponent(savedId),{ body:{ status, notes: notes==null ? null : notes } });
+}
+
+function flipPillUI({pill, listingId, status, notes}){
+  const row = savedByListingId[listingId];
+  if(row){ row.status = status; row.notes = notes==null ? row.notes : notes; }
+  if(pill){
+    pill.className = "card-pill " + (PILL_FROM_API[status]||"interested");
+    const lbl = pill.querySelector(".lbl"); if(lbl) lbl.textContent = status;
+  }
+  // Re-render the card grid so saved-bar counts + tab filters update
+  if(typeof applyFilters === "function") applyFilters();
+  // Update saved-bar counts
+  if(typeof updateSavedCounts === "function") updateSavedCounts();
+}
+
+// ── Status-action modal flows ────────────────────────────────────────────
+function runStatusAction({pill, savedId, listingId, next}){
+  const row = savedByListingId[listingId] || {};
+  const existing = parseNotes(row.notes);
+  if(next === "Interested"){
+    const alerts = existing.alerts || {newListings:false, priceChanges:false};
+    const freq = existing.freq || "daily";
+    openLtModal({
+      title: "Listing Alert",
+      icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9z"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
+      bodyHtml: `
+        <label>Email Notification</label>
+        <div class="ck-row${alerts.newListings?" on":""}" data-key="newListings"><span class="ck"></span>New Listings</div>
+        <div class="ck-row${alerts.priceChanges?" on":""}" data-key="priceChanges"><span class="ck"></span>Price Changes</div>
+        <div class="divider"></div>
+        <label>Email Frequency</label>
+        <select id="ltFreq">
+          <option value="instant"${freq==="instant"?" selected":""}>Instant</option>
+          <option value="daily"${freq==="daily"?" selected":""}>Daily</option>
+          <option value="weekly"${freq==="weekly"?" selected":""}>Weekly</option>
+          <option value="off"${freq==="off"?" selected":""}>Off</option>
+        </select>`,
+      primaryLabel: "SAVE",
+      onSave: async (body, close)=>{
+        const nextAlerts = {
+          newListings: body.querySelector('[data-key="newListings"]').classList.contains("on"),
+          priceChanges: body.querySelector('[data-key="priceChanges"]').classList.contains("on"),
+        };
+        const nextFreq = body.querySelector("#ltFreq").value;
+        const notes = JSON.stringify({...existing, alerts: nextAlerts, freq: nextFreq});
+        await patchStatusAndNotes({savedId, status: next, notes});
+        flipPillUI({pill, listingId, status: next, notes});
+        close();
+      }
+    });
+    return;
+  }
+  if(next === "Go Tour" || next === "Toured"){
+    const cur = existing.text || (typeof row.notes === "string" && !row.notes.startsWith("{") ? row.notes : "");
+    openLtModal({
+      title: next,
+      icon: next === "Go Tour"
+        ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z"/><circle cx="12" cy="9" r="2.5" fill="#00004b"/></svg>'
+        : '<svg viewBox="0 0 24 24" fill="currentColor"><polyline points="20 6 9 17 4 12" stroke="currentColor" stroke-width="3" fill="none"/></svg>',
+      bodyHtml: `<textarea id="ltText" placeholder="${next === "Go Tour" ? "What works best for you?" : "How was the tour?"}">${(cur||"").replace(/</g,"&lt;")}</textarea>`,
+      primaryLabel: "SAVE",
+      onSave: async (body, close)=>{
+        const text = body.querySelector("#ltText").value.trim();
+        const notes = JSON.stringify({...existing, text});
+        await patchStatusAndNotes({savedId, status: next, notes});
+        flipPillUI({pill, listingId, status: next, notes});
+        close();
+      }
+    });
+    return;
+  }
+  if(next === "Not Interested"){
+    const keep = existing.keepEmails !== false; // default keep
+    openLtModal({
+      title: "Remove Saved Listing",
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg>',
+      bodyHtml: `
+        <label>Email Notification</label>
+        <div class="rd-row${keep?" on":""}" data-group="keep" data-val="keep"><span class="rd"></span>Keep email notifications</div>
+        <div class="rd-row${!keep?" on":""}" data-group="keep" data-val="stop"><span class="rd"></span>Stop email notifications</div>`,
+      primaryLabel: "SAVE",
+      onSave: async (body, close)=>{
+        const stop = body.querySelector('.rd-row[data-val="stop"]').classList.contains("on");
+        const notes = JSON.stringify({...existing, keepEmails: !stop});
+        await patchStatusAndNotes({savedId, status: next, notes});
+        flipPillUI({pill, listingId, status: next, notes});
+        close();
+      }
+    });
+    return;
+  }
+  // Fallback: simple status PATCH
+  (async()=>{
+    try{
+      await window.vPortfolioVisitor.setListingStatus(savedId, next);
+      flipPillUI({pill, listingId, status: next});
+    }catch(err){ alert("Couldn't update status: " + (err?.message||err)); }
+  })();
+}
+
+// Initial load — visitor client reads localStorage synchronously, but the
+// header chip render is in a microtask, so give it a tick.
+// ── Saved-view mode (?view=saved) ────────────────────────────────────────
+// Toggle the page into "My Portfolio" mode: title swaps, nav-active flips,
+// saved-bar tabs become clickable filters, bottom toolbar shows.
+let SAVED_KIND = "all"; // all | sales | rentals
+const RENTAL_THRESHOLD = 50000;
+if(SAVED_VIEW){
+  document.body.classList.add("view-saved");
+  const lbl = document.getElementById("resultLabel"); if(lbl) lbl.textContent = "Saved Listings";
+  document.querySelectorAll(".nav-main a").forEach(a=>{
+    a.classList.remove("active");
+    if(a.getAttribute("href") && a.getAttribute("href").indexOf("affinity_portfolio.html") === 0){ a.classList.add("active"); }
+  });
+  // Also activate when nav links point to ?view=saved
+  document.querySelectorAll('a[href*="view=saved"]').forEach(a=>a.classList.add("active"));
+  // Initial kind from ?type=
+  const qpType = (new URL(location.href).searchParams.get("type")||"all").toLowerCase();
+  if(qpType==="sales"||qpType==="rentals"){ SAVED_KIND = qpType; }
+  const kindSel = document.getElementById("kindSel");
+  if(kindSel){
+    kindSel.value = SAVED_KIND;
+    kindSel.addEventListener("change",(e)=>{ SAVED_KIND = e.target.value; currentPage = 1; applyFilters(); });
+  }
+  // Wire saved-bar tab filters
+  document.querySelectorAll(".saved-btn[data-tab]").forEach(b=>{
+    b.addEventListener("click",()=>{
+      SAVED_TAB = b.dataset.tab;
+      currentPage = 1;
+      document.querySelectorAll(".saved-btn").forEach(x=>x.classList.toggle("active", x===b));
+      applyFilters();
+    });
+  });
+  // ── Per-card selection ───────────────────────────────────────────────
+  function updateSelCount(){
+    const el = document.getElementById("selCount");
+    if(el) el.textContent = selectedSavedIds.size;
+    const selAll = document.getElementById("selAll");
+    if(selAll){
+      const vis = [...document.querySelectorAll(".card-select")];
+      const allOn = vis.length > 0 && vis.every(c => selectedSavedIds.has(c.dataset.savedId));
+      selAll.classList.toggle("on", allOn);
+    }
+  }
+  document.getElementById("cardGrid").addEventListener("click",(e)=>{
+    const ck = e.target.closest(".card-select");
+    if(!ck) return;
+    e.stopPropagation(); e.preventDefault();
+    const sid = ck.dataset.savedId;
+    if(selectedSavedIds.has(sid)) selectedSavedIds.delete(sid);
+    else selectedSavedIds.add(sid);
+    ck.classList.toggle("on");
+    updateSelCount();
+  });
+  const selAll = document.getElementById("selAll");
+  if(selAll){
+    selAll.addEventListener("click",()=>{
+      const vis = [...document.querySelectorAll(".card-select")];
+      const allOn = vis.length>0 && vis.every(c => selectedSavedIds.has(c.dataset.savedId));
+      if(allOn){
+        vis.forEach(c => { selectedSavedIds.delete(c.dataset.savedId); c.classList.remove("on"); });
+      }else{
+        vis.forEach(c => { selectedSavedIds.add(c.dataset.savedId); c.classList.add("on"); });
+      }
+      updateSelCount();
+    });
+  }
+
+  // ── Toast ────────────────────────────────────────────────────────────
+  function ltToast(msg){
+    const t = document.createElement("div");
+    t.className = "lt-toast";
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(()=>t.remove(), 2400);
+  }
+
+  // Resolve selected (savedId → {savedRow, listing}) for action handlers
+  function selectedRows(){
+    const out = [];
+    for(const sid of selectedSavedIds){
+      const savedRow = Object.values(savedByListingId).find(r => r.id === sid);
+      if(!savedRow) continue;
+      const listing = ALL_LISTINGS.find(l => l.id === savedRow.listingId) || {};
+      out.push({savedRow, listing});
+    }
+    return out;
+  }
+
+  // ── SHARE modal ──────────────────────────────────────────────────────
+  function actionShare(){
+    if(!selectedSavedIds.size){ ltToast("Select listings to share"); return; }
+    const rows = selectedRows();
+    openLtModal({
+      title: "Share Listings",
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M22 6l-10 7L2 6"/></svg>',
+      bodyHtml: `
+        <div class="row"><label>To</label><input id="ltTo" type="text" placeholder="Enter Address"/></div>
+        <div class="row"><label>Message</label><textarea id="ltMsg" placeholder="Add a note (optional)"></textarea></div>
+        <div style="font-size:11px;color:#8080a5">${rows.length} listing${rows.length===1?"":"s"} will be shared.</div>`,
+      primaryLabel: "SEND",
+      validate: (b)=> !!b.querySelector("#ltTo").value.trim(),
+      onSave: async (body, close)=>{
+        const to = body.querySelector("#ltTo").value.trim();
+        const msg = body.querySelector("#ltMsg").value.trim();
+        const u = window.vPortfolioVisitor.currentUser();
+        if(!u || !u.accountId){ alert("Please sign in first"); return; }
+        const body_ = `Shared from ${u.name||u.email}: ${msg||""}\nRecipient: ${to}`.trim();
+        // One listing-message per selected card (recipient currently stored in body)
+        await Promise.all(rows.map(({savedRow}) =>
+          window.vPortfolioVisitor.sendMessage(u.accountId, savedRow.listingId, body_).catch(()=>null)
+        ));
+        close();
+        ltToast("Shared "+rows.length+" listing"+(rows.length===1?"":"s"));
+      }
+    });
+  }
+
+  // ── PRINT modal ──────────────────────────────────────────────────────
+  function actionPrint(){
+    if(!selectedSavedIds.size){ ltToast("Select listings to print"); return; }
+    let cancelled = false;
+    const m = openLtModal({
+      title: "Listing PDF",
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 2h6v4H9zM6 18v4h12v-4M6 14H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/></svg>',
+      bodyHtml: `
+        <label style="text-align:center">Download Status</label>
+        <div class="lt-progress"><div class="bar" id="ltBar"></div></div>`,
+      primaryLabel: "CANCEL",
+      onSave: async (_, close)=>{ cancelled = true; close(); }
+    });
+    // Animate progress to 100% then trigger native print
+    const bar = m.body.querySelector("#ltBar");
+    let pct = 0;
+    const tick = setInterval(()=>{
+      if(cancelled){ clearInterval(tick); return; }
+      pct = Math.min(100, pct + 12);
+      bar.style.width = pct + "%";
+      if(pct >= 100){
+        clearInterval(tick);
+        setTimeout(()=>{
+          if(cancelled) return;
+          m.close();
+          // Mark selected cards for print stylesheet, then print
+          const allCards = document.querySelectorAll("#cardGrid .card");
+          allCards.forEach(c => {
+            const sid = c.querySelector(".card-select")?.dataset.savedId;
+            c.classList.toggle("print-selected", sid && selectedSavedIds.has(sid));
+          });
+          document.body.classList.add("printing-selected");
+          window.print();
+          setTimeout(()=>{
+            document.body.classList.remove("printing-selected");
+            allCards.forEach(c => c.classList.remove("print-selected"));
+          }, 500);
+        }, 150);
+      }
+    }, 120);
+  }
+
+  // ── SAVE modal — bump saved-on date for selected ─────────────────────
+  function actionSave(){
+    if(!selectedSavedIds.size){ ltToast("Select listings"); return; }
+    const rows = selectedRows();
+    openLtModal({
+      title: "Save",
+      icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
+      bodyHtml: `<div style="text-align:center;font-size:12px;color:#58585a">Save All Selected Listings</div>`,
+      primaryLabel: "SAVE",
+      onSave: async (_, close)=>{
+        await Promise.all(rows.map(({savedRow}) =>
+          window.vPortfolioVisitor.setListingStatus(savedRow.id, savedRow.status||"Interested").catch(()=>null)
+        ));
+        close();
+        ltToast("Saved "+rows.length+" listing"+(rows.length===1?"":"s"));
+        if(typeof refreshSaved === "function") refreshSaved();
+      }
+    });
+  }
+
+  // ── COMPARE view ─────────────────────────────────────────────────────
+  function actionCompare(){
+    if(!selectedSavedIds.size){ ltToast("Select listings to compare"); return; }
+    const rows = selectedRows().slice(0, 4);
+    const wrap = document.createElement("div");
+    wrap.className = "lt-compare-wrap";
+    const col = ({listing:l, savedRow}) => {
+      const photo = (Array.isArray(l.photos) && l.photos[0]) || "";
+      const price = l.price ? "$"+Number(l.price).toLocaleString() : "—";
+      const sqft = l.sqft ? Number(l.sqft).toLocaleString() + " sqft" : "—";
+      const acres = l.lotAcres ? l.lotAcres + " ac" : "—";
+      const year = l.yearBuilt || "—";
+      const listed = savedRow.createdAt ? new Date(savedRow.createdAt).toLocaleDateString() : "—";
+      const cityLine = (l.city||"") + (l.state?", "+l.state:"") + (l.zip?" "+l.zip:"");
+      return `<div class="lt-compare-col">
+        <div class="photo" style="${photo?`background-image:url('${photo}')`:""}"></div>
+        <div class="head">
+          <div class="addr">${(l.addr||"(Listing unavailable)").replace(/</g,"&lt;")}</div>
+          <div class="city">${cityLine.replace(/</g,"&lt;")}</div>
+          <div class="price">${price}</div>
+        </div>
+        <div class="attrs">
+          <div class="row"><span class="k">Type</span><span class="v">${l.type||"—"}</span></div>
+          <div class="row"><span class="k">Bedrooms</span><span class="v">${l.beds||0}</span></div>
+          <div class="row"><span class="k">Bathrooms</span><span class="v">${l.baths||0}</span></div>
+          <div class="row"><span class="k">Sq Ft</span><span class="v">${sqft}</span></div>
+          <div class="row"><span class="k">Lot</span><span class="v">${acres}</span></div>
+          <div class="row"><span class="k">Year Built</span><span class="v">${year}</span></div>
+          <div class="row"><span class="k">Status</span><span class="v">${savedRow.status||"—"}</span></div>
+          <div class="row"><span class="k">Saved</span><span class="v">${listed}</span></div>
+        </div>
+      </div>`;
+    };
+    wrap.innerHTML = `
+      <div class="lt-compare-hdr">
+        <div class="ttl">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+          Compare<span class="sub">Comparing ${rows.length} selected listing${rows.length===1?"":"s"}${selectedSavedIds.size>4?` (showing first 4 of ${selectedSavedIds.size})`:""}</span>
+        </div>
+        <button class="x" aria-label="Close">&times;</button>
+      </div>
+      <div class="lt-compare-body" style="grid-template-columns:repeat(${rows.length},minmax(0,1fr))">${rows.map(col).join("")}</div>`;
+    document.body.appendChild(wrap);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>wrap.classList.add("open")));
+    function close(){
+      wrap.classList.remove("open");
+      setTimeout(()=>{ if(wrap.parentNode) wrap.remove(); }, 320);
+      document.removeEventListener("keydown", esc);
+    }
+    function esc(e){ if(e.key === "Escape") close(); }
+    document.addEventListener("keydown", esc);
+    wrap.querySelector(".x").addEventListener("click", close);
+  }
+
+  document.querySelectorAll(".bottom-bar .btn[data-action]").forEach(btn=>{
+    btn.addEventListener("click",()=>{
+      const a = btn.dataset.action;
+      if(a==="compare") actionCompare();
+      else if(a==="share")   actionShare();
+      else if(a==="print")   actionPrint();
+      else if(a==="save")    actionSave();
+    });
+  });
+}
+setTimeout(refreshSaved, 200);
+
+// ── Filter state + Velocity-compatible criteria ─────────────────────
+const PRICE_MAX  = 10000000, PRICE_STEP = 50000;
+const SQFT_MAX   = 10000,    SQFT_STEP  = 50;
+const ACRES_MAX  = 100,      ACRES_STEP = 0.25;
+const TYPE_OPTIONS = ["Single Family","Land","Condominium","Townhouse","Multi Family","Farm","Manufactured","Mobile","Cooperative","Duplex"];
+const AMENITY_OPTIONS = ["Air Conditioning","Fireplace","Garage","Outdoor Space","Washer/Dryer","Dishwasher","Fitness Center","Loft","Penthouse","Doorman","Furnished","Multi-Level","Pets Allowed"];
+const VIRTUAL_OPTIONS = ["Virtual Tour 3D","Videos"];
+
+const STATE = {
+  status:    { active:false, openHouses:false, newListings:false, priceReduced:false, inContract:false },
+  price:     "",
+  beds:      "",
+  baths:     "",
+  sqft:      "",
+  types:     [],
+  amenities: [],
+  acres:     "",
+  virtual:   [],
+  keyword:   "",
+  locations: []
+};
+
+function pillCountLabel(n){ return n>0 ? " ("+n+")" : ""; }
+
+function updateTriggerLabels(){
+  const labels = {
+    status: ()=>{ const s=STATE.status; const on=Object.keys(s).filter(k=>s[k]); return on.length?"Status ("+on.length+")":"Status"; },
+    price:  ()=>{ const p=STATE.price; if(!p||typeof p!=="object")return "Price"; const fmt=v=>v>=1000000?"$"+(Math.round(v/100000)/10)+"M":"$"+Math.round(v/1000)+"K"; const mn=p.min||0,mx=p.max||PRICE_MAX; return (mn?fmt(mn):"Min")+" – "+(mx>=PRICE_MAX?"Max":fmt(mx)); },
+    beds:   ()=>STATE.beds?STATE.beds+(STATE.beds==="5"?"+ BR":" BR"):"Bedrooms",
+    baths:  ()=>STATE.baths?STATE.baths+(STATE.baths==="5"?"+ BA":" BA"):"Bathrooms",
+    more:   ()=>{ const n=STATE.types.length+STATE.amenities.length+STATE.virtual.length+(STATE.keyword?1:0)+(STATE.sqft?1:0)+(STATE.acres?1:0); return n?"More ("+n+")":"More"; }
+  };
+  document.querySelectorAll(".f-dd").forEach(dd=>{
+    const k = dd.dataset.flt;
+    const lbl = dd.querySelector(".f-select .lbl");
+    if(lbl && labels[k]) lbl.textContent = labels[k]();
+  });
+}
+
+function listingIsActive(s){ s=(s||"").toLowerCase(); return s==="listed"||s==="reduced"||s==="active"||s==="new"; }
+function listingIsContract(s){ s=(s||"").toLowerCase(); return s==="pending"||s==="contract"||s==="in contract"||s==="under contract"; }
+function listingIsPriceReduced(s){ return (s||"").toLowerCase()==="reduced"; }
+
+function applyFilters(){
+  const f = STATE;
+  const arr = ALL_LISTINGS.filter(l => {
+    if(SAVED_VIEW){
+      const row = savedByListingId[l.id];
+      if(!row) return false;
+      if(SAVED_TAB === "gotour" && row.status !== "Go Tour") return false;
+      if(SAVED_TAB === "toured" && row.status !== "Toured") return false;
+      if(SAVED_KIND === "sales"   && (l.price||Infinity) <  RENTAL_THRESHOLD) return false;
+      if(SAVED_KIND === "rentals" && (l.price||Infinity) >= RENTAL_THRESHOLD) return false;
+    }
+    const statusSel = f.status.active||f.status.inContract||f.status.openHouses||f.status.newListings||f.status.priceReduced;
+    if(statusSel){
+      let pass=false;
+      if(f.status.active && listingIsActive(l.status)) pass=true;
+      if(f.status.inContract && listingIsContract(l.status)) pass=true;
+      if(f.status.priceReduced && listingIsPriceReduced(l.status)) pass=true;
+      // openHouses/newListings have no data in seed → ignore as predicate
+      if(!pass) return false;
+    }
+    if(f.price && typeof f.price==="object"){
+      if(f.price.min && l.price < f.price.min) return false;
+      if(f.price.max && f.price.max < PRICE_MAX && l.price > f.price.max) return false;
+    }
+    if(f.beds){ const w=parseInt(f.beds,10); if(f.beds==="5"){ if(l.beds<5) return false; } else if(l.beds!==w) return false; }
+    if(f.baths){ const w=parseInt(f.baths,10); if(f.baths==="5"){ if(l.baths<5) return false; } else if(l.baths!==w) return false; }
+    if(f.sqft && typeof f.sqft==="object"){
+      if(f.sqft.min && l.sqft < f.sqft.min) return false;
+      if(f.sqft.max && f.sqft.max < SQFT_MAX && l.sqft > f.sqft.max) return false;
+    }
+    if(f.types.length && !f.types.includes(l.type)) return false;
+    if(f.keyword){
+      const k=f.keyword.toLowerCase();
+      const hay=((l.addr||"")+" "+(l.city||"")+" "+(l.type||"")).toLowerCase();
+      if(!hay.includes(k)) return false;
+    }
+    if(f.locations.length){
+      const city=(l.city||"").toLowerCase();
+      if(!f.locations.some(loc=>city.includes(String(loc).toLowerCase()))) return false;
+    }
+    // amenities / acres / virtual not present on seed listings — skip (no-op predicates)
+    return true;
+  });
+  renderCards(arr);
+  updateTriggerLabels();
+}
+
+function getCriteria(){
+  // Capture current location text (the pill + the input) into locations[]
+  const pillText = (document.querySelector(".loc-pill")||{}).textContent || "";
+  const inputText = (document.querySelector(".loc-input input")||{}).value || "";
+  const locs = STATE.locations.slice();
+  if(pillText.trim()) locs.push(pillText.trim());
+  if(inputText.trim()) locs.push(inputText.trim());
+  return {
+    price: STATE.price,
+    beds:  STATE.beds,
+    baths: STATE.baths,
+    sqft:  STATE.sqft,
+    types: STATE.types.slice(),
+    locations: locs,
+    status: Object.assign({}, STATE.status),
+    amenities: STATE.amenities.slice(),
+    acres: STATE.acres,
+    virtual: STATE.virtual.slice(),
+    keyword: STATE.keyword,
+    capturedAt: new Date().toISOString()
+  };
+}
+window.__affinityGetCriteria = getCriteria;
+window.__affinityState = STATE;
+
+// ── Build filter panels ──────────────────────────────────────────
+const FBAR = document.getElementById("filterBarRight");
+function closeAllPanels(except){
+  FBAR.querySelectorAll(".f-dd").forEach(dd=>{
+    if(dd!==except) dd.classList.remove("open");
+  });
+  const existing = FBAR.querySelector(":scope > .f-pop");
+  if(existing && (!except || existing.dataset.flt !== except.dataset.flt)){
+    existing.remove();
+  }
+  if(typeof window.__locClosePanel === "function") window.__locClosePanel();
+}
+document.addEventListener("mousedown",(e)=>{
+  const locPop = document.querySelector(".loc-pop");
+  const fbarLeft = document.getElementById("filterBarLeft");
+  if(FBAR.contains(e.target)) return;
+  if(locPop && locPop.contains(e.target)) return;
+  if(fbarLeft && fbarLeft.contains(e.target)) return;
+  closeAllPanels(null);
+});
+
+function mkCk(on){ return `<span class="ck${on?" on":""}"></span>`; }
+
+function panelStatus(){
+  const s=STATE.status;
+  return `
+    <button class="x-close" data-close>&times;</button>
+    <div class="f-checkboxes">
+      <div class="f-row" data-tog="active">${mkCk(s.active)}<span class="dot"></span><span class="lbl">Active</span></div>
+      ${s.active?`
+        <div class="f-children">
+          <div class="f-row" data-tog="openHouses">${mkCk(s.openHouses)}<span class="dot navy"></span><span class="lbl">Open Houses</span></div>
+          <div class="f-row" data-tog="newListings">${mkCk(s.newListings)}<span class="dot olive"></span><span class="lbl">New Listings</span></div>
+          <div class="f-row" data-tog="priceReduced">${mkCk(s.priceReduced)}<span class="dot red"></span><span class="lbl">Price Reduced</span></div>
+        </div>`:""}
+      <div class="f-row" data-tog="inContract">${mkCk(s.inContract)}<span class="dot gray"></span><span class="lbl">In Contract</span></div>
+    </div>
+  `;
+}
+function bindStatus(pop){
+  pop.querySelectorAll("[data-tog]").forEach(row=>{
+    row.addEventListener("click",()=>{
+      const k=row.dataset.tog;
+      STATE.status[k]=!STATE.status[k];
+      if(k==="active" && !STATE.status.active){
+        STATE.status.openHouses=false; STATE.status.newListings=false; STATE.status.priceReduced=false;
+      }
+      pop.innerHTML=panelStatus(); bindStatus(pop); bindClose(pop);
+      applyFilters();
+    });
+  });
+}
+
+function rangePanel(opts){
+  const cur = STATE[opts.key];
+  const min = (cur && typeof cur==="object" && cur.min) || 0;
+  const max = (cur && typeof cur==="object" && cur.max) || opts.max;
+  return `
+    <button class="x-close" data-close>&times;</button>
+    ${opts.showCurrency?`<div class="f-currency">Currency:<b>USD</b></div>`:""}
+    <div class="f-range">
+      <div class="trk"></div>
+      <div class="fill" data-fill style="left:${min/opts.max*100}%;right:${100-max/opts.max*100}%"></div>
+      <div class="h" data-h="min" style="left:${min/opts.max*100}%"></div>
+      <div class="h" data-h="max" style="left:${max/opts.max*100}%"></div>
+      <input type="range" data-r="min" min="0" max="${opts.max}" step="${opts.step}" value="${min}"/>
+      <input type="range" data-r="max" min="0" max="${opts.max}" step="${opts.step}" value="${max}"/>
+    </div>
+    <div class="f-minmax">
+      <input data-i="min" placeholder="Min" value="${min?min.toLocaleString():""}"/>
+      <input data-i="max" placeholder="Max" value="${max<opts.max?max.toLocaleString():""}"/>
+    </div>
+  `;
+}
+function bindRange(pop, opts){
+  let cur = STATE[opts.key];
+  let min = (cur && typeof cur==="object" && cur.min) || 0;
+  let max = (cur && typeof cur==="object" && cur.max) || opts.max;
+  function commit(){
+    if(min<=0 && max>=opts.max){ STATE[opts.key] = ""; }
+    else { STATE[opts.key] = { min: Math.min(min,max), max: Math.max(min,max) }; }
+    applyFilters();
+  }
+  function paint(){
+    pop.querySelector("[data-fill]").style.left = (min/opts.max*100)+"%";
+    pop.querySelector("[data-fill]").style.right = (100-max/opts.max*100)+"%";
+    pop.querySelector('[data-h="min"]').style.left = (min/opts.max*100)+"%";
+    pop.querySelector('[data-h="max"]').style.left = (max/opts.max*100)+"%";
+    pop.querySelector('[data-i="min"]').value = min ? min.toLocaleString() : "";
+    pop.querySelector('[data-i="max"]').value = max < opts.max ? max.toLocaleString() : "";
+  }
+  pop.querySelector('[data-r="min"]').addEventListener("input",(e)=>{ min=Math.min(+e.target.value, max); paint(); commit(); });
+  pop.querySelector('[data-r="max"]').addEventListener("input",(e)=>{ max=Math.max(+e.target.value, min); paint(); commit(); });
+  pop.querySelector('[data-i="min"]').addEventListener("input",(e)=>{ const n=parseFloat(String(e.target.value).replace(/[^\d.]/g,""))||0; min=Math.min(n,max); pop.querySelector('[data-r="min"]').value=min; paint(); commit(); });
+  pop.querySelector('[data-i="max"]').addEventListener("input",(e)=>{ const raw=String(e.target.value).replace(/[^\d.]/g,""); const n=raw?parseFloat(raw):opts.max; max=Math.max(n,min); pop.querySelector('[data-r="max"]').value=max; paint(); commit(); });
+}
+
+function panelPrice(){ return rangePanel({key:"price",max:PRICE_MAX,step:PRICE_STEP,showCurrency:true}); }
+
+function pillsPanel(key, opts){
+  const cur = STATE[key];
+  return `
+    <button class="x-close" data-close>&times;</button>
+    <div class="f-pills">
+      ${opts.map(o=>`<button data-v="${o.v}" class="${(cur===o.v||(!cur&&o.v===""))?"on":""}">${o.lbl}</button>`).join("")}
+    </div>
+  `;
+}
+function bindPills(pop, key){
+  pop.querySelectorAll(".f-pills button").forEach(b=>{
+    b.addEventListener("click",()=>{
+      STATE[key] = b.dataset.v;
+      pop.querySelectorAll(".f-pills button").forEach(x=>x.classList.toggle("on", x===b));
+      applyFilters();
+    });
+  });
+}
+
+function checkboxGrid(items, sel){
+  return `<div class="f-grid3">${items.map(x=>`<div class="f-row" data-x="${x}">${mkCk(sel.includes(x))}<span class="lbl">${x}</span></div>`).join("")}</div>`;
+}
+function bindCheckboxGrid(scope, key){
+  scope.querySelectorAll("[data-x]").forEach(row=>{
+    row.addEventListener("click",()=>{
+      const v = row.dataset.x;
+      const i = STATE[key].indexOf(v);
+      if(i>=0) STATE[key].splice(i,1); else STATE[key].push(v);
+      row.querySelector(".ck").classList.toggle("on");
+      applyFilters();
+    });
+  });
+}
+
+let MORE_OPEN = null; // which accordion section is open in More
+
+function panelMore(){
+  const open = MORE_OPEN;
+  const sec = (key,title,body)=>`
+    <div class="f-acc-sec ${open===key?"open":""}" data-sec="${key}">
+      <div class="hd"><span>${title}</span><span class="ar">▾</span></div>
+      ${open===key?`<div class="bd">${body}</div>`:""}
+    </div>`;
+  const sqftCur = STATE.sqft; const sqMin=(sqftCur&&sqftCur.min)||0, sqMax=(sqftCur&&sqftCur.max)||SQFT_MAX;
+  const acCur = STATE.acres; const acMin=(acCur&&acCur.min)||0, acMax=(acCur&&acCur.max)||ACRES_MAX;
+  return `
+    <button class="x-close" data-close>&times;</button>
+    <div class="f-acc">
+      ${sec("type","Type", checkboxGrid(TYPE_OPTIONS, STATE.types))}
+      ${sec("sqft","Square Feet", rangePanel({key:"sqft",max:SQFT_MAX,step:SQFT_STEP}))}
+      ${sec("amenities","Amenities", checkboxGrid(AMENITY_OPTIONS, STATE.amenities))}
+      ${sec("acres","Acres", rangePanel({key:"acres",max:ACRES_MAX,step:ACRES_STEP}))}
+      ${sec("virtual","Virtual", checkboxGrid(VIRTUAL_OPTIONS, STATE.virtual))}
+      ${sec("keyword","Keyword", `<input class="f-kw" placeholder="Enter Keyword" value="${(STATE.keyword||"").replace(/"/g,"&quot;")}"/>`)}
+    </div>
+  `;
+}
+function bindMore(pop){
+  pop.querySelectorAll(".f-acc-sec").forEach(sec=>{
+    const hd = sec.querySelector(".hd");
+    hd.addEventListener("click",()=>{
+      MORE_OPEN = (MORE_OPEN===sec.dataset.sec) ? null : sec.dataset.sec;
+      pop.innerHTML = panelMore();
+      bindMore(pop); bindClose(pop);
+    });
+  });
+  if(MORE_OPEN==="type") bindCheckboxGrid(pop, "types");
+  if(MORE_OPEN==="amenities") bindCheckboxGrid(pop, "amenities");
+  if(MORE_OPEN==="virtual") bindCheckboxGrid(pop, "virtual");
+  if(MORE_OPEN==="sqft") bindRange(pop, {key:"sqft",max:SQFT_MAX,step:SQFT_STEP});
+  if(MORE_OPEN==="acres") bindRange(pop, {key:"acres",max:ACRES_MAX,step:ACRES_STEP});
+  if(MORE_OPEN==="keyword"){
+    const inp = pop.querySelector(".f-kw");
+    inp.addEventListener("input",()=>{ STATE.keyword = inp.value; applyFilters(); });
+  }
+}
+
+function bindClose(pop){
+  const x = pop.querySelector("[data-close]");
+  if(x) x.addEventListener("click",(e)=>{ e.stopPropagation(); closeAllPanels(null); });
+  pop.addEventListener("mousedown",(e)=>e.stopPropagation());
+}
+
+function openPanel(dd){
+  closeAllPanels(dd);
+  dd.classList.add("open");
+  let pop = FBAR.querySelector(":scope > .f-pop");
+  if(!pop){
+    pop = document.createElement("div");
+    pop.className = "f-pop";
+    FBAR.appendChild(pop);
+  }
+  pop.dataset.flt = dd.dataset.flt;
+  const k = dd.dataset.flt;
+  if(k==="status"){ pop.innerHTML = panelStatus(); bindStatus(pop); }
+  else if(k==="price"){ pop.innerHTML = panelPrice(); bindRange(pop, {key:"price",max:PRICE_MAX,step:PRICE_STEP}); }
+  else if(k==="beds"){ pop.innerHTML = pillsPanel("beds",[{v:"",lbl:"All"},{v:"1",lbl:"1"},{v:"2",lbl:"2"},{v:"3",lbl:"3"},{v:"4",lbl:"4"},{v:"5",lbl:"5"}]); bindPills(pop,"beds"); }
+  else if(k==="baths"){ pop.innerHTML = pillsPanel("baths",[{v:"",lbl:"Any"},{v:"1",lbl:"1"},{v:"2",lbl:"2"},{v:"3",lbl:"3"},{v:"4",lbl:"4"},{v:"5",lbl:"5"}]); bindPills(pop,"baths"); }
+  else if(k==="more"){ pop.innerHTML = panelMore(); bindMore(pop); }
+  bindClose(pop);
+}
+
+FBAR.querySelectorAll(".f-dd").forEach(dd=>{
+  dd.querySelector(".f-select").addEventListener("click",(e)=>{
+    e.stopPropagation();
+    if(dd.classList.contains("open")) closeAllPanels(null);
+    else openPanel(dd);
+  });
+});
+
+updateTriggerLabels();
+
+// ── Location field: chip-driven, mirrors Velocity ListingLocationField ──
+(function(){
+  const FBAR = document.querySelector(".filter-bar");
+  const FIELD = document.getElementById("locField");
+  const CHIPS_EL = document.getElementById("locChips");
+  const INP = document.getElementById("locInp");
+  const CLEAR = document.getElementById("locClear");
+  if(!FIELD) return;
+
+  const STATE_LOCATIONS = {
+    "New York": {
+      counties:["Albany County","Bronx County","Erie County","Kings County","Monroe County","Nassau County","New York County","Onondaga County","Queens County","Richmond County","Suffolk County","Westchester County"],
+      cities:["Albany","Amherst","Bronx","Brooklyn","Buffalo","Cheektowaga","Lackawanna","Manhattan","Queens","Rochester","Staten Island","Syracuse","Tonawanda","Yonkers"],
+      cityCounty:{"Albany":"Albany County","Amherst":"Erie County","Bronx":"Bronx County","Brooklyn":"Kings County","Buffalo":"Erie County","Cheektowaga":"Erie County","Lackawanna":"Erie County","Manhattan":"New York County","Queens":"Queens County","Rochester":"Monroe County","Staten Island":"Richmond County","Syracuse":"Onondaga County","Tonawanda":"Erie County","Yonkers":"Westchester County"},
+      cityNeighborhoods:{"Albany":[],"Amherst":[],"Bronx":["Fordham","Mott Haven","Pelham Bay","Riverdale","South Bronx"],"Brooklyn":["Bedford-Stuyvesant","Brooklyn Heights","Bushwick","Crown Heights","DUMBO","Park Slope","Williamsburg"],"Buffalo":[],"Cheektowaga":[],"Lackawanna":[],"Manhattan":["Chelsea","East Village","Financial District","Greenwich Village","Harlem","Midtown East","Midtown West","SoHo","Tribeca","Upper East Side","Upper West Side","West Village"],"Queens":["Astoria","Flushing","Forest Hills","Jackson Heights","Long Island City"],"Rochester":[],"Staten Island":[],"Syracuse":[],"Tonawanda":[],"Yonkers":[]},
+      cityDistances:{"Albany":[["Troy",8.2],["Schenectady",16.5],["Saratoga Springs",34.7]],"Amherst":[["Tonawanda",4.5],["Cheektowaga",6.4],["Buffalo",11.3]],"Buffalo":[["Lackawanna",4.8],["Cheektowaga",7.5],["Tonawanda",9.2],["Amherst",11.3],["Rochester",73.2]],"Cheektowaga":[["Amherst",6.4],["Buffalo",7.5],["Tonawanda",9.0],["Lackawanna",10.1]],"Lackawanna":[["Buffalo",4.8],["Cheektowaga",10.1]],"Rochester":[["Buffalo",73.2],["Syracuse",87.5]],"Syracuse":[["Rochester",87.5],["Albany",146.0]],"Tonawanda":[["Amherst",4.5],["Cheektowaga",9.0],["Buffalo",9.2]]},
+      coords:{"Albany":[42.6526,-73.7562],"Amherst":[42.9784,-78.7998],"Bronx":[40.8448,-73.8648],"Brooklyn":[40.6782,-73.9442],"Buffalo":[42.8864,-78.8784],"Cheektowaga":[42.9034,-78.7547],"Lackawanna":[42.8259,-78.8234],"Manhattan":[40.7831,-73.9712],"Queens":[40.7282,-73.7949],"Rochester":[43.1566,-77.6088],"Staten Island":[40.5795,-74.1502],"Syracuse":[43.0481,-76.1474],"Tonawanda":[43.0203,-78.8803],"Yonkers":[40.9312,-73.8987],"Troy":[42.7284,-73.6918],"Schenectady":[42.8142,-73.9396],"Saratoga Springs":[43.0831,-73.7846],"Manhattan/Chelsea":[40.7465,-74.0014],"Manhattan/East Village":[40.7264,-73.9818],"Manhattan/Financial District":[40.7075,-74.0113],"Manhattan/Greenwich Village":[40.7340,-74.0028],"Manhattan/Harlem":[40.8116,-73.9465],"Manhattan/Midtown East":[40.7549,-73.9700],"Manhattan/Midtown West":[40.7589,-73.9851],"Manhattan/SoHo":[40.7233,-74.0030],"Manhattan/Tribeca":[40.7163,-74.0086],"Manhattan/Upper East Side":[40.7736,-73.9566],"Manhattan/Upper West Side":[40.7870,-73.9754],"Manhattan/West Village":[40.7359,-74.0036],"Brooklyn/Bedford-Stuyvesant":[40.6872,-73.9418],"Brooklyn/Brooklyn Heights":[40.6960,-73.9929],"Brooklyn/Bushwick":[40.6944,-73.9213],"Brooklyn/Crown Heights":[40.6694,-73.9422],"Brooklyn/DUMBO":[40.7033,-73.9881],"Brooklyn/Park Slope":[40.6710,-73.9814],"Brooklyn/Williamsburg":[40.7081,-73.9571],"Queens/Astoria":[40.7720,-73.9302],"Queens/Flushing":[40.7654,-73.8326],"Queens/Forest Hills":[40.7202,-73.8458],"Queens/Jackson Heights":[40.7558,-73.8830],"Queens/Long Island City":[40.7447,-73.9485],"Bronx/Fordham":[40.8616,-73.8912],"Bronx/Mott Haven":[40.8094,-73.9229],"Bronx/Pelham Bay":[40.8519,-73.8281],"Bronx/Riverdale":[40.8985,-73.9050],"Bronx/South Bronx":[40.8155,-73.9064]}
+    },
+    "New Jersey": {
+      counties:["Atlantic County","Bergen County","Essex County","Hudson County","Mercer County","Middlesex County"],
+      cities:["Atlantic City","Hoboken","Jersey City","Newark","Princeton","Trenton"],
+      cityCounty:{"Atlantic City":"Atlantic County","Hoboken":"Hudson County","Jersey City":"Hudson County","Newark":"Essex County","Princeton":"Mercer County","Trenton":"Mercer County"},
+      cityNeighborhoods:{"Atlantic City":[],"Hoboken":[],"Jersey City":["Downtown","Greenville","Heights","Journal Square","Newport","West Side"],"Newark":["Downtown","Forest Hill","Ironbound","North Newark","Weequahic"],"Princeton":[],"Trenton":[]},
+      cityDistances:{"Atlantic City":[["Margate City",4.8],["Pleasantville",5.2],["Ventnor City",3.4]],"Hoboken":[["Weehawken",1.7],["Jersey City",2.1],["Union City",2.6]],"Princeton":[["Lawrence Township",4.2],["Trenton",11.5]],"Trenton":[["Hamilton",4.8],["Princeton",11.5]]},
+      coords:{"Atlantic City":[39.3643,-74.4229],"Hoboken":[40.7440,-74.0324],"Jersey City":[40.7178,-74.0431],"Newark":[40.7357,-74.1724],"Princeton":[40.3573,-74.6672],"Trenton":[40.2206,-74.7597],"Margate City":[39.3290,-74.5046],"Pleasantville":[39.3893,-74.5210],"Ventnor City":[39.3404,-74.4779],"Weehawken":[40.7686,-74.0204],"Union City":[40.7795,-74.0238],"Lawrence Township":[40.2978,-74.7297],"Hamilton":[40.2098,-74.6727]}
+    },
+    "Connecticut": {
+      counties:["Fairfield County","Hartford County","Litchfield County","New Haven County"],
+      cities:["Bridgeport","Greenwich","Hartford","New Haven","Stamford","Waterbury"],
+      cityCounty:{"Bridgeport":"Fairfield County","Greenwich":"Fairfield County","Hartford":"Hartford County","New Haven":"New Haven County","Stamford":"Fairfield County","Waterbury":"New Haven County"},
+      cityNeighborhoods:{"Bridgeport":[],"Greenwich":[],"Hartford":["Asylum Hill","Downtown","Frog Hollow","South End","West End"],"New Haven":["Downtown","East Rock","Westville","Wooster Square","Yale Area"],"Stamford":["Downtown","North Stamford","Shippan","Springdale"],"Waterbury":[]},
+      cityDistances:{"Bridgeport":[["Stratford",4.7],["Fairfield",5.6],["Stamford",26.0]],"Greenwich":[["Port Chester",2.5],["Stamford",6.4]],"Waterbury":[["Wolcott",5.3],["Naugatuck",6.8]]},
+      coords:{"Bridgeport":[41.1865,-73.1952],"Greenwich":[41.0262,-73.6282],"Hartford":[41.7658,-72.6734],"New Haven":[41.3083,-72.9279],"Stamford":[41.0534,-73.5387],"Waterbury":[41.5582,-73.0515]}
+    }
+  };
+
+  const countFor = loc => ((loc.length * 7) % 26) + 3;
+  const classifyChip = v => {
+    for(const st in STATE_LOCATIONS){
+      const s = STATE_LOCATIONS[st];
+      if((s.counties||[]).includes(v)) return {kind:"county", name:v, state:st};
+      if((s.cities||[]).includes(v)){
+        const nbhd = (s.cityNeighborhoods||{})[v] || [];
+        return {kind: nbhd.length?"cityWithNbhd":"cityNoNbhd", name:v, state:st};
+      }
+      const nb = s.cityNeighborhoods || {};
+      for(const city in nb){
+        if((nb[city]||[]).includes(v)) return {kind:"neighborhood", name:v, parentCity:city, state:st};
+      }
+    }
+    return {kind:"unknown"};
+  };
+  const headerLabel = chip => {
+    const k = classifyChip(chip);
+    if(k.kind==="county") return "Cities In " + k.name;
+    if(k.kind==="cityWithNbhd") return k.name + " Neighborhoods";
+    if(k.kind==="cityNoNbhd") return "Cities Nearby " + k.name;
+    if(k.kind==="neighborhood") return k.name + " In " + k.parentCity;
+    return chip;
+  };
+  const findCoords = (loc, parent) => {
+    const key = parent ? parent + "/" + loc : loc;
+    for(const st in STATE_LOCATIONS){
+      const c = (STATE_LOCATIONS[st].coords||{})[key];
+      if(c) return c;
+    }
+    return null;
+  };
+
+  let activePrimary = null;
+  let hdrOpen = false;
+  let popEl = null;
+  let mapInstance = null;
+  let markers = [];
+  let lastFitKey = null;
+
+  function renderChips(){
+    CHIPS_EL.innerHTML = "";
+    const values = STATE.locations;
+    if(activePrimary && !values.includes(activePrimary)) activePrimary = null;
+    if(!values.length) return;
+    // Show first chip + "+N more" pill
+    const first = values[0];
+    const chip = document.createElement("div");
+    chip.className = "loc-chip";
+    chip.innerHTML = '<span class="chip-lbl"></span><button class="chip-x" title="Remove">&times;</button>';
+    chip.querySelector(".chip-lbl").textContent = first;
+    chip.querySelector(".chip-x").addEventListener("click", e=>{
+      e.stopPropagation();
+      STATE.locations = STATE.locations.filter(v=>v!==first);
+      renderChips(); applyFilters();
+      if(popEl) renderPanel();
+    });
+    CHIPS_EL.appendChild(chip);
+    if(values.length>1){
+      const more = document.createElement("div");
+      more.className = "loc-more";
+      more.textContent = "+" + (values.length-1) + " more";
+      more.addEventListener("click", e=>{ e.stopPropagation(); openMorePop(more); });
+      CHIPS_EL.appendChild(more);
+    }
+  }
+
+  let morePop = null;
+  function closeMorePop(){ if(morePop){morePop.remove();morePop=null;document.removeEventListener("mousedown",morePopOutside);} }
+  function morePopOutside(e){ if(morePop && !morePop.contains(e.target)) closeMorePop(); }
+  function openMorePop(anchor){
+    closeMorePop();
+    const r = anchor.getBoundingClientRect();
+    morePop = document.createElement("div");
+    morePop.className = "loc-more-pop";
+    morePop.style.top = (r.bottom+4)+"px";
+    morePop.style.left = r.left+"px";
+    STATE.locations.slice(1).forEach(loc=>{
+      const row = document.createElement("div");
+      row.className = "lmp-row";
+      row.innerHTML = '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><button class="lmp-x" title="Remove">&times;</button>';
+      row.querySelector("span").textContent = loc;
+      row.querySelector(".lmp-x").addEventListener("click",e=>{
+        e.stopPropagation();
+        STATE.locations = STATE.locations.filter(v=>v!==loc);
+        renderChips(); applyFilters(); closeMorePop();
+        if(popEl) renderPanel();
+      });
+      morePop.appendChild(row);
+    });
+    document.body.appendChild(morePop);
+    setTimeout(()=>document.addEventListener("mousedown",morePopOutside),0);
+  }
+
+  function syncClear(){ FIELD.classList.toggle("has-text", !!INP.value); }
+  INP.addEventListener("input", ()=>{ syncClear(); if(popEl) renderPanel(); });
+  INP.addEventListener("keydown",(e)=>{
+    if(e.key==="Backspace" && !INP.value && STATE.locations.length){
+      STATE.locations = STATE.locations.slice(0,-1);
+      renderChips(); applyFilters();
+      if(popEl) renderPanel();
+    }
+  });
+  CLEAR.addEventListener("click", ()=>{ INP.value=""; syncClear(); INP.focus(); if(popEl) renderPanel(); });
+  FIELD.addEventListener("click", ()=>{ INP.focus(); if(!popEl) openPanel(); });
+  INP.addEventListener("focus", ()=>{ if(!popEl) openPanel(); });
+
+  function defaultPrimary(){
+    if(!STATE.locations.length) return null;
+    return STATE.locations.slice().sort((a,b)=>countFor(b)-countFor(a))[0];
+  }
+  function getPrimary(){
+    return (activePrimary && STATE.locations.includes(activePrimary)) ? activePrimary : defaultPrimary();
+  }
+
+  function buildPanelContext(){
+    const p = getPrimary();
+    const ctx = p ? classifyChip(p) : {kind:"default"};
+    const s = ctx.state ? STATE_LOCATIONS[ctx.state] : null;
+    let header = {prefix:"", emphasis:"All Cities", suffix:""};
+    let items = [];
+    let showDistance = false;
+    if(ctx.kind==="county" && s){
+      header = {prefix:"Cities In", emphasis:ctx.name, suffix:""};
+      const cc = s.cityCounty||{};
+      items = Object.keys(cc).filter(c=>cc[c]===ctx.name).sort().map(n=>[n,null]);
+    } else if(ctx.kind==="cityWithNbhd" && s){
+      header = {prefix:"", emphasis:ctx.name, suffix:"Neighborhoods"};
+      items = ((s.cityNeighborhoods||{})[ctx.name]||[]).slice().sort().map(n=>[n,null]);
+    } else if(ctx.kind==="cityNoNbhd" && s){
+      header = {prefix:"Cities Nearby", emphasis:ctx.name, suffix:""};
+      showDistance = true;
+      const nearby = ((s.cityDistances||{})[ctx.name]||[]).filter(d=>d[1]<=30).sort((a,b)=>a[1]-b[1]).slice(0,50);
+      items = [[ctx.name,null], ...nearby];
+    } else if(ctx.kind==="neighborhood" && s){
+      header = {prefix:"", emphasis:ctx.name, suffix:"In "+ctx.parentCity};
+      const sibs = ((s.cityNeighborhoods||{})[ctx.parentCity]||[]).slice().sort().filter(n=>n!==ctx.name);
+      items = [[ctx.name,null], ...sibs.map(n=>[n,null])];
+    } else {
+      const all = new Set();
+      for(const st in STATE_LOCATIONS) (STATE_LOCATIONS[st].cities||[]).forEach(c=>all.add(c));
+      items = Array.from(all).sort().map(n=>[n,null]);
+    }
+    const showMap = ctx.kind==="cityWithNbhd" || ctx.kind==="cityNoNbhd" || ctx.kind==="neighborhood";
+    return {ctx, header, items, showDistance, showMap};
+  }
+
+  let initialValues = [];
+  function hasNewLocation(){
+    if(STATE.locations.length !== initialValues.length) return true;
+    return STATE.locations.some(v=>!initialValues.includes(v));
+  }
+
+  function renderPanel(){
+    const pc = buildPanelContext();
+    const q = (INP.value||"").trim().toLowerCase();
+    const items = q ? pc.items.filter(it=>it[0].toLowerCase().includes(q)) : pc.items;
+    popEl.classList.toggle("no-map", !pc.showMap);
+    const headerHTML = (()=>{
+      if(STATE.locations.length>1){
+        const swHTML = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="transform:'+(hdrOpen?"rotate(180deg)":"none")+'"><polyline points="6 9 12 15 18 9"/></svg>';
+        let pop = "";
+        if(hdrOpen){
+          pop = '<div class="lp-hdr-pop">' + STATE.locations.map(v=>{
+            const isActive = v===getPrimary();
+            return '<div class="opt'+(isActive?" on":"")+'" data-pri="'+v.replace(/"/g,"&quot;")+'">'+headerLabel(v)+'</div>';
+          }).join("") + '</div>';
+        }
+        return '<div class="lp-hdr-sw" data-hdrsw>'+(pc.header.prefix?'<span>'+pc.header.prefix+'</span> ':"")+'<span class="emph">'+pc.header.emphasis+'</span>'+(pc.header.suffix?' <span>'+pc.header.suffix+'</span>':"")+swHTML+'</div>'+pop;
+      }
+      return (pc.header.prefix?'<span>'+pc.header.prefix+'</span> ':"")+'<span class="emph">'+pc.header.emphasis+'</span>'+(pc.header.suffix?' <span>'+pc.header.suffix+'</span>':"");
+    })();
+    const milesHdr = pc.showDistance ? '<span class="miles">Miles</span>' : "";
+    const grid = items.length ? items.map(it=>{
+      const loc = it[0], dist = it[1];
+      const checked = STATE.locations.includes(loc);
+      return '<label class="'+(checked?"on":"")+'" data-loc="'+loc.replace(/"/g,"&quot;")+'"><span class="ck"></span><span class="lbl">'+loc+' <span class="cnt">('+countFor(loc)+')</span></span>'+(pc.showDistance?'<span class="dist">'+(dist!=null?dist.toFixed(2):"")+'</span>':"")+'</label>';
+    }).join("") : '<div style="grid-column:1/-1;font-size:12px;color:var(--gray-mute);padding:8px 0">No matches</div>';
+    popEl.innerHTML =
+      '<div class="lp-left">'+
+        '<div class="lp-body">'+
+          '<div class="lp-hdr">'+headerHTML+milesHdr+'</div>'+
+          '<div class="lp-grid">'+grid+'</div>'+
+        '</div>'+
+        '<div class="lp-foot"><button class="lp-search" '+(hasNewLocation()?"":"disabled")+'>SEARCH</button></div>'+
+      '</div>'+
+      '<div class="lp-right"><div class="lp-map" id="locMapDiv"></div></div>';
+
+    // Wire row clicks
+    popEl.querySelectorAll(".lp-grid label").forEach(lbl=>{
+      lbl.addEventListener("click",(e)=>{
+        e.preventDefault();
+        const v = lbl.dataset.loc;
+        if(STATE.locations.includes(v)) STATE.locations = STATE.locations.filter(x=>x!==v);
+        else STATE.locations = STATE.locations.concat([v]);
+        renderChips(); applyFilters(); renderPanel();
+      });
+    });
+    // Header switcher
+    const sw = popEl.querySelector("[data-hdrsw]");
+    if(sw) sw.addEventListener("click",(e)=>{ e.stopPropagation(); hdrOpen=!hdrOpen; renderPanel(); });
+    popEl.querySelectorAll(".lp-hdr-pop .opt").forEach(opt=>{
+      opt.addEventListener("click",(e)=>{ e.stopPropagation(); activePrimary = opt.dataset.pri; hdrOpen=false; renderPanel(); });
+    });
+    // SEARCH button
+    const sb = popEl.querySelector(".lp-search");
+    if(sb) sb.addEventListener("click",()=>closePanel());
+    // Map
+    setupMap(pc, items);
+  }
+
+  function setupMap(pc, items){
+    const mapDiv = popEl.querySelector("#locMapDiv");
+    if(!pc.showMap || !mapDiv || !window.L){
+      if(mapInstance){ mapInstance.remove(); mapInstance=null; markers=[]; lastFitKey=null; }
+      return;
+    }
+    if(!mapInstance){
+      mapInstance = window.L.map(mapDiv, {zoomControl:false, attributionControl:false, scrollWheelZoom:false}).setView([40.7306,-73.9352], 11);
+      window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(mapInstance);
+      setTimeout(()=>mapInstance.invalidateSize(), 60);
+    }
+    markers.forEach(m=>m.remove()); markers = [];
+    const parent = pc.ctx.kind==="cityWithNbhd" ? pc.ctx.name : pc.ctx.kind==="neighborhood" ? pc.ctx.parentCity : null;
+    const bounds = [];
+    items.forEach(([loc])=>{
+      const c = findCoords(loc, parent);
+      if(!c) return;
+      const checked = STATE.locations.includes(loc);
+      const html = '<div style="width:24px;height:24px;border-radius:6px;border:2px solid #00004b;background:'+(checked?"#00004b":"#fff")+';box-shadow:0 2px 4px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;cursor:pointer;">'+(checked?'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>':"")+"</div>";
+      const icon = window.L.divIcon({className:"loc-pin", html:html, iconSize:[24,24], iconAnchor:[12,12]});
+      const m = window.L.marker(c, {icon}).addTo(mapInstance);
+      m.on("click", ()=>{
+        if(STATE.locations.includes(loc)) STATE.locations = STATE.locations.filter(x=>x!==loc);
+        else STATE.locations = STATE.locations.concat([loc]);
+        renderChips(); applyFilters(); renderPanel();
+      });
+      markers.push(m);
+      bounds.push(c);
+    });
+    const fitKey = pc.ctx.kind+"|"+(pc.ctx.name||pc.ctx.parentCity||"")+"|"+items.length;
+    if(bounds.length && fitKey !== lastFitKey){
+      if(bounds.length>1) mapInstance.fitBounds(bounds, {padding:[40,40], maxZoom:13});
+      else mapInstance.setView(bounds[0], 12);
+      lastFitKey = fitKey;
+    }
+    setTimeout(()=>mapInstance && mapInstance.invalidateSize(), 80);
+  }
+
+  function openPanel(){
+    if(popEl) return;
+    closeAllPanels(null);
+    initialValues = STATE.locations.slice();
+    popEl = document.createElement("div");
+    popEl.className = "loc-pop";
+    FBAR.appendChild(popEl);
+    renderPanel();
+    setTimeout(()=>document.addEventListener("mousedown", outsideClose), 0);
+  }
+  function closePanel(){
+    if(!popEl) return;
+    popEl.remove(); popEl = null;
+    if(mapInstance){ mapInstance.remove(); mapInstance=null; markers=[]; lastFitKey=null; }
+    document.removeEventListener("mousedown", outsideClose);
+    hdrOpen=false;
+  }
+  function outsideClose(e){
+    if(FBAR.contains(e.target)) return;
+    if(morePop && morePop.contains(e.target)) return;
+    closePanel();
+  }
+
+  // Patch closeAllPanels (from earlier filter bar code) to also close locPanel
+  const _closeAllPanels = window.closeAllPanels;
+
+  renderChips(); syncClear();
+  window.__locOpenPanel = openPanel;
+  window.__locClosePanel = closePanel;
+})();
+
 // ── Save Search modal (star icon in the H1) ─────────────────────────
 (function(){
   const star = document.getElementById("saveSearchStar");
   if(!star) return;
 
   function buildCriteria(){
+    if(typeof window.__affinityGetCriteria === "function") return window.__affinityGetCriteria();
     const sub = document.querySelector(".title-row .sub");
     const locations = sub ? sub.textContent.replace(/^In\s+/i,"").trim() : "";
     return { locations, capturedAt: new Date().toISOString() };
@@ -473,31 +1980,60 @@ grid.addEventListener("click",(e)=>{
     wrap.id = "__saveSearchModal";
     wrap.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:10000;padding:16px;font-family:inherit";
     wrap.innerHTML = `
-      <div style="background:#fff;border-radius:12px;width:100%;max-width:420px;box-shadow:0 20px 60px rgba(0,0,0,.25);overflow:hidden;display:flex;flex-direction:column">
-        <div style="background:#404078;padding:16px 20px;color:#fff;display:flex;align-items:center;gap:10px">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><polygon points="12 2 15 9 22 9.5 17 14 18.5 21 12 17.5 5.5 21 7 14 2 9.5 9 9"/></svg>
-          <span style="font-size:12px;font-weight:700;letter-spacing:.3px;text-transform:uppercase">Save This Search</span>
-          <span id="__ssmClose" style="margin-left:auto;cursor:pointer;font-size:18px;line-height:1;opacity:.85">&times;</span>
+      <div style="background:#fff;border-radius:4px;width:340px;max-width:calc(100vw - 32px);box-shadow:0 20px 60px rgba(0,0,0,.25);overflow:hidden;display:flex;flex-direction:column;font-family:'Montserrat',sans-serif">
+        <div style="background:#e8e8e8;height:44px;padding:0 10px;display:flex;align-items:center;justify-content:space-between;color:#58585a">
+          <div style="display:flex;align-items:center;gap:5px">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15 9 22 9.5 17 14 18.5 21 12 17.5 5.5 21 7 14 2 9.5 9 9"/></svg>
+            <span style="font-size:15px;font-weight:600;text-transform:uppercase;line-height:22px">Save Search</span>
+          </div>
+          <span id="__ssmClose" style="cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;font-size:18px;line-height:1;font-weight:300;color:#58585a">&times;</span>
         </div>
-        <div style="padding:20px 22px">
-          <label style="display:block;font-size:10px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px">Name</label>
-          <input id="__ssmName" type="text" autofocus placeholder="My NYC search" style="width:100%;height:38px;border:1px solid #d4d4e8;border-radius:6px;padding:0 12px;font-size:14px;color:#334155;outline:none;box-sizing:border-box;font-family:inherit">
-          <div id="__ssmError" style="display:none;margin-top:10px;color:#b91c1c;font-size:12px"></div>
+        <div style="background:#f8f8f8;padding:20px;display:flex;flex-direction:column;gap:20px">
+          <div style="display:flex;flex-direction:column;gap:5px">
+            <label style="font-size:12px;color:#58585a;font-weight:400">Name</label>
+            <input id="__ssmName" type="text" autofocus placeholder="My NYC search" style="width:100%;height:30px;border:1px solid #ccc;background:#fff;padding:0 7px;font-size:12px;color:#58585a;outline:none;box-sizing:border-box;font-family:inherit;border-radius:0">
+          </div>
+          <div style="font-size:12px;color:#58585a;font-weight:400">Email Listings Matching Search Criteria</div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:12px;color:#58585a">
+              <span id="__ssmAlertNew" class="ck" data-alert="new" style="width:14px;height:14px;border:1px solid #ccc;background:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"></span>
+              New Listings
+            </label>
+            <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:12px;color:#58585a">
+              <span id="__ssmAlertPrice" class="ck" data-alert="price" style="width:14px;height:14px;border:1px solid #ccc;background:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"></span>
+              Price Changes
+            </label>
+            <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:12px;color:#58585a">
+              <span id="__ssmAlertOpen" class="ck" data-alert="open" style="width:14px;height:14px;border:1px solid #ccc;background:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"></span>
+              Open Houses
+            </label>
+          </div>
+          <div id="__ssmError" style="display:none;color:#b91c1c;font-size:12px"></div>
         </div>
-        <div style="border-top:1px solid #e2e8f0;background:#eef1f6;padding:12px 20px;display:flex;justify-content:flex-end;gap:8px">
-          <button id="__ssmCancel" style="height:34px;padding:0 16px;border-radius:6px;border:1px solid #d5d9e2;background:#fff;font-size:12px;font-weight:600;color:#475569;cursor:pointer;font-family:inherit">Cancel</button>
-          <button id="__ssmSave" style="height:34px;padding:0 18px;border-radius:6px;border:0;background:#404078;color:#fff;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit">Save</button>
+        <div style="background:#ccc;height:44px;display:flex;align-items:center;justify-content:center;padding:10px">
+          <button id="__ssmSave" style="height:26px;width:92px;padding:0;border-radius:3px;border:0;background:#00004b;color:#fff;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;text-transform:uppercase;letter-spacing:.04em">Save</button>
         </div>
       </div>
     `;
     document.body.appendChild(wrap);
     const closeBtn = wrap.querySelector("#__ssmClose");
-    const cancelBtn = wrap.querySelector("#__ssmCancel");
     const saveBtn = wrap.querySelector("#__ssmSave");
     const nameInput = wrap.querySelector("#__ssmName");
     const errorEl = wrap.querySelector("#__ssmError");
+    const alerts = { new:false, price:false, open:false };
+    wrap.querySelectorAll("[data-alert]").forEach(ck=>{
+      ck.addEventListener("click",(e)=>{
+        e.preventDefault();
+        const k = ck.dataset.alert;
+        alerts[k] = !alerts[k];
+        if(alerts[k]){
+          ck.innerHTML = '<span style="display:block;width:8px;height:5px;border:solid #00004b;border-width:0 0 2px 2px;transform:rotate(-45deg);margin-top:-1px"></span>';
+        } else {
+          ck.innerHTML = "";
+        }
+      });
+    });
     closeBtn.addEventListener("click", closeModal);
-    cancelBtn.addEventListener("click", closeModal);
     wrap.addEventListener("click", (e)=>{ if(e.target===wrap) closeModal(); });
     saveBtn.addEventListener("click", async ()=>{
       const name = nameInput.value.trim();
@@ -506,7 +2042,10 @@ grid.addEventListener("click",(e)=>{
       if(!id || !id.accountId){ errorEl.textContent = "Sign in (Ask Your Agent) before saving a search."; errorEl.style.display = "block"; return; }
       saveBtn.disabled = true; saveBtn.textContent = "Saving…";
       try{
-        await window.vPortfolioVisitor.createSavedSearch(id.accountId, name, buildCriteria(), "off");
+        const crit = buildCriteria();
+        crit.alerts = Object.assign({}, alerts);
+        const freq = (alerts.new||alerts.price||alerts.open) ? "daily" : "off";
+        await window.vPortfolioVisitor.createSavedSearch(id.accountId, name, crit, freq);
         closeModal();
       }catch(e){
         errorEl.textContent = "Save failed: " + (e && e.message || e);
@@ -518,6 +2057,377 @@ grid.addEventListener("click",(e)=>{
   }
 
   star.addEventListener("click", openModal);
+})();
+
+// ── Property Portfolio modal (person icon in header) ───────────────────
+(function(){
+  const btn = document.getElementById("pflioBtn");
+  if(!btn) return;
+  function escHtml(s){ return String(s||"").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+  function fmtD(iso){
+    const d = new Date(iso); if(isNaN(d)) return "";
+    const m=String(d.getMonth()+1).padStart(2,"0"), dd=String(d.getDate()).padStart(2,"0"), y=String(d.getFullYear()).slice(-2);
+    return m+"-"+dd+"-"+y;
+  }
+  const RENTAL_THRESHOLD = 50000;
+  // Icons (inline SVG strings, ~12-14px stroke icons matching Figma)
+  const IC = {
+    star:   '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15 9 22 9.5 17 14 18.5 21 12 17.5 5.5 21 7 14 2 9.5 9 9"/></svg>',
+    brief:  '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2h5a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5V4zm2 2h2V5h-2v1z"/></svg>',
+    chat:   '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 11.5a8.4 8.4 0 0 1-1.4 4.7 8.5 8.5 0 0 1-7 3.8 8.4 8.4 0 0 1-3.7-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.7 8.5 8.5 0 0 1 3.8-7 8.4 8.4 0 0 1 4.7-1.4h.5a8.5 8.5 0 0 1 8 8z"/></svg>',
+    heart:  '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg>',
+    user:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>',
+    out:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>',
+    bell:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
+    trash:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>'
+  };
+  function noteText(notes){
+    if(!notes) return "";
+    if(typeof notes !== "string") return notes.text || "";
+    try{ const j = JSON.parse(notes); if(j && typeof j === "object") return j.text || ""; }catch{}
+    return notes;
+  }
+  function renderPortfolio({saved, searches, byId, messages}){
+    const sales = saved.filter(s=>(byId[s.listingId]?.price||Infinity) >= RENTAL_THRESHOLD);
+    const rentals = saved.filter(s=>(byId[s.listingId]?.price||Infinity) < RENTAL_THRESHOLD);
+    // Unified comments: saved-listing notes + listing-messages (chats), sorted by date desc.
+    const comments = [];
+    for(const s of saved){
+      const txt = noteText(s.notes);
+      if(txt && txt.trim()) comments.push({date: s.statusChangedAt||s.createdAt, listingId: s.listingId, body: txt});
+    }
+    for(const m of (messages||[])){
+      if(m && m.body && m.body.trim()) comments.push({date: m.createdAt, listingId: m.listingId, body: m.body});
+    }
+    comments.sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
+    const secHdr = (icon, title, href)=>
+      `<div class="pflio-sec-hdr"><span class="ttl">${icon}${title}</span>${href?`<a class="act" href="${href}" title="View all">${IC.search}</a>`:`<span class="act">${IC.search}</span>`}</div>`;
+    const CHEV = '<div class="pflio-sec-foot">»</div>';
+    const card = s => {
+      const l = byId[s.listingId] || {};
+      const addr = l.addr || "(Listing unavailable)";
+      const cityLine = l.city ? (l.city + (l.state ? ", "+l.state : "")) : "";
+      const price = l.price!=null ? "$"+Number(l.price).toLocaleString() : "—";
+      const photo = (Array.isArray(l.photos) && l.photos[0]) || "";
+      const thumbStyle = photo ? `style="background-image:url('${escHtml(photo)}')"` : "";
+      return `<div class="pflio-card-wrap">
+        <div class="pflio-card-date">${fmtD(s.createdAt)}</div>
+        <div class="pflio-card">
+          <div class="thumb" ${thumbStyle}></div>
+          <div class="meta">
+            <div class="addr">${escHtml(addr)}</div>
+            <div class="city">${escHtml(cityLine)}</div>
+            <div class="specs">${l.beds||0} BD | ${l.baths||0} BA</div>
+          </div>
+          <div class="price">${price}</div>
+        </div>
+      </div>`;
+    };
+    const searchRow = s => {
+      const loc = (s.criteria && Array.isArray(s.criteria.locations) ? s.criteria.locations : []).join(", ")
+        || s.name || "Saved search";
+      const beds = (s.criteria && s.criteria.beds) ? s.criteria.beds + " BD" : "— BD";
+      const p = s.criteria && s.criteria.price;
+      const minK = p && p.min ? "$"+Math.round(p.min/1000)+"K" : "$0";
+      const maxK = p && p.max ? "$"+Math.round(p.max/1000)+"K" : "Max";
+      return `<div class="pflio-search">
+        <span class="lens">${IC.search}</span>
+        <div class="body">
+          <div class="date">${fmtD(s.createdAt)}</div>
+          <div class="desc">${escHtml(loc)}</div>
+          <div class="desc">${minK} to ${maxK} · ${beds}</div>
+        </div>
+        <span class="right-icons"><span class="bell">${IC.bell}</span><span class="trash">${IC.trash}</span></span>
+      </div>`;
+    };
+    return `
+      <div class="pflio-sec">
+        ${secHdr(IC.chat, "Chats")}
+        ${comments.length ? comments.map(c=>{
+          const l = byId[c.listingId] || {};
+          return `<div class="pflio-comment" data-listing-id="${c.listingId}" style="cursor:pointer">
+            <div class="row1"><span class="date">${fmtD(c.date)}</span><span class="addr">${escHtml(l.addr||"")}</span></div>
+            <div class="txt">${escHtml(c.body)}</div>
+          </div>`;}).join("") : `<div class="pflio-empty">No comments yet</div>`}
+        ${comments.length ? CHEV : ``}
+      </div>
+      <div class="pflio-sec">
+        ${secHdr(IC.heart, "Saved Sales Listings", "affinity_portfolio.html?type=sales")}
+        ${sales.length ? sales.map(card).join("") : `<div class="pflio-empty">No saved sales listings</div>`}
+        ${sales.length ? CHEV : ``}
+      </div>
+      <div class="pflio-sec">
+        ${secHdr(IC.heart, "Saved Rentals Listings", "affinity_portfolio.html?type=rentals")}
+        ${rentals.length ? rentals.map(card).join("") : `<div class="pflio-empty">No saved rentals</div>`}
+        ${rentals.length ? CHEV : ``}
+      </div>
+      <div class="pflio-sec">
+        ${secHdr(IC.star, "Saved Searches")}
+        ${searches.length ? searches.map(searchRow).join("") : `<div class="pflio-empty">No saved searches</div>`}
+      </div>
+    `;
+  }
+  async function openPortfolioModal(){
+    const VP = window.vPortfolioVisitor;
+    if(!VP){ alert("Portfolio not available"); return; }
+    let u = VP.currentUser && VP.currentUser();
+    if(!u || !u.accountId){
+      try{ if(typeof VP.ensureSignedIn === "function") await VP.ensureSignedIn(window.AFFINITY_DOMAIN); }
+      catch(e){ return; }
+      u = VP.currentUser && VP.currentUser();
+      if(!u || !u.accountId) return;
+    }
+    const wrap = document.createElement("div");
+    wrap.className = "pflio-modal-wrap";
+    wrap.innerHTML = `
+      <div class="pflio-modal">
+        <div class="pflio-hdr">
+          <span class="ttl">${IC.brief}Property Portfolio</span>
+          <button class="x" aria-label="Close">&times;</button>
+        </div>
+        <div class="pflio-user">
+          <span class="name">${escHtml(u.name || u.email || "")}</span>
+          <span class="icons">
+            <button title="Edit profile" id="pflioEditProfile">${IC.user}</button>
+            <button title="Sign out" id="pflioSignOut">${IC.out}</button>
+          </span>
+        </div>
+        <div id="pflioBody"></div>
+      </div>`;
+    document.body.appendChild(wrap);
+    // Trigger slide-in on next frame so the transform transition runs
+    requestAnimationFrame(()=>requestAnimationFrame(()=>wrap.classList.add("open")));
+    function close(){
+      if(typeof window.closeCommentsDrawer === "function") window.closeCommentsDrawer();
+      wrap.classList.remove("open");
+      const onEnd = ()=>{ wrap.remove(); };
+      wrap.querySelector(".pflio-modal").addEventListener("transitionend", onEnd, {once:true});
+      // Fallback in case transition doesn't fire
+      setTimeout(()=>{ if(wrap.parentNode) wrap.remove(); }, 400);
+    }
+    wrap.querySelector(".x").addEventListener("click", close);
+    wrap.addEventListener("click",(e)=>{ if(e.target===wrap) close(); });
+    const signOutBtn = wrap.querySelector("#pflioSignOut");
+    if(signOutBtn){
+      signOutBtn.addEventListener("click", ()=>{
+        try{ if(typeof VP.signOut === "function") VP.signOut(); }catch{}
+        close();
+      });
+    }
+    const editBtn = wrap.querySelector("#pflioEditProfile");
+    if(editBtn){
+      editBtn.addEventListener("click", ()=>{
+        if(typeof window.openEditProfileModal === "function") window.openEditProfileModal();
+      });
+    }
+    const body = wrap.querySelector("#pflioBody");
+    body.innerHTML = `<div class="pflio-empty">Loading…</div>`;
+    try{
+      const [savedRes, searchesRes] = await Promise.all([
+        VP.listSavedListings(u.accountId).catch(()=>({data:[]})),
+        VP.listSavedSearches(u.accountId).catch(()=>({data:[]}))
+      ]);
+      const saved = savedRes.data || [];
+      const searches = searchesRes.data || [];
+      const all = (window.AFFINITY && typeof window.AFFINITY.loadListings === "function") ? window.AFFINITY.loadListings() : [];
+      const byId = {}; for(const l of all) byId[l.id] = l;
+      // Fetch missing listings from CRM API for any saved listingId not in local seed.
+      const missing = saved.map(s=>s.listingId).filter(id => id && !byId[id]);
+      if(missing.length){
+        const CRM_BASE = (window.AFFINITY_API_BASE || "http://localhost:3000");
+        const headers = {"X-Dev-Org-Id":"00000000-0000-0000-0000-000000000001","X-Dev-Agent-Id":"00000000-0000-0000-0000-000000000002"};
+        const fetched = await Promise.all(missing.map(id =>
+          fetch(CRM_BASE+"/listings/"+encodeURIComponent(id),{headers})
+            .then(r=>r.ok?r.json():null).then(j=>j&&j.data?j.data:null).catch(()=>null)
+        ));
+        for(const l of fetched){ if(l && l.id) byId[l.id] = l; }
+      }
+      // Pull listing-messages (chats) for each saved listing in parallel and
+      // merge into the Listing Comments section.
+      const msgResults = await Promise.all(saved.map(s =>
+        VP.listMessages(u.accountId, s.listingId).then(r => (r && r.data) || []).catch(()=>[])
+      ));
+      const messages = [].concat(...msgResults);
+      body.innerHTML = renderPortfolio({saved, searches, byId, messages});
+      // Comment-row click → open the chat drawer (to the left of this modal)
+      body.querySelectorAll(".pflio-comment[data-listing-id]").forEach(row => {
+        row.addEventListener("click", () => {
+          const listingId = row.dataset.listingId;
+          if(typeof window.openCommentsDrawer === "function") window.openCommentsDrawer({listingId});
+        });
+      });
+    }catch(e){
+      body.innerHTML = `<div class="pflio-empty">Couldn't load portfolio: ${escHtml(e?.message||String(e))}</div>`;
+    }
+  }
+  btn.style.cursor = "pointer";
+  btn.addEventListener("click", openPortfolioModal);
+})();
+
+// ── Listing Comments drawer ────────────────────────────────────────────
+(function(){
+  function fmtD(iso){
+    const d = new Date(iso); if(isNaN(d)) return "";
+    return (d.getMonth()+1)+"-"+d.getDate()+"-"+String(d.getFullYear()).slice(-2);
+  }
+  function escH(s){ return String(s||"").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+  let drawer = null;
+  function close(){
+    if(!drawer) return;
+    drawer.classList.remove("open");
+    document.body.classList.remove("chat-open");
+    setTimeout(()=>{ if(drawer && drawer.parentNode) drawer.remove(); drawer = null; }, 320);
+  }
+  async function open({listingId, savedId}){
+    const VP = window.vPortfolioVisitor;
+    const u = VP && VP.currentUser && VP.currentUser();
+    if(!u || !u.accountId){
+      if(VP && typeof VP.ensureSignedIn === "function") await VP.ensureSignedIn(window.AFFINITY_DOMAIN);
+      const u2 = VP && VP.currentUser && VP.currentUser();
+      if(!u2 || !u2.accountId) return;
+    }
+    const user = VP.currentUser();
+    if(drawer){ drawer.remove(); drawer = null; }
+    // Find listing details from the catalog if available
+    const listing = (typeof ALL_LISTINGS !== "undefined" ? ALL_LISTINGS.find(l => l.id === listingId) : null) || {};
+    const photo = (Array.isArray(listing.photos) && listing.photos[0]) || "";
+    drawer = document.createElement("div");
+    drawer.className = "lc-wrap";
+    if(document.querySelector(".pflio-modal-wrap.open")) drawer.classList.add("with-pflio");
+    const cityLine = (listing.city || "") + (listing.state ? ", "+listing.state : "");
+    const priceLine = listing.price ? "$"+Number(listing.price).toLocaleString() : "";
+    drawer.innerHTML = `
+      <div class="lc-drawer">
+        <div class="lc-hdr">
+          <span class="ttl">Chat</span>
+          <button class="x" aria-label="Close">&times;</button>
+        </div>
+        <div class="lc-summary">
+          <div class="thumb" style="${photo?`background-image:url('${photo}')`:""}"></div>
+          <div class="meta">
+            <div class="addr">${escH(listing.addr || "(Listing unavailable)")}</div>
+            <div class="city">${escH(cityLine)}</div>
+            <div class="specs">${listing.beds||0} BD · ${listing.baths||0} BA${priceLine?" · "+priceLine:""}</div>
+          </div>
+        </div>
+        <div class="lc-list" id="lcList"><div class="empty">Loading…</div></div>
+        <div class="lc-composer">
+          <div class="lc-composer-row">
+            <input id="lcText" type="text" placeholder="Ask a question…" autocomplete="off"/>
+            <button id="lcSend" disabled aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg></button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(drawer);
+    document.body.classList.add("chat-open");
+    requestAnimationFrame(()=>requestAnimationFrame(()=>drawer.classList.add("open")));
+    drawer.querySelector(".x").addEventListener("click", close);
+    drawer.addEventListener("click",(e)=>{ if(e.target===drawer) close(); });
+    const list = drawer.querySelector("#lcList");
+    const text = drawer.querySelector("#lcText");
+    const send = drawer.querySelector("#lcSend");
+    text.addEventListener("input",()=>{ send.disabled = !text.value.trim(); });
+    text.addEventListener("keydown",(e)=>{ if(e.key === "Enter" && !e.shiftKey && text.value.trim()){ e.preventDefault(); send.click(); } });
+    function paint(messages){
+      if(!messages.length){ list.innerHTML = `<div class="empty">No messages yet — start the conversation.</div>`; return; }
+      list.innerHTML = messages.map(m => {
+        const isAgent = m.source === "agent" || m.fromAgent === true || (m.createdByAgentId && !m.createdByUserId);
+        return `<div class="${isAgent?"lc-msg-agent":"lc-msg-visitor"}">${escH(m.body)}</div>`;
+      }).join("");
+      list.scrollTop = list.scrollHeight;
+    }
+    async function refresh(){
+      try{
+        const r = await VP.listMessages(user.accountId, listingId);
+        paint(r.data || []);
+      }catch(e){
+        list.innerHTML = `<div class="empty" style="color:#b91c1c">Couldn't load messages</div>`;
+      }
+    }
+    send.addEventListener("click", async ()=>{
+      const body = text.value.trim();
+      if(!body) return;
+      const prev = send.innerHTML;
+      send.disabled = true;
+      try{
+        await VP.sendMessage(user.accountId, listingId, body);
+        text.value = "";
+        await refresh();
+      }catch(err){
+        alert("Couldn't post: " + (err?.message||err));
+      }finally{
+        send.innerHTML = prev;
+        send.disabled = !text.value.trim();
+      }
+    });
+    refresh();
+  }
+  window.openCommentsDrawer = open;
+  window.closeCommentsDrawer = close;
+  // Card-level trigger: chat icon → open the chat drawer in place
+  document.addEventListener("click",(e)=>{
+    const ic = e.target.closest('svg[data-action="comments"]');
+    if(!ic) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const listingId = ic.dataset.listingId;
+    open({listingId});
+  });
+})();
+
+// ── Edit Profile / Register modal ──────────────────────────────────────
+(function(){
+  async function open(){
+    const VP = window.vPortfolioVisitor;
+    if(!VP){ alert("Portfolio not available"); return; }
+    const u = VP.currentUser && VP.currentUser();
+    const isEdit = !!(u && u.accountId);
+    const cur = u || {};
+    const html = `
+      <div class="row"><label>${isEdit?"Name":"* Name"}</label><input id="epName" type="text" value="${(cur.name||"").replace(/"/g,"&quot;")}" placeholder="Your name"/></div>
+      <div class="row"><label>Phone</label><input id="epPhone" type="text" value="${(cur.phone||"").replace(/"/g,"&quot;")}" placeholder="(000) 000-0000"/></div>
+      <div class="row"><label>${isEdit?"Email":"* Email"}</label><input id="epEmail" type="text" value="${(cur.email||"").replace(/"/g,"&quot;")}" placeholder="you@example.com" ${isEdit?"disabled":""}/></div>
+      <div class="row"><label>${isEdit?"New Password (optional)":"* Password"}</label><input id="epPwd" type="password" placeholder="${isEdit?"Leave blank to keep current":""}"/></div>`;
+    openLtModal({
+      title: isEdit ? "Edit Profile" : "Register",
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>',
+      bodyHtml: html,
+      primaryLabel: "SAVE",
+      validate: (b)=>{
+        const name = b.querySelector("#epName").value.trim();
+        const email = b.querySelector("#epEmail").value.trim();
+        const pwd = b.querySelector("#epPwd").value;
+        if(isEdit) return !!name;
+        return !!(name && email && pwd);
+      },
+      onSave: async (body, close)=>{
+        const name  = body.querySelector("#epName").value.trim();
+        const phone = body.querySelector("#epPhone").value.trim();
+        const email = body.querySelector("#epEmail").value.trim();
+        const pwd   = body.querySelector("#epPwd").value;
+        if(isEdit){
+          await VP.request("PATCH","/users/me",{ body:{ name, phone: phone || null } });
+          // Refresh local identity copy if the visitor client caches it
+          try{ const ident = JSON.parse(localStorage.getItem("velocityPortfolioVisitor.v1")||"{}"); ident.name = name; ident.phone = phone; localStorage.setItem("velocityPortfolioVisitor.v1", JSON.stringify(ident)); }catch{}
+        }else{
+          let siteId = window.AFFINITY_SITE_ID;
+          if(!siteId){
+            try{ const s = await VP.request("GET","/sites/by-domain",{ params:{ domain: window.AFFINITY_DOMAIN } }); siteId = s.id; window.AFFINITY_SITE_ID = siteId; }catch(e){}
+          }
+          await VP.register(siteId, email, pwd, name);
+          if(phone){ try{ await VP.request("PATCH","/users/me",{ body:{ phone } }); }catch{} }
+        }
+        close();
+        // Refresh in-memory state on the page
+        if(typeof refreshSaved === "function") refreshSaved();
+        // Re-paint portfolio drawer's user name if open
+        const nameEl = document.querySelector(".pflio-user .name");
+        if(nameEl) nameEl.textContent = name || email;
+      }
+    });
+  }
+  window.openEditProfileModal = open;
 })();
 </script>
 </body>
