@@ -88,10 +88,10 @@ function ListingThumbHover({listing,imgIndex,thumbStyle}){
       <div style={{position:"absolute",left:0,right:0,bottom:0,height:30,background:"rgba(0,0,0,0.55)",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",padding:"0 10px"}}>
         <span style={{fontSize:11,fontWeight:600,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{listing.addr}</span>
       </div>
-      <button type="button" onClick={e=>{e.stopPropagation();setCi(c=>(c-1+N)%N);}} aria-label="Previous" style={{position:"absolute",left:6,top:"50%",transform:"translateY(-50%)",width:26,height:26,borderRadius:"50%",background:"rgba(255,255,255,.92)",border:"none",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#1f2937",boxShadow:"0 2px 6px rgba(0,0,0,.18)"}}>
+      <button type="button" onClick={e=>{e.stopPropagation();setCi(c=>(c-1+N)%N);}} aria-label="Previous" style={{position:"absolute",left:6,top:"50%",transform:"translateY(-50%)",width:26,height:26,borderRadius:"50%",background:"rgba(0,0,0,.45)",border:"none",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",boxShadow:"0 2px 6px rgba(0,0,0,.18)"}}>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
       </button>
-      <button type="button" onClick={e=>{e.stopPropagation();setCi(c=>(c+1)%N);}} aria-label="Next" style={{position:"absolute",right:6,top:"50%",transform:"translateY(-50%)",width:26,height:26,borderRadius:"50%",background:"rgba(255,255,255,.92)",border:"none",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#1f2937",boxShadow:"0 2px 6px rgba(0,0,0,.18)"}}>
+      <button type="button" onClick={e=>{e.stopPropagation();setCi(c=>(c+1)%N);}} aria-label="Next" style={{position:"absolute",right:6,top:"50%",transform:"translateY(-50%)",width:26,height:26,borderRadius:"50%",background:"rgba(0,0,0,.45)",border:"none",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",boxShadow:"0 2px 6px rgba(0,0,0,.18)"}}>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
       </button>
     </div>}
@@ -1006,10 +1006,10 @@ const renderPrintCard=(l,i)=>{
             </div>
           </div>
         </div>
-        <div style={{flex:"1 1 0",background:"#cccccc",overflow:"hidden",minHeight:0}}>
+        <div style={{flex:"1 1 0",background:"#cccccc",overflow:"hidden",minHeight:0,borderBottom:"1px solid #fff"}}>
           <img src={getListingImgLg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
         </div>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:0,height:240,flexShrink:0}}>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:1,height:240,flexShrink:0,background:"#fff"}}>
           <div style={{background:"#cccccc",overflow:"hidden"}}><img src={LISTING_IMGS_LG[(idx+1)%n]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
           <div style={{background:"#cccccc",overflow:"hidden"}}><img src={LISTING_IMGS_LG[(idx+2)%n]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
         </div>
@@ -1219,20 +1219,21 @@ function SavedSearchSelect({value,onChange,realSearches,onApply,onDelete}){
       {value&&<span className="fclear" onClick={e=>{e.stopPropagation();onChange&&onChange("");}} style={{display:"flex",alignItems:"center",color:"#94a3b8",cursor:"pointer"}}><Ic name="X" size={14}/></span>}
       <span style={{color:"#94a3b8",display:"flex",transform:o?"rotate(180deg)":"",transition:"transform .15s"}}><Ic name="ChevronDown" size={14}/></span>
     </div>
-    {o&&<div style={{position:"absolute",top:"calc(100% + 4px)",right:0,minWidth:260,background:"#fff",border:"1px solid #e2e6ee",borderRadius:8,boxShadow:"0 12px 32px rgba(15,23,32,.10), 0 2px 6px rgba(15,23,32,.04)",zIndex:200,overflow:"hidden",padding:"4px 0"}}>
-      {groups.map((g,gi)=><div key={g.key} style={{paddingTop:gi===0?2:6}}>
-        <div style={{display:"flex",alignItems:"center",gap:8,padding:"6px 14px 4px",fontSize:10,fontWeight:600,color:"#94a3b8",letterSpacing:".08em",textTransform:"uppercase"}}>
+    {o&&<div style={{position:"absolute",top:"calc(100% + 4px)",right:0,minWidth:260,background:"#fff",border:"1px solid #e2e6ee",borderRadius:8,boxShadow:"0 12px 32px rgba(15,23,32,.10), 0 2px 6px rgba(15,23,32,.04)",zIndex:200,overflow:"hidden"}}>
+      {groups.map((g,gi)=><div key={g.key}>
+        <div style={{display:"flex",alignItems:"center",gap:8,padding:"9px 14px",fontSize:10,fontWeight:600,color:"#94a3b8",letterSpacing:".08em",textTransform:"uppercase",background:"#f4f6ff",borderBottom:"1px solid #e8eaef",borderTop:gi>0?"1px solid #e8eaef":"none"}}>
           <span style={{color:"#a5b4fc",display:"flex"}}>{g.icon}</span>
           <span>{g.label}</span>
         </div>
         {g.items.length===0&&g.placeholder?<div style={{padding:"7px 14px 7px 30px",fontSize:12,color:"#94a3b8",fontStyle:"italic"}}>{g.placeholder}</div>:null}
-        {g.items.map(item=>{
+        {g.items.map((item,ii)=>{
           const isReal=item&&typeof item==="object";
           const name=isReal?item.name:item;
           const key=isReal?item.id:item;
           const sel=value===name;
           const hovered=hoverKey===key;
-          return<div key={key} onClick={()=>{if(isReal&&onApply)onApply(item);onChange&&onChange(name);setO(false);}} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 14px 7px 30px",fontSize:13,color:sel?"#5a52e0":"#475569",fontWeight:sel?600:400,cursor:"pointer",background:sel?"#f5f3ff":"#fff",transition:"background .12s, color .12s"}} onMouseEnter={e=>{setHoverKey(key);if(!sel)e.currentTarget.style.background="#f8f9fb";}} onMouseLeave={e=>{setHoverKey(k=>k===key?null:k);if(!sel)e.currentTarget.style.background="#fff";}}>
+          const isLast=ii===g.items.length-1;
+          return<div key={key} onClick={()=>{if(isReal&&onApply)onApply(item);onChange&&onChange(name);setO(false);}} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 14px 7px 30px",fontSize:13,color:sel?"#5a52e0":"#475569",fontWeight:sel?600:400,cursor:"pointer",background:sel?"#f5f3ff":"#fff",borderBottom:isLast?"none":"1px solid #e8eaef",transition:"background .12s, color .12s"}} onMouseEnter={e=>{setHoverKey(key);if(!sel)e.currentTarget.style.background="#f8f9fb";}} onMouseLeave={e=>{setHoverKey(k=>k===key?null:k);if(!sel)e.currentTarget.style.background="#fff";}}>
             <span style={{flex:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{name}</span>
             {sel&&<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
             {isReal&&onDelete&&<span title="Delete saved search" onClick={e=>{e.stopPropagation();onDelete(item);}} style={{display:"flex",alignItems:"center",justifyContent:"center",width:18,height:18,borderRadius:4,color:"#94a3b8",cursor:"pointer",opacity:hovered?1:0,transition:"opacity .12s, background .12s"}} onMouseEnter={e=>{e.currentTarget.style.background="#f1f5f9";e.currentTarget.style.color="#475569";}} onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#94a3b8";}}><Ic name="X" size={13}/></span>}
