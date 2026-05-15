@@ -711,6 +711,16 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
           + '<div class="'+cls+'">'+escapeHtml(r.body)+'</div>';
       }).join('');
       bodyEl.scrollTop = bodyEl.scrollHeight;
+      // Fire-and-forget read receipts for every agent-authored message
+      // the visitor is now seeing. Server ignores no-ops; agent's CRM
+      // unread badge decrements once readAt flips.
+      for(const r of rows){
+        if(r.authorUserId) continue;       // visitor's own message
+        if(r.readAt) continue;             // already marked
+        if(typeof VP.markMessageRead === 'function'){
+          VP.markMessageRead(r.id).catch(()=>{});
+        }
+      }
     }
     function escapeHtml(s){
       return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));

@@ -297,8 +297,13 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
 .pflio-search .right-icons{display:flex;gap:7px;align-items:center}
 .pflio-search .right-icons svg{width:14px;height:14px;cursor:pointer}
 .pflio-search .right-icons .bell{color:#8080a5}
-.pflio-search .right-icons .trash{color:#ccc}
-.pflio-search .right-icons .trash:hover{color:#58585a}
+.pflio-search .right-icons .trash{color:#ccc;display:inline-flex;align-items:center;justify-content:center}
+.pflio-search .right-icons .trash:hover{color:#b91c1c}
+.pflio-search .right-icons .pencil{color:#ccc;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.pflio-search .right-icons .pencil:hover{color:#404078}
+.pflio-card-unsave{align-self:center;margin-right:8px;background:transparent;border:none;color:#ccc;cursor:pointer;padding:6px;display:inline-flex;align-items:center;justify-content:center;border-radius:3px;transition:color .15s,background .15s}
+.pflio-card-unsave svg{width:14px;height:14px}
+.pflio-card-unsave:hover{color:#b91c1c;background:#fef2f2}
 .pflio-pop{position:fixed;background:#fff;border:1px solid var(--neutral-gray);box-shadow:0 8px 24px rgba(0,0,0,.14);z-index:300;padding:4px;display:flex;flex-direction:column;min-width:140px;font-family:'Montserrat',sans-serif}
 .pflio-pop .opt{display:flex;align-items:center;gap:8px;padding:6px 8px;font-size:11px;color:var(--gray);cursor:pointer;border-radius:2px}
 .pflio-pop .opt:hover{background:var(--light-light-gray)}
@@ -2089,6 +2094,7 @@ updateTriggerLabels();
     user:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>',
     out:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>',
     bell:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
+    pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',
     trash:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>'
   };
   function noteText(notes){
@@ -2136,7 +2142,7 @@ updateTriggerLabels();
       const price = l.price!=null ? "$"+Number(l.price).toLocaleString() : "—";
       const photo = (Array.isArray(l.photos) && l.photos[0]) || "";
       const thumbStyle = photo ? `style="background-image:url('${escHtml(photo)}')"` : "";
-      return `<div class="pflio-card-wrap">
+      return `<div class="pflio-card-wrap" data-saved-id="${escHtml(s.id)}">
         <div class="pflio-card-date">${fmtD(s.createdAt)}</div>
         <div class="pflio-card">
           <div class="thumb" ${thumbStyle}></div>
@@ -2146,6 +2152,7 @@ updateTriggerLabels();
             <div class="specs">${l.beds||0} BD | ${l.baths||0} BA</div>
           </div>
           <div class="price">${price}</div>
+          <button class="pflio-card-unsave" data-act="unsave-listing" data-saved-id="${escHtml(s.id)}" title="Remove from portfolio" aria-label="Remove">${IC.trash}</button>
         </div>
       </div>`;
     };
@@ -2156,14 +2163,19 @@ updateTriggerLabels();
       const p = s.criteria && s.criteria.price;
       const minK = p && p.min ? "$"+Math.round(p.min/1000)+"K" : "$0";
       const maxK = p && p.max ? "$"+Math.round(p.max/1000)+"K" : "Max";
-      return `<div class="pflio-search">
+      const archivedBadge = (s.archived || s.archivedAt) ? '<span style="font-size:8px;font-weight:700;color:#94a3b8;letter-spacing:.05em;text-transform:uppercase;margin-left:6px">Archived</span>' : '';
+      return `<div class="pflio-search" data-search-id="${escHtml(s.id)}">
         <span class="lens">${IC.search}</span>
         <div class="body">
-          <div class="date">${fmtD(s.createdAt)}</div>
+          <div class="date">${fmtD(s.createdAt)}${archivedBadge}</div>
           <div class="desc">${escHtml(loc)}</div>
           <div class="desc">${minK} to ${maxK} · ${beds}</div>
         </div>
-        <span class="right-icons"><span class="bell">${IC.bell}</span><span class="trash">${IC.trash}</span></span>
+        <span class="right-icons">
+          <span class="pencil" data-act="edit-search" data-search-id="${escHtml(s.id)}" title="Edit saved search" role="button">${IC.pencil}</span>
+          <span class="bell">${IC.bell}</span>
+          <span class="trash" data-act="delete-search" data-search-id="${escHtml(s.id)}" title="Delete saved search" role="button">${IC.trash}</span>
+        </span>
       </div>`;
     };
     return `
@@ -2250,55 +2262,94 @@ updateTriggerLabels();
     }
     const body = wrap.querySelector("#pflioBody");
     body.innerHTML = `<div class="pflio-empty">Loading…</div>`;
-    try{
-      const [savedRes, searchesRes] = await Promise.all([
-        VP.listSavedListings(u.accountId).catch(()=>({data:[]})),
-        VP.listSavedSearches(u.accountId).catch(()=>({data:[]}))
-      ]);
-      const saved = savedRes.data || [];
-      const searches = searchesRes.data || [];
-      const all = (window.AFFINITY && typeof window.AFFINITY.loadListings === "function") ? window.AFFINITY.loadListings() : [];
-      const byId = {}; for(const l of all) byId[l.id] = l;
-      // Fetch missing listings from CRM API for any saved listingId not in local seed.
-      const missing = saved.map(s=>s.listingId).filter(id => id && !byId[id]);
-      if(missing.length){
-        const CRM_BASE = (window.AFFINITY_API_BASE || "http://localhost:3000");
-        const headers = {"X-Dev-Org-Id":"00000000-0000-0000-0000-000000000001","X-Dev-Agent-Id":"00000000-0000-0000-0000-000000000002"};
-        const fetched = await Promise.all(missing.map(id =>
-          fetch(CRM_BASE+"/listings/"+encodeURIComponent(id),{headers})
-            .then(r=>r.ok?r.json():null).then(j=>j&&j.data?j.data:null).catch(()=>null)
-        ));
-        for(const l of fetched){ if(l && l.id) byId[l.id] = l; }
-      }
-      // Pull listing-messages (chats) for each saved listing AND the
-      // direct-message thread in parallel, then merge into the Chats
-      // section.
-      const msgPromises = saved.map(s =>
-        VP.listMessages(u.accountId, s.listingId).then(r => (r && r.data) || []).catch(()=>[])
-      );
-      msgPromises.push(
-        VP.listMessages(u.accountId, "direct").then(r => (r && r.data) || []).catch(()=>[])
-      );
-      const msgResults = await Promise.all(msgPromises);
-      const messages = [].concat(...msgResults);
-      body.innerHTML = renderPortfolio({saved, searches, byId, messages});
-      // Comment-row click → open a chat drawer. Direct-message rows
-      // route to the global chat drawer (with thread switcher); per-
-      // listing rows use the local per-listing drawer.
-      body.querySelectorAll(".pflio-comment").forEach(row => {
-        row.addEventListener("click", () => {
-          if(typeof window.openCommentsDrawer !== "function") return;
-          if(row.dataset.direct === "1"){
-            window.openCommentsDrawer({direct: true});
-          } else {
-            const listingId = row.dataset.listingId;
-            if(listingId) window.openCommentsDrawer({listingId});
-          }
+    async function loadAndRender(){
+      try{
+        const [savedRes, searchesRes] = await Promise.all([
+          VP.listSavedListings(u.accountId).catch(()=>({data:[]})),
+          VP.listSavedSearches(u.accountId).catch(()=>({data:[]}))
+        ]);
+        const saved = savedRes.data || [];
+        const searches = searchesRes.data || [];
+        const all = (window.AFFINITY && typeof window.AFFINITY.loadListings === "function") ? window.AFFINITY.loadListings() : [];
+        const byId = {}; for(const l of all) byId[l.id] = l;
+        // Fetch missing listings from CRM API for any saved listingId not in local seed.
+        const missing = saved.map(s=>s.listingId).filter(id => id && !byId[id]);
+        if(missing.length){
+          const CRM_BASE = (window.AFFINITY_API_BASE || "http://localhost:3000");
+          const headers = {"X-Dev-Org-Id":"00000000-0000-0000-0000-000000000001","X-Dev-Agent-Id":"00000000-0000-0000-0000-000000000002"};
+          const fetched = await Promise.all(missing.map(id =>
+            fetch(CRM_BASE+"/listings/"+encodeURIComponent(id),{headers})
+              .then(r=>r.ok?r.json():null).then(j=>j&&j.data?j.data:null).catch(()=>null)
+          ));
+          for(const l of fetched){ if(l && l.id) byId[l.id] = l; }
+        }
+        // Pull listing-messages (chats) for each saved listing AND the
+        // direct-message thread in parallel, then merge into the Chats
+        // section.
+        const msgPromises = saved.map(s =>
+          VP.listMessages(u.accountId, s.listingId).then(r => (r && r.data) || []).catch(()=>[])
+        );
+        msgPromises.push(
+          VP.listMessages(u.accountId, "direct").then(r => (r && r.data) || []).catch(()=>[])
+        );
+        const msgResults = await Promise.all(msgPromises);
+        const messages = [].concat(...msgResults);
+        body.innerHTML = renderPortfolio({saved, searches, byId, messages});
+        // Comment-row click → open a chat drawer. Direct-message rows
+        // route to the global chat drawer (with thread switcher); per-
+        // listing rows use the local per-listing drawer.
+        body.querySelectorAll(".pflio-comment").forEach(row => {
+          row.addEventListener("click", () => {
+            if(typeof window.openCommentsDrawer !== "function") return;
+            if(row.dataset.direct === "1"){
+              window.openCommentsDrawer({direct: true});
+            } else {
+              const listingId = row.dataset.listingId;
+              if(listingId) window.openCommentsDrawer({listingId});
+            }
+          });
         });
-      });
-    }catch(e){
-      body.innerHTML = `<div class="pflio-empty">Couldn't load portfolio: ${escHtml(e?.message||String(e))}</div>`;
+        // Delete saved-search (trash icon).
+        body.querySelectorAll('[data-act="delete-search"]').forEach(el => {
+          el.addEventListener("click", async (e)=>{
+            e.stopPropagation();
+            const sid = el.dataset.searchId;
+            if(!sid) return;
+            if(!window.confirm("Delete this saved search?")) return;
+            try{
+              await VP.deleteSavedSearch(sid);
+              await loadAndRender();
+            }catch(err){ alert("Couldn't delete: "+(err?.message||err)); }
+          });
+        });
+        // Edit saved-search (pencil icon).
+        body.querySelectorAll('[data-act="edit-search"]').forEach(el => {
+          el.addEventListener("click", async (e)=>{
+            e.stopPropagation();
+            const sid = el.dataset.searchId;
+            const cur = searches.find(x => String(x.id) === String(sid));
+            if(!cur) return;
+            openSavedSearchEditModal(cur, async () => { await loadAndRender(); });
+          });
+        });
+        // Unsave listing (trash icon on listing card).
+        body.querySelectorAll('[data-act="unsave-listing"]').forEach(el => {
+          el.addEventListener("click", async (e)=>{
+            e.stopPropagation();
+            const sid = el.dataset.savedId;
+            if(!sid) return;
+            if(!window.confirm("Remove this listing from your portfolio?")) return;
+            try{
+              await VP.deleteSavedListing(sid);
+              await loadAndRender();
+            }catch(err){ alert("Couldn't remove: "+(err?.message||err)); }
+          });
+        });
+      }catch(e){
+        body.innerHTML = `<div class="pflio-empty">Couldn't load portfolio: ${escHtml(e?.message||String(e))}</div>`;
+      }
     }
+    await loadAndRender();
   }
   btn.style.cursor = "pointer";
   btn.addEventListener("click", openPortfolioModal);
@@ -2397,6 +2448,14 @@ updateTriggerLabels();
         return `<div class="${isAgent?"lc-msg-agent":"lc-msg-visitor"}">${escH(m.body)}</div>`;
       }).join("");
       list.scrollTop = list.scrollHeight;
+      // Fire read receipts for every inbound (agent) message the
+      // visitor can now see so the CRM's unread badge decrements.
+      for(const m of messages){
+        const isAgent = m.source === "agent" || m.fromAgent === true || (m.createdByAgentId && !m.createdByUserId) || (!m.authorUserId && m.authorAgentId);
+        if(!isAgent) continue;
+        if(m.readAt) continue;
+        if(typeof VP.markMessageRead === "function") VP.markMessageRead(m.id).catch(()=>{});
+      }
     }
     async function refresh(){
       try{
@@ -2437,6 +2496,63 @@ updateTriggerLabels();
   });
 })();
 
+// ── Edit Saved Search modal ────────────────────────────────────────────
+// Visitor-facing rename / criteria / alert-frequency / archive editor.
+// Reuses openLtModal for consistent chrome with the rest of the page.
+function openSavedSearchEditModal(search, onSaved){
+  const VP = window.vPortfolioVisitor;
+  if(!VP || typeof VP.updateSavedSearch !== "function"){ alert("Saved search editor not available."); return; }
+  const c = (search && search.criteria) || {};
+  const locations = Array.isArray(c.locations) ? c.locations.join(", ") : "";
+  const beds = c.beds != null ? String(c.beds) : "";
+  const priceMin = c.price && c.price.min != null ? String(c.price.min) : "";
+  const priceMax = c.price && c.price.max != null ? String(c.price.max) : "";
+  const freq = search.alertFrequency || "off";
+  const archived = !!(search.archived || search.archivedAt);
+  const esc = s => String(s||"").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const html = `
+    <div class="row"><label>* Name</label><input id="ssName" type="text" value="${esc(search.name||"")}" placeholder="Saved search name"/></div>
+    <div class="row"><label>Locations</label><input id="ssLocs" type="text" value="${esc(locations)}" placeholder="e.g. New York, Brooklyn"/></div>
+    <div class="row"><label>Beds</label><input id="ssBeds" type="number" min="0" step="1" value="${esc(beds)}" placeholder="Any"/></div>
+    <div class="row"><label>Min Price</label><input id="ssMin" type="number" min="0" step="1000" value="${esc(priceMin)}" placeholder="Any"/></div>
+    <div class="row"><label>Max Price</label><input id="ssMax" type="number" min="0" step="1000" value="${esc(priceMax)}" placeholder="Any"/></div>
+    <div class="row"><label>Alert Frequency</label>
+      <select id="ssFreq">
+        <option value="off"${freq==="off"?" selected":""}>Off</option>
+        <option value="daily"${freq==="daily"?" selected":""}>Daily</option>
+        <option value="weekly"${freq==="weekly"?" selected":""}>Weekly</option>
+      </select>
+    </div>
+    <div class="row"><label>Archived</label><input id="ssArch" type="checkbox"${archived?" checked":""}/></div>`;
+  openLtModal({
+    title: "Edit Saved Search",
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15 9 22 9.5 17 14 18.5 21 12 17.5 5.5 21 7 14 2 9.5 9 9"/></svg>',
+    bodyHtml: html,
+    primaryLabel: "SAVE",
+    validate: (b)=>!!b.querySelector("#ssName").value.trim(),
+    onSave: async (body, close)=>{
+      const name = body.querySelector("#ssName").value.trim();
+      const locs = body.querySelector("#ssLocs").value.split(",").map(s=>s.trim()).filter(Boolean);
+      const bedsV = body.querySelector("#ssBeds").value.trim();
+      const minV  = body.querySelector("#ssMin").value.trim();
+      const maxV  = body.querySelector("#ssMax").value.trim();
+      const freqV = body.querySelector("#ssFreq").value;
+      const archV = body.querySelector("#ssArch").checked;
+      const criteria = Object.assign({}, c, {
+        locations: locs,
+        beds: bedsV === "" ? undefined : Number(bedsV),
+        price: {
+          min: minV === "" ? undefined : Number(minV),
+          max: maxV === "" ? undefined : Number(maxV),
+        },
+      });
+      await VP.updateSavedSearch(search.id, { name, criteria, alertFrequency: freqV, archived: archV });
+      close();
+      if(typeof onSaved === "function") await onSaved();
+    }
+  });
+}
+
 // ── Edit Profile / Register modal ──────────────────────────────────────
 (function(){
   async function open(){
@@ -2468,9 +2584,12 @@ updateTriggerLabels();
         const email = body.querySelector("#epEmail").value.trim();
         const pwd   = body.querySelector("#epPwd").value;
         if(isEdit){
-          await VP.request("PATCH","/users/me",{ body:{ name, phone: phone || null } });
-          // Refresh local identity copy if the visitor client caches it
-          try{ const ident = JSON.parse(localStorage.getItem("velocityPortfolioVisitor.v1")||"{}"); ident.name = name; ident.phone = phone; localStorage.setItem("velocityPortfolioVisitor.v1", JSON.stringify(ident)); }catch{}
+          if(typeof VP.updateProfile === "function"){
+            await VP.updateProfile({ name, phone: phone || null });
+          } else {
+            await VP.request("PATCH","/users/me",{ body:{ name, phone: phone || null } });
+            try{ const ident = JSON.parse(localStorage.getItem("velocityPortfolioVisitor.v1")||"{}"); ident.name = name; ident.phone = phone; localStorage.setItem("velocityPortfolioVisitor.v1", JSON.stringify(ident)); }catch{}
+          }
         }else{
           let siteId = window.AFFINITY_SITE_ID;
           if(!siteId){
