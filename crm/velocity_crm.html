@@ -173,6 +173,15 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .v-busydots span:nth-child(2){animation-delay:.16s}
 .v-busydots span:nth-child(3){animation-delay:.32s}
 @keyframes vBusyDot{0%,100%{opacity:.3;transform:scale(.85)}40%{opacity:1;transform:scale(1)}}
+/* Pulse ring for live publish status. Used on the per-platform status
+   dots inside the post detail panel while a publish is in-flight
+   (pending / rendering / uploading). Subtle expanding halo so the
+   chip reads as "actively working". The keyframe is dot-agnostic —
+   color comes from the inline style's box-shadow color value. */
+@keyframes v-pulse-ring{0%{box-shadow:0 0 0 0 currentColor}70%{box-shadow:0 0 0 6px transparent}100%{box-shadow:0 0 0 0 transparent}}
+/* Live-indicator dot — small pulsing purple dot next to "Live" label
+   above the platform chips when status polling is active. */
+.v-pulse-dot{animation:vBusyDot 1.4s ease-in-out infinite}
 /* Mute-button awareness pulse. Fires when the agent changes a voice
    or music option while audio is muted — draws attention to the
    mute toggle so they realize why they're not hearing anything.
@@ -264,7 +273,7 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 <script src="js/outlook-calendar.js?v=1"></script>
 <script src="js/email-provider.js?v=4"></script>
 <script src="js/data.js?v=29"></script>
-<script src="js/api-client.js?v=14"></script>
+<script src="js/api-client.js?v=16"></script>
 <script src="js/realtime-state.js?v=4"></script>
 <script src="js/realtime-toast.js?v=3"></script>
 <script type="text/babel" src="js/icons.jsx?v=28"></script>
@@ -289,7 +298,7 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 <script type="text/babel" src="js/dashboard-page.jsx?v=89"></script>
 <!-- Social Marketing surface — Phase 1 of the Listing → Social workflow.
      Loads BEFORE app.jsx because app.jsx references SocialMarketingPage. -->
-<script type="text/babel" src="js/social-marketing.jsx?v=228"></script>
+<script type="text/babel" src="js/social-marketing.jsx?v=248"></script>
 <script type="text/babel" src="js/inbox-page.jsx?v=1"></script>
 <script type="text/babel" src="js/calendar-page.jsx?v=1"></script>
 <script type="text/babel" src="js/api-test-panel.jsx?v=1"></script>

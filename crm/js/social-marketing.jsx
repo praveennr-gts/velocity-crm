@@ -5413,19 +5413,46 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
   // flips immediately to the rendering badge with no flicker back.
   const expectingRender=isVideo&&!hasVideo&&(_hasActiveJob||_recentlyCreated||cardRetrying);
   const renderFailed=isVideo&&!hasVideo&&!expectingRender;
-  // Precedence: rendering > failed > schedule status > draft. A post
-  // mid-render is the most temporally urgent state; agent shouldn't
-  // see "Scheduled" on a card whose video hasn't even rendered yet.
-  const status=expectingRender?"rendering":renderFailed?"failed":!scheduled?"draft":(isFuture?"scheduled":"pastdue");
+  // Has-the-agent-acted signals from the post itself.
+  // post.status drives published/publishing badges. firstPublishedAt
+  // is a tighter signal but status is enough for the card-level pill.
+  const isPublished  = post.status === "published";
+  const isPublishing = post.status === "publishing";
+  // "Ready to publish" — the heart of the post-render-pre-publish nudge.
+  // Video is rendered, not yet published, no schedule pending. This is
+  // the state where the agent should feel pulled toward the Publish
+  // button. Gold pill makes it pop against the dark card chrome.
+  const isReadyToPublish = isVideo && hasVideo && !scheduled && !isPublished && !isPublishing;
+  // Precedence: rendering > failed > publishing > published > ready >
+  // schedule status > draft. A post mid-render is the most temporally
+  // urgent state; agent shouldn't see "Scheduled" on a card whose
+  // video hasn't even rendered yet.
+  const status=expectingRender?"rendering"
+    :renderFailed?"failed"
+    :isPublishing?"publishing"
+    :isPublished?"published"
+    :isReadyToPublish?"ready"
+    :!scheduled?"draft"
+    :(isFuture?"scheduled":"pastdue");
   const STATUS_TOKENS={
     // Rendering pill matches the brand purple of the spinner dots
     // below it so the card reads as one coherent "we're working on
     // this" gesture rather than two unrelated decorations.
-    draft:    {bg:"rgba(15,23,32,.78)",   color:"#fff",    label:"Draft",       icon:"Edit"},
-    rendering:{bg:"rgba(90,82,224,.95)",  color:"#fff",    label:"Rendering",   icon:"RotateCcw"},
-    failed:   {bg:"rgba(220,38,38,.92)",  color:"#fff",    label:"Render failed",icon:"AlertTriangle"},
-    scheduled:{bg:"rgba(244,189,88,.97)", color:"#1a2029", label:"Scheduled",   icon:"Calendar"},
-    pastdue:  {bg:"rgba(220,38,38,.92)",  color:"#fff",    label:"Past due",    icon:"Calendar"},
+    draft:     {bg:"rgba(15,23,32,.78)",   color:"#fff",    label:"Draft",            icon:"Edit"},
+    rendering: {bg:"rgba(90,82,224,.95)",  color:"#fff",    label:"Rendering",        icon:"RotateCcw"},
+    failed:    {bg:"rgba(220,38,38,.92)",  color:"#fff",    label:"Render failed",    icon:"AlertTriangle"},
+    // Gold = "your video is ready, take the next step". Brand-coherent
+    // (matches the connected-account dot + chip ring) and visually
+    // distinct from neutral Draft so the agent can tell at a glance
+    // which posts are awaiting action.
+    ready:     {bg:"rgba(244,189,88,.97)", color:"#1a2029", label:"Ready",            icon:"Send"},
+    publishing:{bg:"rgba(90,82,224,.95)",  color:"#fff",    label:"Publishing",       icon:"Send"},
+    // Published — neutral green, less attention-grabbing than gold.
+    // The agent's eye should pass over published posts on the way to
+    // the next thing that needs them. ✓ communicates "done" cleanly.
+    published: {bg:"rgba(34,197,94,.95)",  color:"#fff",    label:"Published",        icon:"Check"},
+    scheduled: {bg:"rgba(244,189,88,.97)", color:"#1a2029", label:"Scheduled",        icon:"Calendar"},
+    pastdue:   {bg:"rgba(220,38,38,.92)",  color:"#fff",    label:"Past due",         icon:"Calendar"},
   };
   const tok=STATUS_TOKENS[status];
   // Photo count + post-type subtitle. Video shows loop length; Carousel
@@ -5459,8 +5486,9 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
     :post.postType==="carousel"
       ?`${carouselSec}s · ${photoCount} ${photoCount===1?"Photo":"Photos"} · ${speedLabel}`
       :`${videoSec}s · ${photoCount} ${photoCount===1?"Photo":"Photos"} · ${speedLabel}`;
+  const[cardHovered,setCardHovered]=React.useState(false);
   return (
-    <div data-post-card-id={post.id} style={{background:"#1c2740",border:"1px solid "+(justLanded?"#5a52e0":"#2d3a55"),borderRadius:10,overflow:"hidden",position:"relative",transition:"border-color .35s, box-shadow .35s, opacity .35s",cursor:"pointer",opacity:justLanded?0:1,boxShadow:justLanded?"0 0 0 3px rgba(90,82,224,.25), 0 8px 24px rgba(90,82,224,.35)":"none"}} onMouseEnter={e=>{if(!justLanded)e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{if(!justLanded)e.currentTarget.style.borderColor="#2d3a55";}} onClick={onOpen}>
+    <div data-post-card-id={post.id} style={{background:"#1c2740",border:"1px solid "+(justLanded?"#5a52e0":status==="ready"?"#f4bd58":"#2d3a55"),borderRadius:10,overflow:"hidden",position:"relative",transition:"border-color .35s, box-shadow .35s, opacity .35s",cursor:"pointer",opacity:justLanded?0:1,boxShadow:justLanded?"0 0 0 3px rgba(90,82,224,.25), 0 8px 24px rgba(90,82,224,.35)":status==="ready"?"0 0 0 1px rgba(244,189,88,.3), 0 6px 18px rgba(244,189,88,.18)":"none"}} onMouseEnter={e=>{setCardHovered(true);if(!justLanded)e.currentTarget.style.borderColor=status==="ready"?"#f4bd58":"#5a52e0";}} onMouseLeave={e=>{setCardHovered(false);if(!justLanded)e.currentTarget.style.borderColor=status==="ready"?"#f4bd58":"#2d3a55";}} onClick={onOpen}>
       <div style={{aspectRatio:"9 / 12",backgroundImage:`url("${post.primaryPhoto}")`,backgroundSize:"cover",backgroundPosition:"center",position:"relative"}}>
         <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.85), transparent 50%)"}}/>
         {/* Play / Rendering overlay — see comment on renderState
@@ -5479,10 +5507,26 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
           // whose render genuinely failed.
           const expectingRender=post.postType==="video"&&!v&&createdMsAgo<3*60*1000;
           if(v){
+            // Centered button is the PRIMARY action on a ready post —
+            // opens the post detail panel where the Publish CTA lives.
+            // Send icon (solid paper plane) signals "this is the action
+            // that sends your post out". Matches the old play button's
+            // look: dark translucent on rest, purple on hover, white
+            // solid fill icon at 26px. The "ready" affordance is
+            // carried by the badge + card border + bottom hint —
+            // doesn't need a third gold accent here.
             return (
-              <div onClick={e=>{e.stopPropagation();onWatch&&onWatch(post);}} style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",zIndex:4,transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.35)";}}>
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="#fff">
-                  <path d="M8 5l11 7-11 7V5z"/>
+              <div onClick={e=>{e.stopPropagation();onOpen&&onOpen();}} style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",zIndex:4,transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.35)";}}>
+                {/* Outlined paper plane — same SVG as the badge's
+                    Send icon (line + polygon, stroked, not filled).
+                    The arrow tip is up-right; the empty quadrant is
+                    lower-left, which makes the icon read off-center
+                    in a perfectly centered container. Nudge -1px
+                    left / +1px down to compensate, opposite the
+                    arrow direction. */}
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{transform:"translate(-1px, 1px)"}}>
+                  <line x1="22" y1="2" x2="11" y2="13"/>
+                  <polygon points="22 2 15 22 11 13 2 9 22 2"/>
                 </svg>
               </div>
             );
@@ -5603,32 +5647,48 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
           {scheduled&&<><span style={{opacity:.65,fontWeight:500}}>·</span><span style={{fontWeight:600}}>{scheduled.toLocaleDateString("en-US",{month:"short",day:"numeric"})} · {scheduled.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}</span></>}
         </div>
         <div style={{position:"absolute",bottom:10,left:12,right:12,color:"#fff"}}>
-          <div style={{fontSize:13,fontWeight:700,lineHeight:1.25,textShadow:"0 2px 6px rgba(0,0,0,.6)"}}>{post.listingAddr}</div>
+          {/* Address — caps at 2 lines and ellipsizes long ones (e.g.,
+              dual-address listings like "2020 & 1995 Meadow Lane,
+              Southampton, NY"). 12.5px gives the long addresses a bit
+              more breathing room without shrinking comfortable ones. */}
+          <div style={{fontSize:12.5,fontWeight:700,lineHeight:1.25,textShadow:"0 2px 6px rgba(0,0,0,.6)",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden"}}>{post.listingAddr}</div>
           <div style={{fontSize:10.5,color:"rgba(255,255,255,.85)",marginTop:2}}>Created {new Date(post.createdAt).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</div>
         </div>
       </div>
       {/* Bottom meta row — centered text, no icon. Format:
           "32s · 8 Photos · Medium". The duration + photo count make
-          the post type self-evident so the icon was redundant. */}
-      <div style={{padding:"8px 12px",fontSize:10.5,color:"#94a3b8",textAlign:"center"}}>
-        {postTypeSubtitle}
+          the post type self-evident so the icon was redundant.
+          For ready-to-publish posts, swap the subtitle on hover to a
+          gold "Click to publish →" affordance so the card itself
+          tells the agent what to do next. */}
+      <div style={{padding:"8px 12px",fontSize:10.5,textAlign:"center",transition:"color .15s",color:status==="ready"&&cardHovered?"#f4bd58":"#94a3b8",fontWeight:status==="ready"&&cardHovered?700:400,letterSpacing:status==="ready"&&cardHovered?".3px":"normal"}}>
+        {status==="ready"&&cardHovered?"Click to publish →":postTypeSubtitle}
       </div>
-      {/* Download icon — only shown when the rendered video is ready.
-          Click → save the MP4 with a filename built from the listing
-          address. Sits to the LEFT of the trash icon (top-right corner
-          stack) so the most destructive action stays farthest from
-          where the eye lands first. */}
+      {/* Play icon — preview-only video playback. Moved from the
+          center of the card (where it competed with the primary "open
+          post" action) to a small icon in the top-right stack. Order:
+          [PLAY] [DOWNLOAD] [TRASH] — preview, save, delete; reads left
+          to right from "I want to see it" to "I want it gone".
+          Tooltips use the app's custom <Tip> component (500ms delay,
+          fades in/out, anchored above) so they read consistently with
+          the rest of the CRM. */}
       {post.renderedVideoUrl&&(
-        <a href={post.renderedVideoUrl} download={(post.listingAddr||"social-post").replace(/[^a-z0-9]+/gi,"-").toLowerCase()+".mp4"} onClick={e=>e.stopPropagation()} title="Download video" style={{position:"absolute",top:8,right:38,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s",textDecoration:"none"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
+        <div onClick={e=>{e.stopPropagation();onWatch&&onWatch(post);}} style={{position:"absolute",top:8,right:68,zIndex:5,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5l11 7-11 7V5z"/>
+          </svg>
+        </div>
+      )}
+      {/* Download icon — save the MP4 with a filename built from the
+          listing address. */}
+      {post.renderedVideoUrl&&(
+        <a href={post.renderedVideoUrl} download={(post.listingAddr||"social-post").replace(/[^a-z0-9]+/gi,"-").toLowerCase()+".mp4"} onClick={e=>e.stopPropagation()} style={{position:"absolute",top:8,right:38,zIndex:5,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s",textDecoration:"none"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
           <Ic name="Download" size={11}/>
         </a>
       )}
-      {/* Trash icon — routes to the parent's confirm-delete modal
-          (same flow used by the detail panel's Delete button) instead
-          of calling onDelete directly. Keeps every delete path in the
-          app behind the standard ConfirmModal so the agent can never
-          lose a post to a stray click. */}
-      <div onClick={e=>{e.stopPropagation();onDelete(post);}} title="Delete post" style={{position:"absolute",top:8,right:8,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(220,38,38,.85)";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
+      {/* Trash icon — routes to the parent's confirm-delete modal so
+          every delete path goes through the standard ConfirmModal. */}
+      <div onClick={e=>{e.stopPropagation();onDelete(post);}} style={{position:"absolute",top:8,right:8,zIndex:5,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(220,38,38,.85)";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
         <Ic name="Trash" size={11}/>
       </div>
     </div>
@@ -5658,53 +5718,348 @@ function loadSocialAccounts(){
 }
 function saveSocialAccountsToStorage(map){
   try{localStorage.setItem(SOCIAL_ACCOUNTS_KEY,JSON.stringify(map));}catch{}
+  // Broadcast so any other social-account view in the DOM (e.g. the
+  // compact hero chip strip + the full cards panel) re-reads at once.
+  try{window.dispatchEvent(new CustomEvent("velocity:social-accounts-changed"));}catch{}
 }
-function ConnectedAccountsPanel({agent}){
-  // accounts[platform] = { handle, connectedAt } or undefined
+// Per-platform metadata — shared between the hero chip strip and the
+// cards panel so brand colors / icons / sample handles stay aligned.
+const SOCIAL_PLATFORMS=[
+  {key:"instagram",label:"Instagram",color:"#E1306C",sample:"@sarah.realestate"},
+  {key:"facebook", label:"Facebook", color:"#1877F2",sample:"Sarah Mitchell Real Estate"},
+  {key:"linkedin", label:"LinkedIn", color:"#0A66C2",sample:"Sarah Mitchell"},
+  {key:"tiktok",   label:"TikTok",   color:"#000",   sample:"@sarah.realestate"},
+];
+function PlatformGlyph({platform,size}){
+  const s=size||18;
+  if(platform==="instagram")return <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>;
+  if(platform==="linkedin") return <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.45v6.29zM5.34 7.43a2.06 2.06 0 110-4.12 2.06 2.06 0 010 4.12zM7.12 20.45H3.55V9h3.57v11.45zM22.23 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.46c.97 0 1.77-.77 1.77-1.73V1.73C24 .77 23.2 0 22.22 0h.01z"/></svg>;
+  if(platform==="facebook") return <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.07C24 5.45 18.63.07 12 .07S0 5.45 0 12.07c0 5.99 4.39 10.95 10.13 11.85v-8.38H7.08v-3.47h3.05V9.43c0-3.01 1.79-4.67 4.53-4.67 1.31 0 2.69.23 2.69.23v2.95h-1.51c-1.49 0-1.96.93-1.96 1.87v2.25h3.33l-.53 3.47h-2.8v8.38C19.61 23.03 24 18.06 24 12.07z"/></svg>;
+  return <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005.8 20.1a6.34 6.34 0 0010.86-4.43V8.42a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1.84-.85z"/></svg>;
+}
+// Shared hook — both the hero chip strip and the cards panel read from
+// the same source.
+//
+// Authority order (highest first):
+//   1. API /social-accounts (source of truth, populated by OAuth callback)
+//   2. localStorage cache  (for offline / API-down resilience + the
+//      dev shift-click escape hatch)
+//
+// On mount we fetch from the API; on success the API result wins and
+// also overwrites localStorage so the two stay aligned. If the API
+// call fails we fall back to whatever's in localStorage.
+function useSocialAccounts(){
   const[accounts,setAccounts]=useState(()=>loadSocialAccounts());
-  const platforms=[
-    {key:"instagram",label:"Instagram",color:"#E1306C",sample:"@sarah.realestate"},
-    {key:"facebook", label:"Facebook", color:"#1877F2",sample:"Sarah Mitchell Real Estate"},
-    {key:"linkedin", label:"LinkedIn", color:"#0A66C2",sample:"Sarah Mitchell"},
-    {key:"tiktok",   label:"TikTok",   color:"#000",   sample:"@sarah.realestate"},
-  ];
-  // v1 stub: clicking Connect simulates a successful connection.
-  // Phase 2 replaces this with the real OAuth flow per platform.
-  const fakeConnect=(key,sample)=>{
-    const next={...accounts,[key]:{handle:sample,connectedAt:new Date().toISOString()}};
-    setAccounts(next);
+  useEffect(()=>{
+    // Local-cache change events from other tabs / components.
+    const onChange=()=>setAccounts(loadSocialAccounts());
+    window.addEventListener("velocity:social-accounts-changed",onChange);
+    return()=>window.removeEventListener("velocity:social-accounts-changed",onChange);
+  },[]);
+  // Refresh from the API on mount + whenever the page becomes visible
+  // again (covers the OAuth redirect-back case where the agent was
+  // away on facebook.com for a couple minutes).
+  useEffect(()=>{
+    let cancelled=false;
+    const sync=async()=>{
+      if(!window.vSocialApi||!window.vSocialApi.listAccounts)return;
+      try{
+        const res=await window.vSocialApi.listAccounts({});
+        // Endpoint returns { data: [...] } or raw array depending on shape.
+        const rows=Array.isArray(res)?res:(res&&Array.isArray(res.data)?res.data:[]);
+        if(cancelled)return;
+        const map={};
+        for(const r of rows){
+          if(r&&r.platform&&!r.disconnectedAt){
+            map[r.platform]={
+              handle:r.accountLabel||r.externalAccountId,
+              connectedAt:r.connectedAt||new Date().toISOString(),
+              accountId:r.id,
+            };
+          }
+        }
+        // Only overwrite when the API actually returned something — an
+        // empty array could mean "no connections" OR "endpoint failed
+        // silently and returned []". We accept "no connections" as
+        // truth, so any successful response replaces localStorage.
+        saveSocialAccountsToStorage(map);
+      }catch(err){
+        console.warn("[useSocialAccounts] API sync failed, using localStorage:",err?.message||err);
+      }
+    };
+    sync();
+    const onVis=()=>{if(document.visibilityState==="visible")sync();};
+    // Explicit refresh trigger — the OAuth popup fires this on
+    // success so the chip updates without a page reload.
+    const onRefresh=()=>sync();
+    document.addEventListener("visibilitychange",onVis);
+    window.addEventListener("velocity:social-accounts-refresh",onRefresh);
+    return()=>{
+      cancelled=true;
+      document.removeEventListener("visibilitychange",onVis);
+      window.removeEventListener("velocity:social-accounts-refresh",onRefresh);
+    };
+  },[]);
+  const connect=(key,handle)=>{
+    const next={...loadSocialAccounts(),[key]:{handle,connectedAt:new Date().toISOString()}};
     saveSocialAccountsToStorage(next);
   };
   const disconnect=(key)=>{
-    const next={...accounts};delete next[key];
-    setAccounts(next);
+    const next={...loadSocialAccounts()};delete next[key];
     saveSocialAccountsToStorage(next);
   };
-  const connectedCount=platforms.filter(p=>accounts[p.key]).length;
+  return{accounts,connect,disconnect};
+}
+// ── Hero platform chips ─────────────────────────────────────────────
+// Compact icon-only strip that sits at the bottom of the purple hero.
+// Goals:
+//   - Always-visible status indicator: at a glance the agent sees
+//     which of the 4 platforms they're publishing to.
+//   - Reclaim hero real-estate from the wide right-side mock frames
+//     — at narrower viewports the chips re-flow under the headline.
+//   - Single click → real OAuth start. Shift-click is a dev escape
+//     hatch that simulates a successful connection so the UI can be
+//     demoed before Meta app creds are wired into .env.
+// Connected chip → popover with handle + Disconnect.
+function HeroPlatformChips(){
+  const{accounts,connect,disconnect}=useSocialAccounts();
+  const[openKey,setOpenKey]=useState(null);
+  const[hoverKey,setHoverKey]=useState(null);
+  // Close popover on outside click / escape so it behaves like every
+  // other dropdown in the app.
+  useEffect(()=>{
+    if(!openKey)return;
+    const onDoc=(e)=>{
+      if(!e.target.closest||!e.target.closest("[data-hero-chip-pop]"))setOpenKey(null);
+    };
+    const onKey=(e)=>{if(e.key==="Escape")setOpenKey(null);};
+    document.addEventListener("mousedown",onDoc);
+    document.addEventListener("keydown",onKey);
+    return()=>{document.removeEventListener("mousedown",onDoc);document.removeEventListener("keydown",onKey);};
+  },[openKey]);
+  const connectedCount=SOCIAL_PLATFORMS.filter(p=>accounts[p.key]).length;
+  const handleChipClick=(p,e)=>{
+    const acct=accounts[p.key];
+    if(acct){setOpenKey(openKey===p.key?null:p.key);return;}
+    // Shift-click → dev stub. Skips OAuth AND seeds a backend
+    // social_accounts row so the /publish endpoint's DB lookup
+    // succeeds and the publish flow can be smoke-tested end-to-end
+    // against MockPublisher without real Meta credentials.
+    if(e.shiftKey){mockConnect(p);return;}
+    try{
+      const returnTo=window.location.href;
+      const url=window.vSocialApi&&window.vSocialApi.oauthStartUrl
+        ?window.vSocialApi.oauthStartUrl(p.key,returnTo)
+        :null;
+      if(!url){mockConnect(p);return;}
+      // Open OAuth in a popup so the CRM page doesn't unload. The
+      // backend callback posts a message back via window.opener and
+      // closes itself. Falls back to a full-page redirect if the
+      // browser blocks the popup. Width/height tuned for the Meta
+      // consent screens (multi-step Pages → Businesses → confirm).
+      const w=600,h=720;
+      const left=Math.max(0,Math.round(window.screenX+(window.outerWidth-w)/2));
+      const top =Math.max(0,Math.round(window.screenY+(window.outerHeight-h)/2));
+      const popup=window.open(url,"velocity-oauth",`popup=yes,width=${w},height=${h},left=${left},top=${top}`);
+      if(!popup||popup.closed){
+        // Popup blocker engaged — full-page redirect as fallback.
+        window.location.href=url;
+        return;
+      }
+      // Listen for the completion postMessage. Tear down once we
+      // either get the message OR the popup closes (user cancelled).
+      const onMessage=(ev)=>{
+        if(!ev.data||ev.data.type!=="velocity:oauth-complete")return;
+        cleanup();
+        try{popup.close();}catch{/* ignore */}
+        // Tell the hook to re-pull from the API so the chip updates
+        // without needing a page reload.
+        window.dispatchEvent(new CustomEvent("velocity:social-accounts-refresh"));
+      };
+      const pollClosed=setInterval(()=>{
+        if(popup.closed){cleanup();window.dispatchEvent(new CustomEvent("velocity:social-accounts-refresh"));}
+      },800);
+      const cleanup=()=>{
+        window.removeEventListener("message",onMessage);
+        clearInterval(pollClosed);
+      };
+      window.addEventListener("message",onMessage);
+    }catch{mockConnect(p);}
+  };
+  // Mock-connect helper — POSTs to /social-accounts with stub data so
+  // the publish path's DB lookup finds a row. Token is unused (the
+  // MockPublisher ignores it). Falls back to localStorage-only if the
+  // API call fails so the UI still reflects "connected" state.
+  const mockConnect=async(p)=>{
+    const externalAccountId=`mock_${p.key}_${Date.now()}`;
+    if(window.vSocialApi&&window.vSocialApi.upsertAccount){
+      try{
+        await window.vSocialApi.upsertAccount({
+          platform:p.key,
+          externalAccountId,
+          accountLabel:p.sample,
+          accessToken:"mock-token",
+          scopes:["mock"],
+          metadata:{mockConnected:true},
+        });
+      }catch(err){
+        console.warn("[social] mock-connect API call failed:",err?.message||err);
+      }
+    }
+    connect(p.key,p.sample);
+  };
+  // Disconnect — hits the API to soft-delete the social_account row
+  // (which is the source of truth for the publish flow), then clears
+  // the local cache. If the API call fails we still clear local cache
+  // so the UI doesn't show a connected state we can't actually use.
+  const handleDisconnect=async(key,acct)=>{
+    const accountId=acct&&acct.accountId;
+    if(accountId&&window.vSocialApi&&window.vSocialApi.disconnectAccount){
+      try{
+        await window.vSocialApi.disconnectAccount(accountId);
+      }catch(err){
+        console.warn("[social] disconnect API call failed:",err?.message||err);
+      }
+    }
+    disconnect(key);
+  };
+  return (
+    <div style={{position:"relative",display:"flex",flexDirection:"column",alignItems:"center",gap:14}}>
+      {/* Section label — centered above the chips. Wording follows the
+          rest of the app ("Accounts" is what the API + storage layer
+          all call them). */}
+      <div style={{fontSize:11,color:"rgba(255,255,255,.85)",fontWeight:700,letterSpacing:".6px",textTransform:"uppercase"}}>
+        {connectedCount===0?"Connect Accounts":"Connected Accounts"}
+      </div>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:22,flexWrap:"wrap"}}>
+      {SOCIAL_PLATFORMS.map(p=>{
+        const acct=accounts[p.key];
+        const connected=!!acct;
+        const open=openKey===p.key;
+        return (
+          <div key={p.key} data-hero-chip-pop style={{position:"relative"}}>
+            <button
+              onClick={(e)=>handleChipClick(p,e)}
+              aria-label={connected?`${p.label} — ${acct.handle}`:`Connect ${p.label}`}
+              style={{
+                position:"relative",
+                width:56,height:56,borderRadius:"50%",
+                // Connected: subtle gold tint + bold gold ring. The
+                // chip itself IS the indicator — no separate dot.
+                // Disconnected: translucent white, thin outline.
+                background:connected?"rgba(244,189,88,.18)":"rgba(255,255,255,.14)",
+                border:connected?"2px solid #f4bd58":"1px solid rgba(255,255,255,.45)",
+                color:"#fff",
+                display:"flex",alignItems:"center",justifyContent:"center",
+                cursor:"pointer",padding:0,
+                transition:"background .15s, transform .15s, box-shadow .15s, border-color .15s",
+                boxShadow:connected?"0 4px 14px rgba(244,189,88,.35)":"0 2px 6px rgba(0,0,0,.14)",
+              }}
+              onMouseEnter={e=>{setHoverKey(p.key);e.currentTarget.style.transform="translateY(-2px)";e.currentTarget.style.background=connected?"rgba(244,189,88,.28)":"rgba(255,255,255,.24)";}}
+              onMouseLeave={e=>{setHoverKey(k=>k===p.key?null:k);e.currentTarget.style.transform="";e.currentTarget.style.background=connected?"rgba(244,189,88,.18)":"rgba(255,255,255,.14)";}}
+            >
+              <PlatformGlyph platform={p.key} size={26}/>
+            </button>
+            {/* Hover label — plain text centered below the chip, no
+                pill / background / motion. Reads as part of the hero
+                rather than a floating tooltip. Mirrors the listing
+                details page pattern where the action name just sits
+                under the icon. Suppressed while the connected popover
+                is open so the two don't visually fight. */}
+            <div aria-hidden style={{
+              position:"absolute",top:62,left:"50%",transform:"translateX(-50%)",
+              pointerEvents:"none",zIndex:18,
+              fontSize:11,fontWeight:600,letterSpacing:".3px",
+              color:"rgba(255,255,255,.9)",whiteSpace:"nowrap",
+              opacity:(hoverKey===p.key&&!open)?1:0,
+              transition:"opacity .12s ease",
+            }}>
+              {p.label}
+            </div>
+            {open&&connected&&(
+              <div style={{
+                position:"absolute",bottom:64,left:"50%",transform:"translateX(-50%)",zIndex:20,
+                background:"#fff",borderRadius:10,padding:"12px 14px",minWidth:220,
+                boxShadow:"0 -8px 28px rgba(0,0,0,.22), 0 0 0 1px rgba(15,23,32,.08)",
+                color:"#0f1720",
+              }}>
+                <div style={{fontSize:11,color:"#64748b",fontWeight:600,letterSpacing:".4px",textTransform:"uppercase",marginBottom:4}}>{p.label}</div>
+                <div style={{fontSize:13,fontWeight:700,marginBottom:10,wordBreak:"break-word"}}>{acct.handle}</div>
+                <button onClick={()=>{handleDisconnect(p.key,acct);setOpenKey(null);}} style={{background:"transparent",border:"1px solid #e2e8f0",color:"#64748b",padding:"6px 12px",borderRadius:6,fontSize:11,fontWeight:600,cursor:"pointer",width:"100%"}} onMouseEnter={e=>{e.currentTarget.style.borderColor="#ef4444";e.currentTarget.style.color="#ef4444";}} onMouseLeave={e=>{e.currentTarget.style.borderColor="#e2e8f0";e.currentTarget.style.color="#64748b";}}>Disconnect</button>
+                {/* Caret pointing down at the chip — visual tie between
+                    the popover and the chip it describes. */}
+                <span aria-hidden style={{position:"absolute",bottom:-6,left:"50%",transform:"translateX(-50%) rotate(45deg)",width:12,height:12,background:"#fff",boxShadow:"0 0 0 1px rgba(15,23,32,.08)"}}/>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      </div>
+    </div>
+  );
+}
+function ConnectedAccountsPanel({agent}){
+  // accounts[platform] = { handle, connectedAt } or undefined
+  // Use the shared hook so changes from the hero chip strip flow in
+  // here (and vice versa) without a manual re-render dance.
+  const{accounts,connect,disconnect}=useSocialAccounts();
+  // Click Connect → kick off real OAuth (returns user back to this page
+  // after consent). Shift-click is a dev escape hatch that just flips
+  // the localStorage flag so the UI flow can be demoed before Meta app
+  // creds are wired into .env. Same behavior as the hero chip strip.
+  const handleConnect=(p,e)=>{
+    // Shift-click → dev stub. Same end-to-end mock-connect flow as
+    // the hero chip strip (seeds a backend social_accounts row so
+    // /publish works against MockPublisher).
+    if(e&&e.shiftKey){mockConnect(p);return;}
+    try{
+      const returnTo=window.location.href;
+      const url=window.vSocialApi&&window.vSocialApi.oauthStartUrl
+        ?window.vSocialApi.oauthStartUrl(p.key,returnTo)
+        :null;
+      if(url)window.location.href=url;
+      else mockConnect(p);
+    }catch{mockConnect(p);}
+  };
+  const mockConnect=async(p)=>{
+    const externalAccountId=`mock_${p.key}_${Date.now()}`;
+    if(window.vSocialApi&&window.vSocialApi.upsertAccount){
+      try{
+        await window.vSocialApi.upsertAccount({
+          platform:p.key,
+          externalAccountId,
+          accountLabel:p.sample,
+          accessToken:"mock-token",
+          scopes:["mock"],
+          metadata:{mockConnected:true},
+        });
+      }catch(err){
+        console.warn("[social] mock-connect API call failed:",err?.message||err);
+      }
+    }
+    connect(p.key,p.sample);
+  };
+  const connectedCount=SOCIAL_PLATFORMS.filter(p=>accounts[p.key]).length;
   return (
     <div style={{marginTop:32}}>
       <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",marginBottom:14,gap:14,flexWrap:"wrap"}}>
         <h2 style={{fontSize:14,fontWeight:700,color:"#0f1720",margin:0,letterSpacing:".2px"}}>
           Connected accounts
-          {connectedCount>0&&<span style={{color:"#64748b",fontWeight:500,marginLeft:6,fontSize:13}}>· {connectedCount} of {platforms.length} connected</span>}
+          {connectedCount>0&&<span style={{color:"#64748b",fontWeight:500,marginLeft:6,fontSize:13}}>· {connectedCount} of {SOCIAL_PLATFORMS.length} connected</span>}
         </h2>
         <div style={{fontSize:11,color:connectedCount===0?"#f59e0b":"#64748b",fontWeight:connectedCount===0?600:400,display:"inline-flex",alignItems:"center",gap:5}}>
-          {connectedCount===0?<><Ic name="AlertTriangle" size={12} style={{color:"#f59e0b"}}/> Connect at least one account to publish posts</>:<>Real publishing ships in Phase 2 — these cards demo the workflow</>}
+          {connectedCount===0?<><Ic name="AlertTriangle" size={12} style={{color:"#f59e0b"}}/> Connect at least one account to publish posts</>:<>Posts you create will publish to every connected platform.</>}
         </div>
       </div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill, minmax(220px, 1fr))",gap:12}}>
-        {platforms.map(p=>{
+        {SOCIAL_PLATFORMS.map(p=>{
           const acct=accounts[p.key];
           const connected=!!acct;
           return (
             <div key={p.key} style={{background:"#fff",border:"1px solid "+(connected?"#5a52e0":"#e2e8f0"),borderRadius:10,padding:"14px 16px",display:"flex",flexDirection:"column",gap:8,transition:"border-color .15s",boxShadow:connected?"0 2px 8px rgba(90,82,224,.08)":"0 1px 2px rgba(0,0,0,.03)"}}>
               <div style={{display:"flex",alignItems:"center",gap:10}}>
                 <div style={{width:32,height:32,borderRadius:8,background:p.color,display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",flexShrink:0}}>
-                  {/* Reuse the modal's PlatformGlyph for consistency */}
-                  {p.key==="instagram"?<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
-                  :p.key==="linkedin"?<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.45v6.29zM5.34 7.43a2.06 2.06 0 110-4.12 2.06 2.06 0 010 4.12zM7.12 20.45H3.55V9h3.57v11.45zM22.23 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.46c.97 0 1.77-.77 1.77-1.73V1.73C24 .77 23.2 0 22.22 0h.01z"/></svg>
-                  :p.key==="facebook"?<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.07C24 5.45 18.63.07 12 .07S0 5.45 0 12.07c0 5.99 4.39 10.95 10.13 11.85v-8.38H7.08v-3.47h3.05V9.43c0-3.01 1.79-4.67 4.53-4.67 1.31 0 2.69.23 2.69.23v2.95h-1.51c-1.49 0-1.96.93-1.96 1.87v2.25h3.33l-.53 3.47h-2.8v8.38C19.61 23.03 24 18.06 24 12.07z"/></svg>
-                  :<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005.8 20.1a6.34 6.34 0 0010.86-4.43V8.42a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1.84-.85z"/></svg>}
+                  <PlatformGlyph platform={p.key} size={18}/>
                 </div>
                 <div style={{flex:1,minWidth:0}}>
                   <div style={{fontSize:13,fontWeight:700,color:"#0f1720",lineHeight:1.2}}>{p.label}</div>
@@ -5716,7 +6071,7 @@ function ConnectedAccountsPanel({agent}){
               {connected?(
                 <button onClick={()=>disconnect(p.key)} style={{background:"transparent",border:"1px solid #e2e8f0",color:"#64748b",padding:"6px 10px",borderRadius:6,fontSize:11,fontWeight:600,cursor:"pointer",transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.borderColor="#ef4444";e.currentTarget.style.color="#ef4444";}} onMouseLeave={e=>{e.currentTarget.style.borderColor="#e2e8f0";e.currentTarget.style.color="#64748b";}}>Disconnect</button>
               ):(
-                <button onClick={()=>fakeConnect(p.key,p.sample)} style={{background:"#5a52e0",border:"1px solid #5a52e0",color:"#fff",padding:"6px 10px",borderRadius:6,fontSize:11,fontWeight:700,cursor:"pointer",transition:"transform .15s, box-shadow .15s",boxShadow:"0 2px 8px rgba(90,82,224,.25)"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-1px)";e.currentTarget.style.boxShadow="0 4px 12px rgba(90,82,224,.4)";}} onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.boxShadow="0 2px 8px rgba(90,82,224,.25)";}}>Connect {p.label}</button>
+                <button onClick={(e)=>handleConnect(p,e)} style={{background:"#5a52e0",border:"1px solid #5a52e0",color:"#fff",padding:"6px 10px",borderRadius:6,fontSize:11,fontWeight:700,cursor:"pointer",transition:"transform .15s, box-shadow .15s",boxShadow:"0 2px 8px rgba(90,82,224,.25)"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-1px)";e.currentTarget.style.boxShadow="0 4px 12px rgba(90,82,224,.4)";}} onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.boxShadow="0 2px 8px rgba(90,82,224,.25)";}}>Connect</button>
               )}
             </div>
           );
@@ -6055,6 +6410,110 @@ function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,
   const PLATFORM_LABELS={instagram:"Instagram",facebook:"Facebook",linkedin:"LinkedIn",tiktok:"TikTok"};
   const PLATFORM_COLORS={instagram:"#E1306C",facebook:"#1877F2",linkedin:"#0A66C2",tiktok:"#000"};
 
+  // ── Publish state ───────────────────────────────────────────────────
+  // Live per-platform publish status. Server returns one row per
+  // platform after POST /publish; we poll GET /publish-status every 3s
+  // until every row reaches a terminal state (posted or failed).
+  // Per-platform shape: { platform, status, externalPermalink, errorMessage }
+  // Status values: pending / rendering / uploading / posted / failed
+  const[publishRows,setPublishRows]=React.useState(()=>Array.isArray(post.publishes)?post.publishes:[]);
+  const[publishing,setPublishing]=React.useState(false);
+  const[allTerminal,setAllTerminal]=React.useState(true);
+  const _pollPublish=hasVideo&&platforms.length>0;
+  React.useEffect(()=>{
+    if(!_pollPublish||!window.vSocialApi?.publishStatus)return;
+    let cancelled=false;
+    let timer=null;
+    const poll=async()=>{
+      try{
+        const r=await window.vSocialApi.publishStatus(post.id);
+        if(cancelled||!r)return;
+        if(Array.isArray(r.publishes))setPublishRows(r.publishes);
+        if(typeof r.allTerminal==="boolean"){
+          setAllTerminal(r.allTerminal);
+          // Stop polling once everything's settled. Re-polling resumes
+          // if the user kicks off another Publish (post.id won't change
+          // but `publishing` flipping true will retrigger via the dep).
+          if(r.allTerminal&&timer){clearInterval(timer);timer=null;}
+        }
+      }catch{/* ignore — keep polling */}
+    };
+    poll();
+    timer=setInterval(poll,3000);
+    return()=>{cancelled=true;if(timer)clearInterval(timer);};
+  },[_pollPublish,post.id,publishing]);
+
+  // Per-platform status lookup. Returns the freshest row for `pl`.
+  // Falls back to "idle" so the chip renders neutrally for platforms
+  // that haven't been published yet. Returns rowId for retry actions.
+  const statusFor=(pl)=>{
+    const row=publishRows.find(r=>r.platform===pl);
+    if(!row)return{state:"idle"};
+    return{state:row.status,permalink:row.externalPermalink,error:row.errorMessage,rowId:row.id};
+  };
+  // Per-row retry tracking — Set of publishRowIds currently mid-retry
+  // so we can disable the button and show a spinner state in the chip.
+  // Distinct from the boolean `retrying` above (render retry); naming
+  // collision would crash the component.
+  const[retryingPublish,setRetryingPublish]=React.useState(()=>new Set());
+  const handleRetryPublish=async(publishRowId,platform)=>{
+    if(!publishRowId||!window.vSocialApi?.retryPublish)return;
+    setRetryingPublish(prev=>{const n=new Set(prev);n.add(publishRowId);return n;});
+    try{
+      await window.vSocialApi.retryPublish(post.id,publishRowId);
+      setToast&&setToast(`Retrying ${PLATFORM_LABELS[platform]||platform}…`,"");
+      // Flip publishing briefly so the polling effect re-subscribes
+      // and picks up the new pending state without waiting a tick.
+      setPublishing(true);setTimeout(()=>setPublishing(false),600);
+    }catch(e){
+      setToast&&setToast(`Retry failed: ${e?.message||"unknown error"}`,"");
+    }finally{
+      // Brief delay so the spinner is visible even when the request is
+      // instant — feels less janky than a flash-on-flash-off click.
+      setTimeout(()=>{
+        setRetryingPublish(prev=>{const n=new Set(prev);n.delete(publishRowId);return n;});
+      },300);
+    }
+  };
+  // Visual tokens per PUBLISH status — keeps the chip color/icon logic
+  // in one place. `dot` is the small status indicator; `text` is the
+  // chip's own text color; `bg` and `border` style the chip itself.
+  // Distinct from the existing STATUS_TOKENS above (which models the
+  // POST lifecycle: draft/scheduled/pastdue). Same scope, different
+  // domain — naming collision would crash the component.
+  const PUBLISH_STATUS_TOKENS={
+    idle:      {dot:"#cbd5e1", text:"#0f1720", border:"#e2e8f0", bg:"#fff",     label:"Not published"},
+    pending:   {dot:"#f59e0b", text:"#92400e", border:"#fcd34d", bg:"#fffbeb", label:"Queued"},
+    rendering: {dot:"#f59e0b", text:"#92400e", border:"#fcd34d", bg:"#fffbeb", label:"Preparing"},
+    uploading: {dot:"#5a52e0", text:"#3730a3", border:"#c7d2fe", bg:"#eef2ff", label:"Publishing"},
+    posted:    {dot:"#22c55e", text:"#166534", border:"#bbf7d0", bg:"#f0fdf4", label:"Posted"},
+    failed:    {dot:"#ef4444", text:"#991b1b", border:"#fca5a5", bg:"#fef2f2", label:"Failed"},
+  };
+  // Aggregate: are all selected platforms in a terminal state? Used to
+  // decide whether to show the Publish button vs. the "everything's
+  // posted" confirmation.
+  const TERMINAL=new Set(["posted","failed"]);
+  const anyPostable=platforms.some(pl=>!TERMINAL.has(statusFor(pl).state));
+  const allPosted=platforms.length>0&&platforms.every(pl=>statusFor(pl).state==="posted");
+  // Publish Now — fires one BullMQ job per selected platform. The
+  // server's idempotency key (postId:platform:accountId) prevents
+  // double-publishes from rapid clicks. Toast confirms the queue.
+  const handlePublishNow=async()=>{
+    if(!hasVideo||platforms.length===0)return;
+    setPublishing(true);
+    try{
+      await window.vSocialApi.publishPost(post.id,{platforms});
+      setToast&&setToast(`Publishing to ${platforms.length} platform${platforms.length===1?"":"s"}…`,"");
+      // Flip publishing back off after a beat so the polling effect
+      // re-subscribes. Keeping it true would suggest the click hasn't
+      // landed yet; we know it has the moment the POST returned 202.
+      setTimeout(()=>setPublishing(false),600);
+    }catch(e){
+      setToast&&setToast("Couldn't publish: "+(e?.message||"unknown error"),"");
+      setPublishing(false);
+    }
+  };
+
   const photoCount=(post.photoOrder||[]).filter(p=>p&&p.included).length||(post.photoOrder||[]).length||0;
   // Slot + crossfade math — match RecentPostCard / TONE_PRESETS /
   // render's SLOT_MS_BY_TONE. Schema column is still `tone`; UI
@@ -6240,19 +6699,72 @@ function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,
               )}
             </div>
 
-            {/* Platforms — chips with each connected platform color */}
+            {/* Platforms — dynamic chips with live publish status. Each
+                chip shows: platform color dot · platform name · status
+                dot (state) · ↗ permalink icon (when posted). Hover
+                surfaces the status label / error message. */}
             <div>
-              <div style={{fontSize:10.5,fontWeight:700,letterSpacing:".5px",textTransform:"uppercase",color:"#64748b",marginBottom:6}}>Posts to</div>
+              <div style={{fontSize:10.5,fontWeight:700,letterSpacing:".5px",textTransform:"uppercase",color:"#64748b",marginBottom:6,display:"flex",alignItems:"center",gap:8}}>
+                <span>{allPosted?"Posted to":"Posts to"}</span>
+                {!allTerminal&&platforms.length>0&&(
+                  <span style={{fontSize:9.5,color:"#5a52e0",fontWeight:600,letterSpacing:".3px",textTransform:"none",display:"inline-flex",alignItems:"center",gap:4}}>
+                    <span className="v-pulse-dot" style={{width:6,height:6,borderRadius:"50%",background:"#5a52e0",display:"inline-block"}}/>
+                    Live
+                  </span>
+                )}
+              </div>
               {platforms.length===0?(
                 <div style={{fontSize:12,color:"#94a3b8",fontStyle:"italic"}}>No platforms selected</div>
               ):(
                 <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
-                  {platforms.map(pl=>(
-                    <span key={pl} style={{display:"inline-flex",alignItems:"center",gap:5,padding:"4px 9px",background:"#fff",border:"1px solid #e2e8f0",borderRadius:14,fontSize:11,color:"#0f1720",fontWeight:600}}>
-                      <span style={{width:8,height:8,borderRadius:"50%",background:PLATFORM_COLORS[pl]||"#94a3b8"}}/>
-                      {PLATFORM_LABELS[pl]||pl}
-                    </span>
-                  ))}
+                  {platforms.map(pl=>{
+                    const s=statusFor(pl);
+                    const tok=PUBLISH_STATUS_TOKENS[s.state]||PUBLISH_STATUS_TOKENS.idle;
+                    const inflight=s.state==="pending"||s.state==="rendering"||s.state==="uploading";
+                    const isRetrying=s.rowId&&retryingPublish.has(s.rowId);
+                    const title=s.state==="failed"&&s.error
+                      ?`${PLATFORM_LABELS[pl]||pl} — ${tok.label}: ${s.error}`
+                      :`${PLATFORM_LABELS[pl]||pl} — ${tok.label}`;
+                    // Failed chip — add an inline retry button. Clicking
+                    // resets the row to pending and re-enqueues a fresh
+                    // BullMQ job; the polling effect picks up the state
+                    // change. Whole chip stays passive (not a link).
+                    if(s.state==="failed"&&s.rowId){
+                      return (
+                        <span key={pl} title={title} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"5px 8px 5px 10px",background:tok.bg,border:`1px solid ${tok.border}`,borderRadius:14,fontSize:11,color:tok.text,fontWeight:600,transition:"background .2s, border-color .2s, color .2s"}}>
+                          <span style={{width:8,height:8,borderRadius:"50%",background:PLATFORM_COLORS[pl]||"#94a3b8"}}/>
+                          <span>{PLATFORM_LABELS[pl]||pl}</span>
+                          <span aria-hidden style={{width:7,height:7,borderRadius:"50%",background:tok.dot,display:"inline-block",marginLeft:1}}/>
+                          <button
+                            onClick={()=>handleRetryPublish(s.rowId,pl)}
+                            disabled={isRetrying}
+                            title={isRetrying?"Retrying…":`Retry ${PLATFORM_LABELS[pl]||pl}`}
+                            style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:18,height:18,borderRadius:"50%",border:"none",background:isRetrying?"#fca5a5":"#ef4444",color:"#fff",cursor:isRetrying?"wait":"pointer",padding:0,marginLeft:2,transition:"background .15s, transform .15s"}}
+                            onMouseEnter={e=>{if(!isRetrying)e.currentTarget.style.transform="scale(1.1)";}}
+                            onMouseLeave={e=>{e.currentTarget.style.transform="";}}
+                          >
+                            <Ic name="RotateCcw" size={10}/>
+                          </button>
+                        </span>
+                      );
+                    }
+                    const ChipInner=(
+                      <span style={{display:"inline-flex",alignItems:"center",gap:6,padding:"5px 10px",background:tok.bg,border:`1px solid ${tok.border}`,borderRadius:14,fontSize:11,color:tok.text,fontWeight:600,transition:"background .2s, border-color .2s, color .2s"}}>
+                        <span style={{width:8,height:8,borderRadius:"50%",background:PLATFORM_COLORS[pl]||"#94a3b8"}}/>
+                        <span>{PLATFORM_LABELS[pl]||pl}</span>
+                        <span aria-hidden style={{width:7,height:7,borderRadius:"50%",background:tok.dot,boxShadow:inflight?"0 0 0 0 "+tok.dot:"none",animation:inflight?"v-pulse-ring 1.6s ease-out infinite":"none",display:"inline-block",marginLeft:1}}/>
+                        {s.state==="posted"&&<Ic name="ExternalLink" size={10}/>}
+                      </span>
+                    );
+                    if(s.state==="posted"&&s.permalink){
+                      return (
+                        <a key={pl} href={s.permalink} target="_blank" rel="noreferrer noopener" title={`Open on ${PLATFORM_LABELS[pl]||pl}`} style={{textDecoration:"none"}}>
+                          {ChipInner}
+                        </a>
+                      );
+                    }
+                    return <span key={pl} title={title}>{ChipInner}</span>;
+                  })}
                 </div>
               )}
             </div>
@@ -6267,6 +6779,36 @@ function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,
             )}
 
             <div style={{flex:1,minHeight:8}}/>
+
+            {/* Publish — primary action when a video is rendered and at
+                least one selected platform hasn't posted yet. Full-
+                width so it reads as THE next thing to do. Hidden when
+                everything's already posted (the chips above carry the
+                "done" signal); hidden when there's no video to publish.
+                Click → POST /publish enqueues one BullMQ job per
+                selected platform; the chip strip above starts polling. */}
+            {hasVideo&&platforms.length>0&&anyPostable&&(
+              <button
+                onClick={handlePublishNow}
+                disabled={publishing}
+                style={{...detailBtnStyle("primary",publishing),width:"100%",padding:"12px 14px",fontSize:13,marginBottom:4,gap:9}}
+                onMouseEnter={e=>{if(publishing)return;e.currentTarget.style.transform="translateY(-1px)";e.currentTarget.style.boxShadow="0 6px 18px rgba(90,82,224,.45)";}}
+                onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.boxShadow="0 2px 8px rgba(90,82,224,.3)";}}
+              >
+                {publishing?(
+                  <span className="v-busydots" style={{color:"#fff"}}><span/><span/><span/></span>
+                ):(<>
+                  <Ic name="Send" size={14}/>
+                  <span>Publish to {platforms.length} platform{platforms.length===1?"":"s"}</span>
+                </>)}
+              </button>
+            )}
+            {allPosted&&(
+              <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,padding:"10px 14px",background:"#f0fdf4",border:"1px solid #bbf7d0",borderRadius:8,marginBottom:4,fontSize:12.5,fontWeight:700,color:"#166534",letterSpacing:".2px"}}>
+                <Ic name="Check" size={14}/>
+                <span>Posted to {platforms.length} platform{platforms.length===1?"":"s"}</span>
+              </div>
+            )}
 
             {/* Action grid — 2 cols. Edit is primary, everything else
                 secondary, Delete is danger. Video-only actions render
@@ -6493,6 +7035,38 @@ function SocialMarketingPage({listings,agent,setToast}){
     },6000);
     return()=>clearInterval(t);
   },[recent]);
+  // Render-complete toast. Detects posts that flipped from "no rendered
+  // URL" to "has rendered URL" between renders of this effect. Fires a
+  // proactive nudge so the agent doesn't have to be staring at the page
+  // to know it's their turn to act. Uses a ref to remember the
+  // previous URL set without retriggering the effect.
+  const prevRenderedRef=React.useRef(null);
+  useEffect(()=>{
+    const currentReady=new Set();
+    for(const p of recent){
+      if(p.postType==="video"&&p.renderedVideoUrl)currentReady.add(p.id);
+    }
+    // Skip the FIRST render — prevRenderedRef is null, so we'd toast
+    // every existing rendered post on page load, which is noise.
+    if(prevRenderedRef.current){
+      const justFinished=[];
+      for(const id of currentReady){
+        if(!prevRenderedRef.current.has(id)){
+          const p=recent.find(r=>r.id===id);
+          if(p)justFinished.push(p);
+        }
+      }
+      // One toast per render completion. If two finish in the same
+      // poll tick, show one toast per post (slight stagger via setTimeout).
+      justFinished.forEach((p,i)=>{
+        setTimeout(()=>{
+          const addr=(p.listingAddr||"Your post").split(",")[0];
+          setToast&&setToast(`${addr} is ready to publish`,"");
+        }, i*400);
+      });
+    }
+    prevRenderedRef.current=currentReady;
+  },[recent,setToast]);
   // Snap-to-card flight state. When the post-creator modal fires the
   // `velocity:social-post-flight` event we set { post, sourceRect,
   // primaryPhoto, targetRect, phase } here; a portal-rendered element
@@ -6701,23 +7275,35 @@ function SocialMarketingPage({listings,agent,setToast}){
 
   return (
     <div style={{flex:1,padding:"28px 36px 60px",background:"#f8fafc",minHeight:0,overflow:"auto"}}>
-      {/* Hero band — gradient + headline + create CTA */}
-      <div style={{borderRadius:16,padding:"36px 36px 32px",background:"linear-gradient(135deg, #5a52e0 0%, #8b5cf6 60%, #6366f1 100%)",color:"#fff",position:"relative",overflow:"hidden",boxShadow:"0 12px 40px rgba(90,82,224,.25)"}}>
+      {/* Hero band — product title, headline, action row */}
+      <div style={{borderRadius:16,padding:"28px 36px 30px",background:"linear-gradient(135deg, #5a52e0 0%, #8b5cf6 60%, #6366f1 100%)",color:"#fff",position:"relative",overflow:"hidden",boxShadow:"0 12px 40px rgba(90,82,224,.25)"}}>
         <div style={{position:"absolute",inset:0,backgroundImage:"radial-gradient(circle at 80% 20%, rgba(244,189,88,.18), transparent 50%), radial-gradient(circle at 10% 90%, rgba(255,255,255,.12), transparent 40%)",pointerEvents:"none"}}/>
+        {/* Product title bar — small mark at the top of the hero so the
+            agent always knows where they are. Tracked uppercase with a
+            sparkle and a fading divider line; reads as a brandmark
+            rather than just a label. Replaces the old "AI-Powered" pill
+            (the AI-ness is implied by the studio name + description). */}
+        <div style={{position:"relative",display:"flex",alignItems:"center",gap:7,marginBottom:18}}>
+          <Ic name="Stars" size={22} style={{color:"#f4bd58"}}/>
+          <div style={{fontSize:11.5,fontWeight:800,letterSpacing:"2.5px",color:"rgba(255,255,255,.95)",textTransform:"uppercase",whiteSpace:"nowrap",textShadow:"0 1px 2px rgba(0,0,0,.18)"}}>
+            Social Media Studio
+          </div>
+          <div style={{flex:1,height:1,background:"linear-gradient(90deg, rgba(255,255,255,.32), rgba(255,255,255,0))"}}/>
+        </div>
         <div style={{position:"relative",display:"flex",alignItems:"center",gap:32,flexWrap:"wrap"}}>
           <div style={{flex:1,minWidth:280}}>
-            <div style={{display:"inline-flex",alignItems:"center",gap:6,padding:"4px 10px",background:"rgba(255,255,255,.18)",borderRadius:20,fontSize:10.5,fontWeight:700,letterSpacing:".5px",textTransform:"uppercase",marginBottom:14}}>
-              <Ic name="Sparkles" size={12}/> AI-Powered
-            </div>
-            <h1 style={{fontSize:30,fontWeight:800,lineHeight:1.15,letterSpacing:"-0.02em",margin:0,marginBottom:10}}>
-              Turn any listing into a polished social post in 30 seconds.
+            {/* Bind "30 seconds." with a non-breaking space so the period
+                never strands as a widow on its own line. */}
+            <h1 style={{fontSize:30,fontWeight:800,lineHeight:1.15,letterSpacing:"-0.02em",margin:0,marginBottom:12}}>
+              Turn any listing into a polished social post in 30&nbsp;seconds.
             </h1>
-            <p style={{fontSize:14,lineHeight:1.55,margin:0,opacity:.92,maxWidth:540}}>
+            {/* Single description paragraph — both sentences flow as one
+                block so the left column reads as a tight unit that the
+                flex row's alignItems:center can center against the
+                3 mini frames on the right. */}
+            <p style={{fontSize:14,lineHeight:1.55,margin:0,opacity:.92,maxWidth:560}}>
               Pick a listing — Velocity grabs the photos, builds an animated video with music and voiceover, and writes the caption. Edit anything, schedule when to post, share to every platform.
             </p>
-            <button onClick={()=>setPickerOpen(true)} style={{marginTop:22,background:"#fff",color:"#5a52e0",border:"none",padding:"12px 22px",borderRadius:10,fontSize:14,fontWeight:700,cursor:"pointer",display:"inline-flex",alignItems:"center",gap:8,boxShadow:"0 8px 20px rgba(0,0,0,.18)",transition:"transform .15s, box-shadow .15s"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";e.currentTarget.style.boxShadow="0 12px 28px rgba(0,0,0,.22)";}} onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.boxShadow="0 8px 20px rgba(0,0,0,.18)";}}>
-              <Ic name="Sparkles" size={15}/> Create New Post
-            </button>
           </div>
           {/* Sample mini animated frames — visual hook */}
           <div style={{display:"flex",gap:10,flexShrink:0}}>
@@ -6730,15 +7316,19 @@ function SocialMarketingPage({listings,agent,setToast}){
             })}
           </div>
         </div>
+        {/* Bottom action row — primary CTA on the left, Connected
+            Accounts chips on the right, aligned to the same horizontal
+            grid (alignItems:flex-end so the chip CIRCLES line up with
+            the CTA's vertical center, with the "Connected Accounts"
+            label floating above the chips). Removes the dead space at
+            the bottom of the old hero. */}
+        <div style={{position:"relative",marginTop:26,display:"flex",alignItems:"flex-end",justifyContent:"space-between",gap:24,flexWrap:"wrap"}}>
+          <button onClick={()=>setPickerOpen(true)} style={{background:"#fff",color:"#5a52e0",border:"none",padding:"14px 26px",borderRadius:10,fontSize:14,fontWeight:700,cursor:"pointer",display:"inline-flex",alignItems:"center",gap:8,boxShadow:"0 8px 20px rgba(0,0,0,.18)",transition:"transform .15s, box-shadow .15s"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";e.currentTarget.style.boxShadow="0 12px 28px rgba(0,0,0,.22)";}} onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.boxShadow="0 8px 20px rgba(0,0,0,.18)";}}>
+            <Ic name="Stars" size={16} style={{color:"#f4bd58"}}/> Create New Post
+          </button>
+          <HeroPlatformChips/>
+        </div>
       </div>
-      {/* Connected Accounts — agent's social platform connections.
-          v1: scaffold UI showing each platform with Connect button
-          (disabled with "Phase 2 — OAuth" label). When the DB dev
-          arrives and we wire real OAuth, the same cards drive the
-          actual connection state and which platforms a post goes to.
-          Lives here in Social Marketing (rather than the post modal)
-          because connections apply across ALL posts, not per-post. */}
-      <ConnectedAccountsPanel agent={agent}/>
       {/* Recent posts grid */}
       <div style={{marginTop:36}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
