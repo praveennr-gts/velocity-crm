@@ -85,19 +85,61 @@ export async function preparePhotos(
 
   await Promise.all(sourceUrls.map(async (url, i) => {
     try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`fetch ${url}: ${res.status}`);
+      // Translate dev-only browser-facing URLs to their docker-network
+      // equivalents. The frontend nginx is reachable from inside the
+      // compose network as `http://frontend/...` — but the URL stored
+      // in listing.photos is `http://localhost:8000/...` so it works
+      // in the browser. Rewrite here so the worker can fetch local
+      // photos the agent uploaded to crm/zPhotos/, crm/listing-photos/,
+      // etc. Production photos on Pexels / R2 / Cloudfront pass through
+      // unchanged. The env var DEV_LOCAL_REWRITE_HOST overrides the
+      // target hostname if the compose service name ever changes.
+      const fetchUrl = (() => {
+        try {
+          const u = new URL(url);
+          if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') {
+            const target = process.env.DEV_LOCAL_REWRITE_HOST ?? 'frontend';
+            // Drop the port — the docker service listens on :80 by
+            // default — but keep the path + query verbatim.
+            return `${u.protocol}//${target}${u.pathname}${u.search}`;
+          }
+        } catch { /* not a parseable URL, fall through */ }
+        return url;
+      })();
+      const res = await fetch(fetchUrl);
+      if (!res.ok) throw new Error(`fetch ${fetchUrl}: ${res.status}`);
       const buf = Buffer.from(await res.arrayBuffer());
       const out = path.join(tmpDir, `${i}.jpg`);
+      // Why we ENLARGE undersized photos here instead of passing them
+      // through:
+      //   • Composition uses bgSize:cover + transform:scale(1.0→1.5).
+      //   • For an 1800×1200 source on a 1080×1920 canvas at peak
+      //     zoom, Chrome ends up rendering pixels at 4320×2880 visual.
+      //     If source is 1800×1200 (2.16MP), Chrome upscales via GPU
+      //     CSS-transform — fast but uses bilinear interpolation,
+      //     visibly softer/aliased on detailed photos.
+      //   • If we hand Chrome a 3072×2048 source (lanczos3 resized
+      //     by sharp), Chrome never has to upscale — the peak-zoom
+      //     visual size is REACHED from a near-equal source, so motion
+      //     stays sharp through the whole pan/zoom.
+      //
+      // kernel:'lanczos3' is sharp's highest-quality enlargement
+      // method. Cost is ~30% more CPU on the prep stage, but prep is
+      // only ~5% of the total render time, so the slowdown is in the
+      // noise — the quality win is visible.
       await sharp(buf)
         .resize({
           width: maxDim,
           height: maxDim,
           fit: 'inside',         // preserve aspect ratio, no crop
-          withoutEnlargement: true, // smaller photos pass through unchanged
+          withoutEnlargement: false, // small photos get upscaled (lanczos3)
+          kernel: 'lanczos3',    // high-quality interpolation kernel
         })
         .jpeg({
-          quality: 88,
+          quality: 92,           // bumped from 88 — visibly cleaner
+                                 //   compositing, +20% file size on the
+                                 //   temp JPEGs which is irrelevant (files
+                                 //   live only for one render).
           progressive: true,     // Chrome can start decoding before full download
           mozjpeg: true,         // mozjpeg is smaller at the same quality
         })

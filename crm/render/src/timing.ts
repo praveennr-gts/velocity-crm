@@ -11,25 +11,26 @@
 
 import type { Tone, AspectRatio } from './types';
 
-/** Per-photo slot duration in milliseconds. Matches frontend SLOT_MS_BY_TONE
- *  (TONE_PRESETS in social-marketing.jsx) — when you change values here,
- *  change them BOTH places or preview will drift from render.
+/** Per-photo slot duration in milliseconds. Matches frontend TONE_PRESETS
+ *  in social-marketing.jsx — when you change values here, change them
+ *  BOTH places or preview will drift from render.
  *
- *  Slowed ~10% from original (4.5/6.0/7.5s) → (5.0/6.6/8.0s) to address
- *  visible choppiness on the diagonal+zoom patterns (P5/P6) at 30fps.
- *  Per-frame pixel displacement drops proportionally with slot duration,
- *  so the eye sees less "stepping" between frames during fast motion.
+ *  UI labels these values as "Fast / Medium / Slow" (the schema column
+ *  stays `tone` to avoid a DB migration, but agents see Speed in the UI).
  *
- *  Trade-off: total video length increases ~10% per tone. Fast still
- *  fits comfortably under Instagram Reels' 60s sweet spot:
- *    Fast    5.0s × 9 slots = 45.0s
- *    Medium  6.6s × 9 slots = 59.4s (right at the edge)
- *    Slow    8.0s × 9 slots = 72.0s (over Reels sweet spot, fine for
- *                                    longer-form Premium tier) */
+ *  Even 1.5s step between tiers chosen so the speed difference is
+ *  perceptible at a glance:
+ *    Fast    6.0s slot   → 8 photos × 6.0 - 7 × 1.2 overlap = 39.6s
+ *    Medium  7.5s slot   → 8 photos × 7.5 - 7 × 1.5 overlap = 49.5s
+ *    Slow    9.0s slot   → 8 photos × 9.0 - 7 × 1.8 overlap = 59.4s
+ *
+ *  All three sit under the 60s YouTube Shorts cap at the max 8-photo
+ *  case, so a Slow / 8-photo render still qualifies as a Short. Reels
+ *  and TikTok have looser caps (90s / 10min) so they're never at risk. */
 export const SLOT_MS_BY_TONE: Record<Tone, number> = {
-  energetic: 5000,
-  cinematic: 6600,
-  luxury:    8000,
+  energetic: 6000,  // user-facing label: "Fast"
+  cinematic: 7500,  // user-facing label: "Medium"
+  luxury:    9000,  // user-facing label: "Slow"
 };
 
 /** Crossfade between adjacent photos as a fraction of the slot. 20% means

@@ -36,6 +36,10 @@ export interface SocialPostJob {
       sqft?: number;
       price?: string;
     };
+    /** Debug: force every photo to one Ken Burns pattern (0-7).
+     *  Set by the composer's P1-P8 test buttons. null/undefined =
+     *  use RENDER_PATTERN_OVERRIDE env, then PATTERN_ORDER rotation. */
+    patternOverride?: number | null;
   };
   voiceSrc?: string | null;
   musicSrc?: string | null;

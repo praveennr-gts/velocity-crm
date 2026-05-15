@@ -447,6 +447,19 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     const { orgId, agentId } = req.scope;
     const { id } = req.params;
 
+    // Optional debug override — the composer's P1-P8 buttons POST
+    // { patternOverride: 0..7 } so the agent can render the same
+    // post repeatedly against each Ken Burns pattern. We accept any
+    // integer in [0,7]; the composition clamps again and falls back
+    // to PATTERN_ORDER rotation if invalid. Body is intentionally
+    // schema-less here because /render's default call has no body
+    // and Fastify would otherwise 400 the empty payload.
+    const rawOverride = (req.body as { patternOverride?: unknown } | undefined)?.patternOverride;
+    const patternOverride =
+      typeof rawOverride === 'number' && Number.isFinite(rawOverride) && rawOverride >= 0 && rawOverride < 8
+        ? Math.floor(rawOverride)
+        : null;
+
     const existing = await db.select().from(schema.socialPosts).where(and(
       eq(schema.socialPosts.id, id),
       eq(schema.socialPosts.orgId, orgId),
@@ -671,12 +684,36 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       // not slider labels. We translate "low"/"medium"/"high" here
       // because the API has the slider labels and the worker shouldn't
       // have to duplicate the table.
-      const VOICE_GAINS: Record<string, number> = { low: 0.60, medium: 0.85, high: 1.00 };
+      // Bumped from 0.60/0.85/1.00 to match the frontend's higher
+      // VOICE_VOLUME_LEVELS so the rendered MP4's voice loudness
+      // matches what the agent heard during audition. Change both
+      // places together or the in-modal audition will drift from
+      // the actual render.
+      const VOICE_GAINS: Record<string, number> = { low: 0.75, medium: 0.92, high: 1.00 };
+      // Per-voice loudness compensation. Azure's en-GB voices (Sonia,
+      // Ryan) ship ~3 dB quieter than the en-US neural set, so a
+      // boost factor levels them out. Mirrors VOICE_GAIN_COMPENSATION
+      // in crm/js/social-marketing.jsx — change BOTH places or the
+      // in-modal audition drifts from what the rendered MP4 sounds
+      // like. 1.0 = pass through unchanged; >1 = louder.
+      const VOICE_GAIN_COMPENSATION: Record<string, number> = {
+        // Female (7)
+        aria: 1.0, ava: 1.0, cora: 1.0, emma: 1.0, jenny: 1.0, michelle: 1.0,
+        sonia: 1.4,                          // British female — +3 dB
+        // Male (7)
+        andrew: 1.0, brian: 1.0, davis: 1.0, eric: 1.0, jason: 1.0, tony: 1.0,
+        ryan: 1.4,                           // British male — +3 dB
+      };
       // Music ducks when voice is present (broadcast convention).
       const MUSIC_GAINS_VOICE: Record<string, number> = { low: 0.10, medium: 0.25, high: 0.40 };
       const MUSIC_GAINS_NO_VOICE: Record<string, number> = { low: 0.30, medium: 0.65, high: 1.00 };
       const musicVol = (voiceoverUrl ? MUSIC_GAINS_VOICE : MUSIC_GAINS_NO_VOICE)[post.musicVolume] ?? 0.65;
-      const voiceVol = VOICE_GAINS[post.voiceVolume] ?? 0.85;
+      const sliderVoice = VOICE_GAINS[post.voiceVolume] ?? 0.85;
+      const voiceComp  = VOICE_GAIN_COMPENSATION[post.voice ?? ''] ?? 1.0;
+      // Final voice gain — slider × per-voice compensation, capped
+      // at 1.0 so we never feed an over-unity gain to ffmpeg (which
+      // would clip on loud syllables).
+      const voiceVol = Math.min(1.0, sliderVoice * voiceComp);
 
       // Voice URL handling: if voiceoverUrl is a data: URL (mock mode
       // or pre-Shotstack-ingest legacy), Remotion's worker can't fetch
@@ -698,6 +735,8 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
             tone: post.tone as 'energetic' | 'cinematic' | 'luxury',
             aspectRatio: post.aspectRatio as '9:16' | '1:1' | '16:9',
             overlays,
+            // Forwarded to the composition. null = use env / rotation.
+            patternOverride,
           },
           voiceSrc: voiceoverUrl ?? null,
           musicSrc: musicLocalPath,
@@ -877,13 +916,14 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       result = await synthesizeVoice({
         text: post.narrationScript,
         voice: post.voice,
-        // Map tone → speaking rate. Energetic / cinematic / luxury
-        // (the post's tone) doesn't perfectly translate to speech
-        // pace, but a gentle association feels natural: energetic
-        // posts get a slightly faster narration, luxury slows down.
-        rate: post.tone === 'energetic' ? 'fast'
-            : post.tone === 'luxury'    ? 'slow'
-            :                              'medium',
+        // Voice rate is ALWAYS 'medium'. The post's `tone` field
+        // controls VISUAL pacing (Ken Burns slot duration) — not
+        // speech speed. Mapping luxury→slow elongates Azure vowels
+        // in a way agents flagged as "robotic" on short narration.
+        // Matches the locked 'medium' rate the render path uses
+        // (this file, line ~564) and the Preview button in
+        // crm/js/social-marketing.jsx.
+        rate: 'medium',
       });
     } catch (err: any) {
       req.log.error({ err }, 'azure tts failed');
@@ -1079,9 +1119,17 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     const { listingId, tone, maxChars: requestedMax, agentVoiceNotes, photoCount } = req.body;
     const listing = await loadListing(listingId, reply);
     if (!listing) return;
-    const slotMs = tone === 'energetic' ? 4500 : tone === 'luxury' ? 7500 : 6000;
+    // Slot durations match SLOT_MS_BY_TONE in render/src/timing.ts.
+    // Schema tone keys (energetic/cinematic/luxury) stay; UI labels
+    // these Slow/Medium/Fast.
+    const slotMs = tone === 'energetic' ? 6000 : tone === 'luxury' ? 9000 : 7500;
     const count = photoCount ?? 8;
-    const loopSec = Math.round(slotMs * (count + 1) / 1000);
+    // Video duration with crossfade overlap (matches render +
+    // frontend preview after the parity fix). Used to be (count+1)
+    // for an end-card slot that the render never produced — fixed
+    // so narration budget reflects the actual MP4 length.
+    const overlapMs = slotMs * 0.20;
+    const loopSec = Math.round((count * slotMs - Math.max(0, count - 1) * overlapMs) / 1000);
     const defaultMax = Math.max(80, Math.round(loopSec * 12.5));
     const maxChars = requestedMax ?? defaultMax;
     let result;
@@ -1280,7 +1328,15 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
   // agent pick a track that will silently fail to play.
   type MusicListItem = MusicTrackPublic & { url: string; available: boolean };
   const MusicListQuery = z.object({
-    style: z.enum(['cinematic', 'luxury', 'inspirational', 'upbeat', 'ambient']).optional(),
+    // Categories match MusicStyle in lib/music-library.ts (May 2026
+    // agent-facing rename): jazz / upbeat / classical / happy / pop /
+    // lounge. Older composers that still send the legacy style names
+    // ('cinematic' / 'luxury' / 'inspirational' / 'ambient') will get
+    // a 400 — that's fine, the cache-busted frontend (v=221+) never
+    // sends the legacy names. selectTrackForRender still maps legacy
+    // values stored in posts via its cross-library fallback so
+    // rendering of OLD posts keeps working.
+    style: z.enum(['jazz', 'upbeat', 'classical', 'happy', 'pop', 'lounge']).optional(),
   });
   f.get('/social-marketing/music-tracks', { schema: { querystring: MusicListQuery } }, async (req) => {
     const base = req.query.style
@@ -1310,14 +1366,22 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     const ctx = await loadPostAndListing(req.params.id, req.scope, reply);
     if (!ctx) return;
     const { post, listing } = ctx;
-    // Narration budget = video duration × ~12.5 chars/sec. Use the
-    // composer's same math so the LLM's output naturally fits the loop.
-    const slotMs = post.tone === 'energetic' ? 4500
-                : post.tone === 'luxury'    ? 7500
-                :                              6000;
+    // Narration budget = video duration × ~12.5 chars/sec. Match
+    // SLOT_MS_BY_TONE in render/timing.ts. Schema column is tone;
+    // UI labels show Slow/Medium/Fast.
+    const slotMs = post.tone === 'energetic' ? 6000
+                : post.tone === 'luxury'    ? 9000
+                :                              7500;
     const includedPhotos = (post.photoOrder as { idx: number; included: boolean }[] | null ?? [])
       .filter(p => p.included).length || 1;
-    const loopSec = Math.round(slotMs * (includedPhotos + 1) / 1000);
+    // Real video duration (with crossfade overlap subtracted) — same
+    // formula as totalDurationSec() in render/timing.ts and the
+    // frontend's preview math after the parity fix. Old code added
+    // a `+1 end-card slot` that the render never produced, so
+    // narration ran ~SLOT_MS longer than the video — Claude's
+    // output would dangle past the end.
+    const overlapMs = slotMs * 0.20;
+    const loopSec = Math.round((includedPhotos * slotMs - Math.max(0, includedPhotos - 1) * overlapMs) / 1000);
     const defaultMax = Math.max(80, Math.round(loopSec * 12.5));
     const maxChars = req.query.maxChars ?? defaultMax;
 

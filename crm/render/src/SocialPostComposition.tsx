@@ -68,30 +68,40 @@ interface Pattern {
   bgSize: string;        // CSS background-size
 }
 const PATTERNS: Pattern[] = [
-  // ── Tamed values per agent feedback (was choppy at 30fps) ──
-  // Zoom range reduced from 1.0↔1.5 to 1.0↔1.3 (40% less zoom
-  // motion per frame). Position overshoots (-6% / 106%) removed in
-  // favor of standard edges (0% / 100%). Net result: less per-frame
-  // pixel displacement on all patterns, smoother at 30fps. Some
-  // cinematic drama lost on the diagonal bookends (P5/P6), but the
-  // diagonals were the patterns causing the most visible choppiness.
+  // ── Final settings (premium quality, smooth motion) ──
+  // Iteration history:
+  //   1. Original: 1.0↔1.5 zoom, -6%/106% overshoots, ease-in-out
+  //      @30fps. Cinematic but choppy and showed black bars on the
+  //      first frame (photo edge sat inside the canvas at -6%).
+  //   2. Tamed:   1.0↔1.3 zoom, 0%/100% edges, linear @30fps. Less
+  //      cinematic, still choppy on diagonals.
+  //   3. THIS:    1.0↔1.5 zoom, 0%/100% edges, LINEAR @60fps.
+  //      • Full zoom range = premium feel.
+  //      • 0%/100% endpoints = no black bars (photo always flush).
+  //      • Linear easing = uniform velocity, no fast-middle spike.
+  //      • 60fps = half the per-frame pixel displacement of 30fps,
+  //        so smoothness wins despite the wider zoom range.
+  //   No overshoots needed: with linear easing the destination edge
+  //   reaches the canvas edge at the very end of the slot during
+  //   fade-out, which is fine — by then the next photo is already
+  //   fading in on top so the agent doesn't notice the "incomplete"
+  //   pan. The whole slot is uniformly visible motion.
 
   // 1. Wide L→R + zoom IN. ox:100% anchors zoom to right edge.
-  { sf: 1.0,  st: 1.30, bp0: [0, 50],   bp1: [100, 50], ox: '100%', oy: '50%',  bgSize: 'cover' },
+  { sf: 1.0,  st: 1.50, bp0: [0, 50],   bp1: [100, 50], ox: '100%', oy: '50%',  bgSize: 'cover' },
   // 2. Wide R→L + zoom IN. ox:0% anchors zoom to left edge.
-  { sf: 1.0,  st: 1.30, bp0: [100, 50], bp1: [0, 50],   ox: '0%',   oy: '50%',  bgSize: 'cover' },
-  // 3. Wide L→R + zoom OUT (gentler). Starts modestly zoomed on the
-  //    left, pulls back wide. End position is the photo's right
-  //    edge flush with the viewport (no overshoot).
-  { sf: 1.30, st: 1.0,  bp0: [0, 50],   bp1: [100, 50], ox: '0%',   oy: '50%',  bgSize: 'cover' },
+  { sf: 1.0,  st: 1.50, bp0: [100, 50], bp1: [0, 50],   ox: '0%',   oy: '50%',  bgSize: 'cover' },
+  // 3. Wide L→R + zoom OUT. Starts zoomed on the left, pulls back
+  //    wide while panning right. Photo edges flush at both ends.
+  { sf: 1.50, st: 1.0,  bp0: [0, 50],   bp1: [100, 50], ox: '0%',   oy: '50%',  bgSize: 'cover' },
   // 4. Wide R→L + zoom OUT. Mirror of P3.
-  { sf: 1.30, st: 1.0,  bp0: [100, 50], bp1: [0, 50],   ox: '100%', oy: '50%',  bgSize: 'cover' },
-  // 5. Diagonal BL→TR + zoom OUT (gentler). Still the cinematic
-  //    real-estate reveal — tight detail of property → wide vista —
-  //    just less aggressive zoom range so per-frame motion drops.
-  { sf: 1.30, st: 1.0,  bp0: [0, 100],  bp1: [100, 0],  ox: '0%',   oy: '100%', bgSize: 'auto 120%' },
-  // 6. Diagonal BR→TL + zoom OUT. Mirror of P5.
-  { sf: 1.30, st: 1.0,  bp0: [100, 100],bp1: [0, 0],    ox: '100%', oy: '100%', bgSize: 'auto 120%' },
+  { sf: 1.50, st: 1.0,  bp0: [100, 50], bp1: [0, 50],   ox: '100%', oy: '50%',  bgSize: 'cover' },
+  // 5. Diagonal BL→TR + zoom OUT. Cinematic real-estate reveal —
+  //    tight detail at bottom-left → wide vista at top-right.
+  //    Opening bookend in PATTERN_ORDER.
+  { sf: 1.50, st: 1.0,  bp0: [0, 100],  bp1: [100, 0],  ox: '0%',   oy: '100%', bgSize: 'auto 120%' },
+  // 6. Diagonal BR→TL + zoom OUT. Closing bookend. Mirror of P5.
+  { sf: 1.50, st: 1.0,  bp0: [100, 100],bp1: [0, 0],    ox: '100%', oy: '100%', bgSize: 'auto 120%' },
   // 7. Pure horizontal pan L→R, no zoom. Calm surveying.
   { sf: 1.0,  st: 1.0,  bp0: [0, 50],   bp1: [100, 50], ox: '50%',  oy: '50%',  bgSize: 'cover' },
   // 8. Pure horizontal pan R→L, no zoom. Mirror of P7.
@@ -171,26 +181,42 @@ export const SocialPostComposition: React.FC<SocialPostProps> = (props) => {
         );
 
         // Pick the per-photo motion pattern. Normally we use
-        // PATTERN_ORDER (so photo 0 → P5, photo 7 → P6, etc). When
-        // RENDER_PATTERN_OVERRIDE env is set, ALL photos use that
-        // single pattern — useful for visually debugging "which
-        // pattern is causing the choppy motion."
-        const patternIdx = PATTERN_OVERRIDE !== null
-          ? PATTERN_OVERRIDE
-          : PATTERN_ORDER[i % PATTERN_ORDER.length]!;
+        // PATTERN_ORDER (so photo 0 → P5, photo 7 → P6, etc).
+        // Precedence (highest first):
+        //   1. props.patternOverride — set per-render by the composer's
+        //      P1-P8 test buttons, lets the agent isolate a pattern
+        //      without restarting the worker.
+        //   2. PATTERN_OVERRIDE — env var (RENDER_PATTERN_OVERRIDE),
+        //      worker-wide fallback for debugging.
+        //   3. PATTERN_ORDER rotation — normal production behavior.
+        const propOverride =
+          typeof props.patternOverride === 'number'
+          && Number.isFinite(props.patternOverride)
+          && props.patternOverride >= 0
+          && props.patternOverride < PATTERNS.length
+            ? props.patternOverride
+            : null;
+        const patternIdx = propOverride !== null
+          ? propOverride
+          : PATTERN_OVERRIDE !== null
+            ? PATTERN_OVERRIDE
+            : PATTERN_ORDER[i % PATTERN_ORDER.length]!;
         const p = PATTERNS[patternIdx]!;
 
-        // Motion uses LINEAR easing. The preview deliberately switched
-        // from ease-in-out to linear (see comment in social-marketing.jsx
-        // around line 1106 — "vp-motion (LINEAR — EXPERIMENT)"). Linear
-        // means uniform pan/zoom speed across the slot — no slow-start
-        // ramp-up, no slow-end deceleration. With the bp1 overshoots
-        // (106% / -6%) the photo's destination edge lands flush during
-        // the bright window because the pan is moving uniformly through
-        // the visible portion of the slot.
+        // Motion uses LINEAR easing — uniform velocity across the
+        // whole slot. Decision rationale: ease-in-out concentrates
+        // motion in the middle of each slot (peak velocity ~2× linear
+        // at the same duration). At a wider zoom range that peak-mid
+        // velocity feels too fast for the "medium / luxury" tones.
+        // Linear keeps the same gentle pace from start to end, which
+        // pairs better with the 1.0↔1.5 zoom range — the agent's eye
+        // never has to chase a sudden mid-slot speed bump. No
+        // overshoots in the PATTERNS table either, so the destination
+        // edge is flush at the end-of-slot tail (which is during
+        // fade-out — fine, next photo is already fading in over top).
         //
-        // Remotion's interpolate() defaults to linear when no easing
-        // is passed — so we just omit the easing option.
+        // Remotion's interpolate() defaults to linear — omitting the
+        // easing option leaves it linear.
         const scale = interpolate(t, [start, end], [p.sf, p.st], {
           extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
         });

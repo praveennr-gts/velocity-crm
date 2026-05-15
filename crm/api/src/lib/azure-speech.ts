@@ -65,18 +65,24 @@ export interface VoiceSynthesisInput {
 // VOICE_PRESETS in crm/js/social-marketing.jsx. British voices
 // (Sonia, Ryan) use en-GB-* locale; everything else is en-US-*.
 const VOICE_PRESETS: Record<string, string> = {
-  // Female
-  aria:    'en-US-AriaNeural',         // friendly, professional
-  ava:     'en-US-AvaNeural',          // casual, younger
-  emma:    'en-US-EmmaNeural',         // refined, mature
-  jenny:   'en-US-JennyNeural',        // warm, gentle
-  sonia:   'en-GB-SoniaNeural',        // British, polished female
-  // Male
-  andrew:  'en-US-AndrewNeural',       // deep, conversational
-  brian:   'en-US-BrianNeural',        // warm, professional
-  davis:   'en-US-DavisNeural',        // mature, casual
-  ryan:    'en-GB-RyanNeural',         // British, calm male
-  tony:    'en-US-TonyNeural',         // friendly, upbeat
+  // Female (7) — covers professional, casual, refined, warm, mature
+  // authority, broadcast-bright, and British.
+  aria:     'en-US-AriaNeural',         // friendly, professional
+  ava:      'en-US-AvaNeural',          // casual, younger
+  cora:     'en-US-CoraNeural',         // mature, warm authority — luxury agent persona
+  emma:     'en-US-EmmaNeural',         // refined, mature
+  jenny:    'en-US-JennyNeural',        // warm, gentle
+  michelle: 'en-US-MichelleNeural',     // bright, broadcast — news anchor energy
+  sonia:    'en-GB-SoniaNeural',        // British, polished
+  // Male (7) — covers deep, warm, casual, mature gravitas, young
+  // energetic, British, and upbeat-friendly.
+  andrew:   'en-US-AndrewNeural',       // deep, conversational
+  brian:    'en-US-BrianNeural',        // warm, professional
+  davis:    'en-US-DavisNeural',        // mature, casual
+  eric:     'en-US-EricNeural',         // mature gravitas — serious luxury
+  jason:    'en-US-JasonNeural',        // young, casual energy — first-time-buyer posts
+  ryan:     'en-GB-RyanNeural',         // British, calm
+  tony:     'en-US-TonyNeural',         // friendly, upbeat
   // Legacy aliases — kept so old saved posts referencing the
   // older shortlist still resolve to a sensible voice. Remove
   // after a migration window.

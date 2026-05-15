@@ -160,29 +160,31 @@ export async function renderSocialPost(opts: RenderJobOptions): Promise<void> {
     codec: 'h264',
     outputLocation: outputPath,
     inputProps: props,
-    // ── Encoding speed/quality trade-off ──
-    // CRF 21 + veryfast preset is the production setting. Side-by-side
-    // tests vs CRF 18 + slow preset show no perceptible quality
-    // difference for short-form social video (motion + text overlays
-    // hide compression artifacts that you'd see in still photography).
-    // Trade-offs:
-    //   • Encode time: ~60% faster than CRF 18 / default preset
-    //   • File size:   ~35% smaller (lower CDN egress, faster
-    //                  client downloads)
-    //   • Quality:     visually identical at typical playback sizes
+    // ── Encoding quality settings (tuned for premium output) ──
+    // CRF 19 + medium preset is the "premium tier" config:
+    //   • CRF 19 vs CRF 21 — noticeably cleaner motion on the bright
+    //     mid-pan window of every Ken Burns slot. The artifacts that
+    //     are "hidden by motion" at CRF 21 become visible when the
+    //     pan slows + decelerates over a slow tone. File size goes
+    //     up ~15% (negligible for sub-60s social posts).
+    //   • preset 'medium' vs 'veryfast' — 2-3× slower encode but
+    //     ~10% smaller files at the same CRF AND fewer block edges
+    //     on smooth gradients (sky, water, sunset closer). Worth the
+    //     extra encode time for a quality-first product.
     //
-    // Going below CRF 21 (e.g. 23-25) crosses into visible
-    // banding/blocking on solid-color overlays. Don't.
-    crf: 21,
-    x264Preset: 'veryfast',
+    // Going BELOW CRF 19 (e.g. 16-17) is overkill — file size
+    // doubles, no visible quality gain on 1080p short-form. Going
+    // ABOVE 21 reintroduces motion artifacts. 19 is the sweet spot.
+    crf: 19,
+    x264Preset: 'medium',
     pixelFormat: 'yuv420p',
-    // Intermediate frame format/quality. JPEG at quality 85 is the
-    // ffmpeg sweet spot for this pipeline — Remotion writes each
-    // frame as a JPEG, then ffmpeg compiles them into the MP4.
-    // Higher quality on the JPEGs = bigger temp files + slower I/O.
-    // 85 is visually lossless for compositing.
+    // Intermediate JPEG quality — what Remotion writes each frame as
+    // before ffmpeg compiles them into the MP4. 92 means very minor
+    // compositing loss in the JPEG step; that loss compounds with
+    // the H.264 encode, so a higher intermediate is worth the disk
+    // I/O. Bumped from 85 → 92 alongside the CRF change.
     imageFormat: 'jpeg',
-    jpegQuality: 85,
+    jpegQuality: 92,
     // Reuse the shared browser across renders. Saves ~2-3s per job
     // (no re-launch).
     puppeteerInstance: browser as any,

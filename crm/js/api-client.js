@@ -564,10 +564,13 @@
     updatePost:   (id,body)=>request("PATCH","/social-posts/"+encodeURIComponent(id),{body}),
     deletePost:   (id)    =>request("DELETE","/social-posts/"+encodeURIComponent(id)),
     publishPost:  (id)    =>request("POST",  "/social-posts/"+encodeURIComponent(id)+"/publish"),
-    // Trigger a Shotstack render of the post. Returns { jobId, mock }.
+    // Trigger a render of the post. Returns { jobId, mock }.
     // Frontend should then poll getPost(id) until rendered_video_url
     // is populated (typically ~5-30s end-to-end).
-    renderPost:   (id)    =>request("POST",  "/social-posts/"+encodeURIComponent(id)+"/render"),
+    // Optional body: { patternOverride: 0..7 } to force every photo
+    // to use a single Ken Burns pattern — used by the composer's
+    // P1-P8 debug buttons. Omit for normal rotation.
+    renderPost:   (id,body)=>request("POST",  "/social-posts/"+encodeURIComponent(id)+"/render",body?{body}:undefined),
     // Poll while a render is in flight to surface real progress %.
     // Returns {progress: 0-100, state: 'active'|'waiting'|'completed'|'failed'} OR
     // {progress: null, state: null} when no job is found in BullMQ history.

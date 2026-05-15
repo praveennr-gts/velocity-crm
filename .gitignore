@@ -49,3 +49,13 @@ crm/renders/
 
 # Office/Word temp lock files
 ~$*
+
+# ── Local demo-photo working folders ─────────────────────────
+# Drag-drop staging area for listing photos (root-level zPhotos)
+# and the served copy that nginx mounts (crm/zPhotos). Currently
+# contains Sotheby's CDN photos for the Burnt Point demo listing —
+# leaving these out of the repo for licensing tidiness. If demo
+# photos need to ship with clones, drop them in by hand or
+# re-host on R2 with proper rights.
+/zPhotos/
+crm/zPhotos/

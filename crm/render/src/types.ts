@@ -51,4 +51,11 @@ export interface SocialPostProps {
     brokerage?: string;
     phone?: string;
   };
+
+  /** Debug: force every photo to use one Ken Burns pattern (0-7).
+   *  Set per-render from the composer's "P1…P8" test buttons so the
+   *  agent can isolate which pattern looks bad without rebuilding the
+   *  worker. When null/undefined the composition falls back to the
+   *  RENDER_PATTERN_OVERRIDE env var, then to PATTERN_ORDER rotation. */
+  patternOverride?: number | null;
 }

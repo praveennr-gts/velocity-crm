@@ -160,11 +160,20 @@ services:
     # jobs that were in-flight when a worker dies get retried by BullMQ
     # (configured via attempts: 2 in render-queue.ts).
     restart: unless-stopped
-    # Default to 2 replicas. Override with --scale on the command line:
-    #   docker compose up -d --scale render-worker=8
-    # On a 32-core server, 4-8 replicas is the sweet spot.
+    # Default to 1 replica for development. Each replica uses
+    # RENDER_CONCURRENCY parallel frame renderers, so on a 12-core dev
+    # machine 1 worker × 4 concurrency = 4 cores for rendering + plenty
+    # of headroom for Postgres / Redis / API / OS. Earlier we ran
+    # replicas=2 and on simultaneous renders the system was CPU-bound
+    # (8 frame renderers + 4 cores of overhead = 12+ on a 12-core box),
+    # which produced visibly choppy output. One render at a time gives
+    # the cleanest result for the agent on dev hardware.
+    #
+    # Scale up on demand:
+    #   docker compose up -d --scale render-worker=4    # production
+    # On a 32-core server, 4-8 replicas is the sweet spot for throughput.
     deploy:
-      replicas: 2
+      replicas: 1
 
   # ── Frontend ──
   # nginx serving the CRM static files (crm/*.html and js/*) AND the

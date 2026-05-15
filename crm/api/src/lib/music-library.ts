@@ -34,12 +34,18 @@
  */
 
 export type MusicStyle =
-  | 'cinematic'      // orchestral, mid-tempo, building — luxury tours
-  | 'luxury'         // slow piano, ambient pads, sparse — penthouses
-  | 'inspirational'  // uplifting, melodic, major key — first-home
-  | 'upbeat'         // percussive, energetic — open houses
-  | 'ambient'        // textural, no clear melody — backgrounds
-  | 'none';          // no music
+  // ── Final agent-facing categories (May 2026) ──
+  // The original five (cinematic / luxury / inspirational / upbeat /
+  // ambient) were curator-internal labels mixed of mood + use-case
+  // and confused agents. Replaced with these six, picked to be
+  // immediately understood by a non-technical real-estate agent:
+  | 'jazz'        // smooth, sophisticated — upscale urban listings
+  | 'upbeat'      // percussive, energetic — open houses, "just listed"
+  | 'classical'   // period orchestral (Bach/Mozart era) — historic homes
+  | 'happy'       // bright, major-key — family homes, first-time buyer
+  | 'pop'         // contemporary, hook-driven — modern listings
+  | 'lounge'      // South-Beach hotel-bar vibe — luxury condos, sunsets
+  | 'none';       // no music
 
 export interface MusicTrack {
   /** Stable id used by the frontend & DB; never reuse if a track is replaced. */
@@ -68,54 +74,60 @@ export interface MusicTrack {
  * If a file is missing the selector simply skips it — so the manifest
  * can list "intended" tracks before the operator drops the MP3s in.
  *
- * Recommended Mixkit downloads to fulfill each slot (no signup needed,
- * CC0-equivalent license, post-safe on all platforms):
- *
- *   cinematic-1.mp3 → Mixkit "Cinematic Time Lapse"
- *   cinematic-2.mp3 → Mixkit "Hopeful Cinematic"
- *   cinematic-3.mp3 → Mixkit "Cinematic Drone"
- *   luxury-1.mp3    → Mixkit "Relaxing Piano"
- *   luxury-2.mp3    → Mixkit "Serene View"
- *   luxury-3.mp3    → Mixkit "Soft Ambient"
- *   inspirational-1.mp3 → Mixkit "Hopeful Awakening"
- *   inspirational-2.mp3 → Mixkit "Uplifting Pop"
- *   inspirational-3.mp3 → Mixkit "Sunny Day"
- *   upbeat-1.mp3    → Mixkit "Happy Travel"
- *   upbeat-2.mp3    → Mixkit "Tech Vibes"
- *   upbeat-3.mp3    → Mixkit "Summer Walk"
- *   ambient-1.mp3   → Mixkit "Ambient Underwater"
- *   ambient-2.mp3   → Mixkit "Slow Tide"
- *   ambient-3.mp3   → Mixkit "Deep Space"
- *
- * Exact track names are suggestions — anything in the right mood
- * works. See crm/api/static/music/README.md for the full guide.
+ * Track sources & licensing:
+ *   • cinematic-1.mp3 (Cinematic Time Lapse) — Mixkit, CC0-equivalent.
+ *     Originally categorized as "cinematic"; reassigned to "lounge"
+ *     as a placeholder default until real lounge tracks land. It's
+ *     an orchestral build piece, not strictly lounge — agents picking
+ *     "Lounge" may get a slightly more cinematic feel than expected
+ *     until the curator team delivers the deep-house / Café del Mar
+ *     style tracks. See docs/MUSIC_TEAM_BRIEF.md for the team brief.
+ *   • All other tracks — pending delivery from the curator team.
+ *     File names follow <style>-<n>.mp3 convention; manifest entries
+ *     stay listed-but-missing so the selector falls back gracefully
+ *     to whatever IS available on disk.
  */
 export const MUSIC_TRACKS: MusicTrack[] = [
-  // CINEMATIC — orchestral, building, mid-tempo. Default fallback for
-  // most listing tours since it pairs with both luxury and standard
-  // properties without screaming any one demographic.
-  { id: 'cinematic-1', file: 'cinematic-1.mp3', title: 'Cinematic Time Lapse',  style: 'cinematic',     durationMs: 90000,  source: 'mixkit' },
-  { id: 'cinematic-2', file: 'cinematic-2.mp3', title: 'Hopeful Cinematic',     style: 'cinematic',     durationMs: 120000, source: 'mixkit' },
-  { id: 'cinematic-3', file: 'cinematic-3.mp3', title: 'Cinematic Drone',       style: 'cinematic',     durationMs: 100000, source: 'mixkit' },
-  // LUXURY — sparse, slow, expensive-feeling. Penthouse / waterfront /
-  // historic-brownstone material.
-  { id: 'luxury-1',    file: 'luxury-1.mp3',    title: 'Relaxing Piano',        style: 'luxury',        durationMs: 130000, source: 'mixkit' },
-  { id: 'luxury-2',    file: 'luxury-2.mp3',    title: 'Serene View',           style: 'luxury',        durationMs: 110000, source: 'mixkit' },
-  { id: 'luxury-3',    file: 'luxury-3.mp3',    title: 'Soft Ambient Piano',    style: 'luxury',        durationMs: 95000,  source: 'mixkit' },
-  // INSPIRATIONAL — major-key, hopeful, melodic. First-time buyer
-  // listings and family-friendly suburban homes.
-  { id: 'inspirational-1', file: 'inspirational-1.mp3', title: 'Hopeful Awakening', style: 'inspirational', durationMs: 105000, source: 'mixkit' },
-  { id: 'inspirational-2', file: 'inspirational-2.mp3', title: 'Uplifting Pop',     style: 'inspirational', durationMs: 95000,  source: 'mixkit' },
-  { id: 'inspirational-3', file: 'inspirational-3.mp3', title: 'Sunny Day',         style: 'inspirational', durationMs: 100000, source: 'mixkit' },
-  // UPBEAT — percussive, energetic. Open houses, "just listed" posts.
-  { id: 'upbeat-1',    file: 'upbeat-1.mp3',    title: 'Happy Travel',          style: 'upbeat',        durationMs: 90000,  source: 'mixkit' },
-  { id: 'upbeat-2',    file: 'upbeat-2.mp3',    title: 'Tech Vibes',            style: 'upbeat',        durationMs: 110000, source: 'mixkit' },
-  { id: 'upbeat-3',    file: 'upbeat-3.mp3',    title: 'Summer Walk',           style: 'upbeat',        durationMs: 100000, source: 'mixkit' },
-  // AMBIENT — atmospheric, no melody. Pairs well with voiceover
-  // (lower musical content = voice cuts through cleaner).
-  { id: 'ambient-1',   file: 'ambient-1.mp3',   title: 'Ambient Underwater',    style: 'ambient',       durationMs: 130000, source: 'mixkit' },
-  { id: 'ambient-2',   file: 'ambient-2.mp3',   title: 'Slow Tide',             style: 'ambient',       durationMs: 120000, source: 'mixkit' },
-  { id: 'ambient-3',   file: 'ambient-3.mp3',   title: 'Deep Space',            style: 'ambient',       durationMs: 110000, source: 'mixkit' },
+  // ── Filename convention ──
+  // Each track's file is named after its track title — the team
+  // ships MP3s already-titled in Drive, so we use those names verbatim
+  // and drop them straight into crm/api/static/music/ with NO rename
+  // step. nginx serves URL-encoded spaces fine, code references the
+  // string literal as-is. If a future track has unusual characters
+  // (quotes, slashes), normalize ONLY those for filesystem safety;
+  // common spaces and apostrophes stay.
+
+  // ── JAZZ — smooth, sophisticated. Upscale urban listings, brownstones.
+  { id: 'jazz-1',      file: 'You Got Jazz.mp3',         title: 'You Got Jazz',         style: 'jazz',      durationMs:  99736, source: 'team' },
+  { id: 'jazz-2',      file: 'Latin Lovers.mp3',         title: 'Latin Lovers',         style: 'jazz',      durationMs:  95138, source: 'team' },
+  { id: 'jazz-3',      file: 'Swing.mp3',                title: 'Swing',                style: 'jazz',      durationMs: 108800, source: 'team' },
+  // ── UPBEAT — percussive, energetic. Open houses, "just listed".
+  { id: 'upbeat-1',    file: 'Golden Storm.mp3',         title: 'Golden Storm',         style: 'upbeat',    durationMs:  95478, source: 'team' },
+  { id: 'upbeat-2',    file: 'I Do.mp3',                 title: 'I Do',                 style: 'upbeat',    durationMs: 127530, source: 'team' },
+  { id: 'upbeat-3',    file: 'Freedom.mp3',              title: 'Freedom',              style: 'upbeat',    durationMs: 113110, source: 'team' },
+  // ── CLASSICAL — period orchestral. Historic / traditional homes.
+  { id: 'classical-1', file: 'Hopeful.mp3',              title: 'Hopeful',              style: 'classical', durationMs: 123951, source: 'team' },
+  { id: 'classical-2', file: 'Vibes.mp3',                title: 'Vibes',                style: 'classical', durationMs: 137169, source: 'team' },
+  { id: 'classical-3', file: 'Getaway.mp3',              title: 'Getaway',              style: 'classical', durationMs: 103993, source: 'team' },
+  // ── HAPPY — bright, major-key. Family homes, first-time buyer.
+  { id: 'happy-1',     file: 'Fun Times.mp3',            title: 'Fun Times',            style: 'happy',     durationMs: 105535, source: 'team' },
+  { id: 'happy-2',     file: 'Dance With Me.mp3',        title: 'Dance With Me',        style: 'happy',     durationMs: 142106, source: 'team' },
+  { id: 'happy-3',     file: 'Owie.mp3',                 title: 'Owie',                 style: 'happy',     durationMs: 159530, source: 'team' },
+  // ── POP — contemporary, hook-driven. Modern urban listings.
+  { id: 'pop-1',       file: "Life's a Dream.mp3",       title: "Life's a Dream",       style: 'pop',       durationMs:  99135, source: 'team' },
+  { id: 'pop-2',       file: 'Cool Thing.mp3',           title: 'Cool Thing',           style: 'pop',       durationMs: 108513, source: 'team' },
+  { id: 'pop-3',       file: 'Action.mp3',               title: 'Action',               style: 'pop',       durationMs: 117081, source: 'team' },
+  // ── LOUNGE — South-Beach hotel-bar vibe. Luxury condos, sunsets.
+  // Cinematic Time Lapse stays as the locked DEFAULT (lounge-1) — it's
+  // the proven good-sounding default the agent always gets unless they
+  // explicitly pick a different track. lounge-2 / lounge-3 expand the
+  // category with House (Expressive Courage) and Funk (See Line Funk)
+  // tracks the user curated from Mixkit's free catalog — both are
+  // CC0-equivalent under Mixkit's license. Filenames use the track
+  // titles directly so future drops are zero-rename.
+  { id: 'lounge-1',    file: 'cinematic-1.mp3',          title: 'Cinematic Time Lapse', style: 'lounge',    durationMs: 102374, source: 'mixkit' },
+  { id: 'lounge-2',    file: 'Expressive Courage.mp3',   title: 'Expressive Courage',   style: 'lounge',    durationMs: 96444,  source: 'mixkit' },
+  { id: 'lounge-3',    file: 'See Line Funk.mp3',        title: 'See Line Funk',        style: 'lounge',    durationMs: 132888, source: 'mixkit' },
 ];
 
 /** Public-facing track summary — no source attribution, no file path. */

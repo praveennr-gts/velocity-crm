@@ -58,6 +58,116 @@ const SOCIAL_SEEDED_KEY="velocity:social-posts-seeded";
 // (can't select a 9th photo) AND at initial selection (when the post
 // modal opens with a fresh listing, take the first 8 photos).
 const MAX_POST_PHOTOS=8;
+
+// ── Photo quality grading (no AI, no API cost) ─────────────────────
+// Three free signals computed in the browser:
+//   1. Resolution — image.naturalWidth/Height after load. Anything
+//      with a short side < 1200px will look soft after our 3072px
+//      render pipeline upscale.
+//   2. Bytes/pixel — Content-Length / (w × h). Below ~0.07 indicates
+//      heavy compression that shows up as blocky artifacts when
+//      motion runs across the image.
+//   3. Aspect ratio — portrait or near-square photos on a 9:16
+//      canvas have little horizontal slack for the pan patterns to
+//      sweep through, so motion looks static.
+//
+// Used to (a) auto-skip flagged photos when picking the default 8 on
+// modal open, and (b) show a small ⚠ badge on flagged photos so the
+// agent can swap them out. Zero per-photo cost, no API calls, no data
+// leaves the agent's browser.
+//
+// Cached at module level keyed by URL. Same listing opened in 5 modals
+// = grading runs once. Cache survives until page reload, which is
+// long enough — listings don't change their photos within a session.
+const _photoGradeCache=new Map();
+
+function gradePhoto(url){
+  if(_photoGradeCache.has(url))return _photoGradeCache.get(url);
+  const promise=(async()=>{
+    try{
+      // Run dimension load + size HEAD in parallel — independent.
+      const [dims,sizeBytes]=await Promise.all([
+        new Promise((res,rej)=>{
+          const img=new Image();
+          img.onload=()=>res({w:img.naturalWidth,h:img.naturalHeight});
+          img.onerror=()=>rej(new Error("img load failed"));
+          img.src=url;
+        }),
+        (async()=>{
+          try{
+            const r=await fetch(url,{method:"HEAD"});
+            return parseInt(r.headers.get("content-length")||"0",10);
+          }catch{return 0;}
+        })(),
+      ]);
+      const minDim=Math.min(dims.w,dims.h);
+      const pixels=dims.w*dims.h;
+      const bpp=pixels>0?sizeBytes/pixels:0;
+      const ar=dims.h>0?dims.w/dims.h:1;
+      const issues=[];
+      // Resolution thresholds tuned for our 9:16 canvas (1080×1920)
+      // upscaled to 3072 during render-side photo cache:
+      //   < 800px short side  → very low, will be soft even after lanczos3
+      //   < 1200px short side → low, marginal sharpness in zoom
+      if(minDim<800)issues.push("Very low resolution");
+      else if(minDim<1200)issues.push("Low resolution");
+      // Heavy compression. Skip the check when HEAD didn't return
+      // a Content-Length (some CDNs strip it for cached resources) —
+      // bpp=0 means "unknown, don't penalize."
+      if(bpp>0&&bpp<0.07)issues.push("Heavy compression");
+      // Aspect — anything narrower than 1.2 (taller than 5:6 landscape)
+      // gives < 30% horizontal slack on a 9:16 canvas, motion looks
+      // static. Portrait (<1.0) is worse.
+      if(ar<0.95)issues.push("Portrait — pan motion will look static");
+      else if(ar<1.2)issues.push("Near-square — limited pan motion");
+      // Category for the badge:
+      //   good       — no issues, no badge
+      //   borderline — one minor issue (single yellow ⚠)
+      //   poor       — two or more issues OR resolution very low (red ⚠)
+      //   portrait   — special-cased so the badge tooltip explains why
+      //                motion looks slow on this one
+      let category="good";
+      if(issues.length>0){
+        if(ar<0.95)category="portrait";
+        else if(minDim<800||issues.length>=2)category="poor";
+        else category="borderline";
+      }
+      return{url,dims,sizeBytes,bpp,ar,issues,category};
+    }catch{
+      return{url,category:"unknown",issues:["could not load"]};
+    }
+  })();
+  _photoGradeCache.set(url,promise);
+  return promise;
+}
+
+// Grade all photos in parallel. Returns array of grade objects (or
+// "unknown" placeholders for ones that failed to load).
+async function gradePhotos(urls){
+  if(!urls||urls.length===0)return [];
+  return Promise.all(urls.map(u=>gradePhoto(u)));
+}
+
+// Helper: pick first N indices that are NOT in a "skip" set, then
+// pad with skipped ones if we run out. Used to auto-select first
+// 8 unflagged photos with fallback to flagged-but-not-portrait if
+// the listing is short on good photos.
+function pickFirstUnflagged(grades,n){
+  const flagged=new Set();
+  grades.forEach((g,i)=>{
+    if(g&&(g.category==="poor"||g.category==="portrait"))flagged.add(i);
+  });
+  const out=[];
+  // Pass 1: unflagged photos in source order
+  for(let i=0;i<grades.length&&out.length<n;i++){
+    if(!flagged.has(i))out.push(i);
+  }
+  // Pass 2: fill from flagged if we ran out of clean photos
+  for(let i=0;i<grades.length&&out.length<n;i++){
+    if(flagged.has(i))out.push(i);
+  }
+  return out;
+}
 // ── Legacy localStorage persistence (kept as fallback) ──────────────────────
 // Posts now live in the CRM DB via window.vSocialApi. These localStorage
 // helpers stay around as a graceful-degradation path: if the API is
@@ -433,13 +543,18 @@ function LintPanel({issues,mock,stale,onApply,onRecheck,onDismiss}){
 }
 
 function computeNarrationBudget({tone,photoCount}){
-  // Slot values MUST match TONE_PRESETS — previously hardcoded
-  // stale values (2000/3500/5000) that produced narration ~half the
-  // length of the actual video. Agent feedback: "narration finishes
-  // long before the video ends."
-  const slot=tone==="energetic"?5000:tone==="luxury"?8000:6600;
+  // Slot values MUST match TONE_PRESETS (this file) and
+  // SLOT_MS_BY_TONE (render/timing.ts). Schema column is `tone`;
+  // UI labels show Slow/Medium/Fast.
+  const slot=tone==="energetic"?6000:tone==="luxury"?9000:7500;
   const photos=Math.max(1,photoCount||8);
-  const loopSec=Math.round(slot*(photos+1)/1000);
+  // Total video duration uses the SAME math as the render now
+  // (preview/render parity): photos × slot - (photos-1) × overlap.
+  // Dropped the old `+1 end-card slot` because the rendered MP4
+  // doesn't include one — narration was being budgeted for a
+  // phantom slot of empty time.
+  const overlap=slot*0.20;
+  const loopSec=Math.round((photos*slot-Math.max(0,photos-1)*overlap)/1000);
   // Budget = 70% of the loop. Leaves ~30% of the video as music-
   // only space for the agent to ADD content (call to action, agent
   // intro, etc.) without going over. Was 85% which left almost no
@@ -580,20 +695,129 @@ function generateNarrationScript(listing,budgetChars){
 // refined accent. Brian + Emma replace the legacy aliases that
 // previously redirected to other voices.
 const VOICE_PRESETS=[
-  {value:"none",   label:"None",   descriptor:"",             gender:"none"},
-  // ── Female ──
-  {value:"aria",   label:"Aria",   descriptor:"Professional", gender:"female", azure:"en-US-AriaNeural"},
-  {value:"ava",    label:"Ava",    descriptor:"Casual",       gender:"female", azure:"en-US-AvaNeural"},
-  {value:"emma",   label:"Emma",   descriptor:"Refined",      gender:"female", azure:"en-US-EmmaNeural"},
-  {value:"jenny",  label:"Jenny",  descriptor:"Warm",         gender:"female", azure:"en-US-JennyNeural"},
-  {value:"sonia",  label:"Sonia",  descriptor:"British",      gender:"female", azure:"en-GB-SoniaNeural"},
-  // ── Male ──
-  {value:"andrew", label:"Andrew", descriptor:"Deep",         gender:"male",   azure:"en-US-AndrewNeural"},
-  {value:"brian",  label:"Brian",  descriptor:"Warm",         gender:"male",   azure:"en-US-BrianNeural"},
-  {value:"davis",  label:"Davis",  descriptor:"Casual",       gender:"male",   azure:"en-US-DavisNeural"},
-  {value:"ryan",   label:"Ryan",   descriptor:"British",      gender:"male",   azure:"en-GB-RyanNeural"},
-  {value:"tony",   label:"Tony",   descriptor:"Friendly",     gender:"male",   azure:"en-US-TonyNeural"},
+  {value:"none",     label:"None",     descriptor:"",             gender:"none"},
+  // ── Female (7) ──
+  {value:"aria",     label:"Aria",     descriptor:"Professional", gender:"female", azure:"en-US-AriaNeural"},
+  {value:"ava",      label:"Ava",      descriptor:"Casual",       gender:"female", azure:"en-US-AvaNeural"},
+  {value:"cora",     label:"Cora",     descriptor:"Mature",       gender:"female", azure:"en-US-CoraNeural"},
+  {value:"emma",     label:"Emma",     descriptor:"Refined",      gender:"female", azure:"en-US-EmmaNeural"},
+  {value:"jenny",    label:"Jenny",    descriptor:"Warm",         gender:"female", azure:"en-US-JennyNeural"},
+  {value:"michelle", label:"Michelle", descriptor:"Broadcast",    gender:"female", azure:"en-US-MichelleNeural"},
+  {value:"sonia",    label:"Sonia",    descriptor:"British",      gender:"female", azure:"en-GB-SoniaNeural"},
+  // ── Male (7) ──
+  {value:"andrew",   label:"Andrew",   descriptor:"Deep",         gender:"male",   azure:"en-US-AndrewNeural"},
+  {value:"brian",    label:"Brian",    descriptor:"Warm",         gender:"male",   azure:"en-US-BrianNeural"},
+  {value:"davis",    label:"Davis",    descriptor:"Casual",       gender:"male",   azure:"en-US-DavisNeural"},
+  {value:"eric",     label:"Eric",     descriptor:"Gravitas",     gender:"male",   azure:"en-US-EricNeural"},
+  {value:"jason",    label:"Jason",    descriptor:"Young",        gender:"male",   azure:"en-US-JasonNeural"},
+  {value:"ryan",     label:"Ryan",     descriptor:"British",      gender:"male",   azure:"en-GB-RyanNeural"},
+  {value:"tony",     label:"Tony",     descriptor:"Friendly",     gender:"male",   azure:"en-US-TonyNeural"},
 ];
+
+// Per-voice loudness compensation. Azure's neural voices render at
+// different intrinsic loudness levels even when given the same SSML
+// volume setting. Measured by analyzing the RMS of each voice sample
+// against a 0 dB reference; values >1 boost quieter voices, <1
+// attenuate louder ones. Used in both the in-modal audition (this
+// file) and the rendered-MP4 mux (api/src/lib/audio-mux mirror).
+//
+// Agent feedback: "Sonia is a bit quieter than the others." The en-GB
+// British voices (Sonia, Ryan) ship from Azure ~3 dB below the en-US
+// set. 1.4 ≈ +3 dB linear gain, which matches them to the rest.
+// 1.0 = pass through unchanged.
+const VOICE_GAIN_COMPENSATION={
+  // Female (7)
+  aria:1.0, ava:1.0, cora:1.0, emma:1.0, jenny:1.0, michelle:1.0,
+  sonia:1.4,                           // British female — +3 dB
+  // Male (7)
+  andrew:1.0, brian:1.0, davis:1.0, eric:1.0, jason:1.0, tony:1.0,
+  ryan:1.4,                            // British male — +3 dB
+};
+
+// ── Favorites (voices + music) ─────────────────────────────────────
+// Stored as localStorage so an agent's picks persist across sessions
+// and tabs. Per-agent (browser-local), not per-org — different agents
+// on the same laptop would share, but in practice each agent has
+// their own login session/browser profile.
+//
+// Schema: { voices: ["aria","sonia"], music: ["lounge-1","lounge-2"] }
+//   • voices — array of voice value strings (e.g. "aria")
+//   • music  — array of track-id strings (e.g. "lounge-1") OR style
+//              names for legacy bookmark resilience
+// Empty arrays = "no favorites" → dropdowns render normally without
+// the pinned Favorites section.
+//
+// Behavior on modal open:
+//   • Voice default — first favorite (or fallback). NOT randomized;
+//     voice character is a deliberate choice per-agent, randomizing
+//     would feel sloppy.
+//   • Music default — if 1+ favorites, RANDOMLY picked from the list
+//     to give variety in the agent's social feed. If none, falls back
+//     to the locked default (lounge-1 = Cinematic Time Lapse).
+const FAVORITES_STORAGE_KEY="velocity-social-favorites";
+function readFavorites(){
+  try{
+    const raw=localStorage.getItem(FAVORITES_STORAGE_KEY);
+    if(!raw)return{voices:[],music:[]};
+    const parsed=JSON.parse(raw);
+    return{
+      voices:Array.isArray(parsed.voices)?parsed.voices:[],
+      music:Array.isArray(parsed.music)?parsed.music:[],
+    };
+  }catch{return{voices:[],music:[]};}
+}
+function writeFavorites(favs){
+  try{localStorage.setItem(FAVORITES_STORAGE_KEY,JSON.stringify(favs));}catch{}
+  // Custom event so other components in the same tab also re-read.
+  // `storage` event only fires across tabs, not within one.
+  try{window.dispatchEvent(new CustomEvent("velocity-favorites-change",{detail:favs}));}catch{}
+}
+function toggleFavorite(kind,id){
+  const favs=readFavorites();
+  const list=favs[kind]||[];
+  const idx=list.indexOf(id);
+  if(idx>=0)list.splice(idx,1);else list.push(id);
+  favs[kind]=list;
+  writeFavorites(favs);
+  return favs;
+}
+
+// React hook — subscribe to favorites changes. Updates state when
+// any star is clicked anywhere on the page (this tab or another).
+function useFavorites(){
+  const[favs,setFavs]=React.useState(()=>readFavorites());
+  React.useEffect(()=>{
+    const onChange=(e)=>setFavs(e.detail||readFavorites());
+    const onStorage=(e)=>{if(e.key===FAVORITES_STORAGE_KEY)setFavs(readFavorites());};
+    window.addEventListener("velocity-favorites-change",onChange);
+    window.addEventListener("storage",onStorage);
+    return()=>{
+      window.removeEventListener("velocity-favorites-change",onChange);
+      window.removeEventListener("storage",onStorage);
+    };
+  },[]);
+  return favs;
+}
+
+// Star icon. e.stopPropagation inside the onClick so clicking the
+// star doesn't also fire the parent row's onClick (which would
+// select the voice/track). Gold when favorited, muted slate when
+// not — both visible enough to invite clicking.
+function FavoriteStar({favorited,onClick,size=14}){
+  return (
+    <span
+      onClick={(e)=>{e.stopPropagation();onClick();}}
+      title={favorited?"Remove from favorites":"Add to favorites"}
+      style={{cursor:"pointer",color:favorited?"#F4BD58":"rgba(148,163,184,.5)",display:"inline-flex",alignItems:"center",justifyContent:"center",transition:"color .12s, transform .12s",lineHeight:0,padding:2}}
+      onMouseEnter={e=>{e.currentTarget.style.color=favorited?"#F4BD58":"#cbd5e1";e.currentTarget.style.transform="scale(1.18)";}}
+      onMouseLeave={e=>{e.currentTarget.style.color=favorited?"#F4BD58":"rgba(148,163,184,.5)";e.currentTarget.style.transform="scale(1)";}}
+    >
+      <svg width={size} height={size} viewBox="0 0 24 24" fill={favorited?"currentColor":"none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+      </svg>
+    </span>
+  );
+}
 
 // ── Animated post preview ──────────────────────────────────────────
 // Pure CSS animation: each photo gets a Ken Burns pass (slow zoom +
@@ -745,7 +969,11 @@ function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRa
   );
 }
 
-function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusText,priceText,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,tone,audioMuted,onToggleMute,muteFlash,postType,voice}){
+function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusText,priceText,hidePrice,hideStats,hideStatus,hideHeadline,hideSubhead,hideEnd,tone,audioMuted,onToggleMute,muteFlash,postType,voice,patternOverride}){
+  // patternOverride: null = normal PATTERN_ORDER rotation. 0-7 = force
+  // every photo to that single Ken Burns pattern. Wired up to the
+  // P1-P8 debug buttons in the composer so an agent can scrub
+  // through patterns visually before committing a render.
   // aspectRatio: "9:16" (Reels/TikTok), "1:1" (IG feed), "16:9" (LinkedIn/FB)
   // headline / subhead / statusText: optional agent overrides for the
   //   text overlays. Default to listing.addr / listing.city / auto-
@@ -778,29 +1006,63 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
   //
   // Speeds re-tuned alongside the 8-photo hard cap (see MAX_POST_PHOTOS).
   // At 8 photos + 1 end card per video, total lengths land at:
-  //   energetic 4.5s/photo → 40.5s total — brisk, not rushed
-  //   cinematic 6.0s/photo → 54s total — Reels engagement window
-  //   luxury    7.5s/photo → 67.5s total — premium showcase
-  // 1.5s gap between tiers.
-  // Slowed ~10% from original 4.5/6.0/7.5s → 5.0/6.6/8.0s to give
-  // 30fps renders less per-frame pixel displacement (smoother on
-  // diagonal+zoom patterns). Render's SLOT_MS_BY_TONE matches —
-  // change both places or preview drifts from output.
+  //   Fast    6.0s/photo  → 8-photo render 39.6s  — brisk, not rushed
+  //   Medium  7.5s/photo  → 8-photo render 49.5s — engagement sweet spot
+  //   Slow    9.0s/photo  → 8-photo render 59.4s — premium showcase
+  // Even 1.5s gap between tiers so the speed change is obvious.
+  // Render's SLOT_MS_BY_TONE matches — change both places or preview
+  // drifts from output. crossFade column = slot × 0.20 (CROSSFADE_RATIO).
+  // The schema column is still `tone` but the UI labels these Slow /
+  // Medium / Fast — keys here remain energetic/cinematic/luxury only
+  // to avoid breaking existing saved-post rows.
   const TONE_PRESETS={
-    energetic:{slot:5000,filter:"none",zoomDelta:0.20,crossFade:1000},
-    cinematic:{slot:6600,filter:"none",zoomDelta:0.20,crossFade:1320},
-    luxury:   {slot:8000,filter:"none",zoomDelta:0.20,crossFade:1600},
+    energetic:{slot:6000,filter:"none",zoomDelta:0.20,crossFade:1200},  // "Fast"
+    cinematic:{slot:7500,filter:"none",zoomDelta:0.20,crossFade:1500},  // "Medium"
+    luxury:   {slot:9000,filter:"none",zoomDelta:0.20,crossFade:1800},  // "Slow"
   };
   // Lifestyle was retired — map any legacy saved post that used
   // it back to cinematic (the closest pace at ~3.5s/photo).
   const tonePreset=TONE_PRESETS[tone]||TONE_PRESETS.cinematic;
   const SLOT_MS=tonePreset.slot;
-  // Total slots = N photos + 1 agent end card. The end card
-  // shares the same per-slot duration so every cycle ends with the
-  // agent's brand frame before looping back to photo 0.
-  const totalSlots=Math.max(photos.length,1)+1;   // +1 = end card
-  const TOTAL_MS=SLOT_MS*totalSlots;
-  const endCardDelayMs=photos.length*SLOT_MS;
+  // ── Preview/Render timing parity ──
+  // Mirrors the render's totalDurationSec(): TOTAL = N×slot - (N-1)×overlap.
+  // Each photo's delay is i×(slot-overlap) so adjacent photos overlap
+  // by `overlap` ms — same packing the render uses. The opacity
+  // keyframes (vp-opacity-dyn below) are recomputed per-render based
+  // on these values so each photo's fade-in / hold / fade-out windows
+  // line up exactly with the render's interpolate() schedule.
+  //
+  // What changed from the old math:
+  //   • Dropped the "+1 end-card slot" — render doesn't show an end
+  //     card so the preview's phantom trailing slot made it run ~SLOT_MS
+  //     longer than the actual MP4. Now both match.
+  //   • Delay packs by (slot - overlap) instead of slot, so 8 photos
+  //     fit in `8×slot - 7×overlap` time, identical to render.
+  //   • Opacity keyframes are dynamic (template literal) so the fade
+  //     boundaries scale with TOTAL_MS instead of being hard-coded
+  //     percentages tuned for the old end-card-included cycle.
+  const OVERLAP_MS=Math.round(SLOT_MS*0.20);  // CROSSFADE_RATIO
+  const totalSlots=Math.max(photos.length,1);
+  const TOTAL_MS=totalSlots*SLOT_MS-Math.max(0,totalSlots-1)*OVERLAP_MS;
+  // Per-photo offset between successive photos (matches render's
+  // `i * (slot - overlap)` schedule).
+  const SLOT_STEP_MS=SLOT_MS-OVERLAP_MS;
+  // End-card animation no longer used (composer hides it for renders).
+  // Kept for legacy vp-end keyframe references; firing past the last
+  // photo means the styling is invisible anyway.
+  const endCardDelayMs=totalSlots*SLOT_STEP_MS;
+  // Pre-compute dynamic keyframe percentages for vp-opacity.
+  // Render's opacity envelope is:
+  //   [0, overlap, slot-overlap, slot] → [0, 1, 1, 0]
+  // Translated to a CSS keyframe spanning TOTAL_MS:
+  //   0% → 0 opacity (photo starts hidden)
+  //   (overlap / TOTAL_MS)% → opacity 1 (fade-in done)
+  //   ((slot - overlap) / TOTAL_MS)% → opacity 1 (fade-out starts)
+  //   (slot / TOTAL_MS)% → opacity 0 (fade-out done)
+  //   100% → 0 (photo stays hidden the rest of the cycle)
+  const _pctFadeInEnd  =(OVERLAP_MS/TOTAL_MS*100).toFixed(3);
+  const _pctHoldEnd    =((SLOT_MS-OVERLAP_MS)/TOTAL_MS*100).toFixed(3);
+  const _pctFadeOutEnd =(SLOT_MS/TOTAL_MS*100).toFixed(3);
   const a=resolveAgent(agent);
   // Re-key the preview when listing or aspect changes so the animation
   // restarts from photo 1 (otherwise CSS animation keeps running with
@@ -815,7 +1077,10 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
   // beat (catching a new voice mid-sentence is disorienting). Music is
   // intentionally NOT included — it's ambient background and smooth
   // transitions feel better than a hard reset.
-  const animKey=`${listing?.id||""}-${aspectRatio}-${photos.length}-${tone}-${voice}`;
+  // patternOverride included so flipping P1↔P2 inside the composer
+  // remounts vp-frame and the new CSS keyframes (which embed the
+  // per-pattern bp0/bp1/sf/st/ox/oy values) regenerate cleanly.
+  const animKey=`${listing?.id||""}-${aspectRatio}-${photos.length}-${tone}-${voice}-${patternOverride??"x"}`;
   // Aspect ratio is enforced via aspect-ratio + a uniform 380×380
   // BOUNDING BOX that the frame is centered within. Every aspect
   // shrinks to fit: 9:16 → 214w × 380h, 1:1 → 380×380, 16:9 → 380w
@@ -910,6 +1175,23 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
     // region always has space for the caption to breathe even when
     // the aspect is tall (9:16).
     <div style={{display:"flex",flexDirection:"column",alignItems:"center",height:"100%",width:"100%"}}>
+      {/* Inline keyframe for vp-opacity-dyn — percentages depend on
+          photo count and slot duration so we can't put it in the
+          global stylesheet. Each preview mount emits its own
+          keyframe matching the render's interpolate schedule
+          exactly: 0% hidden, fade-in over OVERLAP_MS, hold visible,
+          fade-out over OVERLAP_MS at the slot tail, hidden until
+          the cycle ends. This is the piece that aligns preview and
+          render speeds. */}
+      <style dangerouslySetInnerHTML={{__html:`
+        @keyframes vp-opacity-dyn {
+          0%                       { opacity: 0; }
+          ${_pctFadeInEnd}%        { opacity: 1; }
+          ${_pctHoldEnd}%          { opacity: 1; }
+          ${_pctFadeOutEnd}%       { opacity: 0; }
+          100%                     { opacity: 0; }
+        }
+      `}}/>
       <div style={{flex:1,minHeight:0,width:"100%"}}/>
       <div key={animKey} className="vp-frame" style={{...aspectStyle,maxWidth:"100%",maxHeight:"calc(100% - 70px)",width:aspectRatio==="9:16"?"auto":"100%",height:aspectRatio==="9:16"?"100%":"auto",position:"relative",background:"#000",borderRadius:14,overflow:"hidden",boxShadow:"0 25px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08)",filter:tonePreset.filter}}>
         {/* Mute toggle — IG/TikTok/Reels-style chrome on the video
@@ -1006,29 +1288,30 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
           // sf/st   = transform scale start/end (≥ 1.0; no gaps)
           // ox/oy   = transform-origin (zoom anchor in frame)
           // bgSize  = "cover" (max wide possible) or "auto 120%" (Y slack)
-          // ── Tamed values per agent feedback (was choppy at 30fps) ──
-          // Zoom range reduced from 1.0↔1.5 to 1.0↔1.3 (40% less zoom
-          // motion). Position overshoots (-6% / 106%) removed; all
-          // pans now stop at standard 0% / 100% edges. Smoother
-          // per-frame motion across all patterns. Render's PATTERNS
-          // in SocialPostComposition.tsx mirrors these values —
+          // ── Final settings (premium quality, smooth motion) ──
+          // 1.0↔1.5 zoom range + 0%/100% endpoints + LINEAR motion
+          // @60fps. No overshoots: with linear easing the destination
+          // edge lands flush at end-of-slot (during fade-out, fine —
+          // the next photo is already crossfading in). No black bars
+          // from -6% offsets, no fast-middle from ease-in-out, just
+          // a uniform cinematic pan/zoom across each slot. Render's
+          // PATTERNS in SocialPostComposition.tsx mirrors these —
           // change BOTH places or preview drifts from output.
           const PATTERNS=[
             // 1. Wide L→R + zoom IN. ox:100% anchors zoom to right edge.
-            {sf:1.0,  st:1.30, bp0:"0% 50%",   bp1:"100% 50%", ox:"100%",oy:"50%", bgSize:"cover"},
+            {sf:1.0,  st:1.50, bp0:"0% 50%",   bp1:"100% 50%", ox:"100%",oy:"50%", bgSize:"cover"},
             // 2. Wide R→L + zoom IN. ox:0% anchors zoom to left edge.
-            {sf:1.0,  st:1.30, bp0:"100% 50%", bp1:"0% 50%",   ox:"0%",  oy:"50%", bgSize:"cover"},
-            // 3. Wide L→R + zoom OUT (gentler). Starts modestly zoomed
-            //    on the left, pans right while pulling back wide.
-            {sf:1.30, st:1.0,  bp0:"0% 50%",   bp1:"100% 50%", ox:"0%",  oy:"50%", bgSize:"cover"},
+            {sf:1.0,  st:1.50, bp0:"100% 50%", bp1:"0% 50%",   ox:"0%",  oy:"50%", bgSize:"cover"},
+            // 3. Wide L→R + zoom OUT. Starts zoomed on the left,
+            //    pulls back wide while panning right.
+            {sf:1.50, st:1.0,  bp0:"0% 50%",   bp1:"100% 50%", ox:"0%",  oy:"50%", bgSize:"cover"},
             // 4. Wide R→L + zoom OUT. Mirror of P3.
-            {sf:1.30, st:1.0,  bp0:"100% 50%", bp1:"0% 50%",   ox:"100%",oy:"50%", bgSize:"cover"},
+            {sf:1.50, st:1.0,  bp0:"100% 50%", bp1:"0% 50%",   ox:"100%",oy:"50%", bgSize:"cover"},
             // 5. Diagonal BL→TR + zoom OUT — cinematic real-estate
-            //    reveal at gentler zoom range so per-frame motion
-            //    drops below the 30fps choppiness threshold.
-            {sf:1.30, st:1.0,  bp0:"0% 100%",  bp1:"100% 0%",  ox:"0%",  oy:"100%", bgSize:"auto 120%"},
-            // 6. Diagonal BR→TL + zoom OUT. Mirror of P5.
-            {sf:1.30, st:1.0,  bp0:"100% 100%",bp1:"0% 0%",    ox:"100%",oy:"100%", bgSize:"auto 120%"},
+            //    reveal (tight detail → wide vista). Opening bookend.
+            {sf:1.50, st:1.0,  bp0:"0% 100%",  bp1:"100% 0%",  ox:"0%",  oy:"100%", bgSize:"auto 120%"},
+            // 6. Diagonal BR→TL + zoom OUT. Closing bookend. Mirror of P5.
+            {sf:1.50, st:1.0,  bp0:"100% 100%",bp1:"0% 0%",    ox:"100%",oy:"100%", bgSize:"auto 120%"},
             // 7. Pure horizontal pan L→R, no zoom.
             {sf:1.0,  st:1.0,  bp0:"0% 50%",   bp1:"100% 50%", ox:"50%", oy:"50%",  bgSize:"cover"},
             // 8. Pure horizontal pan R→L, no zoom. Mirror of P7.
@@ -1075,27 +1358,40 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
           // same listing always gets the same pattern sequence (stable
           // previews + saved posts).
           const PATTERN_ORDER=[4,0,6,2,1,3,7,5];
-          const p=PATTERNS[PATTERN_ORDER[i%PATTERN_ORDER.length]];
+          // Pattern lookup with optional override. When the composer's
+          // P1-P8 buttons set patternOverride to 0..7, EVERY photo
+          // uses that one pattern (matches the render's
+          // RENDER_PATTERN_OVERRIDE behavior + the per-job
+          // patternOverride prop the worker now reads).
+          const _validOverride=typeof patternOverride==="number"
+            && patternOverride>=0
+            && patternOverride<PATTERNS.length;
+          const _patIdx=_validOverride?patternOverride:PATTERN_ORDER[i%PATTERN_ORDER.length];
+          const p=PATTERNS[_patIdx];
           return (
             <div key={i} className="vp-slot" style={{
               position:"absolute",inset:0,opacity:0,
               // TWO STACKED animations on the same element:
-              //   1. vp-opacity (LINEAR)       — perfect 50/50 crossfade
+              //   1. vp-opacity (LINEAR) — perfect 50/50 crossfade
               //      with no dim moment, since linear opacity overlap
               //      sums to 1.0 at every instant.
-              //   2. vp-motion  (LINEAR — EXPERIMENT)  — every photo
-              //      pans/zooms at constant speed end-to-end. Previously
-              //      used ease-in-out (slow at the start during fade-in,
-              //      fast through the middle, slow at the end during
-              //      fade-out) which made motion feel "cinematic" but
-              //      varied per-photo. Linear gives a uniform pace
-              //      across every photo for evaluation. If we revert,
-              //      restore `ease-in-out` here and the bp1 destination
-              //      edge will once again be reached during the bright
-              //      window (with linear, bp1 lands later in the
-              //      lifecycle, so the destination edge is reached at
-              //      ~83% through the visible window rather than ~94%).
-              animation:`vp-opacity ${TOTAL_MS}ms linear ${i*SLOT_MS}ms infinite, vp-motion ${TOTAL_MS}ms linear ${i*SLOT_MS}ms infinite`,
+              //   2. vp-motion  (LINEAR) — uniform velocity end-to-end.
+              //      Ease-in-out was tried; the mid-slot peak velocity
+              //      (~2× linear at the same duration) made the middle
+              //      of each slot feel jarringly fast, especially on
+              //      the diagonal patterns. Linear gives a consistent
+              //      pace throughout, paired with 0%/100% endpoints
+              //      (no overshoots) so the photo edges always sit
+              //      flush against the canvas. Render mirror uses
+              //      Remotion's default linear interpolate.
+              // Animation timing now matches the render exactly:
+              //   delay = i × (SLOT_MS - OVERLAP_MS)  (packed, not raw slot)
+              //   duration = TOTAL_MS  (one full cycle, end-card slot removed)
+              // The opacity keyframe set below (vp-opacity-dyn) has
+              // dynamically-computed fade percentages so each photo's
+              // visible window lines up with the render's interpolate
+              // schedule.
+              animation:`vp-opacity-dyn ${TOTAL_MS}ms linear ${i*SLOT_STEP_MS}ms infinite, vp-motion ${TOTAL_MS}ms linear ${i*SLOT_STEP_MS}ms infinite`,
               backgroundImage:`url("${src}")`,
               // Per-pattern bgSize. "cover" = max photo visible at
               // scale 1.0 (absolute wide). "auto 120%" = photo 20%
@@ -1216,7 +1512,7 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
         <div style={{position:"absolute",bottom:6,left:"50%",transform:"translateX(-50%)",display:"flex",gap:3}}>
           {Array.from({length:totalSlots}).map((_,i)=>(
             <div key={i} className="vp-dot" style={{width:12,height:2,borderRadius:1.5,background:"rgba(255,255,255,.18)",overflow:"hidden",position:"relative"}}>
-              <div style={{position:"absolute",inset:0,background:"rgba(255,255,255,.65)",transformOrigin:"left",animation:`vp-dot ${TOTAL_MS}ms linear ${i*SLOT_MS}ms infinite`}}/>
+              <div style={{position:"absolute",inset:0,background:"rgba(255,255,255,.65)",transformOrigin:"left",animation:`vp-dot ${TOTAL_MS}ms linear ${i*SLOT_STEP_MS}ms infinite`}}/>
             </div>
           ))}
         </div>
@@ -1429,6 +1725,10 @@ function ensureSocialStyles(){
 function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
   const[open,setOpen]=useState(false);
   const ref=useRef(null);
+  // Live-subscribed favorites — re-renders when the agent stars any
+  // track. Drives both the pinned "Favorites" section at the top of
+  // the dropdown and the per-row star highlighting.
+  const favs=useFavorites();
   useEffect(()=>{
     if(!open)return;
     const handler=(e)=>{if(ref.current&&!ref.current.contains(e.target))setOpen(false);};
@@ -1451,8 +1751,16 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
   // Which category is expanded inside the panel. Resets to the
   // selected track's category each time the panel opens — agent
   // never has to scroll to find what they picked last time.
-  const[expandedStyle,setExpandedStyle]=useState(currentStyle);
-  useEffect(()=>{if(open)setExpandedStyle(currentStyle);},[open,currentStyle]);
+  // When the dropdown opens, auto-expand:
+  //   • Favorites — if the currently-selected track is a favorite OR
+  //     the agent just has favorites and they're scanning
+  //   • else the current track's actual category
+  // Without this, the agent always has to manually expand to see
+  // their favorites.
+  const _isFavorite=currentTrack&&(favs.music||[]).includes(currentTrack.id);
+  const _initialExpanded=_isFavorite?"favorites":currentStyle;
+  const[expandedStyle,setExpandedStyle]=useState(_initialExpanded);
+  useEffect(()=>{if(open)setExpandedStyle(_isFavorite?"favorites":currentStyle);},[open,currentStyle,_isFavorite]);
   // Display label on the closed trigger. Prefer the resolved track's
   // title so the trigger always reads the SAME thing as the ✓ row in
   // the panel — never "Cinematic" up top and "Cinematic Time Lapse"
@@ -1467,14 +1775,31 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
       displayLabel=resolved?resolved.title:(value.charAt(0).toUpperCase()+value.slice(1));
     }
   }
-  // Group tracks by style. Alpha-ordered to match the rest of the UI;
-  // styles with no manifest entries are skipped.
-  const STYLES=["ambient","cinematic","inspirational","luxury","upbeat"];
-  const grouped=STYLES.map(s=>({
+  // Group tracks by style. Categories ordered ALPHABETICALLY so the
+  // agent scans the dropdown with no surprises — same as alphabetized
+  // contact lists, voice gender groups, etc. across the rest of the
+  // CRM. Styles with no manifest entries on disk are skipped by the
+  // .filter() below so the dropdown only shows what'll play.
+  const STYLES=["classical","happy","jazz","lounge","pop","upbeat"];
+  const baseGrouped=STYLES.map(s=>({
     style:s,
     label:s.charAt(0).toUpperCase()+s.slice(1),
     tracks:tracks.filter(t=>t.style===s),
   })).filter(g=>g.tracks.length>0);
+  // Pinned "Favorites" group at the top of the dropdown — only
+  // appears when the agent has starred at least one track. Pulls
+  // from the agent's saved favorite ids; filters to tracks still
+  // present in the manifest (so a deleted track doesn't leave a
+  // broken row). Sort matches the order the agent originally
+  // starred them in so their first favorite reads as the "top
+  // pick" — that's also what the modal's default-music logic uses
+  // as the seed for randomized rotation.
+  const favTracks=(favs.music||[])
+    .map(id=>tracks.find(t=>t.id===id))
+    .filter(Boolean);
+  const grouped=favTracks.length>0
+    ? [{style:"favorites",label:"Favorites",tracks:favTracks},...baseGrouped]
+    : baseGrouped;
   const triggerStyle={
     ...fieldInputStyle(),
     textAlign:"left",
@@ -1502,22 +1827,24 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
       </button>
       {open&&(
         <div className="vp-scroll-dark" style={{position:"absolute",top:"100%",left:0,right:0,background:"#181426",border:"1px solid #2d2640",borderTop:"none",borderRadius:"0 0 6px 6px",boxShadow:"0 14px 30px rgba(0,0,0,.5)",zIndex:50,maxHeight:320,overflowY:"auto",padding:0}}>
-          {/* None row — flat, no expand affordance. */}
+          {/* "None" — top-of-dropdown "no music" option. Styled to
+              read as a sibling of the category headers below, not as
+              a track row. Same padding as headers + a small muted-
+              speaker icon in the same slot as the chevron, so "None"
+              text aligns vertically with the category labels. The
+              icon gives a clear visual signal: "no audio selected."
+              The 3px left-border accent still marks selection. */}
           {(()=>{
             const selected=value==="none"||!value;
             return (
               <div
                 onClick={()=>{if(!selected)onChange("none");setOpen(false);}}
-                // Visually match the voice/track rows: same fontSize
-                // (11.5), same dimmer base color (#94a3b8), same
-                // minHeight (34). None is "just another row" rather
-                // than a heading-style entry.
-                style={{padding:"9px 12px 9px 28px",minHeight:34,boxSizing:"border-box",display:"flex",alignItems:"center",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:"transparent",position:"relative",fontWeight:selected?600:400,letterSpacing:".1px"}}
-                onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.10)";e.currentTarget.style.color="#fff";}}}
-                onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=selected?"#a5b4fc":"#94a3b8";}}
+                style={{padding:"9px 12px 9px 9px",minHeight:34,boxSizing:"border-box",display:"flex",alignItems:"center",fontSize:12.5,color:selected?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s, border-left-color .12s",background:"transparent",fontWeight:selected?600:500,letterSpacing:".1px",borderLeft:"3px solid "+(selected?"#5a52e0":"transparent"),gap:6}}
+                onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.08)";e.currentTarget.style.color="#fff";}}}
+                onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=selected?"#a5b4fc":"#cbd5e1";}}
               >
-                {selected&&(<span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1}}>✓</span>)}
-                None
+                <Ic name="VolumeX" size={10} style={{color:"#64748b",flexShrink:0}}/>
+                <span>None</span>
               </div>
             );
           })()}
@@ -1537,34 +1864,42 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
               <div key={g.style} style={{borderTop:"1px solid #2d2640"}}>
                 <div
                   onClick={()=>setExpandedStyle(expanded?null:g.style)}
-                  // Expanded header uses a NEUTRAL darker bg (#241e3a)
-                  // rather than the previous purple tint. Previous
-                  // version (rgba(90,82,224,.16)) was the same family
-                  // as the row-hover color, so an open header read
-                  // like a hovered row — visual confusion. Neutral
-                  // dark reads as "section open" without competing
-                  // with purple hover/selected states.
-                  style={{padding:"9px 12px",fontSize:12.5,color:"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:expanded?"#241e3a":"transparent",fontWeight:500,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}
-                  onMouseEnter={e=>{e.currentTarget.style.background=expanded?"#2c2547":"rgba(90,82,224,.08)";}}
-                  onMouseLeave={e=>{e.currentTarget.style.background=expanded?"#241e3a":"transparent";}}
+                  // Two-state bg so headers always read as separators
+                  // (never blend into track rows):
+                  //   collapsed → #1c172a (subtle elevation; clearly
+                  //               distinct from the panel's #181426
+                  //               and from transparent track rows)
+                  //   expanded  → #241e3a (more elevated; reads as
+                  //               "actively open section")
+                  // Hover bumps both states up one shade so the
+                  // interactive feel stays consistent regardless of
+                  // open/closed state.
+                  style={{padding:"9px 12px",fontSize:12.5,color:"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:expanded?"#241e3a":"#1c172a",fontWeight:500,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}
+                  onMouseEnter={e=>{e.currentTarget.style.background=expanded?"#2c2547":"#241e3a";}}
+                  onMouseLeave={e=>{e.currentTarget.style.background=expanded?"#241e3a":"#1c172a";}}
                 >
                   <span style={{display:"inline-flex",alignItems:"center",gap:6}}>
                     <Ic name="ChevronDown" size={10} style={{color:"#64748b",transform:expanded?"rotate(0)":"rotate(-90deg)",transition:"transform .15s"}}/>
                     {g.label}
                   </span>
-                  <span style={{fontSize:10,color:"#475569",fontWeight:500}}>{g.tracks.length} track{g.tracks.length===1?"":"s"}</span>
+                  <span style={{fontSize:10,color:"#475569",fontWeight:500}}>{g.tracks.length} {g.tracks.length===1?"Track":"Tracks"}</span>
                 </div>
                 {expanded&&g.tracks.map(t=>{
                   const selected=currentTrack&&currentTrack.id===t.id;
-                  // Flex row: title on the left (with ✓-slot reserved
-                  // for alignment regardless of selection), unmute
-                  // icon pinned to the right via space-between. No
-                  // background on the selected row — the ✓ + purple
-                  // text mark it (matches the VoiceSelect pattern).
-                  // Music tracks don't have descriptors, so the
-                  // right slot stays empty when not muted; that
-                  // keeps the icon-position story consistent with
-                  // voice rows.
+                  const isFavorited=(favs.music||[]).includes(t.id);
+                  // Row layout (May 2026 favorites rework):
+                  //   LEFT: star icon (always present, aligned column
+                  //         down the dropdown) + track title
+                  //   RIGHT: unmute icon (only on selected row, when
+                  //          audio is muted)
+                  //
+                  // Selection indicator is a 3px purple LEFT BORDER
+                  // instead of a ✓ checkmark — frees up the leftmost
+                  // slot for the star, which the agent asked to align
+                  // in a single column. Purple text + 600 weight on
+                  // the selected row still differentiates it without
+                  // re-using a background color that would compete
+                  // with the category-header backgrounds.
                   return (
                     <div
                       key={t.id}
@@ -1573,34 +1908,28 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
                       // reopening (same UX as VoiceSelect). Click
                       // outside (or the trigger again) to close.
                       onClick={()=>{if(!selected)onChange(t.id);}}
-                      style={{padding:"9px 12px",minHeight:34,boxSizing:"border-box",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:"transparent",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #2d2640",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}
+                      style={{padding:"9px 12px 9px 9px",minHeight:34,boxSizing:"border-box",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s, border-left-color .12s",background:"transparent",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #2d2640",borderLeft:"3px solid "+(selected?"#5a52e0":"transparent"),display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}
                       onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.10)";e.currentTarget.style.color="#fff";}}}
                       onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=selected?"#a5b4fc":"#94a3b8";}}
                     >
                       <span style={{display:"inline-flex",alignItems:"center",gap:10,minWidth:0}}>
-                        <span style={{width:14,display:"inline-flex",justifyContent:"center",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1,flexShrink:0}}>{selected?"✓":""}</span>
+                        <FavoriteStar
+                          favorited={isFavorited}
+                          onClick={()=>toggleFavorite("music",t.id)}
+                        />
                         <span>{t.title}</span>
                       </span>
-                      {/* Reserved 16x16 icon slot on the SELECTED
-                          row. Always rendered while selected so
-                          unmuting (which hides the icon but keeps
-                          the slot) doesn't collapse the row's
-                          right edge — no visual shift on click. */}
-                      {selected&&(
-                        <span style={{width:16,height:16,display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0,lineHeight:0}}>
-                          {audioMuted&&onUnmute&&(
-                            <Tip text="Unmute" pos="top" delay={300} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
-                              <span
-                                onClick={(e)=>{e.stopPropagation();onUnmute(e);}}
-                                style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",transition:"color .12s",lineHeight:0}}
-                                onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
-                                onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
-                              >
-                                <Ic name="Volume2" size={16}/>
-                              </span>
-                            </Tip>
-                          )}
-                        </span>
+                      {selected&&audioMuted&&onUnmute&&(
+                        <Tip text="Unmute" pos="top" delay={300} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
+                          <span
+                            onClick={(e)=>{e.stopPropagation();onUnmute(e);}}
+                            style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",transition:"color .12s",lineHeight:0,flexShrink:0}}
+                            onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
+                            onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
+                          >
+                            <Ic name="Volume2" size={16}/>
+                          </span>
+                        </Tip>
                       )}
                     </div>
                   );
@@ -1661,6 +1990,8 @@ function FlyingIcon({startX,startY,endX,endY,duration}){
 function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
   const[open,setOpen]=useState(false);
   const ref=useRef(null);
+  // Live favorites — see MusicSelect for the full rationale.
+  const favs=useFavorites();
   useEffect(()=>{
     if(!open)return;
     const handler=(e)=>{if(ref.current&&!ref.current.contains(e.target))setOpen(false);};
@@ -1669,8 +2000,13 @@ function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
   },[open]);
   const currentVoice=voices.find(v=>v.value===value);
   const currentGender=currentVoice?currentVoice.gender:null;
-  const[expandedGender,setExpandedGender]=useState(currentGender);
-  useEffect(()=>{if(open)setExpandedGender(currentGender);},[open,currentGender]);
+  // When the current voice is favorited, auto-expand Favorites. Else
+  // open the current voice's gender section so the agent sees their
+  // pick highlighted without having to navigate.
+  const _voiceIsFavorite=currentVoice&&(favs.voices||[]).includes(currentVoice.value);
+  const _initialExpandedVoice=_voiceIsFavorite?"favorites":currentGender;
+  const[expandedGender,setExpandedGender]=useState(_initialExpandedVoice);
+  useEffect(()=>{if(open)setExpandedGender(_voiceIsFavorite?"favorites":currentGender);},[open,currentGender,_voiceIsFavorite]);
   // Trigger label — voice name (no descriptor — closed trigger
   // should stay compact). "Aria" / "Sonia" / "None".
   const displayLabel=(value==="none"||!value)?"None":(currentVoice?currentVoice.label:value.charAt(0).toUpperCase()+value.slice(1));
@@ -1680,10 +2016,20 @@ function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
     {gender:"female",label:"Female"},
     {gender:"male",  label:"Male"},
   ];
-  const grouped=GROUPS.map(g=>({
+  const baseGrouped=GROUPS.map(g=>({
     ...g,
     voices:voices.filter(v=>v.gender===g.gender),
   })).filter(g=>g.voices.length>0);
+  // Pinned "Favorites" group — only present when the agent has
+  // starred at least one voice. Pulls from saved favorite values in
+  // the order they were starred. Uses gender:"favorites" as the
+  // expand-key so it co-exists with the gender sections cleanly.
+  const favVoices=(favs.voices||[])
+    .map(val=>voices.find(v=>v.value===val))
+    .filter(Boolean);
+  const grouped=favVoices.length>0
+    ? [{gender:"favorites",label:"Favorites",voices:favVoices},...baseGrouped]
+    : baseGrouped;
   const triggerStyle={
     ...fieldInputStyle(),
     textAlign:"left",
@@ -1711,22 +2057,22 @@ function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
       </button>
       {open&&(
         <div className="vp-scroll-dark" style={{position:"absolute",top:"100%",left:0,right:0,background:"#181426",border:"1px solid #2d2640",borderTop:"none",borderRadius:"0 0 6px 6px",boxShadow:"0 14px 30px rgba(0,0,0,.5)",zIndex:50,maxHeight:340,overflowY:"auto",padding:0}}>
-          {/* None row */}
+          {/* "None" — top-of-dropdown "no voice" option. Same styling
+              treatment as MusicSelect's None row: looks like a sibling
+              of category headers (chevron-sized icon, same padding,
+              same text weight), with a muted-speaker icon signaling
+              "no audio selected." */}
           {(()=>{
             const selected=value==="none"||!value;
             return (
               <div
                 onClick={()=>{if(!selected)onChange("none");setOpen(false);}}
-                // Visually match the voice/track rows: same fontSize
-                // (11.5), same dimmer base color (#94a3b8), same
-                // minHeight (34). None is "just another row" rather
-                // than a heading-style entry.
-                style={{padding:"9px 12px 9px 28px",minHeight:34,boxSizing:"border-box",display:"flex",alignItems:"center",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:"transparent",position:"relative",fontWeight:selected?600:400,letterSpacing:".1px"}}
-                onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.10)";e.currentTarget.style.color="#fff";}}}
-                onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=selected?"#a5b4fc":"#94a3b8";}}
+                style={{padding:"9px 12px 9px 9px",minHeight:34,boxSizing:"border-box",display:"flex",alignItems:"center",fontSize:12.5,color:selected?"#a5b4fc":"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s, border-left-color .12s",background:"transparent",fontWeight:selected?600:500,letterSpacing:".1px",borderLeft:"3px solid "+(selected?"#5a52e0":"transparent"),gap:6}}
+                onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.08)";e.currentTarget.style.color="#fff";}}}
+                onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=selected?"#a5b4fc":"#cbd5e1";}}
               >
-                {selected&&(<span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1}}>✓</span>)}
-                None
+                <Ic name="VolumeX" size={10} style={{color:"#64748b",flexShrink:0}}/>
+                <span>None</span>
               </div>
             );
           })()}
@@ -1738,70 +2084,57 @@ function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
               <div key={g.gender} style={{borderTop:"1px solid #2d2640"}}>
                 <div
                   onClick={()=>setExpandedGender(expanded?null:g.gender)}
-                  style={{padding:"9px 12px",fontSize:12.5,color:"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:expanded?"#241e3a":"transparent",fontWeight:500,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}
-                  onMouseEnter={e=>{e.currentTarget.style.background=expanded?"#2c2547":"rgba(90,82,224,.08)";}}
-                  onMouseLeave={e=>{e.currentTarget.style.background=expanded?"#241e3a":"transparent";}}
+                  // Two-state bg matching MusicSelect — see that
+                  // component for the rationale. Keeps category
+                  // headers always visually distinct from voice rows.
+                  style={{padding:"9px 12px",fontSize:12.5,color:"#cbd5e1",cursor:"pointer",transition:"background .12s, color .12s",background:expanded?"#241e3a":"#1c172a",fontWeight:500,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}
+                  onMouseEnter={e=>{e.currentTarget.style.background=expanded?"#2c2547":"#241e3a";}}
+                  onMouseLeave={e=>{e.currentTarget.style.background=expanded?"#241e3a":"#1c172a";}}
                 >
                   <span style={{display:"inline-flex",alignItems:"center",gap:6}}>
                     <Ic name="ChevronDown" size={10} style={{color:"#64748b",transform:expanded?"rotate(0)":"rotate(-90deg)",transition:"transform .15s"}}/>
                     {g.label}
                   </span>
-                  <span style={{fontSize:10,color:"#475569",fontWeight:500}}>{g.voices.length} voices</span>
+                  <span style={{fontSize:10,color:"#475569",fontWeight:500}}>{g.voices.length} {g.voices.length===1?"Voice":"Voices"}</span>
                 </div>
                 {expanded&&g.voices.map(v=>{
                   const selected=value===v.value;
-                  // Row layout: flex row with three pieces.
-                  //   LEFT inline-flex:  [10px gutter] ✓-slot + name + (optional) 🔊
-                  //   RIGHT:             descriptor pinned to the right
-                  // The 🔊 icon sits BETWEEN the name and the
-                  // descriptor with equal gap on both sides of the
-                  // name (10/10). When the icon disappears (audio
-                  // unmuted) the descriptor stays anchored to the
-                  // right edge — no reflow that pushes other rows
-                  // around. ✓-slot reserves a fixed 14px width even
-                  // when not selected so names align across rows.
-                  // No selected-row background — it competed with
-                  // the category header color; the ✓ + purple text
-                  // already mark selection clearly.
+                  const isFavorited=(favs.voices||[]).includes(v.value);
+                  // Row layout (May 2026 favorites rework):
+                  //   LEFT cluster: star + name + (selected ? unmute icon)
+                  //   RIGHT: descriptor (right-aligned, fixed slot)
+                  // Selection marker = 3px purple LEFT BORDER (replaces
+                  // the old ✓-slot). Star slot is always present, so
+                  // every row's title aligns down a single vertical
+                  // column. Purple text + 600 weight on the selected
+                  // row still differentiates it without re-using a
+                  // background color that would compete with the
+                  // category-header backgrounds.
                   return (
                     <div
                       key={v.value}
                       onClick={()=>{if(!selected)onChange(v.value);/* keep open for audition */}}
-                      // minHeight locks the row at 34px regardless of
-                      // whether the icon is present, so selecting a
-                      // row doesn't push siblings around.
-                      style={{padding:"9px 12px",minHeight:34,boxSizing:"border-box",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s",background:"transparent",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #2d2640",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}
+                      style={{padding:"9px 12px 9px 9px",minHeight:34,boxSizing:"border-box",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s, border-left-color .12s",background:"transparent",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #2d2640",borderLeft:"3px solid "+(selected?"#5a52e0":"transparent"),display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}
                       onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.10)";e.currentTarget.style.color="#fff";}}}
-                      // mouseLeave always resets — gating on !selected
-                      // left the hover bg "stuck" when the user
-                      // clicked an unselected row (selection flipped
-                      // mid-leave, so the cleanup branch bailed out).
                       onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=selected?"#a5b4fc":"#94a3b8";}}
                     >
                       <span style={{display:"inline-flex",alignItems:"center",gap:10,minWidth:0}}>
-                        <span style={{width:14,display:"inline-flex",justifyContent:"center",color:"#5a52e0",fontSize:11,fontWeight:900,lineHeight:1,flexShrink:0}}>{selected?"✓":""}</span>
+                        <FavoriteStar
+                          favorited={isFavorited}
+                          onClick={()=>toggleFavorite("voices",v.value)}
+                        />
                         <span>{v.label}</span>
-                        {/* Reserved 16x16 icon slot on the SELECTED
-                            row only. Always rendered while selected
-                            so clicking unmute (which hides the icon
-                            but keeps the slot) doesn't collapse the
-                            row's flex gap — eliminates the horizontal
-                            shift the agent was seeing on click. */}
-                        {selected&&(
-                          <span style={{width:16,height:16,display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0,lineHeight:0}}>
-                            {audioMuted&&onUnmute&&(
-                              <Tip text="Unmute" pos="top" delay={300} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
-                                <span
-                                  onClick={(e)=>{e.stopPropagation();onUnmute(e);}}
-                                  style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",transition:"color .12s",lineHeight:0}}
-                                  onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
-                                  onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
-                                >
-                                  <Ic name="Volume2" size={16}/>
-                                </span>
-                              </Tip>
-                            )}
-                          </span>
+                        {selected&&audioMuted&&onUnmute&&(
+                          <Tip text="Unmute" pos="top" delay={300} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
+                            <span
+                              onClick={(e)=>{e.stopPropagation();onUnmute(e);}}
+                              style={{display:"inline-flex",alignItems:"center",justifyContent:"center",color:"#5a52e0",cursor:"pointer",transition:"color .12s",lineHeight:0,flexShrink:0}}
+                              onMouseEnter={e=>{e.currentTarget.style.color="#F4BD58";}}
+                              onMouseLeave={e=>{e.currentTarget.style.color="#5a52e0";}}
+                            >
+                              <Ic name="Volume2" size={16}/>
+                            </span>
+                          </Tip>
                         )}
                       </span>
                       <span style={{fontSize:10.5,color:selected?"#a5b4fc":"#64748b",fontWeight:400,letterSpacing:".1px",flexShrink:0}}>
@@ -2629,7 +2962,25 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // Luxury but heard Cinematic because cross-style fallback kicked in"
   // confusion. Flip back to whatever you want once each style has its
   // own curated track.
-  const[music,setMusic]=useState(_init.music||_initialTypePrefs.music||"cinematic");
+  // Default music — three-step resolution:
+  //   1. _init.music — exact value the post was saved with (when
+  //      editing an existing post, always honor)
+  //   2. type-specific saved pref (photo/carousel/video each can have
+  //      their own preferred default)
+  //   3. Agent's FAVORITES — if any music tracks starred, pick one
+  //      AT RANDOM on each new-post open. This gives variety in the
+  //      agent's social feed (algorithm penalizes formulaic content)
+  //      while staying inside the curated set they pre-approved.
+  //   4. Hard fallback to "lounge-1" (Cinematic Time Lapse) — the
+  //      proven good default everyone gets out of the box.
+  // Random pick uses `_init?.id ? deterministic : Math.random()` — a
+  // post being EDITED keeps its existing music; only fresh-new posts
+  // get a random pick from favorites.
+  const _favs=React.useMemo(()=>readFavorites(),[]);
+  const _favMusic=_favs.music||[];
+  const _defaultMusic=_initialTypePrefs.music
+    ||(_favMusic.length>0?_favMusic[Math.floor(Math.random()*_favMusic.length)]:"lounge-1");
+  const[music,setMusic]=useState(_init.music||_defaultMusic);
   // Stage 4 music library. Loaded from /social-marketing/music-tracks
   // whenever the music style changes. When the library has at least
   // one track with available=true (file is on disk), we play the real
@@ -2661,7 +3012,13 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // they can crank to high for solo voice or drop to low when they
   // want music to feel more present.
   const[voiceVolume,setVoiceVolume]=useState(_init.voiceVolume||_userPrefs.voiceVolume||"medium");
-  const VOICE_VOLUME_LEVELS={low:0.45,medium:0.75,high:1.00};
+  // Bumped from 0.45/0.75/1.00 so agents auditioning voices hear
+  // them clearly even at "low" without needing to crank system
+  // volume. With per-voice compensation (VOICE_GAIN_COMPENSATION)
+  // also applied, all voices land at the same perceived loudness
+  // at each slider position. Final gain is clamped to 1.0 in the
+  // audition effect so the British voices don't clip at high.
+  const VOICE_VOLUME_LEVELS={low:0.65,medium:0.88,high:1.00};
   const musicAudioRef=useRef(null);
   useEffect(()=>{
     const el=musicAudioRef.current;
@@ -2704,12 +3061,17 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   },[musicVolume]);
   // Live volume changes for both voice playback paths — voice sample
   // (audition) and synthesized-narration <audio>. Both update without
-  // restarting so the agent can adjust while listening.
+  // restarting so the agent can adjust while listening. Per-voice
+  // loudness compensation is applied so e.g. Sonia (British female)
+  // sounds at the same perceived volume as Aria when the slider is
+  // at the same step.
   useEffect(()=>{
-    const v=VOICE_VOLUME_LEVELS[voiceVolume]??VOICE_VOLUME_LEVELS.medium;
+    const slider=VOICE_VOLUME_LEVELS[voiceVolume]??VOICE_VOLUME_LEVELS.medium;
+    const gain=VOICE_GAIN_COMPENSATION[voice]??1.0;
+    const v=Math.min(1,slider*gain);
     if(voiceSampleRef.current)voiceSampleRef.current.volume=v;
     if(synthAudioRef.current)synthAudioRef.current.volume=v;
-  },[voiceVolume]);
+  },[voiceVolume,voice]);
   // Fetch the full library ONCE per modal mount. The MusicSelect
   // dropdown needs all tracks grouped by category; the resolver
   // below picks one of them based on current `music`. Refetching on
@@ -2750,7 +3112,13 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // narration. Script is auto-generated from MLS data, editable
   // inline. Phase 2 ships script + voice id to the backend → Azure
   // Speech Service → MP3 cached on our CDN → mixed into the post.
-  const[voice,setVoice]=useState(_init.voice||_initialTypePrefs.voice||"aria");
+  // Default voice — same three-step resolution as music EXCEPT we
+  // don't randomize voice favorites. Voice character is a strong
+  // brand-identity choice; randomizing it would feel sloppy across
+  // a series of posts. Take the FIRST starred voice instead — gives
+  // the agent a stable signature voice until they explicitly change.
+  const _favVoice=(_favs.voices||[])[0];
+  const[voice,setVoice]=useState(_init.voice||_initialTypePrefs.voice||_favVoice||"aria");
   // Preview state — when the agent clicks PREVIEW at the bottom of
   // the modal, we synthesize the narration via Azure and start a
   // synchronized in-modal playback: photo carousel restarts, music
@@ -2764,7 +3132,10 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     audioUrl:_init.narrationAudioUrl,
     scriptAtSynth:_init.narrationScript||"",
     voiceAtSynth:_init.voice||"aria",
-    rateAtSynth:_init.tone==="energetic"?"fast":_init.tone==="luxury"?"slow":"medium",
+    // Voice rate is always 'medium' — see runPreview comment.
+    // Stored for the cache-staleness check so reopening a post
+    // with an already-synthesized narration doesn't re-burn quota.
+    rateAtSynth:"medium",
     mock:false,
   }:null);
   // Single state for the whole Preview lifecycle: flips true the
@@ -2800,15 +3171,44 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   const[voiceSamplePlaying,setVoiceSamplePlaying]=useState(false);
   const voiceSampleRef=useRef(null);
   const lastSampledVoiceRef=useRef(_init.voice||"aria");
+  // When the agent picks a voice while audio is muted, remember it so
+  // we can play the sample as soon as they unmute. Previously the
+  // voice-change effect would early-return on mute and the sample
+  // never queued up — agents had to re-select the voice after
+  // unmuting. Storing the deferred voice here means: pick voice
+  // (muted, silent) → tap unmute → sample plays automatically.
+  const pendingVoiceSampleRef=useRef(null);
   useEffect(()=>{
+    // Three triggers this effect handles:
+    //   (a) Voice dropdown changed AND audio unmuted → play sample now
+    //   (b) Voice dropdown changed AND audio muted → DEFER (queue)
+    //   (c) Agent just unmuted AND we have a queued voice → play it now
     // First mount: don't auto-play. Only play when the user CHANGES
-    // the voice dropdown after the modal is open.
-    if(lastSampledVoiceRef.current===voice)return;
-    lastSampledVoiceRef.current=voice;
-    if(audioMuted||voice==="none")return;
+    // the voice dropdown after the modal is open, or unmutes after
+    // having queued a deferred sample.
+    const voiceChanged=lastSampledVoiceRef.current!==voice;
+    const queuedVoice=pendingVoiceSampleRef.current;
+    const justUnmuted=!audioMuted&&!!queuedVoice;
+    if(!voiceChanged&&!justUnmuted)return;
+    // Decide which voice to actually play (or queue) and update bookkeeping.
+    let voiceToPlay=null;
+    if(voiceChanged){
+      lastSampledVoiceRef.current=voice;
+      if(voice==="none"){pendingVoiceSampleRef.current=null;return;}
+      if(audioMuted){
+        // Defer — wait for unmute.
+        pendingVoiceSampleRef.current=voice;
+        return;
+      }
+      voiceToPlay=voice;
+    }else if(justUnmuted){
+      voiceToPlay=queuedVoice;
+    }
+    pendingVoiceSampleRef.current=null;
+    if(!voiceToPlay||voiceToPlay==="none")return;
     const el=voiceSampleRef.current;
     if(!el){
-      console.warn("[social] voice sample audio element not mounted — cannot play",voice);
+      console.warn("[social] voice sample audio element not mounted — cannot play",voiceToPlay);
       return;
     }
     // Hard-stop whatever was playing before swapping src. Without
@@ -2820,19 +3220,29 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     try{el.pause();}catch{}
     el.currentTime=0;
     const base=window.VELOCITY_API_BASE||"http://localhost:3000";
-    const url=`${base}/voice-samples/${voice}.mp3?t=${Date.now()}`;
-    console.log("[social] playing voice sample:",voice,"→",url,"volume=",voiceVolume);
+    const url=`${base}/voice-samples/${voiceToPlay}.mp3?t=${Date.now()}`;
+    // Per-voice gain compensation. Azure's neural voices render at
+    // different intrinsic loudness levels (Sonia in particular is
+    // ~3 dB quieter than the en-US set). VOICE_GAIN_COMPENSATION
+    // is multiplied with the slider's linear gain so the agent
+    // hears consistent loudness across voices when auditioning.
+    // Mirror table lives server-side in audio-mux for the rendered
+    // MP4 — change BOTH places or audition won't match the render.
+    const sliderGain=VOICE_VOLUME_LEVELS[voiceVolume]??VOICE_VOLUME_LEVELS.medium;
+    const voiceGain=VOICE_GAIN_COMPENSATION[voiceToPlay]??1.0;
+    const finalGain=Math.min(1,sliderGain*voiceGain);
+    console.log("[social] playing voice sample:",voiceToPlay,"→",url,"slider="+sliderGain,"gain="+voiceGain,"final="+finalGain);
     setVoiceSamplePlaying(true);
     el.src=url;
-    el.volume=VOICE_VOLUME_LEVELS[voiceVolume]??VOICE_VOLUME_LEVELS.medium;
+    el.volume=finalGain;
     el.load();
     el.play().then(()=>{
-      console.log("[social] voice sample playback started:",voice);
+      console.log("[social] voice sample playback started:",voiceToPlay);
     }).catch(err=>{
       // AbortError is expected when a new play() interrupts an
       // in-flight one — not a real failure, swallow quietly.
       if(err?.name!=="AbortError"){
-        console.warn("[social] voice sample play() rejected:",voice,err?.message||err);
+        console.warn("[social] voice sample play() rejected:",voiceToPlay,err?.message||err);
       }
     });
   },[voice,audioMuted]);
@@ -2871,7 +3281,14 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     // the dots would flash for ~10ms and disappear, looking broken).
     setPreviewActive(true);
     try{
-      const rate=tone==="energetic"?"fast":tone==="luxury"?"slow":"medium";
+      // Voice rate ALWAYS medium — never derived from tone. The post
+      // "tone" (Fast/Medium/Slow) controls visual pacing (Ken Burns
+      // slot duration), not speech speed. Azure's "slow" rate
+      // elongates vowels in a way that makes any voice sound robotic
+      // for the short, single-sentence narrations we typically use.
+      // Matches the locked 'medium' rate the render-time synthesis
+      // uses in api/routes/social-posts.ts:564.
+      const rate="medium";
       let pa=previewAudio;
       const stale=!pa||pa.scriptAtSynth!==script||pa.voiceAtSynth!==voice||pa.rateAtSynth!==rate;
       // Synthesize only when there's a voice AND the cached audio
@@ -2916,6 +3333,11 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // preview panel flips this, and the music useEffect re-runs to start
   // playback when unmuted.
   const[audioMuted,setAudioMuted]=useState(true);
+  // Per-render Ken Burns pattern override (0..7) or null for normal
+  // PATTERN_ORDER rotation. Drives both the in-modal preview (so the
+  // agent can scrub patterns visually) AND the render call below —
+  // whatever's set when they click Create gets baked into the MP4.
+  const[patternOverride,setPatternOverride]=useState(null);
   // Mute-button awareness — two-phase animation when the agent
   // clicks unmute inside a dropdown row:
   //   1. A floating Volume2 icon flies from the clicked spot to the
@@ -3407,6 +3829,40 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     }
     return (listing.photos||[]).map((_,i)=>({idx:i,included:i<MAX_POST_PHOTOS}));
   });
+  // Photo quality grades — null until the async grading completes.
+  // Keyed by photo index in listing.photos. Drives both:
+  //   1. A subtle ⚠ badge on flagged photos in the picker grid
+  //   2. Auto-skip flagged photos when picking the default 8 on
+  //      modal open (only fires if the agent hasn't manually
+  //      reordered/toggled photos yet — see _userPickedPhotosRef)
+  const[photoGrades,setPhotoGrades]=useState(null);
+  // Track whether the agent has manually touched photo selection.
+  // If they have, we leave their picks alone even when grades arrive.
+  // Initial useState() default doesn't count as "touched" — only
+  // explicit toggle/reorder via the photo picker or drag handlers.
+  const _userPickedPhotosRef=React.useRef(false);
+  // Kick off grading once per listing. Grades cache module-level so
+  // re-opening the same listing in a new composer is instant. Wrapped
+  // in a single effect with the listing id as the dep so a different
+  // listing triggers a fresh grading pass.
+  React.useEffect(()=>{
+    let cancelled=false;
+    const urls=(listing.photos||[]).slice();
+    if(urls.length===0)return;
+    gradePhotos(urls).then(grades=>{
+      if(cancelled)return;
+      setPhotoGrades(grades);
+      // If we're editing an existing post (photoOrder came from the
+      // DB) OR the agent has already started picking, don't override
+      // their choices. Otherwise re-pick first 8 unflagged.
+      if(_userPickedPhotosRef.current)return;
+      if(Array.isArray(_init.photoOrder)&&_init.photoOrder.length)return;
+      const pickedIdx=new Set(pickFirstUnflagged(grades,MAX_POST_PHOTOS));
+      setPhotoState(prev=>prev.map(p=>({...p,included:pickedIdx.has(p.idx)})));
+    });
+    return()=>{cancelled=true;};
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[listing?.id]);
   const[photoPickerOpen,setPhotoPickerOpen]=useState(false);
   const[draggedPos,setDraggedPos]=useState(null);
   // Position the drop indicator hovers over while dragging — gives
@@ -3429,6 +3885,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // visibly stick to the wrong card. State-driven hover avoids that.
   const[hoveredPos,setHoveredPos]=useState(null);
   const togglePhotoAt=(pos)=>{
+    _userPickedPhotosRef.current=true;  // lock in the agent's choices
     setPhotoState(prev=>{
       const next=prev.map((p,i)=>i===pos?{...p,included:!p.included}:p);
       // At least one photo must remain selected.
@@ -3441,6 +3898,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   };
   const movePhoto=(fromPos,toPos)=>{
     if(fromPos===toPos)return;
+    _userPickedPhotosRef.current=true;  // lock in the agent's choices
     setPhotoState(prev=>{
       const next=[...prev];
       const[moved]=next.splice(fromPos,1);
@@ -3551,10 +4009,11 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   const buildPostBodyForApi=()=>{
     // Persist the cached preview synthesis if it's fresh — saves
     // the server from re-synthesizing on the first render. If
-    // script/voice/tone has changed since the last Preview, omit
-    // it and let the render route synthesize fresh. Same staleness
-    // logic the Preview button uses.
-    const rate=tone==="energetic"?"fast":tone==="luxury"?"slow":"medium";
+    // script/voice has changed since the last Preview, omit it and
+    // let the render route synthesize fresh. Same staleness logic
+    // the Preview button uses. Voice rate is always 'medium' —
+    // tone drives video pacing, not speech speed.
+    const rate="medium";
     const previewFresh=!!previewAudio?.audioUrl
       && previewAudio.scriptAtSynth===narrationScript
       && previewAudio.voiceAtSynth===voice
@@ -3720,7 +4179,12 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     if(postType==="video"&&window.vSocialApi&&renderId){
       (async()=>{
         try{
-          await window.vSocialApi.renderPost(renderId);
+          // Forward the composer's current Ken Burns override (if any)
+          // so the rendered MP4 uses whatever pattern the agent had
+          // selected in the preview when they hit Create. null = use
+          // the normal PATTERN_ORDER rotation server-side.
+          const _body=typeof patternOverride==="number"?{patternOverride}:undefined;
+          await window.vSocialApi.renderPost(renderId,_body);
         }catch(e){
           // Render submission failed (commonly: Shotstack rejected our
           // edit JSON, or our key is invalid). Surface a toast so the
@@ -3823,7 +4287,18 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               onToggleMute={()=>setAudioMuted(m=>!m)}
               muteFlash={muteFlash}
               postType={postType}
+              patternOverride={patternOverride}
             />
+            {/* Pattern test buttons (P1-P8 + Mix) removed May 2026 —
+                they were a debugging affordance while we were
+                isolating which Ken Burns pattern was causing the
+                30fps choppiness. That work is finished (we're at
+                60fps + tamed motion + lanczos3 upscaling) so the
+                buttons are no longer needed. The plumbing remains:
+                patternOverride state, the renderPost body param,
+                and the worker's per-job override handling — so we
+                can reintroduce the UI quickly if we need to debug
+                a future pattern issue. */}
             {/* Stage 4: real-music playback in the preview. Hidden
                 <audio> element drives MP3 playback when the library has
                 a track for the current style. The audio tag's `muted`
@@ -3868,7 +4343,11 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 src handles both data: URLs (mock + small live outputs)
                 and absolute https:// URLs (future S3-backed live mode). */}
             {(()=>{
-              const rate=tone==="energetic"?"fast":tone==="luxury"?"slow":"medium";
+              // Voice rate is locked to 'medium' (tone drives video
+              // pacing, not speech speed). Keep the check in place
+              // for cache hits from older preview blobs that still
+              // carry a non-medium rateAtSynth.
+              const rate="medium";
               const fresh=!!previewAudio?.audioUrl
                 && previewAudio.scriptAtSynth===narrationScript
                 && previewAudio.voiceAtSynth===voice
@@ -4188,6 +4667,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       style={{position:"absolute",top:0,right:0,width:20,height:20,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",opacity:hoveredPos===pos?1:0,transition:"opacity .15s, color .15s",color:"rgba(255,255,255,.85)",zIndex:2,pointerEvents:hoveredPos===pos?"auto":"none",filter:"drop-shadow(0 1px 3px rgba(0,0,0,.95)) drop-shadow(0 0 4px rgba(0,0,0,.7))"}}>
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
                     </div>
+                    <PhotoQualityBadge grade={photoGrades?photoGrades[p.idx]:null}/>
                   </div>
                 ))}
               </div>
@@ -4222,7 +4702,11 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 {(()=>{
                   const includedCount=photoState.filter(p=>p.included).length;
                   if(postType==="photo")return "Single Photo";
-                  const slot=tone==="energetic"?2000:tone==="luxury"?5000:3500;
+                  // Slot match TONE_PRESETS / SLOT_MS_BY_TONE (Fast 6.0s,
+                  // Medium 7.5s, Slow 9.0s). Old 2000/3500/5000 values
+                  // here were stale and produced a duration label that
+                  // didn't match the actual rendered MP4 length.
+                  const slot=tone==="energetic"?6000:tone==="luxury"?9000:7500;
                   const included=includedCount||1;
                   if(postType==="carousel"){
                     // Auto-cycle duration for the preview = slot × N
@@ -4284,7 +4768,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   // When previewActive flips false, React re-renders
                   // with the correct (hover or default) style; no
                   // stuck-imperative-color bug.
-                  style={{background:previewActive?"#100c20":(previewHovered?"#5a52e0":"transparent"),border:"1.5px solid #5a52e0",color:previewActive?"#5a52e0":(previewHovered?"#fff":"#5a52e0"),padding:"9px 19px 9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,minWidth:150,boxSizing:"border-box"}}
+                  style={{background:previewActive?"#100c20":(previewHovered?"#5a52e0":"transparent"),border:"1.5px solid #5a52e0",color:previewActive?"#5a52e0":(previewHovered?"#fff":"#5a52e0"),padding:"9px 19px 9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,minWidth:150,minHeight:38,boxSizing:"border-box"}}
                   onMouseEnter={()=>setPreviewHovered(true)}
                   onMouseLeave={()=>setPreviewHovered(false)}
                 >
@@ -4362,7 +4846,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     we used to silently allow (now ignored by the
                     regenerate() busy guard, but the disabled visual
                     is the real fix). */}
-                <button onClick={regenerate} disabled={captionBusy} style={{width:"100%",background:captionBusy?"#100c20":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:captionBusy?"#5a52e0":"#cbd5e1",fontSize:12,fontWeight:700,cursor:captionBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px"}} onMouseEnter={e=>{if(captionBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(captionBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
+                <button onClick={regenerate} disabled={captionBusy} style={{width:"100%",minHeight:40,background:captionBusy?"#100c20":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:captionBusy?"#5a52e0":"#cbd5e1",fontSize:12,fontWeight:700,cursor:captionBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px",boxSizing:"border-box"}} onMouseEnter={e=>{if(captionBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(captionBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
                   {captionBusy?(
                     <span className="v-busydots" aria-label="Generating"><span/><span/><span/></span>
                   ):(<>
@@ -4410,7 +4894,11 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   {/* Check FHA link removed from header — see caption
                       header for rationale. Lint code paths preserved. */}
                   {(()=>{
-                    const slot=tone==="energetic"?2000:tone==="luxury"?5000:3500;
+                    // Slot match TONE_PRESETS / SLOT_MS_BY_TONE. Old
+                    // 2000/3500/5000 values were stale and made the
+                    // narration budget counter under-shoot the real
+                    // video length by ~half.
+                    const slot=tone==="energetic"?6000:tone==="luxury"?9000:7500;
                     const included=photoState.filter(p=>p.included).length||1;
                     const loopSec=Math.round(slot*(included+1)/1000);
                     const budget=computeNarrationBudget({tone,photoCount:included});
@@ -4505,7 +4993,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       if(elapsed<450)await new Promise(r=>setTimeout(r,450-elapsed));
                       setNarrationBusy(false);
                     }
-                  }} disabled={narrationBusy} style={{width:"100%",background:narrationBusy?"#100c20":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:narrationBusy?"#5a52e0":"#cbd5e1",fontSize:12,fontWeight:700,cursor:narrationBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px"}} onMouseEnter={e=>{if(narrationBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(narrationBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
+                  }} disabled={narrationBusy} style={{width:"100%",minHeight:40,background:narrationBusy?"#100c20":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:narrationBusy?"#5a52e0":"#cbd5e1",fontSize:12,fontWeight:700,cursor:narrationBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px",boxSizing:"border-box"}} onMouseEnter={e=>{if(narrationBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(narrationBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
                     {narrationBusy?(
                       <span className="v-busydots" aria-label="Generating"><span/><span/><span/></span>
                     ):(<>
@@ -4559,7 +5047,9 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
         <PhotoPickerModal
           allPhotos={listing.photos||[]}
           photoState={photoState}
+          photoGrades={photoGrades}
           onTogglePhoto={(idx)=>{
+            _userPickedPhotosRef.current=true;
             setPhotoState(prev=>{
               const pos=prev.findIndex(p=>p.idx===idx);
               if(pos<0)return prev;
@@ -4594,7 +5084,29 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
 // the post; selected photos appear in the Tools panel strip in the
 // post-generator. Modal scrolls vertically when there are many
 // photos (50+ on production listings).
-function PhotoPickerModal({allPhotos,photoState,onTogglePhoto,onClose}){
+// ── Photo quality badge ────────────────────────────────────────────
+// Small ⚠ icon overlay shown on flagged photos. Three categories
+// map to two visible states:
+//   borderline → subtle yellow badge ("OK but could be sharper")
+//   poor / portrait → orange badge ("low quality — consider swapping")
+//   good / unknown → no badge
+// Tooltip on hover lists the specific issues from grade.issues.
+// `grade` may be null while photos are still being graded async —
+// in that case we render nothing (no flicker).
+function PhotoQualityBadge({grade}){
+  if(!grade||!grade.category)return null;
+  if(grade.category==="good"||grade.category==="unknown")return null;
+  const isSerious=grade.category==="poor"||grade.category==="portrait";
+  const color=isSerious?"#f97316":"#fbbf24";  // orange vs yellow
+  const tip=(grade.issues||[]).join(" · ")||"Quality issue";
+  return (
+    <div title={tip} style={{position:"absolute",bottom:4,left:4,width:18,height:18,borderRadius:9,background:"rgba(15,12,32,.85)",border:"1px solid "+color,display:"flex",alignItems:"center",justifyContent:"center",color:color,boxShadow:"0 2px 6px rgba(0,0,0,.5)",pointerEvents:"auto",cursor:"help",zIndex:2}}>
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+    </div>
+  );
+}
+
+function PhotoPickerModal({allPhotos,photoState,photoGrades,onTogglePhoto,onClose}){
   const[mounted,setMounted]=useState(false);
   useEffect(()=>{const t=setTimeout(()=>setMounted(true),60);return()=>clearTimeout(t);},[]);
   const includedSet=new Set(photoState.filter(p=>p.included).map(p=>p.idx));
@@ -4640,6 +5152,7 @@ function PhotoPickerModal({allPhotos,photoState,onTogglePhoto,onClose}){
                 <div style={{position:"absolute",top:8,right:8,width:24,height:24,borderRadius:12,background:sel?"#F4BD58":"rgba(0,0,0,.55)",border:sel?"none":"1.5px solid rgba(255,255,255,.5)",display:"flex",alignItems:"center",justifyContent:"center",color:sel?"#1a2029":"#fff",boxShadow:"0 2px 8px rgba(0,0,0,.4)"}}>
                   {sel?<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>:<Ic name="Plus" size={12}/>}
                 </div>
+                <PhotoQualityBadge grade={photoGrades?photoGrades[idx]:null}/>
               </div>
             );
           })}
@@ -4753,17 +5266,18 @@ function VideoPreviewModal({videoUrl,posterUrl,addr,onClose,aspectRatio}){
   //     single action instead of fiddling with browser controls.
   const videoRef = React.useRef(null);
   const [ended, setEnded] = React.useState(false);
+  // Playback ended. CRITICAL: do NOT call v.load() here. The <video>
+  // tag has the `autoPlay` attribute on it (so it starts playing
+  // when the modal opens). Calling .load() resets the media element
+  // and the browser's autoplay heuristic immediately re-starts
+  // playback — that's the "keeps looping" bug from previous rounds.
+  // Instead we pause + reset currentTime, then cover the video with
+  // a poster-image overlay (rendered below) so the agent sees the
+  // hero photo + play button, not the video's frozen last frame.
   const handleVideoEnded = () => {
     const v = videoRef.current;
     if (!v) return;
-    try {
-      v.pause();
-      v.currentTime = 0;
-      // load() forces the browser to drop the last-frame buffer and
-      // re-paint the poster image. Setting currentTime alone is
-      // unreliable across Chrome/Safari/Firefox.
-      v.load();
-    } catch { /* ignore */ }
+    try { v.pause(); v.currentTime = 0; } catch { /* ignore */ }
     setEnded(true);
   };
   const handleReplay = () => {
@@ -4804,11 +5318,25 @@ function VideoPreviewModal({videoUrl,posterUrl,addr,onClose,aspectRatio}){
             on hover) so the agent recognizes it as the SAME affordance
             they originally clicked to enter this modal. */}
         {ended ? (
-          <div onClick={handleReplay} title="Replay" style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:80,height:80,borderRadius:"50%",background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",zIndex:2,transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.35)";}}>
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="#fff" style={{marginLeft:4}}>
-              <path d="M8 5l11 7-11 7V5z"/>
-            </svg>
-          </div>
+          <>
+            {/* Poster overlay covers the entire video so the agent
+                doesn't see the frozen last frame. Same aspectRatio
+                as the video so it lines up pixel-perfect. Click
+                anywhere on it (or the play button) to replay. */}
+            <div
+              onClick={handleReplay}
+              title="Replay"
+              style={(()=>{
+                const ar=aspectRatio==="16:9"?"16 / 9":aspectRatio==="1:1"?"1 / 1":"9 / 16";
+                return {position:"absolute",inset:0,aspectRatio:ar,maxHeight:"calc(100vh - 128px)",borderRadius:8,cursor:"pointer",backgroundImage:posterUrl?`url("${posterUrl}")`:"none",backgroundSize:"cover",backgroundPosition:"center",backgroundColor:"#000",zIndex:1};
+              })()}
+            />
+            <div onClick={handleReplay} title="Replay" style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:80,height:80,borderRadius:"50%",background:"rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",zIndex:2,transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.5)";}}>
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="#fff" style={{marginLeft:4}}>
+                <path d="M8 5l11 7-11 7V5z"/>
+              </svg>
+            </div>
+          </>
         ) : null}
       </div>
     </div>
@@ -4838,20 +5366,35 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
   const isVideo=post.postType==="video";
 
   // ── Real render progress tracking ──
-  // While a card is in the rendering state, poll the API for the
-  // BullMQ job's progress percentage. The worker calls
-  // job.updateProgress(pct) per-frame; this surfaces it.
-  // Falls back to undefined when no job is found OR the API is down,
-  // in which case the badge below shows elapsed-time as a fallback.
+  // Polls the API for the BullMQ job's progress per-frame. The poll
+  // runs for ANY video post without a rendered URL — not gated by
+  // createdAt — so re-renders of OLD posts (where createdMsAgo is
+  // hours/days) also surface their progress. Earlier we gated this
+  // by creation age, which meant retry renders on old posts looked
+  // like nothing was happening (no spinner badge).
+  //
+  // Returned state ('active' / 'waiting' / 'completed' / 'failed'
+  // / null) is also stored so the spinner-badge decision below can
+  // use the authoritative "is there an active job?" signal instead
+  // of guessing from creation time.
   const[renderProgress,setRenderProgress]=React.useState(null);
-  const _expectingRenderRaw=isVideo&&!post.renderedVideoUrl&&createdMsAgo<3*60*1000;
+  const[renderState,setRenderState]=React.useState(null);
+  // Brief "retrying…" state shown on the failed badge between the
+  // moment the agent clicks and the moment BullMQ's next poll lands
+  // the new job in 'active'/'waiting' (= rendering badge takes over).
+  // Cleared after 1.5s so rapid double-clicks don't enqueue two jobs.
+  const[cardRetrying,setCardRetrying]=React.useState(false);
+  const _needsRender=isVideo&&!post.renderedVideoUrl;
   React.useEffect(()=>{
-    if(!_expectingRenderRaw||!window.vSocialApi?.getRenderProgress)return;
+    if(!_needsRender||!window.vSocialApi?.getRenderProgress)return;
     let cancelled=false;
     const poll=async()=>{
       try{
         const r=await window.vSocialApi.getRenderProgress(post.id);
-        if(!cancelled&&r&&typeof r.progress==="number")setRenderProgress(r.progress);
+        if(!cancelled&&r){
+          if(typeof r.progress==="number")setRenderProgress(r.progress);
+          if(typeof r.state==="string")setRenderState(r.state);
+        }
       }catch{/* network blip — keep last known progress */}
     };
     poll();
@@ -4860,9 +5403,22 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
     // taneous rendering cards = 20 req/sec on the API — easy.
     const t=setInterval(poll,2500);
     return()=>{cancelled=true;clearInterval(t);};
-  },[_expectingRenderRaw,post.id]);
+  },[_needsRender,post.id]);
   const hasVideo=!!post.renderedVideoUrl;
-  const expectingRender=isVideo&&!hasVideo&&createdMsAgo<3*60*1000;
+  // Spinner badge is shown when either:
+  //   (a) BullMQ has an active or waiting job for this post — covers
+  //       re-renders on OLD posts where createdAt is hours/days ago
+  //   (b) post was created within the last 3 minutes — covers the
+  //       brief window before the first poll lands a state value
+  // Eliminates the "I clicked Retry render on an old post and nothing
+  // shows up" bug (the createdAt-only check returned false).
+  const _hasActiveJob=renderState==="active"||renderState==="waiting";
+  const _recentlyCreated=createdMsAgo<3*60*1000;
+  // cardRetrying covers the brief window between an agent clicking
+  // "retry" on the failed badge and BullMQ surfacing the new job as
+  // active/waiting via the next poll tick — so the failed badge
+  // flips immediately to the rendering badge with no flicker back.
+  const expectingRender=isVideo&&!hasVideo&&(_hasActiveJob||_recentlyCreated||cardRetrying);
   const renderFailed=isVideo&&!hasVideo&&!expectingRender;
   // Precedence: rendering > failed > schedule status > draft. A post
   // mid-render is the most temporally urgent state; agent shouldn't
@@ -4883,10 +5439,9 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
   // shows photo count; Photo just says "Single photo".
   const photoCount=(post.photoOrder||[]).filter(p=>p&&p.included).length||(post.photoOrder||[]).length||0;
   // Slot duration in ms — MUST match TONE_PRESETS in this file AND
-  // SLOT_MS_BY_TONE in crm/render/src/timing.ts. Earlier values
-  // (2000/3500/5000) were stale and produced wrong durations on
-  // the card label vs the actual rendered video.
-  const slot=post.tone==="energetic"?5000:post.tone==="luxury"?8000:6600;
+  // SLOT_MS_BY_TONE in crm/render/src/timing.ts. Schema column is
+  // still `tone`; UI labels show Slow/Medium/Fast.
+  const slot=post.tone==="energetic"?6000:post.tone==="luxury"?9000:7500;
   // Crossfade overlap (20% of slot) gets subtracted from total
   // duration because adjacent photos overlap during the fade.
   // This matches totalDurationSec() in render/src/timing.ts.
@@ -4956,38 +5511,91 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
             const hasRealProgress=typeof renderProgress==="number"&&renderProgress>0;
             const pctLabel=hasRealProgress?`${Math.round(renderProgress)}%`:"";
             return (
-              <div title={hasRealProgress?`${Math.round(renderProgress)}% complete. Card flips to a play button automatically when finished.`:"Render is starting. This card will flip to a play button automatically when finished."} style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(15,12,32,.85)",border:"1px solid rgba(90,82,224,.5)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)",zIndex:4}}>
-                {/* Dots — centered horizontally + vertically within
-                    the upper portion. Use margin-top to push slightly
-                    above the geometric center so the dots+% pair
-                    reads as visually centered. */}
-                <span className="v-busydots" style={{color:"#5a52e0",marginTop:hasRealProgress?-4:0}}><span/><span/><span/></span>
-                {/* Percentage — small text below the dots, inside
-                    the circle, near the bottom edge. Hidden while
-                    we're waiting on the first BullMQ tick. */}
-                {hasRealProgress?(
-                  <div style={{fontSize:10,fontWeight:700,color:"#fff",letterSpacing:".3px",marginTop:2,lineHeight:1}}>
-                    {pctLabel}
-                  </div>
-                ):null}
+              // Wrapper centers a vertical stack on the card: the
+              // circular badge on top, a small "1080p · 60fps" tag
+              // below it. The tag tells the agent what they're
+              // getting — Full-HD 60fps render, not some downscaled
+              // preview — so they're calmer waiting through the
+              // 30-90s render window.
+              <div title={hasRealProgress?`${Math.round(renderProgress)}% complete. Card flips to a play button automatically when finished.`:"Render is starting. This card will flip to a play button automatically when finished."} style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",display:"flex",flexDirection:"column",alignItems:"center",gap:7,zIndex:4,pointerEvents:"none"}}>
+                <div style={{position:"relative",width:62,height:62,borderRadius:"50%",background:"rgba(15,12,32,.85)",border:"1px solid rgba(90,82,224,.5)",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)"}}>
+                  {/* Dots — absolute-centered in the circle. Using
+                      position instead of flex column so the dots stay
+                      in the GEOMETRIC center of the badge no matter
+                      whether the percentage row is present, and the
+                      percentage anchors below without pushing the
+                      dots up. */}
+                  <span className="v-busydots" style={{color:"#5a52e0",position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)"}}><span/><span/><span/></span>
+                  {/* Percentage — horizontally centered, vertically
+                      centered between the dots' bottom edge and the
+                      circle's bottom edge. Math: dots are 8px tall
+                      centered at 50% (so dots bottom at ~56%);
+                      circle bottom at 100%; midpoint = ~78%. The
+                      translateY(-50%) puts the text's vertical
+                      center exactly on that 78% line.
+                      Reads as part of the badge: same color as the
+                      spinner dots (brand purple), bumped to weight
+                      800, and the badge's purple-tinted border now
+                      visually frames both the dots AND the
+                      percentage as one unit. Hidden until we have
+                      a real % from BullMQ so we don't show "0%"
+                      during warm-up. */}
+                  {hasRealProgress?(
+                    <div style={{position:"absolute",top:"78%",left:0,right:0,transform:"translateY(-50%)",textAlign:"center",fontSize:10,fontWeight:800,color:"#a78bfa",letterSpacing:".3px",lineHeight:1}}>
+                      {pctLabel}
+                    </div>
+                  ):null}
+                </div>
+                {/* Format tag — small caps under the badge. Agents
+                    asked for the friendly consumer-facing wording
+                    ("High Quality HD Video") instead of just "HD",
+                    so non-technical real-estate users immediately
+                    understand they're getting premium output, plus
+                    the explicit 60fps signal of smooth motion.
+                    Bumped to 91% white and added a stronger dark
+                    halo via two stacked text-shadows so the label
+                    is readable over any cover image. */}
+                <div style={{fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,.91)",letterSpacing:".5px",textTransform:"uppercase",textShadow:"0 1px 2px rgba(0,0,0,.9), 0 2px 8px rgba(0,0,0,.7)",whiteSpace:"nowrap"}}>
+                  High Quality HD Video · 60fps
+                </div>
               </div>
             );
           }
           if(renderFailed){
-            // Failed-render affordance — small red badge centered so
-            // the agent sees something is wrong at a glance. Clicking
-            // the card opens the detail panel which has the big Retry
-            // button. We don't put a retry button HERE because cards
-            // are small and a primary action inside a clickable card
-            // makes the click target ambiguous.
+            // Failed-render badge — same 62×62 size and centered
+            // position as the play / rendering badges so the visual
+            // doesn't shift between states. Clicking auto-fires a
+            // new render in place (no navigation, no modal); the
+            // badge flips to the rendering spinner as soon as the
+            // job is queued. e.stopPropagation prevents the card's
+            // click-to-open-detail handler from also firing.
             return (
-              <div title="The render didn't finish. Open the post to retry." style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",display:"flex",flexDirection:"column",alignItems:"center",gap:8,zIndex:4}}>
-                <div style={{width:54,height:54,borderRadius:"50%",background:"rgba(220,38,38,.92)",border:"1px solid rgba(255,255,255,.2)",display:"flex",alignItems:"center",justifyContent:"center",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)",color:"#fff"}}>
-                  <Ic name="AlertTriangle" size={22}/>
-                </div>
-                <div style={{padding:"3px 10px",background:"rgba(15,12,32,.88)",borderRadius:11,fontSize:9.5,fontWeight:700,color:"#fff",letterSpacing:".3px",textTransform:"uppercase",backdropFilter:"blur(6px)",boxShadow:"0 4px 10px rgba(0,0,0,.4)",whiteSpace:"nowrap"}}>
-                  Tap to retry
-                </div>
+              <div onClick={async(e)=>{
+                e.stopPropagation();
+                if(cardRetrying)return;        // prevent double-queue
+                if(!window.vSocialApi?.renderPost)return;
+                setCardRetrying(true);
+                try{
+                  await window.vSocialApi.renderPost(post.id);
+                  // Reset render state so the rendering badge takes
+                  // over on the next poll tick (~2.5s).
+                  setRenderProgress(null);
+                  setRenderState("waiting");
+                }catch(err){
+                  console.warn("[social] card retry failed:",err?.message||err);
+                }finally{
+                  // Brief cool-down so a rapid double-click doesn't
+                  // enqueue two jobs. The badge auto-flips to the
+                  // rendering spinner via setRenderState above, so
+                  // the agent won't see this "retrying" state long.
+                  setTimeout(()=>setCardRetrying(false),1500);
+                }
+              }} title={cardRetrying?"Re-queuing render…":"Render failed — click to retry"} style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(220,38,38,.92)",border:"1px solid rgba(255,255,255,.2)",display:"flex",alignItems:"center",justifyContent:"center",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)",color:"#fff",cursor:cardRetrying?"wait":"pointer",zIndex:4,transition:"background .15s, transform .15s"}} onMouseEnter={e=>{if(cardRetrying)return;e.currentTarget.style.background="#dc2626";e.currentTarget.style.transform="translate(-50%,-50%) scale(1.05)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(220,38,38,.92)";e.currentTarget.style.transform="translate(-50%,-50%) scale(1)";}}>
+                {cardRetrying?(
+                  <span className="v-busydots" style={{color:"#fff"}}><span/><span/><span/></span>
+                ):(
+                  <Ic name="RotateCcw" size={24}/>
+                )}
               </div>
             );
           }
@@ -5365,15 +5973,23 @@ function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,
   const isVideo=post.postType==="video";
   const hasVideo=!!post.renderedVideoUrl;
   const createdMsAgo=Date.now()-new Date(post.createdAt||0).getTime();
-  // Same 3-minute window the card uses — newer = expect render in
-  // progress; older without a URL = render failed / never started.
-  const isRendering=isVideo&&!hasVideo&&createdMsAgo<3*60*1000;
 
   // Real BullMQ progress for the detail panel's render indicator.
-  // Same polling pattern as RecentPostCard — 2.5s cadence while a
-  // render is active. Frontend falls back to a generic spinner when
-  // progress is null.
+  // Same polling pattern as RecentPostCard. Tracks BOTH progress
+  // (0-100) and job state ('active' / 'waiting' / etc.) so the
+  // "is rendering" decision below works even for re-renders on
+  // old posts (where createdAt alone would say "not rendering").
+  // NOTE: state hooks MUST be declared before isRendering reads them.
   const[detailProgress,setDetailProgress]=React.useState(null);
+  const[detailRenderState,setDetailRenderState]=React.useState(null);
+
+  // Same 3-minute window the card uses — newer = expect render in
+  // progress; older without a URL = render failed / never started.
+  // Same dual signal as the card: active BullMQ job OR recent creation.
+  // Lets re-renders on old posts show the rendering UI in the panel.
+  const _hasActiveJob=detailRenderState==="active"||detailRenderState==="waiting";
+  const _recentlyCreated=createdMsAgo<3*60*1000;
+  const isRendering=isVideo&&!hasVideo&&(_hasActiveJob||_recentlyCreated);
   // Same "play once, then stop with a replay button" behavior the
   // watch modal uses. The detail panel video was inheriting the
   // browser's loop/replay defaults; agents reported playback
@@ -5383,7 +5999,14 @@ function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,
   const handleDetailVideoEnded=()=>{
     const v=detailVideoRef.current;
     if(!v)return;
-    try{v.pause();v.currentTime=0;v.load();}catch{/* ignore */}
+    // CRITICAL: do NOT call v.load() — combined with the `autoPlay`
+    // attribute, load() resets the element and the browser's
+    // autoplay heuristic immediately restarts playback. That was
+    // the source of the "keeps looping" bug. The poster overlay
+    // below (rendered when detailEnded === true) covers the
+    // frozen last frame so the agent sees the listing photo +
+    // replay button, not a paused video.
+    try{v.pause();v.currentTime=0;}catch{/* ignore */}
     setDetailEnded(true);
   };
   const handleDetailReplay=()=>{
@@ -5392,19 +6015,27 @@ function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,
     setDetailEnded(false);
     try{v.currentTime=0;v.play();}catch{/* ignore */}
   };
+  // Poll for ANY video post without a rendered URL (not gated by
+  // isRendering — that would need state from the poll to be true,
+  // chicken-and-egg). The polled state value is what isRendering
+  // uses to decide whether to SHOW the spinner UI.
+  const _panelNeedsRender=isVideo&&!hasVideo;
   React.useEffect(()=>{
-    if(!isRendering||!window.vSocialApi?.getRenderProgress)return;
+    if(!_panelNeedsRender||!window.vSocialApi?.getRenderProgress)return;
     let cancelled=false;
     const poll=async()=>{
       try{
         const r=await window.vSocialApi.getRenderProgress(post.id);
-        if(!cancelled&&r&&typeof r.progress==="number")setDetailProgress(r.progress);
+        if(!cancelled&&r){
+          if(typeof r.progress==="number")setDetailProgress(r.progress);
+          if(typeof r.state==="string")setDetailRenderState(r.state);
+        }
       }catch{/* ignore */}
     };
     poll();
     const t=setInterval(poll,2500);
     return()=>{cancelled=true;clearInterval(t);};
-  },[isRendering,post.id]);
+  },[_panelNeedsRender,post.id]);
   // "Stale" = video post with no URL that's past the rendering window.
   // Could mean: render failed silently, agent killed it before it
   // finished, or the post predates the render pipeline. Either way we
@@ -5433,9 +6064,9 @@ function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,
 
   const photoCount=(post.photoOrder||[]).filter(p=>p&&p.included).length||(post.photoOrder||[]).length||0;
   // Slot + crossfade math — match RecentPostCard / TONE_PRESETS /
-  // render's SLOT_MS_BY_TONE. Previously hardcoded stale values
-  // (2000/3500/5000) that produced wrong durations.
-  const slot=post.tone==="energetic"?5000:post.tone==="luxury"?8000:6600;
+  // render's SLOT_MS_BY_TONE. Schema column is still `tone`; UI
+  // labels show Slow/Medium/Fast.
+  const slot=post.tone==="energetic"?6000:post.tone==="luxury"?9000:7500;
   const crossfade=slot*0.20;
   const videoSec=Math.round((photoCount*slot-Math.max(0,photoCount-1)*crossfade)/1000);
   const carouselSec=Math.round(slot*photoCount/1000);
@@ -5519,11 +6150,17 @@ function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,
                 <div style={{position:"relative",display:"inline-block",maxWidth:"100%",maxHeight:"calc(100vh - 170px)"}}>
                   <video ref={detailVideoRef} src={post.renderedVideoUrl} poster={post.primaryPhoto} controls autoPlay playsInline onEnded={handleDetailVideoEnded} onPlay={()=>setDetailEnded(false)} style={{maxWidth:"100%",maxHeight:"calc(100vh - 170px)",aspectRatio:ar,borderRadius:8,boxShadow:"0 10px 30px rgba(0,0,0,.5)",background:"#000",objectFit:"cover",display:"block"}}/>
                   {detailEnded?(
-                    <div onClick={handleDetailReplay} title="Replay" style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:72,height:72,borderRadius:"50%",background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",zIndex:2,transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.35)";}}>
-                      <svg width="28" height="28" viewBox="0 0 24 24" fill="#fff" style={{marginLeft:3}}>
-                        <path d="M8 5l11 7-11 7V5z"/>
-                      </svg>
-                    </div>
+                    <>
+                      {/* Poster overlay — hides the video's frozen
+                          last frame and gives the agent a "fresh"
+                          poster + replay state to click on. */}
+                      <div onClick={handleDetailReplay} title="Replay" style={{position:"absolute",inset:0,aspectRatio:ar,maxHeight:"calc(100vh - 170px)",borderRadius:8,cursor:"pointer",backgroundImage:post.primaryPhoto?`url("${post.primaryPhoto}")`:"none",backgroundSize:"cover",backgroundPosition:"center",backgroundColor:"#000",zIndex:1}}/>
+                      <div onClick={handleDetailReplay} title="Replay" style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:72,height:72,borderRadius:"50%",background:"rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",zIndex:2,transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.5)";}}>
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="#fff" style={{marginLeft:3}}>
+                          <path d="M8 5l11 7-11 7V5z"/>
+                        </svg>
+                      </div>
+                    </>
                   ):null}
                 </div>
               );})()
@@ -5650,6 +6287,16 @@ function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,
               </button>
               {isVideo&&(
                 <>
+                  {/* No standalone Re-render button. By design:
+                      • Editing the post (above) opens the composer and
+                        produces a new render on Save — the right path
+                        when the agent actually wants something changed.
+                      • If the render FAILED, a "Retry" link appears
+                        inline in the meta row up top (renderFailed
+                        branch) — that's the only place re-running the
+                        same job makes sense, since retrying a successful
+                        render against unchanged settings just burns
+                        CPU for an identical MP4. */}
                   <button onClick={handleDownload} disabled={!hasVideo} title={hasVideo?"Download MP4":"Available once the render finishes"} style={detailBtnStyle("secondary",!hasVideo)} onMouseEnter={e=>{if(!hasVideo)return;e.currentTarget.style.borderColor="#5a52e0";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.borderColor="#e2e8f0";e.currentTarget.style.color="#334155";}}>
                     <Ic name="Download" size={13}/> Download
                   </button>
@@ -5768,16 +6415,19 @@ function classifyPostStatus(post){
 }
 
 function SocialMarketingPage({listings,agent,setToast}){
-  // Initial state seeds from localStorage (instant; no flash of empty
-  // grid). On mount, an async refresh below pulls the canonical list
-  // from the CRM DB via window.vSocialApi and replaces the state.
-  // When the API returns, any localStorage seed data on a fresh dev
-  // DB also gets one-time-pushed up so the recent-posts grid carries
-  // forward (see loadSocialPostsAsync for the seed logic).
-  const[recent,setRecent]=useState(()=>loadSocialPosts());
-  // Refresh from API on mount. Failures fall through to the seeded
-  // localStorage state above, so the grid is never blank even if the
-  // API is down.
+  // Recent-posts grid is sourced from the API (canonical). We used
+  // to seed from localStorage synchronously to avoid an empty-state
+  // flash during the first API round-trip — but that meant when an
+  // agent deleted all their posts in the DB, the OLD localStorage
+  // entries would still flash on every page-load (because the DB
+  // delete didn't clear the localStorage seed). API is fast in dev
+  // (~50-100ms) and faster in prod, so the brief empty state is a
+  // smaller UX cost than ghost posts appearing. The legacy-data
+  // migration that loadSocialPostsAsync does on first run still
+  // works — it just doesn't paint that data on screen first.
+  const[recent,setRecent]=useState([]);
+  // Refresh from API on mount. Failures leave the grid empty
+  // briefly; the agent can hit retry / reload if the API is down.
   React.useEffect(()=>{
     let cancelled=false;
     (async()=>{
