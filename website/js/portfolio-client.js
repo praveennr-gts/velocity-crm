@@ -523,6 +523,9 @@
   // global toast for their own listing.
   window.vPortfolioVisitor.setListingPageContext   = setListingPageContext;
   window.vPortfolioVisitor.clearListingPageContext = clearListingPageContext;
+  // Open the global chat drawer programmatically. Pass {thread: "__direct__"}
+  // (default) or {thread: "<listingId>"} to pre-select a thread.
+  window.vPortfolioVisitor.openChat = (opts) => _openGlobalDirectChat(opts);
 
   // ── Global "Ask Your Agent" FAB on every page ───────────────────────
   // Pages that already have their own FAB (listing detail page sets
@@ -541,15 +544,16 @@
     fab.addEventListener("click", async () => {
       const id = readIdentity();
       if(id && id.accountId){
-        // Signed in → route to a listing detail page with the chat
-        // panel open and the thread switcher set to 'direct' so the
-        // visitor can flip threads from the dropdown. Pick the
-        // last-viewed listing (or first in catalog) as the host page.
-        let target = localStorage.getItem("velocity:lastListingId");
-        if(!target){
-          try{ const raw = localStorage.getItem("affinity:listings"); if(raw){ const a = JSON.parse(raw); if(Array.isArray(a) && a.length) target = a[0].id; } }catch{}
+        // Signed in → open the direct-message thread in place. No
+        // navigation: the visitor stays on whatever page they're on.
+        // Prefer the page-local listings drawer (consistent visual with
+        // per-listing chats) when it's available; otherwise fall back
+        // to the self-contained global drawer.
+        if(typeof window.openCommentsDrawer === "function"){
+          window.openCommentsDrawer({direct: true});
+        } else {
+          _openGlobalDirectChat();
         }
-        if(target){ window.location.href = "affinity_listing.html?id=" + encodeURIComponent(target) + "&openChat=1&thread=direct"; }
         return;
       }
       // Logged out → open the dark LiveChat-style popover (same look
@@ -680,6 +684,223 @@
         statusEl.innerHTML = '<div style="color:#fca5a5">Couldn\'t send: ' + (err && err.message || "") + '</div>';
       }
     };
+  }
+
+  // ── Global direct-message chat drawer ────────────────────────────────
+  // Opened by the "Ask Your Agent" FAB when the visitor is already
+  // signed in. Renders a self-contained slide-in panel (no external
+  // CSS) so it works on every page that injects the global FAB —
+  // search results, My Portfolio, etc. The visitor stays on the
+  // current page; no navigation to the listing detail page.
+  function _escDirect(s){
+    return String(s||"").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  }
+  function _closeGlobalDirectChat(panel){
+    if(!panel) return;
+    panel.style.transform = "translateX(100%)";
+    if(typeof panel.__cleanup === "function"){ try{ panel.__cleanup(); }catch{} }
+    setTimeout(() => {
+      if(panel.parentNode) panel.parentNode.removeChild(panel);
+      const fab = document.getElementById("chatFab");
+      if(fab){ fab.style.opacity = ""; fab.style.pointerEvents = ""; }
+    }, 320);
+  }
+  function _openGlobalDirectChat(opts){
+    const initialThread = (opts && opts.thread) || "__direct__";
+    // Toggle: clicking the FAB while the drawer is open and on the SAME
+    // thread closes it. If a specific thread is requested and the drawer
+    // is already open on a different thread, switch threads instead.
+    const existing = document.getElementById("__velocityDirectChat");
+    if(existing){
+      if(existing.__activeId === initialThread){ _closeGlobalDirectChat(existing); return; }
+      const sel = existing.querySelector("[data-thread]");
+      if(sel){
+        // If the option isn't there yet, add it so the switcher reflects
+        // the requested thread until refreshThreadList catches up.
+        if(!Array.from(sel.options).find(o => o.value === initialThread)){
+          const opt = document.createElement("option");
+          opt.value = initialThread; opt.textContent = initialThread === "__direct__" ? "💬 Direct message" : "Listing";
+          sel.appendChild(opt);
+        }
+        sel.value = initialThread;
+        sel.dispatchEvent(new Event("change", {bubbles: true}));
+      }
+      return;
+    }
+    const id = readIdentity();
+    if(!id || !id.accountId) return;
+    const fab = document.getElementById("chatFab");
+    if(fab){ fab.style.opacity = "0"; fab.style.pointerEvents = "none"; }
+
+    // If the Property Portfolio drawer is open, slide in to its left
+    // (offset by the portfolio's 380px width) and sit above it so the
+    // visitor sees both side-by-side. Otherwise pin to the right edge.
+    const withPflio = !!document.querySelector(".pflio-modal-wrap.open");
+    const rightOffset = withPflio ? 380 : 0;
+    const zIndex = withPflio ? 12000 : 1200;
+
+    const panel = document.createElement("aside");
+    panel.id = "__velocityDirectChat";
+    panel.style.cssText = "position:fixed;top:0;right:" + rightOffset + "px;bottom:0;width:400px;max-width:100vw;background:#fff;border-left:1px solid #e2e8f0;box-shadow:-12px 0 32px rgba(15,23,32,.10);z-index:" + zIndex + ";display:flex;flex-direction:column;font-family:'Montserrat',sans-serif;transform:translateX(100%);transition:transform .32s cubic-bezier(.2,.9,.3,1.05)";
+    panel.innerHTML = ''
+      + '<div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #e2e8f0;background:#0f1720;color:#fff">'
+      +   '<span data-title style="font-size:14px;font-weight:600;letter-spacing:.02em">Chat with your agent</span>'
+      +   '<button type="button" data-act="close" aria-label="Close" style="background:none;border:none;color:#cbd5e1;font-size:22px;line-height:1;cursor:pointer;padding:0 4px;font-family:inherit">×</button>'
+      + '</div>'
+      + '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #e2e8f0;background:#f8fafc">'
+      +   '<select data-thread style="flex:1;padding:7px 28px 7px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:12.5px;color:#1f1f1f;cursor:pointer;font-family:inherit;font-weight:500;height:34px"><option value="__direct__">💬 Direct message</option></select>'
+      + '</div>'
+      + '<div data-list style="flex:1;overflow-y:auto;padding:16px 16px 8px;display:flex;flex-direction:column;gap:12px">'
+      +   '<div data-empty style="margin:auto;color:#94a3b8;font-size:12.5px;text-align:center;padding:0 24px">Loading…</div>'
+      + '</div>'
+      + '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid #e2e8f0;background:#fff">'
+      +   '<input type="text" data-input placeholder="Ask a question…" autocomplete="off" style="flex:1;padding:10px 12px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;font-family:inherit;outline:none"/>'
+      +   '<button type="button" data-send disabled aria-label="Send" style="width:40px;height:40px;border:none;border-radius:6px;background:#404078;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg></button>'
+      + '</div>';
+    document.body.appendChild(panel);
+    requestAnimationFrame(() => { panel.style.transform = "translateX(0)"; });
+
+    const listEl   = panel.querySelector("[data-list]");
+    const inputEl  = panel.querySelector("[data-input]");
+    const sendEl   = panel.querySelector("[data-send]");
+    const closeBtn = panel.querySelector("[data-act='close']");
+    const threadEl = panel.querySelector("[data-thread]");
+    const titleEl  = panel.querySelector("[data-title]");
+
+    // Active thread state. `__direct__` = no-listing direct thread;
+    // anything else = per-listing thread keyed by listing.id.
+    let activeId = initialThread;
+    let threads  = [];
+    panel.__activeId = activeId;
+
+    function bubble(m){
+      const isAgent = m.source === "agent" || m.fromAgent === true || (m.createdByAgentId && !m.createdByUserId);
+      const style = isAgent
+        ? "align-self:flex-start;background:#f1f5f9;color:#334155;border-radius:4px 12px 12px 12px"
+        : "align-self:flex-end;background:#dde2f5;color:#1e293b;border-radius:12px 4px 12px 12px";
+      return '<div data-msg-id="' + _escDirect(m.id) + '" style="font-size:12.5px;line-height:1.5;max-width:82%;padding:10px 12px;word-break:break-word;' + style + '">' + _escDirect(m.body || "") + '</div>';
+    }
+    function paint(msgs){
+      if(!msgs || !msgs.length){
+        listEl.innerHTML = '<div data-empty style="margin:auto;color:#94a3b8;font-size:12.5px;text-align:center;padding:0 24px">No messages yet — start the conversation.</div>';
+        return;
+      }
+      listEl.innerHTML = msgs.map(bubble).join("");
+      listEl.scrollTop = listEl.scrollHeight;
+    }
+    function paintTitle(){
+      if(activeId === "__direct__"){ titleEl.textContent = "Chat with your agent"; return; }
+      const t = threads.find(x => x.id === activeId);
+      titleEl.textContent = t && t.label ? t.label : "Chat with your agent";
+    }
+    async function refreshThreadList(){
+      try{
+        // Fetch ALL listing-messages for this account (no listingId
+        // filter) so we can group them into selectable threads.
+        const r = await window.vPortfolioVisitor.listMessages(id.accountId, undefined);
+        const groups = new Map();
+        for(const m of (r && r.data) || []){
+          const k = m.listingId || "__direct__";
+          if(!groups.has(k)) groups.set(k, { listingId: m.listingId, messages: [] });
+          groups.get(k).messages.push(m);
+        }
+        // Resolve listing details from the catalog the CRM publishes.
+        let catalog = [];
+        try{ const raw = localStorage.getItem("affinity:listings"); if(raw){ const p = JSON.parse(raw); if(Array.isArray(p)) catalog = p; } }catch{}
+        const byId = {};
+        for(const l of catalog) byId[l.id] = l;
+
+        const ts = [];
+        const dg = groups.get("__direct__");
+        ts.push({
+          id: "__direct__", listing: null, label: "💬 Direct message",
+          lastAt: dg ? dg.messages[dg.messages.length-1].createdAt : null,
+        });
+        for(const [k, g] of groups){
+          if(k === "__direct__") continue;
+          const detail = byId[k] || null;
+          ts.push({
+            id: k, listing: detail,
+            label: detail && detail.addr ? detail.addr : ("Listing " + String(k).slice(0,8)),
+            lastAt: g.messages[g.messages.length-1].createdAt,
+          });
+        }
+        ts.sort((a,b) => (b.lastAt||"").localeCompare(a.lastAt||""));
+        threads = ts;
+        threadEl.innerHTML = ts.map(t =>
+          '<option value="' + _escDirect(t.id) + '"' + (t.id === activeId ? " selected" : "") + '>' + _escDirect(t.label) + '</option>'
+        ).join("");
+        paintTitle();
+      }catch(e){
+        // Non-fatal — keep the existing dropdown contents.
+      }
+    }
+    async function loadActive(){
+      try{
+        const key = activeId === "__direct__" ? "direct" : activeId;
+        const r = await window.vPortfolioVisitor.listMessages(id.accountId, key);
+        paint((r && r.data) || []);
+      }catch(err){
+        listEl.innerHTML = '<div style="margin:auto;color:#b91c1c;font-size:12.5px;text-align:center;padding:0 24px">Couldn\'t load messages</div>';
+      }
+    }
+
+    let unsub = null;
+    if(typeof window.vPortfolioVisitor.onEvent === "function"){
+      unsub = window.vPortfolioVisitor.onEvent(({type, data}) => {
+        if(type !== "listing_message_created") return;
+        const ident = readIdentity();
+        if(!ident || data.accountId !== ident.accountId) return;
+        const incomingKey = data.listingId || "__direct__";
+        // Refresh the thread list so brand-new threads show up.
+        refreshThreadList();
+        // Only live-append if the event belongs to the active thread.
+        if(incomingKey !== activeId) return;
+        if(listEl.querySelector('[data-msg-id="' + _escDirect(data.id) + '"]')) return;
+        const empty = listEl.querySelector("[data-empty]");
+        if(empty) listEl.innerHTML = "";
+        listEl.insertAdjacentHTML("beforeend", bubble(data));
+        listEl.scrollTop = listEl.scrollHeight;
+      });
+    }
+
+    function onKey(e){ if(e.key === "Escape") _closeGlobalDirectChat(panel); }
+    document.addEventListener("keydown", onKey);
+    panel.__cleanup = () => { document.removeEventListener("keydown", onKey); if(unsub) unsub(); };
+
+    threadEl.addEventListener("change", () => {
+      activeId = threadEl.value || "__direct__";
+      panel.__activeId = activeId;
+      paintTitle();
+      listEl.innerHTML = '<div data-empty style="margin:auto;color:#94a3b8;font-size:12.5px;text-align:center;padding:0 24px">Loading…</div>';
+      loadActive();
+    });
+    closeBtn.addEventListener("click", () => _closeGlobalDirectChat(panel));
+    inputEl.addEventListener("input", () => { sendEl.disabled = !inputEl.value.trim(); });
+    inputEl.addEventListener("keydown", (e) => {
+      if(e.key === "Enter" && !e.shiftKey && inputEl.value.trim()){ e.preventDefault(); sendEl.click(); }
+    });
+    sendEl.addEventListener("click", async () => {
+      const text = inputEl.value.trim();
+      if(!text) return;
+      sendEl.disabled = true;
+      try{
+        const targetListing = activeId === "__direct__" ? null : activeId;
+        await window.vPortfolioVisitor.sendMessage(id.accountId, targetListing, text);
+        inputEl.value = "";
+        await loadActive();
+        await refreshThreadList();
+      }catch(err){
+        alert("Couldn't send: " + (err && err.message || err));
+      }finally{
+        sendEl.disabled = !inputEl.value.trim();
+        inputEl.focus();
+      }
+    });
+
+    refreshThreadList();
+    loadActive();
+    inputEl.focus();
   }
 
   // Auto-render the header chip and (if signed in) open the event stream
