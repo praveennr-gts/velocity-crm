@@ -54,10 +54,13 @@ export interface OAuthStatePayload {
   issuedAt:  number;     // ms since epoch
 }
 
-/** 5 minutes. Tight enough to limit replay window, generous enough that
- *  a user who pauses on the platform's consent screen doesn't get
- *  kicked out. */
-const STATE_TTL_SECONDS = 5 * 60;
+/** 15 minutes. The 5-min original was too tight — Meta's multi-step
+ *  consent flow (Continue → Choose Pages → Choose Businesses → final
+ *  review) plus any reading/screenshotting easily blows past 5 min.
+ *  15 min still bounds the replay window and the token is single-use
+ *  via GETDEL, so the practical security impact of the extension is
+ *  negligible. */
+const STATE_TTL_SECONDS = 15 * 60;
 
 /** Redis key prefix — keeps state keys distinct from rate-limit buckets,
  *  single-flight locks, BullMQ data, etc. */

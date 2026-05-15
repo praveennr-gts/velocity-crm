@@ -83,14 +83,28 @@ function requireMockOrFail(platformName: string, missingVars: string): SocialPub
 }
 
 /**
- * Inspection helper for the /accounts UI: which platforms have a
- * real publisher wired up right now? Used to indicate "this platform
- * isn't connectable yet" in the UI before the agent tries the OAuth.
+ * Inspection helper used by:
+ *   • routes/social-posts.ts /publish — gates the bulk publish
+ *   • workers/scheduled-publish-sweeper.ts — gates auto-fire
+ *
+ * "Live" here means: a publish job for this platform won't blow up at
+ * worker time. That's a superset of "real publisher wired" — it
+ * includes the dev-mode mock fallback, since publisherFor() returns
+ * the mock cleanly when credentials are missing in dev. Keeping the
+ * two helpers' semantics aligned avoids the bug where /publish gates
+ * a request that the worker would have handled fine via the mock.
+ *
+ * Production behavior is unchanged: with NODE_ENV='production' and no
+ * credentials, publisherFor() throws, so this returns false to stop
+ * the upstream gate from enqueueing a job that would fatally fail.
  */
 export function isPlatformLive(platform: SupportedPlatform): boolean {
   if (platform === 'instagram' || platform === 'facebook') {
-    return Boolean(process.env.META_APP_ID && process.env.META_APP_SECRET);
+    if (process.env.META_APP_ID && process.env.META_APP_SECRET) return true;
+    // Dev fallback — mock publisher will handle it (see publisherFor).
+    return process.env.NODE_ENV !== 'production';
   }
-  // Others not yet implemented.
-  return false;
+  // Other platforms have no real publisher yet — mock-only path. Same
+  // dev fallback semantics.
+  return process.env.NODE_ENV !== 'production';
 }

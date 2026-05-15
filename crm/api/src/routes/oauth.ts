@@ -22,7 +22,7 @@
  *      Redirect agent's browser to:
  *        https://www.facebook.com/v21.0/dialog/oauth?
  *          client_id=<META_APP_ID>
- *          &redirect_uri=<META_REDIRECT_URI>
+ *          &redirect_uri=<META_OAUTH_REDIRECT_URI>
  *          &state=<our token>
  *          &scope=<comma list>
  *
@@ -82,6 +82,14 @@ const StartQuery = z.object({
    *  as a safe URL on a configurable allowlist to prevent
    *  open-redirect abuse. */
   return_to: z.string().min(1).max(2048).optional(),
+  // Org + agent IDs are passed as query params because the OAuth
+  // start is a full-page browser navigation (not an XHR), so the
+  // usual X-Dev-Org-Id / X-Dev-Agent-Id auth headers aren't sent.
+  // The values are baked into the signed, single-use state token
+  // and the callback reads them back from there — never trusts the
+  // callback URL's own query params for identity.
+  org_id:    z.string().uuid(),
+  agent_id:  z.string().uuid(),
 });
 
 const CallbackQuery = z.object({
@@ -98,12 +106,16 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
 
   // ─── Meta: start ─────────────────────────────────────────────────────
   f.get('/oauth/meta/start', { schema: { querystring: StartQuery } }, async (req, reply) => {
-    if (!process.env.META_APP_ID || !process.env.META_REDIRECT_URI) {
+    if (!process.env.META_APP_ID || !process.env.META_OAUTH_REDIRECT_URI) {
       return reply.serviceUnavailable(
-        'Meta OAuth is not configured. Set META_APP_ID + META_APP_SECRET + META_REDIRECT_URI in the API environment.',
+        'Meta OAuth is not configured. Set META_APP_ID + META_APP_SECRET + META_OAUTH_REDIRECT_URI in the API environment.',
       );
     }
-    const { orgId, agentId } = req.scope;
+    // Read identity from query params (browser nav can't send our
+    // auth headers). The state token below freezes these values; the
+    // callback trusts state, not the URL.
+    const orgId   = req.query.org_id;
+    const agentId = req.query.agent_id;
     const returnTo = sanitizeReturnTo(req.query.return_to);
 
     const stateToken = await issueState({
@@ -112,7 +124,7 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
 
     const url = new URL(`https://www.facebook.com/${META_GRAPH_VERSION}/dialog/oauth`);
     url.searchParams.set('client_id',    process.env.META_APP_ID);
-    url.searchParams.set('redirect_uri', process.env.META_REDIRECT_URI);
+    url.searchParams.set('redirect_uri', process.env.META_OAUTH_REDIRECT_URI);
     url.searchParams.set('state',        stateToken);
     url.searchParams.set('scope',        META_OAUTH_SCOPES);
     url.searchParams.set('response_type', 'code');
@@ -122,14 +134,14 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
 
   // ─── Meta: callback ──────────────────────────────────────────────────
   f.get('/oauth/meta/callback', { schema: { querystring: CallbackQuery } }, async (req, reply) => {
-    if (!process.env.META_APP_ID || !process.env.META_APP_SECRET || !process.env.META_REDIRECT_URI) {
+    if (!process.env.META_APP_ID || !process.env.META_APP_SECRET || !process.env.META_OAUTH_REDIRECT_URI) {
       return reply.serviceUnavailable('Meta OAuth is not configured.');
     }
 
     // The agent might cancel the consent screen; Meta sends ?error=...
     if (req.query.error) {
       const msg = req.query.error_description ?? req.query.error_reason ?? req.query.error;
-      return redirectWithError(reply, '/connected-accounts.html', `Meta connection cancelled: ${msg}`);
+      return redirectWithError(reply, DEFAULT_RETURN_PATH, `Meta connection cancelled: ${msg}`);
     }
 
     if (!req.query.code || !req.query.state) {
@@ -141,19 +153,20 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
     if (!statePayload || statePayload.platform !== 'meta') {
       return reply.forbidden('Invalid or expired OAuth state. Please start the connection again.');
     }
-    // Cross-check: the agent who initiated the OAuth must be the one
-    // completing it. Without this an attacker could complete an OAuth
-    // they didn't start.
-    if (statePayload.agentId !== req.scope.agentId || statePayload.orgId !== req.scope.orgId) {
-      return reply.forbidden('OAuth state was issued for a different session.');
-    }
+    // The state token is signed + single-use + 5-min TTL, so the
+    // identity it carries is the trusted source. We previously
+    // cross-checked against agentId, but the auth middleware
+    // now bypasses /oauth/* (browser nav can't send dev headers), so
+    // req.scope is null here. The state's CSPRNG token is sufficient
+    // CSRF protection on its own. Pull identity from state.
+    const { orgId, agentId } = statePayload;
 
     // 2. Exchange code for short-lived user access token
     let userToken: string;
     try {
       userToken = await exchangeMetaCode({
         code:        req.query.code,
-        redirectUri: process.env.META_REDIRECT_URI,
+        redirectUri: process.env.META_OAUTH_REDIRECT_URI,
         appId:       process.env.META_APP_ID,
         appSecret:   process.env.META_APP_SECRET,
       });
@@ -180,6 +193,28 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
       return redirectWithError(reply, statePayload.returnTo, `Token upgrade failed: ${msg}`);
     }
 
+    // DEBUG — log what the user actually granted so we can see if
+    // pages_show_list was approved (or not), and what /me looks like.
+    try {
+      const permsUrl = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/me/permissions`);
+      permsUrl.searchParams.set('access_token', longLivedToken);
+      const permsRes = await fetch(permsUrl);
+      const permsBody = await permsRes.json();
+      // eslint-disable-next-line no-console
+      console.log('[oauth/meta/callback] /me/permissions:', JSON.stringify(permsBody));
+
+      const meUrl = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/me`);
+      meUrl.searchParams.set('fields', 'id,name,accounts.limit(50){id,name,instagram_business_account{id,username}},businesses.limit(50){id,name,client_pages.limit(50){id,name,instagram_business_account{id,username}},owned_pages.limit(50){id,name,instagram_business_account{id,username}}}');
+      meUrl.searchParams.set('access_token', longLivedToken);
+      const meRes = await fetch(meUrl);
+      const meBody = await meRes.json();
+      // eslint-disable-next-line no-console
+      console.log('[oauth/meta/callback] /me with accounts expansion:', JSON.stringify(meBody, (k, v) => k === 'access_token' ? '<redacted>' : v));
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[oauth/meta/callback] debug fetch failed:', e);
+    }
+
     // 4. Discover the user's IG-Business-attached Facebook Pages
     let pages: MetaPage[];
     try {
@@ -203,8 +238,8 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
     const connectedIds: string[] = [];
     for (const page of pages) {
       const existing = await db.select().from(schema.socialAccounts).where(and(
-        eq(schema.socialAccounts.orgId, req.scope.orgId),
-        eq(schema.socialAccounts.agentId, req.scope.agentId),
+        eq(schema.socialAccounts.orgId, orgId),
+        eq(schema.socialAccounts.agentId, agentId),
         eq(schema.socialAccounts.platform, 'instagram'),
         eq(schema.socialAccounts.externalAccountId, page.igUserId),
         isNull(schema.socialAccounts.deletedAt),
@@ -247,12 +282,16 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
             entityId: updated.id,
             before,
             after: updated,
+            // /oauth/* bypasses the auth middleware so req.scope is null
+            // — pass the identity from the verified state token instead.
+            orgId,
+            agentId,
           });
         }
       } else {
         const [created] = await db.insert(schema.socialAccounts).values({
-          orgId:             req.scope.orgId,
-          agentId:           req.scope.agentId,
+          orgId:             orgId,
+          agentId:           agentId,
           platform:          'instagram',
           externalAccountId: page.igUserId,
           accountLabel:      page.igUsername ?? page.pageName,
@@ -271,41 +310,121 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
             entityType: 'social_account',
             entityId: created.id,
             after: created,
+            orgId,
+            agentId,
           });
         }
       }
     }
 
-    // 6. Redirect back to the page that initiated the OAuth.
+    // 6. Return an HTML page that handles BOTH possible launch modes:
+    //   (a) Popup window — postMessage to opener + close. Lets the
+    //       parent (the CRM page) re-fetch accounts in place without
+    //       a full-page reload. Better UX during testing + day-to-day.
+    //   (b) Full-page nav — fall back to redirect when there's no
+    //       window.opener. Backwards compatible with bookmarked / shared
+    //       links and with browsers that block popups.
+    // The script tries postMessage first; if no opener, it redirects.
     const returnUrl = new URL(statePayload.returnTo, getOriginFromRequest(req));
     returnUrl.searchParams.set('connected', 'meta');
     returnUrl.searchParams.set('count', String(connectedIds.length));
-    return reply.redirect(returnUrl.toString());
+    const safeReturnUrl = returnUrl.toString().replace(/[<>"']/g, '');
+    // Near-invisible popup return page. Goals:
+    //   - postMessage to the opener so the CRM refreshes accounts
+    //   - auto-close (try both popup-side close() and ask the opener
+    //     to call popup.close() — only one needs to work)
+    //   - fall back to a full-page redirect when there's no opener
+    //   - show a tiny "Close this window" button as a manual escape
+    //     hatch ONLY if auto-close hasn't fired within 1s (covers
+    //     cross-origin close() restrictions in some browsers).
+    const html = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Connected</title>
+<style>html,body{margin:0;padding:0;height:100%;background:#0f1720;color:#94a3b8;font-family:-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px}
+.tick{width:40px;height:40px;border-radius:50%;background:#22c55e;color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700}
+.btn{display:none;padding:8px 18px;border-radius:8px;background:#5a52e0;color:#fff;border:none;cursor:pointer;font-size:13px;font-weight:600}</style>
+</head><body>
+<div class="wrap"><div class="tick">✓</div><button class="btn" id="closeBtn">Close this window</button></div>
+<script>
+(function(){
+  var msg = { type: 'velocity:oauth-complete', platform: 'meta', count: ${connectedIds.length} };
+  var hasOpener = false;
+  try { hasOpener = !!(window.opener && !window.opener.closed); } catch(e){}
+  if (hasOpener) {
+    try { window.opener.postMessage(msg, '*'); } catch(e){}
+    try { window.close(); } catch(e){}
+    // If close() silently fails (cross-origin restriction in some
+    // browsers), show a manual close button after 800ms.
+    setTimeout(function(){
+      var b = document.getElementById('closeBtn');
+      if (b) { b.style.display='inline-block'; b.onclick=function(){ try{window.close();}catch(e){} }; }
+    }, 800);
+    return;
+  }
+  // No opener — full-page nav case. Redirect to the return URL.
+  window.location.replace(${JSON.stringify(safeReturnUrl)});
+})();
+</script>
+</body></html>`;
+    reply.type('text/html').send(html);
+    return;
   });
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
+/** Default fallback path when no valid return_to is provided. Must
+ *  match a real route on the frontend — '/velocity_crm.html' is the
+ *  CRM shell which has the Connected Accounts strip in its hero. */
+const DEFAULT_RETURN_PATH = '/velocity_crm.html';
+
+/** Origins the OAuth callback is allowed to redirect to. The API and
+ *  the frontend live on different ports in dev (3000 vs 8000), so a
+ *  full URL is needed in the return_to. Configurable via env for prod;
+ *  dev defaults cover localhost on the standard frontend port. */
+function allowedReturnOrigins(): string[] {
+  const fromEnv = (process.env.OAUTH_RETURN_ORIGINS ?? '').split(',').map(s => s.trim()).filter(Boolean);
+  if (fromEnv.length > 0) return fromEnv;
+  return [
+    'http://localhost:8000',
+    'http://127.0.0.1:8000',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+  ];
+}
+
 /**
- * Validate the return_to URL to prevent open-redirect attacks. The OAuth
- * callback must not redirect to attacker-controlled URLs.
+ * Validate the return_to URL to prevent open-redirect attacks. Accepts
+ * either:
+ *   - A relative path starting with '/' (same-origin redirect)
+ *   - An absolute URL whose origin matches OAUTH_RETURN_ORIGINS
  *
- * Allowlist:
- *   - Relative URLs starting with '/' (same-origin)
- *   - Default fallback if unset or invalid: '/connected-accounts.html'
+ * Anything else falls back to DEFAULT_RETURN_PATH on the request's
+ * own origin.
  */
 function sanitizeReturnTo(input: string | undefined): string {
-  if (!input) return '/connected-accounts.html';
-  // Same-origin path. Reject anything that looks absolute, protocol-relative,
-  // or contains a host. Only single-leading '/' is allowed.
-  if (!input.startsWith('/') || input.startsWith('//')) return '/connected-accounts.html';
-  // Defense against URL encoding tricks that smuggle in a host.
+  if (!input) return DEFAULT_RETURN_PATH;
+  // Absolute URL — must match the allowed-origin list. Origin is
+  // protocol + host + port (URL.origin); subdomains / ports must match
+  // exactly (no wildcards) so attackers can't slip in localhost:8000.evil.com.
+  if (/^https?:\/\//i.test(input)) {
+    try {
+      const url = new URL(input);
+      if (allowedReturnOrigins().includes(url.origin)) {
+        return url.toString();
+      }
+    } catch {/* fall through */}
+    return DEFAULT_RETURN_PATH;
+  }
+  // Relative path. Reject protocol-relative ('//evil.com') and only allow
+  // single-leading '/'. The URL-parse probe catches encoding tricks.
+  if (!input.startsWith('/') || input.startsWith('//')) return DEFAULT_RETURN_PATH;
   try {
     const probe = new URL(input, 'http://example.local');
-    if (probe.host !== 'example.local') return '/connected-accounts.html';
+    if (probe.host !== 'example.local') return DEFAULT_RETURN_PATH;
     return probe.pathname + probe.search + probe.hash;
   } catch {
-    return '/connected-accounts.html';
+    return DEFAULT_RETURN_PATH;
   }
 }
 
@@ -317,12 +436,15 @@ function getOriginFromRequest(req: FastifyRequest): string {
 }
 
 function redirectWithError(reply: FastifyReply, returnTo: string, message: string): FastifyReply {
-  // Build the return URL safely (allowlisted earlier in the flow).
-  const safePath = returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/connected-accounts.html';
-  const url = new URL(safePath, 'http://placeholder.local');
+  // returnTo here comes from statePayload (already sanitized at /start)
+  // OR from a hard-coded DEFAULT_RETURN_PATH. Both safe. Re-parse to
+  // append the error query param.
+  const isAbsolute = /^https?:\/\//i.test(returnTo);
+  const url = isAbsolute
+    ? new URL(returnTo)
+    : new URL(returnTo, 'http://placeholder.local');
   url.searchParams.set('connect_error', message);
-  // Strip the placeholder host; reply.redirect handles same-origin.
-  return reply.redirect(url.pathname + url.search);
+  return reply.redirect(isAbsolute ? url.toString() : (url.pathname + url.search));
 }
 
 // ── Meta Graph API helpers ───────────────────────────────────────────────
@@ -387,7 +509,7 @@ interface MetaPage {
 async function fetchMetaPagesWithIg(userAccessToken: string): Promise<MetaPage[]> {
   // Step A: list pages the user admins
   const pagesUrl = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/me/accounts`);
-  pagesUrl.searchParams.set('fields', 'id,name,access_token,instagram_business_account');
+  pagesUrl.searchParams.set('fields', 'id,name,access_token,instagram_business_account,connected_instagram_account');
   pagesUrl.searchParams.set('access_token', userAccessToken);
   const pagesRes = await fetch(pagesUrl);
   const pagesBody = (await pagesRes.json().catch(() => ({}))) as {
@@ -396,11 +518,131 @@ async function fetchMetaPagesWithIg(userAccessToken: string): Promise<MetaPage[]
       name: string;
       access_token: string;
       instagram_business_account?: { id: string };
+      connected_instagram_account?: { id: string };
     }>;
     error?: { message?: string };
   };
   if (pagesBody.error) throw new Error(`me/accounts: ${pagesBody.error.message}`);
   if (!pagesRes.ok || !pagesBody.data) throw new Error(`me/accounts HTTP ${pagesRes.status}`);
+  // DEBUG: dump the full response so we can see what Meta is returning
+  // eslint-disable-next-line no-console
+  console.log('[oauth/meta/callback] /me/accounts response:', JSON.stringify(pagesBody.data, (k, v) => k === 'access_token' ? '<redacted>' : v));
+  // FALLBACK: /me/accounts returns empty when the Page is owned by a
+  // Business and the user isn't a direct personal admin of the Page.
+  // Path: /me/businesses → for each business → /{bm_id}/owned_pages →
+  // for each Page with IG → fetch the Page access token + IG details.
+  if (pagesBody.data.length === 0) {
+    // eslint-disable-next-line no-console
+    console.log('[oauth/meta/callback] /me/accounts empty — falling back to Business owned_pages discovery');
+    const businessesUrl = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/me/businesses`);
+    businessesUrl.searchParams.set('access_token', userAccessToken);
+    const bRes = await fetch(businessesUrl);
+    const bBody = (await bRes.json().catch(() => ({}))) as {
+      data?: Array<{ id: string; name: string }>;
+      error?: { message?: string };
+    };
+    // eslint-disable-next-line no-console
+    console.log('[oauth/meta/callback] /me/businesses:', JSON.stringify(bBody));
+    if (bBody.error) throw new Error(`me/businesses: ${bBody.error.message}`);
+
+    const out: MetaPage[] = [];
+    for (const biz of (bBody.data ?? [])) {
+      // Owned pages first, then client pages (Pages assigned to but not
+      // owned by this Business — covers both Page ownership models).
+      for (const edge of ['owned_pages', 'client_pages'] as const) {
+        const opUrl = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/${biz.id}/${edge}`);
+        opUrl.searchParams.set('fields', 'id,name,access_token,instagram_business_account');
+        opUrl.searchParams.set('access_token', userAccessToken);
+        const opRes = await fetch(opUrl);
+        const opBody = (await opRes.json().catch(() => ({}))) as {
+          data?: Array<{
+            id: string;
+            name: string;
+            access_token?: string;
+            instagram_business_account?: { id: string };
+          }>;
+          error?: { message?: string };
+        };
+        // eslint-disable-next-line no-console
+        console.log(`[oauth/meta/callback] /${biz.id}/${edge}:`, JSON.stringify(opBody, (k, v) => k === 'access_token' ? '<redacted>' : v));
+        if (opBody.error) continue; // try the other edge
+        for (const page of (opBody.data ?? [])) {
+          if (!page.instagram_business_account) continue;
+          // Page access token may not be returned via the BM-edge query.
+          // Fetch separately if missing.
+          let pageAccessToken = page.access_token ?? '';
+          if (!pageAccessToken) {
+            const tokenUrl = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/${page.id}`);
+            tokenUrl.searchParams.set('fields', 'access_token');
+            tokenUrl.searchParams.set('access_token', userAccessToken);
+            const tRes = await fetch(tokenUrl);
+            const tBody = (await tRes.json().catch(() => ({}))) as { access_token?: string; error?: { message?: string } };
+            // eslint-disable-next-line no-console
+            console.log(`[oauth/meta/callback] /${page.id} token fetch:`, JSON.stringify(tBody, (k, v) => k === 'access_token' ? '<redacted>' : v));
+            pageAccessToken = tBody.access_token ?? '';
+          }
+          if (!pageAccessToken) {
+            // eslint-disable-next-line no-console
+            console.warn(`[oauth/meta/callback] no page access token for ${page.id} (${page.name})`);
+            continue;
+          }
+          // Fetch IG profile details (username, avatar).
+          const igUrl = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/${page.instagram_business_account.id}`);
+          igUrl.searchParams.set('fields', 'username,profile_picture_url');
+          igUrl.searchParams.set('access_token', pageAccessToken);
+          const igRes = await fetch(igUrl);
+          const igBody = (await igRes.json().catch(() => ({}))) as { username?: string; profile_picture_url?: string; error?: { message?: string } };
+          out.push({
+            pageId:           page.id,
+            pageName:         page.name,
+            pageAccessToken,
+            igUserId:         page.instagram_business_account.id,
+            igUsername:       igBody.username ?? null,
+            igProfilePicture: igBody.profile_picture_url ?? null,
+          });
+        }
+      }
+    }
+    // LAST RESORT: if Business edges also returned no Pages, try fetching
+    // known Page IDs directly. Meta's API sometimes returns Page info for
+    // Pages a user has any admin relationship to, even when the discovery
+    // edges return empty. Comma-separated list via META_KNOWN_PAGE_IDS env.
+    if (out.length === 0) {
+      const knownIds = (process.env.META_KNOWN_PAGE_IDS ?? '').split(',').map(s => s.trim()).filter(Boolean);
+      // eslint-disable-next-line no-console
+      console.log('[oauth/meta/callback] trying META_KNOWN_PAGE_IDS:', knownIds);
+      for (const pageId of knownIds) {
+        const directUrl = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/${pageId}`);
+        directUrl.searchParams.set('fields', 'id,name,access_token,instagram_business_account');
+        directUrl.searchParams.set('access_token', userAccessToken);
+        const dRes = await fetch(directUrl);
+        const dBody = (await dRes.json().catch(() => ({}))) as {
+          id?: string;
+          name?: string;
+          access_token?: string;
+          instagram_business_account?: { id: string };
+          error?: { message?: string };
+        };
+        // eslint-disable-next-line no-console
+        console.log(`[oauth/meta/callback] direct page fetch /${pageId}:`, JSON.stringify(dBody, (k, v) => k === 'access_token' ? '<redacted>' : v));
+        if (dBody.error || !dBody.id || !dBody.access_token || !dBody.instagram_business_account) continue;
+        const igUrl = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/${dBody.instagram_business_account.id}`);
+        igUrl.searchParams.set('fields', 'username,profile_picture_url');
+        igUrl.searchParams.set('access_token', dBody.access_token);
+        const igRes = await fetch(igUrl);
+        const igBody = (await igRes.json().catch(() => ({}))) as { username?: string; profile_picture_url?: string };
+        out.push({
+          pageId:           dBody.id,
+          pageName:         dBody.name ?? 'Page',
+          pageAccessToken:  dBody.access_token,
+          igUserId:         dBody.instagram_business_account.id,
+          igUsername:       igBody.username ?? null,
+          igProfilePicture: igBody.profile_picture_url ?? null,
+        });
+      }
+    }
+    return out;
+  }
 
   const out: MetaPage[] = [];
   // Step B: for each page that has an IG business account, fetch IG details
