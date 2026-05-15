@@ -34,6 +34,7 @@ import { join as joinPath, normalize as normalizePath } from 'node:path';
 import { listingsDb, schema as listingsSchema } from '../db/listings-client.js';
 import { synthesizeVoice, isAzureSpeechLive } from '../lib/azure-speech.js';
 import { enqueuePublish, PUBLISH_PRIORITY } from '../lib/social-publish-queue.js';
+import { resolvePublicVideoUrl } from '../lib/public-video-url.js';
 import { isPlatformLive } from '../lib/publishers/registry.js';
 import { generateCopy, isAnthropicLive, lintCopy } from '../lib/anthropic.js';
 
@@ -1613,6 +1614,123 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       publishes: rows,
     };
   });
+
+  // ─── Retry a failed publish row (per-platform) ─────────────────────────
+  // POST /social-posts/:id/publish/:publishRowId/retry
+  //
+  // The bulk Publish endpoint fans out to every requested platform; if
+  // ONE platform fails (rate limit, transient API error, expired token
+  // we already refreshed) the agent wants to retry just that one rather
+  // than re-publishing everything. This endpoint targets a single
+  // social_post_publishes row.
+  //
+  // Guards:
+  //   • Row status must be 'failed'   (no retrying in-flight rows)
+  //   • Post must still be rendered   (URL valid for the platform fetch)
+  //   • Account must still be connected (no orphaned token retries)
+  //
+  // Idempotency key includes retryCount + 1 so BullMQ accepts the new
+  // job — the original key sits in the completed/failed history and
+  // would otherwise be deduped.
+  const RetryParams = z.object({
+    id:             z.string().uuid(),
+    publishRowId:   z.string().uuid(),
+  });
+  f.post('/social-posts/:id/publish/:publishRowId/retry', {
+    schema: { params: RetryParams },
+  }, async (req, reply) => {
+    const { orgId, agentId } = req.scope;
+    const { id: postId, publishRowId } = req.params;
+
+    const rows = await db.select().from(schema.socialPostPublishes).where(and(
+      eq(schema.socialPostPublishes.id, publishRowId),
+      eq(schema.socialPostPublishes.postId, postId),
+      eq(schema.socialPostPublishes.orgId, orgId),
+      eq(schema.socialPostPublishes.agentId, agentId),
+    )).limit(1);
+    if (rows.length === 0) return reply.notFound('Publish not found');
+    const row = rows[0]!;
+    if (row.status !== 'failed') {
+      return reply.unprocessableEntity(
+        `Only failed publishes can be retried (current status: ${row.status})`,
+      );
+    }
+
+    const postRows = await db.select().from(schema.socialPosts).where(and(
+      eq(schema.socialPosts.id, postId),
+      isNull(schema.socialPosts.deletedAt),
+    )).limit(1);
+    if (postRows.length === 0) return reply.notFound('Post not found');
+    const post = postRows[0]!;
+    if (!post.renderedVideoUrl) {
+      return reply.unprocessableEntity('Post has no rendered video to publish');
+    }
+
+    // socialAccountId is nullable (FK uses ON DELETE SET NULL so a
+    // deleted account doesn't orphan the publish row). A null here
+    // means the original account is gone — the agent needs to reconnect
+    // before we can retry.
+    if (!row.socialAccountId) {
+      return reply.unprocessableEntity(
+        'The connected account for this platform was removed. Reconnect, then publish again.',
+      );
+    }
+    const accountRows = await db.select().from(schema.socialAccounts).where(and(
+      eq(schema.socialAccounts.id, row.socialAccountId),
+      isNull(schema.socialAccounts.deletedAt),
+      isNull(schema.socialAccounts.disconnectedAt),
+    )).limit(1);
+    if (accountRows.length === 0) {
+      return reply.unprocessableEntity(
+        'The connected account for this platform is no longer available. Reconnect, then publish again.',
+      );
+    }
+    const account = accountRows[0]!;
+    const attempt = (row.retryCount ?? 0) + 1;
+
+    // Reset row state BEFORE enqueue so the UI flips to pending the
+    // moment the agent clicks — even if Redis is slow.
+    await db.update(schema.socialPostPublishes).set({
+      status:       'pending',
+      errorCode:    null,
+      errorMessage: null,
+      retryCount:   attempt,
+      nextRetryAt:  null,
+    }).where(eq(schema.socialPostPublishes.id, publishRowId));
+
+    const publicVideoUrl = resolvePublicVideoUrl(post.renderedVideoUrl);
+    try {
+      await enqueuePublish({
+        publishRowId:   row.id,
+        postId,
+        accountId:      account.id,
+        platform:       row.platform,
+        orgId,
+        agentId,
+        videoUrl:       publicVideoUrl,
+        idempotencyKey: `${postId}:${row.platform}:${account.id}:retry${attempt}`,
+      }, { priority: PUBLISH_PRIORITY.INTERACTIVE });
+    } catch (err: any) {
+      req.log.error({ err, publishRowId }, 'retry enqueue failed');
+      await db.update(schema.socialPostPublishes).set({
+        status:       'failed',
+        errorCode:    'enqueue_failed',
+        errorMessage: err?.message ?? 'Redis unavailable',
+      }).where(eq(schema.socialPostPublishes.id, publishRowId));
+      return reply.serviceUnavailable('Publish queue unavailable — try again in a moment.');
+    }
+
+    await recordAudit({
+      request:    req,
+      action:     'other',
+      entityType: 'social_post',
+      entityId:   postId,
+      metadata:   { event: 'publish_retried', publishRowId, platform: row.platform, attempt },
+    });
+
+    reply.code(202);
+    return { ok: true, status: 'pending', attempt };
+  });
 }
 
 /**
@@ -1632,29 +1750,7 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
  * Implementation note: we only rewrite the host. Path, query, hash are
  * preserved so the same MP4 file is fetched, just from a public host.
  */
-function resolvePublicVideoUrl(renderedVideoUrl: string): string {
-  const publicBase = process.env.PUBLIC_VIDEO_BASE_URL;
-  if (!publicBase) return renderedVideoUrl;
-
-  try {
-    const renderedUrl = new URL(renderedVideoUrl);
-    // Only rewrite localhost / 127.* / docker-internal hosts. Pass through
-    // anything that's already on the public internet (R2 / Cloudfront / etc.)
-    const isLocal = (
-      renderedUrl.hostname === 'localhost'
-      || renderedUrl.hostname === '127.0.0.1'
-      || renderedUrl.hostname === 'frontend'
-      || renderedUrl.hostname === 'host.docker.internal'
-    );
-    if (!isLocal) return renderedVideoUrl;
-
-    const baseUrl = new URL(publicBase);
-    renderedUrl.protocol = baseUrl.protocol;
-    renderedUrl.hostname = baseUrl.hostname;
-    renderedUrl.port     = baseUrl.port;
-    return renderedUrl.toString();
-  } catch {
-    // Bad URL — return as-is and let the publisher surface the failure.
-    return renderedVideoUrl;
-  }
-}
+// resolvePublicVideoUrl moved to lib/public-video-url.ts so the
+// scheduled-publish sweeper can reuse it. Re-exported below as a
+// no-op shim during the refactor — remove once all in-route callers
+// switch to the lib import directly.

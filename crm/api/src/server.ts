@@ -22,6 +22,7 @@ import { socialAccountsRoutes } from './routes/social-accounts.js';
 import { oauthRoutes } from './routes/oauth.js';
 import { startEventsBus } from './lib/events-bus.js';
 import { startSocialPublishWorker, stopSocialPublishWorker } from './workers/social-publish-worker.js';
+import { startScheduledPublishSweeper, stopScheduledPublishSweeper } from './workers/scheduled-publish-sweeper.js';
 import { closePublishQueue } from './lib/social-publish-queue.js';
 import { closeRedisClient } from './lib/redis-client.js';
 import { pool } from './db/client.js';
@@ -85,6 +86,11 @@ await startEventsBus();
 // dedicated process later if publish volume grows.
 startSocialPublishWorker();
 
+// Periodic sweeper that fires scheduled posts whose time has come. Runs
+// in-process; logs (and never crashes the server) on per-post errors.
+// Override interval via SCHEDULED_PUBLISH_SWEEP_MS (default 30s).
+startScheduledPublishSweeper(app.log);
+
 // Graceful shutdown.
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'shutting down');
@@ -93,6 +99,7 @@ const shutdown = async (signal: string) => {
     // consumer), then drain Redis + DB connections last so any
     // in-flight queries / publishes can finish cleanly.
     await app.close();
+    stopScheduledPublishSweeper();
     await stopSocialPublishWorker();
     await closePublishQueue();
     await closeRedisClient();
