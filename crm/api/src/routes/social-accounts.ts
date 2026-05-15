@@ -24,6 +24,7 @@ import { z } from 'zod';
 import { and, eq, isNull, desc } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
+import { encryptToken, encryptTokenOrNull } from '../lib/oauth-tokens.js';
 
 const PLATFORMS = ['instagram', 'facebook', 'tiktok', 'linkedin', 'youtube'] as const;
 
@@ -115,6 +116,15 @@ export async function socialAccountsRoutes(fastify: FastifyInstance): Promise<vo
 
     const tokenExpiresAt = body.tokenExpiresAt ? new Date(body.tokenExpiresAt) : null;
 
+    // Tokens are AES-256-GCM encrypted at the API boundary (see
+    // lib/oauth-tokens.ts). After this point the columns hold
+    // ciphertext; only the publish worker decrypts when it needs to
+    // make HTTP calls to the platform. The audit log captures
+    // ciphertext as well, which is the desired behaviour — auditing
+    // plaintext credentials defeats the encryption.
+    const encryptedAccessToken  = encryptToken(body.accessToken);
+    const encryptedRefreshToken = encryptTokenOrNull(body.refreshToken);
+
     if (existing.length > 0) {
       // Re-connect / refresh tokens on an existing row.
       const before = existing[0]!;
@@ -122,8 +132,8 @@ export async function socialAccountsRoutes(fastify: FastifyInstance): Promise<vo
         .set({
           accountLabel:     body.accountLabel,
           accountAvatarUrl: body.accountAvatarUrl ?? null,
-          accessToken:      body.accessToken,
-          refreshToken:     body.refreshToken ?? null,
+          accessToken:      encryptedAccessToken,
+          refreshToken:     encryptedRefreshToken,
           tokenExpiresAt,
           scopes:           body.scopes ?? [],
           metadata:         body.metadata ?? {},
@@ -146,7 +156,7 @@ export async function socialAccountsRoutes(fastify: FastifyInstance): Promise<vo
       return toPublic(updated);
     }
 
-    // Fresh connect.
+    // Fresh connect — tokens already encrypted above the if-branch.
     const [created] = await db.insert(schema.socialAccounts).values({
       orgId,
       agentId,
@@ -154,8 +164,8 @@ export async function socialAccountsRoutes(fastify: FastifyInstance): Promise<vo
       externalAccountId: body.externalAccountId,
       accountLabel:      body.accountLabel,
       accountAvatarUrl:  body.accountAvatarUrl ?? null,
-      accessToken:       body.accessToken,
-      refreshToken:      body.refreshToken ?? null,
+      accessToken:       encryptedAccessToken,
+      refreshToken:      encryptedRefreshToken,
       tokenExpiresAt,
       scopes:            body.scopes ?? [],
       metadata:          body.metadata ?? {},
