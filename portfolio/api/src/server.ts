@@ -20,6 +20,7 @@ import { notificationsRoutes } from './routes/notifications.js';
 import { eventsRoutes } from './routes/events.js';
 import { chatLeadsRoutes } from './routes/chat-leads.js';
 import { leadInquiryRoutes } from './routes/lead-inquiry.js';
+import { marketingRoutes } from './routes/marketing.js';
 import { startEventsBus } from './lib/events-bus.js';
 
 const app = Fastify({
@@ -66,6 +67,7 @@ await app.register(notificationsRoutes);
 await app.register(eventsRoutes);
 await app.register(chatLeadsRoutes);
 await app.register(leadInquiryRoutes);
+await app.register(marketingRoutes);
 
 // Boot the LISTEN/NOTIFY bridge once routes are registered. This holds a
 // dedicated Postgres connection and feeds in-process SSE subscribers
