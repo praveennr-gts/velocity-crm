@@ -722,10 +722,15 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       // it directly. For now we pass it through and let the worker
       // decode the base64 (TODO: standardize on http(s):// URLs only).
       // Music URL: the worker mounts the API's /app/static/music
-      // volume so it can read MP3 files by local path. Translate the
-      // selectedTrack id to that path.
+      // volume so it can read MP3 files by local path. Use the
+      // selectedTrack.file (the actual on-disk filename) rather than
+      // synthesizing one from the id — file names follow the track
+      // TITLE convention now (e.g. "You Got Jazz.mp3"), not the
+      // legacy "<id>.mp3" pattern. Building the path from id would
+      // produce "/static/music/lounge-1.mp3" which doesn't exist
+      // (the file is "cinematic-1.mp3") and ffmpeg fails the mux.
       const musicLocalPath = selectedTrack
-        ? `/static/music/${selectedTrack.id}.mp3`
+        ? `/static/music/${selectedTrack.file}`
         : null;
 
       const { enqueueRender } = await import('../lib/render-queue.js');
