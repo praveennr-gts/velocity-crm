@@ -231,28 +231,18 @@ async function loadSocialPostsAsync(){
   try{
     const r=await window.vSocialApi.listPosts({limit:100});
     const apiPosts=Array.isArray(r?.data)?r.data:[];
-    // One-time seed: if API has zero posts AND localStorage has the
-    // demo factory output, push those seed posts up so the Recent Posts
-    // grid isn't empty on a brand-new dev DB. Subsequent loads come
-    // entirely from the API.
-    if(apiPosts.length===0&&LOCAL_FALLBACK_ENABLED){
-      const local=loadSocialPosts();
-      if(local.length>0&&localStorage.getItem("velocity:social-posts-api-seeded")!=="1"){
-        for(const p of local){
-          try{
-            const created=await window.vSocialApi.createPost(postBodyForApi(p));
-            // Map sp_xxx → real UUID so subsequent saves PATCH instead of duplicating.
-            if(created&&created.id)p.id=created.id;
-          }catch(e){console.warn("[social] one-time seed of",p.id,"failed:",e?.message||e);}
-        }
-        try{localStorage.setItem("velocity:social-posts-api-seeded","1");}catch{}
-        // Re-fetch so we return what the API now has (with real UUIDs + timestamps).
-        try{
-          const r2=await window.vSocialApi.listPosts({limit:100});
-          return Array.isArray(r2?.data)?r2.data:local;
-        }catch{return local;}
-      }
-    }
+    // The legacy "if API is empty, re-push localStorage" auto-seed was
+    // removed May 2026. It caused a bad failure mode: after an agent
+    // wiped posts from the DB (e.g., via SQL or a future bulk-delete
+    // UI), the next page-load would silently re-create every post
+    // that lived in localStorage from earlier testing — sometimes
+    // dozens of them — and they'd all try to render. Agents reported
+    // it as "I deleted my posts but a grid full of failed renders
+    // came back."
+    //
+    // The API is now the canonical source. localStorage is read-only
+    // here for the offline-fallback case (no API). If an empty grid
+    // is wanted, just don't seed — the agent creates posts manually.
     return apiPosts;
   }catch(e){
     console.warn("[social] API list failed, falling back to localStorage:",e?.message||e);
