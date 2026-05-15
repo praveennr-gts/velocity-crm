@@ -349,60 +349,11 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     return { ok: true };
   });
 
-  // ─── Publish ─────────────────────────────────────────────────────────────
-  // Phase 1 (this commit): records the publish INTENT — creates one
-  // social_post_publishes row per selected platform with status='pending'
-  // and flips the post's status to 'publishing'. The actual upload + post
-  // happens in Stage 5 (Meta) / Stage 6 (TikTok/LinkedIn) of the Phase 2
-  // roadmap. Until then, these pending rows are just records of intent.
-  f.post('/social-posts/:id/publish', { schema: { params: IdParams } }, async (req, reply) => {
-    const { orgId, agentId } = req.scope;
-    const { id } = req.params;
-
-    const existing = await db.select().from(schema.socialPosts).where(and(
-      eq(schema.socialPosts.id, id),
-      eq(schema.socialPosts.orgId, orgId),
-      eq(schema.socialPosts.agentId, agentId),
-      isNull(schema.socialPosts.deletedAt),
-    )).limit(1);
-    if (existing.length === 0) return reply.notFound('Social post not found');
-
-    const post = existing[0]!;
-    const platforms = Array.isArray(post.platforms) ? post.platforms : [];
-    if (platforms.length === 0) {
-      return reply.badRequest('Post has no target platforms selected');
-    }
-
-    // Mark the post as publishing.
-    await db.update(schema.socialPosts)
-      .set({ status: 'publishing' })
-      .where(eq(schema.socialPosts.id, id));
-
-    // Create one pending publish row per platform. Idempotent-ish: we
-    // don't dedupe here because a re-publish is a legitimate user action
-    // (e.g., the agent fixes a failed post and re-publishes).
-    const publishRows = platforms.map(p => ({
-      orgId,
-      postId: id,
-      agentId,
-      platform: p,
-      status: 'pending',
-    }));
-
-    const created = await db.insert(schema.socialPostPublishes)
-      .values(publishRows)
-      .returning();
-
-    await recordAudit({
-      request: req,
-      action: 'publish_queued',
-      entityType: 'social_post',
-      entityId: id,
-      metadata: { platforms },
-    });
-
-    return { ok: true, publishes: created };
-  });
+  // The legacy "Phase 1" POST /social-posts/:id/publish placeholder was
+  // removed in the social-publishing branch — the real implementation
+  // (which enqueues real BullMQ jobs against MetaPublisher) lives
+  // further down in this file. Two registrations of the same route
+  // were causing FST_ERR_DUPLICATED_ROUTE on API boot.
 
   // ─── Render progress ─────────────────────────────────────────────────────
   // Returns the current progress (0-100) and state of the most recent
