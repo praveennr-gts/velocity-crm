@@ -272,24 +272,40 @@ try{
 // photo's native aspect was (3:2 DSLR, 16:9 wide, etc.), every photo
 // returned here is the same shape. Center crop (Pexels' default when
 // both w and h are specified).
+// Sotheby's "Burnt Point" estate showcase photos. Sourced from the
+// Sotheby's listing for 2020 & 1995 Meadow Lane, Southampton NY.
+// Files live in crm/zPhotos/ and are served via the frontend nginx
+// at /zPhotos/N.webp. The render-worker has URL-rewrite logic
+// (lib/photo-cache.ts) that translates localhost:8000 → frontend
+// inside the docker network, so the same URLs work in the browser
+// AND inside the render pipeline without per-environment branching.
 const SEVEN_SEVEN_SEVEN_TEST_PHOTOS=[
-  "https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
-  "https://images.pexels.com/photos/2089696/pexels-photo-2089696.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
-  "https://images.pexels.com/photos/1438832/pexels-photo-1438832.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
-  "https://images.pexels.com/photos/2724749/pexels-photo-2724749.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
-  "https://images.pexels.com/photos/2102587/pexels-photo-2102587.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
-  "https://images.pexels.com/photos/1029599/pexels-photo-1029599.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
-  "https://images.pexels.com/photos/2360673/pexels-photo-2360673.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
-  "https://images.pexels.com/photos/1571460/pexels-photo-1571460.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
-  "https://images.pexels.com/photos/1080721/pexels-photo-1080721.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
-  "https://images.pexels.com/photos/271624/pexels-photo-271624.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
-  "https://images.pexels.com/photos/1457847/pexels-photo-1457847.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
-  "https://images.pexels.com/photos/271743/pexels-photo-271743.jpeg?auto=compress&cs=tinysrgb&w=1600&h=1200",
+  "http://localhost:8000/zPhotos/1.webp",
+  "http://localhost:8000/zPhotos/2.webp",
+  "http://localhost:8000/zPhotos/3.webp",
+  "http://localhost:8000/zPhotos/4.webp",
+  "http://localhost:8000/zPhotos/5.webp",
+  "http://localhost:8000/zPhotos/6.webp",
+  "http://localhost:8000/zPhotos/7.webp",
+  "http://localhost:8000/zPhotos/8.webp",
 ];
-(function expand777Photos(){
-  const m777=LISTING_DATA.find(l=>l.addr==="777 Madison Ave, 42F");
-  if(!m777)return;
-  m777.photos=SEVEN_SEVEN_SEVEN_TEST_PHOTOS.slice();
+// The legacy "777 Madison Ave, 42F" demo entry is now repurposed as
+// the Burnt Point showcase. Same stableUid (so historical references
+// still resolve), new address / price / size / photos. This is THE
+// first-listing demo across the CRM and the Social Marketing composer.
+// The variable name SEVEN_SEVEN_SEVEN_TEST_PHOTOS is kept to minimize
+// diff noise — its purpose is just "the showcase listing's photos."
+(function applyBurntPointShowcase(){
+  const m=LISTING_DATA.find(l=>l.addr==="777 Madison Ave, 42F");
+  if(!m)return;
+  m.addr   = "2020 & 1995 Meadow Lane";
+  m.city   = "Southampton, NY";
+  m.price  = 145000000;
+  m.beds   = 7;
+  m.baths  = 10;
+  m.sqft   = 13500;
+  m.type   = "Single Family";
+  m.photos = SEVEN_SEVEN_SEVEN_TEST_PHOTOS.slice();
 })();
 
 // Publish LISTING_DATA to localStorage so the simulated public website
