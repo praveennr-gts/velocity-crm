@@ -221,7 +221,9 @@
       const first = (id.name||id.email||"").split(" ")[0];
       chip.innerHTML = '<span title="'+id.email+'">Hi, '+first+'</span><span data-act="signout" style="color:#999;font-weight:500;text-transform:none;letter-spacing:0;">(sign out)</span>';
       chip.querySelector("[data-act='signout']").addEventListener("click", e=>{ e.stopPropagation(); signOut(); });
+      _renderNotificationsBell(host);
     }else{
+      _removeNotificationsBell(host);
       chip.innerHTML = '<span data-act="signin">Sign In / Register</span>';
       chip.querySelector("[data-act='signin']").addEventListener("click", async ()=>{
         // Prefer the cached site id (set by the page during onload). If the
@@ -243,6 +245,140 @@
         try{ await ensureSignedIn(siteId); }catch{}
       });
     }
+  }
+
+  // ── Notifications bell + drawer ──────────────────────────────────────
+  // The portfolio API has no SSE event for notification_created (only
+  // listing_message_created, presence_changed, lead_created). We poll
+  // /notifications/unread-count every 30s while the visitor is signed in
+  // so the badge stays roughly fresh without burning the connection.
+  let _notifPollTimer = null;
+  function _removeNotificationsBell(host){
+    const ex = host && host.querySelector("[data-vp-bell]");
+    if(ex) ex.remove();
+    if(_notifPollTimer){ clearInterval(_notifPollTimer); _notifPollTimer = null; }
+  }
+  function _renderNotificationsBell(host){
+    let bell = host.querySelector("[data-vp-bell]");
+    if(!bell){
+      bell = document.createElement("span");
+      bell.setAttribute("data-vp-bell","");
+      bell.style.cssText = "position:relative;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;color:#404078;margin-left:4px";
+      bell.innerHTML = ''
+        + '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>'
+        + '<span data-badge style="position:absolute;top:-2px;right:-2px;min-width:16px;height:16px;padding:0 4px;border-radius:9px;background:#dc2626;color:#fff;font-size:9px;font-weight:700;display:none;align-items:center;justify-content:center;line-height:1;letter-spacing:0;text-transform:none">0</span>';
+      const chip = host.querySelector("[data-vp-chip]");
+      host.insertBefore(bell, chip || host.firstChild);
+      bell.addEventListener("click", e => { e.stopPropagation(); _openNotificationsDrawer(); });
+    }
+    _refreshBellBadge();
+    if(!_notifPollTimer){
+      _notifPollTimer = setInterval(_refreshBellBadge, 30000);
+    }
+  }
+  function _refreshBellBadge(){
+    const host = document.querySelector(".hdr-actions");
+    const bell = host && host.querySelector("[data-vp-bell]");
+    if(!bell) return;
+    const id = readIdentity();
+    if(!id || !id.userId){ _removeNotificationsBell(host); return; }
+    request("GET","/notifications/unread-count").then(r => {
+      const badge = bell.querySelector("[data-badge]");
+      if(!badge) return;
+      const n = (r && typeof r.count === "number") ? r.count : 0;
+      if(n > 0){
+        badge.textContent = n > 99 ? "99+" : String(n);
+        badge.style.display = "inline-flex";
+      } else {
+        badge.style.display = "none";
+      }
+    }).catch(()=>{});
+  }
+  function _fmtNotifTime(iso){
+    if(!iso) return "";
+    const d = new Date(iso); if(isNaN(d)) return "";
+    const diff = (Date.now() - d.getTime())/1000;
+    if(diff < 60) return "just now";
+    if(diff < 3600) return Math.floor(diff/60) + "m ago";
+    if(diff < 86400) return Math.floor(diff/3600) + "h ago";
+    const m = String(d.getMonth()+1).padStart(2,"0"), dd = String(d.getDate()).padStart(2,"0");
+    return m+"-"+dd;
+  }
+  function _openNotificationsDrawer(){
+    const existing = document.getElementById("__vpNotifDrawer");
+    if(existing){ existing.__close(); return; }
+    const drawer = document.createElement("aside");
+    drawer.id = "__vpNotifDrawer";
+    drawer.style.cssText = "position:fixed;top:60px;right:16px;width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 88px);background:#fff;border:1px solid #e2e8f0;border-radius:8px;box-shadow:0 18px 48px rgba(15,23,32,.18);z-index:5500;display:flex;flex-direction:column;font-family:'Montserrat',sans-serif;color:#1f1f1f;overflow:hidden;transform-origin:top right;transform:scale(.94);opacity:0;transition:transform .18s ease, opacity .18s ease";
+    drawer.innerHTML = ''
+      + '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid #e2e8f0;background:#fafafa">'
+      +   '<span style="font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase">Notifications</span>'
+      +   '<span style="display:flex;align-items:center;gap:8px">'
+      +     '<button type="button" data-act="mark-all" style="background:none;border:none;color:#404078;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;padding:4px 6px;border-radius:4px">Mark all read</button>'
+      +     '<button type="button" data-act="close" aria-label="Close" style="background:none;border:none;color:#999;font-size:18px;line-height:1;cursor:pointer;padding:0 4px;font-family:inherit">×</button>'
+      +   '</span>'
+      + '</div>'
+      + '<div data-list style="flex:1;overflow-y:auto;padding:6px 0;min-height:60px"></div>';
+    document.body.appendChild(drawer);
+    requestAnimationFrame(()=>{ drawer.style.transform = "scale(1)"; drawer.style.opacity = "1"; });
+
+    const listEl = drawer.querySelector("[data-list]");
+    function paint(rows){
+      if(!rows || !rows.length){
+        listEl.innerHTML = '<div style="padding:32px 16px;text-align:center;color:#94a3b8;font-size:12.5px">No notifications</div>';
+        return;
+      }
+      listEl.innerHTML = rows.map(n => {
+        const unread = !n.readAt;
+        const bg = unread ? "#f8f9ff" : "#fff";
+        const dot = unread ? '<span style="position:absolute;left:8px;top:14px;width:7px;height:7px;border-radius:50%;background:#404078"></span>' : '';
+        return ''
+          + '<div data-id="'+_escapeHtml(n.id)+'" style="position:relative;padding:10px 14px 10px 24px;border-bottom:1px solid #f1f5f9;cursor:'+(unread?"pointer":"default")+';background:'+bg+'">'
+          +   dot
+          +   '<div style="font-size:12.5px;font-weight:'+(unread?"700":"600")+';color:#1f1f1f;margin-bottom:2px">'+_escapeHtml(n.title || "Notification")+'</div>'
+          +   (n.body ? '<div style="font-size:11.5px;color:#475569;line-height:1.4;margin-bottom:4px">'+_escapeHtml(n.body)+'</div>' : '')
+          +   '<div style="font-size:10.5px;color:#94a3b8;font-weight:500">'+_escapeHtml(_fmtNotifTime(n.createdAt))+'</div>'
+          + '</div>';
+      }).join("");
+      // Click an unread row to mark it read.
+      listEl.querySelectorAll("[data-id]").forEach(row => {
+        row.addEventListener("click", async () => {
+          const id = row.getAttribute("data-id");
+          try{ await window.vPortfolioVisitor.markNotificationRead(id); }catch{}
+          await load();
+          _refreshBellBadge();
+        });
+      });
+    }
+    async function load(){
+      try{
+        const r = await window.vPortfolioVisitor.listNotifications({limit:30});
+        paint((r && r.data) || []);
+      }catch(e){
+        listEl.innerHTML = '<div style="padding:24px 16px;text-align:center;color:#b91c1c;font-size:12px">Couldn\'t load notifications</div>';
+      }
+    }
+    drawer.querySelector("[data-act='mark-all']").addEventListener("click", async () => {
+      try{ await window.vPortfolioVisitor.markAllNotificationsRead(); }catch{}
+      await load();
+      _refreshBellBadge();
+    });
+    function close(){
+      drawer.style.transform = "scale(.94)"; drawer.style.opacity = "0";
+      document.removeEventListener("click", outside);
+      setTimeout(()=>drawer.remove(), 180);
+    }
+    drawer.__close = close;
+    drawer.querySelector("[data-act='close']").addEventListener("click", close);
+    function outside(e){
+      const host = document.querySelector(".hdr-actions");
+      const bell = host && host.querySelector("[data-vp-bell]");
+      if(drawer.contains(e.target)) return;
+      if(bell && bell.contains(e.target)) return;
+      close();
+    }
+    setTimeout(()=>document.addEventListener("click", outside), 0);
+    load();
   }
 
   // ── Realtime event stream (SSE) ──────────────────────────────────────
@@ -385,11 +521,60 @@
     sendMessage: (accountId, listingId, body)=>request(
       "POST","/listing-messages",{ body:{ accountId, listingId, body } }
     ),
-    listSavedSearches: (accountId)=>request(
-      "GET","/saved-searches",{ params:{ accountId } }
+    listSavedSearches: (accountId, opts)=>request(
+      "GET","/saved-searches",{ params:{ accountId, includeArchived: opts && opts.includeArchived ? 1 : undefined } }
     ),
     createSavedSearch: (accountId, name, criteria, alertFrequency)=>request(
       "POST","/saved-searches",{ body:{ accountId, name, criteria: criteria||{}, alertFrequency: alertFrequency||"off" } }
+    ),
+    updateSavedSearch: (id, patch)=>request(
+      "PATCH","/saved-searches/"+encodeURIComponent(id),{ body: patch||{} }
+    ),
+    deleteSavedSearch: (id)=>request(
+      "DELETE","/saved-searches/"+encodeURIComponent(id)
+    ),
+    deleteSavedListing: (id)=>request(
+      "DELETE","/saved-listings/"+encodeURIComponent(id)
+    ),
+    markMessageRead: (id)=>request(
+      "PATCH","/listing-messages/"+encodeURIComponent(id)+"/read"
+    ),
+    deleteMessage: (id)=>request(
+      "DELETE","/listing-messages/"+encodeURIComponent(id)
+    ),
+    listMyAccounts: ()=>request(
+      "GET","/accounts/mine"
+    ),
+    getAccountMembers: (accountId)=>request(
+      "GET","/accounts/"+encodeURIComponent(accountId)+"/members"
+    ),
+    // Update the signed-in visitor's profile. Accepts any subset of
+    // {name, phone, preferences, marketingOptIn, alertsOptIn}.
+    // Refreshes the localStorage identity + header chip on success.
+    updateProfile: async (patch)=>{
+      const updated = await request("PATCH","/users/me",{ body: patch||{} });
+      const cur = readIdentity();
+      if(cur && updated){
+        writeIdentity({
+          ...cur,
+          email: updated.email || cur.email,
+          name:  updated.name  || cur.name,
+        });
+        renderHeader();
+      }
+      return updated;
+    },
+    listNotifications: (opts)=>request(
+      "GET","/notifications",{ params:{ unread: opts && opts.unread ? 1 : undefined, limit: opts && opts.limit } }
+    ),
+    notificationsUnreadCount: ()=>request(
+      "GET","/notifications/unread-count"
+    ),
+    markNotificationRead: (id)=>request(
+      "PATCH","/notifications/"+encodeURIComponent(id)+"/read"
+    ),
+    markAllNotificationsRead: ()=>request(
+      "POST","/notifications/mark-all-read"
     ),
   };
 
@@ -787,6 +972,13 @@
       }
       listEl.innerHTML = msgs.map(bubble).join("");
       listEl.scrollTop = listEl.scrollHeight;
+      // Fire read receipts for inbound (agent) messages now in view.
+      for(const m of msgs){
+        const isAgent = m.source === "agent" || m.fromAgent === true || (m.createdByAgentId && !m.createdByUserId) || (!m.authorUserId && m.authorAgentId);
+        if(!isAgent) continue;
+        if(m.readAt) continue;
+        window.vPortfolioVisitor.markMessageRead(m.id).catch(()=>{});
+      }
     }
     function paintTitle(){
       if(activeId === "__direct__"){ titleEl.textContent = "Chat with your agent"; return; }
