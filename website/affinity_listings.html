@@ -10,6 +10,16 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- Shared marketing module. Canonical source lives at portfolio/client/marketing/
+     and is symlinked into website/js/marketing/ so the static server can reach
+     it without escaping its serving root. -->
+<link rel="stylesheet" href="js/marketing/marketing.css?v=1"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="js/marketing/templates.js?v=1"></script>
+<script src="js/marketing/bottom-bar.js?v=1"></script>
+<script src="js/marketing/email-modal.js?v=1"></script>
+<script src="js/marketing/print-modal.js?v=1"></script>
 <style>
 :root{
   --gray:#58585a;
@@ -103,6 +113,23 @@ input{font-family:inherit}
 .f-select:hover{background:#fff}
 .f-select .caret{color:var(--gray-mute);font-size:8px}
 
+/* ── Saved Search Bar (shown when navigated via ?search=<id>) ── */
+.search-bar{display:none;width:100%;height:26px;background:#00004b;color:#fff;font-family:'Montserrat',sans-serif}
+body.view-search .search-bar{display:flex}
+.search-bar .seg{flex:1;height:26px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;background:#00004b}
+.search-bar .seg.left{justify-content:flex-start;padding:0 20px;color:#999;cursor:pointer}
+.search-bar .seg.left.alert-on{color:#fff}
+.search-bar .seg.left:hover{color:#fff}
+.search-bar .seg.right{justify-content:flex-end;padding:0 20px;color:#999;cursor:pointer}
+.search-bar .seg.right:hover{color:#fff}
+.search-bar .seg.center{color:#fff}
+/* When the current STATE diverges from the saved search baseline, the center
+   segment turns into a clickable UPDATE button (with a yellow dot prefix). */
+.search-bar .seg.center.dirty{cursor:pointer;color:#F4BD58;gap:6px}
+.search-bar .seg.center.dirty::before{content:"";width:6px;height:6px;border-radius:50%;background:#F4BD58;flex-shrink:0}
+.search-bar .seg.center.dirty:hover{color:#fff}
+.search-bar .seg.center.dirty:hover::before{background:#fff}
+
 /* ── Saved Listing Bar ── */
 .saved-bar{display:none;width:100%}
 body.view-saved .saved-bar{display:flex}
@@ -119,15 +146,8 @@ body.view-saved .saved-only{display:inline-block}
 .saved-btn.zero{color:var(--gray-mute)}
 .saved-btn.toured{background:var(--emphasis)}
 
-/* ── Bottom toolbar (saved view only) ── */
-.bottom-bar{display:none;align-items:center;gap:14px;padding:12px 20px;background:#8d88c8;color:#fff;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
-body.view-saved .bottom-bar{display:flex}
-.bottom-bar .count{width:30px;height:30px;border-radius:50%;background:#fff;color:var(--btn);display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;flex-shrink:0}
-.bottom-bar .btn{flex:1;height:38px;border:1px solid #fff;background:transparent;color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-family:inherit;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
-.bottom-bar .btn svg{width:14px;height:14px}
-.bottom-bar .btn:hover{background:rgba(255,255,255,.12)}
-.bottom-bar .chk{width:30px;height:30px;border:1px solid #fff;display:inline-flex;align-items:center;justify-content:center;color:#fff;flex-shrink:0;cursor:pointer}
-.bottom-bar .chk svg{width:14px;height:14px}
+/* ── Bottom toolbar (replaced by shared MarketingBar — styles live in
+   ../portfolio/client/marketing/marketing.css) ── */
 
 /* ── Main split layout ── */
 .split{display:grid;grid-template-columns:1fr 1fr;align-items:start}
@@ -159,7 +179,7 @@ body.view-saved .bottom-bar{display:flex}
 .card-photo{position:relative;aspect-ratio:340/250;background:#0d1628;overflow:hidden}
 .card-photo svg, .card-photo img{width:100%;height:100%;display:block;object-fit:cover}
 .card-topbar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;height:23px;z-index:2}
-.card-pill{background:rgba(0,0,0,.7);height:23px;display:inline-flex;align-items:center;gap:5px;padding:0 5px;width:90px}
+.card-pill{background:rgba(0,0,0,.7);height:23px;display:inline-flex;align-items:center;gap:5px;padding:0 5px;min-width:90px;width:auto;white-space:nowrap}
 .card-pill[data-saved-id]{cursor:pointer}
 
 /* ── Listing-tools modals (shared scaffold) ── */
@@ -169,6 +189,11 @@ body.view-saved .bottom-bar{display:flex}
 .lt-hdr .ttl{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .lt-hdr .ttl svg{width:14px;height:14px}
 .lt-hdr .x{cursor:pointer;font-size:18px;line-height:1;background:transparent;border:none;color:#fff;padding:0;width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center}
+/* Save-search variant: light-gray header (Figma node 1056:163383) */
+.lt-modal-wrap--save-search .lt-hdr{background:#e8e8e8;color:#58585a;padding:0 10px}
+.lt-modal-wrap--save-search .lt-hdr .ttl{font-size:15px;gap:6px}
+.lt-modal-wrap--save-search .lt-hdr .ttl svg{width:16px;height:16px}
+.lt-modal-wrap--save-search .lt-hdr .x{color:#58585a;width:16px;height:16px;font-size:20px}
 .lt-body{background:#f8f8f8;padding:20px;display:flex;flex-direction:column;gap:14px;font-size:12px;color:#58585a}
 .lt-body label{font-size:11px;color:#58585a;font-weight:600}
 .lt-body .row{display:flex;flex-direction:column;gap:5px}
@@ -194,25 +219,40 @@ body.view-saved .card-select:hover{background:#fff}
 body.view-saved .card-select.on{background:#00004b;border-color:#00004b;color:#fff}
 body.view-saved .card-select svg{width:14px;height:14px}
 
-/* ── Compare overlay ── */
-.lt-compare-wrap{position:fixed;inset:0;background:#f5f5fa;z-index:10800;font-family:'Montserrat',sans-serif;overflow-y:auto;transform:translateY(40px);opacity:0;transition:transform .28s cubic-bezier(.2,.7,.2,1), opacity .25s ease}
+/* ── Compare overlay — matches Figma SRP-Saved Listings-Compare (node 1056:163323) ── */
+.lt-compare-wrap{position:fixed;top:0;left:0;right:0;bottom:74px;background:#fff;z-index:10800;font-family:'Montserrat',sans-serif;overflow-y:auto;transform:translateY(40px);opacity:0;transition:transform .28s cubic-bezier(.2,.7,.2,1), opacity .25s ease}
 .lt-compare-wrap.open{transform:translateY(0);opacity:1}
-.lt-compare-hdr{height:60px;background:#00004b;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 24px;position:sticky;top:0;z-index:5}
-.lt-compare-hdr .ttl{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
-.lt-compare-hdr .sub{font-size:12px;font-weight:400;color:#cfd1e6;margin-left:8px;text-transform:none;letter-spacing:0}
-.lt-compare-hdr .x{cursor:pointer;font-size:22px;line-height:1;background:transparent;border:none;color:#fff;padding:0;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center}
-.lt-compare-body{display:grid;gap:0;padding:0;background:#f5f5fa;min-height:calc(100vh - 60px)}
-.lt-compare-col{display:flex;flex-direction:column;background:#fff;border-right:1px solid #e8e8e8;min-width:0}
-.lt-compare-col:last-child{border-right:none}
-.lt-compare-col .photo{aspect-ratio:340/200;background:#0d1628 center/cover no-repeat}
-.lt-compare-col .head{padding:12px 14px;display:flex;flex-direction:column;gap:2px;border-bottom:1px solid #e8e8e8}
-.lt-compare-col .head .addr{color:#00004b;font-weight:600;font-size:13px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lt-compare-col .head .city{color:#58585a;font-size:11px}
-.lt-compare-col .head .price{color:#58585a;font-weight:600;font-size:13px;margin-top:4px}
-.lt-compare-col .attrs{display:flex;flex-direction:column}
-.lt-compare-col .attrs .row{display:flex;justify-content:space-between;gap:8px;padding:8px 14px;font-size:11px;border-bottom:1px solid #f3f3f5}
-.lt-compare-col .attrs .row .k{color:#8080a5;font-weight:600;text-transform:uppercase;letter-spacing:.04em;font-size:10px}
-.lt-compare-col .attrs .row .v{color:#58585a}
+.lt-compare-hdr{height:50px;background:#8080a5;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 14px;position:sticky;top:0;z-index:5}
+.lt-compare-hdr .ttl{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;letter-spacing:.02em;text-transform:uppercase}
+.lt-compare-hdr .ttl svg{width:16px;height:16px}
+.lt-compare-hdr .sub{font-size:12px;font-weight:400;color:rgba(255,255,255,.85);margin-left:6px;text-transform:none;letter-spacing:0}
+.lt-compare-hdr .x{cursor:pointer;font-size:22px;line-height:1;background:transparent;border:none;color:#fff;padding:0;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center}
+.lt-compare-body{display:flex;gap:0;padding:0;background:#fff;justify-content:center;flex-wrap:wrap}
+.lt-compare-col{position:relative;display:flex;flex-direction:column;gap:0;width:283px;flex-shrink:0;background:transparent;border:none}
+/* Overlap adjacent columns by 1px so neighboring card borders collapse to a
+   single visible line instead of stacking to 2px. */
+.lt-compare-col + .lt-compare-col{margin-left:-1px}
+.lt-compare-col.dragging{opacity:.5}
+.lt-compare-col.drag-over{outline:2px dashed #8080a5;outline-offset:-1px}
+/* Drag handle — hidden until you hover the column. Grabbing the handle lets
+   you reorder columns. */
+.lt-compare-col .cmp-drag{position:absolute;top:6px;left:50%;transform:translateX(-50%);width:36px;height:14px;background:rgba(0,0,0,.55);border-radius:7px;display:flex;align-items:center;justify-content:center;gap:3px;cursor:grab;opacity:0;transition:opacity .12s;z-index:6;pointer-events:auto}
+.lt-compare-col:hover .cmp-drag{opacity:1}
+.lt-compare-col .cmp-drag .dot{width:3px;height:3px;border-radius:50%;background:#fff}
+.lt-compare-col .cmp-drag:active{cursor:grabbing}
+/* Card portion reuses .card-* styles. All borders inside a compare column
+   are unified to #ccc per design spec. */
+.lt-compare-col .card{cursor:default;border:1px solid #ccc}
+.lt-compare-col .card-meta,
+.lt-compare-col .card-details,
+.lt-compare-col .card-broker{border-color:#ccc}
+/* Attribute rows — alternating stripes, 32px tall, left-aligned label. */
+.lt-compare-col .cmp-attrs{display:flex;flex-direction:column;border:1px solid #ccc;border-top:none}
+.lt-compare-col .cmp-attrs .row{height:32px;padding:0 10px;display:flex;align-items:center;font-size:12px;color:#58585a;background:#fff;border-bottom:1px solid #ccc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lt-compare-col .cmp-attrs .row.alt{background:#f5f5fa}
+.lt-compare-col .cmp-attrs .row.empty{color:transparent}
+.lt-compare-col .cmp-attrs .row.section{background:#e8e8e8;font-weight:600;letter-spacing:.02em}
+.lt-compare-col .cmp-attrs .row:last-child{border-bottom:none}
 
 /* ── Chat drawer — mirrors affinity_listing.html's .chat-panel ── */
 .lc-wrap{position:fixed;inset:0;background:rgba(0,0,0,0);z-index:10950;font-family:'Montserrat',sans-serif;pointer-events:none}
@@ -285,22 +325,38 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
 .pflio-card .meta .city{color:#58585a;font-size:11px;font-weight:400;line-height:1.3}
 .pflio-card .meta .specs{color:#58585a;font-size:11px;font-weight:600;line-height:1.3}
 .pflio-card .price{align-self:center;padding:0 10px;color:#58585a;font-weight:600;font-size:11px;white-space:nowrap}
+.pflio-sec + .pflio-sec{margin-top:10px}
 .pflio-sec-foot{height:20px;background:#e8e8e8;color:#999;font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;letter-spacing:.1em;line-height:1}
 .pflio-sec-foot:hover{color:#00004b}
-.pflio-search{min-height:28px;padding:8px 10px;display:flex;align-items:center;gap:10px;background:#fff;border-bottom:1px solid #e8e8e8}
+/* Per-section overflow: items beyond the 5-item cap are tucked into
+   .pflio-extra and revealed when the parent section is .expanded. */
+.pflio-sec > .pflio-extra{display:none}
+.pflio-sec.expanded > .pflio-extra{display:contents}
+/* Show-more button matches .pflio-sec-foot but the chevron points down
+   (rotated 90°); when the section is expanded the arrow flips to up. */
+.pflio-more{height:20px;background:#e8e8e8;color:#999;font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;letter-spacing:.1em;line-height:1}
+.pflio-more:hover{color:#00004b}
+.pflio-more .chev{display:inline-block;transform:rotate(90deg);transition:transform .15s}
+.pflio-sec.expanded > .pflio-more .chev{transform:rotate(-90deg)}
+/* Saved search row — Figma node 1056:163310 layout: header row (lens +
+   date | bell + trash), locations line, optional search-type label,
+   filter summary line. */
+.pflio-search{padding:0;display:flex;flex-direction:column;background:#fff;border-bottom:1px solid #e8e8e8}
 .pflio-search:last-child{border-bottom:none}
-.pflio-search .lens{width:14px;height:14px;background:#f5f5fa;border-radius:2px;display:inline-flex;align-items:center;justify-content:center;color:#8080a5;flex-shrink:0}
-.pflio-search .lens svg{width:9px;height:9px}
-.pflio-search .body{flex:1;text-align:center;display:flex;flex-direction:column;gap:2px;min-width:0}
-.pflio-search .body .date{font-size:11px;color:#8080a5;font-weight:400}
-.pflio-search .body .desc{font-size:9px;color:#58585a;font-weight:400}
-.pflio-search .right-icons{display:flex;gap:7px;align-items:center}
-.pflio-search .right-icons svg{width:14px;height:14px;cursor:pointer}
-.pflio-search .right-icons .bell{color:#8080a5}
-.pflio-search .right-icons .trash{color:#ccc;display:inline-flex;align-items:center;justify-content:center}
-.pflio-search .right-icons .trash:hover{color:#b91c1c}
-.pflio-search .right-icons .pencil{color:#ccc;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
-.pflio-search .right-icons .pencil:hover{color:#404078}
+.pflio-search .row-hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#f5f5fa;padding:8px 12px}
+.pflio-search .row-hdr-l{display:flex;align-items:center;gap:8px;min-width:0}
+.pflio-search .lens{width:18px;height:18px;border-radius:3px;background:#f5f5fa;display:inline-flex;align-items:center;justify-content:center;color:#8080a5;flex-shrink:0}
+.pflio-search .lens svg{width:11px;height:11px}
+.pflio-search .date{font-size:11px;color:#00004b;font-weight:600}
+.pflio-search .row-hdr-r{display:flex;gap:10px;align-items:center;flex-shrink:0}
+.pflio-search .row-hdr-r svg{width:14px;height:14px;cursor:pointer}
+.pflio-search .row-hdr-r .bell{color:#8080a5}
+.pflio-search .row-hdr-r .trash{color:#ccc}
+.pflio-search .row-hdr-r .trash:hover{color:#b91c1c}
+.pflio-search .locs{font-size:11px;color:#58585a;line-height:1.4;text-align:center;word-break:break-word;padding:8px 12px;border-bottom:1px solid #e8e8e8}
+.pflio-search .filters{font-size:11px;color:#58585a;text-align:center;line-height:1.4;padding:8px 12px}
+.pflio-search .row-hdr-r .bell.bell-on{color:#404078}
+.pflio-search .row-hdr-r .bell.bell-off{color:#ccc}
 .pflio-card-unsave{align-self:center;margin-right:8px;background:transparent;border:none;color:#ccc;cursor:pointer;padding:6px;display:inline-flex;align-items:center;justify-content:center;border-radius:3px;transition:color .15s,background .15s}
 .pflio-card-unsave svg{width:14px;height:14px}
 .pflio-card-unsave:hover{color:#b91c1c;background:#fef2f2}
@@ -325,24 +381,30 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
 .new-strip .green{background:#7ab560;width:20px;height:100%}
 .new-strip .label{background:rgba(0,0,0,.7);padding:0 9px;display:flex;align-items:center;height:100%}
 
-.card-details{padding:15px 20px;display:flex;flex-direction:column;gap:10px;position:relative;background:#fff}
-.card-eyebrow{font-size:13px;font-weight:600;color:var(--subtitle);text-transform:uppercase;letter-spacing:.02em}
-.card-addr{font-size:15px;font-weight:600;color:#54565a;line-height:22px;display:block}
+.card-details{padding:12px 20px;display:flex;flex-direction:column;gap:6px;position:relative;background:#fff}
+.card-eyebrow{font-size:13px;font-weight:600;color:var(--subtitle);text-transform:uppercase;letter-spacing:0;line-height:1}
+.card-addr{font-size:15px;font-weight:600;color:#54565a;line-height:1.2;display:block}
 .card-addr:hover{color:var(--btn)}
-.card-city{font-size:12px;color:#666;font-weight:400}
-.card-fav{position:absolute;top:11px;right:10px;display:flex;flex-direction:column;gap:8px;align-items:center;color:var(--gray-mute)}
+.card-city{font-size:12px;color:#666;font-weight:400;line-height:1}
+.card-fav{position:absolute;top:11px;right:10px;display:flex;flex-direction:column;gap:4px;align-items:center;color:var(--gray-mute)}
 .card-fav svg{width:16px;height:16px;cursor:pointer}
 .card-fav svg:hover{color:var(--btn)}
+.card-fav svg.heart{color:#CCC}
+.card-fav svg.heart.heart-on{color:#8080A5}
+.card-fav svg.bell{color:#CCC}
+.card-fav svg.bell.bell-on{color:#8080A5}
+.card-fav svg.bubble{color:#CCC}
+.card-fav svg.bubble.bubble-on{color:#8080A5}
 
-.card-meta{background:var(--light-light-gray);display:flex;justify-content:space-between;align-items:flex-start;padding:15px 20px;gap:10px}
-.card-meta .col{display:flex;flex-direction:column;gap:10px}
+.card-meta{background:var(--light-light-gray);display:flex;justify-content:space-between;align-items:center;padding:10px 20px;gap:10px}
+.card-meta .col{display:flex;flex-direction:column;gap:6px}
 .card-meta .col.right{align-items:flex-end;text-align:right}
 .card-meta .lbl{font-size:12px;color:#666;font-weight:400;line-height:1}
-.card-meta .val{font-size:15px;font-weight:600;line-height:22px}
+.card-meta .val{font-size:15px;font-weight:600;line-height:1.2}
 .card-meta .col.left .val{color:var(--emphasis)}
 .card-meta .col.right .val{color:var(--gray)}
 
-.card-broker{background:var(--light-light-gray);text-align:center;font-size:9px;color:#666;padding:0 0 5px}
+.card-broker{background:var(--light-light-gray);text-align:center;font-size:9px;line-height:1;color:#666;padding:0 0 6px}
 
 /* ── Pagination ── */
 .pager{display:flex;justify-content:center;align-items:center;gap:3px;padding:0}
@@ -407,7 +469,7 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
   body.printing-selected .pager,
   body.printing-selected .crumb,
   body.printing-selected .map-pane,
-  body.printing-selected .bottom-bar,
+  body.printing-selected .mk-bar,
   body.printing-selected .site-ftr,
   body.printing-selected .pflio-modal-wrap,
   body.printing-selected .lt-modal-wrap{display:none !important}
@@ -517,6 +579,11 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
 
 <div class="split">
   <div class="left-col">
+    <div class="search-bar" id="searchBar">
+      <div class="seg left"  id="searchAlertSeg"  role="button" tabindex="0">ALERT OFF</div>
+      <div class="seg center">SAVED SEARCH</div>
+      <div class="seg right" id="searchDeleteSeg" role="button" tabindex="0">DELETE</div>
+    </div>
     <div class="saved-bar">
       <div class="saved-btn active" data-tab="all"><span id="cntAll">0</span>&nbsp;SAVED</div>
       <div class="saved-btn zero" data-tab="gotour"><span id="cntGoTour">0</span>&nbsp;GO TOUR</div>
@@ -561,14 +628,7 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
     </div>
     </div>
 
-    <div class="bottom-bar" id="bottomBar">
-      <span class="count" id="selCount">0</span>
-      <button class="btn" data-action="compare"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>COMPARE</button>
-      <button class="btn" data-action="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M22 6l-10 7L2 6"/></svg>SHARE</button>
-      <button class="btn" data-action="print"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 2h6v4H9zM6 18v4h12v-4M6 14H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/></svg>PRINT</button>
-      <button class="btn" data-action="save"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>SAVE</button>
-      <span class="chk" id="selAll" title="Select all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>
-    </div>
+    <!-- Bottom marketing bar mounts here at runtime via MarketingBar.mount() -->
   </div>
 
   <div class="map-pane">
@@ -649,6 +709,10 @@ const A = window.AFFINITY;
 const ALL_LISTINGS = A.loadListings();
 let listings = ALL_LISTINGS.slice();
 const SAVED_VIEW = (new URL(location.href).searchParams.get("view") === "saved");
+// Saved-search view: ?search=<uuid> applies that saved search's criteria
+// to STATE and shows the navy "SAVED SEARCH" bar above the title.
+const SEARCH_VIEW_ID = (new URL(location.href).searchParams.get("search") || "").trim();
+let activeSavedSearch = null;  // populated by loadActiveSavedSearch()
 let SAVED_TAB = "all";
 const selectedSavedIds = new Set();
 
@@ -742,10 +806,35 @@ const PILL_FROM_API = {
 };
 const VISITOR_PICKABLE = ["Interested","Go Tour","Toured","Not Interested"];
 let savedByListingId = {};
+let commentCountByListingId = {};
+function notifEnabled(saved){
+  if(!saved) return false;
+  try{
+    const n = (typeof saved.notes === "string" && saved.notes.startsWith("{")) ? JSON.parse(saved.notes) : (saved.notes || {});
+    const freq = n && n.freq;
+    if(freq === "off") return false;
+    const a = n && n.alerts;
+    if(a && (a.newListings || a.priceChanges)) return true;
+    return freq === "instant" || freq === "daily" || freq === "weekly";
+  }catch{ return false; }
+}
+async function refreshCommentCounts(){
+  const VP = window.vPortfolioVisitor;
+  const u = VP && VP.currentUser && VP.currentUser();
+  if(!u || !u.accountId || typeof VP.listMessages !== "function"){ commentCountByListingId = {}; return; }
+  const ids = Object.keys(savedByListingId);
+  if(!ids.length){ commentCountByListingId = {}; return; }
+  const results = await Promise.all(ids.map(id =>
+    VP.listMessages(u.accountId, id).then(r => ({id, n: ((r && r.data) || []).length})).catch(()=>({id, n:0}))
+  ));
+  const next = {};
+  for(const {id, n} of results) next[id] = n;
+  commentCountByListingId = next;
+}
 async function refreshSaved(){
   const VP = window.vPortfolioVisitor;
   const u = VP && VP.currentUser && VP.currentUser();
-  if(!u || !u.accountId){ savedByListingId = {}; updateSavedCounts(); applyFilters(); return; }
+  if(!u || !u.accountId){ savedByListingId = {}; commentCountByListingId = {}; updateSavedCounts(); applyFilters(); return; }
   try{
     const r = await VP.listSavedListings(u.accountId);
     savedByListingId = {};
@@ -774,6 +863,9 @@ async function refreshSaved(){
   }
   updateSavedCounts();
   applyFilters();
+  // Fetch message counts in the background, then re-render so bubbles
+  // can light up blue for listings that have chat history.
+  refreshCommentCounts().then(() => applyFilters()).catch(()=>{});
 }
 
 function updateSavedCounts(){
@@ -823,8 +915,9 @@ function renderCards(arr){
           <a class="card-addr" href="affinity_listing.html?id=${encodeURIComponent(l.id)}">${l.addr}</a>
           <div class="card-city">${l.city} 10021</div>
           <div class="card-fav">
-            <svg class="${saved?"heart-on":""}" viewBox="0 0 24 24" fill="${saved?"currentColor":"none"}" stroke="currentColor" stroke-width="1.8"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-            ${SAVED_VIEW && saved ? `<svg data-action="comments" data-saved-id="${saved.id}" data-listing-id="${l.id}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" title="Comments"><path d="M21 11.5a8.4 8.4 0 0 1-1.4 4.7 8.5 8.5 0 0 1-7 3.8 8.4 8.4 0 0 1-3.7-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.7 8.5 8.5 0 0 1 3.8-7 8.4 8.4 0 0 1 4.7-1.4h.5a8.5 8.5 0 0 1 8 8z"/></svg>` : ``}
+            <svg class="heart${saved?" heart-on":""}" data-action="fav" data-listing-id="${l.id}"${saved?` data-saved-id="${saved.id}"`:""} viewBox="0 0 24 24" fill="currentColor"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            ${saved ? `<svg class="bell${notifEnabled(saved)?" bell-on":""}" data-action="bell" data-saved-id="${saved.id}" data-listing-id="${l.id}" viewBox="0 0 24 24" fill="currentColor" title="Alerts"><path d="M12 2a2 2 0 0 0-2 2v.6A7 7 0 0 0 5 11v3.3l-1.7 2.5a1 1 0 0 0 .83 1.55h15.74a1 1 0 0 0 .83-1.55L19 14.3V11a7 7 0 0 0-5-6.4V4a2 2 0 0 0-2-2zm-2 19a2 2 0 0 0 4 0h-4z"/></svg>` : ``}
+            ${saved ? `<svg class="bubble${(commentCountByListingId[l.id]>0)?" bubble-on":""}" data-action="comments" data-saved-id="${saved.id}" data-listing-id="${l.id}" viewBox="0 0 24 24" fill="currentColor" title="Comments"><path d="M21 11.5a8.4 8.4 0 0 1-1.4 4.7 8.5 8.5 0 0 1-7 3.8 8.4 8.4 0 0 1-3.7-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.7 8.5 8.5 0 0 1 3.8-7 8.4 8.4 0 0 1 4.7-1.4h.5a8.5 8.5 0 0 1 8 8z"/></svg>` : ``}
           </div>
         </div>
         <div class="card-meta">
@@ -890,6 +983,10 @@ function renderPager(total){
 renderCards(listings);
 
 grid.addEventListener("click",(e)=>{
+  const heart = e.target.closest('svg.heart[data-action="fav"]');
+  if(heart){ e.stopPropagation(); toggleFav(heart); return; }
+  const bell = e.target.closest('svg.bell[data-action="bell"]');
+  if(bell){ e.stopPropagation(); openAlertEditModal({savedId: bell.dataset.savedId, listingId: bell.dataset.listingId}); return; }
   const pill = e.target.closest(".card-pill[data-saved-id]");
   if(pill){ e.stopPropagation(); openStatusPopover(pill); return; }
   if(e.target.closest(".card-select")) return;
@@ -899,6 +996,38 @@ grid.addEventListener("click",(e)=>{
   if(e.target.closest("a")) return;
   window.location.href = "affinity_listing.html?id="+encodeURIComponent(card.dataset.id);
 });
+
+async function toggleFav(heart){
+  if(heart.dataset.busy === "1") return;
+  const VP = window.vPortfolioVisitor;
+  if(!VP){ return; }
+  let u = VP.currentUser && VP.currentUser();
+  if(!u || !u.accountId){
+    try{ if(typeof VP.ensureSignedIn === "function") await VP.ensureSignedIn(window.AFFINITY_DOMAIN); }
+    catch{ return; }
+    u = VP.currentUser && VP.currentUser();
+    if(!u || !u.accountId) return;
+  }
+  const listingId = heart.dataset.listingId;
+  const savedId = heart.dataset.savedId;
+  heart.dataset.busy = "1";
+  try{
+    if(savedId){
+      await VP.deleteSavedListing(savedId);
+      delete savedByListingId[listingId];
+    }else{
+      const r = await VP.saveListing(u.accountId, listingId, "Interested");
+      const row = (r && r.data) || r;
+      if(row && row.id) savedByListingId[listingId] = row;
+    }
+    updateSavedCounts();
+    applyFilters();
+  }catch(err){
+    console.warn("[affinity] toggleFav failed:", err?.message||err);
+  }finally{
+    heart.dataset.busy = "0";
+  }
+}
 
 // ── Status popover (per-card) ────────────────────────────────────────
 let pflioPop = null;
@@ -936,9 +1065,9 @@ function openStatusPopover(pill){
 }
 
 // ── Listing-tools shared modal helper ────────────────────────────────────
-function openLtModal({title, icon, bodyHtml, primaryLabel, onSave, validate}){
+function openLtModal({title, icon, bodyHtml, primaryLabel, onSave, validate, variant}){
   const wrap = document.createElement("div");
-  wrap.className = "lt-modal-wrap";
+  wrap.className = "lt-modal-wrap" + (variant ? " lt-modal-wrap--" + variant : "");
   wrap.innerHTML = `
     <div class="lt-modal">
       <div class="lt-hdr"><span class="ttl">${icon||""}${title}</span><button class="x" aria-label="Close">&times;</button></div>
@@ -996,6 +1125,42 @@ function flipPillUI({pill, listingId, status, notes}){
   if(typeof applyFilters === "function") applyFilters();
   // Update saved-bar counts
   if(typeof updateSavedCounts === "function") updateSavedCounts();
+}
+
+// Bell-icon modal: edit alert preferences without changing the listing's status.
+function openAlertEditModal({savedId, listingId}){
+  const row = savedByListingId[listingId] || {};
+  const existing = parseNotes(row.notes);
+  const alerts = existing.alerts || {newListings:false, priceChanges:false};
+  const freq = existing.freq || "daily";
+  openLtModal({
+    title: "Listing Alert",
+    icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9z"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
+    bodyHtml: `
+      <label>Email Notification</label>
+      <div class="ck-row${alerts.newListings?" on":""}" data-key="newListings"><span class="ck"></span>New Listings</div>
+      <div class="ck-row${alerts.priceChanges?" on":""}" data-key="priceChanges"><span class="ck"></span>Price Changes</div>
+      <div class="divider"></div>
+      <label>Email Frequency</label>
+      <select id="ltFreq">
+        <option value="instant"${freq==="instant"?" selected":""}>Instant</option>
+        <option value="daily"${freq==="daily"?" selected":""}>Daily</option>
+        <option value="weekly"${freq==="weekly"?" selected":""}>Weekly</option>
+        <option value="off"${freq==="off"?" selected":""}>Off</option>
+      </select>`,
+    primaryLabel: "SAVE",
+    onSave: async (body, close)=>{
+      const nextAlerts = {
+        newListings: body.querySelector('[data-key="newListings"]').classList.contains("on"),
+        priceChanges: body.querySelector('[data-key="priceChanges"]').classList.contains("on"),
+      };
+      const nextFreq = body.querySelector("#ltFreq").value;
+      const notes = JSON.stringify(Object.assign({}, existing, {alerts: nextAlerts, freq: nextFreq}));
+      await patchStatusAndNotes({savedId, status: row.status || "Interested", notes});
+      flipPillUI({pill: null, listingId, status: row.status || "Interested", notes});
+      close();
+    }
+  });
 }
 
 // ── Status-action modal flows ────────────────────────────────────────────
@@ -1117,15 +1282,12 @@ if(SAVED_VIEW){
     });
   });
   // ── Per-card selection ───────────────────────────────────────────────
+  // The dark marketing bar (window.MarketingBar) auto-shows when count > 0
+  // and hides when the user deselects everything. updateSelCount() pokes
+  // the bar's `update()` after each selection change.
+  let marketingBar = null;
   function updateSelCount(){
-    const el = document.getElementById("selCount");
-    if(el) el.textContent = selectedSavedIds.size;
-    const selAll = document.getElementById("selAll");
-    if(selAll){
-      const vis = [...document.querySelectorAll(".card-select")];
-      const allOn = vis.length > 0 && vis.every(c => selectedSavedIds.has(c.dataset.savedId));
-      selAll.classList.toggle("on", allOn);
-    }
+    if(marketingBar) marketingBar.update();
   }
   document.getElementById("cardGrid").addEventListener("click",(e)=>{
     const ck = e.target.closest(".card-select");
@@ -1137,19 +1299,6 @@ if(SAVED_VIEW){
     ck.classList.toggle("on");
     updateSelCount();
   });
-  const selAll = document.getElementById("selAll");
-  if(selAll){
-    selAll.addEventListener("click",()=>{
-      const vis = [...document.querySelectorAll(".card-select")];
-      const allOn = vis.length>0 && vis.every(c => selectedSavedIds.has(c.dataset.savedId));
-      if(allOn){
-        vis.forEach(c => { selectedSavedIds.delete(c.dataset.savedId); c.classList.remove("on"); });
-      }else{
-        vis.forEach(c => { selectedSavedIds.add(c.dataset.savedId); c.classList.add("on"); });
-      }
-      updateSelCount();
-    });
-  }
 
   // ── Toast ────────────────────────────────────────────────────────────
   function ltToast(msg){
@@ -1161,6 +1310,16 @@ if(SAVED_VIEW){
   }
 
   // Resolve selected (savedId → {savedRow, listing}) for action handlers
+  // Visitor listings from the demo dataset don't include `photos`; fill in
+  // a deterministic Pexels fallback (same source the card grid uses) so the
+  // Share/Print/Compare previews aren't broken-image squares.
+  function withFallbackPhoto(l, i){
+    if(Array.isArray(l.photos) && l.photos[0]) return l;
+    const seed = (String(l.id||"").charCodeAt(0)||80) + (i||0);
+    const url = PEXELS_PHOTOS[seed % PEXELS_PHOTOS.length];
+    return Object.assign({}, l, { photos: [url] });
+  }
+
   function selectedRows(){
     const out = [];
     for(const sid of selectedSavedIds){
@@ -1172,75 +1331,44 @@ if(SAVED_VIEW){
     return out;
   }
 
-  // ── SHARE modal ──────────────────────────────────────────────────────
+  // ── SHARE modal (shared MarketingEmail) ──────────────────────────────
   function actionShare(){
     if(!selectedSavedIds.size){ ltToast("Select listings to share"); return; }
+    const u = window.vPortfolioVisitor.currentUser();
+    if(!u || !u.accountId){ alert("Please sign in first"); return; }
     const rows = selectedRows();
-    openLtModal({
-      title: "Share Listings",
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M22 6l-10 7L2 6"/></svg>',
-      bodyHtml: `
-        <div class="row"><label>To</label><input id="ltTo" type="text" placeholder="Enter Address"/></div>
-        <div class="row"><label>Message</label><textarea id="ltMsg" placeholder="Add a note (optional)"></textarea></div>
-        <div style="font-size:11px;color:#8080a5">${rows.length} listing${rows.length===1?"":"s"} will be shared.</div>`,
-      primaryLabel: "SEND",
-      validate: (b)=> !!b.querySelector("#ltTo").value.trim(),
-      onSave: async (body, close)=>{
-        const to = body.querySelector("#ltTo").value.trim();
-        const msg = body.querySelector("#ltMsg").value.trim();
-        const u = window.vPortfolioVisitor.currentUser();
-        if(!u || !u.accountId){ alert("Please sign in first"); return; }
-        const body_ = `Shared from ${u.name||u.email}: ${msg||""}\nRecipient: ${to}`.trim();
-        // One listing-message per selected card (recipient currently stored in body)
-        await Promise.all(rows.map(({savedRow}) =>
-          window.vPortfolioVisitor.sendMessage(u.accountId, savedRow.listingId, body_).catch(()=>null)
-        ));
-        close();
-        ltToast("Shared "+rows.length+" listing"+(rows.length===1?"":"s"));
+    const sendListings = rows.map(({listing}, i) => listing && listing.id ? withFallbackPhoto(listing, i) : null).filter(Boolean);
+    window.MarketingEmail.open({
+      listings:       sendListings,
+      senderName:     u.name || u.email || "",
+      senderOrg:      "Affinity Realty",
+      defaultTitle:   "Property Showcase",
+      defaultMessage: "I'd like to share these listings with you — selected based on your interests.",
+      send: async (payload) => {
+        return window.vPortfolioVisitor.request("POST","/marketing/email",{ body: {
+          accountId:  u.accountId,
+          recipient:  payload.recipient,
+          subject:    payload.subject,
+          html:       payload.html,
+          listingIds: payload.listingIds,
+          replyTo:    u.email || undefined,
+        }});
+      },
+      onSent: ({result, recipient}) => {
+        ltToast("Sent "+rows.length+" listing"+(rows.length===1?"":"s")+" to "+recipient);
       }
     });
   }
 
-  // ── PRINT modal ──────────────────────────────────────────────────────
+  // ── PRINT modal (shared MarketingPrint) ──────────────────────────────
   function actionPrint(){
     if(!selectedSavedIds.size){ ltToast("Select listings to print"); return; }
-    let cancelled = false;
-    const m = openLtModal({
-      title: "Listing PDF",
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 2h6v4H9zM6 18v4h12v-4M6 14H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/></svg>',
-      bodyHtml: `
-        <label style="text-align:center">Download Status</label>
-        <div class="lt-progress"><div class="bar" id="ltBar"></div></div>`,
-      primaryLabel: "CANCEL",
-      onSave: async (_, close)=>{ cancelled = true; close(); }
+    const rows = selectedRows();
+    const listings = rows.map(({listing}, i) => listing && listing.id ? withFallbackPhoto(listing, i) : null).filter(Boolean);
+    window.MarketingPrint.open({
+      listings:     listings,
+      defaultTitle: "Property Showcase"
     });
-    // Animate progress to 100% then trigger native print
-    const bar = m.body.querySelector("#ltBar");
-    let pct = 0;
-    const tick = setInterval(()=>{
-      if(cancelled){ clearInterval(tick); return; }
-      pct = Math.min(100, pct + 12);
-      bar.style.width = pct + "%";
-      if(pct >= 100){
-        clearInterval(tick);
-        setTimeout(()=>{
-          if(cancelled) return;
-          m.close();
-          // Mark selected cards for print stylesheet, then print
-          const allCards = document.querySelectorAll("#cardGrid .card");
-          allCards.forEach(c => {
-            const sid = c.querySelector(".card-select")?.dataset.savedId;
-            c.classList.toggle("print-selected", sid && selectedSavedIds.has(sid));
-          });
-          document.body.classList.add("printing-selected");
-          window.print();
-          setTimeout(()=>{
-            document.body.classList.remove("printing-selected");
-            allCards.forEach(c => c.classList.remove("print-selected"));
-          }, 500);
-        }, 150);
-      }
-    }, 120);
   }
 
   // ── SAVE modal — bump saved-on date for selected ─────────────────────
@@ -1264,47 +1392,125 @@ if(SAVED_VIEW){
   }
 
   // ── COMPARE view ─────────────────────────────────────────────────────
+  // Layout mirrors Figma node 1056:163323 (SRP - Saved Listings - Compare):
+  // header bar (purple), then 1+ columns each containing an address-selector
+  // chip, the standard property card, and a striped attribute-rows panel.
   function actionCompare(){
     if(!selectedSavedIds.size){ ltToast("Select listings to compare"); return; }
     const rows = selectedRows().slice(0, 4);
     const wrap = document.createElement("div");
     wrap.className = "lt-compare-wrap";
-    const col = ({listing:l, savedRow}) => {
-      const photo = (Array.isArray(l.photos) && l.photos[0]) || "";
-      const price = l.price ? "$"+Number(l.price).toLocaleString() : "—";
-      const sqft = l.sqft ? Number(l.sqft).toLocaleString() + " sqft" : "—";
-      const acres = l.lotAcres ? l.lotAcres + " ac" : "—";
-      const year = l.yearBuilt || "—";
-      const listed = savedRow.createdAt ? new Date(savedRow.createdAt).toLocaleDateString() : "—";
-      const cityLine = (l.city||"") + (l.state?", "+l.state:"") + (l.zip?" "+l.zip:"");
-      return `<div class="lt-compare-col">
-        <div class="photo" style="${photo?`background-image:url('${photo}')`:""}"></div>
-        <div class="head">
-          <div class="addr">${(l.addr||"(Listing unavailable)").replace(/</g,"&lt;")}</div>
-          <div class="city">${cityLine.replace(/</g,"&lt;")}</div>
-          <div class="price">${price}</div>
+    const escH = s => String(s==null?"":s).replace(/[&<>]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+    const fmtPrice = v => v ? "$"+Number(v).toLocaleString() : "—";
+    const psf = l => (l.price && l.sqft) ? "$"+Math.round(l.price/l.sqft).toLocaleString()+"/SF" : "—";
+    const daysAgo = ts => {
+      if(!ts) return "—";
+      const d = (Date.now() - new Date(ts).getTime()) / 86400000;
+      const n = Math.max(0, Math.floor(d));
+      return "Posted " + n + " Day" + (n===1?"":"s") + " Ago";
+    };
+    // Each listing produces a `{base, amenities}` data shape; we then trim
+    // rows that are empty across every column (so the panels stay aligned
+    // but blank stripes disappear).
+    const baseFor = (l, saved) => [
+      fmtPrice(l.price),
+      psf(l),
+      (l.monthlyFees != null) ? "$"+Number(l.monthlyFees).toLocaleString()+" Monthly Fees" : "",
+      (l.taxes        != null) ? "$"+Number(l.taxes).toLocaleString()+" Taxes" : "",
+      (l.beds       ? l.beds  + " Bedroom"  + (l.beds===1?"":"s")  : ""),
+      (l.baths      ? l.baths + " Full Bath" + (l.baths===1?"":"s") : ""),
+      (l.partialBaths ? l.partialBaths + " Partial Baths" : ""),
+      (l.sqft       ? Number(l.sqft).toLocaleString() + " Square Feet" : ""),
+      (l.lotAcres   ? l.lotAcres + " Acres" : ""),
+      l.type || "",
+      (l.yearBuilt  ? l.yearBuilt + " Year Built" : ""),
+      l.subdivision || "",
+      (saved && saved.createdAt) ? daysAgo(saved.createdAt) : ""
+    ];
+    const listingData = rows.map(({listing:l, savedRow}) => ({
+      base:      baseFor(l, savedRow),
+      amenities: Array.isArray(l.amenities) ? l.amenities.filter(Boolean) : []
+    }));
+    // Drop base-row indices that are empty across every listing.
+    const baseLen = listingData[0] ? listingData[0].base.length : 0;
+    const visibleBaseIdx = [];
+    for(let i = 0; i < baseLen; i++){
+      if(listingData.some(d => String(d.base[i]||"").trim())) visibleBaseIdx.push(i);
+    }
+    // Union of all amenity names so the row positions line up across columns.
+    const allAmenities = [];
+    const seenAmen = new Set();
+    for(const d of listingData){
+      for(const a of d.amenities){
+        const key = String(a).trim().toLowerCase();
+        if(!seenAmen.has(key)){ seenAmen.add(key); allAmenities.push(a); }
+      }
+    }
+    const attrRows = (data) => {
+      const rowHtml = (txt, stripeIdx) => {
+        const empty = !String(txt||"").trim();
+        const cls = (stripeIdx%2 ? "alt " : "") + (empty ? "empty" : "");
+        return `<div class="row ${cls.trim()}">${escH(txt||"")}</div>`;
+      };
+      const has = (v) => allAmenities.some(a => String(a).trim().toLowerCase() === String(v||"").trim().toLowerCase());
+      const baseHtml = visibleBaseIdx.map((i, k) => rowHtml(data.base[i], k)).join("");
+      let html = baseHtml;
+      if(allAmenities.length){
+        html += `<div class="row section">AMENITIES</div>`;
+        html += allAmenities.map((a, k) => {
+          // Show the amenity name if this listing has it; otherwise render an empty stripe.
+          const present = data.amenities.some(x => String(x).trim().toLowerCase() === String(a).trim().toLowerCase());
+          return rowHtml(present ? a : "", visibleBaseIdx.length + 1 + k);
+        }).join("");
+      }
+      return html;
+    };
+    const col = ({listing:l, savedRow}, colIdx) => {
+      const seed = (String(l.id||"").charCodeAt(0)||80) + colIdx;
+      const photo = (Array.isArray(l.photos) && l.photos[0]) || PEXELS_PHOTOS[seed % PEXELS_PHOTOS.length];
+      const cityShort = ((l.city||"").split(",")[0]||"").toUpperCase();
+      const pillKind  = (typeof PILL_FROM_API !== "undefined" && PILL_FROM_API[savedRow.status]) || "interested";
+      const pillLabel = savedRow.status || "Interested";
+      const dateLabel = (typeof savedDateLabel === "function") ? savedDateLabel(savedRow) : "";
+      const notifOn  = (typeof notifEnabled === "function") ? notifEnabled(savedRow) : false;
+      const hasChats = !!(typeof commentCountByListingId !== "undefined" && commentCountByListingId[l.id] > 0);
+      return `<div class="lt-compare-col" data-saved-id="${escH(savedRow.id||"")}" data-listing-id="${escH(l.id||"")}">
+        <div class="cmp-drag" title="Drag to reorder" aria-label="Drag to reorder"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+        <div class="card" data-id="${escH(l.id||"")}">
+          <div class="card-photo">
+            ${photo ? `<img src="${escH(photo)}" alt=""/>` : ""}
+            <div class="card-topbar">
+              <div class="card-pill ${pillKind}" data-saved-id="${escH(savedRow.id||"")}" data-listing-id="${escH(l.id||"")}">
+                <span class="sq"></span>
+                <span class="lbl">${escH(pillLabel)}</span>
+                <span class="drop"></span>
+              </div>
+              <div class="card-date">${escH(dateLabel)}</div>
+            </div>
+          </div>
+          <div class="card-details">
+            <div class="card-eyebrow">${escH(cityShort)}</div>
+            <div class="card-addr">${escH(l.addr || "")}</div>
+            <div class="card-city">${escH(l.city || "")}</div>
+            <div class="card-fav">
+              <svg class="heart heart-on" data-action="fav" data-listing-id="${escH(l.id||"")}" data-saved-id="${escH(savedRow.id||"")}" viewBox="0 0 24 24" fill="currentColor"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+              <svg class="bell${notifOn?" bell-on":""}" data-action="bell" data-saved-id="${escH(savedRow.id||"")}" data-listing-id="${escH(l.id||"")}" viewBox="0 0 24 24" fill="currentColor" title="Alerts"><path d="M12 2a2 2 0 0 0-2 2v.6A7 7 0 0 0 5 11v3.3l-1.7 2.5a1 1 0 0 0 .83 1.55h15.74a1 1 0 0 0 .83-1.55L19 14.3V11a7 7 0 0 0-5-6.4V4a2 2 0 0 0-2-2zm-2 19a2 2 0 0 0 4 0h-4z"/></svg>
+              <svg class="bubble${hasChats?" bubble-on":""}" data-action="comments" data-saved-id="${escH(savedRow.id||"")}" data-listing-id="${escH(l.id||"")}" viewBox="0 0 24 24" fill="currentColor" title="Comments"><path d="M21 11.5a8.4 8.4 0 0 1-1.4 4.7 8.5 8.5 0 0 1-7 3.8 8.4 8.4 0 0 1-3.7-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.7 8.5 8.5 0 0 1 3.8-7 8.4 8.4 0 0 1 4.7-1.4h.5a8.5 8.5 0 0 1 8 8z"/></svg>
+            </div>
+          </div>
         </div>
-        <div class="attrs">
-          <div class="row"><span class="k">Type</span><span class="v">${l.type||"—"}</span></div>
-          <div class="row"><span class="k">Bedrooms</span><span class="v">${l.beds||0}</span></div>
-          <div class="row"><span class="k">Bathrooms</span><span class="v">${l.baths||0}</span></div>
-          <div class="row"><span class="k">Sq Ft</span><span class="v">${sqft}</span></div>
-          <div class="row"><span class="k">Lot</span><span class="v">${acres}</span></div>
-          <div class="row"><span class="k">Year Built</span><span class="v">${year}</span></div>
-          <div class="row"><span class="k">Status</span><span class="v">${savedRow.status||"—"}</span></div>
-          <div class="row"><span class="k">Saved</span><span class="v">${listed}</span></div>
-        </div>
+        <div class="cmp-attrs">${attrRows(listingData[colIdx])}</div>
       </div>`;
     };
     wrap.innerHTML = `
       <div class="lt-compare-hdr">
         <div class="ttl">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6h13v12H3z"/><path d="M21 4h-4v16h4z" opacity=".55"/></svg>
           Compare<span class="sub">Comparing ${rows.length} selected listing${rows.length===1?"":"s"}${selectedSavedIds.size>4?` (showing first 4 of ${selectedSavedIds.size})`:""}</span>
         </div>
         <button class="x" aria-label="Close">&times;</button>
       </div>
-      <div class="lt-compare-body" style="grid-template-columns:repeat(${rows.length},minmax(0,1fr))">${rows.map(col).join("")}</div>`;
+      <div class="lt-compare-body">${rows.map(col).join("")}</div>`;
     document.body.appendChild(wrap);
     requestAnimationFrame(()=>requestAnimationFrame(()=>wrap.classList.add("open")));
     function close(){
@@ -1315,19 +1521,235 @@ if(SAVED_VIEW){
     function esc(e){ if(e.key === "Escape") close(); }
     document.addEventListener("keydown", esc);
     wrap.querySelector(".x").addEventListener("click", close);
+
+    // ── Status pill: open the same popover used on the grid cards ─────
+    wrap.addEventListener("click",(e)=>{
+      const pill = e.target.closest(".card-pill[data-saved-id]");
+      if(!pill) return;
+      e.stopPropagation();
+      if(typeof openStatusPopover === "function") openStatusPopover(pill);
+    });
+
+    // ── Drag-and-drop reorder via the cmp-drag handle ────────────────
+    // The handle is what toggles `draggable` on its column at mousedown,
+    // so the column only starts a drag when the user actually grabs the
+    // handle (clicking the card body still works normally).
+    const body = wrap.querySelector(".lt-compare-body");
+    let draggingEl = null;
+    wrap.querySelectorAll(".cmp-drag").forEach(handle=>{
+      const colEl = handle.closest(".lt-compare-col");
+      handle.addEventListener("mousedown",()=>{ colEl.setAttribute("draggable","true"); });
+      colEl.addEventListener("dragstart",(e)=>{
+        draggingEl = colEl;
+        colEl.classList.add("dragging");
+        try{ e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", colEl.dataset.savedId||""); }catch{}
+      });
+      colEl.addEventListener("dragend",()=>{
+        colEl.classList.remove("dragging");
+        colEl.removeAttribute("draggable");
+        wrap.querySelectorAll(".lt-compare-col.drag-over").forEach(c=>c.classList.remove("drag-over"));
+        draggingEl = null;
+      });
+    });
+    body.addEventListener("dragover",(e)=>{
+      if(!draggingEl) return;
+      const over = e.target.closest(".lt-compare-col");
+      if(!over || over === draggingEl) return;
+      e.preventDefault();
+      try{ e.dataTransfer.dropEffect = "move"; }catch{}
+      wrap.querySelectorAll(".lt-compare-col.drag-over").forEach(c=>{ if(c!==over) c.classList.remove("drag-over"); });
+      over.classList.add("drag-over");
+    });
+    body.addEventListener("drop",(e)=>{
+      if(!draggingEl) return;
+      const over = e.target.closest(".lt-compare-col");
+      if(!over || over === draggingEl) return;
+      e.preventDefault();
+      const all = Array.from(body.children);
+      const fromIdx = all.indexOf(draggingEl);
+      const toIdx   = all.indexOf(over);
+      if(fromIdx < 0 || toIdx < 0) return;
+      if(fromIdx < toIdx) body.insertBefore(draggingEl, over.nextSibling);
+      else                body.insertBefore(draggingEl, over);
+      over.classList.remove("drag-over");
+    });
   }
 
-  document.querySelectorAll(".bottom-bar .btn[data-action]").forEach(btn=>{
-    btn.addEventListener("click",()=>{
-      const a = btn.dataset.action;
-      if(a==="compare") actionCompare();
-      else if(a==="share")   actionShare();
-      else if(a==="print")   actionPrint();
-      else if(a==="save")    actionSave();
+  // Mount the shared dark marketing bar. Visibility is driven by the
+  // selection count; the bar's close (X) button clears the selection.
+  if(window.MarketingBar && typeof window.MarketingBar.mount === "function"){
+    marketingBar = window.MarketingBar.mount({
+      getCount:    () => selectedSavedIds.size,
+      getSelected: () => [...selectedSavedIds],
+      actions: [
+        { key: "compare", label: "Compare", onClick: actionCompare },
+        { key: "share",   label: "Share",   onClick: actionShare   },
+        { key: "print",   label: "Print",   onClick: actionPrint   }
+      ],
+      onClear: () => {
+        selectedSavedIds.clear();
+        document.querySelectorAll(".card-select.on").forEach(c => c.classList.remove("on"));
+        updateSelCount();
+      }
     });
-  });
+  }
 }
 setTimeout(refreshSaved, 200);
+
+// ── Saved-search view ────────────────────────────────────────────────
+// When the URL has ?search=<uuid>, load that saved search, apply its
+// criteria to STATE, mount the navy "SAVED SEARCH" bar, and wire its
+// ALERT / DELETE controls.
+async function loadActiveSavedSearch(){
+  if(!SEARCH_VIEW_ID) return;
+  const VP = window.vPortfolioVisitor;
+  const u = VP && VP.currentUser && VP.currentUser();
+  if(!u || !u.accountId){
+    try{ if(VP && typeof VP.ensureSignedIn === "function") await VP.ensureSignedIn(window.AFFINITY_DOMAIN); }catch{}
+  }
+  const u2 = VP && VP.currentUser && VP.currentUser();
+  if(!u2 || !u2.accountId || typeof VP.listSavedSearches !== "function") return;
+  let search = null;
+  try{
+    const r = await VP.listSavedSearches(u2.accountId, { includeArchived: true });
+    const list = (r && r.data) || [];
+    search = list.find(s => String(s.id) === SEARCH_VIEW_ID) || null;
+  }catch{}
+  if(!search) return;
+  activeSavedSearch = search;
+  document.body.classList.add("view-search");
+
+  // Apply criteria to STATE so the existing filter pipeline picks them up.
+  const c = (search.criteria && typeof search.criteria === "object") ? search.criteria : {};
+  if(Array.isArray(c.locations)) STATE.locations = c.locations.slice();
+  if(c.beds != null && c.beds !== "") STATE.beds = String(c.beds);
+  if(c.price && typeof c.price === "object") STATE.price = Object.assign({}, c.price);
+  if(c.baths != null && c.baths !== "") STATE.baths = String(c.baths);
+  if(Array.isArray(c.types)) STATE.types = c.types.slice();
+  if(Array.isArray(c.amenities)) STATE.amenities = c.amenities.slice();
+  if(c.sqft && typeof c.sqft === "object") STATE.sqft = Object.assign({}, c.sqft);
+  if(c.acres && typeof c.acres === "object") STATE.acres = Object.assign({}, c.acres);
+  if(c.keyword) STATE.keyword = String(c.keyword);
+  // Sync the filter UI (location chips, dropdown labels) to the new STATE
+  // then re-run the filter pipeline so the card list reflects the saved
+  // search's criteria.
+  if(typeof window.__locRenderChips === "function") window.__locRenderChips();
+  if(typeof updateTriggerLabels === "function") updateTriggerLabels();
+  if(typeof applyFilters === "function") applyFilters();
+
+  // ── Dirty-state detection for the navy bar's center "UPDATE" button ──
+  function normalizeCriteria(x){
+    if(!x || typeof x !== "object") return {};
+    const norm = {
+      locations: Array.isArray(x.locations) ? x.locations.slice().sort() : [],
+      beds:  x.beds  != null && x.beds  !== "" ? String(x.beds)  : "",
+      baths: x.baths != null && x.baths !== "" ? String(x.baths) : "",
+      types: Array.isArray(x.types)     ? x.types.slice().sort()     : [],
+      amenities: Array.isArray(x.amenities) ? x.amenities.slice().sort() : [],
+      virtual: Array.isArray(x.virtual) ? x.virtual.slice().sort() : [],
+      keyword: x.keyword || "",
+      // price/sqft/acres are objects {min,max} or "" — normalize empty -> ""
+      price: (x.price && typeof x.price === "object" && (x.price.min != null || x.price.max != null))
+        ? { min: x.price.min ?? null, max: x.price.max ?? null } : "",
+      sqft:  (x.sqft  && typeof x.sqft  === "object" && (x.sqft.min  != null || x.sqft.max  != null))
+        ? { min: x.sqft.min  ?? null, max: x.sqft.max  ?? null } : "",
+      acres: (x.acres && typeof x.acres === "object" && (x.acres.min != null || x.acres.max != null))
+        ? { min: x.acres.min ?? null, max: x.acres.max ?? null } : "",
+      status: x.status && typeof x.status === "object" ? x.status : {}
+    };
+    return norm;
+  }
+  let baseline = normalizeCriteria(c);
+  const centerSeg = document.querySelector('#searchBar .seg.center');
+  // Stable stringify — keys sorted at every level — so dirty-detection
+  // doesn't trip on key-order differences between the API row and STATE.
+  function stableStringify(v){
+    if(v === null || typeof v !== "object") return JSON.stringify(v);
+    if(Array.isArray(v)) return "[" + v.map(stableStringify).join(",") + "]";
+    const keys = Object.keys(v).sort();
+    return "{" + keys.map(k => JSON.stringify(k) + ":" + stableStringify(v[k])).join(",") + "}";
+  }
+  function recheckDirty(){
+    if(!centerSeg) return;
+    const cur = (typeof window.__affinityGetCriteria === "function") ? window.__affinityGetCriteria() : null;
+    const dirty = cur ? (stableStringify(normalizeCriteria(cur)) !== stableStringify(baseline)) : false;
+    centerSeg.classList.toggle("dirty", !!dirty);
+    centerSeg.textContent = dirty ? "UPDATE" : "SAVED SEARCH";
+  }
+  // Wrap applyFilters so every filter mutation triggers a dirty re-check.
+  if(typeof window.applyFilters === "function" && !window.__applyFiltersWrappedForSearch){
+    const orig = window.applyFilters;
+    window.applyFilters = function(){
+      const out = orig.apply(this, arguments);
+      try{ recheckDirty(); }catch{}
+      return out;
+    };
+    window.__applyFiltersWrappedForSearch = true;
+  }
+  if(centerSeg){
+    centerSeg.addEventListener("click", async () => {
+      if(!centerSeg.classList.contains("dirty")) return;
+      const cur = (typeof window.__affinityGetCriteria === "function") ? window.__affinityGetCriteria() : null;
+      if(!cur) return;
+      // Preserve any non-filter fields the saved search carried (e.g. alerts).
+      const merged = Object.assign({}, (activeSavedSearch && activeSavedSearch.criteria) || {}, cur);
+      delete merged.capturedAt;
+      try{
+        await VP.updateSavedSearch(SEARCH_VIEW_ID, { criteria: merged });
+        activeSavedSearch.criteria = merged;
+        baseline = normalizeCriteria(merged);
+        recheckDirty();
+      }catch(err){ alert("Couldn't update saved search: " + (err?.message||err)); }
+    });
+  }
+  // Initial paint after a tick (the location IIFE may still be settling).
+  setTimeout(recheckDirty, 50);
+  // Title subtitle: show the saved-search locations instead of the page's
+  // hardcoded location list.
+  const sub = document.querySelector(".title-row .sub");
+  if(sub){
+    const locs = Array.isArray(c.locations) ? c.locations.filter(Boolean) : [];
+    sub.textContent = locs.length ? ("In " + locs.join(", ")) : (search.name || "");
+  }
+
+  // ALERT toggle — surface the search's alertFrequency in the bar label.
+  const alertSeg = document.getElementById("searchAlertSeg");
+  if(alertSeg){
+    const renderAlert = () => {
+      const freq = (activeSavedSearch && activeSavedSearch.alertFrequency) || "off";
+      const on = freq && freq !== "off";
+      alertSeg.classList.toggle("alert-on", !!on);
+      alertSeg.textContent = on ? "ALERTS ON" : "ALERT OFF";
+    };
+    renderAlert();
+    alertSeg.addEventListener("click", () => {
+      if(typeof openSavedSearchAlertModal === "function"){
+        openSavedSearchAlertModal(activeSavedSearch, async () => {
+          try{
+            const r = await VP.listSavedSearches(u2.accountId, { includeArchived: true });
+            const list = (r && r.data) || [];
+            activeSavedSearch = list.find(s => String(s.id) === SEARCH_VIEW_ID) || activeSavedSearch;
+            renderAlert();
+          }catch{}
+        });
+      }
+    });
+  }
+  const delSeg = document.getElementById("searchDeleteSeg");
+  if(delSeg){
+    delSeg.addEventListener("click", async () => {
+      if(!window.confirm("Delete this saved search?")) return;
+      try{
+        if(typeof VP.deleteSavedSearch === "function") await VP.deleteSavedSearch(SEARCH_VIEW_ID);
+        // Strip the ?search= param and return to the plain SRP.
+        const url = new URL(location.href);
+        url.searchParams.delete("search");
+        location.href = url.toString();
+      }catch(err){ alert("Couldn't delete: " + (err?.message||err)); }
+    });
+  }
+}
+setTimeout(loadActiveSavedSearch, 250);
 
 // ── Filter state + Velocity-compatible criteria ─────────────────────
 const PRICE_MAX  = 10000000, PRICE_STEP = 50000;
@@ -1969,6 +2391,7 @@ updateTriggerLabels();
   renderChips(); syncClear();
   window.__locOpenPanel = openPanel;
   window.__locClosePanel = closePanel;
+  window.__locRenderChips = renderChips;  // exposed for external state syncs (saved-search load)
 })();
 
 // ── Save Search modal (star icon in the H1) ─────────────────────────
@@ -2134,15 +2557,22 @@ updateTriggerLabels();
       .sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
     const secHdr = (icon, title, href)=>
       `<div class="pflio-sec-hdr"><span class="ttl">${icon}${title}</span>${href?`<a class="act" href="${href}" title="View all">${IC.search}</a>`:`<span class="act">${IC.search}</span>`}</div>`;
-    const CHEV = '<div class="pflio-sec-foot">»</div>';
     const card = s => {
       const l = byId[s.listingId] || {};
       const addr = l.addr || "(Listing unavailable)";
       const cityLine = l.city ? (l.city + (l.state ? ", "+l.state : "")) : "";
       const price = l.price!=null ? "$"+Number(l.price).toLocaleString() : "—";
-      const photo = (Array.isArray(l.photos) && l.photos[0]) || "";
+      // CRM listings don't carry photos[]; reuse the Pexels fallback the
+      // card grid uses. Listing ids share a common prefix ("l01", "l02"…),
+      // so we sum the full id's char codes for a unique-per-listing seed.
+      const idStr = String(l.id || s.listingId || "");
+      let fallbackSeed = 0;
+      for (let i = 0; i < idStr.length; i++) fallbackSeed += idStr.charCodeAt(i);
+      const fallback = (typeof PEXELS_PHOTOS !== "undefined" && PEXELS_PHOTOS.length)
+        ? PEXELS_PHOTOS[fallbackSeed % PEXELS_PHOTOS.length] : "";
+      const photo = (Array.isArray(l.photos) && l.photos[0]) || fallback;
       const thumbStyle = photo ? `style="background-image:url('${escHtml(photo)}')"` : "";
-      return `<div class="pflio-card-wrap" data-saved-id="${escHtml(s.id)}">
+      return `<div class="pflio-card-wrap" data-saved-id="${escHtml(s.id)}" data-listing-id="${escHtml(s.listingId||"")}" style="cursor:pointer" role="link" tabindex="0" title="Open listing details">
         <div class="pflio-card-date">${fmtD(s.createdAt)}</div>
         <div class="pflio-card">
           <div class="thumb" ${thumbStyle}></div>
@@ -2157,53 +2587,86 @@ updateTriggerLabels();
       </div>`;
     };
     const searchRow = s => {
-      const loc = (s.criteria && Array.isArray(s.criteria.locations) ? s.criteria.locations : []).join(", ")
-        || s.name || "Saved search";
-      const beds = (s.criteria && s.criteria.beds) ? s.criteria.beds + " BD" : "— BD";
-      const p = s.criteria && s.criteria.price;
-      const minK = p && p.min ? "$"+Math.round(p.min/1000)+"K" : "$0";
-      const maxK = p && p.max ? "$"+Math.round(p.max/1000)+"K" : "Max";
+      const c = (s && s.criteria) || {};
+      const locs = Array.isArray(c.locations) ? c.locations.filter(Boolean) : [];
+      const locText = locs.length ? locs.join(", ") : (s.name || "Saved search");
+      // "Map Search" / "Radius Center Point: X" / "Custom Locations" —
+      // optional middle label, only rendered when criteria carries that hint.
+      let typeLabel = "";
+      if(c.searchType === "map") typeLabel = "Map Search";
+      else if(c.searchType === "radius" && c.radiusCenter) typeLabel = "Radius Center Point: " + c.radiusCenter;
+      else if(c.searchType === "custom") typeLabel = "Custom Locations";
+      // Bottom filter summary line: "Sales · $1M to $2M · 3+ Beds · Type"
+      const kind = (typeof RENTAL_THRESHOLD !== "undefined" && c.price && c.price.max && c.price.max < RENTAL_THRESHOLD) ? "Rentals" : "Sales";
+      const p = c.price;
+      const priceStr = (p && (p.min || p.max))
+        ? (p.min ? "$"+Math.round(p.min/1000)+"K" : "$0") + " to " + (p.max ? "$"+Math.round(p.max/1000)+"K" : "Max")
+        : "";
+      const beds = c.beds ? (Number(c.beds) >= 5 ? "5+ Beds" : (c.beds + (Number(c.beds)===1?" Bed":" Beds"))) : "";
+      const types = Array.isArray(c.types) && c.types.length ? c.types.join(", ") : "";
+      const filterParts = [kind, priceStr, beds, types].filter(Boolean);
+      const filterStr = filterParts.join(" · ");
       const archivedBadge = (s.archived || s.archivedAt) ? '<span style="font-size:8px;font-weight:700;color:#94a3b8;letter-spacing:.05em;text-transform:uppercase;margin-left:6px">Archived</span>' : '';
-      return `<div class="pflio-search" data-search-id="${escHtml(s.id)}">
-        <span class="lens">${IC.search}</span>
-        <div class="body">
-          <div class="date">${fmtD(s.createdAt)}${archivedBadge}</div>
-          <div class="desc">${escHtml(loc)}</div>
-          <div class="desc">${minK} to ${maxK} · ${beds}</div>
+      const alertOn = !!(s.alertFrequency && s.alertFrequency !== "off");
+      // Filled bell when alerts are on, stroked outline when off — makes the
+      // state read clearly at a glance even in monochrome.
+      const bellSvg = alertOn
+        ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a2 2 0 0 0-2 2v.6A7 7 0 0 0 5 11v3.3l-1.7 2.5a1 1 0 0 0 .83 1.55h15.74a1 1 0 0 0 .83-1.55L19 14.3V11a7 7 0 0 0-5-6.4V4a2 2 0 0 0-2-2zm-2 19a2 2 0 0 0 4 0h-4z"/></svg>'
+        : IC.bell;
+      // Middle line: prefer the search-type label (Map Search / Radius … /
+      // Custom Locations) when present; otherwise show the locations list.
+      const middleText = typeLabel || locText;
+      return `<div class="pflio-search" data-search-id="${escHtml(s.id)}" style="cursor:pointer" role="button" tabindex="0" title="Run this saved search">
+        <div class="row-hdr">
+          <div class="row-hdr-l">
+            <span class="lens">${IC.search}</span>
+            <span class="date">${fmtD(s.createdAt)}${archivedBadge}</span>
+          </div>
+          <div class="row-hdr-r">
+            <span class="bell ${alertOn?'bell-on':'bell-off'}" title="${alertOn?'Alerts on':'Alerts off'}">${bellSvg}</span>
+            <span class="trash" data-act="delete-search" data-search-id="${escHtml(s.id)}" title="Delete saved search" role="button">${IC.trash}</span>
+          </div>
         </div>
-        <span class="right-icons">
-          <span class="pencil" data-act="edit-search" data-search-id="${escHtml(s.id)}" title="Edit saved search" role="button">${IC.pencil}</span>
-          <span class="bell">${IC.bell}</span>
-          <span class="trash" data-act="delete-search" data-search-id="${escHtml(s.id)}" title="Delete saved search" role="button">${IC.trash}</span>
-        </span>
+        <div class="locs">${escHtml(middleText)}</div>
+        ${filterStr ? `<div class="filters">${escHtml(filterStr)}</div>` : ``}
       </div>`;
     };
+    // Each section is capped at 5 visible items; the rest are tucked into a
+    // .pflio-extra wrapper that becomes visible when the section gets the
+    // .expanded class (toggled by a "Show N more" / "Show less" button).
+    const SECTION_LIMIT = 5;
+    const commentHtml = c => {
+      const isDirect = !c.listingId;
+      const l = isDirect ? null : (byId[c.listingId] || {});
+      const addrLabel = isDirect ? "💬 Direct message" : (l && l.addr || "");
+      return `<div class="pflio-comment" data-listing-id="${escHtml(c.listingId||"")}" data-direct="${isDirect?"1":"0"}" style="cursor:pointer">
+        <div class="row1"><span class="date">${fmtD(c.date)}</span><span class="addr">${escHtml(addrLabel)}</span></div>
+        <div class="txt">${escHtml(c.body)}</div>
+      </div>`;
+    };
+    function sectionBody(items, renderItem, emptyText, sectionKey){
+      if(!items.length) return `<div class="pflio-empty">${emptyText}</div>`;
+      const head = items.slice(0, SECTION_LIMIT).map(renderItem).join("");
+      if(items.length <= SECTION_LIMIT) return head;
+      const extra = items.slice(SECTION_LIMIT).map(renderItem).join("");
+      const moreCount = items.length - SECTION_LIMIT;
+      return head
+        + `<div class="pflio-extra">${extra}</div>`
+        + `<div class="pflio-more" data-section="${sectionKey}" data-more-count="${moreCount}" title="Show ${moreCount} more"><span class="chev">»</span></div>`;
+    }
     return `
-      <div class="pflio-sec">
+      <div class="pflio-sec" data-section="chats">
         ${secHdr(IC.chat, "Chats")}
-        ${comments.length ? comments.map(c=>{
-          const isDirect = !c.listingId;
-          const l = isDirect ? null : (byId[c.listingId] || {});
-          const addrLabel = isDirect ? "💬 Direct message" : (l && l.addr || "");
-          return `<div class="pflio-comment" data-listing-id="${escHtml(c.listingId||"")}" data-direct="${isDirect?"1":"0"}" style="cursor:pointer">
-            <div class="row1"><span class="date">${fmtD(c.date)}</span><span class="addr">${escHtml(addrLabel)}</span></div>
-            <div class="txt">${escHtml(c.body)}</div>
-          </div>`;}).join("") : `<div class="pflio-empty">No comments yet</div>`}
-        ${comments.length ? CHEV : ``}
-      </div>
-      <div class="pflio-sec">
+        ${sectionBody(comments, commentHtml, "No comments yet", "chats")}      </div>
+      <div class="pflio-sec" data-section="sales">
         ${secHdr(IC.heart, "Saved Sales Listings", "affinity_portfolio.html?type=sales")}
-        ${sales.length ? sales.map(card).join("") : `<div class="pflio-empty">No saved sales listings</div>`}
-        ${sales.length ? CHEV : ``}
-      </div>
-      <div class="pflio-sec">
+        ${sectionBody(sales, card, "No saved sales listings", "sales")}      </div>
+      <div class="pflio-sec" data-section="rentals">
         ${secHdr(IC.heart, "Saved Rentals Listings", "affinity_portfolio.html?type=rentals")}
-        ${rentals.length ? rentals.map(card).join("") : `<div class="pflio-empty">No saved rentals</div>`}
-        ${rentals.length ? CHEV : ``}
-      </div>
-      <div class="pflio-sec">
+        ${sectionBody(rentals, card, "No saved rentals", "rentals")}      </div>
+      <div class="pflio-sec" data-section="searches">
         ${secHdr(IC.star, "Saved Searches")}
-        ${searches.length ? searches.map(searchRow).join("") : `<div class="pflio-empty">No saved searches</div>`}
+        ${sectionBody(searches, searchRow, "No saved searches", "searches")}
       </div>
     `;
   }
@@ -2307,6 +2770,45 @@ updateTriggerLabels();
               const listingId = row.dataset.listingId;
               if(listingId) window.openCommentsDrawer({listingId});
             }
+          });
+        });
+        // Run a saved-search — clicking the row body / lens opens the SRP
+        // with ?search=<id> applied (closes the portfolio modal first).
+        body.querySelectorAll('.pflio-search[data-search-id]').forEach(row => {
+          row.addEventListener("click", (e)=>{
+            if(e.target.closest('[data-act]')) return;          // pencil/trash handle themselves
+            if(e.target.closest('.right-icons')) return;
+            const sid = row.dataset.searchId;
+            if(!sid) return;
+            const url = new URL(location.href);
+            url.pathname = "/affinity_listings.html";
+            url.searchParams.delete("view");
+            url.searchParams.set("search", sid);
+            location.href = url.toString();
+          });
+        });
+        // Saved listing row → navigate to the listing detail page.
+        body.querySelectorAll('.pflio-card-wrap[data-listing-id]').forEach(row => {
+          row.addEventListener("click", (e)=>{
+            if(e.target.closest('[data-act]')) return;            // trash icon handles itself
+            if(e.target.closest('.pflio-card-unsave')) return;
+            const lid = row.dataset.listingId;
+            if(!lid) return;
+            location.href = "affinity_listing.html?id=" + encodeURIComponent(lid);
+          });
+        });
+        // "Show N more" / "Show less" toggle for any pflio section that
+        // overflows past the 5-item cap.
+        body.querySelectorAll('.pflio-more[data-section]').forEach(btn => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const sec = btn.closest(".pflio-sec");
+            if(!sec) return;
+            const expanded = sec.classList.toggle("expanded");
+            const moreCount = btn.dataset.moreCount;
+            // Tooltip flips between Show N more / Show less; CSS rotates
+            // the chevron based on the section's .expanded class.
+            btn.setAttribute("title", expanded ? "Show less" : ("Show " + moreCount + " more"));
           });
         });
         // Delete saved-search (trash icon).
@@ -2473,6 +2975,12 @@ updateTriggerLabels();
       try{
         await VP.sendMessage(user.accountId, isDirect ? null : listingId, body);
         text.value = "";
+        // Bump local count + re-render so the card's chat bubble lights blue
+        // immediately, without waiting for the next refreshSaved.
+        if(!isDirect && listingId){
+          commentCountByListingId[listingId] = (commentCountByListingId[listingId] || 0) + 1;
+          if(typeof applyFilters === "function") applyFilters();
+        }
         await refresh();
       }catch(err){
         alert("Couldn't post: " + (err?.message||err));
@@ -2499,6 +3007,49 @@ updateTriggerLabels();
 // ── Edit Saved Search modal ────────────────────────────────────────────
 // Visitor-facing rename / criteria / alert-frequency / archive editor.
 // Reuses openLtModal for consistent chrome with the rest of the page.
+// Saved-search Alert modal — mirrors Figma node 1056:163383's intended
+// body: three "Email Listings Matching Search Criteria" checkboxes plus
+// an "Email Frequency" select. Persists to criteria.alerts + alertFrequency.
+function openSavedSearchAlertModal(search, onSaved){
+  const VP = window.vPortfolioVisitor;
+  if(!VP || typeof VP.updateSavedSearch !== "function"){ alert("Saved search editor not available."); return; }
+  const c = (search && search.criteria) || {};
+  const a = (c.alerts && typeof c.alerts === "object") ? c.alerts : {};
+  const freq = search.alertFrequency || "off";
+  const html = `
+    <label style="font-weight:600">Email Listings Matching Search Criteria</label>
+    <div class="ck-row${a.new   ? " on":""}" data-key="new"><span class="ck"></span>New Listings</div>
+    <div class="ck-row${a.price ? " on":""}" data-key="price"><span class="ck"></span>Price Changes</div>
+    <div class="ck-row${a.open  ? " on":""}" data-key="open"><span class="ck"></span>Open Houses</div>
+    <div class="divider"></div>
+    <label style="font-weight:600">Email Frequency</label>
+    <select id="ssaFreq">
+      <option value="off"${freq==="off"?" selected":""}>Off</option>
+      <option value="instant"${freq==="instant"?" selected":""}>Instant</option>
+      <option value="daily"${freq==="daily"?" selected":""}>Daily</option>
+      <option value="weekly"${freq==="weekly"?" selected":""}>Weekly</option>
+    </select>`;
+  openLtModal({
+    title: "Save Search",
+    variant: "save-search",
+    icon: '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15 9 22 9.5 17 14 18.5 21 12 17.5 5.5 21 7 14 2 9.5 9 9"/></svg>',
+    bodyHtml: html,
+    primaryLabel: "SAVE",
+    onSave: async (body, close)=>{
+      const nextAlerts = {
+        new:   body.querySelector('.ck-row[data-key="new"]'  ).classList.contains("on"),
+        price: body.querySelector('.ck-row[data-key="price"]').classList.contains("on"),
+        open:  body.querySelector('.ck-row[data-key="open"]' ).classList.contains("on"),
+      };
+      const nextFreq = body.querySelector("#ssaFreq").value;
+      const criteria = Object.assign({}, c, { alerts: nextAlerts });
+      await VP.updateSavedSearch(search.id, { criteria, alertFrequency: nextFreq });
+      close();
+      if(typeof onSaved === "function") await onSaved();
+    }
+  });
+}
+
 function openSavedSearchEditModal(search, onSaved){
   const VP = window.vPortfolioVisitor;
   if(!VP || typeof VP.updateSavedSearch !== "function"){ alert("Saved search editor not available."); return; }
@@ -2525,8 +3076,9 @@ function openSavedSearchEditModal(search, onSaved){
     </div>
     <div class="row"><label>Archived</label><input id="ssArch" type="checkbox"${archived?" checked":""}/></div>`;
   openLtModal({
-    title: "Edit Saved Search",
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15 9 22 9.5 17 14 18.5 21 12 17.5 5.5 21 7 14 2 9.5 9 9"/></svg>',
+    title: "Save Search",
+    variant: "save-search",
+    icon: '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15 9 22 9.5 17 14 18.5 21 12 17.5 5.5 21 7 14 2 9.5 9 9"/></svg>',
     bodyHtml: html,
     primaryLabel: "SAVE",
     validate: (b)=>!!b.querySelector("#ssName").value.trim(),
