@@ -216,35 +216,14 @@
       const flag = host.querySelector(".flag");
       host.insertBefore(chip, flag || null);
     }
-    const id = readIdentity();
-    if(id){
-      const first = (id.name||id.email||"").split(" ")[0];
-      chip.innerHTML = '<span title="'+id.email+'">Hi, '+first+'</span><span data-act="signout" style="color:#999;font-weight:500;text-transform:none;letter-spacing:0;">(sign out)</span>';
-      chip.querySelector("[data-act='signout']").addEventListener("click", e=>{ e.stopPropagation(); signOut(); });
-      _renderNotificationsBell(host);
-    }else{
-      _removeNotificationsBell(host);
-      chip.innerHTML = '<span data-act="signin">Sign In / Register</span>';
-      chip.querySelector("[data-act='signin']").addEventListener("click", async ()=>{
-        // Prefer the cached site id (set by the page during onload). If the
-        // page hasn't resolved it yet — e.g. user clicked very fast, or the
-        // listing-page wireup failed quietly — try a one-shot lookup here
-        // by domain so the modal can still open.
-        let siteId = window.AFFINITY_SITE_ID;
-        if(!siteId && window.AFFINITY_DOMAIN){
-          try{
-            const site = await request("GET","/sites/by-domain",{ params:{ domain: window.AFFINITY_DOMAIN } });
-            siteId = site.id;
-            window.AFFINITY_SITE_ID = siteId;
-          }catch(e){
-            alert("Couldn't reach the site service. Is the Portfolio API running on :3001 and is a site row registered for "+window.AFFINITY_DOMAIN+"?\n\nDetails: "+(e?.message||e));
-            return;
-          }
-        }
-        if(!siteId){ alert("No site id configured for this page (window.AFFINITY_DOMAIN is also missing)."); return; }
-        try{ await ensureSignedIn(siteId); }catch{}
-      });
-    }
+    // The Hi-<name> chip and the notifications bell are both intentionally
+    // suppressed in the header — the user prefers a quieter strip with
+    // only the search/profile/flag icons. Sign-in is still triggered
+    // implicitly via VP.ensureSignedIn() from save / chat / profile flows,
+    // and the profile-icon drawer surfaces sign-out and notifications.
+    _removeNotificationsBell(host);
+    chip.innerHTML = '';
+    chip.style.display = 'none';
   }
 
   // ── Notifications bell + drawer ──────────────────────────────────────
@@ -823,8 +802,10 @@
         // number alongside the email channel.
         const r = await request("POST","/chat-leads",{ body:{ sourceSiteId: siteId, email, name, phone: phone || undefined } });
         if(r.created){
-          // New user: silent registration. Navigate to a listing detail
-          // page so they land somewhere they can chat from.
+          // New user: silent registration. If the current page already has
+          // a chat drawer (search results, etc.) just open it in-place;
+          // otherwise navigate to a listing detail page so they land
+          // somewhere they can chat from.
           writeIdentity({
             userId: r.user.id, accountId: r.account.id,
             email: r.user.email, name: r.user.name || name,
@@ -832,14 +813,19 @@
           });
           renderHeader();
           _openEventStream();
-          let target = localStorage.getItem("velocity:lastListingId");
-          if(!target){
-            try{ const raw = localStorage.getItem("affinity:listings"); if(raw){ const a = JSON.parse(raw); if(Array.isArray(a) && a.length) target = a[0].id; } }catch{}
-          }
-          if(target){
-            window.location.href = "affinity_listing.html?id=" + encodeURIComponent(target) + "&openChat=1&thread=direct";
-          } else {
+          if(typeof window.openCommentsDrawer === "function"){
             close();
+            window.openCommentsDrawer({direct: true});
+          } else {
+            let target = localStorage.getItem("velocity:lastListingId");
+            if(!target){
+              try{ const raw = localStorage.getItem("affinity:listings"); if(raw){ const a = JSON.parse(raw); if(Array.isArray(a) && a.length) target = a[0].id; } }catch{}
+            }
+            if(target){
+              window.location.href = "affinity_listing.html?id=" + encodeURIComponent(target) + "&openChat=1&thread=direct";
+            } else {
+              close();
+            }
           }
         } else if(r.needsVerify){
           // Existing email — magic-link path, mirrors listing detail.
@@ -854,13 +840,18 @@
                 writeIdentity({ userId:v.user.id, accountId:v.account.id, email:v.user.email, name:v.user.name||"", siteId });
                 renderHeader();
                 _openEventStream();
-                let target = localStorage.getItem("velocity:lastListingId");
-                if(!target){
-                  try{ const raw = localStorage.getItem("affinity:listings"); if(raw){ const a = JSON.parse(raw); if(Array.isArray(a) && a.length) target = a[0].id; } }catch{}
+                if(typeof window.openCommentsDrawer === "function"){
+                  close();
+                  window.openCommentsDrawer({direct: true});
+                } else {
+                  let target = localStorage.getItem("velocity:lastListingId");
+                  if(!target){
+                    try{ const raw = localStorage.getItem("affinity:listings"); if(raw){ const a = JSON.parse(raw); if(Array.isArray(a) && a.length) target = a[0].id; } }catch{}
+                  }
+                  if(target){
+                    window.location.href = "affinity_listing.html?id=" + encodeURIComponent(target) + "&openChat=1&thread=direct";
+                  } else { close(); }
                 }
-                if(target){
-                  window.location.href = "affinity_listing.html?id=" + encodeURIComponent(target) + "&openChat=1&thread=direct";
-                } else { close(); }
               }catch{ /* leave the message on screen */ }
             }, 1500);
           }
