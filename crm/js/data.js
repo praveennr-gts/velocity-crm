@@ -392,6 +392,9 @@ window.LISTINGS_READY = (async function bootstrapListings(){
       sqft:   row.sqft,
       type:   row.type,
       status: row.status,
+      // MLS prose description — pre-fills narration textarea + serves as
+      // context for AI Generate. Optional; some seed rows lack it.
+      description: row.description ?? "",
       photos: Array.isArray(row.photos) ? row.photos : [],
       // Legacy CRM annotations — not in the listings DB. Frontend components
       // may overlay these from contact/portfolio state.
@@ -626,11 +629,10 @@ const SEED_SOCIAL_POSTS_FACTORY=()=>{
       narrationScript,
       hidePrice:false,hideStats:false,hideStatus:false,hideHeadline:false,hideSubhead:false,hideEnd:false,
       photoOrder:photos.slice(0,8).map((_,i)=>({idx:i,included:true})),
-      // Platforms — defaults to all 4 (broadcast). Specific seed posts
-      // override to demo subset publishing (e.g., LinkedIn-only luxury
-      // post for Madison Ave — that audience prefers professional
-      // platforms, less TikTok).
-      platforms:Array.isArray(platforms)?platforms:["instagram","facebook","linkedin","tiktok"],
+      // Platforms — defaults to all 3 (broadcast). Specific seed posts
+      // can override to demo subset publishing (e.g. luxury post that
+      // skips TikTok where audience-match is poor).
+      platforms:Array.isArray(platforms)?platforms:["instagram","facebook","tiktok"],
       scheduledAt:scheduledAt||null,
       createdAt:createdAt||iso(now-3*oneDay),
     };
@@ -670,7 +672,7 @@ const SEED_SOCIAL_POSTS_FACTORY=()=>{
       // Subset platforms — ultra-luxury listings typically skip TikTok
       // because the audience-match is poor. Demo this in the seed so
       // agents see the per-post platform feature in action.
-      platforms:["instagram","facebook","linkedin"],
+      platforms:["instagram","facebook"],
       scheduledAt:iso(now+1*oneDay+9*3600000),
       createdAt:iso(now-2*oneDay),
     }),

@@ -2,7 +2,7 @@
  * Social media publisher — strategy interface.
  *
  * One `SocialPublisher` implementation per external platform (Meta,
- * LinkedIn, TikTok, etc.). The publish worker resolves which publisher
+ * TikTok, etc.). The publish worker resolves which publisher
  * to use based on the publish row's `platform` column, then calls
  * `publish()` with everything needed to post the video.
  *
@@ -105,7 +105,7 @@ export interface RefreshedTokens {
  * The strategy interface every publisher implements.
  */
 export interface SocialPublisher {
-  /** Human-readable name for logs / errors. e.g., 'meta', 'linkedin'. */
+  /** Human-readable name for logs / errors. e.g., 'meta', 'tiktok'. */
   readonly name: string;
 
   /**

@@ -43,7 +43,7 @@ const POST_TYPES    = ['video', 'carousel', 'photo'] as const;
 const ASPECT_RATIOS = ['9:16', '1:1', '16:9']        as const;
 const TONES         = ['energetic', 'cinematic', 'luxury'] as const;
 const STATUSES      = ['draft', 'scheduled', 'publishing', 'published', 'failed', 'archived'] as const;
-const PLATFORMS     = ['instagram', 'facebook', 'tiktok', 'linkedin', 'youtube'] as const;
+const PLATFORMS     = ['instagram', 'facebook', 'tiktok', 'youtube'] as const;
 
 // CustomStatus is the colored pill the agent customizes — { label, color }.
 const CustomStatusBody = z.object({
@@ -1412,7 +1412,7 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
   //   400 — empty platforms array
   //   500 — Redis unreachable (queue rejects)
   const PublishBody = z.object({
-    platforms: z.array(z.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'youtube'])).min(1).max(5),
+    platforms: z.array(z.enum(['instagram', 'facebook', 'tiktok', 'youtube'])).min(1).max(4),
   });
 
   f.post('/social-posts/:id/publish', {

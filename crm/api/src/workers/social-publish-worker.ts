@@ -203,8 +203,8 @@ async function handleJob(job: import('bullmq').Job<SocialPublishJob>): Promise<v
       .set({ lastUsedAt: new Date() })
       .where(eq(schema.socialAccounts.id, account.id));
 
-    // Bookkeeping: also set first_published_at on the post if this is
-    // the first platform to land. Best-effort UPDATE … WHERE first_published_at IS NULL
+    // Bookkeeping: set first_published_at on the post if this is the
+    // first platform to land. Best-effort UPDATE … WHERE first_published_at IS NULL
     // is single-row and idempotent across concurrent publishers.
     await db.update(schema.socialPosts)
       .set({ firstPublishedAt: new Date() })
@@ -212,6 +212,26 @@ async function handleJob(job: import('bullmq').Job<SocialPublishJob>): Promise<v
         eq(schema.socialPosts.id, postId),
         isNull(schema.socialPosts.firstPublishedAt),
       ));
+
+    // Flip the parent post.status when this was the last in-flight
+    // publish. Read all rows after our just-completed update so we
+    // include this one's new 'posted' state. The post moves to:
+    //   • 'published'  — at least one platform succeeded AND no rows
+    //                    still in a non-terminal state
+    //   • 'failed'     — every platform terminal AND every one failed
+    //   • (unchanged)  — some platforms still pending/uploading
+    // The UI's RecentPostCard reads post.status to pick the badge,
+    // so this is what flips "Publishing" → "Published" on the card.
+    const siblingRows = await db.select({
+      status: schema.socialPostPublishes.status,
+    }).from(schema.socialPostPublishes).where(eq(schema.socialPostPublishes.postId, postId));
+    const allTerminal = siblingRows.every(r => r.status === 'posted' || r.status === 'failed');
+    if (allTerminal) {
+      const anyPosted = siblingRows.some(r => r.status === 'posted');
+      await db.update(schema.socialPosts)
+        .set({ status: anyPosted ? 'published' : 'failed' })
+        .where(eq(schema.socialPosts.id, postId));
+    }
     return;
   } catch (err: unknown) {
     if (err instanceof PublishRetryError) {

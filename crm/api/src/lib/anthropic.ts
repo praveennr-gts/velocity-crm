@@ -110,18 +110,21 @@ function templateNarration(input: GenerateInput): string {
 // ── Prompts ─────────────────────────────────────────────────────────────────
 const SYSTEM_PROMPT_CAPTION = `You are a real-estate social media copywriter who writes captions for Instagram, Facebook, and TikTok posts about residential listings.
 
+Required structure (in this order, every caption):
+1. HOOK LINE — lead with the property's most compelling fact (just listed, price drop, location, standout feature). One line.
+2. KEY DETAILS — beds / baths / sqft and price, formatted for quick scanning. Use vertical bars or line breaks for rhythm; don't write them as a paragraph.
+3. LOCATION — address line and city on their own lines.
+4. CALL TO ACTION — one clear next step ("DM for a private tour", "Link in bio", "Schedule a showing").
+5. HASHTAGS — REQUIRED. Always include 4–6 relevant hashtags as the very last line. Mix one or two broad real-estate tags (#JustListed, #LuxuryRealEstate) with the city/neighborhood tag (e.g. #SouthamptonRealEstate) and 1–2 property-style tags (#ModernHome, #OceanfrontLiving, #ClassicHome). Hashtags are non-negotiable — every caption ends with them.
+
 Style:
-- Punchy, scannable. 2–4 short lines max.
-- Lead with the property's most compelling fact (price drop, just listed, location, unique feature).
-- Use line breaks for rhythm, not paragraphs.
-- One clear call-to-action at the end ("DM for a tour", "Link in bio", etc.).
-- End with 3–5 relevant hashtags on their own line.
+- Punchy, scannable. Short lines, line breaks for rhythm, not paragraphs.
+- Keep emoji sparing — 0 to 2 max, only when they meaningfully add personality.
 
 Rules:
 - NEVER use Fair Housing-violating language: avoid "perfect family home", "great for kids", "exclusive neighborhood", religious or ethnic descriptors, "safe area", "walking distance to schools", etc.
 - NEVER fabricate facts. Only use the listing data provided.
-- Keep emoji sparing — 0 to 2 max, only when they meaningfully add personality.
-- Stay under the character cap given in the user message.
+- Stay under the character cap given in the user message. If you would run over, tighten the hook or details — NEVER drop the hashtags.
 - Output ONLY the caption text itself. No heading, no label, no "Here is the caption:" preamble, no markdown bold lines, no horizontal rule. The first character of your response is the first character of the caption.`;
 
 const SYSTEM_PROMPT_NARRATION = `You are a real-estate voiceover scriptwriter. Write narration scripts that will be spoken aloud over a 30–60 second listing video.
@@ -130,7 +133,8 @@ Style:
 - Spoken-word cadence. Short sentences. Natural pauses.
 - Open with the location or the home's signature feature.
 - Walk through 2–3 highlights (bedrooms/baths/sqft, lifestyle moments).
-- End with a soft call-to-action.
+- ALWAYS end with a clear call-to-action sentence (e.g., "Schedule your private tour today.", "Reach out to make this home yours.", "Contact me for a showing — opportunities like this don't last."). This is required, not optional, even on a tight character budget — drop a middle highlight before you drop the CTA.
+- Do NOT end on a standalone one-line emphatic fragment ("Two homes.", "Your sanctuary.", "Welcome home."). Those read fine in print but produce an awkward dangling paragraph in the script editor and an uneven beat in the voiceover. Fold short emphatic phrases INSIDE a sentence or paragraph if you want to use them — never as the final line.
 
 Rules:
 - NEVER use Fair Housing-violating language (no "perfect family", "great schools", etc.).
@@ -141,16 +145,30 @@ Rules:
 - This script will be read aloud by a TTS voice. Write for the EAR, not the page. Specifically:
   - Don't use "City, ST" formatting (e.g., "Brooklyn, NY"). The comma forces an unnatural pause. Use the city name alone, or rephrase ("Brooklyn", or "in the heart of Brooklyn").
   - Avoid abbreviations the TTS would read letter-by-letter ("sq ft", "BR", "BA"). Spell out: "square feet", "bedrooms", "bathrooms".
+  - NEVER include snake_case, kebab-case, ALL_CAPS_CODES, or other technical identifiers verbatim. They will be read aloud literally with underscores spoken as "underscore". Translate to natural spoken English: "single_family" → "single family home", "PRE_FORECLOSURE" → "pre-foreclosure", "ACT" → "active listing", "MOVE_IN_READY" → "move-in ready".
   - Prefer natural spoken cadence: short, flowing sentences over comma-heavy lists.`;
+
+/** Normalize a property type so Claude (and TTS) never reads
+ *  snake_case or kebab-case verbatim. `single_family` → `Single Family`.
+ *  Defensive: source data SHOULD be human-formatted already, but we
+ *  can't trust upstream MLS imports / seed scripts to be consistent. */
+function humanizePropertyType(raw: string): string {
+  if (!raw) return raw;
+  return raw
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
 
 function buildUserPrompt(input: GenerateInput): string {
   const { listing, tone, maxChars, agentVoiceNotes } = input;
   const lines = [
     `Tone: ${tone}`,
-    `Maximum characters: ${maxChars}`,
+    `Target length: around ${maxChars} characters. Slight overage is acceptable if it's needed to include the required hashtag line — never drop hashtags to stay under.`,
     `Property:`,
     `  Address: ${listing.addr}${listing.city ? `, ${listing.city}` : ''}${listing.state ? `, ${listing.state}` : ''}`,
-    `  Type: ${listing.type}`,
+    `  Type: ${humanizePropertyType(listing.type)}`,
     `  Status: ${listing.status}`,
     `  Price: $${listing.price.toLocaleString()}`,
     listing.beds ? `  Bedrooms: ${listing.beds}` : null,
@@ -219,6 +237,41 @@ function flattenCityStateForTts(text: string): string {
 }
 
 /**
+ * Scrub technical identifiers that Claude sometimes echoes verbatim
+ * from the input — `single_family`, `MOVE_IN_READY`, `pre-foreclosure`.
+ * TTS reads underscores aloud as the word "underscore" and ALL_CAPS
+ * letter-by-letter. Both are unacceptable in a voiceover.
+ *
+ * Heuristics:
+ *   - `word_word(_word)*`  → spaces, lower-cased ("single family")
+ *   - `WORD_WORD(_WORD)*`  → spaces, title-cased ("Move In Ready")
+ *   - `word-word(-word)*`  → spaces, lower-cased ("pre foreclosure")
+ *   - Standalone ALL-CAPS tokens 3+ letters (e.g., "ACT", "PEND"):
+ *     left alone — too easy to mistake real acronyms (HOA, ADU)
+ *     for codes. Prompt rule handles those.
+ *
+ * Conservative: only matches tokens with at least one underscore /
+ * hyphen separator. Real English words like "well-appointed" do get
+ * de-hyphenated which is the correct behavior for TTS anyway.
+ */
+function scrubTechnicalIdentifiersForTts(text: string): string {
+  // Snake_case ALL CAPS — title-case each word.
+  text = text.replace(/\b([A-Z]+(?:_[A-Z]+)+)\b/g, (m) =>
+    m.split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ')
+  );
+  // Snake_case lower or mixed.
+  text = text.replace(/\b([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\b/gi, (m) =>
+    m.replace(/_/g, ' ').toLowerCase()
+  );
+  // Kebab-case (multi-segment with hyphens). Leaves single-hyphen
+  // English words like "well-built" alone (one hyphen, normal speech).
+  text = text.replace(/\b([a-z][a-z0-9]*(?:-[a-z0-9]+){2,})\b/gi, (m) =>
+    m.replace(/-/g, ' ').toLowerCase()
+  );
+  return text;
+}
+
+/**
  * Hard truncate that prefers a sentence boundary near the cap. Used as
  * a belt-and-suspenders after the prompt's HARD LENGTH CAP rule — if
  * Claude still drifts over (it sometimes does on luxury tone, long
@@ -228,8 +281,43 @@ function flattenCityStateForTts(text: string): string {
  */
 function trimToBudget(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
+  // Detect a trailing hashtag line (caption case). If the last non-empty
+  // line consists of hashtag tokens, treat it as ATOMIC — never trim
+  // through it. Earlier this function cut at the last sentence-end
+  // punctuation, which sliced off the hashtag line because hashtags
+  // don't end with periods. Caption guidance requires hashtags, so
+  // dropping them is worse than going slightly over budget on the body.
+  const lines = text.split('\n');
+  let trailingHashtagLineIdx = -1;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const raw = lines[i];
+    if (raw === undefined) continue;
+    const t = raw.trim();
+    if (!t) continue;
+    // A "hashtag line" = at least one #tag and only #tags + whitespace.
+    if (/^#\S+(\s+#\S+)*$/.test(t)) { trailingHashtagLineIdx = i; }
+    break;
+  }
+  if (trailingHashtagLineIdx >= 0) {
+    const hashtagLine = lines[trailingHashtagLineIdx] ?? '';
+    const body = lines.slice(0, trailingHashtagLineIdx).join('\n').replace(/\s+$/, '');
+    const reservedForHashtags = hashtagLine.length + 2; // +2 for the joining "\n\n"
+    const bodyBudget = Math.max(60, maxChars - reservedForHashtags);
+    const trimmedBody = body.length <= bodyBudget
+      ? body
+      : trimBodyToBudget(body, bodyBudget);
+    return `${trimmedBody}\n\n${hashtagLine}`;
+  }
+  return trimBodyToBudget(text, maxChars);
+}
+
+// Internal helper: the original sentence-aware trim, used either for the
+// whole text (no hashtag line) or for just the body portion (hashtags
+// reserved). Kept verbatim from the old trimToBudget logic so behavior
+// for narration / hashtag-less captions is unchanged.
+function trimBodyToBudget(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
   const slice = text.slice(0, maxChars);
-  // Prefer the last sentence-ending punctuation we can find.
   const lastSentence = Math.max(
     slice.lastIndexOf('. '),
     slice.lastIndexOf('! '),
@@ -239,10 +327,8 @@ function trimToBudget(text: string, maxChars: number): string {
     slice.lastIndexOf('?\n'),
   );
   if (lastSentence > maxChars * 0.6) {
-    // +1 to include the punctuation itself.
     return slice.slice(0, lastSentence + 1).trim();
   }
-  // Fall back to last word boundary.
   const lastSpace = slice.lastIndexOf(' ');
   if (lastSpace > maxChars * 0.6) return slice.slice(0, lastSpace).trim();
   return slice.trim();
@@ -302,13 +388,16 @@ async function callAnthropic(input: GenerateInput): Promise<GenerateResult> {
   //  1. stripPreamble drops markdown headings, "VOICEOVER SCRIPT — ..."
   //     prefixes, "Here is the script:" preambles that Claude sometimes
   //     adds despite the prompt explicitly forbidding them.
-  //  2. For narration only: flatten "City, ST" patterns to just the
-  //     city name so the TTS doesn't insert an awkward pause between
-  //     them. Belt-and-suspenders on top of the prompt's instructions —
-  //     Claude generally complies but the regex catches edge cases.
-  //  3. trimToBudget enforces the char cap if the model drifted over.
+  //  2. For narration only: scrub technical identifiers (snake_case,
+  //     kebab-case, ALL_CAPS_CODES) that Claude sometimes echoes from
+  //     the input verbatim. TTS reads underscores literally as the
+  //     word "underscore" — unacceptable in a voiceover.
+  //  3. For narration only: flatten "City, ST" patterns to just the
+  //     city name so the TTS doesn't insert an awkward pause.
+  //  4. trimToBudget enforces the char cap if the model drifted over.
   text = stripPreamble(text);
   if (input.kind === 'narration') {
+    text = scrubTechnicalIdentifiersForTts(text);
     text = flattenCityStateForTts(text);
   }
   text = trimToBudget(text, input.maxChars);

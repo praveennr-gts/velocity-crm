@@ -6,7 +6,7 @@
  *           when running inside docker), served by the frontend nginx
  *   • prod: https://r2.../renders/... (Cloudflare R2 public bucket)
  *
- * Meta + LinkedIn + TikTok publishers all require a URL their backend
+ * Meta + TikTok publishers all require a URL their backend
  * servers can reach. In dev that means an ngrok / cloudflared tunnel —
  * configured via PUBLIC_VIDEO_BASE_URL. In prod the R2 URL is already
  * public, so the rewrite is a no-op.

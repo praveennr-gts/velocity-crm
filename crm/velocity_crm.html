@@ -20,6 +20,7 @@ body{font-family:'Open Sans',sans-serif;background:#fff;color:#1e293b;font-size:
 #root{height:100vh}
 input,select,textarea,button{font-family:'Open Sans',sans-serif}
 input::placeholder,.sb input::placeholder,.multicell-input::placeholder{color:#c0c8d4;opacity:1;font-size:12px}
+.vp-dark-input::placeholder{color:#64748b;opacity:1;font-weight:500}
 ::-webkit-scrollbar{width:7px}::-webkit-scrollbar-track{background:#f3f4f7}::-webkit-scrollbar-thumb{background:#d8dbe2;border-radius:3px;border:2px solid #f3f4f7;min-height:20px}::-webkit-scrollbar-thumb:hover{background:#c0c5ce}
 .btn-ghost{background:transparent;color:#64748b;border:1px solid #e2e8f0;display:inline-flex;align-items:center;gap:6px;border-radius:6px;font-weight:600;cursor:pointer;padding:8px 16px;font-size:13px}.btn-ghost:hover{background:#f1f5f9;border-color:#c7d2fe;color:#4338ca}
 .btn-icon{padding:5px;background:transparent;border:none;color:#94a3b8;cursor:pointer;border-radius:4px;display:inline-flex;align-items:center;justify-content:center}.btn-icon:hover{background:#eef2ff;color:#4f46e5}
@@ -168,6 +169,13 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
    that comes from changing the hex on hover. */
 .v-photo-x svg{transition:stroke-width .12s}
 .v-photo-x:hover svg{stroke-width:4}
+/* Draggable photo tile in the composer's Photos column. Inline styles
+   set cursor:grab on hover; this CSS class wins on :active so the
+   cursor flips to grabbing the moment the agent mousedowns — without
+   waiting for the dragstart event to fire (which only happens after
+   the cursor actually moves while held). Snappier feedback. */
+.v-photo-tile{cursor:grab}
+.v-photo-tile:active{cursor:grabbing}
 .v-busydots{display:inline-flex;align-items:center;gap:6px}
 .v-busydots span{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.3;animation:vBusyDot 1.2s ease-in-out infinite}
 .v-busydots span:nth-child(2){animation-delay:.16s}
@@ -272,7 +280,7 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 <script src="js/google-calendar.js?v=1"></script>
 <script src="js/outlook-calendar.js?v=1"></script>
 <script src="js/email-provider.js?v=4"></script>
-<script src="js/data.js?v=29"></script>
+<script src="js/data.js?v=30"></script>
 <script src="js/api-client.js?v=16"></script>
 <script src="js/realtime-state.js?v=4"></script>
 <script src="js/realtime-toast.js?v=3"></script>
@@ -298,13 +306,13 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 <script type="text/babel" src="js/dashboard-page.jsx?v=89"></script>
 <!-- Social Marketing surface — Phase 1 of the Listing → Social workflow.
      Loads BEFORE app.jsx because app.jsx references SocialMarketingPage. -->
-<script type="text/babel" src="js/social-marketing.jsx?v=248"></script>
+<script type="text/babel" src="js/social-marketing.jsx?v=317"></script>
 <script type="text/babel" src="js/inbox-page.jsx?v=1"></script>
 <script type="text/babel" src="js/calendar-page.jsx?v=1"></script>
 <script type="text/babel" src="js/api-test-panel.jsx?v=1"></script>
 <script type="text/babel" src="js/users-modal.jsx?v=1"></script>
 <script type="text/babel" src="js/invite-gate.jsx?v=1"></script>
-<script type="text/babel" src="js/app.jsx?v=39"></script>
+<script type="text/babel" src="js/app.jsx?v=40"></script>
 <script>
 // ============================================================
 // TWEAKS — primary color picker

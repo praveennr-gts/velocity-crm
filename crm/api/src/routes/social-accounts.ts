@@ -26,7 +26,7 @@ import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
 import { encryptToken, encryptTokenOrNull } from '../lib/oauth-tokens.js';
 
-const PLATFORMS = ['instagram', 'facebook', 'tiktok', 'linkedin', 'youtube'] as const;
+const PLATFORMS = ['instagram', 'facebook', 'tiktok', 'youtube'] as const;
 
 // Body shape for upsert. Created by the OAuth callback handler once
 // platform-specific OAuth ships — for now it's also callable directly

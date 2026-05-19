@@ -31,7 +31,7 @@
 // Deferred to v2 / Phase 2:
 //   • Real Claude/OpenAI generation (currently mocked)
 //   • MP4 export of the animated preview
-//   • OAuth + direct posting (LinkedIn, Meta, YouTube)
+//   • OAuth + direct posting (Meta, TikTok)
 //   • Photo reordering UI
 //   • Multiple "vibe" presets (Luxury / Energetic / Lifestyle)
 //   • Agent watermark / brand stamp
@@ -319,27 +319,6 @@ function generateInstagramCopy(L){
   return `${pick(openers)}\n\n${stats}\nOffered at ${fmtMoneyShort(L.price)}\n\n📍 ${L.addr}\n${L.city}\n\n${pick(closers)}\n\n${hashtags}`;
 }
 
-function generateLinkedInCopy(L){
-  // Professional, market context, longer. LinkedIn rewards specifics.
-  const openers=[
-    `Excited to bring this exceptional ${L.type} to market in ${L.city}.`,
-    `New listing alert — proud to represent this ${L.type} in ${L.city}.`,
-    `It's my pleasure to introduce this ${L.type} to the ${L.city} market.`,
-  ];
-  const stats=[];
-  if(L.beds)stats.push(`${L.beds} bedroom${L.beds>1?"s":""}`);
-  if(L.baths)stats.push(`${L.baths} bath${L.baths>1?"s":""}`);
-  if(L.sqft)stats.push(`${L.sqft.toLocaleString()} sqft of thoughtfully designed living space`);
-  const statsLine=stats.join(", ");
-  const ctas=[
-    "Reach out for a private showing.",
-    "DM me to schedule a tour or to discuss the opportunity.",
-    "Open to private showings this week — message me directly.",
-    "Happy to walk you through the property and the surrounding market.",
-  ];
-  return `${pick(openers)}\n\nThis ${statsLine||L.type.toLowerCase()} is offered at ${fmtMoney(L.price)}. ${L.addr}, ${L.city}.\n\nA standout opportunity in the current ${(L.city||"").split(",")[0]} market. ${pick(ctas)}\n\n#realestate #${(L.city||"").split(",")[0].replace(/\s+/g,"").toLowerCase()} #luxuryhomes`;
-}
-
 function generateFacebookCopy(L){
   // Conversational, warm, medium length. Facebook is the "tell me a story" platform.
   const openers=[
@@ -391,7 +370,6 @@ function generateEmailCopy(L,contactName){
 function generatePostCopy(listing,contactName){
   return{
     instagram:generateInstagramCopy(listing),
-    linkedin:generateLinkedInCopy(listing),
     facebook:generateFacebookCopy(listing),
     x:generateXCopy(listing),
     email:generateEmailCopy(listing,contactName),
@@ -401,12 +379,36 @@ function generatePostCopy(listing,contactName){
 // Universal caption — written once, posted everywhere. Hybrid of
 // the IG / FB style (emoji-friendly opener, clean stats, location
 // pin, hashtag tail) that works across Instagram, Facebook, and
-// LinkedIn without modification. X has a 280-char limit and the
-// agent gets a warning + can trim manually if posting there.
+// TikTok without modification. The character cap is platform-aware:
+// see computeCaptionMax() — the lowest hard cap among the selected
+// platforms wins, so the agent never publishes a caption that any
+// selected platform would reject.
 //
 // The earlier per-platform tabs were over-engineered — agents
 // post the same content everywhere in real life. Single caption
 // matches the real workflow.
+// Caption sizing model (two-tier, mirrors narration):
+//   • CAPTION_BUDGET — recommended length, matches what every real-
+//     estate template service ships (Coffee & Contracts, Listings-to-
+//     Leads, HighNote, BoomTown all land in the 150–400 range). Past
+//     this the counter goes amber: still publishable, but feed views
+//     on the stricter platforms start truncating with "…more".
+//   • Hard cap — the publish limit of the STRICTEST selected platform.
+//     Past this the platform itself rejects the post. Counter goes
+//     red and shows the Max number; hidden the rest of the time so
+//     it doesn't compete with the recommended number visually.
+const CAPTION_BUDGET=350;
+const CAPTION_HARD_CAPS={instagram:2200,facebook:63206,tiktok:2200};
+const DEFAULT_CAPTION_MAX=2200;
+function computeCaptionMax(selectedPlatforms){
+  if(!selectedPlatforms||!selectedPlatforms.size)return DEFAULT_CAPTION_MAX;
+  let min=Infinity;
+  for(const p of selectedPlatforms){
+    const cap=CAPTION_HARD_CAPS[p];
+    if(typeof cap==="number"&&cap<min)min=cap;
+  }
+  return min===Infinity?DEFAULT_CAPTION_MAX:min;
+}
 // Build the listing's public-facing URL — what the caption's "View
 // listing" link points to. Today this targets the simulated website's
 // affinity_listing.html; production hands off to whatever live URL
@@ -418,14 +420,24 @@ function generateListingUrl(L){
   return `https://gabriels.com/listings/${encodeURIComponent(L.id)}`;
 }
 
+// Map the listing's MLS status field to a marketing-grade caption
+// tagline. The opener has to be accurate — agents lose trust fast if a
+// post says "JUST LISTED" on a property that's actually under contract.
+// Falls back to "FEATURED LISTING" for any status we don't have a
+// specific marketing line for (incl. null/empty MLS data), which is
+// always factually safe to say.
+function captionOpenerForStatus(status){
+  switch((status||"").toLowerCase()){
+    case "listed":    return "✨ JUST LISTED ✨";
+    case "reduced":   return "💰 PRICE REDUCED";
+    case "increased": return "📈 PRICE UPDATE";
+    case "contract":  return "🔒 UNDER CONTRACT";
+    case "sold":      return "🎉 SOLD";
+    case "pending":   return "⏳ SALE PENDING";
+    default:          return "⭐ FEATURED LISTING";
+  }
+}
 function generateUniversalCaption(L){
-  const opens=[
-    "✨ JUST LISTED ✨",
-    "🏡 NEW LISTING",
-    "🔑 New on the market",
-    "🌟 Just hit the market",
-    "Welcome home →",
-  ];
   const stats=[];
   if(L.beds)stats.push(`${L.beds} bed`);
   if(L.baths)stats.push(`${L.baths} bath`);
@@ -447,11 +459,11 @@ function generateUniversalCaption(L){
   // URL line: lives BETWEEN the closer and the hashtags. Why there?
   // Hashtags push the link out of the visible preview on most feeds;
   // putting the URL just-above-hashtags keeps it visible while
-  // remaining clickable on LinkedIn/Facebook. Instagram/TikTok don't
+  // remaining clickable on Facebook. Instagram/TikTok don't
   // render it as a link (platform restriction) — agents handle those
   // via "Link in Bio" using the smart-link feature (Phase 2).
   const url=generateListingUrl(L);
-  return `${pick(opens)}\n\n${statLine}\nOffered at ${fmtMoneyShort(L.price)}\n\n📍 ${L.addr}\n${L.city}\n\n${pick(closers)}\n${url}\n\n${hashtags}`;
+  return `${captionOpenerForStatus(L.status)}\n\n${statLine}\nOffered at ${fmtMoneyShort(L.price)}\n\n📍 ${L.addr}\n${L.city}\n\n${pick(closers)}\n${url}\n\n${hashtags}`;
 }
 
 // ── Voiceover narration generator ──────────────────────────────────
@@ -888,8 +900,8 @@ function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRa
         )}
         {/* Mute toggle */}
         {onToggleMute&&(
-          <button onClick={(e)=>{e.stopPropagation();onToggleMute();}} title={audioMuted?"Unmute":"Mute"} style={{position:"absolute",top:10,right:10,width:26,height:26,borderRadius:"50%",background:"rgba(0,0,0,.4)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:20,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",opacity:.55,transition:"opacity .15s, background .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.opacity="1";e.currentTarget.style.background="rgba(0,0,0,.65)";e.currentTarget.style.transform="scale(1.08)";}} onMouseLeave={e=>{e.currentTarget.style.opacity=".55";e.currentTarget.style.background="rgba(0,0,0,.4)";e.currentTarget.style.transform="";}}>
-            <Ic name={audioMuted?"VolumeX":"Volume2"} size={13}/>
+          <button onClick={(e)=>{e.stopPropagation();onToggleMute();}} title={audioMuted?"Unmute":"Mute"} style={{position:"absolute",top:10,right:10,width:32,height:32,borderRadius:"50%",background:"rgba(0,0,0,.4)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:20,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",opacity:.55,transition:"opacity .15s, background .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.opacity="1";e.currentTarget.style.background="rgba(0,0,0,.65)";e.currentTarget.style.transform="scale(1.08)";}} onMouseLeave={e=>{e.currentTarget.style.opacity=".55";e.currentTarget.style.background="rgba(0,0,0,.4)";e.currentTarget.style.transform="";}}>
+            <Ic name={audioMuted?"VolumeX":"Volume2"} size={16}/>
           </button>
         )}
         {/* All photo layers stacked with cross-fade opacity. Each
@@ -904,10 +916,15 @@ function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRa
         {!hideStatus&&(()=>{
           // Same solid-color filled pill the AnimatedPostPreview uses.
           // Kept the two renderings in sync so video and carousel/photo
-          // post types look identical at the status corner.
-          const pillBg=resolvedStatusColor||"#5a52e0";
+          // post types look identical at the status corner. When the
+          // agent picks Custom / No Color, render a subtle dark
+          // backdrop so the label still reads as a pill (vs floating
+          // text against the photo) — keeps the visual frame without
+          // the bold brand-status color.
+          const isTransparent=resolvedStatusColor==="transparent"||!resolvedStatusColor;
+          const pillBg=isTransparent?"rgba(15,23,32,.15)":resolvedStatusColor;
           return (
-            <div style={{position:"absolute",top:14,left:14,padding:"7px 14px",background:pillBg,borderRadius:5,fontSize:10,fontWeight:800,color:"#ffffff",letterSpacing:"1.2px",textTransform:"uppercase",boxShadow:"0 4px 12px rgba(0,0,0,.35)",whiteSpace:"nowrap"}}>
+            <div style={{position:"absolute",top:26,left:14,padding:"7px 14px",background:pillBg,borderRadius:5,fontSize:10,fontWeight:800,color:"#ffffff",letterSpacing:"1.2px",textTransform:"uppercase",boxShadow:"0 4px 12px rgba(0,0,0,.35)",whiteSpace:"nowrap",backdropFilter:isTransparent?"blur(4px)":"none",WebkitBackdropFilter:isTransparent?"blur(4px)":"none"}}>
               {resolvedStatus}
             </div>
           );
@@ -921,11 +938,11 @@ function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRa
           )}
           {!hideStats&&(
             <div style={{display:"inline-flex",alignSelf:"flex-start",alignItems:"center",gap:14,padding:"8px 14px",background:"rgba(15,23,32,.72)",borderRadius:6,backdropFilter:"blur(3px)"}}>
-              {listing.beds>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}><span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.beds}</span><span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Bed{listing.beds>1?"s":""}</span></div>}
+              {listing.beds>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}><span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.beds}</span><span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:5}}>Bed{listing.beds>1?"s":""}</span></div>}
               {listing.beds>0&&listing.baths>0&&<span style={{width:3,height:3,borderRadius:"50%",background:"rgba(244,189,88,.7)"}}/>}
-              {listing.baths>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}><span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.baths}</span><span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Bath{listing.baths>1?"s":""}</span></div>}
+              {listing.baths>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}><span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.baths}</span><span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:5}}>Bath{listing.baths>1?"s":""}</span></div>}
               {(listing.beds>0||listing.baths>0)&&listing.sqft>0&&<span style={{width:3,height:3,borderRadius:"50%",background:"rgba(244,189,88,.7)"}}/>}
-              {listing.sqft>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}><span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.sqft}</span><span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Sq Ft</span></div>}
+              {listing.sqft>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}><span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.sqft.toLocaleString()}</span><span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:5}}>Sq Ft</span></div>}
             </div>
           )}
           {!hidePrice&&(
@@ -964,7 +981,7 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
   // every photo to that single Ken Burns pattern. Wired up to the
   // P1-P8 debug buttons in the composer so an agent can scrub
   // through patterns visually before committing a render.
-  // aspectRatio: "9:16" (Reels/TikTok), "1:1" (IG feed), "16:9" (LinkedIn/FB)
+  // aspectRatio: "9:16" (Reels/TikTok), "1:1" (IG feed), "16:9" (legacy)
   // headline / subhead / statusText: optional agent overrides for the
   //   text overlays. Default to listing.addr / listing.city / auto-
   //   computed from listing.status.
@@ -1192,7 +1209,7 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
         {onToggleMute&&(
           <button
             onClick={(e)=>{e.stopPropagation();onToggleMute();}}
-            title={audioMuted?"Unmute":"Mute"}
+            aria-label={audioMuted?"Unmute":"Mute"}
             // v-mute-flash class triggers the keyframe pulse defined in
             // velocity_crm.html. Driven by parent state that flips true
             // for ~1.4s when the agent changes voice/music while muted.
@@ -1202,11 +1219,11 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             // its landing coordinates. Don't remove without
             // updating triggerUnmute() too.
             data-mute-button="1"
-            style={{position:"absolute",top:10,right:10,width:26,height:26,borderRadius:"50%",background:muteFlash?"rgba(244,189,88,.85)":"rgba(0,0,0,.4)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:20,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",opacity:muteFlash?1:.55,transition:"opacity .15s, background .15s, transform .15s"}}
+            style={{position:"absolute",top:10,right:10,width:32,height:32,borderRadius:"50%",background:muteFlash?"rgba(244,189,88,.85)":"rgba(0,0,0,.4)",border:"none",color:"#fff",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",zIndex:20,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",opacity:muteFlash?1:.55,transition:"opacity .15s, background .15s, transform .15s"}}
             onMouseEnter={e=>{if(muteFlash)return;e.currentTarget.style.opacity="1";e.currentTarget.style.background="rgba(0,0,0,.65)";e.currentTarget.style.transform="scale(1.08)";}}
             onMouseLeave={e=>{if(muteFlash)return;e.currentTarget.style.opacity=".55";e.currentTarget.style.background="rgba(0,0,0,.4)";e.currentTarget.style.transform="";}}
           >
-            <Ic name={audioMuted?"VolumeX":"Volume2"} size={13}/>
+            <Ic name={audioMuted?"VolumeX":"Volume2"} size={16}/>
           </button>
         )}
         {/* Cinematic motion patterns — six distinct moves cycle across
@@ -1443,9 +1460,10 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
           // boldly as a "status flag" and matches print-real-estate
           // conventions ("JUST LISTED" on a colored sticker, not a chip
           // with a dot). Color from resolvedStatusColor.
-          const pillBg=resolvedStatusColor||"#5a52e0";
+          const isTransparent=resolvedStatusColor==="transparent"||!resolvedStatusColor;
+          const pillBg=isTransparent?"rgba(15,23,32,.15)":resolvedStatusColor;
           return (
-            <div className="vp-status" style={{position:"absolute",top:14,left:14,padding:"7px 14px",background:pillBg,borderRadius:5,fontSize:10,fontWeight:800,color:"#ffffff",letterSpacing:"1.2px",textTransform:"uppercase",boxShadow:"0 4px 12px rgba(0,0,0,.35)",opacity:0,transform:"translateX(-30px) scale(.85)",animation:`vp-status ${TOTAL_MS}ms cubic-bezier(.2,.85,.3,1.05) infinite`,whiteSpace:"nowrap"}}>
+            <div className="vp-status" style={{position:"absolute",top:26,left:14,padding:"7px 14px",background:pillBg,borderRadius:5,fontSize:10,fontWeight:800,color:"#ffffff",letterSpacing:"1.2px",textTransform:"uppercase",boxShadow:"0 4px 12px rgba(0,0,0,.35)",opacity:0,transform:"translateX(-30px) scale(.85)",animation:`vp-status ${TOTAL_MS}ms cubic-bezier(.2,.85,.3,1.05) infinite`,whiteSpace:"nowrap",backdropFilter:isTransparent?"blur(4px)":"none",WebkitBackdropFilter:isTransparent?"blur(4px)":"none"}}>
               {resolvedStatus}
             </div>
           );
@@ -1470,21 +1488,21 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
           {!hideStats&&<div className="vp-stats" style={{display:"inline-flex",alignSelf:"flex-start",alignItems:"center",gap:14,padding:"8px 14px",background:"rgba(15,23,32,.72)",borderRadius:6,opacity:0,transform:"translateX(40px)",animation:`vp-stats ${TOTAL_MS}ms ease-out infinite`,backdropFilter:"blur(3px)"}}>
             {listing.beds>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}>
               <span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.beds}</span>
-              <span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Bed{listing.beds>1?"s":""}</span>
+              <span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:5}}>Bed{listing.beds>1?"s":""}</span>
             </div>}
             {listing.beds>0&&listing.baths>0&&<span style={{width:3,height:3,borderRadius:"50%",background:"rgba(244,189,88,.7)"}}/>}
             {listing.baths>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}>
               <span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.baths}</span>
-              <span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Bath{listing.baths>1?"s":""}</span>
+              <span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:5}}>Bath{listing.baths>1?"s":""}</span>
             </div>}
             {(listing.beds>0||listing.baths>0)&&listing.sqft>0&&<span style={{width:3,height:3,borderRadius:"50%",background:"rgba(244,189,88,.7)"}}/>}
             {listing.sqft>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",lineHeight:1}}>
-              {/* No comma on sqft — agreed it reads cleaner without
-                  the thousands separator at this size + against the
-                  small gold "Sq Ft" label below. Price keeps comma
-                  because 6-9 digits without a separator is unreadable. */}
-              <span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.sqft}</span>
-              <span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:3}}>Sq Ft</span>
+              {/* Sqft uses thousands separator — 5-digit values like
+                  13,500 read better with the comma than as a solid
+                  "13500" string at this size. Matches the price field
+                  pattern (which also uses commas via fmtMoney). */}
+              <span style={{fontSize:15,fontWeight:800,color:"#fff",letterSpacing:"-.01em"}}>{listing.sqft.toLocaleString()}</span>
+              <span style={{fontSize:8.5,fontWeight:700,color:"rgba(244,189,88,.85)",letterSpacing:"1.2px",textTransform:"uppercase",marginTop:5}}>Sq Ft</span>
             </div>}
           </div>}
           {/* Price — slides up from below. Uses custom override if
@@ -1977,7 +1995,7 @@ function FlyingIcon({startX,startY,endX,endY,duration}){
 // instead of tracks. Each row shows the voice name + descriptor
 // (e.g. "Aria" + "Professional"). Voices are pre-grouped by gender
 // in VOICE_PRESETS.
-function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
+function VoiceSelect({value,voices,onChange,audioMuted,onUnmute,onAudition}){
   const[open,setOpen]=useState(false);
   const ref=useRef(null);
   // Live favorites — see MusicSelect for the full rationale.
@@ -2103,7 +2121,15 @@ function VoiceSelect({value,voices,onChange,audioMuted,onUnmute}){
                   return (
                     <div
                       key={v.value}
-                      onClick={()=>{if(!selected)onChange(v.value);/* keep open for audition */}}
+                      onClick={()=>{
+                        // Always fire onAudition so clicking the same voice
+                        // re-plays the sample. Without this, the parent's
+                        // voice-change useEffect early-returns (state didn't
+                        // change) and the audio element stays paused at the
+                        // previous end-of-clip position.
+                        onAudition&&onAudition(v.value);
+                        if(!selected)onChange(v.value);
+                      }}
                       style={{padding:"9px 12px 9px 9px",minHeight:34,boxSizing:"border-box",fontSize:11.5,color:selected?"#a5b4fc":"#94a3b8",cursor:"pointer",transition:"background .12s, color .12s, border-left-color .12s",background:"transparent",fontWeight:selected?600:400,letterSpacing:".1px",borderTop:"1px solid #2d2640",borderLeft:"3px solid "+(selected?"#5a52e0":"transparent"),display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}
                       onMouseEnter={e=>{if(!selected){e.currentTarget.style.background="rgba(90,82,224,.10)";e.currentTarget.style.color="#fff";}}}
                       onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=selected?"#a5b4fc":"#94a3b8";}}
@@ -2239,25 +2265,25 @@ function StatusField({label,color,onChange,hidden,onToggleHidden}){
         {/* When the dropdown is open, the input row drops its bottom
             corners and bottom border — same trick SimpleSelect uses to
             visually fuse the trigger with the dropdown popup below. */}
-        <div style={{position:"relative",display:"flex",alignItems:"center",background:"#181426",border:"1px solid #2d2640",borderRadius:(focused||swatchOpen)?"6px 6px 0 0":6,borderBottomColor:(focused||swatchOpen)?"#181426":"#2d2640",paddingLeft:12,paddingRight:36,zIndex:(focused||swatchOpen)?31:1}}>
-          {/* Color swatch — clickable, opens picker popover.
-              Transparent state: renders as outlined ring with a
-              diagonal slash to match the picker's visual. Dark / near-
-              black color: gets a subtle white border so it's visible
-              against the dark field background. */}
+        <div style={{position:"relative",display:"flex",alignItems:"center",background:"#181426",border:"1px solid #2d2640",borderRadius:(focused||swatchOpen)?"6px 6px 0 0":6,borderBottomColor:(focused||swatchOpen)?"#181426":"#2d2640",paddingLeft:8,paddingRight:36,zIndex:(focused||swatchOpen)?31:1}}>
+          {/* Color swatch — small rounded-square button that opens
+              the color picker popover. Square (with a 2px corner
+              radius) rather than a circle so it reads as "clickable
+              control" instead of "decorative dot" — the status pill
+              now uses the selected color as its full background,
+              not as a leading dot, so the trigger should look like
+              a button. Transparent state preserved for legacy posts
+              that may have saved color="transparent" — new posts
+              can't pick it since the picker dropped that option. */}
           {(()=>{
             const isTransparent=color==="transparent"||!color;
-            const isDarkBlack=color==="#0f1720"||color==="#000"||color==="#000000";
             return (
               <button
                 onClick={(e)=>{e.stopPropagation();setSwatchOpen(v=>!v);}}
-                title="Change color"
-                style={{position:"relative",flexShrink:0,width:10,height:10,borderRadius:"50%",background:isTransparent?"transparent":color,border:isTransparent?"1px solid rgba(255,255,255,.45)":(isDarkBlack?"1px solid rgba(255,255,255,.25)":"none"),boxSizing:"border-box",cursor:"pointer",padding:0,boxShadow:isTransparent?"none":"0 0 6px "+color+"66",transition:"transform .15s, box-shadow .15s",overflow:"hidden"}}
-                onMouseEnter={e=>{e.currentTarget.style.transform="scale(1.4)";if(!isTransparent)e.currentTarget.style.boxShadow="0 0 10px "+color+"cc";}}
+                style={{position:"relative",flexShrink:0,width:14,height:14,borderRadius:2,background:isTransparent?"transparent":color,border:isTransparent?"1px solid rgba(255,255,255,.45)":"none",boxSizing:"border-box",cursor:"pointer",padding:0,boxShadow:isTransparent?"none":"0 0 6px "+color+"66",transition:"transform .15s, box-shadow .15s"}}
+                onMouseEnter={e=>{e.currentTarget.style.transform="scale(1.3)";if(!isTransparent)e.currentTarget.style.boxShadow="0 0 10px "+color+"cc";}}
                 onMouseLeave={e=>{e.currentTarget.style.transform="";if(!isTransparent)e.currentTarget.style.boxShadow="0 0 6px "+color+"66";}}
-              >
-                {isTransparent&&<span style={{position:"absolute",top:"50%",left:"50%",width:14,height:1,background:"rgba(255,255,255,.55)",transform:"translate(-50%,-50%) rotate(-45deg)"}}/>}
-              </button>
+              />
             );
           })()}
           {/* Text input — free-form label. We attach a ref so we can
@@ -2313,29 +2339,20 @@ function StatusField({label,color,onChange,hidden,onToggleHidden}){
                 onMouseEnter={e=>e.currentTarget.style.background="#1d172e"}
                 onMouseLeave={e=>e.currentTarget.style.background=""}
               >
-                <span style={{width:10,height:10,borderRadius:"50%",background:p.color,boxShadow:"0 0 6px "+p.color+"66"}}/>
+                <span style={{width:14,height:14,borderRadius:2,background:p.color,boxShadow:"0 0 6px "+p.color+"66"}}/>
                 {p.label}
               </div>
             ))}
-            {/* Custom — 5th row. Matches the preset rows' visual
-                style: dot + label, same padding, same font. The dot
-                is BLACK with a subtle white outline so it reads as a
-                "no specific color picked yet" placeholder against
-                the dark popup. Clicking clears the input, refocuses
-                for typing, and seeds the color black (agent can swap
-                via the color picker on the field's swatch). */}
+            {/* Custom — 5th row. Same visual style as preset rows
+                (small swatch + label). Defaults to transparent so the
+                Custom label renders cleanly without a colored backdrop
+                competing with the agent's free-form copy. Agent can
+                still swap to any of the 5 colors via the field's
+                swatch picker. */}
             <div
               onMouseDown={(e)=>{
-                // Clear the label, seed a black dot, and close the
-                // dropdown — but DON'T blur the input. Input keeps
-                // focus so the agent can type their custom text
-                // immediately. The input's onClick handler reopens
-                // the dropdown if they decide to browse presets
-                // again. Earlier we did a blur-then-refocus dance
-                // here that caused a visible flicker; this version
-                // is cleaner.
                 e.preventDefault();
-                onChange({label:"",color:"#0f1720"});
+                onChange({label:"",color:"transparent"});
                 setFocused(false);
                 clearTimeout(blurTimer.current);
               }}
@@ -2343,7 +2360,14 @@ function StatusField({label,color,onChange,hidden,onToggleHidden}){
               onMouseEnter={e=>e.currentTarget.style.background="#1d172e"}
               onMouseLeave={e=>e.currentTarget.style.background=""}
             >
-              <span style={{width:10,height:10,borderRadius:"50%",background:"#0f1720",border:"1px solid rgba(255,255,255,.25)",boxSizing:"border-box",flexShrink:0}}/>
+              {/* Hollow rounded square — same shape as the colored
+                  preset swatches above, just unfilled. Earlier this
+                  had a diagonal slash inside but at this small size
+                  the slash created an optical illusion that read as
+                  a circle. The hollow box alone is sufficient signal
+                  for "no specific color set" against the filled
+                  preset swatches above. */}
+              <span style={{width:14,height:14,borderRadius:2,background:"transparent",border:"1px solid rgba(255,255,255,.5)",boxSizing:"border-box",flexShrink:0}}/>
               Custom
             </div>
           </div>
@@ -2355,36 +2379,34 @@ function StatusField({label,color,onChange,hidden,onToggleHidden}){
         {swatchOpen&&(
           <>
             <div onClick={()=>setSwatchOpen(false)} style={{position:"fixed",inset:0,zIndex:40}}/>
-            <div style={{position:"absolute",top:"100%",left:0,right:0,background:"#181426",border:"1px solid #2d2640",borderTop:"none",borderRadius:"0 0 6px 6px",boxShadow:"0 14px 30px rgba(0,0,0,.5)",zIndex:50,padding:"12px 14px",display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:10,justifyItems:"center"}}>
+            {/* Picker swatches are CIRCLES — agents preferred this shape
+                over rounded squares in the dropdown. Vertical padding
+                bumped to 18px top and 18px bottom to give the circles
+                clearly equal breathing room above and below. The
+                Transparent swatch uses a custom Tip ("Transparent")
+                in place of a diagonal slash so the meaning is explicit
+                rather than decorative. */}
+            <div style={{position:"absolute",top:"100%",left:0,right:0,background:"#181426",border:"1px solid #2d2640",borderTop:"1px solid #2d2640",borderRadius:"0 0 6px 6px",boxShadow:"0 14px 30px rgba(0,0,0,.5)",zIndex:50,padding:"14px 14px",display:"grid",gridTemplateColumns:"repeat(5, 1fr)",gap:10,justifyItems:"center",alignItems:"center"}}>
               {STATUS_COLOR_SWATCHES.map(c=>{
                 const isTransparent=c==="transparent";
                 const isSelected=c===color;
-                // Transparent renders as a hollow ring with a
-                // diagonal slash — the universal "no color" mark.
-                // Same dimensions as colored dots so the grid stays
-                // even.
                 if(isTransparent){
                   return (
-                    <button
-                      key={c}
-                      onClick={()=>{onChange({label,color:c});setSwatchOpen(false);}}
-                      title="No dot — center the label"
-                      style={{position:"relative",width:26,height:26,borderRadius:"50%",background:"transparent",border:isSelected?"2px solid #fff":"1.5px solid rgba(255,255,255,.45)",cursor:"pointer",padding:0,transition:"transform .12s",overflow:"hidden"}}
-                      onMouseEnter={e=>e.currentTarget.style.transform="scale(1.15)"}
-                      onMouseLeave={e=>e.currentTarget.style.transform=""}
-                    >
-                      {/* Diagonal slash — top-right to bottom-left,
-                          rendered as a thin rotated line so it sits
-                          inside the circular clip cleanly. */}
-                      <span style={{position:"absolute",top:"50%",left:"50%",width:"calc(100% + 4px)",height:1.5,background:"rgba(255,255,255,.55)",transform:"translate(-50%,-50%) rotate(-45deg)"}}/>
-                    </button>
+                    <Tip key={c} text="Transparent" pos="top" delay={300} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600,fontSize:11}} arrowBg="#0f1720" arrowBorder="#1e293b">
+                      <button
+                        onClick={()=>{onChange({label,color:c});setSwatchOpen(false);}}
+                        style={{width:28,height:28,borderRadius:"50%",background:"transparent",border:isSelected?"1px solid rgba(255,255,255,.85)":"1.5px solid rgba(255,255,255,.45)",cursor:"pointer",padding:0,transition:"transform .12s"}}
+                        onMouseEnter={e=>e.currentTarget.style.transform="scale(1.15)"}
+                        onMouseLeave={e=>e.currentTarget.style.transform=""}
+                      />
+                    </Tip>
                   );
                 }
                 return (
                   <button
                     key={c}
                     onClick={()=>{onChange({label,color:c});setSwatchOpen(false);}}
-                    style={{width:26,height:26,borderRadius:"50%",background:c,border:isSelected?"2px solid #fff":"1.5px solid rgba(255,255,255,.15)",cursor:"pointer",padding:0,boxShadow:"0 0 6px "+c+"66",transition:"transform .12s"}}
+                    style={{width:28,height:28,borderRadius:"50%",background:c,border:isSelected?"1px solid rgba(255,255,255,.85)":"1.5px solid rgba(255,255,255,.15)",cursor:"pointer",padding:0,boxShadow:"0 0 6px "+c+"66",transition:"transform .12s"}}
                     onMouseEnter={e=>e.currentTarget.style.transform="scale(1.15)"}
                     onMouseLeave={e=>e.currentTarget.style.transform=""}
                   />
@@ -2567,14 +2589,15 @@ const STATUS_PRESETS=[
 // preset color (e.g. they want a custom label like "Coming Soon" with
 // a custom color). Curated to the same brand palette so the post still
 // feels on-brand.
-// 8 swatches in a 4×2 grid. First 4 are the brand status preset
-// colors so any custom label can re-use a recognized hue; next 3
-// are brand-adjacent extras for free-form labels; the 8th is a
-// "transparent" sentinel that removes the dot entirely and
-// centers the status text in the post (label-only mode).
+// 5 brand status options in a single row — Gold (default), Green
+// (new/listed), Blue (open house), Red (reduced/urgent), and
+// transparent (no color — pill renders without a colored backdrop,
+// label-only mode). Purple/orange/pink were dropped as off-brand;
+// black/gray fail on the dark video gradient. The transparent
+// option is the natural "Custom" default since agents using a
+// non-standard label often want a clean label-only look.
 const STATUS_COLOR_SWATCHES=[
-  "#10b981","#3b82f6","#ef4444","#d4af37",
-  "#8b5cf6","#ec4899","#f97316","transparent",
+  "#d4af37","#10b981","#3b82f6","#ef4444","transparent",
 ];
 // Sentinel for "no color" — used in place of a real hex so the
 // status-pill render can detect it cleanly and skip the dot.
@@ -2650,12 +2673,16 @@ function fmtSocialTimeDisplay(hhmm){
 // Dark popup palette (matches modal Aubergine):
 const DT_POP_BG="#100c1a";
 const DT_POP_BORDER="#2d2640";
-const DT_POP_HOVER="#1d172e";
+const DT_POP_HOVER="#2e2545";
 const DT_BRAND="#5a52e0";
 const DT_MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
 const DT_DAYS=["S","M","T","W","T","F","S"];
 
-function DatePickerField({value,onChange}){
+function DatePickerField({value,onChange,minDate}){
+  // minDate: optional "YYYY-MM-DD" string. When set, any day strictly
+  // before it renders disabled (grayed + no click). Used by the
+  // Publish section to prevent scheduling into the past — picking
+  // yesterday for a future-publish is never meaningful.
   const[text,setText]=useState(()=>fmtSocialDateDisplay(value));
   const[open,setOpen]=useState(false);
   const wrapRef=useRef(null);
@@ -2709,6 +2736,7 @@ function DatePickerField({value,onChange}){
           onFocus={(e)=>{setOpen(true);e.target.select();}}
           onBlur={commit}
           onKeyDown={(e)=>{if(e.key==="Enter"){commit();setOpen(false);e.target.blur();}else if(e.key==="Escape"){setOpen(false);e.target.blur();}}}
+          className="vp-dark-input"
           style={{...fieldInputStyle(),paddingLeft:32,cursor:"text"}}
         />
       </div>
@@ -2719,7 +2747,7 @@ function DatePickerField({value,onChange}){
         // cycle doesn't cause a brief paint flash when closing.
         <div style={{position:"absolute",bottom:"calc(100% + 4px)",left:0,right:0,background:DT_POP_BG,border:"1px solid "+DT_POP_BORDER,borderRadius:8,boxShadow:"0 -12px 32px rgba(0,0,0,.55)",zIndex:open?60:-1,overflow:"hidden",opacity:open?1:0,pointerEvents:open?"auto":"none",transition:"opacity .12s",visibility:open?"visible":"hidden"}}>
           {/* Month/year header */}
-          <div style={{background:DT_BRAND,padding:"8px 10px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+          <div style={{background:DT_BRAND,padding:"11px 10px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
             <button onMouseDown={e=>e.preventDefault()} onClick={()=>{if(calMonth===0){setCalMonth(11);setCalYear(y=>y-1);}else setCalMonth(m=>m-1);}} style={{background:"transparent",border:"none",color:"#fff",cursor:"pointer",padding:2,display:"flex"}}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="15 18 9 12 15 6"/></svg>
             </button>
@@ -2733,7 +2761,7 @@ function DatePickerField({value,onChange}){
               slightly-lighter Aubergine so the row visually separates
               from the day grid below. */}
           <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",borderBottom:"1px solid "+DT_POP_BORDER,background:"#251c40"}}>
-            {DT_DAYS.map((d,i)=><div key={i} style={{padding:"7px 0",textAlign:"center",fontSize:9.5,fontWeight:700,color:"#cbd5e1",textTransform:"uppercase",letterSpacing:".6px"}}>{d}</div>)}
+            {DT_DAYS.map((d,i)=><div key={i} style={{padding:"9px 0",textAlign:"center",fontSize:9.5,fontWeight:700,color:"#cbd5e1",textTransform:"uppercase",letterSpacing:".6px"}}>{d}</div>)}
           </div>
           {/* Day grid */}
           <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gridAutoRows:"28px",padding:4}}>
@@ -2741,19 +2769,20 @@ function DatePickerField({value,onChange}){
               if(!d)return<div key={"e"+i}/>;
               const isT=d===td&&calMonth===tm&&calYear===ty;
               const isS=d===sd&&calMonth===sm-1&&calYear===sy;
+              const cellStr=calYear+"-"+String(calMonth+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");
+              const isPast=!!(minDate&&cellStr<minDate);
               return (
                 <div
                   key={i}
-                  onMouseDown={(e)=>{
+                  onMouseDown={isPast?undefined:(e)=>{
                     e.preventDefault();
-                    const picked=calYear+"-"+String(calMonth+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");
-                    onChange(picked);
-                    setText(fmtSocialDateDisplay(picked));
+                    onChange(cellStr);
+                    setText(fmtSocialDateDisplay(cellStr));
                     setOpen(false);
                   }}
-                  style={{margin:"0 auto",width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:isS?700:isT?600:500,color:isS?"#fff":isT?DT_BRAND:"#cbd5e1",background:isS?DT_BRAND:"transparent",borderRadius:4,cursor:"pointer",transition:"background .12s"}}
-                  onMouseEnter={e=>{if(!isS)e.currentTarget.style.background=DT_POP_HOVER;}}
-                  onMouseLeave={e=>{if(!isS)e.currentTarget.style.background="transparent";}}
+                  style={{margin:"0 auto",width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:isS?700:isT?700:500,color:isPast?"#475569":(isS?"#fff":isT?"#fff":"#cbd5e1"),background:isS?DT_BRAND:"transparent",border:isT&&!isS?"1.5px solid "+DT_BRAND:"1.5px solid transparent",boxSizing:"border-box",borderRadius:4,cursor:isPast?"not-allowed":"pointer",opacity:isPast?.4:1,transition:"background .12s"}}
+                  onMouseEnter={e=>{if(isPast||isS)return;e.currentTarget.style.background=DT_POP_HOVER;}}
+                  onMouseLeave={e=>{if(isPast||isS)return;e.currentTarget.style.background="transparent";}}
                 >{d}</div>
               );
             })}
@@ -2764,7 +2793,12 @@ function DatePickerField({value,onChange}){
   );
 }
 
-function TimePickerField({value,onChange}){
+function TimePickerField({value,onChange,minTime}){
+  // minTime: optional "HH:MM" string. When set, every slot at or before
+  // it renders disabled (grayed + no click). Used by the Publish modal
+  // when today's date is selected — the picker only offers future
+  // times, so the agent can't schedule into the past at the source.
+  // String compare works because slots are zero-padded "HH:MM".
   const[text,setText]=useState(()=>fmtSocialTimeDisplay(value));
   const[open,setOpen]=useState(false);
   const wrapRef=useRef(null);
@@ -2778,13 +2812,28 @@ function TimePickerField({value,onChange}){
   },[]);
   const commit=()=>{
     const p=parseSocialTime(text);
+    // Reject typed times at or before minTime — same guard as the
+    // picker dropdown so the input can't be used to bypass.
+    if(p&&minTime&&p<=minTime){
+      if(value)setText(fmtSocialTimeDisplay(value));
+      else setText("");
+      return;
+    }
     if(p){onChange(p);setText(fmtSocialTimeDisplay(p));}
     else if(value){setText(fmtSocialTimeDisplay(value));}
     else setText("");
   };
   // 30-min increments across 24 hours.
-  const allTimes=[];
-  for(let h=0;h<24;h++)for(let m of[0,30])allTimes.push(String(h).padStart(2,"0")+":"+String(m).padStart(2,"0"));
+  const _full=[];
+  for(let h=0;h<24;h++)for(let m of[0,30])_full.push(String(h).padStart(2,"0")+":"+String(m).padStart(2,"0"));
+  // Filter out any slot at or before minTime — when today's date is
+  // selected we just don't show the past times rather than render them
+  // disabled. Less visual clutter, the dropdown always opens straight
+  // to bookable slots.
+  // minTime represents the EARLIEST acceptable slot (inclusive). The
+  // parent already rounded it UP to a real 30-min slot, so >= here lets
+  // that slot show up as the first option rather than getting filtered.
+  const allTimes=minTime?_full.filter(t=>t>=minTime):_full;
   // Auto-scroll to current value when opening. We scroll the LIST
   // container directly via scrollTop instead of using scrollIntoView,
   // which by default scrolls every ancestor (including the page and
@@ -2792,8 +2841,22 @@ function TimePickerField({value,onChange}){
   // when the time popup opened and again when it closed.
   useEffect(()=>{
     if(!open||!listRef.current)return;
-    const idx=allTimes.indexOf(value);
-    if(idx<0)return;
+    // Center the selected value if present. If empty, default scroll
+    // target is:
+    //   • Today's date (minTime in play) → top of the filtered list,
+    //     which is the next bookable slot.
+    //   • Future date (no minTime) → current wall-clock hour rounded
+    //     to the nearest half-hour. Agents anchor mentally on "now"
+    //     and scroll from there, not from midnight.
+    let idx=allTimes.indexOf(value);
+    if(idx<0){
+      if(minTime){listRef.current.scrollTop=0;return;}
+      const n=new Date();
+      const half=n.getMinutes()>=30?"30":"00";
+      const anchor=String(n.getHours()).padStart(2,"0")+":"+half;
+      idx=allTimes.indexOf(anchor);
+      if(idx<0){listRef.current.scrollTop=0;return;}
+    }
     const el=listRef.current.children[idx];
     if(!el)return;
     listRef.current.scrollTop=el.offsetTop-(listRef.current.clientHeight/2)+(el.clientHeight/2);
@@ -2809,15 +2872,21 @@ function TimePickerField({value,onChange}){
         >
           <Ic name="Timer" size={14}/>
         </div>
+        {/* Read-only input — clicking opens the picker; no keyboard
+            typing. Eliminates parse-error edge cases (agent typed
+            "9:13 AM" but slots are :00/:30) and guarantees every
+            selection lines up with a real 30-min slot the scheduler
+            can act on cleanly. */}
         <input
           ref={inputRef}
           value={text}
           placeholder="HH:MM AM/PM"
-          onChange={e=>setText(e.target.value)}
-          onFocus={(e)=>{setOpen(true);e.target.select();}}
-          onBlur={commit}
-          onKeyDown={(e)=>{if(e.key==="Enter"){commit();setOpen(false);e.target.blur();}else if(e.key==="Escape"){setOpen(false);e.target.blur();}}}
-          style={{...fieldInputStyle(),paddingLeft:32,cursor:"text"}}
+          readOnly
+          onClick={()=>setOpen(true)}
+          onFocus={()=>setOpen(true)}
+          onKeyDown={(e)=>{if(e.key==="Escape"){setOpen(false);e.target.blur();}}}
+          className="vp-dark-input"
+          style={{...fieldInputStyle(),paddingLeft:32,cursor:"pointer"}}
         />
       </div>
       {(
@@ -2892,12 +2961,21 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // (we just don't expose the switch anymore).
   const[aspectRatio,setAspectRatio]=useState(_init.aspectRatio||_initialTypePrefs.aspectRatio||"9:16");
   // Single universal caption — same text used across all platforms.
-  // Earlier we had per-platform tabs (Instagram / LinkedIn / FB / X
-  // / Email) but agents post the same content everywhere in
+  // Earlier we had per-platform tabs (Instagram / FB / TikTok /
+  // Email) but agents post the same content everywhere in
   // practice, so the multi-tab editor was added cognitive load
   // without value. Email was also misplaced here — emailing a
   // listing to a contact is a CRM action that lives on the contact
   // detail page, not in social marketing.
+  // Structured scaffold from listing data for NEW posts. NOT AI output
+  // — it's a deterministic layout (opener / stats / address / closer /
+  // URL / hashtags) so the agent has a formatted starting point rather
+  // than a blank canvas with no context. Raw listing.description prose
+  // isn't a usable post (no hook, no hashtags, no CTA), and an empty
+  // textarea creates "what do I even type" friction. The scaffold gives
+  // structure; the agent edits it OR hits AI Generate to rewrite the
+  // copy while keeping the same shape. Editing an existing post still
+  // rehydrates the saved caption (string check preserves "" as valid).
   const[caption,setCaption]=useState(()=>typeof _init.caption==="string"?_init.caption:generateUniversalCaption(listing));
   // Customization state — pre-filled with the MLS defaults so all
   // input fields show their actual current value (in regular text
@@ -3143,10 +3221,57 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // white after preview ends" bug. With state-driven styling React
   // owns every render, no stuck-style ghosts.
   const[previewHovered,setPreviewHovered]=useState(false);
+  // Red error tip shown over the Preview or Create button when the
+  // agent tries to render/preview a narration that's over the max
+  // (would overrun the video loop). Values: null | "preview" | "create".
+  // Auto-clears 3s later — or sooner if the user edits the narration
+  // back under max — so the agent isn't stuck staring at it.
+  const[overMaxTip,setOverMaxTip]=useState(null);
+  // Parallel state for the caption-over-max guard. Tracked separately
+  // so the tip text can read "Post Character Count Over Max" vs the
+  // narration's wording. Same auto-dismiss rules below.
+  const[captionOverMaxTip,setCaptionOverMaxTip]=useState(null);
+  // Schedule validation tip — fires when the agent clicks Create with
+  // Schedule toggled on but the date or time is missing. Same red-tip
+  // pattern as the over-max guards; null | "create".
+  const[invalidDateTimeTip,setInvalidDateTimeTip]=useState(null);
+  // Auto-dismiss the over-max tip after 3s OR the moment the agent
+  // trims the narration back under the hard cap — whichever happens
+  // first. Keeps the warning visible long enough to register but
+  // doesn't leave a stale red bubble on screen after the fix.
+  useEffect(()=>{
+    if(!overMaxTip)return;
+    const _max=Math.round(computeNarrationBudget({tone,photoCount:(photoState.filter(p=>p.included).length||1)})/0.70*0.90);
+    if(narrationScript.length<=_max){setOverMaxTip(null);return;}
+    const t=setTimeout(()=>setOverMaxTip(null),3000);
+    return()=>clearTimeout(t);
+  },[overMaxTip,narrationScript,tone,photoState]);
+  // Same dismiss rules for the caption-over-max tip.
+  useEffect(()=>{
+    if(!captionOverMaxTip)return;
+    const _max=computeCaptionMax(selectedPlatforms);
+    if(caption.length<=_max){setCaptionOverMaxTip(null);return;}
+    const t=setTimeout(()=>setCaptionOverMaxTip(null),3000);
+    return()=>clearTimeout(t);
+  },[captionOverMaxTip,caption,selectedPlatforms]);
+  // Schedule validation tip auto-clears the moment date+time both
+  // resolve to a future moment (scheduleEnabled) or after 3 seconds,
+  // whichever comes first.
+  useEffect(()=>{
+    if(!invalidDateTimeTip)return;
+    if(!scheduleToggle||scheduleEnabled){setInvalidDateTimeTip(null);return;}
+    const t=setTimeout(()=>setInvalidDateTimeTip(null),3000);
+    return()=>clearTimeout(t);
+  },[invalidDateTimeTip,scheduleToggle,scheduleEnabled]);
   // Ref to the in-modal synthesized-narration <audio> element so
   // runPreview can drive playback imperatively + the live-volume
   // useEffect can update without remounting.
   const synthAudioRef=useRef(null);
+  // Anchor for the Schedule-toggle tip so the tooltip centers over the
+  // switch pill itself (not the wider label that contains "Manual" /
+  // "Schedule" text). Tip's anchorRef takes precedence over wrapRef
+  // for position calc but doesn't change the hover trigger.
+  const scheduleToggleRef=useRef(null);
   // Bumped on Preview click to remount AnimatedPostPreview, which
   // restarts the CSS Ken Burns animations from frame 0 in sync with
   // the fresh music + voiceover playback.
@@ -3168,18 +3293,28 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // unmuting. Storing the deferred voice here means: pick voice
   // (muted, silent) → tap unmute → sample plays automatically.
   const pendingVoiceSampleRef=useRef(null);
+  // Click-to-replay tick. The voice-change useEffect below early-
+  // returns when the voice dropdown VALUE didn't change — which means
+  // clicking the SAME voice (to replay the sample) used to do nothing.
+  // The audition tick bumps on every voice-row click; the effect
+  // listens for tick changes too so a same-voice click re-fires.
+  const[voiceAuditionTick,setVoiceAuditionTick]=useState(0);
+  const lastAuditionTickRef=useRef(0);
   useEffect(()=>{
     // Three triggers this effect handles:
     //   (a) Voice dropdown changed AND audio unmuted → play sample now
     //   (b) Voice dropdown changed AND audio muted → DEFER (queue)
     //   (c) Agent just unmuted AND we have a queued voice → play it now
+    //   (d) Audition tick incremented (same-voice click) → play sample now
     // First mount: don't auto-play. Only play when the user CHANGES
     // the voice dropdown after the modal is open, or unmutes after
-    // having queued a deferred sample.
+    // having queued a deferred sample, or explicitly clicks to audition.
     const voiceChanged=lastSampledVoiceRef.current!==voice;
     const queuedVoice=pendingVoiceSampleRef.current;
     const justUnmuted=!audioMuted&&!!queuedVoice;
-    if(!voiceChanged&&!justUnmuted)return;
+    const auditionRequested=voiceAuditionTick>0&&lastAuditionTickRef.current!==voiceAuditionTick;
+    lastAuditionTickRef.current=voiceAuditionTick;
+    if(!voiceChanged&&!justUnmuted&&!auditionRequested)return;
     // Decide which voice to actually play (or queue) and update bookkeeping.
     let voiceToPlay=null;
     if(voiceChanged){
@@ -3193,6 +3328,12 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       voiceToPlay=voice;
     }else if(justUnmuted){
       voiceToPlay=queuedVoice;
+    }else if(auditionRequested){
+      // Same-voice replay request from a click. If muted, queue and
+      // wait; otherwise play the current voice fresh.
+      if(voice==="none")return;
+      if(audioMuted){pendingVoiceSampleRef.current=voice;return;}
+      voiceToPlay=voice;
     }
     pendingVoiceSampleRef.current=null;
     if(!voiceToPlay||voiceToPlay==="none")return;
@@ -3235,7 +3376,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
         console.warn("[social] voice sample play() rejected:",voiceToPlay,err?.message||err);
       }
     });
-  },[voice,audioMuted]);
+  },[voice,audioMuted,voiceAuditionTick]);
   // runPreview — the new flagship "experience your video" action.
   // Replaces the old "Generate Voice" button: combines narration
   // synthesis with a synchronized restart of music + carousel +
@@ -3266,6 +3407,19 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       setToast&&setToast("Write or generate a narration script first","");
       return;
     }
+    // Block Preview when narration is over the hard max — synthesizing
+    // a voiceover that overruns the video loop wastes Azure quota AND
+    // produces audio the render would clip. Surface the red tip over
+    // the button so the agent sees exactly why nothing happened.
+    // Skipped when voice="none" — no narration is synthesized in
+    // music-only mode, so the script length doesn't matter.
+    if(voice!=="none"){
+      const _max=Math.round(computeNarrationBudget({tone,photoCount:(photoState.filter(p=>p.included).length||1)})/0.70*0.90);
+      if(narrationScript.length>_max){setOverMaxTip("preview");return;}
+    }
+    // No caption guard on Preview — Preview doesn't use the caption at
+    // all (just the video carousel + voice synth). The caption guard
+    // lives in handleSave where it actually matters.
     // previewActive flips true IMMEDIATELY so the button switches
     // to dots even when synthesis is cached and skipped (otherwise
     // the dots would flash for ~10ms and disappear, looking broken).
@@ -3461,7 +3615,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // the publish-target selector — same pattern Buffer / Later /
   // Hootsuite use, agents who've used any other social tool will
   // recognize it immediately.
-  const PLATFORM_KEYS=["instagram","facebook","linkedin","tiktok"];
+  const PLATFORM_KEYS=["instagram","facebook","tiktok"];
   // Post type — drives which Media Production fields are active and
   // how the preview + photo grid render. Three values:
   //   "video"    — current animated Ken Burns + music + voiceover
@@ -3545,11 +3699,20 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       prevPostTypeForSilenceRef.current=postType;
     }
   },[postType]);
+  // Connected accounts drive which platform icons in the modal header
+  // are enabled vs. disabled. Same hook the hero chip strip uses, so
+  // any connect/disconnect anywhere in the app updates the composer
+  // header live.
+  const{accounts:connectedAccounts}=useSocialAccounts();
+  const isPlatformConnected=(key)=>!!connectedAccounts[key];
   const[selectedPlatforms,setSelectedPlatforms]=useState(()=>{
     if(_init.platforms&&Array.isArray(_init.platforms))return new Set(_init.platforms);
     return new Set(PLATFORM_KEYS);
   });
   const togglePlatform=(key)=>{
+    // Disconnected platforms can't be toggled — the click is dead and
+    // the user gets a "Not Connected" tooltip on hover instead.
+    if(!isPlatformConnected(key))return;
     setSelectedPlatforms(prev=>{
       const next=new Set(prev);
       if(next.has(key))next.delete(key);
@@ -3565,12 +3728,23 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // Format dropdown to mark which option is optimal — agent still
   // picks freely; this is guidance, not enforcement. Logic:
   //   • TikTok in set → 9:16 (TikTok's only well-rendered format)
-  //   • Otherwise   → 1:1 (universal feed format across IG/FB/LinkedIn)
+  //   • Otherwise   → 1:1 (universal feed format across IG/FB)
   // We DON'T auto-switch the agent's choice anymore; we trust them
   // to read the recommendation and decide. Forcing a switch on
   // platform change felt like a bug ("why did my video reflow?").
   const recommendedFormat=selectedPlatforms.has("tiktok")?"9:16":"1:1";
-  const[narrationScript,setNarrationScript]=useState(()=>typeof _init.narrationScript==="string"?_init.narrationScript:generateNarrationScript(listing));
+  // Pre-fill with the raw listing description for NEW posts. The agent
+  // sees their full authored MLS prose as starting material, trims /
+  // edits to fit the narration max, or hits AI Generate to rewrite it
+  // for spoken rhythm. Showing the entire description (even if it
+  // exceeds the max) is intentional — agents asked to see ALL of it so
+  // they know what's available to draw from. The textarea's maxLength
+  // only restricts further TYPING, not the React-set value, so a long
+  // description renders in full; the over-max guard on Preview/Create
+  // prevents synth/render until they trim. Falls back to "" when the
+  // listing has no description (legacy data / new listings). Editing
+  // an existing post rehydrates the saved script.
+  const[narrationScript,setNarrationScript]=useState(()=>typeof _init.narrationScript==="string"?_init.narrationScript:(listing?.description||""));
   const[isPreviewingVoice,setIsPreviewingVoice]=useState(false);
   // (Removed) previewVoice browser-TTS function. The voice preview is
   // now driven entirely by:
@@ -3773,10 +3947,37 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   })();
   const[publishDate,setPublishDate]=useState(_pubInit.date);
   const[publishTime,setPublishTime]=useState(_pubInit.time);
+  // Explicit "schedule for later" toggle. Removes the ambiguity of the
+  // old model where leaving the date/time at "now" silently meant draft
+  // — fields looked like a schedule but did nothing. Now the toggle
+  // states the agent's intent: off = save as draft (Publish manually
+  // from the card later), on = auto-publish at the chosen moment.
+  // Defaults to ON when reopening a post that has a future scheduledAt
+  // so the agent sees the same state they previously saved.
+  const _scheduledInitially=!!(_init.scheduledAt&&new Date(_init.scheduledAt).getTime()>Date.now()+60000);
+  const[scheduleToggle,setScheduleToggle]=useState(_scheduledInitially);
+  // Toggle handler: flipping ON also bumps the date/time forward to a
+  // sensible future default (tomorrow 9am) if it's currently "now" or
+  // earlier — otherwise the toggle would visibly turn on but the post
+  // would still resolve to "draft" because the time isn't future.
+  const toggleSchedule=()=>{
+    if(scheduleToggle){setScheduleToggle(false);return;}
+    // Flip-on clears the date/time so the agent must explicitly pick
+    // a future moment rather than relying on a guess-default. Removes
+    // the "schedule for whenever it happened to default to" accident.
+    // Editing a previously-saved scheduled post is unaffected — that
+    // state initializes scheduleToggle to true without going through
+    // this handler, so the saved date/time persists on reopen.
+    setPublishDate("");
+    setPublishTime("");
+    setScheduleToggle(true);
+  };
   // Derived: combined ISO-ish string for save payload + schedule check.
   const scheduleAt=`${publishDate}T${publishTime}`;
   const scheduleEnabled=(()=>{
-    // "Scheduled" = chosen datetime is more than 60s in the future.
+    // "Scheduled" requires BOTH the toggle ON and a future datetime.
+    // Toggle off → always draft, regardless of fields.
+    if(!scheduleToggle)return false;
     const when=new Date(scheduleAt).getTime();
     return Number.isFinite(when)&&when>Date.now()+60000;
   })();
@@ -3913,14 +4114,12 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
 
   // Accurate platform SVG marks instead of generic emojis. Each is a
   // simplified single-path version of the brand glyph (Instagram
-  // camera outline, LinkedIn "in" tile, Facebook "f", X mark, mail
-  // envelope) drawn in the tab's text color so the selected-tab
-  // brand color flows through naturally.
+  // camera outline, Facebook "f", TikTok note) drawn in the tab's
+  // text color so the selected-tab brand color flows through naturally.
   const PlatformGlyph=({platform,size})=>{
     const sz=size||14;
     const p={width:sz,height:sz,viewBox:"0 0 24 24",style:{flexShrink:0}};
     if(platform==="instagram")return <svg {...p} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>;
-    if(platform==="linkedin")return <svg {...p} fill="currentColor"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.45v6.29zM5.34 7.43a2.06 2.06 0 110-4.12 2.06 2.06 0 010 4.12zM7.12 20.45H3.55V9h3.57v11.45zM22.23 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.46c.97 0 1.77-.77 1.77-1.73V1.73C24 .77 23.2 0 22.22 0h.01z"/></svg>;
     if(platform==="facebook")return <svg {...p} fill="currentColor"><path d="M24 12.07C24 5.45 18.63.07 12 .07S0 5.45 0 12.07c0 5.99 4.39 10.95 10.13 11.85v-8.38H7.08v-3.47h3.05V9.43c0-3.01 1.79-4.67 4.53-4.67 1.31 0 2.69.23 2.69.23v2.95h-1.51c-1.49 0-1.96.93-1.96 1.87v2.25h3.33l-.53 3.47h-2.8v8.38C19.61 23.03 24 18.06 24 12.07z"/></svg>;
     if(platform==="tiktok")return <svg {...p} fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005.8 20.1a6.34 6.34 0 0010.86-4.43V8.42a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1.84-.85z"/></svg>;
     if(platform==="email")return <svg {...p} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>;
@@ -3933,9 +4132,8 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // single universal caption.
   const _unused_platformMeta_kept_for_phase2={
     instagram:{label:"Instagram",color:"#E1306C"},
-    linkedin: {label:"LinkedIn", color:"#0A66C2"},
     facebook: {label:"Facebook", color:"#1877F2"},
-    x:        {label:"X",        color:"#FFFFFF"},
+    tiktok:   {label:"TikTok",   color:"#000000"},
     email:    {label:"Email",    color:"#5a52e0"},
   };
   // Regenerate the universal caption. Two paths:
@@ -3965,15 +4163,21 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
           const r=await window.vSocialApi.generateCaptionStateless({
             listingId:listing.id,
             tone,
-            // Pin to the same 280 cap the composer's character counter
-            // enforces (X's lowest-common-denominator). Without this the
-            // server would fall back to its own default and Claude's
-            // output could exceed what the UI considers "in budget."
-            maxChars:280,
+            // Give Claude ~50 chars of headroom over the recommended
+            // 350 budget (CAPTION_BUDGET). Hashtags are required by
+            // the system prompt; the headroom lets Claude include
+            // them without compromising the body copy. Total caps
+            // around 400 chars — comfortably above the engagement-
+            // truncation thresholds while staying scannable.
+            maxChars:CAPTION_BUDGET+50,
           });
           if(r&&typeof r.text==="string"){
+            console.log("[social] AI caption updated:",{length:r.text.length,mock:!!r.mock,preview:r.text.slice(0,80)});
             setCaption(r.text);
-            setToast&&setToast(r.mock?"Generated new caption (template)":"Generated new caption (AI)","");
+            // Toast removed — the textarea visibly updates with the
+            // new caption, which is its own confirmation. The toast
+            // was redundant + cluttered the lower-right corner during
+            // iteration.
             return;
           }
         }catch(e){
@@ -3982,7 +4186,6 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       }
       // Local fallback — preserves prior behavior when offline / API down.
       setCaption(generateUniversalCaption(listing));
-      setToast&&setToast("Generated new caption","");
     }finally{
       const elapsed=Date.now()-_busyStart;
       if(elapsed<450)await new Promise(r=>setTimeout(r,450-elapsed));
@@ -4079,6 +4282,31 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
   // Awaiting once up-front fixes both: parent gets the real post
   // object to insert, and the render uses the same UUID.
   const handleSave=async()=>{
+    // Schedule intent without a complete future date/time = invalid.
+    // Could be: date or time missing, or the resolved moment is at/
+    // before now. All three states block Create with the same tip.
+    if(scheduleToggle&&!scheduleEnabled){
+      setInvalidDateTimeTip("create");
+      return;
+    }
+    // Block Create when narration is over the hard max — same reason
+    // as the Preview guard above: a render with an over-budget script
+    // would either get clipped or overrun the loop. Cheaper to stop
+    // the agent here than to consume a render slot + Azure synth.
+    // Skipped when voice="none" — music-only renders ignore the
+    // narration script entirely, so its length is irrelevant.
+    if(voice!=="none"){
+      const _max=Math.round(computeNarrationBudget({tone,photoCount:(photoState.filter(p=>p.included).length||1)})/0.70*0.90);
+      if(narrationScript.length>_max){setOverMaxTip("create");return;}
+    }
+    // Caption over-max guard — the caption gets persisted on Create
+    // and would be rejected by the strictest selected platform at
+    // publish time. Block here so the agent fixes it before a render
+    // slot + Azure synth are consumed.
+    {
+      const _capMax=computeCaptionMax(selectedPlatforms);
+      if(caption.length>_capMax){setCaptionOverMaxTip("create");return;}
+    }
     const draft={
       id:_editingId||("sp_"+Date.now()+"_"+Math.random().toString(36).slice(2,8)),
       listingId:listing.id,
@@ -4107,6 +4335,12 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
       // ISO timestamp the agent chose. Phase 2's job runner consumes
       // this to actually fire the post at that time.
       scheduledAt:scheduleEnabled?scheduleAt:null,
+      // Explicit status reflecting the agent's Save intent — keeps
+      // queries elsewhere (analytics, the post grid filter chips)
+      // honest. The sweeper picks up both 'draft' and 'scheduled'
+      // when scheduledAt <= now, so the actual firing isn't gated
+      // on this — but it's the right semantic.
+      ..._editingId?{}:{status:scheduleEnabled?"scheduled":"draft"},
       createdAt:_init.createdAt||new Date().toISOString(),
       updatedAt:new Date().toISOString(),
     };
@@ -4192,9 +4426,13 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
     onClose();
   };
 
+  // Backdrop click intentionally does NOT close the composer — the
+  // agent has unsaved edits (caption, narration, photo reordering,
+  // voice/music picks) that a misclick on the dim outer area would
+  // silently destroy. Only the X button + Esc close the modal.
   return (
-    <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1500,padding:24,opacity:mounted?1:0,transition:"opacity .35s ease-out"}}>
-      <div onClick={e=>e.stopPropagation()} style={{background:"#0f172a",borderRadius:14,width:"100%",maxWidth:1500,maxHeight:"calc(100vh - 48px)",display:"flex",flexDirection:"column",boxShadow:"0 30px 80px rgba(0,0,0,.45)",overflow:"hidden",transform:mounted?"scale(1) translateY(0)":"scale(.96) translateY(-12px)",transition:"transform .45s cubic-bezier(.2,.9,.3,1.05)"}}>
+    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1500,padding:24,opacity:mounted?1:0,transition:"opacity .35s ease-out"}}>
+      <div style={{background:"#0f172a",borderRadius:14,width:"100%",maxWidth:1500,maxHeight:"calc(100vh - 48px)",display:"flex",flexDirection:"column",boxShadow:"0 30px 80px rgba(0,0,0,.45)",overflow:"hidden",transform:mounted?"scale(1) translateY(0)":"scale(.96) translateY(-12px)",transition:"transform .45s cubic-bezier(.2,.9,.3,1.05)"}}>
         {/* Header — title on the left, social platform icons absolute-
             centered (showing where the post is going), close X on
             the right. Centering the icons makes the modal's purpose
@@ -4213,32 +4451,45 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
               (Add / Remove) so discoverability holds without the
               shouty "POST TO" header. Uses the app's Tip component
               for consistent styling with the rest of the modal. */}
-          <div style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%,-50%)",display:"flex",alignItems:"center",gap:18,color:"rgba(255,255,255,.95)"}}>
+          <div style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%,-50%)",display:"flex",alignItems:"center",gap:24,color:"rgba(255,255,255,.95)"}}>
             {PLATFORM_KEYS.map(k=>{
               const on=selectedPlatforms.has(k);
+              const connected=isPlatformConnected(k);
               // Instagram is OUTLINED while the others are FILLED, so
               // visually reads smaller at the same numeric size.
               // Bumping Instagram one step to balance optical weight.
-              const sz=k==="instagram"?26:22;
+              const sz=k==="instagram"?30:26;
               const label=k.charAt(0).toUpperCase()+k.slice(1);
-              const tipText=on?`Remove ${label}`:`Add ${label}`;
+              // Tooltip wording follows three states:
+              //   - Not Connected → can't be selected for this post
+              //   - Currently selected (and connected) → click to remove
+              //   - Not selected (and connected) → click to add
+              const tipText=!connected?"Not Connected":(on?`Remove ${label}`:`Add ${label}`);
               return (
                 <Tip key={k} text={tipText} pos="bottom" delay={250} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
                   <button
                     onClick={()=>togglePlatform(k)}
+                    disabled={!connected}
                     style={{
                       background:"transparent",
                       border:"none",
                       padding:0,
-                      cursor:"pointer",
-                      color:on?"rgba(255,255,255,.98)":"rgba(255,255,255,.32)",
+                      cursor:connected?"pointer":"not-allowed",
+                      // Three states, opacity-differential only — no
+                      // background pill behind icons. Active = bright
+                      // ONLY when both connected AND selected; both
+                      // "deselected (connected, off)" and "disconnected"
+                      // share the subtle .45 alpha. Cursor + tooltip
+                      // carry the "not clickable" signal for the
+                      // disconnected case instead of dim opacity.
+                      color:(connected&&on)?"rgba(255,255,255,.98)":"rgba(255,255,255,.45)",
                       display:"flex",
                       alignItems:"center",
                       transition:"color .15s, transform .12s",
                       lineHeight:0,
                     }}
-                    onMouseEnter={e=>{e.currentTarget.style.transform="scale(1.15)";if(!on)e.currentTarget.style.color="rgba(255,255,255,.6)";}}
-                    onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.color=on?"rgba(255,255,255,.98)":"rgba(255,255,255,.32)";}}
+                    onMouseEnter={e=>{if(!connected)return;e.currentTarget.style.transform="scale(1.15)";if(!on)e.currentTarget.style.color="rgba(255,255,255,.75)";}}
+                    onMouseLeave={e=>{if(!connected)return;e.currentTarget.style.transform="";e.currentTarget.style.color=(connected&&on)?"rgba(255,255,255,.98)":"rgba(255,255,255,.45)";}}
                   >
                     <PlatformGlyph platform={k} size={sz}/>
                   </button>
@@ -4449,6 +4700,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       onChange={setVoice}
                       audioMuted={audioMuted}
                       onUnmute={triggerUnmute}
+                      onAudition={()=>setVoiceAuditionTick(t=>t+1)}
                     />
                   </ToolField>
                 </FieldGate>
@@ -4547,6 +4799,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 {photoState.map((p,pos)=>p.included&&(
                   <div
                     key={`${p.idx}-${pos}`}
+                    className="v-photo-tile"
                     draggable
                     onDragStart={(e)=>{
                       setDraggedPos(pos);
@@ -4714,18 +4967,100 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 })()}
               </div>
             </div>
-            {/* PUBLISH — section header (matches VIDEO PRODUCTION /
-                LISTING DETAILS style) followed by a Date + Time pair.
-                Both default to "now" so the post fires immediately
-                unless the agent bumps the datetime forward. */}
-            <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase",marginTop:10,marginBottom:-2}}>Publish</div>
-            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
-              <ToolField label="Date">
-                <DatePickerField value={publishDate} onChange={setPublishDate}/>
-              </ToolField>
-              <ToolField label="Time">
-                <TimePickerField value={publishTime} onChange={setPublishTime}/>
-              </ToolField>
+            {/* PUBLISH — section header with the Schedule toggle
+                inlined on the same row to keep the vertical footprint
+                tight. Toggle OFF = save as draft (Publish manually
+                from the rendered card later); a sub-line below the
+                header surfaces that default action. Toggle ON =
+                reveals Date + Time pickers below; no sub-line needed
+                since the fields themselves communicate the schedule. */}
+            {/* PUBLISH header + state-label + toggle, all on one row.
+                Left:   PUBLISH header (section style)
+                Right:  state label ("Manual" / "Scheduled") + switch
+                Hovering the toggle shows a Tip describing the action
+                clicking it would perform (verb-based, mirrors the rest
+                of the modal's tooltip pattern). */}
+            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:10,marginBottom:6}}>
+              <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase"}}>Publish</div>
+              <Tip
+                text={scheduleToggle?"Manual Post":"Schedule Post"}
+                pos="top" delay={300} portal anchorRef={scheduleToggleRef}
+                tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600,fontSize:11}}
+                arrowBg="#0f1720" arrowBorder="#1e293b"
+              >
+                <label onClick={toggleSchedule} style={{display:"flex",alignItems:"center",gap:8,cursor:"pointer",userSelect:"none"}}>
+                  {/* Both states use the same gray so the label visually
+                      rotates rather than emphasizing one side over the
+                      other — the toggle pill carries the active signal. */}
+                  <span style={{fontSize:11,color:"#94a3b8",fontWeight:600,letterSpacing:".3px"}}>{scheduleToggle?"Schedule":"Manual"}</span>
+                  <span ref={scheduleToggleRef} style={{position:"relative",display:"inline-block",width:28,height:16,borderRadius:8,background:scheduleToggle?"#5a52e0":"#3a3550",transition:"background .15s",flexShrink:0}}>
+                    <span style={{position:"absolute",top:2,left:2,width:12,height:12,borderRadius:"50%",background:"#fff",transform:scheduleToggle?"translateX(12px)":"translateX(0)",transition:"transform .15s"}}/>
+                  </span>
+                </label>
+              </Tip>
+            </div>
+            {/* Reserved height so toggling Manual ↔ Schedule doesn't
+                shift the Preview/Create buttons below. Date+Time row
+                renders ~40px tall (input + border + padding); flex-
+                centering keeps the helper text vertically aligned in
+                the same slot when Manual. Constant minHeight removes
+                the few-pixel shift the buttons used to make. */}
+            <div style={{minHeight:42,display:"flex",alignItems:"center"}}>
+              <div style={{width:"100%"}}>
+              {scheduleToggle?(()=>{
+                // When today is selected, derive a minTime that gives
+                // the render pipeline a 30-min lead before publish.
+                // Renders take 30-90s in practice; the buffer keeps us
+                // safely above that AND aligns the picker to a clean
+                // discrete slot. Logic:
+                //   • Add 30 min to "now"
+                //   • Round UP to the next :00 or :30 slot
+                //   • Filter t > minTime in the picker (strict gt)
+                // Future dates need no minTime — render lead is never
+                // a concern when scheduling tomorrow or later.
+                const _now=new Date();
+                const _pad=(n)=>String(n).padStart(2,"0");
+                const _todayStr=`${_now.getFullYear()}-${_pad(_now.getMonth()+1)}-${_pad(_now.getDate())}`;
+                const _isToday=publishDate===_todayStr;
+                let _minTime=null;
+                if(_isToday){
+                  const _lead=new Date(_now.getTime()+30*60*1000);
+                  let _hh=_lead.getHours();
+                  let _mm=_lead.getMinutes();
+                  // Round up to next slot. Any minute past :30 rolls
+                  // to next hour's :00; any minute past :00 (but <=30)
+                  // rolls to :30.
+                  if(_mm===0)_mm=0;
+                  else if(_mm<=30)_mm=30;
+                  else{_mm=0;_hh=(_hh+1)%24;}
+                  _minTime=`${_pad(_hh)}:${_pad(_mm)}`;
+                }
+                return (
+                  // Time only renders after Date is picked — progressive
+                  // disclosure. The Date field expands to full width
+                  // when alone so it doesn't visually shrink without a
+                  // partner. When both are picked they share 50/50.
+                  publishDate?(
+                    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
+                      <DatePickerField value={publishDate} onChange={setPublishDate} minDate={_todayStr}/>
+                      <TimePickerField value={publishTime} onChange={setPublishTime} minTime={_minTime}/>
+                    </div>
+                  ):(
+                    <DatePickerField value={publishDate} onChange={setPublishDate} minDate={_todayStr}/>
+                  )
+                );
+              })():(
+                // Same field chrome (bg + border + radius + padding)
+                // the Date / Time pickers use, so toggling Manual ↔
+                // Schedule swaps the field's contents in a visually
+                // consistent container rather than collapsing into a
+                // plain text line. Centered, muted-color text reads
+                // as a status indicator rather than an input value.
+                <div style={{background:"#181426",border:"1px solid #2d2640",borderRadius:6,padding:"8px 10px",fontSize:12,color:"#64748b",textAlign:"center",lineHeight:1.4,cursor:"default",userSelect:"none"}}>
+                  Save Draft & Publish Manually
+                </div>
+              )}
+              </div>
             </div>
             {/* PREVIEW + CREATE — bottom-of-Tools action pair.
                 PREVIEW: in-modal simulation. Synthesizes narration
@@ -4743,9 +5078,17 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 button pair stays clean. */}
             <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:10,marginTop:6}}>
               {postType==="video"&&(
+                <div style={{position:"relative",display:"inline-flex"}}>
+                  {overMaxTip==="preview"&&(
+                    // Red error tip — only narration triggers this on
+                    // Preview since Preview doesn't use the caption.
+                    <div style={{position:"absolute",bottom:"calc(100% + 12px)",left:"50%",transform:"translateX(-50%)",background:"#ef4444",borderRadius:4,padding:"5px 10px",fontSize:12,fontWeight:600,color:"#fff",boxShadow:"0 2px 8px rgba(0,0,0,.25)",lineHeight:1.3,whiteSpace:"nowrap",zIndex:50,pointerEvents:"none"}}>
+                      Narration Character Count Over Max
+                      <div style={{position:"absolute",left:"50%",transform:"translateX(-50%)",bottom:-5,width:0,height:0,borderLeft:"5px solid transparent",borderRight:"5px solid transparent",borderTop:"5px solid #ef4444"}}/>
+                    </div>
+                  )}
                 <button
                   onClick={runPreview}
-                  title={previewActive?"Click to stop the preview":"Play a synchronized simulation of your video with current music, voice, and narration"}
                   // Active state matches the AI Generate "engaged"
                   // aesthetic — dark black-purple fill (#100c20)
                   // with the purple border + purple dots inside.
@@ -4772,20 +5115,44 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     // composer.
                     <span className="v-busydots" style={{color:"#5a52e0"}} aria-label="Preview playing — click to stop"><span/><span/><span/></span>
                   ):(<>
-                    <Ic name="Volume2" size={15}/>
+                    {/* marginLeft: -2 nudges icon-text group left slightly
+                        — the speaker icon has visual mass on its LEFT
+                        (body) with sound waves trailing right, so its
+                        bbox center sits visually too far right inside
+                        the button. Same flex-recenter trick used on
+                        the Create button's paper-plane icon. */}
+                    <Ic name="Volume2" size={15} style={{marginLeft:-2}}/>
                     <span>PREVIEW</span>
                   </>)}
                 </button>
+                </div>
               )}
               {/* CREATE button — saves the post AND kicks off render
                   in one action. Render runs asynchronously via
                   Shotstack; the modal closes immediately. The toast
                   confirms render is queued. Server auto-synthesizes
                   voice if not already cached. */}
-              <button onClick={handleSave} style={{background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 19px 9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,minWidth:150,boxSizing:"border-box"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}>
+              <div style={{position:"relative",display:"inline-flex"}}>
+                {(overMaxTip==="create"||captionOverMaxTip==="create"||invalidDateTimeTip==="create")&&(
+                  <div style={{position:"absolute",bottom:"calc(100% + 12px)",left:"50%",transform:"translateX(-50%)",background:"#ef4444",borderRadius:4,padding:"5px 10px",fontSize:12,fontWeight:600,color:"#fff",boxShadow:"0 2px 8px rgba(0,0,0,.25)",lineHeight:1.3,whiteSpace:"nowrap",zIndex:50,pointerEvents:"none"}}>
+                    {invalidDateTimeTip==="create"?"Invalid Date/Time":overMaxTip==="create"?"Narration Character Count Over Max":"Post Character Count Over Max"}
+                    <div style={{position:"absolute",left:"50%",transform:"translateX(-50%)",bottom:-5,width:0,height:0,borderLeft:"5px solid transparent",borderRight:"5px solid transparent",borderTop:"5px solid #ef4444"}}/>
+                  </div>
+                )}
+              {/* Button stays clickable even when Schedule intent is
+                  incomplete; the validation tip + return-early in
+                  handleSave provides the feedback instead of a
+                  disabled state, matching the over-max guard UX. */}
+              <button
+                onClick={handleSave}
+                style={{background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 19px 9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,minWidth:150,boxSizing:"border-box"}}
+                onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}}
+                onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}
+              >
                 <Ic name="Stars" size={15}/>
-                <span>{scheduleEnabled?(_editingId?"RESCHEDULE":"SCHEDULE"):(_editingId?"UPDATE":"CREATE")}</span>
+                <span>{scheduleToggle?(_editingId?"RESCHEDULE":"SCHEDULE"):(_editingId?"UPDATE":"CREATE")}</span>
               </button>
+              </div>
             </div>
           </div>
           {/* CAPTION + SAVE — flex:1 equal share. Platform tabs +
@@ -4802,12 +5169,10 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   headers (VIDEO PRODUCTION etc.) since this IS a
                   section title, not a field label. Character indicator
                   pairs with the title on the right and behaves like a
-                  Twitter-style countdown so agents instantly recognize
-                  the pattern: gray when there's plenty of room, amber
-                  in the last 30, red once they go over. The 280 cap is
-                  the most restrictive of the social platforms (X);
-                  IG/LinkedIn/FB tolerate much more so 280 is a
-                  practical lowest-common-denominator. */}
+                  countdown so agents instantly recognize the pattern:
+                  gray when there's plenty of room, red once they go
+                  over. The cap is platform-aware (computeCaptionMax) —
+                  the lowest hard cap across selected platforms wins. */}
               <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",marginBottom:10}}>
                 <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase"}}>Social Media Post</div>
                 {/* Check FHA link removed from header — surfacing it
@@ -4816,22 +5181,49 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     so we can reintroduce easily. */}
                 <div style={{display:"flex",alignItems:"baseline",gap:10}}>
                   {(()=>{
-                    const MAX=280;
-                    const remaining=MAX-caption.length;
+                    // Two-tier model (mirrors narration):
+                    //   under budget   → gray (recommended zone)
+                    //   over budget    → amber (stretch — still publishable)
+                    //   over hard cap  → red (platform would reject)
+                    // The hard cap is rarely hit (smallest is IG/TikTok
+                    // at 2,200), so the Max half of the counter is
+                    // hidden until the agent actually gets close to it.
+                    const captionMax=computeCaptionMax(selectedPlatforms);
+                    const remaining=CAPTION_BUDGET-caption.length;
                     const over=remaining<0;
+                    const atOrOverMax=caption.length>=captionMax;
                     const num=over?Math.abs(remaining):remaining;
                     const verb=over?"Over":"Left";
+                    const charsOverMax=Math.max(0,caption.length-captionMax);
                     return (
-                      <div style={{fontSize:11,letterSpacing:".2px",fontWeight:over?700:500,transition:"color .15s",color:"#64748b"}}>
-                        <span style={{color:over?"#ef4444":"#64748b"}}>{num} {verb}</span>
-                        {" of "}{MAX}{" Char Max"}
-                      </div>
+                      <Tip
+                        text="A post of up to 350 characters is recommended to give context at a glance — the video tells the story."
+                        pos="top" delay={400} portal persistent
+                        tipStyle={{maxWidth:260,whiteSpace:"normal",fontSize:12,lineHeight:1.5,padding:"8px 12px"}}
+                      >
+                        <div className="v-charcount" style={{fontSize:11,letterSpacing:".2px",fontWeight:500,transition:"color .15s",color:"#64748b",cursor:"pointer"}}>
+                          {/* No amber on over-budget for captions — going
+                              past the recommended 300 doesn't degrade
+                              anything (unlike narration, where over-
+                              budget runs voice into the music tail). The
+                              count stays gray until the platform hard
+                              cap, where red signals an actual problem. */}
+                          <span>{num} {verb}</span>
+                          {" of "}{CAPTION_BUDGET}
+                          {atOrOverMax&&(<>
+                            {" · "}
+                            <span style={{color:"#ef4444",fontWeight:700,transition:"color .15s, font-weight .15s"}}>
+                              {captionMax} Max{charsOverMax>0&&` (${charsOverMax} Over)`}
+                            </span>
+                          </>)}
+                        </div>
+                      </Tip>
                     );
                   })()}
                 </div>
               </div>
               <div style={{flex:1,minHeight:0,position:"relative",display:"flex",flexDirection:"column",border:"1px solid #2d2640",borderRadius:8,overflow:"hidden",background:"#181426"}}>
-                <textarea className="vp-scroll-dark" value={caption} onChange={e=>setCaption(e.target.value)} style={{flex:1,minHeight:80,background:"#181426",border:"none",padding:"12px 14px",fontSize:13,color:"#cbd5e1",fontFamily:"inherit",lineHeight:1.55,resize:"none",outline:"none",whiteSpace:"pre-wrap"}}/>
+                <textarea className="vp-scroll-dark" value={caption} onChange={e=>setCaption(e.target.value)} style={{flex:1,minHeight:80,background:"#181426",border:"none",padding:"12px 14px",fontSize:13,color:"#cbd5e1",fontFamily:"inherit",lineHeight:1.45,resize:"none",outline:"none",whiteSpace:"pre-wrap"}}/>
                 {/* AI Generate — disabled + spinner while in-flight so
                     the agent doesn't double-click. Network round-trip
                     to Claude can take 2-4s; without visible feedback
@@ -4839,7 +5231,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                     we used to silently allow (now ignored by the
                     regenerate() busy guard, but the disabled visual
                     is the real fix). */}
-                <button onClick={regenerate} disabled={captionBusy} style={{width:"100%",minHeight:40,background:captionBusy?"#100c20":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:captionBusy?"#5a52e0":"#cbd5e1",fontSize:12,fontWeight:700,cursor:captionBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px",boxSizing:"border-box"}} onMouseEnter={e=>{if(captionBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(captionBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
+                <button onClick={regenerate} disabled={captionBusy} style={{width:"100%",minHeight:40,background:captionBusy?"#100c20":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:captionBusy?"#5a52e0":"#cbd5e1",fontSize:12,fontWeight:700,cursor:captionBusy?"default":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px",boxSizing:"border-box"}} onMouseEnter={e=>{if(captionBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(captionBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
                   {captionBusy?(
                     <span className="v-busydots" aria-label="Generating"><span/><span/><span/></span>
                   ):(<>
@@ -4877,39 +5269,88 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                 {/* Title + dynamic budget. Narration is read aloud over
                     the looping video, so any script longer than the loop
                     gets cut off mid-sentence on restart. Budget =
-                    loop_seconds × ~12.5 chars/sec (typical TTS speaking
-                    rate of ~150 wpm). Updates live as photos / tone
-                    change. Same color cadence as the post countdown:
-                    gray → amber (last 15%) → red (over). */}
+                    loop_seconds × ~12.5 chars/sec × 0.70 (typical TTS
+                    speaking rate of ~150 wpm, with 30% music-only tail).
+                    Updates live as photos / tone change. */}
+                {(()=>{
+                  // Lifted from the counter IIFE so the textarea below
+                  // can use `narrationBudget` as a hard maxLength cap.
+                  // Re-computed every render so it tracks photo count
+                  // and tone changes live.
+                  // (No-op IIFE — see hoisted consts below.)
+                  return null;
+                })()}
                 <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",marginBottom:10}}>
                   <div style={{fontSize:13,color:"#94a3b8",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase"}}>Video Narration</div>
                   <div style={{display:"flex",alignItems:"baseline",gap:10}}>
-                  {/* Check FHA link removed from header — see caption
-                      header for rationale. Lint code paths preserved. */}
+                  {/* Counter — wrapped in a Tip explaining the budget
+                      math. Text color shifts to brand purple on hover so
+                      the agent knows it's interactive (the Tip wrapper
+                      is the hover target). */}
                   {(()=>{
-                    // Slot match TONE_PRESETS / SLOT_MS_BY_TONE. Old
-                    // 2000/3500/5000 values were stale and made the
-                    // narration budget counter under-shoot the real
-                    // video length by ~half.
-                    const slot=tone==="energetic"?6000:tone==="luxury"?9000:7500;
+                    // Two-tier budget model:
+                    //   • narrationBudget — the RECOMMENDED soft target
+                    //     (70% of speech capacity). Narration ends ~30%
+                    //     before the video ends, leaving a music tail.
+                    //   • narrationMax — the HARD cap (90% of speech
+                    //     capacity ≈ budget / 0.70 × 0.90). Narration
+                    //     ends ~10% before the video, near-zero tail.
+                    //     Set as the textarea's maxLength so the agent
+                    //     can't type past it.
+                    //
+                    // Color states:
+                    //   under budget   → gray (recommended zone)
+                    //   over budget    → amber (stretch — still valid)
+                    //   over max       → unreachable via typing (cap)
+                    //                    but possible if tone shrinks
+                    //                    the budget after script exists
                     const included=photoState.filter(p=>p.included).length||1;
-                    const loopSec=Math.round(slot*(included+1)/1000);
-                    const budget=computeNarrationBudget({tone,photoCount:included});
-                    const remaining=budget-narrationScript.length;
-                    // Only the count + verb turn red when over budget;
-                    // the trailing context stays muted gray. Matches the
-                    // post counter's pattern. No amber band — AI Generate
-                    // intentionally fills ~95% of the budget, which would
-                    // trigger amber right after generation and read as a
-                    // warning when the script is actually correct.
+                    const narrationBudget=computeNarrationBudget({tone,photoCount:included});
+                    const narrationMax=Math.round(narrationBudget/0.70*0.90);
+                    const remaining=narrationBudget-narrationScript.length;
                     const over=remaining<0;
+                    const overMax=narrationScript.length>narrationMax;
                     const num=over?Math.abs(remaining):remaining;
                     const verb=over?"Over":"Left";
+                    // "X Over" stays amber even past the hard cap — red
+                    // is reserved for the Max number alone so the agent's
+                    // eye lands on the one figure that needs to move.
+                    // Two red numbers competing for attention reads as
+                    // confusing; one red number reads as "trim toward this."
+                    const overColor="#f59e0b";
+                    // Max turns red when chars hit or exceed it. At cap
+                    // (chars === max): maxLength blocks further typing →
+                    // "you've reached the wall" signal. Over cap (only
+                    // reachable when tone change shrinks max below an
+                    // existing longer script): same red signal + the
+                    // count also turns red so the agent knows to trim.
+                    const atOrOverMax=narrationScript.length>=narrationMax;
+                    // How many chars past the hard cap. Only displayed
+                    // when strictly over max (chars > narrationMax),
+                    // i.e. the tone-shrunk-budget case — typing past the
+                    // cap is blocked by maxLength. Gives the agent the
+                    // exact trim target without making them subtract.
+                    const charsOverMax=Math.max(0,narrationScript.length-narrationMax);
                     return (
-                      <div style={{fontSize:11,letterSpacing:".2px",fontWeight:over?700:500,transition:"color .15s",color:"#64748b"}}>
-                        <span style={{color:over?"#ef4444":"#64748b"}}>{num} {verb}</span>
-                        {" of "}{budget}{" for "}{loopSec}{"s Video"}
-                      </div>
+                      <Tip
+                        text="Recommended narration length so the voice finishes around 30% before the video ends, leaving room for the music to close. Max is nearly the entire length of the video."
+                        pos="top" delay={400} portal persistent
+                        tipStyle={{maxWidth:260,whiteSpace:"normal",fontSize:12,lineHeight:1.5,padding:"8px 12px"}}
+                      >
+                        <div className="v-charcount" style={{fontSize:11,letterSpacing:".2px",fontWeight:over?700:500,transition:"color .15s",color:"#64748b",cursor:"pointer"}}>
+                          {/* When Max is red (at/over cap), neutralize
+                              the "X Over" amber so the agent's eye lands
+                              on Max — the single number that needs to
+                              come down. Amber + red competing reads as
+                              two warnings; one red reads as a target. */}
+                          <span style={{color:over?(atOrOverMax?"#64748b":overColor):"inherit"}}>{num} {verb}</span>
+                          {" of "}{narrationBudget}
+                          {" · "}
+                          <span style={{color:atOrOverMax?"#ef4444":"#64748b",fontWeight:atOrOverMax?700:500,transition:"color .15s, font-weight .15s"}}>
+                            {narrationMax} Max{charsOverMax>0&&` (${charsOverMax} Over)`}
+                          </span>
+                        </div>
+                      </Tip>
                     );
                   })()}
                   </div>
@@ -4918,8 +5359,19 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   {/* lineHeight matches the caption textarea (1.55) —
                       anything higher and each sentence reads as its own
                       paragraph with a blank line, so the agent has to
-                      scroll to see content that easily fits. */}
-                  <textarea className="vp-scroll-dark" value={narrationScript} onChange={e=>setNarrationScript(e.target.value)} style={{flex:1,minHeight:80,background:"#181426",border:"none",padding:"12px 14px",fontSize:13,color:"#cbd5e1",fontFamily:"inherit",lineHeight:1.55,resize:"none",outline:"none",whiteSpace:"pre-wrap"}}/>
+                      scroll to see content that easily fits.
+                      maxLength = narration HARD MAX (90% of speech
+                      capacity), not the recommended budget (70%). The
+                      agent can type into the stretch zone (counter
+                      turns amber) but can't type past max where the
+                      voice would overrun the video loop. */}
+                  <textarea
+                    className="vp-scroll-dark"
+                    value={narrationScript}
+                    onChange={e=>setNarrationScript(e.target.value)}
+                    maxLength={Math.round(computeNarrationBudget({tone,photoCount:(photoState.filter(p=>p.included).length||1)})/0.70*0.90)}
+                    style={{flex:1,minHeight:80,background:"#181426",border:"none",padding:"12px 14px",fontSize:13,color:"#cbd5e1",fontFamily:"inherit",lineHeight:1.55,resize:"none",outline:"none",whiteSpace:"pre-wrap"}}
+                  />
                   {/* AI Generate — full width now that the standalone
                       Preview button is gone. Voiceover plays live in
                       the post preview when the agent unmutes, so a
@@ -4970,8 +5422,9 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                             maxChars:computeNarrationBudget({tone,photoCount}),
                           });
                           if(r&&typeof r.text==="string"){
+                            console.log("[social] AI narration updated:",{length:r.text.length,mock:!!r.mock,preview:r.text.slice(0,80)});
                             setNarrationScript(r.text);
-                            setToast&&setToast(r.mock?"Generated narration (template)":"Generated narration (AI)","");
+                            // Toast removed — textarea visibly updates.
                             return;
                           }
                         }catch(e){
@@ -4979,14 +5432,13 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                         }
                       }
                       setNarrationScript(generateNarrationScript(listing,computeNarrationBudget({tone,photoCount})));
-                      setToast&&setToast("Generated narration","");
                     }finally{
                       // Keep dots visible for at least 450ms total
                       const elapsed=Date.now()-_busyStart;
                       if(elapsed<450)await new Promise(r=>setTimeout(r,450-elapsed));
                       setNarrationBusy(false);
                     }
-                  }} disabled={narrationBusy} style={{width:"100%",minHeight:40,background:narrationBusy?"#100c20":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:narrationBusy?"#5a52e0":"#cbd5e1",fontSize:12,fontWeight:700,cursor:narrationBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px",boxSizing:"border-box"}} onMouseEnter={e=>{if(narrationBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(narrationBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
+                  }} disabled={narrationBusy} style={{width:"100%",minHeight:40,background:narrationBusy?"#100c20":"rgba(90,82,224,.16)",border:"none",borderTop:"1px solid rgba(90,82,224,.4)",padding:"11px 14px",color:narrationBusy?"#5a52e0":"#cbd5e1",fontSize:12,fontWeight:700,cursor:narrationBusy?"default":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8,transition:"background .15s, color .15s",letterSpacing:".2px",boxSizing:"border-box"}} onMouseEnter={e=>{if(narrationBusy)return;e.currentTarget.style.background="#100c20";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{if(narrationBusy)return;e.currentTarget.style.background="rgba(90,82,224,.16)";e.currentTarget.style.color="#cbd5e1";}}>
                     {narrationBusy?(
                       <span className="v-busydots" aria-label="Generating"><span/><span/><span/></span>
                     ):(<>
@@ -5652,7 +6104,20 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
               Southampton, NY"). 12.5px gives the long addresses a bit
               more breathing room without shrinking comfortable ones. */}
           <div style={{fontSize:12.5,fontWeight:700,lineHeight:1.25,textShadow:"0 2px 6px rgba(0,0,0,.6)",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden"}}>{post.listingAddr}</div>
-          <div style={{fontSize:10.5,color:"rgba(255,255,255,.85)",marginTop:2}}>Created {new Date(post.createdAt).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</div>
+          {/* Date row — label + date adapt to the post's lifecycle state.
+              The "more actionable" timestamp wins:
+                published → firstPublishedAt (when it went live)
+                scheduled → scheduledAt   (when it'll go live)
+                failed    → updatedAt     (when the failure landed)
+                else      → createdAt     (default — drafts / ready / rendering / publishing) */}
+          {(()=>{
+            const fmt=(d)=>new Date(d).toLocaleDateString("en-US",{month:"short",day:"numeric"});
+            let label="Created",ts=post.createdAt;
+            if(status==="published"&&post.firstPublishedAt){label="Published";ts=post.firstPublishedAt;}
+            else if(status==="scheduled"&&post.scheduledAt){label="Scheduled for";ts=post.scheduledAt;}
+            else if(status==="failed"){label="Failed";ts=post.updatedAt||post.createdAt;}
+            return <div style={{fontSize:10.5,color:"rgba(255,255,255,.85)",marginTop:2}}>{label} {fmt(ts)}</div>;
+          })()}
         </div>
       </div>
       {/* Bottom meta row — centered text, no icon. Format:
@@ -5674,7 +6139,14 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded}){
           the rest of the CRM. */}
       {post.renderedVideoUrl&&(
         <div onClick={e=>{e.stopPropagation();onWatch&&onWatch(post);}} style={{position:"absolute",top:8,right:68,zIndex:5,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+          {/* Bumped 11→13→14 so the triangle's visual mass matches the
+              Download/Trash glyphs (those fill more of their 24px
+              viewBox; the play triangle only fills ~46% of its).
+              No marginLeft offset — the +1 right-shift overcorrected
+              for the triangle's centroid asymmetry and visually read
+              as too far right inside the circle. Plain flex centering
+              lands closer to the perceived optical center. */}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
             <path d="M8 5l11 7-11 7V5z"/>
           </svg>
         </div>
@@ -5727,13 +6199,11 @@ function saveSocialAccountsToStorage(map){
 const SOCIAL_PLATFORMS=[
   {key:"instagram",label:"Instagram",color:"#E1306C",sample:"@sarah.realestate"},
   {key:"facebook", label:"Facebook", color:"#1877F2",sample:"Sarah Mitchell Real Estate"},
-  {key:"linkedin", label:"LinkedIn", color:"#0A66C2",sample:"Sarah Mitchell"},
   {key:"tiktok",   label:"TikTok",   color:"#000",   sample:"@sarah.realestate"},
 ];
 function PlatformGlyph({platform,size}){
   const s=size||18;
   if(platform==="instagram")return <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>;
-  if(platform==="linkedin") return <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.45v6.29zM5.34 7.43a2.06 2.06 0 110-4.12 2.06 2.06 0 010 4.12zM7.12 20.45H3.55V9h3.57v11.45zM22.23 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.46c.97 0 1.77-.77 1.77-1.73V1.73C24 .77 23.2 0 22.22 0h.01z"/></svg>;
   if(platform==="facebook") return <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.07C24 5.45 18.63.07 12 .07S0 5.45 0 12.07c0 5.99 4.39 10.95 10.13 11.85v-8.38H7.08v-3.47h3.05V9.43c0-3.01 1.79-4.67 4.53-4.67 1.31 0 2.69.23 2.69.23v2.95h-1.51c-1.49 0-1.96.93-1.96 1.87v2.25h3.33l-.53 3.47h-2.8v8.38C19.61 23.03 24 18.06 24 12.07z"/></svg>;
   return <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005.8 20.1a6.34 6.34 0 0010.86-4.43V8.42a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1.84-.85z"/></svg>;
 }
@@ -5944,8 +6414,9 @@ function HeroPlatformChips(){
               style={{
                 position:"relative",
                 width:56,height:56,borderRadius:"50%",
-                // Connected: subtle gold tint + bold gold ring. The
-                // chip itself IS the indicator — no separate dot.
+                // Connected: subtle gold tint + bold gold ring + soft
+                //   gold glow. The chip itself IS the indicator — no
+                //   separate dot.
                 // Disconnected: translucent white, thin outline.
                 background:connected?"rgba(244,189,88,.18)":"rgba(255,255,255,.14)",
                 border:connected?"2px solid #f4bd58":"1px solid rgba(255,255,255,.45)",
@@ -6407,8 +6878,8 @@ function PostDetailPanel({post,onClose,onEdit,onDuplicate,onDelete,onReschedule,
   };
 
   const platforms=Array.isArray(post.platforms)?post.platforms:[];
-  const PLATFORM_LABELS={instagram:"Instagram",facebook:"Facebook",linkedin:"LinkedIn",tiktok:"TikTok"};
-  const PLATFORM_COLORS={instagram:"#E1306C",facebook:"#1877F2",linkedin:"#0A66C2",tiktok:"#000"};
+  const PLATFORM_LABELS={instagram:"Instagram",facebook:"Facebook",tiktok:"TikTok"};
+  const PLATFORM_COLORS={instagram:"#E1306C",facebook:"#1877F2",tiktok:"#000"};
 
   // ── Publish state ───────────────────────────────────────────────────
   // Live per-platform publish status. Server returns one row per
@@ -7274,7 +7745,7 @@ function SocialMarketingPage({listings,agent,setToast}){
   },[recent]);
 
   return (
-    <div style={{flex:1,padding:"28px 36px 60px",background:"#f8fafc",minHeight:0,overflow:"auto"}}>
+    <div style={{flex:1,padding:"36px 36px 60px",background:"#f8fafc",minHeight:0,overflow:"auto"}}>
       {/* Hero band — product title, headline, action row */}
       <div style={{borderRadius:16,padding:"28px 36px 30px",background:"linear-gradient(135deg, #5a52e0 0%, #8b5cf6 60%, #6366f1 100%)",color:"#fff",position:"relative",overflow:"hidden",boxShadow:"0 12px 40px rgba(90,82,224,.25)"}}>
         <div style={{position:"absolute",inset:0,backgroundImage:"radial-gradient(circle at 80% 20%, rgba(244,189,88,.18), transparent 50%), radial-gradient(circle at 10% 90%, rgba(255,255,255,.12), transparent 40%)",pointerEvents:"none"}}/>
@@ -7295,45 +7766,76 @@ function SocialMarketingPage({listings,agent,setToast}){
             {/* Bind "30 seconds." with a non-breaking space so the period
                 never strands as a widow on its own line. */}
             <h1 style={{fontSize:30,fontWeight:800,lineHeight:1.15,letterSpacing:"-0.02em",margin:0,marginBottom:12}}>
-              Turn any listing into a polished social post in 30&nbsp;seconds.
+              Turn any listing into a polished social post in 60&nbsp;seconds.
             </h1>
-            {/* Single description paragraph — both sentences flow as one
-                block so the left column reads as a tight unit that the
-                flex row's alignItems:center can center against the
-                3 mini frames on the right. */}
-            <p style={{fontSize:14,lineHeight:1.55,margin:0,opacity:.92,maxWidth:560}}>
-              Pick a listing — Velocity grabs the photos, builds an animated video with music and voiceover, and writes the caption. Edit anything, schedule when to post, share to every platform.
+            {/* Subtitle — text-wrap:balance distributes the lines so
+                they're roughly equal width rather than a ragged
+                paragraph. maxWidth tuned to land the user's full copy
+                on three balanced lines at standard viewport widths. */}
+            <p style={{fontSize:14,lineHeight:1.55,margin:0,opacity:.92,maxWidth:720,textWrap:"balance"}}>
+              AI powered builder uses existing listing information to automatically create a professional high resolution 60 frame per second video with music and voice narration. AI writes the post and narration from your property description that you can choose to edit and post to Instagram, Facebook and TikTok with the click of a button.
             </p>
           </div>
-          {/* Sample mini animated frames — visual hook */}
+          {/* Sample mini animated frames — visual hook. Pulls THREE
+              photos from the FIRST listing (the Burnt Point / Sotheby's
+              showcase set) instead of one photo from each of the first
+              three listings. Photos from a single luxury listing read
+              as one cohesive hero rather than three random vibes. */}
           <div style={{display:"flex",gap:10,flexShrink:0}}>
-            {[0,1,2].map(i=>{
-              const sample=(listings||[])[i%(listings||[]).length];
-              if(!sample||!sample.photos)return null;
-              return(
-                <div key={i} style={{width:84,aspectRatio:"9 / 16",borderRadius:8,backgroundImage:`url("${sample.photos[0]}")`,backgroundSize:"cover",backgroundPosition:"center",boxShadow:"0 8px 18px rgba(0,0,0,.3)",border:"1px solid rgba(255,255,255,.2)",transform:i===1?"translateY(-12px)":i===2?"translateY(-6px)":"none",transition:"transform .3s"}}/>
-              );
-            })}
+            {(()=>{
+              const first=(listings||[])[0];
+              if(!first||!first.photos||first.photos.length===0)return null;
+              return[0,1,2].map(i=>{
+                const photo=first.photos[i%first.photos.length];
+                return(
+                  <div key={i} style={{width:84,aspectRatio:"9 / 16",borderRadius:8,backgroundImage:`url("${photo}")`,backgroundSize:"cover",backgroundPosition:"center",boxShadow:"0 8px 18px rgba(0,0,0,.3)",border:"1px solid rgba(255,255,255,.2)",transform:i===1?"translateY(-12px)":i===2?"translateY(-6px)":"none",transition:"transform .3s"}}/>
+                );
+              });
+            })()}
           </div>
         </div>
         {/* Bottom action row — primary CTA on the left, Connected
-            Accounts chips on the right, aligned to the same horizontal
-            grid (alignItems:flex-end so the chip CIRCLES line up with
-            the CTA's vertical center, with the "Connected Accounts"
-            label floating above the chips). Removes the dead space at
-            the bottom of the old hero. */}
+            Accounts chips on the right. Chips are wrapped in a
+            fixed-width container matching the images strip above
+            (84×3 + 10×2 = 272px) and centered within it. Both blocks
+            are right-anchored, so identical widths + center-justified
+            content = the middle chip (Facebook) lands directly under
+            the middle image. */}
         <div style={{position:"relative",marginTop:26,display:"flex",alignItems:"flex-end",justifyContent:"space-between",gap:24,flexWrap:"wrap"}}>
-          <button onClick={()=>setPickerOpen(true)} style={{background:"#fff",color:"#5a52e0",border:"none",padding:"14px 26px",borderRadius:10,fontSize:14,fontWeight:700,cursor:"pointer",display:"inline-flex",alignItems:"center",gap:8,boxShadow:"0 8px 20px rgba(0,0,0,.18)",transition:"transform .15s, box-shadow .15s"}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";e.currentTarget.style.boxShadow="0 12px 28px rgba(0,0,0,.22)";}} onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.boxShadow="0 8px 20px rgba(0,0,0,.18)";}}>
-            <Ic name="Stars" size={16} style={{color:"#f4bd58"}}/> Create New Post
+          {/* marginBottom: 7 lifts the button up by 7px from the row's
+              flex-end baseline. Chips block is 84px tall (label +
+              gap + 56px circles); button is ~42px tall. With both
+              bottom-anchored, the button center sits 7px BELOW the
+              chip circle center. Lifting 7px puts the button center
+              exactly on the chip circle center. */}
+          <button onClick={()=>setPickerOpen(true)} style={{background:"#fff",color:"#5a52e0",border:"none",padding:"14px 26px",borderRadius:10,fontSize:14,fontWeight:700,cursor:"pointer",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:8,boxShadow:"0 8px 20px rgba(0,0,0,.18)",transition:"transform .15s, box-shadow .15s",lineHeight:1,marginBottom:7}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";e.currentTarget.style.boxShadow="0 12px 28px rgba(0,0,0,.22)";}} onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.boxShadow="0 8px 20px rgba(0,0,0,.18)";}}>
+            {/* Same Send glyph used by the Ready badge + the center
+                button on ready cards. Gold tint to echo the gold
+                accents elsewhere in the hero. lineHeight:1 on the
+                button keeps the icon optically aligned with the text
+                cap-height instead of the (taller) line box.
+                marginLeft: -2 compensates for the paper-plane's
+                visible mass sitting up-right of its bbox center —
+                without it, the empty bottom-left quadrant reads as
+                excess padding between button edge and icon. Same
+                trick as the 26px overlay on rendered cards
+                (translate(-1px, 1px)), scaled for the smaller icon. */}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f4bd58" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0,marginLeft:-12}}>
+              <line x1="22" y1="2" x2="11" y2="13"/>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+            </svg>
+            <span>Create New Post</span>
           </button>
-          <HeroPlatformChips/>
+          <div style={{width:272,display:"flex",justifyContent:"center"}}>
+            <HeroPlatformChips/>
+          </div>
         </div>
       </div>
       {/* Recent posts grid */}
       <div style={{marginTop:36}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
           <h2 style={{fontSize:14,fontWeight:700,color:"#0f1720",margin:0,letterSpacing:".2px"}}>
-            Recent posts {recent.length>0&&<span style={{color:"#64748b",fontWeight:500,marginLeft:6}}>· {recent.length}</span>}
+            Recent Posts {recent.length>0&&<span style={{color:"#64748b",fontWeight:500,marginLeft:6}}>· {recent.length}</span>}
           </h2>
           {/* Header "+ New Post" button removed — the hero CTA right
               above is the single primary action. Two CTAs in the same

@@ -650,14 +650,14 @@
     // platform → OAuth PROVIDER:
     //   instagram + facebook → meta (one OAuth dance grants both;
     //     scopes include instagram_basic + page management together)
-    //   linkedin/tiktok → their own providers (TBD)
+    //   tiktok → its own provider (TBD)
     // Org + agent IDs are passed as query params because the OAuth
     // start is a full-page browser navigation (no XHR), so the usual
     // X-Dev-Org-Id / X-Dev-Agent-Id auth headers aren't sent. The
     // server bakes them into the signed state token; the callback
     // reads identity from state, not from any request param.
     oauthStartUrl:   (platform,returnTo)=>{
-      const PROVIDER_FOR={instagram:"meta",facebook:"meta",linkedin:"linkedin",tiktok:"tiktok"};
+      const PROVIDER_FOR={instagram:"meta",facebook:"meta",tiktok:"tiktok"};
       const provider=PROVIDER_FOR[platform]||platform;
       const u=new URL(BASE+"/oauth/"+encodeURIComponent(provider)+"/start");
       if(returnTo)u.searchParams.set("return_to",returnTo);

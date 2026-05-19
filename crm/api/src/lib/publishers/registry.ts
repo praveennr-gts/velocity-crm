@@ -32,7 +32,7 @@ import { metaPublisher } from './MetaPublisher.js';
 import { mockPublisher } from './MockPublisher.js';
 
 /** Platform identifiers — match social_post_publishes.platform CHECK. */
-export type SupportedPlatform = 'instagram' | 'facebook' | 'tiktok' | 'linkedin' | 'youtube';
+export type SupportedPlatform = 'instagram' | 'facebook' | 'tiktok' | 'youtube';
 
 /**
  * Resolve a publisher for a given platform.
@@ -52,7 +52,7 @@ export function publisherFor(platform: SupportedPlatform): SocialPublisher {
 
   // Platforms not yet implemented — mock in dev, fatal in production.
   // Reviewer-friendly: keeps the registry exhaustive over the type union.
-  if (platform === 'linkedin' || platform === 'tiktok' || platform === 'youtube') {
+  if (platform === 'tiktok' || platform === 'youtube') {
     return requireMockOrFail(platform, `${platform.toUpperCase()}_* credentials`);
   }
 

@@ -26,7 +26,7 @@
  * Licensing safety:
  *   ALL tracks in this manifest must be cleared for:
  *     • commercial use
- *     • social-media posting (IG/TikTok/LinkedIn/FB)
+ *     • social-media posting (IG/TikTok/FB)
  *     • no attribution required (we have no place to credit in a post)
  *   Mixkit's free license and Pixabay's CC0 license both meet this.
  *   If a track requires attribution it does NOT belong here — see
@@ -125,7 +125,7 @@ export const MUSIC_TRACKS: MusicTrack[] = [
   // tracks the user curated from Mixkit's free catalog — both are
   // CC0-equivalent under Mixkit's license. Filenames use the track
   // titles directly so future drops are zero-rename.
-  { id: 'lounge-1',    file: 'cinematic-1.mp3',          title: 'Cinematic Time Lapse', style: 'lounge',    durationMs: 102374, source: 'mixkit' },
+  { id: 'lounge-1',    file: 'lounge-1.mp3',             title: 'Cinematic Time Lapse', style: 'lounge',    durationMs: 102374, source: 'mixkit' },
   { id: 'lounge-2',    file: 'Expressive Courage.mp3',   title: 'Expressive Courage',   style: 'lounge',    durationMs: 96444,  source: 'mixkit' },
   { id: 'lounge-3',    file: 'See Line Funk.mp3',        title: 'See Line Funk',        style: 'lounge',    durationMs: 132888, source: 'mixkit' },
 ];

@@ -62,7 +62,7 @@ export interface SocialPublishJob {
   postId:       string;
   /** social_accounts.id — the connected account to publish from. */
   accountId:    string;
-  /** Platform key — 'instagram' | 'facebook' | 'linkedin' | 'tiktok'. */
+  /** Platform key — 'instagram' | 'facebook' | 'tiktok'. */
   platform:     string;
   /** org + agent for scoping queries inside the worker. */
   orgId:        string;

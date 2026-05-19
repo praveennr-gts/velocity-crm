@@ -63,7 +63,7 @@ interface MiniLogger {
 }
 
 const SUPPORTED_PLATFORMS: ReadonlySet<SupportedPlatform> = new Set([
-  'instagram', 'facebook', 'tiktok', 'linkedin', 'youtube',
+  'instagram', 'facebook', 'tiktok', 'youtube',
 ]);
 
 const SWEEP_INTERVAL_MS = Number(process.env.SCHEDULED_PUBLISH_SWEEP_MS) || 30_000;
@@ -171,7 +171,7 @@ async function fireOnePost(
   const publicVideoUrl = resolvePublicVideoUrl(post.renderedVideoUrl!);
 
   // Look up accounts. Skip platforms with no connected account — we
-  // don't want a single missing IG connection to block FB / LinkedIn
+  // don't want a single missing IG connection to block FB / TikTok
   // from firing. The unconnected platform will sit unfired until the
   // agent connects it; we'll re-pick it up next tick if so.
   type Account = typeof schema.socialAccounts.$inferSelect;
