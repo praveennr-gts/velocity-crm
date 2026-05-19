@@ -5143,13 +5143,21 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                   incomplete; the validation tip + return-early in
                   handleSave provides the feedback instead of a
                   disabled state, matching the over-max guard UX. */}
+              {/* Padding had been "9px 19px 9px 22px" (heavier on the
+                  LEFT) — earlier sibling-button convention. That made
+                  content sit visually right-of-center. Swapped to
+                  heavier RIGHT padding + a -4 marginLeft on the
+                  Stars icon to optically center the icon+text group
+                  in the button. The Stars glyph's outer corners are
+                  perfectly symmetric so this is pure layout, not
+                  visual-mass compensation. */}
               <button
                 onClick={handleSave}
-                style={{background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 19px 9px 22px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,minWidth:150,boxSizing:"border-box"}}
+                style={{background:"transparent",border:"1.5px solid #5a52e0",color:"#5a52e0",padding:"9px 22px 9px 19px",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".5px",cursor:"pointer",transition:"background .15s, color .15s",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,minWidth:150,boxSizing:"border-box"}}
                 onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}}
                 onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#5a52e0";}}
               >
-                <Ic name="Stars" size={15}/>
+                <Ic name="Stars" size={15} style={{marginLeft:-4}}/>
                 <span>{scheduleToggle?(_editingId?"RESCHEDULE":"SCHEDULE"):(_editingId?"UPDATE":"CREATE")}</span>
               </button>
               </div>
@@ -7813,14 +7821,8 @@ function SocialMarketingPage({listings,agent,setToast}){
                 button on ready cards. Gold tint to echo the gold
                 accents elsewhere in the hero. lineHeight:1 on the
                 button keeps the icon optically aligned with the text
-                cap-height instead of the (taller) line box.
-                marginLeft: -2 compensates for the paper-plane's
-                visible mass sitting up-right of its bbox center —
-                without it, the empty bottom-left quadrant reads as
-                excess padding between button edge and icon. Same
-                trick as the 26px overlay on rendered cards
-                (translate(-1px, 1px)), scaled for the smaller icon. */}
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f4bd58" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0,marginLeft:-18}}>
+                cap-height instead of the (taller) line box. */}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f4bd58" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0}}>
               <line x1="22" y1="2" x2="11" y2="13"/>
               <polygon points="22 2 15 22 11 13 2 9 22 2"/>
             </svg>
