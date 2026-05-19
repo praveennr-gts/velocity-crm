@@ -618,6 +618,58 @@
     getAccount:      (id)    =>request("GET",   "/social-accounts/"+encodeURIComponent(id)),
     upsertAccount:   (body)  =>request("POST",  "/social-accounts",{body}),
     disconnectAccount:(id)   =>request("DELETE","/social-accounts/"+encodeURIComponent(id)),
+
+    // ── Phase A publish flow (May 2026) ──────────────────────────────
+    //
+    // publishPost(id, {platforms}) — enqueue one BullMQ publish job per
+    //   requested platform. Returns 202 + the per-platform publish row
+    //   ids. The actual publishing happens async; poll publishStatus().
+    //
+    // publishStatus(id) — current state of every publish row for this
+    //   post (one per platform). Returns { allTerminal, publishes: [...] }.
+    //   The composer polls every ~3s until allTerminal === true, then
+    //   shows the final per-platform success/failure result.
+    //
+    // oauthStartUrl(platform, returnTo) — builds the URL to navigate
+    //   the browser to. NOT an XHR — the OAuth dance requires a real
+    //   browser redirect to the platform's consent screen and back to
+    //   our /oauth/<platform>/callback. Returns a string; the caller
+    //   does window.location.href = url (or window.open for a popup).
+    //   The base comes from BASE (the same constant request() uses)
+    //   so the redirect originates from the API origin (not the
+    //   frontend nginx) — that's what the CSRF state binding is
+    //   scoped to.
+    publishPost:     (id,body)=>request("POST", "/social-posts/"+encodeURIComponent(id)+"/publish",{body}),
+    publishStatus:   (id)    =>request("GET",  "/social-posts/"+encodeURIComponent(id)+"/publish-status"),
+    // Retry a single failed publish row. Resets it to pending and
+    // enqueues a fresh BullMQ job (idempotency key includes the new
+    // attempt count). The detail panel's polling effect will pick up
+    // the state change within ~3s of the click.
+    retryPublish:    (id,publishRowId)=>request("POST", "/social-posts/"+encodeURIComponent(id)+"/publish/"+encodeURIComponent(publishRowId)+"/retry"),
+    // Builds the OAuth-start URL the browser navigates to. Maps
+    // platform → OAuth PROVIDER:
+    //   instagram + facebook → meta (one OAuth dance grants both;
+    //     scopes include instagram_basic + page management together)
+    //   tiktok → its own provider (TBD)
+    // Org + agent IDs are passed as query params because the OAuth
+    // start is a full-page browser navigation (no XHR), so the usual
+    // X-Dev-Org-Id / X-Dev-Agent-Id auth headers aren't sent. The
+    // server bakes them into the signed state token; the callback
+    // reads identity from state, not from any request param.
+    oauthStartUrl:   (platform,returnTo)=>{
+      const PROVIDER_FOR={instagram:"meta",facebook:"meta",tiktok:"tiktok"};
+      const provider=PROVIDER_FOR[platform]||platform;
+      const u=new URL(BASE+"/oauth/"+encodeURIComponent(provider)+"/start");
+      if(returnTo)u.searchParams.set("return_to",returnTo);
+      // Pull active agent identity from the same source vApi uses for
+      // its dev-mode header auth.
+      try{
+        const a=window.vApi&&window.vApi.getActiveAgent&&window.vApi.getActiveAgent();
+        if(a&&a.orgId)u.searchParams.set("org_id",a.orgId);
+        if(a&&a.id)   u.searchParams.set("agent_id",a.id);
+      }catch{/* fall through — server will 400 with a clear message */}
+      return u.toString();
+    },
   };
 
   // ── window.vListingsApi — read-only listings catalog ────────────────

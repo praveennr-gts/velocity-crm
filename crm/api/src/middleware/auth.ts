@@ -82,6 +82,13 @@ export async function registerAuth(fastify: FastifyInstance): Promise<void> {
     // so the route is unauthenticated by design. Production hardening
     // will swap to a shared-secret header check inside the route handler.
     if (req.url === '/social-renders/callback') return;
+    // OAuth start + callback. Browser navigates here directly (full
+    // page redirect, NOT an XHR), so it can't send our auth headers.
+    // The /start handler accepts org_id + agent_id as query params and
+    // bakes them into the state token; the /callback handler reads them
+    // back from state. State token is signed + single-use so this is
+    // safe even without preHandler auth.
+    if (req.url.startsWith('/oauth/')) return;
 
     req.scope = jwtConfigured
       ? await extractFromJwt(req)

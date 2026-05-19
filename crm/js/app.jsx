@@ -1300,7 +1300,7 @@ return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave=
     // testers can click into it without leaving the CRM. This URL
     // will be swapped for the real product link when integration
     // lands — see project plan.
-    window.open("http://localhost:8001/affinity_portfolio.html","_blank","noopener,noreferrer");
+    window.open("http://localhost:8001/affinity_listings.html","_blank","noopener,noreferrer");
     return;
   }
   setTn(n);setDc(null);

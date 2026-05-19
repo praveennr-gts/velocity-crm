@@ -35,11 +35,23 @@ export interface AuditInput {
    * combined with the auto-collected request context.
    */
   metadata?: Record<string, unknown>;
+  /**
+   * Optional explicit identity, used when request.scope isn't available —
+   * e.g., OAuth callback routes (auth middleware bypassed, identity comes
+   * from the signed state token). Falls back to request.scope when omitted.
+   */
+  orgId?: string;
+  agentId?: string;
 }
 
 export async function recordAudit(input: AuditInput): Promise<void> {
   const { request, action, entityType, entityId, before, after, metadata } = input;
-  const { orgId, agentId } = request.scope;
+  const orgId   = input.orgId   ?? request.scope?.orgId;
+  const agentId = input.agentId ?? request.scope?.agentId;
+  if (!orgId) {
+    request.log.warn({ action, entityType, entityId }, 'audit skipped — no orgId in scope or input');
+    return;
+  }
 
   try {
     await db.insert(schema.auditEvents).values({

@@ -18,7 +18,7 @@ post videos (Stage 4 of the Social Marketing rollout).
 ## What to download (15 minutes, no signup)
 
 The manifest expects 15 tracks across 5 mood styles. All listed
-tracks are **free, commercial-use OK, post-safe on IG/TikTok/LinkedIn,
+tracks are **free, commercial-use OK, post-safe on IG/TikTok,
 no attribution required** — that's the only kind we accept here.
 
 ### Source

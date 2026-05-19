@@ -33,6 +33,9 @@ import { promises as fs, createReadStream, statSync } from 'node:fs';
 import { join as joinPath, normalize as normalizePath } from 'node:path';
 import { listingsDb, schema as listingsSchema } from '../db/listings-client.js';
 import { synthesizeVoice, isAzureSpeechLive } from '../lib/azure-speech.js';
+import { enqueuePublish, PUBLISH_PRIORITY } from '../lib/social-publish-queue.js';
+import { resolvePublicVideoUrl } from '../lib/public-video-url.js';
+import { isPlatformLive } from '../lib/publishers/registry.js';
 import { generateCopy, isAnthropicLive, lintCopy } from '../lib/anthropic.js';
 
 // ── Zod schemas ─────────────────────────────────────────────────────────────
@@ -40,7 +43,7 @@ const POST_TYPES    = ['video', 'carousel', 'photo'] as const;
 const ASPECT_RATIOS = ['9:16', '1:1', '16:9']        as const;
 const TONES         = ['energetic', 'cinematic', 'luxury'] as const;
 const STATUSES      = ['draft', 'scheduled', 'publishing', 'published', 'failed', 'archived'] as const;
-const PLATFORMS     = ['instagram', 'facebook', 'tiktok', 'linkedin', 'youtube'] as const;
+const PLATFORMS     = ['instagram', 'facebook', 'tiktok', 'youtube'] as const;
 
 // CustomStatus is the colored pill the agent customizes — { label, color }.
 const CustomStatusBody = z.object({
@@ -347,60 +350,11 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     return { ok: true };
   });
 
-  // ─── Publish ─────────────────────────────────────────────────────────────
-  // Phase 1 (this commit): records the publish INTENT — creates one
-  // social_post_publishes row per selected platform with status='pending'
-  // and flips the post's status to 'publishing'. The actual upload + post
-  // happens in Stage 5 (Meta) / Stage 6 (TikTok/LinkedIn) of the Phase 2
-  // roadmap. Until then, these pending rows are just records of intent.
-  f.post('/social-posts/:id/publish', { schema: { params: IdParams } }, async (req, reply) => {
-    const { orgId, agentId } = req.scope;
-    const { id } = req.params;
-
-    const existing = await db.select().from(schema.socialPosts).where(and(
-      eq(schema.socialPosts.id, id),
-      eq(schema.socialPosts.orgId, orgId),
-      eq(schema.socialPosts.agentId, agentId),
-      isNull(schema.socialPosts.deletedAt),
-    )).limit(1);
-    if (existing.length === 0) return reply.notFound('Social post not found');
-
-    const post = existing[0]!;
-    const platforms = Array.isArray(post.platforms) ? post.platforms : [];
-    if (platforms.length === 0) {
-      return reply.badRequest('Post has no target platforms selected');
-    }
-
-    // Mark the post as publishing.
-    await db.update(schema.socialPosts)
-      .set({ status: 'publishing' })
-      .where(eq(schema.socialPosts.id, id));
-
-    // Create one pending publish row per platform. Idempotent-ish: we
-    // don't dedupe here because a re-publish is a legitimate user action
-    // (e.g., the agent fixes a failed post and re-publishes).
-    const publishRows = platforms.map(p => ({
-      orgId,
-      postId: id,
-      agentId,
-      platform: p,
-      status: 'pending',
-    }));
-
-    const created = await db.insert(schema.socialPostPublishes)
-      .values(publishRows)
-      .returning();
-
-    await recordAudit({
-      request: req,
-      action: 'publish_queued',
-      entityType: 'social_post',
-      entityId: id,
-      metadata: { platforms },
-    });
-
-    return { ok: true, publishes: created };
-  });
+  // The legacy "Phase 1" POST /social-posts/:id/publish placeholder was
+  // removed in the social-publishing branch — the real implementation
+  // (which enqueues real BullMQ jobs against MetaPublisher) lives
+  // further down in this file. Two registrations of the same route
+  // were causing FST_ERR_DUPLICATED_ROUTE on API boot.
 
   // ─── Render progress ─────────────────────────────────────────────────────
   // Returns the current progress (0-100) and state of the most recent
@@ -720,10 +674,15 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       // it directly. For now we pass it through and let the worker
       // decode the base64 (TODO: standardize on http(s):// URLs only).
       // Music URL: the worker mounts the API's /app/static/music
-      // volume so it can read MP3 files by local path. Translate the
-      // selectedTrack id to that path.
+      // volume so it can read MP3 files by local path. Use the
+      // selectedTrack.file (the actual on-disk filename) rather than
+      // synthesizing one from the id — file names follow the track
+      // TITLE convention now (e.g. "You Got Jazz.mp3"), not the
+      // legacy "<id>.mp3" pattern. Building the path from id would
+      // produce "/static/music/lounge-1.mp3" which doesn't exist
+      // (the file is "cinematic-1.mp3") and ffmpeg fails the mux.
       const musicLocalPath = selectedTrack
-        ? `/static/music/${selectedTrack.id}.mp3`
+        ? `/static/music/${selectedTrack.file}`
         : null;
 
       const { enqueueRender } = await import('../lib/render-queue.js');
@@ -1434,4 +1393,364 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
 
     return { ok: true, text, mock: result.mock, maxChars };
   });
+
+  // ─── Publish ─────────────────────────────────────────────────────────────
+  // POST /social-posts/:id/publish — body: { platforms: ['instagram', 'facebook'] }
+  //
+  // Flow:
+  //   1. Validate post is rendered (has rendered_video_url) and the agent
+  //      has connected accounts for every requested platform
+  //   2. Resolve the public video URL (host-rewrite localhost → public)
+  //   3. INSERT one social_post_publishes row per (platform, account)
+  //   4. Enqueue one BullMQ job per row
+  //   5. Update post status → 'publishing'
+  //   6. Return the publish row ids so the composer can start polling
+  //
+  // Errors before any state change:
+  //   422 — post not rendered yet
+  //   422 — requested platform not connected
+  //   400 — empty platforms array
+  //   500 — Redis unreachable (queue rejects)
+  const PublishBody = z.object({
+    platforms: z.array(z.enum(['instagram', 'facebook', 'tiktok', 'youtube'])).min(1).max(4),
+  });
+
+  f.post('/social-posts/:id/publish', {
+    schema: { params: IdParams, body: PublishBody },
+  }, async (req, reply) => {
+    const { orgId, agentId } = req.scope;
+    const { id: postId } = req.params;
+    const { platforms } = req.body;
+
+    // 1. Load the post + verify ownership + verify render is done.
+    const postRows = await db.select().from(schema.socialPosts).where(and(
+      eq(schema.socialPosts.id, postId),
+      eq(schema.socialPosts.orgId, orgId),
+      eq(schema.socialPosts.agentId, agentId),
+      isNull(schema.socialPosts.deletedAt),
+    )).limit(1);
+    if (postRows.length === 0) return reply.notFound('Post not found');
+    const post = postRows[0]!;
+
+    if (!post.renderedVideoUrl) {
+      return reply.unprocessableEntity(
+        'Post is not rendered yet. Wait for the render to finish, then publish.',
+      );
+    }
+
+    // 2. Resolve the public video URL.
+    //
+    // The render-worker writes MP4s to either:
+    //   • local nginx (dev) at http://localhost:8000/renders/...
+    //   • Cloudflare R2 (prod) at https://r2.../renders/...
+    //
+    // Meta + other platforms need a publicly-reachable URL. In dev,
+    // PUBLIC_VIDEO_BASE_URL is expected to point at an ngrok or
+    // cloudflared tunnel that maps to localhost:8000. In prod, R2's
+    // public URL is used directly (already public) and the rewrite
+    // is a no-op.
+    const publicVideoUrl = resolvePublicVideoUrl(post.renderedVideoUrl);
+
+    // 3. For each requested platform: find a connected account, check
+    //    the publisher is wired up, build the publish-row insert payload.
+    const accountByPlatform = new Map<string, typeof schema.socialAccounts.$inferSelect>();
+    for (const platform of platforms) {
+      if (!isPlatformLive(platform)) {
+        return reply.unprocessableEntity(
+          `Platform '${platform}' is not connectable in this environment ` +
+          `(credentials missing). Set the required env vars and restart the API.`,
+        );
+      }
+      const accountRows = await db.select().from(schema.socialAccounts).where(and(
+        eq(schema.socialAccounts.orgId, orgId),
+        eq(schema.socialAccounts.agentId, agentId),
+        eq(schema.socialAccounts.platform, platform),
+        isNull(schema.socialAccounts.deletedAt),
+        isNull(schema.socialAccounts.disconnectedAt),
+      )).orderBy(desc(schema.socialAccounts.lastUsedAt)).limit(1);
+      if (accountRows.length === 0) {
+        return reply.unprocessableEntity(
+          `No connected ${platform} account found. Connect one at /connected-accounts.html first.`,
+        );
+      }
+      accountByPlatform.set(platform, accountRows[0]!);
+    }
+
+    // 4. Insert publish rows (one per platform). Single transactional
+    //    insert so we don't leave half-created rows if one fails.
+    const inserts = platforms.map(platform => {
+      const account = accountByPlatform.get(platform)!;
+      return {
+        orgId,
+        agentId,
+        postId,
+        platform,
+        socialAccountId: account.id,
+        status: 'pending' as const,
+      };
+    });
+    const insertedRows = await db.insert(schema.socialPostPublishes)
+      .values(inserts)
+      .returning();
+
+    // 5. Enqueue jobs. If Redis is down the enqueue throws; we've
+    //    already inserted the rows so the agent will see them in
+    //    'pending' forever until they manually retry. Trade-off:
+    //    better UX than rolling back the inserts (which would lose
+    //    the audit trail of the attempt).
+    const jobIds: string[] = [];
+    for (const row of insertedRows) {
+      const account = accountByPlatform.get(row.platform)!;
+      try {
+        const jobId = await enqueuePublish({
+          publishRowId:   row.id,
+          postId,
+          accountId:      account.id,
+          platform:       row.platform,
+          orgId,
+          agentId,
+          videoUrl:       publicVideoUrl,
+          idempotencyKey: `${postId}:${row.platform}:${account.id}`,
+        }, {
+          priority:    PUBLISH_PRIORITY.INTERACTIVE,
+          scheduledAt: post.scheduledAt ?? undefined,
+        });
+        jobIds.push(jobId);
+      } catch (err: any) {
+        req.log.error({ err, publishRowId: row.id }, 'failed to enqueue publish job');
+        // Mark the row failed so the UI shows the issue immediately
+        // rather than waiting for the agent to wonder why nothing's
+        // happening.
+        await db.update(schema.socialPostPublishes).set({
+          status:       'failed',
+          errorCode:    'enqueue_failed',
+          errorMessage: err?.message ?? 'Redis unavailable',
+        }).where(eq(schema.socialPostPublishes.id, row.id));
+      }
+    }
+
+    // 6. Flip post status to publishing (or stay scheduled if future-dated).
+    const newStatus = post.scheduledAt && post.scheduledAt.getTime() > Date.now()
+      ? 'scheduled'
+      : 'publishing';
+    await db.update(schema.socialPosts)
+      .set({ status: newStatus })
+      .where(eq(schema.socialPosts.id, postId));
+
+    await recordAudit({
+      request: req,
+      action: 'other',
+      entityType: 'social_post',
+      entityId: postId,
+      metadata: {
+        event: 'publish_requested',
+        platforms,
+        publishRowIds: insertedRows.map(r => r.id),
+        scheduledAt:   post.scheduledAt?.toISOString() ?? null,
+      },
+    });
+
+    reply.code(202);
+    return {
+      ok: true,
+      status: newStatus,
+      publishes: insertedRows.map(r => ({
+        id:       r.id,
+        platform: r.platform,
+        status:   r.status,
+      })),
+    };
+  });
+
+  // ─── Publish status (polling) ────────────────────────────────────────────
+  // GET /social-posts/:id/publish-status
+  //
+  // Returns the array of per-platform publish rows so the composer can
+  // show "Posted to ▣ IG ▣ FB ✗ TikTok" without a separate query per
+  // platform. Polled by the composer every ~3s after a publish kick-off
+  // until every row is terminal (posted or failed).
+  f.get('/social-posts/:id/publish-status', { schema: { params: IdParams } }, async (req, reply) => {
+    const { orgId, agentId } = req.scope;
+    const { id: postId } = req.params;
+
+    // Scope check via a single join — confirms the post belongs to the
+    // agent before we expose its publish rows.
+    const postRows = await db.select({ id: schema.socialPosts.id })
+      .from(schema.socialPosts)
+      .where(and(
+        eq(schema.socialPosts.id, postId),
+        eq(schema.socialPosts.orgId, orgId),
+        eq(schema.socialPosts.agentId, agentId),
+        isNull(schema.socialPosts.deletedAt),
+      ))
+      .limit(1);
+    if (postRows.length === 0) return reply.notFound('Post not found');
+
+    const rows = await db.select({
+      id:                schema.socialPostPublishes.id,
+      platform:          schema.socialPostPublishes.platform,
+      status:            schema.socialPostPublishes.status,
+      externalPostId:    schema.socialPostPublishes.externalPostId,
+      externalPermalink: schema.socialPostPublishes.externalPermalink,
+      errorCode:         schema.socialPostPublishes.errorCode,
+      errorMessage:      schema.socialPostPublishes.errorMessage,
+      retryCount:        schema.socialPostPublishes.retryCount,
+      nextRetryAt:       schema.socialPostPublishes.nextRetryAt,
+      queuedAt:          schema.socialPostPublishes.queuedAt,
+      attemptedAt:       schema.socialPostPublishes.attemptedAt,
+      postedAt:          schema.socialPostPublishes.postedAt,
+    })
+      .from(schema.socialPostPublishes)
+      .where(eq(schema.socialPostPublishes.postId, postId))
+      .orderBy(desc(schema.socialPostPublishes.queuedAt));
+
+    // Terminal rows = posted or failed. If ALL rows are terminal the
+    // frontend can stop polling.
+    const allTerminal = rows.every(r => r.status === 'posted' || r.status === 'failed');
+
+    return {
+      ok: true,
+      allTerminal,
+      publishes: rows,
+    };
+  });
+
+  // ─── Retry a failed publish row (per-platform) ─────────────────────────
+  // POST /social-posts/:id/publish/:publishRowId/retry
+  //
+  // The bulk Publish endpoint fans out to every requested platform; if
+  // ONE platform fails (rate limit, transient API error, expired token
+  // we already refreshed) the agent wants to retry just that one rather
+  // than re-publishing everything. This endpoint targets a single
+  // social_post_publishes row.
+  //
+  // Guards:
+  //   • Row status must be 'failed'   (no retrying in-flight rows)
+  //   • Post must still be rendered   (URL valid for the platform fetch)
+  //   • Account must still be connected (no orphaned token retries)
+  //
+  // Idempotency key includes retryCount + 1 so BullMQ accepts the new
+  // job — the original key sits in the completed/failed history and
+  // would otherwise be deduped.
+  const RetryParams = z.object({
+    id:             z.string().uuid(),
+    publishRowId:   z.string().uuid(),
+  });
+  f.post('/social-posts/:id/publish/:publishRowId/retry', {
+    schema: { params: RetryParams },
+  }, async (req, reply) => {
+    const { orgId, agentId } = req.scope;
+    const { id: postId, publishRowId } = req.params;
+
+    const rows = await db.select().from(schema.socialPostPublishes).where(and(
+      eq(schema.socialPostPublishes.id, publishRowId),
+      eq(schema.socialPostPublishes.postId, postId),
+      eq(schema.socialPostPublishes.orgId, orgId),
+      eq(schema.socialPostPublishes.agentId, agentId),
+    )).limit(1);
+    if (rows.length === 0) return reply.notFound('Publish not found');
+    const row = rows[0]!;
+    if (row.status !== 'failed') {
+      return reply.unprocessableEntity(
+        `Only failed publishes can be retried (current status: ${row.status})`,
+      );
+    }
+
+    const postRows = await db.select().from(schema.socialPosts).where(and(
+      eq(schema.socialPosts.id, postId),
+      isNull(schema.socialPosts.deletedAt),
+    )).limit(1);
+    if (postRows.length === 0) return reply.notFound('Post not found');
+    const post = postRows[0]!;
+    if (!post.renderedVideoUrl) {
+      return reply.unprocessableEntity('Post has no rendered video to publish');
+    }
+
+    // socialAccountId is nullable (FK uses ON DELETE SET NULL so a
+    // deleted account doesn't orphan the publish row). A null here
+    // means the original account is gone — the agent needs to reconnect
+    // before we can retry.
+    if (!row.socialAccountId) {
+      return reply.unprocessableEntity(
+        'The connected account for this platform was removed. Reconnect, then publish again.',
+      );
+    }
+    const accountRows = await db.select().from(schema.socialAccounts).where(and(
+      eq(schema.socialAccounts.id, row.socialAccountId),
+      isNull(schema.socialAccounts.deletedAt),
+      isNull(schema.socialAccounts.disconnectedAt),
+    )).limit(1);
+    if (accountRows.length === 0) {
+      return reply.unprocessableEntity(
+        'The connected account for this platform is no longer available. Reconnect, then publish again.',
+      );
+    }
+    const account = accountRows[0]!;
+    const attempt = (row.retryCount ?? 0) + 1;
+
+    // Reset row state BEFORE enqueue so the UI flips to pending the
+    // moment the agent clicks — even if Redis is slow.
+    await db.update(schema.socialPostPublishes).set({
+      status:       'pending',
+      errorCode:    null,
+      errorMessage: null,
+      retryCount:   attempt,
+      nextRetryAt:  null,
+    }).where(eq(schema.socialPostPublishes.id, publishRowId));
+
+    const publicVideoUrl = resolvePublicVideoUrl(post.renderedVideoUrl);
+    try {
+      await enqueuePublish({
+        publishRowId:   row.id,
+        postId,
+        accountId:      account.id,
+        platform:       row.platform,
+        orgId,
+        agentId,
+        videoUrl:       publicVideoUrl,
+        idempotencyKey: `${postId}:${row.platform}:${account.id}:retry${attempt}`,
+      }, { priority: PUBLISH_PRIORITY.INTERACTIVE });
+    } catch (err: any) {
+      req.log.error({ err, publishRowId }, 'retry enqueue failed');
+      await db.update(schema.socialPostPublishes).set({
+        status:       'failed',
+        errorCode:    'enqueue_failed',
+        errorMessage: err?.message ?? 'Redis unavailable',
+      }).where(eq(schema.socialPostPublishes.id, publishRowId));
+      return reply.serviceUnavailable('Publish queue unavailable — try again in a moment.');
+    }
+
+    await recordAudit({
+      request:    req,
+      action:     'other',
+      entityType: 'social_post',
+      entityId:   postId,
+      metadata:   { event: 'publish_retried', publishRowId, platform: row.platform, attempt },
+    });
+
+    reply.code(202);
+    return { ok: true, status: 'pending', attempt };
+  });
 }
+
+/**
+ * Translate a rendered_video_url (possibly localhost) into a URL that
+ * Meta / other platform servers can reach from the public internet.
+ *
+ * Rules:
+ *   1. If the URL is already absolute https://... and doesn't reference
+ *      localhost, return it unchanged (R2 / production CDN case).
+ *   2. If PUBLIC_VIDEO_BASE_URL is set, replace the URL's
+ *      protocol+host:port with that base. This is the ngrok / cloudflared
+ *      dev path: the agent's local frontend at http://localhost:8000/...
+ *      becomes https://<ngrok-id>.ngrok.io/... .
+ *   3. Otherwise return the URL unchanged — the publish worker will
+ *      log a warning because Meta won't be able to fetch it.
+ *
+ * Implementation note: we only rewrite the host. Path, query, hash are
+ * preserved so the same MP4 file is fetched, just from a public host.
+ */
+// resolvePublicVideoUrl moved to lib/public-video-url.ts so the
+// scheduled-publish sweeper can reuse it. Re-exported below as a
+// no-op shim during the refactor — remove once all in-route callers
+// switch to the lib import directly.

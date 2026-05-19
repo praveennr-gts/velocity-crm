@@ -70,6 +70,14 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # env_file ensures the .env values reach the container directly,
+    # overriding any host-shell environment variables of the same name.
+    # Without this, ${VAR:-} substitution in `environment:` below would
+    # pick up host-shell-set-but-empty values (e.g. a stray empty
+    # ANTHROPIC_API_KEY in the user's Windows env) and clobber the
+    # value in .env. env_file precedence means .env always wins.
+    env_file:
+      - .env
     environment:
       DATABASE_URL:           postgres://postgres:postgres@postgres:5432/velocity
       LISTINGS_DATABASE_URL:  postgres://postgres:postgres@postgres:5432/velocity_listings
@@ -85,7 +93,28 @@ services:
       SHOTSTACK_ENV:          ${SHOTSTACK_ENV:-stage}
       AZURE_SPEECH_KEY:       ${AZURE_SPEECH_KEY:-}
       AZURE_SPEECH_REGION:    ${AZURE_SPEECH_REGION:-eastus}
-      ANTHROPIC_API_KEY:      ${ANTHROPIC_API_KEY:-}
+      # ANTHROPIC_API_KEY intentionally NOT listed here. The host-shell
+      # has a stale empty `ANTHROPIC_API_KEY=` from another tool (e.g.
+      # Claude Code CLI) that would clobber the .env value via the
+      # ${VAR:-} substitution. env_file (above) loads .env directly,
+      # bypassing the host-shell precedence problem.
+      # ── Social Publishing — Phase A ─────────────────────────────────
+      # Token encryption (AES-256-GCM at the API boundary). REQUIRED in
+      # any env that touches social_accounts. Without it, encryption
+      # falls back to a dev key with a loud warning. Generate via:
+      #   docker exec velocity-api node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+      OAUTH_TOKEN_KEY:         ${OAUTH_TOKEN_KEY:-}
+      # Meta (Instagram + Facebook) creds. Empty → registry falls back
+      # to MockPublisher in dev (NODE_ENV!='production'), throws in prod.
+      META_APP_ID:             ${META_APP_ID:-}
+      META_APP_SECRET:         ${META_APP_SECRET:-}
+      META_OAUTH_REDIRECT_URI: ${META_OAUTH_REDIRECT_URI:-}
+      # Public URL platforms use to fetch the rendered MP4 (ngrok in
+      # dev, R2 in prod). Empty → publisher passes through the
+      # rendered URL unchanged, which won't work for Meta.
+      PUBLIC_VIDEO_BASE_URL:   ${PUBLIC_VIDEO_BASE_URL:-}
+      # Dev escape hatch for OAuth discovery — see oauth.ts.
+      META_KNOWN_PAGE_IDS:     ${META_KNOWN_PAGE_IDS:-}
     ports:
       - "3000:3000"
 
@@ -185,7 +214,15 @@ services:
       - "8000:80"
     volumes:
       # The CRM app shell — every HTML / JSX file the browser loads.
-      - .:/usr/share/nginx/html:ro
+      # No :ro flag because we need to mount the help/ subfolder below
+      # (docker can't create a mountpoint inside a read-only volume).
+      # nginx never writes to its document root, so writable is fine.
+      - .:/usr/share/nginx/html
+      # Help system — the velocity_crm.html shell references
+      # ../help/velocity-help.js + ../help/tours/dashboard.js. The
+      # `../` traversal can't escape the nginx root, so we mount the
+      # adjacent help/ directory into a /help path under nginx's root.
+      - ../help:/usr/share/nginx/html/help:ro
       # Rendered MP4s — read-only so a misbehaving browser can't
       # accidentally delete files. Worker writes to the same volume.
       - velocity-renders:/usr/share/nginx/html/renders:ro

@@ -19,7 +19,12 @@ import { eventsRoutes } from './routes/events.js';
 import { listingsRoutes } from './routes/listings.js';
 import { socialPostsRoutes } from './routes/social-posts.js';
 import { socialAccountsRoutes } from './routes/social-accounts.js';
+import { oauthRoutes } from './routes/oauth.js';
 import { startEventsBus } from './lib/events-bus.js';
+import { startSocialPublishWorker, stopSocialPublishWorker } from './workers/social-publish-worker.js';
+import { startScheduledPublishSweeper, stopScheduledPublishSweeper } from './workers/scheduled-publish-sweeper.js';
+import { closePublishQueue } from './lib/social-publish-queue.js';
+import { closeRedisClient } from './lib/redis-client.js';
 import { pool } from './db/client.js';
 import { listingsPool } from './db/listings-client.js';
 
@@ -69,17 +74,35 @@ await app.register(eventsRoutes);
 await app.register(listingsRoutes);
 await app.register(socialPostsRoutes);
 await app.register(socialAccountsRoutes);
+await app.register(oauthRoutes);
 
 // Boot the LISTEN/NOTIFY bridge for real-time agent events. Connects to
 // the Portfolio DB on a dedicated client and feeds in-process SSE
 // subscribers. No-ops gracefully if PORTFOLIO_DATABASE_URL isn't set.
 await startEventsBus();
 
+// Boot the social-publish BullMQ worker in-process. Network-bound work,
+// runs alongside Fastify without competing for resources. Lift to a
+// dedicated process later if publish volume grows.
+startSocialPublishWorker();
+
+// Periodic sweeper that fires scheduled posts whose time has come. Runs
+// in-process; logs (and never crashes the server) on per-post errors.
+// Override interval via SCHEDULED_PUBLISH_SWEEP_MS (default 30s).
+startScheduledPublishSweeper(app.log);
+
 // Graceful shutdown.
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'shutting down');
   try {
+    // Order matters: stop accepting new work first (HTTP + queue
+    // consumer), then drain Redis + DB connections last so any
+    // in-flight queries / publishes can finish cleanly.
     await app.close();
+    stopScheduledPublishSweeper();
+    await stopSocialPublishWorker();
+    await closePublishQueue();
+    await closeRedisClient();
     await pool.end();
     if (listingsPool) await listingsPool.end();
     process.exit(0);

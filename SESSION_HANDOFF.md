@@ -2,11 +2,78 @@
 
 Current snapshot of project state for AI agent continuity. **If you're picking up a session after a context loss, read this end-to-end first.** Then check `git log --oneline` and `CLAUDE.md`.
 
-Last updated: **May 14, 2026** — Affinity saved-search listing tools (Phases 1–3) on branch `affinity-search-results`.
+Last updated: **May 19, 2026** — Social Studio polish + publishing pipeline + LinkedIn removal on branch `add-social-publishing`.
 
 ---
 
-## Active branch — `affinity-search-results`
+## Active branch — `add-social-publishing` (current, May 17–19)
+
+Latest commits: `7bbd598` (composer polish), `86ded6b` (Social Studio polish — schedule UX, hashtag fix, LinkedIn removal). 6 commits ahead of `origin/add-social-publishing` — **not yet pushed**.
+
+### What shipped (May 17–19)
+
+End-to-end social publishing flow is now functional. Key surfaces:
+
+- **Schedule UX**: explicit Manual/Schedule toggle on the composer's Publish row. Toggle off = save as draft, agent publishes manually from the rendered post card. Toggle on = reveals Date + Time pickers with 30-min lead-time + past-time hiding; saves with `scheduled_at` set so the BullMQ `scheduled-publish-sweeper` auto-fires it at the chosen time.
+- **AI Generate caption hashtag preservation** — system prompt now hard-requires 4–6 hashtags, user prompt uses "Target length" instead of "Maximum" so Claude doesn't drop them. `trimToBudget` in `crm/api/src/lib/anthropic.ts` is hashtag-aware (detects a trailing `#tag #tag` line and trims body only, never slicing hashtags). Caption budget = 350 chars, Claude max = 400 (budget + 50 headroom).
+- **Status field color picker**: 5 swatches in submenu (Gold / Green / Blue / Red / Transparent) as circles; field swatch is a rounded square. Custom row = transparent. Pill renders with `rgba(15,23,32,.15)` frosted backdrop when transparent.
+- **LinkedIn fully removed** from the publishing pipeline (frontend SOCIAL_PLATFORMS, PLATFORM_KEYS, CAPTION_HARD_CAPS, PlatformGlyph; backend SupportedPlatform union, registry, sweeper set, route enums). Contact-side LinkedIn URL fields + Gmail sync intentionally kept — those are CRM-contact things, unrelated to listing publishing.
+- **Modal composer polish**: outside-click no longer closes (X only), sqft uses comma separator, status pill `top: 26` to clear mobile IG account info overlay, mute button bumped to 32×32, platform icons rebalanced (`(connected && on) ? .98 : .45` opacity).
+- **Landing page polish**: hero subtitle reworked, "60 seconds" not "30", Recent Posts in title case, connected-accounts chip strip centered under the 3 hero images via a 272px width container.
+
+### Publishing pipeline — fully wired end-to-end
+
+Infrastructure existed from earlier Phase A; we added the consumer UX. Components:
+
+- `POST /social-posts/:id/publish` — manual publish; fans out one BullMQ job per selected platform
+- `GET /social-posts/:id/publish-status` — polled by the detail panel to update per-platform chips
+- `POST /social-posts/:id/publish/:publishRowId/retry` — per-platform retry on failed rows
+- `scheduled-publish-sweeper.ts` — boots from `server.ts`, polls every 30s for scheduled posts whose render is complete and time has arrived, then fans out same as manual
+- `MetaPublisher.ts` — only live publisher (Instagram + Facebook). TikTok / YouTube fall through to mock or throw in prod.
+
+### Phase 1 platform list (final per marketing)
+
+- **Instagram + Facebook**: live via Meta publisher. Need Meta App Review (`instagram_content_publish`, `pages_manage_posts`) for production users.
+- **TikTok**: kept in UI + queue, publisher not yet built. Needs TikTok Content Posting API app review.
+- **LinkedIn**: REMOVED entirely. Agents don't post listings there.
+- **YouTube**: deferred to a separate "Property Video for Website + YouTube" project (16:9 format, different surface).
+
+### What's open / next-up
+
+- **TikTok publisher implementation** + TikTok app approval — biggest near-term unlock
+- **Meta App Review** — submit + screencast + business verification for IG + FB production
+- **MLS listings sync** — **Jeya's first deliverable**. Replace seed data in `velocity_listings.listings` with live MLS pull. Schema diff + sync mechanism + conflict resolution.
+- **Render-side consistency sweep** — `crm/render/src/SocialPostComposition.tsx` uses absolute positioning; the preview spacing tweaks from this session (stats↔price gap, status pill top, sqft commas — sqft already had it) should be reflected in the MP4 render for visual parity. Stats `marginTop`, status pill top, price-stats gap all worth one focused pass.
+- **Manual Publish CTA on rendered card** — `PostDetailPanel` has the Publish button + per-platform chips + polling already. Verify it works for drafts on a real run.
+- **`publishedAt` column** — `social_posts.firstPublishedAt` exists; surface it in the UI so the post card shows "Published Apr 17 9:00 AM" vs "Draft."
+
+### Key files touched this session
+
+- `crm/js/social-marketing.jsx` — 1k+ lines of changes (composer modal, schedule UX, status field, landing page)
+- `crm/api/src/lib/anthropic.ts` — caption prompt + `trimToBudget` hashtag preservation
+- `crm/api/src/lib/publishers/registry.ts` + `crm/api/src/workers/scheduled-publish-sweeper.ts` — LinkedIn removal from type union + sweeper supported set
+- `crm/api/src/routes/social-posts.ts`, `social-accounts.ts` — z.enum platform lists
+- `crm/js/data.js` — seed post `platforms[]` arrays (LinkedIn removed)
+- `crm/velocity_crm.html` — cache buster bumped to `v=321`
+
+### Verification
+
+```
+docker exec velocity-api node -e "console.log('ANTHROPIC:', (process.env.ANTHROPIC_API_KEY||'').length, 'AZURE:', (process.env.AZURE_SPEECH_KEY||'').length)"
+# Expect: ANTHROPIC: 108  AZURE: 84
+```
+
+Open `velocity_crm.html`, navigate to Social Marketing, pick Burnt Point listing, open composer, click AI Generate caption — expect hashtags in output. Toggle Schedule → pick today + future time → save → sweeper should fire publish at scheduled time (verify with `docker logs velocity-api`).
+
+### Onboarding new collaborators
+
+- **Jeya (DB)**: see `VELOCITY_CRM_JEYA_ACCESS_HANDOFF.pdf` at project root. Scope: `crm/api/src/db/`, `crm/db/migrations/`, `crm/listings/db/`, listings API routes.
+- **Alex (frontend)**: continues on `crm/js/*` and `crm/*.html`. Avoid touching DB schema or migrations.
+- **Shared seam**: `crm/api/src/routes/*.ts` — API contract changes get documented in PR descriptions.
+
+---
+
+## Active branch (PREVIOUS) — `affinity-search-results`
 
 Worktree: `/Users/arekkusu/Dev/velocity-crm/.claude/worktrees/kind-perlman-4877a7`. Tracking `origin/affinity-search-results`. Latest commit: `41bb5cf` ("Affinity: saved-search listing tools (Phases 1–3)").
 
