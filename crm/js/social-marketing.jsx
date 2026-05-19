@@ -929,7 +929,7 @@ function CarouselOrPhotoPreview({photos,photoCount,postType,aspectStyle,aspectRa
             </div>
           );
         })()}
-        <div style={{position:"absolute",left:18,right:18,bottom:26,display:"flex",flexDirection:"column",gap:12,pointerEvents:"none"}}>
+        <div style={{position:"absolute",left:18,right:18,bottom:26,display:"flex",flexDirection:"column",gap:8,pointerEvents:"none"}}>
           {(!hideHeadline||!hideSubhead)&&(
             <div style={{color:"#fff",fontSize:aspectRatio==="9:16"?20:18,fontWeight:700,lineHeight:1.2,letterSpacing:"-0.01em",textShadow:"0 2px 8px rgba(0,0,0,.5)"}}>
               {!hideHeadline&&resolvedHeadline}
@@ -1474,7 +1474,7 @@ function AnimatedPostPreview({listing,agent,aspectRatio,headline,subhead,statusT
             TOTAL_MS, not SLOT_MS) so the agent's eye isn't constantly
             re-reading the same text every photo. They fade in early,
             hold across photos 1-7, fade out before the agent end card. */}
-        <div style={{position:"absolute",left:18,right:18,bottom:26,display:"flex",flexDirection:"column",gap:12,pointerEvents:"none"}}>
+        <div style={{position:"absolute",left:18,right:18,bottom:26,display:"flex",flexDirection:"column",gap:8,pointerEvents:"none"}}>
           {/* Address + city */}
           {(!hideHeadline||!hideSubhead)&&<div className="vp-address" style={{color:"#fff",fontSize:aspectRatio==="9:16"?20:18,fontWeight:700,lineHeight:1.2,letterSpacing:"-0.01em",textShadow:"0 2px 8px rgba(0,0,0,.5)",opacity:0,animation:`vp-address ${TOTAL_MS}ms ease-in-out infinite`}}>
             {!hideHeadline&&resolvedHeadline}
@@ -5199,7 +5199,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       <Tip
                         text="A post of up to 350 characters is recommended to give context at a glance — the video tells the story."
                         pos="top" delay={400} portal persistent
-                        tipStyle={{maxWidth:260,whiteSpace:"normal",fontSize:12,lineHeight:1.5,padding:"8px 12px"}}
+                        tipStyle={{maxWidth:220,whiteSpace:"normal",fontSize:12,lineHeight:1.5,padding:"8px 12px"}}
                       >
                         <div className="v-charcount" style={{fontSize:11,letterSpacing:".2px",fontWeight:500,transition:"color .15s",color:"#64748b",cursor:"pointer"}}>
                           {/* No amber on over-budget for captions — going
@@ -5335,7 +5335,7 @@ function SocialPostGenerator({listing,agent,initialPost,onClose,onSave,setToast}
                       <Tip
                         text="Recommended narration length so the voice finishes around 30% before the video ends, leaving room for the music to close. Max is nearly the entire length of the video."
                         pos="top" delay={400} portal persistent
-                        tipStyle={{maxWidth:260,whiteSpace:"normal",fontSize:12,lineHeight:1.5,padding:"8px 12px"}}
+                        tipStyle={{maxWidth:290,whiteSpace:"normal",fontSize:12,lineHeight:1.5,padding:"8px 12px"}}
                       >
                         <div className="v-charcount" style={{fontSize:11,letterSpacing:".2px",fontWeight:over?700:500,transition:"color .15s",color:"#64748b",cursor:"pointer"}}>
                           {/* When Max is red (at/over cap), neutralize
@@ -7820,7 +7820,7 @@ function SocialMarketingPage({listings,agent,setToast}){
                 excess padding between button edge and icon. Same
                 trick as the 26px overlay on rendered cards
                 (translate(-1px, 1px)), scaled for the smaller icon. */}
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f4bd58" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0,marginLeft:-12}}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f4bd58" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0,marginLeft:-18}}>
               <line x1="22" y1="2" x2="11" y2="13"/>
               <polygon points="22 2 15 22 11 13 2 9 22 2"/>
             </svg>
