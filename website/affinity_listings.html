@@ -14,6 +14,7 @@
      and is symlinked into website/js/marketing/ so the static server can reach
      it without escaping its serving root. -->
 <link rel="stylesheet" href="js/marketing/marketing.css?v=1"/>
+<link rel="stylesheet" href="css/portfolio-drawer.css?v=2"/>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="js/marketing/templates.js?v=1"></script>
@@ -45,7 +46,9 @@ button{font-family:inherit}
 img,svg{display:block}
 input{font-family:inherit}
 
-/* ── Header ── */
+/* ── Header ── Light bg, dark text. The right cluster (search · profile ·
+   US flag) follows Figma node 6:462 → 8:91: 23px gap, 7px padding, 16×16
+   icons (flag 16×14). */
 .site-hdr{background:#fff;border-bottom:1px solid var(--neutral-gray);height:88px;display:flex;align-items:center;justify-content:space-between;padding:19px 20px;position:sticky;top:0;z-index:60}
 .brand{font-family:"Montserrat",sans-serif;font-size:30px;font-weight:800;letter-spacing:.02em;color:#1f1f1f;line-height:1;width:150px;height:50px;display:flex;align-items:center}
 .nav-main{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:20px;font-size:12px;font-weight:600;color:var(--gray);text-transform:uppercase}
@@ -56,9 +59,9 @@ input{font-family:inherit}
 .flag{width:16px;height:14px;display:inline-block;background:linear-gradient(to bottom,#b22234 0 33%,#fff 33% 67%,#3c3b6e 67% 100%);border-radius:1px;cursor:pointer}
 
 /* ── Filter Bar ── */
-.filter-bar{display:grid;grid-template-columns:1fr 1fr;background:var(--filter-bg);border-bottom:1px solid var(--neutral-gray);position:sticky;top:88px;z-index:55}
-.filter-section{display:flex;gap:0;padding:20px;align-items:center}
-.filter-section.left{border-right:1px solid var(--neutral-gray)}
+.filter-bar{display:grid;grid-template-columns:calc(50% + 1px) 1fr;background:var(--filter-bg);border-bottom:1px solid var(--neutral-gray);position:sticky;top:88px;z-index:55;height:70px;box-sizing:border-box}
+.filter-section{display:flex;gap:0;padding:19px 20px;align-items:center}
+.filter-section.right{border-left:1px solid var(--neutral-gray)}
 .loc-field{flex:1;background:#fff;border:1px solid var(--neutral-gray);height:30px;display:flex;align-items:stretch;font-size:12px;color:var(--gray-mute);border-radius:3px;overflow:hidden;cursor:text}
 .loc-chips{display:flex;align-items:stretch;flex-wrap:nowrap}
 .loc-chip{display:inline-flex;align-items:center;gap:5px;padding:0 8px;background:var(--light-light-gray);border-right:1px solid var(--neutral-gray);font-size:12px;color:var(--emphasis);white-space:nowrap;max-width:160px}
@@ -112,6 +115,12 @@ input{font-family:inherit}
 .f-select{flex:1;background:var(--light-light-gray);border:1px solid var(--neutral-gray);height:30px;display:flex;align-items:center;justify-content:space-between;padding:7px;border-radius:3px;font-size:12px;color:var(--gray);cursor:pointer}
 .f-select:hover{background:#fff}
 .f-select .caret{color:var(--gray-mute);font-size:8px}
+/* Funnel-icon variant on the More dropdown (Figma node 10:241). Stays
+   put when the dropdown opens — no rotation. The dual-class selector
+   (.caret.caret-funnel) outranks the generic open-state rotate rule
+   on `.caret` further down in the cascade. */
+.f-select .caret.caret-funnel{display:inline-flex;align-items:center;color:var(--gray);font-size:0;transform:none}
+.f-dd.open .f-select .caret.caret-funnel{transform:none;color:var(--emphasis)}
 
 /* ── Saved Search Bar (shown when navigated via ?search=<id>) ── */
 .search-bar{display:none;width:100%;height:26px;background:#00004b;color:#fff;font-family:'Montserrat',sans-serif}
@@ -140,6 +149,21 @@ body.view-saved .title-row .sub{display:none}
 body.view-saved .view-row .view-toggles{display:none}
 body.view-saved .view-row .results-mode{display:none}
 body.view-saved .crumb{display:none}
+body.view-saved .filter-bar{display:none}
+/* Without the 70px filter bar, the map's sticky top + height calc need to
+   account for header (88px) only. */
+body.view-saved .map-pane{top:88px;height:calc(100vh - 88px)}
+body.view-saved .map-tabs{display:none}
+
+/* View-toggle modes (Gallery / Grid / Map). "Grid" is the default split
+   layout. Gallery hides the map and widens the cards into a 3-col grid.
+   Map hides the results pane and lets the map fill the page width. */
+body.view-cards-only .split{grid-template-columns:1fr}
+body.view-cards-only .map-pane{display:none}
+body.view-cards-only .cards{grid-template-columns:repeat(4,1fr)}
+body.view-map-only .split{grid-template-columns:1fr}
+body.view-map-only .results-pane{display:none}
+body.view-map-only .map-pane{border-left:none}
 .saved-only{display:none}
 body.view-saved .saved-only{display:inline-block}
 .saved-btn.active{background:var(--btn)}
@@ -150,19 +174,24 @@ body.view-saved .saved-only{display:inline-block}
    ../portfolio/client/marketing/marketing.css) ── */
 
 /* ── Main split layout ── */
-.split{display:grid;grid-template-columns:1fr 1fr;align-items:start}
+.split{display:grid;grid-template-columns:calc(50% + 1px) 1fr;align-items:start}
 .results-pane{padding:20px;display:flex;flex-direction:column;gap:20px;overflow:hidden}
-.map-pane{position:sticky;top:159px;height:calc(100vh - 159px);background:#bcbcbc;border-left:1px solid var(--neutral-gray)}
+.map-pane{position:sticky;top:158px;height:calc(100vh - 158px);background:#bcbcbc;border-left:1px solid var(--neutral-gray)}
 
 /* ── Header info ── */
 .title-row{display:flex;flex-direction:column;gap:15px;align-items:center}
-.title-row h1{margin:0;display:flex;align-items:center;justify-content:center;gap:5px;font-family:"Montserrat",sans-serif;font-size:24px;font-weight:600;color:var(--emphasis);text-align:center}
+.title-row h1{margin:0;display:flex;align-items:center;justify-content:center;gap:5px;font-family:"Montserrat",sans-serif;font-size:24px;line-height:1;font-weight:600;color:var(--emphasis);text-align:center}
 .title-row h1 svg{width:22px;height:22px;color:var(--emphasis)}
-.title-row .sub{font-size:13px;color:#6e7073;text-align:center;font-weight:400}
+.title-row .sub{font-size:13px;line-height:1;color:#6e7073;text-align:center;font-weight:400}
 
 /* ── View row ── */
 .view-row{background:var(--light-light-gray);display:flex;align-items:center;justify-content:space-between;padding:5px}
 .view-toggles{display:flex;gap:10px}
+/* Floating copy of the view-toggles inside the map pane, so users can
+   switch out of map-only view (and toggle between modes) without
+   bringing the results pane back first. */
+.map-view-toggles{position:absolute;top:36px;left:10px;z-index:6;background:rgba(255,255,255,.95);padding:5px;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.25);display:none}
+body.view-map-only .map-view-toggles{display:flex}
 .view-btn{width:30px;height:30px;background:var(--light-light-gray);border:1px solid var(--neutral-gray);border-radius:3px;color:var(--gray);cursor:pointer;display:flex;align-items:center;justify-content:center}
 .view-btn.on{background:var(--btn);border-color:var(--btn);color:#fff}
 .view-btn svg{width:16px;height:16px}
@@ -183,7 +212,7 @@ body.view-saved .saved-only{display:inline-block}
 .card-pill[data-saved-id]{cursor:pointer}
 
 /* ── Listing-tools modals (shared scaffold) ── */
-.lt-modal-wrap{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:10500;display:flex;align-items:flex-start;justify-content:center;padding:48px 16px;overflow-y:auto;font-family:'Montserrat',sans-serif}
+.lt-modal-wrap{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:11100;display:flex;align-items:flex-start;justify-content:center;padding:48px 16px;overflow-y:auto;font-family:'Montserrat',sans-serif}
 .lt-modal{width:340px;max-width:100%;background:#fff;border-radius:4px;box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden;display:flex;flex-direction:column}
 .lt-hdr{height:44px;background:#00004b;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 14px;flex-shrink:0}
 .lt-hdr .ttl{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
@@ -202,8 +231,8 @@ body.view-saved .saved-only{display:inline-block}
 .lt-body .rd-row .rd{border-radius:50%}
 .lt-body .ck-row.on .ck::after{content:"";width:8px;height:5px;border:solid #00004b;border-width:0 0 2px 2px;transform:rotate(-45deg);margin-top:-2px}
 .lt-body .rd-row.on .rd::after{content:"";width:6px;height:6px;border-radius:50%;background:#00004b}
-.lt-body input[type=text],.lt-body select,.lt-body textarea{width:100%;border:1px solid #ccc;background:#fff;border-radius:0;font-size:12px;color:#58585a;padding:7px;outline:none;font-family:inherit;box-sizing:border-box}
-.lt-body input[type=text],.lt-body select{height:30px}
+.lt-body input[type=text],.lt-body input[type=password],.lt-body input[type=email],.lt-body select,.lt-body textarea{width:100%;border:1px solid #ccc;background:#fff;border-radius:0;font-size:12px;color:#58585a;padding:7px;outline:none;font-family:inherit;box-sizing:border-box}
+.lt-body input[type=text],.lt-body input[type=password],.lt-body input[type=email],.lt-body select{height:30px}
 .lt-body textarea{min-height:100px;resize:vertical}
 .lt-body .divider{height:1px;background:#e8e8e8;margin:6px 0}
 .lt-foot{background:#ccc;height:44px;display:flex;align-items:center;justify-content:center;padding:10px}
@@ -227,7 +256,7 @@ body.view-saved .card-select svg{width:14px;height:14px}
 .lt-compare-hdr .ttl svg{width:16px;height:16px}
 .lt-compare-hdr .sub{font-size:12px;font-weight:400;color:rgba(255,255,255,.85);margin-left:6px;text-transform:none;letter-spacing:0}
 .lt-compare-hdr .x{cursor:pointer;font-size:22px;line-height:1;background:transparent;border:none;color:#fff;padding:0;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center}
-.lt-compare-body{display:flex;gap:0;padding:0;background:#fff;justify-content:center;flex-wrap:wrap}
+.lt-compare-body{display:flex;gap:0;padding:20px 0 0;background:#fff;justify-content:center;flex-wrap:wrap}
 .lt-compare-col{position:relative;display:flex;flex-direction:column;gap:0;width:283px;flex-shrink:0;background:transparent;border:none}
 /* Overlap adjacent columns by 1px so neighboring card borders collapse to a
    single visible line instead of stacking to 2px. */
@@ -285,90 +314,8 @@ body.view-saved .card-select svg{width:14px;height:14px}
 .lc-composer-row button:disabled{background:#cbd5e1;cursor:default}
 .lc-composer-row button svg{width:14px;height:14px}
 
-/* ── Property Portfolio side-drawer modal ── */
-.pflio-modal-wrap{position:fixed;inset:0;background:rgba(0,0,0,0);z-index:11000;font-family:'Montserrat',sans-serif;transition:background .25s ease;pointer-events:none}
-.pflio-modal-wrap.open{background:rgba(0,0,0,.18);pointer-events:auto}
-body.chat-open .pflio-modal-wrap.open{background:transparent;pointer-events:none}
-body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
-.pflio-modal{position:absolute;top:0;right:0;bottom:0;width:380px;max-width:100%;background:#fff;box-shadow:-8px 0 30px rgba(0,0,0,.18);overflow-y:auto;transform:translateX(100%);transition:transform .3s cubic-bezier(.2,.7,.2,1);display:flex;flex-direction:column}
-.pflio-modal-wrap.open .pflio-modal{transform:translateX(0)}
-.pflio-hdr{height:36px;background:#00004b;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 10px;flex-shrink:0}
-.pflio-hdr .ttl{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;text-transform:uppercase;line-height:22px}
-.pflio-hdr .ttl svg{width:16px;height:16px}
-.pflio-hdr .x{cursor:pointer;font-size:18px;line-height:1;background:transparent;border:none;color:#fff;padding:0;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center}
-.pflio-user{height:36px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 10px;flex-shrink:0}
-.pflio-user .name{color:#00004b;font-size:12px;font-weight:400}
-.pflio-user .icons{display:flex;gap:10px}
-.pflio-user .icons button{width:19px;height:19px;border-radius:3px;background:#8080a5;border:none;display:inline-flex;align-items:center;justify-content:center;color:#fff;cursor:pointer;padding:0}
-.pflio-user .icons button:hover{background:#6e6e92}
-.pflio-user .icons svg{width:11px;height:11px}
-.pflio-sec{display:flex;flex-direction:column}
-.pflio-sec-hdr{height:36px;background:#e8e8e8;display:flex;align-items:center;justify-content:space-between;padding:0 10px;color:#58585a;flex-shrink:0}
-.pflio-sec-hdr .ttl{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;text-transform:uppercase;line-height:22px}
-.pflio-sec-hdr .ttl svg{width:14px;height:14px;color:#58585a}
-.pflio-sec-hdr .act{width:19px;height:19px;border-radius:3px;background:#8080a5;display:inline-flex;align-items:center;justify-content:center;color:#fff;cursor:pointer}
-.pflio-sec-hdr .act svg{width:11px;height:11px}
-.pflio-comment{padding:12px 10px;display:flex;flex-direction:column;gap:4px;background:#fff;border-bottom:1px solid #e8e8e8}
-.pflio-comment:nth-child(even of .pflio-comment){background:#f5f5fa}
-.pflio-comment:last-child{border-bottom:none}
-.pflio-comment .row1{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;font-weight:600;color:#00004b}
-.pflio-comment .row1 .date{font-weight:600}
-.pflio-comment .txt{font-size:11px;color:#58585a;font-weight:400;line-height:1.4}
-.pflio-empty{padding:18px 14px;text-align:center;font-size:11px;color:#999;font-style:italic;background:#fff}
-.pflio-card-wrap{display:flex;flex-direction:column;background:#fff;border-bottom:1px solid #e8e8e8}
-.pflio-card-wrap:last-child{border-bottom:none}
-.pflio-card-date{padding:6px 10px;background:#f5f5fa;font-size:11px;color:#58585a;font-weight:400}
-.pflio-card{display:flex;align-items:stretch;background:#fff;min-height:68px}
-.pflio-card .thumb{width:90px;height:68px;background:#cfd3d8 url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa0a8' stroke-width='1.4'><path d='M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/><polyline points='9 22 9 12 15 12 15 22'/></svg>") no-repeat center/36px;background-size:cover;background-position:center;flex-shrink:0}
-.pflio-card .meta{flex:1;display:flex;flex-direction:column;justify-content:center;padding:8px 10px;gap:1px;min-width:0}
-.pflio-card .meta .addr{color:#00004b;font-weight:600;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3}
-.pflio-card .meta .city{color:#58585a;font-size:11px;font-weight:400;line-height:1.3}
-.pflio-card .meta .specs{color:#58585a;font-size:11px;font-weight:600;line-height:1.3}
-.pflio-card .price{align-self:center;padding:0 10px;color:#58585a;font-weight:600;font-size:11px;white-space:nowrap}
-.pflio-sec + .pflio-sec{margin-top:10px}
-.pflio-sec-foot{height:20px;background:#e8e8e8;color:#999;font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;letter-spacing:.1em;line-height:1}
-.pflio-sec-foot:hover{color:#00004b}
-/* Per-section overflow: items beyond the 5-item cap are tucked into
-   .pflio-extra and revealed when the parent section is .expanded. */
-.pflio-sec > .pflio-extra{display:none}
-.pflio-sec.expanded > .pflio-extra{display:contents}
-/* Show-more button matches .pflio-sec-foot but the chevron points down
-   (rotated 90°); when the section is expanded the arrow flips to up. */
-.pflio-more{height:20px;background:#e8e8e8;color:#999;font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;letter-spacing:.1em;line-height:1}
-.pflio-more:hover{color:#00004b}
-.pflio-more .chev{display:inline-block;transform:rotate(90deg);transition:transform .15s}
-.pflio-sec.expanded > .pflio-more .chev{transform:rotate(-90deg)}
-/* Saved search row — Figma node 1056:163310 layout: header row (lens +
-   date | bell + trash), locations line, optional search-type label,
-   filter summary line. */
-.pflio-search{padding:0;display:flex;flex-direction:column;background:#fff;border-bottom:1px solid #e8e8e8}
-.pflio-search:last-child{border-bottom:none}
-.pflio-search .row-hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#f5f5fa;padding:8px 12px}
-.pflio-search .row-hdr-l{display:flex;align-items:center;gap:8px;min-width:0}
-.pflio-search .lens{width:18px;height:18px;border-radius:3px;background:#f5f5fa;display:inline-flex;align-items:center;justify-content:center;color:#8080a5;flex-shrink:0}
-.pflio-search .lens svg{width:11px;height:11px}
-.pflio-search .date{font-size:11px;color:#00004b;font-weight:600}
-.pflio-search .row-hdr-r{display:flex;gap:10px;align-items:center;flex-shrink:0}
-.pflio-search .row-hdr-r svg{width:14px;height:14px;cursor:pointer}
-.pflio-search .row-hdr-r .bell{color:#8080a5}
-.pflio-search .row-hdr-r .trash{color:#ccc}
-.pflio-search .row-hdr-r .trash:hover{color:#b91c1c}
-.pflio-search .locs{font-size:11px;color:#58585a;line-height:1.4;text-align:center;word-break:break-word;padding:8px 12px;border-bottom:1px solid #e8e8e8}
-.pflio-search .filters{font-size:11px;color:#58585a;text-align:center;line-height:1.4;padding:8px 12px}
-.pflio-search .row-hdr-r .bell.bell-on{color:#404078}
-.pflio-search .row-hdr-r .bell.bell-off{color:#ccc}
-.pflio-card-unsave{align-self:center;margin-right:8px;background:transparent;border:none;color:#ccc;cursor:pointer;padding:6px;display:inline-flex;align-items:center;justify-content:center;border-radius:3px;transition:color .15s,background .15s}
-.pflio-card-unsave svg{width:14px;height:14px}
-.pflio-card-unsave:hover{color:#b91c1c;background:#fef2f2}
-.pflio-pop{position:fixed;background:#fff;border:1px solid var(--neutral-gray);box-shadow:0 8px 24px rgba(0,0,0,.14);z-index:300;padding:4px;display:flex;flex-direction:column;min-width:140px;font-family:'Montserrat',sans-serif}
-.pflio-pop .opt{display:flex;align-items:center;gap:8px;padding:6px 8px;font-size:11px;color:var(--gray);cursor:pointer;border-radius:2px}
-.pflio-pop .opt:hover{background:var(--light-light-gray)}
-.pflio-pop .opt.on{background:#f4f6ff;color:var(--emphasis);font-weight:600}
-.pflio-pop .opt .sw{width:10px;height:10px;border-radius:2px;flex-shrink:0}
-.pflio-pop .opt .sw.interested{background:var(--status-warm)}
-.pflio-pop .opt .sw.gotour{background:var(--status-new)}
-.pflio-pop .opt .sw.toured{background:var(--status-closed)}
-.pflio-pop .opt .sw.uninterested{background:var(--status-hot)}
+/* Property Portfolio side-drawer CSS is now loaded from
+   css/portfolio-drawer.css (shared with affinity_listing.html). */
 .card-pill .sq{width:11px;height:11px;border-radius:2px;background:var(--status-warm)}
 .card-pill.interested .sq{background:var(--status-warm)}
 .card-pill.gotour .sq{background:var(--status-new)}
@@ -377,9 +324,17 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
 .card-pill .lbl{font-size:9px;color:#fff;flex:1}
 .card-pill .drop{width:6px;height:3px;background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='6' height='3' viewBox='0 0 6 3'><polygon points='0,0 6,0 3,3' fill='white'/></svg>") no-repeat center}
 .card-date{flex:1;background:rgba(0,0,0,.7);height:23px;display:flex;align-items:center;justify-content:flex-end;padding:0 5px;color:#fff;font-size:9px}
-.new-strip{position:absolute;left:0;bottom:0;display:flex;height:20px;z-index:2;color:#fff;font-size:9px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
-.new-strip .green{background:#7ab560;width:20px;height:100%}
-.new-strip .label{background:rgba(0,0,0,.7);padding:0 9px;display:flex;align-items:center;height:100%}
+/* Card status flag (Figma node 47:4386 — Transparent variant). 26px tall,
+   black 50% bg, 16px status-color stripe on the left, white 9px Montserrat
+   600 text centered in the remaining area. */
+.new-strip{position:absolute;left:0;bottom:0;display:flex;height:26px;min-width:100px;z-index:2;color:#fff;font-size:9px;font-weight:600;letter-spacing:0;text-transform:uppercase;background:rgba(0,0,0,.5);font-family:"Montserrat",sans-serif}
+.new-strip .green{background:#748c2f;width:16px;height:100%;flex-shrink:0}
+.new-strip .label{padding:0 10px;display:flex;align-items:center;justify-content:center;height:100%;flex:1;text-align:center;white-space:nowrap;line-height:1}
+/* Status-specific stripe colors — matches Figma flag-listing tokens. */
+.new-strip[data-status="reduced"] .green{background:#b14232}
+.new-strip[data-status="open-house"] .green{background:#314b72}
+.new-strip[data-status="contract"] .green{background:#999}
+.new-strip[data-status="featured"] .green{background:#e8b500}
 
 .card-details{padding:12px 20px;display:flex;flex-direction:column;gap:6px;position:relative;background:#fff}
 .card-eyebrow{font-size:13px;font-weight:600;color:var(--subtitle);text-transform:uppercase;letter-spacing:0;line-height:1}
@@ -431,8 +386,12 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
 .map svg.basemap{width:100%;height:100%;display:block}
 .cluster{position:absolute;background:var(--emphasis);color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:400;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.25);transform:translate(-50%,-50%);cursor:pointer;font-family:"Montserrat",sans-serif}
 .gmap-canvas{position:absolute;inset:0;z-index:0}
-.gmap-price-bubble{background:var(--emphasis);color:#fff;padding:4px 9px;border-radius:14px;font-size:11px;font-weight:600;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.25);font-family:"Montserrat",sans-serif;white-space:nowrap;cursor:pointer;transform:translateY(-50%)}
-.gmap-price-bubble:hover{transform:translateY(-50%) scale(1.06);transition:transform .15s ease}
+/* Price pin — navy rounded rect with a downward tail; tail tip anchors at
+   the marker's lat/lng (AdvancedMarkerElement defaults to bottom-center,
+   so translateY(-6px) shifts the bubble up by the tail height). */
+.gmap-price-bubble{position:relative;background:var(--emphasis);color:#fff;padding:5px 9px;border-radius:4px;font-size:11px;font-weight:600;font-family:"Montserrat",sans-serif;white-space:nowrap;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.28);transform:translateY(-6px)}
+.gmap-price-bubble::after{content:"";position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:6px solid var(--emphasis)}
+.gmap-price-bubble:hover{transform:translateY(-6px) scale(1.06);transition:transform .15s ease}
 .gmap-cluster-bubble{background:var(--emphasis);color:#fff;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;border:3px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.28);font-family:"Montserrat",sans-serif;cursor:pointer;transform:translateY(-50%)}
 .map-pane .map-tabs,.map-pane .map-zoom,.map-pane .map-streetview{z-index:5}
 .map-zoom{position:absolute;left:10px;bottom:106px;width:28px;background:#fff;border-radius:2px;box-shadow:0 1px 3px rgba(0,0,0,0.2);display:flex;flex-direction:column;overflow:hidden}
@@ -457,7 +416,8 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
   .split{grid-template-columns:1fr}
   .map-pane{display:none}
   .filter-bar{grid-template-columns:1fr}
-  .filter-section.left{border-right:none;border-bottom:1px solid var(--neutral-gray)}
+  .filter-section.left{border-bottom:1px solid var(--neutral-gray)}
+  .filter-section.right{border-left:none}
   .nav-main{display:none}
   .cards{grid-template-columns:1fr}
 }
@@ -486,7 +446,7 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
 .f-dd.open .f-select{background:#fff;color:var(--emphasis)}
 .f-dd.open .f-select .caret{color:var(--emphasis);transform:rotate(180deg);display:inline-block}
 .f-dd.open .f-select .lbl{color:var(--emphasis);font-weight:600}
-.f-pop{position:absolute;top:calc(100% + 1px);left:1px;right:0;background:var(--row-alt);border-bottom:1px solid var(--neutral-gray);box-shadow:0 12px 28px rgba(15,23,32,.06);z-index:80;padding:20px;font-size:12px;color:var(--gray)}
+.f-pop{position:absolute;top:calc(100% + 1px);left:0;right:0;background:var(--row-alt);border-bottom:1px solid var(--neutral-gray);box-shadow:0 12px 28px rgba(15,23,32,.06);z-index:80;padding:20px;font-size:12px;color:var(--gray)}
 .f-pop .x-close{position:absolute;top:4px;right:6px;width:14px;height:14px;cursor:pointer;color:#58585a;font-size:18px;line-height:1;background:transparent;border:none;padding:0;display:flex;align-items:center;justify-content:center;font-weight:300}
 .f-pop .x-close:hover{color:var(--emphasis)}
 .f-checkboxes{display:flex;flex-direction:column;gap:10px}
@@ -551,11 +511,10 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
     <a href="#">Locations</a>
     <a href="#">Offices</a>
     <a href="#">About</a>
-    <a href="affinity_portfolio.html">My Portfolio</a>
   </nav>
   <div class="hdr-actions">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5" stroke-linecap="round"/></svg>
-    <svg id="pflioBtn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>
+    <svg id="pflioBtn" viewBox="0 0 16 15.07" fill="currentColor"><path d="M7.31436 0.18675C6.75661 0.18675 7.24436 0.35875 6.94411 0.4015C6.64361 0.444 7.33986 0.3585 6.43836 0.5305C5.53711 0.7015 5.35261 1.8605 5.30961 2.29025C5.26661 2.719 5.25636 2.85375 5.28411 3.49775C5.37011 3.884 4.93536 3.884 4.93536 3.884C4.39511 3.84925 4.30286 5.5325 4.30286 5.5325C4.38061 5.947 4.27586 6.154 5.07461 6.47525C5.45561 7.56075 6.42511 8.108 6.42511 8.108C6.42511 8.108 6.47286 8.80425 6.48886 9.30025C6.40711 9.25975 6.34661 10.5665 3.86311 10.9335C1.37761 11.3002 0.902114 12.1048 0.434114 12.5525C-0.0348863 13.0008 0.000613701 15.0685 0.000613701 15.0685H16.0001C16.0001 15.0685 15.8986 13.0008 15.4309 12.5525C14.9626 12.1048 14.4519 11.3 11.9674 10.9333C9.48361 10.5663 9.65536 9.29475 9.63911 9.218C9.64361 9.02225 9.73011 8.194 9.73011 8.194C9.73011 8.194 10.5299 7.52775 10.9111 6.44225C11.5101 6.06375 11.7389 6.0115 11.8379 5.575C11.8379 5.575 12.1084 3.9265 11.4629 3.9265C11.4629 3.9265 10.7261 3.97 10.8119 3.58275C10.8976 3.1965 10.8691 3.06225 10.8266 2.633C10.7836 2.20325 11.0421 0.97625 10.1421 0.80525C9.52636 0.6905 9.72311 0.86425 9.42286 0.82125C9.12261 0.77825 8.76411 0 8.20636 0L7.31436 0.18675Z"/></svg>
     <span class="flag" title="EN"></span>
   </div>
 </header>
@@ -573,7 +532,7 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
     <div class="f-dd" data-flt="price"><div class="f-select"><span class="lbl">Price</span><span class="caret">▼</span></div></div>
     <div class="f-dd" data-flt="beds"><div class="f-select"><span class="lbl">Bedrooms</span><span class="caret">▼</span></div></div>
     <div class="f-dd" data-flt="baths"><div class="f-select"><span class="lbl">Bathrooms</span><span class="caret">▼</span></div></div>
-    <div class="f-dd" data-flt="more"><div class="f-select"><span class="lbl">More</span><span class="caret">▼</span></div></div>
+    <div class="f-dd" data-flt="more"><div class="f-select"><span class="lbl">More</span><span class="caret caret-funnel" aria-hidden="true"><svg viewBox="0 0 12 12" fill="currentColor" width="12" height="12"><path d="M11.4369 0H0.563154C0.0635131 0 -0.188604 0.606234 0.165419 0.960257L4.5 5.29549V10.125C4.5 10.3085 4.58955 10.4805 4.73993 10.5858L6.61493 11.8979C6.98484 12.1568 7.5 11.8944 7.5 11.437V5.29549L11.8347 0.960257C12.188 0.606937 11.9376 0 11.4369 0Z"/></svg></span></div></div>
   </div>
 </div>
 
@@ -601,9 +560,9 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
     <div class="view-row">
       <select class="sort-sel saved-only" id="kindSel"><option value="all">All Listings</option><option value="sales">Sales</option><option value="rentals">Rentals</option></select>
       <div class="view-toggles">
-        <button class="view-btn" title="Gallery"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></button>
-        <button class="view-btn on" title="Grid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
-        <button class="view-btn" title="Map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg></button>
+        <button class="view-btn" title="Gallery"><svg viewBox="0 0 16.1 16.1" fill="currentColor"><path d="M0.6 0H2.4C2.7 0 3 0.3 3 0.6V2.4C3 2.7 2.7 3 2.4 3H0.6C0.3 3 0 2.7 0 2.4V0.6C0 0.3 0.3 0 0.6 0ZM7.1 0H8.9C9.2 0 9.5 0.3 9.5 0.6V2.4C9.5 2.7 9.2 3 8.9 3H7.1C6.8 3 6.5 2.7 6.5 2.4V0.6C6.5 0.3 6.8 0 7.1 0ZM13.7 0H15.5C15.8 0 16.1 0.3 16.1 0.6V2.4C16.1 2.7 15.8 3 15.5 3H13.7C13.4 3 13.1 2.7 13.1 2.4V0.6C13.1 0.3 13.3 0 13.7 0ZM13.7 6.5H15.5C15.8 6.5 16.1 6.8 16.1 7.1V8.9C16.1 9.2 15.8 9.5 15.5 9.5H13.7C13.4 9.5 13.1 9.2 13.1 8.9V7.1C13.1 6.8 13.3 6.5 13.7 6.5ZM7.1 6.5H8.9C9.2 6.5 9.5 6.8 9.5 7.1V8.9C9.5 9.2 9.2 9.5 8.9 9.5H7.1C6.8 9.5 6.5 9.2 6.5 8.9V7.1C6.5 6.8 6.8 6.5 7.1 6.5ZM0.6 6.5H2.4C2.7 6.5 3 6.8 3 7.1V8.9C3 9.2 2.7 9.5 2.4 9.5H0.6C0.3 9.5 0 9.2 0 8.9V7.1C0 6.8 0.3 6.5 0.6 6.5ZM0.6 13.1H2.4C2.7 13.1 3 13.4 3 13.7V15.5C3 15.8 2.7 16.1 2.4 16.1H0.6C0.3 16.1 0 15.8 0 15.5V13.7C0 13.3 0.3 13.1 0.6 13.1ZM7.1 13.1H8.9C9.2 13.1 9.5 13.4 9.5 13.7V15.5C9.5 15.8 9.2 16.1 8.9 16.1H7.1C6.8 16.1 6.5 15.8 6.5 15.5V13.7C6.5 13.3 6.8 13.1 7.1 13.1ZM13.7 13.1H15.5C15.8 13.1 16.1 13.4 16.1 13.7V15.5C16.1 15.8 15.8 16.1 15.5 16.1H13.7C13.4 16.1 13.1 15.8 13.1 15.5V13.7C13.1 13.3 13.3 13.1 13.7 13.1Z"/></svg></button>
+        <button class="view-btn on" title="Grid"><svg viewBox="0 0 15.4868 15.8" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M11.3868 13.6C11.3868 13.6 7.4868 8.5 7.4868 6.4C7.4868 4.3 9.2868 2.4 11.4868 2.4C13.6868 2.4 15.4868 4.2 15.4868 6.4C15.4868 8.6 11.3868 13.6 11.3868 13.6ZM11.4868 8C12.3868 8 13.0868 7.3 13.0868 6.4C13.0868 5.5 12.3868 4.8 11.4868 4.8C10.5868 4.8 9.8868 5.5 9.8868 6.4C9.8868 7.3 10.5868 8 11.4868 8ZM0.6 0H2.4C2.7 0 3 0 3 0.6V2.4C3 2.7 2.7 3 2.4 3H0.6C0 2.9 0 2.7 0 2.3V0.6C0 0 0 0 0.6 0ZM0.6 6.5H2.4C2.7 6.5 3 6.8 3 7.1V8.9C3 9.2 2.7 9.5 2.4 9.5H0.6C0 9.5 0 9.2 0 8.9V7.1C0 6.8 0 6.5 0.6 6.5ZM0.6 12.8H2.4C2.7 12.8 3 13.1 3 13.4V15.2C3 15.5 2.7 15.8 2.4 15.8H0.6C0 15.8 0 15.5 0 15.2V13.4C0 13.1 0 12.8 0.6 12.8Z"/></svg></button>
+        <button class="view-btn" title="Map"><svg viewBox="0 0 10.1076 15.7567" fill="currentColor"><path d="M5.05378 0C2.2592 0 0 2.25945 0 5.07397C0 5.80726 0.158523 6.48098 0.416 7.11532L4.77637 15.5786C4.89526 15.8161 5.21231 15.8161 5.33145 15.5786L9.69182 7.11532C9.96923 6.50068 10.1076 5.80726 10.1076 5.07397C10.1076 2.25945 7.84837 0 5.05378 0ZM5.05378 6.83791C4.06302 6.83791 3.25046 6.02535 3.25046 5.03434C3.25046 4.04308 4.06302 3.23052 5.05378 3.23052C6.0448 3.23052 6.8576 4.04308 6.8576 5.03434C6.8576 6.02535 6.0448 6.83791 5.05378 6.83791Z"/></svg></button>
       </div>
       <div class="results-mode">
         <div class="rmode on"><span class="rd"></span>All Results</div>
@@ -633,10 +592,17 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
 
   <div class="map-pane">
     <div class="map-tabs">
-      <button class="on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>Location</button>
-      <button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 4 15 6 21 4 21 18 15 20 9 18 3 20"/><line x1="9" y1="4" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="20"/></svg>Map</button>
-      <button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>Radius</button>
-      <button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l4-4 4 4 6-6 4 4"/></svg>Draw</button>
+      <button class="on"><svg viewBox="0 0 10 12" fill="currentColor"><path d="M8.4374 0H1.5626C0.6996 0 0 0.6716 0 1.5V8.1004C0 8.5926 0.2512 9.0262 0.6338 9.2992H0.625L0.664 9.3234C0.6872 9.3388 0.71 9.3532 0.735 9.368L5 12L9.265 9.368C9.289 9.3534 9.313 9.3388 9.3358 9.3234L9.375 9.2992H9.366C9.749 9.0262 10 8.5926 10 8.1004V1.5C10 0.6716 9.3002 0 8.4374 0ZM5.0042 8.0698C3.464 8.0698 2.214 6.871 2.214 5.3916C2.214 3.9124 3.464 2.7134 5.0042 2.7134C6.5446 2.7134 7.7936 3.9122 7.7936 5.3916C7.7938 6.8708 6.5448 8.0698 5.0042 8.0698ZM5.0292 3.9312C4.1904 3.9312 3.5096 4.5846 3.5096 5.3906C3.5096 6.1964 4.1904 6.8492 5.0292 6.8492C5.8684 6.8492 6.5484 6.1964 6.5484 5.3906C6.5482 4.5846 5.8684 3.9312 5.0292 3.9312Z"/></svg>Location</button>
+      <button><svg viewBox="0 0 11.6504 10.4053" fill="currentColor"><path d="M4.09364 7.27109C4.09364 7.21745 4.08036 7.16709 4.05836 7.122L4.05618 7.42418C4.07927 7.37782 4.09364 7.32655 4.09364 7.27109ZM8.94545 0.0141818L8.92655 3.71327C8.97582 3.58455 9.09964 3.49218 9.24618 3.49218C9.43582 3.49218 9.58964 3.64673 9.58964 3.836C9.58964 4.02564 9.43582 4.17945 9.24618 4.17945C9.09836 4.17945 8.97382 4.08564 8.92491 3.95491L8.90255 8.30164L11.6504 10.4053V2.07564L8.94545 0.0141818ZM9.93309 4.86655C9.74382 4.86655 9.58964 4.71273 9.58964 4.52273C9.58964 4.33309 9.74382 4.17927 9.93309 4.17927C10.1231 4.17927 10.2769 4.33309 10.2769 4.52273C10.2764 4.71273 10.1231 4.86655 9.93309 4.86655ZM10.6202 5.55345C10.4309 5.55345 10.2767 5.39982 10.2767 5.21073C10.2767 5.02 10.4309 4.86655 10.6202 4.86655C10.8102 4.86655 10.9636 5.02 10.9636 5.21073C10.9636 5.39982 10.8102 5.55345 10.6202 5.55345ZM8.17309 3.99818C8.19945 3.94964 8.21527 3.89509 8.21527 3.836C8.21527 3.778 8.19964 3.724 8.17382 3.676L8.17309 3.99818ZM8.90291 3.836C8.90291 3.87782 8.91146 3.91782 8.92491 3.95491L8.92655 3.71327C8.912 3.75164 8.90291 3.79273 8.90291 3.836ZM0 0.701455V8.94655L4.036 10.2487L4.05618 7.42418C3.99982 7.53673 3.88436 7.61455 3.74982 7.61455C3.56036 7.61455 3.40636 7.46109 3.40636 7.27109C3.40636 7.08109 3.56036 6.92764 3.74982 6.92764C3.886 6.92764 4.00273 7.00782 4.05836 7.122L4.09327 2.11782L0 0.701455ZM1.00182 3.49218C0.812364 3.49218 0.658364 3.33873 0.658364 3.14873C0.658364 2.95873 0.812364 2.80527 1.00182 2.80527C1.19164 2.80527 1.34545 2.95873 1.34545 3.14873C1.34545 3.33873 1.19182 3.49218 1.00182 3.49218ZM1.68909 4.17945C1.49964 4.17945 1.34564 4.02564 1.34564 3.836C1.34564 3.64673 1.49964 3.49218 1.68909 3.49218C1.87891 3.49218 2.03255 3.64673 2.03255 3.836C2.03236 4.02564 1.87873 4.17945 1.68909 4.17945ZM2.37582 6.24055C2.18618 6.24055 2.03218 6.08673 2.03218 5.89709C2.03218 5.70782 2.18618 5.55291 2.37582 5.55291C2.18618 5.55291 2.03218 5.39927 2.03218 5.21018C2.03218 5.01945 2.18618 4.866 2.37582 4.866C2.18618 4.866 2.03218 4.71218 2.03218 4.52218C2.03218 4.33255 2.18618 4.17873 2.37582 4.17873C2.56564 4.17873 2.71964 4.33255 2.71964 4.52218C2.71964 4.71218 2.56564 4.866 2.37582 4.866C2.56564 4.866 2.71964 5.01945 2.71964 5.21018C2.71964 5.39945 2.56564 5.55291 2.37582 5.55291C2.56564 5.55291 2.71964 5.70782 2.71964 5.89709C2.71964 6.08673 2.56564 6.24055 2.37582 6.24055ZM3.06309 6.92764C2.87364 6.92764 2.71982 6.77345 2.71982 6.58345C2.71982 6.39455 2.87345 6.23982 3.06309 6.23982C3.25291 6.23982 3.40673 6.39455 3.40673 6.58345C3.40636 6.774 3.25291 6.92764 3.06309 6.92764ZM7.872 4.17945C7.68273 4.17945 7.52855 4.02564 7.52855 3.836C7.52855 3.64673 7.68273 3.49218 7.872 3.49218C8.00382 3.49218 8.116 3.56727 8.17382 3.676L8.18727 0L4.78055 2.14709V7.27109C4.78055 7.08109 4.93455 6.92764 5.124 6.92764C5.31382 6.92764 5.46745 7.08109 5.46745 7.27109C5.46745 7.46109 5.31382 7.61491 5.124 7.61491C4.93455 7.61491 4.78055 7.46109 4.78055 7.27109V10.3635L8.15891 8.18691L8.17309 3.99818C8.11491 4.10545 8.00309 4.17945 7.872 4.17945ZM5.81091 6.92764C5.62145 6.92764 5.46727 6.77345 5.46727 6.58345C5.46727 6.39455 5.62127 6.23982 5.81091 6.23982C6.00073 6.23982 6.15436 6.39455 6.15436 6.58345C6.15473 6.774 6.00091 6.92764 5.81091 6.92764ZM6.84145 5.89709C6.84145 6.08673 6.688 6.24055 6.498 6.24055C6.30873 6.24055 6.15455 6.08673 6.15455 5.89709C6.15455 5.70782 6.30873 5.55291 6.498 5.55291C6.30873 5.55291 6.15455 5.39927 6.15455 5.21018C6.15455 5.01945 6.30873 4.866 6.498 4.866C6.688 4.866 6.84145 5.01945 6.84145 5.21018C6.84145 5.39945 6.688 5.55291 6.498 5.55291C6.688 5.55345 6.84145 5.70782 6.84145 5.89709ZM7.18527 4.86655C6.996 4.86655 6.84145 4.71273 6.84145 4.52273C6.84145 4.33309 6.99564 4.17927 7.18527 4.17927C7.37527 4.17927 7.52891 4.33309 7.52891 4.52273C7.52855 4.71273 7.37473 4.86655 7.18527 4.86655Z"/></svg>Map</button>
+      <button><svg viewBox="0 0 12 12" fill="currentColor"><path d="M6 0C2.7 0 0 2.7 0 6C0 9.3 2.7 12 6 12C9.3 12 12 9.3 12 6C12 2.7 9.3 0 6 0ZM4.7625 6C4.7625 6.675 5.325 7.2375 6 7.2375C6.45 7.2375 6.84375 6.99375 7.06875 6.61875H10.725C10.4063 8.9625 8.4 10.7625 6 10.7625C3.375 10.7625 1.2375 8.625 1.2375 6C1.2375 3.375 3.375 1.2375 6 1.2375C8.4 1.2375 10.4063 3.0375 10.725 5.38125H7.06875C6.84375 5.00625 6.45 4.7625 6 4.7625C5.325 4.7625 4.7625 5.325 4.7625 6Z"/></svg>Radius</button>
+      <button><svg viewBox="0 0 12 12" fill="currentColor"><path d="M0.000187474 2.40268V0H2.25743L2.2653 0.802829L4.50511 0.796224L4.5083 0H6.75279L6.74829 2.40148L6.00863 2.40829L6.01069 3.20171L6.7541 3.21332L6.75954 4.00174L9.75551 3.99453L9.7602 3.20671L12 3.20591V5.60859L11.2545 5.6146L11.2588 9.60412L12 9.60392V12L9.76413 11.993L9.75513 11.211H2.25255L2.24693 11.9952L0 12V9.60392L0.755414 9.59972L0.749789 2.40268H0.000187474ZM6.75523 4.80516L6.74529 5.60559L4.5083 5.60079L4.5128 3.20531L5.25152 3.20031L5.24852 2.40528L4.5083 2.39828L4.50136 1.60686L2.2578 1.61126L2.25293 2.40228L1.50652 2.40869L1.51102 9.60432L2.25574 9.61413L2.25949 10.4058L9.75345 10.4019L9.75813 9.61113L10.5012 9.60152L10.4972 5.60839L9.75757 5.59979L9.75288 4.80757L6.75523 4.80516ZM5.25809 4.00894L5.25865 4.80096L6.00019 4.80336L6.00281 4.00754L5.25809 4.00894ZM10.507 4.80496L11.2536 4.79696L11.25 4.00654L10.506 4.00954L10.507 4.80496ZM11.2538 10.4116H10.5068L10.5096 11.2064L11.2517 11.2044L11.2538 10.4116ZM5.25865 0.805031L5.26109 1.60005L6.00525 1.59425L6.00338 0.806232L5.25865 0.805031ZM1.50352 11.2052L1.49752 10.4078L0.757851 10.416L0.761226 11.2046L1.50352 11.2052ZM0.760476 0.805631L0.763476 1.59985L1.50239 1.59865L1.50089 0.805031L0.760476 0.805631Z"/></svg>Draw</button>
+    </div>
+    <!-- View-toggle overlay on the map so the user can switch back out of
+         map-only view. Mirrors .view-toggles above the listings. -->
+    <div class="map-view-toggles view-toggles" data-view-toggles>
+      <button class="view-btn" title="Gallery"><svg viewBox="0 0 16.1 16.1" fill="currentColor"><path d="M0.6 0H2.4C2.7 0 3 0.3 3 0.6V2.4C3 2.7 2.7 3 2.4 3H0.6C0.3 3 0 2.7 0 2.4V0.6C0 0.3 0.3 0 0.6 0ZM7.1 0H8.9C9.2 0 9.5 0.3 9.5 0.6V2.4C9.5 2.7 9.2 3 8.9 3H7.1C6.8 3 6.5 2.7 6.5 2.4V0.6C6.5 0.3 6.8 0 7.1 0ZM13.7 0H15.5C15.8 0 16.1 0.3 16.1 0.6V2.4C16.1 2.7 15.8 3 15.5 3H13.7C13.4 3 13.1 2.7 13.1 2.4V0.6C13.1 0.3 13.3 0 13.7 0ZM13.7 6.5H15.5C15.8 6.5 16.1 6.8 16.1 7.1V8.9C16.1 9.2 15.8 9.5 15.5 9.5H13.7C13.4 9.5 13.1 9.2 13.1 8.9V7.1C13.1 6.8 13.3 6.5 13.7 6.5ZM7.1 6.5H8.9C9.2 6.5 9.5 6.8 9.5 7.1V8.9C9.5 9.2 9.2 9.5 8.9 9.5H7.1C6.8 9.5 6.5 9.2 6.5 8.9V7.1C6.5 6.8 6.8 6.5 7.1 6.5ZM0.6 6.5H2.4C2.7 6.5 3 6.8 3 7.1V8.9C3 9.2 2.7 9.5 2.4 9.5H0.6C0.3 9.5 0 9.2 0 8.9V7.1C0 6.8 0.3 6.5 0.6 6.5ZM0.6 13.1H2.4C2.7 13.1 3 13.4 3 13.7V15.5C3 15.8 2.7 16.1 2.4 16.1H0.6C0.3 16.1 0 15.8 0 15.5V13.7C0 13.3 0.3 13.1 0.6 13.1ZM7.1 13.1H8.9C9.2 13.1 9.5 13.4 9.5 13.7V15.5C9.5 15.8 9.2 16.1 8.9 16.1H7.1C6.8 16.1 6.5 15.8 6.5 15.5V13.7C6.5 13.3 6.8 13.1 7.1 13.1ZM13.7 13.1H15.5C15.8 13.1 16.1 13.4 16.1 13.7V15.5C16.1 15.8 15.8 16.1 15.5 16.1H13.7C13.4 16.1 13.1 15.8 13.1 15.5V13.7C13.1 13.3 13.3 13.1 13.7 13.1Z"/></svg></button>
+      <button class="view-btn on" title="Grid"><svg viewBox="0 0 15.4868 15.8" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M11.3868 13.6C11.3868 13.6 7.4868 8.5 7.4868 6.4C7.4868 4.3 9.2868 2.4 11.4868 2.4C13.6868 2.4 15.4868 4.2 15.4868 6.4C15.4868 8.6 11.3868 13.6 11.3868 13.6ZM11.4868 8C12.3868 8 13.0868 7.3 13.0868 6.4C13.0868 5.5 12.3868 4.8 11.4868 4.8C10.5868 4.8 9.8868 5.5 9.8868 6.4C9.8868 7.3 10.5868 8 11.4868 8ZM0.6 0H2.4C2.7 0 3 0 3 0.6V2.4C3 2.7 2.7 3 2.4 3H0.6C0 2.9 0 2.7 0 2.3V0.6C0 0 0 0 0.6 0ZM0.6 6.5H2.4C2.7 6.5 3 6.8 3 7.1V8.9C3 9.2 2.7 9.5 2.4 9.5H0.6C0 9.5 0 9.2 0 8.9V7.1C0 6.8 0 6.5 0.6 6.5ZM0.6 12.8H2.4C2.7 12.8 3 13.1 3 13.4V15.2C3 15.5 2.7 15.8 2.4 15.8H0.6C0 15.8 0 15.5 0 15.2V13.4C0 13.1 0 12.8 0.6 12.8Z"/></svg></button>
+      <button class="view-btn" title="Map"><svg viewBox="0 0 10.1076 15.7567" fill="currentColor"><path d="M5.05378 0C2.2592 0 0 2.25945 0 5.07397C0 5.80726 0.158523 6.48098 0.416 7.11532L4.77637 15.5786C4.89526 15.8161 5.21231 15.8161 5.33145 15.5786L9.69182 7.11532C9.96923 6.50068 10.1076 5.80726 10.1076 5.07397C10.1076 2.25945 7.84837 0 5.05378 0ZM5.05378 6.83791C4.06302 6.83791 3.25046 6.02535 3.25046 5.03434C3.25046 4.04308 4.06302 3.23052 5.05378 3.23052C6.0448 3.23052 6.8576 4.04308 6.8576 5.03434C6.8576 6.02535 6.0448 6.83791 5.05378 6.83791Z"/></svg></button>
     </div>
     <div class="map">
       <svg class="basemap" viewBox="0 0 600 800" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
@@ -697,7 +663,8 @@ body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
 </footer>
 
 <script src="js/affinity-data.js"></script>
-<script src="js/portfolio-client.js?v=8"></script>
+<script src="js/portfolio-client.js?v=14"></script>
+<script src="js/portfolio-drawer.js?v=4"></script>
 <script>
 // Site-by-domain config so portfolio-client.js can resolve the API
 // site_id and inject the global FAB / sign-in chip.
@@ -788,7 +755,7 @@ function statusFor(idx, seed){
 }
 
 function newStripFor(idx){
-  if(idx % 3 === 1) return `NEW LISTING ${(idx*2+3)%9 + 2} DAYS AGO`;
+  if(idx % 3 === 1) return `NEW LISTING`;
   return null;
 }
 
@@ -1042,11 +1009,15 @@ function openStatusPopover(pill){
   const savedId = pill.dataset.savedId;
   const listingId = pill.dataset.listingId;
   const cur = savedByListingId[listingId]?.status;
-  const r = pill.getBoundingClientRect();
+  // Anchor below the entire status bar (.card-topbar), not just the pill,
+  // so the popover sits cleanly beneath the bar with no visual overlap.
+  const bar = pill.closest(".card-topbar") || pill;
+  const barRect = bar.getBoundingClientRect();
+  const pillRect = pill.getBoundingClientRect();
   pflioPop = document.createElement("div");
   pflioPop.className = "pflio-pop";
-  pflioPop.style.top = (r.bottom + 4) + "px";
-  pflioPop.style.left = r.left + "px";
+  pflioPop.style.top = barRect.bottom + "px";
+  pflioPop.style.left = pillRect.left + "px";
   pflioPop.innerHTML = VISITOR_PICKABLE.map(s=>{
     const kind = PILL_FROM_API[s] || "";
     return `<div class="opt${s===cur?" on":""}" data-st="${s}"><span class="sw ${kind}"></span>${s}</div>`;
@@ -1338,12 +1309,22 @@ if(SAVED_VIEW){
     if(!u || !u.accountId){ alert("Please sign in first"); return; }
     const rows = selectedRows();
     const sendListings = rows.map(({listing}, i) => listing && listing.id ? withFallbackPhoto(listing, i) : null).filter(Boolean);
+    // The visitor's full saved-listings pool, hydrated with listing details,
+    // so the share modal's search-add box can offer the rest of their
+    // portfolio as candidates beyond what's currently checked.
+    const allSavedListings = Object.values(savedByListingId)
+      .map((row, i) => {
+        const listing = ALL_LISTINGS.find(l => l.id === row.listingId);
+        return listing ? withFallbackPhoto(listing, i) : null;
+      })
+      .filter(Boolean);
     window.MarketingEmail.open({
-      listings:       sendListings,
-      senderName:     u.name || u.email || "",
-      senderOrg:      "Affinity Realty",
-      defaultTitle:   "Property Showcase",
-      defaultMessage: "I'd like to share these listings with you — selected based on your interests.",
+      listings:           sendListings,
+      availableListings:  allSavedListings,
+      senderName:         u.name || u.email || "",
+      senderOrg:          "Affinity Realty",
+      defaultTitle:   "Listings I'm Considering",
+      defaultMessage: "Sharing a few listings I've been looking at — let me know what you think.",
       send: async (payload) => {
         return window.vPortfolioVisitor.request("POST","/marketing/email",{ body: {
           accountId:  u.accountId,
@@ -1365,9 +1346,22 @@ if(SAVED_VIEW){
     if(!selectedSavedIds.size){ ltToast("Select listings to print"); return; }
     const rows = selectedRows();
     const listings = rows.map(({listing}, i) => listing && listing.id ? withFallbackPhoto(listing, i) : null).filter(Boolean);
+    const printUser = window.vPortfolioVisitor.currentUser() || {};
+    // Same candidate pool as the Share modal: the visitor's full saved
+    // portfolio (hydrated) so the search-add box can offer additional
+    // listings beyond what's currently selected.
+    const allSavedListings = Object.values(savedByListingId)
+      .map((row, i) => {
+        const listing = ALL_LISTINGS.find(l => l.id === row.listingId);
+        return listing ? withFallbackPhoto(listing, i) : null;
+      })
+      .filter(Boolean);
     window.MarketingPrint.open({
-      listings:     listings,
-      defaultTitle: "Property Showcase"
+      listings:           listings,
+      availableListings:  allSavedListings,
+      defaultTitle:       "Listings I'm Considering",
+      senderName:         printUser.name || printUser.email || "",
+      senderOrg:          "Affinity Realty"
     });
   }
 
@@ -2496,8 +2490,12 @@ updateTriggerLabels();
   star.addEventListener("click", openModal);
 })();
 
-// ── Property Portfolio modal (person icon in header) ───────────────────
+// Property Portfolio modal — extracted to js/portfolio-drawer.js (shared
+// with affinity_listing.html). The block below is the old inline copy,
+// retained as a no-op so its closing brace doesn't break the surrounding
+// IIFE chain; the shared file binds the same #pflioBtn handler.
 (function(){
+  if (true) return; // disabled — see js/portfolio-drawer.js
   const btn = document.getElementById("pflioBtn");
   if(!btn) return;
   function escHtml(s){ return String(s||"").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
@@ -2656,7 +2654,7 @@ updateTriggerLabels();
     }
     return `
       <div class="pflio-sec" data-section="chats">
-        ${secHdr(IC.chat, "Chats")}
+        <div class="pflio-sec-hdr"><span class="ttl">${IC.chat}Chats</span></div>
         ${sectionBody(comments, commentHtml, "No comments yet", "chats")}      </div>
       <div class="pflio-sec" data-section="sales">
         ${secHdr(IC.heart, "Saved Sales Listings", "affinity_portfolio.html?type=sales")}
@@ -3198,6 +3196,38 @@ function openSavedSearchEditModal(search, onSaved){
     return "$" + p;
   }
 
+  // ── New York "drawn area" polygon ────────────────────────────────────
+  // Rough Manhattan + inner-boro outline, rendered as a translucent dashed
+  // polygon so it reads as a hand-drawn search area on the map.
+  let nyOverlay = null;
+  function drawNewYorkArea(map){
+    if(nyOverlay) return;
+    // Generous outline that fully contains the listings' lat/lng bbox
+    // (lat 40.55–40.92, lng -74.05 to -73.70) plus a small margin so no
+    // marker falls on the boundary stroke.
+    const path = [
+      { lat: 40.95, lng: -74.08 },  // NW (north Bergen / Inwood area)
+      { lat: 40.95, lng: -73.66 },  // NE (Westchester / Sound)
+      { lat: 40.84, lng: -73.55 },  // East (Manhasset / Great Neck)
+      { lat: 40.70, lng: -73.55 },  // SE (Floral Park / Bayside)
+      { lat: 40.55, lng: -73.66 },  // S (Rockaway / Far Rockaway)
+      { lat: 40.50, lng: -73.88 },  // SW (Brooklyn south coast)
+      { lat: 40.52, lng: -74.08 },  // W (Bayonne / Staten Island N)
+      { lat: 40.70, lng: -74.12 },  // W (Jersey City)
+      { lat: 40.84, lng: -74.10 },  // NW (Cliffside / Fort Lee)
+    ];
+    nyOverlay = new google.maps.Polygon({
+      paths: path,
+      strokeColor: "#404078",
+      strokeOpacity: 0.95,
+      strokeWeight: 2,
+      fillColor: "#404078",
+      fillOpacity: 0.08,
+      clickable: false,
+      map: map,
+    });
+  }
+
   // Deterministic NYC-area coords for listings missing lat/lng.
   // NYC bbox: lat 40.55–40.92, lng -74.05 to -73.70
   function fallbackCoords(id){
@@ -3257,6 +3287,12 @@ function openSavedSearchEditModal(search, onSaved){
       gestureHandling: "greedy",
       clickableIcons: false
     });
+    // Skip the search-region polygon on the Saved Listings view — the saved
+    // view shows just the user's saved listings, so the "drawn area"
+    // overlay isn't relevant there.
+    if(!document.body.classList.contains("view-saved")){
+      drawNewYorkArea(googleMap);
+    }
     wireMapControls();
     // If renderCards already ran before init, render those markers
     if(window.__pendingMapVisible){
@@ -3364,6 +3400,38 @@ function openSavedSearchEditModal(search, onSaved){
   }
 
   loadGoogleMaps().then(initGoogleMap).catch(() => {});
+})();
+
+// ── View-toggle wiring (Gallery / Grid / Map) ────────────────────────
+// Gallery (1st) hides the map and widens the card grid; Grid (default)
+// is the split layout; Map (3rd) hides the card list. State is reflected
+// on the body via `view-cards-only` / `view-map-only` classes (no class
+// = the default Grid). Two button groups are kept in sync: one above
+// the listings and one floating over the map so the user can switch
+// back out of map-only view.
+(function(){
+  const groups = [
+    document.querySelector(".view-row .view-toggles"),
+    document.querySelector(".map-view-toggles"),
+  ].filter(Boolean);
+  if(!groups.length) return;
+  function setMode(i){
+    groups.forEach(g => {
+      const buttons = g.querySelectorAll(".view-btn");
+      buttons.forEach(b => b.classList.remove("on"));
+      if(buttons[i]) buttons[i].classList.add("on");
+    });
+    document.body.classList.remove("view-cards-only","view-map-only");
+    if(i === 0) document.body.classList.add("view-cards-only");
+    else if(i === 2) document.body.classList.add("view-map-only");
+    // The visible portion of the map just changed dimensions; a window
+    // resize event makes Google Maps re-measure and re-render.
+    setTimeout(() => { window.dispatchEvent(new Event("resize")); }, 50);
+  }
+  groups.forEach(g => {
+    const buttons = g.querySelectorAll(".view-btn");
+    buttons.forEach((btn, i) => btn.addEventListener("click", () => setMode(i)));
+  });
 })();
 </script>
 </body>

@@ -1,0 +1,85 @@
+/* Property Portfolio side drawer — shared between affinity_listings.html
+   (search results) and affinity_listing.html (listing detail). Both pages
+   load this stylesheet alongside js/portfolio-drawer.js so the profile-icon
+   button in the header opens the same drawer on either page.
+
+   Fallbacks for the few var()-driven colors so the drawer renders correctly
+   even on pages that don't define the full design-token palette. */
+.pflio-modal-wrap{position:fixed;inset:0;background:rgba(0,0,0,0);z-index:11000;font-family:'Montserrat',sans-serif;transition:background .25s ease;pointer-events:none}
+.pflio-modal-wrap.open{background:rgba(0,0,0,.18);pointer-events:auto}
+body.chat-open .pflio-modal-wrap.open{background:transparent;pointer-events:none}
+body.chat-open .pflio-modal-wrap.open .pflio-modal{pointer-events:auto}
+.pflio-modal{position:absolute;top:0;right:0;bottom:0;width:380px;max-width:100%;background:#fff;box-shadow:-8px 0 30px rgba(0,0,0,.18);overflow-y:auto;transform:translateX(100%);transition:transform .3s cubic-bezier(.2,.7,.2,1);display:flex;flex-direction:column}
+.pflio-modal-wrap.open .pflio-modal{transform:translateX(0)}
+.pflio-hdr{height:36px;background:#00004b;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 10px;flex-shrink:0}
+.pflio-hdr .ttl{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;text-transform:uppercase;line-height:22px}
+.pflio-hdr .ttl svg{width:16px;height:16px}
+.pflio-hdr .x{cursor:pointer;font-size:18px;line-height:1;background:transparent;border:none;color:#fff;padding:0;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center}
+.pflio-user{height:36px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 10px;flex-shrink:0}
+.pflio-user .name{color:#00004b;font-size:12px;font-weight:400}
+.pflio-user .icons{display:flex;gap:10px}
+.pflio-user .icons button{width:19px;height:19px;border-radius:3px;background:#8080a5;border:none;display:inline-flex;align-items:center;justify-content:center;color:#fff;cursor:pointer;padding:0}
+.pflio-user .icons button:hover{background:#6e6e92}
+.pflio-user .icons svg{width:11px;height:11px}
+.pflio-sec{display:flex;flex-direction:column}
+.pflio-sec-hdr{height:36px;background:#e8e8e8;display:flex;align-items:center;justify-content:space-between;padding:0 10px;color:#58585a;flex-shrink:0}
+.pflio-sec-hdr .ttl{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;text-transform:uppercase;line-height:22px}
+.pflio-sec-hdr .ttl svg{width:14px;height:14px;color:#58585a}
+.pflio-sec-hdr .act{width:19px;height:19px;border-radius:3px;background:#8080a5;display:inline-flex;align-items:center;justify-content:center;color:#fff;cursor:pointer}
+.pflio-sec-hdr .act svg{width:11px;height:11px}
+.pflio-comment{padding:12px 10px;display:flex;flex-direction:column;gap:4px;background:#fff;border-bottom:1px solid #e8e8e8}
+.pflio-comment:nth-child(even of .pflio-comment){background:#f5f5fa}
+.pflio-comment:last-child{border-bottom:none}
+.pflio-comment .row1{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;font-weight:600;color:#00004b}
+.pflio-comment .row1 .date{font-weight:600}
+.pflio-comment .txt{font-size:11px;color:#58585a;font-weight:400;line-height:1.4}
+.pflio-empty{padding:18px 14px;text-align:center;font-size:11px;color:#999;font-style:italic;background:#fff}
+.pflio-card-wrap{display:flex;flex-direction:column;background:#fff;border-bottom:1px solid #e8e8e8}
+.pflio-card-wrap:last-child{border-bottom:none}
+.pflio-card-date{padding:6px 10px;background:#f5f5fa;font-size:11px;color:#58585a;font-weight:400}
+.pflio-card{display:flex;align-items:stretch;background:#fff;min-height:68px}
+.pflio-card .thumb{width:90px;height:68px;background:#cfd3d8 url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa0a8' stroke-width='1.4'><path d='M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/><polyline points='9 22 9 12 15 12 15 22'/></svg>") no-repeat center/36px;background-size:cover;background-position:center;flex-shrink:0}
+.pflio-card .meta{flex:1;display:flex;flex-direction:column;justify-content:center;padding:8px 10px;gap:1px;min-width:0}
+.pflio-card .meta .addr{color:#00004b;font-weight:600;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3}
+.pflio-card .meta .city{color:#58585a;font-size:11px;font-weight:400;line-height:1.3}
+.pflio-card .meta .specs{color:#58585a;font-size:11px;font-weight:600;line-height:1.3}
+.pflio-card .price{align-self:center;padding:0 10px;color:#58585a;font-weight:600;font-size:11px;white-space:nowrap}
+.pflio-sec + .pflio-sec{margin-top:10px}
+.pflio-sec-foot{height:20px;background:#e8e8e8;color:#999;font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;letter-spacing:.1em;line-height:1}
+.pflio-sec-foot:hover{color:#00004b}
+.pflio-sec > .pflio-extra{display:none}
+.pflio-sec.expanded > .pflio-extra{display:contents}
+.pflio-more{height:20px;background:#e8e8e8;color:#999;font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;letter-spacing:.1em;line-height:1}
+.pflio-more:hover{color:#00004b}
+.pflio-more .chev{display:inline-block;transform:rotate(90deg);transition:transform .15s}
+.pflio-sec.expanded > .pflio-more .chev{transform:rotate(-90deg)}
+.pflio-search{padding:0;display:flex;flex-direction:column;background:#fff;border-bottom:1px solid #e8e8e8}
+.pflio-search:last-child{border-bottom:none}
+.pflio-search .row-hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#f5f5fa;padding:8px 12px}
+.pflio-search .row-hdr-l{display:flex;align-items:center;gap:8px;min-width:0}
+.pflio-search .lens{width:18px;height:18px;border-radius:3px;background:#f5f5fa;display:inline-flex;align-items:center;justify-content:center;color:#8080a5;flex-shrink:0}
+.pflio-search .lens svg{width:11px;height:11px}
+.pflio-search .date{font-size:11px;color:#00004b;font-weight:600}
+.pflio-search .row-hdr-r{display:flex;gap:10px;align-items:center;flex-shrink:0}
+.pflio-search .row-hdr-r svg{width:14px;height:14px;cursor:pointer}
+/* Bell matches the search-results card .heart/.bell styling:
+   filled gray (#CCC) when alerts off, filled blue (#8080A5) when on. */
+.pflio-search .row-hdr-r .bell{color:#ccc;cursor:pointer}
+.pflio-search .row-hdr-r .bell.bell-on{color:#8080A5}
+.pflio-search .row-hdr-r .bell.bell-off{color:#ccc}
+.pflio-search .row-hdr-r .trash{color:#ccc}
+.pflio-search .row-hdr-r .trash:hover{color:#b91c1c}
+.pflio-search .locs{font-size:11px;color:#58585a;line-height:1.4;text-align:center;word-break:break-word;padding:8px 12px;border-bottom:1px solid #e8e8e8}
+.pflio-search .filters{font-size:11px;color:#58585a;text-align:center;line-height:1.4;padding:8px 12px}
+.pflio-card-unsave{align-self:center;margin-right:8px;background:transparent;border:none;color:#ccc;cursor:pointer;padding:6px;display:inline-flex;align-items:center;justify-content:center;border-radius:3px;transition:color .15s,background .15s}
+.pflio-card-unsave svg{width:14px;height:14px}
+.pflio-card-unsave:hover{color:#b91c1c;background:#fef2f2}
+.pflio-pop{position:fixed;background:#fff;border:1px solid #ccc;box-shadow:0 8px 24px rgba(0,0,0,.14);z-index:300;padding:4px;display:flex;flex-direction:column;min-width:140px;font-family:'Montserrat',sans-serif}
+.pflio-pop .opt{display:flex;align-items:center;gap:8px;padding:6px 8px;font-size:11px;color:#58585a;cursor:pointer;border-radius:2px}
+.pflio-pop .opt:hover{background:#f5f5fa}
+.pflio-pop .opt.on{background:#f4f6ff;color:#404078;font-weight:600}
+.pflio-pop .opt .sw{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+.pflio-pop .opt .sw.interested{background:#f6c765}
+.pflio-pop .opt .sw.gotour{background:#7ab560}
+.pflio-pop .opt .sw.toured{background:#8080a5}
+.pflio-pop .opt .sw.uninterested{background:#c8635f}

@@ -162,6 +162,32 @@
 .mk-listing-row__city { font-size: 11px; color: #94a3b8; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mk-listing-row__price { font-weight: 600; color: #64748b; white-space: nowrap; }
 
+/* Listing search-add (mirrors velocity "Add Listing By Address"). */
+.mk-listing-search__row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px; background: #f9fafb;
+  border-bottom: 1px solid #eef1f6;
+}
+.mk-listing-search__icon { width: 14px; height: 14px; color: #475569; flex-shrink: 0; }
+.mk-listing-search__input {
+  border: none; outline: none; background: transparent;
+  flex: 1; font-size: 12px; color: #475569;
+  font-family: inherit; padding: 0;
+}
+.mk-listing-search__input::placeholder { color: #94a3b8; }
+.mk-listing-search__suggest {
+  position: fixed;
+  background: #fff; border: 1px solid #d5d9e2; border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(15,23,32,.12);
+  z-index: 100; overflow: hidden;
+}
+.mk-listing-search__suggest[hidden] { display: none; }
+.mk-suggest-row { padding: 10px 14px; font-size: 12px; cursor: pointer; }
+.mk-suggest-row + .mk-suggest-row { border-top: 1px solid #eef2f7; }
+.mk-suggest-row:hover { background: #f5f3ff; }
+.mk-suggest-row__addr { font-weight: 600; color: #334155; }
+.mk-suggest-row__city { font-size: 11px; color: #94a3b8; }
+
 .mk-modal__toolbar {
   height: 52px; flex-shrink: 0;
   background: #eef1f6; border-bottom: 1px solid #d5d9e2;
@@ -210,6 +236,47 @@
   border-bottom: 1px solid #d5d9e2; flex-wrap: wrap; align-items: center;
 }
 .mk-controls-row .mk-input { flex: 1; min-width: 240px; }
+
+/* Toolbar dropdown buttons (Title / Message / Color) — mirrors the
+   velocity EmailMarketingPane: rounded white pill with a chevron that
+   flips when its drawer is open. */
+.mk-dd-btn {
+  height: 36px; border: 1px solid #e2e8f0; border-radius: 6px;
+  padding: 0 12px; font-size: 13px; color: #94a3b8;
+  background: #fff; cursor: pointer; font-family: inherit;
+  display: inline-flex; align-items: center; gap: 8px;
+  min-width: 120px; justify-content: space-between;
+  transition: border-color .15s, color .15s;
+}
+.mk-dd-btn:hover { color: #334155; }
+.mk-dd-btn.on { border-color: #5a52e0; color: #334155; }
+.mk-dd-chev { display: inline-flex; transition: transform .2s; color: #94a3b8; }
+.mk-dd-chev svg { width: 15px; height: 15px; }
+.mk-dd-btn.on .mk-dd-chev { transform: rotate(180deg); }
+
+/* Drawer that slides in between the toolbar and the preview when a
+   dropdown button is open. Holds the actual title input / message
+   textarea. */
+.mk-drawer {
+  position: relative;
+  padding: 14px 16px; background: #eef1f6;
+  border-bottom: 1px solid #d5d9e2;
+}
+.mk-drawer[hidden] { display: none; }
+.mk-drawer-input {
+  width: 100%; padding: 12px 36px 12px 14px;
+  border: 1px solid #d4d4e8; border-radius: 6px;
+  background: #fff; font-size: 13px; color: #334155;
+  outline: none; box-sizing: border-box; height: auto;
+}
+.mk-drawer-textarea { min-height: 120px; resize: vertical; font-family: inherit; }
+.mk-drawer-x {
+  position: absolute; top: 22px; right: 24px;
+  width: 24px; height: 24px; border: none; background: transparent;
+  cursor: pointer; color: #94a3b8; font-size: 20px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.mk-drawer-x:hover { color: #334155; }
 
 /* Toast helper — small confirmation after send. */
 .mk-toast {

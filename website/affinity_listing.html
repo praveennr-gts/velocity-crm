@@ -11,6 +11,7 @@
      the chat. Production: swap the URL for the live API origin. -->
 <link rel="preconnect" href="http://localhost:3001"/>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="css/portfolio-drawer.css?v=2"/>
 <style>
 :root{
   --gray:#58585a;
@@ -29,12 +30,13 @@ a{color:inherit;text-decoration:none}
 button{font-family:inherit}
 img,svg{display:block}
 
-/* ── Top Header ── */
-.site-hdr{background:var(--header-bg);border-bottom:1px solid var(--header-border);height:88px;display:flex;align-items:center;justify-content:space-between;padding:19px 20px;position:relative}
+/* ── Top Header ── Light bg, dark text. Right cluster spacing per Figma
+   node 6:462 → 8:91: 23px gap, 7px padding, 16×16 icons (flag 16×14). */
+.site-hdr{background:var(--header-bg);border-bottom:1px solid var(--header-border);height:88px;display:flex;align-items:center;justify-content:space-between;padding:19px 20px;position:sticky;top:0;z-index:60}
 .brand{font-family:"Montserrat",sans-serif;font-size:30px;font-weight:800;letter-spacing:.02em;color:#1f1f1f;line-height:1;width:150px;height:50px;display:flex;align-items:center}
 .nav-main{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:20px;font-size:12px;font-weight:600;color:var(--gray);text-transform:uppercase}
 .nav-main a{padding:0;letter-spacing:.02em}
-.nav-main a:hover{color:var(--btn)}
+.nav-main a:hover, .nav-main a.active{color:var(--btn)}
 .hdr-actions{display:flex;gap:23px;align-items:center;color:var(--gray);padding:7px}
 .hdr-actions svg{width:16px;height:16px;cursor:pointer}
 .hdr-actions svg:hover{color:var(--btn)}
@@ -234,6 +236,22 @@ img,svg{display:block}
 .anon-pop-verify h4{font-size:13px;font-weight:700;color:#fff;margin:0 0 6px}
 .anon-pop-verify p{font-size:12px;color:#cbd5e1;margin:0 0 10px;line-height:1.5}
 .anon-pop-verify button{padding:9px 14px;background:#5a52e0;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
+.lt-modal-wrap{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:10500;display:flex;align-items:flex-start;justify-content:center;padding:48px 16px;overflow-y:auto;font-family:'Montserrat',sans-serif}
+.lt-modal{width:340px;max-width:100%;background:#fff;border-radius:4px;box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden;display:flex;flex-direction:column}
+.lt-hdr{height:44px;background:#00004b;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 14px;flex-shrink:0}
+.lt-hdr .ttl{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.lt-hdr .ttl svg{width:14px;height:14px}
+.lt-hdr .x{cursor:pointer;font-size:18px;line-height:1;background:transparent;border:none;color:#fff;padding:0;width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center}
+.lt-body{background:#f8f8f8;padding:20px;display:flex;flex-direction:column;gap:14px;font-size:12px;color:#58585a}
+.lt-body label{font-size:11px;color:#58585a;font-weight:600}
+.lt-body .ck-row{display:flex;align-items:center;gap:8px;font-size:12px;color:#58585a;cursor:pointer;user-select:none}
+.lt-body .ck-row .ck{width:14px;height:14px;border:1px solid #ccc;background:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.lt-body .ck-row.on .ck::after{content:"";width:8px;height:5px;border:solid #00004b;border-width:0 0 2px 2px;transform:rotate(-45deg);margin-top:-2px}
+.lt-body select{width:100%;border:1px solid #ccc;background:#fff;border-radius:0;font-size:12px;color:#58585a;padding:7px;height:30px;outline:none;font-family:inherit;box-sizing:border-box}
+.lt-body .divider{height:1px;background:#e8e8e8;margin:6px 0}
+.lt-foot{background:#ccc;height:44px;display:flex;align-items:center;justify-content:center;padding:10px}
+.lt-primary{height:26px;width:92px;padding:0;border-radius:3px;border:0;background:#00004b;color:#fff;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;text-transform:uppercase;letter-spacing:.04em}
+.lt-primary[disabled]{opacity:.5;cursor:default}
 </style>
 </head>
 <body>
@@ -241,17 +259,16 @@ img,svg{display:block}
 <header class="site-hdr">
   <a class="brand" href="affinity_listings.html">AFFINITY</a>
   <nav class="nav-main">
-    <a href="affinity_listings.html">Sales</a>
+    <a class="active" href="affinity_listings.html">Sales</a>
     <a href="affinity_listings.html?type=Rentals">Rentals</a>
     <a href="#">Agents</a>
     <a href="#">Locations</a>
     <a href="#">Offices</a>
     <a href="#">About</a>
-    <a href="affinity_portfolio.html">My Portfolio</a>
   </nav>
   <div class="hdr-actions">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5" stroke-linecap="round"/></svg>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>
+    <svg id="pflioBtn" viewBox="0 0 16 15.07" fill="currentColor"><path d="M7.31436 0.18675C6.75661 0.18675 7.24436 0.35875 6.94411 0.4015C6.64361 0.444 7.33986 0.3585 6.43836 0.5305C5.53711 0.7015 5.35261 1.8605 5.30961 2.29025C5.26661 2.719 5.25636 2.85375 5.28411 3.49775C5.37011 3.884 4.93536 3.884 4.93536 3.884C4.39511 3.84925 4.30286 5.5325 4.30286 5.5325C4.38061 5.947 4.27586 6.154 5.07461 6.47525C5.45561 7.56075 6.42511 8.108 6.42511 8.108C6.42511 8.108 6.47286 8.80425 6.48886 9.30025C6.40711 9.25975 6.34661 10.5665 3.86311 10.9335C1.37761 11.3002 0.902114 12.1048 0.434114 12.5525C-0.0348863 13.0008 0.000613701 15.0685 0.000613701 15.0685H16.0001C16.0001 15.0685 15.8986 13.0008 15.4309 12.5525C14.9626 12.1048 14.4519 11.3 11.9674 10.9333C9.48361 10.5663 9.65536 9.29475 9.63911 9.218C9.64361 9.02225 9.73011 8.194 9.73011 8.194C9.73011 8.194 10.5299 7.52775 10.9111 6.44225C11.5101 6.06375 11.7389 6.0115 11.8379 5.575C11.8379 5.575 12.1084 3.9265 11.4629 3.9265C11.4629 3.9265 10.7261 3.97 10.8119 3.58275C10.8976 3.1965 10.8691 3.06225 10.8266 2.633C10.7836 2.20325 11.0421 0.97625 10.1421 0.80525C9.52636 0.6905 9.72311 0.86425 9.42286 0.82125C9.12261 0.77825 8.76411 0 8.20636 0L7.31436 0.18675Z"/></svg>
     <span class="flag" title="EN"></span>
   </div>
 </header>
@@ -290,7 +307,8 @@ img,svg{display:block}
 <main class="body-wrap">
   <div>
     <div class="icon-bar">
-      <svg id="saveBtn" title="Save to Portfolio" viewBox="0 0 24 24" fill="currentColor" style="transition:color .15s"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+      <svg id="saveBtn" title="Save to Portfolio" viewBox="0 0 24 24" fill="currentColor" style="transition:color .15s"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+      <svg id="alertBtn" title="Listing alerts" viewBox="0 0 24 24" fill="currentColor" style="transition:color .15s"><path d="M12 2a2 2 0 0 0-2 2v.6A7 7 0 0 0 5 11v3.3l-1.7 2.5a1 1 0 0 0 .83 1.55h15.74a1 1 0 0 0 .83-1.55L19 14.3V11a7 7 0 0 0-5-6.4V4a2 2 0 0 0-2-2zm-2 19a2 2 0 0 0 4 0h-4z"/></svg>
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 6h-4V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zM10 4h4v2h-4z"/></svg>
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM13 9V3.5L18.5 9z"/></svg>
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2zm-2 0-8 5-8-5zm0 12H4V8l8 5 8-5z"/></svg>
@@ -454,16 +472,16 @@ img,svg{display:block}
   </div>
 </aside>
 <aside id="chatPanel" class="chat-panel" aria-hidden="true">
-  <!-- Thread switcher — at the very top, above the dark header.
+  <div class="chat-hdr">
+    <div class="chat-hdr-title" id="chatHdrTitle">Chat</div>
+    <button id="chatClose" class="chat-hdr-close" aria-label="Close">×</button>
+  </div>
+  <!-- Thread switcher — sits under the dark header.
        Mirrors the agent-side panel. Lets the visitor flip between
        conversations (per-listing + direct) without leaving the panel. -->
   <div id="chatThreadBar" style="padding:10px 14px;border-bottom:1px solid #e2e8f0;background:#f1f5f9;display:flex;align-items:center;gap:10px;flex-shrink:0;font-family:'Montserrat',sans-serif">
     <span style="font-size:10.5px;color:#475569;font-weight:700;letter-spacing:.06em;text-transform:uppercase;flex-shrink:0">Thread</span>
     <select id="chatThreadSelect" style="flex:1;padding:7px 28px 7px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:12.5px;color:#1f1f1f;cursor:pointer;font-family:inherit;font-weight:500;height:34px"></select>
-  </div>
-  <div class="chat-hdr">
-    <div class="chat-hdr-title" id="chatHdrTitle">Chat</div>
-    <button id="chatClose" class="chat-hdr-close" aria-label="Close">×</button>
   </div>
   <div class="chat-listing-strip" id="chatListingStrip">
     <div class="ph"><img id="chatPhoto" alt=""/></div>
@@ -485,7 +503,8 @@ img,svg{display:block}
 </aside>
 
 <script src="js/affinity-data.js"></script>
-<script src="js/portfolio-client.js?v=8"></script>
+<script src="js/portfolio-client.js?v=14"></script>
+<script src="js/portfolio-drawer.js?v=4"></script>
 <script>
 // Tells the visitor portfolio client which broker site this page represents.
 // In dev we resolve the uuid from this domain via GET /sites/by-domain.
@@ -612,19 +631,50 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
     return;
   }
 
+  // Heart cache: stores the saved-listing row id while saved so click can
+  // toggle to unsave. Mirrors the listings-page toggleFav behavior.
+  let currentSavedId = null;
   const setSavedVisual = saved => {
-    saveBtn.style.color = saved ? "#d4a017" /* gold */ : "#bbb";
+    saveBtn.style.color = saved ? "#8080A5" : "#CCC";
     saveBtn.title = saved ? "Saved to your Portfolio" : "Save to Portfolio";
   };
+
+  // Shared lt-modal helper — same chrome as the LISTING ALERT modal. Used
+  // by the heart-unsave confirm and the bell alerts editor.
+  function openLtModal({title, icon, bodyHtml, primaryLabel, onSave}){
+    const wrap = document.createElement("div");
+    wrap.className = "lt-modal-wrap";
+    wrap.innerHTML = `
+      <div class="lt-modal">
+        <div class="lt-hdr"><span class="ttl">${icon||""}${title}</span><button class="x" aria-label="Close">&times;</button></div>
+        <div class="lt-body">${bodyHtml}</div>
+        <div class="lt-foot"><button class="lt-primary">${primaryLabel||"SAVE"}</button></div>
+      </div>`;
+    document.body.appendChild(wrap);
+    const body = wrap.querySelector(".lt-body");
+    const primary = wrap.querySelector(".lt-primary");
+    function close(){ wrap.remove(); document.removeEventListener("keydown", esc); }
+    function esc(e){ if(e.key === "Escape") close(); }
+    wrap.querySelector(".x").addEventListener("click", close);
+    wrap.addEventListener("click",(e)=>{ if(e.target === wrap) close(); });
+    document.addEventListener("keydown", esc);
+    body.querySelectorAll(".ck-row").forEach(row => row.addEventListener("click",()=>row.classList.toggle("on")));
+    primary.addEventListener("click", async ()=>{
+      primary.disabled = true; primary.textContent = "Saving…";
+      try{ await onSave(body, close); }
+      catch(err){ alert("Couldn't save: " + (err?.message||err)); primary.disabled = false; primary.textContent = primaryLabel||"SAVE"; }
+    });
+  }
 
   // 2) Initial paint — only meaningful if a visitor is signed in.
   async function refreshSavedState(){
     const id = VP.currentUser();
-    if(!id || !id.accountId){ setSavedVisual(false); return; }
+    if(!id || !id.accountId){ setSavedVisual(false); currentSavedId = null; return; }
     try{
       const r = await VP.listSavedListings(id.accountId);
-      const saved = (r.data||[]).some(row => row.listingId === listing.id);
-      setSavedVisual(saved);
+      const row = (r.data||[]).find(x => x.listingId === listing.id) || null;
+      currentSavedId = row ? row.id : null;
+      setSavedVisual(!!row);
     }catch(e){
       console.warn("[affinity] listSavedListings failed:", e?.message||e);
     }
@@ -1279,10 +1329,31 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
         alert("Couldn't determine your portfolio account. Try signing out and back in.");
         return;
       }
-      // POST /saved-listings is idempotent on (accountId, listingId) per the
-      // API contract — calling it twice for the same listing returns the
-      // existing row, so we can use it as a "save if not saved" gesture.
-      await VP.saveListing(id.accountId, listing.id, "Interested");
+      // Toggle save / unsave — mirrors the listings-page heart behavior.
+      if(currentSavedId){
+        const removeId = currentSavedId;
+        openLtModal({
+          title: "Remove from Portfolio",
+          icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
+          bodyHtml: `<div style="line-height:1.5">Remove this listing from your portfolio? Any alerts you've set on it will also be cleared.</div>`,
+          primaryLabel: "REMOVE",
+          onSave: async (body, close) => {
+            await VP.deleteSavedListing(removeId);
+            currentSavedId = null;
+            setSavedVisual(false);
+            // Reset bell visual since alerts live on the saved-listing row
+            // we just deleted. setAlertVisual is block-scoped to the
+            // if(alertBtn) wiring below, so update inline.
+            const ab = document.getElementById("alertBtn");
+            if(ab){ ab.style.color = "#CCC"; ab.title = "Listing alerts"; }
+            close();
+          }
+        });
+        return;
+      }
+      const r = await VP.saveListing(id.accountId, listing.id, "Interested");
+      const row = (r && r.data) || r;
+      currentSavedId = row && row.id ? row.id : currentSavedId;
       setSavedVisual(true);
     }catch(e){
       // Cancelled modal throws "Cancelled" — quietly ignore.
@@ -1291,6 +1362,107 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
       alert("Couldn't save: " + (e?.message||e));
     }
   });
+
+  // ── Listing alert (bell) button ──────────────────────────────────────
+  // Mirrors the LISTING ALERT modal triggered on the search-results page
+  // when a saved listing is moved to "Interested". On the detail page the
+  // bell sits in the icon-bar next to the heart and opens that same modal
+  // directly. Alerts live on the saved-listing row's notes JSON, so the
+  // bell auto-saves the listing first if needed.
+  const alertBtn = document.getElementById("alertBtn");
+  if(alertBtn){
+    alertBtn.style.cursor = "pointer";
+    function parseNotes(notes){
+      if(!notes) return {};
+      if(typeof notes !== "string") return notes;
+      try{ const j = JSON.parse(notes); return (j && typeof j === "object") ? j : {text: notes}; }
+      catch{ return {text: notes}; }
+    }
+    function setAlertVisual(on){
+      alertBtn.style.color = on ? "#8080A5" : "#CCC";
+      alertBtn.title = on ? "Listing alerts on" : "Listing alerts";
+    }
+    // Mirrors notifEnabled() on the listings page: "off" frequency suppresses
+    // alerts even if checkboxes are on; an enabled frequency without any
+    // checkbox is also "off" in spirit.
+    function notifEnabled(notes){
+      if(!notes) return false;
+      if(notes.freq === "off") return false;
+      const a = notes.alerts || {};
+      return !!(a.newListings || a.priceChanges);
+    }
+    async function refreshAlertState(){
+      const id = VP.currentUser();
+      if(!id || !id.accountId){ setAlertVisual(false); return null; }
+      try{
+        const r = await VP.listSavedListings(id.accountId);
+        const row = (r.data||[]).find(x => x.listingId === listing.id) || null;
+        setAlertVisual(notifEnabled(row ? parseNotes(row.notes) : {}));
+        return row;
+      }catch(e){
+        console.warn("[affinity] refreshAlertState failed:", e?.message||e);
+        return null;
+      }
+    }
+    refreshAlertState();
+    alertBtn.addEventListener("click", async () => {
+      try{
+        const id = await VP.ensureSignedIn(siteId);
+        if(!id || !id.accountId){
+          alert("Couldn't determine your portfolio account. Try signing out and back in.");
+          return;
+        }
+        // Ensure the listing is saved so we have a row to attach alerts to.
+        // saveListing is idempotent on (accountId, listingId).
+        let saved = await VP.saveListing(id.accountId, listing.id, "Interested");
+        // saveListing may return the row or be wrapped; normalise.
+        let savedRow = saved && saved.id ? saved : (saved && saved.data ? saved.data : null);
+        if(!savedRow){
+          // Fallback: look it up.
+          const r = await VP.listSavedListings(id.accountId);
+          savedRow = (r.data||[]).find(x => x.listingId === listing.id) || null;
+        }
+        if(!savedRow){ alert("Couldn't find the saved listing row."); return; }
+        currentSavedId = savedRow.id;
+        setSavedVisual(true);
+        const existing = parseNotes(savedRow.notes);
+        const alerts = existing.alerts || {newListings:false, priceChanges:false};
+        const freq = existing.freq || "daily";
+        openLtModal({
+          title: "Listing Alert",
+          icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9z"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
+          bodyHtml: `
+            <label>Email Notification</label>
+            <div class="ck-row${alerts.newListings?" on":""}" data-key="newListings"><span class="ck"></span>New Listings</div>
+            <div class="ck-row${alerts.priceChanges?" on":""}" data-key="priceChanges"><span class="ck"></span>Price Changes</div>
+            <div class="divider"></div>
+            <label>Email Frequency</label>
+            <select id="ltFreq">
+              <option value="instant"${freq==="instant"?" selected":""}>Instant</option>
+              <option value="daily"${freq==="daily"?" selected":""}>Daily</option>
+              <option value="weekly"${freq==="weekly"?" selected":""}>Weekly</option>
+              <option value="off"${freq==="off"?" selected":""}>Off</option>
+            </select>`,
+          primaryLabel: "SAVE",
+          onSave: async (body, close)=>{
+            const nextAlerts = {
+              newListings: body.querySelector('[data-key="newListings"]').classList.contains("on"),
+              priceChanges: body.querySelector('[data-key="priceChanges"]').classList.contains("on"),
+            };
+            const nextFreq = body.querySelector("#ltFreq").value;
+            const notes = JSON.stringify({...existing, alerts: nextAlerts, freq: nextFreq});
+            await VP.request("PATCH","/saved-listings/"+encodeURIComponent(savedRow.id),{ body:{ status: savedRow.status || "Interested", notes } });
+            setAlertVisual(notifEnabled({alerts: nextAlerts, freq: nextFreq}));
+            close();
+          }
+        });
+      }catch(e){
+        if(e && e.message === "Cancelled") return;
+        console.warn("[affinity] alert button failed:", e?.message||e);
+        alert("Couldn't open listing alerts: " + (e?.message||e));
+      }
+    });
+  }
 })();
 
 // ── Inquiry / Lead-capture form ────────────────────────────────────────
