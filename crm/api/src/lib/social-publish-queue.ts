@@ -115,7 +115,15 @@ export async function enqueuePublish(
     ? Math.max(0, options.scheduledAt.getTime() - Date.now())
     : undefined;
   const job = await queue.add('publish', payload, {
-    jobId:     payload.idempotencyKey,
+    // Use publishRowId as the BullMQ jobId so each retry attempt
+    // (which creates a new social_post_publishes row) gets its own
+    // queue entry. The old scheme (postId:platform:accountId) caused
+    // BullMQ to silently refuse re-enqueues for the same triple after
+    // the first attempt completed, leaving subsequent publish rows
+    // stuck in 'pending' forever. The platform-side idempotency
+    // (Meta's `idempotency-key` header where supported) still uses
+    // the stable idempotencyKey field on the payload for that purpose.
+    jobId:     payload.publishRowId,
     priority:  options.priority ?? PUBLISH_PRIORITY.INTERACTIVE,
     // 5 attempts with exponential backoff (10s, 20s, 40s, 80s, 160s).
     // Retryable failures (5xx, rate limit) get up to ~5 minutes of
@@ -131,6 +139,38 @@ export async function enqueuePublish(
     removeOnFail:     { age: 7 * 24 * 3600 },
   });
   return job.id ?? '';
+}
+
+/**
+ * Cancel any pending or active publish jobs for a given post. Called
+ * by the DELETE /social-posts/:id route so a deleted post doesn't
+ * keep firing publishes (an in-flight Meta/IG/TikTok call we'd have
+ * to manually un-post). Mirrors cancelRenderJobsForPostId in the
+ * render queue.
+ *
+ * Returns the number of jobs cancelled. Best-effort: a Redis outage
+ * here just means the deletion proceeds without cancellation — the
+ * worker's deleted-post bail check is the second line of defense.
+ */
+export async function cancelPublishJobsForPostId(postId: string): Promise<number> {
+  try {
+    const queue = getQueue();
+    const jobs = await queue.getJobs(['active', 'waiting', 'delayed'], 0, 200);
+    const targets = jobs.filter((j) => (j.data as SocialPublishJob | undefined)?.postId === postId);
+    let cancelled = 0;
+    for (const job of targets) {
+      try {
+        await job.remove();
+        cancelled++;
+      } catch {
+        // Already-finished job — fine, the row update at completion
+        // will see the post is gone and no-op.
+      }
+    }
+    return cancelled;
+  } catch {
+    return 0;
+  }
 }
 
 /**

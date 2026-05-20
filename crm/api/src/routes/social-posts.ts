@@ -33,7 +33,8 @@ import { promises as fs, createReadStream, statSync } from 'node:fs';
 import { join as joinPath, normalize as normalizePath } from 'node:path';
 import { listingsDb, schema as listingsSchema } from '../db/listings-client.js';
 import { synthesizeVoice, isAzureSpeechLive } from '../lib/azure-speech.js';
-import { enqueuePublish, PUBLISH_PRIORITY } from '../lib/social-publish-queue.js';
+import { enqueuePublish, PUBLISH_PRIORITY, cancelPublishJobsForPostId } from '../lib/social-publish-queue.js';
+import { cancelRenderJobsForPostId } from '../lib/render-queue.js';
 import { resolvePublicVideoUrl } from '../lib/public-video-url.js';
 import { isPlatformLive } from '../lib/publishers/registry.js';
 import { generateCopy, isAnthropicLive, lintCopy } from '../lib/anthropic.js';
@@ -337,6 +338,24 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       .set({ deletedAt: new Date() })
       .where(eq(schema.socialPosts.id, id))
       .returning();
+
+    // Cancel any in-flight render + publish jobs for this post so we
+    // don't keep burning CPU / Shotstack credits / Meta API calls on
+    // content the agent already discarded. Both helpers are best-
+    // effort (silent on Redis errors) so a queue outage doesn't
+    // block the deletion. The render worker also re-checks deletedAt
+    // at job start as defense in depth for the race where a worker
+    // had already pulled the job between our list + remove calls.
+    const [cancelledRenders, cancelledPublishes] = await Promise.all([
+      cancelRenderJobsForPostId(id),
+      cancelPublishJobsForPostId(id),
+    ]);
+    if (cancelledRenders > 0 || cancelledPublishes > 0) {
+      req.log.info(
+        { postId: id, cancelledRenders, cancelledPublishes },
+        'cancelled in-flight queue jobs on post delete',
+      );
+    }
 
     await recordAudit({
       request: req,

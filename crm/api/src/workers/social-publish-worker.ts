@@ -100,13 +100,34 @@ export function startSocialPublishWorker(): void {
       `(publish row ${job.data.publishRowId})`,
     );
   });
-  _worker.on('failed', (job, err) => {
+  _worker.on('failed', async (job, err) => {
     if (!job) return;
     // eslint-disable-next-line no-console
     console.warn(
       `[social-publish-worker] ✗ ${job.data.platform} for post ${job.data.postId}: ` +
       `${err?.message ?? 'unknown'} (attempt ${job.attemptsMade}/${job.opts.attempts ?? 1})`,
     );
+    // When BullMQ has exhausted all retry attempts, our worker's
+    // try/catch isn't re-entered — it just rethrows the last
+    // PublishRetryError. That leaves the publish row stuck at
+    // 'uploading' forever and the parent post at 'publishing'.
+    // Catch the terminal-failed event here and mark the row failed
+    // with the last error so the card transitions to "Failed" and
+    // the agent can retry. Only fire on the final attempt — earlier
+    // attempts get more retries from BullMQ.
+    const maxAttempts = job.opts.attempts ?? 1;
+    if (job.attemptsMade >= maxAttempts) {
+      try {
+        await markPublishFailed(
+          job.data.publishRowId,
+          'retries_exhausted',
+          `Gave up after ${maxAttempts} attempts: ${err?.message ?? 'unknown'}`,
+        );
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.error('[social-publish-worker] failed to mark row failed after retries exhausted', e);
+      }
+    }
   });
   // eslint-disable-next-line no-console
   console.log(`[social-publish-worker] started — queue=${QUEUE_NAME} concurrency=${CONCURRENCY}`);
@@ -267,6 +288,26 @@ async function markPublishFailed(
     errorCode:    code,
     errorMessage: message,
   }).where(eq(schema.socialPostPublishes.id, publishRowId));
+  // Mirror the success path's "is the parent post done?" check so a
+  // post whose every platform fails actually transitions out of
+  // 'publishing' — otherwise the landing-page card shows "Posting"
+  // forever for an all-fail publish.
+  const row = await db.select({
+    postId: schema.socialPostPublishes.postId,
+  }).from(schema.socialPostPublishes)
+    .where(eq(schema.socialPostPublishes.id, publishRowId)).limit(1);
+  if (row.length === 0) return;
+  const postId = row[0]!.postId;
+  const siblings = await db.select({
+    status: schema.socialPostPublishes.status,
+  }).from(schema.socialPostPublishes).where(eq(schema.socialPostPublishes.postId, postId));
+  const allTerminal = siblings.every(r => r.status === 'posted' || r.status === 'failed');
+  if (allTerminal) {
+    const anyPosted = siblings.some(r => r.status === 'posted');
+    await db.update(schema.socialPosts)
+      .set({ status: anyPosted ? 'published' : 'failed' })
+      .where(eq(schema.socialPosts.id, postId));
+  }
 }
 
 /**

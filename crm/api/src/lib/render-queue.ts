@@ -150,6 +150,44 @@ export async function getRenderJobByPostId(
   }
 }
 
+/**
+ * Cancel any pending or active render jobs for a given post. Called
+ * by the DELETE /social-posts/:id route so a deleted post doesn't
+ * keep burning CPU on a render the agent already discarded.
+ *
+ * Strategy:
+ *   • Pull jobs in the cancellable states (active / waiting / delayed)
+ *   • Filter to ones whose payload.postId matches
+ *   • Call job.remove() on each — BullMQ's remove() works on active
+ *     jobs too (it sets a flag the worker checks on its next yield
+ *     point; the worker's bail-on-deleted-post check at job start
+ *     handles the race where the worker had already pulled the job).
+ *
+ * Returns the number of jobs cancelled. Never throws — a Redis
+ * outage just means the cancellation is best-effort, which matches
+ * the pattern getRenderJobByPostId already uses.
+ */
+export async function cancelRenderJobsForPostId(postId: string): Promise<number> {
+  try {
+    const queue = getQueue();
+    const jobs = await queue.getJobs(['active', 'waiting', 'delayed'], 0, 200);
+    const targets = jobs.filter((j) => (j.data as SocialPostJob | undefined)?.postId === postId);
+    let cancelled = 0;
+    for (const job of targets) {
+      try {
+        await job.remove();
+        cancelled++;
+      } catch {
+        // Job may have finished between our list and our remove —
+        // ignore. The worker's deleted-post check handles the rest.
+      }
+    }
+    return cancelled;
+  } catch {
+    return 0;
+  }
+}
+
 /** Health check — return true if Redis is reachable. Used by /health. */
 export async function checkQueueHealth(): Promise<boolean> {
   try {

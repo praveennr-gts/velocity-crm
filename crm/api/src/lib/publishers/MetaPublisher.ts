@@ -100,21 +100,28 @@ const GRAPH_API_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
 /** Max time we wait for IG's video processing (step 2 polling).
  *  90s is the documented soft cap for 1080p Reels < 90s long.
  *  Hard timeout protects the worker from a stuck job. */
-const IG_PROCESSING_TIMEOUT_MS = 120_000;
+const IG_PROCESSING_TIMEOUT_MS = 300_000;  // 5 min — Meta's IG Reels transcode can be slow for high-bitrate clips
 
 /** Poll interval for step 2. 3s is the documented Meta recommendation —
  *  faster wastes API quota, slower delays user feedback. */
 const IG_POLL_INTERVAL_MS = 3_000;
 
+/** Facebook Reels also have a server-side ingest + transcode phase
+ *  between upload (phase 2) and publish (phase 3). Mirroring the IG
+ *  ceiling: 120s timeout, 3s poll cadence. FB tends to be faster
+ *  than IG for processing (~10-30s for a 30-60s Reel) but we use
+ *  the same generous ceiling so a slow encode doesn't fail spuriously. */
+const FB_PROCESSING_TIMEOUT_MS = 300_000;  // 5 min — FB Reels processing routinely takes 2-4 min for 1080p clips
+const FB_POLL_INTERVAL_MS = 3_000;
+
 export class MetaPublisher implements SocialPublisher {
   public readonly name = 'meta';
 
   /**
-   * Phase A only implements Instagram Reels. Facebook Page Reels lands
-   * in a follow-up since it uses a different endpoint shape and the
-   * IG flow alone covers the demo + most agent use cases. The class
-   * structure already has the seam — adding the FB path is one helper
-   * method + a branch in publish().
+   * Branches on account.platform — IG and FB share the OAuth + access
+   * token but use different Graph API endpoint shapes (IG's 3-step
+   * /media → poll → /media_publish vs FB's 3-phase video_reels
+   * start/upload/finish). Both produce a video Reel.
    */
   async publish(input: PublishInput): Promise<PublishResult> {
     const { post, account, videoUrl, idempotencyKey } = input;
@@ -123,10 +130,7 @@ export class MetaPublisher implements SocialPublisher {
       return this.publishInstagramReel({ post, account, videoUrl, idempotencyKey });
     }
     if (account.platform === 'facebook') {
-      throw new PublishFatalError(
-        'Facebook Reels publishing is not yet implemented in MetaPublisher Phase A',
-        { code: 'fb_not_implemented' },
-      );
+      return this.publishFacebookReel({ post, account, videoUrl, idempotencyKey });
     }
     throw new PublishFatalError(
       `MetaPublisher cannot handle platform '${account.platform}'`,
@@ -202,6 +206,12 @@ export class MetaPublisher implements SocialPublisher {
       accessToken: account.accessToken,
       videoUrl,
       caption: post.caption ?? '',
+      // Cover image — pass the listing's primary photo so the Reel
+      // displays a polished still in feed views rather than whatever
+      // frame Meta picks from the video (which, with Ken Burns
+      // fade-in, has historically been a near-black opening frame).
+      // Same image we show as the card cover + detail panel poster.
+      coverUrl: post.primaryPhoto ?? undefined,
     });
 
     // ── Step 2: poll until processing done ──
@@ -239,6 +249,11 @@ export class MetaPublisher implements SocialPublisher {
     accessToken: string;
     videoUrl:    string;
     caption:     string;
+    /** Optional cover image URL. Public HTTPS. When set, Meta uses
+     *  this image as the Reel's cover instead of auto-picking a frame
+     *  from the video. Required to avoid black-frame covers from the
+     *  Ken Burns fade-in opener. */
+    coverUrl?:   string;
   }): Promise<string> {
     const url = new URL(`${GRAPH_API_BASE}/${args.igUserId}/media`);
     const params = new URLSearchParams({
@@ -248,6 +263,7 @@ export class MetaPublisher implements SocialPublisher {
       share_to_feed: 'true',  // also appear in the regular IG feed grid
       access_token:  args.accessToken,
     });
+    if (args.coverUrl) params.set('cover_url', args.coverUrl);
     const res = await fetch(url, {
       method:  'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -270,21 +286,26 @@ export class MetaPublisher implements SocialPublisher {
     const deadline = Date.now() + IG_PROCESSING_TIMEOUT_MS;
     while (Date.now() < deadline) {
       const url = new URL(`${GRAPH_API_BASE}/${args.creationId}`);
+      // Pull every diagnostic field IG exposes on the container so when
+      // status_code=ERROR fires (e.g. opaque error code 2207077) we get
+      // the human-readable reason in the row, not just "Media upload
+      // has failed."
       url.searchParams.set('fields', 'status_code,status');
       url.searchParams.set('access_token', args.accessToken);
       const res = await fetch(url);
-      const body = (await res.json().catch(() => ({}))) as
-        | { status_code: 'IN_PROGRESS' | 'FINISHED' | 'ERROR' | 'EXPIRED' | 'PUBLISHED'; status?: string }
-        | { error: MetaErrorBody };
-      if ('error' in body) throw mapMetaError(body.error);
+      const bodyText = await res.text();
+      let body: { status_code?: 'IN_PROGRESS' | 'FINISHED' | 'ERROR' | 'EXPIRED' | 'PUBLISHED'; status?: string } | { error: MetaErrorBody } | Record<string, unknown> = {};
+      try { body = JSON.parse(bodyText) as typeof body; } catch { /* keep raw */ }
+      if ('error' in body && body.error) throw mapMetaError(body.error as MetaErrorBody);
       if (!res.ok) {
-        throw new PublishRetryError(`IG container poll returned HTTP ${res.status}`);
+        throw new PublishRetryError(`IG container poll returned HTTP ${res.status}: ${bodyText.slice(0, 300)}`);
       }
-      if (body.status_code === 'FINISHED') return;
-      if (body.status_code === 'PUBLISHED') return;  // already published (idempotent retry)
-      if (body.status_code === 'ERROR') {
+      const statusCode = (body as { status_code?: string }).status_code;
+      if (statusCode === 'FINISHED') return;
+      if (statusCode === 'PUBLISHED') return;  // already published (idempotent retry)
+      if (statusCode === 'ERROR') {
         throw new PublishFatalError(
-          `IG container processing failed: ${body.status ?? 'unknown'}`,
+          `IG container processing failed. Full response: ${bodyText.slice(0, 500)}`,
           { code: 'ig_processing_error' },
         );
       }
@@ -349,6 +370,222 @@ export class MetaPublisher implements SocialPublisher {
       return `https://www.instagram.com/p/${args.mediaId}`;
     }
     return body.permalink;
+  }
+
+  // ── Facebook Page Reels ─────────────────────────────────────────────────
+  //
+  // FB Reels publishing is a 3-phase flow on /<PAGE_ID>/video_reels:
+  //   • start  — Meta returns an upload_url + video_id
+  //   • upload — POST to the upload_url with the public MP4 URL in a
+  //              `file_url` header (hosted ingest; Meta downloads it).
+  //              Returns immediately when Meta has accepted the URL —
+  //              actual transcoding runs server-side.
+  //   • finish — Once Meta's `status.video_status === "ready"`, POST
+  //              with upload_phase=finish, video_state=PUBLISHED, and
+  //              the description text. That call actually puts the
+  //              Reel on the Page's feed.
+  //
+  // The hosted-ingest path is preferred (matches the IG pattern, no
+  // file bytes leave our infra). FB also supports resumable chunked
+  // upload but it's only needed for very large files — Reels-sized
+  // MP4s (30-60s @ 1080p, ~10-40 MB) are well within the hosted
+  // ingest's documented ceiling.
+
+  private async publishFacebookReel(input: PublishInput): Promise<PublishResult> {
+    const { post, account, videoUrl } = input;
+
+    const pageId = (account.metadata as Record<string, unknown> | null | undefined)?.page_id;
+    if (!pageId || typeof pageId !== 'string') {
+      throw new PublishFatalError(
+        'social_accounts.metadata.page_id is missing — account needs reconnect',
+        { code: 'missing_page_id', requiresReconnect: true },
+      );
+    }
+
+    // Phase 1 — start: get upload_url + video_id.
+    const { videoId, uploadUrl } = await this.startFbReelUpload({
+      pageId,
+      accessToken: account.accessToken,
+    });
+
+    // Phase 2 — upload: hand Meta our public MP4 URL via file_url
+    // header. Meta downloads + transcodes async on its side.
+    await this.uploadFbReelByUrl({
+      uploadUrl,
+      accessToken: account.accessToken,
+      videoUrl,
+    });
+
+    // Server-side transcode poll. Block here until Meta's status
+    // flips to "ready" (or we time out → retryable error).
+    await this.waitForFbReelReady({
+      videoId,
+      accessToken: account.accessToken,
+    });
+
+    // Phase 3 — finish: actually publish to the Page's feed.
+    await this.finishFbReelPublish({
+      pageId,
+      videoId,
+      accessToken: account.accessToken,
+      description: post.caption ?? '',
+    });
+
+    const permalink = await this.fetchFbReelPermalink({
+      videoId,
+      accessToken: account.accessToken,
+    });
+
+    return {
+      externalPostId:    videoId,
+      externalPermalink: permalink,
+      raw: { meta: { fb_video_id: videoId } },
+    };
+  }
+
+  private async startFbReelUpload(args: {
+    pageId:      string;
+    accessToken: string;
+  }): Promise<{ videoId: string; uploadUrl: string }> {
+    const url = new URL(`${GRAPH_API_BASE}/${args.pageId}/video_reels`);
+    const params = new URLSearchParams({
+      upload_phase: 'start',
+      access_token: args.accessToken,
+    });
+    const res = await fetch(url, {
+      method:  'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body:    params.toString(),
+    });
+    const body = (await res.json().catch(() => ({}))) as
+      | { video_id: string; upload_url: string }
+      | { error: MetaErrorBody };
+    if ('error' in body) throw mapMetaError(body.error);
+    if (!res.ok || !('video_id' in body) || !body.upload_url) {
+      throw new PublishRetryError(`FB Reel start returned HTTP ${res.status}`);
+    }
+    return { videoId: body.video_id, uploadUrl: body.upload_url };
+  }
+
+  private async uploadFbReelByUrl(args: {
+    uploadUrl:   string;
+    accessToken: string;
+    videoUrl:    string;
+  }): Promise<void> {
+    // Meta's hosted ingest endpoint expects the file_url in a header,
+    // not the URL/body. Authorization is also a header (OAuth scheme).
+    const res = await fetch(args.uploadUrl, {
+      method:  'POST',
+      headers: {
+        'Authorization': `OAuth ${args.accessToken}`,
+        'file_url':      args.videoUrl,
+      },
+    });
+    // Capture body as text first so we can surface it on non-ok
+    // responses without an `error` field — the bare HTTP 422 we were
+    // seeing carried zero diagnostic info, making it impossible to
+    // tell whether the URL was unreachable, the codec was rejected,
+    // or the file_url contract was wrong.
+    const bodyText = await res.text();
+    let body: { success?: boolean } | { error: MetaErrorBody } | Record<string, unknown> = {};
+    try { body = JSON.parse(bodyText) as typeof body; } catch { /* keep raw text */ }
+    if ('error' in body && body.error) throw mapMetaError(body.error as MetaErrorBody);
+    if (!res.ok) {
+      throw new PublishRetryError(
+        `FB Reel upload returned HTTP ${res.status}: ${bodyText.slice(0, 500) || '(empty body)'}`,
+      );
+    }
+    // Some success responses don't include the `success:true` field;
+    // accept any 2xx without an error body.
+  }
+
+  private async waitForFbReelReady(args: {
+    videoId:     string;
+    accessToken: string;
+  }): Promise<void> {
+    const deadline = Date.now() + FB_PROCESSING_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      const url = new URL(`${GRAPH_API_BASE}/${args.videoId}`);
+      url.searchParams.set('fields', 'status');
+      url.searchParams.set('access_token', args.accessToken);
+      const res = await fetch(url);
+      const body = (await res.json().catch(() => ({}))) as
+        | { status?: { video_status?: string; uploading_phase?: { status?: string }; processing_phase?: { status?: string }; publishing_phase?: { status?: string } } }
+        | { error: MetaErrorBody };
+      if ('error' in body) throw mapMetaError(body.error);
+      if (!res.ok) {
+        throw new PublishRetryError(`FB Reel status poll returned HTTP ${res.status}`);
+      }
+      const status = (body as { status?: { video_status?: string } }).status;
+      const videoStatus = status?.video_status;
+      // Meta returns video_status: "ready" once transcoding completes.
+      // Earlier states: "uploading", "processing", "upload_failed",
+      // "processing_failed". The "*_failed" variants are fatal —
+      // re-uploading the same file would hit the same transcode error.
+      if (videoStatus === 'ready') return;
+      if (videoStatus && /failed/.test(videoStatus)) {
+        throw new PublishFatalError(
+          `FB Reel ingest failed: ${videoStatus}`,
+          { code: 'fb_ingest_failed' },
+        );
+      }
+      await sleep(FB_POLL_INTERVAL_MS);
+    }
+    throw new PublishRetryError(
+      `FB Reel did not become ready within ${FB_PROCESSING_TIMEOUT_MS}ms (still processing)`,
+    );
+  }
+
+  private async finishFbReelPublish(args: {
+    pageId:      string;
+    videoId:     string;
+    accessToken: string;
+    description: string;
+  }): Promise<void> {
+    const url = new URL(`${GRAPH_API_BASE}/${args.pageId}/video_reels`);
+    const params = new URLSearchParams({
+      upload_phase: 'finish',
+      video_id:     args.videoId,
+      video_state:  'PUBLISHED',  // alternative: 'DRAFT' for scheduled-later
+      description:  args.description,
+      access_token: args.accessToken,
+    });
+    const res = await fetch(url, {
+      method:  'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body:    params.toString(),
+    });
+    const body = (await res.json().catch(() => ({}))) as
+      | { success?: boolean; post_id?: string }
+      | { error: MetaErrorBody };
+    if ('error' in body) throw mapMetaError(body.error);
+    if (!res.ok) {
+      throw new PublishRetryError(`FB Reel finish returned HTTP ${res.status}`);
+    }
+  }
+
+  private async fetchFbReelPermalink(args: {
+    videoId:     string;
+    accessToken: string;
+  }): Promise<string> {
+    // Meta returns the canonical Reel URL on the `permalink_url` field.
+    // Fall back to a synthesized URL if the fetch fails for any reason —
+    // the Reel IS live at this point, we just don't have the link.
+    const url = new URL(`${GRAPH_API_BASE}/${args.videoId}`);
+    url.searchParams.set('fields', 'permalink_url');
+    url.searchParams.set('access_token', args.accessToken);
+    const res = await fetch(url);
+    const body = (await res.json().catch(() => ({}))) as
+      | { permalink_url?: string }
+      | { error: MetaErrorBody };
+    if (!res.ok || 'error' in body || !body.permalink_url) {
+      return `https://www.facebook.com/reel/${args.videoId}`;
+    }
+    // permalink_url comes back as a path like "/reel/123…" — prefix the
+    // host. If Meta returned a fully-qualified URL, use it directly.
+    return body.permalink_url.startsWith('http')
+      ? body.permalink_url
+      : `https://www.facebook.com${body.permalink_url}`;
   }
 }
 
