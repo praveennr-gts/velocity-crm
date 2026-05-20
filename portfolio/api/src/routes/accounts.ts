@@ -45,12 +45,30 @@ export async function accountsRoutes(fastify: FastifyInstance): Promise<void> {
   });
 
   // ─── GET /accounts/by-agent — agent's accounts ─────────────────────
+  // Includes the primary user's email + name so the CRM Inbox can map a
+  // CRM contact (keyed by email) → portfolio accountId without an
+  // additional round trip per row.
   f.get('/accounts/by-agent', async (req, reply) => {
     requireAgent(req, reply);
-    const rows = await db.select().from(schema.portfolioAccounts).where(and(
-      eq(schema.portfolioAccounts.agentId, req.actor.agentId),
-      isNull(schema.portfolioAccounts.deletedAt),
-    )).orderBy(schema.portfolioAccounts.createdAt);
+    const rows = await db.select({
+      id:               schema.portfolioAccounts.id,
+      sourceSiteId:     schema.portfolioAccounts.sourceSiteId,
+      agentId:          schema.portfolioAccounts.agentId,
+      primaryUserId:    schema.portfolioAccounts.primaryUserId,
+      name:             schema.portfolioAccounts.name,
+      createdAt:        schema.portfolioAccounts.createdAt,
+      updatedAt:        schema.portfolioAccounts.updatedAt,
+      deletedAt:        schema.portfolioAccounts.deletedAt,
+      primaryUserEmail: schema.portfolioUsers.email,
+      primaryUserName:  schema.portfolioUsers.name,
+    })
+      .from(schema.portfolioAccounts)
+      .leftJoin(schema.portfolioUsers, eq(schema.portfolioUsers.id, schema.portfolioAccounts.primaryUserId))
+      .where(and(
+        eq(schema.portfolioAccounts.agentId, req.actor.agentId),
+        isNull(schema.portfolioAccounts.deletedAt),
+      ))
+      .orderBy(schema.portfolioAccounts.createdAt);
     return { data: rows };
   });
 

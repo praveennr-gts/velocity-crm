@@ -306,6 +306,15 @@ body.view-saved .card-select svg{width:14px;height:14px}
 .lc-msg-agent,.lc-msg-visitor{font-size:12.5px;line-height:1.5;max-width:82%;padding:10px 12px;word-break:break-word}
 .lc-msg-agent{align-self:flex-start;background:#f1f5f9;color:#334155;border-radius:4px 12px 12px 12px}
 .lc-msg-visitor{align-self:flex-end;background:#dde2f5;color:#1e293b;border-radius:12px 4px 12px 12px}
+/* Agent row: avatar + name above the bubble. Stacked vertically inside
+   a flex-column row so the bubble keeps its rounded shape and the
+   avatar/name sit aligned with the bubble's left edge. */
+.lc-msg-row-agent{align-self:flex-start;display:flex;gap:8px;max-width:88%}
+.lc-msg-row-agent .lc-avatar{width:28px;height:28px;border-radius:50%;background:#404078;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0;overflow:hidden}
+.lc-msg-row-agent .lc-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.lc-msg-row-agent .lc-msg-stack{display:flex;flex-direction:column;gap:2px;min-width:0}
+.lc-msg-row-agent .lc-msg-name{font-size:11px;font-weight:600;color:#404078;letter-spacing:.01em}
+.lc-msg-row-agent .lc-msg-agent{max-width:none}
 .lc-msg-time{font-size:10px;color:#94a3b8;margin-top:3px}
 .lc-composer{padding:12px 14px;border-top:1px solid #eef1f6;background:#f8fafc;flex-shrink:0}
 .lc-composer-row{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #d4d4e8;border-radius:8px;padding:8px 10px}
@@ -663,7 +672,7 @@ body.view-saved .card-select svg{width:14px;height:14px}
 </footer>
 
 <script src="js/affinity-data.js"></script>
-<script src="js/portfolio-client.js?v=14"></script>
+<script src="js/portfolio-client.js?v=17"></script>
 <script src="js/portfolio-drawer.js?v=4"></script>
 <script>
 // Site-by-domain config so portfolio-client.js can resolve the API
@@ -2864,10 +2873,14 @@ updateTriggerLabels();
   function escH(s){ return String(s||"").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
   let drawer = null;
   let currentListingId = null;
+  let liveAppendUnsub = null;
   function close(){
     if(!drawer) return;
     drawer.classList.remove("open");
     document.body.classList.remove("chat-open");
+    if(liveAppendUnsub){ try{ liveAppendUnsub(); }catch{} liveAppendUnsub = null; }
+    // Clear the chat-open scope so future agent replies pop a toast again.
+    if(window.__affinityActiveChatScope) window.__affinityActiveChatScope = null;
     const d = drawer; drawer = null; currentListingId = null;
     setTimeout(()=>{ if(d && d.parentNode) d.remove(); }, 320);
   }
@@ -2941,11 +2954,40 @@ updateTriggerLabels();
     const send = drawer.querySelector("#lcSend");
     text.addEventListener("input",()=>{ send.disabled = !text.value.trim(); });
     text.addEventListener("keydown",(e)=>{ if(e.key === "Enter" && !e.shiftKey && text.value.trim()){ e.preventDefault(); send.click(); } });
-    function paint(messages){
+    // Per-message agent rendering: resolve each unique authorAgentId via
+    // VP.getAgent (cached) before painting so we render the real CRM
+    // agent name + initials instead of a placeholder. Missing/failed
+    // lookups fall back to "Agent" with a "A" initials chip.
+    function isAgentMsg(m){
+      return (!m.authorUserId && !!m.authorAgentId)
+        || m.source === "agent" || m.fromAgent === true
+        || (m.createdByAgentId && !m.createdByUserId);
+    }
+    function initialsFromName(name){
+      return String(name||"").split(/\s+/).map(s=>s[0]||"").join("").slice(0,2).toUpperCase() || "A";
+    }
+    async function paint(messages){
       if(!messages.length){ list.innerHTML = `<div class="empty">No messages yet — start the conversation.</div>`; return; }
+      // Resolve every unique authorAgentId in one pass (getAgent is cached).
+      const agentIds = [...new Set(messages.filter(isAgentMsg).map(m => m.authorAgentId).filter(Boolean))];
+      const agentByIdEntries = await Promise.all(
+        agentIds.map(async id => [id, await VP.getAgent(id)])
+      );
+      const agentById = Object.fromEntries(agentByIdEntries);
       list.innerHTML = messages.map(m => {
-        const isAgent = m.source === "agent" || m.fromAgent === true || (m.createdByAgentId && !m.createdByUserId);
-        return `<div class="${isAgent?"lc-msg-agent":"lc-msg-visitor"}">${escH(m.body)}</div>`;
+        if(isAgentMsg(m)){
+          const a = m.authorAgentId ? agentById[m.authorAgentId] : null;
+          const name = (a && a.name) || "Agent";
+          const initials = (a && a.initials) || initialsFromName(name);
+          return `<div class="lc-msg-row-agent">
+            <div class="lc-avatar">${escH(initials)}</div>
+            <div class="lc-msg-stack">
+              <div class="lc-msg-name">${escH(name)}</div>
+              <div class="lc-msg-agent">${escH(m.body)}</div>
+            </div>
+          </div>`;
+        }
+        return `<div class="lc-msg-visitor">${escH(m.body)}</div>`;
       }).join("");
       list.scrollTop = list.scrollHeight;
       // Fire read receipts for every inbound (agent) message the
@@ -2987,6 +3029,22 @@ updateTriggerLabels();
         send.disabled = !text.value.trim();
       }
     });
+    // Publish the active chat scope so the global agent-reply toast
+    // suppresses pop-ups while this thread is open and visible.
+    window.__affinityActiveChatScope = { accountId: user.accountId, threadKey };
+    // Live-append: when an agent reply arrives over SSE that matches this
+    // drawer's thread, just re-render via refresh(). The visitor's own
+    // echoes are filtered server-side, so this only fires for new agent
+    // messages.
+    if(typeof VP.onEvent === "function"){
+      liveAppendUnsub = VP.onEvent(({type, data}) => {
+        if(type !== "listing_message_created") return;
+        if(data.accountId !== user.accountId) return;
+        const incomingKey = data.listingId || "__direct__";
+        if(incomingKey !== threadKey) return;
+        refresh();
+      });
+    }
     refresh();
   }
   window.openCommentsDrawer = open;
