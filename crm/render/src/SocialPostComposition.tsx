@@ -359,8 +359,13 @@ const StatusPill: React.FC<{ text: string; bgColor: string; t: number; exitAlpha
   return (
     <div
       style={{
+        // top: 150 matches the price's bottom: 150 — symmetric vertical
+        // breathing room on the rendered MP4. Equally important: at
+        // top: 60 the pill landed UNDER Instagram's account-info overlay
+        // (IG covers ~70-90px at the top of every video). Pushing the
+        // pill to 150 puts it clear of that overlay.
         position: 'absolute',
-        top: 60,
+        top: 150,
         left: 60,
         padding: '16px 26px',
         background: bgColor,

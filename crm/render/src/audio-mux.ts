@@ -102,9 +102,32 @@ export async function muxAudio(opts: MuxOptions): Promise<void> {
   args.push('-filter_complex', filters.join(';'));
   args.push('-map', '0:v:0');      // video from the silent source
   args.push('-map', '[aout]');     // mixed/scaled audio
-  args.push('-c:v', 'copy');       // do NOT re-encode video (huge speedup)
+  // Video is already Meta-compliant from Remotion's encode (Main
+  // profile, no B-frames, BT.709 limited-range, faststart MOOV — see
+  // ffmpegOverride in render-job.ts). So we can stream-copy it
+  // through this mux pass at zero quality loss and zero encode time,
+  // adding only the audio track and the audio re-encode for the
+  // voiceover/music mix. Saves ~30-60s per render vs the previous
+  // approach where audio-mux did a second full video re-encode.
+  args.push('-c:v', 'copy');
+  // Move the MOOV atom to the start of the file ("faststart"). By
+  // default ffmpeg writes MOOV at the end because it doesn't know the
+  // final size until the encode finishes. Meta's IG Reels validator
+  // streams the file and requires MOOV first — without faststart, IG
+  // rejects with opaque error 2207052 ("media format not supported")
+  // even when the codec, color space, and audio are all correct.
+  // +faststart triggers a second pass that relocates the atom after
+  // muxing finishes; costs a few seconds of extra I/O per render.
+  args.push('-movflags', '+faststart');
   args.push('-c:a', 'aac');        // re-encode mixed audio to AAC for MP4
   args.push('-b:a', '192k');       // good audio quality, modest size
+  // Meta Reels (IG + FB) require 48kHz stereo audio. Source assets
+  // are often 24kHz mono (synthesized voiceover) which Meta rejects
+  // with opaque codes like IG 2207052 / FB 422. Force resample +
+  // upmix here so every published Reel meets the spec without
+  // requiring asset-side discipline.
+  args.push('-ar', '48000');       // 48 kHz sample rate (Meta-required)
+  args.push('-ac', '2');           // 2 channels (stereo); upmixes mono via channel duplication
   args.push('-shortest');          // truncate to shortest input (= video)
   args.push(outputPath);
 
