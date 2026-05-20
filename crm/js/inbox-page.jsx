@@ -15,7 +15,11 @@
 // Phase 2 (later): reply composer, attachments, multi-channel send.
 // ─────────────────────────────────────────────────────────────────
 function InboxPage({contacts,activities,onViewContact,setActivities}){
-  const{useState,useMemo,useEffect}=React;
+  const{useState,useMemo,useEffect,useRef}=React;
+  // Ref on the messages scroll container so we can pin to the bottom after
+  // render — matches every modern chat UI (Slack, iMessage, WhatsApp): when
+  // you open a thread you land on the LATEST message, not the first one.
+  const msgScrollRef=useRef(null);
 
   // Read state — persisted in localStorage. Two shapes coexist for
   // back-compat:
@@ -195,6 +199,22 @@ function InboxPage({contacts,activities,onViewContact,setActivities}){
     // phantom dot on the chip they just landed on.
     if(selectedCid) markRead(selectedCid, pick);
   },[selectedCid,chatThreadsForActive.length]);
+
+  // Auto-scroll the conversation pane to the bottom whenever:
+  //   • the active contact changes (open a different conversation)
+  //   • the selected chat thread changes (switch threads on the same contact)
+  //   • a new message arrives (visibleMessages.length grows)
+  // We jump to scrollHeight directly (no animation) on contact/thread switch
+  // so the agent doesn't see an old-message flash, and use a microtask so the
+  // ref points at the just-rendered DOM. Guarded so it's a no-op if the ref
+  // isn't mounted (e.g. when no conversation is selected).
+  useEffect(()=>{
+    const el=msgScrollRef.current;
+    if(!el)return;
+    // requestAnimationFrame ensures layout has settled after the message
+    // bubbles render — without it scrollHeight can be the pre-paint value.
+    requestAnimationFrame(()=>{ el.scrollTop=el.scrollHeight; });
+  },[selectedCid,selectedThreadKey,/* recompute when message count changes */ activities&&selectedCid?(activities[selectedCid]||[]).length:0]);
 
   // Filter the active thread's messages by the selected chat thread.
   const visibleMessages=useMemo(()=>{
@@ -510,7 +530,7 @@ function InboxPage({contacts,activities,onViewContact,setActivities}){
                   feels like a natural scroll. Sent (agent) bubbles on the
                   right in brand purple; received (contact) bubbles on the
                   left in muted gray. Matches every modern messaging UI. */}
-              <div className="vp-scroll-light" style={{flex:1,minHeight:0,overflowY:"auto",borderLeft:"1px solid #d5d9e2",borderRight:"1px solid #d5d9e2",borderBottom:"1px solid #d5d9e2",borderRadius:"0 0 8px 8px",padding:"20px 24px",display:"flex",flexDirection:"column",gap:14,background:"#fafbfd"}}>
+              <div ref={msgScrollRef} className="vp-scroll-light" style={{flex:1,minHeight:0,overflowY:"auto",borderLeft:"1px solid #d5d9e2",borderRight:"1px solid #d5d9e2",borderBottom:"1px solid #d5d9e2",borderRadius:"0 0 8px 8px",padding:"20px 24px",display:"flex",flexDirection:"column",gap:14,background:"#fafbfd"}}>
                 {[...visibleMessages].reverse().map((m,i)=>{
                   const sent=isOutbound(m);
                   return (

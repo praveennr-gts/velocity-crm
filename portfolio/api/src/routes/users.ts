@@ -112,6 +112,32 @@ export async function usersRoutes(fastify: FastifyInstance): Promise<void> {
       eq(schema.portfolioAccounts.primaryUserId, user.id),
       isNull(schema.portfolioAccounts.deletedAt),
     )).limit(1);
+
+    // ── Lead capture: ensure this visitor has a CRM contact ───────────
+    // Covers historical visitors who registered before the bridge was
+    // wired into /users/register (and so never got a CRM contact).
+    // ensureCrmContactForVisitor is idempotent: dedup-by-email hit just
+    // logs a fresh 'Registered' activity, no duplicate contact is created.
+    // Look up the site's displayName for the activity subject. Same
+    // best-effort semantics as registration — CRM hiccup must not break
+    // login. Fire-and-forget so the response doesn't wait on the bridge.
+    void (async () => {
+      try {
+        const site = await db.select({ displayName: schema.portfolioSites.displayName })
+          .from(schema.portfolioSites)
+          .where(eq(schema.portfolioSites.id, body.sourceSiteId))
+          .limit(1);
+        await ensureCrmContactForVisitor({
+          name:            user.name,
+          email:           user.email,
+          phone:           user.phone,
+          siteDisplayName: site[0]?.displayName ?? null,
+        });
+      } catch (err) {
+        req.log.warn({ err }, '[users/login] CRM bridge backfill failed');
+      }
+    })();
+
     const { passwordHash, emailVerifyToken, passwordResetToken, ...safe } = user;
     return { user: safe, account: accts[0] ?? null };
   });
