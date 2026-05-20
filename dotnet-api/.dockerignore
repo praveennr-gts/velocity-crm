@@ -1,0 +1,11 @@
+**/.vs
+**/bin
+**/obj
+**/*.user
+deploy/
+publish/
+tests/
+*.md
+appsettings.Development.json
+appsettings.*.json
+!appsettings.json

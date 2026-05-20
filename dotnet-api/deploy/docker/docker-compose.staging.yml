@@ -1,0 +1,8 @@
+# Staging overrides
+services:
+  api:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Staging
+    ports:
+      - "5100:8080"
+    restart: always

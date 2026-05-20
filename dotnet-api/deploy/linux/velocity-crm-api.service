@@ -1,0 +1,28 @@
+# Reference template — deploy.ps1 writes this automatically.
+# For manual install: copy to /etc/systemd/system/velocity-crm-api.service
+# then: systemctl daemon-reload && systemctl enable velocity-crm-api && systemctl start velocity-crm-api
+
+[Unit]
+Description=Velocity CRM API
+After=network.target
+
+[Service]
+Type=notify
+WorkingDirectory=/var/www/velocity-crm-api
+ExecStart=/usr/bin/dotnet /var/www/velocity-crm-api/VelocityCRM.Api.dll
+Restart=always
+RestartSec=10
+KillSignal=SIGINT
+SyslogIdentifier=velocity-crm-api
+User=www-data
+
+# Runtime environment
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://0.0.0.0:5200
+Environment=DOTNET_RUNNING_AS_SERVICE=1
+
+# Secrets — keep this file out of the repo; chmod 600, owned by root
+EnvironmentFile=/etc/velocity-crm/secrets.env
+
+[Install]
+WantedBy=multi-user.target
