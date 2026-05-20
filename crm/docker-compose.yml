@@ -118,6 +118,47 @@ services:
     ports:
       - "3000:3000"
 
+  # ── Portfolio API ──
+  # Fastify service that owns saved searches, saved listings, sites,
+  # and lead-inquiry intake from the public broker / agent websites.
+  # The websites POST to /lead-inquiry which this service forwards
+  # into the CRM /leads endpoint via the CRM_API_BASE bridge.
+  #
+  # Lives outside the crm/ subtree (../portfolio/api) so the partition
+  # to a separate deployable later is just a context change. Without
+  # this service running, the broker website's "submit inquiry" button
+  # returns "Site not registered — can't submit" because the GET
+  # /sites/by-domain call has nothing to talk to.
+  portfolio-api:
+    image: velocity-portfolio-api:latest
+    container_name: velocity-portfolio-api
+    build:
+      context: ../portfolio/api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORTFOLIO_DATABASE_URL: postgres://postgres:postgres@postgres:5432/velocity_portfolio
+      PORT: 3001
+      # Allow the local website (served by velocity-frontend on :8000)
+      # and the CRM frontend (:8000 too) to call this API. '*' is fine
+      # in dev; tighten to a real allow-list in production.
+      CORS_ORIGINS: '*'
+      # Bridge back to the CRM API for visitor-registration → contact
+      # auto-create. Both containers share the compose network, so the
+      # CRM hostname is just `api` (the service name). Override to
+      # host.docker.internal:3000 if running outside compose.
+      CRM_API_BASE: http://api:3000
+      NODE_ENV: development
+    ports:
+      - "3001:3001"
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
   # ── Render workers ──
   # Long-running daemons that pull render jobs from BullMQ + produce
   # MP4s via Remotion. Horizontally scalable: each container handles
@@ -203,6 +244,29 @@ services:
     # On a 32-core server, 4-8 replicas is the sweet spot for throughput.
     deploy:
       replicas: 1
+      # GPU passthrough for NVENC hardware encoding. Remotion's
+      # hardwareAcceleration: 'if-possible' uses the Nvidia GPU when
+      # the container can see it, falls back to libx264 when it can't.
+      # On hosts without an Nvidia GPU + nvidia-container-toolkit
+      # (e.g. CI runners, dev machines without a discrete GPU),
+      # docker-compose silently ignores this reservation and the
+      # service still starts — the worker just runs on CPU.
+      #
+      # AWS production (g4dn/g5 instances): the EC2 AMI ships with
+      # Nvidia drivers + container toolkit pre-installed, so this
+      # reservation activates automatically.
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              # 'gpu' alone delivers CUDA + utility libs but NOT the
+              # codec runtimes (libnvidia-encode.so.1). Adding 'video'
+              # mounts the NVENC/NVDEC libraries — required for
+              # ffmpeg's h264_nvenc to actually initialise. Without
+              # 'video' the encoder reports "Cannot load libnvidia-
+              # encode.so.1" at startup and falls back to CPU.
+              capabilities: [gpu, video]
 
   # ── Frontend ──
   # nginx serving the CRM static files (crm/*.html and js/*) AND the
@@ -226,6 +290,38 @@ services:
       # Rendered MP4s — read-only so a misbehaving browser can't
       # accidentally delete files. Worker writes to the same volume.
       - velocity-renders:/usr/share/nginx/html/renders:ro
+
+  # Public-internet bridge for Meta video fetching during dev.
+  # Meta's servers can't reach localhost, so the publish flow needs a
+  # tunnel to expose http://frontend:80/renders/<id>.mp4 publicly.
+  # We previously ran cloudflared's trycloudflare.com quick-tunnel
+  # here, but Cloudflare's quick-tunnel domain serves a Disallow: *
+  # robots.txt that Meta honors — every publish failed with "403
+  # Restricted by robots.txt." ngrok doesn't bot-block its tunnels.
+  #
+  # ── Lifecycle ──────────────────────────────────────────────────────
+  # • Started by docker compose up (free tier — random URL per restart)
+  # • Read the assigned URL from http://localhost:4040/api/tunnels OR
+  #   from the ngrok dashboard, then update PUBLIC_VIDEO_BASE_URL in
+  #   .env and recreate the api+render-worker so the new host wins.
+  # • Replaced by S3+CloudFront the moment that infra is provisioned —
+  #   delete this service, drop PUBLIC_VIDEO_BASE_URL, render worker
+  #   uploads to S3 directly. No code change in the publish path.
+  tunnel:
+    image: ngrok/ngrok:latest
+    container_name: velocity-tunnel
+    restart: unless-stopped
+    command: ["http", "frontend:80", "--log=stdout"]
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+    ports:
+      # 4040 is ngrok's local inspector + JSON API. We read the
+      # assigned public URL from /api/tunnels to surface it in the
+      # CRM admin panel later (Phase B); for now agents copy it out
+      # of the dashboard manually.
+      - "4040:4040"
+    depends_on:
+      - frontend
 
 volumes:
   velocity-pg-data:
