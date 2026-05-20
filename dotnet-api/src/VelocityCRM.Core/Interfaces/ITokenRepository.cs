@@ -1,0 +1,19 @@
+namespace VelocityCRM.Core.Interfaces;
+
+public interface ITokenRepository
+{
+    Task StoreRefreshTokenAsync(Guid agentId, Guid orgId, string tokenHash,
+        DateTime expiresAt, string? ipAddress, string? userAgent);
+
+    Task<(Guid AgentId, Guid OrgId)?> ValidateRefreshTokenAsync(string tokenHash);
+
+    Task RevokeRefreshTokenAsync(string tokenHash);
+
+    Task RevokeAllRefreshTokensAsync(Guid agentId);
+
+    Task StorePasswordResetTokenAsync(Guid agentId, string tokenHash, DateTime expiresAt);
+
+    Task<Guid?> ValidatePasswordResetTokenAsync(string tokenHash);
+
+    Task MarkPasswordResetTokenUsedAsync(string tokenHash);
+}

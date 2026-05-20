@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/VelocityCRM.Api/VelocityCRM.Api.csproj" />
+    <Project Path="src/VelocityCRM.Core/VelocityCRM.Core.csproj" />
+    <Project Path="src/VelocityCRM.Data/VelocityCRM.Data.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/VelocityCRM.Tests/VelocityCRM.Tests.csproj" />
+  </Folder>
+</Solution>
