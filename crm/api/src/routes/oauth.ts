@@ -68,6 +68,15 @@ const META_GRAPH_VERSION = 'v21.0';
 /** Scopes the agent must grant for the publish flow to work. Order
  *  doesn't matter to Meta; listed in audience-relevance order so the
  *  consent screen reads coherently to the agent. */
+// NOTE: `pages_manage_posts` (FB Reels publish) and `read_insights` (FB
+// + IG analytics) are NOT in this list yet — they need their parent
+// "Use Cases" enabled in the Meta App Dashboard first:
+//   • Manage Pages and Publish Content  → unlocks pages_manage_posts
+//   • Page Insights                     → unlocks read_insights
+// Without the Use Cases enabled, Meta's OAuth dialog rejects the scope
+// strings as "Invalid Scopes" and the entire login flow fails. Add them
+// at https://developers.facebook.com/apps/<APP_ID>/use_cases/, then
+// re-add the two scope strings to this list and have agents reconnect.
 const META_OAUTH_SCOPES = [
   'instagram_basic',
   'instagram_content_publish',
@@ -234,42 +243,54 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
       );
     }
 
-    // 5. Upsert one social_accounts row per IG account discovered.
+    // 5. Upsert one social_accounts row per IG account discovered AND
+    //    one row per Facebook Page (same access token, separate platform
+    //    string). Both feed the per-post `platforms` array on publish:
+    //    when a post is configured for IG + FB, the publish queue fires
+    //    one job per platform, each handed the correct account row.
+    //    Sharing the access token is fine — Meta's Page Access Token
+    //    grants both /<ig_user_id>/media (IG Reels) and
+    //    /<page_id>/video_reels (FB Reels) on the same business asset.
     const connectedIds: string[] = [];
-    for (const page of pages) {
+    const tokenExpiresAt = null;  // Page tokens are non-expiring
+    const scopes = META_OAUTH_SCOPES.split(',');
+
+    /**
+     * Upserts a single social_accounts row. Used for both IG and FB
+     * paths — keeps the logic identical so reconnect / fresh / dedup
+     * semantics can't diverge between the two platforms.
+     */
+    type UpsertArgs = {
+      platform:         'instagram' | 'facebook';
+      externalAccountId: string;
+      // accountLabel is NOT NULL in the schema (text('...').notNull()).
+      // Callers must provide a string — falls back from IG username →
+      // FB page name → a generic placeholder so the column constraint
+      // can never fail at insert time.
+      accountLabel:     string;
+      accountAvatarUrl: string | null;
+      accessTokenEnc:   string;
+      metadata:         Record<string, unknown>;
+    };
+    const upsertAccount = async (args: UpsertArgs): Promise<void> => {
       const existing = await db.select().from(schema.socialAccounts).where(and(
         eq(schema.socialAccounts.orgId, orgId),
         eq(schema.socialAccounts.agentId, agentId),
-        eq(schema.socialAccounts.platform, 'instagram'),
-        eq(schema.socialAccounts.externalAccountId, page.igUserId),
+        eq(schema.socialAccounts.platform, args.platform),
+        eq(schema.socialAccounts.externalAccountId, args.externalAccountId),
         isNull(schema.socialAccounts.deletedAt),
       )).limit(1);
-
-      const tokenExpiresAt = null;  // Page tokens are non-expiring
-      const accessTokenEnc = encryptToken(page.pageAccessToken);
-      const refreshTokenEnc = encryptTokenOrNull(null);
-      const metadata = {
-        ig_user_id:        page.igUserId,
-        ig_username:       page.igUsername,
-        page_id:           page.pageId,
-        page_name:         page.pageName,
-        // Store the user token too in case we need to re-fetch pages later
-        // (e.g., user added a new IG account after initial connect).
-        user_token_enc:    encryptToken(longLivedToken),
-        user_token_expires_at: userTokenExpiresAt ? userTokenExpiresAt.toISOString() : null,
-      };
-      const scopes = META_OAUTH_SCOPES.split(',');
 
       if (existing.length > 0) {
         const before = existing[0]!;
         const [updated] = await db.update(schema.socialAccounts).set({
-          accountLabel:     page.igUsername ?? page.pageName,
-          accountAvatarUrl: page.igProfilePicture ?? null,
-          accessToken:      accessTokenEnc,
-          refreshToken:     refreshTokenEnc,
+          accountLabel:     args.accountLabel,
+          accountAvatarUrl: args.accountAvatarUrl,
+          accessToken:      args.accessTokenEnc,
+          refreshToken:     encryptTokenOrNull(null),
           tokenExpiresAt,
           scopes,
-          metadata,
+          metadata:         args.metadata,
           connectedAt:      new Date(),
           disconnectedAt:   null,
         }).where(eq(schema.socialAccounts.id, before.id)).returning();
@@ -292,15 +313,15 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
         const [created] = await db.insert(schema.socialAccounts).values({
           orgId:             orgId,
           agentId:           agentId,
-          platform:          'instagram',
-          externalAccountId: page.igUserId,
-          accountLabel:      page.igUsername ?? page.pageName,
-          accountAvatarUrl:  page.igProfilePicture ?? null,
-          accessToken:       accessTokenEnc,
-          refreshToken:      refreshTokenEnc,
+          platform:          args.platform,
+          externalAccountId: args.externalAccountId,
+          accountLabel:      args.accountLabel,
+          accountAvatarUrl:  args.accountAvatarUrl,
+          accessToken:       args.accessTokenEnc,
+          refreshToken:      encryptTokenOrNull(null),
           tokenExpiresAt,
           scopes,
-          metadata,
+          metadata:          args.metadata,
         }).returning();
         if (created) {
           connectedIds.push(created.id);
@@ -315,6 +336,52 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
           });
         }
       }
+    };
+
+    for (const page of pages) {
+      const pageAccessTokenEnc = encryptToken(page.pageAccessToken);
+      // Shared metadata — same shape across IG + FB rows so downstream
+      // code (publishers, UI) can read page_id / page_name / etc.
+      // regardless of which platform's account row it's looking at.
+      const sharedMetadata: Record<string, unknown> = {
+        ig_user_id:            page.igUserId,
+        ig_username:           page.igUsername,
+        page_id:               page.pageId,
+        page_name:             page.pageName,
+        // Store the user token too in case we need to re-fetch pages
+        // later (e.g., user added a new IG account after initial
+        // connect).
+        user_token_enc:        encryptToken(longLivedToken),
+        user_token_expires_at: userTokenExpiresAt ? userTokenExpiresAt.toISOString() : null,
+      };
+
+      // Instagram row — keyed by ig_user_id. Created only when this
+      // page actually has an IG Business account linked.
+      if (page.igUserId) {
+        await upsertAccount({
+          platform:          'instagram',
+          externalAccountId: page.igUserId,
+          accountLabel:      page.igUsername || page.pageName || 'Instagram Account',
+          accountAvatarUrl:  page.igProfilePicture ?? null,
+          accessTokenEnc:    pageAccessTokenEnc,
+          metadata:          sharedMetadata,
+        });
+      }
+
+      // Facebook row — keyed by page_id. Always created when we
+      // discover a page (even pages without IG can publish to FB).
+      // Page avatar isn't fetched in the current discovery flow; fall
+      // back to the IG profile picture when present so the UI has
+      // something to render. A real FB Page picture endpoint can be
+      // added later (/{page_id}/picture?redirect=0).
+      await upsertAccount({
+        platform:          'facebook',
+        externalAccountId: page.pageId,
+        accountLabel:      page.pageName || 'Facebook Page',
+        accountAvatarUrl:  page.igProfilePicture ?? null,
+        accessTokenEnc:    pageAccessTokenEnc,
+        metadata:          sharedMetadata,
+      });
     }
 
     // 6. Return an HTML page that handles BOTH possible launch modes:
