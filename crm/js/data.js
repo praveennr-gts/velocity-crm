@@ -570,6 +570,15 @@ function partitionLeadsByMatch(leads,contacts){
 }
 
 // Seed leads — used for the dashboard demo. Replace with real DB feed when wiring up.
+//
+// Two flavors mixed in here intentionally:
+//   • MATCHED leads (email already in IC contacts) — get partitioned to
+//     the Inbox as "Lead" subtype on app init, demoing the auto-attach
+//     flow for inbound from known contacts.
+//   • UNMATCHED leads (emails NOT in IC) — surface in the dashboard's
+//     "New Leads" widget so that section demos with content out of the
+//     box. Without these, the widget would render empty since every
+//     other seed lead has a matching contact.
 const SEED_LEADS=[
   {id:"l_1",name:"Jennifer Adams",date:"2026-04-27",source:"Broker Website",message:"Looking for a 3BR/2BA home in the Riverside area. Budget around $750k. Can we schedule a showing?",phone:"(555) 234-1187",email:"j.adams@example.com",listing:""},
   {id:"l_1b",name:"Jennifer Adams",date:"2026-04-27",source:"Property Website",message:"Is the listing at 240 Maple Ave still available? Would love to see it this weekend.",phone:"(555) 234-1187",email:"j.adams@example.com",listing:"240 Maple Ave, Boston, MA"},
@@ -584,7 +593,14 @@ const SEED_LEADS=[
   // Matches existing contact (James Rodriguez) by email — at app init this
   // gets partitioned into the Inbox as a "Lead" subtype, demonstrating the
   // auto-attach flow for incoming leads from known contacts.
-  {id:"l_9",name:"James Rodriguez",date:"2026-04-30",source:"Agent Website",message:"Following up on our discussion last week - ready to move forward with the listing if you have time this week.",phone:"(555) 234-5678",email:"james.r@example.com",listing:"412 Elm Ridge Rd, Austin, TX"}
+  {id:"l_9",name:"James Rodriguez",date:"2026-04-30",source:"Agent Website",message:"Following up on our discussion last week - ready to move forward with the listing if you have time this week.",phone:"(555) 234-5678",email:"james.r@example.com",listing:"412 Elm Ridge Rd, Austin, TX"},
+  // ── Unmatched leads (gmail/yahoo addresses, NOT in IC) — these
+  // populate the dashboard's "New Leads" widget so it demos with
+  // content. Realistic buyer / seller / open-house scenarios.
+  {id:"l_u1",name:"Rachel Bauer",   date:"2026-05-18",source:"Property Website",message:"Saw the open house on 240 Maple Ave. Loved the kitchen — can we get pricing details and an inspection report?",phone:"(555) 412-9023",email:"rachel.bauer@gmail.com",listing:"240 Maple Ave, Boston, MA"},
+  {id:"l_u2",name:"Marcus Hill",    date:"2026-05-17",source:"Broker Website", message:"Relocating from Denver — looking for a 4BR family home in good school district. Budget $1.2M. Available to tour next weekend.",phone:"(555) 718-3344",email:"marcus.hill@yahoo.com",listing:""},
+  {id:"l_u3",name:"Priya Shah",     date:"2026-05-16",source:"Agent Website",  message:"Considering selling our condo downtown. Could you send a market analysis and your commission structure?",phone:"",email:"priya.shah@outlook.com",listing:""},
+  {id:"l_u4",name:"Diego Alvarez",  date:"2026-05-14",source:"Property Website",message:"Interested in the 77 Beacon Ave listing. Is it still available, and are sellers open to negotiation?",phone:"(555) 226-8841",email:"diego.alvarez@gmail.com",listing:"77 Beacon Ave, Austin, TX"}
 ];
 
 // Seed inbox — incoming email + text from existing contacts that the agent
