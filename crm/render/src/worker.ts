@@ -117,6 +117,28 @@ const worker = new Worker<SocialPostJob>(QUEUE_NAME, async (job: Job<SocialPostJ
   console.log(`[worker] job ${job.id} → post ${postId}: rendering ${props.photos.length} photos at ${props.aspectRatio}`);
   const t0 = Date.now();
 
+  // Defense in depth — the DELETE route calls cancelRenderJobsForPostId
+  // when an agent deletes a post, but there's a race window where this
+  // worker may have already pulled the job from BullMQ before that
+  // cancellation lands. Re-check the post's status here: if the row
+  // is gone or soft-deleted, bail immediately and don't burn frames /
+  // CPU / Shotstack credits on content the agent threw away.
+  try {
+    const r = await pg.query(
+      `SELECT deleted_at FROM social_posts WHERE id = $1`,
+      [postId],
+    );
+    if (r.rowCount === 0 || r.rows[0].deleted_at !== null) {
+      console.log(`[worker] job ${job.id} → post ${postId} was deleted before render started — skipping`);
+      return { skipped: true, reason: 'post-deleted' };
+    }
+  } catch (e) {
+    // DB unreachable — don't fail the job over a pre-flight check.
+    // If the post was actually deleted, the upload phase will hit
+    // the same DB anyway and we'll just have wasted some CPU.
+    console.warn(`[worker] job ${job.id} → deleted-check failed (continuing): ${(e as Error).message}`);
+  }
+
   const silentMp4 = path.join(TMP_DIR, `silent-${postId}-${job.id}.mp4`);
   const finalMp4 = path.join(TMP_DIR, `final-${postId}-${job.id}.mp4`);
   // photoCache is set inside the try block; cleanup runs in finally

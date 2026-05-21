@@ -1234,15 +1234,19 @@ function App(){
     {key:"reset",label:"Reset Demo Data",icon:"Sync"},
   ];
   const handleResetDemoData=async()=>{
-    // The Test Agent (TA) is the seed agent — its data is the canonical
-    // demo source, so it can't reset itself (would lose the source).
-    // Direct testers to add a new agent for a sandbox.
+    // Confirmation copy + post-reset toast vary by agent type:
+    //   • Tester agents → wipe + reclone (destructive, "Cannot be undone").
+    //   • Seed agent (TA) → restore any soft-deleted seed rows (non-
+    //     destructive; new entries are preserved). The seed agent can't
+    //     wipe-and-reclone itself because it IS the source — instead
+    //     the server falls back to a "resurrect everything that was
+    //     soft-deleted" path. See api/src/routes/admin.ts.
     const active=window.vApi.getActiveAgent();
-    if(active&&active.id===window.vApi.seedAgentId){
-      window.alert("You're signed in as the Test Agent (TA).\n\nTA holds the demo data that other testers reset to, so it can't reset itself.\n\nTo play in a clean sandbox:\n  1. Open ACCOUNT > Users\n  2. Click Add Tester\n  3. Click that tester's Copy Link and open the URL\n\nThe new tester opens with a fresh copy of the demo and can reset anytime.");
-      return;
-    }
-    if(!window.confirm("Reset demo data?\n\nThis wipes ALL of your contacts, activities, and leads, and reclones them from the seed agent. Cannot be undone."))return;
+    const isSeed=!!(active&&active.id===window.vApi.seedAgentId);
+    const confirmMsg=isSeed
+      ?"Restore demo data?\n\nYou're signed in as the Test Agent (TA) — this is the source of demo data, so we don't wipe it. Instead, any contacts, activities, or leads you've soft-deleted will be restored. Entries you added stay put."
+      :"Reset demo data?\n\nThis wipes ALL of your contacts, activities, and leads, and reclones them from the seed agent. Cannot be undone.";
+    if(!window.confirm(confirmMsg))return;
     try{
       const r=await window.vApi.post("/admin/reset-demo",{});
       // Server-side reset already cleared dismissed_provider_contacts for
@@ -1262,7 +1266,12 @@ function App(){
         localStorage.removeItem("velocity:social-posts-seeded");
         localStorage.removeItem("velocity:inbox-last-opened");
       }catch(e){}
-      setToast(`Reset complete — ${r.contacts} contacts, ${r.activities} activities, ${r.leads} leads`);
+      // Response shape: { mode: "restore"|"reclone", counts: {contacts,activities,leads[,people]} }
+      // Legacy callers expected counts directly on the response root —
+      // tolerate both shapes for safety.
+      const c=(r&&r.counts)?r.counts:r;
+      const verb=(r&&r.mode==="restore")?"Restored":"Reset complete —";
+      setToast(`${verb} ${c.contacts||0} contacts, ${c.activities||0} activities, ${c.leads||0} leads`);
       setTimeout(()=>setToast(null),3500);
       await fetchContactsFromApi();
       // Re-hydrate the dismissed cache from the (now-empty) server so the

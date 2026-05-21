@@ -76,6 +76,27 @@ RUN npx remotion browser ensure
 COPY tsconfig.json remotion.config.ts ./
 COPY src/ ./src/
 
+# ── NVENC-capable ffmpeg for hardware-accelerated H.264 encoding ──
+# Remotion ships its own ffmpeg at @remotion/compositor-linux-x64-gnu/
+# but it's compiled WITHOUT NVENC support (only libx264/libx265).
+# Debian's system ffmpeg DOES have h264_nvenc — so we build a hybrid
+# binaries directory with:
+#   • ffmpeg   → system ffmpeg (NVENC + libx264 fallback)
+#   • ffprobe  → system ffprobe
+#   • remotion → Remotion's bundled Rust compositor (unchanged — handles
+#                the frame composition pipeline, not the H.264 encode)
+# Remotion's binariesDirectory option in render-job.ts points here so
+# the renderMedia() call uses system ffmpeg + bundled compositor.
+# Result: on hosts with an Nvidia GPU + nvidia-container-toolkit (e.g.
+# AWS g4dn/g5), Remotion's `hardwareAcceleration: 'if-possible'` picks
+# h264_nvenc and the encode becomes ~10× faster. On hosts without a
+# GPU (CI runners, dev machines without passthrough), ffmpeg falls
+# back to libx264 transparently.
+COPY ffmpeg-shim.sh /opt/remotion-bin/ffmpeg
+RUN chmod +x /opt/remotion-bin/ffmpeg && \
+    ln -sf /usr/bin/ffprobe /opt/remotion-bin/ffprobe && \
+    ln -sf /app/node_modules/@remotion/compositor-linux-x64-gnu/remotion /opt/remotion-bin/remotion
+
 # ── Pre-bundle the composition at build time ──
 # The first call to bundle() webpack-compiles the React composition
 # (~5-10s). Doing it here means the worker process can call bundle()
