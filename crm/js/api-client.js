@@ -469,7 +469,7 @@
         const agentId = (window.__velocity && window.__velocity.activeAgentId)
           || "00000000-0000-0000-0000-000000000002";  // SEED_AGENT_ID fallback
         // Browsers' EventSource can't send headers; pass auth via querystring.
-        const url = "http://localhost:3000/events?agentId=" + encodeURIComponent(agentId);
+        const url = BASE + "/events?agentId=" + encodeURIComponent(agentId);
         try{
           const es = new EventSource(url);
           _es = es;

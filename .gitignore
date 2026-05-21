@@ -24,6 +24,9 @@ desktop.ini
 .idea/
 .claude/
 
+# ── .NET publish output (self-contained linux build, 100+ MB) ──
+dotnet-api/publish-linux/
+
 # ── Local working files we don't want in history ─────────────
 # Throwaway scripts used to generate one-off PDFs etc.
 _gen_*.py

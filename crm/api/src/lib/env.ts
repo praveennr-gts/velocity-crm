@@ -11,9 +11,10 @@ const EnvSchema = z.object({
   LOG_LEVEL: z.enum(['trace','debug','info','warn','error','fatal']).default('info'),
   CORS_ORIGINS: z.string().default('*'),
   JWT_JWKS_URL: z.string().url().optional().or(z.literal('')),
+  JWT_SECRET: z.string().optional().or(z.literal('')),
   JWT_ISSUER: z.string().optional().or(z.literal('')),
   JWT_AUDIENCE: z.string().default('velocity-crm'),
-  JWT_ORG_CLAIM: z.string().default('org'),
+  JWT_ORG_CLAIM: z.string().default('org_id'),
   JWT_AGENT_CLAIM: z.string().default('sub'),
 
   // Portfolio service connection. The CRM API opens a dedicated LISTEN
@@ -92,5 +93,5 @@ export const env: Env = (() => {
   return parsed.data;
 })();
 
-/** True when JWT validation is configured. False in dev-mode (header auth). */
-export const jwtConfigured = !!env.JWT_JWKS_URL;
+/** True when JWT validation is configured (JWKS or symmetric secret). */
+export const jwtConfigured = !!(env.JWT_JWKS_URL || env.JWT_SECRET);

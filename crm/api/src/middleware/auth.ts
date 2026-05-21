@@ -27,8 +27,12 @@ declare module 'fastify' {
   }
 }
 
-const jwks = jwtConfigured
-  ? createRemoteJWKSet(new URL(env.JWT_JWKS_URL!))
+// Prefer JWKS (asymmetric) when configured, fall back to symmetric secret.
+const jwks = env.JWT_JWKS_URL
+  ? createRemoteJWKSet(new URL(env.JWT_JWKS_URL))
+  : null;
+const symmetricKey = (!jwks && env.JWT_SECRET)
+  ? new TextEncoder().encode(env.JWT_SECRET)
   : null;
 
 async function extractFromJwt(req: FastifyRequest): Promise<RequestScope> {
@@ -37,10 +41,10 @@ async function extractFromJwt(req: FastifyRequest): Promise<RequestScope> {
     throw req.server.httpErrors.unauthorized('Missing Bearer token');
   }
   const token = auth.slice('Bearer '.length).trim();
-  const { payload } = await jwtVerify(token, jwks!, {
-    issuer: env.JWT_ISSUER || undefined,
-    audience: env.JWT_AUDIENCE,
-  });
+  const verifyOpts = { issuer: env.JWT_ISSUER || undefined, audience: env.JWT_AUDIENCE };
+  const { payload } = jwks
+    ? await jwtVerify(token, jwks, verifyOpts)
+    : await jwtVerify(token, symmetricKey!, verifyOpts);
   const orgId   = String(payload[env.JWT_ORG_CLAIM]   ?? '');
   const agentId = String(payload[env.JWT_AGENT_CLAIM] ?? '');
   if (!orgId || !agentId) {
@@ -95,10 +99,13 @@ export async function registerAuth(fastify: FastifyInstance): Promise<void> {
       : extractFromDevHeaders(req);
   });
 
+  const mode = jwks ? 'jwt-jwks'
+             : symmetricKey ? 'jwt-symmetric'
+             : 'dev-headers';
   fastify.log.info(
-    jwtConfigured
-      ? { mode: 'jwt', issuer: env.JWT_ISSUER, jwks: env.JWT_JWKS_URL }
-      : { mode: 'dev-headers', warning: 'NEVER use in production' },
+    mode !== 'dev-headers'
+      ? { mode, issuer: env.JWT_ISSUER }
+      : { mode, warning: 'NEVER use in production' },
     'Auth middleware registered'
   );
 }

@@ -1,4 +1,5 @@
 using System.Text;
+using Dapper;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using VelocityCRM.Core.Interfaces;
@@ -6,6 +7,8 @@ using VelocityCRM.Core.Services;
 using VelocityCRM.Data.Database;
 using VelocityCRM.Data.Migrations;
 using VelocityCRM.Data.Repositories;
+
+DefaultTypeMap.MatchNamesWithUnderscores = true;
 
 // ─── Migrate-only mode ────────────────────────────────────────────────────────
 // Used by deploy scripts: dotnet VelocityCRM.Api.dll --migrate-only
