@@ -47,11 +47,17 @@ import { getRedisClient } from './redis-client.js';
  * issuedAt       — for log forensics; not enforced (TTL handles expiry).
  */
 export interface OAuthStatePayload {
-  agentId:   string;
-  orgId:     string;
-  platform:  string;
-  returnTo:  string;
-  issuedAt:  number;     // ms since epoch
+  agentId:       string;
+  orgId:         string;
+  platform:      string;
+  returnTo:      string;
+  issuedAt:      number;     // ms since epoch
+  /** PKCE code_verifier — required by TikTok and any other platform
+   *  that mandates PKCE on the authorization code flow. The verifier
+   *  is bound to the state token so the callback can present it back
+   *  to the token endpoint without trusting URL params. Optional for
+   *  platforms that don't use PKCE (Meta's classic OAuth doesn't). */
+  codeVerifier?: string;
 }
 
 /** 15 minutes. The 5-min original was too tight — Meta's multi-step

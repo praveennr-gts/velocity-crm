@@ -57,6 +57,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { randomBytes, createHash } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
@@ -84,6 +85,17 @@ const META_OAUTH_SCOPES = [
   'pages_read_engagement',
   'business_management',
 ].join(',');
+
+// ── TikTok ───────────────────────────────────────────────────────────────
+// Two scopes — `user.info.basic` for the username + profile picture we
+// store on the social_accounts row, and `video.publish` for Direct Post
+// (the actual publishing endpoint). `video.publish` is the
+// app-review-gated scope; for development the same scope works for
+// accounts added as Sandbox test users in the TikTok dev portal.
+const TIKTOK_OAUTH_SCOPES = 'user.info.basic,video.publish';
+const TIKTOK_AUTH_DIALOG  = 'https://www.tiktok.com/v2/auth/authorize';
+const TIKTOK_TOKEN_URL    = 'https://open.tiktokapis.com/v2/oauth/token/';
+const TIKTOK_USERINFO_URL = 'https://open.tiktokapis.com/v2/user/info/';
 
 const StartQuery = z.object({
   /** Where to send the agent after the callback completes (the
@@ -429,6 +441,225 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
     return;
   }
   // No opener — full-page nav case. Redirect to the return URL.
+  window.location.replace(${JSON.stringify(safeReturnUrl)});
+})();
+</script>
+</body></html>`;
+    reply.type('text/html').send(html);
+    return;
+  });
+
+  // ═══ TikTok ════════════════════════════════════════════════════════════
+  // TikTok's OAuth uses authorization-code grant + mandatory PKCE.
+  // Flow differences vs Meta:
+  //   • code_verifier / code_challenge (S256) required on the auth dialog
+  //     URL — bound to the state token so the callback can present it back
+  //     to the token endpoint.
+  //   • Token endpoint is application/x-www-form-urlencoded (not JSON)
+  //     and lives on open.tiktokapis.com, not the same host as the
+  //     authorize endpoint.
+  //   • One token grants access to ONE TikTok account (no fan-out like
+  //     Meta where one user token discovers N Pages). One callback =
+  //     one social_accounts row.
+  //   • Refresh tokens rotate on every refresh — single-use semantics.
+
+  f.get('/oauth/tiktok/start', { schema: { querystring: StartQuery } }, async (req, reply) => {
+    if (!process.env.TIKTOK_CLIENT_KEY || !process.env.TIKTOK_OAUTH_REDIRECT_URI) {
+      return reply.serviceUnavailable(
+        'TikTok OAuth is not configured. Set TIKTOK_CLIENT_KEY + TIKTOK_CLIENT_SECRET + TIKTOK_OAUTH_REDIRECT_URI in the API environment.',
+      );
+    }
+    const orgId    = req.query.org_id;
+    const agentId  = req.query.agent_id;
+    const returnTo = sanitizeReturnTo(req.query.return_to);
+
+    // PKCE — 64 random bytes → base64url = 86 chars verifier.
+    // Challenge = base64url(sha256(verifier)).
+    const codeVerifier  = randomBytes(64).toString('base64url');
+    const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
+
+    const stateToken = await issueState({
+      agentId, orgId, platform: 'tiktok', returnTo,
+      codeVerifier,
+    });
+
+    const url = new URL(TIKTOK_AUTH_DIALOG);
+    url.searchParams.set('client_key',            process.env.TIKTOK_CLIENT_KEY);
+    url.searchParams.set('redirect_uri',          process.env.TIKTOK_OAUTH_REDIRECT_URI);
+    url.searchParams.set('scope',                 TIKTOK_OAUTH_SCOPES);
+    url.searchParams.set('response_type',         'code');
+    url.searchParams.set('state',                 stateToken);
+    url.searchParams.set('code_challenge',        codeChallenge);
+    url.searchParams.set('code_challenge_method', 'S256');
+
+    return reply.redirect(url.toString());
+  });
+
+  f.get('/oauth/tiktok/callback', { schema: { querystring: CallbackQuery } }, async (req, reply) => {
+    if (!process.env.TIKTOK_CLIENT_KEY || !process.env.TIKTOK_CLIENT_SECRET || !process.env.TIKTOK_OAUTH_REDIRECT_URI) {
+      return reply.serviceUnavailable('TikTok OAuth is not configured.');
+    }
+    if (req.query.error) {
+      const msg = req.query.error_description ?? req.query.error_reason ?? req.query.error;
+      return redirectWithError(reply, DEFAULT_RETURN_PATH, `TikTok connection cancelled: ${msg}`);
+    }
+    if (!req.query.code || !req.query.state) {
+      return reply.badRequest('Missing code or state on TikTok callback');
+    }
+
+    const statePayload = await consumeState(req.query.state);
+    if (!statePayload || statePayload.platform !== 'tiktok' || !statePayload.codeVerifier) {
+      return reply.forbidden('Invalid or expired TikTok state token');
+    }
+    const { agentId, orgId, codeVerifier } = statePayload;
+
+    // ── Step 1: code → tokens ─────────────────────────────────────────────
+    // TikTok's token endpoint wants form-urlencoded, not JSON. Returns:
+    //   { access_token, expires_in, refresh_token, refresh_expires_in,
+    //     open_id, scope, token_type }
+    const tokenRes = await fetch(TIKTOK_TOKEN_URL, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_key:    process.env.TIKTOK_CLIENT_KEY,
+        client_secret: process.env.TIKTOK_CLIENT_SECRET,
+        code:          req.query.code,
+        grant_type:    'authorization_code',
+        redirect_uri:  process.env.TIKTOK_OAUTH_REDIRECT_URI,
+        code_verifier: codeVerifier,
+      }).toString(),
+    });
+    const tokenBody = (await tokenRes.json().catch(() => ({}))) as {
+      access_token?:        string;
+      expires_in?:          number;
+      refresh_token?:       string;
+      refresh_expires_in?:  number;
+      open_id?:             string;
+      scope?:               string;
+      error?:               string;
+      error_description?:   string;
+    };
+    if (tokenBody.error || !tokenBody.access_token) {
+      const msg = tokenBody.error_description ?? tokenBody.error ?? 'unknown token error';
+      return redirectWithError(reply, statePayload.returnTo, `TikTok token exchange failed: ${msg}`);
+    }
+
+    const accessToken  = tokenBody.access_token;
+    const refreshToken = tokenBody.refresh_token ?? null;
+    const tokenExpiresAt = tokenBody.expires_in
+      ? new Date(Date.now() + tokenBody.expires_in * 1000)
+      : null;
+    const openId = tokenBody.open_id ?? null;
+    if (!openId) {
+      return redirectWithError(reply, statePayload.returnTo, 'TikTok callback missing open_id');
+    }
+    const grantedScopes = (tokenBody.scope ?? '').split(',').filter(Boolean);
+
+    // ── Step 2: fetch user info for display name + avatar + username ─────
+    // username (the @handle) is required to construct shareable permalinks
+    // after publishing. Stored on metadata; the publisher reads it back.
+    const userInfoUrl = new URL(TIKTOK_USERINFO_URL);
+    userInfoUrl.searchParams.set('fields', 'open_id,union_id,avatar_url,display_name,username');
+    const userRes = await fetch(userInfoUrl, {
+      headers: { 'Authorization': `Bearer ${accessToken}` },
+    });
+    const userBody = (await userRes.json().catch(() => ({}))) as {
+      data?: { user?: { open_id?: string; union_id?: string; avatar_url?: string; display_name?: string; username?: string } };
+      error?: { message?: string; code?: string };
+    };
+    const user = userBody.data?.user ?? {};
+    const username    = user.username    ?? null;
+    const displayName = user.display_name ?? null;
+    const avatarUrl   = user.avatar_url  ?? null;
+
+    // ── Step 3: upsert the social_accounts row ────────────────────────────
+    // One TikTok account = one row. Keyed by (org, agent, platform, open_id)
+    // matching the unique index used by the Meta upsert helper.
+    const accessTokenEnc  = encryptToken(accessToken);
+    const refreshTokenEnc = encryptTokenOrNull(refreshToken);
+    const metadata: Record<string, unknown> = {
+      open_id:            openId,
+      union_id:           user.union_id ?? null,
+      username,
+      display_name:       displayName,
+      refresh_expires_at: tokenBody.refresh_expires_in
+        ? new Date(Date.now() + tokenBody.refresh_expires_in * 1000).toISOString()
+        : null,
+    };
+
+    const existing = await db.select().from(schema.socialAccounts).where(and(
+      eq(schema.socialAccounts.orgId, orgId),
+      eq(schema.socialAccounts.agentId, agentId),
+      eq(schema.socialAccounts.platform, 'tiktok'),
+      eq(schema.socialAccounts.externalAccountId, openId),
+      isNull(schema.socialAccounts.deletedAt),
+    )).limit(1);
+
+    let accountId: string;
+    if (existing.length > 0) {
+      const [updated] = await db.update(schema.socialAccounts).set({
+        accountLabel:    displayName || username || 'TikTok',
+        accountAvatarUrl: avatarUrl,
+        accessToken:     accessTokenEnc,
+        refreshToken:    refreshTokenEnc,
+        tokenExpiresAt,
+        scopes:          grantedScopes,
+        metadata,
+        connectedAt:     new Date(),
+        disconnectedAt:  null,
+      }).where(eq(schema.socialAccounts.id, existing[0]!.id)).returning();
+      accountId = updated!.id;
+      await recordAudit({
+        request: req, action: 'reconnect', entityType: 'social_account',
+        entityId: accountId, before: existing[0], after: updated, orgId, agentId,
+      });
+    } else {
+      const [created] = await db.insert(schema.socialAccounts).values({
+        orgId, agentId,
+        platform:          'tiktok',
+        externalAccountId: openId,
+        accountLabel:      displayName || username || 'TikTok',
+        accountAvatarUrl:  avatarUrl,
+        accessToken:       accessTokenEnc,
+        refreshToken:      refreshTokenEnc,
+        tokenExpiresAt,
+        scopes:            grantedScopes,
+        metadata,
+      }).returning();
+      accountId = created!.id;
+      await recordAudit({
+        request: req, action: 'connect', entityType: 'social_account',
+        entityId: accountId, after: created, orgId, agentId,
+      });
+    }
+
+    // ── Step 4: return the same popup/full-page success HTML pattern ─────
+    const returnUrl = new URL(statePayload.returnTo, getOriginFromRequest(req));
+    returnUrl.searchParams.set('connected', 'tiktok');
+    returnUrl.searchParams.set('count', '1');
+    const safeReturnUrl = returnUrl.toString().replace(/[<>"']/g, '');
+    const html = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Connected</title>
+<style>html,body{margin:0;padding:0;height:100%;background:#0f1720;color:#94a3b8;font-family:-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px}
+.tick{width:40px;height:40px;border-radius:50%;background:#22c55e;color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700}
+.btn{display:none;padding:8px 18px;border-radius:8px;background:#5a52e0;color:#fff;border:none;cursor:pointer;font-size:13px;font-weight:600}</style>
+</head><body>
+<div class="wrap"><div class="tick">✓</div><button class="btn" id="closeBtn">Close this window</button></div>
+<script>
+(function(){
+  var msg = { type: 'velocity:oauth-complete', platform: 'tiktok', count: 1 };
+  var hasOpener = false;
+  try { hasOpener = !!(window.opener && !window.opener.closed); } catch(e){}
+  if (hasOpener) {
+    try { window.opener.postMessage(msg, '*'); } catch(e){}
+    try { window.close(); } catch(e){}
+    setTimeout(function(){
+      var b = document.getElementById('closeBtn');
+      if (b) { b.style.display='inline-block'; b.onclick=function(){ try{window.close();}catch(e){} }; }
+    }, 800);
+    return;
+  }
   window.location.replace(${JSON.stringify(safeReturnUrl)});
 })();
 </script>

@@ -6062,6 +6062,13 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
   // is a tighter signal but status is enough for the card-level pill.
   const isPublished  = post.status === "published";
   const isPublishing = post.status === "publishing";
+  // Publish-failed = the post had a render (hasVideo) AND every platform
+  // attempt terminated as failed. Distinct from `renderFailed` (which
+  // means the MP4 never got produced). The two need different badges +
+  // different recovery paths — render-failed offers a re-render, publish-
+  // failed opens the modal to a retry-publish view with per-platform
+  // error details.
+  const isPublishFailed = post.status === "failed" && hasVideo;
   // "Ready to publish" — the heart of the post-render-pre-publish nudge.
   // Video is rendered, not yet published, no schedule pending. This is
   // the state where the agent should feel pulled toward the Publish
@@ -6079,6 +6086,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
   const status=expectingRender?"rendering"
     :renderFailed?"failed"
     :isPublishing?"publishing"
+    :isPublishFailed?"publish_failed"
     :isPublished?"published"
     :isReadyToPublish?"ready"
     :post.status==="draft"?"draft"
@@ -6106,6 +6114,12 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
     // Same reasoning for Scheduled below — same gold, same call.
     ready:     {bg:"rgba(244,189,88,.97)", color:"#1a2029", label:"Created",          icon:null},
     publishing:{bg:"rgba(90,82,224,.95)",  color:"#fff",    label:"Posting",          icon:null},
+    // Post-publish failure (distinct from render failure above). Same
+    // red as `failed` so the agent's pattern-recognition is consistent
+    // ("red badge = something needs attention"), but with a label that
+    // tells them WHICH stage broke — render vs publish — so they know
+    // whether to re-render or just retry the post.
+    publish_failed:{bg:"rgba(220,38,38,.92)", color:"#fff",  label:"Post Failed",      icon:null},
     // Posted — green-600 (#16a34a) instead of the brighter green-500.
     // Darker shade reads as "settled / done", quieter on the eye —
     // appropriate for a state the agent isn't actively working on.
@@ -6199,6 +6213,23 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
               return (
                 <div style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(15,12,32,.85)",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"wait",zIndex:4}}>
                   <span className="v-busydots" style={{color:"#5a52e0"}}><span/><span/><span/></span>
+                </div>
+              );
+            }
+            // Publish failed — every platform terminated as failed.
+            // Red badge mirroring the renderFailed treatment so the
+            // "something needs your attention" pattern is consistent.
+            // Click opens the modal so the agent can read the per-
+            // platform error (token expired, format rejected, etc.)
+            // and hit Post again from there. We don't auto-retry here
+            // because the failure cause often needs human judgement —
+            // a token-expired error needs the agent to reconnect,
+            // a format error might need a re-render, a rate-limit
+            // error just needs them to wait.
+            if(isPublishFailed){
+              return (
+                <div onClick={e=>{e.stopPropagation();onOpen&&onOpen();}} style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(220,38,38,.92)",border:"1px solid rgba(255,255,255,.2)",display:"flex",alignItems:"center",justifyContent:"center",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)",color:"#fff",cursor:"pointer",zIndex:4,transition:"background .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#dc2626";e.currentTarget.style.transform="translate(-50%,-50%) scale(1.05)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(220,38,38,.92)";e.currentTarget.style.transform="translate(-50%,-50%) scale(1)";}}>
+                  <Ic name="RotateCcw" size={24}/>
                 </div>
               );
             }
@@ -6386,7 +6417,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
               dual-address listings like "2020 & 1995 Meadow Lane,
               Southampton, NY"). 12.5px gives the long addresses a bit
               more breathing room without shrinking comfortable ones. */}
-          <div style={{fontSize:12.5,fontWeight:700,lineHeight:1.25,textShadow:"0 2px 6px rgba(0,0,0,.6)",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden"}}>{post.listingAddr}</div>
+          <div style={{fontSize:11.5,fontWeight:700,lineHeight:1.25,textShadow:"0 2px 6px rgba(0,0,0,.6)",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden"}}>{post.listingAddr}</div>
           {/* Date row — label + date adapt to the post's lifecycle state.
               The "more actionable" timestamp wins:
                 published → firstPublishedAt (when it went live)
@@ -6396,7 +6427,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
           {(()=>{
             const fmt=(d)=>new Date(d).toLocaleDateString("en-US",{month:"short",day:"numeric"});
             let label="Created",ts=post.createdAt;
-            if(status==="published"&&post.firstPublishedAt){label="Published";ts=post.firstPublishedAt;}
+            if(status==="published"&&post.firstPublishedAt){label="Posted";ts=post.firstPublishedAt;}
             else if(status==="scheduled"&&post.scheduledAt){label="Scheduled for";ts=post.scheduledAt;}
             else if(status==="failed"){label="Failed";ts=post.updatedAt||post.createdAt;}
             // Drafts: always "Saved {updatedAt}" — the reminder date

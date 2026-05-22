@@ -118,6 +118,77 @@ class R2Storage implements Storage {
   }
 }
 
+// ── AWS S3 backend ────────────────────────────────────────────────────
+//
+// Standard AWS S3 — the production storage path Bala owns on the AWS
+// account. Public-read bucket policy on the `renders/` prefix means
+// Meta's IG / FB Reels fetchers can pull videos directly from the
+// returned URL, no tunneling required.
+//
+// Required env:
+//   • AWS_ACCESS_KEY_ID
+//   • AWS_SECRET_ACCESS_KEY
+//   • AWS_REGION              (e.g. us-east-1)
+//   • S3_BUCKET               (e.g. velocity-crm-renders-dev)
+// Optional:
+//   • S3_PUBLIC_BASE_URL      if you front the bucket with CloudFront
+//                             or a custom domain. Defaults to the
+//                             virtual-hosted-style URL Amazon issues:
+//                             https://<bucket>.s3.<region>.amazonaws.com
+//
+// Differences vs R2Storage above:
+//   • Real `region` (not 'auto')
+//   • No custom `endpoint` (uses the default AWS S3 endpoint)
+//   • Public URL format is the AWS-canonical virtual-hosted-style URL,
+//     which CORRECTLY handles the region in the hostname so signed
+//     pre-flights aren't needed for public reads.
+
+class S3Storage implements Storage {
+  async upload(localPath: string, key: string): Promise<UploadResult> {
+    const accessKeyId = requireEnv('AWS_ACCESS_KEY_ID');
+    const secretAccessKey = requireEnv('AWS_SECRET_ACCESS_KEY');
+    const region = requireEnv('AWS_REGION');
+    const bucket = requireEnv('S3_BUCKET');
+    // Use || not ?? — docker-compose passes unset env vars through as
+    // empty strings (the `${S3_PUBLIC_BASE_URL:-}` pattern), and empty
+    // string isn't nullish so ?? wouldn't fall through to the default.
+    // That meant production URLs were getting built as just "/key" —
+    // the file landed in S3 correctly but the DB row had a relative
+    // path that Meta couldn't fetch from.
+    const publicBase = (process.env.S3_PUBLIC_BASE_URL
+      || `https://${bucket}.s3.${region}.amazonaws.com`).replace(/\/$/, '');
+
+    // The caller (worker.ts) passes a bare filename as `key`, matching
+    // the LocalStorage contract. For S3 the "key" is the full bucket
+    // path, so we prepend PUBLIC_STORAGE_PREFIX here. This keeps the
+    // bucket layout (`renders/<file>.mp4`) consistent with the local
+    // backend's nginx serve path AND matches the typical bucket-policy
+    // pattern of "public-read on renders/*, private elsewhere".
+    const prefix = (process.env.PUBLIC_STORAGE_PREFIX ?? 'renders').replace(/^\/|\/$/g, '');
+    const objectKey = `${prefix}/${key}`;
+
+    const { S3Client, PutObjectCommand } = await import('@aws-sdk/client-s3');
+    const client = new S3Client({
+      region,
+      credentials: { accessKeyId, secretAccessKey },
+    });
+
+    const Body = await fs.readFile(localPath);
+    await client.send(new PutObjectCommand({
+      Bucket: bucket,
+      Key: objectKey,
+      Body,
+      ContentType: 'video/mp4',
+      // Long cache: rendered MP4s are immutable. Random filenames
+      // (postId + timestamp) mean we never need to invalidate.
+      CacheControl: 'public, max-age=31536000, immutable',
+    }));
+    try { await fs.unlink(localPath); } catch { /* best-effort */ }
+
+    return { url: `${publicBase}/${objectKey}` };
+  }
+}
+
 function requireEnv(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`Storage: required env var ${name} is not set`);
@@ -128,6 +199,7 @@ function requireEnv(name: string): string {
 
 export function pickBackend(): Storage {
   const backend = (process.env.STORAGE_BACKEND ?? 'local').toLowerCase();
+  if (backend === 's3') return new S3Storage();
   if (backend === 'r2') return new R2Storage();
   if (backend === 'local') {
     return new LocalStorage(
@@ -136,5 +208,5 @@ export function pickBackend(): Storage {
       process.env.PUBLIC_STORAGE_PREFIX ?? 'renders',
     );
   }
-  throw new Error(`Storage: unknown backend "${backend}" (expected "local" or "r2")`);
+  throw new Error(`Storage: unknown backend "${backend}" (expected "local", "s3", or "r2")`);
 }

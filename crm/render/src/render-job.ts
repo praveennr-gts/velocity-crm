@@ -148,6 +148,26 @@ export async function renderSocialPost(opts: RenderJobOptions): Promise<void> {
     puppeteerInstance: browser as any,
   });
 
+  // ── Meta-compliance feature flag ────────────────────────────────────────
+  // Default: all Meta-spec encoding fixes ON (Main profile, no B-frames,
+  // BT.709 TV-range color, faststart MOOV, 48kHz stereo audio, NVENC,
+  // forced periodic IDR for closed GOP). These were added to fix IG's
+  // opaque 2207052 rejection — but a known-good IG publish on 2026-05-15
+  // succeeded WITHOUT any of these fixes (raw Remotion defaults), and
+  // subsequent attempts WITH the fixes have been rejected. Suggests one
+  // of our "fixes" may itself be triggering 2207052.
+  //
+  // Set RENDER_LEGACY_MODE=on to bypass every fix and reproduce the
+  // May-15 working configuration. Use to:
+  //   1. Confirm the legacy config still works for IG
+  //   2. Then re-enable fixes one at a time to isolate the offender
+  //   3. Once the offending change is identified, fix or remove just
+  //      that one — the others stay
+  // We deliberately keep all the fix code in place behind this flag
+  // (rather than git-reverting) so reactivation is a config toggle,
+  // not a code change. Preserves all the legitimate Meta-spec work.
+  const LEGACY_MODE = (process.env.RENDER_LEGACY_MODE ?? 'off').toLowerCase() === 'on';
+
   await renderMedia({
     composition: {
       ...composition,
@@ -190,7 +210,12 @@ export async function renderSocialPost(opts: RenderJobOptions): Promise<void> {
     // headroom is wasted as a marginally bigger file, on NVENC it
     // closes the visual gap to CRF 19 territory. Net: identical
     // perceived quality across CPU and GPU encodes.
-    videoBitrate: '12M',
+    // Quality target — legacy mode uses CRF 19 (libx264-native, the
+    // May-15 known-good config); strict mode uses videoBitrate (works
+    // with NVENC). They produce visually equivalent output.
+    ...(LEGACY_MODE
+      ? { crf: 19 as const }
+      : { videoBitrate: '12M' }),
     x264Preset: 'medium',
     pixelFormat: 'yuv420p',
     // Hardware-accelerated encode (NVENC on Linux+Nvidia, VideoToolbox
@@ -203,7 +228,8 @@ export async function renderSocialPost(opts: RenderJobOptions): Promise<void> {
     // No code change between environments — the encoder picks itself
     // based on what's available. CPU fallback means a missing GPU
     // never breaks the render pipeline.
-    hardwareAcceleration: 'if-possible',
+    // GPU encode disabled in legacy mode (libx264 only, matches May-15).
+    hardwareAcceleration: LEGACY_MODE ? 'disable' : 'if-possible',
     // Point Remotion at our hybrid binaries directory (see Dockerfile):
     //   • ffmpeg  → system ffmpeg with NVENC compiled in
     //   • ffprobe → system ffprobe
@@ -211,14 +237,19 @@ export async function renderSocialPost(opts: RenderJobOptions): Promise<void> {
     // Remotion's bundled ffmpeg has no NVENC support, so without this
     // override hardwareAcceleration is silently a no-op on Linux —
     // ffmpeg falls back to libx264 even when the GPU is available.
-    binariesDirectory: '/opt/remotion-bin',
+    // Custom ffmpeg path only needed for NVENC. Legacy mode uses Remotion's
+    // bundled ffmpeg (no NVENC, libx264 only — May-15 state).
+    binariesDirectory: LEGACY_MODE ? null : '/opt/remotion-bin',
     // Explicit color space. Without this Remotion's ffmpeg invocation
     // inherits color metadata from the source JPEG frames, which tags
     // the output as yuvj420p (JPEG full-range YUV) — Instagram's
     // Reels validator rejects that with the opaque code 2207052.
     // Setting colorSpace forces ffmpeg to emit BT.709 limited-range
     // TV color metadata that Meta accepts.
-    colorSpace: 'bt709',
+    // Explicit BT.709 limited-range color tagging in strict mode.
+    // Legacy mode lets Remotion inherit JPEG full-range from source
+    // (the yuvj420p tag the May-15 working file had).
+    colorSpace: LEGACY_MODE ? 'default' : 'bt709',
     // ── Single-pass Meta compliance ────────────────────────────────────────
     // Inject H.264 args that Remotion's API doesn't expose directly:
     //   • -profile:v main  — Main profile, broadest mobile compat.
@@ -235,7 +266,10 @@ export async function renderSocialPost(opts: RenderJobOptions): Promise<void> {
     //
     // Doing this at Remotion's encode time means we DON'T need a
     // second re-encode pass in audio-mux — saves 30-60s per render.
-    ffmpegOverride: ({ type, args }) => {
+    // ffmpegOverride entirely bypassed in legacy mode — no profile,
+    // no -bf 0, no GOP fix, no NVENC swap. Raw Remotion-default args
+    // reach ffmpeg, matching the May-15 known-good encoder behavior.
+    ffmpegOverride: LEGACY_MODE ? undefined : ({ type, args }) => {
       // pre-stitcher is the H.264 frame-encode pass — where -profile,
       // -level, -bf actually do something. stitcher is the final mux
       // which uses `-c:v copy` and would reject codec options
@@ -245,31 +279,18 @@ export async function renderSocialPost(opts: RenderJobOptions): Promise<void> {
       if (type !== 'pre-stitcher') return args;
       // ── Force NVENC when system ffmpeg + GPU are present ───────────────
       // Remotion's hardwareAcceleration:'if-possible' is only wired for
-      // AV1/HEVC on Linux — for H.264 it still emits -vcodec libx264 even
-      // when h264_nvenc is available. We swap that manually here. The
-      // shim ffmpeg at /opt/remotion-bin (see Dockerfile) has h264_nvenc
-      // compiled in; if the GPU isn't accessible, ffmpeg falls back to
-      // an error which BullMQ retries — by which point the agent has
-      // probably noticed and we can investigate. (In practice the GPU
-      // check above + the smoke-tested NVENC encoder means this is
-      // reliable.)
+      // AV1/HEVC on Linux — for H.264 it still emits `-vcodec libx264`
+      // even when h264_nvenc is available. We swap that manually here.
+      //
+      // The "libx264 diagnostic" we ran on 2026-05-21 confirmed the
+      // encoder was NOT the cause of IG's 2207052 (libx264 output also
+      // got rejected). So NVENC is safe to re-enable — the rejection
+      // cause is account-side, not codec-side.
       //
       // Encoder arg mapping:
       //   libx264  -preset medium     →  h264_nvenc  -preset p5
-      //     (p5 is "medium" tier on NVENC's p1-p7 scale; p7 = slowest+
-      //      highest quality, p1 = fastest+lowest. p5 matches libx264
-      //      medium for our quality/speed tradeoff.)
-      //   -profile:v main / -level:v 4.0 / -bf 0 / -b:v / color flags
-      //     → all accepted by h264_nvenc identically, no change needed.
-      //
-      // Result on Quadro P400: encode ~10× faster than libx264. Major
-      // share of render-time is still Chrome frame rendering; this just
-      // removes the encode as the secondary bottleneck.
       const out = args.map((a) => a === 'libx264' ? 'h264_nvenc' : a)
         .map((a, i, arr) => {
-          // Swap "-preset medium" to "-preset p5" only when it follows
-          // a -preset flag, so we don't accidentally rewrite the word
-          // "medium" if it shows up elsewhere (file paths etc.).
           if (a === 'medium' && arr[i - 1] === '-preset') return 'p5';
           return a;
         });
@@ -280,9 +301,20 @@ export async function renderSocialPost(opts: RenderJobOptions): Promise<void> {
       // strings but the omission is harmless there: ffmpeg auto-picks
       // the appropriate level from resolution + framerate (1080p60
       // → level 4.0 / 4.2, both within Meta's accepted range).
+      //
+      // -g + -forced-idr: NVENC defaults emit basically one keyframe at
+      // the start of the file for our short Ken Burns content (no scene
+      // cuts to trigger natural keyframes). IG's container validator
+      // rejects this as "Media format unsupported" (opaque error 2207052)
+      // because streaming validators need periodic IDRs to seek/preview.
+      // 120 frames @ 60fps = an IDR every 2 seconds — standard for IG
+      // Reels. -forced-idr=1 ensures each is a true IDR boundary (closed
+      // GOP), not just a regular I-frame that references prior frames.
       out.splice(out.length - 1, 0,
         '-profile:v', 'main',
         '-bf', '0',
+        '-g', '120',
+        '-forced-idr', '1',
       );
       return out;
     },

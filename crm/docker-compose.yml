@@ -109,6 +109,14 @@ services:
       META_APP_ID:             ${META_APP_ID:-}
       META_APP_SECRET:         ${META_APP_SECRET:-}
       META_OAUTH_REDIRECT_URI: ${META_OAUTH_REDIRECT_URI:-}
+      # TikTok creds. Empty → registry falls back to MockPublisher in
+      # dev, throws in prod. Privacy level controls SELF_ONLY vs
+      # PUBLIC_TO_EVERYONE — sandbox apps are restricted to non-public
+      # values until app review is complete.
+      TIKTOK_CLIENT_KEY:        ${TIKTOK_CLIENT_KEY:-}
+      TIKTOK_CLIENT_SECRET:     ${TIKTOK_CLIENT_SECRET:-}
+      TIKTOK_OAUTH_REDIRECT_URI: ${TIKTOK_OAUTH_REDIRECT_URI:-}
+      TIKTOK_PRIVACY_LEVEL:     ${TIKTOK_PRIVACY_LEVEL:-SELF_ONLY}
       # Public URL platforms use to fetch the rendered MP4 (ngrok in
       # dev, R2 in prod). Empty → publisher passes through the
       # rendered URL unchanged, which won't work for Meta.
@@ -192,6 +200,12 @@ services:
       # standard values (24-60); intermediate values like 45 may be
       # platform-transcoded down to 30/60 anyway, wasting render work.
       RENDER_FPS:               ${RENDER_FPS:-60}
+      # Bypass every Meta-compliance encoding fix and revert to the
+      # raw Remotion+libx264+24kHz-mono pipeline that successfully
+      # published to IG on 2026-05-15. Diagnostic toggle — see the
+      # detailed comment in render/src/render-job.ts. Default: off
+      # (all fixes active). Set to "on" to reproduce May-15 behavior.
+      RENDER_LEGACY_MODE:       ${RENDER_LEGACY_MODE:-off}
       # Debug override: force ALL photos to use one pattern (0-7).
       # Use to isolate which Ken Burns pattern is causing visual
       # issues. Leave unset for normal PATTERN_ORDER rotation.
@@ -205,12 +219,21 @@ services:
       LOCAL_STORAGE_DIR:      /storage/local
       PUBLIC_BASE_URL:        ${PUBLIC_BASE_URL:-http://localhost:8000}
       PUBLIC_STORAGE_PREFIX:  renders
-      # R2 — set in .env for production storage.
+      # R2 — set in .env for Cloudflare R2 storage.
       R2_ACCOUNT_ID:          ${R2_ACCOUNT_ID:-}
       R2_ACCESS_KEY_ID:       ${R2_ACCESS_KEY_ID:-}
       R2_SECRET_ACCESS_KEY:   ${R2_SECRET_ACCESS_KEY:-}
       R2_BUCKET:              ${R2_BUCKET:-}
       R2_PUBLIC_BASE_URL:     ${R2_PUBLIC_BASE_URL:-}
+      # AWS S3 — set in .env when STORAGE_BACKEND=s3. Standard SDK
+      # credential chain (AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY +
+      # AWS_REGION) so the same env reads work locally, in CI, and on
+      # EC2/Fargate (where instance roles can supplant the explicit keys).
+      AWS_ACCESS_KEY_ID:      ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY:  ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_REGION:             ${AWS_REGION:-}
+      S3_BUCKET:              ${S3_BUCKET:-}
+      S3_PUBLIC_BASE_URL:     ${S3_PUBLIC_BASE_URL:-}
       # Azure for voice synthesis. Worker handles it directly.
       AZURE_SPEECH_KEY:       ${AZURE_SPEECH_KEY:-}
       AZURE_SPEECH_REGION:    ${AZURE_SPEECH_REGION:-eastus}
@@ -311,7 +334,7 @@ services:
     image: ngrok/ngrok:latest
     container_name: velocity-tunnel
     restart: unless-stopped
-    command: ["http", "frontend:80", "--log=stdout"]
+    command: ["http", "api:3000", "--log=stdout"]
     environment:
       NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
     ports:
