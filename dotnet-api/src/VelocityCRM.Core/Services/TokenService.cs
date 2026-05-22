@@ -12,12 +12,12 @@ public class TokenService(JwtOptions options) : ITokenService
 {
     private static readonly JwtSecurityTokenHandler Handler = new();
 
-    public string GenerateAccessToken(Agent agent)
+    public string GenerateAccessToken(Agent agent, Guid? impersonatedBy = null)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Secret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
             new Claim(JwtRegisteredClaimNames.Sub,    agent.Id.ToString()),
             new Claim("org_id",                       agent.OrgId.ToString()),
@@ -29,6 +29,9 @@ public class TokenService(JwtOptions options) : ITokenService
             new Claim(JwtRegisteredClaimNames.FamilyName, agent.LastName),
             new Claim(JwtRegisteredClaimNames.Jti,   Guid.NewGuid().ToString()),
         };
+
+        if (impersonatedBy.HasValue)
+            claims.Add(new Claim("impersonated_by", impersonatedBy.Value.ToString()));
 
         var token = new JwtSecurityToken(
             issuer: options.Issuer,

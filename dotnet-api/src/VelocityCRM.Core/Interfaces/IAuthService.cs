@@ -13,4 +13,7 @@ public interface IAuthService
     Task LogoutAllAsync(Guid agentId);
 
     Task ChangePasswordAsync(Guid agentId, string currentPassword, string newPassword);
+
+    Task<(string Token, DateTime ExpiresAt)> CreateImpersonateTokenAsync(Guid adminAgentId, Guid targetAgentId);
+    Task<TokenPair> RedeemImpersonateTokenAsync(string rawToken, string? ipAddress, string? userAgent);
 }
