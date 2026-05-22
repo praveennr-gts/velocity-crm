@@ -111,7 +111,7 @@ if $REBUILD_CRM_API; then
     npm run build 2>&1 | tail -5
 
     echo ">>> Restarting velocity-crm ..."
-    sudo_run "systemctl restart velocity-crm"
+    sudo_run "systemctl stop velocity-crm; sleep 1; fuser -k 3000/tcp 2>/dev/null || true; sleep 1; systemctl start velocity-crm"
     sleep 4
     STATUS=$(sudo_run "systemctl is-active velocity-crm" 2>/dev/null || echo "failed")
     echo "    velocity-crm: $STATUS"
