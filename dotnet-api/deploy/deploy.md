@@ -180,6 +180,35 @@ Re-running the script is safe — if nothing changed it exits immediately.
 
 ---
 
+## Environments
+
+`deploy.sh` accepts an optional environment argument. Default is `staging`.
+
+```bash
+bash ~/velocity-crm-src/scripts/deploy.sh              # staging (default)
+bash ~/velocity-crm-src/scripts/deploy.sh dev          # development
+bash ~/velocity-crm-src/scripts/deploy.sh staging      # staging
+bash ~/velocity-crm-src/scripts/deploy.sh production   # production
+```
+
+| Environment | Git branch | DB name | ASPNETCORE_ENV | Use for |
+|-------------|-----------|---------|----------------|---------|
+| `dev` | `jeya-dotnet-api` | `velocity_dev` | Development | Local testing on server |
+| `staging` | `jeya-dotnet-api` | `velocity` | Staging | Current server — demo & QA |
+| `production` | `main` | `velocity` | Production | Future production server |
+
+Each environment tracks its last deployed commit separately in
+`/tmp/.velocity-last-deploy-<env>`, so staging and production deploys on the
+same server don't interfere with each other.
+
+**Per-environment config (on each server, gitignored):**
+
+- `.NET API` → `appsettings.<AspNetEnv>.json` (DB connection string, JWT secret)
+- `CRM API` → env vars in `/etc/systemd/system/velocity-crm.service`
+  (`DATABASE_URL`, `JWT_SECRET`, `NODE_ENV`, etc.)
+
+---
+
 ## Typical Daily Workflow
 
 ```
