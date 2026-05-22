@@ -192,7 +192,7 @@ export async function cancelRenderJobsForPostId(postId: string): Promise<number>
 export async function checkQueueHealth(): Promise<boolean> {
   try {
     const q = getQueue();
-    const client = await q.client;
+    const client = await q.client as unknown as Redis;
     const pong = await client.ping();
     return pong === 'PONG';
   } catch {

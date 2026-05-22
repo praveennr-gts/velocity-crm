@@ -107,6 +107,7 @@ fi
 if $REBUILD_CRM_API; then
     echo ">>> Building CRM API TypeScript ..."
     cd "$API_DIR"
+    npm install --silent 2>&1 | tail -3
     npm run build 2>&1 | tail -5
 
     echo ">>> Restarting velocity-crm ..."
