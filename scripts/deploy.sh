@@ -130,7 +130,11 @@ if $REBUILD_DOTNET; then
     rm -rf /tmp/dotnet-publish-new
 
     echo ">>> Running .NET DB migrations ..."
-    ASPNETCORE_ENVIRONMENT="$ASPNETCORE_ENV" \
+    # Read the environment from the service env file so migrations use the same
+    # DB config as the running service (typically appsettings.Production.json).
+    SVCENV=$(grep '^ASPNETCORE_ENVIRONMENT=' /etc/velocity-dotnet.env 2>/dev/null \
+              | cut -d= -f2 || echo "Production")
+    ASPNETCORE_ENVIRONMENT="$SVCENV" \
     $DOTNET_DEPLOY/VelocityCRM.Api --migrate-only \
         2>&1 | grep -E "Running|Done|migration|Error|Exception" || true
 
