@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS tag_definitions (
   is_restricted   BOOLEAN     NOT NULL DEFAULT false,
   is_role_tag     BOOLEAN     NOT NULL DEFAULT false,
   is_active       BOOLEAN     NOT NULL DEFAULT true,
+  sort_order      INTEGER     NOT NULL DEFAULT 0,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT uq_tag_definitions_org_key UNIQUE (org_id, key)
