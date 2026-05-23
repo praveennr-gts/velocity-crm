@@ -3,6 +3,10 @@
 .env
 .env.local
 .env.*.local
+# .NET appsettings overrides with real DB passwords / JWT secrets
+dotnet-api/src/**/appsettings.Development.json
+dotnet-api/src/**/appsettings.Staging.json
+dotnet-api/src/**/appsettings.Production.json
 *.pem
 *.key
 

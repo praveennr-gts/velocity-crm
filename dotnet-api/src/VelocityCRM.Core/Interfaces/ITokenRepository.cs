@@ -17,6 +17,10 @@ public interface ITokenRepository
 
     Task MarkPasswordResetTokenUsedAsync(string tokenHash);
 
+    Task StoreInviteTokenAsync(Guid agentId, string tokenHash, DateTime expiresAt);
+    Task<Guid?> ValidateInviteTokenAsync(string tokenHash);
+    Task MarkInviteTokenUsedAsync(string tokenHash);
+
     Task StoreImpersonateTokenAsync(Guid targetAgentId, Guid createdBy, string tokenHash, DateTime expiresAt);
     Task<(Guid TargetAgentId, Guid CreatedBy)?> ValidateImpersonateTokenAsync(string tokenHash);
     Task MarkImpersonateTokenUsedAsync(string tokenHash);

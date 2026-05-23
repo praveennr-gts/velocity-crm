@@ -129,6 +129,11 @@ if $REBUILD_DOTNET; then
     sudo_run "restorecon -Rv $DOTNET_DEPLOY/ 2>&1 | tail -1"
     rm -rf /tmp/dotnet-publish-new
 
+    echo ">>> Running .NET DB migrations ..."
+    ASPNETCORE_ENVIRONMENT="$ASPNETCORE_ENV" \
+    $DOTNET_DEPLOY/VelocityCRM.Api --migrate-only \
+        2>&1 | grep -E "Running|Done|migration|Error|Exception" || true
+
     echo ">>> Starting $DOTNET_SERVICE ..."
     sudo_run "systemctl start $DOTNET_SERVICE"
     sleep 4

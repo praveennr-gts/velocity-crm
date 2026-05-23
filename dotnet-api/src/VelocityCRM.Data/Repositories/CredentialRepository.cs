@@ -67,6 +67,17 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
             new { AgentId = agentId, Hash = newPasswordHash });
     }
 
+    public async Task ActivateAsync(Guid agentId, string passwordHash)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            UPDATE auth.credentials
+               SET password_hash = @Hash, active = true, email_verified = true, updated_at = now()
+             WHERE agent_id = @AgentId
+            """,
+            new { AgentId = agentId, Hash = passwordHash });
+    }
+
     public async Task SetActiveAsync(Guid agentId, bool active)
     {
         using var conn = db.Create();

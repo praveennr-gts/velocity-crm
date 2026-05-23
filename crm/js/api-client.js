@@ -455,8 +455,8 @@
     }catch(e){
       console.warn("[velocity] persona bootstrap failed:",e.message||e);
     }
-    restoreImpersonationBanner();
   })();
+  restoreImpersonationBanner();
 
   // ════════════════════════════════════════════════════════════════════
   //   PORTFOLIO API CLIENT (port 3001 — saved searches, listings, etc.)

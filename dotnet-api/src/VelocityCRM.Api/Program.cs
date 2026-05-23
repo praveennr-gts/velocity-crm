@@ -1,6 +1,7 @@
 using System.Text;
 using Dapper;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using VelocityCRM.Core.Interfaces;
 using VelocityCRM.Core.Services;
@@ -38,7 +39,9 @@ builder.Host.UseSystemd();          // no-op on Windows
 
 // ─── Configuration ────────────────────────────────────────────────────────────
 
-var jwtSection = builder.Configuration.GetSection("Jwt");
+var jwtSection  = builder.Configuration.GetSection("Jwt");
+var authSection = builder.Configuration.GetSection("Auth");
+
 var jwtOptions = new JwtOptions
 {
     Secret   = jwtSection["Secret"]   ?? throw new InvalidOperationException("Jwt:Secret is required"),
@@ -50,13 +53,22 @@ var jwtOptions = new JwtOptions
 
 var authOptions = new AuthOptions
 {
-    AccessTokenLifetime  = jwtOptions.AccessTokenLifetime,
-    RefreshTokenLifetime = TimeSpan.FromDays(
-        double.Parse(jwtSection["RefreshTokenLifetimeDays"] ?? "30"))
+    AccessTokenLifetime        = jwtOptions.AccessTokenLifetime,
+    RefreshTokenLifetime       = TimeSpan.FromDays(
+        double.Parse(jwtSection["RefreshTokenLifetimeDays"] ?? "30")),
+    PasswordResetTokenLifetime = TimeSpan.FromMinutes(
+        double.Parse(authSection["PasswordResetTokenLifetimeMinutes"] ?? "60")),
+    InviteTokenLifetime        = TimeSpan.FromDays(
+        double.Parse(authSection["InviteTokenLifetimeDays"] ?? "7")),
+    AppBaseUrl                 = authSection["AppBaseUrl"] ?? "http://localhost:5000"
 };
 
 var connectionString = builder.Configuration.GetConnectionString("Velocity")
     ?? throw new InvalidOperationException("ConnectionStrings:Velocity is required");
+
+var corsOrigins = builder.Configuration["Cors:AllowedOrigins"]
+    ?.Split(',', StringSplitOptions.RemoveEmptyEntries)
+    ?? ["http://localhost:3000", "http://localhost:5173"];
 
 // ─── Services ─────────────────────────────────────────────────────────────────
 
@@ -65,6 +77,50 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
     c.SwaggerDoc("v1", new() { Title = "Velocity CRM API", Version = "v1" });
+
+    c.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.OpenApiSecurityScheme
+    {
+        Name         = "Authorization",
+        Type         = Microsoft.OpenApi.SecuritySchemeType.Http,
+        Scheme       = "bearer",
+        BearerFormat = "JWT",
+        In           = Microsoft.OpenApi.ParameterLocation.Header,
+        Description  = "Enter your access token. Obtain one via POST /api/auth/login."
+    });
+
+    c.AddSecurityRequirement(_ => new Microsoft.OpenApi.OpenApiSecurityRequirement
+    {
+        {
+            new Microsoft.OpenApi.OpenApiSecuritySchemeReference("Bearer"),
+            new List<string>()
+        }
+    });
+
+    var xmlFile = $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
+    var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
+    if (File.Exists(xmlPath))
+        c.IncludeXmlComments(xmlPath);
+});
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("VelocityReact", policy =>
+        policy.WithOrigins(corsOrigins)
+              .AllowAnyMethod()
+              .AllowAnyHeader()
+              .AllowCredentials());
+});
+
+builder.Services.AddRateLimiter(options =>
+{
+    // 10 attempts per minute on sensitive auth endpoints (login, forgot-password)
+    options.AddFixedWindowLimiter("auth-sensitive", opt =>
+    {
+        opt.PermitLimit  = 10;
+        opt.Window       = TimeSpan.FromMinutes(1);
+        opt.QueueLimit   = 0;
+    });
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 });
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -94,22 +150,26 @@ builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddSingleton(authOptions);
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IEmailService, StubEmailService>();
 
 // ─── Middleware pipeline ──────────────────────────────────────────────────────
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
+app.UseSwagger();
+app.UseSwaggerUI(c =>
 {
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
+    c.SwaggerEndpoint("/swagger/v1/swagger.json", "Velocity CRM API v1");
+    c.DisplayRequestDuration();
+});
 
 app.MapGet("/health", () => new { status = "ok", utc = DateTime.UtcNow });
 
 app.UseHttpsRedirection();
+app.UseCors("VelocityReact");
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 
 app.Run();

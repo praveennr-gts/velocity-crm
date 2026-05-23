@@ -89,6 +89,40 @@ public class TokenRepository(DbConnectionFactory db) : ITokenRepository
             new { TokenHash = tokenHash });
     }
 
+    public async Task StoreInviteTokenAsync(Guid agentId, string tokenHash, DateTime expiresAt)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            INSERT INTO auth.invite_tokens (agent_id, token_hash, expires_at)
+            VALUES (@AgentId, @TokenHash, @ExpiresAt)
+            """,
+            new { AgentId = agentId, TokenHash = tokenHash, ExpiresAt = expiresAt });
+    }
+
+    public async Task<Guid?> ValidateInviteTokenAsync(string tokenHash)
+    {
+        using var conn = db.Create();
+        return await conn.QuerySingleOrDefaultAsync<Guid?>("""
+            SELECT agent_id
+              FROM auth.invite_tokens
+             WHERE token_hash = @TokenHash
+               AND used_at IS NULL
+               AND expires_at > now()
+            """,
+            new { TokenHash = tokenHash });
+    }
+
+    public async Task MarkInviteTokenUsedAsync(string tokenHash)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            UPDATE auth.invite_tokens
+               SET used_at = now()
+             WHERE token_hash = @TokenHash AND used_at IS NULL
+            """,
+            new { TokenHash = tokenHash });
+    }
+
     public async Task StoreImpersonateTokenAsync(Guid targetAgentId, Guid createdBy,
         string tokenHash, DateTime expiresAt)
     {

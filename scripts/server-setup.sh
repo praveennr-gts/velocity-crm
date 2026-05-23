@@ -25,21 +25,23 @@ DB_PASS="postgres"
 JWT_SECRET="dev-only-secret-change-before-production-deploy"
 DEPLOY_DIR="/opt/velocity-crm-dotnet"  # where the .NET binary lives (managed separately)
 SRC_DIR="$HOME/velocity-crm-src"       # git checkout lives here
+SUDO_PASS="${SUDO_PASS:-}"             # set via env: SUDO_PASS=xxx bash server-setup.sh
+
+sudo_run() { echo "$SUDO_PASS" | sudo -S bash -c "$1"; }
 
 # ── 1. Install git ────────────────────────────────────────────────────────────
 if ! command -v git &>/dev/null; then
     echo ">>> Installing git..."
-    sudo dnf install -y git
+    sudo_run "dnf install -y git"
 fi
 echo "git: $(git --version)"
 
 # ── 2. Install .NET SDK 10 ────────────────────────────────────────────────────
 if ! command -v dotnet &>/dev/null; then
     echo ">>> Installing .NET SDK 10..."
-    sudo rpm --import https://packages.microsoft.com/keys/microsoft.asc
-    sudo curl -o /etc/yum.repos.d/microsoft-prod.repo \
-        https://packages.microsoft.com/config/rhel/9/prod.repo
-    sudo dnf install -y dotnet-sdk-10.0
+    sudo_run "rpm --import https://packages.microsoft.com/keys/microsoft.asc"
+    sudo_run "curl -o /etc/yum.repos.d/microsoft-prod.repo https://packages.microsoft.com/config/rhel/9/prod.repo"
+    sudo_run "dnf install -y dotnet-sdk-10.0"
 fi
 echo "dotnet: $(dotnet --version)"
 

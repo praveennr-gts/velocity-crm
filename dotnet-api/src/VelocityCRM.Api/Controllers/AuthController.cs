@@ -1,16 +1,25 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using VelocityCRM.Core.Entities;
 using VelocityCRM.Core.Interfaces;
 
 namespace VelocityCRM.Api.Controllers;
 
+/// <summary>Authentication — login, token refresh, logout, password management, invites, impersonation.</summary>
 [ApiController]
 [Route("api/auth")]
+[Produces("application/json")]
 public class AuthController(IAuthService authService) : ControllerBase
 {
+    /// <summary>Authenticate with email and password. Returns an access + refresh token pair.</summary>
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth-sensitive")]
+    [ProducesResponseType(typeof(TokenPair), 200)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(401)]
     public async Task<IActionResult> Login([FromBody] LoginRequest req)
     {
         if (string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrWhiteSpace(req.Password))
@@ -18,8 +27,8 @@ public class AuthController(IAuthService authService) : ControllerBase
 
         try
         {
-            var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-            var ua = Request.Headers.UserAgent.ToString();
+            var ip     = HttpContext.Connection.RemoteIpAddress?.ToString();
+            var ua     = Request.Headers.UserAgent.ToString();
             var tokens = await authService.LoginAsync(req.Email, req.Password, ip, ua);
             return Ok(tokens);
         }
@@ -29,8 +38,12 @@ public class AuthController(IAuthService authService) : ControllerBase
         }
     }
 
+    /// <summary>Exchange a valid refresh token for a new access + refresh token pair. The old refresh token is revoked.</summary>
     [HttpPost("refresh")]
     [AllowAnonymous]
+    [ProducesResponseType(typeof(TokenPair), 200)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(401)]
     public async Task<IActionResult> Refresh([FromBody] RefreshRequest req)
     {
         if (string.IsNullOrWhiteSpace(req.RefreshToken))
@@ -38,8 +51,8 @@ public class AuthController(IAuthService authService) : ControllerBase
 
         try
         {
-            var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-            var ua = Request.Headers.UserAgent.ToString();
+            var ip     = HttpContext.Connection.RemoteIpAddress?.ToString();
+            var ua     = Request.Headers.UserAgent.ToString();
             var tokens = await authService.RefreshAsync(req.RefreshToken, ip, ua);
             return Ok(tokens);
         }
@@ -49,8 +62,10 @@ public class AuthController(IAuthService authService) : ControllerBase
         }
     }
 
+    /// <summary>Revoke a refresh token, ending the current session. Always returns 204 regardless of whether the token existed.</summary>
     [HttpPost("logout")]
     [AllowAnonymous]
+    [ProducesResponseType(204)]
     public async Task<IActionResult> Logout([FromBody] RefreshRequest req)
     {
         if (!string.IsNullOrWhiteSpace(req.RefreshToken))
@@ -59,8 +74,11 @@ public class AuthController(IAuthService authService) : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Revoke all refresh tokens for the authenticated user, ending every active session.</summary>
     [HttpPost("logout-all")]
     [Authorize]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(401)]
     public async Task<IActionResult> LogoutAll()
     {
         var agentId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -71,8 +89,12 @@ public class AuthController(IAuthService authService) : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Change the authenticated user's password. Requires the current password. Revokes all sessions.</summary>
     [HttpPost("change-password")]
     [Authorize]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(401)]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest req)
     {
         if (string.IsNullOrWhiteSpace(req.CurrentPassword) || string.IsNullOrWhiteSpace(req.NewPassword))
@@ -95,19 +117,132 @@ public class AuthController(IAuthService authService) : ControllerBase
         }
     }
 
+    /// <summary>
+    /// Request a password reset email. Always returns 204 — even if the email is not found —
+    /// to prevent user enumeration. In development the reset link is logged to the console.
+    /// </summary>
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth-sensitive")]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(400)]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest req)
+    {
+        if (string.IsNullOrWhiteSpace(req.Email))
+            return BadRequest(new { error = "Email is required." });
+
+        await authService.ForgotPasswordAsync(req.Email);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Set a new password using a password reset token from the email link.
+    /// Token is single-use and expires in 1 hour. Revokes all existing sessions.
+    /// </summary>
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(401)]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest req)
+    {
+        if (string.IsNullOrWhiteSpace(req.Token) || string.IsNullOrWhiteSpace(req.NewPassword))
+            return BadRequest(new { error = "Token and new password are required." });
+
+        if (req.NewPassword.Length < 8)
+            return BadRequest(new { error = "Password must be at least 8 characters." });
+
+        try
+        {
+            await authService.ResetPasswordAsync(req.Token, req.NewPassword);
+            return NoContent();
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Admin only. Send an invite email to an agent so they can set their password and activate
+    /// their account. Returns the invite link — useful for sharing manually or testing via Swagger.
+    /// Token expires in 7 days.
+    /// </summary>
+    [HttpPost("invite")]
+    [Authorize]
+    [ProducesResponseType(200)]
+    [ProducesResponseType(401)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> Invite([FromBody] InviteRequest req)
+    {
+        var adminId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.FindFirstValue("sub")
+            ?? throw new InvalidOperationException("sub claim missing"));
+
+        try
+        {
+            var (inviteLink, expiresAt) = await authService.InviteAgentAsync(adminId, req.TargetAgentId);
+            return Ok(new { invite_link = inviteLink, expires_at = expiresAt });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Redeem an invite token and set the initial password. Activates the account.
+    /// After success, use POST /api/auth/login to get a session.
+    /// </summary>
+    [HttpPost("invite/redeem")]
+    [AllowAnonymous]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(401)]
+    public async Task<IActionResult> RedeemInvite([FromBody] RedeemInviteRequest req)
+    {
+        if (string.IsNullOrWhiteSpace(req.Token) || string.IsNullOrWhiteSpace(req.Password))
+            return BadRequest(new { error = "Token and password are required." });
+
+        if (req.Password.Length < 8)
+            return BadRequest(new { error = "Password must be at least 8 characters." });
+
+        try
+        {
+            await authService.RedeemInviteAsync(req.Token, req.Password);
+            return NoContent();
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Return all JWT claims for the authenticated user. Useful for debugging token contents.</summary>
     [HttpGet("me")]
     [Authorize]
+    [ProducesResponseType(typeof(Dictionary<string, string>), 200)]
+    [ProducesResponseType(401)]
     public IActionResult Me()
     {
         var claims = User.Claims.ToDictionary(c => c.Type, c => c.Value);
         return Ok(claims);
     }
 
-    // POST api/auth/impersonate
-    // Admin-only. Returns a one-time token valid for 24 h.
-    // Share link: /impersonate?token=<token>
+    /// <summary>
+    /// Admin only. Create a one-time impersonation token for the target agent.
+    /// Share the link: /impersonate?token=&lt;token&gt;
+    /// Token is valid for 24 hours and can only be redeemed once.
+    /// </summary>
     [HttpPost("impersonate")]
     [Authorize]
+    [ProducesResponseType(200)]
+    [ProducesResponseType(401)]
+    [ProducesResponseType(404)]
     public async Task<IActionResult> CreateImpersonateToken([FromBody] ImpersonateRequest req)
     {
         var adminId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -129,11 +264,16 @@ public class AuthController(IAuthService authService) : ControllerBase
         }
     }
 
-    // POST api/auth/impersonate/redeem
-    // No auth required. Consumes the one-time token and returns a full session.
-    // Access JWT carries impersonated_by = <admin agent id>.
+    /// <summary>
+    /// Redeem a one-time impersonation token. No authentication required.
+    /// Returns a full token pair for the target agent. The access token carries an
+    /// impersonated_by claim set to the admin's agent ID for audit purposes.
+    /// </summary>
     [HttpPost("impersonate/redeem")]
     [AllowAnonymous]
+    [ProducesResponseType(typeof(TokenPair), 200)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(401)]
     public async Task<IActionResult> RedeemImpersonateToken([FromBody] RedeemImpersonateRequest req)
     {
         if (string.IsNullOrWhiteSpace(req.Token))
@@ -141,8 +281,8 @@ public class AuthController(IAuthService authService) : ControllerBase
 
         try
         {
-            var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-            var ua = Request.Headers.UserAgent.ToString();
+            var ip     = HttpContext.Connection.RemoteIpAddress?.ToString();
+            var ua     = Request.Headers.UserAgent.ToString();
             var tokens = await authService.RedeemImpersonateTokenAsync(req.Token, ip, ua);
             return Ok(tokens);
         }
@@ -156,5 +296,9 @@ public class AuthController(IAuthService authService) : ControllerBase
 public record LoginRequest(string Email, string Password);
 public record RefreshRequest(string RefreshToken);
 public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+public record ForgotPasswordRequest(string Email);
+public record ResetPasswordRequest(string Token, string NewPassword);
+public record InviteRequest(Guid TargetAgentId);
+public record RedeemInviteRequest(string Token, string Password);
 public record ImpersonateRequest(Guid TargetAgentId);
 public record RedeemImpersonateRequest(string Token);
