@@ -426,23 +426,33 @@ export class MetaPublisher implements SocialPublisher {
     mediaId:     string;
     accessToken: string;
   }): Promise<string> {
+    // Retry up to 4 times with short delays. Right after media_publish
+    // succeeds, IG sometimes hasn't propagated the new media to the GET
+    // endpoint yet — first call returns an error, but waiting 3-5s and
+    // retrying recovers. The canonical permalink uses an alphanumeric
+    // shortcode (e.g., /reel/DYsZIl1FW3D/) — a synthesized fallback with
+    // the numeric mediaId doesn't resolve, so it's worth a small extra
+    // wait to get the real URL stored. Profile-page fallback is the
+    // last resort.
     const url = new URL(`${GRAPH_API_BASE}/${args.mediaId}`);
     url.searchParams.set('fields', 'permalink');
     url.searchParams.set('access_token', args.accessToken);
-    const res = await fetch(url);
-    const body = (await res.json().catch(() => ({}))) as
-      | { permalink: string }
-      | { error: MetaErrorBody };
-    if ('error' in body) {
-      // Permalink fetch failure isn't worth retrying the whole publish
-      // for — fall back to a synthesized URL. The post IS published; we
-      // just don't have the canonical link.
-      return `https://www.instagram.com/p/${args.mediaId}`;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const res = await fetch(url);
+      const body = (await res.json().catch(() => ({}))) as
+        | { permalink: string }
+        | { error: MetaErrorBody };
+      if (!('error' in body) && res.ok && 'permalink' in body && body.permalink) {
+        return body.permalink;
+      }
+      // Retry after a brief delay — Meta usually catches up by attempt 2.
+      if (attempt < 3) await sleep(5_000);
     }
-    if (!res.ok || !('permalink' in body)) {
-      return `https://www.instagram.com/p/${args.mediaId}`;
-    }
-    return body.permalink;
+    // Fallback — synthesized URL points at the IG account so the agent
+    // can at least find the post manually, even though the canonical
+    // /reel/<shortcode>/ URL is unavailable. The numeric mediaId path
+    // (/p/<id>) doesn't resolve on Instagram.
+    return 'https://www.instagram.com/';
   }
 
   // ── Facebook Page Reels ─────────────────────────────────────────────────

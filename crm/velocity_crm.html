@@ -193,6 +193,10 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
    chip reads as "actively working". The keyframe is dot-agnostic —
    color comes from the inline style's box-shadow color value. */
 @keyframes v-pulse-ring{0%{box-shadow:0 0 0 0 currentColor}70%{box-shadow:0 0 0 6px transparent}100%{box-shadow:0 0 0 0 transparent}}
+/* Generic short fade-in used when a content swap should feel like a
+   transformation rather than an abrupt pop (e.g., post card's
+   hover-hint replacing the address line). */
+@keyframes v-fade-in{from{opacity:0}to{opacity:1}}
 /* Live-indicator dot — small pulsing purple dot next to "Live" label
    above the platform chips when status polling is active. */
 .v-pulse-dot{animation:vBusyDot 1.4s ease-in-out infinite}
@@ -312,7 +316,7 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 <script type="text/babel" src="js/dashboard-page.jsx?v=89"></script>
 <!-- Social Marketing surface — Phase 1 of the Listing → Social workflow.
      Loads BEFORE app.jsx because app.jsx references SocialMarketingPage. -->
-<script type="text/babel" src="js/social-marketing.jsx?v=414"></script>
+<script type="text/babel" src="js/social-marketing.jsx?v=433"></script>
 <script type="text/babel" src="js/inbox-page.jsx?v=1"></script>
 <script type="text/babel" src="js/calendar-page.jsx?v=1"></script>
 <script type="text/babel" src="js/api-test-panel.jsx?v=1"></script>

@@ -5980,6 +5980,24 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
   // the new job in 'active'/'waiting' (= rendering badge takes over).
   // Cleared after 1.5s so rapid double-clicks don't enqueue two jobs.
   const[cardRetrying,setCardRetrying]=React.useState(false);
+  // Hover-hint state — when the agent hovers over an action button that
+  // has an associated explanatory caption (currently just the retry-failed
+  // circle), we swap the bottom subtitle row for the caption. Cleaner
+  // than native browser tooltips, which look out of place against the
+  // card's polished chrome and pop in unpredictable positions.
+  const[hoverHint,setHoverHint]=React.useState(null);
+  // Mid-click "retrying publish" UI flag. Set when the agent clicks the
+  // card-level retry circle so the card shows the same spinner as the
+  // genuine Posting state, without waiting ~3-5s for polling to catch
+  // up with the row's pending state change. Cleared shortly after the
+  // /retry call resolves; the polled status takes over from there.
+  const[cardRetryingPublish,setCardRetryingPublish]=React.useState(false);
+  // Coming-soon Contact Support placeholder modal. Real ticketing
+  // integration will replace this — for now the modal just acknowledges
+  // the agent's escalation so they know they're not screaming into the
+  // void. Triggered when the retry circle has reached its terminal
+  // "Contact Support" state (2+ manual retries already failed).
+  const[supportOpen,setSupportOpen]=React.useState(false);
   const _needsRender=isVideo&&!post.renderedVideoUrl;
   React.useEffect(()=>{
     if(!_needsRender||!window.vSocialApi?.getRenderProgress)return;
@@ -6087,13 +6105,13 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
   // the state where the agent should feel pulled toward the Publish
   // button. Gold pill makes it pop against the dark card chrome.
   const isReadyToPublish = isVideo && hasVideo && !scheduled && !isPublished && !isPublishing;
-  // Precedence: rendering > failed > publishing > published > ready >
+  // Precedence: rendering > failed > publishing > published > created >
   // schedule status > draft. A post mid-render is the most temporally
   // urgent state; agent shouldn't see "Scheduled" on a card whose
   // video hasn't even rendered yet.
   // Status priority — most "active" / "claimed" states win first.
   // Drafts only show as "draft" when there's no rendered video yet;
-  // once the MP4 lands, the post is "ready" (the agent did burn the
+  // once the MP4 lands, the post is "created" (the agent did burn the
   // render — it's no longer a saved-only project). A scheduledAt
   // on a draft is just a reminder and doesn't promote to scheduled.
   // Card-level status pyramid. Note: during auto-retries we deliberately
@@ -6108,7 +6126,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
     :isPublishing?"publishing"
     :isPublishFailed?"publish_failed"
     :isPublished?"published"
-    :isReadyToPublish?"ready"
+    :isReadyToPublish?"created"
     :post.status==="draft"?"draft"
     :!scheduled?"draft"
     :(isFuture?"scheduled":"pastdue");
@@ -6132,7 +6150,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
     // "all white text" consistency was a nice-to-have, but a banner
     // that the agent has to squint to read isn't doing its job.
     // Same reasoning for Scheduled below — same gold, same call.
-    ready:     {bg:"rgba(244,189,88,.97)", color:"#1a2029", label:"Created",          icon:null},
+    created:   {bg:"rgba(244,189,88,.97)", color:"#1a2029", label:"Created",          icon:null},
     publishing:{bg:"rgba(90,82,224,.95)",  color:"#fff",    label:"Posting",          icon:null},
     // Partial success — at least one platform posted, at least one
     // failed, nothing in flight. Label is set dynamically to "Posted to
@@ -6193,7 +6211,13 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
       :`Video · ${videoSec}s · ${photoCount} ${photoCount===1?"Photo":"Photos"}`;
   const[cardHovered,setCardHovered]=React.useState(false);
   return (
-    <div data-post-card-id={post.id} style={{background:"#1c2740",border:"1px solid "+(justLanded?"#5a52e0":"#2d3a55"),borderRadius:10,overflow:"hidden",position:"relative",transition:"border-color .35s, box-shadow .35s, opacity .35s",cursor:isPublishing?"wait":"pointer",opacity:justLanded?0:1,boxShadow:justLanded?"0 0 0 3px rgba(90,82,224,.25), 0 8px 24px rgba(90,82,224,.35)":"none"}} onMouseEnter={e=>{setCardHovered(true);if(!justLanded&&!isPublishing)e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{setCardHovered(false);if(!justLanded)e.currentTarget.style.borderColor="#2d3a55";}} onClick={isPublishing?undefined:onOpen}>
+    <div data-post-card-id={post.id} style={{background:"#1c2740",border:"1px solid "+(justLanded?"#5a52e0":"#2d3a55"),borderRadius:10,overflow:"hidden",position:"relative",transition:"border-color .35s, box-shadow .35s, opacity .35s",cursor:"default",opacity:justLanded?0:1,boxShadow:justLanded?"0 0 0 3px rgba(90,82,224,.25), 0 8px 24px rgba(90,82,224,.35)":"none"}} onMouseEnter={e=>{setCardHovered(true);if(!justLanded&&!isPublishing)e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{setCardHovered(false);if(!justLanded)e.currentTarget.style.borderColor="#2d3a55";}}>
+      {/* No card-level onClick — the center button is the only click
+          affordance for opening the post detail panel. Matches the
+          visual cue: only the button changes color on hover, only the
+          button shows a pointer cursor, so only the button should react
+          to clicks. The card-level border-color hover stays — it's a
+          "you're focused on this card" cue, not a clickability hint. */}
       <div style={{aspectRatio:"9 / 12",backgroundImage:`url("${post.primaryPhoto}")`,backgroundSize:"cover",backgroundPosition:"center",position:"relative"}}>
         <div style={{position:"absolute",inset:0,background:"linear-gradient(to top, rgba(0,0,0,.85), transparent 50%)"}}/>
         {/* Play / Rendering overlay — see comment on renderState
@@ -6256,15 +6280,104 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
             // a format error might need a re-render, a rate-limit
             // error just needs them to wait.
             if(isPublishFailed){
+              // Progressive escalation across the failed-platforms set.
+              // We use the max retryCount across failed publish rows
+              // (each /retry endpoint hit increments by 1) so the agent's
+              // card-level retries roll the state forward predictably:
+              //   • 0 manual retries → red "Retry Failed Post"
+              //   • 1 manual retry → red "Retry Post · 2nd Attempt"
+              //   • 2+ manual retries → amber "Contact Support"
+              // After 2 manual retries on top of BullMQ's 5 auto-retries
+              // (= 7 total attempts), more retries won't help — the
+              // remaining failure modes (expired tokens, content
+              // rejected, account suspended, platform bug) all need a
+              // human, not another attempt. Escalate to support instead.
+              const failedRows=cardPublishes.filter(p=>p.status==="failed");
+              const maxRetryCount=failedRows.reduce((m,p)=>Math.max(m,p.retryCount||0),0);
+              const inSupportState=maxRetryCount>=2;
+              const hoverLabel=inSupportState
+                ?"Contact Support"
+                :maxRetryCount===1
+                  ?"Retry Post · 2nd Attempt"
+                  :"Retry Failed Post";
+              // Same dark-default → state-colored-on-hover pattern as the
+              // created / published / rendering buttons. Keeps every center-
+              // circle affordance visually consistent: at rest the button
+              // sits quiet against the card, on hover the state-specific
+              // color (red for retry, amber for support) confirms the
+              // action. Previously the failed circle was permanently red
+              // which read as "shouting" — the red status pill at the top-
+              // left already carries the urgency signal, so the button can
+              // afford to be calm at rest.
+              const bg="rgba(0,0,0,.35)";
+              const bgHover=inSupportState?"#d97706":"#dc2626";
+              const onClick=async(e)=>{
+                e.stopPropagation();
+                if(inSupportState){ setSupportOpen(true); return; }
+                if(cardRetryingPublish) return;
+                setCardRetryingPublish(true);
+                // Fire one /retry call per failed platform in parallel.
+                // Errors per-platform are non-fatal — the card-level
+                // affordance is "try them all again"; if any one /retry
+                // call rejects (row no longer failed, etc.) we just
+                // skip it without blocking the others.
+                try{
+                  await Promise.allSettled(
+                    failedRows.map(p=>window.vSocialApi?.retryPublish?.(post.id,p.id))
+                  );
+                  // Tell the parent to re-pull the post list so the
+                  // card flips to Posting state without waiting on the
+                  // next polling tick.
+                  try{window.dispatchEvent(new CustomEvent("velocity:social-publish-started",{detail:{postId:post.id}}));}catch{}
+                }finally{
+                  // Brief delay so the click feels like it did something
+                  // even if the API responds instantly. Polling will
+                  // catch up and the card flips to Posting.
+                  setTimeout(()=>setCardRetryingPublish(false),800);
+                }
+              };
+              // Mid-click "Posting" spinner — same dots used by the
+              // genuine isPublishing state. Keeps the post-retry-click
+              // feedback visually consistent with what the card will
+              // look like 2 seconds later when polling confirms the
+              // status flip from failed → pending.
+              if(cardRetryingPublish){
+                return (
+                  <div style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(15,12,32,.85)",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"wait",zIndex:4}}>
+                    <span className="v-busydots" style={{color:"#5a52e0"}}><span/><span/><span/></span>
+                  </div>
+                );
+              }
               return (
-                <div onClick={e=>{e.stopPropagation();onOpen&&onOpen();}} style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(220,38,38,.92)",border:"1px solid rgba(255,255,255,.2)",display:"flex",alignItems:"center",justifyContent:"center",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)",color:"#fff",cursor:"pointer",zIndex:4,transition:"background .15s, transform .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#dc2626";e.currentTarget.style.transform="translate(-50%,-50%) scale(1.05)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(220,38,38,.92)";e.currentTarget.style.transform="translate(-50%,-50%) scale(1)";}}>
-                  <Ic name="RotateCcw" size={24}/>
+                <div
+                  onClick={onClick}
+                  style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:bg,display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",cursor:"pointer",zIndex:4,transition:"background .15s"}}
+                  onMouseEnter={e=>{e.currentTarget.style.background=bgHover;setHoverHint(hoverLabel);}}
+                  onMouseLeave={e=>{e.currentTarget.style.background=bg;setHoverHint(null);}}>
+                  {/* Icon swaps with state. RotateCcw at 26 matches the
+                      Send / CheckSquare icons on neighboring created /
+                      published states; Info (i-in-circle) signals the
+                      escalated "this needs a human" state.
+                      Style matches the created/posted buttons exactly —
+                      flat dark default, color-on-hover only, no border,
+                      no blur, no scale, no shadow. Previously had all
+                      four which made it read as a different visual
+                      class than its sibling state buttons. */}
+                  <Ic name={inSupportState?"Info":"RotateCcw"} size={26}/>
                 </div>
               );
             }
-            const hoverBg=isPublished?"#16a34a":status==="ready"?"#f4bd58":"#5a52e0";
+            const hoverBg=isPublished?"#16a34a":status==="created"?"#f4bd58":"#5a52e0";
+            // Button-hover-only footer hint for the created state.
+            // Previously "Ready to Post →" swapped in whenever the WHOLE
+            // card was hovered (legacy cardHovered dependency), which
+            // conflicted with the new "only the button is interactive"
+            // affordance rule. Now the hint sets via this button's own
+            // mouseEnter (same pattern as the failed-card retry circle),
+            // so the footer only swaps when the cursor is actually on
+            // the click target.
             return (
-              <div onClick={e=>{e.stopPropagation();onOpen&&onOpen();}} style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",zIndex:4,transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background=hoverBg;}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.35)";}}>
+              <div onClick={e=>{e.stopPropagation();onOpen&&onOpen();}} style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",zIndex:4,transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background=hoverBg;if(status==="created")setHoverHint("Ready to Post →");}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.35)";if(status==="created")setHoverHint(null);}}>
                 {isPublished?(
                   // CheckSquare — universal "done" signal. Bumped to
                   // 26px to match the Send icon's optical weight inside
@@ -6403,41 +6516,103 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
           }
           return null;
         })()}
-        {/* Status pill — upper-left. Compound for scheduled posts
-            (label + date/time) so the agent sees when it goes live
-            without opening the post. */}
-        <div style={{position:"absolute",top:10,left:10,minWidth:78,padding:"3px 8px",background:tok.bg,color:tok.color,borderRadius:4,fontSize:9,fontWeight:700,letterSpacing:".5px",textTransform:"uppercase",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:5,boxShadow:"0 2px 8px rgba(0,0,0,.4)",textShadow:tok.color==="#fff"?"0 1px 2px rgba(0,0,0,.2)":"none",backdropFilter:status==="draft"?"blur(4px)":"none",boxSizing:"border-box"}}>
-          {tok.icon&&<Ic name={tok.icon} size={10}/>}
-          <span>{cardBadgeLabel}</span>
-          {/* Inline date suffix ONLY for the scheduled state — drafts
-              with a target date get a separate "Reminder · {date}"
-              line below the banner instead (status === "draft" now
-              wins over a populated scheduledAt). */}
-          {status==="scheduled"&&scheduled&&<><span style={{opacity:.65,fontWeight:500}}>·</span><span style={{fontWeight:600}}>{scheduled.toLocaleDateString("en-US",{month:"short",day:"numeric"})} · {scheduled.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}</span></>}
-        </div>
+        {/* Status pill + (optional) per-platform strip — wrapped in a
+            single flex column so the strip is mathematically centered
+            under the pill regardless of pill label length. Previously
+            both were independently absolute-positioned with an
+            approximate left:48 anchor that drifted as labels widened
+            ("Posted" vs "Post Failed" vs "Posted partially"). Flex
+            alignItems:center handles centering natively. Gap controls
+            the breathing room between pill and strip. */}
+        <div style={{position:"absolute",top:10,left:10,display:"inline-flex",flexDirection:"column",alignItems:"center",gap:5}}>
+          <div style={{minWidth:78,padding:"3px 8px",background:tok.bg,color:tok.color,borderRadius:4,fontSize:9,fontWeight:700,letterSpacing:".5px",textTransform:"uppercase",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:5,boxShadow:"0 2px 8px rgba(0,0,0,.4)",textShadow:tok.color==="#fff"?"0 1px 2px rgba(0,0,0,.2)":"none",backdropFilter:status==="draft"?"blur(4px)":"none",boxSizing:"border-box"}}>
+            {tok.icon&&<Ic name={tok.icon} size={10}/>}
+            <span>{cardBadgeLabel}</span>
+            {/* Inline date suffix ONLY for the scheduled state — drafts
+                with a target date get a separate "Reminder · {date}"
+                line below the banner instead (status === "draft" now
+                wins over a populated scheduledAt). */}
+            {status==="scheduled"&&scheduled&&<><span style={{opacity:.65,fontWeight:500}}>·</span><span style={{fontWeight:600}}>{scheduled.toLocaleDateString("en-US",{month:"short",day:"numeric"})} · {scheduled.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}</span></>}
+          </div>
         {/* Per-platform summary — shown below the status pill whenever
             something useful happened per-platform: in flight (Posting),
             mixed terminal (Posted to N of M), or all-failed (Post Failed,
             so the agent sees which platforms actually fell over without
-            opening the modal). Format: "IG ✓ · FB ⟳ · TT ✓" — compact
-            enough to fit up to 3 platforms in the card's chrome. Hidden
-            for the simple pre-publish states (Draft / Ready) and the
-            all-success Posted case where the pill alone tells the story. */}
-        {(status==="publishing"||status==="partial"||status==="publish_failed")&&cardPublishes.length>0&&(
-          <div style={{position:"absolute",top:38,left:12,fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,.92)",letterSpacing:".5px",textTransform:"uppercase",textShadow:"0 1px 2px rgba(0,0,0,.9), 0 2px 8px rgba(0,0,0,.7)",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",gap:6}}>
-            {cardPublishes.map((p,i)=>{
-              const shortLabel=p.platform==="instagram"?"IG":p.platform==="facebook"?"FB":p.platform==="tiktok"?"TT":p.platform;
-              const sym=p.status==="posted"?"✓":p.status==="failed"?"✗":"⟳";
-              const symColor=p.status==="posted"?"#86efac":p.status==="failed"?"#fca5a5":"#fff";
-              return (
-                <React.Fragment key={p.platform}>
-                  {i>0&&<span style={{opacity:.5}}>·</span>}
-                  <span>{shortLabel} <span style={{color:symColor,marginLeft:1}}>{sym}</span></span>
-                </React.Fragment>
-              );
-            })}
-          </div>
-        )}
+            opening the modal). Renders each platform's icon as a small
+            rounded chip with a corner status badge (✓ posted / ✗ failed /
+            ⟳ in-flight) — cleaner than text labels and instantly
+            recognizable. Each chip has its own tooltip with the platform
+            name + state for accessibility / hover detail. Hidden for the
+            simple pre-publish states (Draft / Ready) and the all-success
+            Posted case where the pill alone tells the story. */}
+        {(status==="publishing"||status==="partial"||status==="publish_failed")&&cardPublishes.length>0&&(()=>{
+          // Top-strip rendering. Visual grammar split between two surfaces:
+          //   • Successful platforms — surfaced inline in the bottom meta
+          //     row as uncolored glyphs ("Posted May 23 · IG · FB").
+          //   • Failed / in-flight platforms — rendered here, below the
+          //     status pill, as colored / gray tiles so the agent's eye
+          //     is drawn to what still needs attention.
+          // The split keeps the Posted state visually quiet (just one
+          // meta line with small inline glyphs) while making failures
+          // prominent enough to act on without competing with the brand-
+          // colored strip.
+          //
+          // Failed tiles use a muted gray fill — the absence of color
+          // reads as "this didn't go". The red Post Failed pill above
+          // already carries the explicit failure signal, so we drop the
+          // small red ✗ glyph that used to live under each tile. Cleaner.
+          //
+          // In-flight tiles keep brand color + a small purple pulsing dot
+          // below so "still working" reads distinctly from "done failed".
+          //
+          // Ordering: canonical SOCIAL_PLATFORMS order
+          // (Instagram → Facebook → TikTok) — same on every surface.
+          const ORDER={instagram:0,facebook:1,tiktok:2};
+          const failedOrInflight=cardPublishes
+            .filter(p=>p.status==="failed"||p.status==="pending"||p.status==="rendering"||p.status==="uploading")
+            .sort((a,b)=>(ORDER[a.platform]??99)-(ORDER[b.platform]??99));
+          if (failedOrInflight.length===0) return null;
+          return (
+            // Strip rendered as a normal flex child of the parent flex-
+            // column wrapper — alignItems:center on that wrapper centers
+            // the strip horizontally under the pill regardless of label
+            // length. No more manual left anchor + transform tricks.
+            // Drop shadow added to the strip itself so the icons stand
+            // out against any photo background underneath.
+            <div style={{display:"inline-flex",alignItems:"flex-start",gap:8,color:"#fff",filter:"drop-shadow(0 2px 5px rgba(0,0,0,.85))"}}>
+              {failedOrInflight.map(p=>{
+                const platformName=p.platform==="instagram"?"Instagram":p.platform==="facebook"?"Facebook":p.platform==="tiktok"?"TikTok":p.platform;
+                const inflight=p.status==="pending"||p.status==="rendering"||p.status==="uploading";
+                const stateLabel=p.status==="failed"?"Failed":inflight?"Posting":p.status;
+                // No tile background — icons sit directly on the card's
+                // video chrome with a strong drop-shadow for separation.
+                // The red "Post Failed" pill above carries the urgency
+                // signal; these icons just identify WHICH platforms it
+                // applied to, so they can read at a quieter weight.
+                // 13px glyphs feel less shouty next to the small pill;
+                // all three glyphs normalized to fill the full 24x24
+                // viewBox in PlatformGlyph so they render at matching
+                // optical size.
+                return (
+                  <div key={p.platform} title={`${platformName} — ${stateLabel}`} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:3}}>
+                    <PlatformGlyph platform={p.platform} size={13}/>
+                    {/* Reserved 8px slot — empty for failed (red pill
+                        above carries the signal), purple pulsing dot for
+                        in-flight. Keeping a fixed-height slot means a
+                        mixed row of failed + posting platforms stays
+                        vertically aligned. */}
+                    <div style={{height:8,display:"flex",alignItems:"center",justifyContent:"center"}}>
+                      {inflight&&(
+                        <span style={{display:"block",width:5,height:5,borderRadius:"50%",background:"#a78bfa",color:"#a78bfa",animation:"v-pulse-ring 1.6s ease-out infinite"}}/>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
+        </div>
         {/* Draft reminder — surfaces the agent's target date as a
             separate line below the banner. Not a yellow scheduled
             banner (those imply auto-publish, which drafts never do) —
@@ -6475,31 +6650,79 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
                 published → firstPublishedAt (when it went live)
                 scheduled → scheduledAt   (when it'll go live)
                 failed    → updatedAt     (when the failure landed)
-                else      → createdAt     (default — drafts / ready / rendering / publishing) */}
+                else      → createdAt     (default — drafts / created / rendering / publishing)
+              For published / partial states the row ALSO inlines the
+              per-platform success icons (uncolored, dot-separated) so the
+              agent sees "Posted May 23 · [IG] · [FB]" at a glance without
+              opening the modal. Failed platforms appear separately under
+              the red badge — see the strip above. */}
           {(()=>{
             const fmt=(d)=>new Date(d).toLocaleDateString("en-US",{month:"short",day:"numeric"});
             let label="Created",ts=post.createdAt;
             if(status==="published"&&post.firstPublishedAt){label="Posted";ts=post.firstPublishedAt;}
+            else if(status==="partial"){label="Posted";ts=post.firstPublishedAt||post.updatedAt||post.createdAt;}
             else if(status==="scheduled"&&post.scheduledAt){label="Scheduled for";ts=post.scheduledAt;}
             else if(status==="failed"){label="Failed";ts=post.updatedAt||post.createdAt;}
+            else if(status==="publish_failed"){label="Failed";ts=post.updatedAt||post.createdAt;}
             // Drafts: always "Saved {updatedAt}" — the reminder date
             // (when set) lives in its own line below the SAVED DRAFT
             // banner, so the meta row stays focused on the more
             // useful "when did I last save this" timestamp.
             else if(status==="draft"){label="Saved";ts=post.updatedAt||post.createdAt;}
-            return <div style={{fontSize:10.5,color:"rgba(255,255,255,.85)",marginTop:2}}>{label} {fmt(ts)}</div>;
+            const inlineIcons=(status==="published"||status==="partial")
+              ?cardPublishes.filter(p=>p.status==="posted")
+                .sort((a,b)=>{const O={instagram:0,facebook:1,tiktok:2};return (O[a.platform]??99)-(O[b.platform]??99);})
+              :[];
+            return (
+              <div style={{fontSize:10.5,color:"rgba(255,255,255,.85)",marginTop:2,display:"inline-flex",alignItems:"center",gap:5,flexWrap:"wrap"}}>
+                <span>{label} {fmt(ts)}</span>
+                {inlineIcons.map(p=>(
+                  <React.Fragment key={p.platform}>
+                    <span style={{opacity:.5}}>·</span>
+                    {/* Uncolored brand glyph in the existing text color so
+                        the row reads as one continuous meta line, not as
+                        a separate decoration. Filled variant (default)
+                        keeps Instagram at the same optical weight as
+                        natively-filled Facebook + TikTok — IG uses
+                        evenodd fill so the camera lens reads as a hole
+                        through the rounded square, matching the solid-
+                        silhouette feel of the other two. */}
+                    <span title={p.platform==="instagram"?"Instagram":p.platform==="facebook"?"Facebook":p.platform==="tiktok"?"TikTok":p.platform} style={{display:"inline-flex",alignItems:"center"}}>
+                      <PlatformGlyph platform={p.platform} size={11}/>
+                    </span>
+                  </React.Fragment>
+                ))}
+              </div>
+            );
           })()}
         </div>
       </div>
       {/* Bottom meta row — centered text, no icon. Format:
           "32s · 8 Photos · Medium". The duration + photo count make
           the post type self-evident so the icon was redundant.
-          For ready-to-publish posts, swap the subtitle on hover to a
-          gold "Ready to Post →" affordance so the card itself
-          tells the agent what to do next. */}
-      <div style={{padding:"8px 12px",fontSize:10.5,textAlign:"center",transition:"color .15s",color:status==="ready"&&cardHovered?"#f59e0b":"#94a3b8",fontWeight:status==="ready"&&cardHovered?700:400,letterSpacing:status==="ready"&&cardHovered?".3px":"normal"}}>
-        {status==="ready"&&cardHovered?"Ready to Post →":postTypeSubtitle}
-      </div>
+          On hover, the row swaps to a contextual affordance set by the
+          card's interactive button (Send for Ready, RotateCcw for
+          Failed, Info for Support). The swap fires only on button
+          hover — not card hover — so visual + interaction affordance
+          stay aligned: only the clickable thing changes the footer.
+          Instant swap (no transition) — color easing while text snaps
+          looked off-rhythm, and a hover affordance should feel snappy
+          rather than animated. */}
+      {(()=>{
+        const isRetryHint=hoverHint==="Retry Failed Post"||hoverHint==="Retry Post · 2nd Attempt";
+        const isSupportHint=hoverHint==="Contact Support";
+        const isReadyHint=hoverHint==="Ready to Post →";
+        const hintActive=isRetryHint||isSupportHint||isReadyHint;
+        const color=isSupportHint?"#f59e0b":isRetryHint?"#ef4444":isReadyHint?"#f59e0b":"#94a3b8";
+        return (
+          <div style={{padding:"8px 12px",fontSize:10.5,textAlign:"center",
+            color,
+            fontWeight:hintActive?700:400,
+            letterSpacing:hintActive?".3px":"normal"}}>
+            {hintActive?hoverHint:postTypeSubtitle}
+          </div>
+        );
+      })()}
       {/* Play icon — preview-only video playback. Moved from the
           center of the card (where it competed with the primary "open
           post" action) to a small icon in the top-right stack. Order:
@@ -6525,15 +6748,40 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
       {/* Download icon — save the MP4 with a filename built from the
           listing address. */}
       {post.renderedVideoUrl&&(
-        <a href={post.renderedVideoUrl} download={(post.listingAddr||"social-post").replace(/[^a-z0-9]+/gi,"-").toLowerCase()+".mp4"} onClick={e=>e.stopPropagation()} style={{position:"absolute",top:8,right:38,zIndex:5,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s",textDecoration:"none"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
+        <a href={post.renderedVideoUrl} download={(post.listingAddr||"social-post").replace(/[^a-z0-9]+/gi,"-").toLowerCase()+".mp4"} onClick={e=>e.stopPropagation()} style={{position:"absolute",top:8,right:32,zIndex:5,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s",textDecoration:"none"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
           <Ic name="Download" size={11} style={{marginTop:-1,marginLeft:-1}}/>
         </a>
       )}
       {/* Trash icon — routes to the parent's confirm-delete modal so
           every delete path goes through the standard ConfirmModal. */}
-      <div onClick={e=>{e.stopPropagation();onDelete(post);}} style={{position:"absolute",top:8,right:8,zIndex:5,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(220,38,38,.85)";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
+      <div onClick={e=>{e.stopPropagation();onDelete(post);}} style={{position:"absolute",top:8,right:3,zIndex:5,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(220,38,38,.85)";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
         <Ic name="Trash" size={11} style={{marginTop:-1,marginLeft:-1}}/>
       </div>
+      {/* Contact-support placeholder modal — fired when the failed-post
+          retry escalation reaches its terminal "Contact Support" state
+          (2+ manual retries on top of BullMQ's 5 auto-retries already
+          failed). Real ticketing integration will replace this; for now
+          it just acknowledges the escalation so the agent knows they're
+          not on their own. Modal renders at the card root so its backdrop
+          can cover the whole viewport without flex layout interference. */}
+      {supportOpen&&(
+        <div
+          onClick={e=>{e.stopPropagation();setSupportOpen(false);}}
+          style={{position:"fixed",inset:0,zIndex:2000,background:"rgba(15,23,32,.65)",backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
+          <div onClick={e=>e.stopPropagation()} style={{background:"#fff",borderRadius:14,maxWidth:440,padding:"22px 24px 18px",boxShadow:"0 30px 80px rgba(0,0,0,.45)",animation:"v-fade-in .2s ease-out"}}>
+            <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:10,color:"#f59e0b"}}>
+              <Ic name="Info" size={20}/>
+              <div style={{fontSize:15,fontWeight:700,color:"#0f172a"}}>Contact Support</div>
+            </div>
+            <div style={{fontSize:13,lineHeight:1.5,color:"#334155",marginBottom:18}}>
+              This post hasn't been able to publish after multiple automatic and manual retries. Our support ticket system is coming soon — in the meantime please email <a href="mailto:support@gabrielstechnology.com" style={{color:"#5a52e0",textDecoration:"none",fontWeight:600}}>support@gabrielstechnology.com</a> and we'll dig into it directly.
+            </div>
+            <div style={{display:"flex",justifyContent:"flex-end"}}>
+              <button onClick={()=>setSupportOpen(false)} style={{padding:"8px 18px",borderRadius:8,background:"#5a52e0",color:"#fff",border:"none",cursor:"pointer",fontSize:13,fontWeight:600}}>Got it</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -6572,11 +6820,47 @@ const SOCIAL_PLATFORMS=[
   {key:"facebook", label:"Facebook", color:"#1877F2",sample:"Sarah Mitchell Real Estate"},
   {key:"tiktok",   label:"TikTok",   color:"#000",   sample:"@sarah.realestate"},
 ];
-function PlatformGlyph({platform,size}){
+function PlatformGlyph({platform,size,outlined}){
   const s=size||18;
-  if(platform==="instagram")return <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>;
+  // Filled variants are the default — used by the modal tile chips
+  // where the icon sits on a colored background and a solid white shape
+  // pops nicely. Outlined variants are opted into via the `outlined`
+  // prop for inline meta-row use (e.g., "Posted May 23 · IG · FB · TT"
+  // below the address), where stroke-only icons sit better beside text
+  // and give all three platforms matching optical weight — Instagram's
+  // mark IS inherently outlined, so making FB and TikTok outlined here
+  // brings the trio into a consistent typographic family.
+  if(outlined){
+    if(platform==="instagram")return <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>;
+    if(platform==="facebook") return <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>;
+    return <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5"/></svg>;
+  }
+  // Filled variants — solid silhouettes that read at any background.
+  // Each path is now sized to fill roughly the same fraction of the
+  // 24x24 viewBox so the three glyphs read at matching optical weight
+  // when rendered at the same size attribute:
+  //   • Instagram — outer rect expanded from 20x20 to 22x22 (1,1 → 23,23)
+  //     so it doesn't look smaller than the natively-full FB circle;
+  //     flash dot bumped to r=1.3 and repositioned to match the bigger
+  //     square's corner.
+  //   • Facebook  — natively fills the full 24x24 (circle inscribed).
+  //   • TikTok    — scaled up via transform so the note shape occupies
+  //     more of the viewBox (it was rendering a hair thinner than IG/FB
+  //     at small sizes).
+  // Instagram uses evenodd fill so the camera lens punches a hole
+  // through the rounded square; a separate circle for the flash sits
+  // on top so it stays solid even where the lens cutout shows through.
+  // All three glyphs now fill the FULL 24x24 viewBox so they render
+  // at identical optical size at any given `size` prop:
+  //   • Instagram — rounded square expanded from 22x22 to 24x24 (path
+  //     starts at edges); lens centered at (12,12) at r=4.5. Flash dot
+  //     pulled to (19,5) to track the new corner.
+  //   • Facebook  — natively fills 24x24 (circle inscribed) — no scale.
+  //   • TikTok    — scaled 1.26x around center (was 1.16) so the music
+  //     note shape reaches the same outer footprint as IG/FB.
+  if(platform==="instagram")return <svg width={s} height={s} viewBox="0 0 24 24"><path fill="currentColor" fillRule="evenodd" clipRule="evenodd" d="M5 0h14a5 5 0 015 5v14a5 5 0 01-5 5H5a5 5 0 01-5-5V5a5 5 0 015-5zm7 16.5a4.5 4.5 0 100-9 4.5 4.5 0 000 9z"/><circle cx="19" cy="5" r="1.3" fill="currentColor"/></svg>;
   if(platform==="facebook") return <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.07C24 5.45 18.63.07 12 .07S0 5.45 0 12.07c0 5.99 4.39 10.95 10.13 11.85v-8.38H7.08v-3.47h3.05V9.43c0-3.01 1.79-4.67 4.53-4.67 1.31 0 2.69.23 2.69.23v2.95h-1.51c-1.49 0-1.96.93-1.96 1.87v2.25h3.33l-.53 3.47h-2.8v8.38C19.61 23.03 24 18.06 24 12.07z"/></svg>;
-  return <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005.8 20.1a6.34 6.34 0 0010.86-4.43V8.42a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1.84-.85z"/></svg>;
+  return <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor"><g transform="translate(12 12) scale(1.26) translate(-12 -12)"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005.8 20.1a6.34 6.34 0 0010.86-4.43V8.42a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1.84-.85z"/></g></svg>;
 }
 // Shared hook — both the hero chip strip and the cards panel read from
 // the same source.
@@ -7255,12 +7539,12 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
   // (not just the lagging post.status field).
   const _isReadyLocal=(!_isVideoLocal||_hasVideoLocal)&&post.status!=="published"&&(!scheduled||isFuture);
   const _baseStatus=post.status==="published"?"published"
-    :_isReadyLocal&&(!scheduled)?"ready"
+    :_isReadyLocal&&(!scheduled)?"created"
     :!scheduled?"draft"
     :isFuture?"scheduled":"pastdue";
   const STATUS_TOKENS={
     draft:    {bg:"#f1f5f9",color:"#334155",border:"#cbd5e1",label:"Draft",icon:"Edit"},
-    ready:    {bg:"rgba(244,189,88,.20)",color:"#92400e",border:"#f4bd58",label:"Created",icon:"Send"},
+    created:  {bg:"rgba(244,189,88,.20)",color:"#92400e",border:"#f4bd58",label:"Created",icon:"Send"},
     scheduled:{bg:"#fef3c7",color:"#92400e",border:"#fcd34d",label:"Scheduled",icon:"Calendar"},
     pastdue:  {bg:"#fee2e2",color:"#991b1b",border:"#fca5a5",label:"Past due",icon:"AlertTriangle"},
     publishing:{bg:"#ede9fe",color:"#5b21b6",border:"#c4b5fd",label:"Posting",icon:"Send"},
@@ -8305,7 +8589,7 @@ function SocialPostFilters({statusFilter,onStatusChange,query,onQueryChange,coun
     {key:"all",      label:"All",       color:"#5a52e0"},
     {key:"draft",    label:"Drafts",    color:"#64748b"},
     {key:"rendering",label:"Creating",  color:"#f59e0b"},
-    {key:"ready",    label:"Ready",     color:"#16a34a"},
+    {key:"created",  label:"Created",   color:"#16a34a"},
     {key:"scheduled",label:"Scheduled", color:"#b45309"},
     {key:"pastdue",  label:"Past due",  color:"#dc2626"},
   ];
@@ -8375,12 +8659,12 @@ function classifyPostStatus(post){
   const isFuture=scheduled&&scheduled.getTime()>Date.now();
   if(scheduled){return isFuture?"scheduled":"pastdue";}
   // Unscheduled video posts: split into "rendering" (in flight, < 5
-  // min old, no URL yet) vs "ready" (URL present) vs "draft" (older
+  // min old, no URL yet) vs "created" (URL present) vs "draft" (older
   // failed/missing render — treat as draft so the agent can re-open
   // and re-render). Non-video posts are always "draft" when not
   // scheduled (they have no render step).
   if(post.postType==="video"){
-    if(post.renderedVideoUrl)return"ready";
+    if(post.renderedVideoUrl)return"created";
     const ageMs=Date.now()-new Date(post.createdAt||0).getTime();
     if(ageMs<3*60*1000)return"rendering";
   }
@@ -8472,7 +8756,7 @@ function SocialMarketingPage({listings,agent,setToast}){
   // Render polling. After CREATE kicks off a Shotstack render, the
   // post row is saved with renderedVideoUrl=null and the MP4 lands
   // asynchronously via webhook. Without polling, the agent has to
-  // refresh the page to see "rendering" cards flip to "ready".
+  // refresh the page to see "rendering" cards flip to "created".
   // Polls every 6 seconds while ANY post is in the "waiting for
   // render" state (video post, no URL, created < 5 min ago).
   // Stops polling when nothing is pending — no background traffic
@@ -8804,9 +9088,9 @@ function SocialMarketingPage({listings,agent,setToast}){
   },[recent,statusFilter,searchQuery]);
   // Counts for the filter chips. Computed once per `recent` change so
   // chip badges stay in sync as posts move between buckets (e.g., a
-  // rendering post flipping to ready).
+  // rendering post flipping to created).
   const filterCounts=React.useMemo(()=>{
-    const c={all:recent.length,draft:0,rendering:0,ready:0,scheduled:0,pastdue:0};
+    const c={all:recent.length,draft:0,rendering:0,created:0,scheduled:0,pastdue:0};
     recent.forEach(p=>{const k=classifyPostStatus(p);c[k]=(c[k]||0)+1;});
     return c;
   },[recent]);
@@ -8876,8 +9160,8 @@ function SocialMarketingPage({listings,agent,setToast}){
               chip circle center. Lifting 7px puts the button center
               exactly on the chip circle center. */}
           <button onClick={()=>setPickerOpen(true)} style={{background:"#fff",color:"#5a52e0",border:"none",padding:"14px 26px",borderRadius:10,fontSize:14,fontWeight:700,cursor:"pointer",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:8,boxShadow:"0 8px 20px rgba(0,0,0,.18)",transition:"transform .15s, box-shadow .15s",lineHeight:1,marginBottom:7}} onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-2px)";e.currentTarget.style.boxShadow="0 12px 28px rgba(0,0,0,.22)";}} onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.boxShadow="0 8px 20px rgba(0,0,0,.18)";}}>
-            {/* Same Send glyph used by the Ready badge + the center
-                button on ready cards. Gold tint to echo the gold
+            {/* Same Send glyph used by the Created badge + the center
+                button on created cards. Gold tint to echo the gold
                 accents elsewhere in the hero. lineHeight:1 on the
                 button keeps the icon optically aligned with the text
                 cap-height instead of the (taller) line box. */}
