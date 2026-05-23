@@ -2,7 +2,76 @@
 
 Current snapshot of project state for AI agent continuity. **If you're picking up a session after a context loss, read this end-to-end first.** Then check `git log --oneline` and `CLAUDE.md`.
 
-Last updated: **May 22, 2026** — TikTok end-to-end publishing works (sandbox confirmed). Meta Business Verification cleared. PC migration in progress. See May 22 section below; older sessions follow.
+Last updated: **May 23, 2026** — Instagram publishing END-TO-END works through the publisher (NOT a throttle — was a Meta-side broken `GET /<creation_id>?fields=status_code` endpoint hiding a localhost cover_url failure). See May 23 section below.
+
+---
+
+## May 23, 2026 — Instagram publishing fix + UI polish for retry/partial states
+
+### The big diagnostic — IG was never actually throttled
+
+After PC reboot the team came back to retry IG publishing assuming the throttle from the May 21 debug burst had cleared. Token refreshed, account is Tester (added via Meta dashboard), but `meta_100 / error_subcode 33 "Authorization Error"` kept firing on every IG publish attempt.
+
+After a full afternoon of diagnostics (raw API tests, account state checks, IG account-type queries, tester role registration, Page↔IG linkage verification), confirmed:
+
+- Token is valid ✓
+- All scopes correctly targeted at the IG user id ✓
+- Page↔IG linkage intact ✓
+- IG account exists with prior media ✓
+- `POST /<ig_user_id>/media` works — container is created ✓
+- `POST /<ig_user_id>/media_publish` works — **post lands on Instagram** ✓
+- **`GET /<creation_id>?fields=status_code` returns 100/33 indefinitely** ✗
+
+The `waitForIgContainerReady` polling loop was the failure point — it hits the broken status endpoint, gets 100/33, throws `mapMetaError(...) → PublishFatalError`, and the worker abandons the publish BEFORE ever calling `/media_publish`. The container was processing fine in Meta's internal state the whole time.
+
+**Hidden underneath the broken status endpoint:** the actual processing error was `meta_9004` — Meta couldn't fetch the localhost cover_url (`http://localhost:8000/zPhotos/1.webp`). Even with the status endpoint working, this would still fail processing.
+
+### Fixes shipped in `crm/api/src/lib/publishers/MetaPublisher.ts`
+
+1. **`waitForIgContainerReady`** — when the status endpoint returns code=100 subcode=33, treat it as IN_PROGRESS and keep waiting up to `IG_PROCESSING_TIMEOUT_MS`. After the timeout, exit gracefully (not throw) so the next step can take a shot. Added a 20s minimum wait before the loop can return successfully.
+2. **`publishIgMediaContainer`** — retry the publish call up to 6 times on Meta error `9007 / subcode 2207027` ("Media is not ready, please wait"). 15s between attempts = ~90s of additional tolerance for the container to finish processing in the background after the poll loop exits.
+3. **`createIgMediaContainer`** — only forward `cover_url` when it's an HTTPS URL. Localhost/HTTP cover URLs fail Meta's server-side fetch and cascade into 9004 during processing.
+
+### Verification
+
+Two real IG Reels published live during diagnostics today:
+- `https://www.instagram.com/reel/DYsLSqSEkgS/` (manual diagnostic via direct API)
+- `https://www.instagram.com/p/18126977506538175` (via actual MetaPublisher code after fixes)
+
+### UI improvements shipped in `crm/js/social-marketing.jsx`
+
+End-of-day yesterday the per-platform Retry button was hidden on draft posts (`!editable` gate). With repeated failed-publish debugging needed, fixed several UX gaps:
+
+- **Retry button + state chip on platform tiles** now visible regardless of post lifecycle (was only rendering when `post.status==='published'`). Critical for retrying from draft state without curl.
+- **Auto-retry stays "Posting" purple** — BullMQ runs up to 5 retries with exponential backoff for retryable errors. Card pill stays purple with the natural Posting animation while retries are in flight. Only flips to red `Post Failed` after BullMQ truly gives up. Avoids the false "warning" feeling of an amber retrying state.
+- **Per-platform summary line** under the card status pill — compact `IG ✓ · FB ⟳ · TT ✗` row, visible when state is `publishing`, `partial`, or `publish_failed`. Uses ✓ / ⟳ / ✗ glyphs with color tint per state.
+- **Partial-success card status** — when some platforms posted and some failed, card shows amber `Posted to N of M` instead of green Posted or red Post Failed. Dynamic label is computed from `cardPublishes` array.
+- **List endpoint returns `publishes` inline** — `GET /social-posts` now includes the per-platform publish rows so the landing page cards can render the summary without an N+1 fetch. One grouped query in `crm/api/src/routes/social-posts.ts`.
+- **Tile becomes non-toggleable once attempted** — prevents the agent from accidentally removing a platform mid-publish or after a posted attempt; the retry button is the only way to re-fire that platform.
+
+### FB Reel — same fix pattern, same outcome
+
+FB Reel diagnostic mid-afternoon revealed identical broken-poll behavior. The upload succeeds, copyright_check completes, but `video_status` never advances past `upload_complete` — Meta just sits at that state forever. Calling `upload_phase=finish` anyway returns 200 + a post_id and the Reel goes live.
+
+Applied parallel fixes in `MetaPublisher.ts`:
+- **`waitForFbReelReady`** — exit early when both `video_status === 'upload_complete'` AND `copyright_check_status === 'complete'` after the 15s minimum wait. If the timeout hits with those two flags set, return successfully instead of throwing.
+- **`finishFbReelPublish`** — retry up to 5 times × 15s on any error message containing "still processing", "not ready", "processing", or "pending". Captures Meta's transient finish-side delays without burning the BullMQ retry budget.
+
+Live FB Reel published via the actual publisher: `https://www.facebook.com/reel/1384434500183568/`.
+
+### Remaining work
+
+- **App Review screencast not yet recorded** — script drafted and ready; both IG and FB will actually complete on camera now (no need to narrate around failures).
+- **Meta App Review still pending submission**.
+- **TikTok app audit still pending submission**.
+- **Bump cache buster**: `velocity_crm.html` v=414.
+
+### Key files this session
+
+- `crm/api/src/lib/publishers/MetaPublisher.ts` — `waitForIgContainerReady`, `publishIgMediaContainer`, `createIgMediaContainer` resilience
+- `crm/api/src/routes/social-posts.ts` — list endpoint returns `publishes` inline (with `inArray` import)
+- `crm/js/social-marketing.jsx` — retry/partial/auto-retry UI, per-platform card summary
+- `crm/velocity_crm.html` — cache buster v=414
 
 ---
 

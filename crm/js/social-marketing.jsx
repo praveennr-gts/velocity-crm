@@ -6069,6 +6069,19 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
   // failed opens the modal to a retry-publish view with per-platform
   // error details.
   const isPublishFailed = post.status === "failed" && hasVideo;
+  // Per-platform publish state — read from the inline `publishes` array
+  // the list endpoint now returns. Used to derive partial-success states
+  // ("Posted to 1 of 2") and auto-retry visibility on the landing card.
+  const cardPublishes = Array.isArray(post.publishes) ? post.publishes : [];
+  const cardPostedCount   = cardPublishes.filter(p => p.status === "posted").length;
+  const cardFailedCount   = cardPublishes.filter(p => p.status === "failed").length;
+  const cardInflightCount = cardPublishes.filter(p => p.status === "pending" || p.status === "rendering" || p.status === "uploading").length;
+  const cardTotalAttempted = cardPublishes.length;
+  // Mixed result — some platforms posted, some failed, nothing in flight.
+  // Distinct from full-failure (publish_failed) and full-success (published)
+  // so the agent sees "1 of 2 posted" and knows there's a partial retry
+  // available, not a silent loss.
+  const isPartialPublished = cardPostedCount > 0 && cardFailedCount > 0 && cardInflightCount === 0;
   // "Ready to publish" — the heart of the post-render-pre-publish nudge.
   // Video is rendered, not yet published, no schedule pending. This is
   // the state where the agent should feel pulled toward the Publish
@@ -6083,8 +6096,15 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
   // once the MP4 lands, the post is "ready" (the agent did burn the
   // render — it's no longer a saved-only project). A scheduledAt
   // on a draft is just a reminder and doesn't promote to scheduled.
+  // Card-level status pyramid. Note: during auto-retries we deliberately
+  // STAY in "publishing" (purple Posting pill with pulsing dots) — the
+  // per-platform summary line below the pill carries the detail. Flipping
+  // the whole card to amber on retry made it read as "warning, action
+  // needed" when actually the system was still working. Only flip to
+  // red `publish_failed` once everything has truly given up.
   const status=expectingRender?"rendering"
     :renderFailed?"failed"
+    :isPartialPublished?"partial"
     :isPublishing?"publishing"
     :isPublishFailed?"publish_failed"
     :isPublished?"published"
@@ -6114,6 +6134,10 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
     // Same reasoning for Scheduled below — same gold, same call.
     ready:     {bg:"rgba(244,189,88,.97)", color:"#1a2029", label:"Created",          icon:null},
     publishing:{bg:"rgba(90,82,224,.95)",  color:"#fff",    label:"Posting",          icon:null},
+    // Partial success — at least one platform posted, at least one
+    // failed, nothing in flight. Label is set dynamically to "Posted to
+    // N of M" downstream so the agent sees the actual counts at a glance.
+    partial:   {bg:"rgba(245,158,11,.97)",  color:"#1a2029", label:"Posted partially", icon:null},
     // Post-publish failure (distinct from render failure above). Same
     // red as `failed` so the agent's pattern-recognition is consistent
     // ("red badge = something needs attention"), but with a label that
@@ -6128,6 +6152,11 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
     pastdue:   {bg:"rgba(220,38,38,.92)",  color:"#fff",    label:"Past due",         icon:null},
   };
   const tok=STATUS_TOKENS[status];
+  // Dynamic label for 'partial' — show actual counts ("Posted to 1 of 2")
+  // so the agent doesn't have to open the post to learn what worked.
+  const cardBadgeLabel=status==="partial"
+    ?`Posted to ${cardPostedCount} of ${cardTotalAttempted}`
+    :tok.label;
   // Photo count + post-type subtitle. Video shows loop length; Carousel
   // shows photo count; Photo just says "Single photo".
   const photoCount=(post.photoOrder||[]).filter(p=>p&&p.included).length||(post.photoOrder||[]).length||0;
@@ -6379,13 +6408,36 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
             without opening the post. */}
         <div style={{position:"absolute",top:10,left:10,minWidth:78,padding:"3px 8px",background:tok.bg,color:tok.color,borderRadius:4,fontSize:9,fontWeight:700,letterSpacing:".5px",textTransform:"uppercase",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:5,boxShadow:"0 2px 8px rgba(0,0,0,.4)",textShadow:tok.color==="#fff"?"0 1px 2px rgba(0,0,0,.2)":"none",backdropFilter:status==="draft"?"blur(4px)":"none",boxSizing:"border-box"}}>
           {tok.icon&&<Ic name={tok.icon} size={10}/>}
-          <span>{tok.label}</span>
+          <span>{cardBadgeLabel}</span>
           {/* Inline date suffix ONLY for the scheduled state — drafts
               with a target date get a separate "Reminder · {date}"
               line below the banner instead (status === "draft" now
               wins over a populated scheduledAt). */}
           {status==="scheduled"&&scheduled&&<><span style={{opacity:.65,fontWeight:500}}>·</span><span style={{fontWeight:600}}>{scheduled.toLocaleDateString("en-US",{month:"short",day:"numeric"})} · {scheduled.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}</span></>}
         </div>
+        {/* Per-platform summary — shown below the status pill whenever
+            something useful happened per-platform: in flight (Posting),
+            mixed terminal (Posted to N of M), or all-failed (Post Failed,
+            so the agent sees which platforms actually fell over without
+            opening the modal). Format: "IG ✓ · FB ⟳ · TT ✓" — compact
+            enough to fit up to 3 platforms in the card's chrome. Hidden
+            for the simple pre-publish states (Draft / Ready) and the
+            all-success Posted case where the pill alone tells the story. */}
+        {(status==="publishing"||status==="partial"||status==="publish_failed")&&cardPublishes.length>0&&(
+          <div style={{position:"absolute",top:38,left:12,fontSize:9.5,fontWeight:700,color:"rgba(255,255,255,.92)",letterSpacing:".5px",textTransform:"uppercase",textShadow:"0 1px 2px rgba(0,0,0,.9), 0 2px 8px rgba(0,0,0,.7)",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",gap:6}}>
+            {cardPublishes.map((p,i)=>{
+              const shortLabel=p.platform==="instagram"?"IG":p.platform==="facebook"?"FB":p.platform==="tiktok"?"TT":p.platform;
+              const sym=p.status==="posted"?"✓":p.status==="failed"?"✗":"⟳";
+              const symColor=p.status==="posted"?"#86efac":p.status==="failed"?"#fca5a5":"#fff";
+              return (
+                <React.Fragment key={p.platform}>
+                  {i>0&&<span style={{opacity:.5}}>·</span>}
+                  <span>{shortLabel} <span style={{color:symColor,marginLeft:1}}>{sym}</span></span>
+                </React.Fragment>
+              );
+            })}
+          </div>
+        )}
         {/* Draft reminder — surfaces the agent's target date as a
             separate line below the banner. Not a yellow scheduled
             banner (those imply auto-publish, which drafts never do) —
@@ -7449,8 +7501,16 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
   // that haven't been published yet. Returns rowId for retry actions.
   const statusFor=(pl)=>{
     const row=publishRows.find(r=>r.platform===pl);
-    if(!row)return{state:"idle"};
-    return{state:row.status,permalink:row.externalPermalink,error:row.errorMessage,rowId:row.id};
+    if(!row)return{state:"idle",retryCount:0};
+    return{
+      state:row.status,
+      permalink:row.externalPermalink,
+      error:row.errorMessage,
+      rowId:row.id,
+      // retryCount drives the "Retrying… (2 of 5)" chip while BullMQ
+      // is mid auto-retry. Set to 0 when the row has never been retried.
+      retryCount:row.retryCount||0,
+    };
   };
   // Live "live posted" signals — derived from publishRows (the
   // freshly-polled per-platform state). These keep the banner +
@@ -7826,13 +7886,27 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                 <div style={{display:"flex",justifyContent:"space-around",alignItems:"flex-start",gap:8,flexWrap:"wrap"}}>
                   {platforms.map(pl=>{
                     const s=statusFor(pl);
-                    const tokP=PUBLISH_STATUS_TOKENS[s.state]||PUBLISH_STATUS_TOKENS.idle;
                     const inflight=s.state==="pending"||s.state==="rendering"||s.state==="uploading";
+                    // Tile chip stays in the natural status color across
+                    // auto-retries — "Posting" purple with pulsing dots
+                    // while in-flight, red "Failed" only after BullMQ
+                    // gives up. The per-card summary line shows ✓/⟳/✗
+                    // per platform for at-a-glance status without flipping
+                    // the chip into a scarier amber state mid-retry.
+                    const tokP=PUBLISH_STATUS_TOKENS[s.state]||PUBLISH_STATUS_TOKENS.idle;
                     const isRetrying=s.rowId&&retryingPublish.has(s.rowId);
                     const label=PLATFORM_LABELS[pl]||pl;
                     const isActive=multi&&pl===activePl;
                     const color=PLATFORM_COLORS[pl]||"#94a3b8";
                     const title=s.state==="failed"&&s.error?`${label} — ${tokP.label}: ${s.error}`:`${label} — ${tokP.label}`;
+                    // hasAttempted = platform has a publish row in ANY
+                    // non-idle state (pending / uploading / posted /
+                    // failed). Used to (a) lock the tile from toggle-off
+                    // — can't remove a platform mid-publish or after a
+                    // posted attempt — and (b) surface the state chip +
+                    // retry button on draft posts where editable is true
+                    // but the platform has been attempted.
+                    const hasAttempted=s.state!=="idle";
                     // Tile = stacked icon + name + state dot, centered.
                     // Failed → red retry pill overlapping the bottom of
                     // the tile. Posted → entire tile is an external link.
@@ -7855,16 +7929,24 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     //     tile opens the live post on the platform.
                     const platformConnected=isDetailPlatformConnected(pl);
                     const includedInPost=localPlatforms.includes(pl);
-                    const editable=!isPublished;
+                    // editable = "still in the agent-can-toggle-platforms
+                    // phase". Pre-publish + the platform has NOT yet been
+                    // attempted. Once a publish row exists for a platform
+                    // we exit toggle mode for that platform regardless of
+                    // the parent post's status, so an in-flight or failed
+                    // attempt always shows its state chip + retry button.
+                    const editable=!isPublished&&!hasAttempted;
                     const dim=editable
                       ?(!platformConnected||!includedInPost)
-                      :(multi&&!isActive);
+                      :(multi&&!isActive&&s.state!=="failed"&&!inflight);
                     // Tile is interactive when:
-                    //   • Platform is connected (can toggle either way), OR
-                    //   • Platform is disconnected but currently in the
-                    //     post's platforms array (so the agent can REMOVE
-                    //     it — otherwise they'd be stuck unable to clear a
-                    //     legacy/orphan platform from the post).
+                    //   • Editable + connected (can toggle either way), OR
+                    //   • Editable + disconnected but in post (so the
+                    //     agent can REMOVE a legacy/orphan platform), OR
+                    //   • Posted with a permalink (opens the live post), OR
+                    //   • Multi-platform posted state (stats selector).
+                    // NOT interactive when attempted-but-not-yet-posted —
+                    // the retry button below handles that case.
                     const interactive=editable
                       ?(platformConnected||includedInPost)
                       :(multi||(s.state==="posted"&&!!s.permalink));
@@ -7893,13 +7975,13 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                           <PlatformGlyph platform={pl} size={17}/>
                         </div>
                         <div style={{fontSize:11,fontWeight:(editable?includedInPost:isActive)?700:600,color:(editable?includedInPost:isActive)?"#0f1720":"#94a3b8",textAlign:"center",lineHeight:1.1,transition:"color .18s ease"}}>{label}</div>
-                        {!editable&&showStateChip&&(
-                          <div style={{display:"inline-flex",alignItems:"center",gap:5,padding:"2px 7px",background:tokP.bg,border:`1px solid ${tokP.border}`,borderRadius:10,fontSize:10,fontWeight:700,color:tokP.text,textTransform:"uppercase",letterSpacing:".3px"}}>
+                        {showStateChip&&hasAttempted&&(
+                          <div title={title} style={{display:"inline-flex",alignItems:"center",gap:5,padding:"2px 7px",background:tokP.bg,border:`1px solid ${tokP.border}`,borderRadius:10,fontSize:10,fontWeight:700,color:tokP.text,textTransform:"uppercase",letterSpacing:".3px",whiteSpace:"nowrap"}}>
                             <span aria-hidden style={{width:5,height:5,borderRadius:"50%",background:tokP.dot,animation:inflight?"v-pulse-ring 1.6s ease-out infinite":"none"}}/>
                             <span>{tokP.label}</span>
                           </div>
                         )}
-                        {!editable&&s.state==="failed"&&s.rowId&&(
+                        {s.state==="failed"&&s.rowId&&(
                           <button
                             onClick={()=>handleRetryPublish(s.rowId,pl)}
                             disabled={isRetrying}

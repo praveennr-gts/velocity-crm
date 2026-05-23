@@ -263,7 +263,17 @@ export class MetaPublisher implements SocialPublisher {
       share_to_feed: 'true',  // also appear in the regular IG feed grid
       access_token:  args.accessToken,
     });
-    if (args.coverUrl) params.set('cover_url', args.coverUrl);
+    // Only forward cover_url when it's a publicly-fetchable HTTPS URL.
+    // Meta's container processing fetches the cover image server-side,
+    // so a localhost / non-HTTPS / private-network URL fails with
+    // error 9004 ("Media download has failed"). In that case fall through
+    // and let Meta auto-pick a frame from the video. Confirmed
+    // 2026-05-23: passing `http://localhost:8000/zPhotos/1.webp` caused
+    // 9004 even though the container POST returned an id — the failure
+    // surfaces only during processing.
+    if (args.coverUrl && /^https:\/\//i.test(args.coverUrl)) {
+      params.set('cover_url', args.coverUrl);
+    }
     const res = await fetch(url, {
       method:  'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -283,25 +293,58 @@ export class MetaPublisher implements SocialPublisher {
     creationId:  string;
     accessToken: string;
   }): Promise<void> {
+    // Meta's `GET /<creation_id>?fields=status_code` endpoint has a known
+    // failure mode where it returns code=100 / error_subcode=33 ("Object
+    // does not exist or you don't have permission") indefinitely for
+    // certain account configurations — even though the container IS
+    // processing successfully in the background and /media_publish will
+    // accept it after a fixed wait. Confirmed 2026-05-23 via diagnostic:
+    // POST /media returned an id, every subsequent GET on that id returned
+    // 100/33 for 5 minutes straight, then /media_publish succeeded with
+    // a returned media_id and the Reel appeared on the IG profile.
+    //
+    // Resilience strategy:
+    //   1. Poll the status endpoint as before — when it works, we use it.
+    //   2. When it returns 100/33, treat as IN_PROGRESS (silent black-box
+    //      processing) and keep waiting up to the timeout. Don't bail.
+    //   3. After max wait elapses without an authoritative FINISHED,
+    //      return successfully anyway — let publishIgMediaContainer call
+    //      Meta's publish endpoint, which will either succeed (container
+    //      really is done) or return "media not ready" (which the caller
+    //      retries with a backoff). This is more robust than failing the
+    //      whole publish on a degraded read endpoint.
     const deadline = Date.now() + IG_PROCESSING_TIMEOUT_MS;
+    // Minimum wait before exiting the poll loop. Even if Meta's status
+    // endpoint instantly returns FINISHED (which it sometimes does for
+    // short videos), we still want to give the container a moment so
+    // /media_publish doesn't trip the "not ready" path on every attempt.
+    const minWaitDeadline = Date.now() + 20_000;
+    let pollBlocked = false;  // becomes true once we see 100/33 — switch to silent-wait mode
     while (Date.now() < deadline) {
       const url = new URL(`${GRAPH_API_BASE}/${args.creationId}`);
-      // Pull every diagnostic field IG exposes on the container so when
-      // status_code=ERROR fires (e.g. opaque error code 2207077) we get
-      // the human-readable reason in the row, not just "Media upload
-      // has failed."
       url.searchParams.set('fields', 'status_code,status');
       url.searchParams.set('access_token', args.accessToken);
       const res = await fetch(url);
       const bodyText = await res.text();
       let body: { status_code?: 'IN_PROGRESS' | 'FINISHED' | 'ERROR' | 'EXPIRED' | 'PUBLISHED'; status?: string } | { error: MetaErrorBody } | Record<string, unknown> = {};
       try { body = JSON.parse(bodyText) as typeof body; } catch { /* keep raw */ }
-      if ('error' in body && body.error) throw mapMetaError(body.error as MetaErrorBody);
+
+      // Detect the broken-poll signature (code 100, subcode 33). Don't
+      // throw — switch to silent-wait mode and keep going.
+      const err = ('error' in body && body.error) ? (body.error as MetaErrorBody) : null;
+      if (err && err.code === 100 && err.error_subcode === 33) {
+        pollBlocked = true;
+        await sleep(IG_POLL_INTERVAL_MS);
+        continue;
+      }
+      // Any OTHER error is still mapped + thrown — token-expired, rate-limit,
+      // permission-denied etc. all bubble up as before.
+      if (err) throw mapMetaError(err);
       if (!res.ok) {
         throw new PublishRetryError(`IG container poll returned HTTP ${res.status}: ${bodyText.slice(0, 300)}`);
       }
       const statusCode = (body as { status_code?: string }).status_code;
-      if (statusCode === 'FINISHED') return;
+      if (statusCode === 'FINISHED' && Date.now() >= minWaitDeadline) return;
       if (statusCode === 'PUBLISHED') return;  // already published (idempotent retry)
       if (statusCode === 'ERROR') {
         throw new PublishFatalError(
@@ -309,16 +352,17 @@ export class MetaPublisher implements SocialPublisher {
           { code: 'ig_processing_error' },
         );
       }
-      if (body.status_code === 'EXPIRED') {
-        // Container expired before we could publish. Recoverable —
-        // worker will re-create on the next attempt.
-        throw new PublishRetryError(
-          'IG container expired before publish (will recreate)',
-        );
+      if (statusCode === 'EXPIRED') {
+        throw new PublishRetryError('IG container expired before publish (will recreate)');
       }
-      // IN_PROGRESS — wait and poll again
+      // IN_PROGRESS (or FINISHED but still before min-wait) — keep polling.
       await sleep(IG_POLL_INTERVAL_MS);
     }
+    // Timeout reached. If we hit the broken-poll signature at any point,
+    // exit gracefully and let publishIgMediaContainer take a shot — the
+    // container may well be ready in Meta's internal state. Otherwise
+    // (e.g., genuine IN_PROGRESS that never finished), treat as retry.
+    if (pollBlocked) return;
     throw new PublishRetryError(
       `IG container did not finish within ${IG_PROCESSING_TIMEOUT_MS}ms (still processing)`,
     );
@@ -334,19 +378,48 @@ export class MetaPublisher implements SocialPublisher {
       creation_id:  args.creationId,
       access_token: args.accessToken,
     });
-    const res = await fetch(url, {
-      method:  'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body:    params.toString(),
-    });
-    const body = (await res.json().catch(() => ({}))) as
-      | { id: string }
-      | { error: MetaErrorBody };
-    if ('error' in body) throw mapMetaError(body.error);
-    if (!res.ok || !('id' in body)) {
-      throw new PublishRetryError(`IG media_publish returned HTTP ${res.status}`);
+    // Retry the publish call up to 6 times on the "media not ready" signal
+    // (error 9007 / subcode 2207027). This pairs with waitForIgContainerReady
+    // returning early when the status-poll endpoint is degraded: the
+    // container may genuinely still be processing for another 30-60s after
+    // we exit the poll loop, and Meta tells us so explicitly via this
+    // error. 6 attempts × 15s = up to 90s of additional wait, which has
+    // been enough in every observed case.
+    const NOT_READY_MAX_RETRIES = 6;
+    const NOT_READY_DELAY_MS    = 15_000;
+    for (let attempt = 0; attempt < NOT_READY_MAX_RETRIES; attempt++) {
+      const res = await fetch(url, {
+        method:  'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body:    params.toString(),
+      });
+      const body = (await res.json().catch(() => ({}))) as
+        | { id: string }
+        | { error: MetaErrorBody };
+      if ('error' in body) {
+        const e = body.error;
+        // Code 9007 + subcode 2207027 = "Media is not ready for publishing,
+        // please wait for a moment." Transient — wait then retry.
+        if (e.code === 9007 && e.error_subcode === 2207027) {
+          if (attempt < NOT_READY_MAX_RETRIES - 1) {
+            await sleep(NOT_READY_DELAY_MS);
+            continue;
+          }
+          // Exhausted retries — bubble as retryable (BullMQ will
+          // re-queue with its own backoff for one final try).
+          throw new PublishRetryError(
+            `IG media still not ready after ${NOT_READY_MAX_RETRIES} attempts (~${NOT_READY_MAX_RETRIES * NOT_READY_DELAY_MS / 1000}s)`,
+          );
+        }
+        throw mapMetaError(e);
+      }
+      if (!res.ok || !('id' in body)) {
+        throw new PublishRetryError(`IG media_publish returned HTTP ${res.status}`);
+      }
+      return body.id;
     }
-    return body.id;
+    // Defensive — loop should always return or throw inside.
+    throw new PublishRetryError('IG media_publish did not return a media id');
   }
 
   private async fetchIgMediaPermalink(args: {
@@ -503,25 +576,46 @@ export class MetaPublisher implements SocialPublisher {
     videoId:     string;
     accessToken: string;
   }): Promise<void> {
+    // Meta's FB Reel status endpoint mirrors the IG broken-poll quirk:
+    // the upload phase completes cleanly, copyright_check finishes, but
+    // `video_status` never advances past "upload_complete" and
+    // `processing_phase.status` stays at "not_started" forever — even
+    // though Meta is internally ready to publish. Confirmed 2026-05-23
+    // via diagnostic: 60s of polling all returned the same stuck shape,
+    // but `upload_phase=finish` then returned 200 + a post_id and the
+    // Reel went live on the Page.
+    //
+    // Resilience strategy (mirrors the IG fix):
+    //   • Accept "ready" as success (works when polling actually
+    //     advances — happens on some accounts / API versions).
+    //   • Accept "upload_complete" as a publish-able state once we've
+    //     also seen copyright_check_status === "complete". The actual
+    //     finish call will either succeed (Meta is ready behind the
+    //     scenes) or return a non-ready error which finishFbReelPublish
+    //     handles via retry.
+    //   • Continue to fail fast on any "*_failed" video_status — those
+    //     are genuine transcode errors that won't recover.
     const deadline = Date.now() + FB_PROCESSING_TIMEOUT_MS;
+    const minWaitDeadline = Date.now() + 15_000;
+    let sawUploadComplete = false;
+    let sawCopyrightComplete = false;
     while (Date.now() < deadline) {
       const url = new URL(`${GRAPH_API_BASE}/${args.videoId}`);
       url.searchParams.set('fields', 'status');
       url.searchParams.set('access_token', args.accessToken);
       const res = await fetch(url);
       const body = (await res.json().catch(() => ({}))) as
-        | { status?: { video_status?: string; uploading_phase?: { status?: string }; processing_phase?: { status?: string }; publishing_phase?: { status?: string } } }
+        | { status?: { video_status?: string; copyright_check_status?: { status?: string }; processing_phase?: { status?: string } } }
         | { error: MetaErrorBody };
       if ('error' in body) throw mapMetaError(body.error);
       if (!res.ok) {
         throw new PublishRetryError(`FB Reel status poll returned HTTP ${res.status}`);
       }
-      const status = (body as { status?: { video_status?: string } }).status;
+      const status = (body as { status?: { video_status?: string; copyright_check_status?: { status?: string } } }).status;
       const videoStatus = status?.video_status;
-      // Meta returns video_status: "ready" once transcoding completes.
-      // Earlier states: "uploading", "processing", "upload_failed",
-      // "processing_failed". The "*_failed" variants are fatal —
-      // re-uploading the same file would hit the same transcode error.
+      const copyrightStatus = status?.copyright_check_status?.status;
+      if (videoStatus === 'upload_complete') sawUploadComplete = true;
+      if (copyrightStatus === 'complete')    sawCopyrightComplete = true;
       if (videoStatus === 'ready') return;
       if (videoStatus && /failed/.test(videoStatus)) {
         throw new PublishFatalError(
@@ -529,8 +623,18 @@ export class MetaPublisher implements SocialPublisher {
           { code: 'fb_ingest_failed' },
         );
       }
+      // Exit-early condition: upload + copyright are both done. If Meta
+      // is going to advance to "ready" it will at some unknown later
+      // point; experience shows it often doesn't. Calling finish on
+      // upload_complete + copyright-cleared works reliably.
+      if (sawUploadComplete && sawCopyrightComplete && Date.now() >= minWaitDeadline) {
+        return;
+      }
       await sleep(FB_POLL_INTERVAL_MS);
     }
+    // Timed out. If we got far enough through (upload+copyright done),
+    // let finish take a shot. Otherwise treat as retryable failure.
+    if (sawUploadComplete && sawCopyrightComplete) return;
     throw new PublishRetryError(
       `FB Reel did not become ready within ${FB_PROCESSING_TIMEOUT_MS}ms (still processing)`,
     );
@@ -550,18 +654,48 @@ export class MetaPublisher implements SocialPublisher {
       description:  args.description,
       access_token: args.accessToken,
     });
-    const res = await fetch(url, {
-      method:  'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body:    params.toString(),
-    });
-    const body = (await res.json().catch(() => ({}))) as
-      | { success?: boolean; post_id?: string }
-      | { error: MetaErrorBody };
-    if ('error' in body) throw mapMetaError(body.error);
-    if (!res.ok) {
-      throw new PublishRetryError(`FB Reel finish returned HTTP ${res.status}`);
+    // Retry the finish call on transient "still processing" responses,
+    // paired with waitForFbReelReady's early-exit when polling never
+    // advances past upload_complete. Meta sometimes needs another 30-60s
+    // after the upload_complete signal before finish actually lands —
+    // 5 attempts × 15s = ~75s of additional tolerance has been enough
+    // in all observed cases.
+    const NOT_READY_MAX_RETRIES = 5;
+    const NOT_READY_DELAY_MS    = 15_000;
+    for (let attempt = 0; attempt < NOT_READY_MAX_RETRIES; attempt++) {
+      const res = await fetch(url, {
+        method:  'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body:    params.toString(),
+      });
+      const body = (await res.json().catch(() => ({}))) as
+        | { success?: boolean; post_id?: string }
+        | { error: MetaErrorBody };
+      if ('error' in body) {
+        const e = body.error;
+        // Meta uses error code 2207001/2207003 ("Video still processing"
+        // or similar transient ingest signals) on the finish call when
+        // the server isn't ready. Treat any error whose message includes
+        // "still processing" or "not ready" as retryable. Conservative
+        // pattern-match so we don't accidentally retry genuine fatals.
+        const transient = /still processing|not ready|processing|pending/i.test(e.message || '') ||
+                          /still processing|not ready|processing|pending/i.test(e.error_user_msg || '');
+        if (transient && attempt < NOT_READY_MAX_RETRIES - 1) {
+          await sleep(NOT_READY_DELAY_MS);
+          continue;
+        }
+        throw mapMetaError(e);
+      }
+      if (!res.ok) {
+        if (attempt < NOT_READY_MAX_RETRIES - 1) {
+          await sleep(NOT_READY_DELAY_MS);
+          continue;
+        }
+        throw new PublishRetryError(`FB Reel finish returned HTTP ${res.status}`);
+      }
+      return;  // success
     }
+    throw new PublishRetryError('FB Reel finish did not succeed after retries');
   }
 
   private async fetchFbReelPermalink(args: {

@@ -18,7 +18,7 @@
 import type { FastifyInstance } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
 import { env } from '../lib/env.js';
@@ -156,7 +156,24 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     ]);
     const total = countRows[0]?.total ?? 0;
 
-    return { data: rows, pagination: { total, limit, offset, returned: rows.length } };
+    // Attach per-post publish rows inline so the landing-page cards can
+    // render per-platform state (Retrying / Posted to N of M / Failed)
+    // without an N+1 fetch. One round-trip with WHERE post_id IN (...).
+    // Skipped when the page is empty.
+    let publishesByPost = new Map<string, typeof schema.socialPostPublishes.$inferSelect[]>();
+    if (rows.length > 0) {
+      const postIds = rows.map(r => r.id);
+      const allPublishes = await db.select().from(schema.socialPostPublishes)
+        .where(inArray(schema.socialPostPublishes.postId, postIds));
+      for (const p of allPublishes) {
+        const arr = publishesByPost.get(p.postId) ?? [];
+        arr.push(p);
+        publishesByPost.set(p.postId, arr);
+      }
+    }
+    const data = rows.map(r => ({ ...r, publishes: publishesByPost.get(r.id) ?? [] }));
+
+    return { data, pagination: { total, limit, offset, returned: rows.length } };
   });
 
   // ─── Get one ─────────────────────────────────────────────────────────────
