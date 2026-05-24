@@ -6141,7 +6141,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
     // the agent actually clicks.
     draft:     {bg:"rgba(15,23,32,.78)",   color:"#fff",    label:"Saved Draft",      icon:null},
     rendering: {bg:"rgba(90,82,224,.95)",  color:"#fff",    label:"Creating",         icon:null},
-    failed:    {bg:"rgba(220,38,38,.92)",  color:"#fff",    label:"Render failed",    icon:null},
+    failed:    {bg:"rgba(220,38,38,.92)",  color:"#fff",    label:"Create Failed",    icon:null},
     // Gold = "your video is created, take the next step". Visually
     // distinct from neutral Draft so the agent can tell at a glance
     // which posts are awaiting action. Dark text (not white) — the
@@ -6356,14 +6356,20 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
                   onMouseLeave={e=>{e.currentTarget.style.background=bg;setHoverHint(null);}}>
                   {/* Icon swaps with state. RotateCcw at 26 matches the
                       Send / CheckSquare icons on neighboring created /
-                      published states; Info (i-in-circle) signals the
-                      escalated "this needs a human" state.
+                      published states; HelpCircle ('?' in circle) signals
+                      the escalated "this needs a human" state — reads as
+                      an explicit "help me" affordance more clearly than
+                      Info would.
                       Style matches the created/posted buttons exactly —
                       flat dark default, color-on-hover only, no border,
-                      no blur, no scale, no shadow. Previously had all
-                      four which made it read as a different visual
-                      class than its sibling state buttons. */}
-                  <Ic name={inSupportState?"Info":"RotateCcw"} size={26}/>
+                      no blur, no scale, no shadow.
+                      HelpCircle renders at 38 (vs 26 for the line glyphs)
+                      because its visual extent is the bounding circle —
+                      at 26 the circle was small and the icon read
+                      hollow inside the 62px button. 38 brings the
+                      outer ring close to the button edge so it has the
+                      same visual presence as the line glyphs do at 26. */}
+                  <Ic name={inSupportState?"HelpCircle":"RotateCcw"} size={inSupportState?30:26}/>
                 </div>
               );
             }
@@ -6477,39 +6483,48 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
             );
           }
           if(renderFailed){
-            // Failed-render badge — same 62×62 size and centered
-            // position as the play / rendering badges so the visual
-            // doesn't shift between states. Clicking auto-fires a
-            // new render in place (no navigation, no modal); the
-            // badge flips to the rendering spinner as soon as the
-            // job is queued. e.stopPropagation prevents the card's
-            // click-to-open-detail handler from also firing.
+            // Progressive escalation for failed renders — mirrors the
+            // Post Failed pattern using post.renderRetryCount (DB-backed,
+            // increments each time the render endpoint is hit on a
+            // failed post; resets to 0 on a successful render):
+            //   • 0 manual retries → red "Retry Failed Create"
+            //   • 1 manual retry  → red "Retry Create · 2nd Attempt"
+            //   • 2+ manual retries → amber HelpCircle, "Contact Support"
+            // After two manual retries on top of whatever BullMQ's
+            // internal job-retries did, more attempts are unlikely to
+            // help — escalate to support.
+            const renderRetryCount=post.renderRetryCount||0;
+            const inSupportState=renderRetryCount>=2;
+            const hoverLabel=inSupportState
+              ?"Contact Support"
+              :renderRetryCount===1
+                ?"Retry Create · 2nd Attempt"
+                :"Retry Failed Create";
+            const bgHover=inSupportState?"#d97706":"#dc2626";
             return (
               <div onClick={async(e)=>{
                 e.stopPropagation();
+                if(inSupportState){ setSupportOpen(true); return; }
                 if(cardRetrying)return;        // prevent double-queue
                 if(!window.vSocialApi?.renderPost)return;
                 setCardRetrying(true);
                 try{
                   await window.vSocialApi.renderPost(post.id);
-                  // Reset render state so the rendering badge takes
-                  // over on the next poll tick (~2.5s).
                   setRenderProgress(null);
                   setRenderState("waiting");
                 }catch(err){
                   console.warn("[social] card retry failed:",err?.message||err);
                 }finally{
-                  // Brief cool-down so a rapid double-click doesn't
-                  // enqueue two jobs. The badge auto-flips to the
-                  // rendering spinner via setRenderState above, so
-                  // the agent won't see this "retrying" state long.
                   setTimeout(()=>setCardRetrying(false),1500);
                 }
-              }} title={cardRetrying?"Re-queuing render…":"Render failed — click to retry"} style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(220,38,38,.92)",border:"1px solid rgba(255,255,255,.2)",display:"flex",alignItems:"center",justifyContent:"center",backdropFilter:"blur(8px)",boxShadow:"0 6px 20px rgba(0,0,0,.55)",color:"#fff",cursor:cardRetrying?"wait":"pointer",zIndex:4,transition:"background .15s, transform .15s"}} onMouseEnter={e=>{if(cardRetrying)return;e.currentTarget.style.background="#dc2626";e.currentTarget.style.transform="translate(-50%,-50%) scale(1.05)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(220,38,38,.92)";e.currentTarget.style.transform="translate(-50%,-50%) scale(1)";}}>
+              }} style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:62,height:62,borderRadius:"50%",background:"rgba(0,0,0,.35)",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",cursor:cardRetrying?"wait":"pointer",zIndex:4,transition:"background .15s"}} onMouseEnter={e=>{if(cardRetrying)return;e.currentTarget.style.background=bgHover;setHoverHint(hoverLabel);}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.35)";setHoverHint(null);}}>
+                {/* Style matches the Post Failed retry circle exactly —
+                    dark default, color on hover (red for retry, amber
+                    for support), no border/blur/shadow/scale. */}
                 {cardRetrying?(
                   <span className="v-busydots" style={{color:"#fff"}}><span/><span/><span/></span>
                 ):(
-                  <Ic name="RotateCcw" size={24}/>
+                  <Ic name={inSupportState?"HelpCircle":"RotateCcw"} size={inSupportState?30:26}/>
                 )}
               </div>
             );
@@ -6595,7 +6610,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
                 // optical size.
                 return (
                   <div key={p.platform} title={`${platformName} — ${stateLabel}`} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:3}}>
-                    <PlatformGlyph platform={p.platform} size={13}/>
+                    <PlatformGlyph platform={p.platform} size={11}/>
                     {/* Reserved 8px slot — empty for failed (red pill
                         above carries the signal), purple pulsing dot for
                         in-flight. Keeping a fixed-height slot means a
@@ -6709,7 +6724,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
           looked off-rhythm, and a hover affordance should feel snappy
           rather than animated. */}
       {(()=>{
-        const isRetryHint=hoverHint==="Retry Failed Post"||hoverHint==="Retry Post · 2nd Attempt";
+        const isRetryHint=hoverHint==="Retry Failed Post"||hoverHint==="Retry Post · 2nd Attempt"||hoverHint==="Retry Failed Create"||hoverHint==="Retry Create · 2nd Attempt";
         const isSupportHint=hoverHint==="Contact Support";
         const isReadyHint=hoverHint==="Ready to Post →";
         const hintActive=isRetryHint||isSupportHint||isReadyHint;
@@ -6748,13 +6763,13 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
       {/* Download icon — save the MP4 with a filename built from the
           listing address. */}
       {post.renderedVideoUrl&&(
-        <a href={post.renderedVideoUrl} download={(post.listingAddr||"social-post").replace(/[^a-z0-9]+/gi,"-").toLowerCase()+".mp4"} onClick={e=>e.stopPropagation()} style={{position:"absolute",top:8,right:32,zIndex:5,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s",textDecoration:"none"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
+        <a href={post.renderedVideoUrl} download={(post.listingAddr||"social-post").replace(/[^a-z0-9]+/gi,"-").toLowerCase()+".mp4"} onClick={e=>e.stopPropagation()} style={{position:"absolute",top:8,right:38,zIndex:5,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s",textDecoration:"none"}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
           <Ic name="Download" size={11} style={{marginTop:-1,marginLeft:-1}}/>
         </a>
       )}
       {/* Trash icon — routes to the parent's confirm-delete modal so
           every delete path goes through the standard ConfirmModal. */}
-      <div onClick={e=>{e.stopPropagation();onDelete(post);}} style={{position:"absolute",top:8,right:3,zIndex:5,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(220,38,38,.85)";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
+      <div onClick={e=>{e.stopPropagation();onDelete(post);}} style={{position:"absolute",top:8,right:8,zIndex:5,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.8)",transition:"background .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(220,38,38,.85)";e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,0,0,.55)";e.currentTarget.style.color="rgba(255,255,255,.8)";}}>
         <Ic name="Trash" size={11} style={{marginTop:-1,marginLeft:-1}}/>
       </div>
       {/* Contact-support placeholder modal — fired when the failed-post
@@ -6770,7 +6785,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
           style={{position:"fixed",inset:0,zIndex:2000,background:"rgba(15,23,32,.65)",backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)",display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
           <div onClick={e=>e.stopPropagation()} style={{background:"#fff",borderRadius:14,maxWidth:440,padding:"22px 24px 18px",boxShadow:"0 30px 80px rgba(0,0,0,.45)",animation:"v-fade-in .2s ease-out"}}>
             <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:10,color:"#f59e0b"}}>
-              <Ic name="Info" size={20}/>
+              <Ic name="HelpCircle" size={20}/>
               <div style={{fontSize:15,fontWeight:700,color:"#0f172a"}}>Contact Support</div>
             </div>
             <div style={{fontSize:13,lineHeight:1.5,color:"#334155",marginBottom:18}}>
@@ -6860,7 +6875,15 @@ function PlatformGlyph({platform,size,outlined}){
   //     note shape reaches the same outer footprint as IG/FB.
   if(platform==="instagram")return <svg width={s} height={s} viewBox="0 0 24 24"><path fill="currentColor" fillRule="evenodd" clipRule="evenodd" d="M5 0h14a5 5 0 015 5v14a5 5 0 01-5 5H5a5 5 0 01-5-5V5a5 5 0 015-5zm7 16.5a4.5 4.5 0 100-9 4.5 4.5 0 000 9z"/><circle cx="19" cy="5" r="1.3" fill="currentColor"/></svg>;
   if(platform==="facebook") return <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.07C24 5.45 18.63.07 12 .07S0 5.45 0 12.07c0 5.99 4.39 10.95 10.13 11.85v-8.38H7.08v-3.47h3.05V9.43c0-3.01 1.79-4.67 4.53-4.67 1.31 0 2.69.23 2.69.23v2.95h-1.51c-1.49 0-1.96.93-1.96 1.87v2.25h3.33l-.53 3.47h-2.8v8.38C19.61 23.03 24 18.06 24 12.07z"/></svg>;
-  return <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor"><g transform="translate(12 12) scale(1.26) translate(-12 -12)"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005.8 20.1a6.34 6.34 0 0010.86-4.43V8.42a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1.84-.85z"/></g></svg>;
+  // TikTok music-note path extends asymmetrically across the viewBox —
+  // the note body sits right of center (path x ~5.8 to ~21, midpoint
+  // ~13.4 vs viewBox center 12). Translating by 10 instead of 12 on
+  // the recover step shifts the rendered glyph ~2 viewBox units left
+  // (~1px at size=13) so it optically centers like IG and FB. (SVG
+  // viewBox units don't equal screen pixels — at size=13, each viewBox
+  // unit is ~0.54 actual pixels, so a single-unit translate is sub-pixel
+  // and visually imperceptible.)
+  return <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor"><g transform="translate(10 12) scale(1.26) translate(-12 -12)"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005.8 20.1a6.34 6.34 0 0010.86-4.43V8.42a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1.84-.85z"/></g></svg>;
 }
 // Shared hook — both the hero chip strip and the cards panel read from
 // the same source.
@@ -7643,6 +7666,40 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
   // Multi-platform: clicking a tile selects it. Default = first
   // platform on the post (Instagram in the typical IG-first setup).
   const[selectedPlatform,setSelectedPlatform]=React.useState(null);
+
+  // ── Column-width + height mirroring ─────────────────────────────────
+  // The black wrapper (video + 24px equal padding on all 4 sides) is
+  // the visual anchor. We measure its natural size and apply it as
+  // BOTH the column width (so column B matches column A) AND the
+  // column height (so the modal body shrinks to the wrapper's height
+  // exactly — no gray space above/below the black). Column B's cards
+  // overflow internally and scroll if they exceed the wrapper height.
+  //
+  // CSS alone can't do this: the wrapper's height depends on the video
+  // (height-driven for 9:16, but width-driven if the viewport is
+  // narrow), so we measure and apply.
+  const detailColARef=React.useRef(null);
+  const detailWrapperRef=React.useRef(null);
+  const[detailColAWidth,setDetailColAWidth]=React.useState(null);
+  const[detailWrapperHeight,setDetailWrapperHeight]=React.useState(null);
+  React.useEffect(()=>{
+    const colA=detailColARef.current;
+    const wrap=detailWrapperRef.current;
+    if(typeof ResizeObserver==="undefined")return;
+    const update=()=>{
+      if(colA)setDetailColAWidth(colA.offsetWidth);
+      if(wrap)setDetailWrapperHeight(wrap.offsetHeight);
+    };
+    update();
+    const ro=new ResizeObserver(update);
+    if(colA)ro.observe(colA);
+    if(wrap)ro.observe(wrap);
+    return()=>ro.disconnect();
+  },[]);
+  // Analytics modal — opened from the Analytics footer button when the
+  // post is published. State lives here so the modal stacks above the
+  // post detail panel; closing it leaves the detail panel intact.
+  const[analyticsOpen,setAnalyticsOpen]=React.useState(false);
   const handleDetailStart=()=>{
     const v=detailVideoRef.current;
     if(!v)return;
@@ -7723,10 +7780,18 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
   //     view selectors at that point, not toggles.
   const platformsRaw=Array.isArray(post.platforms)?post.platforms:[];
   const ALL_PLATFORMS=["instagram","facebook","tiktok"];
+  // For published posts the platform strip becomes a "where this post
+  // lives" + "where to send it next" surface. We show ALL platforms the
+  // agent has connected, regardless of whether THIS post has been sent
+  // to them yet. Tiles for not-yet-posted platforms read as dim with a
+  // "Post to [Platform]" CTA in the stats area when selected. Tiles
+  // for posted platforms show real stats. Disconnected platforms are
+  // omitted — connection is managed on the landing-page strip, not
+  // buried in a post modal. For pre-publish posts we keep the existing
+  // toggle UI showing all 3 (the toggle handles disconnected → dim
+  // un-clickable + "Not Connected" tooltip).
   const platforms=isPublished
-    ?(platformsRaw.length===1
-        ?[...platformsRaw,...ALL_PLATFORMS.filter(p=>!platformsRaw.includes(p))]/* DESIGN PREVIEW — pad until multi-platform posts are live */
-        :platformsRaw)
+    ?ALL_PLATFORMS.filter(p=>isDetailPlatformConnected(p))
     :ALL_PLATFORMS;
   const PLATFORM_LABELS={instagram:"Instagram",facebook:"Facebook",tiktok:"TikTok"};
   const PLATFORM_COLORS={instagram:"#E1306C",facebook:"#1877F2",tiktok:"#000"};
@@ -7864,6 +7929,15 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
   // Publish Now — fires one BullMQ job per selected platform. The
   // server's idempotency key (postId:platform:accountId) prevents
   // double-publishes from rapid clicks. Toast confirms the queue.
+  // Red error tip shown above the Post button when validation fails.
+  // null when clean, "no-platforms" when the agent tries to post with
+  // nothing selected. Auto-clears after 3s so it doesn't linger.
+  const[publishTip,setPublishTip]=React.useState(null);
+  React.useEffect(()=>{
+    if(!publishTip)return;
+    const t=setTimeout(()=>setPublishTip(null),3000);
+    return()=>clearTimeout(t);
+  },[publishTip]);
   const handlePublishNow=async()=>{
     // localPlatforms = what the agent toggled ON in the tiles. We
     // ALSO filter out any platform that isn't currently connected as
@@ -7872,7 +7946,13 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
     // want to 422 the whole publish. The UI lets the agent toggle
     // these off explicitly, but if they forget, we just skip them.
     const eligible=localPlatforms.filter(pl=>isDetailPlatformConnected(pl));
-    if(!hasVideo||eligible.length===0)return;
+    if(eligible.length===0){
+      // Surface the red tip rather than failing silently. Same UX as
+      // the composer's over-max / invalid-date-time guards.
+      setPublishTip("no-platforms");
+      return;
+    }
+    if(!hasVideo)return;
     // If we silently filtered some out, surface that in the toast so
     // the agent knows what actually went through.
     const filteredOut=localPlatforms.length-eligible.length;
@@ -7894,6 +7974,32 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
       // publish-status — so there's nothing more for the agent to do
       // in this modal once they've clicked Post.
       onClose&&onClose();
+    }catch(e){
+      setToast&&setToast("Couldn't publish: "+(e?.message||"unknown error"),"");
+      setPublishing(false);
+    }
+  };
+  // Single-platform publish — invoked from the "Post to [Platform]" CTA
+  // that appears in the stats area when the active platform in the
+  // Posted section has never been published. Same endpoint as the bulk
+  // publish; we just send a one-element platforms array. The server
+  // creates ONE social_post_publishes row + fires one BullMQ job.
+  // Caption stays whatever's already on the post — the platform that's
+  // already live keeps its caption (which it always would; the live
+  // post can't be silently rewritten), and this new platform receives
+  // the same caption. No divergence risk.
+  const handlePublishSinglePlatform=async(pl)=>{
+    if(!hasVideo||!pl||!isDetailPlatformConnected(pl))return;
+    if(!window.vSocialApi?.publishPost)return;
+    setPublishing(true);
+    try{
+      await window.vSocialApi.publishPost(post.id,{platforms:[pl]});
+      setToast&&setToast(`Publishing to ${PLATFORM_LABELS[pl]||pl}…`,"");
+      setTimeout(()=>setPublishing(false),600);
+      try{window.dispatchEvent(new CustomEvent("velocity:social-publish-started",{detail:{postId:post.id}}));}catch{}
+      // Don't close the modal — agent stays on this view, the tile they
+      // just published to will flip to "Posting…" via the existing
+      // publish-status polling, then to "Posted" + stats when done.
     }catch(e){
       setToast&&setToast("Couldn't publish: "+(e?.message||"unknown error"),"");
       setPublishing(false);
@@ -7939,7 +8045,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
   // header bar pattern so the post detail panel reads as part of the
   // same UI family. Header bar = soft gray with an uppercase muted
   // label; body = white card with 1px border + subtle shadow.
-  const SC_CARD={background:"#fff",borderRadius:10,border:"1px solid #d5d9e2",overflow:"hidden",boxShadow:"0 2px 5px rgba(15,23,42,.07), 0 1px 2px rgba(15,23,42,.04)"};
+  const SC_CARD={background:"#fff",borderRadius:10,border:"1px solid #d5d9e2",overflow:"hidden"};
   const SC_HDR ={display:"flex",alignItems:"center",justifyContent:"space-between",padding:"6px 16px",background:"#eef1f6",minHeight:42,boxSizing:"border-box",borderBottom:"1px solid #d5d9e2"};
   const SC_LBL ={fontSize:11,fontWeight:700,color:"#64748b",textTransform:"uppercase",letterSpacing:".5px"};
   const SC_BODY={padding:"14px 16px"};
@@ -7960,8 +8066,14 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
       padding:24,
     }}>
       <div onClick={e=>e.stopPropagation()} style={{
-        background:"#fff",borderRadius:16,width:"100%",
-        maxWidth:920,maxHeight:"calc(100vh - 48px)",
+        background:"#fff",borderRadius:16,
+        // width:"max-content" — the modal shrinks horizontally to the
+        // sum of (colA + colB), not the legacy 1080px cap. Column B
+        // mirrors column A's width via the ResizeObserver above, so
+        // the modal ends up exactly (colA × 2) wide. Header/footer
+        // bars (siblings of the body) extend to that same width
+        // automatically since they're inside the same flex column.
+        width:"max-content",maxWidth:"calc(100vw - 48px)",maxHeight:"calc(100vh - 48px)",
         display:"flex",flexDirection:"column",
         boxShadow:"0 30px 80px rgba(0,0,0,.45)",
         overflow:"hidden",
@@ -7983,11 +8095,31 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
           display:"flex",alignItems:"center",
           flexShrink:0,
           boxSizing:"border-box",
+          position:"relative",
         }}>
           <div style={{display:"flex",alignItems:"center",gap:8}}>
             <Ic name="Send" size={16}/>
-            <span style={{fontSize:12,fontWeight:700,letterSpacing:".3px",textTransform:"uppercase",whiteSpace:"nowrap"}}>{tok.label} Post</span>
+            <span style={{fontSize:12,fontWeight:700,letterSpacing:".3px",textTransform:"uppercase",whiteSpace:"nowrap"}}>{tok.label}</span>
           </div>
+          {/* State-aware timestamp — published-at for live posts,
+              scheduled-at for scheduled, created-at otherwise.
+              Absolutely centered against the full header bar (same
+              technique the section-card header used to use) so the
+              X icon's width on the right doesn't push it off-center. */}
+          {(()=>{
+            let ts=null;
+            if(post.status==="published"&&post.firstPublishedAt)ts=new Date(post.firstPublishedAt);
+            else if(scheduled)ts=scheduled;
+            else if(post.createdAt)ts=new Date(post.createdAt);
+            if(!ts)return null;
+            const sameYear=ts.getFullYear()===new Date().getFullYear();
+            const dateOpts=sameYear?{month:"short",day:"numeric"}:{month:"short",day:"numeric",year:"numeric"};
+            return (
+              <span style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%, -50%)",fontSize:12,color:"rgba(255,255,255,.85)",fontWeight:500,letterSpacing:".2px",pointerEvents:"none",whiteSpace:"nowrap"}}>
+                {ts.toLocaleDateString("en-US",dateOpts)} · {ts.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}
+              </span>
+            );
+          })()}
           <div onClick={onClose} style={{marginLeft:"auto",cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:2,transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.color="#fff";e.currentTarget.style.background="rgba(255,255,255,.15)";}} onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";e.currentTarget.style.background="transparent";}}>
             <Ic name="X" size={15}/>
           </div>
@@ -7997,13 +8129,41 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
             on the right (light). Both scroll independently if content
             overflows so the action grid is always reachable. */}
         <div style={{display:"flex",minHeight:0,overflow:"hidden"}}>
-          {/* LEFT — preview. padding:20 restores the original tight
-              margin around the video (changed to 16 briefly but the
-              original 20 was what the user remembered as "looking
-              perfect"). No flex:1 on the body wrapper above — that
-              was forcing the body to grow to the modal's maxHeight
-              and leaving a white strip below the columns. */}
-          <div style={{flex:"1 1 0",background:"#000",display:"flex",alignItems:"center",justifyContent:"center",padding:20,minWidth:0,maxHeight:"calc(100vh - 130px)"}}>
+          {/* LEFT — preview. flex:"1 1 0" splits the modal width equally
+              with the right column. Column has light-gray background
+              with ONLY a left padding (20px) — the light-gray strip on
+              the left mirrors the 20px gap to the right of the section
+              cards in column B, so the modal reads as two symmetric
+              columns with light-gray gutter around their content. The
+              black "screen" inside fills the column from header to
+              footer and from the light-gray left margin to the column
+              edge (no padding on top/right/bottom). Inside the black
+              screen, the video is centered with the largest possible
+              size that leaves at least 24px black padding on all four
+              sides — for the typical taller-than-9:16 column shape,
+              this means horizontal padding ends up larger than vertical,
+              but both are visually balanced and the video reads as
+              "framed" rather than "stuck in a corner". */}
+          {/* Outer column — light-gray background, padding-left:20
+              creates the visible light-gray strip on the LEFT that
+              extends header-to-footer (full column height). flex:"0 0 auto"
+              makes the column shrink to fit its content (light-gray
+              strip + black wrapper) rather than stretching to half the
+              modal width. Column B (flex:1 1 0) then absorbs whatever
+              horizontal space remains, so there's NO light-gray gap
+              between the black wrapper and the column-A right edge. */}
+          <div ref={detailColARef} style={{flex:"0 0 auto",background:"#f8fafc",display:"flex",alignItems:"center",justifyContent:"flex-start",minWidth:0,maxHeight:"calc(100vh - 130px)"}}>
+            {/* Black wrapper hugs the video with exactly 24px padding on
+                all four sides — display:inline-flex so the wrapper sizes
+                itself to (video + 48px) rather than stretching. The
+                marginLeft:20 creates the visible light-gray strip on the
+                LEFT (the column's #f8fafc background shows through the
+                margin) — 20px to match the 20px right-edge gutter of
+                column B's section cards, so the modal reads symmetric.
+                With the outer column also sized to its content, the
+                wrapper's right edge sits flush against column A's right
+                edge (the divider into column B). */}
+            <div ref={detailWrapperRef} style={{background:"#000",padding:24,margin:"20px 0 20px 20px",display:"inline-flex",alignItems:"center",justifyContent:"center",minHeight:0,maxHeight:"100%"}}>
             {hasVideo?(
               // Plays once, stops, shows a centered replay overlay
               // (matches the card's play button style). Mirrors the
@@ -8041,7 +8201,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                       Fullscreen kept — it's standard expected
                       behavior even if 9:16 portrait on a landscape
                       monitor gets letterboxed. */}
-                  <video ref={detailVideoRef} src={post.renderedVideoUrl} poster={post.primaryPhoto} controls={detailStarted} controlsList="nodownload noplaybackrate noremoteplayback" disablePictureInPicture playsInline preload="none" onEnded={handleDetailVideoEnded} onPlay={()=>{setDetailStarted(true);setDetailEnded(false);}} style={{maxWidth:"100%",maxHeight:"min(calc(100vh - 220px), 680px)",aspectRatio:ar,borderRadius:8,boxShadow:"0 10px 30px rgba(0,0,0,.5)",background:"#000",objectFit:"cover",display:"block",verticalAlign:"top"}}/>
+                  <video data-detail-video ref={detailVideoRef} src={post.renderedVideoUrl} poster={post.primaryPhoto} controls={detailStarted} controlsList="nodownload noplaybackrate noremoteplayback" disablePictureInPicture playsInline preload="none" onEnded={handleDetailVideoEnded} onPlay={()=>{setDetailStarted(true);setDetailEnded(false);}} style={{maxHeight:"min(calc(100vh - 270px), 680px)",maxWidth:"calc(50vw - 110px)",aspectRatio:ar,borderRadius:6,background:"#000",objectFit:"cover",display:"block",verticalAlign:"top"}}/>
                   {/* Address overlay — sits on the bottom of the video,
                       same chrome as the landing-page card so the two
                       surfaces feel like the same family. Fades out
@@ -8049,7 +8209,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                       with the burned-in overlay in the rendered MP4)
                       and fades back in when playback ends. Opacity
                       transition matches the play-button's gesture. */}
-                  <div style={{position:"absolute",left:0,right:0,bottom:0,padding:"48px 24px 24px",color:"#fff",pointerEvents:"none",zIndex:3,background:"linear-gradient(to top, rgba(0,0,0,.82), transparent)",borderBottomLeftRadius:8,borderBottomRightRadius:8,opacity:(!detailStarted||detailEnded)?1:0,transition:"opacity .25s ease"}}>
+                  <div style={{position:"absolute",left:0,right:0,bottom:0,padding:"32px 24px 24px",color:"#fff",pointerEvents:"none",zIndex:3,background:"linear-gradient(to top, rgba(0,0,0,.38), transparent)",borderBottomLeftRadius:8,borderBottomRightRadius:8,opacity:(!detailStarted||detailEnded)?1:0,transition:"opacity .25s ease"}}>
                     <div style={{fontSize:15.5,fontWeight:700,lineHeight:1.25,textShadow:"0 2px 6px rgba(0,0,0,.7)",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden"}}>{post.listingAddr}</div>
                     {post.listingCity&&(<div style={{fontSize:12,opacity:.9,marginTop:10,textShadow:"0 2px 6px rgba(0,0,0,.7)"}}>{post.listingCity}</div>)}
                   </div>
@@ -8123,30 +8283,46 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                 </div>
               </div>
             )}
+            </div>{/* /black screen */}
           </div>
 
-          {/* RIGHT — details + actions */}
-          <div style={{flex:"1 1 0",padding:20,display:"flex",flexDirection:"column",gap:20,minWidth:0,overflow:"auto",background:"#f8fafc"}}>
-            {/* PUBLISHED — section title (state-aware) on the left of
-                the header bar with the date absolutely-centered
-                against the whole bar (not against the flex slot, which
-                would shift it based on the label width). Body = platform
-                tiles (icon + name) centered with equal spacing. */}
+          {/* RIGHT — details + actions. Width mirrors column A's measured
+              width (detailColAWidth) so both columns are visually equal.
+              maxHeight is capped to the black wrapper's measured height
+              (detailWrapperHeight) so the modal body never extends past
+              the bottom of the video frame — eliminating the gray gap
+              above/below the wrapper in column A. Card content overflows
+              internally and scrolls. Before measurements arrive we fall
+              back to flex:"1 1 0" so nothing jumps. */}
+          <div style={detailColAWidth?{flex:"0 0 auto",width:detailColAWidth,maxHeight:detailWrapperHeight?detailWrapperHeight+40:undefined,padding:20,display:"flex",flexDirection:"column",gap:20,minWidth:0,overflow:"auto",background:"#f8fafc"}:{flex:"1 1 0",padding:20,display:"flex",flexDirection:"column",gap:20,minWidth:0,overflow:"auto",background:"#f8fafc"}}>
+            {/* PUBLISHED — section title (state-aware) on the left.
+                The date/time previously centered here now lives in the
+                modal's purple header bar so the timestamp reads as
+                modal-scoped (about this whole post) rather than card-
+                scoped (about just this section). */}
             <div style={SC_CARD}>
-              <div style={{...SC_HDR,position:"relative",justifyContent:"flex-start"}}>
+              <div style={SC_HDR}>
                 <span style={SC_LBL}>{tok.label}</span>
+                {/* Open-on-platform icon — right edge of header. Renders
+                    only when the currently selected platform has a valid
+                    permalink to a live post. Click opens that URL in a
+                    new tab. Tip uses portal=true so the tooltip escapes
+                    the SC_CARD's overflow:hidden and renders fully above
+                    the icon without clipping. */}
                 {(()=>{
-                  let ts=null;
-                  if(post.status==="published"&&post.firstPublishedAt)ts=new Date(post.firstPublishedAt);
-                  else if(scheduled)ts=scheduled;
-                  else if(post.createdAt)ts=new Date(post.createdAt);
-                  if(!ts)return null;
-                  const sameYear=ts.getFullYear()===new Date().getFullYear();
-                  const dateOpts=sameYear?{month:"short",day:"numeric"}:{month:"short",day:"numeric",year:"numeric"};
+                  if(platforms.length===0)return null;
+                  const ORDER={instagram:0,facebook:1,tiktok:2};
+                  const sortedPl=[...platforms].sort((a,b)=>(ORDER[a]??99)-(ORDER[b]??99));
+                  const activePl=selectedPlatform&&sortedPl.includes(selectedPlatform)?selectedPlatform:sortedPl[0];
+                  const ps=statusFor(activePl);
+                  if(ps.state!=="posted"||!ps.permalink)return null;
+                  const platformLabel=PLATFORM_LABELS[activePl]||activePl;
                   return (
-                    <span style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%, -50%)",fontSize:10.5,color:"#94a3b8",fontWeight:500,letterSpacing:".2px",pointerEvents:"none",whiteSpace:"nowrap"}}>
-                      {ts.toLocaleDateString("en-US",dateOpts)} · {ts.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}
-                    </span>
+                    <Tip text={`View on ${platformLabel}`} pos="top" delay={250} portal tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
+                      <a href={ps.permalink} target="_blank" rel="noreferrer noopener" style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:28,height:28,borderRadius:6,color:"#64748b",cursor:"pointer",textDecoration:"none",transition:"color .15s, background .15s"}} onMouseEnter={e=>{e.currentTarget.style.color="#5a52e0";e.currentTarget.style.background="rgba(90,82,224,.12)";}} onMouseLeave={e=>{e.currentTarget.style.color="#64748b";e.currentTarget.style.background="transparent";}}>
+                        <Ic name="ExternalLink" size={17}/>
+                      </a>
+                    </Tip>
                   );
                 })()}
               </div>
@@ -8161,14 +8337,19 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                   </div>
                 )}
                 {platforms.length>0&&(()=>{
+                  // Canonical platform order — Instagram → Facebook →
+                  // TikTok — across every surface in the app so the
+                  // agent's eye lands in the same place every time.
+                  const ORDER={instagram:0,facebook:1,tiktok:2};
+                  const sortedPlatforms=[...platforms].sort((a,b)=>(ORDER[a]??99)-(ORDER[b]??99));
                   // Pick the effective selected platform — explicit
                   // selection wins; otherwise fall back to the first
                   // platform on the post.
-                  const activePl=selectedPlatform&&platforms.includes(selectedPlatform)?selectedPlatform:platforms[0];
-                  const multi=platforms.length>1;
+                  const activePl=selectedPlatform&&sortedPlatforms.includes(selectedPlatform)?selectedPlatform:sortedPlatforms[0];
+                  const multi=sortedPlatforms.length>1;
                   return (
                 <div style={{display:"flex",justifyContent:"space-around",alignItems:"flex-start",gap:8,flexWrap:"wrap"}}>
-                  {platforms.map(pl=>{
+                  {sortedPlatforms.map(pl=>{
                     const s=statusFor(pl);
                     const inflight=s.state==="pending"||s.state==="rendering"||s.state==="uploading";
                     // Tile chip stays in the natural status color across
@@ -8223,6 +8404,30 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     const dim=editable
                       ?(!platformConnected||!includedInPost)
                       :(multi&&!isActive&&s.state!=="failed"&&!inflight);
+                    // Three-tier opacity for the published view so the
+                    // agent can read each tile's state without clicking:
+                    //   • Active (selected) → 1.0   (full brand color)
+                    //   • Posted (deselected) → 0.75 (partial color so
+                    //     they still register as "this is posted" but
+                    //     visually subordinate to the active one)
+                    //   • Idle (never posted, deselected) → 0.4 (very
+                    //     muted so it reads as "this hasn't been sent")
+                    //   • Failed / inflight (deselected) → 1.0 (full
+                    //     color so the failure / activity stands out
+                    //     even when another tile is the focus)
+                    //   • Editable (pre-publish toggle UI) → falls back
+                    //     to the existing dim treatment (0.55 when
+                    //     disconnected or not in post).
+                    let tileOpacity;
+                    if(editable){
+                      tileOpacity=dim?.55:1;
+                    }else if(isActive||s.state==="failed"||inflight){
+                      tileOpacity=1;
+                    }else if(s.state==="posted"){
+                      tileOpacity=.75;
+                    }else{
+                      tileOpacity=.4;
+                    }
                     // Tile is interactive when:
                     //   • Editable + connected (can toggle either way), OR
                     //   • Editable + disconnected but in post (so the
@@ -8250,11 +8455,22 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                       setLocalPlatforms(next);
                       patchDetailPost({platforms:next});
                     };
+                    // Active tile in multi-platform posted state should
+                    // not respond to hover (it's already selected — the
+                    // stats below are showing its data). The dimmed
+                    // non-active tiles get a quiet opacity-fade-up
+                    // on hover (no translateY shift, no shadow) — the
+                    // user just wants a hint that they're clickable, not
+                    // a full lift-and-shadow animation that suggests
+                    // "this is the primary action."
+                    const isMultiPostedActive=!editable&&multi&&isActive;
+                    const tileCursor=isMultiPostedActive?"default":(interactive?"pointer":"default");
+                    const tileHoverable=interactive&&!isMultiPostedActive;
                     const Tile=(
-                      <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:5,minWidth:64,padding:"4px 6px",borderRadius:8,transition:"transform .18s ease, box-shadow .18s ease, opacity .18s ease",cursor:interactive?"pointer":"default",position:"relative",opacity:dim?.55:1}}
+                      <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:5,minWidth:64,padding:"4px 6px",borderRadius:8,transition:"opacity .18s ease",cursor:tileCursor,position:"relative",opacity:tileOpacity}}
                         onClick={editable?handleEditableClick:(multi?()=>setSelectedPlatform(pl):undefined)}
-                        onMouseEnter={interactive?(e)=>{e.currentTarget.style.transform="translateY(-2px)";e.currentTarget.style.boxShadow="0 6px 14px rgba(15,23,42,.12)";if(dim)e.currentTarget.style.opacity=".85";}:undefined}
-                        onMouseLeave={interactive?(e)=>{e.currentTarget.style.transform="";e.currentTarget.style.boxShadow="";if(dim)e.currentTarget.style.opacity=".55";}:undefined}>
+                        onMouseEnter={tileHoverable?(e)=>{if(tileOpacity<1)e.currentTarget.style.opacity="1";}:undefined}
+                        onMouseLeave={tileHoverable?(e)=>{if(tileOpacity<1)e.currentTarget.style.opacity=String(tileOpacity);}:undefined}>
                         <div style={{width:34,height:34,borderRadius:9,background:dim?"#cbd5e1":color,color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",boxShadow:dim?"none":"0 2px 6px rgba(0,0,0,.12)",transition:"background .18s ease"}}>
                           <PlatformGlyph platform={pl} size={17}/>
                         </div>
@@ -8293,11 +8509,12 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                       );
                     }
                     if(multi){
-                      return (
-                        <Tip key={pl} text={isActive?`${label} stats shown below`:`View ${label} stats`} pos="top" delay={250} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
-                          {Tile}
-                        </Tip>
-                      );
+                      // No tooltip on multi-platform posted tiles — the
+                      // stats panel directly below makes it obvious that
+                      // clicking the tile switches which platform's
+                      // stats are shown; a redundant "View {label} stats"
+                      // tip just added visual noise.
+                      return <div key={pl}>{Tile}</div>;
                     }
                     if(s.state==="posted"&&s.permalink){
                       return (
@@ -8313,40 +8530,85 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                 </div>
                   );
                 })()}
-                {/* ANALYTICS — per-platform stats strip. Each platform
-                    publishes to a different audience and defines
-                    metrics differently (an IG "view" ≠ a TikTok
-                    "view"), so combining them would be misleading.
-                    Industry pattern (Later / Hootsuite / Buffer):
-                    show one platform at a time. Multi-platform posts
-                    use the tiles above as a selector — single-platform
-                    posts just show the one set of numbers.
-                    All values are placeholders pending Meta Insights
-                    + TikTok Display API wire-up. */}
+                {/* Per-platform body — content depends on the active
+                    tile's publish state:
+                      • posted   → stats strip (Views / Likes / etc.)
+                      • posting  → "Posting to {platform}…" with spinner
+                      • failed   → error message + Retry button
+                      • idle     → "Post to {platform}" CTA button so
+                                   the agent can fan out to a platform
+                                   they haven't sent this post to yet
+                    Stays under the platform tile strip so it always
+                    reflects whichever tile the agent has selected. */}
                 {isPublished&&(()=>{
-                  const activePl=selectedPlatform&&platforms.includes(selectedPlatform)?selectedPlatform:platforms[0];
+                  const ORDER={instagram:0,facebook:1,tiktok:2};
+                  const sortedPl=[...platforms].sort((a,b)=>(ORDER[a]??99)-(ORDER[b]??99));
+                  const activePl=selectedPlatform&&sortedPl.includes(selectedPlatform)?selectedPlatform:sortedPl[0];
                   if(!activePl)return null;
-                  // PLACEHOLDER stats — replace with real per-platform
-                  // metrics from Meta Insights / TikTok Display API.
-                  const STATS_BY_PLATFORM={
-                    instagram:[["Views","12.4K"],["Likes","487"],["Comments","23"],["Shares","18"]],
-                    facebook: [["Views","8.2K"], ["Likes","312"],["Comments","41"],["Shares","27"]],
-                    tiktok:   [["Views","24.8K"],["Likes","1.1K"],["Comments","87"],["Shares","134"]],
-                  };
-                  const stats=STATS_BY_PLATFORM[activePl]||STATS_BY_PLATFORM.instagram;
-                  // Stats area is now just the numbers. Which platform
-                  // they belong to is conveyed by the colored tile
-                  // above (the selected one keeps brand color, others
-                  // dim). Open Post + Analytics actions moved to the
-                  // modal footer so this band stays clean.
+                  const platformLabel=PLATFORM_LABELS[activePl]||activePl;
+                  const platformColor=PLATFORM_COLORS[activePl]||"#5a52e0";
+                  const ps=statusFor(activePl);
+                  const inflight=ps.state==="pending"||ps.state==="rendering"||ps.state==="uploading";
+                  // Posted → stats strip. Values are placeholder until
+                  // real Insights data flows through the Analytics
+                  // endpoint — the Analytics modal already renders the
+                  // real numbers, this strip is the modal's at-a-glance
+                  // summary so the agent doesn't have to drill in.
+                  if(ps.state==="posted"){
+                    const STATS_BY_PLATFORM={
+                      instagram:[["Views","12.4K"],["Likes","487"],["Comments","23"],["Shares","18"]],
+                      facebook: [["Views","8.2K"], ["Likes","312"],["Comments","41"],["Shares","27"]],
+                      tiktok:   [["Views","24.8K"],["Likes","1.1K"],["Comments","87"],["Shares","134"]],
+                    };
+                    const stats=STATS_BY_PLATFORM[activePl]||STATS_BY_PLATFORM.instagram;
+                    return (
+                      <div style={{borderTop:"1px solid #eef1f6",marginTop:4,paddingTop:14,display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:8}}>
+                        {stats.map(([k,v])=>(
+                          <div key={k} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4}}>
+                            <div style={{fontSize:17,fontWeight:600,color:"#334155",lineHeight:1,letterSpacing:"-.01em"}}>{v}</div>
+                            <div style={{fontSize:10.5,fontWeight:500,color:"#94a3b8",letterSpacing:".2px"}}>{k}</div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  }
+                  // Posting → in-flight indicator.
+                  if(inflight){
+                    return (
+                      <div style={{borderTop:"1px solid #eef1f6",marginTop:4,paddingTop:14,display:"flex",alignItems:"center",justifyContent:"center",gap:10,padding:"14px 0 4px",color:"#5a52e0",fontSize:12.5,fontWeight:600}}>
+                        <span className="v-busydots" style={{color:"#5a52e0"}}><span/><span/><span/></span>
+                        <span>Posting to {platformLabel}…</span>
+                      </div>
+                    );
+                  }
+                  // Failed → error + retry button.
+                  if(ps.state==="failed"){
+                    return (
+                      <div style={{borderTop:"1px solid #eef1f6",marginTop:4,paddingTop:14,display:"flex",flexDirection:"column",alignItems:"center",gap:10}}>
+                        <div style={{fontSize:12,color:"#dc2626",fontWeight:600,textAlign:"center",maxWidth:340,lineHeight:1.4}}>{ps.error||`${platformLabel} publish failed`}</div>
+                        <button onClick={()=>ps.rowId&&handleRetryPublish(ps.rowId,activePl)} disabled={!ps.rowId} style={{padding:"7px 18px",background:"#ef4444",color:"#fff",border:"none",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".3px",textTransform:"uppercase",cursor:"pointer",display:"inline-flex",alignItems:"center",gap:6}}>
+                          <Ic name="RotateCcw" size={11}/> Retry {platformLabel}
+                        </button>
+                      </div>
+                    );
+                  }
+                  // Idle (no publish row yet) → Post-to-platform CTA.
+                  // The connected check is implicit: the tile only renders
+                  // here for connected platforms (we filtered above).
+                  // Button style matches the footer action buttons exactly
+                  // (gray bordered chip → purple on hover) so the whole
+                  // modal's action affordances feel like one family. No
+                  // helper text — the button label "Post to Instagram"
+                  // says everything; the prior caption was redundant and
+                  // pushed the section taller than its siblings.
                   return (
-                    <div style={{borderTop:"1px solid #eef1f6",marginTop:4,paddingTop:14,display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:8}}>
-                      {stats.map(([k,v])=>(
-                        <div key={k} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4}}>
-                          <div style={{fontSize:17,fontWeight:600,color:"#334155",lineHeight:1,letterSpacing:"-.01em"}}>{v}</div>
-                          <div style={{fontSize:10.5,fontWeight:500,color:"#94a3b8",letterSpacing:".2px"}}>{k}</div>
-                        </div>
-                      ))}
+                    <div style={{borderTop:"1px solid #eef1f6",marginTop:4,paddingTop:14,display:"flex",alignItems:"center",justifyContent:"center"}}>
+                      <button onClick={()=>handlePublishSinglePlatform(activePl)} disabled={publishing||!hasVideo}
+                        style={{width:160,height:34,padding:0,fontSize:11,fontWeight:600,letterSpacing:".04em",border:"1px solid #b0b8c4",borderRadius:5,background:"#f8f9fb",color:"#a0a8b8",cursor:publishing?"wait":"pointer",opacity:publishing?.7:1,display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,transition:"all .15s",textTransform:"uppercase"}}
+                        onMouseEnter={e=>{if(publishing)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";}}
+                        onMouseLeave={e=>{e.currentTarget.style.background="#f8f9fb";e.currentTarget.style.color="#a0a8b8";e.currentTarget.style.borderColor="#b0b8c4";}}>
+                        <Ic name="Send" size={11}/> Post to {platformLabel}
+                      </button>
                     </div>
                   );
                 })()}
@@ -8394,13 +8656,10 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                           </button>
                         </Tip>
                       )}
-                      {canOpen&&(
-                        <Tip text={`Open on ${activeLabel}`} pos="top" delay={250} tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
-                          <a href={activeStatus.permalink} target="_blank" rel="noreferrer noopener" style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:26,height:26,borderRadius:6,color:"#64748b",textDecoration:"none",transition:"background .15s, color .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#ede9fe";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#64748b";}}>
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-                          </a>
-                        </Tip>
-                      )}
+                      {/* Open-on-platform icon removed from this header
+                          — same affordance now lives on the Posted header
+                          above with a portal-rendered tooltip. Keeping
+                          it in both spots was redundant and noisy. */}
                     </div>
                   </div>
                   {captionEditing?(
@@ -8413,7 +8672,20 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                       style={{padding:"14px 16px",fontSize:12.5,lineHeight:1.55,color:"#334155",flex:"1 1 auto",border:"none",outline:"none",resize:"none",whiteSpace:"pre-wrap",fontFamily:"inherit",background:"#fffbeb"}}
                     />
                   ):(
-                    <div style={{padding:"14px 16px",fontSize:12.5,lineHeight:1.55,color:"#334155",flex:"1 1 auto",overflow:"auto",whiteSpace:"pre-wrap"}}>{localCaption||post.caption||(canEdit?<span style={{color:"#94a3b8",fontStyle:"italic"}}>No caption yet — click the pencil to add one.</span>:"")}</div>
+                    <div style={{padding:"14px 16px",fontSize:12.5,lineHeight:1.55,color:"#334155",flex:"1 1 auto",whiteSpace:"pre-wrap"}}>{(()=>{
+                      const raw=localCaption||post.caption||"";
+                      // Collapse 3+ newlines immediately before a hashtag
+                      // block down to a single blank line (\n\n). The
+                      // generator emits exactly one blank line; older
+                      // posts may have stored two or more from prior
+                      // template revisions. Normalizing on display gives
+                      // existing posts the right look without a DB
+                      // migration, while preserving the intended single
+                      // blank line above the hashtags.
+                      const display=raw.replace(/\n{3,}(\s*#)/g,"\n\n$1");
+                      if(display)return display;
+                      return canEdit?<span style={{color:"#94a3b8",fontStyle:"italic"}}>No caption yet — click the pencil to add one.</span>:"";
+                    })()}</div>
                   )}
                 </div>
               );
@@ -8449,7 +8721,13 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                   // value > label > section-header-as-context, not
                   // the inverted way the all-uppercase rows did.
                   const kStyle={color:"#94a3b8",fontWeight:500,fontSize:12};
-                  const vStyle={color:"#334155",fontWeight:600,fontSize:12,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"};
+                  // minWidth:0 is the CSS-grid gotcha — grid items default
+                  // to min-width:auto which sizes to content, defeating
+                  // overflow:hidden + text-overflow:ellipsis on long
+                  // values (notably long music-track names like
+                  // "Cinematic Piano Solo Long Title"). Setting it to 0
+                  // lets the cell shrink and the ellipsis activate.
+                  const vStyle={color:"#334155",fontWeight:600,fontSize:12,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",minWidth:0};
                   return rows.flatMap(([k1,v1,k2,v2],i)=>[
                     <div key={"k1_"+i} style={kStyle}>{k1}</div>,
                     <div key={"v1_"+i} style={vStyle} title={v1}>{v1}</div>,
@@ -8508,7 +8786,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                 {isVideo&&(
                   <>
                     <button onClick={handleDownload} disabled={!hasVideo} title={hasVideo?"Download MP4":"Available once the render finishes"} style={{...footBtn,opacity:hasVideo?1:.5,cursor:hasVideo?"pointer":"not-allowed"}} onMouseEnter={e=>{if(hasVideo)onEnter(e);}} onMouseLeave={onLeave}>
-                      <Ic name="Download" size={11}/> Download
+                      <Ic name="Download" size={11}/> Video
                     </button>
                     {/* Copy Link removed — unauthenticated render-CDN
                         URLs would let unknown viewers pull bandwidth
@@ -8528,7 +8806,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     header now (the caption IS the post — that's the
                     natural home for the link-out). */}
                 {isPublished&&(
-                  <button onClick={()=>setToast&&setToast("Full analytics coming soon","")} style={footBtn} onMouseEnter={onEnter} onMouseLeave={onLeave}>
+                  <button onClick={()=>setAnalyticsOpen(true)} style={footBtn} onMouseEnter={onEnter} onMouseLeave={onLeave}>
                     <Ic name="Signal" size={11}/> Analytics
                   </button>
                 )}
@@ -8545,7 +8823,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     "go" action — matches the right-aligned-CTA
                     convention used by Save / Send dialogs across
                     most CRM UIs. */}
-                {hasVideo&&localPlatforms.length>0&&anyPostable&&!isPublished&&(()=>{
+                {hasVideo&&(localPlatforms.length===0||anyPostable)&&!isPublished&&(()=>{
                   // Disabled while ANY publish is in flight — local 600ms
                   // lockout, OR any live publish row still working, OR
                   // the parent post is in 'publishing' (catches the case
@@ -8554,22 +8832,646 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                   // the modal mid-publish would re-enable the button.
                   const isBusy=publishing||liveAnyInflight||post.status==="publishing";
                   return (
-                  <button onClick={handlePublishNow} disabled={isBusy}
-                    style={{...footBtn,color:isBusy?"#a0a8b8":"#5a52e0",borderColor:isBusy?"#b0b8c4":"#5a52e0",cursor:isBusy?"wait":"pointer",opacity:isBusy?.7:1}}
-                    onMouseEnter={e=>{if(isBusy)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";}}
-                    onMouseLeave={e=>{if(isBusy)return;e.currentTarget.style.background="#f8f9fb";e.currentTarget.style.color="#5a52e0";e.currentTarget.style.borderColor="#5a52e0";}}>
-                    {isBusy?(
-                      <span style={{display:"inline-flex",alignItems:"center",gap:6,color:"#5a52e0"}}>
-                        <span className="v-spin" style={{width:11,height:11,border:"2px solid #c4b5fd",borderTopColor:"#5a52e0",borderRadius:"50%",display:"inline-block"}}/>
-                        Posting…
-                      </span>
-                    ):(<><Ic name="Send" size={11}/> Post</>)}
-                  </button>
+                  // Wrapper allows the red validation tip to anchor
+                  // above the Post button. Same pattern as the
+                  // composer's CREATE button + invalidDateTimeTip.
+                  <div style={{position:"relative",display:"inline-flex"}}>
+                    {publishTip==="no-platforms"&&(
+                      <div style={{position:"absolute",bottom:"calc(100% + 10px)",left:"50%",transform:"translateX(-50%)",background:"#ef4444",borderRadius:4,padding:"5px 10px",fontSize:12,fontWeight:600,color:"#fff",boxShadow:"0 2px 8px rgba(0,0,0,.25)",lineHeight:1.3,whiteSpace:"nowrap",zIndex:50,pointerEvents:"none"}}>
+                        Select at least one platform
+                        <div style={{position:"absolute",left:"50%",bottom:-5,transform:"translateX(-50%)",width:0,height:0,borderLeft:"5px solid transparent",borderRight:"5px solid transparent",borderTop:"5px solid #ef4444"}}/>
+                      </div>
+                    )}
+                    {/* Button now uses the footBtn defaults exactly —
+                        same gray border, same gray text, same purple
+                        hover — so it visually belongs to the family of
+                        Duplicate / Schedule / Delete / Analytics
+                        footer buttons instead of standing apart with a
+                        permanently-purple border. Validation runs on
+                        click (red tip above) rather than disabled state
+                        so the agent always gets feedback about why
+                        nothing happened, matching the composer's UX. */}
+                    <button onClick={handlePublishNow} disabled={isBusy}
+                      style={{...footBtn,cursor:isBusy?"wait":"pointer",opacity:isBusy?.7:1}}
+                      onMouseEnter={e=>{if(isBusy)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";}}
+                      onMouseLeave={e=>{if(isBusy)return;e.currentTarget.style.background="#f8f9fb";e.currentTarget.style.color="#a0a8b8";e.currentTarget.style.borderColor="#b0b8c4";}}>
+                      {isBusy?(
+                        <span style={{display:"inline-flex",alignItems:"center",gap:6,color:"#5a52e0"}}>
+                          <span className="v-spin" style={{width:11,height:11,border:"2px solid #c4b5fd",borderTopColor:"#5a52e0",borderRadius:"50%",display:"inline-block"}}/>
+                          Posting…
+                        </span>
+                      ):(<><Ic name="Send" size={11}/> Post</>)}
+                    </button>
+                  </div>
                   );
                 })()}
               </>
             );
           })()}
+        </div>
+      </div>
+      {/* Analytics modal — opens from the Analytics footer button (published
+          posts only). Stacks above this panel so closing it returns to the
+          post detail view rather than the landing page. */}
+      {analyticsOpen&&(
+        <AnalyticsModal post={post} platforms={platforms} statusFor={statusFor} onClose={()=>setAnalyticsOpen(false)}/>
+      )}
+    </div>
+  );
+}
+
+// ── Analytics Modal ─────────────────────────────────────────────────────
+// Tier 1 analytics view: headline KPI strip, engagement time-series
+// chart, per-platform breakdown, peak engagement time. Reads from
+// /social-posts/:id/insights which aggregates social_post_insights
+// rows captured periodically by the insights-poller worker.
+//
+// Layout:
+//   ┌─ Header (Analytics · Listing addr · Window selector · X) ─┐
+//   │  Platform tabs (IG | FB | TT)                              │
+//   │  ┌─ KPI tiles ──────────────────────────────────────────┐ │
+//   │  │ [Views] [Likes] [Comments] [Shares] [Saves] [Reach]  │ │
+//   │  └──────────────────────────────────────────────────────┘ │
+//   │  ┌─ Engagement chart (multi-metric over time) ──────────┐ │
+//   │  │                                                       │ │
+//   │  └──────────────────────────────────────────────────────┘ │
+//   │  ┌─ Peak hour ───────┐  ┌─ Engagement rate ────────────┐ │
+//   │  │                    │  │                              │ │
+//   │  └────────────────────┘  └──────────────────────────────┘ │
+//   └────────────────────────────────────────────────────────────┘
+function AnalyticsModal({post,platforms,statusFor,onClose}){
+  const [insights,setInsights]=React.useState(null);
+  const [loading,setLoading]=React.useState(true);
+  const [error,setError]=React.useState(null);
+  const [window_,setWindow]=React.useState("30d");
+  // Leaderboard data — fetched once when the modal opens. Refetched
+  // when the window changes since the ranking depends on the cutoff.
+  const [leaderboard,setLeaderboard]=React.useState(null);
+  const [leaderLoading,setLeaderLoading]=React.useState(true);
+  // Listing + hashtag cross-post analytics — same lifecycle as the
+  // leaderboard. Each one is a small fail-quiet network call so a
+  // backend hiccup on one section doesn't block the rest.
+  const [listingsRanking,setListingsRanking]=React.useState(null);
+  const [listingsLoading,setListingsLoading]=React.useState(true);
+  const [hashtagsRanking,setHashtagsRanking]=React.useState(null);
+  const [hashtagsLoading,setHashtagsLoading]=React.useState(true);
+  // Timing heatmap — 7×24 grid of engagement deltas bucketed by
+  // (day-of-week, hour-of-day) across all the agent's posts in the
+  // window. Drives the "When your audience is most active" section.
+  const [timingData,setTimingData]=React.useState(null);
+  const [timingLoading,setTimingLoading]=React.useState(true);
+  // Default platform: first posted platform on the post.
+  const postedPlatforms=React.useMemo(()=>{
+    const ORDER={instagram:0,facebook:1,tiktok:2};
+    return platforms.filter(pl=>statusFor(pl).state==="posted")
+      .sort((a,b)=>(ORDER[a]??99)-(ORDER[b]??99));
+  },[platforms,statusFor]);
+  const [activePlatform,setActivePlatform]=React.useState(postedPlatforms[0]||"instagram");
+
+  // Fetch insights when modal opens or window/platform changes.
+  React.useEffect(()=>{
+    let cancelled=false;
+    setLoading(true);setError(null);
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsights){throw new Error("API not available");}
+        const data=await window.vSocialApi.getInsights(post.id,{platform:activePlatform,window:window_});
+        if(!cancelled)setInsights(data);
+      }catch(e){
+        if(!cancelled)setError(e?.message||"Failed to load insights");
+      }finally{
+        if(!cancelled)setLoading(false);
+      }
+    })();
+    return()=>{cancelled=true;};
+  },[post.id,activePlatform,window_]);
+
+  // Fetch the leaderboard whenever the window changes.
+  React.useEffect(()=>{
+    let cancelled=false;
+    setLeaderLoading(true);
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsightsLeaderboard)return;
+        const data=await window.vSocialApi.getInsightsLeaderboard({window:window_,limit:5});
+        if(!cancelled)setLeaderboard(data);
+      }catch{/* leaderboard is a nice-to-have, fail quiet */}
+      finally{if(!cancelled)setLeaderLoading(false);}
+    })();
+    return()=>{cancelled=true;};
+  },[window_]);
+
+  // Fetch listing + hashtag rankings on the same trigger as the
+  // leaderboard. Independent calls so one failing doesn't tank the others.
+  React.useEffect(()=>{
+    let cancelled=false;
+    setListingsLoading(true);
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsightsListings)return;
+        const data=await window.vSocialApi.getInsightsListings({window:window_,limit:5});
+        if(!cancelled)setListingsRanking(data);
+      }catch{/* fail quiet */}
+      finally{if(!cancelled)setListingsLoading(false);}
+    })();
+    return()=>{cancelled=true;};
+  },[window_]);
+  React.useEffect(()=>{
+    let cancelled=false;
+    setHashtagsLoading(true);
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsightsHashtags)return;
+        const data=await window.vSocialApi.getInsightsHashtags({window:window_,limit:8});
+        if(!cancelled)setHashtagsRanking(data);
+      }catch{/* fail quiet */}
+      finally{if(!cancelled)setHashtagsLoading(false);}
+    })();
+    return()=>{cancelled=true;};
+  },[window_]);
+  React.useEffect(()=>{
+    let cancelled=false;
+    setTimingLoading(true);
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsightsTiming)return;
+        // Heatmap is global across all platforms by default — agents
+        // want "when does my audience engage" without slicing per
+        // platform first. Per-platform timing is a future drill-down.
+        const data=await window.vSocialApi.getInsightsTiming({window:window_});
+        if(!cancelled)setTimingData(data);
+      }catch{/* fail quiet */}
+      finally{if(!cancelled)setTimingLoading(false);}
+    })();
+    return()=>{cancelled=true;};
+  },[window_]);
+
+  // Headline KPIs to display per platform. Whitelist ordering — these
+  // are the metrics that matter to agents (engagement-focused) in a
+  // consistent visual order across platforms. Less critical platform-
+  // specific metrics (plays, total_interactions) hide unless requested.
+  const KPI_ORDER={
+    instagram:[
+      {key:"reach",          label:"Reach",      sub:"Unique viewers"},
+      {key:"plays",          label:"Plays",      sub:"Total video plays"},
+      {key:"likes",          label:"Likes",      sub:""},
+      {key:"comments",       label:"Comments",   sub:""},
+      {key:"shares",         label:"Shares",     sub:""},
+      {key:"saved",          label:"Saves",      sub:""},
+    ],
+    facebook:[
+      {key:"total_video_impressions",  label:"Impressions",sub:"Total views (incl. repeats)"},
+      {key:"total_video_views",        label:"Views",      sub:"Unique 3+ second views"},
+      {key:"total_video_complete_views",label:"Completions",sub:"Watched to end"},
+      {key:"likes",                    label:"Likes",      sub:""},
+      {key:"comments",                 label:"Comments",   sub:""},
+      {key:"reactions",                label:"Reactions",  sub:"All emoji reactions"},
+    ],
+    tiktok:[],  // Empty until TikTok insights API is wired (Tier 2).
+  };
+  const kpiSpec=KPI_ORDER[activePlatform]||[];
+
+  // Map of metric → headline value, computed from insights.headline.
+  // Latest-captured value per metric (insights.headline already gives us
+  // exactly that).
+  const headlineByMetric=React.useMemo(()=>{
+    const m=new Map();
+    for(const h of (insights?.headline||[])){m.set(h.metric,h.value);}
+    return m;
+  },[insights]);
+
+  // Format large numbers compactly. 1245 → "1.2K", 28500 → "28.5K", etc.
+  const fmtCount=(n)=>{
+    if(n==null)return"—";
+    const abs=Math.abs(n);
+    if(abs<1000)return String(Math.round(n));
+    if(abs<1e6) return (n/1000).toFixed(n>=10000?0:1).replace(/\.0$/,"")+"K";
+    if(abs<1e9) return (n/1e6).toFixed(1).replace(/\.0$/,"")+"M";
+    return (n/1e9).toFixed(1).replace(/\.0$/,"")+"B";
+  };
+
+  // Engagement rate = (likes + comments + shares + saves) / reach.
+  // Standard formula across the industry. Falls back to plays if reach
+  // is not available for that platform.
+  const engagementRate=React.useMemo(()=>{
+    const reach=headlineByMetric.get("reach")||headlineByMetric.get("total_video_views")||0;
+    if(reach<=0)return null;
+    const likes=headlineByMetric.get("likes")||0;
+    const comments=headlineByMetric.get("comments")||0;
+    const shares=headlineByMetric.get("shares")||0;
+    const saves=headlineByMetric.get("saved")||headlineByMetric.get("reactions")||0;
+    return (likes+comments+shares+saves)/reach*100;
+  },[headlineByMetric]);
+
+  // Time-series for the chart. We chart the 4 most-engaging metrics for
+  // the selected platform — likes / comments / shares + reach (or plays).
+  // The chart computes cumulative-to-delta as it renders so the curves
+  // show new engagement per time bucket, not total cumulative counts.
+  const CHART_METRICS={
+    instagram:["likes","comments","shares","saved"],
+    facebook:["likes","comments","reactions"],
+    tiktok:[],
+  };
+  const seriesMetrics=(CHART_METRICS[activePlatform]||[]).filter(m=>(insights?.series||[]).some(s=>s.metric===m));
+  const seriesForChart=seriesMetrics.map(m=>(insights?.series||[]).find(s=>s.metric===m)).filter(Boolean);
+
+  // Window selector options. 'all' is implicit — we don't expose it on
+  // the picker since 'all' would include very stale data the user
+  // probably doesn't want by default.
+  const WINDOWS=[
+    {key:"24h",label:"Last 24 hours"},
+    {key:"7d", label:"Last 7 days"},
+    {key:"30d",label:"Last 30 days"},
+  ];
+
+  const PLATFORM_TINT={instagram:"#e1306c",facebook:"#1877f2",tiktok:"#000"};
+  const tint=PLATFORM_TINT[activePlatform]||"#5a52e0";
+
+  return (
+    <div onClick={onClose} style={{position:"fixed",inset:0,zIndex:2100,background:"rgba(15,23,32,.7)",backdropFilter:"blur(8px)",WebkitBackdropFilter:"blur(8px)",display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
+      <div onClick={e=>e.stopPropagation()} style={{background:"#fff",borderRadius:14,width:"100%",maxWidth:960,maxHeight:"calc(100vh - 48px)",display:"flex",flexDirection:"column",boxShadow:"0 30px 80px rgba(0,0,0,.5)",overflow:"hidden",animation:"v-fade-in .2s ease-out"}}>
+        {/* Header */}
+        <div style={{padding:"16px 22px",background:"linear-gradient(135deg, #5a52e0 0%, #8b5cf6 100%)",color:"#fff",display:"flex",alignItems:"center",gap:12}}>
+          <Ic name="Signal" size={18}/>
+          <div style={{display:"flex",flexDirection:"column"}}>
+            <span style={{fontSize:12,fontWeight:700,letterSpacing:".4px",textTransform:"uppercase"}}>Analytics</span>
+            <span style={{fontSize:11,opacity:.85,marginTop:1}}>{post.listingAddr}</span>
+          </div>
+          <div style={{marginLeft:"auto",display:"flex",alignItems:"center",gap:8}}>
+            {/* Window selector */}
+            <div style={{display:"inline-flex",background:"rgba(255,255,255,.15)",borderRadius:6,padding:2,gap:1}}>
+              {WINDOWS.map(w=>(
+                <button key={w.key} onClick={()=>setWindow(w.key)} style={{padding:"5px 10px",fontSize:11,fontWeight:600,border:"none",borderRadius:5,cursor:"pointer",background:window_===w.key?"rgba(255,255,255,.25)":"transparent",color:"#fff",letterSpacing:".2px",transition:"background .15s"}} onMouseEnter={e=>{if(window_!==w.key)e.currentTarget.style.background="rgba(255,255,255,.12)";}} onMouseLeave={e=>{if(window_!==w.key)e.currentTarget.style.background="transparent";}}>{w.label.replace("Last ","")}</button>
+              ))}
+            </div>
+            <div onClick={onClose} style={{cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:4,transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.color="#fff";e.currentTarget.style.background="rgba(255,255,255,.15)";}} onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";e.currentTarget.style.background="transparent";}}>
+              <Ic name="X" size={16}/>
+            </div>
+          </div>
+        </div>
+        {/* Platform tabs */}
+        {postedPlatforms.length>1&&(
+          <div style={{display:"flex",gap:0,borderBottom:"1px solid #e5e7eb",background:"#fafafa"}}>
+            {postedPlatforms.map(pl=>{
+              const isActive=pl===activePlatform;
+              const plTint=PLATFORM_TINT[pl];
+              const plLabel=pl==="instagram"?"Instagram":pl==="facebook"?"Facebook":pl==="tiktok"?"TikTok":pl;
+              return (
+                <button key={pl} onClick={()=>setActivePlatform(pl)} style={{padding:"12px 20px",border:"none",background:"transparent",cursor:"pointer",display:"inline-flex",alignItems:"center",gap:8,fontSize:13,fontWeight:isActive?700:500,color:isActive?plTint:"#94a3b8",borderBottom:isActive?`2px solid ${plTint}`:"2px solid transparent",transition:"color .15s, border-color .15s",marginBottom:-1}}>
+                  <span style={{color:isActive?plTint:"#94a3b8",display:"inline-flex"}}>
+                    <PlatformGlyph platform={pl} size={14}/>
+                  </span>
+                  {plLabel}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {/* Body */}
+        <div style={{flex:"1 1 auto",overflow:"auto",padding:"22px 24px",background:"#f8fafc"}}>
+          {loading?(
+            <div style={{padding:60,textAlign:"center",color:"#94a3b8",fontSize:13}}>Loading analytics…</div>
+          ):error?(
+            <div style={{padding:60,textAlign:"center",color:"#dc2626",fontSize:13}}>{error}</div>
+          ):kpiSpec.length===0?(
+            <div style={{padding:60,textAlign:"center",color:"#94a3b8",fontSize:13,lineHeight:1.6}}>
+              <div style={{fontSize:32,marginBottom:8}}>📊</div>
+              <div style={{fontWeight:600,color:"#475569",marginBottom:4}}>Analytics coming soon for this platform</div>
+              <div>TikTok insights are pulled via a separate API that's part of our Tier 2 build.</div>
+            </div>
+          ):(
+            <div style={{display:"flex",flexDirection:"column",gap:18}}>
+              {/* KPI tiles strip */}
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(140px, 1fr))",gap:10}}>
+                {kpiSpec.map(k=>{
+                  const v=headlineByMetric.get(k.key);
+                  return (
+                    <div key={k.key} style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"14px 16px",boxShadow:"0 1px 2px rgba(15,23,42,.04)"}}>
+                      <div style={{fontSize:11,fontWeight:600,color:"#94a3b8",textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>{k.label}</div>
+                      <div style={{fontSize:24,fontWeight:700,color:"#0f172a",lineHeight:1.1}}>{fmtCount(v)}</div>
+                      {k.sub&&<div style={{fontSize:10.5,color:"#94a3b8",marginTop:4}}>{k.sub}</div>}
+                    </div>
+                  );
+                })}
+              </div>
+              {/* Engagement rate + Peak time row */}
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+                <div style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 18px"}}>
+                  <div style={{fontSize:11,fontWeight:600,color:"#94a3b8",textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>Engagement Rate</div>
+                  <div style={{fontSize:28,fontWeight:700,color:tint,lineHeight:1.1}}>{engagementRate==null?"—":engagementRate.toFixed(2)+"%"}</div>
+                  <div style={{fontSize:11,color:"#94a3b8",marginTop:6,lineHeight:1.4}}>Engagements ÷ reach. Industry benchmark: 1–3% is solid, 3–6% is strong, &gt;6% is exceptional.</div>
+                </div>
+                <div style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 18px"}}>
+                  <div style={{fontSize:11,fontWeight:600,color:"#94a3b8",textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>Peak Engagement</div>
+                  {(()=>{
+                    // Find the hour with the most-recent delta peak across
+                    // the likes series. Coarse but useful as a "when do
+                    // posts pop" signal.
+                    const likes=(insights?.series||[]).find(s=>s.metric==="likes");
+                    if(!likes||likes.points.length<2)return <div style={{fontSize:14,color:"#94a3b8"}}>Not enough data yet</div>;
+                    let peak={delta:0,t:null};
+                    for(let i=1;i<likes.points.length;i++){
+                      const d=likes.points[i].v-likes.points[i-1].v;
+                      if(d>peak.delta){peak={delta:d,t:likes.points[i].t};}
+                    }
+                    if(!peak.t)return <div style={{fontSize:14,color:"#94a3b8"}}>Steady engagement</div>;
+                    const dt=new Date(peak.t);
+                    return (
+                      <>
+                        <div style={{fontSize:24,fontWeight:700,color:"#0f172a",lineHeight:1.1}}>{dt.toLocaleString("en-US",{weekday:"short",hour:"numeric"})}</div>
+                        <div style={{fontSize:11,color:"#94a3b8",marginTop:6,lineHeight:1.4}}>+{fmtCount(peak.delta)} likes in this period — your top-performing window.</div>
+                      </>
+                    );
+                  })()}
+                </div>
+              </div>
+              {/* Time-series chart */}
+              <div style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 18px"}}>
+                <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
+                  <div style={{fontSize:13,fontWeight:700,color:"#0f172a"}}>Engagement over time</div>
+                  <div style={{display:"inline-flex",gap:12,fontSize:11,color:"#64748b"}}>
+                    {seriesForChart.map((s,i)=>{
+                      const c=["#5a52e0","#22c55e","#f59e0b","#ef4444"][i]||"#94a3b8";
+                      const ml={likes:"Likes",comments:"Comments",shares:"Shares",saved:"Saves",reactions:"Reactions"};
+                      return <span key={s.metric} style={{display:"inline-flex",alignItems:"center",gap:5}}><span style={{width:9,height:3,background:c,borderRadius:1,display:"inline-block"}}/>{ml[s.metric]||s.metric}</span>;
+                    })}
+                  </div>
+                </div>
+                {seriesForChart.length===0?(
+                  <div style={{padding:30,textAlign:"center",color:"#94a3b8",fontSize:12}}>Not enough data yet — insights are pulled hourly and accumulate over time.</div>
+                ):(()=>{
+                  // Inline SVG multi-line chart. Width is responsive
+                  // via viewBox + preserveAspectRatio=none on the x axis.
+                  // Each series is plotted as cumulative-to-delta so the
+                  // curve shows new engagement per time bucket rather
+                  // than total counts.
+                  const W=880,H=200,PAD={t:10,r:14,b:24,l:38};
+                  const innerW=W-PAD.l-PAD.r,innerH=H-PAD.t-PAD.b;
+                  // Convert each series to deltas.
+                  const series=seriesForChart.map(s=>{
+                    const pts=s.points;
+                    const deltas=[];
+                    for(let i=1;i<pts.length;i++){
+                      deltas.push({t:new Date(pts[i].t).getTime(),v:Math.max(0,pts[i].v-pts[i-1].v)});
+                    }
+                    return {metric:s.metric,deltas};
+                  });
+                  // Find global time + value ranges across all series.
+                  let tMin=Infinity,tMax=-Infinity,vMax=0;
+                  for(const s of series){
+                    for(const p of s.deltas){
+                      if(p.t<tMin)tMin=p.t;
+                      if(p.t>tMax)tMax=p.t;
+                      if(p.v>vMax)vMax=p.v;
+                    }
+                  }
+                  if(!isFinite(tMin)||tMax<=tMin)return <div style={{padding:30,textAlign:"center",color:"#94a3b8",fontSize:12}}>Not enough data yet.</div>;
+                  const vTop=Math.max(5,Math.ceil(vMax*1.1));
+                  const sx=t=>PAD.l+((t-tMin)/(tMax-tMin))*innerW;
+                  const sy=v=>PAD.t+innerH-(v/vTop)*innerH;
+                  const colors=["#5a52e0","#22c55e","#f59e0b","#ef4444"];
+                  // X-axis tick labels: 4 evenly-spaced ticks.
+                  const ticks=4;
+                  const xTicks=Array.from({length:ticks+1},(_,i)=>tMin+(tMax-tMin)*(i/ticks));
+                  // Y-axis ticks at 0, mid, top.
+                  const yTicks=[0,Math.round(vTop/2),vTop];
+                  return (
+                    <svg width="100%" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{height:200,display:"block"}}>
+                      {/* Gridlines */}
+                      {yTicks.map((v,i)=>(
+                        <g key={i}>
+                          <line x1={PAD.l} y1={sy(v)} x2={W-PAD.r} y2={sy(v)} stroke="#e5e7eb" strokeWidth="1"/>
+                          <text x={PAD.l-6} y={sy(v)+4} fill="#94a3b8" fontSize="10" textAnchor="end" fontFamily="inherit">{fmtCount(v)}</text>
+                        </g>
+                      ))}
+                      {/* X-axis labels */}
+                      {xTicks.map((t,i)=>{
+                        const dt=new Date(t);
+                        return (
+                          <text key={i} x={sx(t)} y={H-PAD.b+15} fill="#94a3b8" fontSize="10" textAnchor="middle" fontFamily="inherit">
+                            {dt.toLocaleDateString("en-US",{month:"short",day:"numeric"})}
+                          </text>
+                        );
+                      })}
+                      {/* Series lines */}
+                      {series.map((s,i)=>{
+                        if(s.deltas.length<2)return null;
+                        const d=s.deltas.map((p,idx)=>(idx===0?"M":"L")+sx(p.t)+","+sy(p.v)).join(" ");
+                        return <path key={s.metric} d={d} stroke={colors[i]||"#94a3b8"} strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"/>;
+                      })}
+                    </svg>
+                  );
+                })()}
+              </div>
+              {/* Top performers — cross-post ranking. Helps the agent
+                  see how this post compares to their others and which
+                  listings are working. Compact list (top 5) with the
+                  current post highlighted when it appears in the ranks. */}
+              {(()=>{
+                if(leaderLoading)return null;
+                const rows=leaderboard?.leaderboard||[];
+                if(rows.length===0)return null;
+                return (
+                  <div style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 18px"}}>
+                    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
+                      <div style={{fontSize:13,fontWeight:700,color:"#0f172a"}}>Top performers</div>
+                      <div style={{fontSize:10.5,color:"#94a3b8"}}>Your top {rows.length} posts by engagement rate · {window_==="7d"?"last 7 days":window_==="30d"?"last 30 days":window_==="90d"?"last 90 days":"all time"}</div>
+                    </div>
+                    <div style={{display:"flex",flexDirection:"column",gap:6}}>
+                      {rows.map(r=>{
+                        const isCurrent=r.postId===post.id;
+                        const PLAT={instagram:{c:"#e1306c",l:"IG"},facebook:{c:"#1877f2",l:"FB"},tiktok:{c:"#000",l:"TT"}};
+                        const pl=PLAT[r.platform]||{c:"#94a3b8",l:r.platform};
+                        return (
+                          <div key={r.postId+r.platform} style={{display:"grid",gridTemplateColumns:"auto 36px 1fr auto auto",alignItems:"center",gap:12,padding:"10px 12px",borderRadius:8,background:isCurrent?"rgba(90,82,224,.08)":"#f8fafc",border:isCurrent?"1px solid #c7d2fe":"1px solid transparent",transition:"background .15s"}}>
+                            <div style={{fontSize:13,fontWeight:700,color:isCurrent?"#5a52e0":"#64748b",width:18,textAlign:"center"}}>{r.rank}</div>
+                            <div style={{width:36,height:36,borderRadius:6,overflow:"hidden",background:"#1c2740",backgroundImage:r.primaryPhoto?`url("${r.primaryPhoto}")`:"none",backgroundSize:"cover",backgroundPosition:"center"}}/>
+                            <div style={{minWidth:0,overflow:"hidden"}}>
+                              <div style={{fontSize:12.5,fontWeight:600,color:"#0f172a",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{r.listingAddr||"—"}{isCurrent&&<span style={{marginLeft:8,fontSize:10,fontWeight:700,color:"#5a52e0",letterSpacing:".3px",textTransform:"uppercase"}}>This post</span>}</div>
+                              <div style={{fontSize:10.5,color:"#94a3b8",marginTop:1,display:"inline-flex",alignItems:"center",gap:5}}>
+                                <span style={{display:"inline-flex",alignItems:"center",gap:3,color:pl.c}}>
+                                  <PlatformGlyph platform={r.platform} size={10}/>
+                                  {pl.l}
+                                </span>
+                                <span style={{opacity:.5}}>·</span>
+                                <span>{fmtCount(r.reach)} reach</span>
+                                <span style={{opacity:.5}}>·</span>
+                                <span>{fmtCount(r.likes+r.comments+r.shares+r.saves)} engagements</span>
+                              </div>
+                            </div>
+                            <div style={{fontSize:14,fontWeight:700,color:isCurrent?"#5a52e0":"#0f172a",textAlign:"right",minWidth:64}}>{r.engagementRate.toFixed(2)}%</div>
+                            <div style={{fontSize:10,color:"#94a3b8",fontWeight:600,letterSpacing:".3px",textTransform:"uppercase"}}>Eng. rate</div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+              {/* Listing performance — aggregates posts by listing so
+                  the agent sees which PROPERTIES are getting the most
+                  engagement (a listing can have multiple posts). The
+                  current post's listing is highlighted if it appears in
+                  the top 5. */}
+              {(()=>{
+                if(listingsLoading)return null;
+                const rows=listingsRanking?.listings||[];
+                if(rows.length===0)return null;
+                return (
+                  <div style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 18px"}}>
+                    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
+                      <div style={{fontSize:13,fontWeight:700,color:"#0f172a"}}>Top listings</div>
+                      <div style={{fontSize:10.5,color:"#94a3b8"}}>By total engagement across all posts for the listing</div>
+                    </div>
+                    <div style={{display:"flex",flexDirection:"column",gap:6}}>
+                      {rows.map((r,i)=>{
+                        const isCurrent=post.listingId&&r.listingId===post.listingId;
+                        return (
+                          <div key={r.listingId} style={{display:"grid",gridTemplateColumns:"auto 36px 1fr auto auto",alignItems:"center",gap:12,padding:"10px 12px",borderRadius:8,background:isCurrent?"rgba(90,82,224,.08)":"#f8fafc",border:isCurrent?"1px solid #c7d2fe":"1px solid transparent"}}>
+                            <div style={{fontSize:13,fontWeight:700,color:isCurrent?"#5a52e0":"#64748b",width:18,textAlign:"center"}}>{i+1}</div>
+                            <div style={{width:36,height:36,borderRadius:6,overflow:"hidden",background:"#1c2740",backgroundImage:r.primaryPhoto?`url("${r.primaryPhoto}")`:"none",backgroundSize:"cover",backgroundPosition:"center"}}/>
+                            <div style={{minWidth:0,overflow:"hidden"}}>
+                              <div style={{fontSize:12.5,fontWeight:600,color:"#0f172a",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{r.listingAddr||"—"}{isCurrent&&<span style={{marginLeft:8,fontSize:10,fontWeight:700,color:"#5a52e0",letterSpacing:".3px",textTransform:"uppercase"}}>This listing</span>}</div>
+                              <div style={{fontSize:10.5,color:"#94a3b8",marginTop:1,display:"inline-flex",alignItems:"center",gap:5}}>
+                                <span>{r.postCount} {r.postCount===1?"post":"posts"}</span>
+                                <span style={{opacity:.5}}>·</span>
+                                <span>{fmtCount(r.totalReach)} total reach</span>
+                                <span style={{opacity:.5}}>·</span>
+                                <span>{fmtCount(r.totalEng)} engagements</span>
+                              </div>
+                            </div>
+                            <div style={{fontSize:14,fontWeight:700,color:isCurrent?"#5a52e0":"#0f172a",textAlign:"right",minWidth:64}}>{r.avgEngagementRate.toFixed(2)}%</div>
+                            <div style={{fontSize:10,color:"#94a3b8",fontWeight:600,letterSpacing:".3px",textTransform:"uppercase"}}>Avg. rate</div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+              {/* Hashtag performance — content strategy lens. Shows
+                  which hashtags drive the most reach when used in
+                  captions. Tags present in THIS post's caption get a
+                  small "in this post" marker so the agent knows which
+                  ones the current post is contributing to. */}
+              {(()=>{
+                if(hashtagsLoading)return null;
+                const rows=hashtagsRanking?.hashtags||[];
+                if(rows.length===0)return null;
+                // Extract hashtags from the current post's caption so
+                // we can mark which ones are "in this post". Use the
+                // same regex + casefold as the backend.
+                const currentTags=new Set();
+                const cap=(post.caption||"").toLowerCase();
+                let m;
+                const re=/#([a-z0-9_]+)/g;
+                while((m=re.exec(cap))!==null){currentTags.add(m[1]);}
+                return (
+                  <div style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 18px"}}>
+                    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
+                      <div style={{fontSize:13,fontWeight:700,color:"#0f172a"}}>Top hashtags</div>
+                      <div style={{fontSize:10.5,color:"#94a3b8"}}>Hashtags ranked by average reach across the posts that used them</div>
+                    </div>
+                    <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
+                      {rows.map(r=>{
+                        const inCurrent=currentTags.has(r.tag);
+                        return (
+                          <div key={r.tag} style={{display:"inline-flex",alignItems:"center",gap:8,padding:"8px 12px",borderRadius:8,background:inCurrent?"rgba(90,82,224,.08)":"#f8fafc",border:inCurrent?"1px solid #c7d2fe":"1px solid #e5e7eb"}}>
+                            <span style={{fontSize:12.5,fontWeight:700,color:inCurrent?"#5a52e0":"#0f172a"}}>#{r.tag}</span>
+                            <span style={{fontSize:10.5,color:"#94a3b8"}}>{fmtCount(r.avgReach)} avg reach · {r.avgEngagementRate.toFixed(1)}% rate · {r.postCount} {r.postCount===1?"post":"posts"}</span>
+                            {inCurrent&&<span style={{fontSize:9,fontWeight:700,color:"#5a52e0",letterSpacing:".3px",textTransform:"uppercase",padding:"2px 6px",background:"rgba(90,82,224,.12)",borderRadius:4}}>In this post</span>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+              {/* Best time to post heatmap — 7×24 grid showing when
+                  the agent's audience engages most. Aggregates deltas
+                  across ALL the agent's posts in the window (not just
+                  this one), since "when should I post next" is a
+                  general scheduling question, not a per-post one. */}
+              {(()=>{
+                if(timingLoading)return null;
+                const cells=timingData?.heatmap||[];
+                if(cells.length===0)return null;
+                // Densify to 7×24 grid for easy rendering.
+                const grid=Array.from({length:7},()=>Array(24).fill(0));
+                for(const c of cells){grid[c.dayOfWeek][c.hour]=c.engagement;}
+                // Find max for color-intensity normalization.
+                let maxV=0;
+                for(let d=0;d<7;d++)for(let h=0;h<24;h++)if(grid[d][h]>maxV)maxV=grid[d][h];
+                if(maxV===0)return null;
+                const DAYS=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+                const peakDow=timingData.peakDayOfWeek;
+                const peakHour=timingData.peakHour;
+                const peakValue=timingData.peakValue;
+                // Format hour as 12-hour with am/pm. 0 → 12am, 13 → 1pm.
+                const fmtHour=(h)=>{const m=h%12;return (m===0?12:m)+(h<12?"a":"p");};
+                // Color scale: low → very pale purple, high → brand purple.
+                // Uses HSL for smooth interpolation.
+                const cellColor=(v)=>{
+                  if(v===0)return"#f8fafc";
+                  const t=Math.pow(v/maxV,0.5);  // sqrt for better mid-range visibility
+                  // Brand purple #5a52e0 ≈ hsl(244, 70%, 60%). Interpolate
+                  // lightness 96% (nearly white) → 50% (full saturation).
+                  const lightness=Math.round(96-t*46);
+                  return `hsl(244, 70%, ${lightness}%)`;
+                };
+                return (
+                  <div style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 18px"}}>
+                    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:6}}>
+                      <div style={{fontSize:13,fontWeight:700,color:"#0f172a"}}>When your audience engages</div>
+                      <div style={{fontSize:10.5,color:"#94a3b8"}}>Day × hour · darker = more engagement</div>
+                    </div>
+                    <div style={{fontSize:11.5,color:"#475569",marginBottom:14,lineHeight:1.5}}>
+                      Peak activity: <span style={{fontWeight:700,color:"#5a52e0"}}>{DAYS[peakDow]} at {fmtHour(peakHour)}</span>{" "}— {fmtCount(peakValue)} engagements happened in that window. Schedule new posts a couple hours before this for your best shot at the wave.
+                    </div>
+                    {/* Heatmap grid */}
+                    <div style={{display:"grid",gridTemplateColumns:"34px repeat(24, 1fr)",gap:2,fontSize:9}}>
+                      {/* Header row: hour labels */}
+                      <div/>
+                      {Array.from({length:24},(_,h)=>(
+                        <div key={"hh_"+h} style={{textAlign:"center",color:"#94a3b8",fontWeight:600,paddingBottom:4}}>
+                          {h%3===0?fmtHour(h):""}
+                        </div>
+                      ))}
+                      {/* Data rows: day label + 24 cells */}
+                      {DAYS.map((d,dow)=>(
+                        <React.Fragment key={"row_"+dow}>
+                          <div style={{textAlign:"right",color:"#64748b",fontWeight:600,paddingRight:6,display:"flex",alignItems:"center",justifyContent:"flex-end",fontSize:10}}>{d}</div>
+                          {Array.from({length:24},(_,h)=>{
+                            const v=grid[dow][h];
+                            const isPeak=dow===peakDow&&h===peakHour;
+                            return (
+                              <div key={"cell_"+dow+"_"+h}
+                                   title={`${d} ${fmtHour(h)} · ${fmtCount(v)} engagements`}
+                                   style={{height:18,borderRadius:3,background:cellColor(v),border:isPeak?"1.5px solid #5a52e0":"1px solid transparent",cursor:"default",transition:"transform .12s",position:"relative"}}
+                                   onMouseEnter={e=>{e.currentTarget.style.transform="scale(1.4)";e.currentTarget.style.zIndex="2";}}
+                                   onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.zIndex="";}}
+                              />
+                            );
+                          })}
+                        </React.Fragment>
+                      ))}
+                    </div>
+                    <div style={{display:"inline-flex",alignItems:"center",gap:6,marginTop:12,fontSize:10.5,color:"#94a3b8"}}>
+                      <span>Less</span>
+                      {[0.1,0.3,0.5,0.7,0.9].map((t,i)=>(
+                        <div key={i} style={{width:18,height:10,borderRadius:2,background:`hsl(244, 70%, ${Math.round(96-t*46)}%)`}}/>
+                      ))}
+                      <span>More</span>
+                    </div>
+                  </div>
+                );
+              })()}
+              {/* Footnote */}
+              <div style={{fontSize:11,color:"#94a3b8",textAlign:"center",padding:"4px 0",lineHeight:1.5}}>
+                Data is pulled hourly for the first 24 hours after publish, then every 6 hours. Some metrics may be delayed by the platform's own reporting cadence.
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -8897,13 +9799,17 @@ function SocialMarketingPage({listings,agent,setToast}){
   // and kick off the animation. Toast fires when the animation ends.
   React.useEffect(()=>{
     const handler=(e)=>{
-      const{post,sourceRect,primaryPhoto}=e.detail||{};
+      const{post,sourceRect,primaryPhoto,skipSuccessOverlay,toastMessage}=e.detail||{};
       if(!post||!sourceRect)return;
-      // 0. Pop the success overlay. This sits on top of everything
-      //    (z-index 3000) and runs in parallel with the snap-to-card
-      //    flight — overlay reads as "yes! created!" while the flight
-      //    animation underneath quietly delivers the card to its slot.
-      setSuccessPost(post);
+      // 0. Pop the success overlay — but ONLY for true CREATE events.
+      //    Duplicate uses this same flight event for the snap-to-card
+      //    animation but should NOT trigger the confetti success overlay
+      //    (that overlay reads as "yes! created!" — wrong vocabulary for
+      //    a copy operation). Duplicate dispatches with
+      //    skipSuccessOverlay:true so the flight animation runs without
+      //    the celebratory overlay; the toast at animation-end is the
+      //    confirmation for that flow.
+      if(!skipSuccessOverlay)setSuccessPost(post);
       // 1. Land the post in the grid immediately. The card renders
       //    underneath the flying element. We mark it as just-landed
       //    so its initial opacity is 0 — the flyer's settle phase
@@ -8937,13 +9843,20 @@ function SocialMarketingPage({listings,agent,setToast}){
         setJustLandedId(null);
         // Toast fires at the END so the perceived order is:
         //   animate → land → "Post created · Saved to your history"
-        const scheduled=post.scheduledAt?new Date(post.scheduledAt):null;
-        const isFuture=scheduled&&scheduled.getTime()>Date.now();
-        if(isFuture){
-          const niceWhen=scheduled.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" at "+scheduled.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
-          setToast&&setToast(`Scheduled for ${niceWhen}`,"");
+        // The dispatcher can override with a custom toastMessage when
+        // the default "Post created" wording isn't right (e.g., the
+        // Duplicate flow uses "Post duplicated · ready to publish").
+        if(toastMessage){
+          setToast&&setToast(toastMessage,"");
         }else{
-          setToast&&setToast("Post created · Saved to your history","");
+          const scheduled=post.scheduledAt?new Date(post.scheduledAt):null;
+          const isFuture=scheduled&&scheduled.getTime()>Date.now();
+          if(isFuture){
+            const niceWhen=scheduled.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" at "+scheduled.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
+            setToast&&setToast(`Scheduled for ${niceWhen}`,"");
+          }else{
+            setToast&&setToast("Post created · Saved to your history","");
+          }
         }
       },TRANSITION_MS+220);
     };
@@ -9006,31 +9919,84 @@ function SocialMarketingPage({listings,agent,setToast}){
   const handleDuplicate=async()=>{
     const src=detailPost;
     if(!src)return;
+    // Capture the detail modal's video rect BEFORE we close it — the
+    // flight animation needs a source rectangle to animate FROM, and
+    // once the modal is unmounted the element is gone. Falls back to a
+    // synthesized centered rect if the video element isn't present
+    // (e.g., photo-only posts).
+    const detailVideo=document.querySelector('[data-detail-video]');
+    let sourceRect;
+    if(detailVideo){
+      const r=detailVideo.getBoundingClientRect();
+      sourceRect={top:r.top,left:r.left,width:r.width,height:r.height};
+    }else{
+      sourceRect={top:window.innerHeight*0.2,left:window.innerWidth*0.35,width:300,height:533};
+    }
     setDetailPost(null);
+    // Duplicate KEEPS the rendered MP4 + narration audio — the video
+    // is the same content, no reason to re-render and burn another
+    // 2-3 minutes plus GPU cycles. The duplicate lands in "Created"
+    // state (has video, never been published) so the agent can edit
+    // caption / pick different platforms / hit Post immediately.
+    // What WE reset:
+    //   • id — server assigns a fresh UUID
+    //   • status / firstPublishedAt — duplicate is unpublished
+    //   • scheduledAt — schedule doesn't carry over (would be confusing
+    //     if the agent expected today's auto-fire on a copy)
+    //   • renderRetryCount — fresh post starts at 0
+    //   • createdAt / updatedAt — duplicate uses now()
+    // Per-platform publish rows do NOT get cloned because the new
+    // post.id is different from the source's — social_post_publishes
+    // is keyed by post_id, so the new post starts with no publish
+    // history (the API list endpoint returns publishes: []).
     const newPost={
       ...src,
-      id:undefined,                  // let saveSocialPostAsync assign a fresh API id
-      // Strip schedule + render output so the duplicate starts clean
+      id:undefined,
+      status:"draft",
       scheduledAt:null,
-      renderedVideoUrl:null,
-      renderJobId:null,
-      narrationAudioUrl:null,
+      firstPublishedAt:null,
+      renderRetryCount:0,
       createdAt:new Date().toISOString(),
       updatedAt:new Date().toISOString(),
     };
     try{
-      // Persist via the same API helper the composer uses. It returns
-      // the post with the server-assigned UUID — needed so we can fire
-      // the render against the real id.
       const persisted=await saveSocialPostAsync(newPost);
-      // Refresh grid so the duplicate appears.
       const list=await loadSocialPostsAsync();
       setRecent(list);
-      if(persisted&&persisted.id&&newPost.postType==="video"&&window.vSocialApi){
-        // Kick the render — same fire-and-forget flow as CREATE.
-        try{await window.vSocialApi.renderPost(persisted.id);}catch(e){console.warn("[social] duplicate render failed:",e?.message||e);}
+      // Fire the same flight-animation event the CREATE flow uses.
+      // The existing handler measures the new card's rect in the grid
+      // and animates a clone FROM the captured sourceRect (the detail
+      // modal's video) TO the card's landing slot, then fades the
+      // clone out as the card itself fades in. Toast fires at the end
+      // of the animation so the perceived order is animate → land →
+      // toast. Falls back to the simpler glow + immediate toast if the
+      // flight event fails to dispatch for any reason.
+      if(persisted&&persisted.id){
+        let flightFired=false;
+        try{
+          window.dispatchEvent(new CustomEvent("velocity:social-post-flight",{
+            detail:{
+              post:persisted,
+              sourceRect,
+              primaryPhoto:persisted.primaryPhoto||src.primaryPhoto,
+              // Duplicate uses the flight animation for the snap-to-card
+              // visual, but it should NOT trigger the CREATE confetti
+              // overlay (wrong vocabulary for a copy operation) and
+              // should fire a duplicate-specific toast at animation end.
+              skipSuccessOverlay:true,
+              toastMessage:"Post duplicated · ready to publish",
+            },
+          }));
+          flightFired=true;
+        }catch{}
+        if(!flightFired){
+          setJustLandedId(persisted.id);
+          setTimeout(()=>setJustLandedId(id=>id===persisted.id?null:id),900);
+          setToast&&setToast("Post duplicated · ready to publish","");
+        }
+      }else{
+        setToast&&setToast("Post duplicated · ready to publish","");
       }
-      setToast&&setToast("Post duplicated · "+(newPost.postType==="video"?"Rendering video…":"Saved to Recent posts"),"");
     }catch(e){
       console.warn("[social] duplicate failed:",e?.message||e);
       setToast&&setToast("Couldn't duplicate post","");

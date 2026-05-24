@@ -6,7 +6,7 @@
  *
  * Convention: snake_case in the database, camelCase in TypeScript.
  */
-import { pgTable, uuid, text, integer, timestamp, date, boolean, jsonb } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, integer, timestamp, date, boolean, jsonb, numeric } from 'drizzle-orm/pg-core';
 
 // Helper: timestamp columns we apply consistently.
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -239,6 +239,15 @@ export const socialPosts = pgTable('social_posts', {
   renderedVideoDurationMs:  integer('rendered_video_duration_ms'),
   narrationAudioUrl:        text('narration_audio_url'),
 
+  // Manual render-retry counter. Increments by 1 each time the agent
+  // clicks the retry circle on a Create Failed card. Drives the same
+  // progressive escalation UI as social_post_publishes.retry_count
+  // does for publish retries: 0 → "Retry Failed Create", 1 → "Retry
+  // Create · 2nd Attempt", 2+ → "Contact Support". Reset to 0 when a
+  // render succeeds. Distinct from BullMQ's internal auto-retry count
+  // — this is user-initiated retries only.
+  renderRetryCount:         integer('render_retry_count').notNull().default(0),
+
   createdAt:                createdAt(),
   updatedAt:                updatedAt(),
   deletedAt:                deletedAt(),
@@ -268,6 +277,37 @@ export const socialPostPublishes = pgTable('social_post_publishes', {
 
   createdAt:           createdAt(),
   updatedAt:           updatedAt(),
+});
+
+// ── Social Post Insights ──────────────────────────────────────────────
+// Time-series engagement metrics per published post-platform combination,
+// pulled periodically from Meta / TikTok insights APIs. Drives the
+// Analytics view's KPI strip, time-series chart, per-platform breakdown,
+// and cross-post aggregations. One row per
+// (post_id, platform, metric_name, captured_at). Platforms expose
+// cumulative counters so the worker stores raw values and the API
+// computes deltas at read-time for hourly/daily charts.
+export const socialPostInsights = pgTable('social_post_insights', {
+  id:             uuid('id').primaryKey().defaultRandom(),
+  orgId:          uuid('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+  postId:         uuid('post_id').notNull().references(() => socialPosts.id, { onDelete: 'cascade' }),
+  // 'instagram' | 'facebook' | 'tiktok' — kept free-text to match the
+  // existing socialPostPublishes.platform shape.
+  platform:       text('platform').notNull(),
+  // Platform-specific metric identifier (e.g., 'impressions', 'reach',
+  // 'video_views'). The frontend whitelists which ones to render.
+  metricName:     text('metric_name').notNull(),
+  // Always numeric (counts are integers in practice; numeric covers
+  // float-valued metrics like avg-time-watched).
+  metricValue:    numeric('metric_value').notNull(),
+  // Demographic breakdowns: when a metric has an associated dimension
+  // (e.g., reach by age bucket), these encode the slice. NULL for
+  // top-line counters.
+  dimensionName:  text('dimension_name'),
+  dimensionValue: text('dimension_value'),
+  capturedAt:     timestamp('captured_at', { withTimezone: true }).notNull().defaultNow(),
+
+  createdAt:      createdAt(),
 });
 
 // Type exports for downstream consumers.

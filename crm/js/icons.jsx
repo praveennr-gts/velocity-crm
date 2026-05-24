@@ -39,6 +39,20 @@ function Ic({name,size,style:s2}){
     Sort:<svg {...p} strokeWidth="1.8"><path d="M3 6h18M3 12h12M3 18h6"/></svg>,
     Import:<svg {...p}><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>,
     Info:<svg {...p}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>,
+    /* ExternalLink — square with an arrow exiting the top-right corner.
+       Universal "opens in a new tab" / "view live" affordance. Used on
+       the Posted Post modal header to open the published platform URL. */
+    ExternalLink:<svg {...p}><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>,
+    /* HelpCircle — outlined circle with a stylized '?' inside. Used for
+       the Contact Support escalation state on failed post cards, where
+       the meaning shifts from "post failed, try again" to "we couldn't
+       recover this — a human can help." Reads instantly as "help me"
+       in a way that Info ("i in circle" = informational) doesn't.
+       strokeWidth=1.74 (overriding the default 2) so when rendered at
+       size=30 in the support state (vs 26 for the other state icons)
+       the absolute stroke thickness matches: 1.74 * (30/24) ≈ 2.17 px
+       matches 2 * (26/24) ≈ 2.17 px from the size-26 line glyphs. */
+    HelpCircle:<svg {...p} strokeWidth="1.74"><circle cx="12" cy="12" r="11"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none"/></svg>,
     Sync:<svg {...p} strokeWidth="1.8"><path d="M21.5 2v6h-6"/><path d="M2.5 22v-6h6"/><path d="M2 11.5a10 10 0 0118.8-4.3L21.5 8"/><path d="M22 12.5a10 10 0 01-18.8 4.2L2.5 16"/></svg>,
     ChevronDown:<svg {...p}><polyline points="6 9 12 15 18 9"/></svg>,
     ChevronLeft:<svg {...p}><polyline points="15 18 9 12 15 6"/></svg>,

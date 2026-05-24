@@ -646,6 +646,54 @@
     // attempt count). The detail panel's polling effect will pick up
     // the state change within ~3s of the click.
     retryPublish:    (id,publishRowId)=>request("POST", "/social-posts/"+encodeURIComponent(id)+"/publish/"+encodeURIComponent(publishRowId)+"/retry"),
+    // Insights / analytics for a single post. window: '24h' | '7d' |
+    // '30d' | 'all'. platform: optional filter. Returns headline KPIs,
+    // engagement time-series, and demographic dimensions ready for the
+    // Analytics view to render directly.
+    getInsights:     (id,{platform,window}={})=>request("GET", "/social-posts/"+encodeURIComponent(id)+"/insights"+(platform||window?"?":"")+(platform?`platform=${encodeURIComponent(platform)}`:"")+(platform&&window?"&":"")+(window?`window=${encodeURIComponent(window)}`:"")),
+    // Cross-post leaderboard: ranks the agent's posts by engagement
+    // rate over the window. Powers the Top Performers section in the
+    // Analytics modal. window: '7d' | '30d' | '90d' | 'all'.
+    getInsightsLeaderboard:(opts={})=>{
+      const{window,platform,limit}=opts;
+      const qs=[];
+      if(window) qs.push(`window=${encodeURIComponent(window)}`);
+      if(platform) qs.push(`platform=${encodeURIComponent(platform)}`);
+      if(limit) qs.push(`limit=${encodeURIComponent(limit)}`);
+      return request("GET", "/social-posts/insights/leaderboard"+(qs.length?"?"+qs.join("&"):""));
+    },
+    // Listing performance — same shape as the leaderboard but grouped
+    // by listing_id so the agent sees which PROPERTIES drive engagement
+    // across all posts for that listing combined.
+    getInsightsListings:(opts={})=>{
+      const{window,platform,limit}=opts;
+      const qs=[];
+      if(window) qs.push(`window=${encodeURIComponent(window)}`);
+      if(platform) qs.push(`platform=${encodeURIComponent(platform)}`);
+      if(limit) qs.push(`limit=${encodeURIComponent(limit)}`);
+      return request("GET", "/social-posts/insights/listings"+(qs.length?"?"+qs.join("&"):""));
+    },
+    // Hashtag performance — extracts hashtags from captions and ranks
+    // by average reach across posts that used them.
+    getInsightsHashtags:(opts={})=>{
+      const{window,limit,minPosts}=opts;
+      const qs=[];
+      if(window) qs.push(`window=${encodeURIComponent(window)}`);
+      if(limit) qs.push(`limit=${encodeURIComponent(limit)}`);
+      if(minPosts) qs.push(`minPosts=${encodeURIComponent(minPosts)}`);
+      return request("GET", "/social-posts/insights/hashtags"+(qs.length?"?"+qs.join("&"):""));
+    },
+    // Engagement-timing heatmap — aggregates deltas across all the
+    // agent's posts and buckets by (day-of-week, hour-of-day) so the
+    // Analytics view can render the "best time to post" 7×24 heatmap.
+    // Returns sparse cells (non-zero only) plus the peak bucket.
+    getInsightsTiming:(opts={})=>{
+      const{window,platform}=opts;
+      const qs=[];
+      if(window) qs.push(`window=${encodeURIComponent(window)}`);
+      if(platform) qs.push(`platform=${encodeURIComponent(platform)}`);
+      return request("GET", "/social-posts/insights/timing"+(qs.length?"?"+qs.join("&"):""));
+    },
     // Builds the OAuth-start URL the browser navigates to. Maps
     // platform → OAuth PROVIDER:
     //   instagram + facebook → meta (one OAuth dance grants both;

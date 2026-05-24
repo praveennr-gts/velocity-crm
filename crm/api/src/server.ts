@@ -23,6 +23,7 @@ import { oauthRoutes } from './routes/oauth.js';
 import { startEventsBus } from './lib/events-bus.js';
 import { startSocialPublishWorker, stopSocialPublishWorker } from './workers/social-publish-worker.js';
 import { startScheduledPublishSweeper, stopScheduledPublishSweeper } from './workers/scheduled-publish-sweeper.js';
+import { startInsightsPoller, stopInsightsPoller } from './workers/insights-poller.js';
 import { closePublishQueue } from './lib/social-publish-queue.js';
 import { closeRedisClient } from './lib/redis-client.js';
 import { pool } from './db/client.js';
@@ -91,6 +92,13 @@ startSocialPublishWorker();
 // Override interval via SCHEDULED_PUBLISH_SWEEP_MS (default 30s).
 startScheduledPublishSweeper(app.log);
 
+// Periodic insights poller — pulls engagement metrics (views, likes,
+// reach, etc.) from Meta + TikTok APIs every hour and writes them to
+// social_post_insights. Drives the Analytics view's KPI strip,
+// time-series chart, and per-platform breakdown. Posts < 24h old get
+// hourly polls; posts 24h–30d get 6-hour polls; >30d stops polling.
+startInsightsPoller(app.log);
+
 // Graceful shutdown.
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'shutting down');
@@ -100,6 +108,7 @@ const shutdown = async (signal: string) => {
     // in-flight queries / publishes can finish cleanly.
     await app.close();
     stopScheduledPublishSweeper();
+    stopInsightsPoller();
     await stopSocialPublishWorker();
     await closePublishQueue();
     await closeRedisClient();
