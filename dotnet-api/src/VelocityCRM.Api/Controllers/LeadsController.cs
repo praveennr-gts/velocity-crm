@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
 using VelocityCRM.Api.Common;
 using VelocityCRM.Api.Requests.Leads;
+using VelocityCRM.Api.Responses;
+using VelocityCRM.Core.Common;
 using VelocityCRM.Core.Leads;
 
 namespace VelocityCRM.Api.Controllers;
@@ -13,7 +15,7 @@ public class LeadsController(ILeadService svc, ILeadRepository repo) : ApiContro
 
     /// <summary>List leads with search, status/type filters, and pagination.</summary>
     [HttpGet]
-    [ProducesResponseType(200)]
+    [ProducesResponseType(typeof(PagedResult<Lead>), 200)]
     public async Task<IActionResult> List(
         [FromQuery] int from = 0,
         [FromQuery] int to = 50,
@@ -40,9 +42,9 @@ public class LeadsController(ILeadService svc, ILeadRepository repo) : ApiContro
         return lead is null ? NotFound() : Ok(lead);
     }
 
-    /// <summary>Create a new lead (inbound inquiry).</summary>
+    /// <summary>Create a new lead (inbound inquiry). Returns isDuplicate=true if a matching lead already exists.</summary>
     [HttpPost]
-    [ProducesResponseType(typeof(Lead), 201)]
+    [ProducesResponseType(typeof(CreateLeadResponse), 201)]
     public async Task<IActionResult> Create([FromBody] CreateLeadRequest req)
     {
         var lead = new Lead
@@ -66,7 +68,7 @@ public class LeadsController(ILeadService svc, ILeadRepository repo) : ApiContro
             WebsiteId       = req.WebsiteId,
         };
         var (created, isDuplicate) = await svc.CreateAsync(lead);
-        return CreatedAtAction(nameof(Get), new { id = created.Id }, new { lead = created, isDuplicate });
+        return CreatedAtAction(nameof(Get), new { id = created.Id }, new CreateLeadResponse(created, isDuplicate));
     }
 
     /// <summary>Update lead fields.</summary>
@@ -78,19 +80,19 @@ public class LeadsController(ILeadService svc, ILeadRepository repo) : ApiContro
         var existing = await repo.GetAsync(OrgId, id);
         if (existing is null) return NotFound();
 
-        existing.Name           = req.Name           ?? existing.Name;
-        existing.Email          = req.Email          ?? existing.Email;
-        existing.Phone          = req.Phone          ?? existing.Phone;
-        existing.Source         = req.Source         ?? existing.Source;
-        existing.Message        = req.Message        ?? existing.Message;
-        existing.Listing        = req.Listing        ?? existing.Listing;
-        existing.Status         = req.WorkflowStatus ?? existing.Status;
-        existing.LeadStatusKey  = req.LeadStatusKey  ?? existing.LeadStatusKey;
-        existing.LeadTypeKey    = req.LeadTypeKey    ?? existing.LeadTypeKey;
+        existing.Name            = req.Name            ?? existing.Name;
+        existing.Email           = req.Email           ?? existing.Email;
+        existing.Phone           = req.Phone           ?? existing.Phone;
+        existing.Source          = req.Source          ?? existing.Source;
+        existing.Message         = req.Message         ?? existing.Message;
+        existing.Listing         = req.Listing         ?? existing.Listing;
+        existing.Status          = req.WorkflowStatus  ?? existing.Status;
+        existing.LeadStatusKey   = req.LeadStatusKey   ?? existing.LeadStatusKey;
+        existing.LeadTypeKey     = req.LeadTypeKey     ?? existing.LeadTypeKey;
         existing.AssignedAgentId = req.AssignedAgentId ?? existing.AssignedAgentId;
-        existing.LeadFlag       = req.LeadFlag       ?? existing.LeadFlag;
-        existing.ReferralAmount = req.ReferralAmount ?? existing.ReferralAmount;
-        existing.WebsiteId      = req.WebsiteId      ?? existing.WebsiteId;
+        existing.LeadFlag        = req.LeadFlag        ?? existing.LeadFlag;
+        existing.ReferralAmount  = req.ReferralAmount  ?? existing.ReferralAmount;
+        existing.WebsiteId       = req.WebsiteId       ?? existing.WebsiteId;
 
         var updated = await svc.UpdateAsync(existing);
         return updated is null ? NotFound() : Ok(updated);
@@ -122,6 +124,7 @@ public class LeadsController(ILeadService svc, ILeadRepository repo) : ApiContro
 
     /// <summary>Paginated activity history for a lead.</summary>
     [HttpGet("{id:guid}/activities")]
+    [ProducesResponseType(typeof(PagedResult<LeadActivity>), 200)]
     public async Task<IActionResult> GetActivities(Guid id, [FromQuery] int from = 0, [FromQuery] int to = 50)
     {
         var (items, total) = await repo.GetActivitiesAsync(OrgId, id, from, to);
@@ -152,16 +155,19 @@ public class LeadsController(ILeadService svc, ILeadRepository repo) : ApiContro
     // ── Inquiries ──────────────────────────────────────────────────────────────
 
     [HttpGet("{id:guid}/inquiries")]
+    [ProducesResponseType(typeof(IEnumerable<LeadInquiry>), 200)]
     public async Task<IActionResult> GetInquiries(Guid id)
         => Ok(await repo.GetInquiriesAsync(OrgId, id));
 
     // ── Record associations ────────────────────────────────────────────────────
 
     [HttpGet("{id:guid}/associations")]
+    [ProducesResponseType(typeof(IEnumerable<LeadRecordAssociation>), 200)]
     public async Task<IActionResult> GetAssociations(Guid id)
         => Ok(await repo.GetRecordAssociationsAsync(OrgId, id));
 
     [HttpPost("{id:guid}/associations")]
+    [ProducesResponseType(typeof(LeadRecordAssociation), 201)]
     public async Task<IActionResult> AddAssociation(Guid id, [FromBody] AddAssociationRequest req)
     {
         var assoc = new LeadRecordAssociation
@@ -189,6 +195,7 @@ public class LeadsController(ILeadService svc, ILeadRepository repo) : ApiContro
 
     [HttpDelete("{id:guid}/associations/{assocId:guid}")]
     [ProducesResponseType(204)]
+    [ProducesResponseType(404)]
     public async Task<IActionResult> DeleteAssociation(Guid id, Guid assocId)
     {
         var deleted = await repo.DeleteRecordAssociationAsync(OrgId, id, assocId);
@@ -198,10 +205,12 @@ public class LeadsController(ILeadService svc, ILeadRepository repo) : ApiContro
     // ── Referrals ──────────────────────────────────────────────────────────────
 
     [HttpGet("{id:guid}/referrals")]
+    [ProducesResponseType(typeof(IEnumerable<LeadReferral>), 200)]
     public async Task<IActionResult> GetReferrals(Guid id)
         => Ok(await repo.GetReferralsAsync(OrgId, id));
 
     [HttpPost("{id:guid}/referrals")]
+    [ProducesResponseType(typeof(LeadReferral), 201)]
     public async Task<IActionResult> AddReferral(Guid id, [FromBody] LeadReferral req)
     {
         req.OrgId   = OrgId;
@@ -211,11 +220,12 @@ public class LeadsController(ILeadService svc, ILeadRepository repo) : ApiContro
     }
 
     [HttpPut("{id:guid}/referrals/{referralId:guid}")]
+    [ProducesResponseType(typeof(LeadReferral), 200)]
     [ProducesResponseType(404)]
     public async Task<IActionResult> UpdateReferral(Guid id, Guid referralId, [FromBody] LeadReferral req)
     {
-        req.Id    = referralId;
-        req.OrgId = OrgId;
+        req.Id     = referralId;
+        req.OrgId  = OrgId;
         req.LeadId = id;
         var updated = await repo.UpdateReferralAsync(req);
         return updated is null ? NotFound() : Ok(updated);
@@ -233,10 +243,12 @@ public class LeadsController(ILeadService svc, ILeadRepository repo) : ApiContro
     // ── Routing ────────────────────────────────────────────────────────────────
 
     [HttpGet("routing/config")]
+    [ProducesResponseType(typeof(LeadRoutingConfig), 200)]
     public async Task<IActionResult> GetRoutingConfig()
         => Ok(await repo.GetRoutingConfigAsync(OrgId));
 
     [HttpPut("routing/config")]
+    [ProducesResponseType(typeof(LeadRoutingConfig), 200)]
     public async Task<IActionResult> UpsertRoutingConfig([FromBody] LeadRoutingConfig req)
     {
         req.OrgId = OrgId;
@@ -244,12 +256,14 @@ public class LeadsController(ILeadService svc, ILeadRepository repo) : ApiContro
     }
 
     [HttpGet("routing/floor-duty")]
+    [ProducesResponseType(typeof(IEnumerable<LeadRoutingFloorDuty>), 200)]
     public async Task<IActionResult> GetFloorDuty(
         [FromQuery] DateTime? from = null,
         [FromQuery] DateTime? to = null)
         => Ok(await repo.GetFloorDutyAsync(OrgId, from, to));
 
     [HttpPost("routing/floor-duty")]
+    [ProducesResponseType(typeof(LeadRoutingFloorDuty), 201)]
     public async Task<IActionResult> AddFloorDuty([FromBody] LeadRoutingFloorDuty req)
     {
         req.OrgId = OrgId;
@@ -258,6 +272,7 @@ public class LeadsController(ILeadService svc, ILeadRepository repo) : ApiContro
 
     [HttpDelete("routing/floor-duty/{dutyId:guid}")]
     [ProducesResponseType(204)]
+    [ProducesResponseType(404)]
     public async Task<IActionResult> DeleteFloorDuty(Guid dutyId)
     {
         var deleted = await repo.DeleteFloorDutyAsync(OrgId, dutyId);
@@ -267,18 +282,22 @@ public class LeadsController(ILeadService svc, ILeadRepository repo) : ApiContro
     // ── Lookups ────────────────────────────────────────────────────────────────
 
     [HttpGet("lookup/statuses")]
+    [ProducesResponseType(typeof(IEnumerable<LeadStatusDef>), 200)]
     public async Task<IActionResult> GetStatusDefs()
         => Ok(await repo.GetStatusDefsAsync(OrgId));
 
     [HttpGet("lookup/types")]
+    [ProducesResponseType(typeof(IEnumerable<LeadTypeDef>), 200)]
     public async Task<IActionResult> GetTypeDefs()
         => Ok(await repo.GetTypeDefsAsync(OrgId));
 
     [HttpGet("lookup/activity-types")]
+    [ProducesResponseType(typeof(IEnumerable<LeadActivityTypeDef>), 200)]
     public async Task<IActionResult> GetActivityTypeDefs()
         => Ok(await repo.GetActivityTypeDefsAsync());
 
     [HttpGet("lookup/referral-statuses")]
+    [ProducesResponseType(typeof(IEnumerable<LeadReferralStatus>), 200)]
     public async Task<IActionResult> GetReferralStatuses()
         => Ok(await repo.GetReferralStatusesAsync());
 }
