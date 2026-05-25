@@ -1,0 +1,479 @@
+using Microsoft.AspNetCore.Mvc;
+using VelocityCRM.Api.Common;
+using VelocityCRM.Api.Requests.Contacts;
+using VelocityCRM.Core.Contacts;
+
+namespace VelocityCRM.Api.Controllers;
+
+/// <summary>Contacts — full lifecycle: CRUD, sub-resources, household people, lookups, bulk ops.</summary>
+[Route("api/contacts")]
+public class ContactsController(IContactRepository repo) : ApiControllerBase
+{
+    // ── Core CRUD ──────────────────────────────────────────────────────────────
+
+    /// <summary>List contacts for the org with search and pagination.</summary>
+    [HttpGet]
+    [ProducesResponseType(200)]
+    public async Task<IActionResult> List(
+        [FromQuery] int     from    = 0,
+        [FromQuery] int     to      = 50,
+        [FromQuery] string? search  = null,
+        [FromQuery] string? status  = null,
+        [FromQuery] Guid?   agentId = null,
+        [FromQuery] string  orderBy = "created_at",
+        [FromQuery] bool    asc     = false)
+    {
+        var filter = new ContactListFilter(from, to, search, status, agentId, orderBy, asc);
+        var (items, total) = await repo.ListAsync(OrgId, filter);
+        return Ok(Paged(items, total, from, to));
+    }
+
+    /// <summary>Get full contact detail including emails, phones, addresses, tags, types, shared agents, household people.</summary>
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType(typeof(ContactDetail), 200)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> Get(Guid id)
+    {
+        var contact = await repo.GetAsync(OrgId, id);
+        return contact is null ? NotFound() : Ok(contact);
+    }
+
+    /// <summary>Create a new contact.</summary>
+    [HttpPost]
+    [ProducesResponseType(typeof(Contact), 201)]
+    public async Task<IActionResult> Create([FromBody] CreateContactRequest req)
+    {
+        var contact = new Contact
+        {
+            OrgId         = OrgId,
+            AgentId       = req.AgentId ?? AgentId,
+            DisplayAs     = req.DisplayAs    ?? "person",
+            Name          = req.Name,
+            FirstName     = req.FirstName,
+            LastName      = req.LastName,
+            Email         = req.Email,
+            Phone1        = req.Phone1,
+            Phone1Type    = req.Phone1Type,
+            Phone2        = req.Phone2,
+            Phone2Type    = req.Phone2Type,
+            Company       = req.Company,
+            Title         = req.Title,
+            Address       = req.Address,
+            City          = req.City,
+            State         = req.State,
+            Zip           = req.Zip,
+            Country       = req.Country,
+            Status        = req.Status,
+            Source        = req.Source,
+            Score         = req.Score,
+            Notes         = req.Notes,
+            Birthday      = req.Birthday,
+            AddedDate     = req.AddedDate,
+            LastContact   = req.LastContact,
+            Social        = req.Social,
+            SocialType    = req.SocialType,
+            SyncId        = req.SyncId,
+            ResourceName  = req.ResourceName,
+            Types         = req.Types       ?? [],
+            TagLabels     = req.TagLabels   ?? [],
+            GroupLabels   = req.GroupLabels ?? [],
+            WebsiteId     = req.WebsiteId,
+            ParentContactId = req.ParentContactId,
+        };
+        var created = await repo.CreateAsync(contact);
+        return CreatedAtAction(nameof(Get), new { id = created.Id }, created);
+    }
+
+    /// <summary>Update contact fields (partial — only supplied fields are changed).</summary>
+    [HttpPut("{id:guid}")]
+    [ProducesResponseType(typeof(Contact), 200)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> Update(Guid id, [FromBody] UpdateContactRequest req)
+    {
+        var existing = await repo.GetAsync(OrgId, id);
+        if (existing is null) return NotFound();
+
+        existing.DisplayAs      = req.DisplayAs     ?? existing.DisplayAs;
+        existing.Name           = req.Name           ?? existing.Name;
+        existing.FirstName      = req.FirstName      ?? existing.FirstName;
+        existing.LastName       = req.LastName       ?? existing.LastName;
+        existing.Email          = req.Email          ?? existing.Email;
+        existing.Phone1         = req.Phone1         ?? existing.Phone1;
+        existing.Phone1Type     = req.Phone1Type     ?? existing.Phone1Type;
+        existing.Phone2         = req.Phone2         ?? existing.Phone2;
+        existing.Phone2Type     = req.Phone2Type     ?? existing.Phone2Type;
+        existing.Company        = req.Company        ?? existing.Company;
+        existing.Title          = req.Title          ?? existing.Title;
+        existing.Address        = req.Address        ?? existing.Address;
+        existing.City           = req.City           ?? existing.City;
+        existing.State          = req.State          ?? existing.State;
+        existing.Zip            = req.Zip            ?? existing.Zip;
+        existing.Country        = req.Country        ?? existing.Country;
+        existing.Status         = req.Status         ?? existing.Status;
+        existing.Source         = req.Source         ?? existing.Source;
+        existing.Score          = req.Score          ?? existing.Score;
+        existing.Notes          = req.Notes          ?? existing.Notes;
+        existing.Birthday       = req.Birthday       ?? existing.Birthday;
+        existing.AddedDate      = req.AddedDate      ?? existing.AddedDate;
+        existing.LastContact    = req.LastContact    ?? existing.LastContact;
+        existing.Social         = req.Social         ?? existing.Social;
+        existing.SocialType     = req.SocialType     ?? existing.SocialType;
+        existing.SyncId         = req.SyncId         ?? existing.SyncId;
+        existing.ResourceName   = req.ResourceName   ?? existing.ResourceName;
+        existing.Types          = req.Types          ?? existing.Types;
+        existing.TagLabels      = req.TagLabels      ?? existing.TagLabels;
+        existing.GroupLabels    = req.GroupLabels     ?? existing.GroupLabels;
+        existing.WebsiteId      = req.WebsiteId      ?? existing.WebsiteId;
+        existing.AgentId        = req.AgentId        ?? existing.AgentId;
+        existing.ParentContactId = req.ParentContactId ?? existing.ParentContactId;
+
+        var updated = await repo.UpdateAsync(existing);
+        return updated is null ? NotFound() : Ok(updated);
+    }
+
+    /// <summary>Soft-delete a contact.</summary>
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> Delete(Guid id)
+    {
+        var deleted = await repo.DeleteAsync(OrgId, id);
+        return deleted ? NoContent() : NotFound();
+    }
+
+    // ── Household sub-people (people table) ───────────────────────────────────
+
+    /// <summary>List sub-people within a household/company contact.</summary>
+    [HttpGet("{id:guid}/people")]
+    public async Task<IActionResult> GetPeople(Guid id)
+        => Ok(await repo.GetPeopleAsync(id));
+
+    [HttpPost("{id:guid}/people")]
+    public async Task<IActionResult> AddPerson(Guid id, [FromBody] PersonRequest req)
+    {
+        var person = new ContactPerson
+        {
+            ContactId  = id,
+            Role       = req.Role,
+            Name       = req.Name,
+            Email      = req.Email,
+            Phone1     = req.Phone1,
+            Phone1Type = req.Phone1Type,
+            Phone2     = req.Phone2,
+            Phone2Type = req.Phone2Type,
+            Company    = req.Company,
+            Title      = req.Title,
+            Birthday   = req.Birthday,
+            Address    = req.Address,
+            City       = req.City,
+            State      = req.State,
+            Zip        = req.Zip,
+            Country    = req.Country,
+            Social     = req.Social,
+            SocialType = req.SocialType,
+            SortOrder  = req.SortOrder,
+        };
+        return Ok(await repo.AddPersonAsync(person));
+    }
+
+    [HttpPut("{id:guid}/people/{personId:guid}")]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> UpdatePerson(Guid id, Guid personId, [FromBody] PersonRequest req)
+    {
+        var person = new ContactPerson
+        {
+            Id         = personId,
+            ContactId  = id,
+            Role       = req.Role,
+            Name       = req.Name,
+            Email      = req.Email,
+            Phone1     = req.Phone1,
+            Phone1Type = req.Phone1Type,
+            Phone2     = req.Phone2,
+            Phone2Type = req.Phone2Type,
+            Company    = req.Company,
+            Title      = req.Title,
+            Birthday   = req.Birthday,
+            Address    = req.Address,
+            City       = req.City,
+            State      = req.State,
+            Zip        = req.Zip,
+            Country    = req.Country,
+            Social     = req.Social,
+            SocialType = req.SocialType,
+            SortOrder  = req.SortOrder,
+        };
+        var updated = await repo.UpdatePersonAsync(person);
+        return updated is null ? NotFound() : Ok(updated);
+    }
+
+    [HttpDelete("{id:guid}/people/{personId:guid}")]
+    [ProducesResponseType(204)]
+    public async Task<IActionResult> DeletePerson(Guid id, Guid personId)
+    {
+        var deleted = await repo.DeletePersonAsync(id, personId);
+        return deleted ? NoContent() : NotFound();
+    }
+
+    // ── Emails ─────────────────────────────────────────────────────────────────
+
+    [HttpGet("{id:guid}/emails")]
+    public async Task<IActionResult> GetEmails(Guid id)
+        => Ok(await repo.GetEmailsAsync(id));
+
+    [HttpPost("{id:guid}/emails")]
+    public async Task<IActionResult> AddEmail(Guid id, [FromBody] AddEmailRequest req)
+    {
+        var email = new ContactEmail { OrgId = OrgId, ContactId = id, Email = req.Email, Type = req.Type, IsPrimary = req.IsPrimary };
+        return Ok(await repo.AddEmailAsync(email));
+    }
+
+    [HttpDelete("{id:guid}/emails/{emailId:guid}")]
+    [ProducesResponseType(204)]
+    public async Task<IActionResult> RemoveEmail(Guid id, Guid emailId)
+    {
+        var removed = await repo.RemoveEmailAsync(OrgId, id, emailId);
+        return removed ? NoContent() : NotFound();
+    }
+
+    // ── Phones ─────────────────────────────────────────────────────────────────
+
+    [HttpGet("{id:guid}/phones")]
+    public async Task<IActionResult> GetPhones(Guid id)
+        => Ok(await repo.GetPhonesAsync(id));
+
+    [HttpPost("{id:guid}/phones")]
+    public async Task<IActionResult> AddPhone(Guid id, [FromBody] AddPhoneRequest req)
+    {
+        var phone = new ContactPhone { OrgId = OrgId, ContactId = id, Phone = req.Phone, Type = req.Type, IsPrimary = req.IsPrimary };
+        return Ok(await repo.AddPhoneAsync(phone));
+    }
+
+    [HttpDelete("{id:guid}/phones/{phoneId:guid}")]
+    [ProducesResponseType(204)]
+    public async Task<IActionResult> RemovePhone(Guid id, Guid phoneId)
+    {
+        var removed = await repo.RemovePhoneAsync(OrgId, id, phoneId);
+        return removed ? NoContent() : NotFound();
+    }
+
+    // ── Addresses ──────────────────────────────────────────────────────────────
+
+    [HttpGet("{id:guid}/addresses")]
+    public async Task<IActionResult> GetAddresses(Guid id)
+        => Ok(await repo.GetAddressesAsync(id));
+
+    [HttpPost("{id:guid}/addresses")]
+    public async Task<IActionResult> AddAddress(Guid id, [FromBody] AddAddressRequest req)
+    {
+        var addr = new ContactAddress
+        {
+            OrgId = OrgId, ContactId = id,
+            Address1 = req.Address1, Address2 = req.Address2,
+            City = req.City, State = req.State, Zip = req.Zip, Country = req.Country,
+            Type = req.Type, IsPrimary = req.IsPrimary,
+        };
+        return Ok(await repo.AddAddressAsync(addr));
+    }
+
+    [HttpDelete("{id:guid}/addresses/{addressId:guid}")]
+    [ProducesResponseType(204)]
+    public async Task<IActionResult> RemoveAddress(Guid id, Guid addressId)
+    {
+        var removed = await repo.RemoveAddressAsync(OrgId, id, addressId);
+        return removed ? NoContent() : NotFound();
+    }
+
+    // ── Notes ──────────────────────────────────────────────────────────────────
+
+    [HttpGet("{id:guid}/notes")]
+    public async Task<IActionResult> GetNotes(Guid id, [FromQuery] int from = 0, [FromQuery] int to = 20)
+    {
+        var (items, total) = await repo.GetNotesAsync(OrgId, id, from, to);
+        return Ok(Paged(items, total, from, to));
+    }
+
+    [HttpPost("{id:guid}/notes")]
+    public async Task<IActionResult> AddNote(Guid id, [FromBody] NoteBody req)
+    {
+        var note = new ContactNote { OrgId = OrgId, ContactId = id, AgentId = AgentId, Content = req.Body };
+        return Ok(await repo.AddNoteAsync(note));
+    }
+
+    [HttpPut("{id:guid}/notes/{noteId:guid}")]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> UpdateNote(Guid id, Guid noteId, [FromBody] NoteBody req)
+    {
+        var updated = await repo.UpdateNoteAsync(new ContactNote { Id = noteId, OrgId = OrgId, ContactId = id, Content = req.Body });
+        return updated is null ? NotFound() : Ok(updated);
+    }
+
+    [HttpDelete("{id:guid}/notes/{noteId:guid}")]
+    [ProducesResponseType(204)]
+    public async Task<IActionResult> DeleteNote(Guid id, Guid noteId)
+    {
+        var deleted = await repo.DeleteNoteAsync(OrgId, id, noteId);
+        return deleted ? NoContent() : NotFound();
+    }
+
+    // ── Tags ───────────────────────────────────────────────────────────────────
+
+    [HttpGet("{id:guid}/tags")]
+    public async Task<IActionResult> GetTags(Guid id)
+        => Ok(await repo.GetContactTagsAsync(id));
+
+    [HttpPost("{id:guid}/tags/{tagId:guid}")]
+    [ProducesResponseType(204)]
+    public async Task<IActionResult> AssignTag(Guid id, Guid tagId)
+    {
+        await repo.AssignTagAsync(OrgId, id, tagId, AgentId);
+        return NoContent();
+    }
+
+    [HttpDelete("{id:guid}/tags/{tagId:guid}")]
+    [ProducesResponseType(204)]
+    public async Task<IActionResult> UnassignTag(Guid id, Guid tagId)
+    {
+        await repo.UnassignTagAsync(id, tagId);
+        return NoContent();
+    }
+
+    // ── Contact types ──────────────────────────────────────────────────────────
+
+    [HttpGet("{id:guid}/types")]
+    public async Task<IActionResult> GetTypes(Guid id)
+        => Ok(await repo.GetContactTypesAsync(id));
+
+    [HttpPut("{id:guid}/types")]
+    [ProducesResponseType(204)]
+    public async Task<IActionResult> SetTypes(Guid id, [FromBody] SetTypesRequest req)
+    {
+        await repo.SetContactTypesAsync(OrgId, id, req.TypeIds, AgentId);
+        return NoContent();
+    }
+
+    // ── Shared agents ──────────────────────────────────────────────────────────
+
+    [HttpGet("{id:guid}/shared-agents")]
+    public async Task<IActionResult> GetSharedAgents(Guid id)
+        => Ok(await repo.GetSharedAgentsAsync(id));
+
+    [HttpPut("{id:guid}/shared-agents")]
+    [ProducesResponseType(204)]
+    public async Task<IActionResult> SetSharedAgents(Guid id, [FromBody] SetAgentsRequest req)
+    {
+        await repo.SetSharedAgentsAsync(OrgId, id, req.AgentIds);
+        return NoContent();
+    }
+
+    // ── Family members (legacy related-contacts) ───────────────────────────────
+
+    [HttpGet("{id:guid}/family")]
+    public async Task<IActionResult> GetFamilyMembers(Guid id)
+        => Ok(await repo.GetFamilyMembersAsync(id));
+
+    [HttpPost("{id:guid}/family")]
+    public async Task<IActionResult> AddFamilyMember(Guid id, [FromBody] FamilyMemberRequest req)
+    {
+        var m = new ContactFamilyMember
+        {
+            OrgId = OrgId, ContactId = id,
+            RelationshipTypeId = req.RelationshipTypeId,
+            FirstName = req.FirstName, LastName = req.LastName,
+            Email = req.Email, Birthday = req.Birthday, Notes = req.Notes,
+        };
+        return Ok(await repo.AddFamilyMemberAsync(m));
+    }
+
+    [HttpPut("{id:guid}/family/{memberId:guid}")]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> UpdateFamilyMember(Guid id, Guid memberId, [FromBody] FamilyMemberRequest req)
+    {
+        var m = new ContactFamilyMember
+        {
+            Id = memberId, OrgId = OrgId, ContactId = id,
+            RelationshipTypeId = req.RelationshipTypeId,
+            FirstName = req.FirstName, LastName = req.LastName,
+            Email = req.Email, Birthday = req.Birthday, Notes = req.Notes,
+        };
+        var updated = await repo.UpdateFamilyMemberAsync(m);
+        return updated is null ? NotFound() : Ok(updated);
+    }
+
+    [HttpDelete("{id:guid}/family/{memberId:guid}")]
+    [ProducesResponseType(204)]
+    public async Task<IActionResult> DeleteFamilyMember(Guid id, Guid memberId)
+    {
+        var deleted = await repo.DeleteFamilyMemberAsync(OrgId, id, memberId);
+        return deleted ? NoContent() : NotFound();
+    }
+
+    /// <summary>Promote a family member record to a full contact.</summary>
+    [HttpPost("{id:guid}/family/{memberId:guid}/convert")]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> ConvertFamilyMember(Guid id, Guid memberId, [FromBody] ConvertFamilyMemberRequest req)
+    {
+        var updated = await repo.ConvertFamilyMemberAsync(id, memberId, req.ConvertedContactId);
+        return updated is null ? NotFound() : Ok(updated);
+    }
+
+    // ── Lookups ────────────────────────────────────────────────────────────────
+
+    [HttpGet("lookup/tags")]
+    public async Task<IActionResult> GetTagDefs()
+        => Ok(await repo.GetTagDefsAsync(OrgId));
+
+    [HttpPost("lookup/tags")]
+    public async Task<IActionResult> CreateTagDef([FromBody] CreateTagDefRequest req)
+    {
+        var tag = new TagDefinition
+        {
+            OrgId = OrgId, Key = req.Key, Name = req.Name,
+            IsCompanyTag = req.IsCompanyTag, IsRestricted = req.IsRestricted, SortOrder = req.SortOrder,
+        };
+        return Ok(await repo.CreateTagDefAsync(tag));
+    }
+
+    [HttpDelete("lookup/tags/{tagId:guid}")]
+    [ProducesResponseType(204)]
+    public async Task<IActionResult> DeleteTagDef(Guid tagId)
+    {
+        var deleted = await repo.DeleteTagDefAsync(OrgId, tagId);
+        return deleted ? NoContent() : NotFound();
+    }
+
+    [HttpGet("lookup/types")]
+    public async Task<IActionResult> GetTypeDefs()
+        => Ok(await repo.GetTypeDefsAsync(OrgId));
+
+    [HttpGet("lookup/relationship-types")]
+    public async Task<IActionResult> GetRelationshipTypes()
+        => Ok(await repo.GetRelationshipTypesAsync());
+
+    [HttpGet("lookup/statuses")]
+    public async Task<IActionResult> GetStatusDefs()
+        => Ok(await repo.GetStatusDefsAsync(OrgId));
+
+    // ── Bulk ───────────────────────────────────────────────────────────────────
+
+    [HttpPost("bulk/status")]
+    public async Task<IActionResult> BulkStatus([FromBody] BulkStatusRequest req)
+    {
+        var count = await repo.BulkUpdateStatusAsync(OrgId, req.ContactIds, req.Status);
+        return Ok(new { updated = count });
+    }
+
+    [HttpPost("bulk/agent")]
+    public async Task<IActionResult> BulkAgent([FromBody] BulkAgentRequest req)
+    {
+        var count = await repo.BulkReassignAgentAsync(OrgId, req.ContactIds, req.AgentId);
+        return Ok(new { updated = count });
+    }
+
+    [HttpPost("bulk/tags")]
+    public async Task<IActionResult> BulkTags([FromBody] BulkTagsRequest req)
+    {
+        var count = await repo.BulkAssignTagsAsync(OrgId, req.ContactIds, req.TagIds);
+        return Ok(new { assigned = count });
+    }
+}

@@ -1,0 +1,192 @@
+using Dapper;
+using VelocityCRM.Core.Auth;
+using VelocityCRM.Data.Common;
+
+namespace VelocityCRM.Data.Auth;
+
+public class TokenRepository(DbConnectionFactory db) : ITokenRepository
+{
+    private static class Sql
+    {
+        // ── Refresh tokens ────────────────────────────────────────────────────────
+        internal const string StoreRefresh = """
+            INSERT INTO auth.refresh_tokens
+                (agent_id, org_id, token_hash, expires_at, ip_address, user_agent)
+            VALUES (@AgentId, @OrgId, @TokenHash, @ExpiresAt, @IpAddress, @UserAgent)
+            """;
+
+        internal const string ValidateRefresh = """
+            SELECT agent_id, org_id
+              FROM auth.refresh_tokens
+             WHERE token_hash = @TokenHash
+               AND revoked_at IS NULL
+               AND expires_at > now()
+            """;
+
+        internal const string RevokeRefresh = """
+            UPDATE auth.refresh_tokens SET revoked_at = now()
+             WHERE token_hash = @TokenHash AND revoked_at IS NULL
+            """;
+
+        internal const string RevokeAllRefresh = """
+            UPDATE auth.refresh_tokens SET revoked_at = now()
+             WHERE agent_id = @AgentId AND revoked_at IS NULL
+            """;
+
+        // ── Password reset tokens ─────────────────────────────────────────────────
+        internal const string StorePasswordReset = """
+            INSERT INTO auth.password_reset_tokens (agent_id, token_hash, expires_at)
+            VALUES (@AgentId, @TokenHash, @ExpiresAt)
+            """;
+
+        internal const string ValidatePasswordReset = """
+            SELECT agent_id
+              FROM auth.password_reset_tokens
+             WHERE token_hash = @TokenHash
+               AND used_at IS NULL
+               AND expires_at > now()
+            """;
+
+        internal const string MarkPasswordResetUsed = """
+            UPDATE auth.password_reset_tokens SET used_at = now()
+             WHERE token_hash = @TokenHash AND used_at IS NULL
+            """;
+
+        // ── Invite tokens ─────────────────────────────────────────────────────────
+        internal const string StoreInvite = """
+            INSERT INTO auth.invite_tokens (agent_id, token_hash, expires_at)
+            VALUES (@AgentId, @TokenHash, @ExpiresAt)
+            """;
+
+        internal const string ValidateInvite = """
+            SELECT agent_id
+              FROM auth.invite_tokens
+             WHERE token_hash = @TokenHash
+               AND used_at IS NULL
+               AND expires_at > now()
+            """;
+
+        internal const string MarkInviteUsed = """
+            UPDATE auth.invite_tokens SET used_at = now()
+             WHERE token_hash = @TokenHash AND used_at IS NULL
+            """;
+
+        // ── Impersonation tokens ──────────────────────────────────────────────────
+        internal const string StoreImpersonate = """
+            INSERT INTO auth.impersonate_tokens
+                (target_agent_id, created_by, token_hash, expires_at)
+            VALUES (@TargetAgentId, @CreatedBy, @TokenHash, @ExpiresAt)
+            """;
+
+        internal const string ValidateImpersonate = """
+            SELECT target_agent_id, created_by
+              FROM auth.impersonate_tokens
+             WHERE token_hash = @TokenHash
+               AND used_at IS NULL
+               AND expires_at > now()
+            """;
+
+        internal const string MarkImpersonateUsed = """
+            UPDATE auth.impersonate_tokens SET used_at = now()
+             WHERE token_hash = @TokenHash AND used_at IS NULL
+            """;
+    }
+
+    // ── Refresh tokens ────────────────────────────────────────────────────────────
+
+    public async Task StoreRefreshTokenAsync(Guid agentId, Guid orgId, string tokenHash,
+        DateTime expiresAt, string? ipAddress, string? userAgent)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync(Sql.StoreRefresh,
+            new { AgentId = agentId, OrgId = orgId, TokenHash = tokenHash,
+                  ExpiresAt = expiresAt, IpAddress = ipAddress, UserAgent = userAgent });
+    }
+
+    public async Task<(Guid AgentId, Guid OrgId)?> ValidateRefreshTokenAsync(string tokenHash)
+    {
+        using var conn = db.Create();
+        return await conn.QuerySingleOrDefaultAsync<(Guid, Guid)?>(Sql.ValidateRefresh,
+            new { TokenHash = tokenHash });
+    }
+
+    public async Task RevokeRefreshTokenAsync(string tokenHash)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync(Sql.RevokeRefresh, new { TokenHash = tokenHash });
+    }
+
+    public async Task RevokeAllRefreshTokensAsync(Guid agentId)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync(Sql.RevokeAllRefresh, new { AgentId = agentId });
+    }
+
+    // ── Password reset tokens ─────────────────────────────────────────────────────
+
+    public async Task StorePasswordResetTokenAsync(Guid agentId, string tokenHash, DateTime expiresAt)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync(Sql.StorePasswordReset,
+            new { AgentId = agentId, TokenHash = tokenHash, ExpiresAt = expiresAt });
+    }
+
+    public async Task<Guid?> ValidatePasswordResetTokenAsync(string tokenHash)
+    {
+        using var conn = db.Create();
+        return await conn.QuerySingleOrDefaultAsync<Guid?>(Sql.ValidatePasswordReset,
+            new { TokenHash = tokenHash });
+    }
+
+    public async Task MarkPasswordResetTokenUsedAsync(string tokenHash)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync(Sql.MarkPasswordResetUsed, new { TokenHash = tokenHash });
+    }
+
+    // ── Invite tokens ─────────────────────────────────────────────────────────────
+
+    public async Task StoreInviteTokenAsync(Guid agentId, string tokenHash, DateTime expiresAt)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync(Sql.StoreInvite,
+            new { AgentId = agentId, TokenHash = tokenHash, ExpiresAt = expiresAt });
+    }
+
+    public async Task<Guid?> ValidateInviteTokenAsync(string tokenHash)
+    {
+        using var conn = db.Create();
+        return await conn.QuerySingleOrDefaultAsync<Guid?>(Sql.ValidateInvite,
+            new { TokenHash = tokenHash });
+    }
+
+    public async Task MarkInviteTokenUsedAsync(string tokenHash)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync(Sql.MarkInviteUsed, new { TokenHash = tokenHash });
+    }
+
+    // ── Impersonation tokens ──────────────────────────────────────────────────────
+
+    public async Task StoreImpersonateTokenAsync(Guid targetAgentId, Guid createdBy,
+        string tokenHash, DateTime expiresAt)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync(Sql.StoreImpersonate,
+            new { TargetAgentId = targetAgentId, CreatedBy = createdBy,
+                  TokenHash = tokenHash, ExpiresAt = expiresAt });
+    }
+
+    public async Task<(Guid TargetAgentId, Guid CreatedBy)?> ValidateImpersonateTokenAsync(string tokenHash)
+    {
+        using var conn = db.Create();
+        return await conn.QuerySingleOrDefaultAsync<(Guid, Guid)?>(Sql.ValidateImpersonate,
+            new { TokenHash = tokenHash });
+    }
+
+    public async Task MarkImpersonateTokenUsedAsync(string tokenHash)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync(Sql.MarkImpersonateUsed, new { TokenHash = tokenHash });
+    }
+}

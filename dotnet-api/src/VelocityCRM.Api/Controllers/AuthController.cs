@@ -2,8 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using VelocityCRM.Core.Entities;
-using VelocityCRM.Core.Interfaces;
+using VelocityCRM.Core.Auth;
 
 namespace VelocityCRM.Api.Controllers;
 

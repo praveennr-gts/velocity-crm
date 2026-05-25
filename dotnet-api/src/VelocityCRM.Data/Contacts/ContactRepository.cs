@@ -1,0 +1,732 @@
+using Dapper;
+using VelocityCRM.Core.Contacts;
+using VelocityCRM.Data.Common;
+
+namespace VelocityCRM.Data.Contacts;
+
+public class ContactRepository(DbConnectionFactory factory) : IContactRepository
+{
+    private static class Sql
+    {
+        // ── Core CRUD ──────────────────────────────────────────────────────────────
+        internal static string BuildList(string orderByCol, string dir) => $"""
+            SELECT *, COUNT(*) OVER() AS total_count
+            FROM contacts
+            WHERE org_id = @OrgId
+              AND deleted_at IS NULL
+              AND (@SearchTerm IS NULL OR search_tsv @@ plainto_tsquery('english', @SearchTerm))
+              AND (@Status  IS NULL OR status   = @Status)
+              AND (@AgentId IS NULL OR agent_id = @AgentId)
+            ORDER BY {orderByCol} {dir}
+            LIMIT @Take OFFSET @Skip
+            """;
+
+        internal const string Get = """
+            SELECT * FROM contacts WHERE id = @Id AND org_id = @OrgId AND deleted_at IS NULL;
+            SELECT * FROM contact_emails    WHERE contact_id = @Id ORDER BY is_primary DESC;
+            SELECT * FROM contact_phones    WHERE contact_id = @Id ORDER BY is_primary DESC;
+            SELECT * FROM contact_addresses WHERE contact_id = @Id ORDER BY is_primary DESC;
+            SELECT td.* FROM tag_definitions td
+              JOIN contact_tags ct ON td.id = ct.tag_id
+              WHERE ct.contact_id = @Id AND ct.is_active = true
+              ORDER BY td.sort_order;
+            SELECT ctd.* FROM contact_type_definitions ctd
+              JOIN contact_contact_types cct ON ctd.id = cct.type_id
+              WHERE cct.contact_id = @Id
+              ORDER BY ctd.sort_order;
+            SELECT * FROM contact_shared_agents WHERE contact_id = @Id ORDER BY date_assigned DESC;
+            SELECT * FROM people WHERE contact_id = @Id AND deleted_at IS NULL ORDER BY sort_order, created_at;
+            """;
+
+        internal const string Create = """
+            INSERT INTO contacts
+              (id, org_id, agent_id,
+               display_as, name, first_name, last_name,
+               email, phone1, phone1_type, phone2, phone2_type,
+               company, title,
+               address, city, state, zip, country,
+               status, source, score, notes,
+               birthday, added_date, last_contact,
+               social, social_type,
+               sync_id, resource_name,
+               types, tag_labels, group_labels,
+               parent_contact_id, website_id)
+            VALUES
+              (@Id, @OrgId, @AgentId,
+               @DisplayAs, @Name, @FirstName, @LastName,
+               @Email, @Phone1, @Phone1Type, @Phone2, @Phone2Type,
+               @Company, @Title,
+               @Address, @City, @State, @Zip, @Country,
+               @Status, @Source, @Score, @Notes,
+               @Birthday, @AddedDate, @LastContact,
+               @Social, @SocialType,
+               @SyncId, @ResourceName,
+               @Types, @TagLabels, @GroupLabels,
+               @ParentContactId, @WebsiteId)
+            RETURNING *
+            """;
+
+        internal const string Update = """
+            UPDATE contacts SET
+              agent_id          = @AgentId,
+              display_as        = @DisplayAs,
+              name              = @Name,
+              first_name        = @FirstName,
+              last_name         = @LastName,
+              email             = @Email,
+              phone1            = @Phone1,
+              phone1_type       = @Phone1Type,
+              phone2            = @Phone2,
+              phone2_type       = @Phone2Type,
+              company           = @Company,
+              title             = @Title,
+              address           = @Address,
+              city              = @City,
+              state             = @State,
+              zip               = @Zip,
+              country           = @Country,
+              status            = @Status,
+              source            = @Source,
+              score             = @Score,
+              notes             = @Notes,
+              birthday          = @Birthday,
+              added_date        = @AddedDate,
+              last_contact      = @LastContact,
+              social            = @Social,
+              social_type       = @SocialType,
+              sync_id           = @SyncId,
+              resource_name     = @ResourceName,
+              types             = @Types,
+              tag_labels        = @TagLabels,
+              group_labels      = @GroupLabels,
+              parent_contact_id = @ParentContactId,
+              website_id        = @WebsiteId
+            WHERE id = @Id AND org_id = @OrgId AND deleted_at IS NULL
+            RETURNING *
+            """;
+
+        internal const string Delete = """
+            UPDATE contacts SET deleted_at = now()
+            WHERE id = @Id AND org_id = @OrgId AND deleted_at IS NULL
+            """;
+
+        // ── Emails ─────────────────────────────────────────────────────────────────
+        internal const string GetEmails = """
+            SELECT * FROM contact_emails
+            WHERE contact_id = @Id ORDER BY is_primary DESC
+            """;
+
+        internal const string AddEmail = """
+            INSERT INTO contact_emails (id, org_id, contact_id, email, type, is_primary)
+            VALUES (@Id, @OrgId, @ContactId, @Email, @Type, @IsPrimary)
+            RETURNING *
+            """;
+
+        internal const string RemoveEmail = """
+            DELETE FROM contact_emails
+            WHERE id = @EmailId AND contact_id = @ContactId AND org_id = @OrgId
+            """;
+
+        // ── Phones ─────────────────────────────────────────────────────────────────
+        internal const string GetPhones = """
+            SELECT * FROM contact_phones
+            WHERE contact_id = @Id ORDER BY is_primary DESC
+            """;
+
+        internal const string AddPhone = """
+            INSERT INTO contact_phones (id, org_id, contact_id, phone, type, is_primary)
+            VALUES (@Id, @OrgId, @ContactId, @Phone, @Type, @IsPrimary)
+            RETURNING *
+            """;
+
+        internal const string RemovePhone = """
+            DELETE FROM contact_phones
+            WHERE id = @PhoneId AND contact_id = @ContactId AND org_id = @OrgId
+            """;
+
+        // ── Addresses ──────────────────────────────────────────────────────────────
+        internal const string GetAddresses = """
+            SELECT * FROM contact_addresses
+            WHERE contact_id = @Id ORDER BY is_primary DESC
+            """;
+
+        internal const string AddAddress = """
+            INSERT INTO contact_addresses
+              (id, org_id, contact_id, type, address1, address2, city, state, zip, country, is_primary)
+            VALUES
+              (@Id, @OrgId, @ContactId, @Type, @Address1, @Address2, @City, @State, @Zip, @Country, @IsPrimary)
+            RETURNING *
+            """;
+
+        internal const string RemoveAddress = """
+            DELETE FROM contact_addresses
+            WHERE id = @AddressId AND contact_id = @ContactId AND org_id = @OrgId
+            """;
+
+        // ── Notes ──────────────────────────────────────────────────────────────────
+        internal const string GetNotes = """
+            SELECT *, COUNT(*) OVER() AS total_count
+            FROM contact_notes
+            WHERE contact_id = @ContactId AND org_id = @OrgId
+            ORDER BY created_at DESC
+            LIMIT @Take OFFSET @Skip
+            """;
+
+        internal const string AddNote = """
+            INSERT INTO contact_notes (id, org_id, contact_id, agent_id, content)
+            VALUES (@Id, @OrgId, @ContactId, @AgentId, @Content)
+            RETURNING *
+            """;
+
+        internal const string UpdateNote = """
+            UPDATE contact_notes SET content = @Content
+            WHERE id = @Id AND contact_id = @ContactId AND org_id = @OrgId
+            RETURNING *
+            """;
+
+        internal const string DeleteNote = """
+            DELETE FROM contact_notes
+            WHERE id = @Id AND contact_id = @ContactId AND org_id = @OrgId
+            """;
+
+        // ── Tags ───────────────────────────────────────────────────────────────────
+        internal const string GetContactTags = """
+            SELECT td.* FROM tag_definitions td
+            JOIN contact_tags ct ON td.id = ct.tag_id
+            WHERE ct.contact_id = @Id AND ct.is_active = true
+            ORDER BY td.sort_order
+            """;
+
+        internal const string AssignTag = """
+            INSERT INTO contact_tags (id, org_id, contact_id, tag_id, is_active, assigned_by_agent_id)
+            VALUES (gen_random_uuid(), @OrgId, @ContactId, @TagId, true, @AssignedBy)
+            ON CONFLICT (contact_id, tag_id) DO UPDATE SET is_active = true, assigned_by_agent_id = @AssignedBy
+            """;
+
+        internal const string UnassignTag = """
+            UPDATE contact_tags SET is_active = false
+            WHERE contact_id = @ContactId AND tag_id = @TagId
+            """;
+
+        // ── Contact types ──────────────────────────────────────────────────────────
+        internal const string GetContactTypes = """
+            SELECT ctd.* FROM contact_type_definitions ctd
+            JOIN contact_contact_types cct ON ctd.id = cct.type_id
+            WHERE cct.contact_id = @Id
+            ORDER BY ctd.sort_order
+            """;
+
+        internal const string DeleteContactTypes = """
+            DELETE FROM contact_contact_types WHERE contact_id = @ContactId
+            """;
+
+        internal const string InsertContactType = """
+            INSERT INTO contact_contact_types (contact_id, contact_type_id, org_id)
+            VALUES (@ContactId, @TypeId, @OrgId)
+            ON CONFLICT DO NOTHING
+            """;
+
+        // ── Shared agents ──────────────────────────────────────────────────────────
+        internal const string GetSharedAgents = """
+            SELECT * FROM contact_shared_agents
+            WHERE contact_id = @Id ORDER BY date_assigned DESC
+            """;
+
+        internal const string DeleteSharedAgents = """
+            DELETE FROM contact_shared_agents WHERE contact_id = @ContactId AND org_id = @OrgId
+            """;
+
+        internal const string InsertSharedAgent = """
+            INSERT INTO contact_shared_agents (id, org_id, contact_id, agent_id, assignment_type)
+            VALUES (gen_random_uuid(), @OrgId, @ContactId, @AgentId, 'secondary-owner')
+            ON CONFLICT (contact_id, agent_id) DO NOTHING
+            """;
+
+        // ── Family members ─────────────────────────────────────────────────────────
+        internal const string GetFamilyMembers = """
+            SELECT * FROM contact_family_members WHERE contact_id = @Id ORDER BY created_at
+            """;
+
+        internal const string AddFamilyMember = """
+            INSERT INTO contact_family_members
+              (id, org_id, contact_id, relationship_type_id, first_name, last_name, email, birthday, notes)
+            VALUES
+              (@Id, @OrgId, @ContactId, @RelationshipTypeId, @FirstName, @LastName, @Email, @Birthday, @Notes)
+            RETURNING *
+            """;
+
+        internal const string UpdateFamilyMember = """
+            UPDATE contact_family_members SET
+              relationship_type_id = @RelationshipTypeId,
+              first_name = @FirstName,
+              last_name  = @LastName,
+              email      = @Email,
+              birthday   = @Birthday,
+              notes      = @Notes
+            WHERE id = @Id AND contact_id = @ContactId AND org_id = @OrgId
+            RETURNING *
+            """;
+
+        internal const string DeleteFamilyMember = """
+            DELETE FROM contact_family_members
+            WHERE id = @Id AND contact_id = @ContactId AND org_id = @OrgId
+            """;
+
+        internal const string ConvertFamilyMember = """
+            UPDATE contact_family_members SET converted_contact_id = @ConvertedId
+            WHERE id = @Id AND contact_id = @ContactId
+            RETURNING *
+            """;
+
+        // ── Lookups ────────────────────────────────────────────────────────────────
+        internal const string GetTagDefs = """
+            SELECT * FROM tag_definitions
+            WHERE org_id = @OrgId OR org_id IS NULL
+            ORDER BY sort_order
+            """;
+
+        internal const string CreateTagDef = """
+            INSERT INTO tag_definitions
+              (id, org_id, key, name, is_predefined, is_company_tag, is_restricted, is_role_tag, sort_order)
+            VALUES
+              (@Id, @OrgId, @Key, @Name, @IsPredefined, @IsCompanyTag, @IsRestricted, @IsRoleTag, @SortOrder)
+            RETURNING *
+            """;
+
+        internal const string DeleteTagDef = """
+            DELETE FROM tag_definitions WHERE id = @Id AND org_id = @OrgId
+            """;
+
+        internal const string GetTypeDefs = """
+            SELECT * FROM contact_type_definitions
+            WHERE org_id = @OrgId OR org_id IS NULL
+            ORDER BY sort_order
+            """;
+
+        internal const string GetRelationshipTypes = """
+            SELECT * FROM contact_relationship_types ORDER BY sort_order
+            """;
+
+        internal const string GetStatusDefs = """
+            SELECT * FROM contact_status_definitions
+            WHERE (org_id = @OrgId OR org_id IS NULL) AND is_active = true
+            ORDER BY sort_order
+            """;
+
+        // ── Bulk ───────────────────────────────────────────────────────────────────
+        internal const string BulkUpdateStatus = """
+            UPDATE contacts SET status = @Status
+            WHERE org_id = @OrgId AND id = ANY(@Ids) AND deleted_at IS NULL
+            """;
+
+        // ── People (household sub-records) ─────────────────────────────────────────
+        internal const string GetPeople = """
+            SELECT * FROM people WHERE contact_id = @ContactId AND deleted_at IS NULL ORDER BY sort_order, created_at
+            """;
+
+        internal const string AddPerson = """
+            INSERT INTO people
+              (contact_id, role, name, email, phone1, phone1_type, phone2, phone2_type,
+               company, title, birthday, address, city, state, zip, country,
+               social, social_type, sync_id, resource_name, sort_order)
+            VALUES
+              (@ContactId, @Role, @Name, @Email, @Phone1, @Phone1Type, @Phone2, @Phone2Type,
+               @Company, @Title, @Birthday, @Address, @City, @State, @Zip, @Country,
+               @Social, @SocialType, @SyncId, @ResourceName, @SortOrder)
+            RETURNING *
+            """;
+
+        internal const string UpdatePerson = """
+            UPDATE people SET
+              role        = @Role,
+              name        = @Name,
+              email       = @Email,
+              phone1      = @Phone1,
+              phone1_type = @Phone1Type,
+              phone2      = @Phone2,
+              phone2_type = @Phone2Type,
+              company     = @Company,
+              title       = @Title,
+              birthday    = @Birthday,
+              address     = @Address,
+              city        = @City,
+              state       = @State,
+              zip         = @Zip,
+              country     = @Country,
+              social      = @Social,
+              social_type = @SocialType,
+              sync_id     = @SyncId,
+              resource_name = @ResourceName,
+              sort_order  = @SortOrder
+            WHERE id = @Id AND contact_id = @ContactId AND deleted_at IS NULL
+            RETURNING *
+            """;
+
+        internal const string DeletePerson = """
+            UPDATE people SET deleted_at = now()
+            WHERE id = @PersonId AND contact_id = @ContactId AND deleted_at IS NULL
+            """;
+
+        internal const string BulkReassignAgent = """
+            UPDATE contacts SET agent_id = @AgentId
+            WHERE org_id = @OrgId AND id = ANY(@Ids) AND deleted_at IS NULL
+            """;
+
+        internal const string BulkAssignTags = """
+            INSERT INTO contact_tags (id, org_id, contact_id, tag_id, is_active)
+            SELECT gen_random_uuid(), @OrgId, c.id, t.id, true
+            FROM unnest(@ContactIds::uuid[]) c(id)
+            CROSS JOIN unnest(@TagIds::uuid[]) t(id)
+            ON CONFLICT (contact_id, tag_id) DO UPDATE SET is_active = true
+            """;
+    }
+
+    // ── Core CRUD ──────────────────────────────────────────────────────────────
+
+    public async Task<(IEnumerable<Contact> Items, int Total)> ListAsync(Guid orgId, ContactListFilter filter)
+    {
+        var orderByCol = filter.OrderBy switch
+        {
+            "name"         => "name",
+            "email"        => "email",
+            "status"       => "status",
+            "score"        => "score",
+            "last_contact" => "last_contact",
+            "company"      => "company",
+            _              => "created_at"
+        };
+
+        using var conn = factory.Create();
+        var rows = (await conn.QueryAsync<ContactWithTotal>(
+            Sql.BuildList(orderByCol, filter.OrderAscending ? "ASC" : "DESC"),
+            new
+            {
+                OrgId          = orgId,
+                filter.SearchTerm,
+                filter.Status,
+                filter.AgentId,
+                Take           = filter.To - filter.From,
+                Skip           = filter.From
+            })).ToList();
+
+        return (rows.Cast<Contact>(), rows.FirstOrDefault()?.TotalCount ?? 0);
+    }
+
+    public async Task<ContactDetail?> GetAsync(Guid orgId, Guid id)
+    {
+        using var conn  = factory.Create();
+        using var multi = await conn.QueryMultipleAsync(Sql.Get, new { Id = id, OrgId = orgId });
+
+        var contact = await multi.ReadSingleOrDefaultAsync<ContactDetail>();
+        if (contact is null) return null;
+
+        contact.Emails       = (await multi.ReadAsync<ContactEmail>()).ToList();
+        contact.Phones       = (await multi.ReadAsync<ContactPhone>()).ToList();
+        contact.Addresses    = (await multi.ReadAsync<ContactAddress>()).ToList();
+        contact.Tags         = (await multi.ReadAsync<TagDefinition>()).ToList();
+        contact.ContactTypes = (await multi.ReadAsync<ContactTypeDef>()).ToList();
+        contact.SharedAgents = (await multi.ReadAsync<ContactSharedAgent>()).ToList();
+        contact.People       = (await multi.ReadAsync<ContactPerson>()).ToList();
+
+        return contact;
+    }
+
+    public async Task<Contact> CreateAsync(Contact c)
+    {
+        if (c.Id == Guid.Empty) c.Id = Guid.NewGuid();
+        using var conn = factory.Create();
+        return await conn.QuerySingleAsync<Contact>(Sql.Create, c);
+    }
+
+    public async Task<Contact?> UpdateAsync(Contact c)
+    {
+        using var conn = factory.Create();
+        return await conn.QuerySingleOrDefaultAsync<Contact>(Sql.Update, c);
+    }
+
+    public async Task<bool> DeleteAsync(Guid orgId, Guid id)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.Delete, new { Id = id, OrgId = orgId }) > 0;
+    }
+
+    // ── Emails ─────────────────────────────────────────────────────────────────
+
+    public async Task<IEnumerable<ContactEmail>> GetEmailsAsync(Guid contactId)
+    {
+        using var conn = factory.Create();
+        return await conn.QueryAsync<ContactEmail>(Sql.GetEmails, new { Id = contactId });
+    }
+
+    public async Task<ContactEmail> AddEmailAsync(ContactEmail e)
+    {
+        if (e.Id == Guid.Empty) e.Id = Guid.NewGuid();
+        using var conn = factory.Create();
+        return await conn.QuerySingleAsync<ContactEmail>(Sql.AddEmail, e);
+    }
+
+    public async Task<bool> RemoveEmailAsync(Guid orgId, Guid contactId, Guid emailId)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.RemoveEmail,
+            new { EmailId = emailId, ContactId = contactId, OrgId = orgId }) > 0;
+    }
+
+    // ── Phones ─────────────────────────────────────────────────────────────────
+
+    public async Task<IEnumerable<ContactPhone>> GetPhonesAsync(Guid contactId)
+    {
+        using var conn = factory.Create();
+        return await conn.QueryAsync<ContactPhone>(Sql.GetPhones, new { Id = contactId });
+    }
+
+    public async Task<ContactPhone> AddPhoneAsync(ContactPhone p)
+    {
+        if (p.Id == Guid.Empty) p.Id = Guid.NewGuid();
+        using var conn = factory.Create();
+        return await conn.QuerySingleAsync<ContactPhone>(Sql.AddPhone, p);
+    }
+
+    public async Task<bool> RemovePhoneAsync(Guid orgId, Guid contactId, Guid phoneId)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.RemovePhone,
+            new { PhoneId = phoneId, ContactId = contactId, OrgId = orgId }) > 0;
+    }
+
+    // ── Addresses ──────────────────────────────────────────────────────────────
+
+    public async Task<IEnumerable<ContactAddress>> GetAddressesAsync(Guid contactId)
+    {
+        using var conn = factory.Create();
+        return await conn.QueryAsync<ContactAddress>(Sql.GetAddresses, new { Id = contactId });
+    }
+
+    public async Task<ContactAddress> AddAddressAsync(ContactAddress a)
+    {
+        if (a.Id == Guid.Empty) a.Id = Guid.NewGuid();
+        using var conn = factory.Create();
+        return await conn.QuerySingleAsync<ContactAddress>(Sql.AddAddress, a);
+    }
+
+    public async Task<bool> RemoveAddressAsync(Guid orgId, Guid contactId, Guid addressId)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.RemoveAddress,
+            new { AddressId = addressId, ContactId = contactId, OrgId = orgId }) > 0;
+    }
+
+    // ── Notes ──────────────────────────────────────────────────────────────────
+
+    public async Task<(IEnumerable<ContactNote> Items, int Total)> GetNotesAsync(Guid orgId, Guid contactId, int from, int to)
+    {
+        using var conn = factory.Create();
+        var rows = (await conn.QueryAsync<NoteWithTotal>(Sql.GetNotes,
+            new { ContactId = contactId, OrgId = orgId, Take = to - from, Skip = from })).ToList();
+        return (rows.Cast<ContactNote>(), rows.FirstOrDefault()?.TotalCount ?? 0);
+    }
+
+    public async Task<ContactNote> AddNoteAsync(ContactNote n)
+    {
+        if (n.Id == Guid.Empty) n.Id = Guid.NewGuid();
+        using var conn = factory.Create();
+        return await conn.QuerySingleAsync<ContactNote>(Sql.AddNote, n);
+    }
+
+    public async Task<ContactNote?> UpdateNoteAsync(ContactNote n)
+    {
+        using var conn = factory.Create();
+        return await conn.QuerySingleOrDefaultAsync<ContactNote>(Sql.UpdateNote, n);
+    }
+
+    public async Task<bool> DeleteNoteAsync(Guid orgId, Guid contactId, Guid noteId)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.DeleteNote,
+            new { Id = noteId, ContactId = contactId, OrgId = orgId }) > 0;
+    }
+
+    // ── Tags ───────────────────────────────────────────────────────────────────
+
+    public async Task<IEnumerable<TagDefinition>> GetContactTagsAsync(Guid contactId)
+    {
+        using var conn = factory.Create();
+        return await conn.QueryAsync<TagDefinition>(Sql.GetContactTags, new { Id = contactId });
+    }
+
+    public async Task<bool> AssignTagAsync(Guid orgId, Guid contactId, Guid tagId, Guid? assignedByAgentId)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.AssignTag,
+            new { OrgId = orgId, ContactId = contactId, TagId = tagId, AssignedBy = assignedByAgentId }) > 0;
+    }
+
+    public async Task<bool> UnassignTagAsync(Guid contactId, Guid tagId)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.UnassignTag,
+            new { ContactId = contactId, TagId = tagId }) > 0;
+    }
+
+    // ── Contact types ──────────────────────────────────────────────────────────
+
+    public async Task<IEnumerable<ContactTypeDef>> GetContactTypesAsync(Guid contactId)
+    {
+        using var conn = factory.Create();
+        return await conn.QueryAsync<ContactTypeDef>(Sql.GetContactTypes, new { Id = contactId });
+    }
+
+    public async Task SetContactTypesAsync(Guid orgId, Guid contactId, IEnumerable<Guid> typeIds, Guid? assignedByAgentId)
+    {
+        using var conn = factory.Create();
+        await conn.ExecuteAsync(Sql.DeleteContactTypes, new { ContactId = contactId });
+        foreach (var typeId in typeIds)
+            await conn.ExecuteAsync(Sql.InsertContactType,
+                new { ContactId = contactId, TypeId = typeId, OrgId = orgId });
+    }
+
+    // ── Shared agents ──────────────────────────────────────────────────────────
+
+    public async Task<IEnumerable<ContactSharedAgent>> GetSharedAgentsAsync(Guid contactId)
+    {
+        using var conn = factory.Create();
+        return await conn.QueryAsync<ContactSharedAgent>(Sql.GetSharedAgents, new { Id = contactId });
+    }
+
+    public async Task SetSharedAgentsAsync(Guid orgId, Guid contactId, IEnumerable<Guid> agentIds)
+    {
+        using var conn = factory.Create();
+        await conn.ExecuteAsync(Sql.DeleteSharedAgents, new { ContactId = contactId, OrgId = orgId });
+        foreach (var agentId in agentIds)
+            await conn.ExecuteAsync(Sql.InsertSharedAgent,
+                new { OrgId = orgId, ContactId = contactId, AgentId = agentId });
+    }
+
+    // ── Family members ─────────────────────────────────────────────────────────
+
+    public async Task<IEnumerable<ContactFamilyMember>> GetFamilyMembersAsync(Guid contactId)
+    {
+        using var conn = factory.Create();
+        return await conn.QueryAsync<ContactFamilyMember>(Sql.GetFamilyMembers, new { Id = contactId });
+    }
+
+    public async Task<ContactFamilyMember> AddFamilyMemberAsync(ContactFamilyMember m)
+    {
+        if (m.Id == Guid.Empty) m.Id = Guid.NewGuid();
+        using var conn = factory.Create();
+        return await conn.QuerySingleAsync<ContactFamilyMember>(Sql.AddFamilyMember, m);
+    }
+
+    public async Task<ContactFamilyMember?> UpdateFamilyMemberAsync(ContactFamilyMember m)
+    {
+        using var conn = factory.Create();
+        return await conn.QuerySingleOrDefaultAsync<ContactFamilyMember>(Sql.UpdateFamilyMember, m);
+    }
+
+    public async Task<bool> DeleteFamilyMemberAsync(Guid orgId, Guid contactId, Guid memberId)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.DeleteFamilyMember,
+            new { Id = memberId, ContactId = contactId, OrgId = orgId }) > 0;
+    }
+
+    public async Task<ContactFamilyMember?> ConvertFamilyMemberAsync(Guid contactId, Guid memberId, Guid convertedContactId)
+    {
+        using var conn = factory.Create();
+        return await conn.QuerySingleOrDefaultAsync<ContactFamilyMember>(Sql.ConvertFamilyMember,
+            new { Id = memberId, ContactId = contactId, ConvertedId = convertedContactId });
+    }
+
+    // ── People (household sub-records) ────────────────────────────────────────
+
+    public async Task<IEnumerable<ContactPerson>> GetPeopleAsync(Guid contactId)
+    {
+        using var conn = factory.Create();
+        return await conn.QueryAsync<ContactPerson>(Sql.GetPeople, new { ContactId = contactId });
+    }
+
+    public async Task<ContactPerson> AddPersonAsync(ContactPerson p)
+    {
+        using var conn = factory.Create();
+        return await conn.QuerySingleAsync<ContactPerson>(Sql.AddPerson, p);
+    }
+
+    public async Task<ContactPerson?> UpdatePersonAsync(ContactPerson p)
+    {
+        using var conn = factory.Create();
+        return await conn.QuerySingleOrDefaultAsync<ContactPerson>(Sql.UpdatePerson, p);
+    }
+
+    public async Task<bool> DeletePersonAsync(Guid contactId, Guid personId)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.DeletePerson,
+            new { PersonId = personId, ContactId = contactId }) > 0;
+    }
+
+    // ── Lookups ────────────────────────────────────────────────────────────────
+
+    public async Task<IEnumerable<TagDefinition>> GetTagDefsAsync(Guid orgId)
+    {
+        using var conn = factory.Create();
+        return await conn.QueryAsync<TagDefinition>(Sql.GetTagDefs, new { OrgId = orgId });
+    }
+
+    public async Task<TagDefinition> CreateTagDefAsync(TagDefinition t)
+    {
+        if (t.Id == Guid.Empty) t.Id = Guid.NewGuid();
+        using var conn = factory.Create();
+        return await conn.QuerySingleAsync<TagDefinition>(Sql.CreateTagDef, t);
+    }
+
+    public async Task<bool> DeleteTagDefAsync(Guid orgId, Guid id)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.DeleteTagDef, new { Id = id, OrgId = orgId }) > 0;
+    }
+
+    public async Task<IEnumerable<ContactTypeDef>> GetTypeDefsAsync(Guid orgId)
+    {
+        using var conn = factory.Create();
+        return await conn.QueryAsync<ContactTypeDef>(Sql.GetTypeDefs, new { OrgId = orgId });
+    }
+
+    public async Task<IEnumerable<ContactRelationshipType>> GetRelationshipTypesAsync()
+    {
+        using var conn = factory.Create();
+        return await conn.QueryAsync<ContactRelationshipType>(Sql.GetRelationshipTypes);
+    }
+
+    public async Task<IEnumerable<ContactStatusDef>> GetStatusDefsAsync(Guid orgId)
+    {
+        using var conn = factory.Create();
+        return await conn.QueryAsync<ContactStatusDef>(Sql.GetStatusDefs, new { OrgId = orgId });
+    }
+
+    // ── Bulk ───────────────────────────────────────────────────────────────────
+
+    public async Task<int> BulkUpdateStatusAsync(Guid orgId, IEnumerable<Guid> ids, string status)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.BulkUpdateStatus,
+            new { OrgId = orgId, Ids = ids.ToArray(), Status = status });
+    }
+
+    public async Task<int> BulkReassignAgentAsync(Guid orgId, IEnumerable<Guid> ids, Guid agentId)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.BulkReassignAgent,
+            new { OrgId = orgId, Ids = ids.ToArray(), AgentId = agentId });
+    }
+
+    public async Task<int> BulkAssignTagsAsync(Guid orgId, IEnumerable<Guid> contactIds, IEnumerable<Guid> tagIds)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.BulkAssignTags,
+            new { OrgId = orgId, ContactIds = contactIds.ToArray(), TagIds = tagIds.ToArray() });
+    }
+
+    // ── Private helpers ────────────────────────────────────────────────────────
+    private class ContactWithTotal : Contact     { public int TotalCount { get; set; } }
+    private class NoteWithTotal    : ContactNote { public int TotalCount { get; set; } }
+}

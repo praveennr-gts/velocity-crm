@@ -3,11 +3,14 @@ using Dapper;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
-using VelocityCRM.Core.Interfaces;
-using VelocityCRM.Core.Services;
-using VelocityCRM.Data.Database;
+using VelocityCRM.Core.Auth;
+using VelocityCRM.Core.Contacts;
+using VelocityCRM.Core.Leads;
+using VelocityCRM.Data.Auth;
+using VelocityCRM.Data.Common;
+using VelocityCRM.Data.Contacts;
+using VelocityCRM.Data.Leads;
 using VelocityCRM.Data.Migrations;
-using VelocityCRM.Data.Repositories;
 
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
@@ -145,6 +148,8 @@ builder.Services.AddAuthorization();
 builder.Services.AddSingleton(new DbConnectionFactory(connectionString));
 builder.Services.AddScoped<ICredentialRepository, CredentialRepository>();
 builder.Services.AddScoped<ITokenRepository, TokenRepository>();
+builder.Services.AddScoped<IContactRepository, ContactRepository>();
+builder.Services.AddScoped<ILeadRepository, LeadRepository>();
 
 builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddSingleton(authOptions);
