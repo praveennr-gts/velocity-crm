@@ -1644,8 +1644,8 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
 
 function LstFilter({icon,label,value,options,onChange,variant}){const r=React.useRef(null);const[o,setO]=useDrop(r);const isPriceRange=variant==="priceRange";const isSqftRange=variant==="sqftRange";const isAcresRange=variant==="acresRange";const isRange=isPriceRange||isSqftRange||isAcresRange;const rangeMax=isPriceRange?PRICE_RANGE_MAX:isSqftRange?SQFT_RANGE_MAX:ACRES_RANGE_MAX;const rangeStep=isPriceRange?PRICE_RANGE_STEP:isSqftRange?SQFT_RANGE_STEP:ACRES_RANGE_STEP;const[draft,setDraft]=useState(isSqftRange?normSqftValue(value):isAcresRange?normAcresValue(value):normPriceValue(value));useEffect(()=>{if(o&&isRange)setDraft(isPriceRange?normPriceValue(value):isSqftRange?normSqftValue(value):normAcresValue(value));},[o,value,variant]);const triggerText=isPriceRange?priceFilterText(value):isSqftRange?sqftFilterText(value):isAcresRange?acresFilterText(value):variant==="multiSelect"?multiFilterText(value):value;const hasValue=variant==="multiSelect"?Array.isArray(value)&&value.length:!!value;const applyDraft=n=>{const next={min:Math.min(n.min,n.max),max:Math.max(n.min,n.max)};setDraft(next);onChange(next.min<=0&&next.max>=rangeMax?"":next);};const toggleMulti=x=>onChange(Array.isArray(value)&&value.includes(x)?value.filter(v=>v!==x):[...(Array.isArray(value)?value:[]),x]);return<div className="fdd" ref={r}><div className={"ftrig"+(o?" open":"")} onClick={()=>setO(!o)} style={o&&isRange?{borderRadius:6,borderBottomColor:"#d4d4e8"}:null}><div style={{display:"flex",alignItems:"center",gap:8,overflow:"hidden",flex:1}}>{triggerText?<span style={{fontSize:12,color:TXTNAME,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{triggerText}</span>:<span style={{color:"#94a3b8",fontSize:13}}>{label}</span>}</div><div style={{display:"flex",alignItems:"center",gap:2}}>{hasValue&&<span className="fclear" onClick={e=>{e.stopPropagation();onChange(variant==="multiSelect"?[]:"");}}><Ic name="X" size={14}/></span>}<span style={{color:"#94a3b8",transition:"transform .2s",transform:o?"rotate(180deg)":"",display:"flex"}}><Ic name="ChevronDown" size={15}/></span></div></div>{o&&isRange?<div className="fmenu" style={{padding:0,overflow:"hidden",width:420,maxWidth:"min(420px,calc(100vw - 48px))",left:isAcresRange?"auto":0,right:isAcresRange?0:"auto",top:"calc(100% + 6px)",borderTop:"1px solid #d4d4e8",borderRadius:10,boxShadow:"0 12px 28px rgba(15,23,32,.14)"}}><div style={{padding:"14px 16px 16px",display:"flex",flexDirection:"column",gap:16}}><div style={{display:"flex",alignItems:"center",justifyContent:isPriceRange?"space-between":"flex-end"}}>{isPriceRange&&<div style={{fontSize:12,color:"#64748b"}}>Currency: <span style={{color:"#0f1f75",fontWeight:600}}>USD</span></div>}<button type="button" onClick={()=>setO(false)} style={{border:"none",background:"transparent",color:"#64748b",cursor:"pointer",padding:0,display:"flex"}}><Ic name="X" size={16}/></button></div><div style={{position:"relative",height:24,display:"flex",alignItems:"center"}}><div style={{position:"absolute",left:9,right:9,top:0,bottom:0,display:"flex",alignItems:"center"}}><div style={{position:"absolute",left:0,right:0,height:8,borderRadius:999,background:"#dbe2f1"}}/><div style={{position:"absolute",left:(draft.min/rangeMax*100)+"%",right:(100-draft.max/rangeMax*100)+"%",height:8,borderRadius:999,background:"#11135d"}}/><div style={{position:"absolute",left:`calc(${draft.min/rangeMax*100}% - 7px)`,width:14,height:14,borderRadius:"50%",background:"#fff",border:"1px solid #cbd5e1",boxShadow:"0 1px 3px rgba(0,0,0,.12)"}}/><div style={{position:"absolute",left:`calc(${draft.max/rangeMax*100}% - 7px)`,width:14,height:14,borderRadius:"50%",background:"#fff",border:"1px solid #cbd5e1",boxShadow:"0 1px 3px rgba(0,0,0,.12)"}}/></div><input className="range-dual" type="range" min="0" max={rangeMax} step={rangeStep} value={draft.min} onChange={e=>applyDraft({min:Math.min(+e.target.value,draft.max),max:draft.max})} style={{position:"absolute",inset:0,opacity:0,cursor:"pointer"}}/><input className="range-dual" type="range" min="0" max={rangeMax} step={rangeStep} value={draft.max} onChange={e=>applyDraft({min:draft.min,max:Math.max(+e.target.value,draft.min)})} style={{position:"absolute",inset:0,opacity:0,cursor:"pointer"}}/></div><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}><input value={draft.min?draft.min.toLocaleString():""} placeholder={isAcresRange?"Minimum":"Min"} onChange={e=>{const cleaned=(e.target.value||"").replace(/[^0-9.]/g,"");const n=isAcresRange?parseFloat(cleaned):parseInt(cleaned,10);applyDraft({min:Number.isFinite(n)?Math.min(n,draft.max):0,max:draft.max});}} style={{height:42,border:"1px solid #d5d9e2",borderRadius:6,padding:"0 14px",fontSize:13,color:"#334155",outline:"none",minWidth:0}}/><input value={draft.max<rangeMax?draft.max.toLocaleString():""} placeholder={isAcresRange?"Maximum":"Max"} onChange={e=>{const cleaned=(e.target.value||"").replace(/[^0-9.]/g,"");const n=isAcresRange?parseFloat(cleaned):parseInt(cleaned,10);applyDraft({min:draft.min,max:Number.isFinite(n)?Math.max(n,draft.min):rangeMax});}} style={{height:42,border:"1px solid #d5d9e2",borderRadius:6,padding:"0 14px",fontSize:13,color:"#334155",outline:"none",minWidth:0}}/></div></div></div>:o&&variant==="multiSelect"?<div className="fmenu"><div className="fmenu-scroll">{options.map(x=>{const active=Array.isArray(value)&&value.includes(x);return<div key={x} className="fopt" onClick={()=>toggleMulti(x)} style={{display:"flex",alignItems:"center",gap:10}}><div className="fchk" style={{flexShrink:0}}>{active&&CHKSVG}</div><span style={{color:active?TXTNAME:TXT,fontWeight:active?600:400}}>{x}</span></div>;})}</div></div>:o&&<div className="fmenu"><div className="fmenu-scroll">{options.map(x=><div key={x} className="fopt" onClick={()=>{onChange(x);setO(false);}}><span style={{color:value===x?TXTNAME:TXT,fontWeight:value===x?600:400}}>{x}</span></div>)}</div></div>}</div>;}
 
-function ListingsTab({contact,sType,setSType,priceF,setPriceF,bedsF,setBedsF,bathsF,setBathsF,sqftF,setSqftF,typeF,setTypeF,onTour,onLogActivity}){
-const[page,setPage]=useState(1);const[sk,setSk]=useState("addr");const[sd,setSd]=useState("asc");const[sel,setSel]=useState(new Set());const[vm,setVm]=useState("list");const[mapTab,setMapTab]=useState("location");const[selListing,setSelListing]=useState(null);const[selListingIdx,setSelListingIdx]=useState(0);const[suggestOpen,setSuggestOpen]=useState(false);const[emailOpen,setEmailOpen]=useState(false);const[printOpen,setPrintOpen]=useState(false);const[extraListings,setExtraListings]=useState([]);const[saveOpen,setSaveOpen]=useState(false);const[saveTitle,setSaveTitle]=useState("");const[saveShare,setSaveShare]=useState(false);const[saveAlert,setSaveAlert]=useState(false);const[saveBusy,setSaveBusy]=useState(false);const[savedSearchesVersion,setSavedSearchesVersion]=useState(0);const[pflioMap,setPflioMap]=useState({});const[actModal,setActModal]=useState(null);const[savedSearch,setSavedSearch]=useState("");const[chatListing,setChatListing]=useState(null);
+function ListingsTab({contact,sType,setSType,priceF,setPriceF,bedsF,setBedsF,bathsF,setBathsF,sqftF,setSqftF,typeF,setTypeF,onLogActivity}){
+const[page,setPage]=useState(1);const[sk,setSk]=useState("addr");const[sd,setSd]=useState("asc");const[sel,setSel]=useState(new Set());const[vm,setVm]=useState("list");const[mapTab,setMapTab]=useState("location");const[selListing,setSelListing]=useState(null);const[selListingIdx,setSelListingIdx]=useState(0);const[suggestOpen,setSuggestOpen]=useState(false);const[emailOpen,setEmailOpen]=useState(false);const[printOpen,setPrintOpen]=useState(false);const[tourOpen,setTourOpen]=useState(false);const[extraListings,setExtraListings]=useState([]);const[saveOpen,setSaveOpen]=useState(false);const[saveTitle,setSaveTitle]=useState("");const[saveShare,setSaveShare]=useState(false);const[saveAlert,setSaveAlert]=useState(false);const[saveBusy,setSaveBusy]=useState(false);const[savedSearchesVersion,setSavedSearchesVersion]=useState(0);const[pflioMap,setPflioMap]=useState({});const[actModal,setActModal]=useState(null);const[savedSearch,setSavedSearch]=useState("");const[chatListing,setChatListing]=useState(null);
 // Per-contact unread listing set, drives the red dot on the message
 // icon. Cleared when the agent opens the chat panel for that listing.
 const unreadListingSet=useListingUnreadSet(contact?.email||"");
@@ -1984,7 +1984,8 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
     {(()=>{const dis=!saveTitle.trim()||saveBusy||!portfolioAccount;const onSave=async()=>{if(dis)return;setSaveBusy(true);try{const criteria={price:priceF||"",beds:bedsF||"",baths:bathsF||"",sqft:sqftF||"",types:Array.isArray(typeF)?typeF:[]};await window.vPortfolioApi.createSavedSearch(portfolioAccount.id,saveTitle.trim(),criteria,saveAlert?"daily":"off");setSaveOpen(false);setSaveTitle("");setSaveShare(false);setSaveAlert(false);setSavedSearchesVersion(v=>v+1);}catch(e){window.alert("Save failed: "+(e?.message||e));}finally{setSaveBusy(false);}};return<button disabled={dis} onClick={onSave} style={{height:32,width:96,padding:0,borderRadius:6,border:"1px solid "+(dis?"#eceef3":"#d5d9e2"),background:"#fff",fontSize:11,fontWeight:600,color:dis?"#cbd5e1":"#a0a8b8",cursor:dis?"not-allowed":"pointer",fontFamily:"'Open Sans',sans-serif",transition:"all .15s",letterSpacing:".04em",textTransform:"uppercase",display:"inline-flex",alignItems:"center",justifyContent:"center"}} onMouseEnter={e=>{if(dis)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="#fff";e.currentTarget.style.color=dis?"#cbd5e1":"#a0a8b8";e.currentTarget.style.borderColor=dis?"#eceef3":"#d5d9e2";}}>{saveBusy?"Saving…":"Save"}</button>;})()}
   </div>
 </div></div>}
-{selectedCount>0&&<ListingsBulkBar count={selectedCount} onClear={()=>{clearSel();setSuggestOpen(false);setEmailOpen(false);setPrintOpen(false);}} onAction={key=>{if(key==="tour"&&onTour){onTour();return;}setSuggestOpen(key==="suggest");setEmailOpen(key==="email");setPrintOpen(key==="print");}}/>}
+{tourOpen&&<TourPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setTourOpen(false)} onLogActivity={onLogActivity} apiByListingId={apiByListingId} portfolioAccount={portfolioAccount} setPflioMap={setPflioMap} reloadListings={reloadListings} where="ListingsTab" onSaved={()=>{clearSel();}}/>}
+{selectedCount>0&&<ListingsBulkBar count={selectedCount} onClear={()=>{clearSel();setSuggestOpen(false);setEmailOpen(false);setPrintOpen(false);setTourOpen(false);}} onAction={key=>{setSuggestOpen(key==="suggest");setEmailOpen(key==="email");setPrintOpen(key==="print");setTourOpen(key==="tour");}}/>}
 {actModal&&actModal.action==="email"&&<EmailComposer contact={actModal.contact} onClose={()=>setActModal(null)} onLog={act=>{if(onLogActivity)onLogActivity(act);setActModal(null);}}/>}
 {actModal&&actModal.action!=="email"&&<ActivityModalShared contact={actModal.contact} action={actModal.action} onClose={()=>setActModal(null)} onLog={act=>{if(onLogActivity)onLogActivity(act);setActModal(null);}}/>}
 </div>;}
@@ -2321,7 +2322,333 @@ function LiveSavedSearchesPanel({contact, filters, setFilters, onSaveCurrent, re
   </div>;
 }
 
-function PortfolioTab({contact,initView}){
+// ── Google Maps loader ────────────────────────────────────────────────────
+// Lazy-injects the Maps JS API the first time it's needed. Mirrors the
+// pattern used by website/affinity_listings.html. Key is the same public
+// browser key already shipped on the public listings site — fine to reuse
+// in the CRM since both run on localhost in dev and the API key is
+// referrer-restricted in prod.
+function ensureGmaps(){
+  if(typeof window==="undefined")return Promise.reject(new Error("no window"));
+  if(window.google&&window.google.maps)return Promise.resolve(window.google);
+  if(window.__gmapsLoading)return window.__gmapsLoading;
+  if(!window.GMAPS_KEY)window.GMAPS_KEY="AIzaSyBoxvpVypGZ7NKEPF8EXv-TAw3q0VJUyzE";
+  window.__gmapsLoading=new Promise((resolve,reject)=>{
+    window.__gmapsReady=()=>resolve(window.google);
+    const s=document.createElement("script");
+    s.src="https://maps.googleapis.com/maps/api/js?key="+encodeURIComponent(window.GMAPS_KEY)+"&libraries=marker&v=weekly&loading=async&callback=__gmapsReady";
+    s.async=true;s.defer=true;s.onerror=()=>reject(new Error("gmaps load failed"));
+    document.head.appendChild(s);
+  });
+  return window.__gmapsLoading;
+}
+
+// ── TourPane ───────────────────────────────────────────────────────────────
+// Overlay for planning a multi-stop showing tour. Sibling of
+// SuggestListingsPane / EmailMarketingPane / PrintMarketingPane: same
+// {contact, selectedListings, onRemove, onAdd, onClose} prop shape, plus
+// hooks for activity + portfolio-status persistence (passed from the parent
+// tab so both ListingsTab and PortfolioTab can render it without
+// reimplementing the save).
+//
+//   • Left rail — date + start-time pickers, drag-reorder itinerary list,
+//                 add-listing typeahead, optional notes.
+//   • Right pane — live Leaflet map with A/B/C letter markers in tour order
+//                  (markers re-letter on reorder), agent's compact booklet
+//                  preview (the same DOM nodes feed the PDF export).
+//   • Footer — Cancel · Download PDF · Save Tour. Save creates ONE Tour
+//              activity for the contact and bumps each listing's pflio
+//              status to "Go Tour" via the shared persistPflioChange.
+function TourPane({contact,selectedListings,onRemove,onAdd,onClose,onLogActivity,apiByListingId,portfolioAccount,setPflioMap,reloadListings,where,onSaved}){
+const LETTERS_TP="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const todayStr=(()=>{const d=new Date();const p=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());})();
+const[tourDate,setTourDate]=useState(todayStr);
+const[tourTime,setTourTime]=useState("10:00");
+const[notes,setNotes]=useState("");
+const[stopNotes,setStopNotes]=useState({});
+const[expandedStopId,setExpandedStopId]=useState(null);
+const[q,setQ]=useState("");
+const[saving,setSaving]=useState(false);
+const[pdfBusy,setPdfBusy]=useState(false);
+const[viewportW,setViewportW]=useState(typeof window!=="undefined"?window.innerWidth:1440);
+useEffect(()=>{const r=()=>setViewportW(window.innerWidth);window.addEventListener("resize",r);return()=>window.removeEventListener("resize",r);},[]);
+const stacked=viewportW<1280;
+const{orderedListings,rowProps:dragRowProps,classFor:dragClassFor}=useListingOrder(selectedListings);
+const filteredSuggestions=useMemo(()=>{
+  const nq=q.trim().toLowerCase();if(!nq)return[];
+  return LISTING_DATA.filter(l=>!selectedListings.some(sel=>sel.id===l.id)&&(`${l.addr} ${l.city}`).toLowerCase().includes(nq)).slice(0,6);
+},[q,selectedListings]);
+const getListingImg=l=>{const idx=Math.max(0,LISTING_DATA.findIndex(x=>x.id===l.id));return LISTING_IMGS[idx%LISTING_IMGS.length];};
+const getListingImgLg=l=>{const idx=Math.max(0,LISTING_DATA.findIndex(x=>x.id===l.id));return LISTING_IMGS_LG[idx%LISTING_IMGS_LG.length];};
+// Stable pseudo-coords for letter markers (mirrors the placement the
+// previous vm="tour" view used, so positions don't shuffle mid-flight).
+const coordFor=(l)=>{const idx=Math.max(0,LISTING_DATA.findIndex(x=>x.id===l.id));const lat=40.7128+Math.sin(idx*2.37+0.5)*0.11;const lng=-73.9352+Math.cos(idx*1.89+1.2)*0.16;return[lat,lng];};
+const mapDivRef=useRef(null);const mapRef=useRef(null);const markersRef=useRef([]);
+const[mapReady,setMapReady]=useState(false);
+useEffect(()=>{
+  let cancelled=false;
+  ensureGmaps().then(()=>{
+    if(cancelled||!mapDivRef.current)return;
+    const map=new google.maps.Map(mapDivRef.current,{
+      center:{lat:40.7128,lng:-73.9352},zoom:11,
+      mapId:"VELOCITY_TOUR",
+      disableDefaultUI:true,zoomControl:true,gestureHandling:"greedy",clickableIcons:false,
+    });
+    mapRef.current=map;
+    setMapReady(true);
+  }).catch(e=>{console.warn("[TourPane] gmaps load failed",e&&e.message||e);});
+  return()=>{cancelled=true;markersRef.current.forEach(m=>{try{m.map=null;}catch(_){}});markersRef.current=[];mapRef.current=null;};
+},[]);
+// Re-paint letter markers whenever the itinerary order changes.
+useEffect(()=>{
+  if(!mapRef.current||!window.google||!window.google.maps)return;
+  markersRef.current.forEach(m=>{try{m.map=null;}catch(_){}});markersRef.current=[];
+  const Adv=google.maps.marker&&google.maps.marker.AdvancedMarkerElement;
+  const bounds=new google.maps.LatLngBounds();
+  orderedListings.forEach((l,i)=>{
+    const[lat,lng]=coordFor(l);const pos={lat,lng};
+    const letter=i<26?LETTERS_TP[i]:String(i+1);
+    let marker;
+    if(Adv){
+      const pin=document.createElement("div");
+      pin.style.cssText="background:#5a52e0;color:#fff;border-radius:4px 4px 4px 0;width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.35);transform:translateY(-6px)";
+      pin.textContent=letter;
+      marker=new Adv({position:pos,map:mapRef.current,content:pin,title:letter+" · "+(l.addr||"")});
+    }else{
+      marker=new google.maps.Marker({position:pos,map:mapRef.current,label:{text:letter,color:"#fff",fontWeight:"700"},title:l.addr||""});
+    }
+    markersRef.current.push(marker);
+    bounds.extend(pos);
+  });
+  if(orderedListings.length>=2){mapRef.current.fitBounds(bounds,48);}
+  else if(orderedListings.length===1){const[lat,lng]=coordFor(orderedListings[0]);mapRef.current.setCenter({lat,lng});mapRef.current.setZoom(13);}
+},[orderedListings,mapReady]);
+const fmtDateLong=(s)=>{try{const[Y,M,D]=s.split("-");const d=new Date(+Y,+M-1,+D);return d.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"});}catch(_){return s;}};
+const fmtTime12=(s)=>{try{const[H,M]=s.split(":");let h=+H,ap=h>=12?"PM":"AM";h=h%12;if(!h)h=12;return h+":"+M+" "+ap;}catch(_){return s;}};
+const subjectLine=()=>{const n=orderedListings.length;return"Tour — "+n+" "+(n===1?"property":"properties")+" · "+tourDate;};
+
+const handleSave=async()=>{
+  if(saving)return;
+  if(!orderedListings.length){window.alert("Add at least one listing to save the tour.");return;}
+  setSaving(true);
+  try{
+    // 1) Write a single Tour activity for the contact.
+    const sec=String(new Date().getSeconds()).padStart(2,"0");
+    const dt=tourDate+"T"+tourTime+":"+sec;
+    const listingStr=orderedListings.map((l,i)=>(i<26?LETTERS_TP[i]:String(i+1))+". "+l.addr).join("; ");
+    // Roll per-stop notes into the activity message so the Activity tab
+    // preserves them: blank line between the general note and each stop's note.
+    const perStopBlock=orderedListings.map((l,i)=>{const txt=(stopNotes[l.id]||"").trim();if(!txt)return null;const letter=i<26?LETTERS_TP[i]:String(i+1);return letter+". "+l.addr+":\n"+txt;}).filter(Boolean).join("\n\n");
+    const messageText=[notes.trim(),perStopBlock].filter(Boolean).join("\n\n");
+    const rec={
+      id:(typeof uid==="function"?uid():String(Date.now())+Math.random().toString(36).slice(2,7)),
+      cid:contact.id,personId:null,
+      n:(typeof AGENT_SIG!=="undefined"&&AGENT_SIG&&AGENT_SIG.name)?AGENT_SIG.name:"",
+      d:tourDate,dt,t:"Tour",sub:"Scheduled",
+      status:(typeof deriveActivityStatus==="function")?deriveActivityStatus("Scheduled"):"planned",
+      l:listingStr,subject:subjectLine(),m:messageText,
+    };
+    if(typeof onLogActivity==="function")onLogActivity(rec);
+    // 2) Bump portfolio status to "Go Tour" for each stop (skip Toured /
+    //    Contracted; persistPflioChange handles missing portfolio account).
+    if(typeof persistPflioChange==="function"){
+      for(const l of orderedListings){
+        const apiRow=apiByListingId?apiByListingId[l.id]:null;
+        const cur=apiRow&&apiRow.status?String(apiRow.status):"";
+        if(/toured|contracted/i.test(cur))continue;
+        await persistPflioChange({listing:l,uiStatus:"Go Tour",apiByListingId:apiByListingId||{},portfolioAccount,setPflioMap:setPflioMap||(()=>{}),reloadListings:reloadListings||(()=>{}),where:where||"TourPane"});
+      }
+    }
+    if(typeof onSaved==="function")onSaved({count:orderedListings.length,date:tourDate});
+    onClose();
+  }catch(e){
+    console.warn("[TourPane] save failed:",e?.message||e);
+    window.alert("Couldn't save tour: "+(e?.message||e));
+  }finally{
+    setSaving(false);
+  }
+};
+
+const printAreaRef=useRef(null);
+const handleDownloadPdf=async()=>{
+  if(pdfBusy)return;
+  if(!orderedListings.length){window.alert("Add at least one listing before downloading.");return;}
+  if(!window.jspdf||!window.html2canvas){window.alert("PDF library failed to load. Check your network and reload.");return;}
+  setPdfBusy(true);
+  try{
+    const root=printAreaRef.current;
+    if(!root)throw new Error("Preview area not ready");
+    const pages=Array.from(root.querySelectorAll(".pm-print-page"));
+    if(!pages.length)throw new Error("Nothing to export");
+    const doc=await pdfRenderPagesToDoc(pages);
+    doc.save("tour-itinerary-"+tourDate+".pdf");
+  }catch(e){
+    console.error("[TourPane] pdf failed:",e);
+    window.alert("PDF export failed: "+(e&&e.message?e.message:e));
+  }finally{
+    setPdfBusy(false);
+  }
+};
+
+const FOOTER_H=64;
+return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,display:"flex",pointerEvents:"none"}}>
+  <div style={{width:stacked?"100%":"min(1280px,100vw)",height:"100%",background:"#f4f6fb",boxShadow:"18px 0 48px rgba(15,23,32,.2)",display:"flex",flexDirection:stacked?"column":"row",pointerEvents:"auto",overflow:stacked?"auto":"hidden"}}>
+    {/* ── Left rail ── */}
+    <div style={{width:stacked?"100%":440,maxWidth:stacked?"none":500,minWidth:stacked?0:380,display:"flex",flexDirection:"column",borderRight:stacked?"none":"1px solid #d5d9e2",background:"#fff"}}>
+      <MkHeader icon="Compass" title="Plan Tour" onClose={onClose}/>
+      <div style={{padding:"20px 24px",overflow:stacked?"visible":"auto",flex:stacked?"0 0 auto":1,background:"#fff",paddingBottom:FOOTER_H+24}}>
+        <div style={MK_CARD}>
+          <div style={MK_HDR}><Ic name="TabUser" size={14} style={{color:MK_HC}}/><span style={MK_HDR_LBL}>Buyer</span></div>
+          <div style={{...MK_INPUT_ROW,borderBottom:"none",fontSize:12,color:"#64748b"}}>{contact.name}</div>
+        </div>
+        <div style={MK_CARD}>
+          <div style={MK_HDR}><Ic name="Calendar" size={14} style={{color:MK_HC}}/><span style={MK_HDR_LBL}>When</span></div>
+          <div style={{display:"flex",gap:8,padding:"12px 16px",alignItems:"center"}}>
+            <input type="date" value={tourDate} onChange={e=>setTourDate(e.target.value)} style={{flex:1,height:34,padding:"0 10px",border:"1px solid #d5d9e2",borderRadius:6,fontSize:13,color:"#334155",fontFamily:"'Open Sans',sans-serif",outline:"none",background:"#fff"}}/>
+            <input type="time" value={tourTime} onChange={e=>setTourTime(e.target.value)} style={{width:120,height:34,padding:"0 10px",border:"1px solid #d5d9e2",borderRadius:6,fontSize:13,color:"#334155",fontFamily:"'Open Sans',sans-serif",outline:"none",background:"#fff"}}/>
+          </div>
+        </div>
+        <div style={MK_CARD_OPEN}>
+          <div style={{...MK_HDR,borderRadius:"10px 10px 0 0"}}><Ic name="TabHome" size={14} style={{color:MK_HC}}/><span style={MK_HDR_LBL}>Stops ({orderedListings.length})</span></div>
+          <div style={{position:"relative"}}>
+            <div style={{...MK_INPUT_ROW,background:"#f9fafb"}}>
+              <Ic name="Search" size={14} style={{color:MK_HC,flexShrink:0}}/>
+              <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Add listing by address" style={{border:"none",outline:"none",background:"transparent",flex:1,fontSize:12,color:"#64748b",fontFamily:"'Open Sans',sans-serif"}}/>
+            </div>
+            {!!filteredSuggestions.length&&<div style={{position:"absolute",left:0,right:0,top:42,background:"#fff",border:"1px solid #d5d9e2",borderRadius:8,boxShadow:"0 12px 28px rgba(15,23,32,.12)",zIndex:2,overflow:"hidden"}}>
+              {filteredSuggestions.map((l,idx)=><div key={l.id} onClick={()=>{onAdd(l.id);setQ("");}} style={{padding:"10px 14px",fontSize:12,color:"#475569",cursor:"pointer",borderTop:idx?"1px solid #eef2f7":"none"}} onMouseEnter={e=>e.currentTarget.style.background="#f5f3ff"} onMouseLeave={e=>e.currentTarget.style.background="#fff"}>
+                <div style={{fontWeight:600,color:"#334155"}}>{l.addr}</div>
+                <div style={{fontSize:11,color:"#94a3b8"}}>{l.city}</div>
+              </div>)}
+            </div>}
+          </div>
+          <div>
+            {LISTING_DRAG_STYLE}
+            {orderedListings.map((l,i)=>{const isLast=i===orderedListings.length-1;const letter=i<26?LETTERS_TP[i]:String(i+1);const expanded=expandedStopId===l.id;const hasNote=!!(stopNotes[l.id]&&stopNotes[l.id].trim());return<React.Fragment key={l.id}>
+              <div className={dragClassFor(l.id)} {...dragRowProps(l.id)} style={{...MK_LISTING_ROW(i%2),...(isLast&&!expanded?{borderBottom:"none",borderRadius:"0 0 10px 10px"}:{})}}>
+                <span className="pm-grip" title="Drag to reorder" aria-label="Drag to reorder"><Ic name="MoreVertical" size={14}/></span>
+                <div style={{width:26,height:26,borderRadius:"4px 4px 4px 0",background:"#5a52e0",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:700,flexShrink:0}}>{letter}</div>
+                <div style={{width:54,height:42,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src={getListingImg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:12,color:"#334155",fontWeight:600,lineHeight:1.3,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{l.addr}</div>
+                  <div style={{fontSize:11,color:"#94a3b8",lineHeight:1.3}}>{l.city}</div>
+                </div>
+                <div style={{fontSize:12,color:"#64748b",fontWeight:600,whiteSpace:"nowrap"}}>{"$"+l.price.toLocaleString()}</div>
+                <button type="button" title={expanded?"Hide note":(hasNote?"Edit note":"Add note")} onClick={()=>setExpandedStopId(expanded?null:l.id)} style={{...MK_REMOVE_BTN,...(expanded||hasNote?{borderColor:"#5a52e0",color:"#5a52e0",background:"#f5f3ff"}:{})}} onMouseEnter={mkRemoveBtnHover} onMouseLeave={e=>{if(expanded||hasNote){e.currentTarget.style.borderColor="#5a52e0";e.currentTarget.style.color="#5a52e0";e.currentTarget.style.background="#f5f3ff";}else mkRemoveBtnLeave(e);}}><Ic name="Edit" size={11}/></button>
+                <button type="button" onClick={()=>onRemove(l.id)} style={MK_REMOVE_BTN} onMouseEnter={mkRemoveBtnHover} onMouseLeave={mkRemoveBtnLeave}><Ic name="X" size={11}/></button>
+              </div>
+              {expanded&&<div style={{padding:"10px 14px 12px 56px",background:i%2?"#f9fafb":"#fff",borderBottom:isLast?"none":"1px solid #e5e7eb",...(isLast?{borderRadius:"0 0 10px 10px"}:{})}}>
+                <textarea value={stopNotes[l.id]||""} onChange={e=>setStopNotes(p=>({...p,[l.id]:e.target.value}))} placeholder={"Notes for "+letter+" · "+l.addr} style={{width:"100%",minHeight:60,padding:"8px 10px",border:"1px solid #d5d9e2",borderRadius:6,fontFamily:"'Open Sans',sans-serif",fontSize:12,color:"#334155",resize:"vertical",outline:"none",boxSizing:"border-box"}}/>
+              </div>}
+            </React.Fragment>;})}
+            {!orderedListings.length&&<div style={{padding:"18px 16px",fontSize:12,color:"#94a3b8",textAlign:"center",borderRadius:"0 0 10px 10px"}}>Select listings to add stops.</div>}
+          </div>
+        </div>
+        <div style={MK_CARD}>
+          <div style={MK_HDR}><Ic name="Edit" size={14} style={{color:MK_HC}}/><span style={MK_HDR_LBL}>Notes</span></div>
+          <div style={{padding:"10px 14px"}}>
+            <textarea value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Optional notes for this tour (parking, meeting point, etc.)" style={{width:"100%",minHeight:64,padding:"8px 10px",border:"1px solid #d5d9e2",borderRadius:6,fontFamily:"'Open Sans',sans-serif",fontSize:12,color:"#334155",resize:"vertical",outline:"none",boxSizing:"border-box"}}/>
+          </div>
+        </div>
+      </div>
+    </div>
+    {/* ── Right pane ── */}
+    <div style={{flex:1,minWidth:stacked?0:520,display:"flex",flexDirection:"column",background:"#f7f8fb"}}>
+      <div style={{height:51,background:"#eef1f6",display:"flex",alignItems:"center",gap:10,padding:"0 16px",borderBottom:"1px solid #d5d9e2",flexShrink:0}}>
+        <Ic name="Compass" size={14} style={{color:MK_HC}}/>
+        <span style={MK_HDR_LBL}>Route Preview</span>
+        <span style={{flex:1}}/>
+        <span style={{fontSize:11,color:"#94a3b8"}}>{orderedListings.length?fmtDateLong(tourDate)+" · "+fmtTime12(tourTime):"No stops"}</span>
+      </div>
+      <div style={{flex:1,minHeight:0,display:"flex",flexDirection:"column",paddingBottom:FOOTER_H}}>
+        <div style={{height:280,position:"relative",borderBottom:"1px solid #e5e7eb",background:"#e2e8f0",flexShrink:0}}>
+          <div ref={mapDivRef} style={{position:"absolute",inset:0}}/>
+        </div>
+        <div style={{flex:1,minHeight:0,overflow:"auto",background:"#f7f8fb",padding:"18px 18px 24px"}}>
+          <div ref={printAreaRef} className="pm-print-area" style={{display:"flex",flexDirection:"column",gap:16,alignItems:"center"}}>
+            {/* Cover page */}
+            <div className="pm-print-page" style={{width:612,minHeight:792,background:"#fff",border:"1px solid #d5d9e2",boxShadow:"0 1px 3px rgba(15,23,32,.08)",padding:"42px 44px",boxSizing:"border-box",fontFamily:"'Open Sans',sans-serif",display:"flex",flexDirection:"column"}}>
+              <div style={{fontSize:11,fontWeight:700,letterSpacing:".18em",color:"#5a52e0",textTransform:"uppercase",marginBottom:8}}>Property Tour</div>
+              <div style={{fontSize:28,fontWeight:700,color:"#1f2937",lineHeight:1.2,marginBottom:8}}>{contact.name||"Client"}</div>
+              <div style={{fontSize:14,color:"#475569",marginBottom:24}}>{fmtDateLong(tourDate)} · {fmtTime12(tourTime)}</div>
+              <div style={{height:1,background:"#e5e7eb",marginBottom:18}}/>
+              <div style={{fontSize:11,fontWeight:700,letterSpacing:".12em",color:"#94a3b8",textTransform:"uppercase",marginBottom:10}}>Itinerary · {orderedListings.length} {orderedListings.length===1?"stop":"stops"}</div>
+              <div style={{display:"flex",flexDirection:"column",gap:10}}>
+                {orderedListings.map((l,i)=>{const letter=i<26?LETTERS_TP[i]:String(i+1);return<div key={l.id} style={{display:"flex",alignItems:"center",gap:12,padding:"8px 0",borderBottom:i<orderedListings.length-1?"1px solid #f1f5f9":"none"}}>
+                  <div style={{width:30,height:30,borderRadius:"4px 4px 4px 0",background:"#5a52e0",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:700,flexShrink:0}}>{letter}</div>
+                  <div style={{width:64,height:48,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img crossOrigin="anonymous" src={getListingImg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
+                  <div style={{flex:1,minWidth:0}}>
+                    <div style={{fontSize:13,fontWeight:600,color:"#1f2937",lineHeight:1.25}}>{l.addr}</div>
+                    <div style={{fontSize:11,color:"#94a3b8"}}>{l.city}</div>
+                  </div>
+                  <div style={{fontSize:13,fontWeight:600,color:"#0f1f75",whiteSpace:"nowrap"}}>{"$"+l.price.toLocaleString()}</div>
+                </div>;})}
+                {!orderedListings.length&&<div style={{padding:"18px 0",fontSize:12,color:"#94a3b8",textAlign:"center"}}>No stops yet.</div>}
+              </div>
+              {notes.trim()&&<>
+                <div style={{height:1,background:"#e5e7eb",margin:"22px 0 14px"}}/>
+                <div style={{fontSize:11,fontWeight:700,letterSpacing:".12em",color:"#94a3b8",textTransform:"uppercase",marginBottom:8}}>Notes</div>
+                <div style={{fontSize:12,color:"#475569",lineHeight:1.5,whiteSpace:"pre-wrap"}}>{notes}</div>
+              </>}
+              <div style={{flex:1}}/>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:10,color:"#94a3b8",marginTop:24}}>
+                <span>Velocity CRM · Tour Itinerary</span>
+                <span>Page 1</span>
+              </div>
+            </div>
+            {/* Per-listing pages */}
+            {orderedListings.map((l,i)=>{const letter=i<26?LETTERS_TP[i]:String(i+1);const ppsf=Math.round(l.price/Math.max(1,l.sqft));return<div key={l.id} className="pm-print-page" style={{width:612,minHeight:792,background:"#fff",border:"1px solid #d5d9e2",boxShadow:"0 1px 3px rgba(15,23,32,.08)",padding:"38px 40px",boxSizing:"border-box",fontFamily:"'Open Sans',sans-serif",display:"flex",flexDirection:"column"}}>
+              <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:18}}>
+                <div style={{width:34,height:34,borderRadius:"4px 4px 4px 0",background:"#5a52e0",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:700}}>{letter}</div>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:18,fontWeight:700,color:"#1f2937",lineHeight:1.15}}>{l.addr}</div>
+                  <div style={{fontSize:12,color:"#94a3b8"}}>{l.city}</div>
+                </div>
+                <div style={{textAlign:"right"}}>
+                  <div style={{fontSize:18,fontWeight:700,color:"#0f1f75"}}>{"$"+l.price.toLocaleString()}</div>
+                  <div style={{fontSize:11,color:"#94a3b8"}}>{l.type||"—"}</div>
+                </div>
+              </div>
+              <div style={{width:"100%",height:280,borderRadius:4,overflow:"hidden",background:"#cbd5e1",marginBottom:18}}>
+                <img crossOrigin="anonymous" src={getListingImgLg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
+              </div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8,marginBottom:18}}>
+                {[[l.beds,"Bedrooms"],[l.baths,"Bathrooms"],[l.sqft.toLocaleString(),"Sq Ft"],["$"+ppsf.toLocaleString(),"$/Sq Ft"]].map(([v,lbl])=><div key={lbl} style={{padding:"10px 12px",background:"#f1f5f9",borderRadius:4,textAlign:"center"}}>
+                  <div style={{fontSize:14,fontWeight:700,color:"#1f2937"}}>{v}</div>
+                  <div style={{fontSize:10,color:"#94a3b8",letterSpacing:".06em",textTransform:"uppercase",marginTop:2}}>{lbl}</div>
+                </div>)}
+              </div>
+              <div style={{fontSize:11,fontWeight:700,letterSpacing:".12em",color:"#94a3b8",textTransform:"uppercase",marginBottom:8}}>Notes for this stop</div>
+              {stopNotes[l.id]&&stopNotes[l.id].trim()
+                ?<div style={{flex:1,border:"1px solid #e5e7eb",borderRadius:4,minHeight:90,padding:"10px 12px",fontSize:12,color:"#334155",lineHeight:1.5,whiteSpace:"pre-wrap"}}>{stopNotes[l.id]}</div>
+                :<div style={{flex:1,border:"1px dashed #e5e7eb",borderRadius:4,minHeight:90}}/>}
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:10,color:"#94a3b8",marginTop:18}}>
+                <span>{contact.name||"Client"} · {fmtDateLong(tourDate)}</span>
+                <span>Page {i+2}</span>
+              </div>
+            </div>;})}
+          </div>
+        </div>
+      </div>
+    </div>
+    {/* ── Footer ── */}
+    <div style={{position:"absolute",left:0,right:0,bottom:0,height:FOOTER_H,background:"#fff",borderTop:"1px solid #d5d9e2",display:"flex",alignItems:"center",justifyContent:"flex-end",gap:10,padding:"0 22px",zIndex:3}}>
+      <span style={{flex:1,fontSize:11,color:"#94a3b8",fontFamily:"'Open Sans',sans-serif"}}>{orderedListings.length?subjectLine():"Add at least one stop"}</span>
+      <button type="button" onClick={onClose} style={{height:36,padding:"0 16px",border:"1px solid #d5d9e2",borderRadius:6,background:"#fff",color:"#475569",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"'Open Sans',sans-serif",textTransform:"uppercase",letterSpacing:".04em"}}>Cancel</button>
+      <button type="button" onClick={handleDownloadPdf} disabled={pdfBusy||!orderedListings.length} title={pdfBusy?"Generating PDF…":(!orderedListings.length?"Add at least one listing":"Download PDF")} style={{height:36,padding:"0 16px",border:"1px solid "+(pdfBusy||!orderedListings.length?"#e5e7eb":"#5a52e0"),borderRadius:6,background:"#fff",color:pdfBusy||!orderedListings.length?"#cbd5e1":"#5a52e0",fontSize:12,fontWeight:600,cursor:pdfBusy||!orderedListings.length?"not-allowed":"pointer",fontFamily:"'Open Sans',sans-serif",textTransform:"uppercase",letterSpacing:".04em",display:"inline-flex",alignItems:"center",gap:6}}>
+        <Ic name="Print" size={13}/>
+        <span>{pdfBusy?"Generating…":"Download PDF"}</span>
+      </button>
+      <button type="button" onClick={handleSave} disabled={saving||!orderedListings.length} style={{height:36,padding:"0 18px",border:"1px solid "+(saving||!orderedListings.length?"#cbd5e1":"#5a52e0"),borderRadius:6,background:saving||!orderedListings.length?"#cbd5e1":"#5a52e0",color:"#fff",fontSize:12,fontWeight:700,cursor:saving||!orderedListings.length?"not-allowed":"pointer",fontFamily:"'Open Sans',sans-serif",textTransform:"uppercase",letterSpacing:".04em",display:"inline-flex",alignItems:"center",gap:6}}>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{color:"#fff"}}><polyline points="20 6 9 17 4 12"/></svg>
+        <span>{saving?"Saving…":"Save Tour"}</span>
+      </button>
+    </div>
+  </div>
+</div>;
+}
+
+function PortfolioTab({contact,onLogActivity}){
 const LETTERS="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 // Per-contact unread listing set; powers the red dot on the message
 // icon for each row. See useListingUnreadSet near the top of this file.
@@ -2350,7 +2677,7 @@ useEffect(()=>{
   }
   window.__pendingChatRequest=null;
 },[contact?.email]);
-const[page,setPage]=useState(1);const[sk,setSk]=useState("addr");const[sd,setSd]=useState("asc");const[sel,setSel]=useState(new Set());const[vm,setVm]=useState(initView||"list");const[mapTab,setMapTab]=useState("location");const[selListing,setSelListing]=useState(null);const[selListingIdx,setSelListingIdx]=useState(0);const[suggestOpen,setSuggestOpen]=useState(false);const[emailOpen,setEmailOpen]=useState(false);const[printOpen,setPrintOpen]=useState(false);const[extraListings,setExtraListings]=useState([]);const[pflioMap,setPflioMap]=useState({});const[actModal,setActModal]=useState(null);const[pflioFilter,setPflioFilter]=useState("");const[chatListing,setChatListing]=useState(null);
+const[page,setPage]=useState(1);const[sk,setSk]=useState("addr");const[sd,setSd]=useState("asc");const[sel,setSel]=useState(new Set());const[vm,setVm]=useState("list");const[mapTab,setMapTab]=useState("location");const[selListing,setSelListing]=useState(null);const[selListingIdx,setSelListingIdx]=useState(0);const[suggestOpen,setSuggestOpen]=useState(false);const[emailOpen,setEmailOpen]=useState(false);const[printOpen,setPrintOpen]=useState(false);const[tourOpen,setTourOpen]=useState(false);const[extraListings,setExtraListings]=useState([]);const[pflioMap,setPflioMap]=useState({});const[actModal,setActModal]=useState(null);const[pflioFilter,setPflioFilter]=useState("");const[chatListing,setChatListing]=useState(null);
 const mapDivRef=useRef(null);const mapRef=useRef(null);const boundaryLayerRef2=useRef(null);
 const radiusLayerRef2=useRef(null);const radiusHandleRef2=useRef(null);const radiusStateRef2=useRef({km:15,center:[40.7128,-73.9352]});
 
@@ -2411,7 +2738,7 @@ useEffect(()=>setPage(1),[sk,sd,pflioFilter]);
 
 /* ── Map init (shared by "map" and "tour" views) ── */
 useEffect(()=>{
-  if(vm!=="map"&&vm!=="tour"){if(mapRef.current){mapRef.current.remove();mapRef.current=null;}return;}
+  if(vm!=="map"){if(mapRef.current){mapRef.current.remove();mapRef.current=null;}return;}
   const t=setTimeout(()=>{
     if(!mapDivRef.current)return;
     if(mapRef.current){mapRef.current.remove();mapRef.current=null;}
@@ -2420,15 +2747,9 @@ useEffect(()=>{
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:'© <a href="https://openstreetmap.org">OpenStreetMap</a>'}).addTo(map);
     filtered.forEach((l,i)=>{
       const lat=40.7128+Math.sin(i*2.37+0.5)*0.11;const lng=-73.9352+Math.cos(i*1.89+1.2)*0.16;
-      if(vm==="tour"){
-        const letter=i<26?LETTERS[i]:(LETTERS[Math.floor(i/26)-1]+LETTERS[i%26]);
-        const icon=L.divIcon({className:"",html:'<div style="background:#3d4f6e;color:#fff;border-radius:4px 4px 4px 0;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:pointer">'+letter+'</div>',iconSize:[28,28],iconAnchor:[14,28]});
-        L.marker([lat,lng],{icon}).bindPopup("<b style='font-size:12px'>"+l.addr+"</b><br/><span style='color:var(--primary);font-weight:600'>$"+l.price.toLocaleString()+"</span><br/><small>"+l.beds+"bd · "+l.baths+"ba · "+l.sqft.toLocaleString()+" sqft</small>").addTo(map);
-      }else{
-        const price=l.price>=1000000?(Math.round(l.price/100000)/10)+"M":Math.round(l.price/1000)+"K";
-        const icon=L.divIcon({className:"",html:'<div style="background:var(--primary);color:#fff;border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;border:2px solid rgba(255,255,255,.85);box-shadow:0 2px 10px rgba(0,0,0,.28);cursor:pointer">'+price+"</div>",iconSize:[36,36],iconAnchor:[18,18]});
-        L.marker([lat,lng],{icon}).bindPopup("<b style='font-size:12px'>"+l.addr+"</b><br/><span style='color:var(--primary);font-weight:600'>$"+l.price.toLocaleString()+"</span><br/><small>"+l.beds+"bd · "+l.baths+"ba · "+l.sqft.toLocaleString()+" sqft</small>").addTo(map);
-      }
+      const price=l.price>=1000000?(Math.round(l.price/100000)/10)+"M":Math.round(l.price/1000)+"K";
+      const icon=L.divIcon({className:"",html:'<div style="background:var(--primary);color:#fff;border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;border:2px solid rgba(255,255,255,.85);box-shadow:0 2px 10px rgba(0,0,0,.28);cursor:pointer">'+price+"</div>",iconSize:[36,36],iconAnchor:[18,18]});
+      L.marker([lat,lng],{icon}).bindPopup("<b style='font-size:12px'>"+l.addr+"</b><br/><span style='color:var(--primary);font-weight:600'>$"+l.price.toLocaleString()+"</span><br/><small>"+l.beds+"bd · "+l.baths+"ba · "+l.sqft.toLocaleString()+" sqft</small>").addTo(map);
     });
     mapRef.current=map;window._crmPortMap=map;
   },80);
@@ -2494,7 +2815,6 @@ const ltdFirstL={boxShadow:`inset 1px 0 0 ${LBC}, inset 0 -1px 0 ${LBC}`,borderR
 const ltdLastL={boxShadow:`inset -1px 0 0 ${LBC}, inset 0 -1px 0 ${LBC}`,borderRadius:"0 0 8px 0"};
 const ltdMidL={boxShadow:`inset 0 -1px 0 ${LBC}`};
 const mapIcon=<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>;
-const compassIcon=<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>;
 const gearIcon=<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>;
 const gridIcon=<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>;
 const plusSvg=<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"><line x1="12" y1="4" x2="12" y2="20"/><line x1="4" y1="12" x2="20" y2="12"/></svg>;
@@ -2552,28 +2872,16 @@ const splitTable=(useLetter)=><div style={{flex:"0 0 50%",overflow:"hidden",disp
 </div>;
 
 return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padding:"20px 0 0 24px",paddingBottom:selectedCount?74:0}}>
-<div style={{paddingRight:24}}><LivePortfolioPanel contact={contact} hookOverride={portfolioData}/></div>
 <div style={{display:"flex",alignItems:"center",marginBottom:20,paddingRight:24}}>
   <div style={{flex:1,display:"flex",gap:6,justifyContent:"flex-start"}}>
     <div className={"vbtn"+(vm==="list"?" on":"")} title="List" onClick={()=>setVm("list")}><Ic name="List" size={13}/></div>
     <div className={"vbtn"+(vm==="map"?" on":"")} title="Map" onClick={()=>setVm("map")}>{mapIcon}</div>
-    <div className={"vbtn"+(vm==="tour"?" on":"")} title="Tour" onClick={()=>setVm("tour")}>{compassIcon}</div>
   </div>
   <div style={{textAlign:"center"}}><span style={{fontSize:13,fontWeight:600,color:"#94a3b8"}}>{filtered.length} Listings</span></div>
   <div style={{flex:1,display:"flex",gap:6,alignItems:"center",justifyContent:"flex-end"}}>
     <PortfolioFilter value={pflioFilter} counts={pflioCounts} onChange={setPflioFilter}/>
   </div>
 </div>
-
-{/* ── Tour view: letter markers, clean map ── */}
-{vm==="tour"&&(
-<div style={{display:"flex",gap:16,height:580,paddingRight:24}}>
-  {splitTable(true)}
-  <div style={{flex:1,borderRadius:8,overflow:"hidden",border:"1px solid #e2e8f0",position:"relative"}}>
-    <div ref={mapDivRef} style={{position:"absolute",inset:0}}/>
-  </div>
-</div>
-)}
 
 {/* ── Map view: same as Listings tab (tabs, price markers) ── */}
 {vm==="map"&&(
@@ -2666,7 +2974,8 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
 {suggestOpen&&<SuggestListingsPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setSuggestOpen(false)}/>}
 {emailOpen&&<EmailMarketingPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setEmailOpen(false)}/>}
 {printOpen&&<PrintMarketingPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setPrintOpen(false)}/>}
-{selectedCount>0&&<ListingsBulkBar count={selectedCount} onClear={()=>{clearSel();setSuggestOpen(false);setEmailOpen(false);setPrintOpen(false);}} onAction={key=>{setSuggestOpen(key==="suggest");setEmailOpen(key==="email");setPrintOpen(key==="print");if(key==="tour")setVm("tour");}}/>}
+{tourOpen&&<TourPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setTourOpen(false)} onLogActivity={onLogActivity} apiByListingId={apiByListingId} portfolioAccount={portfolioAccount} setPflioMap={setPflioMap} reloadListings={reloadListings} where="PortfolioTab" onSaved={()=>{clearSel();}}/>}
+{selectedCount>0&&<ListingsBulkBar count={selectedCount} onClear={()=>{clearSel();setSuggestOpen(false);setEmailOpen(false);setPrintOpen(false);setTourOpen(false);}} onAction={key=>{setSuggestOpen(key==="suggest");setEmailOpen(key==="email");setPrintOpen(key==="print");setTourOpen(key==="tour");}}/>}
 {actModal&&actModal.action==="email"&&<EmailComposer contact={actModal.contact} onClose={()=>setActModal(null)} onLog={()=>setActModal(null)}/>}
 {actModal&&actModal.action!=="email"&&<ActivityModalShared contact={actModal.contact} action={actModal.action} onClose={()=>setActModal(null)} onLog={()=>setActModal(null)}/>}
 </div>;}
