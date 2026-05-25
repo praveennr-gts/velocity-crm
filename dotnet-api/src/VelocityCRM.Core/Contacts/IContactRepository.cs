@@ -12,16 +12,21 @@ public interface IContactRepository
     // ── Emails ─────────────────────────────────────────────────────────────────
     Task<IEnumerable<ContactEmail>> GetEmailsAsync(Guid contactId);
     Task<ContactEmail> AddEmailAsync(ContactEmail email);
+    Task<ContactEmail?> UpdateEmailAsync(ContactEmail email);
     Task<bool> RemoveEmailAsync(Guid orgId, Guid contactId, Guid emailId);
+    Task<bool> SetEmailPrimaryAsync(Guid orgId, Guid contactId, Guid emailId);
 
     // ── Phones ─────────────────────────────────────────────────────────────────
     Task<IEnumerable<ContactPhone>> GetPhonesAsync(Guid contactId);
     Task<ContactPhone> AddPhoneAsync(ContactPhone phone);
+    Task<ContactPhone?> UpdatePhoneAsync(ContactPhone phone);
     Task<bool> RemovePhoneAsync(Guid orgId, Guid contactId, Guid phoneId);
+    Task<bool> SetPhonePrimaryAsync(Guid orgId, Guid contactId, Guid phoneId);
 
     // ── Addresses ──────────────────────────────────────────────────────────────
     Task<IEnumerable<ContactAddress>> GetAddressesAsync(Guid contactId);
     Task<ContactAddress> AddAddressAsync(ContactAddress address);
+    Task<ContactAddress?> UpdateAddressAsync(ContactAddress address);
     Task<bool> RemoveAddressAsync(Guid orgId, Guid contactId, Guid addressId);
 
     // ── Notes ──────────────────────────────────────────────────────────────────
@@ -63,6 +68,12 @@ public interface IContactRepository
     Task<ContactPerson> AddPersonAsync(ContactPerson person);
     Task<ContactPerson?> UpdatePersonAsync(ContactPerson person);
     Task<bool> DeletePersonAsync(Guid contactId, Guid personId);
+
+    // ── Agent update (used by lead reassign side-effect) ──────────────────────
+    Task<bool> UpdateAgentAsync(Guid orgId, Guid contactId, Guid agentId);
+
+    // ── Cascade delete sub-resources ──────────────────────────────────────────
+    Task CascadeDeleteSubResourcesAsync(Guid orgId, Guid contactId);
 
     // ── Bulk ───────────────────────────────────────────────────────────────────
     Task<int> BulkUpdateStatusAsync(Guid orgId, IEnumerable<Guid> ids, string status);

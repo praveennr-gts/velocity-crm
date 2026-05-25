@@ -7,7 +7,7 @@ namespace VelocityCRM.Api.Controllers;
 
 /// <summary>Contacts — full lifecycle: CRUD, sub-resources, household people, lookups, bulk ops.</summary>
 [Route("api/contacts")]
-public class ContactsController(IContactRepository repo) : ApiControllerBase
+public class ContactsController(IContactService svc, IContactRepository repo) : ApiControllerBase
 {
     // ── Core CRUD ──────────────────────────────────────────────────────────────
 
@@ -137,8 +137,25 @@ public class ContactsController(IContactRepository repo) : ApiControllerBase
     [ProducesResponseType(404)]
     public async Task<IActionResult> Delete(Guid id)
     {
-        var deleted = await repo.DeleteAsync(OrgId, id);
+        var deleted = await svc.DeleteAsync(OrgId, id);
         return deleted ? NoContent() : NotFound();
+    }
+
+    /// <summary>Convert an existing contact to a lead (idempotent — returns existing lead if already converted).</summary>
+    [HttpPost("{id:guid}/convert-to-lead")]
+    [ProducesResponseType(200)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> ConvertToLead(Guid id)
+    {
+        try
+        {
+            var (lead, existed) = await svc.ConvertToLeadAsync(OrgId, id, AgentId);
+            return Ok(new { lead, alreadyExisted = existed });
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
+        }
     }
 
     // ── Household sub-people (people table) ───────────────────────────────────
@@ -228,11 +245,28 @@ public class ContactsController(IContactRepository repo) : ApiControllerBase
         return Ok(await repo.AddEmailAsync(email));
     }
 
+    [HttpPut("{id:guid}/emails/{emailId:guid}")]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> UpdateEmail(Guid id, Guid emailId, [FromBody] UpdateEmailRequest req)
+    {
+        var updated = await svc.UpdateEmailAsync(OrgId, id, emailId, req.Email, req.Type);
+        return updated is null ? NotFound() : Ok(updated);
+    }
+
+    [HttpPut("{id:guid}/emails/{emailId:guid}/primary")]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> SetEmailPrimary(Guid id, Guid emailId)
+    {
+        var ok = await svc.SetEmailPrimaryAsync(OrgId, id, emailId);
+        return ok ? NoContent() : NotFound();
+    }
+
     [HttpDelete("{id:guid}/emails/{emailId:guid}")]
     [ProducesResponseType(204)]
     public async Task<IActionResult> RemoveEmail(Guid id, Guid emailId)
     {
-        var removed = await repo.RemoveEmailAsync(OrgId, id, emailId);
+        var removed = await svc.RemoveEmailAsync(OrgId, id, emailId);
         return removed ? NoContent() : NotFound();
     }
 
@@ -249,11 +283,28 @@ public class ContactsController(IContactRepository repo) : ApiControllerBase
         return Ok(await repo.AddPhoneAsync(phone));
     }
 
+    [HttpPut("{id:guid}/phones/{phoneId:guid}")]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> UpdatePhone(Guid id, Guid phoneId, [FromBody] UpdatePhoneRequest req)
+    {
+        var updated = await svc.UpdatePhoneAsync(OrgId, id, phoneId, req.Phone, req.Type);
+        return updated is null ? NotFound() : Ok(updated);
+    }
+
+    [HttpPut("{id:guid}/phones/{phoneId:guid}/primary")]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> SetPhonePrimary(Guid id, Guid phoneId)
+    {
+        var ok = await svc.SetPhonePrimaryAsync(OrgId, id, phoneId);
+        return ok ? NoContent() : NotFound();
+    }
+
     [HttpDelete("{id:guid}/phones/{phoneId:guid}")]
     [ProducesResponseType(204)]
     public async Task<IActionResult> RemovePhone(Guid id, Guid phoneId)
     {
-        var removed = await repo.RemovePhoneAsync(OrgId, id, phoneId);
+        var removed = await svc.RemovePhoneAsync(OrgId, id, phoneId);
         return removed ? NoContent() : NotFound();
     }
 
@@ -274,6 +325,21 @@ public class ContactsController(IContactRepository repo) : ApiControllerBase
             Type = req.Type, IsPrimary = req.IsPrimary,
         };
         return Ok(await repo.AddAddressAsync(addr));
+    }
+
+    [HttpPut("{id:guid}/addresses/{addressId:guid}")]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> UpdateAddress(Guid id, Guid addressId, [FromBody] AddAddressRequest req)
+    {
+        var addr = new ContactAddress
+        {
+            Id = addressId, OrgId = OrgId, ContactId = id,
+            Address1 = req.Address1, Address2 = req.Address2,
+            City = req.City, State = req.State, Zip = req.Zip, Country = req.Country,
+            Type = req.Type, IsPrimary = req.IsPrimary,
+        };
+        var updated = await svc.UpdateAddressAsync(addr);
+        return updated is null ? NotFound() : Ok(updated);
     }
 
     [HttpDelete("{id:guid}/addresses/{addressId:guid}")]
@@ -297,7 +363,7 @@ public class ContactsController(IContactRepository repo) : ApiControllerBase
     public async Task<IActionResult> AddNote(Guid id, [FromBody] NoteBody req)
     {
         var note = new ContactNote { OrgId = OrgId, ContactId = id, AgentId = AgentId, Content = req.Body };
-        return Ok(await repo.AddNoteAsync(note));
+        return Ok(await svc.AddNoteAsync(note));
     }
 
     [HttpPut("{id:guid}/notes/{noteId:guid}")]

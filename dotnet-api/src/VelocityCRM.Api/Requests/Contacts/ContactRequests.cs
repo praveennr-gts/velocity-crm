@@ -85,8 +85,10 @@ public record UpdateContactRequest(
 // ── Sub-resource requests ─────────────────────────────────────────────────────
 
 public record AddEmailRequest(string Email, string Type = "Primary", bool IsPrimary = false);
+public record UpdateEmailRequest(string Email, string Type = "Primary");
 
 public record AddPhoneRequest(string Phone, string Type = "Mobile", bool IsPrimary = false);
+public record UpdatePhoneRequest(string Phone, string Type = "Mobile");
 
 public record AddAddressRequest(
     string? Address1  = null,

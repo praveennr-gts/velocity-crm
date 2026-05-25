@@ -31,7 +31,7 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
               WHERE ct.contact_id = @Id AND ct.is_active = true
               ORDER BY td.sort_order;
             SELECT ctd.* FROM contact_type_definitions ctd
-              JOIN contact_contact_types cct ON ctd.id = cct.type_id
+              JOIN contact_contact_types cct ON ctd.id = cct.contact_type_id
               WHERE cct.contact_id = @Id
               ORDER BY ctd.sort_order;
             SELECT * FROM contact_shared_agents WHERE contact_id = @Id ORDER BY date_assigned DESC;
@@ -122,8 +122,21 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
             RETURNING *
             """;
 
+        internal const string UpdateEmail = """
+            UPDATE contact_emails SET email = @Email, type = @Type
+            WHERE id = @Id AND contact_id = @ContactId AND org_id = @OrgId
+            RETURNING *
+            """;
+
         internal const string RemoveEmail = """
             DELETE FROM contact_emails
+            WHERE id = @EmailId AND contact_id = @ContactId AND org_id = @OrgId
+            """;
+
+        internal const string SetEmailPrimary = """
+            UPDATE contact_emails SET is_primary = false
+            WHERE contact_id = @ContactId AND org_id = @OrgId;
+            UPDATE contact_emails SET is_primary = true
             WHERE id = @EmailId AND contact_id = @ContactId AND org_id = @OrgId
             """;
 
@@ -139,8 +152,21 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
             RETURNING *
             """;
 
+        internal const string UpdatePhone = """
+            UPDATE contact_phones SET phone = @Phone, type = @Type
+            WHERE id = @Id AND contact_id = @ContactId AND org_id = @OrgId
+            RETURNING *
+            """;
+
         internal const string RemovePhone = """
             DELETE FROM contact_phones
+            WHERE id = @PhoneId AND contact_id = @ContactId AND org_id = @OrgId
+            """;
+
+        internal const string SetPhonePrimary = """
+            UPDATE contact_phones SET is_primary = false
+            WHERE contact_id = @ContactId AND org_id = @OrgId;
+            UPDATE contact_phones SET is_primary = true
             WHERE id = @PhoneId AND contact_id = @ContactId AND org_id = @OrgId
             """;
 
@@ -158,9 +184,33 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
             RETURNING *
             """;
 
+        internal const string UpdateAddress = """
+            UPDATE contact_addresses SET
+              type = @Type, address1 = @Address1, address2 = @Address2,
+              city = @City, state = @State, zip = @Zip, country = @Country,
+              is_primary = @IsPrimary
+            WHERE id = @Id AND contact_id = @ContactId AND org_id = @OrgId
+            RETURNING *
+            """;
+
         internal const string RemoveAddress = """
             DELETE FROM contact_addresses
             WHERE id = @AddressId AND contact_id = @ContactId AND org_id = @OrgId
+            """;
+
+        internal const string UpdateAgent = """
+            UPDATE contacts SET agent_id = @AgentId
+            WHERE id = @ContactId AND org_id = @OrgId AND deleted_at IS NULL
+            """;
+
+        internal const string CascadeDelete = """
+            DELETE FROM contact_emails          WHERE contact_id = @ContactId AND org_id = @OrgId;
+            DELETE FROM contact_phones          WHERE contact_id = @ContactId AND org_id = @OrgId;
+            DELETE FROM contact_addresses       WHERE contact_id = @ContactId AND org_id = @OrgId;
+            DELETE FROM contact_family_members  WHERE contact_id = @ContactId AND org_id = @OrgId;
+            DELETE FROM contact_shared_agents   WHERE contact_id = @ContactId AND org_id = @OrgId;
+            DELETE FROM contact_tags            WHERE contact_id = @ContactId;
+            DELETE FROM contact_contact_types   WHERE contact_id = @ContactId;
             """;
 
         // ── Notes ──────────────────────────────────────────────────────────────────
@@ -211,7 +261,7 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
         // ── Contact types ──────────────────────────────────────────────────────────
         internal const string GetContactTypes = """
             SELECT ctd.* FROM contact_type_definitions ctd
-            JOIN contact_contact_types cct ON ctd.id = cct.type_id
+            JOIN contact_contact_types cct ON ctd.id = cct.contact_type_id
             WHERE cct.contact_id = @Id
             ORDER BY ctd.sort_order
             """;
@@ -465,10 +515,23 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
         return await conn.QuerySingleAsync<ContactEmail>(Sql.AddEmail, e);
     }
 
+    public async Task<ContactEmail?> UpdateEmailAsync(ContactEmail e)
+    {
+        using var conn = factory.Create();
+        return await conn.QuerySingleOrDefaultAsync<ContactEmail>(Sql.UpdateEmail, e);
+    }
+
     public async Task<bool> RemoveEmailAsync(Guid orgId, Guid contactId, Guid emailId)
     {
         using var conn = factory.Create();
         return await conn.ExecuteAsync(Sql.RemoveEmail,
+            new { EmailId = emailId, ContactId = contactId, OrgId = orgId }) > 0;
+    }
+
+    public async Task<bool> SetEmailPrimaryAsync(Guid orgId, Guid contactId, Guid emailId)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.SetEmailPrimary,
             new { EmailId = emailId, ContactId = contactId, OrgId = orgId }) > 0;
     }
 
@@ -487,10 +550,23 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
         return await conn.QuerySingleAsync<ContactPhone>(Sql.AddPhone, p);
     }
 
+    public async Task<ContactPhone?> UpdatePhoneAsync(ContactPhone p)
+    {
+        using var conn = factory.Create();
+        return await conn.QuerySingleOrDefaultAsync<ContactPhone>(Sql.UpdatePhone, p);
+    }
+
     public async Task<bool> RemovePhoneAsync(Guid orgId, Guid contactId, Guid phoneId)
     {
         using var conn = factory.Create();
         return await conn.ExecuteAsync(Sql.RemovePhone,
+            new { PhoneId = phoneId, ContactId = contactId, OrgId = orgId }) > 0;
+    }
+
+    public async Task<bool> SetPhonePrimaryAsync(Guid orgId, Guid contactId, Guid phoneId)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.SetPhonePrimary,
             new { PhoneId = phoneId, ContactId = contactId, OrgId = orgId }) > 0;
     }
 
@@ -507,6 +583,12 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
         if (a.Id == Guid.Empty) a.Id = Guid.NewGuid();
         using var conn = factory.Create();
         return await conn.QuerySingleAsync<ContactAddress>(Sql.AddAddress, a);
+    }
+
+    public async Task<ContactAddress?> UpdateAddressAsync(ContactAddress a)
+    {
+        using var conn = factory.Create();
+        return await conn.QuerySingleOrDefaultAsync<ContactAddress>(Sql.UpdateAddress, a);
     }
 
     public async Task<bool> RemoveAddressAsync(Guid orgId, Guid contactId, Guid addressId)
@@ -724,6 +806,21 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
         using var conn = factory.Create();
         return await conn.ExecuteAsync(Sql.BulkAssignTags,
             new { OrgId = orgId, ContactIds = contactIds.ToArray(), TagIds = tagIds.ToArray() });
+    }
+
+    // ── Agent update + cascade delete ─────────────────────────────────────────
+
+    public async Task<bool> UpdateAgentAsync(Guid orgId, Guid contactId, Guid agentId)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.UpdateAgent,
+            new { AgentId = agentId, ContactId = contactId, OrgId = orgId }) > 0;
+    }
+
+    public async Task CascadeDeleteSubResourcesAsync(Guid orgId, Guid contactId)
+    {
+        using var conn = factory.Create();
+        await conn.ExecuteAsync(Sql.CascadeDelete, new { ContactId = contactId, OrgId = orgId });
     }
 
     // ── Private helpers ────────────────────────────────────────────────────────

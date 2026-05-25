@@ -150,6 +150,8 @@ builder.Services.AddScoped<ICredentialRepository, CredentialRepository>();
 builder.Services.AddScoped<ITokenRepository, TokenRepository>();
 builder.Services.AddScoped<IContactRepository, ContactRepository>();
 builder.Services.AddScoped<ILeadRepository, LeadRepository>();
+builder.Services.AddScoped<IContactService, ContactService>();
+builder.Services.AddScoped<ILeadService, LeadService>();
 
 builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddSingleton(authOptions);

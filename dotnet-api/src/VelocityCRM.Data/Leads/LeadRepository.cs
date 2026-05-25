@@ -159,6 +159,31 @@ public class LeadRepository(DbConnectionFactory factory) : ILeadRepository
             RETURNING *
             """;
 
+        internal const string DeleteReferral = """
+            UPDATE lead_referrals SET deleted_at = now()
+            WHERE id = @ReferralId AND lead_id = @LeadId AND org_id = @OrgId AND deleted_at IS NULL
+            """;
+
+        internal const string FindByContactId = """
+            SELECT * FROM leads
+            WHERE org_id = @OrgId AND contact_id = @ContactId AND deleted_at IS NULL
+            ORDER BY received_at DESC LIMIT 1
+            """;
+
+        internal const string FindByEmailAndName = """
+            SELECT * FROM leads
+            WHERE org_id = @OrgId
+              AND lower(email) = lower(@Email)
+              AND lower(name)  = lower(@Name)
+              AND deleted_at IS NULL
+            ORDER BY received_at DESC LIMIT 1
+            """;
+
+        internal const string TouchDateLastActive = """
+            UPDATE leads SET date_last_active = now()
+            WHERE id = @Id AND org_id = @OrgId AND deleted_at IS NULL
+            """;
+
         internal const string UpdateReferral = """
             UPDATE lead_referrals SET
               referral_source_id = @ReferralSourceId, referral_source   = @ReferralSource,
@@ -391,6 +416,33 @@ public class LeadRepository(DbConnectionFactory factory) : ILeadRepository
     {
         using var conn = factory.Create();
         return await conn.QuerySingleOrDefaultAsync<LeadReferral>(Sql.UpdateReferral, r);
+    }
+
+    public async Task<bool> DeleteReferralAsync(Guid orgId, Guid leadId, Guid referralId)
+    {
+        using var conn = factory.Create();
+        return await conn.ExecuteAsync(Sql.DeleteReferral,
+            new { ReferralId = referralId, LeadId = leadId, OrgId = orgId }) > 0;
+    }
+
+    public async Task<Lead?> FindByContactIdAsync(Guid orgId, Guid contactId)
+    {
+        using var conn = factory.Create();
+        return await conn.QuerySingleOrDefaultAsync<Lead>(Sql.FindByContactId,
+            new { OrgId = orgId, ContactId = contactId });
+    }
+
+    public async Task<Lead?> FindByEmailAndNameAsync(Guid orgId, string email, string name)
+    {
+        using var conn = factory.Create();
+        return await conn.QuerySingleOrDefaultAsync<Lead>(Sql.FindByEmailAndName,
+            new { OrgId = orgId, Email = email, Name = name });
+    }
+
+    public async Task TouchDateLastActiveAsync(Guid orgId, Guid leadId)
+    {
+        using var conn = factory.Create();
+        await conn.ExecuteAsync(Sql.TouchDateLastActive, new { Id = leadId, OrgId = orgId });
     }
 
     // ── Lookups ────────────────────────────────────────────────────────────────

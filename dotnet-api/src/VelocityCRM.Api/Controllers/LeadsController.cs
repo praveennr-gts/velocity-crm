@@ -7,7 +7,7 @@ namespace VelocityCRM.Api.Controllers;
 
 /// <summary>Leads — full lifecycle: CRUD, activities, record associations, assignment, referrals, routing, lookups.</summary>
 [Route("api/leads")]
-public class LeadsController(ILeadRepository repo) : ApiControllerBase
+public class LeadsController(ILeadService svc, ILeadRepository repo) : ApiControllerBase
 {
     // ── Core CRUD ──────────────────────────────────────────────────────────────
 
@@ -65,8 +65,8 @@ public class LeadsController(ILeadRepository repo) : ApiControllerBase
             ReferralAmount  = req.ReferralAmount,
             WebsiteId       = req.WebsiteId,
         };
-        var created = await repo.CreateAsync(lead);
-        return CreatedAtAction(nameof(Get), new { id = created.Id }, created);
+        var (created, isDuplicate) = await svc.CreateAsync(lead);
+        return CreatedAtAction(nameof(Get), new { id = created.Id }, new { lead = created, isDuplicate });
     }
 
     /// <summary>Update lead fields.</summary>
@@ -91,9 +91,8 @@ public class LeadsController(ILeadRepository repo) : ApiControllerBase
         existing.LeadFlag       = req.LeadFlag       ?? existing.LeadFlag;
         existing.ReferralAmount = req.ReferralAmount ?? existing.ReferralAmount;
         existing.WebsiteId      = req.WebsiteId      ?? existing.WebsiteId;
-        existing.DateLastActive = DateTime.UtcNow;
 
-        var updated = await repo.UpdateAsync(existing);
+        var updated = await svc.UpdateAsync(existing);
         return updated is null ? NotFound() : Ok(updated);
     }
 
@@ -115,19 +114,8 @@ public class LeadsController(ILeadRepository repo) : ApiControllerBase
     [ProducesResponseType(404)]
     public async Task<IActionResult> Assign(Guid id, [FromBody] AssignLeadRequest req)
     {
-        var assigned = await repo.AssignAgentAsync(OrgId, id, req.AgentId);
-        if (!assigned) return NotFound();
-
-        await repo.AddActivityAsync(new LeadActivity
-        {
-            OrgId            = OrgId,
-            LeadId           = id,
-            ActivityTypeCode = 1,
-            AgentId          = AgentId,
-            Comments         = $"Lead assigned to agent {req.AgentId}",
-        });
-
-        return NoContent();
+        var ok = await svc.AssignAgentAsync(OrgId, id, req.AgentId);
+        return ok ? NoContent() : NotFound();
     }
 
     // ── Activities ─────────────────────────────────────────────────────────────
@@ -157,7 +145,7 @@ public class LeadsController(ILeadRepository repo) : ApiControllerBase
             Comments          = req.Comments,
             ReplyToActivityId = req.ReplyToActivityId,
         };
-        var created = await repo.AddActivityAsync(activity);
+        var created = await svc.AddActivityAsync(activity);
         return CreatedAtAction(nameof(GetActivities), new { id }, created);
     }
 
@@ -231,6 +219,15 @@ public class LeadsController(ILeadRepository repo) : ApiControllerBase
         req.LeadId = id;
         var updated = await repo.UpdateReferralAsync(req);
         return updated is null ? NotFound() : Ok(updated);
+    }
+
+    [HttpDelete("{id:guid}/referrals/{referralId:guid}")]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> DeleteReferral(Guid id, Guid referralId)
+    {
+        var deleted = await svc.DeleteReferralAsync(OrgId, id, referralId);
+        return deleted ? NoContent() : NotFound();
     }
 
     // ── Routing ────────────────────────────────────────────────────────────────

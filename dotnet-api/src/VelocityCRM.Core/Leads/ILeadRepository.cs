@@ -28,6 +28,14 @@ public interface ILeadRepository
     Task<IEnumerable<LeadReferral>> GetReferralsAsync(Guid orgId, Guid leadId);
     Task<LeadReferral> AddReferralAsync(LeadReferral referral);
     Task<LeadReferral?> UpdateReferralAsync(LeadReferral referral);
+    Task<bool> DeleteReferralAsync(Guid orgId, Guid leadId, Guid referralId);
+
+    // ── Lookups by contact / email ─────────────────────────────────────────────
+    Task<Lead?> FindByContactIdAsync(Guid orgId, Guid contactId);
+    Task<Lead?> FindByEmailAndNameAsync(Guid orgId, string email, string name);
+
+    // ── DateLastActive touch ───────────────────────────────────────────────────
+    Task TouchDateLastActiveAsync(Guid orgId, Guid leadId);
 
     // ── Lookups ────────────────────────────────────────────────────────────────
     Task<IEnumerable<LeadStatusDef>> GetStatusDefsAsync(Guid orgId);
