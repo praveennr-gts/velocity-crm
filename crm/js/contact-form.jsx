@@ -135,6 +135,13 @@ function cfValidPhone(v){if(!v||!v.trim())return true;return!/[a-zA-Z]/.test(v);
 // Red validation tooltip (matches DUP_STYLE from cells.jsx)
 const CF_ERR_STYLE={position:"relative",background:"#ef4444",borderRadius:4,padding:"4px 10px",fontSize:10,fontWeight:600,color:"#fff",boxShadow:"0 2px 8px rgba(0,0,0,.15)",lineHeight:1.3};
 const CF_ERR_ARR={position:"absolute",left:"50%",transform:"translateX(-50%)",top:-5,borderLeft:"5px solid transparent",borderRight:"5px solid transparent",borderBottom:"5px solid #ef4444"};
+// Pending-phone pill — sibling of the red error pill but amber, with
+// extra horizontal real estate for the phone number text + the "+" /
+// "×" icon buttons. Shown below the target phone field when a lead's
+// submitted phone hasn't been reconciled with the contact yet.
+const CF_PEND_PHONE_STYLE={position:"relative",background:"#f59e0b",borderRadius:6,padding:"4px 4px 4px 10px",fontSize:11,fontWeight:600,color:"#fff",boxShadow:"0 2px 8px rgba(0,0,0,.15)",lineHeight:1.3,display:"inline-flex",alignItems:"center",gap:6,whiteSpace:"nowrap"};
+const CF_PEND_PHONE_ARR={position:"absolute",left:"50%",transform:"translateX(-50%)",top:-5,borderLeft:"5px solid transparent",borderRight:"5px solid transparent",borderBottom:"5px solid #f59e0b"};
+const CF_PEND_BTN={background:"rgba(255,255,255,.18)",border:"none",borderRadius:4,padding:"2px 5px",cursor:"pointer",color:"#fff",display:"inline-flex",alignItems:"center",justifyContent:"center",transition:"background .15s"};
 const CF_ERR_ARR_DN={position:"absolute",left:"50%",transform:"translateX(-50%)",bottom:-5,borderLeft:"5px solid transparent",borderRight:"5px solid transparent",borderTop:"5px solid #ef4444"};
 
 // External link icon (1A — box + arrow)
@@ -320,7 +327,7 @@ function MoveContactModal({contact,person,contacts,onClose,onConfirm}){
 
 // ── Main ContactForm Modal ─────────────────────────────────
 
-function ContactForm({contact,personId:personIdProp,onSave,onClose,sources,types,tags,contacts,roles,onManageTypes,onManageTags,onManageSources,onManageRoles,anchorTop,prefill}){
+function ContactForm({contact,personId:personIdProp,onSave,onClose,sources,types,tags,contacts,roles,onManageTypes,onManageTags,onManageSources,onManageRoles,anchorTop,prefill,pendingPhone}){
 const{useState,useRef,useEffect,useMemo}=React;
 const[personId,setPersonId]=useState(personIdProp||null);
 const[peopleMenuOpen,setPeopleMenuOpen]=useState(false);
@@ -399,6 +406,13 @@ useEffect(()=>{
 },[f.address,f.city,f.state,f.zip]);
 const[socialHov,setSocialHov]=useState(false);
 const[emailErr,setEmailErr]=useState(false);const[phone1Err,setPhone1Err]=useState(false);const[phone2Err,setPhone2Err]=useState(false);const[birthdayErr,setBirthdayErr]=useState(false);
+// Pending-phone tooltip — set when ContactForm opens from the Unread
+// Inbox's "Add New Number" icon. Renders an amber pill below the
+// appropriate phone field (phone1 if empty at open time, else phone2)
+// with the lead's submitted number plus "+" (apply) and "×" (dismiss)
+// buttons. Target slot is locked on open so the pill doesn't jump mid-edit.
+const pendingPhoneTarget = pendingPhone ? (origPerson.phone1 ? "phone2" : "phone1") : null;
+const[pendingPhoneDismissed,setPendingPhoneDismissed]=useState(false);
 const[socialErr,setSocialErr]=useState(false);
 
 // Row styling
@@ -558,7 +572,13 @@ return<div style={{position:"fixed",inset:0,background:anchorTop?"transparent":"
 </span></Tip>
 <CfTextField value={f.phone1} onChange={v=>pSv("phone1",fmtPhone(v)||v)} placeholder="(000) 000-0000" validate={cfValidPhone} onInvalid={setPhone1Err}/>
 </div></CfRow><SwapArrow dir="down"/></div>
-{phone1Err&&<div style={{position:"absolute",left:0,right:0,display:"flex",justifyContent:"center",top:"100%",marginTop:7,zIndex:10}}><div style={CF_ERR_STYLE}>Invalid Phone Number<div style={CF_ERR_ARR}/></div></div>}</div>
+{phone1Err&&<div style={{position:"absolute",left:0,right:0,display:"flex",justifyContent:"center",top:"100%",marginTop:7,zIndex:10}}><div style={CF_ERR_STYLE}>Invalid Phone Number<div style={CF_ERR_ARR}/></div></div>}
+{pendingPhoneTarget==="phone1"&&pendingPhone&&!pendingPhoneDismissed&&!f.phone1&&<div style={{position:"absolute",left:0,right:0,display:"flex",justifyContent:"center",top:"100%",marginTop:7,zIndex:10}}><div style={CF_PEND_PHONE_STYLE}>
+  <span>{pendingPhone}</span>
+  <button title="Add this number" onClick={()=>{pSv("phone1",fmtPhone(pendingPhone)||pendingPhone);setPendingPhoneDismissed(true);}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,.35)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,.18)";}} style={CF_PEND_BTN}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+  <button title="Dismiss" onClick={()=>setPendingPhoneDismissed(true)} onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,.35)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,.18)";}} style={CF_PEND_BTN}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  <div style={CF_PEND_PHONE_ARR}/>
+</div></div>}</div>
 
 <div style={{position:"relative"}}><div style={RW(A,activeField==="phone2")} onMouseEnter={e=>{const s=e.currentTarget.querySelector(".phone-swap");if(s)s.style.opacity="1";}} onMouseLeave={e=>{const s=e.currentTarget.querySelector(".phone-swap");if(s)s.style.opacity="0";}}>
 <CfRow lbl="Phone 2" onActive={v=>setActiveField(v?"phone2":null)}>
@@ -569,7 +589,13 @@ return<div style={{position:"fixed",inset:0,background:anchorTop?"transparent":"
 </span></Tip>
 <CfTextField value={f.phone2} onChange={v=>pSv("phone2",fmtPhone(v)||v)} placeholder="(000) 000-0000" validate={cfValidPhone} onInvalid={setPhone2Err}/>
 </div></CfRow><SwapArrow dir="up"/></div>
-{phone2Err&&<div style={{position:"absolute",left:0,right:0,display:"flex",justifyContent:"center",top:"100%",marginTop:7,zIndex:10}}><div style={CF_ERR_STYLE}>Invalid Phone Number<div style={CF_ERR_ARR}/></div></div>}</div>
+{phone2Err&&<div style={{position:"absolute",left:0,right:0,display:"flex",justifyContent:"center",top:"100%",marginTop:7,zIndex:10}}><div style={CF_ERR_STYLE}>Invalid Phone Number<div style={CF_ERR_ARR}/></div></div>}
+{pendingPhoneTarget==="phone2"&&pendingPhone&&!pendingPhoneDismissed&&!f.phone2&&<div style={{position:"absolute",left:0,right:0,display:"flex",justifyContent:"center",top:"100%",marginTop:7,zIndex:10}}><div style={CF_PEND_PHONE_STYLE}>
+  <span>{pendingPhone}</span>
+  <button title="Add this number" onClick={()=>{pSv("phone2",fmtPhone(pendingPhone)||pendingPhone);setPendingPhoneDismissed(true);}} onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,.35)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,.18)";}} style={CF_PEND_BTN}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+  <button title="Dismiss" onClick={()=>setPendingPhoneDismissed(true)} onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,.35)";}} onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,.18)";}} style={CF_PEND_BTN}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  <div style={CF_PEND_PHONE_ARR}/>
+</div></div>}</div>
 
 <div style={{position:"relative"}}><div style={RW(W,activeField==="email")}><CfRow lbl="Email" onActive={v=>setActiveField(v?"email":null)}><CfTextField value={f.email} onChange={v=>pSv("email",v)} placeholder="name@email.com" validate={cfValidEmail} onInvalid={setEmailErr}/></CfRow></div>
 {emailErr&&<div style={{position:"absolute",left:0,right:0,display:"flex",justifyContent:"center",top:"100%",marginTop:7,zIndex:10}}><div style={CF_ERR_STYLE}>Invalid Email Address<div style={CF_ERR_ARR}/></div></div>}</div>
