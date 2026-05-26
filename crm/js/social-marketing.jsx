@@ -5933,6 +5933,49 @@ function VideoPreviewModal({videoUrl,posterUrl,addr,onClose,aspectRatio}){
   );
 }
 
+// ── Publish-row helpers (shared) ───────────────────────────────────
+// A social_posts row fans out to one social_post_publishes row per
+// (platform, attempt). These primitives are the SINGLE source of truth
+// for "is a row still working" and "collapse attempts to one row per
+// platform" — used by the card, the detail modal, and the grid poll.
+// Previously the pending/rendering/uploading trio was hand-inlined in
+// seven places and the best-outcome rank in one more; keeping them here
+// stops those surfaces from drifting apart (a recurring bug source).
+
+// Non-terminal publish states — a row in any of these is still in flight.
+const INFLIGHT_PUBLISH_STATES = new Set(["pending", "rendering", "uploading"]);
+function isInflightPublishState(state) {
+  return INFLIGHT_PUBLISH_STATES.has(state);
+}
+
+// Best-outcome ranking for collapsing multiple attempts of the SAME
+// platform to one row: posted > in-flight > failed. A platform that
+// eventually posted must not read as failed just because an earlier
+// attempt failed. (The publish endpoint inserts a fresh row per attempt.)
+const PUBLISH_ROW_RANK = { posted: 3, uploading: 2, rendering: 2, pending: 2, failed: 1 };
+function dedupePublishRowsByPlatform(rows) {
+  const byPlatform = new Map();
+  for (const r of rows) {
+    const cur = byPlatform.get(r.platform);
+    if (!cur || (PUBLISH_ROW_RANK[r.status] ?? 0) > (PUBLISH_ROW_RANK[cur.status] ?? 0)) {
+      byPlatform.set(r.platform, r);
+    }
+  }
+  return Array.from(byPlatform.values());
+}
+
+// Tally outcomes across a (preferably deduped) row set. `total` is the
+// number of platforms attempted.
+function countPublishStates(rows) {
+  let posted = 0, failed = 0, inflight = 0;
+  for (const r of rows) {
+    if (r.status === "posted") posted++;
+    else if (r.status === "failed") failed++;
+    else if (isInflightPublishState(r.status)) inflight++;
+  }
+  return { posted, failed, inflight, total: rows.length };
+}
+
 // ── Recent posts grid card ─────────────────────────────────────────
 function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRender}){
   // Status lifecycle (mirrors classifyPostStatus + the detail panel
@@ -6083,27 +6126,16 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
   // in flight. So we derive the card's published/publishing flags from
   // these LIVE counts, using post.status only as a fallback when there
   // are no rows yet.
+  // Collapse multiple attempts to one row per platform (best outcome
+  // wins), then tally — see dedupePublishRowsByPlatform / countPublishStates.
   const cardPublishesRaw = Array.isArray(post.publishes) ? post.publishes : [];
-  // Dedupe to ONE row per platform. Repeated publish attempts can leave
-  // multiple rows for the same platform (the publish endpoint inserts a
-  // fresh row each attempt — see the data-bug note), which would otherwise
-  // render duplicate icons in the strip and inflate the posted/failed
-  // counts. Per platform we keep the "best" outcome: posted > in-flight >
-  // failed — a platform that eventually posted must not read as failed
-  // just because an earlier attempt failed.
-  const CARD_STATUS_RANK = { posted: 3, uploading: 2, rendering: 2, pending: 2, failed: 1 };
-  const cardPubMap = new Map();
-  for (const p of cardPublishesRaw) {
-    const cur = cardPubMap.get(p.platform);
-    if (!cur || (CARD_STATUS_RANK[p.status] ?? 0) > (CARD_STATUS_RANK[cur.status] ?? 0)) {
-      cardPubMap.set(p.platform, p);
-    }
-  }
-  const cardPublishes = Array.from(cardPubMap.values());
-  const cardPostedCount   = cardPublishes.filter(p => p.status === "posted").length;
-  const cardFailedCount   = cardPublishes.filter(p => p.status === "failed").length;
-  const cardInflightCount = cardPublishes.filter(p => p.status === "pending" || p.status === "rendering" || p.status === "uploading").length;
-  const cardTotalAttempted = cardPublishes.length;
+  const cardPublishes = dedupePublishRowsByPlatform(cardPublishesRaw);
+  const {
+    posted:   cardPostedCount,
+    failed:   cardFailedCount,
+    inflight: cardInflightCount,
+    total:    cardTotalAttempted,
+  } = countPublishStates(cardPublishes);
   // Has-the-agent-acted signals — LIVE-rows-first, post.status fallback.
   //   isPublishing: only when a row is genuinely in flight (or status says
   //     publishing AND no rows exist yet — the brief pre-insert window).
@@ -6180,10 +6212,12 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
     // Same reasoning for Scheduled below — same gold, same call.
     created:   {bg:"rgba(244,189,88,.97)", color:"#1a2029", label:"Created",          icon:null},
     publishing:{bg:"rgba(90,82,224,.95)",  color:"#fff",    label:"Posting",          icon:null},
-    // Partial success — at least one platform posted, at least one
-    // failed, nothing in flight. Label is set dynamically to "Posted to
-    // N of M" downstream so the agent sees the actual counts at a glance.
-    partial:   {bg:"rgba(245,158,11,.97)",  color:"#1a2029", label:"Posted partially", icon:null},
+    // NB: there is deliberately NO "partial" token. A partial outcome
+    // (some platforms posted, some failed) uses the red `publish_failed`
+    // badge below — the status pyramid never resolves to "partial", and
+    // the per-platform detail is carried by the failed-icon strip + the
+    // "Posted · IG" inline glyphs. (An amber partial badge was one card
+    // variation too many; see partialSuccess for the inline handling.)
     // Post-publish failure (distinct from render failure above). Same
     // red as `failed` so the agent's pattern-recognition is consistent
     // ("red badge = something needs attention"), but with a label that
@@ -6629,7 +6663,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
           // (Instagram → Facebook → TikTok) — same on every surface.
           const ORDER={instagram:0,facebook:1,tiktok:2};
           const failedOrInflight=cardPublishes
-            .filter(p=>p.status==="failed"||p.status==="pending"||p.status==="rendering"||p.status==="uploading")
+            .filter(p=>p.status==="failed"||isInflightPublishState(p.status))
             .sort((a,b)=>(ORDER[a.platform]??99)-(ORDER[b.platform]??99));
           if (failedOrInflight.length===0) return null;
           return (
@@ -6653,7 +6687,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
             <div style={{display:"inline-flex",alignItems:"center",gap:6,color:"#fff",transform:"translateX(2px)",filter:"drop-shadow(0 2px 5px rgba(0,0,0,.85))"}}>
               {failedOrInflight.map((p,i)=>{
                 const platformName=p.platform==="instagram"?"Instagram":p.platform==="facebook"?"Facebook":p.platform==="tiktok"?"TikTok":p.platform;
-                const inflight=p.status==="pending"||p.status==="rendering"||p.status==="uploading";
+                const inflight=isInflightPublishState(p.status);
                 const stateLabel=p.status==="failed"?"Failed":inflight?"Posting":p.status;
                 return (
                   <React.Fragment key={p.platform}>
@@ -7953,7 +7987,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
   // post.status==='published') drives the "POSTED" banner.
   const livePosted=publishRows.some(r=>r&&r.status==="posted");
   const livAllPosted=publishRows.length>0&&publishRows.every(r=>r&&r.status==="posted");
-  const liveAnyInflight=publishRows.some(r=>r&&(r.status==="pending"||r.status==="rendering"||r.status==="uploading"));
+  const liveAnyInflight=publishRows.some(r=>r&&isInflightPublishState(r.status));
   // Drop a platform from the optimistic "firing" set the moment its real
   // publish row shows up (any non-idle state). After that the live row
   // (pending → posted/failed) drives the body, so the optimistic dots
@@ -8504,7 +8538,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                 <div style={{display:"flex",justifyContent:"space-around",alignItems:"flex-start",gap:8,flexWrap:"wrap"}}>
                   {sortedPlatforms.map(pl=>{
                     const s=statusFor(pl);
-                    const inflight=s.state==="pending"||s.state==="rendering"||s.state==="uploading";
+                    const inflight=isInflightPublishState(s.state);
                     // Tile chip stays in the natural status color across
                     // auto-retries — "Posting" purple with pulsing dots
                     // while in-flight, red "Failed" only after BullMQ
@@ -8781,7 +8815,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                   const platformLabel=PLATFORM_LABELS[activePl]||activePl;
                   const platformColor=PLATFORM_COLORS[activePl]||"#5a52e0";
                   const ps=statusFor(activePl);
-                  const inflight=ps.state==="pending"||ps.state==="rendering"||ps.state==="uploading";
+                  const inflight=isInflightPublishState(ps.state);
                   // Posted → stats strip. Values are placeholder until
                   // real Insights data flows through the Analytics
                   // endpoint — the Analytics modal already renders the
@@ -9922,7 +9956,7 @@ function SocialMarketingPage({listings,agent,setToast}){
       // forever — the worker updates rows reliably, this is just a backstop.
       const updatedRecently=Date.now()-new Date(p.updatedAt||p.createdAt||0).getTime()<15*60*1000;
       const pubInflight=updatedRecently&&Array.isArray(p.publishes)
-        &&p.publishes.some(r=>r&&(r.status==="pending"||r.status==="uploading"||r.status==="rendering"));
+        &&p.publishes.some(r=>r&&isInflightPublishState(r.status));
       return renderPending||pubInflight;
     });
     if(!pending)return;
