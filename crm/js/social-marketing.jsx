@@ -5976,6 +5976,48 @@ function countPublishStates(rows) {
   return { posted, failed, inflight, total: rows.length };
 }
 
+// Derive a card's lifecycle status + the two publish flags the card body
+// still references (isPublishing, isPublished). PURE: takes the post, the
+// deduped publish `counts`, and the render-phase flags the caller already
+// computed. This is the single home for the status PRECEDENCE PYRAMID,
+// which was the source of several "wrong badge" bugs:
+//   rendering > failed(render) > publishing > publish_failed > published
+//   > created(ready) > draft > scheduled/pastdue
+// Live publish rows win over post.status (a lagging mirror that can strand
+// at "publishing" if a job is dropped before the worker reconciles).
+// Notes baked in:
+//   • isPublishing: a row genuinely in flight, OR status=="publishing" with
+//     no rows yet (brief pre-insert window). A stale "publishing" with all
+//     rows terminal must NOT show POSTING (the stranded-spinner bug).
+//   • ANY terminal platform failure → red publish_failed for the whole
+//     card (no separate amber "partial" state). The succeeded platforms
+//     still surface as inline "Posted · IG" glyphs; the failed ones in the
+//     strip under the pill. During auto-retries we STAY "publishing" (rows
+//     still in flight), only flipping to publish_failed once all give up.
+function deriveCardStatus({ post, counts, hasVideo, isVideo, scheduled, isFuture, expectingRender, renderFailed }) {
+  const { posted: postedCount, failed: failedCount, inflight: inflightCount, total: totalAttempted } = counts;
+  const isPublishing = inflightCount > 0
+    || (post.status === "publishing" && totalAttempted === 0);
+  const isPublished = post.status === "published"
+    || (totalAttempted > 0 && inflightCount === 0 && postedCount > 0 && failedCount === 0);
+  // post.status==="failed" path covers posts with no live rows; the
+  // per-platform check covers a terminal failure on any one platform.
+  const isPublishFailed = post.status === "failed" && hasVideo;
+  const isAnyPlatformFailed = failedCount > 0 && inflightCount === 0;
+  // Rendered, not published, nothing scheduled → the publish-nudge state.
+  const isReadyToPublish = isVideo && hasVideo && !scheduled && !isPublished && !isPublishing;
+  const status = expectingRender ? "rendering"
+    : renderFailed ? "failed"
+    : isPublishing ? "publishing"
+    : (isAnyPlatformFailed || isPublishFailed) ? "publish_failed"
+    : isPublished ? "published"
+    : isReadyToPublish ? "created"
+    : post.status === "draft" ? "draft"
+    : !scheduled ? "draft"
+    : (isFuture ? "scheduled" : "pastdue");
+  return { isPublishing, isPublished, status };
+}
+
 // ── Recent posts grid card ─────────────────────────────────────────
 function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRender}){
   // Status lifecycle (mirrors classifyPostStatus + the detail panel
@@ -6130,66 +6172,18 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
   // wins), then tally — see dedupePublishRowsByPlatform / countPublishStates.
   const cardPublishesRaw = Array.isArray(post.publishes) ? post.publishes : [];
   const cardPublishes = dedupePublishRowsByPlatform(cardPublishesRaw);
+  const cardCounts = countPublishStates(cardPublishes);
   const {
     posted:   cardPostedCount,
     failed:   cardFailedCount,
     inflight: cardInflightCount,
     total:    cardTotalAttempted,
-  } = countPublishStates(cardPublishes);
-  // Has-the-agent-acted signals — LIVE-rows-first, post.status fallback.
-  //   isPublishing: only when a row is genuinely in flight (or status says
-  //     publishing AND no rows exist yet — the brief pre-insert window).
-  //     A stale post.status==="publishing" with all rows terminal must NOT
-  //     show POSTING — that was the stranded-spinner bug.
-  const isPublishing = cardInflightCount > 0
-    || (post.status === "publishing" && cardTotalAttempted === 0);
-  //   isPublished: status says published, OR every attempted row posted
-  //     with no failures and nothing in flight (rows win even if status lags).
-  const isPublished = post.status === "published"
-    || (cardTotalAttempted > 0 && cardInflightCount === 0 && cardPostedCount > 0 && cardFailedCount === 0);
-  // Publish-failed = render done AND a terminal failure. The fuller
-  // per-platform failure check is isAnyPlatformFailed (below); this keeps
-  // the post.status==="failed" signal for posts that have no live rows.
-  const isPublishFailed = post.status === "failed" && hasVideo;
-  // ANY terminal platform failure → treat the whole card as "Post Failed"
-  // (red), regardless of whether other platforms succeeded. We deliberately
-  // do NOT have a separate amber "partial / 1 of 2" state — it was one card
-  // variation too many. A red badge reads as "a platform fell over, act on
-  // it"; the failed platform shows in the top strip (below the pill) and the
-  // platforms that DID succeed still show as inline glyphs under the address
-  // ("Posted May 15 · IG"). So a partial outcome surfaces both halves
-  // without inventing a third badge color. Requires all rows terminal
-  // (nothing still in flight) so an in-progress publish stays "Posting".
-  const isAnyPlatformFailed = cardFailedCount > 0 && cardInflightCount === 0;
-  // "Ready to publish" — the heart of the post-render-pre-publish nudge.
-  // Video is rendered, not yet published, no schedule pending. This is
-  // the state where the agent should feel pulled toward the Publish
-  // button. Gold pill makes it pop against the dark card chrome.
-  const isReadyToPublish = isVideo && hasVideo && !scheduled && !isPublished && !isPublishing;
-  // Precedence: rendering > failed > publishing > published > created >
-  // schedule status > draft. A post mid-render is the most temporally
-  // urgent state; agent shouldn't see "Scheduled" on a card whose
-  // video hasn't even rendered yet.
-  // Status priority — most "active" / "claimed" states win first.
-  // Drafts only show as "draft" when there's no rendered video yet;
-  // once the MP4 lands, the post is "created" (the agent did burn the
-  // render — it's no longer a saved-only project). A scheduledAt
-  // on a draft is just a reminder and doesn't promote to scheduled.
-  // Card-level status pyramid. Note: during auto-retries we deliberately
-  // STAY in "publishing" (purple Posting pill with pulsing dots) — the
-  // per-platform summary line below the pill carries the detail. Flipping
-  // the whole card to amber on retry made it read as "warning, action
-  // needed" when actually the system was still working. Only flip to
-  // red `publish_failed` once everything has truly given up.
-  const status=expectingRender?"rendering"
-    :renderFailed?"failed"
-    :isPublishing?"publishing"
-    :(isAnyPlatformFailed||isPublishFailed)?"publish_failed"
-    :isPublished?"published"
-    :isReadyToPublish?"created"
-    :post.status==="draft"?"draft"
-    :!scheduled?"draft"
-    :(isFuture?"scheduled":"pastdue");
+  } = cardCounts;
+  // Lifecycle status + publish flags — see deriveCardStatus for the full
+  // precedence pyramid and the live-rows-over-post.status reasoning.
+  const { isPublishing, isPublished, status } = deriveCardStatus({
+    post, counts: cardCounts, hasVideo, isVideo, scheduled, isFuture, expectingRender, renderFailed,
+  });
   const STATUS_TOKENS={
     // Rendering pill matches the brand purple of the spinner dots
     // below it so the card reads as one coherent "we're working on
