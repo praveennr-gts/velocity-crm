@@ -218,6 +218,27 @@ export async function chatLeadsRoutes(fastify: FastifyInstance): Promise<void> {
       isNull(schema.portfolioAccounts.deletedAt),
     )).limit(1);
 
+    // ── Lead capture: same idempotent bridge call as /users/login ────
+    // Magic-link verification is another sign-in surface. Covers visitors
+    // who use the email-link flow instead of password. Fire-and-forget;
+    // CRM hiccup must not block the verify response.
+    void (async () => {
+      try {
+        const site = await db.select({ displayName: schema.portfolioSites.displayName })
+          .from(schema.portfolioSites)
+          .where(eq(schema.portfolioSites.id, user.sourceSiteId))
+          .limit(1);
+        await ensureCrmContactForVisitor({
+          name:            user.name,
+          email:           user.email,
+          phone:           user.phone,
+          siteDisplayName: site[0]?.displayName ?? null,
+        });
+      } catch (err) {
+        req.log.warn({ err }, '[users/verify] CRM bridge backfill failed');
+      }
+    })();
+
     const { passwordHash, emailVerifyToken, passwordResetToken,
             magicLinkToken, magicLinkExpiresAt, magicLinkAttempts,
             ...safe } = user;

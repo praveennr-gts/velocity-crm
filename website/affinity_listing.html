@@ -503,7 +503,7 @@ img,svg{display:block}
 </aside>
 
 <script src="js/affinity-data.js"></script>
-<script src="js/portfolio-client.js?v=14"></script>
+<script src="js/portfolio-client.js?v=17"></script>
 <script src="js/portfolio-drawer.js?v=4"></script>
 <script>
 // Tells the visitor portfolio client which broker site this page represents.
@@ -824,10 +824,19 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
           label:'💬 Direct message',
           lastAt: dg ? dg.messages[dg.messages.length-1].createdAt : null,
         });
-        // Per-listing threads.
+        // Per-listing threads. Resolve display address with a 3-tier
+        // fallback: (1) the CRM-published localStorage catalog, (2) the
+        // current page's listing if its id matches, (3) the in-page
+        // affinity seed (loaded from affinity-data.js — same source as
+        // search results). Only if none of those resolve do we show the
+        // cryptic "Listing <id>" placeholder.
         for(const [k, g] of groups){
           if(k === '__direct__') continue;
-          const detail = byId[k] || (k === listing.id ? listing : null);
+          let detail = byId[k] || (k === listing.id ? listing : null);
+          if(!detail && window.AFFINITY && typeof window.AFFINITY.findListing === 'function'){
+            const seed = window.AFFINITY.findListing(k);
+            if(seed && seed.addr) detail = seed;
+          }
           ts.push({
             id: k, listing: detail,
             label: detail ? detail.addr : ('Listing ' + String(k).slice(0,8)),
@@ -838,7 +847,11 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
         if(listing && !ts.find(t => t.id === listing.id)){
           ts.push({ id: listing.id, listing: listing, label: listing.addr + ' (new)', lastAt: null });
         }
+        // Sort by most-recent activity, then pin the Direct thread first
+        // regardless of recency — matches the velocity Inbox convention.
         ts.sort((a,b) => (b.lastAt||'').localeCompare(a.lastAt||''));
+        const directIdx = ts.findIndex(t => t.id === '__direct__');
+        if (directIdx > 0) ts.unshift(ts.splice(directIdx, 1)[0]);
         threads = ts;
         // Re-render the dropdown.
         const currentVal = isDirect ? '__direct__' : (activeListing && activeListing.id) || listing.id;
@@ -858,6 +871,9 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
         activeListing = t ? (t.listing || {id}) : {id};
         isDirect = false;
       }
+      // Re-publish the chat scope so toast suppression follows the
+      // thread switcher.
+      if(panel.classList.contains("open")) publishChatScope();
       paintListingStrip();
       loadThread();
     };
@@ -1127,10 +1143,19 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
       });
     }
 
+    function publishChatScope(){
+      const u = VP && VP.currentUser && VP.currentUser();
+      if(!u || !u.accountId) return;
+      const threadKey = isDirect ? "__direct__" : ((activeListing && activeListing.id) || "__direct__");
+      window.__affinityActiveChatScope = { accountId: u.accountId, threadKey };
+    }
     function openPanel(){
       panel.classList.add("open");
       panel.setAttribute("aria-hidden","false");
       unread = 0; renderBadge();
+      // Suppress the global agent-reply toast while the panel is open
+      // on this thread — the message live-appends right above the chat.
+      publishChatScope();
       // Pull thread list (populates the dropdown) and the current
       // thread's messages in parallel. Fast — both share the cached
       // SSE auth.
@@ -1138,7 +1163,12 @@ document.getElementById("legalBlurb").innerHTML = `All information is from sourc
       loadThread();
       inputEl.focus();
     }
-    function closePanel(){ panel.classList.remove("open"); panel.setAttribute("aria-hidden","true"); }
+    function closePanel(){
+      panel.classList.remove("open");
+      panel.setAttribute("aria-hidden","true");
+      // Clear the chat-open scope so subsequent agent replies pop a toast.
+      if(window.__affinityActiveChatScope) window.__affinityActiveChatScope = null;
+    }
 
     // Subscribe to server-pushed events. Two paths:
     //   • Panel open  → live-append the agent's reply into the thread.
