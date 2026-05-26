@@ -6687,7 +6687,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
                   <React.Fragment key={p.platform}>
                     {i>0&&<span aria-hidden style={{fontSize:10,lineHeight:1,opacity:.7,fontWeight:700}}>·</span>}
                     <span title={`${platformName} — ${stateLabel}`} style={{display:"inline-flex",alignItems:"center"}}>
-                      <PlatformGlyph platform={p.platform} size={p.platform==="facebook"?12:11}/>
+                      <PlatformGlyph platform={p.platform} size={11}/>
                     </span>
                   </React.Fragment>
                 );
@@ -6786,7 +6786,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
                         through the rounded square, matching the solid-
                         silhouette feel of the other two. */}
                     <span title={p.platform==="instagram"?"Instagram":p.platform==="facebook"?"Facebook":p.platform==="tiktok"?"TikTok":p.platform} style={{display:"inline-flex",alignItems:"center"}}>
-                      <PlatformGlyph platform={p.platform} size={p.platform==="facebook"?12:11}/>
+                      <PlatformGlyph platform={p.platform} size={11}/>
                     </span>
                   </React.Fragment>
                 ))}
