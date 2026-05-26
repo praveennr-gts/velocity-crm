@@ -421,3 +421,37 @@ export async function ensureCrmContactForVisitor(args: {
     return null;
   }
 }
+
+/**
+ * Fetch a CRM agent's public-safe profile (name + initials + email)
+ * for display on the visitor side. Used by the chat drawer to show the
+ * real agent's name + avatar above their messages instead of the static
+ * placeholder. Errors return null; the visitor UI falls back to a
+ * default avatar in that case.
+ */
+export async function fetchCrmAgent(id: string): Promise<{
+  id: string; name: string; email: string | null; initials: string | null;
+} | null> {
+  try {
+    const url = new URL('/agents/' + encodeURIComponent(id), env.CRM_API_BASE);
+    const res = await fetch(url.toString(), {
+      headers: {
+        'Accept':         'application/json',
+        'X-Dev-Org-Id':   env.CRM_DEV_ORG_ID,
+        'X-Dev-Agent-Id': env.CRM_DEV_AGENT_ID,
+      },
+    });
+    if (!res.ok) return null;
+    const body = await res.json() as { id?: string; name?: string; email?: string | null; initials?: string | null };
+    if (!body || !body.id) return null;
+    return {
+      id:       body.id,
+      name:     body.name || '',
+      email:    body.email ?? null,
+      initials: body.initials ?? null,
+    };
+  } catch (err) {
+    console.warn('[crm-bridge] fetchCrmAgent failed:', err instanceof Error ? err.message : err);
+    return null;
+  }
+}

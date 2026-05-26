@@ -500,6 +500,22 @@
     sendMessage: (accountId, listingId, body)=>request(
       "POST","/listing-messages",{ body:{ accountId, listingId, body } }
     ),
+    // Visitor-side agent lookup (id → public profile). Cached in-memory
+    // for the session so the chat drawer doesn't re-fetch on every
+    // re-paint. Returns null on miss/failure so the caller can fall back
+    // to a default avatar.
+    getAgent: (function(){
+      const cache = new Map();   // id -> Promise<{id,name,initials,email}|null>
+      return function getAgent(id){
+        if(!id) return Promise.resolve(null);
+        if(cache.has(id)) return cache.get(id);
+        const p = request("GET", "/agents/" + encodeURIComponent(id))
+          .then(a => a || null)
+          .catch(() => null);
+        cache.set(id, p);
+        return p;
+      };
+    })(),
     listSavedSearches: (accountId, opts)=>request(
       "GET","/saved-searches",{ params:{ accountId, includeArchived: opts && opts.includeArchived ? 1 : undefined } }
     ),
@@ -653,6 +669,14 @@
       // If we're on the listing detail page for THIS listing, the
       // page handles it (live-append or per-page toast). Skip.
       if(_scopedListingId && _scopedListingId === String(data.listingId)) return;
+      // If a chat drawer (lc-drawer / global direct chat) is currently
+      // open AND displaying the same thread, suppress the toast — the
+      // visitor is already seeing the new message live-append.
+      const activeScope = window.__affinityActiveChatScope;
+      if(activeScope && activeScope.accountId === data.accountId){
+        const incomingKey = data.listingId || "__direct__";
+        if(activeScope.threadKey === incomingKey) return;
+      }
       const addr = _resolveListingAddress(data.listingId) || "a listing";
       _showGlobalToast({
         title:    "Your agent replied",
@@ -948,6 +972,15 @@
     let activeId = initialThread;
     let threads  = [];
     panel.__activeId = activeId;
+    // Publish the active chat scope so the global toast suppresses
+    // pop-ups for messages the visitor is already watching live.
+    function publishScope(){
+      const id = readIdentity();
+      if(id && id.accountId){
+        window.__affinityActiveChatScope = { accountId: id.accountId, threadKey: activeId };
+      }
+    }
+    publishScope();
 
     function bubble(m){
       const isAgent = m.source === "agent" || m.fromAgent === true || (m.createdByAgentId && !m.createdByUserId);
@@ -1001,7 +1034,13 @@
         });
         for(const [k, g] of groups){
           if(k === "__direct__") continue;
-          const detail = byId[k] || null;
+          // Address fallback: published CRM catalog → in-page affinity
+          // seed (window.AFFINITY) → cryptic placeholder.
+          let detail = byId[k] || null;
+          if((!detail || !detail.addr) && window.AFFINITY && typeof window.AFFINITY.findListing === "function"){
+            const seed = window.AFFINITY.findListing(k);
+            if(seed && seed.addr) detail = seed;
+          }
           ts.push({
             id: k, listing: detail,
             label: detail && detail.addr ? detail.addr : ("Listing " + String(k).slice(0,8)),
@@ -1049,11 +1088,16 @@
 
     function onKey(e){ if(e.key === "Escape") _closeGlobalDirectChat(panel); }
     document.addEventListener("keydown", onKey);
-    panel.__cleanup = () => { document.removeEventListener("keydown", onKey); if(unsub) unsub(); };
+    panel.__cleanup = () => {
+      document.removeEventListener("keydown", onKey);
+      if(unsub) unsub();
+      if(window.__affinityActiveChatScope) window.__affinityActiveChatScope = null;
+    };
 
     threadEl.addEventListener("change", () => {
       activeId = threadEl.value || "__direct__";
       panel.__activeId = activeId;
+      publishScope();
       paintTitle();
       listEl.innerHTML = '<div data-empty style="margin:auto;color:#94a3b8;font-size:12.5px;text-align:center;padding:0 24px">Loading…</div>';
       loadActive();
