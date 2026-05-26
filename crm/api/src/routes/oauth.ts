@@ -87,12 +87,20 @@ const META_OAUTH_SCOPES = [
 ].join(',');
 
 // ── TikTok ───────────────────────────────────────────────────────────────
-// Two scopes — `user.info.basic` for the username + profile picture we
-// store on the social_accounts row, and `video.publish` for Direct Post
-// (the actual publishing endpoint). `video.publish` is the
-// app-review-gated scope; for development the same scope works for
-// accounts added as Sandbox test users in the TikTok dev portal.
-const TIKTOK_OAUTH_SCOPES = 'user.info.basic,video.publish';
+// Three scopes:
+//   • user.info.basic   — open_id, union_id, display_name, avatar_url
+//   • user.info.profile — the @username handle. REQUIRED to build a
+//                         shareable permalink (tiktok.com/@user/video/<id>).
+//                         The basic scope does NOT include username — that
+//                         was the bug that left every TikTok permalink as
+//                         the bare "https://www.tiktok.com/" fallback.
+//   • video.publish     — Direct Post (the actual publishing endpoint).
+// video.publish + user.info.profile are app-review-gated for production;
+// in development they work for accounts added as Sandbox test users in the
+// TikTok dev portal. NOTE: adding a scope means existing connected accounts
+// must RECONNECT to grant it — the @handle is only captured on a fresh
+// OAuth consent.
+const TIKTOK_OAUTH_SCOPES = 'user.info.basic,user.info.profile,video.publish';
 const TIKTOK_AUTH_DIALOG  = 'https://www.tiktok.com/v2/auth/authorize';
 const TIKTOK_TOKEN_URL    = 'https://open.tiktokapis.com/v2/oauth/token/';
 const TIKTOK_USERINFO_URL = 'https://open.tiktokapis.com/v2/user/info/';
@@ -421,6 +429,7 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
 <style>html,body{margin:0;padding:0;height:100%;background:#0f1720;color:#94a3b8;font-family:-apple-system,Segoe UI,Roboto,sans-serif}
 .wrap{height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px}
 .tick{width:40px;height:40px;border-radius:50%;background:#22c55e;color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700}
+.msg{font-size:14px;font-weight:600;color:#e2e8f0}
 .btn{display:none;padding:8px 18px;border-radius:8px;background:#5a52e0;color:#fff;border:none;cursor:pointer;font-size:13px;font-weight:600}</style>
 </head><body>
 <div class="wrap"><div class="tick">✓</div><button class="btn" id="closeBtn">Close this window</button></div>
@@ -643,24 +652,33 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
 <style>html,body{margin:0;padding:0;height:100%;background:#0f1720;color:#94a3b8;font-family:-apple-system,Segoe UI,Roboto,sans-serif}
 .wrap{height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px}
 .tick{width:40px;height:40px;border-radius:50%;background:#22c55e;color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700}
+.msg{font-size:14px;font-weight:600;color:#e2e8f0}
 .btn{display:none;padding:8px 18px;border-radius:8px;background:#5a52e0;color:#fff;border:none;cursor:pointer;font-size:13px;font-weight:600}</style>
 </head><body>
-<div class="wrap"><div class="tick">✓</div><button class="btn" id="closeBtn">Close this window</button></div>
+<div class="wrap"><div class="tick">✓</div><div class="msg">TikTok connected</div><button class="btn" id="closeBtn">Close this window</button></div>
 <script>
 (function(){
   var msg = { type: 'velocity:oauth-complete', platform: 'tiktok', count: 1 };
-  var hasOpener = false;
-  try { hasOpener = !!(window.opener && !window.opener.closed); } catch(e){}
-  if (hasOpener) {
-    try { window.opener.postMessage(msg, '*'); } catch(e){}
-    try { window.close(); } catch(e){}
-    setTimeout(function(){
-      var b = document.getElementById('closeBtn');
-      if (b) { b.style.display='inline-block'; b.onclick=function(){ try{window.close();}catch(e){} }; }
-    }, 800);
-    return;
-  }
-  window.location.replace(${JSON.stringify(safeReturnUrl)});
+  // 1. Notify the opener (the CRM connect flow) so it refreshes the
+  //    connected-account chip and closes this popup from its side.
+  //    TikTok's OAuth pages can set Cross-Origin-Opener-Policy, which
+  //    severs window.opener mid-flow — so this is best-effort.
+  try { if (window.opener && !window.opener.closed) window.opener.postMessage(msg, '*'); } catch(e){}
+  // 2. Try to self-close. Frequently blocked after the cross-origin
+  //    OAuth redirect chain (the window is no longer "script-opened"
+  //    from the browser's perspective).
+  try { window.close(); } catch(e){}
+  // 3. ALWAYS reveal a clear close button immediately — never gate it
+  //    on the opener being reachable. Earlier we only showed it in the
+  //    hasOpener branch and after an 800ms delay, so when COOP severed
+  //    the opener the agent was left staring at a checkmark with no way
+  //    to dismiss the popup. The opener's own popup-closed poll picks up
+  //    the manual close and refreshes the chip.
+  var b = document.getElementById('closeBtn');
+  if (b) { b.style.display='inline-block'; b.onclick=function(){ try{window.close();}catch(e){} window.location.replace(${JSON.stringify(safeReturnUrl)}); }; }
+  // 4. Last-ditch auto-close retry shortly after paint (some browsers
+  //    allow it once the page has settled).
+  setTimeout(function(){ try{ window.close(); }catch(e){} }, 400);
 })();
 </script>
 </body></html>`;

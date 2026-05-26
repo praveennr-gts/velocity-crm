@@ -6075,31 +6075,60 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
   // on a state the agent explicitly chose. They get their own DRAFT
   // badge below (see status === "draft" branch).
   const renderFailed=isVideo&&!hasVideo&&!_isDraft&&!expectingRender;
-  // Has-the-agent-acted signals from the post itself.
-  // post.status drives published/publishing badges. firstPublishedAt
-  // is a tighter signal but status is enough for the card-level pill.
-  const isPublished  = post.status === "published";
-  const isPublishing = post.status === "publishing";
-  // Publish-failed = the post had a render (hasVideo) AND every platform
-  // attempt terminated as failed. Distinct from `renderFailed` (which
-  // means the MP4 never got produced). The two need different badges +
-  // different recovery paths — render-failed offers a re-render, publish-
-  // failed opens the modal to a retry-publish view with per-platform
-  // error details.
-  const isPublishFailed = post.status === "failed" && hasVideo;
-  // Per-platform publish state — read from the inline `publishes` array
-  // the list endpoint now returns. Used to derive partial-success states
-  // ("Posted to 1 of 2") and auto-retry visibility on the landing card.
-  const cardPublishes = Array.isArray(post.publishes) ? post.publishes : [];
+  // Per-platform publish state — computed FIRST because it's the source
+  // of truth. post.status is a lagging mirror that can get stranded: e.g.
+  // a publish flips status to "publishing", then the job is dropped /
+  // cancelled / the row deleted before the worker reconciles, leaving
+  // post.status="publishing" forever even though no platform is actually
+  // in flight. So we derive the card's published/publishing flags from
+  // these LIVE counts, using post.status only as a fallback when there
+  // are no rows yet.
+  const cardPublishesRaw = Array.isArray(post.publishes) ? post.publishes : [];
+  // Dedupe to ONE row per platform. Repeated publish attempts can leave
+  // multiple rows for the same platform (the publish endpoint inserts a
+  // fresh row each attempt — see the data-bug note), which would otherwise
+  // render duplicate icons in the strip and inflate the posted/failed
+  // counts. Per platform we keep the "best" outcome: posted > in-flight >
+  // failed — a platform that eventually posted must not read as failed
+  // just because an earlier attempt failed.
+  const CARD_STATUS_RANK = { posted: 3, uploading: 2, rendering: 2, pending: 2, failed: 1 };
+  const cardPubMap = new Map();
+  for (const p of cardPublishesRaw) {
+    const cur = cardPubMap.get(p.platform);
+    if (!cur || (CARD_STATUS_RANK[p.status] ?? 0) > (CARD_STATUS_RANK[cur.status] ?? 0)) {
+      cardPubMap.set(p.platform, p);
+    }
+  }
+  const cardPublishes = Array.from(cardPubMap.values());
   const cardPostedCount   = cardPublishes.filter(p => p.status === "posted").length;
   const cardFailedCount   = cardPublishes.filter(p => p.status === "failed").length;
   const cardInflightCount = cardPublishes.filter(p => p.status === "pending" || p.status === "rendering" || p.status === "uploading").length;
   const cardTotalAttempted = cardPublishes.length;
-  // Mixed result — some platforms posted, some failed, nothing in flight.
-  // Distinct from full-failure (publish_failed) and full-success (published)
-  // so the agent sees "1 of 2 posted" and knows there's a partial retry
-  // available, not a silent loss.
-  const isPartialPublished = cardPostedCount > 0 && cardFailedCount > 0 && cardInflightCount === 0;
+  // Has-the-agent-acted signals — LIVE-rows-first, post.status fallback.
+  //   isPublishing: only when a row is genuinely in flight (or status says
+  //     publishing AND no rows exist yet — the brief pre-insert window).
+  //     A stale post.status==="publishing" with all rows terminal must NOT
+  //     show POSTING — that was the stranded-spinner bug.
+  const isPublishing = cardInflightCount > 0
+    || (post.status === "publishing" && cardTotalAttempted === 0);
+  //   isPublished: status says published, OR every attempted row posted
+  //     with no failures and nothing in flight (rows win even if status lags).
+  const isPublished = post.status === "published"
+    || (cardTotalAttempted > 0 && cardInflightCount === 0 && cardPostedCount > 0 && cardFailedCount === 0);
+  // Publish-failed = render done AND a terminal failure. The fuller
+  // per-platform failure check is isAnyPlatformFailed (below); this keeps
+  // the post.status==="failed" signal for posts that have no live rows.
+  const isPublishFailed = post.status === "failed" && hasVideo;
+  // ANY terminal platform failure → treat the whole card as "Post Failed"
+  // (red), regardless of whether other platforms succeeded. We deliberately
+  // do NOT have a separate amber "partial / 1 of 2" state — it was one card
+  // variation too many. A red badge reads as "a platform fell over, act on
+  // it"; the failed platform shows in the top strip (below the pill) and the
+  // platforms that DID succeed still show as inline glyphs under the address
+  // ("Posted May 15 · IG"). So a partial outcome surfaces both halves
+  // without inventing a third badge color. Requires all rows terminal
+  // (nothing still in flight) so an in-progress publish stays "Posting".
+  const isAnyPlatformFailed = cardFailedCount > 0 && cardInflightCount === 0;
   // "Ready to publish" — the heart of the post-render-pre-publish nudge.
   // Video is rendered, not yet published, no schedule pending. This is
   // the state where the agent should feel pulled toward the Publish
@@ -6122,9 +6151,8 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
   // red `publish_failed` once everything has truly given up.
   const status=expectingRender?"rendering"
     :renderFailed?"failed"
-    :isPartialPublished?"partial"
     :isPublishing?"publishing"
-    :isPublishFailed?"publish_failed"
+    :(isAnyPlatformFailed||isPublishFailed)?"publish_failed"
     :isPublished?"published"
     :isReadyToPublish?"created"
     :post.status==="draft"?"draft"
@@ -6165,16 +6193,22 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
     // Posted — green-600 (#16a34a) instead of the brighter green-500.
     // Darker shade reads as "settled / done", quieter on the eye —
     // appropriate for a state the agent isn't actively working on.
-    published: {bg:"rgba(22,163,74,.97)",  color:"#fff",    label:"Posted",           icon:null},
+    // SOLID (no alpha): the old rgba(...,.97) let the photo behind the
+    // badge bleed through 3%, so over a dark frame the badge read darker
+    // than the published center button's solid #16a34a hover — they
+    // looked mismatched. Solid #16a34a makes badge + button hover the
+    // exact same green regardless of what's behind the badge.
+    published: {bg:"#16a34a",  color:"#fff",    label:"Posted",           icon:null},
     scheduled: {bg:"rgba(244,189,88,.97)", color:"#1a2029", label:"Scheduled",        icon:null},
     pastdue:   {bg:"rgba(220,38,38,.92)",  color:"#fff",    label:"Past due",         icon:null},
   };
   const tok=STATUS_TOKENS[status];
-  // Dynamic label for 'partial' — show actual counts ("Posted to 1 of 2")
-  // so the agent doesn't have to open the post to learn what worked.
-  const cardBadgeLabel=status==="partial"
-    ?`Posted to ${cardPostedCount} of ${cardTotalAttempted}`
-    :tok.label;
+  // Badge label is just the status token's label now — the old dynamic
+  // "1/2 Posted" partial label is gone along with the partial state. A
+  // partial outcome uses the red "Post Failed" badge; the per-platform
+  // strips (failed below the pill, succeeded under the address) carry the
+  // breakdown.
+  const cardBadgeLabel=tok.label;
   // Photo count + post-type subtitle. Video shows loop length; Carousel
   // shows photo count; Photo just says "Single photo".
   const photoCount=(post.photoOrder||[]).filter(p=>p&&p.included).length||(post.photoOrder||[]).length||0;
@@ -6279,21 +6313,32 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
             // a token-expired error needs the agent to reconnect,
             // a format error might need a re-render, a rate-limit
             // error just needs them to wait.
-            if(isPublishFailed){
+            // Use the DERIVED status (not isPublishFailed = post.status==="failed"):
+            // a PARTIAL failure (e.g. IG posted, TikTok failed) leaves
+            // post.status="published" (≥1 platform succeeded), so isPublishFailed
+            // is false — but the card badge is red "Post Failed" via the
+            // per-row isAnyPlatformFailed check. The center button must match
+            // the badge, so it keys off status==="publish_failed" and shows the
+            // retry/support affordance, not the green "posted" check.
+            if(status==="publish_failed"){
               // Progressive escalation across the failed-platforms set.
-              // We use the max retryCount across failed publish rows
-              // (each /retry endpoint hit increments by 1) so the agent's
-              // card-level retries roll the state forward predictably:
+              // We key off manualRetryCount (USER-initiated retries only),
+              // NOT retryCount. retryCount is polluted by BullMQ's internal
+              // auto-retries (attempts: 5), so a post that merely exhausted
+              // its automatic retries would otherwise jump straight to the
+              // Contact-Support terminal state with no way to retry — the
+              // exact bug this replaces. manualRetryCount increments by 1
+              // each time the agent clicks Retry (see /retry route):
               //   • 0 manual retries → red "Retry Failed Post"
               //   • 1 manual retry → red "Retry Post · 2nd Attempt"
               //   • 2+ manual retries → amber "Contact Support"
               // After 2 manual retries on top of BullMQ's 5 auto-retries
-              // (= 7 total attempts), more retries won't help — the
+              // (= up to 15 total attempts), more retries won't help — the
               // remaining failure modes (expired tokens, content
               // rejected, account suspended, platform bug) all need a
               // human, not another attempt. Escalate to support instead.
               const failedRows=cardPublishes.filter(p=>p.status==="failed");
-              const maxRetryCount=failedRows.reduce((m,p)=>Math.max(m,p.retryCount||0),0);
+              const maxRetryCount=failedRows.reduce((m,p)=>Math.max(m,(p.manualRetryCount!=null?p.manualRetryCount:0)),0);
               const inSupportState=maxRetryCount>=2;
               const hoverLabel=inSupportState
                 ?"Contact Support"
@@ -6540,9 +6585,9 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
             alignItems:center handles centering natively. Gap controls
             the breathing room between pill and strip. */}
         <div style={{position:"absolute",top:10,left:10,display:"inline-flex",flexDirection:"column",alignItems:"center",gap:5}}>
-          <div style={{minWidth:78,padding:"3px 8px",background:tok.bg,color:tok.color,borderRadius:4,fontSize:9,fontWeight:700,letterSpacing:".5px",textTransform:"uppercase",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:5,boxShadow:"0 2px 8px rgba(0,0,0,.4)",textShadow:tok.color==="#fff"?"0 1px 2px rgba(0,0,0,.2)":"none",backdropFilter:status==="draft"?"blur(4px)":"none",boxSizing:"border-box"}}>
+          <div style={{minWidth:78,padding:"3px 8px",background:tok.bg,color:tok.color,borderRadius:4,fontSize:9,fontWeight:700,letterSpacing:".5px",textTransform:"uppercase",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:5,boxShadow:"0 2px 8px rgba(0,0,0,.4)",textShadow:tok.color==="#fff"?"0 1px 2px rgba(0,0,0,.2)":"none",backdropFilter:status==="draft"?"blur(4px)":"none",boxSizing:"border-box",whiteSpace:"nowrap"}}>
             {tok.icon&&<Ic name={tok.icon} size={10}/>}
-            <span>{cardBadgeLabel}</span>
+            <span style={{whiteSpace:"nowrap"}}>{cardBadgeLabel}</span>
             {/* Inline date suffix ONLY for the scheduled state — drafts
                 with a target date get a separate "Reminder · {date}"
                 line below the banner instead (status === "draft" now
@@ -6560,7 +6605,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
             name + state for accessibility / hover detail. Hidden for the
             simple pre-publish states (Draft / Ready) and the all-success
             Posted case where the pill alone tells the story. */}
-        {(status==="publishing"||status==="partial"||status==="publish_failed")&&cardPublishes.length>0&&(()=>{
+        {status==="publish_failed"&&cardPublishes.length>0&&(()=>{
           // Top-strip rendering. Visual grammar split between two surfaces:
           //   • Successful platforms — surfaced inline in the bottom meta
           //     row as uncolored glyphs ("Posted May 23 · IG · FB").
@@ -6588,40 +6633,35 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
             .sort((a,b)=>(ORDER[a.platform]??99)-(ORDER[b.platform]??99));
           if (failedOrInflight.length===0) return null;
           return (
-            // Strip rendered as a normal flex child of the parent flex-
-            // column wrapper — alignItems:center on that wrapper centers
-            // the strip horizontally under the pill regardless of label
-            // length. No more manual left anchor + transform tricks.
-            // Drop shadow added to the strip itself so the icons stand
-            // out against any photo background underneath.
-            <div style={{display:"inline-flex",alignItems:"flex-start",gap:8,color:"#fff",filter:"drop-shadow(0 2px 5px rgba(0,0,0,.85))"}}>
-              {failedOrInflight.map(p=>{
+            // Dot-separated row, centered under the badge (parent column
+            // is alignItems:center). Multiple failed platforms read as
+            // "IG · FB · TikTok", mirroring the bottom meta-row's
+            // "Posted · IG · FB" grammar. This replaced a centered
+            // column-per-platform strip with a reserved pulsing-dot slot:
+            // a publish_failed card has NO in-flight rows (status only
+            // resolves to publish_failed once everything is terminal), so
+            // that slot was always empty here — dead layout. Drop shadow
+            // keeps the glyphs legible over any photo background.
+            // translateX(2px): OPTICAL centering nudge. The strip's bounding
+            // box is already mathematically centered under the badge (verified
+            // 0px offset), but the leftmost glyph is always Instagram — a
+            // filled rounded SQUARE that carries more visual ink than the FB
+            // circle / TikTok note to its right. That pulls the row's
+            // perceived center-of-mass left, so a box-centered strip reads as
+            // shifted left. +2px compensates so it LOOKS centered under the
+            // badge. Tested across the 2- and 3-platform cases.
+            <div style={{display:"inline-flex",alignItems:"center",gap:6,color:"#fff",transform:"translateX(2px)",filter:"drop-shadow(0 2px 5px rgba(0,0,0,.85))"}}>
+              {failedOrInflight.map((p,i)=>{
                 const platformName=p.platform==="instagram"?"Instagram":p.platform==="facebook"?"Facebook":p.platform==="tiktok"?"TikTok":p.platform;
                 const inflight=p.status==="pending"||p.status==="rendering"||p.status==="uploading";
                 const stateLabel=p.status==="failed"?"Failed":inflight?"Posting":p.status;
-                // No tile background — icons sit directly on the card's
-                // video chrome with a strong drop-shadow for separation.
-                // The red "Post Failed" pill above carries the urgency
-                // signal; these icons just identify WHICH platforms it
-                // applied to, so they can read at a quieter weight.
-                // 13px glyphs feel less shouty next to the small pill;
-                // all three glyphs normalized to fill the full 24x24
-                // viewBox in PlatformGlyph so they render at matching
-                // optical size.
                 return (
-                  <div key={p.platform} title={`${platformName} — ${stateLabel}`} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:3}}>
-                    <PlatformGlyph platform={p.platform} size={11}/>
-                    {/* Reserved 8px slot — empty for failed (red pill
-                        above carries the signal), purple pulsing dot for
-                        in-flight. Keeping a fixed-height slot means a
-                        mixed row of failed + posting platforms stays
-                        vertically aligned. */}
-                    <div style={{height:8,display:"flex",alignItems:"center",justifyContent:"center"}}>
-                      {inflight&&(
-                        <span style={{display:"block",width:5,height:5,borderRadius:"50%",background:"#a78bfa",color:"#a78bfa",animation:"v-pulse-ring 1.6s ease-out infinite"}}/>
-                      )}
-                    </div>
-                  </div>
+                  <React.Fragment key={p.platform}>
+                    {i>0&&<span aria-hidden style={{fontSize:10,lineHeight:1,opacity:.7,fontWeight:700}}>·</span>}
+                    <span title={`${platformName} — ${stateLabel}`} style={{display:"inline-flex",alignItems:"center"}}>
+                      <PlatformGlyph platform={p.platform} size={p.platform==="facebook"?12:11}/>
+                    </span>
+                  </React.Fragment>
                 );
               })}
             </div>
@@ -6673,9 +6713,20 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
               the red badge — see the strip above. */}
           {(()=>{
             const fmt=(d)=>new Date(d).toLocaleDateString("en-US",{month:"short",day:"numeric"});
+            // partialSuccess = the card is red "Post Failed" BUT at least
+            // one platform actually posted. In that case the meta row reads
+            // as a SUCCESS line ("Posted May 15 · IG") for the platforms
+            // that landed — the red badge + top strip already carry the
+            // failure. Only a total failure (zero posted) reads "Failed".
+            const partialSuccess=status==="publish_failed"&&cardPostedCount>0;
             let label="Created",ts=post.createdAt;
             if(status==="published"&&post.firstPublishedAt){label="Posted";ts=post.firstPublishedAt;}
-            else if(status==="partial"){label="Posted";ts=post.firstPublishedAt||post.updatedAt||post.createdAt;}
+            // Fan-out in progress (e.g. TikTok posting after IG already
+            // landed): keep the ORIGINAL "Posted {firstPublishedAt}" date
+            // rather than reverting to "Created {createdAt}". The post was
+            // already posted; only an additional platform is in flight.
+            else if(status==="publishing"&&post.firstPublishedAt){label="Posted";ts=post.firstPublishedAt;}
+            else if(partialSuccess){label="Posted";ts=post.firstPublishedAt||post.updatedAt||post.createdAt;}
             else if(status==="scheduled"&&post.scheduledAt){label="Scheduled for";ts=post.scheduledAt;}
             else if(status==="failed"){label="Failed";ts=post.updatedAt||post.createdAt;}
             else if(status==="publish_failed"){label="Failed";ts=post.updatedAt||post.createdAt;}
@@ -6684,7 +6735,11 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
             // banner, so the meta row stays focused on the more
             // useful "when did I last save this" timestamp.
             else if(status==="draft"){label="Saved";ts=post.updatedAt||post.createdAt;}
-            const inlineIcons=(status==="published"||status==="partial")
+            // Show the succeeded-platform glyphs inline for full success,
+            // partial success (red badge but ≥1 posted), AND while a fan-out
+            // is publishing (so the already-posted platforms stay visible
+            // under the address — "Posted May 15 · IG" — while TikTok posts).
+            const inlineIcons=(status==="published"||partialSuccess||status==="publishing")
               ?cardPublishes.filter(p=>p.status==="posted")
                 .sort((a,b)=>{const O={instagram:0,facebook:1,tiktok:2};return (O[a.platform]??99)-(O[b.platform]??99);})
               :[];
@@ -6703,7 +6758,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
                         through the rounded square, matching the solid-
                         silhouette feel of the other two. */}
                     <span title={p.platform==="instagram"?"Instagram":p.platform==="facebook"?"Facebook":p.platform==="tiktok"?"TikTok":p.platform} style={{display:"inline-flex",alignItems:"center"}}>
-                      <PlatformGlyph platform={p.platform} size={11}/>
+                      <PlatformGlyph platform={p.platform} size={p.platform==="facebook"?12:11}/>
                     </span>
                   </React.Fragment>
                 ))}
@@ -6724,9 +6779,16 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
           looked off-rhythm, and a hover affordance should feel snappy
           rather than animated. */}
       {(()=>{
-        const isRetryHint=hoverHint==="Retry Failed Post"||hoverHint==="Retry Post · 2nd Attempt"||hoverHint==="Retry Failed Create"||hoverHint==="Retry Create · 2nd Attempt";
-        const isSupportHint=hoverHint==="Contact Support";
-        const isReadyHint=hoverHint==="Ready to Post →";
+        // Gate each hint on the card's CURRENT status. The center button
+        // sets hoverHint on mouseEnter and clears it on mouseLeave — but a
+        // click can flip the card's status (e.g. Retry → "publishing"),
+        // which unmounts the button before mouseLeave fires, stranding a
+        // stale hint ("Retry Failed Post") in the footer. Gating by status
+        // makes the stale hint vanish the instant the state changes,
+        // regardless of whether mouseLeave ever ran.
+        const isRetryHint=(status==="publish_failed"||status==="failed")&&(hoverHint==="Retry Failed Post"||hoverHint==="Retry Post · 2nd Attempt"||hoverHint==="Retry Failed Create"||hoverHint==="Retry Create · 2nd Attempt");
+        const isSupportHint=(status==="publish_failed"||status==="failed")&&hoverHint==="Contact Support";
+        const isReadyHint=status==="created"&&hoverHint==="Ready to Post →";
         const hintActive=isRetryHint||isSupportHint||isReadyHint;
         const color=isSupportHint?"#f59e0b":isRetryHint?"#ef4444":isReadyHint?"#f59e0b":"#94a3b8";
         return (
@@ -7666,6 +7728,20 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
   // Multi-platform: clicking a tile selects it. Default = first
   // platform on the post (Instagram in the typical IG-first setup).
   const[selectedPlatform,setSelectedPlatform]=React.useState(null);
+  // Fan-out queue — the set of NOT-yet-posted (idle) platforms the agent
+  // has clicked to queue for posting from the Posted modal. Default empty:
+  // opening a live post is a "view stats" action, so we never pre-select
+  // platforms the agent may have deliberately skipped (or connected after
+  // the original post). Clicking an idle tile toggles it in/out; clicking
+  // a POSTED tile clears this queue and shows that platform's stats.
+  const[selectedToPost,setSelectedToPost]=React.useState(()=>new Set());
+  // Optimistic "just fired" set — platforms the agent just clicked POST
+  // for. The publish-status poll takes a beat to create the rows, so we
+  // show the Posting dots for these immediately (rather than flashing the
+  // active platform's stats or an idle CTA in the gap). Each platform is
+  // dropped from this set the moment its real publish row appears (any
+  // non-idle state) — see the clearing effect below.
+  const[firingPlatforms,setFiringPlatforms]=React.useState(()=>new Set());
 
   // ── Column-width + height mirroring ─────────────────────────────────
   // The black wrapper (video + 24px equal padding on all 4 sides) is
@@ -7856,6 +7932,11 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
       permalink:row.externalPermalink,
       error:row.errorMessage,
       rowId:row.id,
+      // postedAt — this platform's own publish timestamp. Used by the
+      // POSTED section header to surface a late-added platform's date
+      // (e.g. TikTok fanned out days after the IG/FB batch). Null until
+      // the row reaches "posted".
+      postedAt:row.postedAt||null,
       // retryCount drives the "Retrying… (2 of 5)" chip while BullMQ
       // is mid auto-retry. Set to 0 when the row has never been retried.
       retryCount:row.retryCount||0,
@@ -7873,6 +7954,19 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
   const livePosted=publishRows.some(r=>r&&r.status==="posted");
   const livAllPosted=publishRows.length>0&&publishRows.every(r=>r&&r.status==="posted");
   const liveAnyInflight=publishRows.some(r=>r&&(r.status==="pending"||r.status==="rendering"||r.status==="uploading"));
+  // Drop a platform from the optimistic "firing" set the moment its real
+  // publish row shows up (any non-idle state). After that the live row
+  // (pending → posted/failed) drives the body, so the optimistic dots
+  // hand off seamlessly to the polled state.
+  React.useEffect(()=>{
+    if(firingPlatforms.size===0)return;
+    setFiringPlatforms(prev=>{
+      let changed=false;const n=new Set(prev);
+      for(const pl of prev){const row=publishRows.find(r=>r.platform===pl);if(row&&row.status!=="idle"){n.delete(pl);changed=true;}}
+      return changed?n:prev;
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[publishRows]);
   const isLivelyPublished=isPublished||livAllPosted;
   // Re-derive banner status now that we have the live publishRows.
   // Order: server says published → "published". Else all live rows
@@ -7988,23 +8082,42 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
   // already live keeps its caption (which it always would; the live
   // post can't be silently rewritten), and this new platform receives
   // the same caption. No divergence risk.
-  const handlePublishSinglePlatform=async(pl)=>{
-    if(!hasVideo||!pl||!isDetailPlatformConnected(pl))return;
+  // Fan out to one OR MORE not-yet-posted platforms in a single call.
+  // Backend (publishPost → {platforms:[...]}) creates one publish row per
+  // platform and enqueues each. After firing we clear the fan-out queue so
+  // the body flips back to the active platform's stats while the new tiles
+  // go Posting → Posted via the existing publish-status polling.
+  const handlePublishPlatforms=async(pls)=>{
+    const valid=(pls||[]).filter(pl=>pl&&isDetailPlatformConnected(pl));
+    if(!hasVideo||valid.length===0)return;
     if(!window.vSocialApi?.publishPost)return;
     setPublishing(true);
+    // Optimistically flip the body to the Posting dots immediately: queue
+    // clears, the fanned platforms enter firingPlatforms, and we focus the
+    // first one so its body (now dots) is what's shown. No stats/idle-CTA
+    // flash in the gap before the publish-status poll creates the rows.
+    setSelectedToPost(new Set());
+    setFiringPlatforms(new Set(valid));
+    setSelectedPlatform(valid[0]);
     try{
-      await window.vSocialApi.publishPost(post.id,{platforms:[pl]});
-      setToast&&setToast(`Publishing to ${PLATFORM_LABELS[pl]||pl}…`,"");
+      await window.vSocialApi.publishPost(post.id,{platforms:valid});
+      const labels=valid.map(pl=>PLATFORM_LABELS[pl]||pl).join(" + ");
+      setToast&&setToast(`Publishing to ${labels}…`,"");
       setTimeout(()=>setPublishing(false),600);
       try{window.dispatchEvent(new CustomEvent("velocity:social-publish-started",{detail:{postId:post.id}}));}catch{}
-      // Don't close the modal — agent stays on this view, the tile they
-      // just published to will flip to "Posting…" via the existing
-      // publish-status polling, then to "Posted" + stats when done.
+      // Don't close the modal — agent stays on this view, the tiles they
+      // just published to flip to "Posting…" via the existing publish-
+      // status polling, then to "Posted" + stats when done.
     }catch(e){
       setToast&&setToast("Couldn't publish: "+(e?.message||"unknown error"),"");
       setPublishing(false);
+      setFiringPlatforms(new Set());  // clear optimistic dots on failure
     }
   };
+  // Back-compat single-platform wrapper (used by the idle-active fallback
+  // CTA in the per-platform body for the edge case where the *active*
+  // platform itself is idle and nothing is queued).
+  const handlePublishSinglePlatform=(pl)=>handlePublishPlatforms([pl]);
 
   const photoCount=(post.photoOrder||[]).filter(p=>p&&p.included).length||(post.photoOrder||[]).length||0;
   // Slot + crossfade math — match RecentPostCard / TONE_PRESETS /
@@ -8301,8 +8414,36 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                 modal-scoped (about this whole post) rather than card-
                 scoped (about just this section). */}
             <div style={SC_CARD}>
-              <div style={SC_HDR}>
+              <div style={{...SC_HDR,position:"relative"}}>
                 <span style={SC_LBL}>{tok.label}</span>
+                {/* Late-platform date — when the selected platform posted on
+                    a DIFFERENT calendar day than the post's original publish
+                    date (e.g. TikTok fanned out days after the IG/FB batch),
+                    show that platform's own date centered in this header.
+                    For platforms that went out with the original batch the
+                    date equals the modal-header date, so we render nothing
+                    (avoids showing the same date twice). */}
+                {(()=>{
+                  if(platforms.length===0)return null;
+                  // No active posted platform during fan-out selection — hide
+                  // the late-platform date (it keys off the active posted tile).
+                  if(selectedToPost.size>0)return null;
+                  const ORDER={instagram:0,facebook:1,tiktok:2};
+                  const sortedPl=[...platforms].sort((a,b)=>(ORDER[a]??99)-(ORDER[b]??99));
+                  const activePl=selectedPlatform&&sortedPl.includes(selectedPlatform)?selectedPlatform:sortedPl[0];
+                  const ps=statusFor(activePl);
+                  if(ps.state!=="posted"||!ps.postedAt)return null;
+                  const pTs=new Date(ps.postedAt);
+                  const origTs=post.firstPublishedAt?new Date(post.firstPublishedAt):null;
+                  if(origTs&&pTs.toDateString()===origTs.toDateString())return null;
+                  const sameYear=pTs.getFullYear()===new Date().getFullYear();
+                  const dateOpts=sameYear?{month:"short",day:"numeric"}:{month:"short",day:"numeric",year:"numeric"};
+                  return (
+                    <span style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%, -50%)",fontSize:10.5,color:"#94a3b8",fontWeight:500,letterSpacing:".2px",pointerEvents:"none",whiteSpace:"nowrap"}}>
+                      {pTs.toLocaleDateString("en-US",dateOpts)} · {pTs.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}
+                    </span>
+                  );
+                })()}
                 {/* Open-on-platform icon — right edge of header. Renders
                     only when the currently selected platform has a valid
                     permalink to a live post. Click opens that URL in a
@@ -8311,11 +8452,23 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     the icon without clipping. */}
                 {(()=>{
                   if(platforms.length===0)return null;
+                  // Hide the View-on-platform linkout during fan-out selection
+                  // — there's no active posted platform to link to, and showing
+                  // it next to queued idle tiles is confusing (per the agreed
+                  // refinement). It returns when the agent clicks a posted tile.
+                  if(selectedToPost.size>0)return null;
                   const ORDER={instagram:0,facebook:1,tiktok:2};
                   const sortedPl=[...platforms].sort((a,b)=>(ORDER[a]??99)-(ORDER[b]??99));
                   const activePl=selectedPlatform&&sortedPl.includes(selectedPlatform)?selectedPlatform:sortedPl[0];
                   const ps=statusFor(activePl);
                   if(ps.state!=="posted"||!ps.permalink)return null;
+                  // Hide the linkout when the permalink is just a bare domain
+                  // (no path) — e.g. TikTok's fallback "https://www.tiktok.com/"
+                  // when no deep link could be built (SELF_ONLY/sandbox post or
+                  // username not captured at OAuth). Opening it would dump the
+                  // agent on TikTok's For You feed, not their post. Only show
+                  // the icon when the URL points at an actual post/profile.
+                  try{ if(new URL(ps.permalink).pathname.replace(/\/+$/,"")==="")return null; }catch{ return null; }
                   const platformLabel=PLATFORM_LABELS[activePl]||activePl;
                   return (
                     <Tip text={`View on ${platformLabel}`} pos="top" delay={250} portal tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
@@ -8345,7 +8498,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                   // Pick the effective selected platform — explicit
                   // selection wins; otherwise fall back to the first
                   // platform on the post.
-                  const activePl=selectedPlatform&&sortedPlatforms.includes(selectedPlatform)?selectedPlatform:sortedPlatforms[0];
+                  const activePl=selectedPlatform&&sortedPlatforms.includes(selectedPlatform)?selectedPlatform:(sortedPlatforms.find(p=>statusFor(p).state==="posted")||sortedPlatforms[0]);
                   const multi=sortedPlatforms.length>1;
                   return (
                 <div style={{display:"flex",justifyContent:"space-around",alignItems:"flex-start",gap:8,flexWrap:"wrap"}}>
@@ -8361,7 +8514,11 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     const tokP=PUBLISH_STATUS_TOKENS[s.state]||PUBLISH_STATUS_TOKENS.idle;
                     const isRetrying=s.rowId&&retryingPublish.has(s.rowId);
                     const label=PLATFORM_LABELS[pl]||pl;
-                    const isActive=multi&&pl===activePl;
+                    // When the agent is queuing idle platforms for fan-out,
+                    // NO posted tile should read as "active" — otherwise it's
+                    // ambiguous whether the posted platform is also selected.
+                    // So a posted tile is only "active" when nothing's queued.
+                    const isActive=multi&&pl===activePl&&selectedToPost.size===0;
                     const color=PLATFORM_COLORS[pl]||"#94a3b8";
                     const title=s.state==="failed"&&s.error?`${label} — ${tokP.label}: ${s.error}`:`${label} — ${tokP.label}`;
                     // hasAttempted = platform has a publish row in ANY
@@ -8401,9 +8558,17 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     // the parent post's status, so an in-flight or failed
                     // attempt always shows its state chip + retry button.
                     const editable=!isPublished&&!hasAttempted;
+                    // Idle platform in the Posted modal = connected but never
+                    // posted (no publish row). These are the fan-out
+                    // candidates: dim + "Not Posted" label until clicked,
+                    // then full color + platform name once queued.
+                    const isIdlePlatform=!editable&&s.state==="idle";
+                    const isQueued=isIdlePlatform&&selectedToPost.has(pl);
                     const dim=editable
                       ?(!platformConnected||!includedInPost)
-                      :(multi&&!isActive&&s.state!=="failed"&&!inflight);
+                      :isIdlePlatform
+                        ?!isQueued
+                        :(multi&&!isActive&&s.state!=="failed"&&!inflight);
                     // Three-tier opacity for the published view so the
                     // agent can read each tile's state without clicking:
                     //   • Active (selected) → 1.0   (full brand color)
@@ -8421,6 +8586,8 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     let tileOpacity;
                     if(editable){
                       tileOpacity=dim?.55:1;
+                    }else if(isIdlePlatform){
+                      tileOpacity=isQueued?1:.4;   // queued → full; "Not Posted" → muted
                     }else if(isActive||s.state==="failed"||inflight){
                       tileOpacity=1;
                     }else if(s.state==="posted"){
@@ -8438,7 +8605,21 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     // the retry button below handles that case.
                     const interactive=editable
                       ?(platformConnected||includedInPost)
-                      :(multi||(s.state==="posted"&&!!s.permalink));
+                      :(isIdlePlatform||multi||(s.state==="posted"&&!!s.permalink));
+                    // Posted-modal tile click:
+                    //   • idle tile  → toggle it in/out of the fan-out queue
+                    //   • posted/failed/inflight tile → view its stats AND
+                    //     clear the fan-out queue (so we don't leave other
+                    //     tiles lit full-color while peeking at stats — that
+                    //     was the agreed "one or two clicks beats confusion").
+                    const handlePostedTileClick=()=>{
+                      if(isIdlePlatform){
+                        setSelectedToPost(prev=>{const n=new Set(prev);if(n.has(pl))n.delete(pl);else n.add(pl);return n;});
+                      }else{
+                        setSelectedPlatform(pl);
+                        setSelectedToPost(new Set());
+                      }
+                    };
                     const handleEditableClick=()=>{
                       // Block toggling ON when the platform isn't
                       // connected (no account to publish to). But
@@ -8463,35 +8644,49 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     // user just wants a hint that they're clickable, not
                     // a full lift-and-shadow animation that suggests
                     // "this is the primary action."
-                    const isMultiPostedActive=!editable&&multi&&isActive;
+                    // Active posted tile stays click-inert for hover (it's
+                    // already showing its stats). Idle tiles are ALWAYS
+                    // hoverable (they're the fan-out toggles).
+                    const isMultiPostedActive=!editable&&!isIdlePlatform&&multi&&isActive;
                     const tileCursor=isMultiPostedActive?"default":(interactive?"pointer":"default");
                     const tileHoverable=interactive&&!isMultiPostedActive;
+                    // Label: "Not Posted" for an unqueued idle tile (the
+                    // explicit text signal that beats opacity alone); the
+                    // platform name otherwise (posted, or idle-and-queued).
+                    const tileLabelText=(isIdlePlatform&&!isQueued)?"Not Posted":label;
+                    // Label reads "active/bold dark" when: editable+included,
+                    // a queued idle tile, or the active posted tile.
+                    const tileLabelActive=editable?includedInPost:(isQueued||isActive);
                     const Tile=(
-                      <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:5,minWidth:64,padding:"4px 6px",borderRadius:8,transition:"opacity .18s ease",cursor:tileCursor,position:"relative",opacity:tileOpacity}}
-                        onClick={editable?handleEditableClick:(multi?()=>setSelectedPlatform(pl):undefined)}
+                      <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:5,width:78,flexShrink:0,padding:"4px 6px",borderRadius:8,transition:"opacity .18s ease",cursor:tileCursor,position:"relative",opacity:tileOpacity}}
+                        onClick={editable?handleEditableClick:handlePostedTileClick}
                         onMouseEnter={tileHoverable?(e)=>{if(tileOpacity<1)e.currentTarget.style.opacity="1";}:undefined}
                         onMouseLeave={tileHoverable?(e)=>{if(tileOpacity<1)e.currentTarget.style.opacity=String(tileOpacity);}:undefined}>
-                        <div style={{width:34,height:34,borderRadius:9,background:dim?"#cbd5e1":color,color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",boxShadow:dim?"none":"0 2px 6px rgba(0,0,0,.12)",transition:"background .18s ease"}}>
+                        <div style={{position:"relative",width:34,height:34,borderRadius:9,background:dim?"#cbd5e1":color,color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",boxShadow:dim?"none":"0 2px 6px rgba(0,0,0,.12)",transition:"background .18s ease"}}>
                           <PlatformGlyph platform={pl} size={17}/>
+                          {/* Status dot — a small corner indicator for any
+                              non-idle, non-posted state (posting = pulsing,
+                              failed = solid red). Absolutely positioned on
+                              the icon so it NEVER changes the tile's height —
+                              the chunky chip + retry button that used to sit
+                              UNDER the icon made the active tile taller than
+                              its siblings, growing the whole strip and
+                              shifting the layout. The full state (Posting
+                              dots / Failed error + Retry) now lives only in
+                              the per-platform body below. */}
+                          {/* Corner dot ONLY for the failed state. The
+                              posting (in-flight) pulse used to live here too,
+                              but it was redundant with the larger pulsing
+                              dots shown in the per-platform body below — two
+                              "still working" indicators on the same tile. The
+                              solid red FAILED dot stays: it's the only at-a-
+                              glance "this platform failed" signal on the tile
+                              when another platform's body is in focus. */}
+                          {showStateChip&&hasAttempted&&!inflight&&(
+                            <span title={title} aria-hidden style={{position:"absolute",top:-3,right:-3,width:11,height:11,borderRadius:"50%",background:tokP.dot,border:"2px solid #fff",boxShadow:"0 1px 2px rgba(0,0,0,.2)"}}/>
+                          )}
                         </div>
-                        <div style={{fontSize:11,fontWeight:(editable?includedInPost:isActive)?700:600,color:(editable?includedInPost:isActive)?"#0f1720":"#94a3b8",textAlign:"center",lineHeight:1.1,transition:"color .18s ease"}}>{label}</div>
-                        {showStateChip&&hasAttempted&&(
-                          <div title={title} style={{display:"inline-flex",alignItems:"center",gap:5,padding:"2px 7px",background:tokP.bg,border:`1px solid ${tokP.border}`,borderRadius:10,fontSize:10,fontWeight:700,color:tokP.text,textTransform:"uppercase",letterSpacing:".3px",whiteSpace:"nowrap"}}>
-                            <span aria-hidden style={{width:5,height:5,borderRadius:"50%",background:tokP.dot,animation:inflight?"v-pulse-ring 1.6s ease-out infinite":"none"}}/>
-                            <span>{tokP.label}</span>
-                          </div>
-                        )}
-                        {s.state==="failed"&&s.rowId&&(
-                          <button
-                            onClick={()=>handleRetryPublish(s.rowId,pl)}
-                            disabled={isRetrying}
-                            title={isRetrying?"Retrying…":`Retry ${label}`}
-                            style={{marginTop:2,display:"inline-flex",alignItems:"center",gap:4,padding:"3px 8px",border:"none",background:isRetrying?"#fca5a5":"#ef4444",color:"#fff",fontSize:10,fontWeight:700,letterSpacing:".3px",textTransform:"uppercase",borderRadius:5,cursor:isRetrying?"wait":"pointer"}}
-                          >
-                            <Ic name="RotateCcw" size={9}/>
-                            {isRetrying?"…":"Retry"}
-                          </button>
-                        )}
+                        <div style={{fontSize:11,fontWeight:tileLabelActive?700:600,color:tileLabelActive?"#0f1720":"#94a3b8",textAlign:"center",lineHeight:1.1,whiteSpace:"nowrap",transition:"color .18s ease"}}>{tileLabelText}</div>
                       </div>
                     );
                     // Editable (pre-publish) — wrap with a Tip that
@@ -8509,11 +8704,18 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                       );
                     }
                     if(multi){
-                      // No tooltip on multi-platform posted tiles — the
-                      // stats panel directly below makes it obvious that
-                      // clicking the tile switches which platform's
-                      // stats are shown; a redundant "View {label} stats"
-                      // tip just added visual noise.
+                      // Idle (fan-out) tiles get a tooltip so the click
+                      // affordance is discoverable ("this isn't posted —
+                      // click to queue it"). Posted tiles get none — the
+                      // stats panel below makes the selector obvious and a
+                      // "View {label} stats" tip was just noise.
+                      if(isIdlePlatform){
+                        return (
+                          <Tip key={pl} text={isQueued?`Remove ${label}`:`Post to ${label}`} pos="top" delay={250} portal tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
+                            {Tile}
+                          </Tip>
+                        );
+                      }
                       return <div key={pl}>{Tile}</div>;
                     }
                     if(s.state==="posted"&&s.permalink){
@@ -8543,7 +8745,38 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                 {isPublished&&(()=>{
                   const ORDER={instagram:0,facebook:1,tiktok:2};
                   const sortedPl=[...platforms].sort((a,b)=>(ORDER[a]??99)-(ORDER[b]??99));
-                  const activePl=selectedPlatform&&sortedPl.includes(selectedPlatform)?selectedPlatform:sortedPl[0];
+                  // Shared min-height for every per-platform body state
+                  // (posted stats / posting / failed / idle CTA / fan-out
+                  // button). Keeps the section the same height no matter
+                  // which tile is selected, so switching tiles doesn't shift
+                  // the modal. NO paddingTop — content is centered purely by
+                  // flex/grid centering (splits empty space EVENLY top/bottom).
+                  const STATS_BODY_MIN_H=56;
+                  // FAN-OUT: if the agent has queued one or more idle
+                  // platforms, the body becomes the "POST TO …" button that
+                  // fires a single multi-platform publish — taking priority
+                  // over the active platform's stats.
+                  if(selectedToPost.size>0){
+                    const queued=[...selectedToPost].sort((a,b)=>(ORDER[a]??99)-(ORDER[b]??99));
+                    return (
+                      <div style={{borderTop:"1px solid #e2e8f0",marginTop:4,minHeight:STATS_BODY_MIN_H,display:"flex",alignItems:"center",justifyContent:"center"}}>
+                        <button onClick={()=>handlePublishPlatforms(queued)} disabled={publishing||!hasVideo}
+                          style={{width:108,height:34,padding:0,fontSize:11,fontWeight:600,letterSpacing:".04em",border:"1px solid #b0b8c4",borderRadius:5,background:"#f8f9fb",color:"#a0a8b8",cursor:publishing?"wait":"pointer",opacity:publishing?.7:1,display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,transition:"all .15s",textTransform:"uppercase"}}
+                          onMouseEnter={e=>{if(publishing)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";}}
+                          onMouseLeave={e=>{e.currentTarget.style.background="#f8f9fb";e.currentTarget.style.color="#a0a8b8";e.currentTarget.style.borderColor="#b0b8c4";}}>
+                          {/* Just "POST" — the selected (full-color) tiles +
+                              the "Post to {platform}" tooltip the agent saw on
+                              selection already make the targets clear, so the
+                              platform glyphs / "to" in the button were redundant. */}
+                          <Ic name="Send" size={11}/> Post
+                        </button>
+                      </div>
+                    );
+                  }
+                  // Default active platform prefers a POSTED one so the modal
+                  // opens on real stats, not an idle "Post to …" CTA, when an
+                  // idle platform happens to sort first (e.g. IG idle, FB posted).
+                  const activePl=selectedPlatform&&sortedPl.includes(selectedPlatform)?selectedPlatform:(sortedPl.find(p=>statusFor(p).state==="posted")||sortedPl[0]);
                   if(!activePl)return null;
                   const platformLabel=PLATFORM_LABELS[activePl]||activePl;
                   const platformColor=PLATFORM_COLORS[activePl]||"#5a52e0";
@@ -8555,36 +8788,49 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                   // real numbers, this strip is the modal's at-a-glance
                   // summary so the agent doesn't have to drill in.
                   if(ps.state==="posted"){
+                    // Each stat carries a feather-style outline icon to the
+                    // left of its label so the strip reads at a glance.
                     const STATS_BY_PLATFORM={
-                      instagram:[["Views","12.4K"],["Likes","487"],["Comments","23"],["Shares","18"]],
-                      facebook: [["Views","8.2K"], ["Likes","312"],["Comments","41"],["Shares","27"]],
-                      tiktok:   [["Views","24.8K"],["Likes","1.1K"],["Comments","87"],["Shares","134"]],
+                      instagram:[["Views","12.4K","Eye"],["Likes","487","Heart"],["Comments","23","MessageCircle"],["Shares","18","Share2"]],
+                      facebook: [["Views","8.2K","Eye"], ["Likes","312","Heart"],["Comments","41","MessageCircle"],["Shares","27","Share2"]],
+                      tiktok:   [["Views","24.8K","Eye"],["Likes","1.1K","Heart"],["Comments","87","MessageCircle"],["Shares","134","Share2"]],
                     };
                     const stats=STATS_BY_PLATFORM[activePl]||STATS_BY_PLATFORM.instagram;
                     return (
-                      <div style={{borderTop:"1px solid #eef1f6",marginTop:4,paddingTop:14,display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:8}}>
-                        {stats.map(([k,v])=>(
-                          <div key={k} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4}}>
+                      <div style={{borderTop:"1px solid #e2e8f0",marginTop:4,minHeight:STATS_BODY_MIN_H,display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:8,alignContent:"center"}}>
+                        {stats.map(([k,v,ic])=>(
+                          <div key={k} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:5}}>
                             <div style={{fontSize:17,fontWeight:600,color:"#334155",lineHeight:1,letterSpacing:"-.01em"}}>{v}</div>
-                            <div style={{fontSize:10.5,fontWeight:500,color:"#94a3b8",letterSpacing:".2px"}}>{k}</div>
+                            <div style={{display:"inline-flex",alignItems:"center",gap:4,fontSize:10.5,fontWeight:500,color:"#94a3b8",letterSpacing:".2px"}}>
+                              <Ic name={ic} size={12} style={{color:"#94a3b8"}}/>
+                              {k}
+                            </div>
                           </div>
                         ))}
                       </div>
                     );
                   }
-                  // Posting → in-flight indicator.
-                  if(inflight){
+                  // Posting → in-flight indicator. Just the pulsing dots,
+                  // no "Posting to X…" text — the highlighted platform tile
+                  // above already says which platform, so the dots alone
+                  // read as "this one's working" without the redundant label.
+                  // `activeFiring` covers the optimistic gap right after the
+                  // agent clicks POST, before the publish-status poll has
+                  // created the row (otherwise the body would flash the idle
+                  // CTA). Once the real row lands the firing set is cleared
+                  // and `inflight` takes over seamlessly.
+                  const activeFiring=firingPlatforms.has(activePl);
+                  if(inflight||activeFiring){
                     return (
-                      <div style={{borderTop:"1px solid #eef1f6",marginTop:4,paddingTop:14,display:"flex",alignItems:"center",justifyContent:"center",gap:10,padding:"14px 0 4px",color:"#5a52e0",fontSize:12.5,fontWeight:600}}>
-                        <span className="v-busydots" style={{color:"#5a52e0"}}><span/><span/><span/></span>
-                        <span>Posting to {platformLabel}…</span>
+                      <div style={{borderTop:"1px solid #e2e8f0",marginTop:4,minHeight:STATS_BODY_MIN_H,display:"flex",alignItems:"center",justifyContent:"center",color:"#5a52e0"}}>
+                        <span className="v-busydots v-busydots-lg" style={{color:"#5a52e0"}}><span/><span/><span/></span>
                       </div>
                     );
                   }
                   // Failed → error + retry button.
                   if(ps.state==="failed"){
                     return (
-                      <div style={{borderTop:"1px solid #eef1f6",marginTop:4,paddingTop:14,display:"flex",flexDirection:"column",alignItems:"center",gap:10}}>
+                      <div style={{borderTop:"1px solid #e2e8f0",marginTop:4,minHeight:STATS_BODY_MIN_H,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:10,paddingTop:8,paddingBottom:8}}>
                         <div style={{fontSize:12,color:"#dc2626",fontWeight:600,textAlign:"center",maxWidth:340,lineHeight:1.4}}>{ps.error||`${platformLabel} publish failed`}</div>
                         <button onClick={()=>ps.rowId&&handleRetryPublish(ps.rowId,activePl)} disabled={!ps.rowId} style={{padding:"7px 18px",background:"#ef4444",color:"#fff",border:"none",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".3px",textTransform:"uppercase",cursor:"pointer",display:"inline-flex",alignItems:"center",gap:6}}>
                           <Ic name="RotateCcw" size={11}/> Retry {platformLabel}
@@ -8602,7 +8848,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                   // says everything; the prior caption was redundant and
                   // pushed the section taller than its siblings.
                   return (
-                    <div style={{borderTop:"1px solid #eef1f6",marginTop:4,paddingTop:14,display:"flex",alignItems:"center",justifyContent:"center"}}>
+                    <div style={{borderTop:"1px solid #e2e8f0",marginTop:4,minHeight:STATS_BODY_MIN_H,display:"flex",alignItems:"center",justifyContent:"center"}}>
                       <button onClick={()=>handlePublishSinglePlatform(activePl)} disabled={publishing||!hasVideo}
                         style={{width:160,height:34,padding:0,fontSize:11,fontWeight:600,letterSpacing:".04em",border:"1px solid #b0b8c4",borderRadius:5,background:"#f8f9fb",color:"#a0a8b8",cursor:publishing?"wait":"pointer",opacity:publishing?.7:1,display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,transition:"all .15s",textTransform:"uppercase"}}
                         onMouseEnter={e=>{if(publishing)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";}}
@@ -9666,7 +9912,18 @@ function SocialMarketingPage({listings,agent,setToast}){
   useEffect(()=>{
     const pending=recent.some(p=>{
       const created=Date.now()-new Date(p.createdAt||0).getTime();
-      return p.postType==="video"&&!p.renderedVideoUrl&&created<3*60*1000;
+      const renderPending=p.postType==="video"&&!p.renderedVideoUrl&&created<3*60*1000;
+      // Publish in-flight — keep the grid polling so a platform fanned out
+      // from the modal (e.g. TikTok) flips the card "Posting" → "Posted" /
+      // "Post Failed" on its own after the agent closes the modal. Without
+      // this, the grid only watched RENDER-pending posts, so a modal-closed
+      // publish would sit on "Posting" until a manual reload. Bounded by
+      // updatedAt recency (15 min) so a genuinely stranded row can't poll
+      // forever — the worker updates rows reliably, this is just a backstop.
+      const updatedRecently=Date.now()-new Date(p.updatedAt||p.createdAt||0).getTime()<15*60*1000;
+      const pubInflight=updatedRecently&&Array.isArray(p.publishes)
+        &&p.publishes.some(r=>r&&(r.status==="pending"||r.status==="uploading"||r.status==="rendering"));
+      return renderPending||pubInflight;
     });
     if(!pending)return;
     const t=setInterval(async()=>{

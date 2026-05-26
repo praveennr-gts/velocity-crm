@@ -184,6 +184,10 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .v-busydots-bright span{opacity:.7}
 @keyframes vBusyDotBright{0%,100%{opacity:.7;transform:scale(.85)}40%{opacity:1;transform:scale(1)}}
 .v-busydots-bright span{animation-name:vBusyDotBright}
+/* Larger variant — used by the Posted-modal per-platform "Posting" body
+   so the in-flight indicator reads at a comfortable size in that panel. */
+.v-busydots-lg{gap:9px}
+.v-busydots-lg span{width:12px;height:12px}
 @keyframes vPulseDot{0%,100%{transform:scale(.7);opacity:.45}50%{transform:scale(1.15);opacity:1}}
 .v-pulsedot{animation:vPulseDot 1.1s ease-in-out infinite}
 @keyframes vBusyDot{0%,100%{opacity:.3;transform:scale(.85)}40%{opacity:1;transform:scale(1)}}
@@ -254,16 +258,20 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 @keyframes settleGlow{0%{border-color:var(--primary);box-shadow:0 2px 12px rgba(90,82,224,.22)}60%{border-color:var(--primary);box-shadow:0 2px 8px rgba(90,82,224,.12)}100%{border-color:#e8eaef;box-shadow:none}}
 .db-trow.row-glow{animation:rowGlow 1.8s ease-out forwards;position:relative;z-index:11;transform:translateZ(0)}
 .db-trow.row-glow>td{position:relative;z-index:11}
-/* Phone-mismatch action icons (Unread Inbox) — used when a website lead
+/* Phone-mismatch cell (Unread Inbox) — used when a website lead
    submits a phone that doesn't match the matched contact's phone1/phone2.
-   Two icons flank the lead's submitted number: "+" on the left (add to
-   contact) and "RotateCcw" on the right (use the contact's existing
-   phone1 instead, only rendered when phone1 exists). Default: TXTSUB
-   muted-gray. Hover: brand purple. The phone digits themselves stay in
-   the default text color — the icons carry all the "this is a mismatch"
-   signal, no amber tint needed. */
-.db-phone-act-icon{color:#94a3b8;cursor:pointer;transition:color .15s;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+   The number itself is a subtle amber by default (color signal that the
+   row needs attention). Two action icons flank the number — "+" on the
+   left (add to contact) and "RotateCcw" on the right (use the contact's
+   existing phone1, only rendered when phone1 exists) — but they're
+   hidden (opacity:0) until the agent hovers the cell. On cell hover the
+   icons fade in at TXTSUB gray; on direct icon hover they brighten to
+   brand purple. Number color does not change on hover — only the icons. */
+.db-amber-phone-cell{color:rgba(217,119,6,.55)}
+.db-phone-act-icon{color:#94a3b8;cursor:pointer;transition:color .15s,opacity .15s;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 .db-phone-act-icon:hover{color:#5a52e0}
+.db-amber-phone-cell .db-phone-act-icon{opacity:0}
+.db-amber-phone-cell:hover .db-phone-act-icon{opacity:1}
 @keyframes rowGlow{0%{outline:1px solid rgba(90,82,224,1);filter:drop-shadow(0 2px 12px rgba(90,82,224,.22))}60%{outline:1px solid rgba(90,82,224,.85);filter:drop-shadow(0 2px 8px rgba(90,82,224,.12))}100%{outline:1px solid rgba(90,82,224,0);filter:none}}
 @keyframes lstTableGrow{from{max-width:50%;opacity:.6}to{max-width:100%;opacity:1}}
 .lst-view-anim{animation:lstTableGrow .38s cubic-bezier(.22,.61,.36,1) both}
@@ -306,10 +314,10 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
      like resolving listing ids (l01/l02/...) coming from chat thread
      subtypes into human-readable addresses in the Inbox. Symlinked from
      ../website/js/affinity-data.js. -->
-<script src="js/affinity-data.js?v=1"></script>
+<script src="js/affinity-data.js?v=2"></script>
 <script src="js/realtime-state.js?v=4"></script>
 <script src="js/realtime-toast.js?v=3"></script>
-<script type="text/babel" src="js/icons.jsx?v=33"></script>
+<script type="text/babel" src="js/icons.jsx?v=34"></script>
 <script type="text/babel" src="js/ui.jsx?v=6"></script>
 <script type="text/babel" src="js/filters.jsx?v=7"></script>
 <script type="text/babel" src="js/cells.jsx?v=11"></script>
@@ -325,13 +333,13 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 <script type="text/babel" src="js/activity.jsx?v=5"></script>
 <script type="text/babel" src="js/sync-board.jsx?v=37"></script>
 <script type="text/babel" src="js/client-board.jsx?v=1"></script>
-<script type="text/babel" src="js/contact-form.jsx?v=4"></script>
+<script type="text/babel" src="js/contact-form.jsx?v=5"></script>
 <script type="text/babel" src="js/connect-modal.jsx?v=1"></script>
 <script type="text/babel" src="js/contacts-page.jsx?v=64"></script>
-<script type="text/babel" src="js/dashboard-page.jsx?v=101"></script>
+<script type="text/babel" src="js/dashboard-page.jsx?v=108"></script>
 <!-- Social Marketing surface — Phase 1 of the Listing → Social workflow.
      Loads BEFORE app.jsx because app.jsx references SocialMarketingPage. -->
-<script type="text/babel" src="js/social-marketing.jsx?v=469"></script>
+<script type="text/babel" src="js/social-marketing.jsx?v=492"></script>
 <script type="text/babel" src="js/inbox-page.jsx?v=8"></script>
 <script type="text/babel" src="js/calendar-page.jsx?v=1"></script>
 <script type="text/babel" src="js/api-test-panel.jsx?v=1"></script>

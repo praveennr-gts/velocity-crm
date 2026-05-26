@@ -1,0 +1,37 @@
+-- 0013_publish_manual_retry_count.sql
+--
+-- Splits the publish-side retry counter the same way 0011 split the
+-- render side.
+--
+-- THE BUG THIS FIXES
+-- ------------------
+-- social_post_publishes.retry_count was being incremented in TWO places:
+--   1. the publish worker, on every BullMQ auto-retry (PublishRetryError)
+--   2. the manual /retry route, on user-initiated retries
+-- Because the publish queue is configured with attempts: 5, a SINGLE
+-- publish that hits retryable errors climbs to retry_count = 5 on its
+-- own — without the agent ever clicking Retry.
+--
+-- The card UI keys its progressive-escalation affordance off this value
+-- (0 = "Retry Failed Post", 1 = "Retry · 2nd Attempt", 2+ = "Contact
+-- Support"), so a post that simply exhausted its automatic retries lands
+-- straight in the terminal Contact-Support state and the agent can no
+-- longer click to retry at all.
+--
+-- THE FIX
+-- -------
+-- Add manual_retry_count, incremented ONLY by the user-initiated /retry
+-- route — exactly the semantics 0011 gave render_retry_count:
+--   • 0  = never manually retried
+--   • 1  = retried once  → "Retry · 2nd Attempt"
+--   • 2+ = escalate to Contact Support
+-- retry_count stays as the raw total-attempts counter (still useful for
+-- diagnostics / logs) but the UI now reads manual_retry_count.
+-- Reset to 0 whenever the row reaches 'posted'.
+--
+-- Backfill: existing rows get 0, which means every historical failed row
+-- becomes retryable again (correct — none of them were manually retried
+-- under the new semantics; their inflated retry_count was all BullMQ).
+
+ALTER TABLE social_post_publishes
+  ADD COLUMN manual_retry_count integer NOT NULL DEFAULT 0;

@@ -13,23 +13,29 @@
  *     **sandbox test users** in the dev portal — identical structurally
  *     to Meta's app-review gating.
  *
- *   • Source: PULL_FROM_URL — TikTok fetches the video from our public
- *     URL (S3 / CloudFront in prod). Same pattern as Meta, no chunked
- *     upload from our worker. The URL's domain must be added under
- *     "URL Properties" in the TikTok dev portal (one-time, like Meta's
- *     valid-domain config).
+ *   • Source: FILE_UPLOAD — we upload the video bytes directly to TikTok.
+ *     We deliberately do NOT use PULL_FROM_URL (where TikTok fetches from
+ *     our URL): that requires verifying every video-hosting domain under
+ *     "URL Properties" in the TikTok dev portal, which is brittle for dev
+ *     tunnels (ngrok) and adds a per-domain setup step. FILE_UPLOAD needs
+ *     no public URL or domain verification — the worker reads the MP4 we
+ *     host (R2 in prod, nginx+tunnel in dev) and PUTs the bytes to a
+ *     one-time upload_url TikTok hands back from init.
  *
- *   • Publish flow (3 steps):
- *       1. POST /v2/post/publish/video/init/
- *          → returns { publish_id }
- *          TikTok starts downloading our video URL.
- *       2. POLL POST /v2/post/publish/status/fetch/
+ *   • Publish flow (4 steps):
+ *       1. Download our rendered MP4 into memory (single same-infra read).
+ *       2. POST /v2/post/publish/video/init/ with source=FILE_UPLOAD +
+ *          video_size/chunk_size/total_chunk_count
+ *          → returns { publish_id, upload_url }
+ *       3. PUT the bytes to upload_url with a Content-Range header
+ *          (single chunk: bytes 0-(size-1)/size). Clips are < 64MB so one
+ *          chunk suffices; oversized videos fail loudly (multi-chunk TODO).
+ *       4. POLL POST /v2/post/publish/status/fetch/
  *          → status_code transitions:
- *              PROCESSING_DOWNLOAD  – fetching from our URL
- *              PROCESSING_UPLOAD    – ingesting into TikTok's CDN
+ *              PROCESSING_UPLOAD    – ingesting the uploaded bytes
  *              PUBLISH_COMPLETE     – success; publicaly_available_post_id set
  *              FAILED               – publisher gives up (PublishFatalError)
- *       3. Read publicaly_available_post_id + construct share URL.
+ *          Then read publicaly_available_post_id + construct share URL.
  *     Total wall time: 30-90s typical, similar to Meta's IG Reels.
  *
  *   • Tokens: 24-hour access, 365-day refresh. Refresh is single-use —
@@ -82,6 +88,13 @@ const TIKTOK_API_BASE = 'https://open.tiktokapis.com';
 const PROCESSING_TIMEOUT_MS = 300_000;
 const POLL_INTERVAL_MS = 3_000;
 
+/** TikTok single-chunk FILE_UPLOAD ceiling. A video up to 64 MB can be
+ *  uploaded in one PUT; above that TikTok requires multi-chunk upload
+ *  (min 5 MB / max 64 MB per chunk). Our rendered social clips (30-60s,
+ *  1080p) land well under this, so we single-chunk and guard the rare
+ *  oversized case with a clear fatal error rather than silently failing. */
+const TIKTOK_SINGLE_CHUNK_MAX = 64 * 1024 * 1024;
+
 /**
  * Default privacy level for posted videos. Sandbox apps are restricted
  * to non-public privacy levels (SELF_ONLY or MUTUAL_FOLLOW_FRIENDS).
@@ -102,6 +115,7 @@ interface TikTokError {
 interface InitResponse {
   data?: {
     publish_id?: string;
+    upload_url?: string;  // FILE_UPLOAD: the URL we PUT the video bytes to
   };
   error?: TikTokError;
 }
@@ -137,31 +151,70 @@ export class TikTokPublisher implements SocialPublisher {
     // posts stay much shorter; we pass through whatever the agent typed.
     const title = (post.caption ?? '').slice(0, 2200);
 
-    // STEP 1 — init the publish. PULL_FROM_URL means TikTok will fetch
-    // the video from our public URL on its own infra, same pattern as
-    // Meta. Saves us from having to PUT a 50MB MP4 ourselves.
-    const publishId = await this.initPublish({
+    // STEP 1 — download the rendered MP4 into memory. We use FILE_UPLOAD
+    // (not PULL_FROM_URL) because TikTok refuses to pull from a domain we
+    // haven't verified for URL-ownership, and verifying every dev tunnel /
+    // CDN domain is brittle. Uploading the bytes ourselves sidesteps that
+    // entirely — no public URL or domain verification required. We host
+    // the MP4 (R2 in prod, nginx+tunnel in dev) so this fetch is a
+    // same-infra read.
+    const videoBuffer = await this.downloadVideo(videoUrl);
+    const videoSize = videoBuffer.byteLength;
+    if (videoSize <= 0) {
+      throw new PublishFatalError('Rendered video is empty — cannot upload to TikTok', {
+        code: 'empty_video',
+      });
+    }
+    if (videoSize > TIKTOK_SINGLE_CHUNK_MAX) {
+      // Multi-chunk upload not yet implemented — our clips never approach
+      // 64MB, but fail loudly rather than send a malformed single-chunk
+      // request if that assumption ever breaks.
+      throw new PublishFatalError(
+        `Video is ${(videoSize / 1024 / 1024).toFixed(1)}MB — exceeds TikTok's 64MB single-chunk limit. ` +
+        `Multi-chunk upload needs to be implemented for videos this large.`,
+        { code: 'video_too_large' },
+      );
+    }
+
+    // STEP 2 — init the publish with FILE_UPLOAD. TikTok returns a
+    // publish_id AND an upload_url we PUT the bytes to.
+    const { publishId, uploadUrl } = await this.initPublish({
       accessToken: account.accessToken,
-      videoUrl,
       title,
+      videoSize,
     });
 
-    // STEP 2 — poll status until PUBLISH_COMPLETE or FAILED.
+    // STEP 3 — PUT the video bytes to TikTok's upload_url (single chunk).
+    await this.uploadVideo({ uploadUrl, videoBuffer });
+
+    // STEP 4 — poll status until PUBLISH_COMPLETE or FAILED.
     const status = await this.waitForPublishComplete({
       accessToken: account.accessToken,
       publishId,
     });
 
     // STEP 3 — derive the post id + permalink. TikTok returns the
-    // publicaly_available_post_id (sic) in the status response once
-    // publishing finishes. Permalink is constructed from the username
-    // + post id; the username lives on the account metadata.
+    // publicaly_available_post_id (sic) in the status response, but ONLY
+    // for posts published with a public privacy level. SELF_ONLY /
+    // sandbox posts come back with an empty array — there's no public
+    // video URL because the post is private.
     const postIds = status.publicaly_available_post_id ?? [];
-    const externalPostId = postIds[0] ?? publishId;
+    const publicPostId = postIds[0] ?? null;            // present only for PUBLIC posts
+    const externalPostId = publicPostId ?? publishId;   // keep publish_id as our internal ref when private
     const username = (account.metadata as Record<string, unknown> | null)?.username as string | undefined;
-    const externalPermalink = username
-      ? `https://www.tiktok.com/@${username}/video/${externalPostId}`
-      : `https://www.tiktok.com/`;  // fallback if username wasn't captured at OAuth
+    // Permalink priority:
+    //   1. PUBLIC post + username → deep link straight to the video
+    //   2. username only (SELF_ONLY/sandbox — no public post id yet) →
+    //      the agent's profile URL; they find their (private) post there
+    //      when logged in to that TikTok account
+    //   3. no username captured (account connected before user.info.profile
+    //      scope was added) → empty string, so the UI hides the
+    //      View-on-TikTok link rather than dumping the agent on the
+    //      For You feed. Reconnecting the account captures the @handle.
+    const externalPermalink =
+      username && publicPostId ? `https://www.tiktok.com/@${username}/video/${publicPostId}`
+      : username               ? `https://www.tiktok.com/@${username}`
+      : '';
 
     return {
       externalPostId,
@@ -219,9 +272,9 @@ export class TikTokPublisher implements SocialPublisher {
 
   private async initPublish(args: {
     accessToken: string;
-    videoUrl:    string;
     title:       string;
-  }): Promise<string> {
+    videoSize:   number;
+  }): Promise<{ publishId: string; uploadUrl: string }> {
     const res = await fetch(`${TIKTOK_API_BASE}/v2/post/publish/video/init/`, {
       method:  'POST',
       headers: {
@@ -241,8 +294,12 @@ export class TikTokPublisher implements SocialPublisher {
           video_cover_timestamp_ms: 1000,
         },
         source_info: {
-          source:    'PULL_FROM_URL',
-          video_url: args.videoUrl,
+          source:            'FILE_UPLOAD',
+          video_size:        args.videoSize,
+          // Single chunk: chunk_size == video_size, total_chunk_count = 1.
+          // (Guarded upstream to <= 64MB, TikTok's single-chunk ceiling.)
+          chunk_size:        args.videoSize,
+          total_chunk_count: 1,
         },
       }),
     });
@@ -252,12 +309,81 @@ export class TikTokPublisher implements SocialPublisher {
     if (body.error?.code && body.error.code !== 'ok') {
       throw mapTikTokError(body.error, res.status);
     }
-    if (!res.ok || !body.data?.publish_id) {
+    if (!res.ok || !body.data?.publish_id || !body.data?.upload_url) {
       throw new PublishRetryError(
         `TikTok publish init returned HTTP ${res.status}: ${bodyText.slice(0, 500)}`,
       );
     }
-    return body.data.publish_id;
+    return { publishId: body.data.publish_id, uploadUrl: body.data.upload_url };
+  }
+
+  // ── Step 1b: download our rendered MP4 into memory ──────────────────────
+
+  private async downloadVideo(videoUrl: string): Promise<Buffer> {
+    let res: Response;
+    try {
+      res = await fetch(videoUrl, {
+        headers: {
+          // ngrok-free tunnels (dev) serve a browser-warning interstitial
+          // HTML page unless this header is present — without it we'd
+          // download HTML and upload it to TikTok as "video", which fails
+          // opaquely. Harmless on real CDNs (R2 ignores unknown headers).
+          'ngrok-skip-browser-warning': 'true',
+          // A non-browser Accept also discourages the interstitial.
+          'Accept': 'video/mp4,application/octet-stream,*/*',
+        },
+      });
+    } catch (err: any) {
+      // Network blip fetching our own asset — retryable.
+      throw new PublishRetryError(`Failed to fetch rendered video (${videoUrl}): ${err?.message ?? err}`);
+    }
+    if (!res.ok) {
+      throw new PublishRetryError(
+        `Fetching rendered video returned HTTP ${res.status} (${videoUrl})`,
+      );
+    }
+    // Guard against the ngrok interstitial (or any HTML error page) being
+    // silently treated as video bytes.
+    const ctype = res.headers.get('content-type') ?? '';
+    if (ctype.includes('text/html')) {
+      throw new PublishRetryError(
+        `Rendered video URL returned HTML, not video (content-type: ${ctype}). ` +
+        `Likely an ngrok interstitial or an error page at ${videoUrl}`,
+      );
+    }
+    const arrayBuf = await res.arrayBuffer();
+    return Buffer.from(arrayBuf);
+  }
+
+  // ── Step 3: PUT the bytes to TikTok's upload_url ────────────────────────
+
+  private async uploadVideo(args: {
+    uploadUrl:   string;
+    videoBuffer: Buffer;
+  }): Promise<void> {
+    const size = args.videoBuffer.byteLength;
+    let res: Response;
+    try {
+      res = await fetch(args.uploadUrl, {
+        method:  'PUT',
+        headers: {
+          // Single chunk covering the whole file: bytes 0-(size-1)/size.
+          'Content-Type':   'video/mp4',
+          'Content-Length': String(size),
+          'Content-Range':  `bytes 0-${size - 1}/${size}`,
+        },
+        body: args.videoBuffer,
+      });
+    } catch (err: any) {
+      throw new PublishRetryError(`TikTok video upload PUT failed: ${err?.message ?? err}`);
+    }
+    // TikTok returns 201 Created (or 200) on a successful chunk upload.
+    if (res.status !== 200 && res.status !== 201 && res.status !== 206) {
+      const text = await res.text().catch(() => '');
+      throw new PublishRetryError(
+        `TikTok video upload returned HTTP ${res.status}: ${text.slice(0, 300)}`,
+      );
+    }
   }
 
   // ── Step 2: poll status ─────────────────────────────────────────────────
