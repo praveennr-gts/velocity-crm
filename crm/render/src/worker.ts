@@ -249,9 +249,12 @@ const worker = new Worker<SocialPostJob>(QUEUE_NAME, async (job: Job<SocialPostJ
     // 4. Write back to the post row. Same column the existing
     //    Shotstack callback updates, so the frontend polling that
     //    detects "rendered video appeared" just keeps working.
+    // Reset render_retry_count on success so a later failed re-render
+    // starts fresh from the 1st-attempt state in the card UI.
     await pg.query(
       `UPDATE social_posts
          SET rendered_video_url = $1,
+             render_retry_count = 0,
              updated_at = now()
        WHERE id = $2 AND deleted_at IS NULL`,
       [url, postId],

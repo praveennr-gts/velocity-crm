@@ -474,6 +474,11 @@ function App(){
           dt:          fresh.receivedAt || ((fresh.date || "") + "T09:00:00"),
           leadId:      fresh.id,
           email:       fresh.email,
+          // Phone submitted on the lead form — kept on the inbox row so
+          // the dashboard can compare it against the matched contact's
+          // phone1/phone2 and render mismatches in amber. Mirrors the
+          // same field on the boot-time partition (data.js).
+          phone:       fresh.phone || "",
         };
         setInbox(prev => prev.some(i => i.id === inboxRow.id)
           ? prev

@@ -18,7 +18,7 @@
 import type { FastifyInstance } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
 import { env } from '../lib/env.js';
@@ -156,7 +156,24 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     ]);
     const total = countRows[0]?.total ?? 0;
 
-    return { data: rows, pagination: { total, limit, offset, returned: rows.length } };
+    // Attach per-post publish rows inline so the landing-page cards can
+    // render per-platform state (Retrying / Posted to N of M / Failed)
+    // without an N+1 fetch. One round-trip with WHERE post_id IN (...).
+    // Skipped when the page is empty.
+    let publishesByPost = new Map<string, typeof schema.socialPostPublishes.$inferSelect[]>();
+    if (rows.length > 0) {
+      const postIds = rows.map(r => r.id);
+      const allPublishes = await db.select().from(schema.socialPostPublishes)
+        .where(inArray(schema.socialPostPublishes.postId, postIds));
+      for (const p of allPublishes) {
+        const arr = publishesByPost.get(p.postId) ?? [];
+        arr.push(p);
+        publishesByPost.set(p.postId, arr);
+      }
+    }
+    const data = rows.map(r => ({ ...r, publishes: publishesByPost.get(r.id) ?? [] }));
+
+    return { data, pagination: { total, limit, offset, returned: rows.length } };
   });
 
   // ─── Get one ─────────────────────────────────────────────────────────────
@@ -217,6 +234,16 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       platforms:        body.platforms    ?? [],
       status:           body.status       ?? 'draft',
       scheduledAt:      parseScheduled(body.scheduledAt),
+      // Pass-through render output when the client provides it. The
+      // composer leaves these null on a fresh CREATE (render hasn't
+      // happened yet), but the Duplicate flow clones the rendered MP4
+      // from the source post — without these fields on insert, the
+      // duplicate would land as "Saved Draft" instead of "Created"
+      // (the card needs renderedVideoUrl populated to flip into the
+      // isReadyToPublish branch of the status pyramid).
+      renderedVideoUrl:        body.renderedVideoUrl ?? null,
+      renderedVideoDurationMs: body.renderedVideoDurationMs ?? null,
+      narrationAudioUrl:       body.narrationAudioUrl ?? null,
     }).returning();
 
     if (!created) return reply.internalServerError('Insert returned no row');
@@ -441,6 +468,19 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     )).limit(1);
     if (existing.length === 0) return reply.notFound('Social post not found');
     const post = existing[0]!;
+
+    // If this is a retry of a previously-failed render, bump the
+    // renderRetryCount so the card UI can show the progressive
+    // escalation states (1st retry → 2nd attempt → Contact Support).
+    // Mirrors the publish-retry counter on social_post_publishes.
+    // We DON'T reset to draft here — the worker will flip status back
+    // to whatever it should be when the render completes (or fails again).
+    if (post.status === 'failed') {
+      await db.update(schema.socialPosts).set({
+        renderRetryCount: (post.renderRetryCount ?? 0) + 1,
+        updatedAt: new Date(),
+      }).where(eq(schema.socialPosts.id, id));
+    }
 
     // Materialize the photo list. The post stores photo_order (array of
     // { idx, included }); the actual URLs live on the listing row in
@@ -830,6 +870,11 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       if (status === 'done' && url) {
         await db.update(schema.socialPosts).set({
           renderedVideoUrl: url,
+          // Reset render-retry counter on success so a later failed
+          // re-render (e.g., after the agent edits + re-renders) starts
+          // fresh from the 1st-attempt state instead of inheriting the
+          // last failure's count.
+          renderRetryCount: 0,
         }).where(eq(schema.socialPosts.id, post.id));
       } else if (status === 'failed') {
         // Leave renderedVideoUrl null so the frontend keeps showing
@@ -1631,6 +1676,619 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       ok: true,
       allTerminal,
       publishes: rows,
+    };
+  });
+
+  // ─── Insights / Analytics ──────────────────────────────────────────────
+  // GET /social-posts/:id/insights
+  //
+  // Returns the analytics dataset for a single post, ready for the
+  // Analytics view to render. Aggregates social_post_insights rows into
+  // three buckets:
+  //
+  //   • headline — latest value per metric per platform (the big KPI tiles)
+  //   • series   — engagement time-series for charting (1-hour buckets
+  //                for posts < 24h old, then daily buckets up to 30 days)
+  //   • dims     — demographic breakdowns (reach by age / gender / country)
+  //
+  // Platforms pull cumulative counters; the API computes deltas between
+  // adjacent rows for the chart. The frontend whitelists which metrics
+  // to show per platform so adding new pulls in the worker doesn't
+  // surface noise.
+  //
+  // Authorization: scoped to the agent's org. If the post belongs to a
+  // different agent in the same org, we return 403 — analytics are
+  // private to the post owner.
+  const InsightsQuery = z.object({
+    platform: z.enum(['instagram', 'facebook', 'tiktok']).optional(),
+    // 'all' returns everything; the other windows trim the series to
+    // recent data. Defaults to '30d' which is the longest window most
+    // platforms guarantee data for.
+    window:   z.enum(['24h', '7d', '30d', 'all']).optional().default('30d'),
+  });
+  f.get('/social-posts/:id/insights', {
+    schema: { params: IdParams, querystring: InsightsQuery },
+  }, async (req, reply) => {
+    const { orgId, agentId } = req.scope;
+    const { id: postId } = req.params;
+    const { platform: filterPlatform, window } = req.query;
+
+    // Ownership check — same pattern as publish-status.
+    const postRows = await db.select().from(schema.socialPosts).where(and(
+      eq(schema.socialPosts.id, postId),
+      eq(schema.socialPosts.orgId, orgId),
+      eq(schema.socialPosts.agentId, agentId),
+      isNull(schema.socialPosts.deletedAt),
+    )).limit(1);
+    if (postRows.length === 0) return reply.notFound('Post not found');
+
+    // Window cutoff for trimming the time-series. 'all' has no cutoff.
+    const cutoff = window === '24h' ? new Date(Date.now() - 24 * 3600 * 1000)
+                : window === '7d'  ? new Date(Date.now() - 7 * 24 * 3600 * 1000)
+                : window === '30d' ? new Date(Date.now() - 30 * 24 * 3600 * 1000)
+                : null;
+
+    const conditions = [eq(schema.socialPostInsights.postId, postId)];
+    if (filterPlatform) conditions.push(eq(schema.socialPostInsights.platform, filterPlatform));
+    if (cutoff)         conditions.push(gte(schema.socialPostInsights.capturedAt, cutoff));
+
+    const rows = await db.select().from(schema.socialPostInsights)
+      .where(and(...conditions))
+      .orderBy(schema.socialPostInsights.capturedAt);
+
+    // Bucket rows into the three response sections.
+    // Latest-per-metric: walk rows in capturedAt order, last write wins.
+    const headlineMap = new Map<string, { platform: string; metric: string; value: number; capturedAt: string }>();
+    const seriesByMetric = new Map<string, { platform: string; metric: string; points: { t: string; v: number }[] }>();
+    const dimsByMetric = new Map<string, { platform: string; metric: string; breakdown: { name: string; value: string; n: number }[] }>();
+
+    for (const r of rows) {
+      const numeric = Number(r.metricValue);
+      if (r.dimensionName) {
+        // Demographic row — bucket into dims by (platform, metric, dim).
+        const key = `${r.platform}::${r.metricName}`;
+        let entry = dimsByMetric.get(key);
+        if (!entry) { entry = { platform: r.platform, metric: r.metricName, breakdown: [] }; dimsByMetric.set(key, entry); }
+        // Take the LATEST capture per (dim, dim-value); overwrite earlier values.
+        const existing = entry.breakdown.find(b => b.name === r.dimensionName && b.value === r.dimensionValue);
+        if (existing) existing.n = numeric;
+        else entry.breakdown.push({ name: r.dimensionName, value: r.dimensionValue ?? '', n: numeric });
+      } else {
+        // Top-line counter — append to series and update headline.
+        const key = `${r.platform}::${r.metricName}`;
+        let series = seriesByMetric.get(key);
+        if (!series) { series = { platform: r.platform, metric: r.metricName, points: [] }; seriesByMetric.set(key, series); }
+        series.points.push({ t: r.capturedAt.toISOString(), v: numeric });
+        headlineMap.set(key, { platform: r.platform, metric: r.metricName, value: numeric, capturedAt: r.capturedAt.toISOString() });
+      }
+    }
+
+    return {
+      ok:       true,
+      postId,
+      window,
+      headline: Array.from(headlineMap.values()),
+      series:   Array.from(seriesByMetric.values()),
+      dims:     Array.from(dimsByMetric.values()),
+    };
+  });
+
+  // ─── Cross-post insights leaderboard ────────────────────────────────────
+  // GET /social-posts/insights/leaderboard
+  //
+  // Returns top-performing posts by engagement rate over the selected
+  // window. Cross-post aggregation — answers "which of my posts is
+  // working best?" in one query. Powers the Top Performers section
+  // inside the Analytics modal and (Tier 2 follow-on) a future Reports
+  // dashboard.
+  //
+  // Engagement rate = (likes + comments + shares + saves) ÷ reach.
+  // We compute this in the API rather than the frontend so a single
+  // ranked list comes back ordered, ready to render.
+  //
+  // For each post we use the LATEST captured value per metric (per
+  // platform). When a post is published to multiple platforms, we
+  // pick the platform that matches the `platform` filter or, if no
+  // filter is set, the highest-engagement-rate platform per post.
+  const LeaderboardQuery = z.object({
+    window:   z.enum(['7d', '30d', '90d', 'all']).optional().default('30d'),
+    platform: z.enum(['instagram', 'facebook', 'tiktok']).optional(),
+    limit:    z.coerce.number().int().positive().max(50).default(10),
+  });
+  f.get('/social-posts/insights/leaderboard', {
+    schema: { querystring: LeaderboardQuery },
+  }, async (req) => {
+    const { orgId, agentId } = req.scope;
+    const { window, platform, limit } = req.query;
+
+    // Window cutoff for the insights table. 'all' returns everything;
+    // others trim to the trailing N days. We use this on capturedAt so
+    // posts published earlier still appear if their metrics were
+    // captured recently (i.e., still being polled).
+    const cutoff = window === '7d'  ? new Date(Date.now() - 7 * 24 * 3600 * 1000)
+                : window === '30d' ? new Date(Date.now() - 30 * 24 * 3600 * 1000)
+                : window === '90d' ? new Date(Date.now() - 90 * 24 * 3600 * 1000)
+                : null;
+
+    // Pull the latest value per (post, platform, metric) within the
+    // window. Postgres DISTINCT ON is the cleanest way to do this — for
+    // each (post, platform, metric) group, take the row with the most
+    // recent capturedAt. We can then bucket in JS without a second pass.
+    const rows = await db.execute<{
+      post_id: string;
+      platform: string;
+      metric_name: string;
+      metric_value: string;   // numeric arrives as string from pg
+    }>(sql`
+      SELECT DISTINCT ON (i.post_id, i.platform, i.metric_name)
+        i.post_id, i.platform, i.metric_name, i.metric_value
+      FROM social_post_insights i
+      INNER JOIN social_posts p ON p.id = i.post_id
+      WHERE p.org_id = ${orgId}
+        AND p.agent_id = ${agentId}
+        AND p.deleted_at IS NULL
+        AND i.dimension_name IS NULL
+        ${cutoff ? sql`AND i.captured_at >= ${cutoff}` : sql``}
+        ${platform ? sql`AND i.platform = ${platform}` : sql``}
+      ORDER BY i.post_id, i.platform, i.metric_name, i.captured_at DESC
+    `);
+
+    // Bucket into per-post-per-platform metric maps.
+    const byPostPlatform = new Map<string, Map<string, Map<string, number>>>();
+    for (const r of rows.rows ?? []) {
+      let perPost = byPostPlatform.get(r.post_id);
+      if (!perPost) { perPost = new Map(); byPostPlatform.set(r.post_id, perPost); }
+      let perPlatform = perPost.get(r.platform);
+      if (!perPlatform) { perPlatform = new Map(); perPost.set(r.platform, perPlatform); }
+      perPlatform.set(r.metric_name, Number(r.metric_value));
+    }
+
+    // Compute engagement rate per (post, platform). If multi-platform
+    // and no platform filter, pick the platform with the highest rate.
+    // engagement_rate = (likes + comments + shares + saves) / reach,
+    // with platform-specific fallbacks (reactions for FB, plays for IG
+    // when reach unavailable).
+    interface Ranked {
+      postId:        string;
+      platform:      string;
+      engagementRate:number;
+      reach:         number;
+      likes:         number;
+      comments:      number;
+      shares:        number;
+      saves:         number;
+    }
+    const ranked: Ranked[] = [];
+    for (const [postId, perPost] of byPostPlatform) {
+      let best: Ranked | null = null;
+      for (const [pl, metrics] of perPost) {
+        const reach = metrics.get('reach') || metrics.get('total_video_views') || metrics.get('total_video_impressions') || 0;
+        if (reach <= 0) continue;
+        const likes = metrics.get('likes') || 0;
+        const comments = metrics.get('comments') || 0;
+        const shares = metrics.get('shares') || 0;
+        const saves = metrics.get('saved') || metrics.get('reactions') || 0;
+        const rate = (likes + comments + shares + saves) / reach * 100;
+        const entry: Ranked = { postId, platform: pl, engagementRate: rate, reach, likes, comments, shares, saves };
+        if (!best || rate > best.engagementRate) best = entry;
+      }
+      if (best) ranked.push(best);
+    }
+
+    // Sort descending by engagement rate, take top N.
+    ranked.sort((a, b) => b.engagementRate - a.engagementRate);
+    const top = ranked.slice(0, limit);
+
+    // Hydrate with post metadata (listing addr, first published date)
+    // in one batch query so the frontend doesn't N+1.
+    if (top.length === 0) return { ok: true, window, leaderboard: [] };
+    const postIds = top.map(r => r.postId);
+    const posts = await db.select({
+      id:                 schema.socialPosts.id,
+      listingAddr:        schema.socialPosts.listingAddr,
+      listingCity:        schema.socialPosts.listingCity,
+      primaryPhoto:       schema.socialPosts.primaryPhoto,
+      firstPublishedAt:   schema.socialPosts.firstPublishedAt,
+      createdAt:          schema.socialPosts.createdAt,
+    }).from(schema.socialPosts).where(inArray(schema.socialPosts.id, postIds));
+    const postsById = new Map(posts.map(p => [p.id, p]));
+
+    return {
+      ok:          true,
+      window,
+      leaderboard: top.map((r, i) => {
+        const post = postsById.get(r.postId);
+        return {
+          rank:           i + 1,
+          postId:         r.postId,
+          platform:       r.platform,
+          engagementRate: r.engagementRate,
+          reach:          r.reach,
+          likes:          r.likes,
+          comments:       r.comments,
+          shares:         r.shares,
+          saves:          r.saves,
+          listingAddr:    post?.listingAddr ?? null,
+          listingCity:    post?.listingCity ?? null,
+          primaryPhoto:   post?.primaryPhoto ?? null,
+          publishedAt:    post?.firstPublishedAt?.toISOString() ?? post?.createdAt?.toISOString() ?? null,
+        };
+      }),
+    };
+  });
+
+  // ─── Listing performance (cross-post aggregation by listing) ───────────
+  // GET /social-posts/insights/listings
+  //
+  // Answers "which listings am I getting the most engagement from?"
+  // Aggregates ALL of an agent's posts grouped by listing_id, then ranks
+  // by total engagement (likes + comments + shares + saves across every
+  // post for that listing).
+  //
+  // A single listing can have multiple posts (e.g., recurring "still
+  // available" posts, different cuts of the same property). This view
+  // tells the agent which properties resonate most with their audience.
+  const ListingsLeaderboardQuery = z.object({
+    window:   z.enum(['7d', '30d', '90d', 'all']).optional().default('30d'),
+    platform: z.enum(['instagram', 'facebook', 'tiktok']).optional(),
+    limit:    z.coerce.number().int().positive().max(50).default(10),
+  });
+  f.get('/social-posts/insights/listings', {
+    schema: { querystring: ListingsLeaderboardQuery },
+  }, async (req) => {
+    const { orgId, agentId } = req.scope;
+    const { window, platform, limit } = req.query;
+
+    const cutoff = window === '7d'  ? new Date(Date.now() - 7 * 24 * 3600 * 1000)
+                : window === '30d' ? new Date(Date.now() - 30 * 24 * 3600 * 1000)
+                : window === '90d' ? new Date(Date.now() - 90 * 24 * 3600 * 1000)
+                : null;
+
+    // Same DISTINCT ON pattern as the post leaderboard, but joined to
+    // social_posts so we can group by listing_id.
+    const rows = await db.execute<{
+      listing_id: string;
+      listing_addr: string | null;
+      listing_city: string | null;
+      primary_photo: string | null;
+      post_id: string;
+      platform: string;
+      metric_name: string;
+      metric_value: string;
+    }>(sql`
+      SELECT DISTINCT ON (i.post_id, i.platform, i.metric_name)
+        p.listing_id, p.listing_addr, p.listing_city, p.primary_photo,
+        i.post_id, i.platform, i.metric_name, i.metric_value
+      FROM social_post_insights i
+      INNER JOIN social_posts p ON p.id = i.post_id
+      WHERE p.org_id = ${orgId}
+        AND p.agent_id = ${agentId}
+        AND p.deleted_at IS NULL
+        AND i.dimension_name IS NULL
+        ${cutoff ? sql`AND i.captured_at >= ${cutoff}` : sql``}
+        ${platform ? sql`AND i.platform = ${platform}` : sql``}
+      ORDER BY i.post_id, i.platform, i.metric_name, i.captured_at DESC
+    `);
+
+    // Bucket: listing → set of posts → per-platform metric maps.
+    interface Agg {
+      listingId:     string;
+      listingAddr:   string | null;
+      listingCity:   string | null;
+      primaryPhoto:  string | null;
+      postIds:       Set<string>;
+      totalReach:    number;
+      totalEng:      number;
+    }
+    const byListing = new Map<string, Agg>();
+    // Per-post-platform metric maps so we can compute reach+eng correctly
+    // (latest value per metric per platform, then take the best platform).
+    const byPostPlatform = new Map<string, Map<string, Map<string, number>>>();
+    const postToListing = new Map<string, { listingId: string; addr: string | null; city: string | null; photo: string | null }>();
+    for (const r of rows.rows ?? []) {
+      let perPost = byPostPlatform.get(r.post_id);
+      if (!perPost) { perPost = new Map(); byPostPlatform.set(r.post_id, perPost); }
+      let perPlatform = perPost.get(r.platform);
+      if (!perPlatform) { perPlatform = new Map(); perPost.set(r.platform, perPlatform); }
+      perPlatform.set(r.metric_name, Number(r.metric_value));
+      postToListing.set(r.post_id, {
+        listingId: r.listing_id,
+        addr:      r.listing_addr,
+        city:      r.listing_city,
+        photo:     r.primary_photo,
+      });
+    }
+
+    // For each post pick its best-performing platform, then add its
+    // reach + engagement to the listing's totals.
+    for (const [postId, perPost] of byPostPlatform) {
+      let bestReach = 0, bestEng = 0;
+      for (const [, metrics] of perPost) {
+        const reach = metrics.get('reach') || metrics.get('total_video_views') || metrics.get('total_video_impressions') || 0;
+        if (reach <= 0) continue;
+        const likes = metrics.get('likes') || 0;
+        const comments = metrics.get('comments') || 0;
+        const shares = metrics.get('shares') || 0;
+        const saves = metrics.get('saved') || metrics.get('reactions') || 0;
+        const eng = likes + comments + shares + saves;
+        if (eng > bestEng) { bestReach = reach; bestEng = eng; }
+      }
+      const meta = postToListing.get(postId);
+      if (!meta) continue;
+      let agg = byListing.get(meta.listingId);
+      if (!agg) {
+        agg = {
+          listingId:    meta.listingId,
+          listingAddr:  meta.addr,
+          listingCity:  meta.city,
+          primaryPhoto: meta.photo,
+          postIds:      new Set(),
+          totalReach:   0,
+          totalEng:     0,
+        };
+        byListing.set(meta.listingId, agg);
+      }
+      agg.postIds.add(postId);
+      agg.totalReach += bestReach;
+      agg.totalEng   += bestEng;
+    }
+
+    // Rank by total engagement (the rawest "audience cared" signal).
+    // Tie-break by average engagement rate (more efficient listings win).
+    const listings = Array.from(byListing.values()).map(a => ({
+      listingId:      a.listingId,
+      listingAddr:    a.listingAddr,
+      listingCity:    a.listingCity,
+      primaryPhoto:   a.primaryPhoto,
+      postCount:      a.postIds.size,
+      totalReach:     a.totalReach,
+      totalEng:       a.totalEng,
+      avgEngagementRate: a.totalReach > 0 ? (a.totalEng / a.totalReach * 100) : 0,
+    })).sort((a, b) => b.totalEng - a.totalEng || b.avgEngagementRate - a.avgEngagementRate);
+
+    return { ok: true, window, listings: listings.slice(0, limit) };
+  });
+
+  // ─── Hashtag performance (cross-post aggregation by caption tag) ────────
+  // GET /social-posts/insights/hashtags
+  //
+  // Extracts hashtags from every published post's caption, then for each
+  // hashtag aggregates the engagement of all posts that used it. Answers
+  // "which hashtags drive the most reach?" — useful for an agent
+  // refining their content strategy.
+  //
+  // Mechanics:
+  //   1. Pull all published posts + their captions
+  //   2. Regex out hashtags (case-folded to lowercase for grouping)
+  //   3. For each post pull its best-platform reach + engagement
+  //   4. Aggregate hashtag → totals, average reach, average engagement rate
+  //   5. Rank by average reach (the truest "this hashtag broadens audience"
+  //      signal — totals would unfairly favor hashtags on multiple posts)
+  const HashtagsLeaderboardQuery = z.object({
+    window: z.enum(['7d', '30d', '90d', 'all']).optional().default('30d'),
+    limit:  z.coerce.number().int().positive().max(50).default(10),
+    // Skip rare hashtags — only include those used on at least N posts
+    // to avoid one-off noise dominating the ranking.
+    minPosts: z.coerce.number().int().positive().max(20).default(1),
+  });
+  f.get('/social-posts/insights/hashtags', {
+    schema: { querystring: HashtagsLeaderboardQuery },
+  }, async (req) => {
+    const { orgId, agentId } = req.scope;
+    const { window, limit, minPosts } = req.query;
+
+    const cutoff = window === '7d'  ? new Date(Date.now() - 7 * 24 * 3600 * 1000)
+                : window === '30d' ? new Date(Date.now() - 30 * 24 * 3600 * 1000)
+                : window === '90d' ? new Date(Date.now() - 90 * 24 * 3600 * 1000)
+                : null;
+
+    // Single combined query: every post + its latest metrics, only the
+    // captions we need for hashtag extraction.
+    const rows = await db.execute<{
+      post_id: string;
+      caption: string;
+      platform: string;
+      metric_name: string;
+      metric_value: string;
+    }>(sql`
+      SELECT DISTINCT ON (i.post_id, i.platform, i.metric_name)
+        i.post_id, p.caption, i.platform, i.metric_name, i.metric_value
+      FROM social_post_insights i
+      INNER JOIN social_posts p ON p.id = i.post_id
+      WHERE p.org_id = ${orgId}
+        AND p.agent_id = ${agentId}
+        AND p.deleted_at IS NULL
+        AND i.dimension_name IS NULL
+        ${cutoff ? sql`AND i.captured_at >= ${cutoff}` : sql``}
+      ORDER BY i.post_id, i.platform, i.metric_name, i.captured_at DESC
+    `);
+
+    // Bucket per post.
+    interface PostPerf { caption: string; perPlatform: Map<string, Map<string, number>>; }
+    const byPost = new Map<string, PostPerf>();
+    for (const r of rows.rows ?? []) {
+      let p = byPost.get(r.post_id);
+      if (!p) { p = { caption: r.caption || '', perPlatform: new Map() }; byPost.set(r.post_id, p); }
+      let metrics = p.perPlatform.get(r.platform);
+      if (!metrics) { metrics = new Map(); p.perPlatform.set(r.platform, metrics); }
+      metrics.set(r.metric_name, Number(r.metric_value));
+    }
+
+    // For each post compute best-platform reach + eng, then split by
+    // its caption's hashtags.
+    interface HAgg { tag: string; postCount: number; totalReach: number; totalEng: number; samples: number; }
+    const byTag = new Map<string, HAgg>();
+    const TAG_RE = /#([A-Za-z0-9_]+)/g;
+    for (const [, p] of byPost) {
+      // Best platform per post.
+      let bestReach = 0, bestEng = 0;
+      for (const [, metrics] of p.perPlatform) {
+        const reach = metrics.get('reach') || metrics.get('total_video_views') || metrics.get('total_video_impressions') || 0;
+        if (reach <= 0) continue;
+        const likes = metrics.get('likes') || 0;
+        const comments = metrics.get('comments') || 0;
+        const shares = metrics.get('shares') || 0;
+        const saves = metrics.get('saved') || metrics.get('reactions') || 0;
+        const eng = likes + comments + shares + saves;
+        if (eng > bestEng) { bestReach = reach; bestEng = eng; }
+      }
+      if (bestReach <= 0) continue;
+      // Extract unique hashtags (avoid double-counting if the same tag
+      // appears twice in one caption).
+      const tags = new Set<string>();
+      let match: RegExpExecArray | null;
+      TAG_RE.lastIndex = 0;
+      while ((match = TAG_RE.exec(p.caption)) !== null) {
+        tags.add(match[1]!.toLowerCase());
+      }
+      for (const tag of tags) {
+        let agg = byTag.get(tag);
+        if (!agg) { agg = { tag, postCount: 0, totalReach: 0, totalEng: 0, samples: 0 }; byTag.set(tag, agg); }
+        agg.postCount += 1;
+        agg.totalReach += bestReach;
+        agg.totalEng += bestEng;
+        agg.samples += 1;
+      }
+    }
+
+    const hashtags = Array.from(byTag.values())
+      .filter(h => h.postCount >= minPosts)
+      .map(h => ({
+        tag:               h.tag,
+        postCount:         h.postCount,
+        totalReach:        h.totalReach,
+        totalEng:          h.totalEng,
+        avgReach:          h.totalReach / h.samples,
+        avgEngagementRate: h.totalReach > 0 ? (h.totalEng / h.totalReach * 100) : 0,
+      }))
+      .sort((a, b) => b.avgReach - a.avgReach || b.avgEngagementRate - a.avgEngagementRate);
+
+    return { ok: true, window, hashtags: hashtags.slice(0, limit) };
+  });
+
+  // ─── Engagement timing heatmap (day-of-week × hour-of-day) ────────────
+  // GET /social-posts/insights/timing
+  //
+  // Aggregates engagement DELTAS across all an agent's posts and buckets
+  // them by (day-of-week, hour-of-day) of the capture timestamp. Answers
+  // "when is my audience most active?" — the basis for "best time to
+  // post" recommendations.
+  //
+  // Mechanics:
+  //   1. For each post-platform pair, walk insights ordered by captured_at
+  //      and compute deltas between adjacent samples
+  //   2. Bucket each delta by (dow, hour) of the LATER capture
+  //   3. Sum across all posts in the window
+  //   4. Return as a 7×24 sparse grid + identify the peak bucket
+  //
+  // The deltas approach is essential — platforms expose cumulative
+  // counters, so raw values don't tell you WHEN engagement happened.
+  // The difference between consecutive captures does.
+  //
+  // We aggregate the four "real engagement" metrics: likes + comments
+  // + shares + saves. Plays/views are excluded since those track
+  // discovery, not active interaction.
+  const TimingQuery = z.object({
+    window:   z.enum(['7d', '30d', '90d', 'all']).optional().default('30d'),
+    platform: z.enum(['instagram', 'facebook', 'tiktok']).optional(),
+  });
+  f.get('/social-posts/insights/timing', {
+    schema: { querystring: TimingQuery },
+  }, async (req) => {
+    const { orgId, agentId } = req.scope;
+    const { window, platform } = req.query;
+
+    const cutoff = window === '7d'  ? new Date(Date.now() - 7 * 24 * 3600 * 1000)
+                : window === '30d' ? new Date(Date.now() - 30 * 24 * 3600 * 1000)
+                : window === '90d' ? new Date(Date.now() - 90 * 24 * 3600 * 1000)
+                : null;
+
+    // We only need the engagement metrics (likes/comments/shares/saves/
+    // reactions). Pull these ordered by post + platform + metric +
+    // captured_at so deltas compute in a single pass.
+    const ENGAGEMENT_METRICS = ['likes', 'comments', 'shares', 'saved', 'reactions'];
+    const rows = await db.execute<{
+      post_id: string;
+      platform: string;
+      metric_name: string;
+      metric_value: string;
+      captured_at: Date;
+    }>(sql`
+      SELECT i.post_id, i.platform, i.metric_name, i.metric_value, i.captured_at
+      FROM social_post_insights i
+      INNER JOIN social_posts p ON p.id = i.post_id
+      WHERE p.org_id = ${orgId}
+        AND p.agent_id = ${agentId}
+        AND p.deleted_at IS NULL
+        AND i.dimension_name IS NULL
+        AND i.metric_name IN (${sql.join(ENGAGEMENT_METRICS.map(m => sql`${m}`), sql`, `)})
+        ${cutoff ? sql`AND i.captured_at >= ${cutoff}` : sql``}
+        ${platform ? sql`AND i.platform = ${platform}` : sql``}
+      ORDER BY i.post_id, i.platform, i.metric_name, i.captured_at
+    `);
+
+    // 7×24 grid initialized to zero. Index: grid[dow][hour].
+    // dow: 0 = Sunday ... 6 = Saturday (matches JS Date.getDay()).
+    const grid: number[][] = Array.from({ length: 7 }, () => Array(24).fill(0));
+    let totalDeltas = 0;
+
+    // Walk the rows. Each (post, platform, metric) group is a sorted
+    // time-series; deltas accumulate between adjacent rows of the
+    // same group.
+    let prevKey = ''; let prevVal: number | null = null;
+    for (const r of rows.rows ?? []) {
+      const key = `${r.post_id}::${r.platform}::${r.metric_name}`;
+      const val = Number(r.metric_value);
+      if (key !== prevKey) {
+        // Group boundary — reset.
+        prevKey = key;
+        prevVal = val;
+        continue;
+      }
+      // Same group as previous row — compute delta.
+      if (prevVal !== null) {
+        const delta = val - prevVal;
+        if (delta > 0) {  // clamp: platforms sometimes revise down
+          const t = new Date(r.captured_at);
+          const row = grid[t.getDay()]!;
+          row[t.getHours()] = (row[t.getHours()] ?? 0) + delta;
+          totalDeltas += delta;
+        }
+      }
+      prevVal = val;
+    }
+
+    // Find peak bucket for the "your audience is most active at X" headline.
+    let peakDow = 0, peakHour = 0, peakValue = 0;
+    for (let d = 0; d < 7; d++) {
+      for (let h = 0; h < 24; h++) {
+        if (grid[d]![h]! > peakValue) {
+          peakValue = grid[d]![h]!;
+          peakDow = d;
+          peakHour = h;
+        }
+      }
+    }
+
+    // Sparse representation — only return non-zero cells so the frontend
+    // can densify into the heatmap grid without 168 mostly-empty cells
+    // on the wire.
+    const cells: Array<{ dayOfWeek: number; hour: number; engagement: number }> = [];
+    for (let d = 0; d < 7; d++) {
+      for (let h = 0; h < 24; h++) {
+        const v = grid[d]![h]!;
+        if (v > 0) cells.push({ dayOfWeek: d, hour: h, engagement: v });
+      }
+    }
+
+    return {
+      ok:           true,
+      window,
+      heatmap:      cells,
+      totalEngagementDeltas: totalDeltas,
+      peakDayOfWeek: peakDow,
+      peakHour,
+      peakValue,
     };
   });
 

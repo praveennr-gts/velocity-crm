@@ -29,6 +29,7 @@
 
 import type { SocialPublisher } from './SocialPublisher.js';
 import { metaPublisher } from './MetaPublisher.js';
+import { tikTokPublisher } from './TikTokPublisher.js';
 import { mockPublisher } from './MockPublisher.js';
 
 /** Platform identifiers — match social_post_publishes.platform CHECK. */
@@ -50,10 +51,17 @@ export function publisherFor(platform: SupportedPlatform): SocialPublisher {
     return requireMockOrFail('meta', 'META_APP_ID + META_APP_SECRET');
   }
 
-  // Platforms not yet implemented — mock in dev, fatal in production.
-  // Reviewer-friendly: keeps the registry exhaustive over the type union.
-  if (platform === 'tiktok' || platform === 'youtube') {
-    return requireMockOrFail(platform, `${platform.toUpperCase()}_* credentials`);
+  // TikTok — Direct Post via Content Posting API.
+  if (platform === 'tiktok') {
+    if (process.env.TIKTOK_CLIENT_KEY && process.env.TIKTOK_CLIENT_SECRET) {
+      return tikTokPublisher;
+    }
+    return requireMockOrFail('tiktok', 'TIKTOK_CLIENT_KEY + TIKTOK_CLIENT_SECRET');
+  }
+
+  // YouTube — not yet implemented. Mock in dev, fatal in prod.
+  if (platform === 'youtube') {
+    return requireMockOrFail('youtube', 'YOUTUBE_* credentials');
   }
 
   // TypeScript guarantees we've covered the union, but defend against
@@ -102,6 +110,10 @@ export function isPlatformLive(platform: SupportedPlatform): boolean {
   if (platform === 'instagram' || platform === 'facebook') {
     if (process.env.META_APP_ID && process.env.META_APP_SECRET) return true;
     // Dev fallback — mock publisher will handle it (see publisherFor).
+    return process.env.NODE_ENV !== 'production';
+  }
+  if (platform === 'tiktok') {
+    if (process.env.TIKTOK_CLIENT_KEY && process.env.TIKTOK_CLIENT_SECRET) return true;
     return process.env.NODE_ENV !== 'production';
   }
   // Other platforms have no real publisher yet — mock-only path. Same

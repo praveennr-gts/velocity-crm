@@ -193,6 +193,10 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
    chip reads as "actively working". The keyframe is dot-agnostic —
    color comes from the inline style's box-shadow color value. */
 @keyframes v-pulse-ring{0%{box-shadow:0 0 0 0 currentColor}70%{box-shadow:0 0 0 6px transparent}100%{box-shadow:0 0 0 0 transparent}}
+/* Generic short fade-in used when a content swap should feel like a
+   transformation rather than an abrupt pop (e.g., post card's
+   hover-hint replacing the address line). */
+@keyframes v-fade-in{from{opacity:0}to{opacity:1}}
 /* Live-indicator dot — small pulsing purple dot next to "Live" label
    above the platform chips when status polling is active. */
 .v-pulse-dot{animation:vBusyDot 1.4s ease-in-out infinite}
@@ -250,6 +254,16 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 @keyframes settleGlow{0%{border-color:var(--primary);box-shadow:0 2px 12px rgba(90,82,224,.22)}60%{border-color:var(--primary);box-shadow:0 2px 8px rgba(90,82,224,.12)}100%{border-color:#e8eaef;box-shadow:none}}
 .db-trow.row-glow{animation:rowGlow 1.8s ease-out forwards;position:relative;z-index:11;transform:translateZ(0)}
 .db-trow.row-glow>td{position:relative;z-index:11}
+/* Phone-mismatch action icons (Unread Inbox) — used when a website lead
+   submits a phone that doesn't match the matched contact's phone1/phone2.
+   Two icons flank the lead's submitted number: "+" on the left (add to
+   contact) and "RotateCcw" on the right (use the contact's existing
+   phone1 instead, only rendered when phone1 exists). Default: TXTSUB
+   muted-gray. Hover: brand purple. The phone digits themselves stay in
+   the default text color — the icons carry all the "this is a mismatch"
+   signal, no amber tint needed. */
+.db-phone-act-icon{color:#94a3b8;cursor:pointer;transition:color .15s;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.db-phone-act-icon:hover{color:#5a52e0}
 @keyframes rowGlow{0%{outline:1px solid rgba(90,82,224,1);filter:drop-shadow(0 2px 12px rgba(90,82,224,.22))}60%{outline:1px solid rgba(90,82,224,.85);filter:drop-shadow(0 2px 8px rgba(90,82,224,.12))}100%{outline:1px solid rgba(90,82,224,0);filter:none}}
 @keyframes lstTableGrow{from{max-width:50%;opacity:.6}to{max-width:100%;opacity:1}}
 .lst-view-anim{animation:lstTableGrow .38s cubic-bezier(.22,.61,.36,1) both}
@@ -286,11 +300,11 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 <script src="js/google-calendar.js?v=1"></script>
 <script src="js/outlook-calendar.js?v=1"></script>
 <script src="js/email-provider.js?v=4"></script>
-<script src="js/data.js?v=31"></script>
+<script src="js/data.js?v=33"></script>
 <script src="js/api-client.js?v=16"></script>
 <script src="js/realtime-state.js?v=4"></script>
 <script src="js/realtime-toast.js?v=3"></script>
-<script type="text/babel" src="js/icons.jsx?v=28"></script>
+<script type="text/babel" src="js/icons.jsx?v=33"></script>
 <script type="text/babel" src="js/ui.jsx?v=6"></script>
 <script type="text/babel" src="js/filters.jsx?v=7"></script>
 <script type="text/babel" src="js/cells.jsx?v=11"></script>
@@ -306,19 +320,19 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 <script type="text/babel" src="js/activity.jsx?v=5"></script>
 <script type="text/babel" src="js/sync-board.jsx?v=37"></script>
 <script type="text/babel" src="js/client-board.jsx?v=1"></script>
-<script type="text/babel" src="js/contact-form.jsx?v=3"></script>
+<script type="text/babel" src="js/contact-form.jsx?v=4"></script>
 <script type="text/babel" src="js/connect-modal.jsx?v=1"></script>
 <script type="text/babel" src="js/contacts-page.jsx?v=64"></script>
-<script type="text/babel" src="js/dashboard-page.jsx?v=89"></script>
+<script type="text/babel" src="js/dashboard-page.jsx?v=101"></script>
 <!-- Social Marketing surface — Phase 1 of the Listing → Social workflow.
      Loads BEFORE app.jsx because app.jsx references SocialMarketingPage. -->
-<script type="text/babel" src="js/social-marketing.jsx?v=405"></script>
+<script type="text/babel" src="js/social-marketing.jsx?v=469"></script>
 <script type="text/babel" src="js/inbox-page.jsx?v=1"></script>
 <script type="text/babel" src="js/calendar-page.jsx?v=1"></script>
 <script type="text/babel" src="js/api-test-panel.jsx?v=1"></script>
 <script type="text/babel" src="js/users-modal.jsx?v=1"></script>
 <script type="text/babel" src="js/invite-gate.jsx?v=1"></script>
-<script type="text/babel" src="js/app.jsx?v=41"></script>
+<script type="text/babel" src="js/app.jsx?v=42"></script>
 <script>
 // ============================================================
 // TWEAKS — primary color picker

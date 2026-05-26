@@ -115,15 +115,15 @@ export async function enqueuePublish(
     ? Math.max(0, options.scheduledAt.getTime() - Date.now())
     : undefined;
   const job = await queue.add('publish', payload, {
-    // Use publishRowId as the BullMQ jobId so each retry attempt
-    // (which creates a new social_post_publishes row) gets its own
-    // queue entry. The old scheme (postId:platform:accountId) caused
-    // BullMQ to silently refuse re-enqueues for the same triple after
-    // the first attempt completed, leaving subsequent publish rows
-    // stuck in 'pending' forever. The platform-side idempotency
-    // (Meta's `idempotency-key` header where supported) still uses
-    // the stable idempotencyKey field on the payload for that purpose.
-    jobId:     payload.publishRowId,
+    // Use the idempotencyKey as the BullMQ jobId. First publish uses
+    // `${postId}:${platform}:${accountId}` (stable, dedupes double-clicks).
+    // Retries append `:retry${attempt}` so each retry has a unique jobId
+    // and BullMQ doesn't silently refuse re-enqueue against a completed
+    // job from a prior attempt. Previous scheme (publishRowId) failed on
+    // retry because the row is reused across attempts. The platform-side
+    // idempotency (Meta's `idempotency-key` header) still uses the
+    // stable idempotencyKey field on the payload for that purpose.
+    jobId:     payload.idempotencyKey.replace(/:/g, '_'),
     priority:  options.priority ?? PUBLISH_PRIORITY.INTERACTIVE,
     // 5 attempts with exponential backoff (10s, 20s, 40s, 80s, 160s).
     // Retryable failures (5xx, rate limit) get up to ~5 minutes of

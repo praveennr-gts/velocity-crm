@@ -934,6 +934,43 @@ function EmailReplyBtn({label,onClick}){
 function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinToggle,pinAction}){
   const[expanded,setExpanded]=useStateD(false);
   const[actModal,setActModal]=useStateD(null);
+  // Per-row dismissal of the mismatched-phone display. When the agent
+  // clicks the RotateCcw "Use Existing Number" icon, we add the inbox
+  // item id to this set and the cell renders the contact's phone1 from
+  // there on (still in the current session). No backend persistence yet —
+  // a reload restores the mismatch display. Once the agent actually adds
+  // the new phone to the contact, the mismatch resolves naturally because
+  // phone1/phone2 will now match item.phone.
+  const[dismissedMismatchIds,setDismissedMismatchIds]=useStateD(()=>new Set());
+  // Pixel-exact column widths measured from the parent table's <thead>.
+  // The popup-overlay's inner colgroup uses these so older-row cells land
+  // PIXEL-PERFECT under their parent-row counterparts. Percentage colgroups
+  // were drifting 1-6px on cols 3-7 due to browser sub-pixel rounding on
+  // odd percentages (11/12/14 don't divide evenly into typical widths).
+  // Falls back to percentages until the first measurement lands.
+  const inboxTableRef=useRefD(null);
+  const[inboxColPx,setInboxColPx]=useStateD(null);
+  React.useEffect(()=>{
+    const tbl=inboxTableRef.current;
+    if(!tbl||typeof ResizeObserver==="undefined")return;
+    const update=()=>{
+      const ths=tbl.querySelectorAll("thead th");
+      if(!ths.length)return;
+      const ws=Array.from(ths).map(th=>th.offsetWidth);
+      // Only setState when the array actually changes — avoids re-render
+      // churn on every ResizeObserver tick during stable layouts (which
+      // would also fight the FLIP animations on inbox row reorder).
+      setInboxColPx(prev=>{
+        if(!prev||prev.length!==ws.length)return ws;
+        for(let i=0;i<ws.length;i++)if(Math.abs(prev[i]-ws[i])>0.5)return ws;
+        return prev;
+      });
+    };
+    update();
+    const ro=new ResizeObserver(update);
+    ro.observe(tbl);
+    return ()=>ro.disconnect();
+  },[]);
   const chevronRef=useRefD(null);
   const COLLAPSED_LIMIT=6;
   const HDR_H=35;const SCROLL_ROWS=10;const ROW_PX=42;const SCROLL_MAX=HDR_H+ROW_PX*SCROLL_ROWS;
@@ -985,6 +1022,23 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
     const full=fmtInboxTime(dt);if(!full)return{date:"",time:""};
     const m=full.match(/^(.+?)\s+(\d{1,2}:\d{2}\s*[AP]M)$/);
     return m?{date:m[1],time:m[2]}:{date:full,time:""};
+  };
+  // Strip a phone string down to digits so submitted lead phones compare
+  // cleanly against contact phone1/phone2 regardless of formatting differences
+  // ("(555) 123-4567" vs "5551234567" vs "+1 555 123 4567" all collapse to
+  // "5551234567"). Returns "" for empty/null input.
+  const phoneDigits=(s)=>String(s||"").replace(/\D/g,"");
+  // True when the lead submitted a phone on the website form that doesn't
+  // match either of the matched contact's stored phone numbers. The inbox
+  // phone cell renders the mismatched number in amber and opens the contact
+  // edit modal on click so the agent can choose to add it.
+  const leadPhoneMismatch=(item,contact)=>{
+    if(!item||item.subtype!=="Lead")return null;
+    const lp=phoneDigits(item.phone);
+    if(!lp)return null;
+    if(lp===phoneDigits(contact?.phone1))return null;
+    if(lp===phoneDigits(contact?.phone2))return null;
+    return item.phone||"";
   };
   // Track vRealtime so chat-message Inbox items refresh live as visitors
   // post messages and as the agent reads them. Counter-based subscribe so
@@ -1111,7 +1165,7 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
   return<>
     <ModuleCard title="Unread Inbox" icon="Mail" helpSection="inbox">
       <div style={expanded?{maxHeight:SCROLL_MAX,overflowY:"auto"}:undefined}>
-      <table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed"}}>
+      <table ref={inboxTableRef} style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed"}}>
         <colgroup>
           <col style={{width:"15%"}}/>
           <col style={{width:"13%"}}/>
@@ -1172,29 +1226,68 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
                   </div>
                 </div>
               </td>
-              <td style={{...DB_TD,...(isLast?tdMidL:{}),whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
-                {c.phone1?<span style={{display:"flex",alignItems:"center",gap:5,fontSize:12}}><PhI type={c.phone1Type}/>{c.phone1}</span>:""}
+              <td style={{...DB_TD,...(isLast&&!isGroupOpen?tdMidL:{}),whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
+                {(()=>{
+                  // Lead row with submitted phone that doesn't match contact's
+                  // phone1/phone2 → render in amber, reserve the icon slot for
+                  // a "+" that appears on hover. Click anywhere on the amber
+                  // cell dispatches a custom event the App listens for to
+                  // open the contact edit modal with the pending phone queued.
+                  const leadAmberPhone=leadPhoneMismatch(item,c);
+                  const isDismissed=dismissedMismatchIds.has(item.id);
+                  if(leadAmberPhone&&!isDismissed){
+                    // Mismatch render: "+" on the left (where PhI would
+                    // normally sit) + the lead's submitted number + a
+                    // RotateCcw "Use Existing" icon on the right (only when
+                    // the contact has a phone1 to fall back to). Icons are
+                    // TXTSUB by default, brand purple on hover. The phone
+                    // digits themselves stay in the default text color so
+                    // the row reads as "normal row with two side affordances"
+                    // rather than "loud warning row" — the icons carry the
+                    // mismatch signal without needing color noise.
+                    return (
+                      <span style={{display:"flex",alignItems:"center",gap:5,fontSize:12}}>
+                        <Tip text="Add New Number" pos="top" portal>
+                          <span className="db-phone-act-icon" onClick={e=>{e.stopPropagation();window.dispatchEvent(new CustomEvent("velocity:open-contact-edit",{detail:{contactId:c.id,pendingPhone:leadAmberPhone}}));}} style={{width:13,height:13}}>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                          </span>
+                        </Tip>
+                        <span>{leadAmberPhone}</span>
+                        {c.phone1&&(
+                          <Tip text="Use Existing Number" pos="top" portal>
+                            <span className="db-phone-act-icon" onClick={e=>{e.stopPropagation();setDismissedMismatchIds(p=>{const n=new Set(p);n.add(item.id);return n;});}} style={{width:13,height:13,marginLeft:3}}>
+                              <Ic name="RotateCcw" size={13}/>
+                            </span>
+                          </Tip>
+                        )}
+                      </span>
+                    );
+                  }
+                  return c.phone1?<span style={{display:"flex",alignItems:"center",gap:5,fontSize:12}}><PhI type={c.phone1Type}/>{c.phone1}</span>:"";
+                })()}
               </td>
-              <td style={{...DB_TD,...(isLast?tdMidL:{}),whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
+              <td style={{...DB_TD,...(isLast&&!isGroupOpen?tdMidL:{}),whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
                 <span style={{display:"inline-flex",alignItems:"center",gap:6,color:TXT}}>
                   <span style={{opacity:.5,display:"inline-flex",alignItems:"center",flexShrink:0,width:14,height:14}}>
                     {isChat
                       ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                      : <ActIc type={isEmail?"Email":"Text"} size={14} style={{color:"currentColor"}}/>}
+                      : subtype==="Lead"
+                          ? <ActIc type="Web" size={14} style={{color:"currentColor"}}/>
+                          : <ActIc type={isEmail?"Email":"Text"} size={14} style={{color:"currentColor"}}/>}
                   </span>
                   <span style={{fontSize:12}}>{isChat?"Chat":(subtype==="Lead"?"Lead":(isEmail?"Email":"Text"))}</span>
                 </span>
               </td>
-              <td style={{...DB_TD,...(isLast?tdMidL:{}),whiteSpace:"nowrap",fontSize:12}}>{(()=>{const{date,time}=splitInboxDateTime(item.dt);return<>{date}{time&&<span style={{color:TXTSUB,marginLeft:6}}>{time}</span>}</>;})()}</td>
-              <td style={{...DB_TD,...(isLast?tdMidL:{}),whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
+              <td style={{...DB_TD,...(isLast&&!isGroupOpen?tdMidL:{}),whiteSpace:"nowrap",fontSize:12}}>{(()=>{const{date,time}=splitInboxDateTime(item.dt);return<>{date}{time&&<span style={{color:TXTSUB,marginLeft:6}}>{time}</span>}</>;})()}</td>
+              <td style={{...DB_TD,...(isLast&&!isGroupOpen?tdMidL:{}),whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
                 {isChat
                   ? <span style={{fontSize:12,color:item.isDirect?"#94a3b8":TXT}}>{item.subject}</span>
                   : (item.subtype==="Lead"&&item.listing
                       ?<ListingLink listing={item.listing} onClick={handleListingClick}/>
                       :(isEmail?item.subject:""))}
               </td>
-              <td style={{...DB_TD,...(isLast?tdMidL:{})}}><OverflowCell text={item.snippet}/></td>
-              <td style={{...DB_TD,...(isLast?tdLastL:tdLast),padding:"6px 14px 6px 0"}}>
+              <td style={{...DB_TD,...(isLast&&!isGroupOpen?tdMidL:{})}}><OverflowCell text={item.snippet}/></td>
+              <td style={{...DB_TD,...(isLast&&!isGroupOpen?tdLastL:tdLast),padding:"6px 14px 6px 0"}}>
                 <div style={{display:"flex",gap:6,alignItems:"center",justifyContent:"flex-end"}}>
                   {isChat
                     ? <Tip text="Open Chat" pos="top"><button className="aicon" onClick={async ()=>{
@@ -1254,33 +1347,121 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
               </td>
             </tr>
             {/* Older rolled-up inquiries — only rendered when the agent
-                clicked the primary row's count badge. Kept visually
-                light: indented Name column (no avatar), TXTSUB color
-                throughout, no actions (group-level only). */}
-            {isGroupOpen && groupOlder.map((og,j)=>{
-              const ogIsLast = isLast && j===groupOlder.length-1;
-              const ogTdFirst = ogIsLast
-                ? {boxShadow:`inset 1px 0 0 ${DB_BC}, inset 0 -1px 0 ${DB_BC}`,borderRadius:"0 0 0 8px"}
-                : {boxShadow:`inset 1px 0 0 ${DB_BC}, inset 0 -1px 0 #e8eaef`};
-              const ogTdMid = ogIsLast
-                ? {boxShadow:`inset 0 -1px 0 ${DB_BC}`}
-                : {boxShadow:"inset 0 -1px 0 #e8eaef"};
-              const ogTdLast = ogIsLast
-                ? {boxShadow:`inset -1px 0 0 ${DB_BC}, inset 0 -1px 0 ${DB_BC}`,borderRadius:"0 0 8px 0"}
-                : {boxShadow:`inset -1px 0 0 ${DB_BC}, inset 0 -1px 0 #e8eaef`};
-              const subPad="6px 16px";
-              return<tr key={og.item.id} className="db-trow" style={{background:"#fcfcfd"}}>
-                <td style={{...DB_TD,padding:subPad,paddingLeft:54,...ogTdFirst,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",fontSize:12,color:TXTSUB}}>{og.c.displayAs==="company"&&og.c.company?og.c.company:og.c.name}</td>
-                <td style={{...DB_TD,padding:subPad,...ogTdMid,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",fontSize:12,color:TXTSUB}}>{og.c.phone1||""}</td>
-                <td style={{...DB_TD,padding:subPad,...ogTdMid,whiteSpace:"nowrap",overflow:"hidden",fontSize:12,color:TXTSUB}}>Lead</td>
-                <td style={{...DB_TD,padding:subPad,...ogTdMid,whiteSpace:"nowrap",fontSize:12,color:TXTSUB}}>{(()=>{const{date,time}=splitInboxDateTime(og.item.dt);return<>{date}{time&&<span style={{color:TXTSUB,marginLeft:6}}>{time}</span>}</>;})()}</td>
-                <td style={{...DB_TD,padding:subPad,...ogTdMid,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",fontSize:12,color:TXTSUB}}>{og.item.listing
-                  ?<ListingLink listing={og.item.listing} onClick={handleListingClick}/>
-                  :(og.item.subject||"")}</td>
-                <td style={{...DB_TD,padding:subPad,...ogTdMid}}><OverflowCell text={og.item.snippet}/></td>
-                <td style={{...DB_TD,padding:subPad,...ogTdLast}}></td>
-              </tr>;
-            })}
+                clicked the primary row's count badge. Mirrors the
+                New Leads popup-overlay pattern (lines ~815-856): an
+                absolute-positioned div floats over the rows below
+                with a dropdown shadow, instead of pushing the rest
+                of the dashboard down.
+                ────────────────────────────────────────────────────
+                Spans all 7 cols (full width) so the popup also covers
+                the Action column — prevents misclicks where the agent
+                aims for an older-row affordance and lands on the next
+                visible row's action button beneath the popup. Inner
+                colgroup mirrors the parent's exact percentages
+                (15/13/11/12/14/25/10) so columns align 1:1 with the
+                rows behind — no rescaling, no rounding drift. */}
+            {isGroupOpen && (
+              <tr key={item.id+"-popup"} style={{height:0}}>
+                <td colSpan={7} style={{padding:0,height:0,position:"relative",border:"none",background:"transparent"}}>
+                  <div style={{position:"absolute",top:0,left:0,right:0,zIndex:5,borderRadius:"0 0 8px 8px",overflow:"hidden",boxShadow:"0 14px 10px -8px rgba(0,0,0,.22)"}}>
+                    <table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed",background:"#fff"}}>
+                      <colgroup>
+                        {/* Pixel widths measured from the parent table's
+                            thead (inboxColPx). Percentage colgroups were
+                            drifting on cols 3-7 because 11/12/14 percent
+                            of the available width don't divide evenly —
+                            browser sub-pixel rounding pushed the popup's
+                            cells 1-6px right of where they should be.
+                            Pixels sidestep that. Falls back to percentages
+                            until the first measurement lands. The .map()
+                            shape avoids JSX-fragment-inside-colgroup which
+                            tripped a parse path in an earlier attempt. */}
+                        {(inboxColPx&&inboxColPx.length===7
+                          ? inboxColPx.map(w=>({width:w+"px"}))
+                          : [{width:"15%"},{width:"13%"},{width:"11%"},{width:"12%"},{width:"14%"},{width:"25%"},{width:"10%"}]
+                        ).map((s,i)=><col key={i} style={s}/>)}
+                      </colgroup>
+                      <tbody>
+                        {groupOlder.map((og,j)=>{
+                          const subIsLastInGroup=j===groupOlder.length-1;
+                          // Every cell carries a bottom inset border so the
+                          // separator runs continuously across the popup width.
+                          const bottomLine=`inset 0 -1px 0 ${subIsLastInGroup?DB_BC:"#e8eaef"}`;
+                          const subTdFirst={boxShadow:`inset 1px 0 0 ${DB_BC}, ${bottomLine}`};
+                          const subTdMid={boxShadow:bottomLine};
+                          const subTdLast={boxShadow:`inset -1px 0 0 ${DB_BC}, ${bottomLine}`};
+                          const radF=subIsLastInGroup?{borderRadius:"0 0 0 8px"}:{};
+                          const radL=subIsLastInGroup?{borderRadius:"0 0 8px 0"}:{};
+                          const subPad="6px 16px";
+                          return <tr key={og.item.id} style={{height:42}}>
+                            {/* Sub-row styling mirrors WebsiteLeadsSection's popup
+                                (~line 838): keep DB_TD's default color/size so the
+                                name reads at full strength; only the Name column
+                                gets the indent (no avatar) which already signals
+                                "supplementary row" visually. */}
+                            <td style={{...DB_TD,padding:subPad,...subTdFirst,...radF,paddingLeft:54,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{og.c.displayAs==="company"&&og.c.company?og.c.company:og.c.name}</td>
+                            <td style={{...DB_TD,padding:subPad,...subTdMid,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
+                              {(()=>{
+                                // Same amber-mismatch logic as the primary row
+                                // (see ~line 1175). Each older lead may have
+                                // submitted a different phone than what's on
+                                // file; show those in amber too so the agent
+                                // can scan and act on any of them.
+                                const olderAmber=leadPhoneMismatch(og.item,og.c);
+                                const olderDismissed=dismissedMismatchIds.has(og.item.id);
+                                if(olderAmber&&!olderDismissed){
+                                  // Same +/refresh treatment as the primary
+                                  // row — see ~line 1175. portal=true on the
+                                  // Tip is essential here because the popup
+                                  // wrapper has overflow:hidden, which would
+                                  // clip a top-positioned tooltip under the
+                                  // primary row above.
+                                  return (
+                                    <span style={{display:"flex",alignItems:"center",gap:5,fontSize:12}}>
+                                      <Tip text="Add New Number" pos="top" portal>
+                                        <span className="db-phone-act-icon" onClick={e=>{e.stopPropagation();window.dispatchEvent(new CustomEvent("velocity:open-contact-edit",{detail:{contactId:og.c.id,pendingPhone:olderAmber}}));}} style={{width:13,height:13}}>
+                                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                                        </span>
+                                      </Tip>
+                                      <span>{olderAmber}</span>
+                                      {og.c.phone1&&(
+                                        <Tip text="Use Existing Number" pos="top" portal>
+                                          <span className="db-phone-act-icon" onClick={e=>{e.stopPropagation();setDismissedMismatchIds(p=>{const n=new Set(p);n.add(og.item.id);return n;});}} style={{width:13,height:13,marginLeft:3}}>
+                                            <Ic name="RotateCcw" size={13}/>
+                                          </span>
+                                        </Tip>
+                                      )}
+                                    </span>
+                                  );
+                                }
+                                return og.c.phone1||"";
+                              })()}
+                            </td>
+                            <td style={{...DB_TD,padding:subPad,...subTdMid,whiteSpace:"nowrap",overflow:"hidden"}}>
+                              <span style={{display:"inline-flex",alignItems:"center",gap:6,color:TXT}}>
+                                <span style={{opacity:.5,display:"inline-flex",alignItems:"center",flexShrink:0,width:14,height:14}}>
+                                  <ActIc type="Web" size={14} style={{color:"currentColor"}}/>
+                                </span>
+                                <span style={{fontSize:12}}>Lead</span>
+                              </span>
+                            </td>
+                            <td style={{...DB_TD,padding:subPad,...subTdMid,whiteSpace:"nowrap"}}>{(()=>{const{date,time}=splitInboxDateTime(og.item.dt);return<>{date}{time&&<span style={{color:TXTSUB,marginLeft:6}}>{time}</span>}</>;})()}</td>
+                            <td style={{...DB_TD,padding:subPad,...subTdMid,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{og.item.listing
+                              ?<ListingLink listing={og.item.listing} onClick={handleListingClick}/>
+                              :(og.item.subject||"")}</td>
+                            <td style={{...DB_TD,padding:subPad,...subTdMid}}><OverflowCell text={og.item.snippet}/></td>
+                            {/* Empty Actions cell — popup covers col 7 too so
+                                the agent can't misclick an action button
+                                belonging to the row visually behind the popup. */}
+                            <td style={{...DB_TD,padding:subPad,...subTdLast,...radL}}></td>
+                          </tr>;
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </td>
+              </tr>
+            )}
             </React.Fragment>;
           })}
         </tbody>
@@ -1506,6 +1687,27 @@ function DashboardPage(props){
   // Spacer height is React state — survives parent re-renders, can be
   // observed by effects, and stays inside React's reconciliation model.
   const[spacerHeight,setSpacerHeight]=React.useState(0);
+  // Edit-contact modal triggered by the Unread Inbox's "Add New Number"
+  // icon. InboxSection dispatches a `velocity:open-contact-edit` custom
+  // event with {contactId, pendingPhone}; DashboardPage listens here
+  // because it already has the props (sources/types/tags/onEditContact)
+  // ContactForm needs. The pendingPhone is forwarded to ContactForm where
+  // it will (in a follow-up iteration) surface as an amber tooltip on the
+  // appropriate phone field.
+  const[editPhoneContact,setEditPhoneContact]=React.useState(null);
+  const[editPhonePending,setEditPhonePending]=React.useState(null);
+  React.useEffect(()=>{
+    const handler=ev=>{
+      const{contactId,pendingPhone}=ev.detail||{};
+      if(!contactId)return;
+      const c=(props.contacts||[]).find(x=>x.id===contactId);
+      if(!c)return;
+      setEditPhoneContact(c);
+      setEditPhonePending(pendingPhone||null);
+    };
+    window.addEventListener("velocity:open-contact-edit",handler);
+    return()=>window.removeEventListener("velocity:open-contact-edit",handler);
+  },[props.contacts]);
   const dashRef=React.useRef(null);
   // Resolve and cache the page-level scroll container once mounted.
   const scrollerRef=React.useRef(null);
@@ -1652,6 +1854,28 @@ function DashboardPage(props){
     <div ref={inboxRef} data-tour="dashboard-inbox" style={{scrollMarginTop:24}}><InboxSection inbox={props.inbox} setInbox={props.setInbox} contacts={props.contacts} onViewContact={props.onViewContact} onLogActivity={props.onLogActivity} pinToggle={pinToggle} pinAction={pinAction}/></div>
     <div ref={scheduleRef} data-tour="dashboard-schedule" style={{scrollMarginTop:24}}><ScheduleSection contacts={props.contacts} activities={props.activities} setActivities={props.setActivities} onViewContact={props.onViewContact} pinToggle={pinToggle}/></div>
     <div style={{height:spacerHeight,flexShrink:0}} aria-hidden="true"/>
+    {/* Edit-contact modal triggered by Unread Inbox "Add New Number" clicks.
+        Mounted here (not in InboxSection) because DashboardPage already
+        has sources/types/tags/onEditContact in props. onSave forwards
+        the update to the App-level handler that owns contact state.
+        pendingPhone is passed through; ContactForm will render the amber
+        +/× tooltip on the appropriate phone field in a follow-up step. */}
+    {editPhoneContact&&typeof ContactForm==="function"&&<ContactForm
+      contact={editPhoneContact}
+      pendingPhone={editPhonePending}
+      sources={props.sources}
+      types={props.types}
+      tags={props.tags}
+      contacts={props.contacts}
+      onSave={r=>{
+        if(r&&r.action==="update"&&r.contactId&&props.onEditContact)props.onEditContact(r);
+        else if(r&&r.action==="deleteContact"&&r.contactId&&props.onDeleteContact)props.onDeleteContact(r.contactId);
+        else if(r&&r.action&&props.onContactAction)props.onContactAction(r);
+        setEditPhoneContact(null);
+        setEditPhonePending(null);
+      }}
+      onClose={()=>{setEditPhoneContact(null);setEditPhonePending(null);}}
+    />}
   </div>;
 }
 

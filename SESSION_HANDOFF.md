@@ -2,7 +2,177 @@
 
 Current snapshot of project state for AI agent continuity. **If you're picking up a session after a context loss, read this end-to-end first.** Then check `git log --oneline` and `CLAUDE.md`.
 
-Last updated: **May 19, 2026** — Social Studio polish + publishing pipeline + LinkedIn removal on branch `add-social-publishing`.
+Last updated: **May 23, 2026** — Instagram publishing END-TO-END works through the publisher (NOT a throttle — was a Meta-side broken `GET /<creation_id>?fields=status_code` endpoint hiding a localhost cover_url failure). See May 23 section below.
+
+---
+
+## May 23, 2026 — Instagram publishing fix + UI polish for retry/partial states
+
+### The big diagnostic — IG was never actually throttled
+
+After PC reboot the team came back to retry IG publishing assuming the throttle from the May 21 debug burst had cleared. Token refreshed, account is Tester (added via Meta dashboard), but `meta_100 / error_subcode 33 "Authorization Error"` kept firing on every IG publish attempt.
+
+After a full afternoon of diagnostics (raw API tests, account state checks, IG account-type queries, tester role registration, Page↔IG linkage verification), confirmed:
+
+- Token is valid ✓
+- All scopes correctly targeted at the IG user id ✓
+- Page↔IG linkage intact ✓
+- IG account exists with prior media ✓
+- `POST /<ig_user_id>/media` works — container is created ✓
+- `POST /<ig_user_id>/media_publish` works — **post lands on Instagram** ✓
+- **`GET /<creation_id>?fields=status_code` returns 100/33 indefinitely** ✗
+
+The `waitForIgContainerReady` polling loop was the failure point — it hits the broken status endpoint, gets 100/33, throws `mapMetaError(...) → PublishFatalError`, and the worker abandons the publish BEFORE ever calling `/media_publish`. The container was processing fine in Meta's internal state the whole time.
+
+**Hidden underneath the broken status endpoint:** the actual processing error was `meta_9004` — Meta couldn't fetch the localhost cover_url (`http://localhost:8000/zPhotos/1.webp`). Even with the status endpoint working, this would still fail processing.
+
+### Fixes shipped in `crm/api/src/lib/publishers/MetaPublisher.ts`
+
+1. **`waitForIgContainerReady`** — when the status endpoint returns code=100 subcode=33, treat it as IN_PROGRESS and keep waiting up to `IG_PROCESSING_TIMEOUT_MS`. After the timeout, exit gracefully (not throw) so the next step can take a shot. Added a 20s minimum wait before the loop can return successfully.
+2. **`publishIgMediaContainer`** — retry the publish call up to 6 times on Meta error `9007 / subcode 2207027` ("Media is not ready, please wait"). 15s between attempts = ~90s of additional tolerance for the container to finish processing in the background after the poll loop exits.
+3. **`createIgMediaContainer`** — only forward `cover_url` when it's an HTTPS URL. Localhost/HTTP cover URLs fail Meta's server-side fetch and cascade into 9004 during processing.
+
+### Verification
+
+Two real IG Reels published live during diagnostics today:
+- `https://www.instagram.com/reel/DYsLSqSEkgS/` (manual diagnostic via direct API)
+- `https://www.instagram.com/p/18126977506538175` (via actual MetaPublisher code after fixes)
+
+### UI improvements shipped in `crm/js/social-marketing.jsx`
+
+End-of-day yesterday the per-platform Retry button was hidden on draft posts (`!editable` gate). With repeated failed-publish debugging needed, fixed several UX gaps:
+
+- **Retry button + state chip on platform tiles** now visible regardless of post lifecycle (was only rendering when `post.status==='published'`). Critical for retrying from draft state without curl.
+- **Auto-retry stays "Posting" purple** — BullMQ runs up to 5 retries with exponential backoff for retryable errors. Card pill stays purple with the natural Posting animation while retries are in flight. Only flips to red `Post Failed` after BullMQ truly gives up. Avoids the false "warning" feeling of an amber retrying state.
+- **Per-platform summary line** under the card status pill — compact `IG ✓ · FB ⟳ · TT ✗` row, visible when state is `publishing`, `partial`, or `publish_failed`. Uses ✓ / ⟳ / ✗ glyphs with color tint per state.
+- **Partial-success card status** — when some platforms posted and some failed, card shows amber `Posted to N of M` instead of green Posted or red Post Failed. Dynamic label is computed from `cardPublishes` array.
+- **List endpoint returns `publishes` inline** — `GET /social-posts` now includes the per-platform publish rows so the landing page cards can render the summary without an N+1 fetch. One grouped query in `crm/api/src/routes/social-posts.ts`.
+- **Tile becomes non-toggleable once attempted** — prevents the agent from accidentally removing a platform mid-publish or after a posted attempt; the retry button is the only way to re-fire that platform.
+
+### FB Reel — same fix pattern, same outcome
+
+FB Reel diagnostic mid-afternoon revealed identical broken-poll behavior. The upload succeeds, copyright_check completes, but `video_status` never advances past `upload_complete` — Meta just sits at that state forever. Calling `upload_phase=finish` anyway returns 200 + a post_id and the Reel goes live.
+
+Applied parallel fixes in `MetaPublisher.ts`:
+- **`waitForFbReelReady`** — exit early when both `video_status === 'upload_complete'` AND `copyright_check_status === 'complete'` after the 15s minimum wait. If the timeout hits with those two flags set, return successfully instead of throwing.
+- **`finishFbReelPublish`** — retry up to 5 times × 15s on any error message containing "still processing", "not ready", "processing", or "pending". Captures Meta's transient finish-side delays without burning the BullMQ retry budget.
+
+Live FB Reel published via the actual publisher: `https://www.facebook.com/reel/1384434500183568/`.
+
+### Remaining work
+
+- **App Review screencast not yet recorded** — script drafted and ready; both IG and FB will actually complete on camera now (no need to narrate around failures).
+- **Meta App Review still pending submission**.
+- **TikTok app audit still pending submission**.
+- **Bump cache buster**: `velocity_crm.html` v=414.
+
+### Key files this session
+
+- `crm/api/src/lib/publishers/MetaPublisher.ts` — `waitForIgContainerReady`, `publishIgMediaContainer`, `createIgMediaContainer` resilience
+- `crm/api/src/routes/social-posts.ts` — list endpoint returns `publishes` inline (with `inArray` import)
+- `crm/js/social-marketing.jsx` — retry/partial/auto-retry UI, per-platform card summary
+- `crm/velocity_crm.html` — cache buster v=414
+
+---
+
+## May 21–22, 2026 — TikTok integration + Meta App Review prep + S3 video hosting
+
+### Where things stand (the elevator pitch)
+
+- **TikTok Direct Post pipeline is functional end-to-end.** A render was successfully posted to a sandbox TikTok account at `2026-05-21 23:40:18 UTC` (post id `v_pub_url~v2-1.7642493790863312910`). Sandbox accounts must be set to **Private account = ON** in the TikTok app/web until TikTok approves the app for audit. The connected account is `michael / user9879292366135`.
+- **Meta IG/FB publishing is still gated on App Review.** Business Verification (the long-pole item) **cleared May 21**. Next: Access Verification (Tech Provider) and App Review submission. There's still an active throttle on the `velocity.test.agent` IG account from May 21 debug attempts — expected to clear within 24-48 hours of the last failed attempt.
+- **Render pipeline is optimized.** NVENC (hardware H.264 on the Quadro P400) is wired and confirmed firing via `/tmp/ffmpeg-shim.log` inside `crm-render-worker-1`. All Meta-compliance fixes (Main profile, no B-frames, faststart, 48k stereo, BT.709) live behind `RENDER_LEGACY_MODE=off`. Set `RENDER_LEGACY_MODE=on` in `.env` to roll back to the May-15 IG-accepted config for diagnostic A/B.
+- **Storage is S3.** `STORAGE_BACKEND=s3`, bucket `velocity-crm-renders-dev` in `us-east-1`. Public-read on `/renders/*` prefix. Bala provisioned the IAM credentials. The S3 URL prefix `https://velocity-crm-renders-dev.s3.us-east-1.amazonaws.com/renders/` is **verified in the TikTok dev portal** via signature file at `/renders/tiktokTrK0Iui9Yhe5QhFs66a0R7RULNtm9oNs.txt`.
+- **ngrok** is upgraded to Hobby ($10/mo, 5 GB bandwidth). Tunnel `https://endurance-flatly-haste.ngrok-free.dev` points at `api:3000` (not frontend — flipped to support OAuth callbacks). Production will eliminate ngrok entirely once the API is on a real domain.
+
+### TikTok — what's done and what's left
+
+| Done | Pending |
+|------|---------|
+| App created in TikTok dev portal in Sandbox mode (org "Gabriels Technology Solutions, Inc.") | Submit for audit (lifts private-account requirement, allows public posting) |
+| Client Key + Client Secret in `.env` (`TIKTOK_CLIENT_KEY=sbaw05mk3tfxjm3wni`, secret also set) | Frontend "Connect TikTok" CTA in connected-accounts strip — not yet built |
+| Login Kit + Content Posting API products added | Add S3 prefix to TikTok portal for production bucket when we cut over |
+| Direct Post toggle ON; PKCE/S256 OAuth flow working | |
+| URL prefix `https://velocity-crm-renders-dev.s3.us-east-1.amazonaws.com/renders/` verified | |
+| Target user added: `user9879292366135` (Michael's TikTok) | |
+| Privacy/Terms additions drafted for gabrielstechnology.com (handed off to website team for both Meta AND TikTok sections) | |
+| `crm/api/src/lib/publishers/TikTokPublisher.ts` — full Init → Pull → Status-poll → external_post_id flow | |
+
+### Meta — what's done and what's left
+
+| Done | Pending |
+|------|---------|
+| Business Verification approved May 21 | Submit App Review (`instagram_content_publish`, `pages_manage_posts`, `instagram_basic`, `pages_show_list`, `pages_read_engagement`, `read_insights`, `business_management`, `instagram_manage_insights`) |
+| Logo uploaded (Alex's 1024×1024 from PR #2) | Record screencast for App Review Allowed Usage (one ~2-3min covers all 8) |
+| App config fields filled (privacy URL, terms URL, data deletion, category) | After Business Verification clears propagation, check if Access Verification (Tech Provider) section has unlocked new actions |
+| Data handling info added (AWS as processor, no government requests) | First successful Velocity Test Agent IG+FB post once throttle clears (this gives us a clean run for the screencast) |
+| `pages_manage_posts` set to ready for testing | |
+| Page Access Token import flow established (PATs from Graph API Explorer expire ~1-2hr; refresh via `META_TEMP_PAT` env var + admin import endpoint) | |
+| `read_insights` test call fired | |
+
+### Known UI bugs (small, deferrable)
+
+1. **OAuth popup doesn't auto-close** after TikTok callback. Account is saved correctly; user has to X out manually. Root cause: Chrome's COOP headers from TikTok's auth flow nullify `window.opener` enough to break `window.close()`. The fallback "Close this window" button at 800ms isn't appearing either — needs investigation. See `crm/api/src/routes/oauth.ts` around line 641 (TikTok success HTML) and `crm/js/social-marketing.jsx:6660` (frontend listener).
+2. **Per-platform Retry button hidden on draft posts.** When a publish fails, the modal shows a chip-with-retry per-platform — but the gate `!editable` (line 7902) means it only renders when `isPublished=true`. Draft posts with one failed platform have no UI escape. Workaround for now: hit `POST /social-posts/:id/publish/:publishRowId/retry` directly via curl. Fix: change gate to render when `s.state==='failed'` regardless of editable.
+
+### Critical fixes shipped May 21–22 (in commit 5e4802f)
+
+- `isPlatformLive('tiktok')` was missing — `NODE_ENV=production` in the API container fell through to the catch-all "other platforms" branch that returns false. Added explicit TikTok credential check.
+- BullMQ `jobId` was `payload.publishRowId`. Retry endpoint reuses the same row → same jobId → BullMQ silently refuses to enqueue against completed jobs. Switched to `payload.idempotencyKey.replace(/:/g,'_')` (BullMQ rejects `:` in custom IDs).
+- `S3Storage` was using `??` instead of `||` for public-base URL fallback; docker-compose passes unset env as empty strings, which `??` doesn't catch, so URL came back as just `/renders/file.mp4`.
+
+### Critical files this session
+
+- `crm/api/src/lib/publishers/TikTokPublisher.ts` (new) — Direct Post via Content Posting API
+- `crm/api/src/lib/publishers/registry.ts` — `isPlatformLive` TikTok branch
+- `crm/api/src/lib/social-publish-queue.ts` — jobId fix
+- `crm/api/src/routes/oauth.ts` — TikTok PKCE/S256 + callback HTML
+- `crm/api/src/lib/oauth-state.ts` — `codeVerifier` field in state payload
+- `crm/docker-compose.yml` — TIKTOK_*, AWS_*, RENDER_LEGACY_MODE env passthrough; tunnel → api:3000
+- `crm/render/src/storage.ts` — S3Storage class
+- `crm/render/src/render-job.ts`, `audio-mux.ts` — LEGACY_MODE flag wrapping NVENC + Meta-compliance ffmpeg overrides
+- `crm/render/ffmpeg-shim.sh` — POSIX shell shim that exec's system ffmpeg (avoids Node stdio EPIPE)
+- `crm/render/Dockerfile` — apt ffmpeg + /opt/remotion-bin shim
+- `velocity-icon-1024.png` — Alex's app icon
+
+### How to verify on a fresh machine
+
+```powershell
+# 1. After cloning, copy .env from the old machine (gitignored — must be brought over manually)
+# 2. Bring up the stack
+cd "C:\Users\micha\OneDrive\Desktop\Velocity CRM\crm"
+docker compose up -d --build
+# 3. Wait for API to be listening
+docker logs velocity-api --tail 5
+# 4. Smoke-check the API + tunnel
+curl http://localhost:3000/health
+curl https://endurance-flatly-haste.ngrok-free.dev/health
+# 5. Frontend
+# Open http://localhost:8000 → Social Marketing → pick a listing → render → post
+```
+
+### Open punch list for the next session
+
+1. Confirm IG+FB throttle has lifted — try a single Velocity Test Agent post early
+2. Check Meta dashboard for new Access Verification (Tech Provider) actions now that Business Verification cleared
+3. Record App Review screencast (one ~2-3 min covering all 8 permissions in context)
+4. Submit Meta App Review
+5. Submit TikTok app for audit
+6. Fix the two UI bugs (popup-not-closing, retry-button-hidden-on-draft)
+7. Build the frontend "Connect TikTok" CTA card in the connected-accounts strip
+8. Rebase + merge Tom/Alex's PR #2 (logo + minor adjustments — has merge conflicts with main)
+
+### Bootstrap message for a fresh Claude session
+
+If you start a new chat with Claude (e.g., on a new PC), paste this:
+
+> I'm continuing the Velocity CRM project. Please read `SESSION_HANDOFF.md` at the project root (especially the May 22 section at the top) and `CLAUDE.md` first. Most recent state: TikTok end-to-end publishing works in sandbox (proved 2026-05-21 23:40 UTC), Meta Business Verification cleared, render pipeline is on NVENC + S3. Two known UI bugs and a punch list at the bottom of the handoff doc. I just moved PCs — confirm Docker is running, `.env` exists at `crm/.env`, and `docker compose up -d` brings the stack up cleanly, then we'll pick up wherever I tell you next.
+
+---
+
+## Older sessions (historical context)
+
+The sections below capture earlier phases of the project. Newest still-relevant items are pulled forward into the May 22 section above.
 
 ---
 

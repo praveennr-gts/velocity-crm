@@ -110,24 +110,25 @@ export async function muxAudio(opts: MuxOptions): Promise<void> {
   // voiceover/music mix. Saves ~30-60s per render vs the previous
   // approach where audio-mux did a second full video re-encode.
   args.push('-c:v', 'copy');
-  // Move the MOOV atom to the start of the file ("faststart"). By
-  // default ffmpeg writes MOOV at the end because it doesn't know the
-  // final size until the encode finishes. Meta's IG Reels validator
-  // streams the file and requires MOOV first — without faststart, IG
-  // rejects with opaque error 2207052 ("media format not supported")
-  // even when the codec, color space, and audio are all correct.
-  // +faststart triggers a second pass that relocates the atom after
-  // muxing finishes; costs a few seconds of extra I/O per render.
-  args.push('-movflags', '+faststart');
+  // ── Meta-compliance fixes (gated by RENDER_LEGACY_MODE) ───────────────
+  // Both `faststart` (MOOV relocation) and the audio resample to 48kHz
+  // stereo were added to satisfy Meta's IG Reels validator. But the
+  // May-15 working publish had NEITHER — so they might themselves be
+  // contributing to the current 2207052 rejections. Gate both behind
+  // the same flag the render-job.ts changes use so we can test pure-
+  // legacy vs current-strict.
+  const LEGACY_MODE = (process.env.RENDER_LEGACY_MODE ?? 'off').toLowerCase() === 'on';
+  if (!LEGACY_MODE) {
+    args.push('-movflags', '+faststart');
+  }
   args.push('-c:a', 'aac');        // re-encode mixed audio to AAC for MP4
   args.push('-b:a', '192k');       // good audio quality, modest size
-  // Meta Reels (IG + FB) require 48kHz stereo audio. Source assets
-  // are often 24kHz mono (synthesized voiceover) which Meta rejects
-  // with opaque codes like IG 2207052 / FB 422. Force resample +
-  // upmix here so every published Reel meets the spec without
-  // requiring asset-side discipline.
-  args.push('-ar', '48000');       // 48 kHz sample rate (Meta-required)
-  args.push('-ac', '2');           // 2 channels (stereo); upmixes mono via channel duplication
+  if (!LEGACY_MODE) {
+    // 48 kHz stereo — what Meta documents as required, but the May-15
+    // success used the raw 24kHz mono source. Skipping in legacy.
+    args.push('-ar', '48000');
+    args.push('-ac', '2');
+  }
   args.push('-shortest');          // truncate to shortest input (= video)
   args.push(outputPath);
 

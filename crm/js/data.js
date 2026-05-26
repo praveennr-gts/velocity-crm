@@ -560,7 +560,12 @@ function partitionLeadsByMatch(leads,contacts){
         // can group multiple Lead rows from the same person without
         // needing a join through contacts. Mirrors the WebsiteLeadsSection
         // rollup pattern.
-        email:lead.email||""
+        email:lead.email||"",
+        // Phone submitted on the lead form (may differ from the contact's
+        // stored phone1/phone2). The Inbox phone cell uses this to detect
+        // mismatches and render the submitted number in amber so the agent
+        // can choose to add it to the contact record.
+        phone:lead.phone||""
       });
     }else{
       unmatched.push(lead);
@@ -592,8 +597,14 @@ const SEED_LEADS=[
   {id:"l_8",name:"Kevin O'Brien",date:"2026-04-15",source:"Agent Website",message:"Saw your listing on the open house tour. Interested in making an offer.",phone:"(555) 514-8807",email:"kobrien@example.com"},
   // Matches existing contact (James Rodriguez) by email — at app init this
   // gets partitioned into the Inbox as a "Lead" subtype, demonstrating the
-  // auto-attach flow for incoming leads from known contacts.
-  {id:"l_9",name:"James Rodriguez",date:"2026-04-30",source:"Agent Website",message:"Following up on our discussion last week - ready to move forward with the listing if you have time this week.",phone:"(555) 234-5678",email:"james.r@example.com",listing:"412 Elm Ridge Rd, Austin, TX"},
+  // auto-attach flow for incoming leads from known contacts. James has TWO
+  // seeded inbox leads to demo the rollup popup overlay. The newer lead
+  // (l_9b) submits a phone that MATCHES the contact's stored phone1
+  // ((555) 234-5678) — renders normally. The older lead (l_9) submits a
+  // DIFFERENT phone — renders amber in the popup with the "+" hover to
+  // signal "we have a number on file we haven't reconciled yet."
+  {id:"l_9b",name:"James Rodriguez",date:"2026-05-02",source:"Property Website",message:"Quick question on the Austin listing — what are the property taxes and HOA fees?",phone:"(555) 234-5678",email:"james.r@example.com",listing:"412 Elm Ridge Rd, Austin, TX"},
+  {id:"l_9",name:"James Rodriguez",date:"2026-04-30",source:"Agent Website",message:"Following up on our discussion last week - ready to move forward with the listing if you have time this week.",phone:"(555) 999-0042",email:"james.r@example.com",listing:"412 Elm Ridge Rd, Austin, TX"},
   // ── Unmatched leads (gmail/yahoo addresses, NOT in IC) — these
   // populate the dashboard's "New Leads" widget so it demos with
   // content. Realistic buyer / seller / open-house scenarios.
