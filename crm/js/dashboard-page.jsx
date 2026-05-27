@@ -392,9 +392,11 @@ function ActiveClientsSection(props){
             return<tr key={c.id} data-active-row={c.id} className={"db-trow"+(isGlowing?" row-glow":"")} style={{background:i%2?"#f9fafb":"#fff"}}>
               <td style={{...DB_TD,...(isLast?tdFirstL:tdFirst)}} className="name-cell">
                 <div style={{display:"flex",alignItems:"center",gap:10,minWidth:0,cursor:"pointer"}} onClick={()=>onViewContact&&onViewContact(c)}>
-                  <div className="nav" style={{width:30,height:30,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:600,color:"#c0c8d4",flexShrink:0,border:"1.5px solid #e2e8f0",lineHeight:1,transition:"background .15s,border-color .15s,color .15s"}}>{dispName?dispName.split(" ").map(w=>w[0]).join("").slice(0,2):"?"}</div>
+                  <div style={{position:"relative",flexShrink:0}}>
+                    <div className="nav" style={{width:30,height:30,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:600,color:"#c0c8d4",border:"1.5px solid #e2e8f0",lineHeight:1,transition:"background .15s,border-color .15s,color .15s"}}>{dispName?dispName.split(" ").map(w=>w[0]).join("").slice(0,2):"?"}</div>
+                    {window.PresenceDot&&<window.PresenceDot email={c.email} size={8}/>}
+                  </div>
                   <div className="cname" style={{fontSize:12,fontWeight:500,color:TXTNAME,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",minWidth:0,flex:1}}>{dispName}</div>
-                  {window.PresenceDot&&<window.PresenceDot email={c.email}/>}
                   {window.UnreadDot&&<window.UnreadDot email={c.email}/>}
                 </div>
               </td>

@@ -619,13 +619,16 @@ return<div style={{display:"flex",flexDirection:"column",height:"100%",overflow:
 <div style={{background:"#354560",flexShrink:0,borderTop:"none"}}><div style={{background:"linear-gradient(to bottom, #1a2029, #354560)",padding:"34px 22px 34px",boxShadow:"inset 0 1px 0 rgba(255,255,255,.08)"}}><div style={{display:"flex",alignItems:"center",width:"100%"}}>
 <div style={{display:"flex",alignItems:"center",gap:12,flex:1}}>
 <div onClick={onBack} style={{width:28,height:28,borderRadius:6,background:"#262626",border:"1px solid #454545",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.5)",transition:"all .15s",flexShrink:0}} onMouseEnter={e=>{e.currentTarget.style.background="#000";e.currentTarget.style.color="#F4BD58";}} onMouseLeave={e=>{e.currentTarget.style.background="#262626";e.currentTarget.style.color="rgba(255,255,255,.5)";}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg></div>
-<div style={{width:46,height:46,borderRadius:"50%",background:"rgba(255,255,255,.10)",border:"1.5px solid rgba(255,255,255,.15)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:700,color:"rgba(255,255,255,.7)",flexShrink:0}}>{ini}</div>
+<div style={{position:"relative",flexShrink:0}}>
+  <div style={{width:46,height:46,borderRadius:"50%",background:"rgba(255,255,255,.10)",border:"1.5px solid rgba(255,255,255,.15)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:700,color:"rgba(255,255,255,.7)"}}>{ini}</div>
+  {/* Live presence dot — overlaid on the avatar's bottom-right. noBorder
+      strips the white ring since the hero is dark; inset:3 pulls the dot
+      onto the 46x46 circle's edge (the square corner is ~2.5px outside). */}
+  {window.PresenceDot ? <window.PresenceDot email={f.email} noBorder inset={3}/> : null}
+</div>
 <div>
   <div style={{fontSize:18,fontWeight:700,color:"#fff",lineHeight:heroSub?"1.2":"normal",display:"inline-flex",alignItems:"center",gap:8}}>
     {heroName}
-    {/* Live presence dot — same green-on-white-ring affordance the
-        contact list uses, so the agent's eye finds it instantly. */}
-    {window.PresenceDot ? <window.PresenceDot email={f.email} noBorder/> : null}
   </div>
   {heroSub&&<div style={{fontSize:12,fontWeight:500,color:"rgba(255,255,255,.55)",marginTop:1}}>{heroSub}</div>}
 </div>
