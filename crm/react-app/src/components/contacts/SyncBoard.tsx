@@ -105,10 +105,10 @@ export default function SyncBoard({
   contacts, syncContacts, dismissedContacts, showDismissed,
   syncLoading, syncNextPage, syncSearch, syncApiSearching,
   mode, emailUser, draftSyncId,
-  onChangeStatus, onClickContact, onImportSync, onCreateDraftImport,
+  onChangeStatus, onClickContact: _onClickContact, onImportSync, onCreateDraftImport,
   onCommitDraftImport, onCancelImport, onMarkPendingImport, onUpdateImported,
   onDismissSync, onRestoreSync, onDeleteSync, onDeleteCrmContact,
-  onMergeSync, onToggleDismissed, onLoadMoreSync, onSyncSearchChange,
+  onMergeSync, onToggleDismissed, onLoadMoreSync, onSyncSearchChange: _onSyncSearchChange,
   onModeReset, onOpenEditModal, types, sources,
   seenSyncIdsRef, seenDismissedIdsRef,
 }: SyncBoardProps) {
