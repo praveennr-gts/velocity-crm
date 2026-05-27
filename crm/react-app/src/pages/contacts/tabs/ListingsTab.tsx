@@ -317,12 +317,6 @@ export default function ListingsTab({ contactId, contactName }: Props) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['portfolio-saved', account?.id] }),
   })
 
-  // Delete saved search
-  const _deleteSavedSearch = useMutation({
-    mutationFn: (id: string) => portfolioApi.delete(`/saved-searches/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['portfolio-searches', account?.id] }),
-  })
-
   function applySearch(s: SavedSearch) {
     setPriceMax(s.criteria.priceMax ? String(s.criteria.priceMax) : '')
     setBeds(s.criteria.beds   ? String(s.criteria.beds)   : '')
@@ -332,7 +326,6 @@ export default function ListingsTab({ contactId, contactName }: Props) {
   }
 
   const allSelected = listings.length > 0 && listings.every((l) => sel.has(l.id))
-  const _selListings  = listings.filter((l) => sel.has(l.id))
 
   return (
     <div className="flex flex-col h-full">
