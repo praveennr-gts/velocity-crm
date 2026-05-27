@@ -7812,10 +7812,26 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
     if(wrap)ro.observe(wrap);
     return()=>ro.disconnect();
   },[]);
-  // Analytics modal — opened from the Analytics footer button when the
-  // post is published. State lives here so the modal stacks above the
-  // post detail panel; closing it leaves the detail panel intact.
-  const[analyticsOpen,setAnalyticsOpen]=React.useState(false);
+  // Analytics — opened from the Analytics footer button when the post is
+  // published. Renders as a DARK panel that slides up from the bottom to
+  // cover this modal (PostAnalyticsPanel, nested inside the modal box).
+  // Two-flag animation: `analyticsMounted` controls presence, `analyticsSlid`
+  // drives the translateY transition. Open = mount, then next-frame slide
+  // up. Close = slide down, then unmount after the transition so the panel
+  // animates out instead of vanishing.
+  const ANALYTICS_SLIDE_MS=420;
+  const[analyticsMounted,setAnalyticsMounted]=React.useState(false);
+  const[analyticsSlid,setAnalyticsSlid]=React.useState(false);
+  const openAnalytics=()=>{
+    setAnalyticsMounted(true);
+    // rAF (×2 for safety) so the browser paints the translateY(100%)
+    // start frame before we flip to 0 — otherwise it jumps with no slide.
+    requestAnimationFrame(()=>requestAnimationFrame(()=>setAnalyticsSlid(true)));
+  };
+  const closeAnalytics=()=>{
+    setAnalyticsSlid(false);
+    setTimeout(()=>setAnalyticsMounted(false),ANALYTICS_SLIDE_MS);
+  };
   const handleDetailStart=()=>{
     const v=detailVideoRef.current;
     if(!v)return;
@@ -8230,6 +8246,9 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
         display:"flex",flexDirection:"column",
         boxShadow:"0 30px 80px rgba(0,0,0,.45)",
         overflow:"hidden",
+        // Bounds the absolutely-positioned analytics slide-up layer (it
+        // uses inset:0 to match this box exactly).
+        position:"relative",
         transform:mounted?"scale(1) translateY(0)":"scale(.94) translateY(20px)",
         opacity:mounted?1:0,
         transition:"transform .4s cubic-bezier(.2,.9,.3,1.05), opacity .25s ease",
@@ -9092,7 +9111,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     header now (the caption IS the post — that's the
                     natural home for the link-out). */}
                 {isPublished&&(
-                  <button onClick={()=>setAnalyticsOpen(true)} style={footBtn} onMouseEnter={onEnter} onMouseLeave={onLeave}>
+                  <button onClick={openAnalytics} style={footBtn} onMouseEnter={onEnter} onMouseLeave={onLeave}>
                     <Ic name="Signal" size={11}/> Analytics
                   </button>
                 )}
@@ -9155,13 +9174,16 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
             );
           })()}
         </div>
+        {/* Post analytics — dark panel that slides up from the bottom to
+            cover this modal. Nested INSIDE the box (absolute inset:0) so it
+            matches the box's exact footprint + rounded corners, preserving
+            the same outer margins. closeAnalytics slides it back down. */}
+        {analyticsMounted&&(
+          <div style={{position:"absolute",inset:0,zIndex:30,borderRadius:16,overflow:"hidden",background:"#0b0e13",transform:analyticsSlid?"translateY(0)":"translateY(100%)",transition:`transform ${ANALYTICS_SLIDE_MS}ms cubic-bezier(.2,.9,.3,1.05)`}}>
+            <PostAnalyticsPanel post={post} platforms={platforms} statusFor={statusFor} onClose={closeAnalytics}/>
+          </div>
+        )}
       </div>
-      {/* Analytics modal — opens from the Analytics footer button (published
-          posts only). Stacks above this panel so closing it returns to the
-          post detail view rather than the landing page. */}
-      {analyticsOpen&&(
-        <AnalyticsModal post={post} platforms={platforms} statusFor={statusFor} onClose={()=>setAnalyticsOpen(false)}/>
-      )}
     </div>
   );
 }
@@ -9480,6 +9502,293 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
             </div>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Post Analytics Panel (dark, slide-up) ───────────────────────────
+// The per-post analytics, restyled as a DARK panel that PostDetailPanel
+// slides up from the bottom to cover the post-detail modal. Same content
+// as the (now-legacy) AnalyticsModal — headline KPIs, engagement rate,
+// peak engagement, trend chart — PLUS a performance-rank card that
+// benchmarks this post against the agent's others. Embeddable: renders to
+// fill its parent (no own backdrop); the parent owns positioning + the
+// slide transform. Deep near-black bg with lifted cards so the numbers
+// and the chart's bright lines pop.
+function PostAnalyticsPanel({post,platforms,statusFor,onClose}){
+  const BG="#0b0e13", CARD="#161c26", BORDER="#232c3a", TX="#f1f5f9", TXDIM="#94a3b8";
+  const [insights,setInsights]=React.useState(null);
+  const [loading,setLoading]=React.useState(true);
+  const [error,setError]=React.useState(null);
+  const [window_,setWindow]=React.useState("30d");
+  // Leaderboard fetched purely to compute THIS post's rank among the
+  // agent's posts for the window — we don't render the list here (that
+  // lives in the landing-page Performance report). limit 50 (the
+  // endpoint's max) so the post's true rank is found even when it's
+  // outside the top few.
+  const [leaderboard,setLeaderboard]=React.useState(null);
+  const postedPlatforms=React.useMemo(()=>{
+    const ORDER={instagram:0,facebook:1,tiktok:2};
+    return platforms.filter(pl=>statusFor(pl).state==="posted").sort((a,b)=>(ORDER[a]??99)-(ORDER[b]??99));
+  },[platforms,statusFor]);
+  const [activePlatform,setActivePlatform]=React.useState(postedPlatforms[0]||"instagram");
+
+  React.useEffect(()=>{
+    let cancelled=false;setLoading(true);setError(null);
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsights){throw new Error("API not available");}
+        const data=await window.vSocialApi.getInsights(post.id,{platform:activePlatform,window:window_});
+        if(!cancelled)setInsights(data);
+      }catch(e){if(!cancelled)setError(e?.message||"Failed to load insights");}
+      finally{if(!cancelled)setLoading(false);}
+    })();
+    return()=>{cancelled=true;};
+  },[post.id,activePlatform,window_]);
+  React.useEffect(()=>{
+    let cancelled=false;
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsightsLeaderboard)return;
+        const data=await window.vSocialApi.getInsightsLeaderboard({window:window_,limit:50});
+        if(!cancelled)setLeaderboard(data);
+      }catch{/* rank is a nice-to-have, fail quiet */}
+    })();
+    return()=>{cancelled=true;};
+  },[window_]);
+
+  const KPI_ORDER={
+    instagram:[
+      {key:"reach",label:"Reach",sub:"Unique viewers"},
+      {key:"plays",label:"Plays",sub:"Total video plays"},
+      {key:"likes",label:"Likes",sub:""},
+      {key:"comments",label:"Comments",sub:""},
+      {key:"shares",label:"Shares",sub:""},
+      {key:"saved",label:"Saves",sub:""},
+    ],
+    facebook:[
+      {key:"total_video_impressions",label:"Impressions",sub:"Total views (incl. repeats)"},
+      {key:"total_video_views",label:"Views",sub:"Unique 3+ second views"},
+      {key:"total_video_complete_views",label:"Completions",sub:"Watched to end"},
+      {key:"likes",label:"Likes",sub:""},
+      {key:"comments",label:"Comments",sub:""},
+      {key:"reactions",label:"Reactions",sub:"All emoji reactions"},
+    ],
+    tiktok:[],
+  };
+  const kpiSpec=KPI_ORDER[activePlatform]||[];
+  const headlineByMetric=React.useMemo(()=>{
+    const m=new Map();
+    for(const h of (insights?.headline||[])){m.set(h.metric,h.value);}
+    return m;
+  },[insights]);
+  const engagementRate=React.useMemo(()=>{
+    const reach=headlineByMetric.get("reach")||headlineByMetric.get("total_video_views")||0;
+    if(reach<=0)return null;
+    const likes=headlineByMetric.get("likes")||0;
+    const comments=headlineByMetric.get("comments")||0;
+    const shares=headlineByMetric.get("shares")||0;
+    const saves=headlineByMetric.get("saved")||headlineByMetric.get("reactions")||0;
+    return (likes+comments+shares+saves)/reach*100;
+  },[headlineByMetric]);
+  // Rank + average engagement across the agent's posts for the window.
+  // The leaderboard returns ONE row per post (its best-performing
+  // platform), so this is a per-POST rank — match by postId only, not
+  // postId+platform (there isn't a row for every platform a post went to).
+  // That also means the rank is stable across the platform tabs, which is
+  // correct: "how does this POST rank" isn't a per-platform question.
+  const rankInfo=React.useMemo(()=>{
+    const rows=leaderboard?.leaderboard||[];
+    if(rows.length===0)return null;
+    const mine=rows.find(r=>r.postId===post.id);
+    const avg=rows.reduce((s,r)=>s+(r.engagementRate||0),0)/rows.length;
+    return {rank:mine?mine.rank:null,total:rows.length,avg};
+  },[leaderboard,post.id]);
+
+  const CHART_METRICS={instagram:["likes","comments","shares","saved"],facebook:["likes","comments","reactions"],tiktok:[]};
+  const seriesMetrics=(CHART_METRICS[activePlatform]||[]).filter(m=>(insights?.series||[]).some(s=>s.metric===m));
+  const seriesForChart=seriesMetrics.map(m=>(insights?.series||[]).find(s=>s.metric===m)).filter(Boolean);
+
+  const WINDOWS=[{key:"24h",label:"Last 24 hours"},{key:"7d",label:"Last 7 days"},{key:"30d",label:"Last 30 days"}];
+  const PLATFORM_TINT={instagram:"#f472b6",facebook:"#60a5fa",tiktok:"#cbd5e1"};
+  const tint=PLATFORM_TINT[activePlatform]||"#818cf8";
+
+  return (
+    <div style={{height:"100%",width:"100%",display:"flex",flexDirection:"column",background:BG,color:TX}}>
+      {/* Header — dark bar with a down-chevron "back to post" control,
+          title, window selector. */}
+      <div style={{padding:"14px 18px",background:"#11161f",borderBottom:`1px solid ${BORDER}`,display:"flex",alignItems:"center",gap:12,flex:"0 0 auto"}}>
+        <button onClick={onClose} title="Back to post"
+          style={{width:30,height:30,borderRadius:8,border:`1px solid ${BORDER}`,background:"#0b0e13",color:TXDIM,display:"inline-flex",alignItems:"center",justifyContent:"center",cursor:"pointer",transition:"all .15s"}}
+          onMouseEnter={e=>{e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#3b4554";}}
+          onMouseLeave={e=>{e.currentTarget.style.color=TXDIM;e.currentTarget.style.borderColor=BORDER;}}>
+          <Ic name="ChevronDown" size={16}/>
+        </button>
+        <div style={{display:"flex",flexDirection:"column"}}>
+          <span style={{fontSize:12,fontWeight:700,letterSpacing:".4px",textTransform:"uppercase",color:"#fff",display:"inline-flex",alignItems:"center",gap:7}}><Ic name="Signal" size={14}/> Analytics</span>
+          <span style={{fontSize:11,color:TXDIM,marginTop:1}}>{post.listingAddr}</span>
+        </div>
+        <div style={{marginLeft:"auto",display:"inline-flex",background:"#0b0e13",border:`1px solid ${BORDER}`,borderRadius:7,padding:2,gap:1}}>
+          {WINDOWS.map(w=>(
+            <button key={w.key} onClick={()=>setWindow(w.key)} style={{padding:"5px 10px",fontSize:11,fontWeight:600,border:"none",borderRadius:5,cursor:"pointer",background:window_===w.key?"#2a3344":"transparent",color:window_===w.key?"#fff":TXDIM,letterSpacing:".2px",transition:"all .15s"}}>{w.label.replace("Last ","")}</button>
+          ))}
+        </div>
+      </div>
+      {/* Platform tabs */}
+      {postedPlatforms.length>1&&(
+        <div style={{display:"flex",borderBottom:`1px solid ${BORDER}`,background:"#0d121a",flex:"0 0 auto"}}>
+          {postedPlatforms.map(pl=>{
+            const isActive=pl===activePlatform;
+            const plTint=PLATFORM_TINT[pl]||"#818cf8";
+            const plLabel=pl==="instagram"?"Instagram":pl==="facebook"?"Facebook":pl==="tiktok"?"TikTok":pl;
+            return (
+              <button key={pl} onClick={()=>setActivePlatform(pl)} style={{padding:"11px 20px",border:"none",background:"transparent",cursor:"pointer",display:"inline-flex",alignItems:"center",gap:8,fontSize:13,fontWeight:isActive?700:500,color:isActive?"#fff":TXDIM,borderBottom:isActive?`2px solid ${plTint}`:"2px solid transparent",transition:"color .15s, border-color .15s",marginBottom:-1}}>
+                <span style={{color:isActive?plTint:TXDIM,display:"inline-flex"}}><PlatformGlyph platform={pl} size={14}/></span>
+                {plLabel}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {/* Body */}
+      <div style={{flex:"1 1 auto",overflow:"auto",padding:"20px 22px"}}>
+        {loading?(
+          <div style={{padding:60,textAlign:"center",color:TXDIM,fontSize:13}}>Loading analytics…</div>
+        ):error?(
+          <div style={{padding:60,textAlign:"center",color:"#f87171",fontSize:13}}>{error}</div>
+        ):kpiSpec.length===0?(
+          <div style={{padding:60,textAlign:"center",color:TXDIM,fontSize:13,lineHeight:1.6}}>
+            <div style={{fontSize:32,marginBottom:8}}>📊</div>
+            <div style={{fontWeight:600,color:"#cbd5e1",marginBottom:4}}>Analytics coming soon for this platform</div>
+            <div>TikTok insights are pulled via a separate API that's part of our Tier 2 build.</div>
+          </div>
+        ):(
+          <div style={{display:"flex",flexDirection:"column",gap:16}}>
+            {/* KPI tiles */}
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(140px, 1fr))",gap:10}}>
+              {kpiSpec.map(k=>{
+                const v=headlineByMetric.get(k.key);
+                return (
+                  <div key={k.key} style={{background:CARD,border:`1px solid ${BORDER}`,borderRadius:10,padding:"14px 16px"}}>
+                    <div style={{fontSize:11,fontWeight:600,color:TXDIM,textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>{k.label}</div>
+                    <div style={{fontSize:24,fontWeight:700,color:"#fff",lineHeight:1.1}}>{fmtCount(v)}</div>
+                    {k.sub&&<div style={{fontSize:10.5,color:TXDIM,marginTop:4}}>{k.sub}</div>}
+                  </div>
+                );
+              })}
+            </div>
+            {/* Engagement rate · Performance rank · Peak engagement */}
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
+              <div style={{background:CARD,border:`1px solid ${BORDER}`,borderRadius:10,padding:"16px 18px"}}>
+                <div style={{fontSize:11,fontWeight:600,color:TXDIM,textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>Engagement Rate</div>
+                <div style={{fontSize:28,fontWeight:700,color:tint,lineHeight:1.1}}>{engagementRate==null?"—":engagementRate.toFixed(2)+"%"}</div>
+                <div style={{fontSize:11,color:TXDIM,marginTop:6,lineHeight:1.4}}>{
+                  engagementRate==null?"Engagements ÷ reach.":
+                  rankInfo&&rankInfo.avg>0?(engagementRate>=rankInfo.avg
+                    ?`${(engagementRate/rankInfo.avg).toFixed(1)}× your ${rankInfo.avg.toFixed(1)}% average — above par.`
+                    :`Below your ${rankInfo.avg.toFixed(1)}% average this period.`)
+                  :"Engagements ÷ reach. 1–3% solid, 3–6% strong, >6% exceptional."
+                }</div>
+              </div>
+              {/* Performance rank — benchmarks this post vs the agent's
+                  others for the window. #1 gets a gold "Top performer". */}
+              <div style={{background:CARD,border:`1px solid ${BORDER}`,borderRadius:10,padding:"16px 18px"}}>
+                <div style={{fontSize:11,fontWeight:600,color:TXDIM,textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>Performance Rank</div>
+                {(()=>{
+                  if(!rankInfo||rankInfo.rank==null)return <div style={{fontSize:14,color:TXDIM,marginTop:4}}>Not enough data yet</div>;
+                  const isTop=rankInfo.rank===1;
+                  return (
+                    <>
+                      <div style={{fontSize:28,fontWeight:700,lineHeight:1.1,color:isTop?"#fbbf24":"#fff",display:"inline-flex",alignItems:"baseline",gap:6}}>
+                        {isTop&&<span style={{fontSize:20}}>🏆</span>}#{rankInfo.rank}
+                        <span style={{fontSize:13,fontWeight:600,color:TXDIM}}>of {rankInfo.total}</span>
+                      </div>
+                      <div style={{fontSize:11,color:isTop?"#fbbf24":TXDIM,marginTop:6,lineHeight:1.4}}>{isTop?"Your top performer this period.":"By engagement rate, across your posts this period."}</div>
+                    </>
+                  );
+                })()}
+              </div>
+              <div style={{background:CARD,border:`1px solid ${BORDER}`,borderRadius:10,padding:"16px 18px"}}>
+                <div style={{fontSize:11,fontWeight:600,color:TXDIM,textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>Peak Engagement</div>
+                {(()=>{
+                  const likes=(insights?.series||[]).find(s=>s.metric==="likes");
+                  if(!likes||likes.points.length<2)return <div style={{fontSize:14,color:TXDIM,marginTop:4}}>Not enough data yet</div>;
+                  let peak={delta:0,t:null};
+                  for(let i=1;i<likes.points.length;i++){
+                    const d=likes.points[i].v-likes.points[i-1].v;
+                    if(d>peak.delta){peak={delta:d,t:likes.points[i].t};}
+                  }
+                  if(!peak.t)return <div style={{fontSize:14,color:TXDIM,marginTop:4}}>Steady engagement</div>;
+                  const dt=new Date(peak.t);
+                  return (
+                    <>
+                      <div style={{fontSize:24,fontWeight:700,color:"#fff",lineHeight:1.1}}>{dt.toLocaleString("en-US",{weekday:"short",hour:"numeric"})}</div>
+                      <div style={{fontSize:11,color:TXDIM,marginTop:6,lineHeight:1.4}}>+{fmtCount(peak.delta)} likes — your top window.</div>
+                    </>
+                  );
+                })()}
+              </div>
+            </div>
+            {/* Trend chart */}
+            <div style={{background:CARD,border:`1px solid ${BORDER}`,borderRadius:10,padding:"16px 18px"}}>
+              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
+                <div style={{fontSize:13,fontWeight:700,color:"#fff"}}>Engagement over time</div>
+                <div style={{display:"inline-flex",gap:12,fontSize:11,color:TXDIM}}>
+                  {seriesForChart.map((s,i)=>{
+                    const c=["#818cf8","#4ade80","#fbbf24","#f87171"][i]||"#94a3b8";
+                    const ml={likes:"Likes",comments:"Comments",shares:"Shares",saved:"Saves",reactions:"Reactions"};
+                    return <span key={s.metric} style={{display:"inline-flex",alignItems:"center",gap:5}}><span style={{width:9,height:3,background:c,borderRadius:1,display:"inline-block"}}/>{ml[s.metric]||s.metric}</span>;
+                  })}
+                </div>
+              </div>
+              {seriesForChart.length===0?(
+                <div style={{padding:30,textAlign:"center",color:TXDIM,fontSize:12}}>Not enough data yet — insights are pulled hourly and accumulate over time.</div>
+              ):(()=>{
+                const W=880,H=200,PAD={t:10,r:14,b:24,l:38};
+                const innerW=W-PAD.l-PAD.r,innerH=H-PAD.t-PAD.b;
+                const series=seriesForChart.map(s=>{
+                  const pts=s.points;const deltas=[];
+                  for(let i=1;i<pts.length;i++){deltas.push({t:new Date(pts[i].t).getTime(),v:Math.max(0,pts[i].v-pts[i-1].v)});}
+                  return {metric:s.metric,deltas};
+                });
+                let tMin=Infinity,tMax=-Infinity,vMax=0;
+                for(const s of series){for(const p of s.deltas){if(p.t<tMin)tMin=p.t;if(p.t>tMax)tMax=p.t;if(p.v>vMax)vMax=p.v;}}
+                if(!isFinite(tMin)||tMax<=tMin)return <div style={{padding:30,textAlign:"center",color:TXDIM,fontSize:12}}>Not enough data yet.</div>;
+                const vTop=Math.max(5,Math.ceil(vMax*1.1));
+                const sx=t=>PAD.l+((t-tMin)/(tMax-tMin))*innerW;
+                const sy=v=>PAD.t+innerH-(v/vTop)*innerH;
+                const colors=["#818cf8","#4ade80","#fbbf24","#f87171"];
+                const ticks=4;
+                const xTicks=Array.from({length:ticks+1},(_,i)=>tMin+(tMax-tMin)*(i/ticks));
+                const yTicks=[0,Math.round(vTop/2),vTop];
+                return (
+                  <svg width="100%" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{height:200,display:"block"}}>
+                    {yTicks.map((v,i)=>(
+                      <g key={i}>
+                        <line x1={PAD.l} y1={sy(v)} x2={W-PAD.r} y2={sy(v)} stroke="#232c3a" strokeWidth="1"/>
+                        <text x={PAD.l-6} y={sy(v)+4} fill="#94a3b8" fontSize="10" textAnchor="end" fontFamily="inherit">{fmtCount(v)}</text>
+                      </g>
+                    ))}
+                    {xTicks.map((t,i)=>{
+                      const dt=new Date(t);
+                      return <text key={i} x={sx(t)} y={H-PAD.b+15} fill="#94a3b8" fontSize="10" textAnchor="middle" fontFamily="inherit">{dt.toLocaleDateString("en-US",{month:"short",day:"numeric"})}</text>;
+                    })}
+                    {series.map((s,i)=>{
+                      if(s.deltas.length<2)return null;
+                      const d=s.deltas.map((p,idx)=>(idx===0?"M":"L")+sx(p.t)+","+sy(p.v)).join(" ");
+                      return <path key={s.metric} d={d} stroke={colors[i]||"#94a3b8"} strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"/>;
+                    })}
+                  </svg>
+                );
+              })()}
+            </div>
+            {/* Footnote */}
+            <div style={{fontSize:11,color:TXDIM,textAlign:"center",padding:"4px 0",lineHeight:1.5}}>
+              Data is pulled hourly for the first 24 hours after publish, then every 6 hours. Some metrics may be delayed by the platform's own reporting cadence.
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
