@@ -271,14 +271,6 @@
     // route writes them to the corresponding DB columns.
     delete o.people; // sub-people handled via separate endpoint
     nullifyEmpty(o,CONTACT_NULLABLE_FIELDS);
-    // Status is a Zod enum on the API side, NOT nullish — it accepts a known
-    // value or "missing" but not null/empty. The CRM uses "" to mean "no
-    // status" (the new "None" sentinel). Drop the field entirely when empty
-    // so the API sees it as not-provided and the row gets the column default.
-    // Without this, importing a contact with no status (e.g. via batch
-    // import) returns 400 from /contacts and the row never persists —
-    // resulting in contacts disappearing on the next page reload.
-    if(o.status==="")delete o.status;
     return o;
   }
 
