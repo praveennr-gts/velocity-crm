@@ -271,9 +271,6 @@
     // route writes them to the corresponding DB columns.
     delete o.people; // sub-people handled via separate endpoint
     nullifyEmpty(o,CONTACT_NULLABLE_FIELDS);
-    // Status accepts known enum values OR "" (empty string = "None" sentinel).
-    // The API's Zod schema: z.union([z.enum([...]), z.literal('')]).optional()
-    // Pass "" through as-is — do not strip or null-ify it.
     return o;
   }
 
@@ -314,53 +311,6 @@
     setAdminMode,
   };
 
-  // ── Impersonation banner ──────────────────────────────────────────
-  // Fixed top strip shown when the current session was started via an
-  // impersonation link. Purely informational — shows who you're viewing
-  // as and offers an Exit button that clears the session.
-  const IMPERSONATE_KEY="velocity-impersonated-by";
-  function showImpersonationBanner(){
-    if(document.getElementById("velo-impersonate-banner"))return;
-    const agent=getActiveAgent();
-    const name=agent?(agent.name||agent.email||"this user"):"this user";
-    const bar=document.createElement("div");
-    bar.id="velo-impersonate-banner";
-    bar.style.cssText=[
-      "position:fixed","top:0","left:0","right:0","z-index:99999",
-      "background:#7c3aed","color:#fff",
-      "display:flex","align-items:center","justify-content:center","gap:16px",
-      "padding:8px 20px","font-size:13px","font-family:'Open Sans',sans-serif",
-      "box-shadow:0 2px 12px rgba(0,0,0,.35)",
-    ].join(";");
-    bar.innerHTML=
-      '<span style="display:flex;align-items:center;gap:8px;">'
-      +'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
-      +'<strong>Impersonating:</strong>&nbsp;'+name+'</span>'
-      +'<button id="velo-impersonate-exit" style="'
-      +'background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.4);'
-      +'color:#fff;padding:3px 12px;border-radius:4px;font-size:12px;cursor:pointer;'
-      +'font-family:inherit;">Exit</button>';
-    document.body.insertBefore(bar,document.body.firstChild);
-    // Push the rest of the page content down so the banner doesn't overlap the nav
-    document.body.style.paddingTop="41px";
-    document.getElementById("velo-impersonate-exit").addEventListener("click",exitImpersonation);
-  }
-  function exitImpersonation(){
-    try{
-      localStorage.removeItem("velocity-access-token");
-      localStorage.removeItem("velocity-refresh-token");
-      localStorage.removeItem(IMPERSONATE_KEY);
-    }catch(e){}
-    setActiveAgent(null);
-    window.location.replace(window.location.pathname);
-  }
-  // Re-show banner on page reload if a prior impersonation session exists
-  function restoreImpersonationBanner(){
-    try{
-      if(localStorage.getItem(IMPERSONATE_KEY)&&getActiveAgent())showImpersonationBanner();
-    }catch(e){}
-  }
-
   // ── Active-persona bootstrap ───────────────────────────────────────
   // 1. If the URL contains ?as=<uuid>, fetch that agent and adopt them as
   //    the active persona, then strip the param from the URL so it doesn't
@@ -386,49 +336,13 @@
         setActiveAgent(agent);
         params.delete("as");urlChanged=true;
       }
-      // ?token=<impersonate-token> — redeem a one-time admin impersonation link.
-      // POSTs to the .NET auth API via nginx proxy (/api/auth/*), decodes the
-      // returned JWT, and adopts the target user as the active persona.
-      const impToken=params.get("token");
-      if(impToken){
-        params.delete("token");urlChanged=true;
-        try{
-          const resp=await fetch(window.location.origin+"/api/auth/impersonate/redeem",{
-            method:"POST",
-            headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({token:impToken}),
-          });
-          if(resp.ok){
-            const session=await resp.json();
-            const b64=session.accessToken.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");
-            const payload=JSON.parse(atob(b64));
-            setActiveAgent({
-              id:   payload.sub,
-              name: ((payload.given_name||"")+" "+(payload.family_name||"")).trim(),
-              email:payload.email,
-              orgId:payload.org_id,
-            });
-            try{
-              localStorage.setItem("velocity-access-token",  session.accessToken);
-              localStorage.setItem("velocity-refresh-token", session.refreshToken);
-              if(payload.impersonated_by)
-                localStorage.setItem("velocity-impersonated-by",payload.impersonated_by);
-            }catch(e){}
-            showImpersonationBanner();
-          }else{
-            console.error("[velocity] impersonation token invalid or expired.");
-          }
-        }catch(e){
-          console.error("[velocity] impersonate redeem failed:",e.message||e);
-        }
-      }
       // Strip handled params from the URL so they don't get re-shared on reload.
       if(urlChanged){
         const newQs=params.toString();
         const newUrl=window.location.pathname+(newQs?"?"+newQs:"")+window.location.hash;
         window.history.replaceState({},"",newUrl);
       }
-      if(asId||impToken)return;
+      if(asId)return;
       // ?admin=1 forces TA so the admin URL always lands on the demo source
       // regardless of any prior persona stored on this browser.
       if(forceSeed){
@@ -451,7 +365,6 @@
       console.warn("[velocity] persona bootstrap failed:",e.message||e);
     }
   })();
-  restoreImpersonationBanner();
 
   // ════════════════════════════════════════════════════════════════════
   //   PORTFOLIO API CLIENT (port 3001 — saved searches, listings, etc.)
@@ -548,7 +461,7 @@
         const agentId = (window.__velocity && window.__velocity.activeAgentId)
           || "00000000-0000-0000-0000-000000000002";  // SEED_AGENT_ID fallback
         // Browsers' EventSource can't send headers; pass auth via querystring.
-        const url = BASE + "/events?agentId=" + encodeURIComponent(agentId);
+        const url = "http://localhost:3000/events?agentId=" + encodeURIComponent(agentId);
         try{
           const es = new EventSource(url);
           _es = es;

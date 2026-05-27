@@ -115,15 +115,23 @@ export async function enqueuePublish(
     ? Math.max(0, options.scheduledAt.getTime() - Date.now())
     : undefined;
   const job = await queue.add('publish', payload, {
-    // Use the idempotencyKey as the BullMQ jobId. First publish uses
-    // `${postId}:${platform}:${accountId}` (stable, dedupes double-clicks).
-    // Retries append `:retry${attempt}` so each retry has a unique jobId
-    // and BullMQ doesn't silently refuse re-enqueue against a completed
-    // job from a prior attempt. Previous scheme (publishRowId) failed on
-    // retry because the row is reused across attempts. The platform-side
-    // idempotency (Meta's `idempotency-key` header) still uses the
-    // stable idempotencyKey field on the payload for that purpose.
-    jobId:     payload.idempotencyKey.replace(/:/g, '_'),
+    // BullMQ jobId MUST be unique per enqueue. Earlier we set it to the
+    // stable idempotencyKey (`${postId}:${platform}:${accountId}`) to
+    // "dedupe double-clicks" — but that silently broke RE-PUBLISH: when
+    // an agent fans the same post out to the same platform again after a
+    // prior attempt (completed OR failed), BullMQ saw the jobId already
+    // existed in its retained completed/failed set and refused to add the
+    // job. The new publish row then sat `pending` forever (UI spinner that
+    // never resolves). A `:retry${n}` suffix patched the retry path but
+    // not plain re-publish. Appending a timestamp makes EVERY enqueue
+    // unique, so re-publish and retry both always get a fresh job.
+    //
+    // Idempotency is preserved where it actually matters:
+    //   • platform side — publishers send the STABLE `idempotencyKey`
+    //     field from the payload (Meta's idempotency-key header, TikTok's
+    //     persisted publish_id), so the platform dedupes a true duplicate.
+    //   • our side — the worker skips a row that's already `posted`.
+    jobId:     `${payload.idempotencyKey.replace(/:/g, '_')}_${Date.now()}`,
     priority:  options.priority ?? PUBLISH_PRIORITY.INTERACTIVE,
     // 5 attempts with exponential backoff (10s, 20s, 40s, 80s, 160s).
     // Retryable failures (5xx, rate limit) get up to ~5 minutes of

@@ -123,8 +123,19 @@ services:
       PUBLIC_VIDEO_BASE_URL:   ${PUBLIC_VIDEO_BASE_URL:-}
       # Dev escape hatch for OAuth discovery — see oauth.ts.
       META_KNOWN_PAGE_IDS:     ${META_KNOWN_PAGE_IDS:-}
+      # Directory the public GET /renders/<id>.mp4 route serves from —
+      # the shared render-output volume, mounted read-only below.
+      RENDERS_DIR:             /storage/renders
     ports:
       - "3000:3000"
+    volumes:
+      # Rendered MP4s, shared with the render worker (which writes them)
+      # and the frontend nginx (which serves the in-browser preview).
+      # The API serves them publicly through the ngrok tunnel for the
+      # platforms' video fetch (Meta PULL, TikTok FILE_UPLOAD download) —
+      # the tunnel points at the API for OAuth, so nginx isn't reachable
+      # through it. Read-only: the API never writes renders.
+      - velocity-renders:/storage/renders:ro
 
   # ── Portfolio API ──
   # Fastify service that owns saved searches, saved listings, sites,
@@ -161,7 +172,7 @@ services:
     ports:
       - "3001:3001"
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3001/health"]
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3001/health"]
       interval: 30s
       timeout: 5s
       start_period: 10s
@@ -244,7 +255,12 @@ services:
       # path to feed into the ffmpeg mux. Same files the API serves.
       - ./api/static/music:/static/music:ro
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health"]
+      # GET (-O /dev/null), NOT --spider: --spider sends a HEAD request,
+      # and the render-worker's minimal health server only handles GET
+      # (returns 405 to HEAD) — so --spider falsely reported unhealthy.
+      # The Fastify api/portfolio servers auto-handle HEAD, hence they
+      # can keep --spider; this lightweight server can't.
+      test: ["CMD", "wget", "--quiet", "--tries=1", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
       interval: 15s
       timeout: 3s
       retries: 3

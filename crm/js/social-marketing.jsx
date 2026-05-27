@@ -807,17 +807,22 @@ function useFavorites(){
 // not — both visible enough to invite clicking.
 function FavoriteStar({favorited,onClick,size=14}){
   return (
-    <span
-      onClick={(e)=>{e.stopPropagation();onClick();}}
-      title={favorited?"Remove from favorites":"Add to favorites"}
-      style={{cursor:"pointer",color:favorited?"#F4BD58":"rgba(148,163,184,.5)",display:"inline-flex",alignItems:"center",justifyContent:"center",transition:"color .12s, transform .12s",lineHeight:0,padding:2}}
-      onMouseEnter={e=>{e.currentTarget.style.color=favorited?"#F4BD58":"#cbd5e1";e.currentTarget.style.transform="scale(1.18)";}}
-      onMouseLeave={e=>{e.currentTarget.style.color=favorited?"#F4BD58":"rgba(148,163,184,.5)";e.currentTarget.style.transform="scale(1)";}}
-    >
-      <svg width={size} height={size} viewBox="0 0 24 24" fill={favorited?"currentColor":"none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-      </svg>
-    </span>
+    // Custom <Tip> (dark, above the icon, 300ms delay) instead of the
+    // native title — matches the neighboring "Unmute" tip and won't pop
+    // instantly for agents who already know the star. `portal` so it
+    // escapes the scrollable dropdown's overflow instead of being clipped.
+    <Tip text={favorited?"Remove from favorites":"Add to favorites"} pos="top" delay={300} portal tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
+      <span
+        onClick={(e)=>{e.stopPropagation();onClick();}}
+        style={{cursor:"pointer",color:favorited?"#F4BD58":"rgba(148,163,184,.5)",display:"inline-flex",alignItems:"center",justifyContent:"center",transition:"color .12s, transform .12s",lineHeight:0,padding:2}}
+        onMouseEnter={e=>{e.currentTarget.style.color=favorited?"#F4BD58":"#cbd5e1";e.currentTarget.style.transform="scale(1.18)";}}
+        onMouseLeave={e=>{e.currentTarget.style.color=favorited?"#F4BD58":"rgba(148,163,184,.5)";e.currentTarget.style.transform="scale(1)";}}
+      >
+        <svg width={size} height={size} viewBox="0 0 24 24" fill={favorited?"currentColor":"none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+        </svg>
+      </span>
+    </Tip>
   );
 }
 
@@ -5933,6 +5938,103 @@ function VideoPreviewModal({videoUrl,posterUrl,addr,onClose,aspectRatio}){
   );
 }
 
+// ── Publish-row helpers (shared) ───────────────────────────────────
+// A social_posts row fans out to one social_post_publishes row per
+// (platform, attempt). These primitives are the SINGLE source of truth
+// for "is a row still working" and "collapse attempts to one row per
+// platform" — used by the card, the detail modal, and the grid poll.
+// Previously the pending/rendering/uploading trio was hand-inlined in
+// seven places and the best-outcome rank in one more; keeping them here
+// stops those surfaces from drifting apart (a recurring bug source).
+
+// Non-terminal publish states — a row in any of these is still in flight.
+const INFLIGHT_PUBLISH_STATES = new Set(["pending", "rendering", "uploading"]);
+function isInflightPublishState(state) {
+  return INFLIGHT_PUBLISH_STATES.has(state);
+}
+
+// Best-outcome ranking for collapsing multiple attempts of the SAME
+// platform to one row: posted > in-flight > failed. A platform that
+// eventually posted must not read as failed just because an earlier
+// attempt failed. (The publish endpoint inserts a fresh row per attempt.)
+const PUBLISH_ROW_RANK = { posted: 3, uploading: 2, rendering: 2, pending: 2, failed: 1 };
+function dedupePublishRowsByPlatform(rows) {
+  const byPlatform = new Map();
+  for (const r of rows) {
+    const cur = byPlatform.get(r.platform);
+    if (!cur || (PUBLISH_ROW_RANK[r.status] ?? 0) > (PUBLISH_ROW_RANK[cur.status] ?? 0)) {
+      byPlatform.set(r.platform, r);
+    }
+  }
+  return Array.from(byPlatform.values());
+}
+
+// Tally outcomes across a (preferably deduped) row set. `total` is the
+// number of platforms attempted.
+function countPublishStates(rows) {
+  let posted = 0, failed = 0, inflight = 0;
+  for (const r of rows) {
+    if (r.status === "posted") posted++;
+    else if (r.status === "failed") failed++;
+    else if (isInflightPublishState(r.status)) inflight++;
+  }
+  return { posted, failed, inflight, total: rows.length };
+}
+
+// Derive a card's lifecycle status + the two publish flags the card body
+// still references (isPublishing, isPublished). PURE: takes the post, the
+// deduped publish `counts`, and the render-phase flags the caller already
+// computed. This is the single home for the status PRECEDENCE PYRAMID,
+// which was the source of several "wrong badge" bugs:
+//   rendering > failed(render) > publishing > publish_failed > published
+//   > created(ready) > draft > scheduled/pastdue
+// Live publish rows win over post.status (a lagging mirror that can strand
+// at "publishing" if a job is dropped before the worker reconciles).
+// Notes baked in:
+//   • isPublishing: a row genuinely in flight, OR status=="publishing" with
+//     no rows yet (brief pre-insert window). A stale "publishing" with all
+//     rows terminal must NOT show POSTING (the stranded-spinner bug).
+//   • ANY terminal platform failure → red publish_failed for the whole
+//     card (no separate amber "partial" state). The succeeded platforms
+//     still surface as inline "Posted · IG" glyphs; the failed ones in the
+//     strip under the pill. During auto-retries we STAY "publishing" (rows
+//     still in flight), only flipping to publish_failed once all give up.
+function deriveCardStatus({ post, counts, hasVideo, isVideo, scheduled, isFuture, expectingRender, renderFailed }) {
+  const { posted: postedCount, failed: failedCount, inflight: inflightCount, total: totalAttempted } = counts;
+  const isPublishing = inflightCount > 0
+    || (post.status === "publishing" && totalAttempted === 0);
+  const isPublished = post.status === "published"
+    || (totalAttempted > 0 && inflightCount === 0 && postedCount > 0 && failedCount === 0);
+  // post.status==="failed" path covers posts with no live rows; the
+  // per-platform check covers a terminal failure on any one platform.
+  const isPublishFailed = post.status === "failed" && hasVideo;
+  const isAnyPlatformFailed = failedCount > 0 && inflightCount === 0;
+  // Rendered, not published, nothing scheduled → the publish-nudge state.
+  const isReadyToPublish = isVideo && hasVideo && !scheduled && !isPublished && !isPublishing;
+  const status = expectingRender ? "rendering"
+    : renderFailed ? "failed"
+    : isPublishing ? "publishing"
+    : (isAnyPlatformFailed || isPublishFailed) ? "publish_failed"
+    : isPublished ? "published"
+    : isReadyToPublish ? "created"
+    : post.status === "draft" ? "draft"
+    : !scheduled ? "draft"
+    : (isFuture ? "scheduled" : "pastdue");
+  return { isPublishing, isPublished, status };
+}
+
+// Format large numbers compactly. 1245 → "1.2K", 28500 → "28.5K", etc.
+// Module-level so both the per-post AnalyticsModal and the cross-post
+// SocialPerformanceReport share one implementation.
+function fmtCount(n) {
+  if (n == null) return "—";
+  const abs = Math.abs(n);
+  if (abs < 1000) return String(Math.round(n));
+  if (abs < 1e6)  return (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, "") + "K";
+  if (abs < 1e9)  return (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+  return (n / 1e9).toFixed(1).replace(/\.0$/, "") + "B";
+}
+
 // ── Recent posts grid card ─────────────────────────────────────────
 function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRender}){
   // Status lifecycle (mirrors classifyPostStatus + the detail panel
@@ -6075,61 +6177,30 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
   // on a state the agent explicitly chose. They get their own DRAFT
   // badge below (see status === "draft" branch).
   const renderFailed=isVideo&&!hasVideo&&!_isDraft&&!expectingRender;
-  // Has-the-agent-acted signals from the post itself.
-  // post.status drives published/publishing badges. firstPublishedAt
-  // is a tighter signal but status is enough for the card-level pill.
-  const isPublished  = post.status === "published";
-  const isPublishing = post.status === "publishing";
-  // Publish-failed = the post had a render (hasVideo) AND every platform
-  // attempt terminated as failed. Distinct from `renderFailed` (which
-  // means the MP4 never got produced). The two need different badges +
-  // different recovery paths — render-failed offers a re-render, publish-
-  // failed opens the modal to a retry-publish view with per-platform
-  // error details.
-  const isPublishFailed = post.status === "failed" && hasVideo;
-  // Per-platform publish state — read from the inline `publishes` array
-  // the list endpoint now returns. Used to derive partial-success states
-  // ("Posted to 1 of 2") and auto-retry visibility on the landing card.
-  const cardPublishes = Array.isArray(post.publishes) ? post.publishes : [];
-  const cardPostedCount   = cardPublishes.filter(p => p.status === "posted").length;
-  const cardFailedCount   = cardPublishes.filter(p => p.status === "failed").length;
-  const cardInflightCount = cardPublishes.filter(p => p.status === "pending" || p.status === "rendering" || p.status === "uploading").length;
-  const cardTotalAttempted = cardPublishes.length;
-  // Mixed result — some platforms posted, some failed, nothing in flight.
-  // Distinct from full-failure (publish_failed) and full-success (published)
-  // so the agent sees "1 of 2 posted" and knows there's a partial retry
-  // available, not a silent loss.
-  const isPartialPublished = cardPostedCount > 0 && cardFailedCount > 0 && cardInflightCount === 0;
-  // "Ready to publish" — the heart of the post-render-pre-publish nudge.
-  // Video is rendered, not yet published, no schedule pending. This is
-  // the state where the agent should feel pulled toward the Publish
-  // button. Gold pill makes it pop against the dark card chrome.
-  const isReadyToPublish = isVideo && hasVideo && !scheduled && !isPublished && !isPublishing;
-  // Precedence: rendering > failed > publishing > published > created >
-  // schedule status > draft. A post mid-render is the most temporally
-  // urgent state; agent shouldn't see "Scheduled" on a card whose
-  // video hasn't even rendered yet.
-  // Status priority — most "active" / "claimed" states win first.
-  // Drafts only show as "draft" when there's no rendered video yet;
-  // once the MP4 lands, the post is "created" (the agent did burn the
-  // render — it's no longer a saved-only project). A scheduledAt
-  // on a draft is just a reminder and doesn't promote to scheduled.
-  // Card-level status pyramid. Note: during auto-retries we deliberately
-  // STAY in "publishing" (purple Posting pill with pulsing dots) — the
-  // per-platform summary line below the pill carries the detail. Flipping
-  // the whole card to amber on retry made it read as "warning, action
-  // needed" when actually the system was still working. Only flip to
-  // red `publish_failed` once everything has truly given up.
-  const status=expectingRender?"rendering"
-    :renderFailed?"failed"
-    :isPartialPublished?"partial"
-    :isPublishing?"publishing"
-    :isPublishFailed?"publish_failed"
-    :isPublished?"published"
-    :isReadyToPublish?"created"
-    :post.status==="draft"?"draft"
-    :!scheduled?"draft"
-    :(isFuture?"scheduled":"pastdue");
+  // Per-platform publish state — computed FIRST because it's the source
+  // of truth. post.status is a lagging mirror that can get stranded: e.g.
+  // a publish flips status to "publishing", then the job is dropped /
+  // cancelled / the row deleted before the worker reconciles, leaving
+  // post.status="publishing" forever even though no platform is actually
+  // in flight. So we derive the card's published/publishing flags from
+  // these LIVE counts, using post.status only as a fallback when there
+  // are no rows yet.
+  // Collapse multiple attempts to one row per platform (best outcome
+  // wins), then tally — see dedupePublishRowsByPlatform / countPublishStates.
+  const cardPublishesRaw = Array.isArray(post.publishes) ? post.publishes : [];
+  const cardPublishes = dedupePublishRowsByPlatform(cardPublishesRaw);
+  const cardCounts = countPublishStates(cardPublishes);
+  const {
+    posted:   cardPostedCount,
+    failed:   cardFailedCount,
+    inflight: cardInflightCount,
+    total:    cardTotalAttempted,
+  } = cardCounts;
+  // Lifecycle status + publish flags — see deriveCardStatus for the full
+  // precedence pyramid and the live-rows-over-post.status reasoning.
+  const { isPublishing, isPublished, status } = deriveCardStatus({
+    post, counts: cardCounts, hasVideo, isVideo, scheduled, isFuture, expectingRender, renderFailed,
+  });
   const STATUS_TOKENS={
     // Rendering pill matches the brand purple of the spinner dots
     // below it so the card reads as one coherent "we're working on
@@ -6152,10 +6223,12 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
     // Same reasoning for Scheduled below — same gold, same call.
     created:   {bg:"rgba(244,189,88,.97)", color:"#1a2029", label:"Created",          icon:null},
     publishing:{bg:"rgba(90,82,224,.95)",  color:"#fff",    label:"Posting",          icon:null},
-    // Partial success — at least one platform posted, at least one
-    // failed, nothing in flight. Label is set dynamically to "Posted to
-    // N of M" downstream so the agent sees the actual counts at a glance.
-    partial:   {bg:"rgba(245,158,11,.97)",  color:"#1a2029", label:"Posted partially", icon:null},
+    // NB: there is deliberately NO "partial" token. A partial outcome
+    // (some platforms posted, some failed) uses the red `publish_failed`
+    // badge below — the status pyramid never resolves to "partial", and
+    // the per-platform detail is carried by the failed-icon strip + the
+    // "Posted · IG" inline glyphs. (An amber partial badge was one card
+    // variation too many; see partialSuccess for the inline handling.)
     // Post-publish failure (distinct from render failure above). Same
     // red as `failed` so the agent's pattern-recognition is consistent
     // ("red badge = something needs attention"), but with a label that
@@ -6165,16 +6238,22 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
     // Posted — green-600 (#16a34a) instead of the brighter green-500.
     // Darker shade reads as "settled / done", quieter on the eye —
     // appropriate for a state the agent isn't actively working on.
-    published: {bg:"rgba(22,163,74,.97)",  color:"#fff",    label:"Posted",           icon:null},
+    // SOLID (no alpha): the old rgba(...,.97) let the photo behind the
+    // badge bleed through 3%, so over a dark frame the badge read darker
+    // than the published center button's solid #16a34a hover — they
+    // looked mismatched. Solid #16a34a makes badge + button hover the
+    // exact same green regardless of what's behind the badge.
+    published: {bg:"#16a34a",  color:"#fff",    label:"Posted",           icon:null},
     scheduled: {bg:"rgba(244,189,88,.97)", color:"#1a2029", label:"Scheduled",        icon:null},
     pastdue:   {bg:"rgba(220,38,38,.92)",  color:"#fff",    label:"Past due",         icon:null},
   };
   const tok=STATUS_TOKENS[status];
-  // Dynamic label for 'partial' — show actual counts ("Posted to 1 of 2")
-  // so the agent doesn't have to open the post to learn what worked.
-  const cardBadgeLabel=status==="partial"
-    ?`Posted to ${cardPostedCount} of ${cardTotalAttempted}`
-    :tok.label;
+  // Badge label is just the status token's label now — the old dynamic
+  // "1/2 Posted" partial label is gone along with the partial state. A
+  // partial outcome uses the red "Post Failed" badge; the per-platform
+  // strips (failed below the pill, succeeded under the address) carry the
+  // breakdown.
+  const cardBadgeLabel=tok.label;
   // Photo count + post-type subtitle. Video shows loop length; Carousel
   // shows photo count; Photo just says "Single photo".
   const photoCount=(post.photoOrder||[]).filter(p=>p&&p.included).length||(post.photoOrder||[]).length||0;
@@ -6279,21 +6358,32 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
             // a token-expired error needs the agent to reconnect,
             // a format error might need a re-render, a rate-limit
             // error just needs them to wait.
-            if(isPublishFailed){
+            // Use the DERIVED status (not isPublishFailed = post.status==="failed"):
+            // a PARTIAL failure (e.g. IG posted, TikTok failed) leaves
+            // post.status="published" (≥1 platform succeeded), so isPublishFailed
+            // is false — but the card badge is red "Post Failed" via the
+            // per-row isAnyPlatformFailed check. The center button must match
+            // the badge, so it keys off status==="publish_failed" and shows the
+            // retry/support affordance, not the green "posted" check.
+            if(status==="publish_failed"){
               // Progressive escalation across the failed-platforms set.
-              // We use the max retryCount across failed publish rows
-              // (each /retry endpoint hit increments by 1) so the agent's
-              // card-level retries roll the state forward predictably:
+              // We key off manualRetryCount (USER-initiated retries only),
+              // NOT retryCount. retryCount is polluted by BullMQ's internal
+              // auto-retries (attempts: 5), so a post that merely exhausted
+              // its automatic retries would otherwise jump straight to the
+              // Contact-Support terminal state with no way to retry — the
+              // exact bug this replaces. manualRetryCount increments by 1
+              // each time the agent clicks Retry (see /retry route):
               //   • 0 manual retries → red "Retry Failed Post"
               //   • 1 manual retry → red "Retry Post · 2nd Attempt"
               //   • 2+ manual retries → amber "Contact Support"
               // After 2 manual retries on top of BullMQ's 5 auto-retries
-              // (= 7 total attempts), more retries won't help — the
+              // (= up to 15 total attempts), more retries won't help — the
               // remaining failure modes (expired tokens, content
               // rejected, account suspended, platform bug) all need a
               // human, not another attempt. Escalate to support instead.
               const failedRows=cardPublishes.filter(p=>p.status==="failed");
-              const maxRetryCount=failedRows.reduce((m,p)=>Math.max(m,p.retryCount||0),0);
+              const maxRetryCount=failedRows.reduce((m,p)=>Math.max(m,(p.manualRetryCount!=null?p.manualRetryCount:0)),0);
               const inSupportState=maxRetryCount>=2;
               const hoverLabel=inSupportState
                 ?"Contact Support"
@@ -6540,9 +6630,9 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
             alignItems:center handles centering natively. Gap controls
             the breathing room between pill and strip. */}
         <div style={{position:"absolute",top:10,left:10,display:"inline-flex",flexDirection:"column",alignItems:"center",gap:5}}>
-          <div style={{minWidth:78,padding:"3px 8px",background:tok.bg,color:tok.color,borderRadius:4,fontSize:9,fontWeight:700,letterSpacing:".5px",textTransform:"uppercase",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:5,boxShadow:"0 2px 8px rgba(0,0,0,.4)",textShadow:tok.color==="#fff"?"0 1px 2px rgba(0,0,0,.2)":"none",backdropFilter:status==="draft"?"blur(4px)":"none",boxSizing:"border-box"}}>
+          <div style={{minWidth:78,padding:"3px 8px",background:tok.bg,color:tok.color,borderRadius:4,fontSize:9,fontWeight:700,letterSpacing:".5px",textTransform:"uppercase",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:5,boxShadow:"0 2px 8px rgba(0,0,0,.4)",textShadow:tok.color==="#fff"?"0 1px 2px rgba(0,0,0,.2)":"none",backdropFilter:status==="draft"?"blur(4px)":"none",boxSizing:"border-box",whiteSpace:"nowrap"}}>
             {tok.icon&&<Ic name={tok.icon} size={10}/>}
-            <span>{cardBadgeLabel}</span>
+            <span style={{whiteSpace:"nowrap"}}>{cardBadgeLabel}</span>
             {/* Inline date suffix ONLY for the scheduled state — drafts
                 with a target date get a separate "Reminder · {date}"
                 line below the banner instead (status === "draft" now
@@ -6560,7 +6650,7 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
             name + state for accessibility / hover detail. Hidden for the
             simple pre-publish states (Draft / Ready) and the all-success
             Posted case where the pill alone tells the story. */}
-        {(status==="publishing"||status==="partial"||status==="publish_failed")&&cardPublishes.length>0&&(()=>{
+        {status==="publish_failed"&&cardPublishes.length>0&&(()=>{
           // Top-strip rendering. Visual grammar split between two surfaces:
           //   • Successful platforms — surfaced inline in the bottom meta
           //     row as uncolored glyphs ("Posted May 23 · IG · FB").
@@ -6584,44 +6674,39 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
           // (Instagram → Facebook → TikTok) — same on every surface.
           const ORDER={instagram:0,facebook:1,tiktok:2};
           const failedOrInflight=cardPublishes
-            .filter(p=>p.status==="failed"||p.status==="pending"||p.status==="rendering"||p.status==="uploading")
+            .filter(p=>p.status==="failed"||isInflightPublishState(p.status))
             .sort((a,b)=>(ORDER[a.platform]??99)-(ORDER[b.platform]??99));
           if (failedOrInflight.length===0) return null;
           return (
-            // Strip rendered as a normal flex child of the parent flex-
-            // column wrapper — alignItems:center on that wrapper centers
-            // the strip horizontally under the pill regardless of label
-            // length. No more manual left anchor + transform tricks.
-            // Drop shadow added to the strip itself so the icons stand
-            // out against any photo background underneath.
-            <div style={{display:"inline-flex",alignItems:"flex-start",gap:8,color:"#fff",filter:"drop-shadow(0 2px 5px rgba(0,0,0,.85))"}}>
-              {failedOrInflight.map(p=>{
+            // Dot-separated row, centered under the badge (parent column
+            // is alignItems:center). Multiple failed platforms read as
+            // "IG · FB · TikTok", mirroring the bottom meta-row's
+            // "Posted · IG · FB" grammar. This replaced a centered
+            // column-per-platform strip with a reserved pulsing-dot slot:
+            // a publish_failed card has NO in-flight rows (status only
+            // resolves to publish_failed once everything is terminal), so
+            // that slot was always empty here — dead layout. Drop shadow
+            // keeps the glyphs legible over any photo background.
+            // translateX(2px): OPTICAL centering nudge. The strip's bounding
+            // box is already mathematically centered under the badge (verified
+            // 0px offset), but the leftmost glyph is always Instagram — a
+            // filled rounded SQUARE that carries more visual ink than the FB
+            // circle / TikTok note to its right. That pulls the row's
+            // perceived center-of-mass left, so a box-centered strip reads as
+            // shifted left. +2px compensates so it LOOKS centered under the
+            // badge. Tested across the 2- and 3-platform cases.
+            <div style={{display:"inline-flex",alignItems:"center",gap:6,color:"#fff",transform:"translateX(2px)",filter:"drop-shadow(0 2px 5px rgba(0,0,0,.85))"}}>
+              {failedOrInflight.map((p,i)=>{
                 const platformName=p.platform==="instagram"?"Instagram":p.platform==="facebook"?"Facebook":p.platform==="tiktok"?"TikTok":p.platform;
-                const inflight=p.status==="pending"||p.status==="rendering"||p.status==="uploading";
+                const inflight=isInflightPublishState(p.status);
                 const stateLabel=p.status==="failed"?"Failed":inflight?"Posting":p.status;
-                // No tile background — icons sit directly on the card's
-                // video chrome with a strong drop-shadow for separation.
-                // The red "Post Failed" pill above carries the urgency
-                // signal; these icons just identify WHICH platforms it
-                // applied to, so they can read at a quieter weight.
-                // 13px glyphs feel less shouty next to the small pill;
-                // all three glyphs normalized to fill the full 24x24
-                // viewBox in PlatformGlyph so they render at matching
-                // optical size.
                 return (
-                  <div key={p.platform} title={`${platformName} — ${stateLabel}`} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:3}}>
-                    <PlatformGlyph platform={p.platform} size={11}/>
-                    {/* Reserved 8px slot — empty for failed (red pill
-                        above carries the signal), purple pulsing dot for
-                        in-flight. Keeping a fixed-height slot means a
-                        mixed row of failed + posting platforms stays
-                        vertically aligned. */}
-                    <div style={{height:8,display:"flex",alignItems:"center",justifyContent:"center"}}>
-                      {inflight&&(
-                        <span style={{display:"block",width:5,height:5,borderRadius:"50%",background:"#a78bfa",color:"#a78bfa",animation:"v-pulse-ring 1.6s ease-out infinite"}}/>
-                      )}
-                    </div>
-                  </div>
+                  <React.Fragment key={p.platform}>
+                    {i>0&&<span aria-hidden style={{fontSize:10,lineHeight:1,opacity:.7,fontWeight:700}}>·</span>}
+                    <span title={`${platformName} — ${stateLabel}`} style={{display:"inline-flex",alignItems:"center"}}>
+                      <PlatformGlyph platform={p.platform} size={11}/>
+                    </span>
+                  </React.Fragment>
                 );
               })}
             </div>
@@ -6673,9 +6758,20 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
               the red badge — see the strip above. */}
           {(()=>{
             const fmt=(d)=>new Date(d).toLocaleDateString("en-US",{month:"short",day:"numeric"});
+            // partialSuccess = the card is red "Post Failed" BUT at least
+            // one platform actually posted. In that case the meta row reads
+            // as a SUCCESS line ("Posted May 15 · IG") for the platforms
+            // that landed — the red badge + top strip already carry the
+            // failure. Only a total failure (zero posted) reads "Failed".
+            const partialSuccess=status==="publish_failed"&&cardPostedCount>0;
             let label="Created",ts=post.createdAt;
             if(status==="published"&&post.firstPublishedAt){label="Posted";ts=post.firstPublishedAt;}
-            else if(status==="partial"){label="Posted";ts=post.firstPublishedAt||post.updatedAt||post.createdAt;}
+            // Fan-out in progress (e.g. TikTok posting after IG already
+            // landed): keep the ORIGINAL "Posted {firstPublishedAt}" date
+            // rather than reverting to "Created {createdAt}". The post was
+            // already posted; only an additional platform is in flight.
+            else if(status==="publishing"&&post.firstPublishedAt){label="Posted";ts=post.firstPublishedAt;}
+            else if(partialSuccess){label="Posted";ts=post.firstPublishedAt||post.updatedAt||post.createdAt;}
             else if(status==="scheduled"&&post.scheduledAt){label="Scheduled for";ts=post.scheduledAt;}
             else if(status==="failed"){label="Failed";ts=post.updatedAt||post.createdAt;}
             else if(status==="publish_failed"){label="Failed";ts=post.updatedAt||post.createdAt;}
@@ -6684,7 +6780,11 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
             // banner, so the meta row stays focused on the more
             // useful "when did I last save this" timestamp.
             else if(status==="draft"){label="Saved";ts=post.updatedAt||post.createdAt;}
-            const inlineIcons=(status==="published"||status==="partial")
+            // Show the succeeded-platform glyphs inline for full success,
+            // partial success (red badge but ≥1 posted), AND while a fan-out
+            // is publishing (so the already-posted platforms stay visible
+            // under the address — "Posted May 15 · IG" — while TikTok posts).
+            const inlineIcons=(status==="published"||partialSuccess||status==="publishing")
               ?cardPublishes.filter(p=>p.status==="posted")
                 .sort((a,b)=>{const O={instagram:0,facebook:1,tiktok:2};return (O[a.platform]??99)-(O[b.platform]??99);})
               :[];
@@ -6724,9 +6824,16 @@ function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRende
           looked off-rhythm, and a hover affordance should feel snappy
           rather than animated. */}
       {(()=>{
-        const isRetryHint=hoverHint==="Retry Failed Post"||hoverHint==="Retry Post · 2nd Attempt"||hoverHint==="Retry Failed Create"||hoverHint==="Retry Create · 2nd Attempt";
-        const isSupportHint=hoverHint==="Contact Support";
-        const isReadyHint=hoverHint==="Ready to Post →";
+        // Gate each hint on the card's CURRENT status. The center button
+        // sets hoverHint on mouseEnter and clears it on mouseLeave — but a
+        // click can flip the card's status (e.g. Retry → "publishing"),
+        // which unmounts the button before mouseLeave fires, stranding a
+        // stale hint ("Retry Failed Post") in the footer. Gating by status
+        // makes the stale hint vanish the instant the state changes,
+        // regardless of whether mouseLeave ever ran.
+        const isRetryHint=(status==="publish_failed"||status==="failed")&&(hoverHint==="Retry Failed Post"||hoverHint==="Retry Post · 2nd Attempt"||hoverHint==="Retry Failed Create"||hoverHint==="Retry Create · 2nd Attempt");
+        const isSupportHint=(status==="publish_failed"||status==="failed")&&hoverHint==="Contact Support";
+        const isReadyHint=status==="created"&&hoverHint==="Ready to Post →";
         const hintActive=isRetryHint||isSupportHint||isReadyHint;
         const color=isSupportHint?"#f59e0b":isRetryHint?"#ef4444":isReadyHint?"#f59e0b":"#94a3b8";
         return (
@@ -7666,6 +7773,20 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
   // Multi-platform: clicking a tile selects it. Default = first
   // platform on the post (Instagram in the typical IG-first setup).
   const[selectedPlatform,setSelectedPlatform]=React.useState(null);
+  // Fan-out queue — the set of NOT-yet-posted (idle) platforms the agent
+  // has clicked to queue for posting from the Posted modal. Default empty:
+  // opening a live post is a "view stats" action, so we never pre-select
+  // platforms the agent may have deliberately skipped (or connected after
+  // the original post). Clicking an idle tile toggles it in/out; clicking
+  // a POSTED tile clears this queue and shows that platform's stats.
+  const[selectedToPost,setSelectedToPost]=React.useState(()=>new Set());
+  // Optimistic "just fired" set — platforms the agent just clicked POST
+  // for. The publish-status poll takes a beat to create the rows, so we
+  // show the Posting dots for these immediately (rather than flashing the
+  // active platform's stats or an idle CTA in the gap). Each platform is
+  // dropped from this set the moment its real publish row appears (any
+  // non-idle state) — see the clearing effect below.
+  const[firingPlatforms,setFiringPlatforms]=React.useState(()=>new Set());
 
   // ── Column-width + height mirroring ─────────────────────────────────
   // The black wrapper (video + 24px equal padding on all 4 sides) is
@@ -7696,10 +7817,32 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
     if(wrap)ro.observe(wrap);
     return()=>ro.disconnect();
   },[]);
-  // Analytics modal — opened from the Analytics footer button when the
-  // post is published. State lives here so the modal stacks above the
-  // post detail panel; closing it leaves the detail panel intact.
-  const[analyticsOpen,setAnalyticsOpen]=React.useState(false);
+  // Analytics — opened from the Analytics footer button when the post is
+  // published. Renders as a DARK panel that slides up from the bottom to
+  // cover this modal (PostAnalyticsPanel, nested inside the modal box).
+  // Two-flag animation: `analyticsMounted` controls presence, `analyticsSlid`
+  // drives the translateY transition. Open = mount, then next-frame slide
+  // up. Close = slide down, then unmount after the transition so the panel
+  // animates out instead of vanishing.
+  const ANALYTICS_SLIDE_MS=600;
+  const[analyticsMounted,setAnalyticsMounted]=React.useState(false);
+  const[analyticsSlid,setAnalyticsSlid]=React.useState(false);
+  // The analytics drawer slides up from — and stops just above — the
+  // footer action bar, which stays visible. footerRef lets us measure the
+  // bar's height so the drawer's `bottom` lands exactly on its top edge.
+  const footerRef=React.useRef(null);
+  const[analyticsBottom,setAnalyticsBottom]=React.useState(62);
+  const openAnalytics=()=>{
+    if(footerRef.current)setAnalyticsBottom(footerRef.current.offsetHeight);
+    setAnalyticsMounted(true);
+    // rAF (×2 for safety) so the browser paints the translateY(100%)
+    // start frame before we flip to 0 — otherwise it jumps with no slide.
+    requestAnimationFrame(()=>requestAnimationFrame(()=>setAnalyticsSlid(true)));
+  };
+  const closeAnalytics=()=>{
+    setAnalyticsSlid(false);
+    setTimeout(()=>setAnalyticsMounted(false),ANALYTICS_SLIDE_MS);
+  };
   const handleDetailStart=()=>{
     const v=detailVideoRef.current;
     if(!v)return;
@@ -7856,6 +7999,11 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
       permalink:row.externalPermalink,
       error:row.errorMessage,
       rowId:row.id,
+      // postedAt — this platform's own publish timestamp. Used by the
+      // POSTED section header to surface a late-added platform's date
+      // (e.g. TikTok fanned out days after the IG/FB batch). Null until
+      // the row reaches "posted".
+      postedAt:row.postedAt||null,
       // retryCount drives the "Retrying… (2 of 5)" chip while BullMQ
       // is mid auto-retry. Set to 0 when the row has never been retried.
       retryCount:row.retryCount||0,
@@ -7872,7 +8020,20 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
   // post.status==='published') drives the "POSTED" banner.
   const livePosted=publishRows.some(r=>r&&r.status==="posted");
   const livAllPosted=publishRows.length>0&&publishRows.every(r=>r&&r.status==="posted");
-  const liveAnyInflight=publishRows.some(r=>r&&(r.status==="pending"||r.status==="rendering"||r.status==="uploading"));
+  const liveAnyInflight=publishRows.some(r=>r&&isInflightPublishState(r.status));
+  // Drop a platform from the optimistic "firing" set the moment its real
+  // publish row shows up (any non-idle state). After that the live row
+  // (pending → posted/failed) drives the body, so the optimistic dots
+  // hand off seamlessly to the polled state.
+  React.useEffect(()=>{
+    if(firingPlatforms.size===0)return;
+    setFiringPlatforms(prev=>{
+      let changed=false;const n=new Set(prev);
+      for(const pl of prev){const row=publishRows.find(r=>r.platform===pl);if(row&&row.status!=="idle"){n.delete(pl);changed=true;}}
+      return changed?n:prev;
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[publishRows]);
   const isLivelyPublished=isPublished||livAllPosted;
   // Re-derive banner status now that we have the live publishRows.
   // Order: server says published → "published". Else all live rows
@@ -7988,23 +8149,42 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
   // already live keeps its caption (which it always would; the live
   // post can't be silently rewritten), and this new platform receives
   // the same caption. No divergence risk.
-  const handlePublishSinglePlatform=async(pl)=>{
-    if(!hasVideo||!pl||!isDetailPlatformConnected(pl))return;
+  // Fan out to one OR MORE not-yet-posted platforms in a single call.
+  // Backend (publishPost → {platforms:[...]}) creates one publish row per
+  // platform and enqueues each. After firing we clear the fan-out queue so
+  // the body flips back to the active platform's stats while the new tiles
+  // go Posting → Posted via the existing publish-status polling.
+  const handlePublishPlatforms=async(pls)=>{
+    const valid=(pls||[]).filter(pl=>pl&&isDetailPlatformConnected(pl));
+    if(!hasVideo||valid.length===0)return;
     if(!window.vSocialApi?.publishPost)return;
     setPublishing(true);
+    // Optimistically flip the body to the Posting dots immediately: queue
+    // clears, the fanned platforms enter firingPlatforms, and we focus the
+    // first one so its body (now dots) is what's shown. No stats/idle-CTA
+    // flash in the gap before the publish-status poll creates the rows.
+    setSelectedToPost(new Set());
+    setFiringPlatforms(new Set(valid));
+    setSelectedPlatform(valid[0]);
     try{
-      await window.vSocialApi.publishPost(post.id,{platforms:[pl]});
-      setToast&&setToast(`Publishing to ${PLATFORM_LABELS[pl]||pl}…`,"");
+      await window.vSocialApi.publishPost(post.id,{platforms:valid});
+      const labels=valid.map(pl=>PLATFORM_LABELS[pl]||pl).join(" + ");
+      setToast&&setToast(`Publishing to ${labels}…`,"");
       setTimeout(()=>setPublishing(false),600);
       try{window.dispatchEvent(new CustomEvent("velocity:social-publish-started",{detail:{postId:post.id}}));}catch{}
-      // Don't close the modal — agent stays on this view, the tile they
-      // just published to will flip to "Posting…" via the existing
-      // publish-status polling, then to "Posted" + stats when done.
+      // Don't close the modal — agent stays on this view, the tiles they
+      // just published to flip to "Posting…" via the existing publish-
+      // status polling, then to "Posted" + stats when done.
     }catch(e){
       setToast&&setToast("Couldn't publish: "+(e?.message||"unknown error"),"");
       setPublishing(false);
+      setFiringPlatforms(new Set());  // clear optimistic dots on failure
     }
   };
+  // Back-compat single-platform wrapper (used by the idle-active fallback
+  // CTA in the per-platform body for the edge case where the *active*
+  // platform itself is idle and nothing is queued).
+  const handlePublishSinglePlatform=(pl)=>handlePublishPlatforms([pl]);
 
   const photoCount=(post.photoOrder||[]).filter(p=>p&&p.included).length||(post.photoOrder||[]).length||0;
   // Slot + crossfade math — match RecentPostCard / TONE_PRESETS /
@@ -8077,6 +8257,9 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
         display:"flex",flexDirection:"column",
         boxShadow:"0 30px 80px rgba(0,0,0,.45)",
         overflow:"hidden",
+        // Bounds the absolutely-positioned analytics slide-up layer (it
+        // uses inset:0 to match this box exactly).
+        position:"relative",
         transform:mounted?"scale(1) translateY(0)":"scale(.94) translateY(20px)",
         opacity:mounted?1:0,
         transition:"transform .4s cubic-bezier(.2,.9,.3,1.05), opacity .25s ease",
@@ -8301,8 +8484,36 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                 modal-scoped (about this whole post) rather than card-
                 scoped (about just this section). */}
             <div style={SC_CARD}>
-              <div style={SC_HDR}>
+              <div style={{...SC_HDR,position:"relative"}}>
                 <span style={SC_LBL}>{tok.label}</span>
+                {/* Late-platform date — when the selected platform posted on
+                    a DIFFERENT calendar day than the post's original publish
+                    date (e.g. TikTok fanned out days after the IG/FB batch),
+                    show that platform's own date centered in this header.
+                    For platforms that went out with the original batch the
+                    date equals the modal-header date, so we render nothing
+                    (avoids showing the same date twice). */}
+                {(()=>{
+                  if(platforms.length===0)return null;
+                  // No active posted platform during fan-out selection — hide
+                  // the late-platform date (it keys off the active posted tile).
+                  if(selectedToPost.size>0)return null;
+                  const ORDER={instagram:0,facebook:1,tiktok:2};
+                  const sortedPl=[...platforms].sort((a,b)=>(ORDER[a]??99)-(ORDER[b]??99));
+                  const activePl=selectedPlatform&&sortedPl.includes(selectedPlatform)?selectedPlatform:sortedPl[0];
+                  const ps=statusFor(activePl);
+                  if(ps.state!=="posted"||!ps.postedAt)return null;
+                  const pTs=new Date(ps.postedAt);
+                  const origTs=post.firstPublishedAt?new Date(post.firstPublishedAt):null;
+                  if(origTs&&pTs.toDateString()===origTs.toDateString())return null;
+                  const sameYear=pTs.getFullYear()===new Date().getFullYear();
+                  const dateOpts=sameYear?{month:"short",day:"numeric"}:{month:"short",day:"numeric",year:"numeric"};
+                  return (
+                    <span style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%, -50%)",fontSize:10.5,color:"#94a3b8",fontWeight:500,letterSpacing:".2px",pointerEvents:"none",whiteSpace:"nowrap"}}>
+                      {pTs.toLocaleDateString("en-US",dateOpts)} · {pTs.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}
+                    </span>
+                  );
+                })()}
                 {/* Open-on-platform icon — right edge of header. Renders
                     only when the currently selected platform has a valid
                     permalink to a live post. Click opens that URL in a
@@ -8311,11 +8522,23 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     the icon without clipping. */}
                 {(()=>{
                   if(platforms.length===0)return null;
+                  // Hide the View-on-platform linkout during fan-out selection
+                  // — there's no active posted platform to link to, and showing
+                  // it next to queued idle tiles is confusing (per the agreed
+                  // refinement). It returns when the agent clicks a posted tile.
+                  if(selectedToPost.size>0)return null;
                   const ORDER={instagram:0,facebook:1,tiktok:2};
                   const sortedPl=[...platforms].sort((a,b)=>(ORDER[a]??99)-(ORDER[b]??99));
                   const activePl=selectedPlatform&&sortedPl.includes(selectedPlatform)?selectedPlatform:sortedPl[0];
                   const ps=statusFor(activePl);
                   if(ps.state!=="posted"||!ps.permalink)return null;
+                  // Hide the linkout when the permalink is just a bare domain
+                  // (no path) — e.g. TikTok's fallback "https://www.tiktok.com/"
+                  // when no deep link could be built (SELF_ONLY/sandbox post or
+                  // username not captured at OAuth). Opening it would dump the
+                  // agent on TikTok's For You feed, not their post. Only show
+                  // the icon when the URL points at an actual post/profile.
+                  try{ if(new URL(ps.permalink).pathname.replace(/\/+$/,"")==="")return null; }catch{ return null; }
                   const platformLabel=PLATFORM_LABELS[activePl]||activePl;
                   return (
                     <Tip text={`View on ${platformLabel}`} pos="top" delay={250} portal tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
@@ -8345,13 +8568,13 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                   // Pick the effective selected platform — explicit
                   // selection wins; otherwise fall back to the first
                   // platform on the post.
-                  const activePl=selectedPlatform&&sortedPlatforms.includes(selectedPlatform)?selectedPlatform:sortedPlatforms[0];
+                  const activePl=selectedPlatform&&sortedPlatforms.includes(selectedPlatform)?selectedPlatform:(sortedPlatforms.find(p=>statusFor(p).state==="posted")||sortedPlatforms[0]);
                   const multi=sortedPlatforms.length>1;
                   return (
                 <div style={{display:"flex",justifyContent:"space-around",alignItems:"flex-start",gap:8,flexWrap:"wrap"}}>
                   {sortedPlatforms.map(pl=>{
                     const s=statusFor(pl);
-                    const inflight=s.state==="pending"||s.state==="rendering"||s.state==="uploading";
+                    const inflight=isInflightPublishState(s.state);
                     // Tile chip stays in the natural status color across
                     // auto-retries — "Posting" purple with pulsing dots
                     // while in-flight, red "Failed" only after BullMQ
@@ -8361,7 +8584,11 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     const tokP=PUBLISH_STATUS_TOKENS[s.state]||PUBLISH_STATUS_TOKENS.idle;
                     const isRetrying=s.rowId&&retryingPublish.has(s.rowId);
                     const label=PLATFORM_LABELS[pl]||pl;
-                    const isActive=multi&&pl===activePl;
+                    // When the agent is queuing idle platforms for fan-out,
+                    // NO posted tile should read as "active" — otherwise it's
+                    // ambiguous whether the posted platform is also selected.
+                    // So a posted tile is only "active" when nothing's queued.
+                    const isActive=multi&&pl===activePl&&selectedToPost.size===0;
                     const color=PLATFORM_COLORS[pl]||"#94a3b8";
                     const title=s.state==="failed"&&s.error?`${label} — ${tokP.label}: ${s.error}`:`${label} — ${tokP.label}`;
                     // hasAttempted = platform has a publish row in ANY
@@ -8401,9 +8628,17 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     // the parent post's status, so an in-flight or failed
                     // attempt always shows its state chip + retry button.
                     const editable=!isPublished&&!hasAttempted;
+                    // Idle platform in the Posted modal = connected but never
+                    // posted (no publish row). These are the fan-out
+                    // candidates: dim + "Not Posted" label until clicked,
+                    // then full color + platform name once queued.
+                    const isIdlePlatform=!editable&&s.state==="idle";
+                    const isQueued=isIdlePlatform&&selectedToPost.has(pl);
                     const dim=editable
                       ?(!platformConnected||!includedInPost)
-                      :(multi&&!isActive&&s.state!=="failed"&&!inflight);
+                      :isIdlePlatform
+                        ?!isQueued
+                        :(multi&&!isActive&&s.state!=="failed"&&!inflight);
                     // Three-tier opacity for the published view so the
                     // agent can read each tile's state without clicking:
                     //   • Active (selected) → 1.0   (full brand color)
@@ -8421,6 +8656,8 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     let tileOpacity;
                     if(editable){
                       tileOpacity=dim?.55:1;
+                    }else if(isIdlePlatform){
+                      tileOpacity=isQueued?1:.4;   // queued → full; "Not Posted" → muted
                     }else if(isActive||s.state==="failed"||inflight){
                       tileOpacity=1;
                     }else if(s.state==="posted"){
@@ -8438,7 +8675,21 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     // the retry button below handles that case.
                     const interactive=editable
                       ?(platformConnected||includedInPost)
-                      :(multi||(s.state==="posted"&&!!s.permalink));
+                      :(isIdlePlatform||multi||(s.state==="posted"&&!!s.permalink));
+                    // Posted-modal tile click:
+                    //   • idle tile  → toggle it in/out of the fan-out queue
+                    //   • posted/failed/inflight tile → view its stats AND
+                    //     clear the fan-out queue (so we don't leave other
+                    //     tiles lit full-color while peeking at stats — that
+                    //     was the agreed "one or two clicks beats confusion").
+                    const handlePostedTileClick=()=>{
+                      if(isIdlePlatform){
+                        setSelectedToPost(prev=>{const n=new Set(prev);if(n.has(pl))n.delete(pl);else n.add(pl);return n;});
+                      }else{
+                        setSelectedPlatform(pl);
+                        setSelectedToPost(new Set());
+                      }
+                    };
                     const handleEditableClick=()=>{
                       // Block toggling ON when the platform isn't
                       // connected (no account to publish to). But
@@ -8463,35 +8714,49 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     // user just wants a hint that they're clickable, not
                     // a full lift-and-shadow animation that suggests
                     // "this is the primary action."
-                    const isMultiPostedActive=!editable&&multi&&isActive;
+                    // Active posted tile stays click-inert for hover (it's
+                    // already showing its stats). Idle tiles are ALWAYS
+                    // hoverable (they're the fan-out toggles).
+                    const isMultiPostedActive=!editable&&!isIdlePlatform&&multi&&isActive;
                     const tileCursor=isMultiPostedActive?"default":(interactive?"pointer":"default");
                     const tileHoverable=interactive&&!isMultiPostedActive;
+                    // Label: "Not Posted" for an unqueued idle tile (the
+                    // explicit text signal that beats opacity alone); the
+                    // platform name otherwise (posted, or idle-and-queued).
+                    const tileLabelText=(isIdlePlatform&&!isQueued)?"Not Posted":label;
+                    // Label reads "active/bold dark" when: editable+included,
+                    // a queued idle tile, or the active posted tile.
+                    const tileLabelActive=editable?includedInPost:(isQueued||isActive);
                     const Tile=(
-                      <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:5,minWidth:64,padding:"4px 6px",borderRadius:8,transition:"opacity .18s ease",cursor:tileCursor,position:"relative",opacity:tileOpacity}}
-                        onClick={editable?handleEditableClick:(multi?()=>setSelectedPlatform(pl):undefined)}
+                      <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:5,width:78,flexShrink:0,padding:"4px 6px",borderRadius:8,transition:"opacity .18s ease",cursor:tileCursor,position:"relative",opacity:tileOpacity}}
+                        onClick={editable?handleEditableClick:handlePostedTileClick}
                         onMouseEnter={tileHoverable?(e)=>{if(tileOpacity<1)e.currentTarget.style.opacity="1";}:undefined}
                         onMouseLeave={tileHoverable?(e)=>{if(tileOpacity<1)e.currentTarget.style.opacity=String(tileOpacity);}:undefined}>
-                        <div style={{width:34,height:34,borderRadius:9,background:dim?"#cbd5e1":color,color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",boxShadow:dim?"none":"0 2px 6px rgba(0,0,0,.12)",transition:"background .18s ease"}}>
+                        <div style={{position:"relative",width:34,height:34,borderRadius:9,background:dim?"#cbd5e1":color,color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",boxShadow:dim?"none":"0 2px 6px rgba(0,0,0,.12)",transition:"background .18s ease"}}>
                           <PlatformGlyph platform={pl} size={17}/>
+                          {/* Status dot — a small corner indicator for any
+                              non-idle, non-posted state (posting = pulsing,
+                              failed = solid red). Absolutely positioned on
+                              the icon so it NEVER changes the tile's height —
+                              the chunky chip + retry button that used to sit
+                              UNDER the icon made the active tile taller than
+                              its siblings, growing the whole strip and
+                              shifting the layout. The full state (Posting
+                              dots / Failed error + Retry) now lives only in
+                              the per-platform body below. */}
+                          {/* Corner dot ONLY for the failed state. The
+                              posting (in-flight) pulse used to live here too,
+                              but it was redundant with the larger pulsing
+                              dots shown in the per-platform body below — two
+                              "still working" indicators on the same tile. The
+                              solid red FAILED dot stays: it's the only at-a-
+                              glance "this platform failed" signal on the tile
+                              when another platform's body is in focus. */}
+                          {showStateChip&&hasAttempted&&!inflight&&(
+                            <span title={title} aria-hidden style={{position:"absolute",top:-3,right:-3,width:11,height:11,borderRadius:"50%",background:tokP.dot,border:"2px solid #fff",boxShadow:"0 1px 2px rgba(0,0,0,.2)"}}/>
+                          )}
                         </div>
-                        <div style={{fontSize:11,fontWeight:(editable?includedInPost:isActive)?700:600,color:(editable?includedInPost:isActive)?"#0f1720":"#94a3b8",textAlign:"center",lineHeight:1.1,transition:"color .18s ease"}}>{label}</div>
-                        {showStateChip&&hasAttempted&&(
-                          <div title={title} style={{display:"inline-flex",alignItems:"center",gap:5,padding:"2px 7px",background:tokP.bg,border:`1px solid ${tokP.border}`,borderRadius:10,fontSize:10,fontWeight:700,color:tokP.text,textTransform:"uppercase",letterSpacing:".3px",whiteSpace:"nowrap"}}>
-                            <span aria-hidden style={{width:5,height:5,borderRadius:"50%",background:tokP.dot,animation:inflight?"v-pulse-ring 1.6s ease-out infinite":"none"}}/>
-                            <span>{tokP.label}</span>
-                          </div>
-                        )}
-                        {s.state==="failed"&&s.rowId&&(
-                          <button
-                            onClick={()=>handleRetryPublish(s.rowId,pl)}
-                            disabled={isRetrying}
-                            title={isRetrying?"Retrying…":`Retry ${label}`}
-                            style={{marginTop:2,display:"inline-flex",alignItems:"center",gap:4,padding:"3px 8px",border:"none",background:isRetrying?"#fca5a5":"#ef4444",color:"#fff",fontSize:10,fontWeight:700,letterSpacing:".3px",textTransform:"uppercase",borderRadius:5,cursor:isRetrying?"wait":"pointer"}}
-                          >
-                            <Ic name="RotateCcw" size={9}/>
-                            {isRetrying?"…":"Retry"}
-                          </button>
-                        )}
+                        <div style={{fontSize:11,fontWeight:tileLabelActive?700:600,color:tileLabelActive?"#0f1720":"#94a3b8",textAlign:"center",lineHeight:1.1,whiteSpace:"nowrap",transition:"color .18s ease"}}>{tileLabelText}</div>
                       </div>
                     );
                     // Editable (pre-publish) — wrap with a Tip that
@@ -8509,11 +8774,18 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                       );
                     }
                     if(multi){
-                      // No tooltip on multi-platform posted tiles — the
-                      // stats panel directly below makes it obvious that
-                      // clicking the tile switches which platform's
-                      // stats are shown; a redundant "View {label} stats"
-                      // tip just added visual noise.
+                      // Idle (fan-out) tiles get a tooltip so the click
+                      // affordance is discoverable ("this isn't posted —
+                      // click to queue it"). Posted tiles get none — the
+                      // stats panel below makes the selector obvious and a
+                      // "View {label} stats" tip was just noise.
+                      if(isIdlePlatform){
+                        return (
+                          <Tip key={pl} text={isQueued?`Remove ${label}`:`Post to ${label}`} pos="top" delay={250} portal tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
+                            {Tile}
+                          </Tip>
+                        );
+                      }
                       return <div key={pl}>{Tile}</div>;
                     }
                     if(s.state==="posted"&&s.permalink){
@@ -8543,48 +8815,92 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                 {isPublished&&(()=>{
                   const ORDER={instagram:0,facebook:1,tiktok:2};
                   const sortedPl=[...platforms].sort((a,b)=>(ORDER[a]??99)-(ORDER[b]??99));
-                  const activePl=selectedPlatform&&sortedPl.includes(selectedPlatform)?selectedPlatform:sortedPl[0];
+                  // Shared min-height for every per-platform body state
+                  // (posted stats / posting / failed / idle CTA / fan-out
+                  // button). Keeps the section the same height no matter
+                  // which tile is selected, so switching tiles doesn't shift
+                  // the modal. NO paddingTop — content is centered purely by
+                  // flex/grid centering (splits empty space EVENLY top/bottom).
+                  const STATS_BODY_MIN_H=56;
+                  // FAN-OUT: if the agent has queued one or more idle
+                  // platforms, the body becomes the "POST TO …" button that
+                  // fires a single multi-platform publish — taking priority
+                  // over the active platform's stats.
+                  if(selectedToPost.size>0){
+                    const queued=[...selectedToPost].sort((a,b)=>(ORDER[a]??99)-(ORDER[b]??99));
+                    return (
+                      <div style={{borderTop:"1px solid #e2e8f0",marginTop:4,minHeight:STATS_BODY_MIN_H,display:"flex",alignItems:"center",justifyContent:"center"}}>
+                        <button onClick={()=>handlePublishPlatforms(queued)} disabled={publishing||!hasVideo}
+                          style={{width:108,height:34,padding:0,fontSize:11,fontWeight:600,letterSpacing:".04em",border:"1px solid #b0b8c4",borderRadius:5,background:"#f8f9fb",color:"#a0a8b8",cursor:publishing?"wait":"pointer",opacity:publishing?.7:1,display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,transition:"all .15s",textTransform:"uppercase"}}
+                          onMouseEnter={e=>{if(publishing)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";}}
+                          onMouseLeave={e=>{e.currentTarget.style.background="#f8f9fb";e.currentTarget.style.color="#a0a8b8";e.currentTarget.style.borderColor="#b0b8c4";}}>
+                          {/* Just "POST" — the selected (full-color) tiles +
+                              the "Post to {platform}" tooltip the agent saw on
+                              selection already make the targets clear, so the
+                              platform glyphs / "to" in the button were redundant. */}
+                          <Ic name="Send" size={11}/> Post
+                        </button>
+                      </div>
+                    );
+                  }
+                  // Default active platform prefers a POSTED one so the modal
+                  // opens on real stats, not an idle "Post to …" CTA, when an
+                  // idle platform happens to sort first (e.g. IG idle, FB posted).
+                  const activePl=selectedPlatform&&sortedPl.includes(selectedPlatform)?selectedPlatform:(sortedPl.find(p=>statusFor(p).state==="posted")||sortedPl[0]);
                   if(!activePl)return null;
                   const platformLabel=PLATFORM_LABELS[activePl]||activePl;
                   const platformColor=PLATFORM_COLORS[activePl]||"#5a52e0";
                   const ps=statusFor(activePl);
-                  const inflight=ps.state==="pending"||ps.state==="rendering"||ps.state==="uploading";
+                  const inflight=isInflightPublishState(ps.state);
                   // Posted → stats strip. Values are placeholder until
                   // real Insights data flows through the Analytics
                   // endpoint — the Analytics modal already renders the
                   // real numbers, this strip is the modal's at-a-glance
                   // summary so the agent doesn't have to drill in.
                   if(ps.state==="posted"){
+                    // Each stat carries a feather-style outline icon to the
+                    // left of its label so the strip reads at a glance.
                     const STATS_BY_PLATFORM={
-                      instagram:[["Views","12.4K"],["Likes","487"],["Comments","23"],["Shares","18"]],
-                      facebook: [["Views","8.2K"], ["Likes","312"],["Comments","41"],["Shares","27"]],
-                      tiktok:   [["Views","24.8K"],["Likes","1.1K"],["Comments","87"],["Shares","134"]],
+                      instagram:[["Views","12.4K","Eye"],["Likes","487","Heart"],["Comments","23","MessageCircle"],["Shares","18","Share2"]],
+                      facebook: [["Views","8.2K","Eye"], ["Likes","312","Heart"],["Comments","41","MessageCircle"],["Shares","27","Share2"]],
+                      tiktok:   [["Views","24.8K","Eye"],["Likes","1.1K","Heart"],["Comments","87","MessageCircle"],["Shares","134","Share2"]],
                     };
                     const stats=STATS_BY_PLATFORM[activePl]||STATS_BY_PLATFORM.instagram;
                     return (
-                      <div style={{borderTop:"1px solid #eef1f6",marginTop:4,paddingTop:14,display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:8}}>
-                        {stats.map(([k,v])=>(
-                          <div key={k} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4}}>
+                      <div style={{borderTop:"1px solid #e2e8f0",marginTop:4,minHeight:STATS_BODY_MIN_H,display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:8,alignContent:"center"}}>
+                        {stats.map(([k,v,ic])=>(
+                          <div key={k} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:5}}>
                             <div style={{fontSize:17,fontWeight:600,color:"#334155",lineHeight:1,letterSpacing:"-.01em"}}>{v}</div>
-                            <div style={{fontSize:10.5,fontWeight:500,color:"#94a3b8",letterSpacing:".2px"}}>{k}</div>
+                            <div style={{display:"inline-flex",alignItems:"center",gap:4,fontSize:10.5,fontWeight:500,color:"#94a3b8",letterSpacing:".2px"}}>
+                              <Ic name={ic} size={12} style={{color:"#94a3b8"}}/>
+                              {k}
+                            </div>
                           </div>
                         ))}
                       </div>
                     );
                   }
-                  // Posting → in-flight indicator.
-                  if(inflight){
+                  // Posting → in-flight indicator. Just the pulsing dots,
+                  // no "Posting to X…" text — the highlighted platform tile
+                  // above already says which platform, so the dots alone
+                  // read as "this one's working" without the redundant label.
+                  // `activeFiring` covers the optimistic gap right after the
+                  // agent clicks POST, before the publish-status poll has
+                  // created the row (otherwise the body would flash the idle
+                  // CTA). Once the real row lands the firing set is cleared
+                  // and `inflight` takes over seamlessly.
+                  const activeFiring=firingPlatforms.has(activePl);
+                  if(inflight||activeFiring){
                     return (
-                      <div style={{borderTop:"1px solid #eef1f6",marginTop:4,paddingTop:14,display:"flex",alignItems:"center",justifyContent:"center",gap:10,padding:"14px 0 4px",color:"#5a52e0",fontSize:12.5,fontWeight:600}}>
-                        <span className="v-busydots" style={{color:"#5a52e0"}}><span/><span/><span/></span>
-                        <span>Posting to {platformLabel}…</span>
+                      <div style={{borderTop:"1px solid #e2e8f0",marginTop:4,minHeight:STATS_BODY_MIN_H,display:"flex",alignItems:"center",justifyContent:"center",color:"#5a52e0"}}>
+                        <span className="v-busydots v-busydots-lg" style={{color:"#5a52e0"}}><span/><span/><span/></span>
                       </div>
                     );
                   }
                   // Failed → error + retry button.
                   if(ps.state==="failed"){
                     return (
-                      <div style={{borderTop:"1px solid #eef1f6",marginTop:4,paddingTop:14,display:"flex",flexDirection:"column",alignItems:"center",gap:10}}>
+                      <div style={{borderTop:"1px solid #e2e8f0",marginTop:4,minHeight:STATS_BODY_MIN_H,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:10,paddingTop:8,paddingBottom:8}}>
                         <div style={{fontSize:12,color:"#dc2626",fontWeight:600,textAlign:"center",maxWidth:340,lineHeight:1.4}}>{ps.error||`${platformLabel} publish failed`}</div>
                         <button onClick={()=>ps.rowId&&handleRetryPublish(ps.rowId,activePl)} disabled={!ps.rowId} style={{padding:"7px 18px",background:"#ef4444",color:"#fff",border:"none",borderRadius:6,fontSize:12,fontWeight:700,letterSpacing:".3px",textTransform:"uppercase",cursor:"pointer",display:"inline-flex",alignItems:"center",gap:6}}>
                           <Ic name="RotateCcw" size={11}/> Retry {platformLabel}
@@ -8602,7 +8918,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                   // says everything; the prior caption was redundant and
                   // pushed the section taller than its siblings.
                   return (
-                    <div style={{borderTop:"1px solid #eef1f6",marginTop:4,paddingTop:14,display:"flex",alignItems:"center",justifyContent:"center"}}>
+                    <div style={{borderTop:"1px solid #e2e8f0",marginTop:4,minHeight:STATS_BODY_MIN_H,display:"flex",alignItems:"center",justifyContent:"center"}}>
                       <button onClick={()=>handlePublishSinglePlatform(activePl)} disabled={publishing||!hasVideo}
                         style={{width:160,height:34,padding:0,fontSize:11,fontWeight:600,letterSpacing:".04em",border:"1px solid #b0b8c4",borderRadius:5,background:"#f8f9fb",color:"#a0a8b8",cursor:publishing?"wait":"pointer",opacity:publishing?.7:1,display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,transition:"all .15s",textTransform:"uppercase"}}
                         onMouseEnter={e=>{if(publishing)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";}}
@@ -8761,7 +9077,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
             hover; everything else hovers brand indigo. Publish appears
             as the leftmost primary call-to-action only when there's
             actually something to publish. */}
-        <div style={{borderTop:"1px solid #d4d4e8",padding:"14px 24px",display:"flex",alignItems:"center",justifyContent:"center",gap:10,background:"#e6e9f0",flexShrink:0,borderRadius:"0 0 16px 16px",isolation:"isolate",boxSizing:"border-box"}}>
+        <div ref={footerRef} style={{borderTop:"1px solid #d4d4e8",padding:"14px 24px",display:"flex",alignItems:"center",justifyContent:"center",gap:10,background:"#e6e9f0",flexShrink:0,borderRadius:"0 0 16px 16px",position:"relative",zIndex:40,boxSizing:"border-box"}}>
           {(()=>{
             // Fixed width = all buttons identical, regardless of label
             // length. Centered as a group via the footer's
@@ -8806,7 +9122,14 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     header now (the caption IS the post — that's the
                     natural home for the link-out). */}
                 {isPublished&&(
-                  <button onClick={()=>setAnalyticsOpen(true)} style={footBtn} onMouseEnter={onEnter} onMouseLeave={onLeave}>
+                  // Toggles the analytics drawer. While open it stays in an
+                  // active state — purple border + purple icon/text — and a
+                  // second click closes it. (No hover swap while active so
+                  // the active styling reads clearly.)
+                  <button onClick={analyticsMounted?closeAnalytics:openAnalytics}
+                    style={analyticsMounted?{...footBtn,borderColor:"#5a52e0",color:"#5a52e0",background:"#f3f1fe"}:footBtn}
+                    onMouseEnter={analyticsMounted?undefined:onEnter}
+                    onMouseLeave={analyticsMounted?undefined:onLeave}>
                     <Ic name="Signal" size={11}/> Analytics
                   </button>
                 )}
@@ -8869,13 +9192,21 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
             );
           })()}
         </div>
+        {/* Post analytics — dark drawer that slides UP from BEHIND the
+            footer action bar (which stays pinned, in front). The drawer
+            fills the whole box (bottom:0) but sits at a LOWER z-index than
+            the footer, and reserves paddingBottom = footer height so its
+            content lands above the footer while its background passes
+            behind it — so the slide reads as emerging from under the
+            footer. NO own border-radius: the box's overflow:hidden +
+            borderRadius clips the top corners cleanly (a second radius
+            here caused a light double-arc fringe). Eased, no bounce. */}
+        {analyticsMounted&&(
+          <div style={{position:"absolute",top:0,left:0,right:0,bottom:0,paddingBottom:analyticsBottom,boxSizing:"border-box",zIndex:10,overflow:"hidden",background:"#0b0e13",transform:analyticsSlid?"translateY(0)":"translateY(100%)",transition:`transform ${ANALYTICS_SLIDE_MS}ms cubic-bezier(.4,0,.2,1)`}}>
+            <PostAnalyticsPanel post={post} platforms={platforms} statusFor={statusFor} onClose={closeAnalytics}/>
+          </div>
+        )}
       </div>
-      {/* Analytics modal — opens from the Analytics footer button (published
-          posts only). Stacks above this panel so closing it returns to the
-          post detail view rather than the landing page. */}
-      {analyticsOpen&&(
-        <AnalyticsModal post={post} platforms={platforms} statusFor={statusFor} onClose={()=>setAnalyticsOpen(false)}/>
-      )}
     </div>
   );
 }
@@ -8904,22 +9235,11 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
   const [loading,setLoading]=React.useState(true);
   const [error,setError]=React.useState(null);
   const [window_,setWindow]=React.useState("30d");
-  // Leaderboard data — fetched once when the modal opens. Refetched
-  // when the window changes since the ranking depends on the cutoff.
-  const [leaderboard,setLeaderboard]=React.useState(null);
-  const [leaderLoading,setLeaderLoading]=React.useState(true);
-  // Listing + hashtag cross-post analytics — same lifecycle as the
-  // leaderboard. Each one is a small fail-quiet network call so a
-  // backend hiccup on one section doesn't block the rest.
-  const [listingsRanking,setListingsRanking]=React.useState(null);
-  const [listingsLoading,setListingsLoading]=React.useState(true);
-  const [hashtagsRanking,setHashtagsRanking]=React.useState(null);
-  const [hashtagsLoading,setHashtagsLoading]=React.useState(true);
-  // Timing heatmap — 7×24 grid of engagement deltas bucketed by
-  // (day-of-week, hour-of-day) across all the agent's posts in the
-  // window. Drives the "When your audience is most active" section.
-  const [timingData,setTimingData]=React.useState(null);
-  const [timingLoading,setTimingLoading]=React.useState(true);
+  // NOTE: cross-post analytics (Top performers / Top listings / Top
+  // hashtags / timing heatmap) moved OUT of this per-post modal into
+  // SocialPerformanceReport (opened from the landing page) — they
+  // aggregate across ALL the agent's posts, which isn't a per-post
+  // question. This modal is now scoped to "how did THIS post do".
   // Default platform: first posted platform on the post.
   const postedPlatforms=React.useMemo(()=>{
     const ORDER={instagram:0,facebook:1,tiktok:2};
@@ -8945,66 +9265,6 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
     })();
     return()=>{cancelled=true;};
   },[post.id,activePlatform,window_]);
-
-  // Fetch the leaderboard whenever the window changes.
-  React.useEffect(()=>{
-    let cancelled=false;
-    setLeaderLoading(true);
-    (async()=>{
-      try{
-        if(!window.vSocialApi?.getInsightsLeaderboard)return;
-        const data=await window.vSocialApi.getInsightsLeaderboard({window:window_,limit:5});
-        if(!cancelled)setLeaderboard(data);
-      }catch{/* leaderboard is a nice-to-have, fail quiet */}
-      finally{if(!cancelled)setLeaderLoading(false);}
-    })();
-    return()=>{cancelled=true;};
-  },[window_]);
-
-  // Fetch listing + hashtag rankings on the same trigger as the
-  // leaderboard. Independent calls so one failing doesn't tank the others.
-  React.useEffect(()=>{
-    let cancelled=false;
-    setListingsLoading(true);
-    (async()=>{
-      try{
-        if(!window.vSocialApi?.getInsightsListings)return;
-        const data=await window.vSocialApi.getInsightsListings({window:window_,limit:5});
-        if(!cancelled)setListingsRanking(data);
-      }catch{/* fail quiet */}
-      finally{if(!cancelled)setListingsLoading(false);}
-    })();
-    return()=>{cancelled=true;};
-  },[window_]);
-  React.useEffect(()=>{
-    let cancelled=false;
-    setHashtagsLoading(true);
-    (async()=>{
-      try{
-        if(!window.vSocialApi?.getInsightsHashtags)return;
-        const data=await window.vSocialApi.getInsightsHashtags({window:window_,limit:8});
-        if(!cancelled)setHashtagsRanking(data);
-      }catch{/* fail quiet */}
-      finally{if(!cancelled)setHashtagsLoading(false);}
-    })();
-    return()=>{cancelled=true;};
-  },[window_]);
-  React.useEffect(()=>{
-    let cancelled=false;
-    setTimingLoading(true);
-    (async()=>{
-      try{
-        if(!window.vSocialApi?.getInsightsTiming)return;
-        // Heatmap is global across all platforms by default — agents
-        // want "when does my audience engage" without slicing per
-        // platform first. Per-platform timing is a future drill-down.
-        const data=await window.vSocialApi.getInsightsTiming({window:window_});
-        if(!cancelled)setTimingData(data);
-      }catch{/* fail quiet */}
-      finally{if(!cancelled)setTimingLoading(false);}
-    })();
-    return()=>{cancelled=true;};
-  },[window_]);
 
   // Headline KPIs to display per platform. Whitelist ordering — these
   // are the metrics that matter to agents (engagement-focused) in a
@@ -9039,16 +9299,6 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
     for(const h of (insights?.headline||[])){m.set(h.metric,h.value);}
     return m;
   },[insights]);
-
-  // Format large numbers compactly. 1245 → "1.2K", 28500 → "28.5K", etc.
-  const fmtCount=(n)=>{
-    if(n==null)return"—";
-    const abs=Math.abs(n);
-    if(abs<1000)return String(Math.round(n));
-    if(abs<1e6) return (n/1000).toFixed(n>=10000?0:1).replace(/\.0$/,"")+"K";
-    if(abs<1e9) return (n/1e6).toFixed(1).replace(/\.0$/,"")+"M";
-    return (n/1e9).toFixed(1).replace(/\.0$/,"")+"B";
-  };
 
   // Engagement rate = (likes + comments + shares + saves) / reach.
   // Standard formula across the industry. Falls back to plays if reach
@@ -9263,10 +9513,439 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                   );
                 })()}
               </div>
-              {/* Top performers — cross-post ranking. Helps the agent
-                  see how this post compares to their others and which
-                  listings are working. Compact list (top 5) with the
-                  current post highlighted when it appears in the ranks. */}
+              {/* Cross-post analytics (Top performers / Top listings /
+                  Top hashtags / timing heatmap) moved to
+                  SocialPerformanceReport — see note at the top of this
+                  component. This modal now ends with the post's own
+                  metrics + the data-cadence footnote. */}
+              {/* Footnote */}
+              <div style={{fontSize:11,color:"#94a3b8",textAlign:"center",padding:"4px 0",lineHeight:1.5}}>
+                Data is pulled hourly for the first 24 hours after publish, then every 6 hours. Some metrics may be delayed by the platform's own reporting cadence.
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Post Analytics Panel (dark, slide-up) ───────────────────────────
+// The per-post analytics, restyled as a DARK panel that PostDetailPanel
+// slides up from the bottom to cover the post-detail modal. Same content
+// as the (now-legacy) AnalyticsModal — headline KPIs, engagement rate,
+// peak engagement, trend chart — PLUS a performance-rank card that
+// benchmarks this post against the agent's others. Embeddable: renders to
+// fill its parent (no own backdrop); the parent owns positioning + the
+// slide transform. Deep near-black bg with lifted cards so the numbers
+// and the chart's bright lines pop.
+function PostAnalyticsPanel({post,platforms,statusFor,onClose}){
+  const BG="#0b0e13", CARD="#161c26", BORDER="#232c3a", TX="#f1f5f9", TXDIM="#94a3b8";
+  const [insights,setInsights]=React.useState(null);
+  const [loading,setLoading]=React.useState(true);
+  const [error,setError]=React.useState(null);
+  const [window_,setWindow]=React.useState("30d");
+  // Leaderboard fetched purely to compute THIS post's rank among the
+  // agent's posts for the window — we don't render the list here (that
+  // lives in the landing-page Performance report). limit 50 (the
+  // endpoint's max) so the post's true rank is found even when it's
+  // outside the top few.
+  const [leaderboard,setLeaderboard]=React.useState(null);
+  const postedPlatforms=React.useMemo(()=>{
+    const ORDER={instagram:0,facebook:1,tiktok:2};
+    return platforms.filter(pl=>statusFor(pl).state==="posted").sort((a,b)=>(ORDER[a]??99)-(ORDER[b]??99));
+  },[platforms,statusFor]);
+  const [activePlatform,setActivePlatform]=React.useState(postedPlatforms[0]||"instagram");
+
+  React.useEffect(()=>{
+    let cancelled=false;setLoading(true);setError(null);
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsights){throw new Error("API not available");}
+        const data=await window.vSocialApi.getInsights(post.id,{platform:activePlatform,window:window_});
+        if(!cancelled)setInsights(data);
+      }catch(e){if(!cancelled)setError(e?.message||"Failed to load insights");}
+      finally{if(!cancelled)setLoading(false);}
+    })();
+    return()=>{cancelled=true;};
+  },[post.id,activePlatform,window_]);
+  React.useEffect(()=>{
+    let cancelled=false;
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsightsLeaderboard)return;
+        const data=await window.vSocialApi.getInsightsLeaderboard({window:window_,limit:50});
+        if(!cancelled)setLeaderboard(data);
+      }catch{/* rank is a nice-to-have, fail quiet */}
+    })();
+    return()=>{cancelled=true;};
+  },[window_]);
+
+  const KPI_ORDER={
+    instagram:[
+      {key:"reach",label:"Reach",sub:"Unique viewers"},
+      {key:"plays",label:"Plays",sub:"Total video plays"},
+      {key:"likes",label:"Likes",sub:""},
+      {key:"comments",label:"Comments",sub:""},
+      {key:"shares",label:"Shares",sub:""},
+      {key:"saved",label:"Saves",sub:""},
+    ],
+    facebook:[
+      {key:"total_video_impressions",label:"Impressions",sub:"Total views (incl. repeats)"},
+      {key:"total_video_views",label:"Views",sub:"Unique 3+ second views"},
+      {key:"total_video_complete_views",label:"Completions",sub:"Watched to end"},
+      {key:"likes",label:"Likes",sub:""},
+      {key:"comments",label:"Comments",sub:""},
+      {key:"reactions",label:"Reactions",sub:"All emoji reactions"},
+    ],
+    tiktok:[],
+  };
+  const kpiSpec=KPI_ORDER[activePlatform]||[];
+  // Small label icon per metric — boosts scannability (Meta/Buffer-style).
+  const METRIC_ICON={
+    reach:"Eye", plays:"Play", likes:"Heart", comments:"MessageCircle", shares:"Share2", saved:"Bookmark",
+    total_video_impressions:"Eye", total_video_views:"Play", total_video_complete_views:"CheckCircle", reactions:"ThumbsUp",
+  };
+  const headlineByMetric=React.useMemo(()=>{
+    const m=new Map();
+    for(const h of (insights?.headline||[])){m.set(h.metric,h.value);}
+    return m;
+  },[insights]);
+  const engagementRate=React.useMemo(()=>{
+    const reach=headlineByMetric.get("reach")||headlineByMetric.get("total_video_views")||0;
+    if(reach<=0)return null;
+    const likes=headlineByMetric.get("likes")||0;
+    const comments=headlineByMetric.get("comments")||0;
+    const shares=headlineByMetric.get("shares")||0;
+    const saves=headlineByMetric.get("saved")||headlineByMetric.get("reactions")||0;
+    return (likes+comments+shares+saves)/reach*100;
+  },[headlineByMetric]);
+  // Rank + average engagement across the agent's posts for the window.
+  // The leaderboard returns ONE row per post (its best-performing
+  // platform), so this is a per-POST rank — match by postId only, not
+  // postId+platform (there isn't a row for every platform a post went to).
+  // That also means the rank is stable across the platform tabs, which is
+  // correct: "how does this POST rank" isn't a per-platform question.
+  const rankInfo=React.useMemo(()=>{
+    const rows=leaderboard?.leaderboard||[];
+    if(rows.length===0)return null;
+    const mine=rows.find(r=>r.postId===post.id);
+    const avg=rows.reduce((s,r)=>s+(r.engagementRate||0),0)/rows.length;
+    return {rank:mine?mine.rank:null,total:rows.length,avg};
+  },[leaderboard,post.id]);
+
+  const CHART_METRICS={instagram:["likes","comments","shares","saved"],facebook:["likes","comments","reactions"],tiktok:[]};
+  const seriesMetrics=(CHART_METRICS[activePlatform]||[]).filter(m=>(insights?.series||[]).some(s=>s.metric===m));
+  const seriesForChart=seriesMetrics.map(m=>(insights?.series||[]).find(s=>s.metric===m)).filter(Boolean);
+
+  const WINDOWS=[{key:"24h",label:"Last 24 hours"},{key:"7d",label:"Last 7 days"},{key:"30d",label:"Last 30 days"}];
+  const PLATFORM_TINT={instagram:"#f472b6",facebook:"#60a5fa",tiktok:"#cbd5e1"};
+  const tint=PLATFORM_TINT[activePlatform]||"#818cf8";
+
+  return (
+    <div style={{height:"100%",width:"100%",display:"flex",flexDirection:"column",background:BG,color:TX}}>
+      {/* Header — dark bar with a down-chevron "back to post" control,
+          title, window selector. */}
+      <div style={{padding:"14px 18px",background:"#11161f",borderBottom:`1px solid ${BORDER}`,display:"flex",alignItems:"center",gap:12,flex:"0 0 auto"}}>
+        <button onClick={onClose} title="Back to post"
+          style={{width:30,height:30,borderRadius:8,border:`1px solid ${BORDER}`,background:"#0b0e13",color:TXDIM,display:"inline-flex",alignItems:"center",justifyContent:"center",cursor:"pointer",transition:"all .15s"}}
+          onMouseEnter={e=>{e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#3b4554";}}
+          onMouseLeave={e=>{e.currentTarget.style.color=TXDIM;e.currentTarget.style.borderColor=BORDER;}}>
+          <Ic name="ChevronDown" size={16}/>
+        </button>
+        <div style={{display:"flex",flexDirection:"column"}}>
+          <span style={{fontSize:12,fontWeight:700,letterSpacing:".4px",textTransform:"uppercase",color:"#fff",display:"inline-flex",alignItems:"center",gap:7}}><Ic name="Signal" size={14}/> Analytics</span>
+          <span style={{fontSize:11,color:TXDIM,marginTop:1}}>{post.listingAddr}</span>
+        </div>
+        <div style={{marginLeft:"auto",display:"inline-flex",background:"#0b0e13",border:`1px solid ${BORDER}`,borderRadius:7,padding:2,gap:1}}>
+          {WINDOWS.map(w=>(
+            <button key={w.key} onClick={()=>setWindow(w.key)} style={{padding:"5px 10px",fontSize:11,fontWeight:600,border:"none",borderRadius:5,cursor:"pointer",background:window_===w.key?"#2a3344":"transparent",color:window_===w.key?"#fff":TXDIM,letterSpacing:".2px",transition:"all .15s"}}>{w.label.replace("Last ","")}</button>
+          ))}
+        </div>
+      </div>
+      {/* Platform tabs — centered */}
+      {postedPlatforms.length>1&&(
+        <div style={{display:"flex",justifyContent:"center",borderBottom:`1px solid ${BORDER}`,background:"#0d121a",flex:"0 0 auto"}}>
+          {postedPlatforms.map(pl=>{
+            const isActive=pl===activePlatform;
+            const plTint=PLATFORM_TINT[pl]||"#818cf8";
+            const plLabel=pl==="instagram"?"Instagram":pl==="facebook"?"Facebook":pl==="tiktok"?"TikTok":pl;
+            return (
+              <button key={pl} onClick={()=>setActivePlatform(pl)} style={{padding:"11px 20px",border:"none",background:"transparent",cursor:"pointer",display:"inline-flex",alignItems:"center",gap:8,fontSize:13,fontWeight:isActive?700:500,color:isActive?"#fff":TXDIM,borderBottom:isActive?`2px solid ${plTint}`:"2px solid transparent",transition:"color .15s, border-color .15s",marginBottom:-1}}>
+                <span style={{color:isActive?plTint:TXDIM,display:"inline-flex"}}><PlatformGlyph platform={pl} size={14}/></span>
+                {plLabel}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {/* Body */}
+      <div style={{flex:"1 1 auto",overflow:"auto",padding:"20px 22px"}}>
+        {loading?(
+          <div style={{padding:60,textAlign:"center",color:TXDIM,fontSize:13}}>Loading analytics…</div>
+        ):error?(
+          <div style={{padding:60,textAlign:"center",color:"#f87171",fontSize:13}}>{error}</div>
+        ):kpiSpec.length===0?(
+          <div style={{padding:60,textAlign:"center",color:TXDIM,fontSize:13,lineHeight:1.6}}>
+            <div style={{fontSize:32,marginBottom:8}}>📊</div>
+            <div style={{fontWeight:600,color:"#cbd5e1",marginBottom:4}}>Analytics coming soon for this platform</div>
+            <div>TikTok insights are pulled via a separate API that's part of our Tier 2 build.</div>
+          </div>
+        ):(
+          <div style={{display:"flex",flexDirection:"column",gap:16}}>
+            {/* KPI tiles — all six on ONE row (no orphaned Saves). Icon +
+                label per Meta/Buffer convention. */}
+            <div style={{display:"grid",gridTemplateColumns:`repeat(${Math.max(kpiSpec.length,1)}, minmax(0, 1fr))`,gap:10}}>
+              {kpiSpec.map(k=>{
+                const v=headlineByMetric.get(k.key);
+                const icon=METRIC_ICON[k.key];
+                return (
+                  <div key={k.key} style={{background:CARD,border:`1px solid ${BORDER}`,borderRadius:10,padding:"13px 14px"}}>
+                    <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:6,color:TXDIM}}>
+                      {icon&&<span style={{display:"inline-flex"}}><Ic name={icon} size={11}/></span>}
+                      <span style={{fontSize:10.5,fontWeight:600,textTransform:"uppercase",letterSpacing:".4px"}}>{k.label}</span>
+                    </div>
+                    <div style={{fontSize:23,fontWeight:700,color:"#fff",lineHeight:1.1}}>{fmtCount(v)}</div>
+                    {k.sub&&<div style={{fontSize:10,color:TXDIM,marginTop:4,lineHeight:1.3}}>{k.sub}</div>}
+                  </div>
+                );
+              })}
+            </div>
+            {/* Engagement rate · Performance rank · Peak engagement */}
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
+              <div style={{background:CARD,border:`1px solid ${BORDER}`,borderRadius:10,padding:"16px 18px"}}>
+                <div style={{fontSize:11,fontWeight:600,color:TXDIM,textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>Engagement Rate</div>
+                <div style={{fontSize:28,fontWeight:700,color:tint,lineHeight:1.1}}>{engagementRate==null?"—":engagementRate.toFixed(2)+"%"}</div>
+                <div style={{fontSize:11,color:TXDIM,marginTop:6,lineHeight:1.4}}>{
+                  engagementRate==null?"Engagements ÷ reach.":
+                  rankInfo&&rankInfo.avg>0?(engagementRate>=rankInfo.avg
+                    ?`${(engagementRate/rankInfo.avg).toFixed(1)}× your ${rankInfo.avg.toFixed(1)}% average — above par.`
+                    :`Below your ${rankInfo.avg.toFixed(1)}% average this period.`)
+                  :"Engagements ÷ reach. 1–3% solid, 3–6% strong, >6% exceptional."
+                }</div>
+              </div>
+              {/* Performance rank — benchmarks this post vs the agent's
+                  others for the window. #1 gets a gold "Top performer". */}
+              <div style={{background:CARD,border:`1px solid ${BORDER}`,borderRadius:10,padding:"16px 18px"}}>
+                <div style={{fontSize:11,fontWeight:600,color:TXDIM,textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>Performance Rank</div>
+                {(()=>{
+                  if(!rankInfo||rankInfo.rank==null)return <div style={{fontSize:14,color:TXDIM,marginTop:4}}>Not enough data yet</div>;
+                  const isTop=rankInfo.rank===1;
+                  return (
+                    <>
+                      <div style={{fontSize:28,fontWeight:700,lineHeight:1.1,color:isTop?"#fbbf24":"#fff",display:"inline-flex",alignItems:"baseline",gap:6}}>
+                        {isTop&&<span style={{fontSize:20}}>🏆</span>}#{rankInfo.rank}
+                        <span style={{fontSize:13,fontWeight:600,color:TXDIM}}>of {rankInfo.total}</span>
+                      </div>
+                      <div style={{fontSize:11,color:isTop?"#fbbf24":TXDIM,marginTop:6,lineHeight:1.4}}>{isTop?"Your top performer this period.":"By engagement rate, across your posts this period."}</div>
+                    </>
+                  );
+                })()}
+              </div>
+              <div style={{background:CARD,border:`1px solid ${BORDER}`,borderRadius:10,padding:"16px 18px"}}>
+                <div style={{fontSize:11,fontWeight:600,color:TXDIM,textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>Peak Engagement</div>
+                {(()=>{
+                  const likes=(insights?.series||[]).find(s=>s.metric==="likes");
+                  if(!likes||likes.points.length<2)return <div style={{fontSize:14,color:TXDIM,marginTop:4}}>Not enough data yet</div>;
+                  let peak={delta:0,t:null};
+                  for(let i=1;i<likes.points.length;i++){
+                    const d=likes.points[i].v-likes.points[i-1].v;
+                    if(d>peak.delta){peak={delta:d,t:likes.points[i].t};}
+                  }
+                  if(!peak.t)return <div style={{fontSize:14,color:TXDIM,marginTop:4}}>Steady engagement</div>;
+                  const dt=new Date(peak.t);
+                  return (
+                    <>
+                      <div style={{fontSize:24,fontWeight:700,color:"#fff",lineHeight:1.1}}>{dt.toLocaleString("en-US",{weekday:"short",hour:"numeric"})}</div>
+                      <div style={{fontSize:11,color:TXDIM,marginTop:6,lineHeight:1.4}}>+{fmtCount(peak.delta)} likes — your top window.</div>
+                    </>
+                  );
+                })()}
+              </div>
+            </div>
+            {/* Trend chart */}
+            <div style={{background:CARD,border:`1px solid ${BORDER}`,borderRadius:10,padding:"16px 18px"}}>
+              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
+                <div style={{fontSize:13,fontWeight:700,color:"#fff"}}>Engagement over time</div>
+                <div style={{display:"inline-flex",gap:12,fontSize:11,color:TXDIM}}>
+                  {seriesForChart.map((s,i)=>{
+                    const c=["#818cf8","#4ade80","#fbbf24","#f87171"][i]||"#94a3b8";
+                    const ml={likes:"Likes",comments:"Comments",shares:"Shares",saved:"Saves",reactions:"Reactions"};
+                    return <span key={s.metric} style={{display:"inline-flex",alignItems:"center",gap:5}}><span style={{width:9,height:3,background:c,borderRadius:1,display:"inline-block"}}/>{ml[s.metric]||s.metric}</span>;
+                  })}
+                </div>
+              </div>
+              {seriesForChart.length===0?(
+                <div style={{padding:30,textAlign:"center",color:TXDIM,fontSize:12}}>Not enough data yet — insights are pulled hourly and accumulate over time.</div>
+              ):(()=>{
+                const W=880,H=200,PAD={t:10,r:14,b:24,l:38};
+                const innerW=W-PAD.l-PAD.r,innerH=H-PAD.t-PAD.b;
+                const series=seriesForChart.map(s=>{
+                  const pts=s.points;const deltas=[];
+                  for(let i=1;i<pts.length;i++){deltas.push({t:new Date(pts[i].t).getTime(),v:Math.max(0,pts[i].v-pts[i-1].v)});}
+                  return {metric:s.metric,deltas};
+                });
+                let tMin=Infinity,tMax=-Infinity,vMax=0;
+                for(const s of series){for(const p of s.deltas){if(p.t<tMin)tMin=p.t;if(p.t>tMax)tMax=p.t;if(p.v>vMax)vMax=p.v;}}
+                if(!isFinite(tMin)||tMax<=tMin)return <div style={{padding:30,textAlign:"center",color:TXDIM,fontSize:12}}>Not enough data yet.</div>;
+                const vTop=Math.max(5,Math.ceil(vMax*1.1));
+                const sx=t=>PAD.l+((t-tMin)/(tMax-tMin))*innerW;
+                const sy=v=>PAD.t+innerH-(v/vTop)*innerH;
+                const colors=["#818cf8","#4ade80","#fbbf24","#f87171"];
+                const ticks=4;
+                const xTicks=Array.from({length:ticks+1},(_,i)=>tMin+(tMax-tMin)*(i/ticks));
+                const yTicks=[0,Math.round(vTop/2),vTop];
+                return (
+                  <svg width="100%" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{height:200,display:"block"}}>
+                    {yTicks.map((v,i)=>(
+                      <g key={i}>
+                        <line x1={PAD.l} y1={sy(v)} x2={W-PAD.r} y2={sy(v)} stroke="#232c3a" strokeWidth="1"/>
+                        <text x={PAD.l-6} y={sy(v)+4} fill="#94a3b8" fontSize="10" textAnchor="end" fontFamily="inherit">{fmtCount(v)}</text>
+                      </g>
+                    ))}
+                    {xTicks.map((t,i)=>{
+                      const dt=new Date(t);
+                      return <text key={i} x={sx(t)} y={H-PAD.b+15} fill="#94a3b8" fontSize="10" textAnchor="middle" fontFamily="inherit">{dt.toLocaleDateString("en-US",{month:"short",day:"numeric"})}</text>;
+                    })}
+                    {series.map((s,i)=>{
+                      if(s.deltas.length<2)return null;
+                      const d=s.deltas.map((p,idx)=>(idx===0?"M":"L")+sx(p.t)+","+sy(p.v)).join(" ");
+                      return <path key={s.metric} d={d} stroke={colors[i]||"#94a3b8"} strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"/>;
+                    })}
+                  </svg>
+                );
+              })()}
+            </div>
+            {/* Footnote */}
+            <div style={{fontSize:11,color:TXDIM,textAlign:"center",padding:"4px 0",lineHeight:1.5}}>
+              Data is pulled hourly for the first 24 hours after publish, then every 6 hours. Some metrics may be delayed by the platform's own reporting cadence.
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Performance Report (cross-post analytics) ───────────────────────
+// The agent-wide / portfolio analytics: Top performers, Top listings,
+// Top hashtags, and the best-time-to-post heatmap. These aggregate across
+// ALL the agent's posts, so they live HERE (opened from the landing page)
+// rather than inside a single post's AnalyticsModal — that modal is now
+// scoped to "how did THIS post do" only.
+//
+// Optional `currentPostId` / `currentListingId` / `currentCaption` props
+// let a caller highlight the row/tags belonging to a specific post (so
+// this same report could be opened from a post context later). When
+// omitted (the landing-page case) nothing is highlighted — it's a pure
+// portfolio view.
+function SocialPerformanceReport({onClose,currentPostId,currentListingId,currentCaption}){
+  const [window_,setWindow]=React.useState("30d");
+  const [leaderboard,setLeaderboard]=React.useState(null);
+  const [leaderLoading,setLeaderLoading]=React.useState(true);
+  const [listingsRanking,setListingsRanking]=React.useState(null);
+  const [listingsLoading,setListingsLoading]=React.useState(true);
+  const [hashtagsRanking,setHashtagsRanking]=React.useState(null);
+  const [hashtagsLoading,setHashtagsLoading]=React.useState(true);
+  const [timingData,setTimingData]=React.useState(null);
+  const [timingLoading,setTimingLoading]=React.useState(true);
+
+  // Each ranking is an independent fail-quiet call so a backend hiccup on
+  // one section doesn't block the rest. All refetch on window change.
+  React.useEffect(()=>{
+    let cancelled=false;setLeaderLoading(true);
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsightsLeaderboard)return;
+        const data=await window.vSocialApi.getInsightsLeaderboard({window:window_,limit:5});
+        if(!cancelled)setLeaderboard(data);
+      }catch{/* nice-to-have, fail quiet */}
+      finally{if(!cancelled)setLeaderLoading(false);}
+    })();
+    return()=>{cancelled=true;};
+  },[window_]);
+  React.useEffect(()=>{
+    let cancelled=false;setListingsLoading(true);
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsightsListings)return;
+        const data=await window.vSocialApi.getInsightsListings({window:window_,limit:5});
+        if(!cancelled)setListingsRanking(data);
+      }catch{/* fail quiet */}
+      finally{if(!cancelled)setListingsLoading(false);}
+    })();
+    return()=>{cancelled=true;};
+  },[window_]);
+  React.useEffect(()=>{
+    let cancelled=false;setHashtagsLoading(true);
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsightsHashtags)return;
+        const data=await window.vSocialApi.getInsightsHashtags({window:window_,limit:8});
+        if(!cancelled)setHashtagsRanking(data);
+      }catch{/* fail quiet */}
+      finally{if(!cancelled)setHashtagsLoading(false);}
+    })();
+    return()=>{cancelled=true;};
+  },[window_]);
+  React.useEffect(()=>{
+    let cancelled=false;setTimingLoading(true);
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsightsTiming)return;
+        const data=await window.vSocialApi.getInsightsTiming({window:window_});
+        if(!cancelled)setTimingData(data);
+      }catch{/* fail quiet */}
+      finally{if(!cancelled)setTimingLoading(false);}
+    })();
+    return()=>{cancelled=true;};
+  },[window_]);
+
+  const WINDOWS=[
+    {key:"24h",label:"Last 24 hours"},
+    {key:"7d", label:"Last 7 days"},
+    {key:"30d",label:"Last 30 days"},
+  ];
+  const allLoaded=!leaderLoading&&!listingsLoading&&!hashtagsLoading&&!timingLoading;
+  const anyData=(leaderboard?.leaderboard?.length||0)
+    +(listingsRanking?.listings?.length||0)
+    +(hashtagsRanking?.hashtags?.length||0)
+    +(timingData?.heatmap?.length||0)>0;
+
+  return (
+    <div onClick={onClose} style={{position:"fixed",inset:0,zIndex:2100,background:"rgba(15,23,32,.7)",backdropFilter:"blur(8px)",WebkitBackdropFilter:"blur(8px)",display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
+      <div onClick={e=>e.stopPropagation()} style={{background:"#fff",borderRadius:14,width:"100%",maxWidth:960,maxHeight:"calc(100vh - 48px)",display:"flex",flexDirection:"column",boxShadow:"0 30px 80px rgba(0,0,0,.5)",overflow:"hidden",animation:"v-fade-in .2s ease-out"}}>
+        {/* Header */}
+        <div style={{padding:"16px 22px",background:"linear-gradient(135deg, #5a52e0 0%, #8b5cf6 100%)",color:"#fff",display:"flex",alignItems:"center",gap:12}}>
+          <Ic name="Signal" size={18}/>
+          <div style={{display:"flex",flexDirection:"column"}}>
+            <span style={{fontSize:12,fontWeight:700,letterSpacing:".4px",textTransform:"uppercase"}}>Performance</span>
+            <span style={{fontSize:11,opacity:.85,marginTop:1}}>Across all your posts</span>
+          </div>
+          <div style={{marginLeft:"auto",display:"flex",alignItems:"center",gap:8}}>
+            <div style={{display:"inline-flex",background:"rgba(255,255,255,.15)",borderRadius:6,padding:2,gap:1}}>
+              {WINDOWS.map(w=>(
+                <button key={w.key} onClick={()=>setWindow(w.key)} style={{padding:"5px 10px",fontSize:11,fontWeight:600,border:"none",borderRadius:5,cursor:"pointer",background:window_===w.key?"rgba(255,255,255,.25)":"transparent",color:"#fff",letterSpacing:".2px",transition:"background .15s"}} onMouseEnter={e=>{if(window_!==w.key)e.currentTarget.style.background="rgba(255,255,255,.12)";}} onMouseLeave={e=>{if(window_!==w.key)e.currentTarget.style.background="transparent";}}>{w.label.replace("Last ","")}</button>
+              ))}
+            </div>
+            <div onClick={onClose} style={{cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:4,transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.color="#fff";e.currentTarget.style.background="rgba(255,255,255,.15)";}} onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";e.currentTarget.style.background="transparent";}}>
+              <Ic name="X" size={16}/>
+            </div>
+          </div>
+        </div>
+        {/* Body */}
+        <div style={{flex:"1 1 auto",overflow:"auto",padding:"22px 24px",background:"#f8fafc"}}>
+          {!allLoaded&&!anyData?(
+            <div style={{padding:60,textAlign:"center",color:"#94a3b8",fontSize:13}}>Loading analytics…</div>
+          ):allLoaded&&!anyData?(
+            <div style={{padding:60,textAlign:"center",color:"#94a3b8",fontSize:13,lineHeight:1.6}}>
+              <div style={{fontSize:32,marginBottom:8}}>📊</div>
+              <div style={{fontWeight:600,color:"#475569",marginBottom:4}}>No performance data yet</div>
+              <div>Insights are pulled hourly after a post publishes and accumulate over time. Publish a few posts and check back.</div>
+            </div>
+          ):(
+            <div style={{display:"flex",flexDirection:"column",gap:18}}>
+              {/* Top performers — cross-post ranking by engagement rate. */}
               {(()=>{
                 if(leaderLoading)return null;
                 const rows=leaderboard?.leaderboard||[];
@@ -9275,11 +9954,11 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                   <div style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 18px"}}>
                     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
                       <div style={{fontSize:13,fontWeight:700,color:"#0f172a"}}>Top performers</div>
-                      <div style={{fontSize:10.5,color:"#94a3b8"}}>Your top {rows.length} posts by engagement rate · {window_==="7d"?"last 7 days":window_==="30d"?"last 30 days":window_==="90d"?"last 90 days":"all time"}</div>
+                      <div style={{fontSize:10.5,color:"#94a3b8"}}>Your top {rows.length} posts by engagement rate · {window_==="7d"?"last 7 days":window_==="30d"?"last 30 days":window_==="90d"?"last 90 days":"last 24 hours"}</div>
                     </div>
                     <div style={{display:"flex",flexDirection:"column",gap:6}}>
                       {rows.map(r=>{
-                        const isCurrent=r.postId===post.id;
+                        const isCurrent=currentPostId&&r.postId===currentPostId;
                         const PLAT={instagram:{c:"#e1306c",l:"IG"},facebook:{c:"#1877f2",l:"FB"},tiktok:{c:"#000",l:"TT"}};
                         const pl=PLAT[r.platform]||{c:"#94a3b8",l:r.platform};
                         return (
@@ -9308,11 +9987,7 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                   </div>
                 );
               })()}
-              {/* Listing performance — aggregates posts by listing so
-                  the agent sees which PROPERTIES are getting the most
-                  engagement (a listing can have multiple posts). The
-                  current post's listing is highlighted if it appears in
-                  the top 5. */}
+              {/* Top listings — posts aggregated by property. */}
               {(()=>{
                 if(listingsLoading)return null;
                 const rows=listingsRanking?.listings||[];
@@ -9325,7 +10000,7 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                     </div>
                     <div style={{display:"flex",flexDirection:"column",gap:6}}>
                       {rows.map((r,i)=>{
-                        const isCurrent=post.listingId&&r.listingId===post.listingId;
+                        const isCurrent=currentListingId&&r.listingId===currentListingId;
                         return (
                           <div key={r.listingId} style={{display:"grid",gridTemplateColumns:"auto 36px 1fr auto auto",alignItems:"center",gap:12,padding:"10px 12px",borderRadius:8,background:isCurrent?"rgba(90,82,224,.08)":"#f8fafc",border:isCurrent?"1px solid #c7d2fe":"1px solid transparent"}}>
                             <div style={{fontSize:13,fontWeight:700,color:isCurrent?"#5a52e0":"#64748b",width:18,textAlign:"center"}}>{i+1}</div>
@@ -9349,20 +10024,13 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                   </div>
                 );
               })()}
-              {/* Hashtag performance — content strategy lens. Shows
-                  which hashtags drive the most reach when used in
-                  captions. Tags present in THIS post's caption get a
-                  small "in this post" marker so the agent knows which
-                  ones the current post is contributing to. */}
+              {/* Top hashtags — content-strategy lens. */}
               {(()=>{
                 if(hashtagsLoading)return null;
                 const rows=hashtagsRanking?.hashtags||[];
                 if(rows.length===0)return null;
-                // Extract hashtags from the current post's caption so
-                // we can mark which ones are "in this post". Use the
-                // same regex + casefold as the backend.
                 const currentTags=new Set();
-                const cap=(post.caption||"").toLowerCase();
+                const cap=(currentCaption||"").toLowerCase();
                 let m;
                 const re=/#([a-z0-9_]+)/g;
                 while((m=re.exec(cap))!==null){currentTags.add(m[1]);}
@@ -9387,19 +10055,13 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                   </div>
                 );
               })()}
-              {/* Best time to post heatmap — 7×24 grid showing when
-                  the agent's audience engages most. Aggregates deltas
-                  across ALL the agent's posts in the window (not just
-                  this one), since "when should I post next" is a
-                  general scheduling question, not a per-post one. */}
+              {/* Best time to post heatmap — 7×24 grid across all posts. */}
               {(()=>{
                 if(timingLoading)return null;
                 const cells=timingData?.heatmap||[];
                 if(cells.length===0)return null;
-                // Densify to 7×24 grid for easy rendering.
                 const grid=Array.from({length:7},()=>Array(24).fill(0));
                 for(const c of cells){grid[c.dayOfWeek][c.hour]=c.engagement;}
-                // Find max for color-intensity normalization.
                 let maxV=0;
                 for(let d=0;d<7;d++)for(let h=0;h<24;h++)if(grid[d][h]>maxV)maxV=grid[d][h];
                 if(maxV===0)return null;
@@ -9407,15 +10069,10 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                 const peakDow=timingData.peakDayOfWeek;
                 const peakHour=timingData.peakHour;
                 const peakValue=timingData.peakValue;
-                // Format hour as 12-hour with am/pm. 0 → 12am, 13 → 1pm.
                 const fmtHour=(h)=>{const m=h%12;return (m===0?12:m)+(h<12?"a":"p");};
-                // Color scale: low → very pale purple, high → brand purple.
-                // Uses HSL for smooth interpolation.
                 const cellColor=(v)=>{
                   if(v===0)return"#f8fafc";
-                  const t=Math.pow(v/maxV,0.5);  // sqrt for better mid-range visibility
-                  // Brand purple #5a52e0 ≈ hsl(244, 70%, 60%). Interpolate
-                  // lightness 96% (nearly white) → 50% (full saturation).
+                  const t=Math.pow(v/maxV,0.5);
                   const lightness=Math.round(96-t*46);
                   return `hsl(244, 70%, ${lightness}%)`;
                 };
@@ -9428,16 +10085,13 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                     <div style={{fontSize:11.5,color:"#475569",marginBottom:14,lineHeight:1.5}}>
                       Peak activity: <span style={{fontWeight:700,color:"#5a52e0"}}>{DAYS[peakDow]} at {fmtHour(peakHour)}</span>{" "}— {fmtCount(peakValue)} engagements happened in that window. Schedule new posts a couple hours before this for your best shot at the wave.
                     </div>
-                    {/* Heatmap grid */}
                     <div style={{display:"grid",gridTemplateColumns:"34px repeat(24, 1fr)",gap:2,fontSize:9}}>
-                      {/* Header row: hour labels */}
                       <div/>
                       {Array.from({length:24},(_,h)=>(
                         <div key={"hh_"+h} style={{textAlign:"center",color:"#94a3b8",fontWeight:600,paddingBottom:4}}>
                           {h%3===0?fmtHour(h):""}
                         </div>
                       ))}
-                      {/* Data rows: day label + 24 cells */}
                       {DAYS.map((d,dow)=>(
                         <React.Fragment key={"row_"+dow}>
                           <div style={{textAlign:"right",color:"#64748b",fontWeight:600,paddingRight:6,display:"flex",alignItems:"center",justifyContent:"flex-end",fontSize:10}}>{d}</div>
@@ -9466,10 +10120,6 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                   </div>
                 );
               })()}
-              {/* Footnote */}
-              <div style={{fontSize:11,color:"#94a3b8",textAlign:"center",padding:"4px 0",lineHeight:1.5}}>
-                Data is pulled hourly for the first 24 hours after publish, then every 6 hours. Some metrics may be delayed by the platform's own reporting cadence.
-              </div>
             </div>
           )}
         </div>
@@ -9486,7 +10136,7 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
 //     contains match). Sits flush right.
 // Filter state lives in SocialMarketingPage so URL sharing / persistence
 // can land later. v1: in-memory only.
-function SocialPostFilters({statusFilter,onStatusChange,query,onQueryChange,counts}){
+function SocialPostFilters({statusFilter,onStatusChange,query,onQueryChange,counts,onOpenReport}){
   const TABS=[
     {key:"all",      label:"All",       color:"#5a52e0"},
     {key:"draft",    label:"Drafts",    color:"#64748b"},
@@ -9527,6 +10177,9 @@ function SocialPostFilters({statusFilter,onStatusChange,query,onQueryChange,coun
           );
         })}
       </div>
+      {/* Right group: search + the Performance (cross-post report) button,
+          kept together on the controls row so they don't each claim a line. */}
+      <div style={{display:"flex",alignItems:"center",gap:10,flex:"0 0 auto"}}>
       <div style={{position:"relative",flex:"0 0 auto",minWidth:200,maxWidth:280}}>
         <span style={{position:"absolute",top:"50%",left:10,transform:"translateY(-50%)",display:"flex",pointerEvents:"none",color:"#94a3b8"}}>
           <Ic name="Search" size={13}/>
@@ -9546,6 +10199,15 @@ function SocialPostFilters({statusFilter,onStatusChange,query,onQueryChange,coun
         {query&&(
           <button onClick={()=>onQueryChange("")} title="Clear search" style={{position:"absolute",top:"50%",right:8,transform:"translateY(-50%)",width:18,height:18,borderRadius:"50%",border:"none",background:"#e2e8f0",color:"#64748b",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",padding:0}}>
             <Ic name="X" size={10}/>
+          </button>
+        )}
+      </div>
+        {onOpenReport&&(
+          <button onClick={onOpenReport} title="Open the cross-post performance report"
+            style={{display:"inline-flex",alignItems:"center",gap:7,padding:"7px 14px",fontSize:12,fontWeight:600,letterSpacing:".02em",border:"1px solid #d6d9e0",borderRadius:20,background:"#fff",color:"#475569",cursor:"pointer",whiteSpace:"nowrap",flex:"0 0 auto",transition:"all .15s"}}
+            onMouseEnter={e=>{e.currentTarget.style.borderColor="#5a52e0";e.currentTarget.style.color="#5a52e0";}}
+            onMouseLeave={e=>{e.currentTarget.style.borderColor="#d6d9e0";e.currentTarget.style.color="#475569";}}>
+            <Ic name="Signal" size={13}/> Performance
           </button>
         )}
       </div>
@@ -9585,6 +10247,11 @@ function SocialMarketingPage({listings,agent,setToast}){
   // migration that loadSocialPostsAsync does on first run still
   // works — it just doesn't paint that data on screen first.
   const[recent,setRecent]=useState([]);
+  // Cross-post Performance report (Top performers / listings / hashtags /
+  // timing heatmap) — opened from the "Performance" button by the Recent
+  // Posts header. Portfolio-wide analytics, distinct from a single post's
+  // AnalyticsModal.
+  const[reportOpen,setReportOpen]=useState(false);
   // Refresh from API on mount. Failures leave the grid empty
   // briefly; the agent can hit retry / reload if the API is down.
   React.useEffect(()=>{
@@ -9666,7 +10333,18 @@ function SocialMarketingPage({listings,agent,setToast}){
   useEffect(()=>{
     const pending=recent.some(p=>{
       const created=Date.now()-new Date(p.createdAt||0).getTime();
-      return p.postType==="video"&&!p.renderedVideoUrl&&created<3*60*1000;
+      const renderPending=p.postType==="video"&&!p.renderedVideoUrl&&created<3*60*1000;
+      // Publish in-flight — keep the grid polling so a platform fanned out
+      // from the modal (e.g. TikTok) flips the card "Posting" → "Posted" /
+      // "Post Failed" on its own after the agent closes the modal. Without
+      // this, the grid only watched RENDER-pending posts, so a modal-closed
+      // publish would sit on "Posting" until a manual reload. Bounded by
+      // updatedAt recency (15 min) so a genuinely stranded row can't poll
+      // forever — the worker updates rows reliably, this is just a backstop.
+      const updatedRecently=Date.now()-new Date(p.updatedAt||p.createdAt||0).getTime()<15*60*1000;
+      const pubInflight=updatedRecently&&Array.isArray(p.publishes)
+        &&p.publishes.some(r=>r&&isInflightPublishState(r.status));
+      return renderPending||pubInflight;
     });
     if(!pending)return;
     const t=setInterval(async()=>{
@@ -10144,19 +10822,17 @@ function SocialMarketingPage({listings,agent,setToast}){
       </div>
       {/* Recent posts grid */}
       <div style={{marginTop:36}}>
+        {/* Title row — just the heading now. The Performance button moved
+            down onto the filters/search controls row (see SocialPostFilters)
+            so it no longer claims its own line above the grid. */}
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
           <h2 style={{fontSize:14,fontWeight:700,color:"#0f1720",margin:0,letterSpacing:".2px"}}>
             Recent Posts {recent.length>0&&<span style={{color:"#64748b",fontWeight:500,marginLeft:6}}>· {recent.length}</span>}
           </h2>
-          {/* Header "+ New Post" button removed — the hero CTA right
-              above is the single primary action. Two CTAs in the same
-              viewport read as noise. If/when the grid grows past a
-              screenful, we'll add a sticky scroll-aware toolbar button
-              (Buffer/Hootsuite pattern) — Phase 2 polish. */}
         </div>
-        {/* Status chip filters + search — only show once there's
-            something to filter through. Below 3 posts the filters are
-            noise; above that they earn their pixels. */}
+        {/* Status chip filters + search + Performance — only show once
+            there's something to filter through. Below 3 posts the filters
+            are noise; above that they earn their pixels. */}
         {recent.length>=3&&(
           <SocialPostFilters
             statusFilter={statusFilter}
@@ -10164,6 +10840,7 @@ function SocialMarketingPage({listings,agent,setToast}){
             query={searchQuery}
             onQueryChange={setSearchQuery}
             counts={filterCounts}
+            onOpenReport={()=>setReportOpen(true)}
           />
         )}
         {recent.length===0?(
@@ -10230,6 +10907,11 @@ function SocialMarketingPage({listings,agent,setToast}){
           onReschedule={handleReschedule}
           setToast={setToast}
         />
+      )}
+      {/* Cross-post Performance report — portfolio-wide analytics opened
+          from the "Performance" button by the Recent Posts header. */}
+      {reportOpen&&(
+        <SocialPerformanceReport onClose={()=>setReportOpen(false)}/>
       )}
       {/* Standard ConfirmModal for post deletion. Matches the pattern
           used by Delete Contact / Delete Group / Delete Lead — red

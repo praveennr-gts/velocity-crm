@@ -93,6 +93,14 @@ export async function registerAuth(fastify: FastifyInstance): Promise<void> {
     // change without burning Azure quota every time. Same reasoning
     // as /music — public static asset, no sensitive data.
     if (req.url.startsWith('/voice-samples/')) return;
+    // /renders/* serves the rendered social-post MP4s. Public because
+    // the platforms' own servers fetch the video by URL (Meta PULL,
+    // TikTok FILE_UPLOAD download) and CANNOT send our auth headers.
+    // The single ngrok tunnel points at the API (it has to, for the
+    // OAuth callbacks), so the API — not nginx — must serve these
+    // publicly through that tunnel. Path-traversal guarded in the route
+    // handler; static media, no sensitive data.
+    if (req.url.startsWith('/renders/')) return;
     // Shotstack render webhook. Their stage tier doesn't sign callbacks,
     // so the route is unauthenticated by design. Production hardening
     // will swap to a shared-secret header check inside the route handler.

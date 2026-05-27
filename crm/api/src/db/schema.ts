@@ -269,6 +269,10 @@ export const socialPostPublishes = pgTable('social_post_publishes', {
   errorCode:           text('error_code'),
   errorMessage:        text('error_message'),
   retryCount:          integer('retry_count').notNull().default(0),
+  // User-initiated retries only (see 0013_publish_manual_retry_count.sql).
+  // Drives the card's progressive-escalation affordance; retry_count above
+  // is polluted by BullMQ auto-retries and must NOT be used for that.
+  manualRetryCount:    integer('manual_retry_count').notNull().default(0),
   nextRetryAt:         timestamp('next_retry_at', { withTimezone: true }),
 
   queuedAt:            timestamp('queued_at', { withTimezone: true }).notNull().defaultNow(),

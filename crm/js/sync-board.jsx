@@ -144,7 +144,7 @@ const MIN_SEARCH=3;
 const hasSearch=!!syncSearch&&syncSearch.length>=MIN_SEARCH;
 const prevHasSearchRef=React.useRef(hasSearch);
 React.useEffect(()=>{if(prevHasSearchRef.current&&!hasSearch){document.querySelectorAll(".kb-col .kb-cards").forEach(el=>{el.scrollTop=0;});}prevHasSearchRef.current=hasSearch;},[hasSearch]);
-const gr=useMemo(()=>{const g={};SYNC_COLS.forEach(s=>g[s]=[]);syncImported.forEach(c=>{const st=c.status==="General"?"General":(g[c.status]?c.status:null);if(st)g[st].push(c);});SYNC_COLS.forEach(s=>{const x=SYNC_DEF[s];if(x)g[s]=sortC(g[s],x.key,x.dir);});return g;},[syncImported]);
+const gr=useMemo(()=>{const g={};SYNC_COLS.forEach(s=>g[s]=[]);syncImported.forEach(c=>{const st=(c.status===""||c.status==="General")?"General":(g[c.status]?c.status:null);if(st)g[st].push(c);});SYNC_COLS.forEach(s=>{const x=SYNC_DEF[s];if(x)g[s]=sortC(g[s],x.key,x.dir);});return g;},[syncImported]);
 const gc=col=>{let c=gr[col]||[];if(hasSearch){const q=syncSearch.toLowerCase();c=c.filter(x=>matchesSearch(x,q));}if(!editingId||!c.find(x=>x.id===editingId))return c;const d=c.find(x=>x.id===editingId);return[d,...c.filter(x=>x.id!==editingId)];};
 // Filter sync contacts by search (name, company only)
 const filteredSync=useMemo(()=>{if(!hasSearch)return syncContacts;const q=syncSearch.toLowerCase();return syncContacts.filter(c=>matchesSearch(c,q));},[syncContacts,syncSearch,hasSearch]);
@@ -170,10 +170,11 @@ const handleDrop=(e,col)=>{
   e.preventDefault();setOc(null);
   if(!did)return;
   if(dfr==="sync"){
+    const colStatus=col==="General"?"":col;
     if(mode==="detailed"){
       const defType=col==="General"?"":lastTypeRef.current;
       // Draft path: contact lives in `draftImport` only; commits when modal Save fires.
-      const nc=(onCreateDraftImport||onImportSync)(did,col,defType,"");
+      const nc=(onCreateDraftImport||onImportSync)(did,colStatus,defType,"");
       const colEl=e.currentTarget.closest(".kb-col");
       const cardsEl=colEl?colEl.querySelector(".kb-cards"):null;
       const rect=e.currentTarget.getBoundingClientRect();
@@ -186,7 +187,7 @@ const handleDrop=(e,col)=>{
       const defType=col==="General"?"":lastTypeRef.current;
       setDpType(defType);
       // Draft path: contact lives in `draftImport`; commits when popup is confirmed.
-      const nc=(onCreateDraftImport||onImportSync)(did,col,defType,dpSource);
+      const nc=(onCreateDraftImport||onImportSync)(did,colStatus,defType,dpSource);
       if(!nc){setDid(null);setDfr(null);return;}
       setEditingId(nc.id);
       const colEl=e.currentTarget.closest(".kb-col");
@@ -199,12 +200,12 @@ const handleDrop=(e,col)=>{
     }else if(mode==="fast"){
       // Instant import, no popup
       const defType=col==="General"?"":lastTypeRef.current;
-      const nc=onImportSync(did,col,defType,"");
+      const nc=onImportSync(did,colStatus,defType,"");
       if(nc){capturePositions();setHighlightId(nc.id);setTimeout(()=>setHighlightId(null),1500);}
       setDid(null);setDfr(null);
     }
   }else{
-    onChangeStatus(did,col);setJd(did);setDid(null);setDfr(null);setTimeout(()=>setJd(null),1200);
+    onChangeStatus(did,col==="General"?"":col);setJd(did);setDid(null);setDfr(null);setTimeout(()=>setJd(null),1200);
   }
 };
 

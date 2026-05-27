@@ -37,7 +37,11 @@ COPY --from=builder --chown=node:node /app/static ./static
 EXPOSE 3000
 
 # Health check: container is unhealthy if /health doesn't return 200.
+# Use 127.0.0.1 (not localhost) — BusyBox wget resolves "localhost" to
+# IPv6 ::1 first, but the server binds 0.0.0.0 (IPv4), so a localhost
+# probe gets "connection refused" and the container falsely reports
+# unhealthy even though it's serving fine.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget --quiet --tries=1 --spider http://localhost:3000/health || exit 1
+  CMD wget --quiet --tries=1 --spider http://127.0.0.1:3000/health || exit 1
 
 CMD ["node", "--enable-source-maps", "dist/server.js"]

@@ -217,6 +217,10 @@ async function handleJob(job: import('bullmq').Job<SocialPublishJob>): Promise<v
       externalPostId:    result.externalPostId,
       externalPermalink: result.externalPermalink,
       postedAt:          new Date(),
+      // Clear the user-retry counter on success so a later re-publish of
+      // this same platform starts the escalation ladder fresh (mirrors
+      // render_retry_count resetting on render success).
+      manualRetryCount:  0,
     }).where(eq(schema.socialPostPublishes.id, publishRowId));
 
     // Update account last_used_at for UI freshness display.

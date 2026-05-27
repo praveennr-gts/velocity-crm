@@ -1344,6 +1344,50 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     return reply.send(createReadStream(full));
   });
 
+  // ─── Rendered video files (public) ──────────────────────────────────────
+  // GET /renders/<id>.mp4 — serves the rendered social-post MP4 the render
+  // worker wrote to the shared LOCAL storage volume (mounted read-only into
+  // this container at RENDERS_DIR).
+  //
+  // WHY THE API SERVES THIS (and not just nginx):
+  // The platforms' servers fetch the video by its PUBLIC url — Meta PULL,
+  // and our own TikTok FILE_UPLOAD path (the publish worker downloads the
+  // bytes before PUT-ing them to TikTok). In dev that public url is a
+  // single ngrok tunnel, and that tunnel MUST point at the API because the
+  // OAuth callbacks (`/oauth/<platform>/callback`) live here. nginx (the
+  // frontend) also serves /renders for the in-browser preview, but it's
+  // NOT reachable through the tunnel. So a video fetch through the public
+  // url hit the API, which had no /renders route and 401'd at the auth
+  // preHandler — every Meta/TikTok publish failed with "HTTP 401 fetching
+  // rendered video". Mirroring the /music + /voice-samples public static
+  // routes here makes the API the single public ingress. In prod
+  // PUBLIC_VIDEO_BASE_URL points at R2 and this route is unused.
+  const RENDERS_DIR = process.env.RENDERS_DIR || '/storage/renders';
+  f.get<{ Params: { file: string } }>('/renders/:file', {
+    schema: { params: z.object({ file: z.string().min(1).max(200) }) },
+  }, async (req, reply) => {
+    const { file } = req.params;
+    const safe = normalizePath(file);
+    // Path-traversal + extension guard — only flat .mp4 names, no
+    // directory separators, no parent refs.
+    if (safe.includes('..') || safe.includes('/') || safe.includes('\\') || !safe.toLowerCase().endsWith('.mp4')) {
+      return reply.notFound();
+    }
+    const full = joinPath(RENDERS_DIR, safe);
+    let stat;
+    try { stat = statSync(full); }
+    catch { return reply.notFound(); }
+    reply.header('content-type', 'video/mp4');
+    reply.header('content-length', stat.size);
+    // Rendered files are immutable (timestamped filename) — long cache.
+    reply.header('cache-control', 'public, max-age=86400');
+    // Same Helmet CORP override as /music: the browser preview loads this
+    // cross-origin (page on :8000, API on :3000) and platform fetches are
+    // cross-origin too. Static media, no sensitive headers.
+    reply.header('cross-origin-resource-policy', 'cross-origin');
+    return reply.send(createReadStream(full));
+  });
+
   // GET /social-marketing/music-tracks — list the catalog. Optional
   // ?style filters to one style. We also annotate each track with
   // `available` (true when the underlying file is on disk) so the
@@ -1659,6 +1703,7 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       errorCode:         schema.socialPostPublishes.errorCode,
       errorMessage:      schema.socialPostPublishes.errorMessage,
       retryCount:        schema.socialPostPublishes.retryCount,
+      manualRetryCount:  schema.socialPostPublishes.manualRetryCount,
       nextRetryAt:       schema.socialPostPublishes.nextRetryAt,
       queuedAt:          schema.socialPostPublishes.queuedAt,
       attemptedAt:       schema.socialPostPublishes.attemptedAt,
@@ -2363,16 +2408,22 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
       );
     }
     const account = accountRows[0]!;
+    // attempt = total publish attempts (incl. prior BullMQ auto-retries),
+    // used only to make the idempotency key unique so BullMQ accepts the
+    // new job. The progressive-escalation UI keys off manualRetryCount,
+    // which counts USER-initiated retries only.
     const attempt = (row.retryCount ?? 0) + 1;
+    const manualAttempt = (row.manualRetryCount ?? 0) + 1;
 
     // Reset row state BEFORE enqueue so the UI flips to pending the
     // moment the agent clicks — even if Redis is slow.
     await db.update(schema.socialPostPublishes).set({
-      status:       'pending',
-      errorCode:    null,
-      errorMessage: null,
-      retryCount:   attempt,
-      nextRetryAt:  null,
+      status:           'pending',
+      errorCode:        null,
+      errorMessage:     null,
+      retryCount:       attempt,
+      manualRetryCount: manualAttempt,
+      nextRetryAt:      null,
     }).where(eq(schema.socialPostPublishes.id, publishRowId));
 
     const publicVideoUrl = resolvePublicVideoUrl(post.renderedVideoUrl);

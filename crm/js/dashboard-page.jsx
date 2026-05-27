@@ -392,9 +392,11 @@ function ActiveClientsSection(props){
             return<tr key={c.id} data-active-row={c.id} className={"db-trow"+(isGlowing?" row-glow":"")} style={{background:i%2?"#f9fafb":"#fff"}}>
               <td style={{...DB_TD,...(isLast?tdFirstL:tdFirst)}} className="name-cell">
                 <div style={{display:"flex",alignItems:"center",gap:10,minWidth:0,cursor:"pointer"}} onClick={()=>onViewContact&&onViewContact(c)}>
-                  <div className="nav" style={{width:30,height:30,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:600,color:"#c0c8d4",flexShrink:0,border:"1.5px solid #e2e8f0",lineHeight:1,transition:"background .15s,border-color .15s,color .15s"}}>{dispName?dispName.split(" ").map(w=>w[0]).join("").slice(0,2):"?"}</div>
+                  <div style={{position:"relative",flexShrink:0}}>
+                    <div className="nav" style={{width:30,height:30,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:600,color:"#c0c8d4",border:"1.5px solid #e2e8f0",lineHeight:1,transition:"background .15s,border-color .15s,color .15s"}}>{dispName?dispName.split(" ").map(w=>w[0]).join("").slice(0,2):"?"}</div>
+                    {window.PresenceDot&&<window.PresenceDot email={c.email} size={8}/>}
+                  </div>
                   <div className="cname" style={{fontSize:12,fontWeight:500,color:TXTNAME,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",minWidth:0,flex:1}}>{dispName}</div>
-                  {window.PresenceDot&&<window.PresenceDot email={c.email}/>}
                   {window.UnreadDot&&<window.UnreadDot email={c.email}/>}
                 </div>
               </td>
@@ -1246,17 +1248,24 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
                     // rather than "loud warning row" — the icons carry the
                     // mismatch signal without needing color noise.
                     return (
-                      <span style={{display:"flex",alignItems:"center",gap:5,fontSize:12}}>
+                      <span className="db-amber-phone-cell" style={{display:"flex",alignItems:"center",gap:5,fontSize:12}}>
                         <Tip text="Add New Number" pos="top" portal>
                           <span className="db-phone-act-icon" onClick={e=>{e.stopPropagation();window.dispatchEvent(new CustomEvent("velocity:open-contact-edit",{detail:{contactId:c.id,pendingPhone:leadAmberPhone}}));}} style={{width:13,height:13}}>
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                            {/* Plus rendered at 15px (overflows the 13px wrapper
+                                slightly — wrapper is inline-flex centered so the
+                                extra pixels project equally on each side) so its
+                                visual mass matches the denser RotateCcw glyph
+                                rendered at 11px. */}
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                           </span>
                         </Tip>
-                        <span>{leadAmberPhone}</span>
+                        <Tip text="New Number · Add or Dismiss" pos="top" portal>
+                          <span>{leadAmberPhone}</span>
+                        </Tip>
                         {c.phone1&&(
                           <Tip text="Use Existing Number" pos="top" portal>
                             <span className="db-phone-act-icon" onClick={e=>{e.stopPropagation();setDismissedMismatchIds(p=>{const n=new Set(p);n.add(item.id);return n;});}} style={{width:13,height:13,marginLeft:3}}>
-                              <Ic name="RotateCcw" size={13}/>
+                              <Ic name="RotateCcw" size={11}/>
                             </span>
                           </Tip>
                         )}
@@ -1267,7 +1276,11 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
                 })()}
               </td>
               <td style={{...DB_TD,...(isLast&&!isGroupOpen?tdMidL:{}),whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
-                <span style={{display:"inline-flex",alignItems:"center",gap:6,color:TXT}}>
+                {/* display:flex (not inline-flex) so the wrapper anchors to
+                    the cell's left padding edge — same behavior as the Phone
+                    column above. inline-flex was leaving a small empty inline
+                    box at the start that nudged content rightward. */}
+                <span style={{display:"flex",alignItems:"center",gap:6,color:TXT}}>
                   <span style={{opacity:.5,display:"inline-flex",alignItems:"center",flexShrink:0,width:14,height:14}}>
                     {isChat
                       ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -1392,7 +1405,12 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
                           const subTdLast={boxShadow:`inset -1px 0 0 ${DB_BC}, ${bottomLine}`};
                           const radF=subIsLastInGroup?{borderRadius:"0 0 0 8px"}:{};
                           const radL=subIsLastInGroup?{borderRadius:"0 0 8px 0"}:{};
-                          const subPad="6px 16px";
+                          // Must match the parent table's cell padding
+                          // (DB_TD uses COL_PAD=14) so popup-row content lines
+                          // up horizontally with the rows behind it. Was
+                          // hardcoded to 16px, which pushed every popup cell's
+                          // content 2px right of its parent-row counterpart.
+                          const subPad="6px "+COL_PAD+"px";
                           return <tr key={og.item.id} style={{height:42}}>
                             {/* Sub-row styling mirrors WebsiteLeadsSection's popup
                                 (~line 838): keep DB_TD's default color/size so the
@@ -1417,28 +1435,33 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
                                   // clip a top-positioned tooltip under the
                                   // primary row above.
                                   return (
-                                    <span style={{display:"flex",alignItems:"center",gap:5,fontSize:12}}>
+                                    <span className="db-amber-phone-cell" style={{display:"flex",alignItems:"center",gap:5,fontSize:12}}>
                                       <Tip text="Add New Number" pos="top" portal>
                                         <span className="db-phone-act-icon" onClick={e=>{e.stopPropagation();window.dispatchEvent(new CustomEvent("velocity:open-contact-edit",{detail:{contactId:og.c.id,pendingPhone:olderAmber}}));}} style={{width:13,height:13}}>
-                                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                                         </span>
                                       </Tip>
-                                      <span>{olderAmber}</span>
+                                      <Tip text="New Number · Add or Dismiss" pos="top" portal>
+                                        <span>{olderAmber}</span>
+                                      </Tip>
                                       {og.c.phone1&&(
                                         <Tip text="Use Existing Number" pos="top" portal>
                                           <span className="db-phone-act-icon" onClick={e=>{e.stopPropagation();setDismissedMismatchIds(p=>{const n=new Set(p);n.add(og.item.id);return n;});}} style={{width:13,height:13,marginLeft:3}}>
-                                            <Ic name="RotateCcw" size={13}/>
+                                            <Ic name="RotateCcw" size={11}/>
                                           </span>
                                         </Tip>
                                       )}
                                     </span>
                                   );
                                 }
-                                return og.c.phone1||"";
+                                // Dismissed (or no mismatch) → render the contact's
+                                // phone1 with its phone-type icon so the popup row
+                                // visually matches the primary row's normal state.
+                                return og.c.phone1?<span style={{display:"flex",alignItems:"center",gap:5,fontSize:12}}><PhI type={og.c.phone1Type}/>{og.c.phone1}</span>:"";
                               })()}
                             </td>
                             <td style={{...DB_TD,padding:subPad,...subTdMid,whiteSpace:"nowrap",overflow:"hidden"}}>
-                              <span style={{display:"inline-flex",alignItems:"center",gap:6,color:TXT}}>
+                              <span style={{display:"flex",alignItems:"center",gap:6,color:TXT}}>
                                 <span style={{opacity:.5,display:"inline-flex",alignItems:"center",flexShrink:0,width:14,height:14}}>
                                   <ActIc type="Web" size={14} style={{color:"currentColor"}}/>
                                 </span>
