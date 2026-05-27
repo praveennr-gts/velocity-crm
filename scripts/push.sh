@@ -37,15 +37,29 @@ else
     [[ -z "$MSG" ]] && { echo "Aborted."; exit 0; }
 fi
 
-# Stage all tracked modifications (not untracked files / publish-linux)
+# Stage all tracked modifications
 git add -u
 
-# Also stage any new src files that should go in (but not build artifacts)
-git add crm/js/ crm/*.html crm/*.png crm/agents.html crm/offices.html 2>/dev/null || true
+# ── React frontend (source only — dist/ is gitignored and built on the server)
+git add crm/react-app/src/ 2>/dev/null || true
+git add crm/react-app/public/ 2>/dev/null || true
+git add crm/react-app/index.html 2>/dev/null || true
+git add crm/react-app/package.json crm/react-app/package-lock.json 2>/dev/null || true
+git add crm/react-app/vite.config.ts crm/react-app/tailwind.config.js \
+        crm/react-app/postcss.config.js crm/react-app/tsconfig*.json 2>/dev/null || true
+
+# ── CRM Node API
 git add crm/api/src/ 2>/dev/null || true
+
+# ── .NET API
 git add dotnet-api/src/ dotnet-api/migrations/ 2>/dev/null || true
+
+# ── Scripts + config (this file, deploy.sh, workflow.md, etc.)
 git add scripts/ 2>/dev/null || true
 git add .gitignore 2>/dev/null || true
+
+# ── Vanilla HTML app (kept for reference; nginx now serves the React build)
+git add crm/js/ crm/*.html crm/*.png crm/*.css 2>/dev/null || true
 
 echo ""
 echo "=== Staged ==="
@@ -56,4 +70,4 @@ git push origin "$BRANCH"
 
 echo ""
 echo "Done. Pushed to origin/$BRANCH"
-echo "Next: SSH to the server and run  ~/velocity-crm/scripts/deploy.sh"
+echo "Next: SSH to the server and run  ~/velocity-crm-src/scripts/deploy.sh staging"

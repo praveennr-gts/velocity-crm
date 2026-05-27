@@ -28,7 +28,7 @@ Your Windows machine  →  GitHub (jeya-dotnet-api)  →  Linux Server (172.18.5
 
 ```bash
 # 1. Push to GitHub  (Git Bash, Windows)
-./scripts/push.sh "feat: add listings filter"
+./scripts/push.sh "feat: add contact search"
 
 # 2. Deploy to server  (SSH into server)
 bash ~/velocity-crm-src/scripts/deploy.sh staging
@@ -69,9 +69,12 @@ bash ~/velocity-crm-src/scripts/deploy.sh staging
 | Changed path in git | Action on server |
 |---------------------|-----------------|
 | `dotnet-api/src/` | `dotnet publish` (self-contained) → restart `velocity-dotnet` |
-| `crm/api/src/` | `npm run build` → restart `velocity-crm` |
-| `crm/js/` or `crm/*.html` | `rsync` to `/var/www/velocity-crm` → reload nginx |
+| `crm/api/src/` | `npm run build` → restart `velocity-crm` (Fastify API) |
+| `crm/react-app/src/` or `crm/react-app/public/` | `npm ci && npm run build` (Vite) → rsync `dist/` → `/var/www/velocity-crm` → nginx reload |
 | `crm/db/migrations/` | Run new `.sql` files against the DB |
+
+> **Note:** The React app's `dist/` folder is **never committed to git** — it is always built
+> fresh on the server. Only `src/`, `public/`, and config files are committed.
 
 Re-running deploy.sh is always safe — if nothing changed since last deploy it exits immediately.
 
@@ -103,7 +106,7 @@ done
 
 # Health endpoints
 curl http://localhost:5100/health   # .NET Auth API
-curl http://localhost:3000/health   # CRM API
+curl http://localhost:3000/health   # CRM API (Node/Fastify)
 
 # View logs
 journalctl -u velocity-dotnet -n 50 --no-pager
@@ -116,11 +119,15 @@ sudo tail -50 /var/log/nginx/error.log
 ## nginx routing (velocity.gabriels.net)
 
 ```
-/                    → /var/www/velocity-crm      (static files)
+/                    → /var/www/velocity-crm      (React SPA — index.html)
 /api/auth/*          → .NET Auth API :5100
-/api/events          → CRM API :3000/events       (SSE, unbuffered)
-/api/*               → CRM API :3000
+/api/events          → CRM API :3000/events       (SSE, long-lived, no buffering)
+/api/*               → CRM API :3000              (/api prefix stripped)
 ```
+
+The first React deploy automatically patches nginx to serve `index.html` instead
+of the old `velocity_crm.html`. All client-side React Router routes (`/contacts`,
+`/leads`, etc.) fall through to `index.html` via `try_files`.
 
 ---
 
@@ -129,11 +136,27 @@ sudo tail -50 /var/log/nginx/error.log
 | File | Purpose |
 |------|---------|
 | `~/velocity-crm-src/dotnet-api/src/VelocityCRM.Api/appsettings.Production.json` | DB connection + JWT secret for .NET API |
-| `/etc/systemd/system/velocity-crm.service` | CRM API service config + env vars |
+| `/etc/systemd/system/velocity-crm.service` | CRM API service config + env vars (JWT_SECRET, DATABASE_URL, etc.) |
 | `/etc/systemd/system/velocity-dotnet.service` | .NET API service config |
 | `/etc/nginx/conf.d/velocity-domain.conf` | nginx virtual host config |
 | `/opt/velocity-crm-dotnet/` | .NET self-contained binary |
 | `~/dotnet/` | .NET 10 SDK (installed manually — Microsoft CDN blocked on this network) |
+
+---
+
+## Local development (React app)
+
+```bash
+# Start the React dev server (auto-proxies /api → localhost:3000)
+cd crm/react-app
+npm run dev
+# → http://localhost:5173
+
+# The CRM API must also be running:
+cd crm/api
+npm run dev
+# → http://localhost:3000
+```
 
 ---
 
@@ -164,4 +187,11 @@ sudo firewall-cmd --permanent --add-service=http && sudo firewall-cmd --reload
 ```bash
 rm /tmp/.velocity-last-deploy-staging
 bash ~/velocity-crm-src/scripts/deploy.sh staging
+```
+
+**React app blank page / 404 on refresh**
+```bash
+# Confirm nginx try_files points to index.html (not velocity_crm.html)
+grep -r "try_files" /etc/nginx/conf.d/ /etc/nginx/sites-enabled/
+# Should show: try_files $uri $uri/ /index.html;
 ```

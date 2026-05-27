@@ -9,10 +9,10 @@
 #
 # What it rebuilds, based on git diff since last deploy:
 #
-#   dotnet-api/src/      → dotnet publish (self-contained) + restart velocity-dotnet
-#   crm/api/src/         → npm run build + restart velocity-crm
-#   crm/js/ or crm/*.html → rsync static files to /var/www/velocity-crm + nginx reload
-#   crm/db/migrations/   → run new SQL migration files
+#   dotnet-api/src/          → dotnet publish (self-contained) + restart velocity-dotnet
+#   crm/api/src/             → npm run build + restart velocity-crm
+#   crm/react-app/src|public → npm run build (Vite) + rsync dist/ → /var/www/velocity-crm
+#   crm/db/migrations/       → run new SQL migration files
 #
 # The last-deployed commit is recorded in /tmp/.velocity-last-deploy-<ENV>
 # so re-running the script is safe and only applies new changes.
@@ -56,6 +56,7 @@ SRC_DIR="$HOME/velocity-crm-src"
 WEB_ROOT="/var/www/velocity-crm"
 DOTNET_DEPLOY="/opt/velocity-crm-dotnet"
 API_DIR="$SRC_DIR/crm/api"
+REACT_APP_DIR="$SRC_DIR/crm/react-app"
 PASS="${SUDO_PASS:-}"
 
 sudo_run() { echo "$PASS" | sudo -S bash -c "$1"; }
@@ -95,19 +96,19 @@ echo ""
 # ── Determine which components need rebuilding ────────────────────────────────
 REBUILD_DOTNET=false
 REBUILD_CRM_API=false
-SYNC_FRONTEND=false
+REBUILD_REACT=false
 RUN_MIGRATIONS=false
 
-echo "$CHANGED" | grep -q "^dotnet-api/src/"       && REBUILD_DOTNET=true    || true
+echo "$CHANGED" | grep -q "^dotnet-api/src/"       && REBUILD_DOTNET=true   || true
 echo "$CHANGED" | grep -q "^crm/api/src/"           && REBUILD_CRM_API=true  || true
-echo "$CHANGED" | grep -qE "^crm/(js/|[^/]+\.html|[^/]+\.png|[^/]+\.css)" \
-                                                     && SYNC_FRONTEND=true    || true
-echo "$CHANGED" | grep -q "^crm/db/migrations/"    && RUN_MIGRATIONS=true   || true
-$SYNC_FRONTEND && RELOAD_NGINX=true || RELOAD_NGINX=false
+echo "$CHANGED" | grep -qE \
+  "^crm/react-app/(src|public|index\.html|package\.json|vite\.config|tailwind\.config|postcss\.config)" \
+                                                     && REBUILD_REACT=true   || true
+echo "$CHANGED" | grep -q "^crm/db/migrations/"    && RUN_MIGRATIONS=true  || true
 
 echo "  Rebuild .NET API  : $REBUILD_DOTNET"
 echo "  Rebuild CRM API   : $REBUILD_CRM_API"
-echo "  Sync frontend     : $SYNC_FRONTEND"
+echo "  Rebuild React UI  : $REBUILD_REACT"
 echo "  Run DB migrations : $RUN_MIGRATIONS"
 echo ""
 
@@ -130,8 +131,6 @@ if $REBUILD_DOTNET; then
     rm -rf /tmp/dotnet-publish-new
 
     echo ">>> Running .NET DB migrations ..."
-    # Read the environment from the service env file so migrations use the same
-    # DB config as the running service (typically appsettings.Production.json).
     SVCENV=$(grep '^ASPNETCORE_ENVIRONMENT=' /etc/velocity-dotnet.env 2>/dev/null \
               | cut -d= -f2 || echo "Production")
     ASPNETCORE_ENVIRONMENT="$SVCENV" \
@@ -145,7 +144,7 @@ if $REBUILD_DOTNET; then
     echo "    $DOTNET_SERVICE: $STATUS"
 fi
 
-# ── CRM API (TypeScript) rebuild + restart ────────────────────────────────────
+# ── CRM API (TypeScript/Fastify) rebuild + restart ────────────────────────────
 if $REBUILD_CRM_API; then
     echo ">>> Building CRM API TypeScript ..."
     cd "$API_DIR"
@@ -160,21 +159,32 @@ if $REBUILD_CRM_API; then
     cd "$SRC_DIR"
 fi
 
-# ── Sync frontend static files ────────────────────────────────────────────────
-if $SYNC_FRONTEND; then
-    echo ">>> Syncing frontend to $WEB_ROOT ..."
-    sudo_run "rsync -av --checksum \
-        --exclude='api/' \
-        --exclude='db/' \
-        --exclude='render/' \
-        --exclude='node_modules/' \
-        --exclude='*.md' \
-        '$SRC_DIR/crm/' '$WEB_ROOT/'"
+# ── React frontend build + deploy ─────────────────────────────────────────────
+if $REBUILD_REACT; then
+    echo ">>> Building React frontend (Vite) ..."
+    cd "$REACT_APP_DIR"
+    npm ci --silent 2>&1 | tail -5
+    npm run build 2>&1 | tail -10
 
-    if $RELOAD_NGINX; then
-        echo ">>> Reloading nginx ..."
-        sudo_run "systemctl reload nginx"
-    fi
+    echo ">>> Deploying React build to $WEB_ROOT ..."
+    # --delete removes old vanilla-app files (velocity_crm.html etc.) on first run
+    sudo_run "rsync -a --checksum --delete \
+        --exclude='.gitkeep' \
+        '$REACT_APP_DIR/dist/' '$WEB_ROOT/'"
+
+    # Switch nginx to serve the React SPA (index.html, not velocity_crm.html).
+    # These sed commands are idempotent — safe to run on every React deploy.
+    for NGINX_CONF in /etc/nginx/conf.d/*.conf /etc/nginx/sites-enabled/default; do
+        [[ -f "$NGINX_CONF" ]] || continue
+        sudo_run "sed -i \
+            -e 's|index velocity_crm\.html[^;]*;|index index.html;|g' \
+            -e 's|try_files \\\$uri \\\$uri/ /velocity_crm\.html;|try_files \\\$uri \\\$uri/ /index.html;|g' \
+            '$NGINX_CONF'"
+    done
+
+    echo ">>> Reloading nginx ..."
+    sudo_run "systemctl reload nginx"
+    cd "$SRC_DIR"
 fi
 
 # ── DB migrations (CRM schema) ────────────────────────────────────────────────
