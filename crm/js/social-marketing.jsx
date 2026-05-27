@@ -6018,6 +6018,18 @@ function deriveCardStatus({ post, counts, hasVideo, isVideo, scheduled, isFuture
   return { isPublishing, isPublished, status };
 }
 
+// Format large numbers compactly. 1245 → "1.2K", 28500 → "28.5K", etc.
+// Module-level so both the per-post AnalyticsModal and the cross-post
+// SocialPerformanceReport share one implementation.
+function fmtCount(n) {
+  if (n == null) return "—";
+  const abs = Math.abs(n);
+  if (abs < 1000) return String(Math.round(n));
+  if (abs < 1e6)  return (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, "") + "K";
+  if (abs < 1e9)  return (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+  return (n / 1e9).toFixed(1).replace(/\.0$/, "") + "B";
+}
+
 // ── Recent posts grid card ─────────────────────────────────────────
 function RecentPostCard({post,onOpen,onDelete,onWatch,justLanded,kickingOffRender}){
   // Status lifecycle (mirrors classifyPostStatus + the detail panel
@@ -9178,22 +9190,11 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
   const [loading,setLoading]=React.useState(true);
   const [error,setError]=React.useState(null);
   const [window_,setWindow]=React.useState("30d");
-  // Leaderboard data — fetched once when the modal opens. Refetched
-  // when the window changes since the ranking depends on the cutoff.
-  const [leaderboard,setLeaderboard]=React.useState(null);
-  const [leaderLoading,setLeaderLoading]=React.useState(true);
-  // Listing + hashtag cross-post analytics — same lifecycle as the
-  // leaderboard. Each one is a small fail-quiet network call so a
-  // backend hiccup on one section doesn't block the rest.
-  const [listingsRanking,setListingsRanking]=React.useState(null);
-  const [listingsLoading,setListingsLoading]=React.useState(true);
-  const [hashtagsRanking,setHashtagsRanking]=React.useState(null);
-  const [hashtagsLoading,setHashtagsLoading]=React.useState(true);
-  // Timing heatmap — 7×24 grid of engagement deltas bucketed by
-  // (day-of-week, hour-of-day) across all the agent's posts in the
-  // window. Drives the "When your audience is most active" section.
-  const [timingData,setTimingData]=React.useState(null);
-  const [timingLoading,setTimingLoading]=React.useState(true);
+  // NOTE: cross-post analytics (Top performers / Top listings / Top
+  // hashtags / timing heatmap) moved OUT of this per-post modal into
+  // SocialPerformanceReport (opened from the landing page) — they
+  // aggregate across ALL the agent's posts, which isn't a per-post
+  // question. This modal is now scoped to "how did THIS post do".
   // Default platform: first posted platform on the post.
   const postedPlatforms=React.useMemo(()=>{
     const ORDER={instagram:0,facebook:1,tiktok:2};
@@ -9219,66 +9220,6 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
     })();
     return()=>{cancelled=true;};
   },[post.id,activePlatform,window_]);
-
-  // Fetch the leaderboard whenever the window changes.
-  React.useEffect(()=>{
-    let cancelled=false;
-    setLeaderLoading(true);
-    (async()=>{
-      try{
-        if(!window.vSocialApi?.getInsightsLeaderboard)return;
-        const data=await window.vSocialApi.getInsightsLeaderboard({window:window_,limit:5});
-        if(!cancelled)setLeaderboard(data);
-      }catch{/* leaderboard is a nice-to-have, fail quiet */}
-      finally{if(!cancelled)setLeaderLoading(false);}
-    })();
-    return()=>{cancelled=true;};
-  },[window_]);
-
-  // Fetch listing + hashtag rankings on the same trigger as the
-  // leaderboard. Independent calls so one failing doesn't tank the others.
-  React.useEffect(()=>{
-    let cancelled=false;
-    setListingsLoading(true);
-    (async()=>{
-      try{
-        if(!window.vSocialApi?.getInsightsListings)return;
-        const data=await window.vSocialApi.getInsightsListings({window:window_,limit:5});
-        if(!cancelled)setListingsRanking(data);
-      }catch{/* fail quiet */}
-      finally{if(!cancelled)setListingsLoading(false);}
-    })();
-    return()=>{cancelled=true;};
-  },[window_]);
-  React.useEffect(()=>{
-    let cancelled=false;
-    setHashtagsLoading(true);
-    (async()=>{
-      try{
-        if(!window.vSocialApi?.getInsightsHashtags)return;
-        const data=await window.vSocialApi.getInsightsHashtags({window:window_,limit:8});
-        if(!cancelled)setHashtagsRanking(data);
-      }catch{/* fail quiet */}
-      finally{if(!cancelled)setHashtagsLoading(false);}
-    })();
-    return()=>{cancelled=true;};
-  },[window_]);
-  React.useEffect(()=>{
-    let cancelled=false;
-    setTimingLoading(true);
-    (async()=>{
-      try{
-        if(!window.vSocialApi?.getInsightsTiming)return;
-        // Heatmap is global across all platforms by default — agents
-        // want "when does my audience engage" without slicing per
-        // platform first. Per-platform timing is a future drill-down.
-        const data=await window.vSocialApi.getInsightsTiming({window:window_});
-        if(!cancelled)setTimingData(data);
-      }catch{/* fail quiet */}
-      finally{if(!cancelled)setTimingLoading(false);}
-    })();
-    return()=>{cancelled=true;};
-  },[window_]);
 
   // Headline KPIs to display per platform. Whitelist ordering — these
   // are the metrics that matter to agents (engagement-focused) in a
@@ -9313,16 +9254,6 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
     for(const h of (insights?.headline||[])){m.set(h.metric,h.value);}
     return m;
   },[insights]);
-
-  // Format large numbers compactly. 1245 → "1.2K", 28500 → "28.5K", etc.
-  const fmtCount=(n)=>{
-    if(n==null)return"—";
-    const abs=Math.abs(n);
-    if(abs<1000)return String(Math.round(n));
-    if(abs<1e6) return (n/1000).toFixed(n>=10000?0:1).replace(/\.0$/,"")+"K";
-    if(abs<1e9) return (n/1e6).toFixed(1).replace(/\.0$/,"")+"M";
-    return (n/1e9).toFixed(1).replace(/\.0$/,"")+"B";
-  };
 
   // Engagement rate = (likes + comments + shares + saves) / reach.
   // Standard formula across the industry. Falls back to plays if reach
@@ -9537,10 +9468,142 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                   );
                 })()}
               </div>
-              {/* Top performers — cross-post ranking. Helps the agent
-                  see how this post compares to their others and which
-                  listings are working. Compact list (top 5) with the
-                  current post highlighted when it appears in the ranks. */}
+              {/* Cross-post analytics (Top performers / Top listings /
+                  Top hashtags / timing heatmap) moved to
+                  SocialPerformanceReport — see note at the top of this
+                  component. This modal now ends with the post's own
+                  metrics + the data-cadence footnote. */}
+              {/* Footnote */}
+              <div style={{fontSize:11,color:"#94a3b8",textAlign:"center",padding:"4px 0",lineHeight:1.5}}>
+                Data is pulled hourly for the first 24 hours after publish, then every 6 hours. Some metrics may be delayed by the platform's own reporting cadence.
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Performance Report (cross-post analytics) ───────────────────────
+// The agent-wide / portfolio analytics: Top performers, Top listings,
+// Top hashtags, and the best-time-to-post heatmap. These aggregate across
+// ALL the agent's posts, so they live HERE (opened from the landing page)
+// rather than inside a single post's AnalyticsModal — that modal is now
+// scoped to "how did THIS post do" only.
+//
+// Optional `currentPostId` / `currentListingId` / `currentCaption` props
+// let a caller highlight the row/tags belonging to a specific post (so
+// this same report could be opened from a post context later). When
+// omitted (the landing-page case) nothing is highlighted — it's a pure
+// portfolio view.
+function SocialPerformanceReport({onClose,currentPostId,currentListingId,currentCaption}){
+  const [window_,setWindow]=React.useState("30d");
+  const [leaderboard,setLeaderboard]=React.useState(null);
+  const [leaderLoading,setLeaderLoading]=React.useState(true);
+  const [listingsRanking,setListingsRanking]=React.useState(null);
+  const [listingsLoading,setListingsLoading]=React.useState(true);
+  const [hashtagsRanking,setHashtagsRanking]=React.useState(null);
+  const [hashtagsLoading,setHashtagsLoading]=React.useState(true);
+  const [timingData,setTimingData]=React.useState(null);
+  const [timingLoading,setTimingLoading]=React.useState(true);
+
+  // Each ranking is an independent fail-quiet call so a backend hiccup on
+  // one section doesn't block the rest. All refetch on window change.
+  React.useEffect(()=>{
+    let cancelled=false;setLeaderLoading(true);
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsightsLeaderboard)return;
+        const data=await window.vSocialApi.getInsightsLeaderboard({window:window_,limit:5});
+        if(!cancelled)setLeaderboard(data);
+      }catch{/* nice-to-have, fail quiet */}
+      finally{if(!cancelled)setLeaderLoading(false);}
+    })();
+    return()=>{cancelled=true;};
+  },[window_]);
+  React.useEffect(()=>{
+    let cancelled=false;setListingsLoading(true);
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsightsListings)return;
+        const data=await window.vSocialApi.getInsightsListings({window:window_,limit:5});
+        if(!cancelled)setListingsRanking(data);
+      }catch{/* fail quiet */}
+      finally{if(!cancelled)setListingsLoading(false);}
+    })();
+    return()=>{cancelled=true;};
+  },[window_]);
+  React.useEffect(()=>{
+    let cancelled=false;setHashtagsLoading(true);
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsightsHashtags)return;
+        const data=await window.vSocialApi.getInsightsHashtags({window:window_,limit:8});
+        if(!cancelled)setHashtagsRanking(data);
+      }catch{/* fail quiet */}
+      finally{if(!cancelled)setHashtagsLoading(false);}
+    })();
+    return()=>{cancelled=true;};
+  },[window_]);
+  React.useEffect(()=>{
+    let cancelled=false;setTimingLoading(true);
+    (async()=>{
+      try{
+        if(!window.vSocialApi?.getInsightsTiming)return;
+        const data=await window.vSocialApi.getInsightsTiming({window:window_});
+        if(!cancelled)setTimingData(data);
+      }catch{/* fail quiet */}
+      finally{if(!cancelled)setTimingLoading(false);}
+    })();
+    return()=>{cancelled=true;};
+  },[window_]);
+
+  const WINDOWS=[
+    {key:"24h",label:"Last 24 hours"},
+    {key:"7d", label:"Last 7 days"},
+    {key:"30d",label:"Last 30 days"},
+  ];
+  const allLoaded=!leaderLoading&&!listingsLoading&&!hashtagsLoading&&!timingLoading;
+  const anyData=(leaderboard?.leaderboard?.length||0)
+    +(listingsRanking?.listings?.length||0)
+    +(hashtagsRanking?.hashtags?.length||0)
+    +(timingData?.heatmap?.length||0)>0;
+
+  return (
+    <div onClick={onClose} style={{position:"fixed",inset:0,zIndex:2100,background:"rgba(15,23,32,.7)",backdropFilter:"blur(8px)",WebkitBackdropFilter:"blur(8px)",display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
+      <div onClick={e=>e.stopPropagation()} style={{background:"#fff",borderRadius:14,width:"100%",maxWidth:960,maxHeight:"calc(100vh - 48px)",display:"flex",flexDirection:"column",boxShadow:"0 30px 80px rgba(0,0,0,.5)",overflow:"hidden",animation:"v-fade-in .2s ease-out"}}>
+        {/* Header */}
+        <div style={{padding:"16px 22px",background:"linear-gradient(135deg, #5a52e0 0%, #8b5cf6 100%)",color:"#fff",display:"flex",alignItems:"center",gap:12}}>
+          <Ic name="Signal" size={18}/>
+          <div style={{display:"flex",flexDirection:"column"}}>
+            <span style={{fontSize:12,fontWeight:700,letterSpacing:".4px",textTransform:"uppercase"}}>Performance</span>
+            <span style={{fontSize:11,opacity:.85,marginTop:1}}>Across all your posts</span>
+          </div>
+          <div style={{marginLeft:"auto",display:"flex",alignItems:"center",gap:8}}>
+            <div style={{display:"inline-flex",background:"rgba(255,255,255,.15)",borderRadius:6,padding:2,gap:1}}>
+              {WINDOWS.map(w=>(
+                <button key={w.key} onClick={()=>setWindow(w.key)} style={{padding:"5px 10px",fontSize:11,fontWeight:600,border:"none",borderRadius:5,cursor:"pointer",background:window_===w.key?"rgba(255,255,255,.25)":"transparent",color:"#fff",letterSpacing:".2px",transition:"background .15s"}} onMouseEnter={e=>{if(window_!==w.key)e.currentTarget.style.background="rgba(255,255,255,.12)";}} onMouseLeave={e=>{if(window_!==w.key)e.currentTarget.style.background="transparent";}}>{w.label.replace("Last ","")}</button>
+              ))}
+            </div>
+            <div onClick={onClose} style={{cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:4,transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.color="#fff";e.currentTarget.style.background="rgba(255,255,255,.15)";}} onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";e.currentTarget.style.background="transparent";}}>
+              <Ic name="X" size={16}/>
+            </div>
+          </div>
+        </div>
+        {/* Body */}
+        <div style={{flex:"1 1 auto",overflow:"auto",padding:"22px 24px",background:"#f8fafc"}}>
+          {!allLoaded&&!anyData?(
+            <div style={{padding:60,textAlign:"center",color:"#94a3b8",fontSize:13}}>Loading analytics…</div>
+          ):allLoaded&&!anyData?(
+            <div style={{padding:60,textAlign:"center",color:"#94a3b8",fontSize:13,lineHeight:1.6}}>
+              <div style={{fontSize:32,marginBottom:8}}>📊</div>
+              <div style={{fontWeight:600,color:"#475569",marginBottom:4}}>No performance data yet</div>
+              <div>Insights are pulled hourly after a post publishes and accumulate over time. Publish a few posts and check back.</div>
+            </div>
+          ):(
+            <div style={{display:"flex",flexDirection:"column",gap:18}}>
+              {/* Top performers — cross-post ranking by engagement rate. */}
               {(()=>{
                 if(leaderLoading)return null;
                 const rows=leaderboard?.leaderboard||[];
@@ -9549,11 +9612,11 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                   <div style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 18px"}}>
                     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
                       <div style={{fontSize:13,fontWeight:700,color:"#0f172a"}}>Top performers</div>
-                      <div style={{fontSize:10.5,color:"#94a3b8"}}>Your top {rows.length} posts by engagement rate · {window_==="7d"?"last 7 days":window_==="30d"?"last 30 days":window_==="90d"?"last 90 days":"all time"}</div>
+                      <div style={{fontSize:10.5,color:"#94a3b8"}}>Your top {rows.length} posts by engagement rate · {window_==="7d"?"last 7 days":window_==="30d"?"last 30 days":window_==="90d"?"last 90 days":"last 24 hours"}</div>
                     </div>
                     <div style={{display:"flex",flexDirection:"column",gap:6}}>
                       {rows.map(r=>{
-                        const isCurrent=r.postId===post.id;
+                        const isCurrent=currentPostId&&r.postId===currentPostId;
                         const PLAT={instagram:{c:"#e1306c",l:"IG"},facebook:{c:"#1877f2",l:"FB"},tiktok:{c:"#000",l:"TT"}};
                         const pl=PLAT[r.platform]||{c:"#94a3b8",l:r.platform};
                         return (
@@ -9582,11 +9645,7 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                   </div>
                 );
               })()}
-              {/* Listing performance — aggregates posts by listing so
-                  the agent sees which PROPERTIES are getting the most
-                  engagement (a listing can have multiple posts). The
-                  current post's listing is highlighted if it appears in
-                  the top 5. */}
+              {/* Top listings — posts aggregated by property. */}
               {(()=>{
                 if(listingsLoading)return null;
                 const rows=listingsRanking?.listings||[];
@@ -9599,7 +9658,7 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                     </div>
                     <div style={{display:"flex",flexDirection:"column",gap:6}}>
                       {rows.map((r,i)=>{
-                        const isCurrent=post.listingId&&r.listingId===post.listingId;
+                        const isCurrent=currentListingId&&r.listingId===currentListingId;
                         return (
                           <div key={r.listingId} style={{display:"grid",gridTemplateColumns:"auto 36px 1fr auto auto",alignItems:"center",gap:12,padding:"10px 12px",borderRadius:8,background:isCurrent?"rgba(90,82,224,.08)":"#f8fafc",border:isCurrent?"1px solid #c7d2fe":"1px solid transparent"}}>
                             <div style={{fontSize:13,fontWeight:700,color:isCurrent?"#5a52e0":"#64748b",width:18,textAlign:"center"}}>{i+1}</div>
@@ -9623,20 +9682,13 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                   </div>
                 );
               })()}
-              {/* Hashtag performance — content strategy lens. Shows
-                  which hashtags drive the most reach when used in
-                  captions. Tags present in THIS post's caption get a
-                  small "in this post" marker so the agent knows which
-                  ones the current post is contributing to. */}
+              {/* Top hashtags — content-strategy lens. */}
               {(()=>{
                 if(hashtagsLoading)return null;
                 const rows=hashtagsRanking?.hashtags||[];
                 if(rows.length===0)return null;
-                // Extract hashtags from the current post's caption so
-                // we can mark which ones are "in this post". Use the
-                // same regex + casefold as the backend.
                 const currentTags=new Set();
-                const cap=(post.caption||"").toLowerCase();
+                const cap=(currentCaption||"").toLowerCase();
                 let m;
                 const re=/#([a-z0-9_]+)/g;
                 while((m=re.exec(cap))!==null){currentTags.add(m[1]);}
@@ -9661,19 +9713,13 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                   </div>
                 );
               })()}
-              {/* Best time to post heatmap — 7×24 grid showing when
-                  the agent's audience engages most. Aggregates deltas
-                  across ALL the agent's posts in the window (not just
-                  this one), since "when should I post next" is a
-                  general scheduling question, not a per-post one. */}
+              {/* Best time to post heatmap — 7×24 grid across all posts. */}
               {(()=>{
                 if(timingLoading)return null;
                 const cells=timingData?.heatmap||[];
                 if(cells.length===0)return null;
-                // Densify to 7×24 grid for easy rendering.
                 const grid=Array.from({length:7},()=>Array(24).fill(0));
                 for(const c of cells){grid[c.dayOfWeek][c.hour]=c.engagement;}
-                // Find max for color-intensity normalization.
                 let maxV=0;
                 for(let d=0;d<7;d++)for(let h=0;h<24;h++)if(grid[d][h]>maxV)maxV=grid[d][h];
                 if(maxV===0)return null;
@@ -9681,15 +9727,10 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                 const peakDow=timingData.peakDayOfWeek;
                 const peakHour=timingData.peakHour;
                 const peakValue=timingData.peakValue;
-                // Format hour as 12-hour with am/pm. 0 → 12am, 13 → 1pm.
                 const fmtHour=(h)=>{const m=h%12;return (m===0?12:m)+(h<12?"a":"p");};
-                // Color scale: low → very pale purple, high → brand purple.
-                // Uses HSL for smooth interpolation.
                 const cellColor=(v)=>{
                   if(v===0)return"#f8fafc";
-                  const t=Math.pow(v/maxV,0.5);  // sqrt for better mid-range visibility
-                  // Brand purple #5a52e0 ≈ hsl(244, 70%, 60%). Interpolate
-                  // lightness 96% (nearly white) → 50% (full saturation).
+                  const t=Math.pow(v/maxV,0.5);
                   const lightness=Math.round(96-t*46);
                   return `hsl(244, 70%, ${lightness}%)`;
                 };
@@ -9702,16 +9743,13 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                     <div style={{fontSize:11.5,color:"#475569",marginBottom:14,lineHeight:1.5}}>
                       Peak activity: <span style={{fontWeight:700,color:"#5a52e0"}}>{DAYS[peakDow]} at {fmtHour(peakHour)}</span>{" "}— {fmtCount(peakValue)} engagements happened in that window. Schedule new posts a couple hours before this for your best shot at the wave.
                     </div>
-                    {/* Heatmap grid */}
                     <div style={{display:"grid",gridTemplateColumns:"34px repeat(24, 1fr)",gap:2,fontSize:9}}>
-                      {/* Header row: hour labels */}
                       <div/>
                       {Array.from({length:24},(_,h)=>(
                         <div key={"hh_"+h} style={{textAlign:"center",color:"#94a3b8",fontWeight:600,paddingBottom:4}}>
                           {h%3===0?fmtHour(h):""}
                         </div>
                       ))}
-                      {/* Data rows: day label + 24 cells */}
                       {DAYS.map((d,dow)=>(
                         <React.Fragment key={"row_"+dow}>
                           <div style={{textAlign:"right",color:"#64748b",fontWeight:600,paddingRight:6,display:"flex",alignItems:"center",justifyContent:"flex-end",fontSize:10}}>{d}</div>
@@ -9740,10 +9778,6 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                   </div>
                 );
               })()}
-              {/* Footnote */}
-              <div style={{fontSize:11,color:"#94a3b8",textAlign:"center",padding:"4px 0",lineHeight:1.5}}>
-                Data is pulled hourly for the first 24 hours after publish, then every 6 hours. Some metrics may be delayed by the platform's own reporting cadence.
-              </div>
             </div>
           )}
         </div>
@@ -9859,6 +9893,11 @@ function SocialMarketingPage({listings,agent,setToast}){
   // migration that loadSocialPostsAsync does on first run still
   // works — it just doesn't paint that data on screen first.
   const[recent,setRecent]=useState([]);
+  // Cross-post Performance report (Top performers / listings / hashtags /
+  // timing heatmap) — opened from the "Performance" button by the Recent
+  // Posts header. Portfolio-wide analytics, distinct from a single post's
+  // AnalyticsModal.
+  const[reportOpen,setReportOpen]=useState(false);
   // Refresh from API on mount. Failures leave the grid empty
   // briefly; the agent can hit retry / reload if the API is down.
   React.useEffect(()=>{
@@ -10437,7 +10476,19 @@ function SocialMarketingPage({listings,agent,setToast}){
               above is the single primary action. Two CTAs in the same
               viewport read as noise. If/when the grid grows past a
               screenful, we'll add a sticky scroll-aware toolbar button
-              (Buffer/Hootsuite pattern) — Phase 2 polish. */}
+              (Buffer/Hootsuite pattern) — Phase 2 polish.
+              The "Performance" button below opens the cross-post analytics
+              report (Top performers / listings / hashtags / timing) — the
+              portfolio-wide view that used to live inside each post's
+              AnalyticsModal. Hidden until there's at least one post. */}
+          {recent.length>0&&(
+            <button onClick={()=>setReportOpen(true)}
+              style={{display:"inline-flex",alignItems:"center",gap:7,padding:"7px 14px",fontSize:12,fontWeight:600,letterSpacing:".02em",border:"1px solid #d6d9e0",borderRadius:7,background:"#fff",color:"#475569",cursor:"pointer",transition:"all .15s"}}
+              onMouseEnter={e=>{e.currentTarget.style.borderColor="#5a52e0";e.currentTarget.style.color="#5a52e0";}}
+              onMouseLeave={e=>{e.currentTarget.style.borderColor="#d6d9e0";e.currentTarget.style.color="#475569";}}>
+              <Ic name="Signal" size={13}/> Performance
+            </button>
+          )}
         </div>
         {/* Status chip filters + search — only show once there's
             something to filter through. Below 3 posts the filters are
@@ -10515,6 +10566,11 @@ function SocialMarketingPage({listings,agent,setToast}){
           onReschedule={handleReschedule}
           setToast={setToast}
         />
+      )}
+      {/* Cross-post Performance report — portfolio-wide analytics opened
+          from the "Performance" button by the Recent Posts header. */}
+      {reportOpen&&(
+        <SocialPerformanceReport onClose={()=>setReportOpen(false)}/>
       )}
       {/* Standard ConfirmModal for post deletion. Matches the pattern
           used by Delete Contact / Delete Group / Delete Lead — red
