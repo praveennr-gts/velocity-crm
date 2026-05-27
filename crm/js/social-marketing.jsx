@@ -7819,7 +7819,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
   // drives the translateY transition. Open = mount, then next-frame slide
   // up. Close = slide down, then unmount after the transition so the panel
   // animates out instead of vanishing.
-  const ANALYTICS_SLIDE_MS=420;
+  const ANALYTICS_SLIDE_MS=600;
   const[analyticsMounted,setAnalyticsMounted]=React.useState(false);
   const[analyticsSlid,setAnalyticsSlid]=React.useState(false);
   // The analytics drawer slides up from — and stops just above — the
@@ -9072,7 +9072,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
             hover; everything else hovers brand indigo. Publish appears
             as the leftmost primary call-to-action only when there's
             actually something to publish. */}
-        <div ref={footerRef} style={{borderTop:"1px solid #d4d4e8",padding:"14px 24px",display:"flex",alignItems:"center",justifyContent:"center",gap:10,background:"#e6e9f0",flexShrink:0,borderRadius:"0 0 16px 16px",isolation:"isolate",boxSizing:"border-box"}}>
+        <div ref={footerRef} style={{borderTop:"1px solid #d4d4e8",padding:"14px 24px",display:"flex",alignItems:"center",justifyContent:"center",gap:10,background:"#e6e9f0",flexShrink:0,borderRadius:"0 0 16px 16px",position:"relative",zIndex:40,boxSizing:"border-box"}}>
           {(()=>{
             // Fixed width = all buttons identical, regardless of label
             // length. Centered as a group via the footer's
@@ -9117,7 +9117,14 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     header now (the caption IS the post — that's the
                     natural home for the link-out). */}
                 {isPublished&&(
-                  <button onClick={openAnalytics} style={footBtn} onMouseEnter={onEnter} onMouseLeave={onLeave}>
+                  // Toggles the analytics drawer. While open it stays in an
+                  // active state — purple border + purple icon/text — and a
+                  // second click closes it. (No hover swap while active so
+                  // the active styling reads clearly.)
+                  <button onClick={analyticsMounted?closeAnalytics:openAnalytics}
+                    style={analyticsMounted?{...footBtn,borderColor:"#5a52e0",color:"#5a52e0",background:"#f3f1fe"}:footBtn}
+                    onMouseEnter={analyticsMounted?undefined:onEnter}
+                    onMouseLeave={analyticsMounted?undefined:onLeave}>
                     <Ic name="Signal" size={11}/> Analytics
                   </button>
                 )}
@@ -9180,15 +9187,17 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
             );
           })()}
         </div>
-        {/* Post analytics — dark drawer that slides UP out of the footer
-            action bar (which stays visible below it). Nested INSIDE the box
-            and bounded top:0 → bottom:footerHeight so it covers everything
-            above the footer (its own header replaces the purple one) while
-            the footer stays pinned. Rounded TOP corners only; the footer
-            keeps the box's bottom corners. closeAnalytics slides it back
-            down into the footer. */}
+        {/* Post analytics — dark drawer that slides UP from BEHIND the
+            footer action bar (which stays pinned, in front). The drawer
+            fills the whole box (bottom:0) but sits at a LOWER z-index than
+            the footer, and reserves paddingBottom = footer height so its
+            content lands above the footer while its background passes
+            behind it — so the slide reads as emerging from under the
+            footer. NO own border-radius: the box's overflow:hidden +
+            borderRadius clips the top corners cleanly (a second radius
+            here caused a light double-arc fringe). Eased, no bounce. */}
         {analyticsMounted&&(
-          <div style={{position:"absolute",top:0,left:0,right:0,bottom:analyticsBottom,zIndex:30,borderRadius:"16px 16px 0 0",overflow:"hidden",background:"#0b0e13",boxShadow:analyticsSlid?"0 -8px 30px rgba(0,0,0,.45)":"none",transform:analyticsSlid?"translateY(0)":"translateY(100%)",transition:`transform ${ANALYTICS_SLIDE_MS}ms cubic-bezier(.2,.9,.3,1.05)`}}>
+          <div style={{position:"absolute",top:0,left:0,right:0,bottom:0,paddingBottom:analyticsBottom,boxSizing:"border-box",zIndex:10,overflow:"hidden",background:"#0b0e13",transform:analyticsSlid?"translateY(0)":"translateY(100%)",transition:`transform ${ANALYTICS_SLIDE_MS}ms cubic-bezier(.4,0,.2,1)`}}>
             <PostAnalyticsPanel post={post} platforms={platforms} statusFor={statusFor} onClose={closeAnalytics}/>
           </div>
         )}
