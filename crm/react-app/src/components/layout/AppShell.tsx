@@ -76,7 +76,7 @@ export default function AppShell() {
   const ini = initials(user?.name ?? '')
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', width: '100%', overflow: 'hidden' }}>
 
       {/* ── Top navigation bar ─────────────────────────────────────────── */}
       <header style={{
