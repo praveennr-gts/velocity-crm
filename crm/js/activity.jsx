@@ -277,7 +277,12 @@ const ET=[{cmd:"bold",icon:<svg width="14" height="14" viewBox="0 0 24 24" fill=
 const AGENT_SIG={name:"Michael Gabriel",title:"Real Estate Salesperson",phone:"917-747-7735",company:"Affinity Real Estate",address:"44 East 74th Street",cityStateZip:"New York, NY 10021"};
 function buildSigHtml(sig){if(!sig)return"";return'<br><br><div style="border-top:1px solid #e2e8f0;padding-top:12px;margin-top:8px;font-family:\'Open Sans\',Arial,sans-serif">'+'<div style="font-size:13px;font-weight:700;color:#1e293b">'+sig.name+'</div>'+'<div style="font-size:12px;color:#64748b;margin-top:2px">'+sig.title+'</div>'+'<div style="font-size:12px;color:#5a52e0;margin-top:4px">'+sig.phone+'</div>'+'<div style="font-size:12px;font-weight:600;color:#374151;margin-top:6px">'+sig.company+'</div>'+'<div style="font-size:11px;color:#94a3b8;margin-top:1px">'+sig.address+'</div>'+'<div style="font-size:11px;color:#94a3b8">'+sig.cityStateZip+'</div>'+'</div>';}
 
-function EmailComposer({contact,onClose,onLog,emailUser,replyTo,replySubject}){const edRef=useRef(null);const[showCc,setShowCc]=useState(false);const[cc,setCc]=useState("");const[subject,setSubject]=useState(replySubject||"");const[sending,setSending]=useState(false);const[sendErr,setSendErr]=useState(null);const[sigEnabled,setSigEnabled]=useState(true);
+function EmailComposer({contact,onClose,onLog,emailUser,replyTo,replySubject,origBody,origIsHtml,origFrom,origDate}){const edRef=useRef(null);const[showCc,setShowCc]=useState(false);const[cc,setCc]=useState("");const[subject,setSubject]=useState(replySubject||"");const[sending,setSending]=useState(false);const[sendErr,setSendErr]=useState(null);const[sigEnabled,setSigEnabled]=useState(true);
+// Collapsible "original message" section — visible only when the composer
+// was opened as a reply from EmailReader and we have the upstream body.
+// Default to expanded so the agent sees context immediately; click chevron
+// to fold away when they want a clean canvas.
+const[origExpanded,setOrigExpanded]=useState(true);
 const hasMulti=contact.people&&contact.people.length>1;
 const sortedPeople=React.useMemo(()=>{if(!hasMulti)return[];const pri=contact.people.filter(p=>p.role==="Primary");const rest=contact.people.filter(p=>p.role!=="Primary").sort((a,b)=>(a.name||"").localeCompare(b.name||""));return[...pri,...rest];},[contact]);
 const[selPeople,setSelPeople]=useState(()=>{if(!hasMulti)return[];const pri=contact.people.find(p=>p.role==="Primary");return pri?[pri.id]:contact.people.length?[contact.people[0].id]:[];});
@@ -297,19 +302,60 @@ const exec=cmd=>{document.execCommand(cmd,false,null);edRef.current?.focus();};c
 const agentDisplayName=AGENT_SIG.name||emailLogNames;
 const doSend=async()=>{const bodyHtml=edRef.current?.innerHTML||"";const bodyText=edRef.current?.innerText||"";const msgPreview=subject?(subject+(bodyText?" — "+bodyText.slice(0,80):"")):(bodyText.slice(0,100)||"Email sent");
 if(emailUser&&to){setSending(true);setSendErr(null);try{await emailProvider.sendEmail({to,cc,subject,body:bodyHtml,isHtml:true});onClose();}catch(e){console.error("Send failed:",e);setSendErr("Failed to send: "+e.message);setSending(false);}}else{const _now=new Date();const _d=`${_now.getFullYear()}-${String(_now.getMonth()+1).padStart(2,"0")}-${String(_now.getDate()).padStart(2,"0")}`;const _dt=`${_d}T${String(_now.getHours()).padStart(2,"0")}:${String(_now.getMinutes()).padStart(2,"0")}:${String(_now.getSeconds()).padStart(2,"0")}`;onLog({id:uid(),cid:contact.id,personId:null,n:agentDisplayName,d:_d,dt:_dt,t:"Email",sub:"Sent",status:"completed",l:"",subject:subject||"",m:(edRef.current?.innerText||"").slice(0,200)});onClose();}};
-return<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.4)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:24}} onClick={onClose}><div style={{background:"#fff",borderRadius:10,width:"100%",maxWidth:700,height:"min(85vh,680px)",display:"flex",flexDirection:"column",boxShadow:"0 25px 60px rgba(0,0,0,.25)",overflow:"hidden"}} onClick={e=>e.stopPropagation()}>
-<div style={{background:"#2e2b3d",padding:"0 20px",display:"flex",alignItems:"center",justifyContent:"space-between",minHeight:48,flexShrink:0,position:"relative"}}><div style={{display:"flex",alignItems:"center",gap:8}}><Ic name="Mail" size={16} style={{color:"#a5b4fc"}}/><span style={{fontSize:13,fontWeight:600,color:"#e2e8f0"}}>New Email</span><span style={{fontSize:12,color:"rgba(255,255,255,.4)"}}>—</span>{hasMulti?<div ref={pplRef} style={{display:"inline-flex",position:"relative"}}><div onClick={()=>setPplOpen(!pplOpen)} style={{display:"flex",alignItems:"center",gap:4,cursor:"pointer",padding:"2px 8px",borderRadius:4,transition:"all .15s"}}><span style={{fontSize:12,fontWeight:600,color:pplOpen?"#fff":"rgba(255,255,255,.7)",transition:"color .15s"}}>{displayName}</span><Ic name="ChevronDown" size={11} style={{color:pplOpen?"rgba(255,255,255,.9)":"rgba(255,255,255,.5)",transform:pplOpen?"rotate(180deg)":"",transition:"all .15s"}}/></div>{pplOpen&&<PplSubmenu pplRef={pplRef} peopleMenuRef={peopleMenuRef} sortedPeople={sortedPeople} selPeople={selPeople} togglePerson={togglePerson} onSelectAll={()=>{const allSel=selPeople.length===sortedPeople.length;if(allSel){const pri=sortedPeople.find(p=>p.role==="Primary");setSelPeople(pri?[pri.id]:[sortedPeople[0].id]);}else{setSelPeople(sortedPeople.map(p=>p.id));}setPplOpen(false);}} STAR_IC={STAR_IC} CHKSVG2={CHKSVG2}/>}</div>:<span style={{fontSize:12,color:"rgba(255,255,255,.55)"}}>{contact.name}</span>}</div><div style={{display:"flex",alignItems:"center",gap:6}}>{emailUser&&<span style={{fontSize:10,color:"rgba(255,255,255,.4)",display:"flex",alignItems:"center",gap:4}}><span style={{width:6,height:6,borderRadius:"50%",background:"#22c55e",display:"inline-block"}}/>{emailProvider.providerLabel()}</span>}<button onClick={doSend} disabled={sending} style={{background:sending?"#8b85e8":"#5a52e0",border:"none",borderRadius:5,padding:"6px 16px",color:"#fff",fontSize:11,fontWeight:700,cursor:sending?"default":"pointer",display:"flex",alignItems:"center",gap:6,opacity:sending?.7:1}}><Ic name="Send" size={11} style={{color:"#fff"}}/>{sending?"SENDING...":"SEND"}</button><button className="btn-icon" onClick={onClose} style={{color:"rgba(255,255,255,.5)"}}><Ic name="X" size={16}/></button></div></div>
+return<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.4)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:24}} onClick={onClose}><div style={{background:"#fff",borderRadius:12,width:"100%",maxWidth:700,height:"min(85vh,680px)",display:"flex",flexDirection:"column",boxShadow:"0 20px 60px rgba(0,0,0,.2)",overflow:"hidden"}} onClick={e=>e.stopPropagation()}>
+{/* Brand-purple header — same shape as the EmailReader + contact-form
+    modals so all three feel like one family. Title on the left, contact
+    name centered, X close on the right. SEND lives in the footer now
+    (matches the SAVE button position on NEW CONTACT). */}
+<div style={{background:"#5a52e0",padding:"16px 18px",display:"flex",alignItems:"center",flexShrink:0,position:"relative",WebkitFontSmoothing:"antialiased"}}>
+<div style={{display:"flex",alignItems:"center",gap:8}}>
+<Ic name="Mail" size={16} style={{color:"#fff"}}/>
+<span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".3px",textTransform:"uppercase"}}>{replySubject?"Reply":"New Email"}</span>
+</div>
+<div style={{position:"absolute",left:0,right:0,display:"flex",alignItems:"center",justifyContent:"center",pointerEvents:"none"}}>
+{hasMulti?<div ref={pplRef} style={{display:"inline-flex",position:"relative",pointerEvents:"auto"}}><div onClick={()=>setPplOpen(!pplOpen)} style={{display:"flex",alignItems:"center",gap:6,cursor:"pointer",padding:"4px 10px",borderRadius:6,transition:"all .15s"}}><span style={{fontSize:12,fontWeight:600,color:pplOpen?"#fff":"rgba(255,255,255,.85)",transition:"color .15s"}}>{displayName}</span><Ic name="ChevronDown" size={11} style={{color:pplOpen?"#fff":"rgba(255,255,255,.85)",transform:pplOpen?"rotate(180deg)":"",transition:"all .15s"}}/></div>{pplOpen&&<PplSubmenu pplRef={pplRef} peopleMenuRef={peopleMenuRef} sortedPeople={sortedPeople} selPeople={selPeople} togglePerson={togglePerson} onSelectAll={()=>{const allSel=selPeople.length===sortedPeople.length;if(allSel){const pri=sortedPeople.find(p=>p.role==="Primary");setSelPeople(pri?[pri.id]:[sortedPeople[0].id]);}else{setSelPeople(sortedPeople.map(p=>p.id));}setPplOpen(false);}} STAR_IC={STAR_IC} CHKSVG2={CHKSVG2}/>}</div>:<span style={{fontSize:12,fontWeight:600,color:"rgba(255,255,255,.85)"}}>{contact.name}</span>}
+</div>
+<div style={{marginLeft:"auto",display:"flex",alignItems:"center",gap:10,position:"relative",zIndex:2}}>
+{emailUser&&<span style={{fontSize:10,fontWeight:500,color:"rgba(255,255,255,.75)",display:"flex",alignItems:"center",gap:4,letterSpacing:".04em"}}><span style={{width:6,height:6,borderRadius:"50%",background:"#22c55e",display:"inline-block"}}/>{emailProvider.providerLabel()}</span>}
+<div style={{cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:2,transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.color="#fff";e.currentTarget.style.background="rgba(255,255,255,.15)";}} onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";e.currentTarget.style.background="transparent";}} onClick={onClose}><Ic name="X" size={15}/></div>
+</div>
+</div>
 <div style={fr}><span style={fl}>To</span><input style={fi} value={to} onChange={e=>setTo(e.target.value)} placeholder="recipient@email.com"/>{!showCc&&<span style={{fontSize:11,fontWeight:600,color:"#94a3b8",cursor:"pointer",padding:"2px 6px",borderRadius:3}} onClick={()=>setShowCc(true)}>Cc</span>}</div>
 {showCc&&<div style={fr}><span style={fl}>Cc</span><input style={fi} value={cc} onChange={e=>setCc(e.target.value)} autoFocus/><span style={{cursor:"pointer",color:"#cbd5e1",display:"flex"}} onClick={()=>{setShowCc(false);setCc("");}}><Ic name="X" size={14}/></span></div>}
 <div style={{...fr,borderBottom:"1px solid #e2e8f0"}}><span style={fl}>Subject</span><input style={{...fi,fontWeight:500}} value={subject} onChange={e=>setSubject(e.target.value)}/></div>
 <div style={{display:"flex",alignItems:"center",padding:"0 14px",minHeight:44,borderBottom:"1px solid #e8eaef",background:"#f8f9fb",gap:2,flexShrink:0}}>{ET.map((t,i)=>t.sep?<div key={"s"+i} style={{width:1,height:20,background:"#e2e8f0",margin:"0 4px",flexShrink:0}}/>:<button key={t.cmd} title={t.t} onMouseDown={e=>e.preventDefault()} onClick={()=>exec(t.cmd)} style={{width:30,height:30,display:"inline-flex",alignItems:"center",justifyContent:"center",border:"none",background:"transparent",borderRadius:4,cursor:"pointer",color:"#64748b",flexShrink:0}} onMouseEnter={e=>{e.currentTarget.style.background="#eee8ff";e.currentTarget.style.color="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#64748b";}}>{t.icon}</button>)}</div>
-<div ref={edRef} contentEditable suppressContentEditableWarning style={{flex:1,padding:"18px 24px",fontSize:13.5,lineHeight:1.7,color:"#334155",outline:"none",overflow:"auto",fontFamily:"'Open Sans',sans-serif",cursor:"text"}}/>
-<div style={{borderTop:"1px solid #e8eaef",padding:"8px 20px",display:"flex",alignItems:"center",justifyContent:"space-between",background:"#f8f9fb",flexShrink:0}}><div style={{display:"flex",alignItems:"center",gap:10}}><span style={{fontSize:11,color:TXTSUB,display:"flex",alignItems:"center",gap:5,cursor:"pointer",padding:"4px 8px",borderRadius:4}} onMouseEnter={e=>{e.currentTarget.style.color="#5a52e0";e.currentTarget.style.background="#eee8ff";}} onMouseLeave={e=>{e.currentTarget.style.color=TXTSUB;e.currentTarget.style.background="";}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>Attach</span><span style={{fontSize:11,color:sigEnabled?"#5a52e0":TXTSUB,display:"flex",alignItems:"center",gap:5,cursor:"pointer",padding:"4px 8px",borderRadius:4,fontWeight:sigEnabled?600:400}} onClick={()=>{setSigEnabled(p=>{const next=!p;if(edRef.current){if(next){if(!edRef.current.innerHTML.includes("border-top:1px solid"))edRef.current.innerHTML=edRef.current.innerHTML+buildSigHtml(AGENT_SIG);}else{const sigDiv=edRef.current.querySelector('div[style*="border-top"]');if(sigDiv){const prevBrs=[];let el=sigDiv.previousSibling;while(el&&el.nodeName==="BR"){prevBrs.push(el);el=el.previousSibling;}prevBrs.forEach(b=>b.remove());sigDiv.remove();}}}return next;});}} onMouseEnter={e=>{if(!sigEnabled){e.currentTarget.style.color="#5a52e0";e.currentTarget.style.background="#eee8ff";}}} onMouseLeave={e=>{if(!sigEnabled){e.currentTarget.style.color=TXTSUB;e.currentTarget.style.background="";}}}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4L18.5 9.5a2.121 2.121 0 00-3-3L5 17v3"/><path d="M13.5 6.5l3 3"/></svg>Signature</span>{sendErr&&<span style={{fontSize:11,color:"#ef4444",fontWeight:500}}>{sendErr}</span>}</div><button className="btn-ghost" onClick={onClose} style={{height:30,padding:"0 14px",fontSize:11}}>Discard</button></div>
+<div ref={edRef} contentEditable suppressContentEditableWarning style={{flex:1,padding:"18px 24px",fontSize:13.5,lineHeight:1.7,color:"#334155",outline:"none",overflow:"auto",fontFamily:"'Open Sans',sans-serif",cursor:"text",minHeight:120}}/>
+{origBody&&<div style={{borderTop:"1px solid #e2e8f0",flexShrink:0,maxHeight:origExpanded?260:36,transition:"max-height .2s ease",overflow:"hidden",background:"#fafbfd"}}>
+<div onClick={()=>setOrigExpanded(p=>!p)} style={{height:36,padding:"0 20px",display:"flex",alignItems:"center",gap:8,cursor:"pointer",userSelect:"none",borderBottom:origExpanded?"1px solid #eef0f4":"none",background:"#fafbfd"}} onMouseEnter={e=>e.currentTarget.style.background="#f1f3f8"} onMouseLeave={e=>e.currentTarget.style.background="#fafbfd"}>
+<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{transform:origExpanded?"none":"rotate(180deg)",transition:"transform .15s",flexShrink:0}}><polyline points="6 9 12 15 18 9"/></svg>
+<span style={{fontSize:11,fontWeight:600,color:"#64748b",letterSpacing:".04em",textTransform:"uppercase"}}>Original message</span>
+{origFrom&&<span style={{fontSize:11,color:"#94a3b8",marginLeft:6,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>— {origFrom}</span>}
+{origDate&&<span style={{fontSize:10,color:"#cbd5e1",marginLeft:"auto",flexShrink:0}}>{(()=>{try{return new Date(origDate).toLocaleString("en-US",{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});}catch(e){return origDate;}})()}</span>}
+</div>
+{origExpanded&&(origIsHtml?<div style={{padding:"12px 24px",fontSize:12.5,lineHeight:1.6,color:"#64748b",overflow:"auto",maxHeight:220,fontFamily:"'Open Sans',sans-serif"}} dangerouslySetInnerHTML={{__html:origBody}}/>:<div style={{padding:"12px 24px",fontSize:12.5,lineHeight:1.6,color:"#64748b",overflow:"auto",maxHeight:220,fontFamily:"'Open Sans',sans-serif",whiteSpace:"pre-wrap"}}>{origBody}</div>)}
+</div>}
+<div style={{borderTop:"1px solid #e2e8f0",background:"#eef1f6",borderRadius:"0 0 12px 12px",padding:"0 20px",height:60,display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}}>
+<div style={{display:"flex",alignItems:"center",gap:10}}>
+<span style={{fontSize:11,color:TXTSUB,display:"flex",alignItems:"center",gap:5,cursor:"pointer",padding:"4px 8px",borderRadius:4}} onMouseEnter={e=>{e.currentTarget.style.color="#5a52e0";e.currentTarget.style.background="#eee8ff";}} onMouseLeave={e=>{e.currentTarget.style.color=TXTSUB;e.currentTarget.style.background="";}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>Attach</span>
+<span style={{fontSize:11,color:sigEnabled?"#5a52e0":TXTSUB,display:"flex",alignItems:"center",gap:5,cursor:"pointer",padding:"4px 8px",borderRadius:4,fontWeight:sigEnabled?600:400}} onClick={()=>{setSigEnabled(p=>{const next=!p;if(edRef.current){if(next){if(!edRef.current.innerHTML.includes("border-top:1px solid"))edRef.current.innerHTML=edRef.current.innerHTML+buildSigHtml(AGENT_SIG);}else{const sigDiv=edRef.current.querySelector('div[style*="border-top"]');if(sigDiv){const prevBrs=[];let el=sigDiv.previousSibling;while(el&&el.nodeName==="BR"){prevBrs.push(el);el=el.previousSibling;}prevBrs.forEach(b=>b.remove());sigDiv.remove();}}}return next;});}} onMouseEnter={e=>{if(!sigEnabled){e.currentTarget.style.color="#5a52e0";e.currentTarget.style.background="#eee8ff";}}} onMouseLeave={e=>{if(!sigEnabled){e.currentTarget.style.color=TXTSUB;e.currentTarget.style.background="";}}}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4L18.5 9.5a2.121 2.121 0 00-3-3L5 17v3"/><path d="M13.5 6.5l3 3"/></svg>Signature</span>
+{sendErr&&<span style={{fontSize:11,color:"#ef4444",fontWeight:500}}>{sendErr}</span>}
+</div>
+<div style={{display:"flex",alignItems:"center",gap:8}}>
+<button className="btn-ghost" onClick={onClose} style={{height:32,padding:"0 14px",fontSize:11,letterSpacing:".04em",textTransform:"uppercase",fontWeight:600}}>Discard</button>
+<button onClick={doSend} disabled={sending} style={{height:32,padding:"0 22px",borderRadius:6,border:"1px solid "+(sending?"#8b85e8":"#5a52e0"),background:sending?"#8b85e8":"#5a52e0",color:"#fff",fontSize:11,fontWeight:700,cursor:sending?"default":"pointer",fontFamily:"'Open Sans',sans-serif",letterSpacing:".04em",textTransform:"uppercase",display:"inline-flex",alignItems:"center",gap:6,opacity:sending?.7:1,transition:"all .15s"}}><Ic name="Send" size={11} style={{color:"#fff"}}/>{sending?"Sending...":"Send"}</button>
+</div>
+</div>
 </div></div>;}
 
 function EmailReader({email,contact,onClose,onReply,emailUser}){
-const[loading,setLoading]=useState(true);const[fullMsg,setFullMsg]=useState(null);const[error,setError]=useState(null);
-useEffect(()=>{if(!email?.msgId)return;let cancelled=false;
+const[loading,setLoading]=useState(()=>!!email?.msgId);const[fullMsg,setFullMsg]=useState(null);const[error,setError]=useState(null);
+useEffect(()=>{
+// No msgId → can't fetch a body from the provider (seed items, leads,
+// chat). Skip the fetch and let the renderer fall back to email.snippet
+// further down. Without this guard we'd sit on a permanent "Loading..."
+// state for non-Gmail rows.
+if(!email?.msgId){setLoading(false);return;}
+let cancelled=false;
 (async()=>{try{const data=await emailProvider.readEmail(email.msgId);if(!cancelled)setFullMsg(data);}catch(e){if(!cancelled)setError(e.message);}finally{if(!cancelled)setLoading(false);}})();
 return()=>{cancelled=true;};},[email?.msgId]);
 // Decode base64url used by Gmail
@@ -342,26 +388,57 @@ return null;},[fullMsg]);
 const isSent=email?.sub==="Sent";
 const fl={fontSize:11,fontWeight:600,color:"#94a3b8",width:52,flexShrink:0};
 const fr={display:"flex",alignItems:"center",padding:"0 24px",minHeight:36,borderBottom:"1px solid #eef0f4"};
-const bodyContent=parsed?(parsed.bodyHtml||parsed.bodyText||""):"";
-const isHtml=parsed&&!!parsed.bodyHtml;
+// Stub view for items with no msgId (seed/lead/chat): render whatever we
+// have on the item itself — sender name as From, snippet as the body —
+// so the modal isn't blank when the agent clicks a non-Gmail row.
+const stub=!email?.msgId?{
+  from:email?.contactName||email?.fromName||email?.from||"",
+  to:contact?.email||"",
+  cc:"",
+  date:email?.dt||email?.d||"",
+  subject:email?.subject||"",
+  bodyHtml:"",
+  bodyText:email?.snippet||email?.preview||email?.m||""
+}:null;
+const view=parsed||stub;
+const bodyContent=view?(view.bodyHtml||view.bodyText||""):"";
+const isHtml=view&&!!view.bodyHtml;
+// Match contact-form.jsx aesthetic — brand-purple header, uppercase title
+// + spaced letters, X close on the right; light card sections in the body
+// with #94a3b8 mini-labels; centered REPLY pill on a gray footer bar
+// (mirrors the SAVE button position in NEW CONTACT).
 return<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.4)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:24}} onClick={onClose}>
-<div style={{background:"#fff",borderRadius:10,width:"100%",maxWidth:700,height:"min(85vh,680px)",display:"flex",flexDirection:"column",boxShadow:"0 25px 60px rgba(0,0,0,.25)",overflow:"hidden"}} onClick={e=>e.stopPropagation()}>
-<div style={{background:"#2e2b3d",padding:"0 20px",display:"flex",alignItems:"center",justifyContent:"space-between",minHeight:48,flexShrink:0}}>
-<div style={{display:"flex",alignItems:"center",gap:8}}><Ic name="Mail" size={16} style={{color:"#a5b4fc"}}/><span style={{fontSize:13,fontWeight:600,color:"#e2e8f0"}}>{isSent?"Sent Email":"Received Email"}</span><span style={{fontSize:12,color:"rgba(255,255,255,.4)"}}>—</span><span style={{fontSize:12,color:"rgba(255,255,255,.55)",maxWidth:350,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{email?.subject||"(No subject)"}</span></div>
-<button className="btn-icon" onClick={onClose} style={{color:"rgba(255,255,255,.5)"}}><Ic name="X" size={16}/></button></div>
+<div style={{background:"#fff",borderRadius:12,width:"100%",maxWidth:700,height:"min(85vh,680px)",display:"flex",flexDirection:"column",boxShadow:"0 20px 60px rgba(0,0,0,.2)",overflow:"hidden"}} onClick={e=>e.stopPropagation()}>
+<div style={{background:"#5a52e0",padding:"16px 18px",display:"flex",alignItems:"center",flexShrink:0,position:"relative",WebkitFontSmoothing:"antialiased"}}>
+<div style={{display:"flex",alignItems:"center",gap:8}}>
+<Ic name="Mail" size={16} style={{color:"#fff"}}/>
+<span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".3px",textTransform:"uppercase"}}>{isSent?"Sent Email":"Email"}</span>
+</div>
+<div style={{position:"absolute",left:0,right:0,display:"flex",alignItems:"center",justifyContent:"center",pointerEvents:"none"}}><span style={{fontSize:12,fontWeight:600,color:"rgba(255,255,255,.85)",maxWidth:380,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{email?.subject||"(No subject)"}</span></div>
+<div style={{marginLeft:"auto",cursor:"pointer",color:"rgba(255,255,255,.85)",display:"flex",borderRadius:4,padding:2,transition:"all .15s",position:"relative",zIndex:2}} onMouseEnter={e=>{e.currentTarget.style.color="#fff";e.currentTarget.style.background="rgba(255,255,255,.15)";}} onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.85)";e.currentTarget.style.background="transparent";}} onClick={onClose}><Ic name="X" size={15}/></div>
+</div>
 {loading?<div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",color:"#94a3b8",fontSize:13}}>Loading email...</div>
 :error?<div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",color:"#ef4444",fontSize:13}}>Error loading email: {error}</div>
-:parsed?<>
+:view?<>
 <div style={{flexShrink:0,borderBottom:"1px solid #e2e8f0"}}>
-<div style={fr}><span style={fl}>From</span><span style={{flex:1,fontSize:12,color:TXT,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{parsed.from}</span></div>
-<div style={fr}><span style={fl}>To</span><span style={{flex:1,fontSize:12,color:TXT,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={parsed.to}>{parsed.to}</span></div>
-{parsed.cc&&<div style={fr}><span style={fl}>Cc</span><span style={{flex:1,fontSize:12,color:TXT,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={parsed.cc}>{parsed.cc}</span></div>}
-<div style={{...fr,borderBottom:"none"}}><span style={fl}>Date</span><span style={{flex:1,fontSize:12,color:TXTSUB}}>{parsed.date?new Date(parsed.date).toLocaleString("en-US",{weekday:"short",year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}):email?.d||""}</span></div>
+<div style={fr}><span style={fl}>From</span><span style={{flex:1,fontSize:12,color:TXT,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{view.from}</span></div>
+{view.to&&<div style={fr}><span style={fl}>To</span><span style={{flex:1,fontSize:12,color:TXT,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={view.to}>{view.to}</span></div>}
+{view.cc&&<div style={fr}><span style={fl}>Cc</span><span style={{flex:1,fontSize:12,color:TXT,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={view.cc}>{view.cc}</span></div>}
+<div style={{...fr,borderBottom:"none"}}><span style={fl}>Date</span><span style={{flex:1,fontSize:12,color:TXTSUB}}>{view.date?new Date(view.date).toLocaleString("en-US",{weekday:"short",year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}):""}</span></div>
 </div>
 {isHtml?<div style={{flex:1,overflow:"auto",padding:"18px 24px",fontSize:13.5,lineHeight:1.7,color:"#334155",fontFamily:"'Open Sans',sans-serif"}} dangerouslySetInnerHTML={{__html:bodyContent}}/>
 :<div style={{flex:1,overflow:"auto",padding:"18px 24px",fontSize:13.5,lineHeight:1.7,color:"#334155",fontFamily:"'Open Sans',sans-serif",whiteSpace:"pre-wrap"}}>{bodyContent}</div>}
-{emailUser&&onReply&&<div style={{borderTop:"1px solid #e8eaef",padding:"8px 20px",display:"flex",alignItems:"center",justifyContent:"flex-end",background:"#f8f9fb",flexShrink:0}}>
-<button style={{background:"#5a52e0",border:"none",borderRadius:5,padding:"6px 16px",color:"#fff",fontSize:11,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",gap:6}} onClick={()=>{const replyTo=isSent?(parsed?.to||""):(parsed?.from||email?.from||"");const replySubj=(parsed?.subject||email?.subject||"");onReply({to:replyTo,subject:replySubj.startsWith("Re:")?replySubj:"Re: "+replySubj});}}><Ic name="CornerUpLeft" size={11} style={{color:"#fff"}}/>REPLY</button>
+{emailUser&&onReply&&<div style={{borderTop:"1px solid #e2e8f0",background:"#eef1f6",borderRadius:"0 0 12px 12px",padding:"0 20px",height:60,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
+<button style={{height:32,padding:"0 22px",borderRadius:6,border:"1px solid #d5d9e2",background:"#fff",fontSize:11,fontWeight:600,color:"#a0a8b8",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",transition:"all .15s",letterSpacing:".04em",textTransform:"uppercase",display:"inline-flex",alignItems:"center",gap:6}} onMouseEnter={e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="#fff";e.currentTarget.style.color="#a0a8b8";e.currentTarget.style.borderColor="#d5d9e2";}} onClick={()=>{const replyTo=isSent?(view?.to||""):(view?.from||email?.from||"");const replySubj=(view?.subject||email?.subject||"");
+// Include the original message so EmailComposer can render the
+// collapsible "Original message" section. We pass HTML when we
+// have it (Gmail/Graph multipart), else the snippet/text body so
+// the agent still sees what they're replying to.
+const origBody=view?.bodyHtml||view?.bodyText||email?.snippet||email?.preview||"";
+const origIsHtml=!!view?.bodyHtml;
+const origFrom=view?.from||email?.from||email?.contactName||"";
+const origDate=view?.date||email?.dt||email?.d||"";
+onReply({to:replyTo,subject:replySubj.startsWith("Re:")?replySubj:"Re: "+replySubj,origBody,origIsHtml,origFrom,origDate});}}><Ic name="CornerUpLeft" size={11}/>REPLY</button>
 </div>}
 </>
 :<div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",color:"#94a3b8",fontSize:13}}>No content available</div>}

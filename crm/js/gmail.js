@@ -341,10 +341,19 @@ async function gmailFetchEmails(contactEmail, maxResults = 50) {
   console.log("[Gmail Sync] Fetching for:", contactEmail);
 
   try {
-    // Search for messages involving this email address
+    // Restrict to messages BETWEEN this contact and the connected account.
+    // The previous query `from:X OR to:X` returned threads where the contact
+    // was merely CC'd among many recipients, including conversations between
+    // other people that happened to copy the contact — not what the agent
+    // expects on a contact's Activity tab. New query requires both parties
+    // to appear: (from contact AND to/cc me) OR (from me AND to/cc contact).
+    const q = myEmail
+      ? "(from:" + contactEmail + " AND (to:" + myEmail + " OR cc:" + myEmail + ")) OR " +
+        "(from:" + myEmail + " AND (to:" + contactEmail + " OR cc:" + contactEmail + "))"
+      : "from:" + contactEmail + " OR to:" + contactEmail; // fallback if account email is unknown
     const listResp = await gapi.client.gmail.users.messages.list({
       userId: "me",
-      q: "from:" + contactEmail + " OR to:" + contactEmail,
+      q,
       maxResults: Math.min(maxResults * 2, 200)
     });
     const messageIds = (listResp.result.messages || []).map(m => m.id);
@@ -402,6 +411,60 @@ async function gmailFetchEmails(contactEmail, maxResults = 50) {
   } catch (e) {
     console.error("[Gmail Sync] Error:", e);
     return { sent: [], received: [] };
+  }
+}
+
+// Fetch recent unread inbox messages (sender-agnostic). Used by the
+// Dashboard's Inbox section + KPI to show real Gmail mail instead of seed
+// data. Returns items in the CRM's inbox-state shape (id, contactName,
+// contactEmail, channel, subject, snippet, dt, source, msgId) so they
+// merge cleanly into the existing `inbox` array. Defaults to unread-only
+// so the "Unread Inbox" label stays honest.
+async function gmailFetchRecentInbox(maxResults = 20, opts = {}) {
+  if (!gmailAccessToken) return [];
+  const q = opts.q || "in:inbox is:unread";
+  try {
+    const listResp = await gapi.client.gmail.users.messages.list({
+      userId: "me", q, maxResults
+    });
+    const ids = (listResp.result.messages || []).map(m => m.id);
+    if (ids.length === 0) return [];
+
+    // Batch-fetch metadata (same shape as gmailFetchEmails, but we keep
+    // them all as "received" — sender-agnostic inbox pull).
+    const messages = [];
+    const batchSize = 20;
+    for (let i = 0; i < ids.length; i += batchSize) {
+      const batch = ids.slice(i, i + batchSize);
+      const fetches = batch.map(id =>
+        gapi.client.gmail.users.messages.get({
+          userId: "me", id, format: "metadata",
+          metadataHeaders: ["From", "To", "Subject", "Date"]
+        }).then(r => r.result).catch(() => null)
+      );
+      const results = await Promise.all(fetches);
+      results.forEach(r => { if (r) messages.push(r); });
+    }
+
+    return messages.map(msg => {
+      const h = _parseGmailHeaders(msg);
+      const dt = h.date ? new Date(h.date).toISOString() : "";
+      return {
+        id: "in_gm_" + msg.id.slice(-12),
+        msgId: msg.id,
+        source: "gmail",
+        channel: "email",
+        contactName: h.fromName || h.from || "(unknown)",
+        contactEmail: h.from || "",
+        subject: h.subject || "",
+        snippet: (msg.snippet || "").slice(0, 200),
+        dt
+      };
+    }).filter(item => item.dt) // drop items with no parseable date
+      .sort((a, b) => b.dt.localeCompare(a.dt));
+  } catch (e) {
+    console.error("[Gmail] gmailFetchRecentInbox error:", e);
+    return [];
   }
 }
 
@@ -714,6 +777,7 @@ async function gmailUpdateContact(resourceName, { name, email, phone1, phone1Typ
 
 Object.assign(window, {
   initGmail, gmailSignIn, gmailSignOut, isGmailConnected, getGmailAccount,
-  gmailSendEmail, gmailFetchEmails, gmailReadEmail, gmailValidateMailbox,
-  gmailFetchContacts, gmailSearchContacts, gmailCreateContact, gmailUpdateContact
+  gmailSendEmail, gmailFetchEmails, gmailFetchRecentInbox, gmailReadEmail,
+  gmailValidateMailbox, gmailFetchContacts, gmailSearchContacts,
+  gmailCreateContact, gmailUpdateContact
 });

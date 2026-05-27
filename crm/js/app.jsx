@@ -768,6 +768,80 @@ function App(){
     }
   };
   const disconnectProvider=async()=>{const label=emailProvider.providerLabel();await emailProvider.disconnect();setEmailUser(null);setEmailWarning(null);setToast(label+" disconnected");setTimeout(()=>setToast(null),2800);};
+
+  // ── Gmail → Inbox bridge ────────────────────────────────────────────────
+  // When Gmail connects, pull recent unread inbox messages and merge them
+  // into the in-memory `inbox` state so the Dashboard's Inbox section + the
+  // "Unread Inbox" KPI reflect REAL mail, not just SEED_INBOX. Also fans
+  // the same messages into vRealtime so the per-contact UnreadDot lights up.
+  //
+  // CRM-contacts filter:
+  //   - We only surface messages whose sender email matches an existing CRM
+  //     contact (top-level c.email OR any sub-person's email). System mail
+  //     like `google-noreply@google.com` or random marketing senders stay
+  //     in Gmail's inbox but never appear in the CRM. The intent is "show me
+  //     mail from people I'm tracking" — not a generic email reader.
+  //
+  // Persistence:
+  //   - `velocity:gmail-inbox-dismissed` — array of Gmail msgIds the user
+  //     has actioned (clicked Reply/Call/etc). Filtered out on every pull
+  //     so dismissed items don't re-appear on refresh while still unread in
+  //     Gmail itself.
+  //
+  // Dedupe:
+  //   - Items are keyed by id ("in_gm_<last-12-of-msgId>"); we replace any
+  //     pre-existing entry with the same id (refresh-safe) but never touch
+  //     SEED_INBOX rows or matched-leads.
+  //
+  // Re-trigger model:
+  //   - Raw Gmail pull happens once on emailUser change (no auto-refresh
+  //     yet — that's a future polish). The merge re-runs when contacts
+  //     change too, so a Gmail message from a freshly-added CRM contact
+  //     surfaces without requiring a full reconnect.
+  const rawGmailRef=useRef([]);
+  const[rawGmailVer,setRawGmailVer]=useState(0);
+  useEffect(()=>{
+    if(!emailUser)return;
+    if(emailProvider.providerLabel()!=="Google")return;
+    if(typeof window.gmailFetchRecentInbox!=="function")return;
+    let cancelled=false;
+    (async()=>{
+      const items=await window.gmailFetchRecentInbox(20);
+      if(cancelled)return;
+      rawGmailRef.current=items;
+      setRawGmailVer(v=>v+1);
+    })();
+    return()=>{cancelled=true;};
+  },[emailUser]);
+  useEffect(()=>{
+    const items=rawGmailRef.current;
+    if(!items.length)return;
+    let dismissed=[];
+    try{dismissed=JSON.parse(localStorage.getItem("velocity:gmail-inbox-dismissed")||"[]");}catch(e){}
+    const dismissedSet=new Set(dismissed);
+    const crmEmails=new Set();
+    (contacts||[]).forEach(c=>{
+      if(c.email)crmEmails.add(c.email.toLowerCase());
+      (c.people||[]).forEach(p=>{if(p.email)crmEmails.add(p.email.toLowerCase());});
+    });
+    const fresh=items.filter(i=>{
+      const em=(i.contactEmail||"").toLowerCase();
+      return em && crmEmails.has(em) && !dismissedSet.has(i.msgId);
+    });
+    setInbox(prev=>{
+      // Drop any prior Gmail items so we can re-apply with the latest
+      // filter (e.g. user just added a CRM contact whose email is in the
+      // pull, or just disabled one). Seed + matched-lead rows untouched.
+      const next=(prev||[]).filter(p=>p.source!=="gmail");
+      const existingIds=new Set(next.map(p=>p.id));
+      const added=fresh.filter(f=>!existingIds.has(f.id));
+      if(!added.length&&next.length===(prev||[]).length)return prev;
+      return[...added,...next];
+    });
+    if(window.vRealtime&&window.vRealtime.addUnread){
+      fresh.forEach(i=>{if(i.contactEmail)window.vRealtime.addUnread(i.contactEmail,i.msgId);});
+    }
+  },[rawGmailVer,contacts]);
   // Logout = sign out of the connected email/calendar provider only.
   // Does NOT clear the CRM session — the platform's auth owns that. After
   // logout the user stays where they were in the CRM, just no longer
