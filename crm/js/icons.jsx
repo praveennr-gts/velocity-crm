@@ -114,7 +114,11 @@ function Ic({name,size,style:s2}){
     Download:<svg {...p}><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>,
     // Play — solid triangle. Used on rendered video cards + detail
     // panel "Watch" affordance so the affordance reads instantly.
-    Play:<svg style={base} viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8 5v14l11-7z"/></svg>
+    Play:<svg style={base} viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8 5v14l11-7z"/></svg>,
+    // Bookmark — "Saves" metric label in post analytics.
+    Bookmark:<svg {...p}><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>,
+    // CheckCircle — FB "Completions" (watched-to-end) metric label.
+    CheckCircle:<svg {...p}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
   };
   return I[name]||null;
 }

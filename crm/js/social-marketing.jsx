@@ -7822,7 +7822,13 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
   const ANALYTICS_SLIDE_MS=420;
   const[analyticsMounted,setAnalyticsMounted]=React.useState(false);
   const[analyticsSlid,setAnalyticsSlid]=React.useState(false);
+  // The analytics drawer slides up from — and stops just above — the
+  // footer action bar, which stays visible. footerRef lets us measure the
+  // bar's height so the drawer's `bottom` lands exactly on its top edge.
+  const footerRef=React.useRef(null);
+  const[analyticsBottom,setAnalyticsBottom]=React.useState(62);
   const openAnalytics=()=>{
+    if(footerRef.current)setAnalyticsBottom(footerRef.current.offsetHeight);
     setAnalyticsMounted(true);
     // rAF (×2 for safety) so the browser paints the translateY(100%)
     // start frame before we flip to 0 — otherwise it jumps with no slide.
@@ -9066,7 +9072,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
             hover; everything else hovers brand indigo. Publish appears
             as the leftmost primary call-to-action only when there's
             actually something to publish. */}
-        <div style={{borderTop:"1px solid #d4d4e8",padding:"14px 24px",display:"flex",alignItems:"center",justifyContent:"center",gap:10,background:"#e6e9f0",flexShrink:0,borderRadius:"0 0 16px 16px",isolation:"isolate",boxSizing:"border-box"}}>
+        <div ref={footerRef} style={{borderTop:"1px solid #d4d4e8",padding:"14px 24px",display:"flex",alignItems:"center",justifyContent:"center",gap:10,background:"#e6e9f0",flexShrink:0,borderRadius:"0 0 16px 16px",isolation:"isolate",boxSizing:"border-box"}}>
           {(()=>{
             // Fixed width = all buttons identical, regardless of label
             // length. Centered as a group via the footer's
@@ -9174,12 +9180,15 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
             );
           })()}
         </div>
-        {/* Post analytics — dark panel that slides up from the bottom to
-            cover this modal. Nested INSIDE the box (absolute inset:0) so it
-            matches the box's exact footprint + rounded corners, preserving
-            the same outer margins. closeAnalytics slides it back down. */}
+        {/* Post analytics — dark drawer that slides UP out of the footer
+            action bar (which stays visible below it). Nested INSIDE the box
+            and bounded top:0 → bottom:footerHeight so it covers everything
+            above the footer (its own header replaces the purple one) while
+            the footer stays pinned. Rounded TOP corners only; the footer
+            keeps the box's bottom corners. closeAnalytics slides it back
+            down into the footer. */}
         {analyticsMounted&&(
-          <div style={{position:"absolute",inset:0,zIndex:30,borderRadius:16,overflow:"hidden",background:"#0b0e13",transform:analyticsSlid?"translateY(0)":"translateY(100%)",transition:`transform ${ANALYTICS_SLIDE_MS}ms cubic-bezier(.2,.9,.3,1.05)`}}>
+          <div style={{position:"absolute",top:0,left:0,right:0,bottom:analyticsBottom,zIndex:30,borderRadius:"16px 16px 0 0",overflow:"hidden",background:"#0b0e13",boxShadow:analyticsSlid?"0 -8px 30px rgba(0,0,0,.45)":"none",transform:analyticsSlid?"translateY(0)":"translateY(100%)",transition:`transform ${ANALYTICS_SLIDE_MS}ms cubic-bezier(.2,.9,.3,1.05)`}}>
             <PostAnalyticsPanel post={post} platforms={platforms} statusFor={statusFor} onClose={closeAnalytics}/>
           </div>
         )}
@@ -9578,6 +9587,11 @@ function PostAnalyticsPanel({post,platforms,statusFor,onClose}){
     tiktok:[],
   };
   const kpiSpec=KPI_ORDER[activePlatform]||[];
+  // Small label icon per metric — boosts scannability (Meta/Buffer-style).
+  const METRIC_ICON={
+    reach:"Eye", plays:"Play", likes:"Heart", comments:"MessageCircle", shares:"Share2", saved:"Bookmark",
+    total_video_impressions:"Eye", total_video_views:"Play", total_video_complete_views:"CheckCircle", reactions:"ThumbsUp",
+  };
   const headlineByMetric=React.useMemo(()=>{
     const m=new Map();
     for(const h of (insights?.headline||[])){m.set(h.metric,h.value);}
@@ -9635,9 +9649,9 @@ function PostAnalyticsPanel({post,platforms,statusFor,onClose}){
           ))}
         </div>
       </div>
-      {/* Platform tabs */}
+      {/* Platform tabs — centered */}
       {postedPlatforms.length>1&&(
-        <div style={{display:"flex",borderBottom:`1px solid ${BORDER}`,background:"#0d121a",flex:"0 0 auto"}}>
+        <div style={{display:"flex",justifyContent:"center",borderBottom:`1px solid ${BORDER}`,background:"#0d121a",flex:"0 0 auto"}}>
           {postedPlatforms.map(pl=>{
             const isActive=pl===activePlatform;
             const plTint=PLATFORM_TINT[pl]||"#818cf8";
@@ -9665,15 +9679,20 @@ function PostAnalyticsPanel({post,platforms,statusFor,onClose}){
           </div>
         ):(
           <div style={{display:"flex",flexDirection:"column",gap:16}}>
-            {/* KPI tiles */}
-            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(140px, 1fr))",gap:10}}>
+            {/* KPI tiles — all six on ONE row (no orphaned Saves). Icon +
+                label per Meta/Buffer convention. */}
+            <div style={{display:"grid",gridTemplateColumns:`repeat(${Math.max(kpiSpec.length,1)}, minmax(0, 1fr))`,gap:10}}>
               {kpiSpec.map(k=>{
                 const v=headlineByMetric.get(k.key);
+                const icon=METRIC_ICON[k.key];
                 return (
-                  <div key={k.key} style={{background:CARD,border:`1px solid ${BORDER}`,borderRadius:10,padding:"14px 16px"}}>
-                    <div style={{fontSize:11,fontWeight:600,color:TXDIM,textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>{k.label}</div>
-                    <div style={{fontSize:24,fontWeight:700,color:"#fff",lineHeight:1.1}}>{fmtCount(v)}</div>
-                    {k.sub&&<div style={{fontSize:10.5,color:TXDIM,marginTop:4}}>{k.sub}</div>}
+                  <div key={k.key} style={{background:CARD,border:`1px solid ${BORDER}`,borderRadius:10,padding:"13px 14px"}}>
+                    <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:6,color:TXDIM}}>
+                      {icon&&<span style={{display:"inline-flex"}}><Ic name={icon} size={11}/></span>}
+                      <span style={{fontSize:10.5,fontWeight:600,textTransform:"uppercase",letterSpacing:".4px"}}>{k.label}</span>
+                    </div>
+                    <div style={{fontSize:23,fontWeight:700,color:"#fff",lineHeight:1.1}}>{fmtCount(v)}</div>
+                    {k.sub&&<div style={{fontSize:10,color:TXDIM,marginTop:4,lineHeight:1.3}}>{k.sub}</div>}
                   </div>
                 );
               })}
