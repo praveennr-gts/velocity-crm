@@ -24,7 +24,7 @@ import {
 } from '../lib/es-contacts.js';
 
 // ── Zod schemas ────────────────────────────────────────────────────────────
-const CONTACT_STATUSES = ['New','Hot','Warm','Cold','General','Closed','Inactive'] as const;
+const CONTACT_STATUSES = ['New','Hot','Warm','Cold','Closed','Inactive'] as const;
 const DISPLAY_AS = ['person','company'] as const;
 
 const ContactBody = z.object({
@@ -103,9 +103,8 @@ const STATUS_DEFS = [
   { id: 's-hot',      key: 'Hot',      name: 'Hot',      description: null, sortOrder: 1,  isActive: true },
   { id: 's-warm',     key: 'Warm',     name: 'Warm',     description: null, sortOrder: 2,  isActive: true },
   { id: 's-cold',     key: 'Cold',     name: 'Cold',     description: null, sortOrder: 3,  isActive: true },
-  { id: 's-general',  key: 'General',  name: 'General',  description: null, sortOrder: 4,  isActive: true },
-  { id: 's-closed',   key: 'Closed',   name: 'Closed',   description: null, sortOrder: 5,  isActive: true },
-  { id: 's-inactive', key: 'Inactive', name: 'Inactive', description: null, sortOrder: 6,  isActive: true },
+  { id: 's-closed',   key: 'Closed',   name: 'Closed',   description: null, sortOrder: 4,  isActive: true },
+  { id: 's-inactive', key: 'Inactive', name: 'Inactive', description: null, sortOrder: 5,  isActive: true },
 ];
 
 const TYPE_DEFS = [
