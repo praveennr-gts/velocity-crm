@@ -73,7 +73,7 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
     if (jwtConfigured && env.JWT_SECRET) {
       // Prod-style signed JWT.
       const secret = new TextEncoder().encode(env.JWT_SECRET);
-      token = await new SignJWT({
+      const signer = new SignJWT({
         [env.JWT_ORG_CLAIM]:   user.orgId,
         name:                  user.name,
         email:                 user.email,
@@ -83,8 +83,9 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
         .setSubject(user.id)          // JWT_AGENT_CLAIM defaults to 'sub'
         .setAudience(env.JWT_AUDIENCE)
         .setIssuedAt()
-        .setExpirationTime('7d')
-        .sign(secret);
+        .setExpirationTime('7d');
+      if (env.JWT_ISSUER) signer.setIssuer(env.JWT_ISSUER);
+      token = await signer.sign(secret);
     } else {
       // Dev-only unsigned token — base64url JSON payload.
       // The auth middleware accepts this when !jwtConfigured.
