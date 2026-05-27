@@ -310,6 +310,47 @@ export const socialPostInsights = pgTable('social_post_insights', {
   createdAt:      createdAt(),
 });
 
+// ─── Notes / Tasks / Deals (migration 0014) ──────────────────────────────────
+
+export const contactNotes = pgTable('contact_notes', {
+  id:        uuid('id').primaryKey().defaultRandom(),
+  orgId:     uuid('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+  agentId:   uuid('agent_id').notNull().references(() => agents.id, { onDelete: 'cascade' }),
+  contactId: uuid('contact_id').notNull().references(() => contacts.id, { onDelete: 'cascade' }),
+  body:      text('body').notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  deletedAt: deletedAt(),
+});
+
+export const tasks = pgTable('tasks', {
+  id:          uuid('id').primaryKey().defaultRandom(),
+  orgId:       uuid('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+  agentId:     uuid('agent_id').notNull().references(() => agents.id, { onDelete: 'cascade' }),
+  contactId:   uuid('contact_id').references(() => contacts.id, { onDelete: 'cascade' }),
+  title:       text('title').notNull(),
+  dueAt:       timestamp('due_at', { withTimezone: true }),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  createdAt:   createdAt(),
+  updatedAt:   updatedAt(),
+  deletedAt:   deletedAt(),
+});
+
+export const deals = pgTable('deals', {
+  id:        uuid('id').primaryKey().defaultRandom(),
+  orgId:     uuid('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+  agentId:   uuid('agent_id').notNull().references(() => agents.id, { onDelete: 'cascade' }),
+  contactId: uuid('contact_id').references(() => contacts.id, { onDelete: 'cascade' }),
+  title:     text('title').notNull(),
+  value:     numeric('value', { precision: 15, scale: 2 }),
+  stage:     text('stage').notNull().default('Prospect'),
+  closeDate: date('close_date'),
+  notes:     text('notes'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  deletedAt: deletedAt(),
+});
+
 // Type exports for downstream consumers.
 export type Contact = typeof contacts.$inferSelect;
 export type NewContact = typeof contacts.$inferInsert;

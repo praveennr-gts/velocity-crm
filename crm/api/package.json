@@ -11,7 +11,8 @@
     "dev": "tsx watch src/server.ts",
     "start": "node --enable-source-maps dist/server.js",
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "seed:agent-ids": "tsx src/scripts/seed-agent-external-ids.ts"
   },
   "dependencies": {
     "@fastify/cors": "^9.0.1",
@@ -23,11 +24,13 @@
     "fastify-type-provider-zod": "^2.0.0",
     "ioredis": "^5.4.1",
     "jose": "^5.9.6",
+    "mssql": "^12.5.4",
     "pg": "^8.13.1",
     "pino-pretty": "^11.3.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@types/mssql": "^12.3.0",
     "@types/node": "^20.16.0",
     "@types/pg": "^8.11.10",
     "drizzle-kit": "^0.28.1",

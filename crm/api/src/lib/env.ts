@@ -79,6 +79,12 @@ const EnvSchema = z.object({
   // output tokens — caption generation ≈ 200 input + 100 output tokens
   // ≈ $0.002 per generation.
   ANTHROPIC_MODEL: z.string().default('claude-sonnet-4-5'),
+
+  // Legacy ElasticSearch — contacts index. Reads come from here (749K existing
+  // contacts). Writes dual-post to Postgres + ES so new contacts appear in both.
+  // When unset, /contacts falls back to Postgres-only mode.
+  ES_URL:             z.string().default('http://172.18.1.63:9200'),
+  ES_CONTACTS_INDEX:  z.string().default('development-crm-contacts'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

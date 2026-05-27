@@ -12,7 +12,7 @@
 import type { FastifyInstance } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { and, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, lte } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
 
@@ -94,15 +94,10 @@ export async function activitiesRoutes(fastify: FastifyInstance): Promise<void> 
     if (externalId) conditions.push(eq(schema.activities.externalId, externalId));
     if (direction)  conditions.push(eq(schema.activities.direction, direction));
 
-    const [rows, countRows] = await Promise.all([
-      db.select().from(schema.activities).where(and(...conditions))
-        .orderBy(desc(schema.activities.d), desc(schema.activities.dt))
-        .limit(limit).offset(offset),
-      db.select({ total: sql<number>`count(*)::int` }).from(schema.activities).where(and(...conditions)),
-    ]);
-    const total = countRows[0]?.total ?? 0;
-
-    return { data: rows, pagination: { total, limit, offset, returned: rows.length } };
+    const rows = await db.select().from(schema.activities).where(and(...conditions))
+      .orderBy(desc(schema.activities.d), desc(schema.activities.dt))
+      .limit(limit).offset(offset);
+    return rows;
   });
 
   // ─── Get one ───────────────────────────────────────────────────────────

@@ -10,13 +10,26 @@
  * Removed when the host platform's auth integrates.
  */
 import type { FastifyInstance } from 'fastify';
+import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { and, eq, isNull } from 'drizzle-orm';
 import { sql } from 'drizzle-orm';
+import mssql from 'mssql';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
 import { cloneSeedDataToAgent, wipeAgentData, SEED_AGENT_ID } from '../lib/demo-clone.js';
 import { encryptToken, encryptTokenOrNull } from '../lib/oauth-tokens.js';
+
+const LEGACY_MSSQL_CONFIG: mssql.config = {
+  server:   process.env.LEGACY_MSSQL_SERVER   ?? '172.18.4.25',
+  database: process.env.LEGACY_MSSQL_DATABASE ?? 'CRM_Dev',
+  user:     process.env.LEGACY_MSSQL_USER     ?? 'crm',
+  password: process.env.LEGACY_MSSQL_PASSWORD ?? 'gabrielsmib',
+  port: 1433,
+  options: { encrypt: false, trustServerCertificate: true },
+  requestTimeout: 30000,
+  connectionTimeout: 10000,
+};
 
 export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.post('/admin/reset-demo', async (req) => {
@@ -179,5 +192,104 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
       entityId: created!.id, after: { reason: 'manual-import' },
     });
     return { ok: true, accountId: created!.id, action: 'created' as const };
+  });
+
+  // ─── Agent externalId seeding ──────────────────────────────────────────────
+  const f = fastify.withTypeProvider<ZodTypeProvider>();
+
+  /**
+   * POST /admin/agents/seed-external-ids
+   *
+   * Connects to the legacy SQL Server, queries AppUser_Contexts for the
+   * email→IdAgent mapping, and populates agents.external_id for any Velocity
+   * agent whose external_id is currently NULL. Safe to run repeatedly.
+   *
+   * The externalId (e.g. "676-4029357") is what the ES contacts index uses as
+   * the `idAgent` field — without it, the ES agent filter falls back to the
+   * Velocity UUID and no legacy contacts appear in the list.
+   */
+  f.post('/admin/agents/seed-external-ids', {}, async (req, reply) => {
+    let sqlPool: mssql.ConnectionPool | null = null;
+    try {
+      req.log.info('Connecting to legacy SQL Server for agent externalId seed…');
+      sqlPool = await mssql.connect(LEGACY_MSSQL_CONFIG);
+
+      const result = await sqlPool.request().query<{ email: string; idAgent: string }>(`
+        SELECT LOWER(RTRIM(LTRIM(au.Email))) AS email,
+               RTRIM(LTRIM(ac.IdAgent))      AS idAgent
+        FROM   AppUser           au
+        JOIN   AppUser_Contexts  ac ON ac.IdAppUser = au.IdAppUser
+        WHERE  au.Active  = 'Y'
+          AND  au.Email  IS NOT NULL
+          AND  au.Email  <> ''
+          AND  ac.IdAgent IS NOT NULL
+          AND  ac.IdAgent <> ''
+      `);
+
+      const legacyMap = new Map<string, string>();
+      for (const row of result.recordset) {
+        if (!legacyMap.has(row.email)) legacyMap.set(row.email, row.idAgent);
+      }
+      req.log.info({ count: legacyMap.size }, 'Loaded legacy email→IdAgent map');
+
+      const agents = await db
+        .select({ id: schema.agents.id, email: schema.agents.email })
+        .from(schema.agents)
+        .where(isNull(schema.agents.externalId));
+
+      const skipped: string[] = [];
+      let updated = 0;
+
+      for (const agent of agents) {
+        const email   = agent.email?.toLowerCase().trim() ?? '';
+        const idAgent = legacyMap.get(email);
+        if (!idAgent) { skipped.push(email || agent.id); continue; }
+
+        await db.update(schema.agents)
+          .set({ externalId: idAgent, updatedAt: new Date() })
+          .where(eq(schema.agents.id, agent.id));
+
+        updated++;
+      }
+
+      req.log.info({ updated, skipped: skipped.length }, 'Agent externalId seed complete');
+      return { updated, skipped };
+    } catch (err) {
+      req.log.error({ err }, 'Agent externalId seed failed');
+      return reply.internalServerError('Seed failed — check server logs');
+    } finally {
+      await sqlPool?.close();
+    }
+  });
+
+  /**
+   * PATCH /admin/agents/:id/external-id
+   *
+   * Manually set or clear the externalId for one agent. Use when the email
+   * doesn't match between Velocity and the legacy DB and the bulk seed skips
+   * the agent.
+   */
+  f.patch('/admin/agents/:id/external-id', {
+    schema: {
+      params: z.object({ id: z.string().uuid() }),
+      body:   z.object({ externalId: z.string().min(1).nullable() }),
+    },
+  }, async (req, reply) => {
+    const { id } = req.params;
+    const { externalId } = req.body;
+
+    const rows = await db.select({ id: schema.agents.id })
+      .from(schema.agents)
+      .where(eq(schema.agents.id, id))
+      .limit(1);
+
+    if (rows.length === 0) return reply.notFound('Agent not found');
+
+    const [updated] = await db.update(schema.agents)
+      .set({ externalId, updatedAt: new Date() })
+      .where(eq(schema.agents.id, id))
+      .returning();
+
+    return updated;
   });
 }

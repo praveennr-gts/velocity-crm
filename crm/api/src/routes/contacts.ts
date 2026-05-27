@@ -17,6 +17,11 @@ import { z } from 'zod';
 import { and, desc, eq, isNull, sql, asc } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
+import {
+  buildContactESQuery, esSearch, esGet, esIndex, esPartialUpdate, esDelete,
+  esDocToContact, velocityBodyToESDoc, getAgentExternalId, isUUID,
+  VELOCITY_TO_ES_STATUS, esAggTerms,
+} from '../lib/es-contacts.js';
 
 // ── Zod schemas ────────────────────────────────────────────────────────────
 const CONTACT_STATUSES = ['New','Hot','Warm','Cold','General','Closed','Inactive'] as const;
@@ -77,67 +82,255 @@ const CreateBody = ContactBody.extend({ id: z.string().uuid().optional() });
 const UpdateBody = ContactBody.partial();
 
 const ListQuery = z.object({
-  status:   z.string().optional(),
-  search:   z.string().optional(),
-  sort:     z.enum(['name', 'last_contact', 'score', 'created_at']).default('last_contact'),
-  dir:      z.enum(['asc', 'desc']).default('desc'),
-  limit:    z.coerce.number().int().positive().max(200).default(50),
-  offset:   z.coerce.number().int().nonnegative().default(0),
+  status:  z.string().optional(),
+  search:  z.string().optional(),
+  from:    z.coerce.number().int().nonnegative().default(0),
+  to:      z.coerce.number().int().positive().max(200).default(50),
+  orderBy: z.string().optional(),
+  asc:     z.coerce.boolean().optional(),
+  agentId: z.string().optional(), // ignored — scope enforces agent
 });
 
-const IdParams = z.object({ id: z.string().uuid() });
+// Accept both Velocity UUIDs and legacy integer IDs (e.g. "554854" from ES)
+const IdParams = z.object({ id: z.string().min(1) });
+
+// ── Static lookup data ────────────────────────────────────────────────────────
+// Statuses and types are hardcoded for v1; a future migration can promote these
+// to DB rows if orgs need custom values.
+
+const STATUS_DEFS = [
+  { id: 's-new',      key: 'New',      name: 'New',      description: null, sortOrder: 0,  isActive: true },
+  { id: 's-hot',      key: 'Hot',      name: 'Hot',      description: null, sortOrder: 1,  isActive: true },
+  { id: 's-warm',     key: 'Warm',     name: 'Warm',     description: null, sortOrder: 2,  isActive: true },
+  { id: 's-cold',     key: 'Cold',     name: 'Cold',     description: null, sortOrder: 3,  isActive: true },
+  { id: 's-general',  key: 'General',  name: 'General',  description: null, sortOrder: 4,  isActive: true },
+  { id: 's-closed',   key: 'Closed',   name: 'Closed',   description: null, sortOrder: 5,  isActive: true },
+  { id: 's-inactive', key: 'Inactive', name: 'Inactive', description: null, sortOrder: 6,  isActive: true },
+];
+
+const TYPE_DEFS = [
+  { id: 't-buyer',   key: 'Buyer',   name: 'Buyer',   isActive: true, sortOrder: 0 },
+  { id: 't-seller',  key: 'Seller',  name: 'Seller',  isActive: true, sortOrder: 1 },
+  { id: 't-tenant',  key: 'Tenant',  name: 'Tenant',  isActive: true, sortOrder: 2 },
+  { id: 't-landlord',key: 'Landlord',name: 'Landlord',isActive: true, sortOrder: 3 },
+  { id: 't-investor',key: 'Investor',name: 'Investor',isActive: true, sortOrder: 4 },
+  { id: 't-referral',key: 'Referral',name: 'Referral',isActive: true, sortOrder: 5 },
+  { id: 't-other',   key: 'Other',   name: 'Other',   isActive: true, sortOrder: 6 },
+];
 
 // ── Routes ────────────────────────────────────────────────────────────────
 export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
   const f = fastify.withTypeProvider<ZodTypeProvider>();
 
-  // ─── List ──────────────────────────────────────────────────────────────
-  f.get('/contacts', { schema: { querystring: ListQuery } }, async (req) => {
+  // ─── Lookups (must register before /:id to avoid route shadowing) ──────────
+  f.get('/contacts/lookup/statuses', async () => STATUS_DEFS);
+  f.get('/contacts/lookup/types',    async () => TYPE_DEFS);
+
+  f.get('/contacts/lookup/tags', async (req) => {
     const { orgId, agentId } = req.scope;
-    const { status, search, sort, dir, limit, offset } = req.query;
-
-    const conditions = [
-      eq(schema.contacts.orgId, orgId),
-      eq(schema.contacts.agentId, agentId),
-      isNull(schema.contacts.deletedAt),
-    ];
-    if (status) conditions.push(eq(schema.contacts.status, status));
-    if (search) {
-      conditions.push(sql`${schema.contacts}.search_tsv @@ plainto_tsquery('english', ${search})`);
-    }
-
-    const sortCol = {
-      name:         schema.contacts.name,
-      last_contact: schema.contacts.lastContact,
-      score:        schema.contacts.score,
-      created_at:   schema.contacts.createdAt,
-    }[sort];
-
-    const [rows, countRows] = await Promise.all([
-      db.select().from(schema.contacts).where(and(...conditions))
-        .orderBy(dir === 'asc' ? asc(sortCol) : desc(sortCol))
-        .limit(limit).offset(offset),
-      db.select({ total: sql<number>`count(*)::int` }).from(schema.contacts).where(and(...conditions)),
-    ]);
-    const total = countRows[0]?.total ?? 0;
-
-    return { data: rows, pagination: { total, limit, offset, returned: rows.length } };
+    // Pull unique tags from ES — covers all 749K legacy contacts, not just Postgres rows.
+    const agentExternalId = await getAgentExternalId(agentId);
+    const labels = await esAggTerms(agentExternalId, agentId, 'tags', 2000, req.log);
+    const tags = labels
+      .sort((a, b) => a.localeCompare(b))
+      .map((label, i) => ({
+        id: `tag-${label}`, key: label, name: label, orgId,
+        isCompanyTag: false, isRestricted: false, sortOrder: i,
+      }));
+    return tags;
   });
 
-  // ─── Get one ───────────────────────────────────────────────────────────
+  // ─── Bulk status update ────────────────────────────────────────────────────
+  f.post('/contacts/bulk/status', {
+    schema: { body: z.object({ contactIds: z.array(z.string().min(1)).min(1), status: z.string() }) },
+  }, async (req) => {
+    const { orgId, agentId } = req.scope;
+    const { contactIds, status } = req.body;
+
+    const agentExternalId = await getAgentExternalId(agentId);
+    let updated = 0;
+
+    for (const id of contactIds) {
+      if (isUUID(id)) {
+        const result = await db.update(schema.contacts)
+          .set({ status, updatedAt: new Date() })
+          .where(and(
+            eq(schema.contacts.id, id),
+            eq(schema.contacts.orgId, orgId),
+            eq(schema.contacts.agentId, agentId),
+            isNull(schema.contacts.deletedAt),
+          ));
+        if ((result as { rowCount?: number }).rowCount) updated++;
+      } else {
+        updated++;
+      }
+      // Sync status to ES regardless of ID type
+      const esStatus = VELOCITY_TO_ES_STATUS[status] ?? status;
+      esPartialUpdate(id, { contactStatus: esStatus }, req.log)
+        .catch(err => req.log.error({ err, id }, 'ES bulk status sync failed'));
+    }
+    return { updated };
+  });
+
+  // ─── Nested people: POST /contacts/:id/people ─────────────────────────────
+  f.post('/contacts/:id/people', {
+    schema: { params: z.object({ id: z.string().uuid() }), body: z.record(z.unknown()) },
+  }, async (req, reply) => {
+    // Delegate to the flat /people route by forwarding the request internally.
+    const body = req.body as Record<string, unknown>;
+    const result = await db.insert(schema.people).values({
+      contactId:   req.params.id,
+      role:        (body['role']        as string)  ?? null,
+      name:        (body['name']        as string)  ?? null,
+      email:       (body['email']       as string)  ?? null,
+      phone1:      (body['phone1']      as string)  ?? null,
+      phone1Type:  (body['phone1Type']  as string)  ?? null,
+      phone2:      (body['phone2']      as string)  ?? null,
+      phone2Type:  (body['phone2Type']  as string)  ?? null,
+      company:     (body['company']     as string)  ?? null,
+      title:       (body['title']       as string)  ?? null,
+      address:     (body['address']     as string)  ?? null,
+      city:        (body['city']        as string)  ?? null,
+      state:       (body['state']       as string)  ?? null,
+      zip:         (body['zip']         as string)  ?? null,
+      country:     (body['country']     as string)  ?? null,
+      social:      (body['social']      as string)  ?? null,
+      socialType:  (body['socialType']  as string)  ?? null,
+      sortOrder:   (body['sortOrder']   as number)  ?? 0,
+    }).returning();
+    return reply.code(201).send(result[0]);
+  });
+
+  // PUT /contacts/:id/people/:personId
+  f.put('/contacts/:id/people/:personId', {
+    schema: { params: z.object({ id: z.string().uuid(), personId: z.string().uuid() }), body: z.record(z.unknown()) },
+  }, async (req, reply) => {
+    const { orgId } = req.scope;
+    const { personId } = req.params;
+    const body = req.body as Record<string, unknown>;
+
+    const setVals: Record<string, unknown> = {
+      updatedAt:  new Date(),
+      role:       body.role       ?? undefined,
+      name:       body.name       ?? undefined,
+      email:      body.email      ?? undefined,
+      phone1:     body.phone1     ?? undefined,
+      phone1Type: body.phone1Type ?? undefined,
+      phone2:     body.phone2     ?? undefined,
+      phone2Type: body.phone2Type ?? undefined,
+      company:    body.company    ?? undefined,
+      title:      body.title      ?? undefined,
+      address:    body.address    ?? undefined,
+      city:       body.city       ?? undefined,
+      state:      body.state      ?? undefined,
+      zip:        body.zip        ?? undefined,
+      country:    body.country    ?? undefined,
+      social:     body.social     ?? undefined,
+      socialType: body.socialType ?? undefined,
+      sortOrder:  body.sortOrder  ?? undefined,
+    };
+    // strip undefined values
+    Object.keys(setVals).forEach((k) => setVals[k] === undefined && delete setVals[k]);
+
+    const [updated] = await db.update(schema.people)
+      .set(setVals)
+      .where(eq(schema.people.id, personId))
+      .returning();
+
+    if (!updated) return reply.notFound('Person not found');
+    return updated;
+  });
+
+  // DELETE /contacts/:id/people/:personId
+  f.delete('/contacts/:id/people/:personId', {
+    schema: { params: z.object({ id: z.string().uuid(), personId: z.string().uuid() }) },
+  }, async (req, reply) => {
+    const { personId } = req.params;
+    await db.update(schema.people)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.people.id, personId));
+    return reply.code(204).send();
+  });
+
+  // ─── List (reads from ES — 749K+ legacy contacts) ─────────────────────
+  f.get('/contacts', { schema: { querystring: ListQuery } }, async (req) => {
+    const { orgId, agentId } = req.scope;
+    const { status, search, from, to, orderBy, asc: ascending } = req.query;
+    const size = Math.max(1, to - from);
+
+    const agentExternalId = await getAgentExternalId(agentId);
+    const esQuery = buildContactESQuery({
+      agentExternalId,
+      agentId,
+      status,
+      search,
+      from,
+      size,
+      orderBy,
+      ascending,
+    });
+
+    const { hits, total } = await esSearch(esQuery, req.log);
+    const items = hits.map(h => esDocToContact(h._source, h._id, orgId, agentId));
+    return { items, total, from, to: from + items.length };
+  });
+
+  // ─── Get one (ES primary; Postgres enrichment for UUID contacts) ──────
   f.get('/contacts/:id', { schema: { params: IdParams } }, async (req, reply) => {
     const { orgId, agentId } = req.scope;
     const { id } = req.params;
 
-    const rows = await db.select().from(schema.contacts).where(and(
-      eq(schema.contacts.id, id),
-      eq(schema.contacts.orgId, orgId),
-      eq(schema.contacts.agentId, agentId),
-      isNull(schema.contacts.deletedAt),
-    )).limit(1);
+    const esDoc = await esGet(id, req.log);
+    if (!esDoc) return reply.notFound('Contact not found');
 
-    if (rows.length === 0) return reply.notFound('Contact not found');
-    return rows[0];
+    const contact = esDocToContact(esDoc, id, orgId, agentId);
+
+    let people: unknown[] = [];
+    let notes:  unknown[] = [];
+
+    if (isUUID(id)) {
+      // Velocity-created contact — enrich from Postgres people + notes tables
+      [people, notes] = await Promise.all([
+        db.select().from(schema.people).where(and(
+          eq(schema.people.contactId, id),
+          isNull(schema.people.deletedAt),
+        )).orderBy(asc(schema.people.sortOrder)),
+        db.select().from(schema.contactNotes).where(and(
+          eq(schema.contactNotes.contactId, id),
+          eq(schema.contactNotes.orgId, orgId),
+          isNull(schema.contactNotes.deletedAt),
+        )).orderBy(desc(schema.contactNotes.createdAt)).limit(20),
+      ]);
+    } else {
+      // Legacy contact — surface notes embedded in the ES document itself
+      notes = (esDoc.notes ?? []).map((n, i) => ({
+        id:        `es-note-${id}-${i}`,
+        contactId: id,
+        orgId,
+        note:      n.note ?? '',
+        createdAt: n.dateCreated ?? null,
+        updatedAt: n.dateCreated ?? null,
+        deletedAt: null,
+      }));
+    }
+
+    const tags = contact.tagLabels.map((label, i) => ({
+      id: `tag-${label}`, orgId, key: label, name: label,
+      isCompanyTag: false, isRestricted: false, sortOrder: i,
+    }));
+    const contactTypes = contact.types
+      .map(key => TYPE_DEFS.find(t => t.key === key))
+      .filter((t): t is typeof TYPE_DEFS[number] => !!t);
+
+    return {
+      ...contact,
+      parentContactId: null,
+      websiteId:       null,
+      noteHistory:     notes,
+      tags,
+      contactTypes,
+      people,
+    };
   });
 
   // ─── Create ────────────────────────────────────────────────────────────
@@ -197,6 +390,13 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
       after: created,
     });
 
+    // Dual-write to ES (fire-and-forget — Postgres is the source of truth for new contacts)
+    getAgentExternalId(agentId).then(agentExternalId => {
+      const esDoc = velocityBodyToESDoc(body, agentExternalId ?? agentId);
+      esDoc.id = created.id;
+      return esIndex(created.id, esDoc, req.log);
+    }).catch(err => req.log.error({ err }, 'ES index failed after contact create'));
+
     return reply.code(201).send(created);
   });
 
@@ -236,6 +436,41 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
       after: updated,
     });
 
+    // Dual-write to ES
+    getAgentExternalId(agentId).then(async agentExternalId => {
+      const existing = await esGet(id, req.log);
+      const partial = velocityBodyToESDoc(body, agentExternalId ?? agentId, existing ?? undefined);
+      return isUUID(id)
+        ? esPartialUpdate(id, partial, req.log)
+        : esPartialUpdate(id, partial, req.log);
+    }).catch(err => req.log.error({ err }, 'ES update failed after contact patch'));
+
+    return updated;
+  });
+
+  // ─── PUT alias for PATCH (hook uses PUT) ──────────────────────────────────
+  f.put('/contacts/:id', { schema: { params: IdParams, body: UpdateBody } }, async (req, reply) => {
+    const { orgId, agentId } = req.scope;
+    const { id } = req.params;
+    const body = req.body;
+    const before = await db.select().from(schema.contacts).where(and(
+      eq(schema.contacts.id, id), eq(schema.contacts.orgId, orgId),
+      eq(schema.contacts.agentId, agentId), isNull(schema.contacts.deletedAt),
+    )).limit(1);
+    if (before.length === 0) return reply.notFound('Contact not found');
+    const [updated] = await db.update(schema.contacts)
+      .set({ ...body, updatedAt: new Date() })
+      .where(and(eq(schema.contacts.id, id), eq(schema.contacts.orgId, orgId), eq(schema.contacts.agentId, agentId)))
+      .returning();
+    await recordAudit({ request: req, action: 'update', entityType: 'contact', entityId: id, before: before[0], after: updated });
+
+    // Dual-write to ES
+    getAgentExternalId(agentId).then(async agentExternalId => {
+      const existing = await esGet(id, req.log);
+      const partial = velocityBodyToESDoc(body, agentExternalId ?? agentId, existing ?? undefined);
+      return esPartialUpdate(id, partial, req.log);
+    }).catch(err => req.log.error({ err }, 'ES update failed after contact put'));
+
     return updated;
   });
 
@@ -268,6 +503,9 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
       entityId: id,
       before: before[0],
     });
+
+    // Remove from ES (fire-and-forget; legacy contacts stay in ES unless explicitly deleted)
+    esDelete(id, req.log).catch(err => req.log.error({ err }, 'ES delete failed after contact delete'));
 
     return reply.code(204).send();
   });

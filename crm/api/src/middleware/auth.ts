@@ -53,6 +53,17 @@ async function extractFromJwt(req: FastifyRequest): Promise<RequestScope> {
   return { orgId, agentId };
 }
 
+function extractFromDevToken(req: FastifyRequest): RequestScope | null {
+  const auth = req.headers.authorization;
+  if (!auth?.startsWith('Bearer ')) return null;
+  try {
+    const raw = Buffer.from(auth.slice('Bearer '.length).trim(), 'base64url').toString('utf8');
+    const payload = JSON.parse(raw) as { orgId?: string; agentId?: string };
+    if (payload.orgId && payload.agentId) return { orgId: payload.orgId, agentId: payload.agentId };
+  } catch {}
+  return null;
+}
+
 function extractFromDevHeaders(req: FastifyRequest): RequestScope {
   const orgId   = String(req.headers['x-dev-org-id']   ?? '');
   const agentId = String(req.headers['x-dev-agent-id'] ?? '');
@@ -94,9 +105,13 @@ export async function registerAuth(fastify: FastifyInstance): Promise<void> {
     // safe even without preHandler auth.
     if (req.url.startsWith('/oauth/')) return;
 
+    // Allow routes to opt out of auth (e.g. POST /auth/login).
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    if ((req.routeOptions as any)?.config?.skipAuth) return;
+
     req.scope = jwtConfigured
       ? await extractFromJwt(req)
-      : extractFromDevHeaders(req);
+      : extractFromDevToken(req) ?? extractFromDevHeaders(req);
   });
 
   const mode = jwks ? 'jwt-jwks'

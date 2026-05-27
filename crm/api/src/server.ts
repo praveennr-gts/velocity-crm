@@ -20,6 +20,11 @@ import { listingsRoutes } from './routes/listings.js';
 import { socialPostsRoutes } from './routes/social-posts.js';
 import { socialAccountsRoutes } from './routes/social-accounts.js';
 import { oauthRoutes } from './routes/oauth.js';
+import { authRoutes } from './routes/auth.js';
+import { notesRoutes } from './routes/notes.js';
+import { tasksRoutes } from './routes/tasks.js';
+import { dealsRoutes } from './routes/deals.js';
+import { calendarRoutes } from './routes/calendar.js';
 import { startEventsBus } from './lib/events-bus.js';
 import { startSocialPublishWorker, stopSocialPublishWorker } from './workers/social-publish-worker.js';
 import { startScheduledPublishSweeper, stopScheduledPublishSweeper } from './workers/scheduled-publish-sweeper.js';
@@ -76,6 +81,11 @@ await app.register(listingsRoutes);
 await app.register(socialPostsRoutes);
 await app.register(socialAccountsRoutes);
 await app.register(oauthRoutes);
+await app.register(authRoutes);
+await app.register(notesRoutes);
+await app.register(tasksRoutes);
+await app.register(dealsRoutes);
+await app.register(calendarRoutes);
 
 // Boot the LISTEN/NOTIFY bridge for real-time agent events. Connects to
 // the Portfolio DB on a dedicated client and feeds in-process SSE

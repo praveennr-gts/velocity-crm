@@ -173,7 +173,7 @@ export async function socialPostsRoutes(fastify: FastifyInstance): Promise<void>
     }
     const data = rows.map(r => ({ ...r, publishes: publishesByPost.get(r.id) ?? [] }));
 
-    return { data, pagination: { total, limit, offset, returned: rows.length } };
+    return data;
   });
 
   // ─── Get one ─────────────────────────────────────────────────────────────

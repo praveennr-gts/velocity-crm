@@ -18,6 +18,7 @@ export type AuditAction =
   | 'publish_queued';
 export type AuditEntityType =
   | 'contact' | 'activity' | 'lead' | 'attachment' | 'person' | 'sync' | 'session'
+  | 'contact_note' | 'task' | 'deal'
   // Social Marketing entity types (migration 0009).
   | 'social_post' | 'social_account';
 
