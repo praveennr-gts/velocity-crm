@@ -10131,7 +10131,7 @@ function SocialPerformanceReport({onClose,currentPostId,currentListingId,current
 //     contains match). Sits flush right.
 // Filter state lives in SocialMarketingPage so URL sharing / persistence
 // can land later. v1: in-memory only.
-function SocialPostFilters({statusFilter,onStatusChange,query,onQueryChange,counts}){
+function SocialPostFilters({statusFilter,onStatusChange,query,onQueryChange,counts,onOpenReport}){
   const TABS=[
     {key:"all",      label:"All",       color:"#5a52e0"},
     {key:"draft",    label:"Drafts",    color:"#64748b"},
@@ -10172,6 +10172,9 @@ function SocialPostFilters({statusFilter,onStatusChange,query,onQueryChange,coun
           );
         })}
       </div>
+      {/* Right group: search + the Performance (cross-post report) button,
+          kept together on the controls row so they don't each claim a line. */}
+      <div style={{display:"flex",alignItems:"center",gap:10,flex:"0 0 auto"}}>
       <div style={{position:"relative",flex:"0 0 auto",minWidth:200,maxWidth:280}}>
         <span style={{position:"absolute",top:"50%",left:10,transform:"translateY(-50%)",display:"flex",pointerEvents:"none",color:"#94a3b8"}}>
           <Ic name="Search" size={13}/>
@@ -10191,6 +10194,15 @@ function SocialPostFilters({statusFilter,onStatusChange,query,onQueryChange,coun
         {query&&(
           <button onClick={()=>onQueryChange("")} title="Clear search" style={{position:"absolute",top:"50%",right:8,transform:"translateY(-50%)",width:18,height:18,borderRadius:"50%",border:"none",background:"#e2e8f0",color:"#64748b",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",padding:0}}>
             <Ic name="X" size={10}/>
+          </button>
+        )}
+      </div>
+        {onOpenReport&&(
+          <button onClick={onOpenReport} title="Open the cross-post performance report"
+            style={{display:"inline-flex",alignItems:"center",gap:7,padding:"7px 14px",fontSize:12,fontWeight:600,letterSpacing:".02em",border:"1px solid #d6d9e0",borderRadius:20,background:"#fff",color:"#475569",cursor:"pointer",whiteSpace:"nowrap",flex:"0 0 auto",transition:"all .15s"}}
+            onMouseEnter={e=>{e.currentTarget.style.borderColor="#5a52e0";e.currentTarget.style.color="#5a52e0";}}
+            onMouseLeave={e=>{e.currentTarget.style.borderColor="#d6d9e0";e.currentTarget.style.color="#475569";}}>
+            <Ic name="Signal" size={13}/> Performance
           </button>
         )}
       </div>
@@ -10805,31 +10817,17 @@ function SocialMarketingPage({listings,agent,setToast}){
       </div>
       {/* Recent posts grid */}
       <div style={{marginTop:36}}>
+        {/* Title row — just the heading now. The Performance button moved
+            down onto the filters/search controls row (see SocialPostFilters)
+            so it no longer claims its own line above the grid. */}
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
           <h2 style={{fontSize:14,fontWeight:700,color:"#0f1720",margin:0,letterSpacing:".2px"}}>
             Recent Posts {recent.length>0&&<span style={{color:"#64748b",fontWeight:500,marginLeft:6}}>· {recent.length}</span>}
           </h2>
-          {/* Header "+ New Post" button removed — the hero CTA right
-              above is the single primary action. Two CTAs in the same
-              viewport read as noise. If/when the grid grows past a
-              screenful, we'll add a sticky scroll-aware toolbar button
-              (Buffer/Hootsuite pattern) — Phase 2 polish.
-              The "Performance" button below opens the cross-post analytics
-              report (Top performers / listings / hashtags / timing) — the
-              portfolio-wide view that used to live inside each post's
-              AnalyticsModal. Hidden until there's at least one post. */}
-          {recent.length>0&&(
-            <button onClick={()=>setReportOpen(true)}
-              style={{display:"inline-flex",alignItems:"center",gap:7,padding:"7px 14px",fontSize:12,fontWeight:600,letterSpacing:".02em",border:"1px solid #d6d9e0",borderRadius:7,background:"#fff",color:"#475569",cursor:"pointer",transition:"all .15s"}}
-              onMouseEnter={e=>{e.currentTarget.style.borderColor="#5a52e0";e.currentTarget.style.color="#5a52e0";}}
-              onMouseLeave={e=>{e.currentTarget.style.borderColor="#d6d9e0";e.currentTarget.style.color="#475569";}}>
-              <Ic name="Signal" size={13}/> Performance
-            </button>
-          )}
         </div>
-        {/* Status chip filters + search — only show once there's
-            something to filter through. Below 3 posts the filters are
-            noise; above that they earn their pixels. */}
+        {/* Status chip filters + search + Performance — only show once
+            there's something to filter through. Below 3 posts the filters
+            are noise; above that they earn their pixels. */}
         {recent.length>=3&&(
           <SocialPostFilters
             statusFilter={statusFilter}
@@ -10837,6 +10835,7 @@ function SocialMarketingPage({listings,agent,setToast}){
             query={searchQuery}
             onQueryChange={setSearchQuery}
             counts={filterCounts}
+            onOpenReport={()=>setReportOpen(true)}
           />
         )}
         {recent.length===0?(
