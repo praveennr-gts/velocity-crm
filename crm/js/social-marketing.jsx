@@ -807,17 +807,22 @@ function useFavorites(){
 // not — both visible enough to invite clicking.
 function FavoriteStar({favorited,onClick,size=14}){
   return (
-    <span
-      onClick={(e)=>{e.stopPropagation();onClick();}}
-      title={favorited?"Remove from favorites":"Add to favorites"}
-      style={{cursor:"pointer",color:favorited?"#F4BD58":"rgba(148,163,184,.5)",display:"inline-flex",alignItems:"center",justifyContent:"center",transition:"color .12s, transform .12s",lineHeight:0,padding:2}}
-      onMouseEnter={e=>{e.currentTarget.style.color=favorited?"#F4BD58":"#cbd5e1";e.currentTarget.style.transform="scale(1.18)";}}
-      onMouseLeave={e=>{e.currentTarget.style.color=favorited?"#F4BD58":"rgba(148,163,184,.5)";e.currentTarget.style.transform="scale(1)";}}
-    >
-      <svg width={size} height={size} viewBox="0 0 24 24" fill={favorited?"currentColor":"none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-      </svg>
-    </span>
+    // Custom <Tip> (dark, above the icon, 300ms delay) instead of the
+    // native title — matches the neighboring "Unmute" tip and won't pop
+    // instantly for agents who already know the star. `portal` so it
+    // escapes the scrollable dropdown's overflow instead of being clipped.
+    <Tip text={favorited?"Remove from favorites":"Add to favorites"} pos="top" delay={300} portal tipStyle={{background:"#0f1720",border:"1px solid #1e293b",color:"#fff",fontWeight:600}} arrowBg="#0f1720" arrowBorder="#1e293b">
+      <span
+        onClick={(e)=>{e.stopPropagation();onClick();}}
+        style={{cursor:"pointer",color:favorited?"#F4BD58":"rgba(148,163,184,.5)",display:"inline-flex",alignItems:"center",justifyContent:"center",transition:"color .12s, transform .12s",lineHeight:0,padding:2}}
+        onMouseEnter={e=>{e.currentTarget.style.color=favorited?"#F4BD58":"#cbd5e1";e.currentTarget.style.transform="scale(1.18)";}}
+        onMouseLeave={e=>{e.currentTarget.style.color=favorited?"#F4BD58":"rgba(148,163,184,.5)";e.currentTarget.style.transform="scale(1)";}}
+      >
+        <svg width={size} height={size} viewBox="0 0 24 24" fill={favorited?"currentColor":"none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+        </svg>
+      </span>
+    </Tip>
   );
 }
 
