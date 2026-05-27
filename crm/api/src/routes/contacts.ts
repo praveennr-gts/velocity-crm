@@ -19,7 +19,7 @@ import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
 
 // ── Zod schemas ────────────────────────────────────────────────────────────
-const CONTACT_STATUSES = ['New','Hot','Warm','Cold','General','Closed','Inactive'] as const;
+const CONTACT_STATUSES = ['New','Hot','Warm','Cold','Closed','Inactive'] as const;
 const DISPLAY_AS = ['person','company'] as const;
 
 const ContactBody = z.object({
