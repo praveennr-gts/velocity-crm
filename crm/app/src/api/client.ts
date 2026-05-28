@@ -86,10 +86,69 @@ async function portfolioFetch(path: string, init: RequestInit = {}): Promise<unk
   return res.json();
 }
 
+// ── Field-name mappers ─────────────────────────────────────────────────
+// The frontend uses the in-memory shape from crm/js/data.js (cid, t, sub,
+// m, l, types, tags…). The deployed backend uses its own canonical shape
+// (contactId, type, subtype, message, location, tagLabels…). These mappers
+// translate API → frontend so components stay portable. Same logic as
+// crm/js/api-client.js's contactFromApi / activityFromApi / leadFromApi.
+//
+// All three accept and return `unknown` because the wire types aren't
+// statically known; the consumer casts to the local interface (ContactRow,
+// ActivityRow, Lead) after the mapping.
+interface ApiContact { displayAs?: string; addedDate?: string; tagLabels?: string[]; groupLabels?: string[]; [k: string]: unknown }
+function contactFromApi(c: ApiContact | null): unknown {
+  if (!c) return c;
+  return {
+    ...c,
+    created:   c.addedDate || (c as { created?: string }).created || '',
+    tags:      c.tagLabels || (c as { tags?: string[] }).tags || [],
+    groups:    c.groupLabels || (c as { groups?: string[] }).groups || [],
+    displayAs: c.displayAs === 'company' ? 'company' : 'individual',
+  };
+}
+
+interface ApiActivity { contactId?: string; type?: string; subtype?: string; message?: string; location?: string; durationMinutes?: number | null; externalId?: string; source?: string; [k: string]: unknown }
+function activityFromApi(a: ApiActivity | null): unknown {
+  if (!a) return a;
+  return {
+    ...a,
+    cid: a.contactId || (a as { cid?: string }).cid || '',
+    t:   a.type    || (a as { t?: string }).t   || '',
+    sub: a.subtype || (a as { sub?: string }).sub || '',
+    m:   a.message || (a as { m?: string }).m   || '',
+    l:   a.location || (a as { l?: string }).l || '',
+    // `n` is the in-memory "actor name". DB doesn't store it — leave
+    // empty so the frontend falls back to a default avatar.
+    n: (a as { n?: string }).n || '',
+    duration:
+      a.durationMinutes != null
+        ? a.durationMinutes
+        : (a as { duration?: number | null }).duration ?? null,
+  };
+}
+
+interface ApiLead { receivedAt?: string; [k: string]: unknown }
+function leadFromApi(l: ApiLead | null): unknown {
+  if (!l) return l;
+  return {
+    ...l,
+    // Frontend's `date` is YYYY-MM-DD; backend's `receivedAt` is full ISO.
+    date: l.receivedAt ? String(l.receivedAt).slice(0, 10) : ((l as { date?: string }).date || ''),
+  };
+}
+
+// Unwrap `{data: [...]}` (the Fastify backend's list-response shape).
+// Tolerates the brief's older `{items: [...]}` shape too for forward compat.
+function unwrapList(res: unknown): unknown[] {
+  if (Array.isArray(res)) return res;
+  const r = res as { data?: unknown[]; items?: unknown[] };
+  return r?.data || r?.items || [];
+}
+
 // ── vApi — CRM data surface (contacts/leads/activities/tasks/deals/etc.) ──
 // Same method names the original components call (see crm/js/api-client.js).
-// More endpoints will be filled in as we port pages. Each method is a
-// thin wrapper over crmFetch that performs any field-name mapping.
+// Each method unwraps `{data: [...]}` and maps backend → frontend shape.
 export const vApi = {
   // Auth
   login: (email: string, password: string) =>
@@ -97,28 +156,41 @@ export const vApi = {
       token: string; user: import('../store/auth').AuthUser;
     }>,
 
-  // Contacts list — same query params the original supports.
-  getContacts: (params: { from?: number; to?: number; search?: string; status?: string } = {}) => {
+  // Contacts list — returns { items, total } so existing callers don't
+  // need to change. Internally we unwrap the backend's {data, total} and
+  // map each row through contactFromApi.
+  getContacts: async (params: { from?: number; to?: number; search?: string; status?: string } = {}) => {
     const qs = new URLSearchParams();
     if (params.from !== undefined) qs.set('from', String(params.from));
     if (params.to !== undefined)   qs.set('to',   String(params.to));
     if (params.search)             qs.set('search', params.search);
     if (params.status)             qs.set('status', params.status);
-    return crmFetch(`/contacts${qs.toString() ? '?' + qs.toString() : ''}`) as Promise<{ items: unknown[]; total: number }>;
+    const raw = await crmFetch(`/contacts${qs.toString() ? '?' + qs.toString() : ''}`);
+    const arr = unwrapList(raw);
+    return {
+      items: arr.map((c) => contactFromApi(c as ApiContact)),
+      total: (raw as { total?: number })?.total ?? arr.length,
+    };
   },
 
-  // Activities, leads, tasks, deals — stubs that mirror the brief.
-  getActivities: (params: { contactId?: string; limit?: number } = {}) => {
+  // Activities — same {data: [...]} unwrap + per-row mapping.
+  getActivities: async (params: { contactId?: string; limit?: number } = {}) => {
     const qs = new URLSearchParams();
     if (params.contactId) qs.set('contactId', params.contactId);
     if (params.limit)     qs.set('limit', String(params.limit));
-    return crmFetch(`/activities${qs.toString() ? '?' + qs.toString() : ''}`) as Promise<{ data: unknown[] }>;
+    const raw = await crmFetch(`/activities${qs.toString() ? '?' + qs.toString() : ''}`);
+    return { data: unwrapList(raw).map((a) => activityFromApi(a as ApiActivity)) };
   },
 
-  getLeads: (params: { from?: number; to?: number; search?: string; workflowStatus?: string } = {}) => {
+  getLeads: async (params: { from?: number; to?: number; search?: string; workflowStatus?: string } = {}) => {
     const qs = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => { if (v !== undefined) qs.set(k, String(v)); });
-    return crmFetch(`/leads${qs.toString() ? '?' + qs.toString() : ''}`) as Promise<{ items: unknown[]; total: number }>;
+    const raw = await crmFetch(`/leads${qs.toString() ? '?' + qs.toString() : ''}`);
+    const arr = unwrapList(raw);
+    return {
+      items: arr.map((l) => leadFromApi(l as ApiLead)),
+      total: (raw as { total?: number })?.total ?? arr.length,
+    };
   },
 
   // Reference data
