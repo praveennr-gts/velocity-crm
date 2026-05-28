@@ -112,6 +112,50 @@ export function ModuleCard({
   );
 }
 
+// ── ListingMessageCell ─────────────────────────────────────
+// Variant of OverflowCell that prepends a clickable listing address
+// before the message. Used by the leads section when a lead arrives
+// from a listing-detail page on the public website — the listing
+// comes in alongside the message, and the agent benefits from a
+// one-click jump to that listing's page. Listing renders in the
+// default text color and turns brand purple on hover (matching the
+// activity-tab subject treatment).
+export function ListingMessageCell({ listing, message, onClick }: {
+  listing?: string | null;
+  message?: string | null;
+  onClick?: (listing: string) => void;
+}) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const [over, setOver] = useState(false);
+  const [hovListing, setHovListing] = useState(false);
+  const measure = () => {
+    const el = ref.current; if (!el) return;
+    setOver(el.scrollWidth > el.clientWidth + 1);
+  };
+  useLayoutEffect(() => { measure(); }, [listing, message]);
+  if (!listing && !message) return null;
+  const messageSpan = message ? <span style={{ color: TXTSUB, cursor: 'pointer' }}>{message}</span> : null;
+  return (
+    <span ref={ref} onMouseEnter={measure} style={{
+      display: 'block', overflow: 'hidden', textOverflow: 'ellipsis',
+      whiteSpace: 'nowrap', color: TXTSUB,
+    }}>
+      {listing && (
+        <span
+          onClick={(e) => { e.stopPropagation(); onClick?.(listing); }}
+          onMouseEnter={() => setHovListing(true)}
+          onMouseLeave={() => setHovListing(false)}
+          style={{ color: hovListing ? '#5a52e0' : TXT, cursor: 'pointer', transition: 'color .15s' }}
+        >{listing}</span>
+      )}
+      {listing && message && <span>{' - '}</span>}
+      {message && (over
+        ? <Tip text={message} pos="top" delay={500} portal persistent tipStyle={MSG_TIP_STYLE} wrapStyle={{ display: 'inline' }}>{messageSpan}</Tip>
+        : messageSpan)}
+    </span>
+  );
+}
+
 // ── OverflowCell ───────────────────────────────────────────
 // Renders text in a single-line ellipsis container. Mounts a Tip that
 // only fires when the text actually overflows (measured against the

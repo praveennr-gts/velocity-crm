@@ -4,6 +4,8 @@ import StatCard from '../components/StatCard';
 import ScheduleSection, { type ContactRow, type ActivityMap } from '../components/dashboard/ScheduleSection';
 import InboxSection, { type InboxItem } from '../components/dashboard/InboxSection';
 import ActiveClientsSection from '../components/dashboard/ActiveClientsSection';
+import WebsiteLeadsSection, { type Lead } from '../components/dashboard/WebsiteLeadsSection';
+import { TYPES } from '../lib/constants';
 import { vApi } from '../api/client';
 
 // Dashboard — initial port. All four sections are now wired:
@@ -66,11 +68,14 @@ function useStats() {
 function useDashboardData() {
   return useQuery({
     queryKey: ['dashboard', 'data'],
-    queryFn: async (): Promise<{ contacts: ContactRow[]; activities: ActivityMap; inbox: InboxItem[] }> => {
+    queryFn: async (): Promise<{
+      contacts: ContactRow[]; activities: ActivityMap; inbox: InboxItem[]; leads: Lead[];
+    }> => {
       try {
-        const [contactsRes, activitiesRes] = await Promise.all([
+        const [contactsRes, activitiesRes, leadsRes] = await Promise.all([
           vApi.getContacts({ from: 0, to: 200 }),
           vApi.getActivities({ limit: 500 }),
+          vApi.getLeads({ from: 0, to: 200 }),
         ]);
         const contacts = (contactsRes as { items?: ContactRow[] }).items ?? [];
         // Group activities by contactId. Backend returns a flat list;
@@ -86,9 +91,10 @@ function useDashboardData() {
         // TODO: real /api/inbox endpoint once backend ships it. Empty
         // array keeps the inbox section in its clean empty state.
         const inbox: InboxItem[] = [];
-        return { contacts, activities, inbox };
+        const leads = (leadsRes as { items?: Lead[] }).items ?? [];
+        return { contacts, activities, inbox, leads };
       } catch {
-        return { contacts: [], activities: {}, inbox: [] };
+        return { contacts: [], activities: {}, inbox: [], leads: [] };
       }
     },
   });
@@ -100,6 +106,7 @@ export default function Dashboard() {
   const { data: dash } = useDashboardData();
   const contacts = dash?.contacts ?? [];
   const activities = dash?.activities ?? {};
+  const leads = dash?.leads ?? [];
   // Inbox is component-owned (dismiss removes items from local state).
   // Seeded from the API query; the section's setInbox updates this slice.
   const [inbox, setInbox] = useState<InboxItem[]>([]);
@@ -119,12 +126,23 @@ export default function Dashboard() {
         <StatCard icon={IcHome} iconSize={17} color="#14b8a6" value={s.propertyWebsites} label="Property Website" />
       </div>
 
+      {/* New Leads — pinned to top when non-empty (auto-hides when empty). */}
+      <WebsiteLeadsSection
+        leads={leads}
+        onActionClick={(l, act) => { /* TODO: ActivityModalShared */ void l; void act; }}
+        onCreateContact={(l) => { /* TODO: ContactForm prefilled from lead */ void l; }}
+        onDeleteLead={(l) => { /* TODO: DeleteLeadModal */ void l; }}
+        onListingClick={(addr) => { window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr), '_blank', 'noopener,noreferrer'); }}
+      />
       <ActiveClientsSection
         contacts={contacts}
         activities={activities}
+        types={[...TYPES]}
         onViewContact={(c) => { /* TODO: ContactDetail nav */ void c; }}
         onEditContact={(c) => { /* TODO: ContactForm modal */ void c; }}
         onDeleteContact={(id) => { /* TODO: DeleteContactModal */ void id; }}
+        onChangeStatus={(id, next) => { /* TODO: persist via vApi.updateContact */ void id; void next; }}
+        onUpdateContactTypes={(id, t) => { /* TODO: persist via vApi.updateContact */ void id; void t; }}
       />
       <InboxSection
         inbox={inbox}

@@ -42,10 +42,10 @@ import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { Ic, ActIc } from '../Ic';
 import Tip from '../Tip';
 import PhI from '../PhI';
-import SDot from '../SDot';
+import { StatusCell, MultiCell } from '../cells';
 import {
   TXT, TXTSUB, TXTNAME,
-  ACTIVE_STATUSES, ACTIVE_THRESHOLDS,
+  STATUSES, ACTIVE_STATUSES, ACTIVE_THRESHOLDS,
 } from '../../lib/constants';
 import { sColor, fmtD, daysSince } from '../../lib/helpers';
 import { DB_TH, DB_TD, DB_BC, DB_ROW_H, ModuleCard } from './primitives';
@@ -55,9 +55,12 @@ import type { ContactRow, ActivityRow, ActivityMap } from './ScheduleSection';
 export interface ActiveClientsSectionProps {
   contacts: ContactRow[];
   activities: ActivityMap;
+  types: string[];   // master list for the Type MultiCell dropdown
   onViewContact?: (c: ContactRow, p?: unknown, tab?: string) => void;
   onEditContact?: (c: ContactRow) => void;
   onDeleteContact?: (id: string) => void;
+  onChangeStatus?: (contactId: string, next: string) => void;
+  onUpdateContactTypes?: (contactId: string, types: string[]) => void;
   pinToggle?: (setter: (v: boolean) => void) => void;
 }
 
@@ -87,7 +90,10 @@ function daysSinceAction(c: ContactRow, activities: ActivityMap): number | null 
 }
 
 export default function ActiveClientsSection({
-  contacts, activities, onViewContact, onEditContact, onDeleteContact, pinToggle,
+  contacts, activities, types,
+  onViewContact, onEditContact, onDeleteContact,
+  onChangeStatus, onUpdateContactTypes,
+  pinToggle,
 }: ActiveClientsSectionProps) {
   const [status, setStatus] = useState('All');
   const [expanded, setExpanded] = useState(false);
@@ -322,18 +328,18 @@ export default function ActiveClientsSection({
                     }}>{cPhone1 && <PhI type={cPhone1Type} />}{cPhone1}</span>
                   </td>
                   <td style={{ ...DB_TD, ...(isLast ? tdMidL : {}), paddingTop: 4, paddingBottom: 4 }}>
-                    {/* TODO: editable StatusCell — needs status dropdown port */}
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-                      <SDot status={cStatus} size={8} />
-                      <span style={{ color: sColor(cStatus), fontWeight: 600 }}>{cStatus || ''}</span>
-                    </span>
+                    <StatusCell
+                      value={cStatus}
+                      options={STATUSES}
+                      onUpdate={(v) => onChangeStatus?.(c.id, v)}
+                    />
                   </td>
                   <td style={{ ...DB_TD, ...(isLast ? tdMidL : {}), paddingTop: 4, paddingBottom: 4 }}>
-                    {/* TODO: editable MultiCell — comma list for now */}
-                    <span style={{
-                      fontSize: 12, color: TXT, whiteSpace: 'nowrap',
-                      overflow: 'hidden', textOverflow: 'ellipsis', display: 'block',
-                    }}>{cTypes.join(', ')}</span>
+                    <MultiCell
+                      values={cTypes}
+                      options={types}
+                      onUpdate={(v) => onUpdateContactTypes?.(c.id, v)}
+                    />
                   </td>
                   <td style={{
                     ...DB_TD, ...(isLast ? tdMidL : {}),
