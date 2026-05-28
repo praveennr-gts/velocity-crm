@@ -45,8 +45,7 @@ git add crm/react-app/src/ 2>/dev/null || true
 git add crm/react-app/public/ 2>/dev/null || true
 git add crm/react-app/index.html 2>/dev/null || true
 git add crm/react-app/package.json crm/react-app/package-lock.json 2>/dev/null || true
-git add crm/react-app/vite.config.ts crm/react-app/tailwind.config.js \
-        crm/react-app/postcss.config.js crm/react-app/tsconfig*.json 2>/dev/null || true
+git add crm/react-app/vite.config.js crm/react-app/tsconfig*.json 2>/dev/null || true
 
 # ── CRM Node API
 git add crm/api/src/ 2>/dev/null || true
