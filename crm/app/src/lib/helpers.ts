@@ -1,0 +1,90 @@
+// helpers — shared rendering utilities ported verbatim from crm/js/data.js
+// and crm/js/dashboard-page.jsx. These power the small visual primitives
+// used across every page (status dots, avatars, date formats, day-since
+// calculations). Logic byte-identical to the original; only TS types added.
+
+import type { CSSProperties } from 'react';
+import { TIERS } from './constants';
+
+// ── Status color ───────────────────────────────────────────
+// Returns the tier color for a status name, or the muted text color for
+// unknown/blank (which is how "None" status renders — no dot).
+export const sColor = (s?: string | null): string => TIERS[s || '']?.color || '#94a3b8';
+
+// ── Date formatting ────────────────────────────────────────
+// Original `fmtD` converts "YYYY-MM-DD" → "MM-DD-YY". Returns "—" for
+// blank input. Used throughout list/grid views for compact dates.
+export const fmtD = (d?: string | null): string => {
+  if (!d) return '—';
+  const p = d.split('-');
+  if (p.length !== 3) return d;
+  return p[1] + '-' + p[2] + '-' + p[0].slice(2);
+};
+
+// ── Score snap ─────────────────────────────────────────────
+// When a contact's status changes, snap the score back into the new
+// tier's [min,max] range — using the tier's floor as the snap target.
+// Closed has floor=null and Closed=100 special-cases (a closed deal
+// is always 100% by definition).
+export const snapScore = (newStatus: string, currentScore: number): number => {
+  if (newStatus === 'Closed') return 100;
+  const t = TIERS[newStatus];
+  if (!t || t.floor === null) return currentScore;
+  if (currentScore < t.min || currentScore > t.max) return t.floor;
+  return currentScore;
+};
+
+// ── Days-since-last-action ─────────────────────────────────
+// Parses "YYYY-MM-DD" component-wise so it stays in local timezone
+// (new Date(str) treats it as UTC midnight, which off-by-ones in
+// negative-offset zones). Returns null when no date is available.
+export function daysSince(dateStr?: string | null): number | null {
+  if (!dateStr) return null;
+  const parts = dateStr.split('-');
+  if (parts.length < 3) return null;
+  const sd = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+  if (isNaN(sd.getTime())) return null;
+  const now = new Date();
+  const sn = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.max(0, Math.round((sn.getTime() - sd.getTime()) / 86400000));
+}
+
+// ── Initials ───────────────────────────────────────────────
+// First-letter-of-first-two-words. "Sarah Mitchell" → "SM". "Madonna" → "M".
+// Falls back to "?" for empty / undefined.
+export const getInitials = (name?: string | null): string => {
+  if (!name) return '?';
+  const parts = String(name).trim().split(/\s+/).slice(0, 2);
+  return parts.map((w) => (w[0] || '').toUpperCase()).join('') || '?';
+};
+
+// ── Avatar color (deterministic from name) ─────────────────
+// Spreads contacts across a stable palette by hashing the name. Same
+// contact → same color across reloads / sessions. Palette matches the
+// pastels used by AV in velocity_crm.html so list-view and detail-view
+// avatars stay visually consistent.
+const AV_COLORS = [
+  '#a5b4fc', '#fca5a5', '#fcd34d', '#86efac', '#67e8f9',
+  '#c4b5fd', '#fda4af', '#fdba74', '#bef264', '#5eead4',
+];
+export const avatarColor = (name?: string | null): string => {
+  const s = String(name || '');
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return AV_COLORS[h % AV_COLORS.length];
+};
+
+// ── Pluralize ──────────────────────────────────────────────
+// Small convenience used by "3 days ago" / "1 day ago" stretches.
+export const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+// ── Inline style helpers ───────────────────────────────────
+// Reusable style fragment for the small colored status dot — used by
+// the StatusCell, StatusPick (dashboard), and StatusFilter (list-view
+// header). Keeping it here means a future tweak (e.g. inset shadow)
+// only changes one place.
+export const sDotStyle = (status: string, size = 8): CSSProperties => ({
+  width: size, height: size, borderRadius: '50%',
+  background: sColor(status), flexShrink: 0,
+  boxShadow: '0 0 0 1px rgba(0,0,0,.04)',
+});
