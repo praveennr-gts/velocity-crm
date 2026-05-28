@@ -1,5 +1,5 @@
 ﻿// @ts-nocheck
-import React, { useState, useMemo, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useLayoutEffect, useRef } from 'react';
 const SYNC_COLS=["General","Warm","Hot","Cold","Closed"];
 const SYNC_DEF={General:{key:"name",dir:"asc"},Warm:{key:"name",dir:"asc"},Hot:{key:"name",dir:"asc"},Cold:{key:"name",dir:"asc"},Closed:{key:"name",dir:"asc"}};
 const SYNC_MODES=[

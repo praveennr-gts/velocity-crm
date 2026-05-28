@@ -1,5 +1,5 @@
 ﻿// @ts-nocheck
-import React from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 // ── Contact Add / Edit Modal ──────────────────────────────
 // Replicates the Detail Page 3-column field layout with a
 // filter-bar row for contact-level fields (Status, Type, Tags, Source).

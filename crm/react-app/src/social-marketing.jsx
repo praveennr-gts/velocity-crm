@@ -1,5 +1,5 @@
 ﻿// @ts-nocheck
-import React from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import * as ReactDOM from 'react-dom';
 // React hooks (useState, useEffect, useMemo, useRef) and Ic come from
 // scripts loaded earlier in velocity_crm.html — Babel-transformed

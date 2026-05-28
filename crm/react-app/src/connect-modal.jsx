@@ -1,5 +1,5 @@
 ﻿// @ts-nocheck
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 // Inject the avatar gold-pulse styles on first close. One-time cost,
 // persists for the page lifetime. Pulse three layers in parallel:
 //   • initials text — flashes from white to gold and back, twice

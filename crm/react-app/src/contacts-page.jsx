@@ -1,5 +1,5 @@
 ﻿// @ts-nocheck
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 // ── useUnreadCount(email) ─────────────────────────────────────────────────
 // Subscribes to vRealtime (the in-memory unread-message tracker fed by
 // SSE events). Returns the number of distinct listings this contact has
