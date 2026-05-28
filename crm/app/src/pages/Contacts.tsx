@@ -40,6 +40,7 @@
 // any of the sync surface elsewhere.
 
 import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Ic, ActIc } from '../components/Ic';
 import Tip from '../components/Tip';
@@ -122,6 +123,7 @@ function useContactsData() {
 type SortKey = 'name' | 'phone' | 'status' | 'type' | 'source' | 'lastContact';
 
 export default function Contacts() {
+  const navigate = useNavigate();
   const { data } = useContactsData();
   // Local overlay state — until vApi.updateContact / deleteContact ship.
   const [contactsOverlay, setContactsOverlay] = useState<Record<string, Partial<ContactRow>>>({});
@@ -365,7 +367,8 @@ export default function Contacts() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         {/* TODO: group-avatar with sub-people expand — defer */}
                         <AV name={dispName} size={34} />
-                        <div style={{ minWidth: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+                        <div style={{ minWidth: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}
+                             onClick={() => navigate('/contacts/' + c.id)}>
                           <div style={{ minWidth: 0, flex: 1 }}>
                             <div className="cname" style={{
                               fontWeight: 600, color: TXTNAME,

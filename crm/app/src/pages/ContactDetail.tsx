@@ -1,0 +1,357 @@
+// ContactDetail — shape-correct port of crm/js/detail-page.jsx
+// (~832 lines in the original; ~350 here). Same hero header, same
+// tab strip, same dark-navy theme. Only the Contact and Activity
+// tabs render full content this commit; the other 8 tabs show a
+// polished placeholder so they're navigable and don't 404.
+//
+// Route: /contacts/:id
+//
+// What's preserved verbatim:
+//  • Dark navy hero (#1a2029) with avatar, name, status pill,
+//    source pill, types multi-pill — same byte-for-byte styles
+//  • DTABS strip (Contact/Activity/Listings/Portfolio/Events/Tasks/
+//    Tags/Notes/Campaigns/Deals) with the .dp-tab CSS classes
+//    already present in global.css
+//  • Contact tab field rows (.dp-frow / .dp-flbl / .dp-fval) —
+//    rendered as READ-ONLY for now (the original's inline editors
+//    span hundreds of lines; the full port lands later)
+//  • Activity tab — table styled the same as the original, lists
+//    the contact's activities sorted desc by dt|d
+//
+// What's DEFERRED (per-tab):
+//  • Listings tab → "ports next"
+//  • Portfolio tab → "ports next"
+//  • Events / Tasks / Tags / Notes / Campaigns / Deals → same
+//  • Inline editing on Contact tab fields → uses readonly text
+//  • Hero status / type / source dropdowns → display only
+//  • Multi-person sub-people switcher in hero → display only
+//
+// IMPORTANT: clicking a contact's name anywhere in the app should
+// route here. The shell (TopNav + PageToolbar) stays around the
+// page so the user can navigate back.
+
+import { useState } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Ic, ActIc } from '../components/Ic';
+import AV from '../components/AV';
+import PhI from '../components/PhI';
+import Toast from '../components/Toast';
+import ActivityModal from '../components/modals/ActivityModal';
+import ConfirmModal from '../components/modals/ConfirmModal';
+import QuickActions from '../components/QuickActions';
+import { TXT, TXTSUB, TXTNAME } from '../lib/constants';
+import { fmtD, sColor } from '../lib/helpers';
+import { vApi } from '../api/client';
+import { SEED_CONTACTS, SEED_ACTIVITIES } from '../lib/seedData';
+import type { ContactRow, ActivityRow } from '../components/dashboard/ScheduleSection';
+
+// Tab definitions — mirrors DTABS in crm/js/data.js
+const DTABS: Array<{ key: string; label: string; icon: string }> = [
+  { key: 'contact',    label: 'Contact',    icon: 'TabUser' },
+  { key: 'activity',   label: 'Activity',   icon: 'TabList' },
+  { key: 'listings',   label: 'Listings',   icon: 'TabSearch' },
+  { key: 'portfolio',  label: 'Portfolio',  icon: 'TabHome' },
+  { key: 'events',     label: 'Events',     icon: 'TabCalendar' },
+  { key: 'tasks',      label: 'Tasks',      icon: 'TabCheck' },
+  { key: 'tags',       label: 'Tags',       icon: 'Tag' },
+  { key: 'notes',      label: 'Notes',      icon: 'TabNote' },
+  { key: 'campaigns',  label: 'Campaigns',  icon: 'TabCampaign' },
+  { key: 'deals',      label: 'Deals',      icon: 'TabDeals' },
+];
+
+type ActionKey = 'call' | 'tour' | 'meeting' | 'sms' | 'task';
+
+function useContactById(id?: string) {
+  return useQuery({
+    enabled: !!id,
+    queryKey: ['contact', id],
+    queryFn: async (): Promise<{ contact: ContactRow | null; activities: ActivityRow[] }> => {
+      if (!id) return { contact: null, activities: [] };
+      // Try the real backend first. Fall back to seed when 404s or
+      // empty — same pattern as Dashboard.
+      try {
+        const c = await vApi.getContact(id) as ContactRow | null;
+        const acts = await vApi.getActivities({ contactId: id, limit: 200 });
+        const data = (acts as { data?: ActivityRow[] }).data ?? [];
+        if (c) return { contact: c, activities: data };
+      } catch {
+        // fall through
+      }
+      // Seed lookup
+      const sc = SEED_CONTACTS.find((x) => x.id === id);
+      const sa = SEED_ACTIVITIES[id] || [];
+      return { contact: sc || null, activities: sa };
+    },
+  });
+}
+
+export default function ContactDetail() {
+  const { id } = useParams<{ id: string }>();
+  const nav = useNavigate();
+  const { data, isLoading } = useContactById(id);
+  const c = data?.contact;
+  const allActs = data?.activities ?? [];
+
+  const [tab, setTab] = useState<string>('contact');
+  const [actModal, setActModal] = useState<{ action: ActionKey } | null>(null);
+  const [delOpen, setDelOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [extraActs, setExtraActs] = useState<ActivityRow[]>([]);
+
+  if (isLoading) {
+    return <div style={{ padding: 40, color: TXTSUB, fontSize: 13 }}>Loading…</div>;
+  }
+  if (!c) {
+    return (
+      <div style={{ padding: 40, color: TXTSUB, fontSize: 13 }}>
+        <h2 style={{ marginBottom: 8, color: TXTNAME }}>Contact not found</h2>
+        <p><Link to="/contacts" style={{ color: '#5a52e0' }}>← Back to Contacts</Link></p>
+      </div>
+    );
+  }
+
+  const dispName = c.displayAs === 'company' && c.company ? c.company : c.name;
+  const cStatus = (c as { status?: string }).status || '';
+  const cTypes = ((c as { types?: string[] }).types) || [];
+  const cSource = (c as { source?: string }).source || '';
+  const cEmail = (c as { email?: string }).email || '';
+  const cPhone1 = (c as { phone1?: string }).phone1 || '';
+  const cPhone1Type = (c as { phone1Type?: string }).phone1Type || 'mobile';
+  const cPhone2 = (c as { phone2?: string }).phone2 || '';
+  const cPhone2Type = (c as { phone2Type?: string }).phone2Type || 'office';
+  const cAddress = (c as { address?: string }).address || '';
+  const cCity = (c as { city?: string }).city || '';
+  const cState = (c as { state?: string }).state || '';
+  const cZip = (c as { zip?: string }).zip || '';
+  const cCountry = (c as { country?: string }).country || '';
+  const cCompany = (c as { company?: string }).company || '';
+  const cTitle = (c as { title?: string }).title || '';
+  const cBirthday = (c as { birthday?: string }).birthday || '';
+
+  const onQuickAction = (_c: ContactRow, action: 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task') => {
+    if (action === 'email') { setToastMsg('Email composer ports next.'); return; }
+    setActModal({ action });
+  };
+  const handleActivitySaved = (rec: ActivityRow & { cid: string }) => {
+    setExtraActs((p) => [rec, ...p]);
+    setToastMsg(`${rec.t} ${(rec.sub || '').toLowerCase()} — logged`);
+  };
+  const confirmDelete = () => {
+    setToastMsg('Contact deleted (in-memory only — persistence ports next).');
+    setDelOpen(false);
+    setTimeout(() => nav('/contacts', { replace: true }), 1000);
+  };
+
+  const acts = [...extraActs, ...allActs].sort((a, b) => {
+    const ad = a.dt || a.d || '';
+    const bd = b.dt || b.d || '';
+    return bd.localeCompare(ad);
+  });
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
+      {/* Hero — dark navy header with avatar + name + status pill */}
+      <div style={{
+        background: '#1a2029', padding: '28px 32px',
+        borderBottom: '1px solid #354560',
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginBottom: 24 }}>
+          <Link to="/contacts" style={{
+            color: 'rgba(255,255,255,.7)', textDecoration: 'none',
+            display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12,
+          }}>
+            <Ic name="ChevronLeft" size={14} /> Contacts
+          </Link>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+          <AV name={dispName} size={64} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 22, fontWeight: 600, color: '#fff', marginBottom: 4 }}>{dispName}</div>
+            <div style={{ fontSize: 12, color: 'rgba(255,255,255,.6)' }}>{cEmail}</div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <QuickActions contact={c} onAction={onQuickAction} />
+            {/* Edit + Delete on the hero too — common detail-page pattern */}
+            <button className="aicon" style={{ background: 'rgba(255,255,255,.10)', color: 'rgba(255,255,255,.85)' }}
+                    onClick={() => setToastMsg('Edit form ports next.')}>
+              <Ic name="Edit" size={13} />
+            </button>
+            <button className="aicon aicon-danger" style={{ background: 'rgba(255,255,255,.10)' }}
+                    onClick={() => setDelOpen(true)}>
+              <Ic name="Trash" size={13} />
+            </button>
+          </div>
+        </div>
+        {/* Hero pill row — Status / Types / Source */}
+        <div style={{ display: 'flex', gap: 12, marginTop: 20, flexWrap: 'wrap' }}>
+          <HeroPill label="Status" dot={sColor(cStatus)} value={cStatus || '—'} />
+          <HeroPill label="Types"  value={cTypes.length ? cTypes.join(', ') : '—'} />
+          <HeroPill label="Source" value={cSource || '—'} />
+        </div>
+      </div>
+
+      {/* Tab strip */}
+      <div style={{
+        display: 'flex', background: '#fff', borderBottom: '1px solid #e2e8f0',
+        flexShrink: 0, overflowX: 'auto',
+      }}>
+        {DTABS.map((t) => {
+          const active = tab === t.key;
+          return (
+            <div key={t.key} onClick={() => setTab(t.key)} style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              padding: '14px 18px', cursor: 'pointer',
+              fontSize: 12, fontWeight: 600,
+              color: active ? '#5a52e0' : TXTSUB,
+              borderBottom: active ? '2px solid #5a52e0' : '2px solid transparent',
+              marginBottom: -1,
+              textTransform: 'uppercase', letterSpacing: '.4px',
+              transition: 'color .12s, border-color .12s',
+              whiteSpace: 'nowrap',
+            }}
+              onMouseEnter={(e) => { if (!active) e.currentTarget.style.color = TXTNAME; }}
+              onMouseLeave={(e) => { if (!active) e.currentTarget.style.color = TXTSUB; }}>
+              <Ic name={t.icon} size={14} />
+              <span>{t.label}</span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Tab body */}
+      <div style={{ flex: 1, overflow: 'auto', padding: 24 }}>
+        {tab === 'contact' && (
+          <div style={{ maxWidth: 720, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <ContactField label="NAME"     value={c.name} />
+            <ContactField label="EMAIL"    value={cEmail} />
+            <ContactField label="PHONE 1"  value={cPhone1} adornment={cPhone1 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><PhI type={cPhone1Type} /></span> : null} />
+            <ContactField label="PHONE 2"  value={cPhone2} adornment={cPhone2 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><PhI type={cPhone2Type} /></span> : null} />
+            <ContactField label="COMPANY"  value={cCompany} />
+            <ContactField label="TITLE"    value={cTitle} />
+            <ContactField label="BIRTHDAY" value={cBirthday ? fmtD(cBirthday) : ''} />
+            <ContactField label="ADDRESS"  value={cAddress} />
+            <ContactField label="CITY"     value={cCity} />
+            <ContactField label="STATE"    value={cState} />
+            <ContactField label="ZIP"      value={cZip} />
+            <ContactField label="COUNTRY"  value={cCountry} />
+            <div style={{ marginTop: 12, fontSize: 11, color: TXTSUB, fontStyle: 'italic' }}>
+              Inline edit on each field ports next — for now the cells are read-only.
+            </div>
+          </div>
+        )}
+
+        {tab === 'activity' && (
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: TXTNAME }}>{acts.length} {acts.length === 1 ? 'activity' : 'activities'}</span>
+              <QuickActions contact={c} onAction={onQuickAction} />
+            </div>
+            {acts.length === 0
+              ? <div style={{ padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center', border: '1px dashed #e2e8f0', borderRadius: 8 }}>No activity yet. Use the lightning button to log the first one.</div>
+              : (
+                <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
+                  {acts.map((a, i) => (
+                    <div key={a.id} style={{
+                      display: 'flex', alignItems: 'flex-start', gap: 12,
+                      padding: '12px 16px',
+                      borderTop: i > 0 ? '1px solid #e8eaef' : 'none',
+                    }}>
+                      <div style={{
+                        width: 32, height: 32, borderRadius: '50%',
+                        background: '#eef0ff', color: '#5a52e0',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        flexShrink: 0,
+                      }}>
+                        <ActIc type={a.t} size={15} />
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 12, color: TXTNAME, fontWeight: 600, marginBottom: 2 }}>
+                          {a.t}{a.sub ? <span style={{ color: TXTSUB, fontWeight: 400, marginLeft: 6 }}>· {a.sub}</span> : null}
+                          {a.subject ? <span style={{ color: TXT, fontWeight: 400, marginLeft: 8 }}>— {a.subject}</span> : null}
+                        </div>
+                        {a.m && <div style={{ fontSize: 12, color: TXTSUB, marginBottom: 4 }}>{a.m}</div>}
+                        {a.l && <div style={{ fontSize: 11, color: TXTSUB, marginBottom: 4 }}>📍 {a.l}</div>}
+                        <div style={{ fontSize: 10, color: TXTSUB }}>{fmtD(a.d)}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+          </div>
+        )}
+
+        {tab !== 'contact' && tab !== 'activity' && (
+          <div style={{
+            padding: 40, textAlign: 'center', color: TXTSUB,
+            border: '1px dashed #e2e8f0', borderRadius: 8, fontSize: 13,
+          }}>
+            <div style={{ marginBottom: 6, color: TXTNAME, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.5px' }}>
+              {DTABS.find((t) => t.key === tab)?.label}
+            </div>
+            <div>This tab ports next. For full functionality use the original app at port 8000.</div>
+          </div>
+        )}
+      </div>
+
+      {/* Modals */}
+      {actModal && (
+        <ActivityModal
+          contact={c as { id: string; name: string }}
+          action={actModal.action}
+          onClose={() => setActModal(null)}
+          onLog={handleActivitySaved}
+        />
+      )}
+      <ConfirmModal
+        open={delOpen}
+        title="Delete Contact"
+        iconName="Users"
+        itemName={dispName}
+        message="This will remove the contact and all their activity history."
+        destructive
+        onClose={() => setDelOpen(false)}
+        onConfirm={confirmDelete}
+      />
+      {toastMsg && (
+        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 1500 }}>
+          <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Hero pill — small label-above + value row used in the hero ─
+function HeroPill({ label, dot, value }: { label: string; dot?: string; value: string }) {
+  return (
+    <div style={{ position: 'relative' }}>
+      <div style={{
+        fontSize: 9, fontWeight: 600, color: 'rgba(255,255,255,.45)',
+        textTransform: 'uppercase', letterSpacing: '.4px',
+        marginBottom: 4, paddingLeft: 10,
+      }}>{label}</div>
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 6,
+        background: '#1a2029', border: '1px solid #354560',
+        borderRadius: 6, padding: '8px 12px', minWidth: 140,
+      }}>
+        {dot && <span style={{ width: 9, height: 9, borderRadius: 1, background: dot, flexShrink: 0 }} />}
+        <span style={{ fontSize: 11, fontWeight: 600, color: '#fff' }}>{value}</span>
+      </div>
+    </div>
+  );
+}
+
+// ── Read-only field row mirroring .dp-frow / .dp-flbl / .dp-fval ─
+function ContactField({ label, value, adornment }: { label: string; value?: string; adornment?: React.ReactNode }) {
+  return (
+    <div className="dp-frow" style={{ display: 'flex', alignItems: 'center', borderBottom: '1px solid #e8eaef', padding: '10px 0' }}>
+      <div className="dp-flbl" style={{ width: 120, fontSize: 10, fontWeight: 600, color: TXTSUB, textTransform: 'uppercase', letterSpacing: '.4px', flexShrink: 0 }}>{label}</div>
+      <div className="dp-fval" style={{ flex: 1, fontSize: 13, color: value ? TXT : '#cbd5e1', display: 'flex', alignItems: 'center', gap: 8 }}>
+        {adornment}
+        <span>{value || '—'}</span>
+      </div>
+    </div>
+  );
+}

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import StatCard from '../components/StatCard';
 import Toast from '../components/Toast';
@@ -108,6 +109,7 @@ const ACTIVITY_TYPE_TO_KEY: Record<string, ActionKey | undefined> = {
 };
 
 export default function Dashboard() {
+  const navigate = useNavigate();
   const { data: dash } = useDashboardData();
   // Compute the stat strip from the data we already have. Avoids the
   // separate /stats query (which returns zeros anyway until the
@@ -226,7 +228,7 @@ export default function Dashboard() {
         contacts={contacts}
         activities={activities}
         types={[...TYPES]}
-        onViewContact={() => { setToastMsg('Contact detail page ports next.'); }}
+        onViewContact={(c) => { navigate('/contacts/' + c.id); }}
         onEditContact={() => { setToastMsg('Edit form ports next.'); }}
         onDeleteContact={(id) => {
           const c = contacts.find((x) => x.id === id);
@@ -244,7 +246,7 @@ export default function Dashboard() {
         inbox={inbox}
         setInbox={setInbox}
         contacts={contacts}
-        onViewContact={() => { setToastMsg('Contact detail page ports next.'); }}
+        onViewContact={(c) => { navigate('/contacts/' + c.id); }}
         onLogActivity={(a) => {
           const c = contacts.find((x) => x.id === a.cid);
           if (c) openLogModal(c, a as unknown as ActivityRow);
@@ -254,7 +256,7 @@ export default function Dashboard() {
       <ScheduleSection
         contacts={contacts}
         activities={activities}
-        onViewContact={() => { setToastMsg('Contact detail page ports next.'); }}
+        onViewContact={(c) => { navigate('/contacts/' + c.id); }}
         onLogClick={openLogModal}
       />
 

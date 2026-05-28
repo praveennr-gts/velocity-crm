@@ -193,6 +193,13 @@ export const vApi = {
     };
   },
 
+  // Single contact by id — wraps the backend's /contacts/:id route.
+  // contactFromApi applied so callers get the in-memory shape.
+  getContact: async (id: string) => {
+    const raw = await crmFetch(`/contacts/${id}`);
+    return contactFromApi(raw as ApiContact);
+  },
+
   // Reference data
   getContactStatusDefs: () => crmFetch('/contacts/status-defs') as Promise<unknown[]>,
   getContactTypeDefs:   () => crmFetch('/contacts/type-defs')   as Promise<unknown[]>,
