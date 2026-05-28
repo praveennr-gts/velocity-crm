@@ -78,6 +78,33 @@ export const avatarColor = (name?: string | null): string => {
 // Small convenience used by "3 days ago" / "1 day ago" stretches.
 export const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
+// ── Schedule date / time formatters ────────────────────────
+// fmtSchedDate: "Today" / "Tomorrow" / "Mon 5/13" — relative when within
+// 1 day, weekday + M/D otherwise. fmtSchedTime: "10:30 AM" from an ISO
+// timestamp's HH:MM. Both used by the Schedule section + Inbox preview.
+export function fmtSchedDate(dStr?: string | null): string {
+  if (!dStr) return '';
+  const parts = dStr.split('-');
+  if (parts.length < 3) return dStr;
+  const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diff = Math.round((d.getTime() - today.getTime()) / 86400000);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Tomorrow';
+  const DN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  return DN[d.getDay()] + ' ' + (d.getMonth() + 1) + '/' + d.getDate();
+}
+export function fmtSchedTime(dt?: string | null): string {
+  if (!dt || !dt.includes('T')) return '';
+  const t = dt.split('T')[1]; if (!t) return '';
+  const [h, m] = t.split(':');
+  const hr = parseInt(h, 10);
+  const ap = hr >= 12 ? 'PM' : 'AM';
+  const h12 = hr === 0 ? 12 : hr > 12 ? hr - 12 : hr;
+  return h12 + ':' + m + ' ' + ap;
+}
+
 // ── Inline style helpers ───────────────────────────────────
 // Reusable style fragment for the small colored status dot — used by
 // the StatusCell, StatusPick (dashboard), and StatusFilter (list-view

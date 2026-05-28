@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import StatCard from '../components/StatCard';
+import ScheduleSection, { type ContactRow, type ActivityMap } from '../components/dashboard/ScheduleSection';
 import { vApi } from '../api/client';
 
 // Dashboard — initial port. The stat-card row + a placeholder for each
@@ -58,9 +59,42 @@ function useStats() {
   });
 }
 
+// Pull contacts + activities for the live sections. Returns empty arrays
+// if the backend isn't reachable (dev mode) so the section components
+// render their empty states cleanly. The real shape lands once Jeya's
+// /api/contacts and /api/activities endpoints are finalized.
+function useScheduleData() {
+  return useQuery({
+    queryKey: ['dashboard', 'schedule'],
+    queryFn: async (): Promise<{ contacts: ContactRow[]; activities: ActivityMap }> => {
+      try {
+        const [contactsRes, activitiesRes] = await Promise.all([
+          vApi.getContacts({ from: 0, to: 200 }),
+          vApi.getActivities({ limit: 500 }),
+        ]);
+        const contacts = (contactsRes as { items?: ContactRow[] }).items ?? [];
+        // Group activities by contactId. Backend returns a flat list;
+        // ScheduleSection expects { [cid]: activity[] }.
+        const flat = (activitiesRes as { data?: Array<Record<string, unknown>> }).data ?? [];
+        const activities: ActivityMap = {};
+        for (const raw of flat) {
+          const a = raw as { cid?: string; contactId?: string } & Record<string, unknown>;
+          const cid = (a.cid || a.contactId) as string | undefined;
+          if (!cid) continue;
+          (activities[cid] ||= []).push(a as never);
+        }
+        return { contacts, activities };
+      } catch {
+        return { contacts: [], activities: {} };
+      }
+    },
+  });
+}
+
 export default function Dashboard() {
   const { data: stats } = useStats();
   const s = stats ?? { newClients: 0, warm: 0, hot: 0, inbox: 0, scheduledToday: 0, agentWebsite: 0, propertyWebsites: 0 };
+  const { data: sched } = useScheduleData();
 
   return (
     <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 24 }}>
@@ -80,7 +114,12 @@ export default function Dashboard() {
           component with imports/exports wired and `vApi`/state-store swaps. */}
       <SectionPlaceholder title="Active Clients" subtitle="Verbatim port of ActiveClientsSection — landing in the next commit." />
       <SectionPlaceholder title="Unread Inbox"   subtitle="Verbatim port of InboxSection (including Alex's PR #5 redesign)." />
-      <SectionPlaceholder title="Schedule"        subtitle="Verbatim port of ScheduleSection." />
+      <ScheduleSection
+        contacts={sched?.contacts ?? []}
+        activities={sched?.activities ?? {}}
+        onViewContact={(c) => { /* TODO: wire detail-panel navigation when ContactDetail page lands */ void c; }}
+        onLogClick={(c, a) => { /* TODO: open ActivityModalShared when ported */ void c; void a; }}
+      />
     </div>
   );
 }
