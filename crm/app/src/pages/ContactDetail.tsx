@@ -40,6 +40,7 @@ import Toast from '../components/Toast';
 import ActivityModal from '../components/modals/ActivityModal';
 import ConfirmModal from '../components/modals/ConfirmModal';
 import ContactForm, { type ContactFormResult } from '../components/modals/ContactForm';
+import EmailComposer, { type EmailActivityRecord } from '../components/modals/EmailComposer';
 import QuickActions from '../components/QuickActions';
 import { TXT, TXTSUB, TXTNAME } from '../lib/constants';
 import { fmtD, sColor } from '../lib/helpers';
@@ -97,6 +98,7 @@ export default function ContactDetail() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [extraActs, setExtraActs] = useState<ActivityRow[]>([]);
   const [editOpen, setEditOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
   const [overlay, setOverlay] = useState<Partial<ContactRow>>({});
   // Merge the local overlay so edits show up immediately.
   const baseC = data?.contact;
@@ -134,7 +136,7 @@ export default function ContactDetail() {
   const cBirthday = (c as { birthday?: string }).birthday || '';
 
   const onQuickAction = (_c: ContactRow, action: 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task') => {
-    if (action === 'email') { setToastMsg('Email composer ports next.'); return; }
+    if (action === 'email') { setEmailOpen(true); return; }
     setActModal({ action });
   };
   const handleActivitySaved = (rec: ActivityRow & { cid: string }) => {
@@ -305,6 +307,16 @@ export default function ContactDetail() {
           action={actModal.action}
           onClose={() => setActModal(null)}
           onLog={handleActivitySaved}
+        />
+      )}
+      {emailOpen && (
+        <EmailComposer
+          contact={c as { id: string; name: string; email?: string }}
+          onClose={() => setEmailOpen(false)}
+          onLog={(rec: EmailActivityRecord) => {
+            setExtraActs((p) => [rec as unknown as ActivityRow, ...p]);
+            setToastMsg('Email sent — logged');
+          }}
         />
       )}
       {editOpen && (

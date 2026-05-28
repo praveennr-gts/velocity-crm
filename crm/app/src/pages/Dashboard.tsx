@@ -10,6 +10,7 @@ import WebsiteLeadsSection, { type Lead } from '../components/dashboard/WebsiteL
 import ActivityModal, { type ActivityRecord } from '../components/modals/ActivityModal';
 import ConfirmModal from '../components/modals/ConfirmModal';
 import ContactForm, { type ContactFormResult } from '../components/modals/ContactForm';
+import EmailComposer, { type EmailActivityRecord } from '../components/modals/EmailComposer';
 import { TYPES } from '../lib/constants';
 import { vApi } from '../api/client';
 import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_LEADS, SEED_INBOX } from '../lib/seedData';
@@ -168,6 +169,7 @@ export default function Dashboard() {
   const [actModal, setActModal] = useState<{ contact: ContactRow; action: ActionKey } | null>(null);
   const [delContact, setDelContact] = useState<ContactRow | null>(null);
   const [delLead, setDelLead] = useState<Lead | null>(null);
+  const [emailModal, setEmailModal] = useState<{ contact: ContactRow } | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   // Contact form modal — used for both Edit Contact (Active Clients
   // row) and Create Contact from Lead (New Leads). For "create from
@@ -282,7 +284,7 @@ export default function Dashboard() {
         onChangeStatus={changeStatus}
         onUpdateContactTypes={updateTypes}
         onQuickAction={(c, action) => {
-          if (action === 'email') { setToastMsg('Email composer ports next — use the original at port 8000.'); return; }
+          if (action === 'email') { setEmailModal({ contact: c }); return; }
           setActModal({ contact: c, action });
         }}
       />
@@ -315,6 +317,18 @@ export default function Dashboard() {
           prefillSource={formModal.mode === 'create' ? formModal.prefillSource : undefined}
           onClose={() => setFormModal(null)}
           onSave={handleFormSave}
+        />
+      )}
+      {emailModal && (
+        <EmailComposer
+          contact={emailModal.contact as { id: string; name: string; email?: string }}
+          onClose={() => setEmailModal(null)}
+          onLog={(rec: EmailActivityRecord) => {
+            // Email activities have the same shape as ActivityRecord;
+            // append to extraActivities so the section lists pick it up.
+            setExtraActivities((p) => [rec as unknown as ActivityRecord, ...p]);
+            setToastMsg('Email sent — logged');
+          }}
         />
       )}
       {actModal && (

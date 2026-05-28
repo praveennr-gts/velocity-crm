@@ -52,6 +52,7 @@ import { StatusCell, MultiCell, SourceCell } from '../components/cells';
 import ActivityModal from '../components/modals/ActivityModal';
 import ConfirmModal from '../components/modals/ConfirmModal';
 import ContactForm, { type ContactFormResult } from '../components/modals/ContactForm';
+import EmailComposer, { type EmailActivityRecord } from '../components/modals/EmailComposer';
 import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES, COL_PAD } from '../lib/constants';
 import { fmtD, daysSince } from '../lib/helpers';
 import { vApi } from '../api/client';
@@ -154,6 +155,7 @@ export default function Contacts() {
   const [delContact, setDelContact] = useState<ContactRow | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [formModal, setFormModal] = useState<{ mode: 'edit'; contact: ContactRow } | { mode: 'create' } | null>(null);
+  const [emailModal, setEmailModal] = useState<{ contact: ContactRow } | null>(null);
 
   const handleFormSave = (r: ContactFormResult) => {
     if (r.action === 'update') {
@@ -177,7 +179,7 @@ export default function Contacts() {
   const updateTypes = (id: string, t: string[]) => setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), types: t } as Partial<ContactRow> }));
   const updateSource = (id: string, src: string) => setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), source: src } as Partial<ContactRow> }));
   const onQuickAction = (c: ContactRow, action: 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task') => {
-    if (action === 'email') { setToastMsg('Email composer ports next — use the original at port 8000.'); return; }
+    if (action === 'email') { setEmailModal({ contact: c }); return; }
     setActModal({ contact: c, action });
   };
   const handleActivitySaved = (rec: ActivityRow & { cid: string }) => {
@@ -485,6 +487,16 @@ export default function Contacts() {
           contact={formModal.mode === 'edit' ? formModal.contact : null}
           onClose={() => setFormModal(null)}
           onSave={handleFormSave}
+        />
+      )}
+      {emailModal && (
+        <EmailComposer
+          contact={emailModal.contact as { id: string; name: string; email?: string }}
+          onClose={() => setEmailModal(null)}
+          onLog={(rec: EmailActivityRecord) => {
+            setExtraActivities((p) => [rec as unknown as ActivityRow, ...p]);
+            setToastMsg('Email sent — logged');
+          }}
         />
       )}
       {actModal && (
