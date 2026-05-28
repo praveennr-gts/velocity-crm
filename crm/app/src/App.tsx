@@ -35,19 +35,55 @@ export default function App() {
       <Route path="/"          element={<Protected><Shell title="Dashboard"><Dashboard /></Shell></Protected>} />
       <Route path="/contacts"  element={<Protected><Shell title="Contacts"><Contacts /></Shell></Protected>} />
       <Route path="/contacts/:id" element={<Protected><Shell title="Contact" hideToolbar><ContactDetail /></Shell></Protected>} />
-      <Route path="/marketing" element={<Protected><Shell title="Marketing"><Placeholder name="Marketing" /></Shell></Protected>} />
-      <Route path="*"          element={<Navigate to="/" replace />} />
+      <Route path="/marketing"        element={<Protected><Shell title="Marketing"><Placeholder name="Marketing" description="Social media composer, campaigns, and listing video generator." /></Shell></Protected>} />
+      <Route path="/marketing/social" element={<Protected><Shell title="Social Media"><Placeholder name="Social Media" description="Multi-platform composer with auto-photo carousels and listing video previews." /></Shell></Protected>} />
+      <Route path="/websites"         element={<Protected><Shell title="Websites"><Placeholder name="Websites" description="Agent website + property websites. Templates, domains, and live previews." /></Shell></Protected>} />
+      <Route path="/company"          element={<Protected><Shell title="Company"><Placeholder name="Company" description="Brokerage settings, agents, and shared listings." /></Shell></Protected>} />
+      <Route path="/account"          element={<Protected><Shell title="Account"><Placeholder name="Account" description="Profile, billing, integrations, and notification preferences." /></Shell></Protected>} />
+      <Route path="/help"             element={<Protected><Shell title="Help"><Placeholder name="Help" description="Documentation, support, and the in-app tour." /></Shell></Protected>} />
+      <Route path="*"                 element={<Navigate to="/" replace />} />
     </Routes>
   );
 }
 
 // Placeholder rendered for pages we haven't ported yet — keeps routes
 // alive without bringing in stub UI that could be confused for finished.
-function Placeholder({ name }: { name: string }) {
+// Shows a clear "ported next" notice + a pointer to the original at
+// port 8000 so the agent can still get work done.
+function Placeholder({ name, description }: { name: string; description?: string }) {
   return (
-    <div style={{ padding: 40, color: '#64748b', fontSize: 13 }}>
-      <h2 style={{ marginBottom: 8, color: '#334155' }}>{name}</h2>
-      <p>This page hasn't been ported yet. Coming in a follow-on commit — see migration plan.</p>
+    <div style={{
+      flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center',
+      padding: 40,
+    }}>
+      <div style={{
+        maxWidth: 520, textAlign: 'center',
+        background: '#fff', border: '1px solid #e2e8f0',
+        borderRadius: 12, padding: 40,
+        boxShadow: '0 1px 3px rgba(0,0,0,.04)',
+      }}>
+        <div style={{
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          width: 48, height: 48, borderRadius: '50%',
+          background: '#eef0ff', marginBottom: 16,
+        }}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="12 6 12 12 16 14" />
+          </svg>
+        </div>
+        <h2 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 600, color: '#334155' }}>{name}</h2>
+        {description && (
+          <p style={{ margin: '0 0 18px', color: '#64748b', fontSize: 13, lineHeight: 1.5 }}>{description}</p>
+        )}
+        <div style={{
+          fontSize: 11, color: '#94a3b8', textTransform: 'uppercase',
+          letterSpacing: '.5px', fontWeight: 600,
+        }}>Ports next</div>
+        <div style={{ marginTop: 4, fontSize: 11, color: '#94a3b8' }}>
+          For full functionality, use the original app at <span style={{ color: '#5a52e0', fontWeight: 600 }}>localhost:8000</span>.
+        </div>
+      </div>
     </div>
   );
 }
