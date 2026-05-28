@@ -1,5 +1,6 @@
 ﻿// @ts-nocheck
 import React from 'react';
+import * as ReactDOM from 'react-dom';
 // React hooks (useState, useEffect, useMemo, useRef) and Ic come from
 // scripts loaded earlier in velocity_crm.html — Babel-transformed
 // inline scripts share top-level scope, so we don't redeclare.

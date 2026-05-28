@@ -1,5 +1,6 @@
 ﻿// @ts-nocheck
 import React, { useState as useStateD, useMemo as useMemoD, useRef as useRefD } from 'react';
+import * as ReactDOM from 'react-dom';
 // Shared table style constants — kept local to avoid coupling with contacts-page.
 const DB_BC="#d5d9e2";
 const DB_TH={textAlign:"left",padding:`10px ${COL_PAD}px`,fontSize:11,fontWeight:600,color:TXTSUB,textTransform:"uppercase",letterSpacing:.5,background:"#eef1f6",position:"sticky",top:0,zIndex:10,boxShadow:`inset 0 1px 0 ${DB_BC}, inset 0 -1px 0 ${DB_BC}`};

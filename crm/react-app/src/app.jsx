@@ -1,5 +1,6 @@
 ﻿// @ts-nocheck
 import React, { useState, useRef, useCallback, useEffect } from 'react';
+import * as ReactDOM from 'react-dom';
 import { createPortal } from 'react-dom';
 
 // ── OnlineNavIndicator ───────────────────────────────────────────────
