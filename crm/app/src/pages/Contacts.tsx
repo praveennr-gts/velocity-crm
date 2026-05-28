@@ -49,6 +49,7 @@ import PhI from '../components/PhI';
 import Toast from '../components/Toast';
 import QuickActions from '../components/QuickActions';
 import ClientBoard from '../components/ClientBoard';
+import GridView from '../components/GridView';
 import { StatusCell, MultiCell, SourceCell } from '../components/cells';
 import ActivityModal from '../components/modals/ActivityModal';
 import ConfirmModal from '../components/modals/ConfirmModal';
@@ -357,14 +358,25 @@ export default function Contacts() {
         </div>
       )}
 
-      {view !== 'list' && view !== 'pipeline' && (
-        <div style={{ padding: '16px 24px', textAlign: 'center', color: TXTSUB, fontSize: 12 }}>
-          {view === 'grid' && '(Grid view ports next — falling back to List.)'}
-          {view === 'sync' && '(Sync view stays on the original app at port 8000 for now.)'}
+      {view === 'grid' && (
+        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '8px 0' }}>
+          <GridView
+            contacts={fl}
+            activities={activities}
+            onViewContact={(c) => navigate('/contacts/' + c.id)}
+            sel={sel}
+            togSel={togSel}
+          />
         </div>
       )}
 
-      {view !== 'pipeline' && (
+      {view === 'sync' && (
+        <div style={{ padding: '16px 24px', textAlign: 'center', color: TXTSUB, fontSize: 12 }}>
+          (Sync view stays on the original app at port 8000 for now.)
+        </div>
+      )}
+
+      {view === 'list' && (
       <div className="tbl-scroll" style={{ flex: 1, minHeight: 0 }}>
         <div style={{ marginLeft: 24, paddingRight: 16 }}>
           <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' }}>

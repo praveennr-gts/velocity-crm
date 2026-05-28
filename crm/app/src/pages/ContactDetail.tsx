@@ -30,7 +30,7 @@
 // route here. The shell (TopNav + PageToolbar) stays around the
 // page so the user can navigate back.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic, ActIc } from '../components/Ic';
@@ -141,6 +141,15 @@ export default function ContactDetail() {
     if (action === 'email') { setEmailOpen(true); return; }
     setActModal({ action });
   };
+  // Persist a single field edit. Optimistic update via the local
+  // overlay; PATCH /contacts/:id on the wire; refresh on success.
+  const saveField = async (field: string, next: string) => {
+    if (!c) return;
+    setOverlay((p) => ({ ...p, [field]: next } as Partial<ContactRow>));
+    setToastMsg('Saved');
+    try { await vApi.updateContact(c.id, { [field]: next }); refresh(); }
+    catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
+  };
   const handleActivitySaved = async (rec: ActivityRow & { cid: string }) => {
     setExtraActs((p) => [rec, ...p]);
     setToastMsg(`${rec.t} ${(rec.sub || '').toLowerCase()} — logged`);
@@ -244,21 +253,18 @@ export default function ContactDetail() {
       <div style={{ flex: 1, overflow: 'auto', padding: 24 }}>
         {tab === 'contact' && (
           <div style={{ maxWidth: 720, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <ContactField label="NAME"     value={c.name} />
-            <ContactField label="EMAIL"    value={cEmail} />
-            <ContactField label="PHONE 1"  value={cPhone1} adornment={cPhone1 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><PhI type={cPhone1Type} /></span> : null} />
-            <ContactField label="PHONE 2"  value={cPhone2} adornment={cPhone2 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><PhI type={cPhone2Type} /></span> : null} />
-            <ContactField label="COMPANY"  value={cCompany} />
-            <ContactField label="TITLE"    value={cTitle} />
-            <ContactField label="BIRTHDAY" value={cBirthday ? fmtD(cBirthday) : ''} />
-            <ContactField label="ADDRESS"  value={cAddress} />
-            <ContactField label="CITY"     value={cCity} />
-            <ContactField label="STATE"    value={cState} />
-            <ContactField label="ZIP"      value={cZip} />
-            <ContactField label="COUNTRY"  value={cCountry} />
-            <div style={{ marginTop: 12, fontSize: 11, color: TXTSUB, fontStyle: 'italic' }}>
-              Inline edit on each field ports next — for now the cells are read-only.
-            </div>
+            <EditableField label="NAME"     value={c.name}     onSave={(v) => saveField('name', v)} />
+            <EditableField label="EMAIL"    value={cEmail}     onSave={(v) => saveField('email', v)} />
+            <EditableField label="PHONE 1"  value={cPhone1}    onSave={(v) => saveField('phone1', v)} adornment={cPhone1 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><PhI type={cPhone1Type} /></span> : null} />
+            <EditableField label="PHONE 2"  value={cPhone2}    onSave={(v) => saveField('phone2', v)} adornment={cPhone2 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><PhI type={cPhone2Type} /></span> : null} />
+            <EditableField label="COMPANY"  value={cCompany}   onSave={(v) => saveField('company', v)} />
+            <EditableField label="TITLE"    value={cTitle}     onSave={(v) => saveField('title', v)} />
+            <EditableField label="BIRTHDAY" value={cBirthday}  onSave={(v) => saveField('birthday', v)} />
+            <EditableField label="ADDRESS"  value={cAddress}   onSave={(v) => saveField('address', v)} />
+            <EditableField label="CITY"     value={cCity}      onSave={(v) => saveField('city', v)} />
+            <EditableField label="STATE"    value={cState}     onSave={(v) => saveField('state', v)} />
+            <EditableField label="ZIP"      value={cZip}       onSave={(v) => saveField('zip', v)} />
+            <EditableField label="COUNTRY"  value={cCountry}   onSave={(v) => saveField('country', v)} />
           </div>
         )}
 
@@ -400,14 +406,52 @@ function HeroPill({ label, dot, value }: { label: string; dot?: string; value: s
   );
 }
 
-// ── Read-only field row mirroring .dp-frow / .dp-flbl / .dp-fval ─
-function ContactField({ label, value, adornment }: { label: string; value?: string; adornment?: React.ReactNode }) {
+// ── Inline-editable field row ──────────────────────────────
+// Click the value to start editing, commit on Enter or blur,
+// Escape cancels. Mirrors the original detail-page's DpTextField
+// but simpler (no autoWidth / no commitRef bridge). Same .dp-frow
+// / .dp-flbl / .dp-fval CSS classes from global.css so the visual
+// is identical to the read-only port.
+function EditableField({ label, value, adornment, onSave }: {
+  label: string;
+  value?: string;
+  adornment?: React.ReactNode;
+  onSave: (next: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value || '');
+  // Keep draft synced when value changes externally (e.g. after a refresh).
+  useEffect(() => { if (!editing) setDraft(value || ''); }, [value, editing]);
+  const commit = () => {
+    if (draft !== (value || '')) onSave(draft);
+    setEditing(false);
+  };
+  const cancel = () => { setDraft(value || ''); setEditing(false); };
   return (
     <div className="dp-frow" style={{ display: 'flex', alignItems: 'center', borderBottom: '1px solid #e8eaef', padding: '10px 0' }}>
       <div className="dp-flbl" style={{ width: 120, fontSize: 10, fontWeight: 600, color: TXTSUB, textTransform: 'uppercase', letterSpacing: '.4px', flexShrink: 0 }}>{label}</div>
-      <div className="dp-fval" style={{ flex: 1, fontSize: 13, color: value ? TXT : '#cbd5e1', display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div className="dp-fval" style={{ flex: 1, fontSize: 13, color: value ? TXT : '#cbd5e1', display: 'flex', alignItems: 'center', gap: 8, cursor: 'text' }}
+           onClick={() => { if (!editing) setEditing(true); }}>
         {adornment}
-        <span>{value || '—'}</span>
+        {editing ? (
+          <input
+            value={draft}
+            autoFocus
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commit();
+              else if (e.key === 'Escape') cancel();
+            }}
+            style={{
+              flex: 1, border: 'none', outline: 'none',
+              background: 'transparent', fontSize: 13, color: TXT,
+              padding: 0, fontFamily: "'Open Sans',sans-serif",
+            }}
+          />
+        ) : (
+          <span style={{ flex: 1 }}>{value || '—'}</span>
+        )}
       </div>
     </div>
   );
