@@ -353,44 +353,7 @@ export default function ContactDetail() {
           </div>
         )}
 
-        {tab === 'activity' && (
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: TXTNAME }}>{acts.length} {acts.length === 1 ? 'activity' : 'activities'}</span>
-            </div>
-            {acts.length === 0
-              ? <div style={{ padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center', border: '1px dashed #e2e8f0', borderRadius: 8 }}>No activity yet. Use the lightning button to log the first one.</div>
-              : (
-                <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
-                  {acts.map((a, i) => (
-                    <div key={a.id} style={{
-                      display: 'flex', alignItems: 'flex-start', gap: 12,
-                      padding: '12px 16px',
-                      borderTop: i > 0 ? '1px solid #e8eaef' : 'none',
-                    }}>
-                      <div style={{
-                        width: 32, height: 32, borderRadius: '50%',
-                        background: '#eef0ff', color: '#5a52e0',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        flexShrink: 0,
-                      }}>
-                        <ActIc type={a.t} size={15} />
-                      </div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 12, color: TXTNAME, fontWeight: 600, marginBottom: 2 }}>
-                          {a.t}{a.sub ? <span style={{ color: TXTSUB, fontWeight: 400, marginLeft: 6 }}>· {a.sub}</span> : null}
-                          {a.subject ? <span style={{ color: TXT, fontWeight: 400, marginLeft: 8 }}>— {a.subject}</span> : null}
-                        </div>
-                        {a.m && <div style={{ fontSize: 12, color: TXTSUB, marginBottom: 4 }}>{a.m}</div>}
-                        {a.l && <div style={{ fontSize: 11, color: TXTSUB, marginBottom: 4 }}>📍 {a.l}</div>}
-                        <div style={{ fontSize: 10, color: TXTSUB }}>{fmtD(a.d)}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-          </div>
-        )}
+        {tab === 'activity' && <ActivityTab activities={acts} />}
 
         {tab === 'notes' && (
           <NotesTab
@@ -820,6 +783,269 @@ function HeroActBtn({ label, icon, onClick }: { label: string; icon: React.React
         cursor: 'pointer', color: 'rgba(255,255,255,.6)',
         transition: 'all .15s',
       }} onClick={onClick}>{icon}</div>
+    </div>
+  );
+}
+
+// ── Activity tab ───────────────────────────────────────────
+// Table-layout port of crm/js/detail-page.jsx's activity tab
+// (line 733). 6 columns: Name / Action / Date / Subject /
+// Message / actions. Same TH/TD style tokens (BC2 #d5d9e2 outer
+// border, 12px padding, sticky header, alternating row bg).
+// Search + action-type filter at the top.
+function ActivityTab({ activities }: { activities: ActivityRow[] }) {
+  const [search, setSearch] = useState('');
+  const [actionFilter, setActionFilter] = useState<string>('all');
+  const [sortKey, setSortKey] = useState<'name' | 'action' | 'date'>('date');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+
+  // Action type list — derived from activities present so filter
+  // only shows types that exist on this contact.
+  const actionTypes = Array.from(new Set(activities.map((a) => a.t))).sort();
+
+  const togSort = (k: 'name' | 'action' | 'date') => {
+    if (sortKey === k) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    else { setSortKey(k); setSortDir(k === 'date' ? 'desc' : 'asc'); }
+  };
+
+  const filtered = activities
+    .filter((a) => actionFilter === 'all' || a.t === actionFilter)
+    .filter((a) => {
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return (a.subject || '').toLowerCase().includes(q)
+          || (a.m || '').toLowerCase().includes(q);
+    })
+    .sort((a, b) => {
+      const d = sortDir === 'asc' ? 1 : -1;
+      if (sortKey === 'name')   return d * (a.n || '').localeCompare(b.n || '');
+      if (sortKey === 'action') return d * (a.t || '').localeCompare(b.t || '');
+      return d * (a.dt || a.d || '').localeCompare(b.dt || b.d || '');
+    });
+
+  const fmtActD = (dStr?: string): string => {
+    if (!dStr) return '—';
+    const today = new Date();
+    const todayStr = today.toISOString().slice(0, 10);
+    const yest = new Date(today); yest.setDate(yest.getDate() - 1);
+    const yestStr = yest.toISOString().slice(0, 10);
+    if (dStr === todayStr) return 'Today';
+    if (dStr === yestStr)  return 'Yesterday';
+    return fmtD(dStr);
+  };
+  const fmtTime = (dt?: string): string => {
+    if (!dt || !dt.includes('T')) return '';
+    try {
+      const d = new Date(dt);
+      if (isNaN(d.getTime())) return '';
+      const h = d.getHours();
+      const m = d.getMinutes();
+      const ap = h >= 12 ? 'PM' : 'AM';
+      const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+      return String(h12).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ap;
+    } catch { return ''; }
+  };
+  const getIni = (n?: string): string =>
+    n ? n.split(' ').map((w) => w[0] || '').join('').slice(0, 2).toUpperCase() : '?';
+
+  const BC2 = '#d5d9e2';
+  const TH2: React.CSSProperties = {
+    textAlign: 'left', padding: '12px 16px',
+    fontSize: 11, fontWeight: 600, color: TXTSUB,
+    textTransform: 'uppercase', letterSpacing: .5,
+    background: '#eef1f6', position: 'sticky', top: 0, zIndex: 10,
+    boxShadow: `inset 0 1px 0 ${BC2}, inset 0 -1px 0 ${BC2}`,
+  };
+  const TD2: React.CSSProperties = {
+    padding: '10px 16px', fontSize: 13, color: TXT,
+    boxShadow: 'inset 0 -1px 0 #e5e7eb', verticalAlign: 'middle',
+  };
+  const tdFirst2 = { boxShadow: `inset 1px 0 0 ${BC2}, inset 0 -1px 0 #e5e7eb` };
+  const tdLast2  = { boxShadow: `inset -1px 0 0 ${BC2}, inset 0 -1px 0 #e5e7eb` };
+  const tdFirstL2 = { boxShadow: `inset 1px 0 0 ${BC2}, inset 0 -1px 0 ${BC2}`,  borderRadius: '0 0 0 8px' };
+  const tdLastL2  = { boxShadow: `inset -1px 0 0 ${BC2}, inset 0 -1px 0 ${BC2}`, borderRadius: '0 0 8px 0' };
+  const tdMidL2   = { boxShadow: `inset 0 -1px 0 ${BC2}` };
+
+  const SH = ({ label, k, w, pl, extra }: { label: string; k: 'name' | 'action' | 'date'; w?: string; pl?: number; extra?: React.CSSProperties }) => {
+    const active = sortKey === k;
+    return (
+      <th style={{ ...TH2, width: w, paddingLeft: pl !== undefined ? pl : 14, cursor: 'pointer', userSelect: 'none', ...(extra || {}) }}
+          onClick={() => togSort(k)}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          {label}
+          <span className="th-arrow" style={{
+            display: 'inline-flex',
+            color: active ? '#5a52e0' : '#cbd5e1',
+            transform: active && sortDir === 'desc' ? 'rotate(180deg)' : '',
+            opacity: active ? 1 : 0,
+          }}><Ic name="ChevronDown" size={11} /></span>
+        </div>
+      </th>
+    );
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      {/* Toolbar — search left, count center, filter right */}
+      <div style={{ padding: '0 0 16px', display: 'flex', alignItems: 'center', gap: 10, position: 'relative' }}>
+        <div style={{ width: 220, display: 'flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', minHeight: 30, boxSizing: 'border-box' }}>
+          <Ic name="Search" size={14} style={{ color: '#94a3b8', flexShrink: 0 }} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Subject or Message"
+                 style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#1f2937', flex: 1, minWidth: 0 }} />
+          {search && (
+            <div onClick={() => setSearch('')} style={{ cursor: 'pointer', color: '#94a3b8', display: 'flex', alignItems: 'center', padding: 2 }}>
+              <Ic name="X" size={12} />
+            </div>
+          )}
+        </div>
+        <div style={{ flex: 1, textAlign: 'center' }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8' }}>
+            {filtered.length} Activit{filtered.length === 1 ? 'y' : 'ies'}
+          </span>
+        </div>
+        <ActionFilterChip value={actionFilter} onChange={setActionFilter} options={actionTypes} />
+      </div>
+
+      {/* Table */}
+      <div style={{ flex: 1, overflow: 'auto' }}>
+        {filtered.length === 0 ? (
+          <div style={{ padding: 40, color: TXTSUB, fontSize: 13, textAlign: 'center', border: '1px dashed #e2e8f0', borderRadius: 8 }}>
+            {activities.length === 0 ? 'No activity yet. Use the lightning button on the header to log one.' : 'No activities match your filters.'}
+          </div>
+        ) : (
+          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' }}>
+            <colgroup>
+              <col style={{ width: '18%' }} />
+              <col style={{ width: '13%' }} />
+              <col style={{ width: '14%' }} />
+              <col style={{ width: '13%' }} />
+              <col />
+              <col style={{ width: 44 }} />
+            </colgroup>
+            <thead><tr>
+              <SH label="Name"   k="name"   pl={14} extra={{ borderRadius: '8px 0 0 0', boxShadow: `inset 0 1px 0 ${BC2}, inset 0 -1px 0 ${BC2}, inset 1px 0 0 ${BC2}` }} />
+              <SH label="Action" k="action" pl={14} />
+              <SH label="Date"   k="date" />
+              <th style={TH2}>Subject</th>
+              <th style={TH2}>Message</th>
+              <th style={{ ...TH2, width: 44, borderRadius: '0 8px 0 0', boxShadow: `inset 0 1px 0 ${BC2}, inset 0 -1px 0 ${BC2}, inset -1px 0 0 ${BC2}` }} />
+            </tr></thead>
+            <tbody>
+              {filtered.map((a, i) => {
+                const isLast = i === filtered.length - 1;
+                return (
+                  <tr key={a.id} className={'trow act-row' + (i % 2 ? ' trow-even' : '')}>
+                    <td style={{ ...TD2, padding: '6px 4px 6px 8px', ...(isLast ? tdFirstL2 : tdFirst2) }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div className="nav act-av" style={{
+                          width: 30, height: 30, borderRadius: '50%',
+                          border: '1.5px solid #e2e8f0',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          fontSize: 11, fontWeight: 700, color: '#94a3b8',
+                          flexShrink: 0,
+                        }}>{getIni(a.n)}</div>
+                        <span style={{
+                          fontWeight: 600, fontSize: 12, color: TXT,
+                          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                          marginLeft: 4,
+                        }}>{a.n || '—'}</span>
+                      </div>
+                    </td>
+                    <td style={{ ...TD2, paddingLeft: 14, ...(isLast ? tdMidL2 : {}) }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0, opacity: .5 }}>
+                          <ActIc type={a.t} size={13} style={{ color: 'currentColor' }} />
+                        </span>
+                        <span style={{ fontSize: 12 }}>
+                          {a.t}
+                          {a.sub && <span style={{ color: TXTSUB }}>{' · ' + a.sub}</span>}
+                        </span>
+                      </div>
+                    </td>
+                    <td style={{ ...TD2, fontSize: 12, ...(isLast ? tdMidL2 : {}) }}>
+                      {fmtActD(a.d)}
+                      {a.dt && fmtTime(a.dt) && (
+                        <span style={{ color: '#94a3b8', marginLeft: 6, fontSize: 12 }}>{fmtTime(a.dt)}</span>
+                      )}
+                    </td>
+                    <td style={{ ...TD2, fontWeight: 500, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', ...(isLast ? tdMidL2 : {}) }}>
+                      {a.t === 'Tour' ? (a.l || '') : (a.subject || '')}
+                    </td>
+                    <td style={{ ...TD2, fontSize: 12, color: TXTSUB, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', ...(isLast ? tdMidL2 : {}) }}>
+                      {a.m || ''}
+                    </td>
+                    <td style={{ ...TD2, ...(isLast ? tdLastL2 : tdLast2) }} />
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Small filter pill for activity action-type — mirrors the
+// FilterChip pattern in the original detail-page activity toolbar.
+function ActionFilterChip({ value, onChange, options }: {
+  value: string;
+  onChange: (v: string) => void;
+  options: string[];
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [open]);
+  const label = value === 'all' ? 'All Actions' : value;
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <div onClick={() => setOpen(!open)} style={{
+        height: 30, minWidth: 130, padding: '0 28px 0 10px',
+        fontSize: 12, fontWeight: 500, color: TXT,
+        border: '1px solid #d4d4e8',
+        borderRadius: open ? '6px 6px 0 0' : 6,
+        background: '#fff', cursor: 'pointer',
+        display: 'flex', alignItems: 'center', gap: 6,
+        position: 'relative', whiteSpace: 'nowrap', boxSizing: 'border-box',
+      }}>
+        {value !== 'all' && <ActIc type={value} size={13} />}
+        <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)' }}>
+          <polyline points="6 9 12 15 18 9" />
+        </svg>
+      </div>
+      {open && (
+        <div style={{
+          position: 'absolute', top: '100%', left: 0, right: 0,
+          minWidth: '100%',
+          background: '#fff', border: '1px solid #d4d4e8', borderTop: 'none',
+          borderRadius: '0 0 6px 6px',
+          boxShadow: '0 8px 20px rgba(0,0,0,.1)',
+          zIndex: 10, maxHeight: 288, overflowY: 'auto',
+        }}>
+          {value !== 'all' && (
+            <div onClick={() => { onChange('all'); setOpen(false); }} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', cursor: 'pointer', color: TXT, fontSize: 12 }}
+                 onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
+                 onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
+              <span>All Actions</span>
+            </div>
+          )}
+          {options.filter((o) => o !== value).map((o) => (
+            <div key={o} onClick={() => { onChange(o); setOpen(false); }}
+                 style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', cursor: 'pointer', color: TXT, fontSize: 12 }}
+                 onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
+                 onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
+              <ActIc type={o} size={13} />
+              <span>{o}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
