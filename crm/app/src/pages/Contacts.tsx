@@ -49,6 +49,7 @@ import { StatusCell, MultiCell, SourceCell } from '../components/cells';
 import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES, COL_PAD } from '../lib/constants';
 import { fmtD, daysSince } from '../lib/helpers';
 import { vApi } from '../api/client';
+import { SEED_CONTACTS, SEED_ACTIVITIES } from '../lib/seedData';
 import type { ContactRow, ActivityMap } from '../components/dashboard/ScheduleSection';
 
 // ── Style tokens (list-view rhythm — looser than dashboard) ────────
@@ -103,9 +104,11 @@ function useContactsData() {
           if (!cid) continue;
           (activities[cid] ||= []).push(a as never);
         }
+        // Fallback to seed when API has no contacts (same pattern as Dashboard).
+        if (contacts.length === 0) return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES };
         return { contacts, activities };
       } catch {
-        return { contacts: [], activities: {} };
+        return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES };
       }
     },
   });

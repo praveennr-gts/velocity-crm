@@ -58,6 +58,7 @@ export interface ActivityRow {
   t: string;      // type: Email/Call/Tour/Meeting/Text/Task
   sub?: string;   // sub-status: Scheduled/Connected/Voicemail/etc
   m?: string;     // message body
+  l?: string;     // listing/location address (Tour activities)
   subject?: string;
   status?: string;
   personId?: string | null;

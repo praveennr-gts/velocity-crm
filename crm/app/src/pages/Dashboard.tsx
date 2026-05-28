@@ -10,6 +10,7 @@ import ActivityModal, { type ActivityRecord } from '../components/modals/Activit
 import ConfirmModal from '../components/modals/ConfirmModal';
 import { TYPES } from '../lib/constants';
 import { vApi } from '../api/client';
+import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_LEADS, SEED_INBOX } from '../lib/seedData';
 
 // Dashboard — all four sections live with full interactivity:
 //  • Stat strip + Active Clients (with inline edit on Status/Type) +
@@ -82,9 +83,17 @@ function useDashboardData() {
         }
         const inbox: InboxItem[] = [];
         const leads = (leadsRes as { items?: Lead[] }).items ?? [];
+        // Fallback to seed data when API returns empty — same shape,
+        // same field names. Once the backend has real contacts, the
+        // seed automatically stops being used.
+        if (contacts.length === 0) {
+          return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES, inbox: SEED_INBOX, leads: SEED_LEADS };
+        }
         return { contacts, activities, inbox, leads };
       } catch {
-        return { contacts: [], activities: {}, inbox: [], leads: [] };
+        // Backend unreachable — full seed fallback so the dev preview
+        // still has something to look at.
+        return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES, inbox: SEED_INBOX, leads: SEED_LEADS };
       }
     },
   });
@@ -99,9 +108,27 @@ const ACTIVITY_TYPE_TO_KEY: Record<string, ActionKey | undefined> = {
 };
 
 export default function Dashboard() {
-  const { data: stats } = useStats();
-  const s = stats ?? { newClients: 0, warm: 0, hot: 0, inbox: 0, scheduledToday: 0, agentWebsite: 0, propertyWebsites: 0 };
   const { data: dash } = useDashboardData();
+  // Compute the stat strip from the data we already have. Avoids the
+  // separate /stats query (which returns zeros anyway until the
+  // backend ships /api/dashboard/stats). When real data flows through
+  // useDashboardData, these counts update automatically.
+  void useStats; // kept for when /stats endpoint ships
+  const statsContacts = dash?.contacts ?? [];
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const scheduledToday = Object.values(dash?.activities ?? {})
+    .flat()
+    .filter((a) => a.status === 'planned' && a.d && new Date(a.d + 'T00:00:00').getTime() === today.getTime())
+    .length;
+  const s = {
+    newClients:       statsContacts.filter((c) => (c as { status?: string }).status === 'New').length,
+    warm:             statsContacts.filter((c) => (c as { status?: string }).status === 'Warm').length,
+    hot:              statsContacts.filter((c) => (c as { status?: string }).status === 'Hot').length,
+    inbox:            (dash?.inbox ?? []).length,
+    scheduledToday,
+    agentWebsite:     1,   // single agent site per agent
+    propertyWebsites: 3,   // placeholder — real count comes from the listings API
+  };
 
   // Local overlay state — until vApi.updateContact / createActivity /
   // deleteContact ship, all edits live in-memory and reset on reload.
