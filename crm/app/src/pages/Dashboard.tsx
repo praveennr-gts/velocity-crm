@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import StatCard from '../components/StatCard';
 import Toast from '../components/Toast';
 import ScheduleSection, { type ContactRow, type ActivityMap, type ActivityRow } from '../components/dashboard/ScheduleSection';
@@ -112,7 +112,12 @@ const ACTIVITY_TYPE_TO_KEY: Record<string, ActionKey | undefined> = {
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { data: dash } = useDashboardData();
+  // After any successful mutation, invalidate the data query so the
+  // section components re-render with fresh backend truth — and the
+  // local overlay maps can be cleared so they don't shadow real values.
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['dashboard', 'data'] });
   // Compute the stat strip from the data we already have. Avoids the
   // separate /stats query (which returns zeros anyway until the
   // backend ships /api/dashboard/stats). When real data flows through
@@ -186,39 +191,77 @@ export default function Dashboard() {
     if (!key) return;
     setActModal({ contact: c, action: key });
   };
-  const handleActivitySaved = (rec: ActivityRecord) => {
+  // ── Persisted handlers ──────────────────────────────────────
+  // Every handler does optimistic local update FIRST (so the UI
+  // responds instantly), THEN calls the API. If the API fails, we
+  // surface the error in a toast and trigger a refresh so the
+  // overlay state matches backend truth again.
+  const handleActivitySaved = async (rec: ActivityRecord) => {
     setExtraActivities((p) => [rec, ...p]);
     setToastMsg(`${rec.t} ${rec.sub.toLowerCase()} — logged`);
+    try {
+      await vApi.createActivity(rec);
+      // Clear the local overlay row for this activity once persisted
+      // so the next refresh's truth doesn't double up with our copy.
+      setExtraActivities((p) => p.filter((a) => a.id !== rec.id));
+      refresh();
+    } catch (e) {
+      setToastMsg('Save failed — kept locally. ' + (e instanceof Error ? e.message : ''));
+    }
   };
-  const confirmDeleteContact = () => {
+  const confirmDeleteContact = async () => {
     if (!delContact) return;
-    setDeletedContactIds((p) => new Set(p).add(delContact.id));
+    const id = delContact.id;
+    setDeletedContactIds((p) => new Set(p).add(id));
     setToastMsg('Contact deleted');
     setDelContact(null);
+    try { await vApi.deleteContact(id); refresh(); } catch (e) {
+      setToastMsg('Delete failed — restoring. ' + (e instanceof Error ? e.message : ''));
+      setDeletedContactIds((p) => { const n = new Set(p); n.delete(id); return n; });
+    }
   };
-  const confirmDeleteLead = () => {
+  const confirmDeleteLead = async () => {
     if (!delLead) return;
-    setDeletedLeadIds((p) => new Set(p).add(delLead.id));
+    const id = delLead.id;
+    setDeletedLeadIds((p) => new Set(p).add(id));
     setToastMsg('Lead deleted');
     setDelLead(null);
+    try { await vApi.deleteLead(id); refresh(); } catch (e) {
+      setToastMsg('Delete failed — restoring. ' + (e instanceof Error ? e.message : ''));
+      setDeletedLeadIds((p) => { const n = new Set(p); n.delete(id); return n; });
+    }
   };
-  const changeStatus = (id: string, next: string) => {
+  const changeStatus = async (id: string, next: string) => {
     setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), status: next } as Partial<ContactRow> }));
+    try { await vApi.updateContact(id, { status: next }); refresh(); } catch (e) {
+      setToastMsg('Status save failed: ' + (e instanceof Error ? e.message : ''));
+    }
   };
-  const updateTypes = (id: string, t: string[]) => {
+  const updateTypes = async (id: string, t: string[]) => {
     setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), types: t } as Partial<ContactRow> }));
+    try { await vApi.updateContact(id, { types: t }); refresh(); } catch (e) {
+      setToastMsg('Types save failed: ' + (e instanceof Error ? e.message : ''));
+    }
   };
   // Apply a ContactForm save to local state. Persistence to the
   // backend (vApi.updateContact / vApi.createContact) lands later;
   // for now Edit updates the overlay map and Create prepends a new
   // synthetic ContactRow into a separate "added" list so the row
   // appears in the section immediately.
-  const handleFormSave = (r: ContactFormResult) => {
+  const handleFormSave = async (r: ContactFormResult) => {
     if (r.action === 'update') {
+      // Optimistic local update.
       setContactsOverlay((p) => ({
         ...p, [r.contactId]: { ...(p[r.contactId] || {}), ...r.person, status: r.status, types: r.types, source: r.source } as Partial<ContactRow>,
       }));
       setToastMsg('Contact saved');
+      setFormModal(null);
+      try {
+        await vApi.updateContact(r.contactId, {
+          ...r.person, status: r.status, types: r.types, source: r.source, displayAs: r.displayAs,
+        });
+        refresh();
+      } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
     } else {
       const newId = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : ('c_' + Math.random().toString(36).slice(2));
       const nc = {
@@ -227,13 +270,24 @@ export default function Dashboard() {
         lastContact: new Date().toISOString().slice(0, 10),
       } as ContactRow;
       setAddedContacts((p) => [nc, ...p]);
-      // If this came from a lead, remove that lead too.
-      if (formModal && formModal.mode === 'create' && formModal.fromLead) {
-        setDeletedLeadIds((p) => new Set(p).add(formModal.fromLead!.id));
-      }
+      const leadToConvert = formModal && formModal.mode === 'create' ? formModal.fromLead : undefined;
+      if (leadToConvert) setDeletedLeadIds((p) => new Set(p).add(leadToConvert.id));
       setToastMsg('Contact created');
+      setFormModal(null);
+      try {
+        // Send the client-minted UUID so server keeps the same id our
+        // optimistic row used — no flicker when the refresh lands.
+        await vApi.createContact({
+          id: newId, ...r.person,
+          status: r.status, types: r.types, source: r.source, displayAs: r.displayAs,
+        });
+        if (leadToConvert) { try { await vApi.deleteLead(leadToConvert.id); } catch { /* lead-delete is best-effort */ } }
+        // Optimistic added-contacts row can now be dropped; the
+        // refresh will bring it back through the real list.
+        setAddedContacts((p) => p.filter((x) => x.id !== newId));
+        refresh();
+      } catch (e) { setToastMsg('Create failed: ' + (e instanceof Error ? e.message : '')); }
     }
-    setFormModal(null);
   };
 
   return (
@@ -323,11 +377,16 @@ export default function Dashboard() {
         <EmailComposer
           contact={emailModal.contact as { id: string; name: string; email?: string }}
           onClose={() => setEmailModal(null)}
-          onLog={(rec: EmailActivityRecord) => {
-            // Email activities have the same shape as ActivityRecord;
-            // append to extraActivities so the section lists pick it up.
+          onLog={async (rec: EmailActivityRecord) => {
+            // Optimistic UI: push into extraActivities so the rows
+            // appear immediately. Then persist + refresh.
             setExtraActivities((p) => [rec as unknown as ActivityRecord, ...p]);
             setToastMsg('Email sent — logged');
+            try {
+              await vApi.createActivity(rec as ActivityRecord);
+              setExtraActivities((p) => p.filter((a) => a.id !== rec.id));
+              refresh();
+            } catch (e) { setToastMsg('Email save failed: ' + (e instanceof Error ? e.message : '')); }
           }}
         />
       )}

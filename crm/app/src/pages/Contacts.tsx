@@ -41,7 +41,7 @@
 
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic, ActIc } from '../components/Ic';
 import Tip from '../components/Tip';
 import AV from '../components/AV';
@@ -126,6 +126,8 @@ type SortKey = 'name' | 'phone' | 'status' | 'type' | 'source' | 'lastContact';
 
 export default function Contacts() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
   const { data } = useContactsData();
   // Local overlay state — until vApi.updateContact / deleteContact ship.
   const [contactsOverlay, setContactsOverlay] = useState<Record<string, Partial<ContactRow>>>({});
@@ -157,12 +159,19 @@ export default function Contacts() {
   const [formModal, setFormModal] = useState<{ mode: 'edit'; contact: ContactRow } | { mode: 'create' } | null>(null);
   const [emailModal, setEmailModal] = useState<{ contact: ContactRow } | null>(null);
 
-  const handleFormSave = (r: ContactFormResult) => {
+  const handleFormSave = async (r: ContactFormResult) => {
     if (r.action === 'update') {
       setContactsOverlay((p) => ({
         ...p, [r.contactId]: { ...(p[r.contactId] || {}), ...r.person, status: r.status, types: r.types, source: r.source } as Partial<ContactRow>,
       }));
       setToastMsg('Contact saved');
+      setFormModal(null);
+      try {
+        await vApi.updateContact(r.contactId, {
+          ...r.person, status: r.status, types: r.types, source: r.source, displayAs: r.displayAs,
+        });
+        refresh();
+      } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
     } else {
       const newId = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : ('c_' + Math.random().toString(36).slice(2));
       setAddedContacts((p) => [{
@@ -171,26 +180,53 @@ export default function Contacts() {
         lastContact: new Date().toISOString().slice(0, 10),
       } as ContactRow, ...p]);
       setToastMsg('Contact created');
+      setFormModal(null);
+      try {
+        await vApi.createContact({
+          id: newId, ...r.person,
+          status: r.status, types: r.types, source: r.source, displayAs: r.displayAs,
+        });
+        setAddedContacts((p) => p.filter((x) => x.id !== newId));
+        refresh();
+      } catch (e) { setToastMsg('Create failed: ' + (e instanceof Error ? e.message : '')); }
     }
-    setFormModal(null);
   };
 
-  const changeStatus = (id: string, next: string) => setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), status: next } as Partial<ContactRow> }));
-  const updateTypes = (id: string, t: string[]) => setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), types: t } as Partial<ContactRow> }));
-  const updateSource = (id: string, src: string) => setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), source: src } as Partial<ContactRow> }));
+  const changeStatus = async (id: string, next: string) => {
+    setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), status: next } as Partial<ContactRow> }));
+    try { await vApi.updateContact(id, { status: next }); refresh(); } catch (e) { setToastMsg('Status save failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const updateTypes = async (id: string, t: string[]) => {
+    setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), types: t } as Partial<ContactRow> }));
+    try { await vApi.updateContact(id, { types: t }); refresh(); } catch (e) { setToastMsg('Types save failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const updateSource = async (id: string, src: string) => {
+    setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), source: src } as Partial<ContactRow> }));
+    try { await vApi.updateContact(id, { source: src }); refresh(); } catch (e) { setToastMsg('Source save failed: ' + (e instanceof Error ? e.message : '')); }
+  };
   const onQuickAction = (c: ContactRow, action: 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task') => {
     if (action === 'email') { setEmailModal({ contact: c }); return; }
     setActModal({ contact: c, action });
   };
-  const handleActivitySaved = (rec: ActivityRow & { cid: string }) => {
+  const handleActivitySaved = async (rec: ActivityRow & { cid: string }) => {
     setExtraActivities((p) => [rec, ...p]);
     setToastMsg(`${rec.t} ${(rec.sub || '').toLowerCase()} — logged`);
+    try {
+      await vApi.createActivity(rec);
+      setExtraActivities((p) => p.filter((a) => a.id !== rec.id));
+      refresh();
+    } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
   };
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (!delContact) return;
-    setDeletedIds((p) => new Set(p).add(delContact.id));
+    const id = delContact.id;
+    setDeletedIds((p) => new Set(p).add(id));
     setToastMsg('Contact deleted');
     setDelContact(null);
+    try { await vApi.deleteContact(id); refresh(); } catch (e) {
+      setToastMsg('Delete failed — restoring. ' + (e instanceof Error ? e.message : ''));
+      setDeletedIds((p) => { const n = new Set(p); n.delete(id); return n; });
+    }
   };
 
   const togSort = (k: SortKey) => {
@@ -493,9 +529,14 @@ export default function Contacts() {
         <EmailComposer
           contact={emailModal.contact as { id: string; name: string; email?: string }}
           onClose={() => setEmailModal(null)}
-          onLog={(rec: EmailActivityRecord) => {
+          onLog={async (rec: EmailActivityRecord) => {
             setExtraActivities((p) => [rec as unknown as ActivityRow, ...p]);
             setToastMsg('Email sent — logged');
+            try {
+              await vApi.createActivity(rec as unknown as ActivityRow);
+              setExtraActivities((p) => p.filter((a) => a.id !== rec.id));
+              refresh();
+            } catch (e) { setToastMsg('Email save failed: ' + (e instanceof Error ? e.message : '')); }
           }}
         />
       )}

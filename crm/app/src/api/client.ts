@@ -146,6 +146,99 @@ function unwrapList(res: unknown): unknown[] {
   return r?.data || r?.items || [];
 }
 
+// ── Frontend → backend mappers (the inverse of *FromApi) ───────────────
+// Drop any field the backend doesn't accept, translate display
+// language back to the canonical schema names, and coerce empty
+// strings to null where the Zod validators require it (email,
+// dates, regex-validated fields). Same coercion list as
+// crm/js/api-client.js's nullifyEmpty().
+const CONTACT_NULLABLE_FIELDS = ['email', 'phone1', 'phone2', 'addedDate', 'lastContact', 'birthday'];
+function nullifyEmpty(o: Record<string, unknown>, fields: string[]) {
+  for (const f of fields) if (o[f] === '') o[f] = null;
+  return o;
+}
+
+export type ContactToApiInput = Partial<{
+  id: string;
+  name: string;
+  displayAs: string;
+  status: string;
+  source: string | null;
+  types: string[];
+  tags: string[];
+  groups: string[];
+  email: string | null;
+  phone1: string | null;
+  phone1Type: string;
+  phone2: string | null;
+  phone2Type: string;
+  company: string;
+  title: string;
+  birthday: string;
+  address: string;
+  city: string;
+  state: string;
+  zip: string;
+  country: string;
+}>;
+function contactToApi(c: ContactToApiInput): Record<string, unknown> {
+  // Frontend uses 'individual' / 'company'; backend enum is 'person' / 'company'.
+  // Map and drop legacy fields that aren't part of the API schema.
+  const o: Record<string, unknown> = { ...c };
+  if (o.displayAs === 'individual') o.displayAs = 'person';
+  // tags / groups → tagLabels / groupLabels
+  if ('tags' in o)   { o.tagLabels   = o.tags;   delete o.tags; }
+  if ('groups' in o) { o.groupLabels = o.groups; delete o.groups; }
+  // Drop frontend-only fields the API doesn't accept.
+  delete o.created;
+  delete o.people;
+  delete o.id;       // create: server mints / backend rejects extra; update: id is in URL
+  delete o.orgId; delete o.agentId;
+  delete o.createdAt; delete o.updatedAt; delete o.deletedAt;
+  return nullifyEmpty(o, CONTACT_NULLABLE_FIELDS);
+}
+
+export type ActivityToApiInput = Partial<{
+  id: string;
+  cid: string;
+  contactId: string;
+  t: string;
+  type: string;
+  sub: string;
+  subtype: string;
+  m: string;
+  message: string;
+  l: string;
+  location: string;
+  duration: number | null;
+  durationMinutes: number | null;
+  d: string;
+  dt: string;
+  status: string;
+  subject: string;
+  n: string;
+  personId: string | null;
+}>;
+function activityToApi(a: ActivityToApiInput): Record<string, unknown> {
+  const o: Record<string, unknown> = { ...a };
+  // Inverse of activityFromApi.
+  if ('cid' in o) { o.contactId = o.cid; delete o.cid; }
+  if ('t' in o)   { o.type      = o.t;   delete o.t; }
+  if ('sub' in o) { o.subtype   = o.sub; delete o.sub; }
+  if ('m' in o)   { o.message   = o.m;   delete o.m; }
+  if ('l' in o)   { o.location  = o.l;   delete o.l; }
+  if ('duration' in o) { o.durationMinutes = o.duration; delete o.duration; }
+  // Frontend-only fields.
+  delete o.n;
+  delete o.id;
+  delete o.orgId; delete o.agentId;
+  delete o.createdAt; delete o.updatedAt; delete o.deletedAt;
+  // Empty-string coercion for date fields.
+  if (o.d === '') o.d = null;
+  if (o.dt === '') o.dt = null;
+  return o;
+}
+
 // ── vApi — CRM data surface (contacts/leads/activities/tasks/deals/etc.) ──
 // Same method names the original components call (see crm/js/api-client.js).
 // Each method unwraps `{data: [...]}` and maps backend → frontend shape.
@@ -198,6 +291,45 @@ export const vApi = {
   getContact: async (id: string) => {
     const raw = await crmFetch(`/contacts/${id}`);
     return contactFromApi(raw as ApiContact);
+  },
+
+  // ── Mutations ────────────────────────────────────────────────
+  // Create / update / delete a contact. Server returns the row;
+  // callers use the response to update local caches if needed.
+  createContact: async (c: ContactToApiInput) => {
+    const body = contactToApi(c);
+    const raw = await crmFetch('/contacts', { method: 'POST', body: JSON.stringify(body) });
+    return contactFromApi(raw as ApiContact);
+  },
+  updateContact: async (id: string, patch: ContactToApiInput) => {
+    const body = contactToApi(patch);
+    const raw = await crmFetch(`/contacts/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+    return contactFromApi(raw as ApiContact);
+  },
+  deleteContact: async (id: string) => {
+    await crmFetch(`/contacts/${id}`, { method: 'DELETE' });
+  },
+
+  // Create / update / delete an activity. Frontend shape (cid, t,
+  // sub, m, l) → backend shape (contactId, type, subtype, message,
+  // location) via activityToApi.
+  createActivity: async (a: ActivityToApiInput) => {
+    const body = activityToApi(a);
+    const raw = await crmFetch('/activities', { method: 'POST', body: JSON.stringify(body) });
+    return activityFromApi(raw as ApiActivity);
+  },
+  updateActivity: async (id: string, patch: ActivityToApiInput) => {
+    const body = activityToApi(patch);
+    const raw = await crmFetch(`/activities/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+    return activityFromApi(raw as ApiActivity);
+  },
+  deleteActivity: async (id: string) => {
+    await crmFetch(`/activities/${id}`, { method: 'DELETE' });
+  },
+
+  // Lead mutations — used when the agent dismisses / converts a lead.
+  deleteLead: async (id: string) => {
+    await crmFetch(`/leads/${id}`, { method: 'DELETE' });
   },
 
   // Reference data

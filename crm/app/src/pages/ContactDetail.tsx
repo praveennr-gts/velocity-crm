@@ -32,7 +32,7 @@
 
 import { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic, ActIc } from '../components/Ic';
 import AV from '../components/AV';
 import PhI from '../components/PhI';
@@ -91,6 +91,8 @@ function useContactById(id?: string) {
 export default function ContactDetail() {
   const { id } = useParams<{ id: string }>();
   const nav = useNavigate();
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['contact', id] });
   const { data, isLoading } = useContactById(id);
   const [tab, setTab] = useState<string>('contact');
   const [actModal, setActModal] = useState<{ action: ActionKey } | null>(null);
@@ -139,14 +141,27 @@ export default function ContactDetail() {
     if (action === 'email') { setEmailOpen(true); return; }
     setActModal({ action });
   };
-  const handleActivitySaved = (rec: ActivityRow & { cid: string }) => {
+  const handleActivitySaved = async (rec: ActivityRow & { cid: string }) => {
     setExtraActs((p) => [rec, ...p]);
     setToastMsg(`${rec.t} ${(rec.sub || '').toLowerCase()} — logged`);
+    try {
+      await vApi.createActivity(rec);
+      setExtraActs((p) => p.filter((a) => a.id !== rec.id));
+      refresh();
+    } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
   };
-  const confirmDelete = () => {
-    setToastMsg('Contact deleted (in-memory only — persistence ports next).');
+  const confirmDelete = async () => {
+    if (!c) return;
     setDelOpen(false);
-    setTimeout(() => nav('/contacts', { replace: true }), 1000);
+    setToastMsg('Contact deleted');
+    try {
+      await vApi.deleteContact(c.id);
+      // Also invalidate the dashboard + contacts list queries so the
+      // deletion shows up everywhere on next navigation.
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'data'] });
+      queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
+      setTimeout(() => nav('/contacts', { replace: true }), 600);
+    } catch (e) { setToastMsg('Delete failed: ' + (e instanceof Error ? e.message : '')); }
   };
 
   const acts = [...extraActs, ...allActs].sort((a, b) => {
@@ -313,9 +328,14 @@ export default function ContactDetail() {
         <EmailComposer
           contact={c as { id: string; name: string; email?: string }}
           onClose={() => setEmailOpen(false)}
-          onLog={(rec: EmailActivityRecord) => {
+          onLog={async (rec: EmailActivityRecord) => {
             setExtraActs((p) => [rec as unknown as ActivityRow, ...p]);
             setToastMsg('Email sent — logged');
+            try {
+              await vApi.createActivity(rec as unknown as ActivityRow);
+              setExtraActs((p) => p.filter((a) => a.id !== rec.id));
+              refresh();
+            } catch (e) { setToastMsg('Email save failed: ' + (e instanceof Error ? e.message : '')); }
           }}
         />
       )}
@@ -323,12 +343,20 @@ export default function ContactDetail() {
         <ContactForm
           contact={c}
           onClose={() => setEditOpen(false)}
-          onSave={(r: ContactFormResult) => {
-            if (r.action === 'update') {
+          onSave={async (r: ContactFormResult) => {
+            if (r.action === 'update' && c) {
               setOverlay((p) => ({ ...p, ...r.person, status: r.status, types: r.types, source: r.source } as Partial<ContactRow>));
               setToastMsg('Contact saved');
+              setEditOpen(false);
+              try {
+                await vApi.updateContact(c.id, {
+                  ...r.person, status: r.status, types: r.types, source: r.source, displayAs: r.displayAs,
+                });
+                refresh();
+              } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
+            } else {
+              setEditOpen(false);
             }
-            setEditOpen(false);
           }}
         />
       )}
