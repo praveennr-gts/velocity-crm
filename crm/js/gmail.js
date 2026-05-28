@@ -468,6 +468,27 @@ async function gmailFetchRecentInbox(maxResults = 20, opts = {}) {
   }
 }
 
+// Mark a Gmail message as read by removing the UNREAD label. Called when
+// the agent reads/replies/dismisses an inbox item in the CRM so the same
+// message doesn't re-surface on the next inbox poll. Silent on failure —
+// the local dismissed-set still hides the row, so a Gmail-side error
+// degrades gracefully (re-toast on next poll, but at least the inbox is
+// clean).
+async function gmailMarkRead(messageId) {
+  if (!gmailAccessToken || !messageId) return false;
+  try {
+    await gapi.client.gmail.users.messages.modify({
+      userId: "me",
+      id: messageId,
+      resource: { removeLabelIds: ["UNREAD"] }
+    });
+    return true;
+  } catch (e) {
+    console.warn("[Gmail] markRead failed:", messageId, e?.message || e);
+    return false;
+  }
+}
+
 // Read full email body
 async function gmailReadEmail(messageId) {
   const resp = await gapi.client.gmail.users.messages.get({
@@ -778,6 +799,6 @@ async function gmailUpdateContact(resourceName, { name, email, phone1, phone1Typ
 Object.assign(window, {
   initGmail, gmailSignIn, gmailSignOut, isGmailConnected, getGmailAccount,
   gmailSendEmail, gmailFetchEmails, gmailFetchRecentInbox, gmailReadEmail,
-  gmailValidateMailbox, gmailFetchContacts, gmailSearchContacts,
-  gmailCreateContact, gmailUpdateContact
+  gmailMarkRead, gmailValidateMailbox, gmailFetchContacts,
+  gmailSearchContacts, gmailCreateContact, gmailUpdateContact
 });

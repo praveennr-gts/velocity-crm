@@ -98,17 +98,43 @@
       const s = unread.get(k);
       if(!s) return;
       let changed = false;
+      // Collect server-side messageIds we need to sync BEFORE we clear the
+      // local details. Without this, the local clear happens first and we
+      // lose the mapping to the backend rows that need PATCH /read calls.
+      const dm = unreadDetails.get(k);
+      const messageIdsToSync = [];
       if(listingId !== undefined){
         const lk = listingKey(listingId);
+        if(dm && dm.has(lk)){
+          const detail = dm.get(lk);
+          if(detail && detail.messageId) messageIdsToSync.push(detail.messageId);
+        }
         if(s.delete(lk)) changed = true;
-        const dm = unreadDetails.get(k);
         if(dm){ dm.delete(lk); if(dm.size === 0) unreadDetails.delete(k); }
       } else {
+        if(dm){
+          for(const detail of dm.values()){
+            if(detail && detail.messageId) messageIdsToSync.push(detail.messageId);
+          }
+        }
         if(s.size > 0){ s.clear(); changed = true; }
         unreadDetails.delete(k);
       }
       if(s.size === 0) unread.delete(k);
       if(changed) notify();
+      // Server sync — fire-and-forget. Without this, the local "read"
+      // state was wiped on every reload because the server still
+      // considered the messages unread and re-hydrated them on the next
+      // SSE/load cycle. Skip when vPortfolioApi isn't wired (offline
+      // mode, dev environments) — the in-memory clear above is still
+      // valid for the current session.
+      if(messageIdsToSync.length && window.vPortfolioApi && window.vPortfolioApi.markMessageRead){
+        messageIdsToSync.forEach(id => {
+          window.vPortfolioApi.markMessageRead(id).catch(e =>
+            console.warn("[vRealtime] markMessageRead failed:", id, e?.message || e)
+          );
+        });
+      }
     },
     // Returns one entry per unread thread (per-listing OR direct), with
     // the latest message metadata. Used by the Dashboard Inbox to

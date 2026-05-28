@@ -56,7 +56,7 @@ function AttachmentChip({att,idx,onRemove,lastRow,fmtBytes}){
 }
 
 // ── Activity Modal (Call / Tour / Meeting / Text / Task) ────
-function ActivityModalShared({contact,action,onClose,onLog,existing,defaultTab,prefillSubject,zIndex,onRequestFollowUp,behindOverlay}){const C=AM_C;const SP=AM_SP;const Z=zIndex||1000;const mkIc=name=><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{name==="check"&&<polyline points="20 6 9 17 4 12" strokeWidth="2.2"/>}{name==="cal"&&<><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></>}{name==="nope"&&<><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></>}{name==="send"&&<><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></>}{name==="msg"&&<path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>}{name==="plus"&&<><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></>}</svg>;
+function ActivityModalShared({contact,action,onClose,onLog,existing,defaultTab,prefillSubject,prefillMessage,zIndex,onRequestFollowUp,behindOverlay}){const C=AM_C;const SP=AM_SP;const Z=zIndex||1000;const mkIc=name=><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{name==="check"&&<polyline points="20 6 9 17 4 12" strokeWidth="2.2"/>}{name==="cal"&&<><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></>}{name==="nope"&&<><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></>}{name==="send"&&<><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></>}{name==="msg"&&<path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>}{name==="plus"&&<><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></>}</svg>;
 const CFGS={call:{label:"Call",headerIc:<ActIc type="Call" size={22} style={{color:AM_IC_CLR}}/>,tabs:[["Connected","Connected","check"],["Voicemail","Voicemail","msg"],["Scheduled","Scheduled","cal"]],fields:["date","time","subject","message"],save:"SAVE"},tour:{label:"Tour",headerIc:<ActIc type="Tour" size={22} style={{color:AM_IC_CLR}}/>,tabs:[["Scheduled","Schedule","cal"],["Toured","Toured","check"]],fields:["date","time","message","listings"],save:"SAVE"},meeting:{label:"Meeting",headerIc:<ActIc type="Meeting" size={26} style={{color:AM_IC_CLR}}/>,tabs:[["Scheduled","Scheduled","cal"],["Attended","Attended","check"],["Cancelled","Cancelled","nope"]],fields:["date","time","location","duration","invitees","subject","message","attachments"],save:"SAVE"},sms:{label:"Text",headerIc:<ActIc type="Text" size={22} style={{color:AM_IC_CLR}}/>,tabs:[["Sent","Sent","send"],["Received","Received","msg"],["Scheduled","Scheduled","cal"]],fields:["date","time","subject","message"],save:"SEND"},task:{label:"Task",headerIc:<Ic name="CheckSquare" size={22} style={{color:AM_IC_CLR}}/>,tabs:[["New","New Task","plus"],["Completed","Completed","check"]],fields:["taskname","date","time","subject","message"],save:"SAVE"}};
 const cfg=CFGS[action];if(!cfg)return null;
 const hasMulti=contact.people&&contact.people.length>1;
@@ -87,7 +87,7 @@ const[tab,setTab]=useState(existing?existing.sub:(defaultTab||cfg.tabs[0][0]));
 const isSchedNew=!existing&&defaultTab==="Scheduled";
 const[dt,setDt]=useState(existing?(existing.d||nowD):nowD);
 const[tm,setTm]=useState(existing?(exTm||nowT):(isSchedNew?"":nowT));
-const[ms,setMs]=useState(existing?(existing.m||""):"");
+const[ms,setMs]=useState(existing?(existing.m||""):(prefillMessage||""));
 const[ls,setLs]=useState(existing?(existing.l||""):"");
 const[subj,setSubj]=useState(existing?(existing.subject||""):(prefillSubject||""));
 const[taskName,setTaskName]=useState("");
@@ -133,8 +133,27 @@ const fuTypeIcon=(k)=>{
 };
 const schedRef=useRef(existing?{d:existing.d||nowD,t:exTm||nowT}:(isSchedNew?{d:"",t:""}:{d:nowD,t:nowT}));
 const actualRef=useRef({d:nowD,t:nowT});
+// Per-tab caches for subject/message. Prefill (e.g. an incoming SMS body
+// from the Dashboard Inbox) belongs to the tab it was opened on; other
+// tabs start empty. Switching back restores whatever the agent had
+// typed there. Initialised below from the initial tab's prefill.
+const subjPerTabRef=useRef({});
+const msPerTabRef=useRef({});
+if(prefillSubject&&!subjPerTabRef.current.__seeded){subjPerTabRef.current[defaultTab||cfg.tabs[0][0]]=prefillSubject;subjPerTabRef.current.__seeded=true;}
+if(prefillMessage&&!msPerTabRef.current.__seeded){msPerTabRef.current[defaultTab||cfg.tabs[0][0]]=prefillMessage;msPerTabRef.current.__seeded=true;}
 const setTabSwap=(newTab)=>{
-  if(!dualDt||newTab===tab){setTab(newTab);return;}
+  if(newTab===tab)return setTab(newTab);
+  // Save the agent's current subject/message into the OUTGOING tab so
+  // they survive a round-trip back to it. Then load the INCOMING tab's
+  // cached value (which is the prefill on the first visit to the
+  // prefilled tab, "" everywhere else).
+  if(!existing){
+    subjPerTabRef.current[tab]=subj;
+    msPerTabRef.current[tab]=ms;
+    setSubj(subjPerTabRef.current[newTab]||"");
+    setMs(msPerTabRef.current[newTab]||"");
+  }
+  if(!dualDt){setTab(newTab);return;}
   // Save current visible dt/tm into the ref for the OUTGOING tab.
   if(tab==="Scheduled")schedRef.current={d:dt,t:tm};
   else actualRef.current={d:dt,t:tm};

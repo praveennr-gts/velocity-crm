@@ -1018,6 +1018,9 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
       if(window.vRealtime&&window.vRealtime.markRead&&victim.contactEmail){
         window.vRealtime.markRead(victim.contactEmail,victim.msgId);
       }
+      // Mark as read on the Gmail server side so the next poll doesn't
+      // re-fetch this same "unread" message. Fire-and-forget.
+      if(window.gmailMarkRead) window.gmailMarkRead(victim.msgId);
     }
     setInbox(p=>(p||[]).filter(i=>i.id!==itemId));
   };
@@ -1319,14 +1322,42 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
                       :(isEmail?item.subject:""))}
               </td>
               <td style={{...DB_TD,...(isLast&&!isGroupOpen?tdMidL:{}),cursor:item.snippet?"pointer":"default"}}
-                  onClick={e=>{
-                    // Open the email body when the agent clicks the message
-                    // preview. Skip if the click landed on a nested link
-                    // (e.g. listing chip in lead rows) — that has its own
-                    // navigation. For lead-groups we also keep the original
-                    // toggle-expand affordance on the Name cell only.
+                  onClick={async e=>{
+                    // Route the Message-preview click to the surface that
+                    // matches the row's channel:
+                    //   chat  → open the chat panel (same as the Open Chat
+                    //           icon button — resolve account, then call
+                    //           window.__velocityChat.open).
+                    //   text  → open the activity log on the Received tab
+                    //           so the agent can see/save the received SMS.
+                    //   email → open EmailReader (Gmail/seed mail body).
+                    //   lead  → fall through to EmailReader; lead rows
+                    //           expose their inquiry text the same way.
                     if(!item.snippet)return;
                     if(e.target.closest('a, button, [data-row-action]'))return;
+                    if(isChat){
+                      if(!window.__velocityChat||!window.vPortfolioApi)return;
+                      try{
+                        const acctRes=await window.vPortfolioApi.listAccountsForAgent();
+                        const target=(c.email||"").trim().toLowerCase();
+                        let matchedAccount=null;
+                        for(const acct of (acctRes.data||[])){
+                          const m=await window.vPortfolioApi.getAccountMembers(acct.id);
+                          if((m.data||[]).some(x=>(x.email||"").trim().toLowerCase()===target)){matchedAccount=acct;break;}
+                        }
+                        if(!matchedAccount)return;
+                        let listing=null;
+                        if(!item.isDirect&&item.listingId&&window.LISTING_DATA){
+                          listing=window.LISTING_DATA.find(l=>l.id===item.listingId)||null;
+                        }
+                        window.__velocityChat.open({contact:c,listing,account:matchedAccount});
+                      }catch(err){console.warn("[inbox message chat] failed:",err?.message||err);}
+                      return;
+                    }
+                    if(item.channel==="text"){
+                      setActModal({contact:c,itemId:item.id,action:"sms",origItem:item,defaultTab:"Received"});
+                      return;
+                    }
                     setReadEmail(item);
                   }}>
                 <OverflowCell text={item.snippet}/>
@@ -1525,8 +1556,8 @@ function InboxSection({inbox,setInbox,contacts,onViewContact,onLogActivity,pinTo
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round"><polyline points={expanded?"6 15 12 9 18 15":"6 9 12 15 18 9"}/></svg>
       </button>}
     </ModuleCard>
-    {actModal&&actModal.action==="email"&&<EmailComposer contact={actModal.contact} replyTo={actModal.contact.email||""} replySubject={actModal.origItem.subject?(actModal.origItem.subject.startsWith("Re:")?actModal.origItem.subject:"Re: "+actModal.origItem.subject):""} origBody={actModal.origItem.origBody} origIsHtml={actModal.origItem.origIsHtml} origFrom={actModal.origItem.origFrom} origDate={actModal.origItem.origDate} onClose={()=>setActModal(null)} onLog={handleActivityLog}/>}
-    {actModal&&actModal.action!=="email"&&<ActivityModalShared contact={actModal.contact} action={actModal.action} onClose={()=>setActModal(null)} onLog={handleActivityLog}/>}
+    {actModal&&actModal.action==="email"&&<EmailComposer contact={actModal.contact} replyTo={actModal.contact.email||""} replySubject={actModal.origItem.subject?(actModal.origItem.subject.startsWith("Re:")?actModal.origItem.subject:"Re: "+actModal.origItem.subject):""} origBody={actModal.origItem.origBody||actModal.origItem.snippet||actModal.origItem.preview||actModal.origItem.m||""} origIsHtml={actModal.origItem.origIsHtml||false} origFrom={actModal.origItem.origFrom||actModal.origItem.contactName||actModal.origItem.fromName||actModal.origItem.from||""} origDate={actModal.origItem.origDate||actModal.origItem.dt||actModal.origItem.d||""} onClose={()=>setActModal(null)} onLog={handleActivityLog}/>}
+    {actModal&&actModal.action!=="email"&&<ActivityModalShared contact={actModal.contact} action={actModal.action} defaultTab={actModal.defaultTab} prefillSubject={actModal.origItem?.subject} prefillMessage={actModal.origItem?.snippet||actModal.origItem?.preview||actModal.origItem?.m||""} onClose={()=>setActModal(null)} onLog={handleActivityLog}/>}
     {readEmail&&window.EmailReader&&<window.EmailReader email={readEmail} contact={contacts.find(c=>c.name===readEmail.contactName||(c.email&&c.email.toLowerCase()===(readEmail.contactEmail||"").toLowerCase()))||{name:readEmail.contactName,email:readEmail.contactEmail}} onClose={()=>setReadEmail(null)} emailUser={window.emailProvider&&window.emailProvider.providerLabel()} onReply={({to,subject,origBody,origIsHtml,origFrom,origDate})=>{const c=contacts.find(c=>c.email&&c.email.toLowerCase()===(readEmail.contactEmail||"").toLowerCase())||{name:readEmail.contactName,email:readEmail.contactEmail};setReadEmail(null);setActModal({contact:c,itemId:readEmail.id,action:"email",origItem:{...readEmail,subject,origBody,origIsHtml,origFrom,origDate}});}}/>}
   </>;
 }
