@@ -41,6 +41,7 @@ import ActivityModal from '../components/modals/ActivityModal';
 import ConfirmModal from '../components/modals/ConfirmModal';
 import ContactForm, { type ContactFormResult } from '../components/modals/ContactForm';
 import EmailComposer, { type EmailActivityRecord } from '../components/modals/EmailComposer';
+import TagIconBtn from '../components/TagIconBtn';
 import QuickActions from '../components/QuickActions';
 import { TXT, TXTSUB, TXTNAME } from '../lib/constants';
 import { fmtD, sColor } from '../lib/helpers';
@@ -308,7 +309,30 @@ export default function ContactDetail() {
           </div>
         )}
 
-        {tab !== 'contact' && tab !== 'activity' && (
+        {tab === 'notes' && (
+          <NotesTab
+            value={(c as { notes?: string }).notes || ''}
+            onSave={(v) => saveField('notes', v)}
+          />
+        )}
+
+        {tab === 'tags' && (
+          <TagsTab
+            tags={(c as { tags?: string[] }).tags || []}
+            allTags={Array.from(new Set([
+              ...(((c as { tags?: string[] }).tags) || []),
+            ])).sort()}
+            contactId={c.id}
+            onUpdate={async (id, t) => {
+              setOverlay((p) => ({ ...p, tags: t } as Partial<ContactRow>));
+              setToastMsg('Tags saved');
+              try { await vApi.updateContact(id, { tags: t }); refresh(); }
+              catch (e) { setToastMsg('Tags save failed: ' + (e instanceof Error ? e.message : '')); }
+            }}
+          />
+        )}
+
+        {tab !== 'contact' && tab !== 'activity' && tab !== 'notes' && tab !== 'tags' && (
           <div style={{
             padding: 40, textAlign: 'center', color: TXTSUB,
             border: '1px dashed #e2e8f0', borderRadius: 8, fontSize: 13,
@@ -402,6 +426,105 @@ function HeroPill({ label, dot, value }: { label: string; dot?: string; value: s
         {dot && <span style={{ width: 9, height: 9, borderRadius: 1, background: dot, flexShrink: 0 }} />}
         <span style={{ fontSize: 11, fontWeight: 600, color: '#fff' }}>{value}</span>
       </div>
+    </div>
+  );
+}
+
+// ── Notes tab ──────────────────────────────────────────────
+// Single textarea bound to the contact's notes field. Saves on
+// blur. Auto-resizes. Mirrors the minimal Notes editor from the
+// original — full per-note threading + author timestamps + the
+// rich-text editor are deferred.
+function NotesTab({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+  const [draft, setDraft] = useState(value || '');
+  useEffect(() => { setDraft(value || ''); }, [value]);
+  return (
+    <div style={{ maxWidth: 720 }}>
+      <div style={{
+        fontSize: 11, fontWeight: 600, color: TXTSUB,
+        textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 8,
+      }}>Contact Notes</div>
+      <textarea
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => { if (draft !== value) onSave(draft); }}
+        placeholder="Add notes about this contact…"
+        style={{
+          width: '100%', minHeight: 240,
+          padding: '12px 14px', borderRadius: 6,
+          border: '1px solid #d4d4e8', outline: 'none',
+          fontSize: 13, lineHeight: 1.6, color: TXT,
+          fontFamily: "'Open Sans',sans-serif", resize: 'vertical',
+          background: '#fff',
+        }}
+      />
+      <div style={{ fontSize: 11, color: TXTSUB, marginTop: 8, fontStyle: 'italic' }}>
+        Saves automatically when you click away. Threaded notes with author + timestamps port next.
+      </div>
+    </div>
+  );
+}
+
+// ── Tags tab ───────────────────────────────────────────────
+// Lists the contact's currently-assigned tags as removable chips
+// plus a TagIconBtn to add new ones. Identical persist path to
+// the row-level TagIconBtn elsewhere.
+function TagsTab({ tags, allTags, contactId, onUpdate }: {
+  tags: string[]; allTags: string[]; contactId: string;
+  onUpdate: (id: string, next: string[]) => void;
+}) {
+  const remove = (t: string) => onUpdate(contactId, tags.filter((x) => x !== t));
+  return (
+    <div style={{ maxWidth: 720 }}>
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: 12,
+      }}>
+        <div style={{
+          fontSize: 11, fontWeight: 600, color: TXTSUB,
+          textTransform: 'uppercase', letterSpacing: '.4px',
+        }}>{tags.length} {tags.length === 1 ? 'Tag' : 'Tags'}</div>
+        <TagIconBtn
+          contact={{ id: contactId, tags }}
+          allTags={allTags}
+          onUpdate={onUpdate}
+        />
+      </div>
+      {tags.length === 0 ? (
+        <div style={{
+          padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center',
+          border: '1px dashed #e2e8f0', borderRadius: 8,
+        }}>No tags yet. Use the tag button on the right to add some.</div>
+      ) : (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {tags.map((t) => (
+            <span key={t} style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+              padding: '6px 12px', background: '#eef0ff', color: '#5a52e0',
+              borderRadius: 14, fontSize: 12, fontWeight: 600,
+              border: '1px solid #c7d2fe',
+            }}>
+              {t}
+              <span
+                onClick={() => remove(t)}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                  width: 16, height: 16, borderRadius: '50%',
+                  background: 'transparent', cursor: 'pointer',
+                  color: '#5a52e0', transition: 'background .15s',
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#5a52e0'; }}
+              >
+                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </span>
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
