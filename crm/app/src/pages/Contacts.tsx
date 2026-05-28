@@ -48,6 +48,7 @@ import AV from '../components/AV';
 import PhI from '../components/PhI';
 import Toast from '../components/Toast';
 import QuickActions from '../components/QuickActions';
+import TagIconBtn from '../components/TagIconBtn';
 import ClientBoard from '../components/ClientBoard';
 import GridView from '../components/GridView';
 import { StatusCell, MultiCell, SourceCell } from '../components/cells';
@@ -136,6 +137,7 @@ export default function Contacts() {
   const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
   const [extraActivities, setExtraActivities] = useState<ActivityRow[]>([]);
   const [addedContacts, setAddedContacts] = useState<ContactRow[]>([]);
+  const [extraTags, setExtraTags] = useState<string[]>([]);
   const rawContacts = data?.contacts ?? [];
   const contacts = [
     ...addedContacts,
@@ -206,6 +208,15 @@ export default function Contacts() {
     setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), source: src } as Partial<ContactRow> }));
     try { await vApi.updateContact(id, { source: src }); refresh(); } catch (e) { setToastMsg('Source save failed: ' + (e instanceof Error ? e.message : '')); }
   };
+  const updateTagsForContact = async (id: string, tags: string[]) => {
+    setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), tags } as Partial<ContactRow> }));
+    try { await vApi.updateContact(id, { tags }); refresh(); } catch (e) { setToastMsg('Tags save failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const addTag = (t: string) => { setExtraTags((p) => (p.includes(t) ? p : [...p, t])); };
+  const allTags = Array.from(new Set([
+    ...extraTags,
+    ...contacts.flatMap((c) => ((c as { tags?: string[] }).tags) || []),
+  ])).sort();
   const onQuickAction = (c: ContactRow, action: 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task') => {
     if (action === 'email') { setEmailModal({ contact: c }); return; }
     setActModal({ contact: c, action });
@@ -499,7 +510,12 @@ export default function Contacts() {
                     <td style={{ ...TD, padding: `10px ${ROW_PAD}px 10px 6px`, ...(isLast ? tdLastL : tdLast) }}>
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
                         <QuickActions contact={c} onAction={onQuickAction} />
-                        {/* TODO: TagIconBtn — separate port */}
+                        <TagIconBtn
+                          contact={c as { id: string; tags?: string[] }}
+                          allTags={allTags}
+                          onUpdate={updateTagsForContact}
+                          onAddTag={addTag}
+                        />
                         <Tip text="Edit" pos="top">
                           <button className="aicon" onClick={() => setFormModal({ mode: 'edit', contact: c })}>
                             <Ic name="Edit" size={13} />

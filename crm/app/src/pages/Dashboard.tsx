@@ -147,6 +147,11 @@ export default function Dashboard() {
   const [inbox, setInbox] = useState<InboxItem[]>([]);
   const [deletedLeadIds, setDeletedLeadIds] = useState<Set<string>>(new Set());
   const [addedContacts, setAddedContacts] = useState<ContactRow[]>([]);
+  // Master tag list — derived from the union of every contact's
+  // tags so the TagIconBtn dropdown is pre-populated even before
+  // a backend /tags endpoint ships. Adding a new tag locally grows
+  // this set immediately (optimistic).
+  const [extraTags, setExtraTags] = useState<string[]>([]);
 
   // Re-seed inbox when the query result arrives.
   useEffect(() => {
@@ -243,6 +248,19 @@ export default function Dashboard() {
       setToastMsg('Types save failed: ' + (e instanceof Error ? e.message : ''));
     }
   };
+  const updateTagsForContact = async (id: string, tags: string[]) => {
+    setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), tags } as Partial<ContactRow> }));
+    try { await vApi.updateContact(id, { tags }); refresh(); } catch (e) {
+      setToastMsg('Tags save failed: ' + (e instanceof Error ? e.message : ''));
+    }
+  };
+  const addTag = (t: string) => { setExtraTags((p) => (p.includes(t) ? p : [...p, t])); };
+  // Compose the master tag list: union of every contact's tags +
+  // any freshly-added tag the user typed into the popover.
+  const allTags = Array.from(new Set([
+    ...extraTags,
+    ...contacts.flatMap((c) => ((c as { tags?: string[] }).tags) || []),
+  ])).sort();
   // Apply a ContactForm save to local state. Persistence to the
   // backend (vApi.updateContact / vApi.createContact) lands later;
   // for now Edit updates the overlay map and Create prepends a new
@@ -341,6 +359,9 @@ export default function Dashboard() {
           if (action === 'email') { setEmailModal({ contact: c }); return; }
           setActModal({ contact: c, action });
         }}
+        allTags={allTags}
+        onUpdateTags={updateTagsForContact}
+        onAddTag={addTag}
       />
 
       <InboxSection

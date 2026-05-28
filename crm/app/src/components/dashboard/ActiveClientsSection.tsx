@@ -43,6 +43,7 @@ import { Ic, ActIc } from '../Ic';
 import Tip from '../Tip';
 import PhI from '../PhI';
 import QuickActions from '../QuickActions';
+import TagIconBtn from '../TagIconBtn';
 import { StatusCell, MultiCell } from '../cells';
 import {
   TXT, TXTSUB, TXTNAME,
@@ -63,6 +64,12 @@ export interface ActiveClientsSectionProps {
   onChangeStatus?: (contactId: string, next: string) => void;
   onUpdateContactTypes?: (contactId: string, types: string[]) => void;
   onQuickAction?: (c: ContactRow, action: 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task') => void;
+  // Tag editor inputs — supplied at the page level so the master tag
+  // list (allTags) is shared across rows and the persist callbacks
+  // hit the same vApi.updateContact path the other cells use.
+  allTags?: string[];
+  onUpdateTags?: (contactId: string, tags: string[]) => void;
+  onAddTag?: (tag: string) => void;
   pinToggle?: (setter: (v: boolean) => void) => void;
 }
 
@@ -95,6 +102,7 @@ export default function ActiveClientsSection({
   contacts, activities, types,
   onViewContact, onEditContact, onDeleteContact,
   onChangeStatus, onUpdateContactTypes, onQuickAction,
+  allTags, onUpdateTags, onAddTag,
   pinToggle,
 }: ActiveClientsSectionProps) {
   const [status, setStatus] = useState('All');
@@ -387,7 +395,14 @@ export default function ActiveClientsSection({
                   <td style={{ ...DB_TD, ...(isLast ? tdLastL : tdLast) }}>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
                       {onQuickAction && <QuickActions contact={c} onAction={onQuickAction} />}
-                      {/* TODO: TagIconBtn — separate port */}
+                      {onUpdateTags && (
+                        <TagIconBtn
+                          contact={c as { id: string; tags?: string[] }}
+                          allTags={allTags || []}
+                          onUpdate={onUpdateTags}
+                          onAddTag={onAddTag}
+                        />
+                      )}
                       <Tip text="Edit" pos="top">
                         <button className="aicon" onClick={() => onEditContact?.(c)}>
                           <Ic name="Edit" size={13} />
