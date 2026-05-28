@@ -69,3 +69,15 @@ export const KB_SORTS = [
   { key: 'newest',      label: 'Newest' },
   { key: 'score',       label: 'Score' },
 ] as const;
+// Per-column default sort — verbatim from crm/js/data.js's KB_DEF.
+// New defaults to "newest desc" so the freshest leads land at top.
+// Warm/Cold sort by lastContact asc (oldest first = needs attention).
+// Hot sorts by name asc (stable, predictable triage order).
+// Closed sorts by name asc (just browse alphabetically).
+export const KB_DEF: Record<string, { key: string; dir: 'asc' | 'desc' }> = {
+  New:    { key: 'newest',      dir: 'desc' },
+  Warm:   { key: 'lastContact', dir: 'asc' },
+  Hot:    { key: 'name',        dir: 'asc' },
+  Cold:   { key: 'lastContact', dir: 'asc' },
+  Closed: { key: 'name',        dir: 'asc' },
+};

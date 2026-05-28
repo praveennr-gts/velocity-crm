@@ -136,6 +136,36 @@ export function splitInboxDateTime(dt?: string | null): { date: string; time: st
   return m ? { date: m[1], time: m[2] } : { date: full, time: '' };
 }
 
+// ── sortC — sort contacts by a key + direction ─────────────
+// Ported from crm/js/data.js's sortC. Supports the sort keys exposed
+// by the kanban + list views: name, status, type, source, group,
+// newest, score, lastContact (default).
+export function sortC<T extends Record<string, unknown>>(list: T[], key: string, dir: 'asc' | 'desc'): T[] {
+  const s = [...list];
+  const d = dir === 'asc' ? 1 : -1;
+  const _s = (v: unknown): string => (v == null ? '' : String(v));
+  switch (key) {
+    case 'name':
+      return s.sort((a, b) => d * _s(a.name).localeCompare(_s(b.name)));
+    case 'status': {
+      const o: Record<string, number> = { New: 0, Warm: 1, Hot: 2, Cold: 3, Closed: 4 };
+      return s.sort((a, b) => d * ((o[_s(a.status)] ?? 99) - (o[_s(b.status)] ?? 99)));
+    }
+    case 'type':
+      return s.sort((a, b) => d * _s((a.types as string[] | undefined)?.join(',')).localeCompare(_s((b.types as string[] | undefined)?.join(','))));
+    case 'source':
+      return s.sort((a, b) => d * _s(a.source).localeCompare(_s(b.source)));
+    case 'group':
+      return s.sort((a, b) => d * _s((a.groups as string[] | undefined)?.join(',')).localeCompare(_s((b.groups as string[] | undefined)?.join(','))));
+    case 'newest':
+      return s.sort((a, b) => d * _s(a.created).localeCompare(_s(b.created)));
+    case 'score':
+      return s.sort((a, b) => d * (((a.score as number) || 0) - ((b.score as number) || 0)));
+    default:
+      return s.sort((a, b) => d * _s(a.lastContact).localeCompare(_s(b.lastContact)));
+  }
+}
+
 // ── Inline style helpers ───────────────────────────────────
 // Reusable style fragment for the small colored status dot — used by
 // the StatusCell, StatusPick (dashboard), and StatusFilter (list-view
