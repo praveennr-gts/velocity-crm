@@ -31,6 +31,24 @@ export default function Login() {
     }
   };
 
+  // Dev-mode quick login. The backend currently runs WITHOUT a JWT
+  // issuer configured — it expects X-Dev-Org-Id / X-Dev-Agent-Id
+  // headers from crm/js/data.js. This button mints a synthetic auth
+  // entry so the rest of the app boots without needing /api/auth/login
+  // to exist yet. The api-client always sends those dev headers; the
+  // synthetic token is harmless in dev (backend ignores Bearer).
+  // Production path (real /api/auth/login) stays untouched.
+  const devLogin = () => {
+    login('dev-token', {
+      id: '00000000-0000-0000-0000-000000000002',
+      orgId: '00000000-0000-0000-0000-000000000001',
+      name: 'Michael Gabriel',
+      email: 'mike@velocity.dev',
+      role: 'agent',
+    });
+    nav('/', { replace: true });
+  };
+
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#0f1720' }}>
       <form onSubmit={submit} style={{
@@ -57,6 +75,27 @@ export default function Login() {
         <button type="submit" className="modal-save-btn" disabled={busy} style={{ marginTop: 8 }}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
+
+        {/* Dev-mode quick login — visible only because /api/auth/login
+            isn't wired yet on the backend. Once Jeya ships it, this
+            button can stay (handy for local dev) or be hidden behind
+            an env flag. */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0 0' }}>
+          <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+          <span style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '.5px', textTransform: 'uppercase' }}>or</span>
+          <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+        </div>
+        <button
+          type="button" onClick={devLogin}
+          style={{
+            height: 36, borderRadius: 6, border: '1px solid #d4d4e8',
+            background: '#fff', fontSize: 13, fontWeight: 600, color: '#5a52e0',
+            cursor: 'pointer', fontFamily: "'Open Sans',sans-serif",
+            transition: 'all .15s',
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; e.currentTarget.style.borderColor = '#a5b4fc'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.borderColor = '#d4d4e8'; }}
+        >Continue in Dev Mode</button>
       </form>
     </div>
   );

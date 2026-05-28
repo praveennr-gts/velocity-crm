@@ -1,26 +1,27 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import StatCard from '../components/StatCard';
-import ScheduleSection, { type ContactRow, type ActivityMap } from '../components/dashboard/ScheduleSection';
+import Toast from '../components/Toast';
+import ScheduleSection, { type ContactRow, type ActivityMap, type ActivityRow } from '../components/dashboard/ScheduleSection';
 import InboxSection, { type InboxItem } from '../components/dashboard/InboxSection';
 import ActiveClientsSection from '../components/dashboard/ActiveClientsSection';
 import WebsiteLeadsSection, { type Lead } from '../components/dashboard/WebsiteLeadsSection';
+import ActivityModal, { type ActivityRecord } from '../components/modals/ActivityModal';
+import ConfirmModal from '../components/modals/ConfirmModal';
 import { TYPES } from '../lib/constants';
 import { vApi } from '../api/client';
 
-// Dashboard — initial port. All four sections are now wired:
-//  • Stat strip (StatCard row) — committed eda4825
-//  • Schedule (verbatim) — committed 22f2444
-//  • Inbox (shape-correct; chat/lead-rollup/EmailReader deferred)
-//  • Active Clients (shape-correct; inline editors deferred)
-//
-// What's verified by these ports:
-//  • Shell + top-nav + page-toolbar render pixel-identical
-//  • Stat cards match the original (hover gradient, lift, colors)
-//  • Tables share denser-than-list-view rhythm via dashboard/primitives
-//  • FLIP reorder animation works (350ms cubic-bezier slide)
-//  • TanStack Query data fetching wired (via the same vApi seam)
-//  • Auth token flows through to the Bearer header on the request
+// Dashboard — all four sections live with full interactivity:
+//  • Stat strip + Active Clients (with inline edit on Status/Type) +
+//    New Leads + Inbox + Schedule
+//  • ActivityModal opens for: Log buttons (Schedule), Quick-actions
+//    on Leads, Log clicks anywhere that emits onLogActivity
+//  • ConfirmModal handles: delete contact (Active Clients) and
+//    delete lead (New Leads)
+//  • Local state overlays the query data so the user's edits stay
+//    visible immediately. Once vApi.updateContact / createActivity /
+//    deleteContact / deleteLead ship, the overlays go through them
+//    and the query refetch will keep things in sync.
 
 // Inline icon shims for the StatCard left column — feather paths from
 // crm/js/icons.jsx so the icons themselves are identical.
@@ -35,15 +36,12 @@ const IcCalendar = <Ic d="M3 4h18v18H3zM3 10h18M16 2v4M8 2v4" />;
 const IcGlobe    = <Ic d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10zM2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" />;
 const IcHome     = <Ic d="M3 9.5L12 2l9 7.5V21a1 1 0 01-1 1h-5v-7h-6v7H4a1 1 0 01-1-1z" size={17} />;
 
-// Default dashboard stats. Live data plugs in once Jeya's /api endpoints
-// for these counts ship; for now we read from useStats() which calls
-// vApi.* under the hood (TanStack Query manages the cache/loading).
 function useStats() {
   return useQuery({
     queryKey: ['dashboard', 'stats'],
     queryFn: async () => {
       try {
-        const [/*contacts*/, leads] = await Promise.all([
+        const [, leads] = await Promise.all([
           vApi.getContacts({ from: 0, to: 0 }),
           vApi.getLeads({ from: 0, to: 0 }),
         ]);
@@ -61,10 +59,6 @@ function useStats() {
   });
 }
 
-// Pull contacts + activities for the live sections. Returns empty arrays
-// if the backend isn't reachable (dev mode) so the section components
-// render their empty states cleanly. The real shape lands once Jeya's
-// /api/contacts and /api/activities endpoints are finalized.
 function useDashboardData() {
   return useQuery({
     queryKey: ['dashboard', 'data'],
@@ -78,8 +72,6 @@ function useDashboardData() {
           vApi.getLeads({ from: 0, to: 200 }),
         ]);
         const contacts = (contactsRes as { items?: ContactRow[] }).items ?? [];
-        // Group activities by contactId. Backend returns a flat list;
-        // ScheduleSection / ActiveClientsSection expect { [cid]: activity[] }.
         const flat = (activitiesRes as { data?: Array<Record<string, unknown>> }).data ?? [];
         const activities: ActivityMap = {};
         for (const raw of flat) {
@@ -88,8 +80,6 @@ function useDashboardData() {
           if (!cid) continue;
           (activities[cid] ||= []).push(a as never);
         }
-        // TODO: real /api/inbox endpoint once backend ships it. Empty
-        // array keeps the inbox section in its clean empty state.
         const inbox: InboxItem[] = [];
         const leads = (leadsRes as { items?: Lead[] }).items ?? [];
         return { contacts, activities, inbox, leads };
@@ -100,18 +90,79 @@ function useDashboardData() {
   });
 }
 
+// Action-key mapping shared between Schedule's Log button and the
+// Leads section's quick-action launcher. Email is excluded — that
+// goes through EmailComposer (deferred).
+type ActionKey = 'call' | 'tour' | 'meeting' | 'sms' | 'task';
+const ACTIVITY_TYPE_TO_KEY: Record<string, ActionKey | undefined> = {
+  Call: 'call', Tour: 'tour', Meeting: 'meeting', Text: 'sms', Task: 'task',
+};
+
 export default function Dashboard() {
   const { data: stats } = useStats();
   const s = stats ?? { newClients: 0, warm: 0, hot: 0, inbox: 0, scheduledToday: 0, agentWebsite: 0, propertyWebsites: 0 };
   const { data: dash } = useDashboardData();
-  const contacts = dash?.contacts ?? [];
-  const activities = dash?.activities ?? {};
-  const leads = dash?.leads ?? [];
-  // Inbox is component-owned (dismiss removes items from local state).
-  // Seeded from the API query; the section's setInbox updates this slice.
+
+  // Local overlay state — until vApi.updateContact / createActivity /
+  // deleteContact ship, all edits live in-memory and reset on reload.
+  const [contactsOverlay, setContactsOverlay] = useState<Record<string, Partial<ContactRow>>>({});
+  const [deletedContactIds, setDeletedContactIds] = useState<Set<string>>(new Set());
+  const [extraActivities, setExtraActivities] = useState<ActivityRecord[]>([]);
   const [inbox, setInbox] = useState<InboxItem[]>([]);
+  const [deletedLeadIds, setDeletedLeadIds] = useState<Set<string>>(new Set());
+
   // Re-seed inbox when the query result arrives.
-  if (dash && inbox.length === 0 && dash.inbox.length > 0) setInbox(dash.inbox);
+  useEffect(() => {
+    if (dash && dash.inbox.length > 0 && inbox.length === 0) setInbox(dash.inbox);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dash]);
+
+  // Apply overlay: contacts get any inline-edit changes from
+  // contactsOverlay merged on; activities get extraActivities
+  // appended to the per-contact lists.
+  const contacts = ((dash?.contacts ?? [])
+    .filter((c) => !deletedContactIds.has(c.id))
+    .map((c) => (contactsOverlay[c.id] ? { ...c, ...contactsOverlay[c.id] } : c)));
+  const activities: ActivityMap = { ...(dash?.activities ?? {}) };
+  for (const rec of extraActivities) {
+    (activities[rec.cid] ||= []).unshift(rec as unknown as ActivityRow);
+  }
+  const leads = (dash?.leads ?? []).filter((l) => !deletedLeadIds.has(l.id));
+
+  // Modal state
+  const [actModal, setActModal] = useState<{ contact: ContactRow; action: ActionKey } | null>(null);
+  const [delContact, setDelContact] = useState<ContactRow | null>(null);
+  const [delLead, setDelLead] = useState<Lead | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  // Handlers
+  const openLogModal = (c: ContactRow, a: ActivityRow) => {
+    const key = ACTIVITY_TYPE_TO_KEY[a.t];
+    if (!key) return;
+    setActModal({ contact: c, action: key });
+  };
+  const handleActivitySaved = (rec: ActivityRecord) => {
+    setExtraActivities((p) => [rec, ...p]);
+    setToastMsg(`${rec.t} ${rec.sub.toLowerCase()} — logged`);
+  };
+  const confirmDeleteContact = () => {
+    if (!delContact) return;
+    setDeletedContactIds((p) => new Set(p).add(delContact.id));
+    setToastMsg('Contact deleted');
+    setDelContact(null);
+  };
+  const confirmDeleteLead = () => {
+    if (!delLead) return;
+    setDeletedLeadIds((p) => new Set(p).add(delLead.id));
+    setToastMsg('Lead deleted');
+    setDelLead(null);
+  };
+  const changeStatus = (id: string, next: string) => {
+    setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), status: next } as Partial<ContactRow> }));
+  };
+  const updateTypes = (id: string, t: string[]) => {
+    setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), types: t } as Partial<ContactRow> }));
+  };
 
   return (
     <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 24 }}>
@@ -129,34 +180,92 @@ export default function Dashboard() {
       {/* New Leads — pinned to top when non-empty (auto-hides when empty). */}
       <WebsiteLeadsSection
         leads={leads}
-        onActionClick={(l, act) => { /* TODO: ActivityModalShared */ void l; void act; }}
-        onCreateContact={(l) => { /* TODO: ContactForm prefilled from lead */ void l; }}
-        onDeleteLead={(l) => { /* TODO: DeleteLeadModal */ void l; }}
+        onActionClick={(l) => {
+          // Lead becomes a synthetic ContactRow so the activity modal
+          // can render against it. Real "convert to contact + log
+          // activity" wiring ships when vApi.createContact lands.
+          const synthetic: ContactRow = {
+            id: l.id, name: l.name || 'Unknown',
+            displayAs: 'individual',
+          };
+          setActModal({ contact: synthetic, action: 'call' });
+        }}
+        onCreateContact={() => { setToastMsg('Create-from-lead modal ports next.'); }}
+        onDeleteLead={(l) => setDelLead(l)}
         onListingClick={(addr) => { window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr), '_blank', 'noopener,noreferrer'); }}
       />
+
       <ActiveClientsSection
         contacts={contacts}
         activities={activities}
         types={[...TYPES]}
-        onViewContact={(c) => { /* TODO: ContactDetail nav */ void c; }}
-        onEditContact={(c) => { /* TODO: ContactForm modal */ void c; }}
-        onDeleteContact={(id) => { /* TODO: DeleteContactModal */ void id; }}
-        onChangeStatus={(id, next) => { /* TODO: persist via vApi.updateContact */ void id; void next; }}
-        onUpdateContactTypes={(id, t) => { /* TODO: persist via vApi.updateContact */ void id; void t; }}
+        onViewContact={() => { setToastMsg('Contact detail page ports next.'); }}
+        onEditContact={() => { setToastMsg('Edit form ports next.'); }}
+        onDeleteContact={(id) => {
+          const c = contacts.find((x) => x.id === id);
+          if (c) setDelContact(c);
+        }}
+        onChangeStatus={changeStatus}
+        onUpdateContactTypes={updateTypes}
+        onQuickAction={(c, action) => {
+          if (action === 'email') { setToastMsg('Email composer ports next — use the original at port 8000.'); return; }
+          setActModal({ contact: c, action });
+        }}
       />
+
       <InboxSection
         inbox={inbox}
         setInbox={setInbox}
         contacts={contacts}
-        onViewContact={(c) => { /* TODO: ContactDetail nav */ void c; }}
-        onLogActivity={(a) => { /* TODO: ActivityModalShared */ void a; }}
+        onViewContact={() => { setToastMsg('Contact detail page ports next.'); }}
+        onLogActivity={(a) => {
+          const c = contacts.find((x) => x.id === a.cid);
+          if (c) openLogModal(c, a as unknown as ActivityRow);
+        }}
       />
+
       <ScheduleSection
         contacts={contacts}
         activities={activities}
-        onViewContact={(c) => { /* TODO: ContactDetail nav */ void c; }}
-        onLogClick={(c, a) => { /* TODO: ActivityModalShared */ void c; void a; }}
+        onViewContact={() => { setToastMsg('Contact detail page ports next.'); }}
+        onLogClick={openLogModal}
       />
+
+      {/* Modals */}
+      {actModal && (
+        <ActivityModal
+          contact={actModal.contact as { id: string; name: string }}
+          action={actModal.action}
+          onClose={() => setActModal(null)}
+          onLog={handleActivitySaved}
+        />
+      )}
+      <ConfirmModal
+        open={!!delContact}
+        title="Delete Contact"
+        iconName="Users"
+        itemName={delContact?.displayAs === 'company' && delContact?.company ? delContact.company : delContact?.name}
+        message="This will remove the contact and all their activity history."
+        destructive
+        onClose={() => setDelContact(null)}
+        onConfirm={confirmDeleteContact}
+      />
+      <ConfirmModal
+        open={!!delLead}
+        title="Delete Lead"
+        iconName="Funnel"
+        itemName={delLead?.name || delLead?.email}
+        message="Permanently delete this lead?"
+        destructive
+        onClose={() => setDelLead(null)}
+        onConfirm={confirmDeleteLead}
+      />
+
+      {toastMsg && (
+        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 1500 }}>
+          <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />
+        </div>
+      )}
     </div>
   );
 }

@@ -12,7 +12,21 @@
 // original js/api-client.js and the backend brief's mapping table.
 // ─────────────────────────────────────────────────────────────────────
 
-import { getToken, useAuth } from '../store/auth';
+import { getToken, getUser, useAuth } from '../store/auth';
+
+// Dev-mode auth: the backend (crm/api) currently runs without
+// JWT_JWKS_URL configured, so it expects X-Dev-Org-Id / X-Dev-Agent-Id
+// headers instead of a Bearer token. We attach BOTH on every request:
+//  • The dev headers use the seed IDs from crm/js/data.js so the new
+//    app sees the same data the original sees at port 8000.
+//  • If a user is signed in via auth store, their orgId + id take
+//    precedence over the seed.
+//  • The Bearer token is still attached when present so production
+//    (which DOES validate JWTs) works without code changes.
+// In production the backend ignores the dev headers because
+// jwtConfigured will be true. In dev the backend ignores Bearer.
+const SEED_ORG_ID   = '00000000-0000-0000-0000-000000000001';
+const SEED_AGENT_ID = '00000000-0000-0000-0000-000000000002';
 
 // nginx injects this into the HTML in production; default "/api" for dev.
 declare global {
@@ -25,13 +39,18 @@ declare global {
 const CRM_BASE = () => window.VELOCITY_API_BASE ?? '/api';
 const PORTFOLIO_BASE = () => window.VELOCITY_PORTFOLIO_API_BASE ?? '/portfolio-api';
 
-// ── Core fetch — adds Bearer, parses JSON, handles 401 ─────────────────
+// ── Core fetch — adds Bearer + dev headers, parses JSON, handles 401 ───
 async function crmFetch(path: string, init: RequestInit = {}): Promise<unknown> {
   const token = getToken();
+  const user  = getUser();
+  const orgId   = user?.orgId || SEED_ORG_ID;
+  const agentId = user?.id    || SEED_AGENT_ID;
   const res = await fetch(CRM_BASE() + path, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
+      'X-Dev-Org-Id':   orgId,
+      'X-Dev-Agent-Id': agentId,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init.headers || {}),
     },

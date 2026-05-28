@@ -42,6 +42,7 @@ import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { Ic, ActIc } from '../Ic';
 import Tip from '../Tip';
 import PhI from '../PhI';
+import QuickActions from '../QuickActions';
 import { StatusCell, MultiCell } from '../cells';
 import {
   TXT, TXTSUB, TXTNAME,
@@ -61,6 +62,7 @@ export interface ActiveClientsSectionProps {
   onDeleteContact?: (id: string) => void;
   onChangeStatus?: (contactId: string, next: string) => void;
   onUpdateContactTypes?: (contactId: string, types: string[]) => void;
+  onQuickAction?: (c: ContactRow, action: 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task') => void;
   pinToggle?: (setter: (v: boolean) => void) => void;
 }
 
@@ -92,7 +94,7 @@ function daysSinceAction(c: ContactRow, activities: ActivityMap): number | null 
 export default function ActiveClientsSection({
   contacts, activities, types,
   onViewContact, onEditContact, onDeleteContact,
-  onChangeStatus, onUpdateContactTypes,
+  onChangeStatus, onUpdateContactTypes, onQuickAction,
   pinToggle,
 }: ActiveClientsSectionProps) {
   const [status, setStatus] = useState('All');
@@ -384,7 +386,8 @@ export default function ActiveClientsSection({
                   </td>
                   <td style={{ ...DB_TD, ...(isLast ? tdLastL : tdLast) }}>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
-                      {/* TODO: QuickActions popover + TagIconBtn — deferred */}
+                      {onQuickAction && <QuickActions contact={c} onAction={onQuickAction} />}
+                      {/* TODO: TagIconBtn — separate port */}
                       <Tip text="Edit" pos="top">
                         <button className="aicon" onClick={() => onEditContact?.(c)}>
                           <Ic name="Edit" size={13} />
