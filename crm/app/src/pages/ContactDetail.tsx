@@ -316,6 +316,16 @@ export default function ContactDetail() {
           />
         )}
 
+        {tab === 'tasks' && (
+          <TasksTab
+            tasks={acts.filter((a) => a.t === 'Task')}
+            onComplete={async (a) => {
+              try { await vApi.updateActivity(a.id, { sub: 'Completed', status: 'completed' }); refresh(); setToastMsg('Task completed'); }
+              catch (e) { setToastMsg('Update failed: ' + (e instanceof Error ? e.message : '')); }
+            }}
+          />
+        )}
+
         {tab === 'tags' && (
           <TagsTab
             tags={(c as { tags?: string[] }).tags || []}
@@ -332,7 +342,7 @@ export default function ContactDetail() {
           />
         )}
 
-        {tab !== 'contact' && tab !== 'activity' && tab !== 'notes' && tab !== 'tags' && (
+        {tab !== 'contact' && tab !== 'activity' && tab !== 'notes' && tab !== 'tags' && tab !== 'tasks' && (
           <div style={{
             padding: 40, textAlign: 'center', color: TXTSUB,
             border: '1px dashed #e2e8f0', borderRadius: 8, fontSize: 13,
@@ -426,6 +436,76 @@ function HeroPill({ label, dot, value }: { label: string; dot?: string; value: s
         {dot && <span style={{ width: 9, height: 9, borderRadius: 1, background: dot, flexShrink: 0 }} />}
         <span style={{ fontSize: 11, fontWeight: 600, color: '#fff' }}>{value}</span>
       </div>
+    </div>
+  );
+}
+
+// ── Tasks tab ──────────────────────────────────────────────
+// Filters the contact's activities to type=Task and shows each as
+// a row with the subject + due date + a checkmark button to mark
+// complete. Completed tasks render greyed out with a strikethrough.
+function TasksTab({ tasks, onComplete }: {
+  tasks: ActivityRow[];
+  onComplete: (a: ActivityRow) => void;
+}) {
+  const pending  = tasks.filter((t) => t.status !== 'completed' && t.status !== 'cancelled');
+  const finished = tasks.filter((t) => t.status === 'completed' || t.status === 'cancelled');
+  return (
+    <div style={{ maxWidth: 720 }}>
+      <div style={{
+        fontSize: 11, fontWeight: 600, color: TXTSUB,
+        textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 12,
+      }}>{pending.length} Pending · {finished.length} Done</div>
+      {tasks.length === 0 ? (
+        <div style={{
+          padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center',
+          border: '1px dashed #e2e8f0', borderRadius: 8,
+        }}>No tasks for this contact yet. Use the lightning button to log one.</div>
+      ) : (
+        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
+          {[...pending, ...finished].map((a, i) => {
+            const done = a.status === 'completed' || a.status === 'cancelled';
+            return (
+              <div key={a.id} style={{
+                display: 'flex', alignItems: 'flex-start', gap: 12,
+                padding: '12px 16px',
+                borderTop: i > 0 ? '1px solid #e8eaef' : 'none',
+                background: done ? '#fafbfc' : '#fff',
+              }}>
+                {/* Check-circle button */}
+                <span
+                  onClick={() => { if (!done) onComplete(a); }}
+                  style={{
+                    width: 18, height: 18, borderRadius: '50%',
+                    border: '2px solid ' + (done ? '#22c55e' : '#cbd5e1'),
+                    background: done ? '#22c55e' : '#fff',
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                    flexShrink: 0, marginTop: 2,
+                    cursor: done ? 'default' : 'pointer',
+                    transition: 'all .15s',
+                  }}>
+                  {done && (
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  )}
+                </span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{
+                    fontSize: 13, color: done ? TXTSUB : TXT, fontWeight: 600,
+                    textDecoration: done ? 'line-through' : 'none',
+                    marginBottom: 2,
+                  }}>{a.subject || 'Untitled task'}</div>
+                  {a.m && (
+                    <div style={{ fontSize: 12, color: TXTSUB, marginBottom: 4, textDecoration: done ? 'line-through' : 'none' }}>{a.m}</div>
+                  )}
+                  <div style={{ fontSize: 10, color: TXTSUB }}>{fmtD(a.d)}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
