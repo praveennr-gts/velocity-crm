@@ -105,6 +105,37 @@ export function fmtSchedTime(dt?: string | null): string {
   return h12 + ':' + m + ' ' + ap;
 }
 
+// fmtInboxTime: "Today 10:30 AM" / "Yesterday 2:15 PM" / "Mon 5/13 9:00 AM".
+// Used by InboxSection's date column — combines a relative-day label
+// with 12-hour time. Returns "" for blank/malformed timestamps.
+export function fmtInboxTime(dt?: string | null): string {
+  if (!dt || !dt.includes('T')) return '';
+  const [d, t] = dt.split('T');
+  const parts = d.split('-');
+  const dObj = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diff = Math.round((today.getTime() - dObj.getTime()) / 86400000);
+  const [h, m] = t.split(':');
+  const hr = parseInt(h, 10);
+  const ap = hr >= 12 ? 'PM' : 'AM';
+  const h12 = hr === 0 ? 12 : hr > 12 ? hr - 12 : hr;
+  const time = h12 + ':' + m + ' ' + ap;
+  if (diff === 0) return 'Today ' + time;
+  if (diff === 1) return 'Yesterday ' + time;
+  const DN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  return DN[dObj.getDay()] + ' ' + (dObj.getMonth() + 1) + '/' + dObj.getDate() + ' ' + time;
+}
+
+// Split a fmtInboxTime output into {date, time} so the time can render
+// in a different color (TXTSUB) — matches how the activity tab styles
+// its date column. Returns {date:"", time:""} for empty input.
+export function splitInboxDateTime(dt?: string | null): { date: string; time: string } {
+  const full = fmtInboxTime(dt); if (!full) return { date: '', time: '' };
+  const m = full.match(/^(.+?)\s+(\d{1,2}:\d{2}\s*[AP]M)$/);
+  return m ? { date: m[1], time: m[2] } : { date: full, time: '' };
+}
+
 // ── Inline style helpers ───────────────────────────────────
 // Reusable style fragment for the small colored status dot — used by
 // the StatusCell, StatusPick (dashboard), and StatusFilter (list-view
