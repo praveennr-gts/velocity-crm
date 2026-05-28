@@ -11,12 +11,17 @@ export default defineConfig({
   server: {
     port: 5174,
     host: true,
-    // Dev-mode proxy to Jeya's CRM API. In production nginx handles the
-    // /api → :3000 rewrite (see his backend brief). Without this we'd
-    // hit CORS or no-route in dev.
+    // Dev-mode proxy to Jeya's CRM API. In production nginx handles
+    // the /api → :3000 rewrite (see his backend brief).
+    //
+    // Target uses VITE_API_TARGET env if set, else host.docker.internal
+    // (when Vite runs inside the velocity-app container the API is on
+    // a different network — host.docker.internal resolves to the host
+    // machine where port 3000 is forwarded). Running Vite directly on
+    // the host? Set VITE_API_TARGET=http://localhost:3000.
     proxy: {
       '/api': {
-        target: 'http://localhost:3000',
+        target: process.env.VITE_API_TARGET || 'http://host.docker.internal:3000',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
