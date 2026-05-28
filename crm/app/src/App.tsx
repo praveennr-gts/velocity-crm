@@ -18,12 +18,12 @@ function Protected({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function Shell({ children, title }: { children: React.ReactNode; title: string }) {
+function Shell({ children, title, hideToolbar }: { children: React.ReactNode; title: string; hideToolbar?: boolean }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
       <TopNav />
-      <PageToolbar title={title} />
-      <div style={{ flex: 1, overflow: 'auto' }}>{children}</div>
+      {!hideToolbar && <PageToolbar title={title} />}
+      <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', minHeight: 0 }}>{children}</div>
     </div>
   );
 }
@@ -34,7 +34,7 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/"          element={<Protected><Shell title="Dashboard"><Dashboard /></Shell></Protected>} />
       <Route path="/contacts"  element={<Protected><Shell title="Contacts"><Contacts /></Shell></Protected>} />
-      <Route path="/contacts/:id" element={<Protected><Shell title="Contact"><ContactDetail /></Shell></Protected>} />
+      <Route path="/contacts/:id" element={<Protected><Shell title="Contact" hideToolbar><ContactDetail /></Shell></Protected>} />
       <Route path="/marketing" element={<Protected><Shell title="Marketing"><Placeholder name="Marketing" /></Shell></Protected>} />
       <Route path="*"          element={<Navigate to="/" replace />} />
     </Routes>

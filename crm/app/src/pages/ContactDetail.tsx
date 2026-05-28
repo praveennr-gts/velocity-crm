@@ -30,11 +30,10 @@
 // route here. The shell (TopNav + PageToolbar) stays around the
 // page so the user can navigate back.
 
-import { useEffect, useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic, ActIc } from '../components/Ic';
-import AV from '../components/AV';
 import PhI from '../components/PhI';
 import Toast from '../components/Toast';
 import ActivityModal from '../components/modals/ActivityModal';
@@ -42,12 +41,16 @@ import ConfirmModal from '../components/modals/ConfirmModal';
 import ContactForm, { type ContactFormResult } from '../components/modals/ContactForm';
 import EmailComposer, { type EmailActivityRecord } from '../components/modals/EmailComposer';
 import TagIconBtn from '../components/TagIconBtn';
-import QuickActions from '../components/QuickActions';
-import { TXT, TXTSUB, TXTNAME } from '../lib/constants';
+import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES } from '../lib/constants';
 import { fmtD, sColor } from '../lib/helpers';
 import { vApi } from '../api/client';
 import { SEED_CONTACTS, SEED_ACTIVITIES } from '../lib/seedData';
 import type { ContactRow, ActivityRow } from '../components/dashboard/ScheduleSection';
+
+const SOURCE_OPTIONS = [
+  'Zillow', 'Referral', 'Website', 'LinkedIn',
+  'Open House', 'Realtor.com', 'Social Media', 'Cold Call',
+];
 
 // Tab definitions — mirrors DTABS in crm/js/data.js
 const DTABS: Array<{ key: string; label: string; icon: string }> = [
@@ -115,7 +118,7 @@ export default function ContactDetail() {
     return (
       <div style={{ padding: 40, color: TXTSUB, fontSize: 13 }}>
         <h2 style={{ marginBottom: 8, color: TXTNAME }}>Contact not found</h2>
-        <p><Link to="/contacts" style={{ color: '#5a52e0' }}>← Back to Contacts</Link></p>
+        <p><a href="#/contacts" onClick={(e) => { e.preventDefault(); nav('/contacts'); }} style={{ color: '#5a52e0', cursor: 'pointer' }}>← Back to Contacts</a></p>
       </div>
     );
   }
@@ -180,69 +183,112 @@ export default function ContactDetail() {
     return bd.localeCompare(ad);
   });
 
+  const ini = (c.name || '').split(' ').map((w) => w[0] || '').join('').slice(0, 2).toUpperCase() || '?';
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
-      {/* Hero — dark navy header with avatar + name + status pill */}
+      {/* ── Compact dark gradient header ─────────────────────── */}
       <div style={{
-        background: '#1a2029', padding: '28px 32px',
-        borderBottom: '1px solid #354560',
+        background: 'linear-gradient(to bottom, #1a2029, #354560)',
+        padding: '34px 22px',
+        boxShadow: 'inset 0 1px 0 rgba(255,255,255,.08)',
+        flexShrink: 0,
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginBottom: 24 }}>
-          <Link to="/contacts" style={{
-            color: 'rgba(255,255,255,.7)', textDecoration: 'none',
-            display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12,
-          }}>
-            <Ic name="ChevronLeft" size={14} /> Contacts
-          </Link>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-          <AV name={dispName} size={64} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 22, fontWeight: 600, color: '#fff', marginBottom: 4 }}>{dispName}</div>
-            <div style={{ fontSize: 12, color: 'rgba(255,255,255,.6)' }}>{cEmail}</div>
+        <div style={{ display: 'flex', alignItems: 'center', width: '100%' }}>
+          {/* Left: back arrow + avatar + name */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
+            <div onClick={() => nav('/contacts')} style={{
+              width: 28, height: 28, borderRadius: 6,
+              background: '#262626', border: '1px solid #454545',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              cursor: 'pointer', color: 'rgba(255,255,255,.5)',
+              transition: 'all .15s', flexShrink: 0,
+            }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = '#000'; e.currentTarget.style.color = '#F4BD58'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = '#262626'; e.currentTarget.style.color = 'rgba(255,255,255,.5)'; }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+            </div>
+            <div style={{
+              width: 46, height: 46, borderRadius: '50%',
+              background: 'rgba(255,255,255,.10)',
+              border: '1.5px solid rgba(255,255,255,.15)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: 14, fontWeight: 700, color: 'rgba(255,255,255,.7)',
+              flexShrink: 0,
+            }}>{ini}</div>
+            <div>
+              <div style={{ fontSize: 18, fontWeight: 700, color: '#fff', lineHeight: 1 }}>
+                {dispName}
+              </div>
+              {c.displayAs === 'company' && c.company && c.name !== c.company && (
+                <div style={{ fontSize: 12, fontWeight: 500, color: 'rgba(255,255,255,.55)', marginTop: 4 }}>{c.name}</div>
+              )}
+            </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <QuickActions contact={c} onAction={onQuickAction} />
-            {/* Edit + Delete on the hero too — common detail-page pattern */}
-            <button className="aicon" style={{ background: 'rgba(255,255,255,.10)', color: 'rgba(255,255,255,.85)' }}
-                    onClick={() => setEditOpen(true)}>
-              <Ic name="Edit" size={13} />
-            </button>
-            <button className="aicon aicon-danger" style={{ background: 'rgba(255,255,255,.10)' }}
-                    onClick={() => setDelOpen(true)}>
-              <Ic name="Trash" size={13} />
-            </button>
+
+          {/* Center: Status / Type / Source dropdowns */}
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, flexShrink: 0 }}>
+            <HeroDropdown
+              label="Status" value={cStatus || '—'} dotColor={sColor(cStatus)}
+              options={[...STATUSES]}
+              onSelect={(v) => saveField('status', v === 'None' ? '' : v)}
+            />
+            <HeroDropdown
+              label="Type" multi selected={cTypes} options={[...TYPES]}
+              onToggle={(v) => {
+                const next = cTypes.includes(v) ? cTypes.filter((x) => x !== v) : [...cTypes, v];
+                saveField('types' as never, next as never);
+              }}
+            />
+            <HeroDropdown
+              label="Source" value={cSource || '—'}
+              options={SOURCE_OPTIONS}
+              onSelect={(v) => saveField('source', v === 'None' ? '' : v)}
+            />
+            {/* Last Action pill */}
+            {acts[0] && (
+              <HeroDropdown
+                label="Last Action"
+                value={`${acts[0].t} · ${fmtD(acts[0].d)}`}
+                centered
+                readOnly
+              />
+            )}
           </div>
-        </div>
-        {/* Hero pill row — Status / Types / Source */}
-        <div style={{ display: 'flex', gap: 12, marginTop: 20, flexWrap: 'wrap' }}>
-          <HeroPill label="Status" dot={sColor(cStatus)} value={cStatus || '—'} />
-          <HeroPill label="Types"  value={cTypes.length ? cTypes.join(', ') : '—'} />
-          <HeroPill label="Source" value={cSource || '—'} />
+
+          {/* Right: action buttons + nav arrows */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, justifyContent: 'flex-end' }}>
+            {([
+              ['email', 'Email', 'Email'],
+              ['call',  'Call',  'Call'],
+              ['tour',  'Tour',  'Tour'],
+              ['meeting','Meeting','Meeting'],
+              ['sms',   'Text',  'Text'],
+              ['task',  'Task',  null],
+            ] as const).map(([key, tt, actType]) => (
+              <HeroActBtn key={key} label={tt} onClick={() => onQuickAction(c, key as never)} icon={
+                actType
+                  ? <ActIc type={actType} size={14} dark style={{ color: 'currentColor' }} />
+                  : <Ic name="CheckSquare" size={14} />
+              } />
+            ))}
+            {/* Divider */}
+            <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,.12)', margin: '0 4px' }} />
+            {/* Edit + Delete */}
+            <HeroActBtn label="Edit" onClick={() => setEditOpen(true)} icon={<Ic name="Edit" size={13} />} />
+            <HeroActBtn label="Delete" onClick={() => setDelOpen(true)} icon={<Ic name="Trash" size={13} />} />
+          </div>
         </div>
       </div>
 
-      {/* Tab strip */}
-      <div style={{
-        display: 'flex', background: '#fff', borderBottom: '1px solid #e2e8f0',
-        flexShrink: 0, overflowX: 'auto',
-      }}>
+      {/* ── Dark tab strip (.dp-tabs class from global.css) ──── */}
+      <div className="dp-tabs">
         {DTABS.map((t) => {
           const active = tab === t.key;
           return (
-            <div key={t.key} onClick={() => setTab(t.key)} style={{
-              display: 'flex', alignItems: 'center', gap: 6,
-              padding: '14px 18px', cursor: 'pointer',
-              fontSize: 12, fontWeight: 600,
-              color: active ? '#5a52e0' : TXTSUB,
-              borderBottom: active ? '2px solid #5a52e0' : '2px solid transparent',
-              marginBottom: -1,
-              textTransform: 'uppercase', letterSpacing: '.4px',
-              transition: 'color .12s, border-color .12s',
-              whiteSpace: 'nowrap',
-            }}
-              onMouseEnter={(e) => { if (!active) e.currentTarget.style.color = TXTNAME; }}
-              onMouseLeave={(e) => { if (!active) e.currentTarget.style.color = TXTSUB; }}>
+            <div key={t.key} className={'dp-tab' + (active ? ' active' : '')} onClick={() => setTab(t.key)}>
               <Ic name={t.icon} size={14} />
               <span>{t.label}</span>
             </div>
@@ -251,21 +297,59 @@ export default function ContactDetail() {
       </div>
 
       {/* Tab body */}
-      <div style={{ flex: 1, overflow: 'auto', padding: 24 }}>
+      <div style={{ flex: 1, overflow: 'auto', padding: '28px 28px' }}>
         {tab === 'contact' && (
-          <div style={{ maxWidth: 720, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <EditableField label="NAME"     value={c.name}     onSave={(v) => saveField('name', v)} />
-            <EditableField label="EMAIL"    value={cEmail}     onSave={(v) => saveField('email', v)} />
-            <EditableField label="PHONE 1"  value={cPhone1}    onSave={(v) => saveField('phone1', v)} adornment={cPhone1 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><PhI type={cPhone1Type} /></span> : null} />
-            <EditableField label="PHONE 2"  value={cPhone2}    onSave={(v) => saveField('phone2', v)} adornment={cPhone2 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><PhI type={cPhone2Type} /></span> : null} />
-            <EditableField label="COMPANY"  value={cCompany}   onSave={(v) => saveField('company', v)} />
-            <EditableField label="TITLE"    value={cTitle}     onSave={(v) => saveField('title', v)} />
-            <EditableField label="BIRTHDAY" value={cBirthday}  onSave={(v) => saveField('birthday', v)} />
-            <EditableField label="ADDRESS"  value={cAddress}   onSave={(v) => saveField('address', v)} />
-            <EditableField label="CITY"     value={cCity}      onSave={(v) => saveField('city', v)} />
-            <EditableField label="STATE"    value={cState}     onSave={(v) => saveField('state', v)} />
-            <EditableField label="ZIP"      value={cZip}       onSave={(v) => saveField('zip', v)} />
-            <EditableField label="COUNTRY"  value={cCountry}   onSave={(v) => saveField('country', v)} />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 24 }}>
+            {/* ── Card 1: Identity ─────────────────────────────── */}
+            <div style={CARD_WRAP}>
+              <div style={HDR_BAR}>
+                <div style={{
+                  width: 30, height: 30, borderRadius: '50%',
+                  background: '#fff', border: '1.5px solid #d5d9e2',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  fontSize: 10, fontWeight: 700, color: '#a0a8b8', marginRight: 8,
+                  lineHeight: 1, flexShrink: 0,
+                }}>{ini}</div>
+                <span style={HDR_LBL}>{(dispName || 'New Contact').toUpperCase()}</span>
+              </div>
+              <CardRow bg="#fff"      label="Name"     value={c.name}     onSave={(v) => saveField('name', v)} />
+              <CardRow bg="#f9fafb"   label="Company"  value={cCompany}   onSave={(v) => saveField('company', v)} />
+              <CardRow bg="#fff"      label="Title"    value={cTitle}     onSave={(v) => saveField('title', v)} />
+              <CardRow bg="#f9fafb"   label="Birthday" value={cBirthday}  onSave={(v) => saveField('birthday', v)} placeholder="00/00/00" last />
+            </div>
+            {/* ── Card 2: Connect ──────────────────────────────── */}
+            <div style={CARD_WRAP}>
+              <div style={HDR_BAR}>
+                <Ic name="Share2" size={13} style={{ color: '#94a3b8', marginRight: 6 }} />
+                <span style={HDR_LBL}>Connect</span>
+              </div>
+              <CardRow bg="#fff"      label="Phone 1"  value={cPhone1}  onSave={(v) => saveField('phone1', v)}
+                       adornment={<PhI type={cPhone1Type} />} placeholder="(000) 000-0000" />
+              <CardRow bg="#f9fafb"   label="Phone 2"  value={cPhone2}  onSave={(v) => saveField('phone2', v)}
+                       adornment={<PhI type={cPhone2Type} />} placeholder="(000) 000-0000" />
+              <CardRow bg="#fff"      label="Email"    value={cEmail}   onSave={(v) => saveField('email', v)}    placeholder="name@email.com" />
+              <CardRow bg="#f9fafb"   label="Social"   value={(c as { social?: string }).social || ''} onSave={(v) => saveField('social', v)} placeholder="Social" last />
+            </div>
+            {/* ── Card 3: Address ──────────────────────────────── */}
+            <div style={CARD_WRAP}>
+              <div style={HDR_BAR}>
+                <Ic name="Home" size={13} style={{ color: '#94a3b8', marginRight: 6 }} />
+                <span style={HDR_LBL}>Address</span>
+              </div>
+              <CardRow bg="#fff"    label="Street"    value={cAddress}  onSave={(v) => saveField('address', v)} placeholder="Street" />
+              <CardRow bg="#f9fafb" label="City"      value={cCity}     onSave={(v) => saveField('city', v)}    placeholder="City" />
+              <CardRow bg="#fff"    label="State Zip" value={`${cState || ''}${cState && cZip ? ' ' : ''}${cZip || ''}`}
+                       onSave={(v) => {
+                         // Split on whitespace — first chunk = state, rest = zip.
+                         // Single-input convenience; the original splits state/zip
+                         // into two autoWidth fields. Both behaviors save via the
+                         // same PATCH /contacts/:id call.
+                         const parts = v.trim().split(/\s+/);
+                         saveField('state', parts[0] || '');
+                         saveField('zip', parts.slice(1).join(' '));
+                       }} placeholder="State Zip" />
+              <CardRow bg="#f9fafb" label="Country"   value={cCountry}  onSave={(v) => saveField('country', v)} placeholder="Select" last />
+            </div>
           </div>
         )}
 
@@ -273,7 +357,6 @@ export default function ContactDetail() {
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
               <span style={{ fontSize: 13, fontWeight: 600, color: TXTNAME }}>{acts.length} {acts.length === 1 ? 'activity' : 'activities'}</span>
-              <QuickActions contact={c} onAction={onQuickAction} />
             </div>
             {acts.length === 0
               ? <div style={{ padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center', border: '1px dashed #e2e8f0', borderRadius: 8 }}>No activity yet. Use the lightning button to log the first one.</div>
@@ -436,6 +519,267 @@ function HeroPill({ label, dot, value }: { label: string; dot?: string; value: s
         {dot && <span style={{ width: 9, height: 9, borderRadius: 1, background: dot, flexShrink: 0 }} />}
         <span style={{ fontSize: 11, fontWeight: 600, color: '#fff' }}>{value}</span>
       </div>
+    </div>
+  );
+}
+
+// ── Card layout style constants (mirror crm/js/detail-page.jsx) ─
+const HC = '#94a3b8';
+const HDR_LBL: React.CSSProperties = {
+  fontSize: 11, fontWeight: 600, color: HC,
+  textTransform: 'uppercase', letterSpacing: '.5px',
+};
+const CARD_WRAP: React.CSSProperties = {
+  background: '#fff', borderRadius: 10,
+  border: '1px solid #d5d9e2', overflow: 'hidden',
+  boxShadow: '0 1px 3px rgba(0,0,0,.04)',
+};
+const HDR_BAR: React.CSSProperties = {
+  display: 'flex', alignItems: 'center',
+  padding: '6px 16px', background: '#eef1f6',
+  minHeight: 42, boxSizing: 'border-box',
+  borderBottom: '1px solid #d5d9e2',
+  borderRadius: '9px 9px 0 0',
+};
+
+// ── CardRow ────────────────────────────────────────────────
+// A single row inside a Contact tab card. Background alternates
+// (white / #f9fafb) per the original's RW/RW_LAST pattern. Label
+// is fixed 82px wide; value is inline-editable on click (same UX
+// pattern as the EditableField used earlier, but styled to match
+// the .dp-frow rhythm: 42px row height, 16px horizontal padding,
+// 1px bottom border between rows, rounded bottom corners on last).
+function CardRow({ bg, label, value, onSave, adornment, placeholder, last }: {
+  bg: string;
+  label: string;
+  value: string;
+  onSave: (v: string) => void;
+  adornment?: React.ReactNode;
+  placeholder?: string;
+  last?: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value || '');
+  useEffect(() => { if (!editing) setDraft(value || ''); }, [value, editing]);
+  const commit = () => {
+    if (draft !== (value || '')) onSave(draft);
+    setEditing(false);
+  };
+  return (
+    <div style={{
+      background: bg, padding: '0 16px',
+      display: 'flex', alignItems: 'center', minHeight: 42,
+      borderBottom: last ? 'none' : '1px solid #e5e7eb',
+      borderRadius: last ? '0 0 9px 9px' : '0',
+      cursor: 'text',
+    }} onClick={() => { if (!editing) setEditing(true); }}>
+      <div style={{
+        fontSize: 10, fontWeight: 600, color: '#94a3b8',
+        textTransform: 'uppercase', letterSpacing: '.4px',
+        width: 82, flexShrink: 0,
+      }}>{label}</div>
+      <div style={{
+        flex: 1, fontSize: 13, color: value ? '#64748b' : '#cbd5e1',
+        display: 'flex', alignItems: 'center', gap: 6,
+        minHeight: 26, padding: '2px 6px',
+      }}>
+        {adornment}
+        {editing ? (
+          <input
+            value={draft}
+            autoFocus
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commit();
+              else if (e.key === 'Escape') { setDraft(value || ''); setEditing(false); }
+            }}
+            placeholder={placeholder || ''}
+            style={{
+              flex: 1, border: 'none', outline: 'none',
+              background: 'transparent', fontSize: 13, color: '#64748b',
+              padding: 0, fontFamily: "'Open Sans',sans-serif",
+            }}
+          />
+        ) : (
+          <span style={{ flex: 1 }}>{value || placeholder || '—'}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── HeroDropdown ───────────────────────────────────────────
+// Status / Type / Source dropdown in the detail-page header.
+// Dark navy field with white text, opens a dark navy menu.
+// Mirrors crm/js/detail-page.jsx's HeroField — same dimensions
+// (170px wide, 34px tall), same border (#354560), same hover.
+function HeroDropdown({
+  label, value, dotColor, options, onSelect, multi, selected, onToggle, centered, readOnly,
+}: {
+  label: string;
+  value?: string;
+  dotColor?: string;
+  options?: string[];
+  onSelect?: (v: string) => void;
+  multi?: boolean;
+  selected?: string[];
+  onToggle?: (v: string) => void;
+  centered?: boolean;
+  readOnly?: boolean;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const [hov, setHov] = useState(false);
+  const showLabel = hov || open;
+  const isDropdown = !!options && !readOnly;
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [open]);
+  const heroMulti = multi && selected && selected.length > 0;
+  const displayVal = multi && selected && selected.length ? selected.join(', ') : (value || '—');
+  return (
+    <div ref={ref} onClick={() => { if (isDropdown) setOpen(!open); }} style={{
+      position: 'relative', flexShrink: 0, width: 170,
+      cursor: isDropdown ? 'pointer' : 'default',
+    }}>
+      <span style={{
+        position: 'absolute', bottom: '100%', left: 0, right: 0,
+        textAlign: centered ? 'center' : 'left',
+        fontSize: 9, fontWeight: 600, color: 'rgba(255,255,255,.45)',
+        textTransform: 'uppercase', letterSpacing: '.4px',
+        lineHeight: 1, marginBottom: 8,
+        opacity: showLabel ? 1 : 0, transition: 'opacity .15s',
+        pointerEvents: 'none',
+        paddingLeft: centered ? 0 : 10,
+      }}>{label}</span>
+      <div
+        onMouseEnter={() => setHov(true)}
+        onMouseLeave={() => setHov(false)}
+        style={{
+          display: 'flex', alignItems: 'center', gap: 6,
+          height: 34, boxSizing: 'border-box',
+          padding: isDropdown ? '0 8px 0 10px' : '0 10px',
+          background: open && isDropdown
+            ? 'linear-gradient(rgba(255,255,255,.08),rgba(255,255,255,.08)),#1a2029'
+            : '#1a2029',
+          border: '1px solid #354560',
+          borderRadius: open ? '6px 6px 0 0' : 6,
+          transition: 'background .15s',
+          justifyContent: centered ? 'center' : 'flex-start',
+        }}>
+        {dotColor && <span style={{ width: 9, height: 9, borderRadius: 1, background: dotColor, flexShrink: 0 }} />}
+        <span style={{
+          fontSize: 11, fontWeight: 600, color: '#fff',
+          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+          flex: centered ? undefined : 1,
+        }}>{heroMulti ? (selected as string[]).join(', ') : displayVal}</span>
+        {isDropdown && (
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.55)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{
+            flexShrink: 0,
+            transform: open ? 'rotate(180deg)' : 'none',
+            transition: 'transform .15s',
+          }}>
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        )}
+      </div>
+      {open && options && (
+        <div style={{
+          position: 'absolute', top: '100%', left: 0, right: 0,
+          background: '#1a2029', border: '1px solid #354560', borderTop: 'none',
+          borderRadius: '0 0 8px 8px',
+          boxShadow: '0 8px 24px rgba(0,0,0,.35)',
+          zIndex: 100, overflow: 'auto', maxHeight: 290,
+        }}>
+          {options.filter((o) => multi || o !== value).map((o, i, arr) => {
+            const on = multi && selected ? selected.includes(o) : false;
+            const isNone = o === 'None';
+            return (
+              <div key={o}
+                   onClick={(e) => { e.stopPropagation(); if (multi && onToggle) onToggle(o); else if (onSelect) { onSelect(o); setOpen(false); } }}
+                   style={{
+                     display: 'flex', alignItems: 'center', gap: 8,
+                     padding: '9px 10px', cursor: 'pointer',
+                     background: 'transparent',
+                     borderBottom: i < arr.length - 1 ? '1px solid rgba(255,255,255,.15)' : 'none',
+                     transition: 'background .12s',
+                   }}
+                   onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,.08)'; }}
+                   onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>
+                {multi && (
+                  <span style={{
+                    width: 14, height: 14, borderRadius: 3,
+                    border: '1px solid rgba(255,255,255,.25)',
+                    background: 'transparent',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    flexShrink: 0,
+                  }}>
+                    {on && (
+                      <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#F4BD58" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    )}
+                  </span>
+                )}
+                <span style={{
+                  fontSize: 11, fontWeight: multi && on ? 600 : 400,
+                  color: multi && on ? '#F4BD58' : (isNone ? 'rgba(255,255,255,.45)' : 'rgba(255,255,255,.75)'),
+                }}>{o}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── HeroActBtn ─────────────────────────────────────────────
+// Small dark icon button in the detail-page header (Email, Call,
+// Tour, etc + Edit / Delete). 30x30, semi-transparent white bg.
+// Floating label above on hover (mirrors crm/js/detail-page.jsx
+// HeroActBtn behavior).
+function HeroActBtn({ label, icon, onClick }: { label: string; icon: React.ReactNode; onClick: () => void }) {
+  const [show, setShow] = useState(false);
+  const enterT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hideT  = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onEnter = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (hideT.current) clearTimeout(hideT.current);
+    enterT.current = setTimeout(() => {
+      setShow(true);
+      hideT.current = setTimeout(() => setShow(false), 2200);
+    }, 550);
+    const btn = e.currentTarget.querySelector('.abtn') as HTMLElement | null;
+    if (btn) { btn.style.background = 'rgba(255,255,255,.22)'; btn.style.color = '#fff'; }
+  };
+  const onLeave = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (enterT.current) clearTimeout(enterT.current);
+    if (hideT.current)  clearTimeout(hideT.current);
+    setShow(false);
+    const btn = e.currentTarget.querySelector('.abtn') as HTMLElement | null;
+    if (btn) { btn.style.background = 'rgba(255,255,255,.10)'; btn.style.color = 'rgba(255,255,255,.6)'; }
+  };
+  return (
+    <div style={{ position: 'relative' }} onMouseEnter={onEnter} onMouseLeave={onLeave}>
+      <span style={{
+        position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)',
+        fontSize: 9, fontWeight: 600, color: 'rgba(255,255,255,.45)',
+        letterSpacing: '.3px', lineHeight: 1, marginBottom: 6,
+        opacity: show ? 1 : 0, transition: 'opacity .15s',
+        pointerEvents: 'none', whiteSpace: 'nowrap',
+      }}>{label}</span>
+      <div className="abtn" style={{
+        width: 30, height: 30, borderRadius: 6,
+        background: 'rgba(255,255,255,.10)',
+        border: '1px solid rgba(255,255,255,.15)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        cursor: 'pointer', color: 'rgba(255,255,255,.6)',
+        transition: 'all .15s',
+      }} onClick={onClick}>{icon}</div>
     </div>
   );
 }
