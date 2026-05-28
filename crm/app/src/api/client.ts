@@ -339,9 +339,25 @@ export const vApi = {
   getLeadTypeDefs:      () => crmFetch('/leads/type-defs')      as Promise<unknown[]>,
 };
 
-// ── vSocialApi, vListingsApi, vPortfolioApi placeholders ──────────────
-// Method signatures will be filled in as those pages are ported.
-export const vSocialApi    = {} as Record<string, never>;
+// ── vSocialApi ────────────────────────────────────────────────────────
+// Backs the Marketing > Social Media page. Wraps /social-posts and
+// /social-accounts (the latter ports as the surfaces grow). Returns
+// raw rows for now — the social-post schema is large and not yet
+// mapped through a fromApi helper.
+export const vSocialApi = {
+  listPosts: async (params: { limit?: number; offset?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.limit !== undefined)  qs.set('limit', String(params.limit));
+    if (params.offset !== undefined) qs.set('offset', String(params.offset));
+    const raw = await crmFetch(`/social-posts${qs.toString() ? '?' + qs.toString() : ''}`);
+    return { items: unwrapList(raw), total: (raw as { total?: number })?.total ?? 0 };
+  },
+  deletePost: async (id: string) => {
+    await crmFetch(`/social-posts/${id}`, { method: 'DELETE' });
+  },
+};
+
+// ── vListingsApi placeholder — fills in as the Listings page ports ─
 export const vListingsApi  = {} as Record<string, never>;
 export const vPortfolioApi = {
   getAccountsByAgent: () => portfolioFetch('/accounts/by-agent') as Promise<unknown[]>,

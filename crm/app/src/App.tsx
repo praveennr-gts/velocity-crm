@@ -4,6 +4,7 @@ import PageToolbar from './components/PageToolbar';
 import Dashboard from './pages/Dashboard';
 import Contacts from './pages/Contacts';
 import ContactDetail from './pages/ContactDetail';
+import SocialMarketing from './pages/SocialMarketing';
 import Login from './pages/Login';
 import { useAuth } from './store/auth';
 import './api/client';   // installs window.vApi etc. on load
@@ -35,8 +36,8 @@ export default function App() {
       <Route path="/"          element={<Protected><Shell title="Dashboard"><Dashboard /></Shell></Protected>} />
       <Route path="/contacts"  element={<Protected><Shell title="Contacts"><Contacts /></Shell></Protected>} />
       <Route path="/contacts/:id" element={<Protected><Shell title="Contact" hideToolbar><ContactDetail /></Shell></Protected>} />
-      <Route path="/marketing"        element={<Protected><Shell title="Marketing"><Placeholder name="Marketing" description="Social media composer, campaigns, and listing video generator." /></Shell></Protected>} />
-      <Route path="/marketing/social" element={<Protected><Shell title="Social Media"><Placeholder name="Social Media" description="Multi-platform composer with auto-photo carousels and listing video previews." /></Shell></Protected>} />
+      <Route path="/marketing"        element={<Navigate to="/marketing/social" replace />} />
+      <Route path="/marketing/social" element={<Protected><Shell title="Social Media"><SocialMarketing /></Shell></Protected>} />
       <Route path="/websites"         element={<Protected><Shell title="Websites"><Placeholder name="Websites" description="Agent website + property websites. Templates, domains, and live previews." /></Shell></Protected>} />
       <Route path="/company"          element={<Protected><Shell title="Company"><Placeholder name="Company" description="Brokerage settings, agents, and shared listings." /></Shell></Protected>} />
       <Route path="/account"          element={<Protected><Shell title="Account"><Placeholder name="Account" description="Profile, billing, integrations, and notification preferences." /></Shell></Protected>} />
