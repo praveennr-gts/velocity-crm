@@ -51,6 +51,7 @@ import QuickActions from '../components/QuickActions';
 import { StatusCell, MultiCell, SourceCell } from '../components/cells';
 import ActivityModal from '../components/modals/ActivityModal';
 import ConfirmModal from '../components/modals/ConfirmModal';
+import ContactForm, { type ContactFormResult } from '../components/modals/ContactForm';
 import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES, COL_PAD } from '../lib/constants';
 import { fmtD, daysSince } from '../lib/helpers';
 import { vApi } from '../api/client';
@@ -129,10 +130,14 @@ export default function Contacts() {
   const [contactsOverlay, setContactsOverlay] = useState<Record<string, Partial<ContactRow>>>({});
   const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
   const [extraActivities, setExtraActivities] = useState<ActivityRow[]>([]);
+  const [addedContacts, setAddedContacts] = useState<ContactRow[]>([]);
   const rawContacts = data?.contacts ?? [];
-  const contacts = rawContacts
-    .filter((c) => !deletedIds.has(c.id))
-    .map((c) => (contactsOverlay[c.id] ? { ...c, ...contactsOverlay[c.id] } : c));
+  const contacts = [
+    ...addedContacts,
+    ...rawContacts
+      .filter((c) => !deletedIds.has(c.id))
+      .map((c) => (contactsOverlay[c.id] ? { ...c, ...contactsOverlay[c.id] } : c)),
+  ];
   const activities: ActivityMap = { ...(data?.activities ?? {}) };
   for (const rec of extraActivities) {
     (activities[rec.cid] ||= []).unshift(rec);
@@ -148,6 +153,25 @@ export default function Contacts() {
   const [actModal, setActModal] = useState<{ contact: ContactRow; action: ActionKey } | null>(null);
   const [delContact, setDelContact] = useState<ContactRow | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [formModal, setFormModal] = useState<{ mode: 'edit'; contact: ContactRow } | { mode: 'create' } | null>(null);
+
+  const handleFormSave = (r: ContactFormResult) => {
+    if (r.action === 'update') {
+      setContactsOverlay((p) => ({
+        ...p, [r.contactId]: { ...(p[r.contactId] || {}), ...r.person, status: r.status, types: r.types, source: r.source } as Partial<ContactRow>,
+      }));
+      setToastMsg('Contact saved');
+    } else {
+      const newId = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : ('c_' + Math.random().toString(36).slice(2));
+      setAddedContacts((p) => [{
+        id: newId, displayAs: r.displayAs, ...r.person,
+        status: r.status, types: r.types, source: r.source,
+        lastContact: new Date().toISOString().slice(0, 10),
+      } as ContactRow, ...p]);
+      setToastMsg('Contact created');
+    }
+    setFormModal(null);
+  };
 
   const changeStatus = (id: string, next: string) => setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), status: next } as Partial<ContactRow> }));
   const updateTypes = (id: string, t: string[]) => setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), types: t } as Partial<ContactRow> }));
@@ -274,7 +298,7 @@ export default function Contacts() {
         <div style={{ minWidth: 130, display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
           <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{fl.length} Contact{fl.length !== 1 ? 's' : ''}</span>
           <Tip text="Add Contact" pos="top">
-            <button className="vbtn on vbtn-add" onClick={() => setToastMsg('Add Contact form ports next.')}>
+            <button className="vbtn on vbtn-add" onClick={() => setFormModal({ mode: 'create' })}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                 <line x1="12" y1="5" x2="12" y2="19" />
                 <line x1="5" y1="12" x2="19" y2="12" />
@@ -416,7 +440,7 @@ export default function Contacts() {
                         <QuickActions contact={c} onAction={onQuickAction} />
                         {/* TODO: TagIconBtn — separate port */}
                         <Tip text="Edit" pos="top">
-                          <button className="aicon" onClick={() => setToastMsg('Edit form ports next.')}>
+                          <button className="aicon" onClick={() => setFormModal({ mode: 'edit', contact: c })}>
                             <Ic name="Edit" size={13} />
                           </button>
                         </Tip>
@@ -456,6 +480,13 @@ export default function Contacts() {
       </div>
 
       {/* Modals */}
+      {formModal && (
+        <ContactForm
+          contact={formModal.mode === 'edit' ? formModal.contact : null}
+          onClose={() => setFormModal(null)}
+          onSave={handleFormSave}
+        />
+      )}
       {actModal && (
         <ActivityModal
           contact={actModal.contact as { id: string; name: string }}

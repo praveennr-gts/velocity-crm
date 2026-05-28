@@ -9,6 +9,7 @@ import ActiveClientsSection from '../components/dashboard/ActiveClientsSection';
 import WebsiteLeadsSection, { type Lead } from '../components/dashboard/WebsiteLeadsSection';
 import ActivityModal, { type ActivityRecord } from '../components/modals/ActivityModal';
 import ConfirmModal from '../components/modals/ConfirmModal';
+import ContactForm, { type ContactFormResult } from '../components/modals/ContactForm';
 import { TYPES } from '../lib/constants';
 import { vApi } from '../api/client';
 import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_LEADS, SEED_INBOX } from '../lib/seedData';
@@ -139,6 +140,7 @@ export default function Dashboard() {
   const [extraActivities, setExtraActivities] = useState<ActivityRecord[]>([]);
   const [inbox, setInbox] = useState<InboxItem[]>([]);
   const [deletedLeadIds, setDeletedLeadIds] = useState<Set<string>>(new Set());
+  const [addedContacts, setAddedContacts] = useState<ContactRow[]>([]);
 
   // Re-seed inbox when the query result arrives.
   useEffect(() => {
@@ -148,10 +150,14 @@ export default function Dashboard() {
 
   // Apply overlay: contacts get any inline-edit changes from
   // contactsOverlay merged on; activities get extraActivities
-  // appended to the per-contact lists.
-  const contacts = ((dash?.contacts ?? [])
-    .filter((c) => !deletedContactIds.has(c.id))
-    .map((c) => (contactsOverlay[c.id] ? { ...c, ...contactsOverlay[c.id] } : c)));
+  // appended to the per-contact lists; newly-created contacts are
+  // prepended via addedContacts.
+  const contacts = [
+    ...addedContacts,
+    ...((dash?.contacts ?? [])
+      .filter((c) => !deletedContactIds.has(c.id))
+      .map((c) => (contactsOverlay[c.id] ? { ...c, ...contactsOverlay[c.id] } : c))),
+  ];
   const activities: ActivityMap = { ...(dash?.activities ?? {}) };
   for (const rec of extraActivities) {
     (activities[rec.cid] ||= []).unshift(rec as unknown as ActivityRow);
@@ -163,6 +169,14 @@ export default function Dashboard() {
   const [delContact, setDelContact] = useState<ContactRow | null>(null);
   const [delLead, setDelLead] = useState<Lead | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  // Contact form modal — used for both Edit Contact (Active Clients
+  // row) and Create Contact from Lead (New Leads). For "create from
+  // lead" we pass prefill values + the originating lead so we can
+  // remove that lead from the queue once the contact is created.
+  const [formModal, setFormModal] = useState<
+    | { mode: 'edit'; contact: ContactRow }
+    | { mode: 'create'; prefillName?: string; prefillEmail?: string; prefillPhone?: string; prefillSource?: string; fromLead?: Lead }
+    | null>(null);
 
   // Handlers
   const openLogModal = (c: ContactRow, a: ActivityRow) => {
@@ -192,6 +206,33 @@ export default function Dashboard() {
   const updateTypes = (id: string, t: string[]) => {
     setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), types: t } as Partial<ContactRow> }));
   };
+  // Apply a ContactForm save to local state. Persistence to the
+  // backend (vApi.updateContact / vApi.createContact) lands later;
+  // for now Edit updates the overlay map and Create prepends a new
+  // synthetic ContactRow into a separate "added" list so the row
+  // appears in the section immediately.
+  const handleFormSave = (r: ContactFormResult) => {
+    if (r.action === 'update') {
+      setContactsOverlay((p) => ({
+        ...p, [r.contactId]: { ...(p[r.contactId] || {}), ...r.person, status: r.status, types: r.types, source: r.source } as Partial<ContactRow>,
+      }));
+      setToastMsg('Contact saved');
+    } else {
+      const newId = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : ('c_' + Math.random().toString(36).slice(2));
+      const nc = {
+        id: newId, displayAs: r.displayAs, ...r.person,
+        status: r.status, types: r.types, source: r.source,
+        lastContact: new Date().toISOString().slice(0, 10),
+      } as ContactRow;
+      setAddedContacts((p) => [nc, ...p]);
+      // If this came from a lead, remove that lead too.
+      if (formModal && formModal.mode === 'create' && formModal.fromLead) {
+        setDeletedLeadIds((p) => new Set(p).add(formModal.fromLead!.id));
+      }
+      setToastMsg('Contact created');
+    }
+    setFormModal(null);
+  };
 
   return (
     <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 24 }}>
@@ -219,7 +260,11 @@ export default function Dashboard() {
           };
           setActModal({ contact: synthetic, action: 'call' });
         }}
-        onCreateContact={() => { setToastMsg('Create-from-lead modal ports next.'); }}
+        onCreateContact={(l) => setFormModal({
+          mode: 'create',
+          prefillName: l.name, prefillEmail: l.email, prefillPhone: l.phone,
+          prefillSource: l.source, fromLead: l,
+        })}
         onDeleteLead={(l) => setDelLead(l)}
         onListingClick={(addr) => { window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr), '_blank', 'noopener,noreferrer'); }}
       />
@@ -229,7 +274,7 @@ export default function Dashboard() {
         activities={activities}
         types={[...TYPES]}
         onViewContact={(c) => { navigate('/contacts/' + c.id); }}
-        onEditContact={() => { setToastMsg('Edit form ports next.'); }}
+        onEditContact={(c) => setFormModal({ mode: 'edit', contact: c })}
         onDeleteContact={(id) => {
           const c = contacts.find((x) => x.id === id);
           if (c) setDelContact(c);
@@ -261,6 +306,17 @@ export default function Dashboard() {
       />
 
       {/* Modals */}
+      {formModal && (
+        <ContactForm
+          contact={formModal.mode === 'edit' ? formModal.contact : null}
+          prefillName={formModal.mode === 'create' ? formModal.prefillName : undefined}
+          prefillEmail={formModal.mode === 'create' ? formModal.prefillEmail : undefined}
+          prefillPhone={formModal.mode === 'create' ? formModal.prefillPhone : undefined}
+          prefillSource={formModal.mode === 'create' ? formModal.prefillSource : undefined}
+          onClose={() => setFormModal(null)}
+          onSave={handleFormSave}
+        />
+      )}
       {actModal && (
         <ActivityModal
           contact={actModal.contact as { id: string; name: string }}

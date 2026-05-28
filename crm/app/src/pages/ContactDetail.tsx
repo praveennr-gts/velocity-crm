@@ -39,6 +39,7 @@ import PhI from '../components/PhI';
 import Toast from '../components/Toast';
 import ActivityModal from '../components/modals/ActivityModal';
 import ConfirmModal from '../components/modals/ConfirmModal';
+import ContactForm, { type ContactFormResult } from '../components/modals/ContactForm';
 import QuickActions from '../components/QuickActions';
 import { TXT, TXTSUB, TXTNAME } from '../lib/constants';
 import { fmtD, sColor } from '../lib/helpers';
@@ -90,14 +91,17 @@ export default function ContactDetail() {
   const { id } = useParams<{ id: string }>();
   const nav = useNavigate();
   const { data, isLoading } = useContactById(id);
-  const c = data?.contact;
-  const allActs = data?.activities ?? [];
-
   const [tab, setTab] = useState<string>('contact');
   const [actModal, setActModal] = useState<{ action: ActionKey } | null>(null);
   const [delOpen, setDelOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [extraActs, setExtraActs] = useState<ActivityRow[]>([]);
+  const [editOpen, setEditOpen] = useState(false);
+  const [overlay, setOverlay] = useState<Partial<ContactRow>>({});
+  // Merge the local overlay so edits show up immediately.
+  const baseC = data?.contact;
+  const c = baseC ? ({ ...baseC, ...overlay } as ContactRow) : null;
+  const allActs = data?.activities ?? [];
 
   if (isLoading) {
     return <div style={{ padding: 40, color: TXTSUB, fontSize: 13 }}>Loading…</div>;
@@ -174,7 +178,7 @@ export default function ContactDetail() {
             <QuickActions contact={c} onAction={onQuickAction} />
             {/* Edit + Delete on the hero too — common detail-page pattern */}
             <button className="aicon" style={{ background: 'rgba(255,255,255,.10)', color: 'rgba(255,255,255,.85)' }}
-                    onClick={() => setToastMsg('Edit form ports next.')}>
+                    onClick={() => setEditOpen(true)}>
               <Ic name="Edit" size={13} />
             </button>
             <button className="aicon aicon-danger" style={{ background: 'rgba(255,255,255,.10)' }}
@@ -301,6 +305,19 @@ export default function ContactDetail() {
           action={actModal.action}
           onClose={() => setActModal(null)}
           onLog={handleActivitySaved}
+        />
+      )}
+      {editOpen && (
+        <ContactForm
+          contact={c}
+          onClose={() => setEditOpen(false)}
+          onSave={(r: ContactFormResult) => {
+            if (r.action === 'update') {
+              setOverlay((p) => ({ ...p, ...r.person, status: r.status, types: r.types, source: r.source } as Partial<ContactRow>));
+              setToastMsg('Contact saved');
+            }
+            setEditOpen(false);
+          }}
         />
       )}
       <ConfirmModal
