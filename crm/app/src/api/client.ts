@@ -355,6 +355,10 @@ export const vSocialApi = {
   deletePost: async (id: string) => {
     await crmFetch(`/social-posts/${id}`, { method: 'DELETE' });
   },
+  createPost: async (body: Record<string, unknown>) => {
+    const raw = await crmFetch('/social-posts', { method: 'POST', body: JSON.stringify(body) });
+    return raw;
+  },
 };
 
 // ── vListingsApi placeholder — fills in as the Listings page ports ─

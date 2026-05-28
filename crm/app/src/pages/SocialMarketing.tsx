@@ -34,6 +34,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic } from '../components/Ic';
 import Toast from '../components/Toast';
 import ConfirmModal from '../components/modals/ConfirmModal';
+import SocialPostComposer from '../components/modals/SocialPostComposer';
 import { TXT, TXTSUB, TXTNAME } from '../lib/constants';
 import { vSocialApi } from '../api/client';
 
@@ -68,6 +69,7 @@ export default function SocialMarketing() {
   const queryClient = useQueryClient();
   const [delTarget, setDelTarget] = useState<SocialPost | null>(null);
   const [toastMsg,  setToastMsg]  = useState<string | null>(null);
+  const [composerOpen, setComposerOpen] = useState(false);
 
   const posts = data || [];
 
@@ -98,18 +100,18 @@ export default function SocialMarketing() {
           </div>
         </div>
         <div style={{ flex: 1 }} />
-        <a href="http://localhost:8000/velocity_crm.html" target="_blank" rel="noopener noreferrer"
+        <button onClick={() => setComposerOpen(true)}
            style={{
              display: 'inline-flex', alignItems: 'center', gap: 6,
              padding: '8px 14px', borderRadius: 6,
              background: '#5a52e0', color: '#fff',
              fontSize: 12, fontWeight: 600,
-             textDecoration: 'none',
+             border: 'none', cursor: 'pointer',
              textTransform: 'uppercase', letterSpacing: '.3px',
            }}>
           <Ic name="Plus" size={13} />
-          New Post (Composer)
-        </a>
+          New Post
+        </button>
       </div>
 
       {/* Banner explaining the deferred composer */}
@@ -139,6 +141,17 @@ export default function SocialMarketing() {
           </div>
         )}
       </div>
+
+      {composerOpen && (
+        <SocialPostComposer
+          onClose={() => setComposerOpen(false)}
+          onSaved={() => {
+            setComposerOpen(false);
+            queryClient.invalidateQueries({ queryKey: ['social-posts', 'list'] });
+            setToastMsg('Post created');
+          }}
+        />
+      )}
 
       <ConfirmModal
         open={!!delTarget}
