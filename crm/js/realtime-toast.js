@@ -113,7 +113,7 @@
       +   '</div>'
       +   (opts.subtitle ? '<div style="font-size:11px;color:#cbd5e1;margin-top:2px">' + escapeHtml(opts.subtitle) + '</div>' : '')
       +   (opts.body ? '<div style="font-size:12px;color:#e2e8f0;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">' + escapeHtml(opts.body) + '</div>' : '')
-      +   '<div style="font-size:10.5px;color:#5a52e0;margin-top:8px;font-weight:600;letter-spacing:.04em;text-transform:uppercase">Click to open chat →</div>'
+      +   '<div style="font-size:10.5px;color:#5a52e0;margin-top:8px;font-weight:600;letter-spacing:.04em;text-transform:uppercase">' + escapeHtml(opts.cta || "Click to open chat →") + '</div>'
       + '</div>'
       + '<div data-act="x" style="color:#64748b;font-size:18px;line-height:1;margin-left:6px;cursor:pointer;padding:0 4px;align-self:flex-start">×</div>'
       + '<div data-progress style="position:absolute;left:0;bottom:0;height:2px;background:#5a52e0;width:100%;transform-origin:left;transition:transform '+TOAST_MS+'ms linear"></div>';
@@ -160,10 +160,12 @@
         return;
       }
       if(timer) clearTimeout(timer);
-      // Route to the contact's chat panel via a custom event handled in
-      // app.jsx (see the velocity:open-contact-chat listener there).
+      // Route via a custom event handled in app.jsx. Default: open the
+      // contact's chat panel. Email toasts override `eventName` so they
+      // can open the contact's Activity tab (or the EmailReader)
+      // instead — keeps showToast a single rendering primitive.
       try{
-        window.dispatchEvent(new CustomEvent("velocity:open-contact-chat", { detail: opts.payload || {} }));
+        window.dispatchEvent(new CustomEvent(opts.eventName || "velocity:open-contact-chat", { detail: opts.payload || {} }));
       }catch{}
       dismiss();
     });

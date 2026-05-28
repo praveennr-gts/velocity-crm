@@ -177,7 +177,7 @@ function DeleteContactModal({contact,person,onClose,onConfirm}){
   </div>;
 }
 
-Object.assign(window,{DeleteContactModal});
+Object.assign(window,{DeleteContactModal,ConfirmModal});
 
 function TwoColModal({open,onClose,title,icon,contactName,allItems,assigned,onToggle,onAddNew,onDelete,singularLabel,searchPlaceholder,newPlaceholder,batchMode,onBulkApply,onBulkReplace,zIndex:zIndexProp}){
   const[search,setSearch]=useState("");const[newVal,setNewVal]=useState("");const[sFoc,setSFoc]=useState(false);const[nFoc,setNFoc]=useState(false);
