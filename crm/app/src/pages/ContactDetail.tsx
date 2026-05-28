@@ -426,15 +426,7 @@ export default function ContactDetail() {
         )}
 
         {tab !== 'contact' && tab !== 'activity' && tab !== 'notes' && tab !== 'tags' && tab !== 'tasks' && (
-          <div style={{
-            padding: 40, textAlign: 'center', color: TXTSUB,
-            border: '1px dashed #e2e8f0', borderRadius: 8, fontSize: 13,
-          }}>
-            <div style={{ marginBottom: 6, color: TXTNAME, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.5px' }}>
-              {DTABS.find((t) => t.key === tab)?.label}
-            </div>
-            <div>This tab ports next. For full functionality use the original app at port 8000.</div>
-          </div>
+          <TabPlaceholder tab={tab} />
         )}
       </div>
 
@@ -518,6 +510,54 @@ function HeroPill({ label, dot, value }: { label: string; dot?: string; value: s
       }}>
         {dot && <span style={{ width: 9, height: 9, borderRadius: 1, background: dot, flexShrink: 0 }} />}
         <span style={{ fontSize: 11, fontWeight: 600, color: '#fff' }}>{value}</span>
+      </div>
+    </div>
+  );
+}
+
+// ── TabPlaceholder ──────────────────────────────────────────
+// Polished "ports next" card for the 5 detail-page tabs still
+// pending (Listings, Portfolio, Events, Campaigns, Deals). Each
+// gets a per-tab description so the user understands what's
+// missing — matches the placeholder card style used for the
+// top-nav routes (Websites/Company/Account/Help).
+function TabPlaceholder({ tab }: { tab: string }) {
+  const DESCRIPTIONS: Record<string, string> = {
+    listings:  'Saved listings, matched listings, and listing-search filters for this contact.',
+    portfolio: 'Properties this contact saved on their portfolio website (separate Portfolio service).',
+    events:    'Calendar events for this contact — meetings, showings, deadlines synced with Google Calendar.',
+    campaigns: 'Email + SMS drip campaigns this contact is enrolled in. Open/click/reply rates.',
+    deals:     'Sales-pipeline deals attached to this contact. Stage, value, and close-date tracking.',
+  };
+  const tabDef = DTABS.find((t) => t.key === tab);
+  return (
+    <div style={{
+      padding: 40, display: 'flex', alignItems: 'center', justifyContent: 'center',
+    }}>
+      <div style={{
+        maxWidth: 520, textAlign: 'center',
+        background: '#fff', border: '1px solid #e2e8f0',
+        borderRadius: 12, padding: 36,
+        boxShadow: '0 1px 3px rgba(0,0,0,.04)',
+      }}>
+        <div style={{
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          width: 48, height: 48, borderRadius: '50%',
+          background: '#eef0ff', marginBottom: 16, color: '#5a52e0',
+        }}>
+          <Ic name={tabDef?.icon || 'HelpCircle'} size={22} />
+        </div>
+        <h2 style={{ margin: '0 0 8px', fontSize: 16, fontWeight: 600, color: TXTNAME }}>{tabDef?.label}</h2>
+        <p style={{ margin: '0 0 16px', color: TXTSUB, fontSize: 13, lineHeight: 1.5 }}>
+          {DESCRIPTIONS[tab] || 'This tab ports next.'}
+        </p>
+        <div style={{
+          fontSize: 11, color: '#94a3b8', textTransform: 'uppercase',
+          letterSpacing: '.5px', fontWeight: 600,
+        }}>Ports next</div>
+        <div style={{ marginTop: 4, fontSize: 11, color: TXTSUB }}>
+          For full functionality, use the original app at <span style={{ color: '#5a52e0', fontWeight: 600 }}>localhost:8000</span>.
+        </div>
       </div>
     </div>
   );
