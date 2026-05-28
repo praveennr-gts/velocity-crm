@@ -45,12 +45,18 @@ import { Ic, ActIc } from '../components/Ic';
 import Tip from '../components/Tip';
 import AV from '../components/AV';
 import PhI from '../components/PhI';
+import Toast from '../components/Toast';
+import QuickActions from '../components/QuickActions';
 import { StatusCell, MultiCell, SourceCell } from '../components/cells';
+import ActivityModal from '../components/modals/ActivityModal';
+import ConfirmModal from '../components/modals/ConfirmModal';
 import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES, COL_PAD } from '../lib/constants';
 import { fmtD, daysSince } from '../lib/helpers';
 import { vApi } from '../api/client';
 import { SEED_CONTACTS, SEED_ACTIVITIES } from '../lib/seedData';
-import type { ContactRow, ActivityMap } from '../components/dashboard/ScheduleSection';
+import type { ContactRow, ActivityMap, ActivityRow } from '../components/dashboard/ScheduleSection';
+
+type ActionKey = 'call' | 'tour' | 'meeting' | 'sms' | 'task';
 
 // ── Style tokens (list-view rhythm — looser than dashboard) ────────
 const BC = '#d5d9e2';
@@ -74,7 +80,6 @@ const PAGE_SIZE = 20;
 
 // Helper: most-recent completed activity for a contact. Mirrors
 // crm/js/data.js getLastAction. Returns null when empty.
-type ActivityRow = ActivityMap[string][number];
 function getLastAction(cid: string, activities: ActivityMap): ActivityRow | null {
   const ca = activities[cid]; if (!ca || !ca.length) return null;
   return [...ca]
@@ -118,14 +123,47 @@ type SortKey = 'name' | 'phone' | 'status' | 'type' | 'source' | 'lastContact';
 
 export default function Contacts() {
   const { data } = useContactsData();
-  const contacts = data?.contacts ?? [];
-  const activities = data?.activities ?? {};
+  // Local overlay state — until vApi.updateContact / deleteContact ship.
+  const [contactsOverlay, setContactsOverlay] = useState<Record<string, Partial<ContactRow>>>({});
+  const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
+  const [extraActivities, setExtraActivities] = useState<ActivityRow[]>([]);
+  const rawContacts = data?.contacts ?? [];
+  const contacts = rawContacts
+    .filter((c) => !deletedIds.has(c.id))
+    .map((c) => (contactsOverlay[c.id] ? { ...c, ...contactsOverlay[c.id] } : c));
+  const activities: ActivityMap = { ...(data?.activities ?? {}) };
+  for (const rec of extraActivities) {
+    (activities[rec.cid] ||= []).unshift(rec);
+  }
+
   const [view, setView] = useState<'list' | 'grid' | 'pipeline' | 'sync'>('list');
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
   const [sel, setSel] = useState<Set<string>>(new Set());
+  // Modal state
+  const [actModal, setActModal] = useState<{ contact: ContactRow; action: ActionKey } | null>(null);
+  const [delContact, setDelContact] = useState<ContactRow | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const changeStatus = (id: string, next: string) => setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), status: next } as Partial<ContactRow> }));
+  const updateTypes = (id: string, t: string[]) => setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), types: t } as Partial<ContactRow> }));
+  const updateSource = (id: string, src: string) => setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), source: src } as Partial<ContactRow> }));
+  const onQuickAction = (c: ContactRow, action: 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task') => {
+    if (action === 'email') { setToastMsg('Email composer ports next — use the original at port 8000.'); return; }
+    setActModal({ contact: c, action });
+  };
+  const handleActivitySaved = (rec: ActivityRow & { cid: string }) => {
+    setExtraActivities((p) => [rec, ...p]);
+    setToastMsg(`${rec.t} ${(rec.sub || '').toLowerCase()} — logged`);
+  };
+  const confirmDelete = () => {
+    if (!delContact) return;
+    setDeletedIds((p) => new Set(p).add(delContact.id));
+    setToastMsg('Contact deleted');
+    setDelContact(null);
+  };
 
   const togSort = (k: SortKey) => {
     if (sortKey === k) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -234,7 +272,7 @@ export default function Contacts() {
         <div style={{ minWidth: 130, display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
           <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{fl.length} Contact{fl.length !== 1 ? 's' : ''}</span>
           <Tip text="Add Contact" pos="top">
-            <button className="vbtn on vbtn-add" onClick={() => { /* TODO: ContactForm modal */ }}>
+            <button className="vbtn on vbtn-add" onClick={() => setToastMsg('Add Contact form ports next.')}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                 <line x1="12" y1="5" x2="12" y2="19" />
                 <line x1="5" y1="12" x2="19" y2="12" />
@@ -347,13 +385,13 @@ export default function Contacts() {
                       </span>
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
-                      <StatusCell value={cStatus} options={STATUSES} onUpdate={() => { /* TODO: persist via vApi.updateContact */ }} />
+                      <StatusCell value={cStatus} options={STATUSES} onUpdate={(v) => changeStatus(c.id, v)} />
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
-                      <MultiCell values={cTypes} options={[...TYPES]} onUpdate={() => { /* TODO: persist */ }} />
+                      <MultiCell values={cTypes} options={[...TYPES]} onUpdate={(v) => updateTypes(c.id, v)} />
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
-                      <SourceCell value={cSource} options={[]} onUpdate={() => { /* TODO: persist */ }} />
+                      <SourceCell value={cSource} options={SOURCE_OPTIONS} onUpdate={(v) => updateSource(c.id, v)} />
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: la ? 'pointer' : 'default' }}>
                       {la
@@ -372,14 +410,15 @@ export default function Contacts() {
                     </td>
                     <td style={{ ...TD, padding: `10px ${ROW_PAD}px 10px 6px`, ...(isLast ? tdLastL : tdLast) }}>
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
-                        {/* TODO: QuickActions + TagIconBtn — deferred */}
+                        <QuickActions contact={c} onAction={onQuickAction} />
+                        {/* TODO: TagIconBtn — separate port */}
                         <Tip text="Edit" pos="top">
-                          <button className="aicon" onClick={() => { /* TODO: ContactForm */ }}>
+                          <button className="aicon" onClick={() => setToastMsg('Edit form ports next.')}>
                             <Ic name="Edit" size={13} />
                           </button>
                         </Tip>
                         <Tip text="Delete" pos="top">
-                          <button className="aicon aicon-danger" onClick={() => { /* TODO: DeleteContactModal */ }}>
+                          <button className="aicon aicon-danger" onClick={() => setDelContact(c)}>
                             <Ic name="Trash" size={13} />
                           </button>
                         </Tip>
@@ -412,6 +451,39 @@ export default function Contacts() {
           </div>
         )}
       </div>
+
+      {/* Modals */}
+      {actModal && (
+        <ActivityModal
+          contact={actModal.contact as { id: string; name: string }}
+          action={actModal.action}
+          onClose={() => setActModal(null)}
+          onLog={handleActivitySaved}
+        />
+      )}
+      <ConfirmModal
+        open={!!delContact}
+        title="Delete Contact"
+        iconName="Users"
+        itemName={delContact?.displayAs === 'company' && delContact?.company ? delContact.company : delContact?.name}
+        message="This will remove the contact and all their activity history."
+        destructive
+        onClose={() => setDelContact(null)}
+        onConfirm={confirmDelete}
+      />
+      {toastMsg && (
+        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 1500 }}>
+          <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />
+        </div>
+      )}
     </div>
   );
 }
+
+// Source options — small fixed list ported from the original's IS
+// array in crm/js/data.js. Source list will be data-driven once the
+// backend exposes a /sources endpoint.
+const SOURCE_OPTIONS = [
+  'Zillow', 'Referral', 'Website', 'LinkedIn',
+  'Open House', 'Realtor.com', 'Social Media', 'Cold Call',
+];
