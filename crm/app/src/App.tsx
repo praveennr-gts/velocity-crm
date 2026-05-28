@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import TopNav from './components/TopNav';
 import PageToolbar from './components/PageToolbar';
 import Dashboard from './pages/Dashboard';
+import Contacts from './pages/Contacts';
 import Login from './pages/Login';
 import { useAuth } from './store/auth';
 import './api/client';   // installs window.vApi etc. on load
@@ -31,7 +32,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/"          element={<Protected><Shell title="Dashboard"><Dashboard /></Shell></Protected>} />
-      <Route path="/contacts"  element={<Protected><Shell title="Contacts"><Placeholder name="Contacts" /></Shell></Protected>} />
+      <Route path="/contacts"  element={<Protected><Shell title="Contacts"><Contacts /></Shell></Protected>} />
       <Route path="/marketing" element={<Protected><Shell title="Marketing"><Placeholder name="Marketing" /></Shell></Protected>} />
       <Route path="*"          element={<Navigate to="/" replace />} />
     </Routes>

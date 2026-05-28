@@ -1,0 +1,414 @@
+// Contacts page — PORTED from crm/js/contacts-page.jsx (list view only).
+//
+// What's preserved verbatim:
+//  • Column layout (40px checkbox + Name + Phone + Status + Type +
+//    Source + Last Action + actions). COL_NAME 18% / COL_REST 13.67%
+//    byte-identical from data.js.
+//  • TH / TD style tokens (TH 12px padding; TD 12.5px padding) —
+//    list-view rhythm vs the dashboard's denser DB_TH/DB_TD.
+//  • Sortable headers with chevron-arrow state (Name / Phone / Status /
+//    Type / Source / Last Action).
+//  • StatusCell + MultiCell + SourceCell inline editors with the
+//    "None" sentinel pattern and flip-on-overflow dropdowns.
+//  • Last Action cell with ActIc + fmtD(date) + sub label and the
+//    same hover color animation as Active Clients.
+//  • Pagination strip at the bottom (Prev / 1 2 3 4 5 / Next) with
+//    `.pbtn`/`.pbtn.on` classes from global.css.
+//  • View-switcher pill row (List / Grid / Pipeline / Sync) — only
+//    "List" is implemented in this commit; others route here for now.
+//  • Search box (top of list area) — filters by name/email/phone1.
+//  • Top counter "N Contacts" — same position/styling as the original.
+//
+// What's DEFERRED (clearly stubbed):
+//  • Grid view + Pipeline (kanban) view + Sync view — each is its own
+//    multi-hundred-line port (sync-board.jsx alone is huge).
+//  • Multi-person sub-rows under group avatars (the original's
+//    expandable secondary-people inline display).
+//  • PresenceDot / UnreadDot — need vRealtime port.
+//  • QuickActions + TagIconBtn + ContactForm + DeleteContactModal —
+//    the same modals stubbed across the dashboard. Same TODO.
+//  • Bulk-select bar (the dark footer that appears when 1+ rows are
+//    checked). Selection works internally; just no action footer yet.
+//  • Filter row above the table (Status / Type / Source / Group / Tag
+//    filters as separate dropdowns). For now: search-only.
+//  • "Manage" footer on MultiCell/SourceCell (would open ManageListModal).
+//  • Sync orchestration (`doSyncContacts`, dismissed-cache, etc.).
+//
+// IMPORTANT: Sync (Google/Outlook/iPhone) continues to work on the
+// ORIGINAL app at port 8000 — none of that code has been moved or
+// touched. This page is a new view; it does NOT remove or replace
+// any of the sync surface elsewhere.
+
+import { useState, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Ic, ActIc } from '../components/Ic';
+import Tip from '../components/Tip';
+import AV from '../components/AV';
+import PhI from '../components/PhI';
+import { StatusCell, MultiCell, SourceCell } from '../components/cells';
+import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES, COL_PAD } from '../lib/constants';
+import { fmtD, daysSince } from '../lib/helpers';
+import { vApi } from '../api/client';
+import type { ContactRow, ActivityMap } from '../components/dashboard/ScheduleSection';
+
+// ── Style tokens (list-view rhythm — looser than dashboard) ────────
+const BC = '#d5d9e2';
+const ROW_PAD = 14;
+const COL_NAME = '18%';
+const COL_REST = '13.67%';
+const TH: React.CSSProperties = {
+  textAlign: 'left', padding: `12px ${COL_PAD}px`,
+  fontSize: 11, fontWeight: 600, color: TXTSUB,
+  textTransform: 'uppercase', letterSpacing: .5,
+  background: '#eef1f6', position: 'sticky', top: 0, zIndex: 10,
+  boxShadow: `inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}`,
+};
+const TD: React.CSSProperties = {
+  padding: `12.5px ${COL_PAD}px`,
+  fontSize: 13, color: TXT,
+  boxShadow: 'inset 0 -1px 0 #e5e7eb',
+};
+
+const PAGE_SIZE = 20;
+
+// Helper: most-recent completed activity for a contact. Mirrors
+// crm/js/data.js getLastAction. Returns null when empty.
+type ActivityRow = ActivityMap[string][number];
+function getLastAction(cid: string, activities: ActivityMap): ActivityRow | null {
+  const ca = activities[cid]; if (!ca || !ca.length) return null;
+  return [...ca]
+    .filter((a) => a.status !== 'planned')
+    .sort((a, b) => {
+      const at = a.dt || a.d || '';
+      const bt = b.dt || b.d || '';
+      return bt.localeCompare(at);
+    })[0] || null;
+}
+
+function useContactsData() {
+  return useQuery({
+    queryKey: ['contacts', 'list'],
+    queryFn: async (): Promise<{ contacts: ContactRow[]; activities: ActivityMap }> => {
+      try {
+        const [contactsRes, activitiesRes] = await Promise.all([
+          vApi.getContacts({ from: 0, to: 500 }),
+          vApi.getActivities({ limit: 1000 }),
+        ]);
+        const contacts = (contactsRes as { items?: ContactRow[] }).items ?? [];
+        const flat = (activitiesRes as { data?: Array<Record<string, unknown>> }).data ?? [];
+        const activities: ActivityMap = {};
+        for (const raw of flat) {
+          const a = raw as { cid?: string; contactId?: string } & Record<string, unknown>;
+          const cid = (a.cid || a.contactId) as string | undefined;
+          if (!cid) continue;
+          (activities[cid] ||= []).push(a as never);
+        }
+        return { contacts, activities };
+      } catch {
+        return { contacts: [], activities: {} };
+      }
+    },
+  });
+}
+
+type SortKey = 'name' | 'phone' | 'status' | 'type' | 'source' | 'lastContact';
+
+export default function Contacts() {
+  const { data } = useContactsData();
+  const contacts = data?.contacts ?? [];
+  const activities = data?.activities ?? {};
+  const [view, setView] = useState<'list' | 'grid' | 'pipeline' | 'sync'>('list');
+  const [search, setSearch] = useState('');
+  const [sortKey, setSortKey] = useState<SortKey>('name');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [page, setPage] = useState(1);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+
+  const togSort = (k: SortKey) => {
+    if (sortKey === k) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    else { setSortKey(k); setSortDir('asc'); }
+  };
+
+  // Filter + sort. Search across name, email, phone1.
+  const fl = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const out = contacts.filter((c) => {
+      if (!q) return true;
+      const name = (c.displayAs === 'company' && c.company ? c.company : c.name) || '';
+      const email = (c as { email?: string }).email || '';
+      const phone = (c as { phone1?: string }).phone1 || '';
+      return name.toLowerCase().includes(q)
+        || email.toLowerCase().includes(q)
+        || phone.toLowerCase().includes(q);
+    });
+    out.sort((a, b) => {
+      const get = (c: ContactRow): string => {
+        switch (sortKey) {
+          case 'name': return (c.displayAs === 'company' && c.company ? c.company : c.name || '').toLowerCase();
+          case 'phone': return ((c as { phone1?: string }).phone1 || '').toLowerCase();
+          case 'status': return ((c as { status?: string }).status || '').toLowerCase();
+          case 'type': return ((c as { types?: string[] }).types || []).join(',').toLowerCase();
+          case 'source': return ((c as { source?: string }).source || '').toLowerCase();
+          case 'lastContact': {
+            const la = getLastAction(c.id, activities);
+            return la ? (la.dt || la.d || '') : ((c as { lastContact?: string }).lastContact || '');
+          }
+        }
+      };
+      const cmp = get(a).localeCompare(get(b));
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+    return out;
+  }, [contacts, activities, search, sortKey, sortDir]);
+
+  // Reset page when filter/sort changes if the current page becomes empty.
+  const pgs = Math.max(1, Math.ceil(fl.length / PAGE_SIZE));
+  const safePage = Math.min(page, pgs);
+  const pg = fl.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  const allSel = pg.length > 0 && pg.every((c) => sel.has(c.id));
+  const togSel = (id: string) => {
+    setSel((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id); else n.add(id);
+      return n;
+    });
+  };
+  const clearSel = () => setSel(new Set());
+
+  // ── Sortable header cell ───────────────────────────────────
+  const SH = ({ label, k, w, pl }: { label: string; k: SortKey; w?: string; pl?: number }) => {
+    const a = sortKey === k;
+    return (
+      <th style={{
+        ...TH, width: w || COL_REST, paddingLeft: pl !== undefined ? pl : COL_PAD,
+        cursor: 'pointer', userSelect: 'none',
+      }} onClick={() => togSort(k)}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          {label}
+          <span className="th-arrow" style={{
+            display: 'inline-flex',
+            color: a ? '#5a52e0' : '#cbd5e1',
+            transform: a && sortDir === 'desc' ? 'rotate(180deg)' : '',
+            opacity: a ? 1 : 0,
+          }}><Ic name="ChevronDown" size={11} /></span>
+        </div>
+      </th>
+    );
+  };
+
+  // View-switcher pill row — only "list" works for now. Clicking other
+  // views leaves the state but renders the same content with a notice.
+  const viewSwitch = (
+    <div style={{ display: 'flex', gap: 6, width: 130 }}>
+      {(['list', 'grid', 'pipeline', 'sync'] as const).map((v) => (
+        <Tip key={v} text={v === 'list' ? 'List View' : v === 'grid' ? 'Grid View' : v === 'pipeline' ? 'Client Pipeline' : 'Sync Contacts'} pos="top">
+          <button className={'vbtn' + (view === v ? ' on' : '')} onClick={() => setView(v)}>
+            <Ic name={v === 'list' ? 'List' : v === 'grid' ? 'Grid' : v === 'pipeline' ? 'Signal' : 'Sync'} size={v === 'pipeline' ? 15 : 13} />
+          </button>
+        </Tip>
+      ))}
+    </div>
+  );
+
+  return (
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 }}>
+        {viewSwitch}
+        <div style={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
+          {/* Search — replaces the original's much-larger filter row.
+              Status/Type/Source/Group/Tag filters land in a follow-up commit. */}
+          <input
+            type="search" value={search} placeholder="Search contacts…"
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            style={{
+              width: 360, height: 32, padding: '0 12px',
+              border: '1px solid #d4d4e8', borderRadius: 6,
+              fontSize: 13, color: TXT, outline: 'none', background: '#fff',
+            }}
+          />
+        </div>
+        <div style={{ minWidth: 130, display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{fl.length} Contact{fl.length !== 1 ? 's' : ''}</span>
+          <Tip text="Add Contact" pos="top">
+            <button className="vbtn on vbtn-add" onClick={() => { /* TODO: ContactForm modal */ }}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </button>
+          </Tip>
+        </div>
+      </div>
+
+      {view !== 'list' && (
+        <div style={{ padding: '16px 24px', textAlign: 'center', color: TXTSUB, fontSize: 12 }}>
+          {view === 'grid' && '(Grid view ports next — falling back to List.)'}
+          {view === 'pipeline' && '(Pipeline / Kanban view ports next — falling back to List.)'}
+          {view === 'sync' && '(Sync view stays on the original app at port 8000 for now.)'}
+        </div>
+      )}
+
+      <div className="tbl-scroll" style={{ flex: 1, minHeight: 0 }}>
+        <div style={{ marginLeft: 24, paddingRight: 16 }}>
+          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' }}>
+            <colgroup>
+              <col style={{ width: 40 }} />
+              <col style={{ width: COL_NAME }} />
+              <col style={{ width: COL_REST }} />
+              <col style={{ width: COL_REST }} />
+              <col style={{ width: COL_REST }} />
+              <col style={{ width: COL_REST }} />
+              <col style={{ width: COL_REST }} />
+              <col style={{ width: COL_REST }} />
+            </colgroup>
+            <thead><tr>
+              <th className="th-first" style={{
+                ...TH, width: 40, padding: '12px 0', textAlign: 'center', cursor: 'pointer',
+                borderRadius: '8px 0 0 0',
+                boxShadow: `inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}, inset 1px 0 0 ${BC}`,
+              }}
+                onClick={() => {
+                  if (allSel) clearSel();
+                  else setSel(new Set([...sel, ...pg.map((c) => c.id)]));
+                }}>
+                <div className={'tbl-chk' + (allSel ? ' checked' : '')}>
+                  {allSel
+                    ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
+                    : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
+                </div>
+              </th>
+              <SH label="Name" k="name" w={COL_NAME} />
+              <SH label="Phone" k="phone" />
+              <SH label="Status" k="status" pl={16} />
+              <SH label="Type" k="type" pl={16} />
+              <SH label="Source" k="source" pl={16} />
+              <SH label="Last Action" k="lastContact" />
+              <th className="th-last" style={{
+                ...TH, width: COL_REST,
+                borderRadius: '0 8px 0 0',
+                boxShadow: `inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}, inset -1px 0 0 ${BC}`,
+              }} />
+            </tr></thead>
+            <tbody>
+              {pg.map((c, i) => {
+                const la = getLastAction(c.id, activities);
+                const isLast = i === pg.length - 1;
+                const tdFirst  = { boxShadow: `inset 1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb` };
+                const tdLast   = { boxShadow: `inset -1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb` };
+                const tdFirstL = { boxShadow: `inset 1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`,  borderRadius: '0 0 0 8px' };
+                const tdLastL  = { boxShadow: `inset -1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`, borderRadius: '0 0 8px 0' };
+                const tdMidL   = { boxShadow: `inset 0 -1px 0 ${BC}` };
+                const dispName = c.displayAs === 'company' && c.company ? c.company : c.name;
+                const cStatus = (c as { status?: string }).status || '';
+                const cPhone1 = (c as { phone1?: string }).phone1;
+                const cPhone1Type = (c as { phone1Type?: string }).phone1Type;
+                const cEmail = (c as { email?: string }).email;
+                const cTypes = ((c as { types?: string[] }).types) || [];
+                const cSource = (c as { source?: string }).source || '';
+                const cLastContact = (c as { lastContact?: string }).lastContact;
+                void daysSince; // (reserved for an upcoming overdue badge)
+                return (
+                  <tr key={c.id} className={'trow' + (i % 2 ? ' trow-even' : '')}>
+                    <td style={{
+                      ...TD, padding: '12.5px 0', textAlign: 'center', width: 40,
+                      ...(isLast ? tdFirstL : tdFirst),
+                    }} onClick={(e) => { e.stopPropagation(); togSel(c.id); }} className="chk-cell">
+                      <div className={'tbl-chk' + (sel.has(c.id) ? ' checked' : '')}>
+                        {sel.has(c.id)
+                          ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
+                          : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
+                      </div>
+                    </td>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: `12.5px ${ROW_PAD}px 12.5px 4px`, position: 'relative' }} className="name-cell">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        {/* TODO: group-avatar with sub-people expand — defer */}
+                        <AV name={dispName} size={34} />
+                        <div style={{ minWidth: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div className="cname" style={{
+                              fontWeight: 600, color: TXTNAME,
+                              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                            }}>{dispName}</div>
+                            <div style={{
+                              fontSize: 11, color: TXTSUB,
+                              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                            }}>{c.displayAs === 'company' && c.company ? c.name : cEmail}</div>
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}) }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12 }}>
+                        {cPhone1 ? <PhI type={cPhone1Type} /> : null}{cPhone1}
+                      </span>
+                    </td>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
+                      <StatusCell value={cStatus} options={STATUSES} onUpdate={() => { /* TODO: persist via vApi.updateContact */ }} />
+                    </td>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
+                      <MultiCell values={cTypes} options={[...TYPES]} onUpdate={() => { /* TODO: persist */ }} />
+                    </td>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
+                      <SourceCell value={cSource} options={[]} onUpdate={() => { /* TODO: persist */ }} />
+                    </td>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: la ? 'pointer' : 'default' }}>
+                      {la
+                        ? <div className="la-inner" style={{
+                            display: 'flex', alignItems: 'center', gap: 5, color: TXT,
+                            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                            transition: 'color .15s',
+                          }}>
+                            <span className="la-ic" style={{ opacity: .5, display: 'inline-flex', alignItems: 'center', flexShrink: 0, width: 14, height: 14, transition: 'opacity .15s' }}>
+                              <ActIc type={la.t} size={14} style={{ color: 'currentColor' }} />
+                            </span>
+                            <span style={{ fontSize: 12 }}>{fmtD(la.d)}</span>
+                            <span className="la-sub" style={{ fontSize: 12, color: TXTSUB, transition: 'color .15s' }}>{la.sub || la.t}</span>
+                          </div>
+                        : <span style={{ fontSize: 12, color: TXT }}>{fmtD(cLastContact)}</span>}
+                    </td>
+                    <td style={{ ...TD, padding: `10px ${ROW_PAD}px 10px 6px`, ...(isLast ? tdLastL : tdLast) }}>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
+                        {/* TODO: QuickActions + TagIconBtn — deferred */}
+                        <Tip text="Edit" pos="top">
+                          <button className="aicon" onClick={() => { /* TODO: ContactForm */ }}>
+                            <Ic name="Edit" size={13} />
+                          </button>
+                        </Tip>
+                        <Tip text="Delete" pos="top">
+                          <button className="aicon aicon-danger" onClick={() => { /* TODO: DeleteContactModal */ }}>
+                            <Ic name="Trash" size={13} />
+                          </button>
+                        </Tip>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!fl.length && (
+                <tr><td colSpan={8} style={{
+                  ...TD, padding: 40, textAlign: 'center', color: TXTSUB,
+                  boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`,
+                  borderRadius: '0 0 8px 8px',
+                }}>No contacts found</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {pgs > 1 && (
+          <div style={{ display: 'flex', justifyContent: 'center', padding: '24px 0', gap: 4 }}>
+            <button className="pbtn" disabled={safePage === 1} onClick={() => setPage(safePage - 1)}>
+              <Ic name="ChevronLeft" size={15} />
+            </button>
+            {Array.from({ length: Math.min(pgs, 5) }, (_, i) => i + Math.max(1, Math.min(safePage - 2, pgs - 4))).map((p2) => (
+              <button key={p2} className={'pbtn' + (p2 === safePage ? ' on' : '')} onClick={() => setPage(p2)}>{p2}</button>
+            ))}
+            <button className="pbtn" disabled={safePage === pgs} onClick={() => setPage(safePage + 1)}>
+              <Ic name="ChevronRight" size={15} />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
