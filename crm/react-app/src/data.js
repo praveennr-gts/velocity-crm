@@ -250,8 +250,9 @@ window.LISTING_DATA = LISTING_DATA;
 window.LISTINGS_READY = (async function bootstrapListings(){
   const base = window.VELOCITY_API_BASE || "http://localhost:3000";
   try{
+    const _tok = localStorage.getItem('vel_token');
     const r = await fetch(base+"/listings?limit=500", {
-      headers:{
+      headers: _tok ? { "Authorization": "Bearer "+_tok } : {
         "X-Dev-Org-Id":   "00000000-0000-0000-0000-000000000001",
         "X-Dev-Agent-Id": "00000000-0000-0000-0000-000000000002",
       },
