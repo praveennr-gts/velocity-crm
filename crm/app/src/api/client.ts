@@ -16,17 +16,20 @@ import { getToken, getUser, useAuth } from '../store/auth';
 
 // Dev-mode auth: the backend (crm/api) currently runs without
 // JWT_JWKS_URL configured, so it expects X-Dev-Org-Id / X-Dev-Agent-Id
-// headers instead of a Bearer token. We attach BOTH on every request:
-//  • The dev headers use the seed IDs from crm/js/data.js so the new
-//    app sees the same data the original sees at port 8000.
-//  • If a user is signed in via auth store, their orgId + id take
-//    precedence over the seed.
-//  • The Bearer token is still attached when present so production
-//    (which DOES validate JWTs) works without code changes.
-// In production the backend ignores the dev headers because
-// jwtConfigured will be true. In dev the backend ignores Bearer.
+// headers instead of a Bearer token.
+//
+// SECURITY: dev headers are ONLY attached when import.meta.env.DEV is
+// true (Vite's standard dev-mode flag). In production builds (`vite
+// build`), DEV is false and these headers are stripped from every
+// request — the backend's production JWT verifier rejects the dev
+// header path with jwtConfigured=true anyway, but defense-in-depth
+// means we don't even send them.
+//
+// The Bearer token is still attached when present so production
+// (which DOES validate JWTs) works without code changes.
 const SEED_ORG_ID   = '00000000-0000-0000-0000-000000000001';
 const SEED_AGENT_ID = '00000000-0000-0000-0000-000000000002';
+const IS_DEV = typeof import.meta !== 'undefined' && Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV);
 
 // nginx injects this into the HTML in production; default "/api" for dev.
 declare global {
@@ -45,16 +48,17 @@ async function crmFetch(path: string, init: RequestInit = {}): Promise<unknown> 
   const user  = getUser();
   const orgId   = user?.orgId || SEED_ORG_ID;
   const agentId = user?.id    || SEED_AGENT_ID;
-  const res = await fetch(CRM_BASE() + path, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Dev-Org-Id':   orgId,
-      'X-Dev-Agent-Id': agentId,
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init.headers || {}),
-    },
-  });
+  // Dev headers ONLY in dev builds — see SECURITY note above.
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (IS_DEV) {
+    headers['X-Dev-Org-Id'] = orgId;
+    headers['X-Dev-Agent-Id'] = agentId;
+  }
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (init.headers) Object.assign(headers, init.headers as Record<string, string>);
+  const res = await fetch(CRM_BASE() + path, { ...init, headers });
   if (res.status === 401) {
     useAuth.getState().logout();
     if (typeof window !== 'undefined') window.location.href = '/login';
