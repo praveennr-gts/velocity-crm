@@ -1,12 +1,39 @@
-// SocialMarketing — Marketing > Social Media. Visual port matching
-// crm/js/social-marketing.jsx's main page layout: purple Studio hero
-// up top, then a Recent Posts row of phone-shaped cards.
+// SocialMarketing — Marketing > Social Media. Faithful port of
+// crm/js/social-marketing.jsx's main page layout (SocialMarketingPage
+// at line 10238 of the original).
 //
-// The original page is ~11K lines (composer + AI caption + voice +
-// video render + analytics dashboards). This version covers the
-// landing surface — hero, filter tabs, search, post cards. The
-// composer wizard, video render pipeline, and analytics dashboards
-// open via port 8000 (link from the New Post button + card icons).
+// What matches the original:
+//  • Hero band: gradient (purple→magenta→indigo), 16px radius, with
+//    "✨ SOCIAL MEDIA STUDIO" tracked uppercase title across the top
+//    + a fading divider line, h1 (30px / weight 800 / -.02em letter-
+//    spacing), 4-line description paragraph, 3 staggered phone-shaped
+//    listing photos on the right, "Create New Post" white pill with
+//    gold send icon, connected-accounts cluster bottom-right
+//  • Recent Posts heading "Recent Posts · 10" (14px / weight 700)
+//  • SocialPostFilters row (only shows when >= 3 posts):
+//    - Status pill tabs: All / Drafts / Creating / Created / Scheduled
+//      / Past due, with colored dots and count badges (zero-count
+//      chips hidden except All and the active one)
+//    - Search-by-address rounded input
+//    - Performance pill button
+//  • Recent posts GRID (not horizontal scroll):
+//    repeat(auto-fill, minmax(180px, 1fr)), gap 14
+//  • Dark navy cards (#1c2740 bg, #2d3a55 border) with:
+//    - 9:12 (3:4) aspect ratio photo
+//    - Bottom-up dark gradient (linear-gradient to top, rgba(0,0,0,.85)
+//      → transparent at 50%) so the overlay text is readable
+//    - Status pill TL (Saved Draft grey, Creating purple, Created gold,
+//      Posting purple, Posted green, Scheduled gold, Past due red,
+//      Create Failed red, Post Failed red)
+//    - Address + date overlay ON the photo (white text bottom-left)
+//    - "Video · 32s · 8 Photos" subtitle
+//
+// What's DEFERRED (composer flow + render polling):
+//  • Composer wizard (photo picker / AI caption / voice / music)
+//  • Render progress polling via vSocialApi.getRenderProgress
+//  • Per-platform publish state strip under the badge
+//  • Video lightbox + detail panel modals
+//  • Cross-post Performance report
 
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,7 +41,6 @@ import { Ic } from '../components/Ic';
 import Toast from '../components/Toast';
 import ConfirmModal from '../components/modals/ConfirmModal';
 import SocialPostComposer from '../components/modals/SocialPostComposer';
-import { TXT, TXTSUB, TXTNAME } from '../lib/constants';
 import { vSocialApi } from '../api/client';
 
 interface SocialPost {
@@ -24,17 +50,19 @@ interface SocialPost {
   listingCity?: string;
   primaryPhoto?: string;
   caption?: string;
-  postType?: 'image' | 'video' | string;
+  postType?: 'image' | 'video' | 'carousel' | 'photo' | string;
   customStatus?: { color?: string; label?: string } | null;
   customPrice?: string;
-  status?: 'draft' | 'scheduled' | 'published' | 'created' | 'posted' | 'failed' | string;
+  status?: 'draft' | 'scheduled' | 'published' | string;
   scheduledAt?: string | null;
   firstPublishedAt?: string | null;
   createdAt?: string;
+  updatedAt?: string;
   platforms?: string[];
   renderedVideoUrl?: string | null;
   renderedVideoDurationMs?: number | null;
   photoOrder?: Array<{ idx: number; included: boolean }>;
+  tone?: string;
 }
 
 function useSocialPosts() {
@@ -47,41 +75,49 @@ function useSocialPosts() {
   });
 }
 
-// Tab keys map to the original's filter pills above the grid.
-// "All" shows everything. "Drafts" = status==='draft'. "Created" =
-// anything that's been at least rendered/created (status not 'draft').
-type TabKey = 'all' | 'drafts' | 'created';
+// ── classifyPostStatus — ported from crm/js/social-marketing.jsx
+// line 10221. Determines which filter-chip bucket a post belongs to.
+function classifyPostStatus(post: SocialPost): string {
+  const scheduled = post.scheduledAt ? new Date(post.scheduledAt) : null;
+  if (scheduled) return scheduled.getTime() > Date.now() ? 'scheduled' : 'pastdue';
+  if (post.postType === 'video') {
+    if (post.renderedVideoUrl) return 'created';
+    const ageMs = Date.now() - new Date(post.createdAt || 0).getTime();
+    if (ageMs < 3 * 60 * 1000) return 'rendering';
+  }
+  return 'draft';
+}
 
 export default function SocialMarketing() {
   const { data, isLoading } = useSocialPosts();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<TabKey>('all');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [delTarget, setDelTarget] = useState<SocialPost | null>(null);
-  const [toastMsg,  setToastMsg]  = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
 
   const posts = data || [];
 
-  // Tab counts always reflect total posts (not filtered by search).
-  const counts = useMemo(() => ({
-    all:     posts.length,
-    drafts:  posts.filter((p) => p.status === 'draft').length,
-    created: posts.filter((p) => p.status !== 'draft').length,
-  }), [posts]);
-
   const filtered = useMemo(() => {
     let list = posts;
-    if (tab === 'drafts')       list = list.filter((p) => p.status === 'draft');
-    else if (tab === 'created') list = list.filter((p) => p.status !== 'draft');
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter((p) =>
-        (p.listingAddr || '').toLowerCase().includes(q)
-        || (p.listingCity || '').toLowerCase().includes(q));
+    if (statusFilter !== 'all') list = list.filter((p) => classifyPostStatus(p) === statusFilter);
+    const q = search.trim().toLowerCase();
+    if (q) {
+      list = list.filter((p) => ((p.listingAddr || '').toLowerCase().includes(q)
+        || (p.listingCity || '').toLowerCase().includes(q)
+        || (p.caption || '').toLowerCase().includes(q)));
     }
     return list;
-  }, [posts, tab, search]);
+  }, [posts, statusFilter, search]);
+
+  // Filter chip counts — recomputed on every recent change so chip
+  // badges stay in sync as posts move between buckets.
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: posts.length, draft: 0, rendering: 0, created: 0, scheduled: 0, pastdue: 0 };
+    posts.forEach((p) => { const k = classifyPostStatus(p); c[k] = (c[k] || 0) + 1; });
+    return c;
+  }, [posts]);
 
   const confirmDelete = async () => {
     if (!delTarget) return;
@@ -96,136 +132,144 @@ export default function SocialMarketing() {
     }
   };
 
+  // Pull 3 photos for the hero from the first post that has a
+  // primary photo (closest analog without a real Listings API on
+  // 5174 — the original uses listings[0].photos[0..2]).
+  const heroPhotos = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const p of posts) {
+      if (p.primaryPhoto && !seen.has(p.primaryPhoto)) {
+        out.push(p.primaryPhoto); seen.add(p.primaryPhoto);
+      }
+      if (out.length === 3) break;
+    }
+    return out;
+  }, [posts]);
+
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'auto' }}>
-      <div style={{ padding: '20px 24px 28px' }}>
-        {/* ── Purple Studio hero ─────────────────────────────── */}
+    <div style={{ flex: 1, padding: '36px 36px 60px', background: '#f8fafc', minHeight: 0, overflow: 'auto' }}>
+      {/* ── Hero band ──────────────────────────────────────────── */}
+      <div style={{
+        borderRadius: 16, padding: '28px 36px 30px',
+        background: 'linear-gradient(135deg, #5a52e0 0%, #8b5cf6 60%, #6366f1 100%)',
+        color: '#fff', position: 'relative', overflow: 'hidden',
+        boxShadow: '0 12px 40px rgba(90,82,224,.25)',
+      }}>
+        {/* Soft radial gradients for the "shine" — same as original */}
         <div style={{
-          background: 'linear-gradient(135deg, #6b5fe2 0%, #8b7df0 60%, #a99af5 100%)',
-          borderRadius: 14,
-          padding: '32px 36px',
-          color: '#fff', position: 'relative', overflow: 'hidden',
-          marginBottom: 28,
-          boxShadow: '0 6px 18px rgba(90,82,224,.18)',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 32 }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                fontSize: 11, fontWeight: 700,
-                color: 'rgba(255,255,255,.85)',
-                letterSpacing: '.4px', textTransform: 'uppercase',
-                marginBottom: 18,
-              }}>
-                <Ic name="Sparkles" size={13} style={{ color: '#fbbf24' }} />
-                <span>Social Media Studio</span>
-              </div>
-              <h1 style={{
-                margin: 0, marginBottom: 14,
-                fontSize: 26, fontWeight: 700, lineHeight: 1.2,
-                color: '#fff', maxWidth: 640,
-              }}>
-                Turn any listing into a polished social post in 60 seconds.
-              </h1>
-              <p style={{
-                margin: 0, marginBottom: 22, maxWidth: 640,
-                fontSize: 13.5, lineHeight: 1.6,
-                color: 'rgba(255,255,255,.9)',
-              }}>
-                AI powered builder uses existing listing information to automatically create a
-                professional high resolution 60 frame per second video with music and voice
-                narration. AI writes the post and narration from your property description that
-                you can choose to edit and post to Instagram, Facebook and TikTok with the click
-                of a button.
-              </p>
-              <button onClick={() => setComposerOpen(true)} style={{
-                display: 'inline-flex', alignItems: 'center', gap: 8,
-                padding: '11px 22px', borderRadius: 999,
-                background: '#fff', color: '#5a52e0',
-                fontSize: 13, fontWeight: 700,
-                border: 'none', cursor: 'pointer',
-                boxShadow: '0 2px 6px rgba(0,0,0,.08)',
-              }}>
-                <Ic name="Send" size={14} />
-                Create New Post
-              </button>
-            </div>
+          position: 'absolute', inset: 0,
+          backgroundImage: 'radial-gradient(circle at 80% 20%, rgba(244,189,88,.18), transparent 50%), radial-gradient(circle at 10% 90%, rgba(255,255,255,.12), transparent 40%)',
+          pointerEvents: 'none',
+        }} />
 
-            {/* Right side: connected accounts cluster */}
-            <div style={{ flexShrink: 0, textAlign: 'center' }}>
-              <div style={{
-                fontSize: 10, fontWeight: 700,
-                color: 'rgba(255,255,255,.75)',
-                letterSpacing: '.5px', textTransform: 'uppercase',
-                marginBottom: 14, marginTop: 8,
-              }}>Connected Accounts</div>
-              <div style={{ display: 'flex', gap: 14, justifyContent: 'center' }}>
-                <PlatformBadge platform="instagram" />
-                <PlatformBadge platform="facebook" />
-                <PlatformBadge platform="tiktok" />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* ── Recent Posts header row ─────────────────────────── */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 14 }}>
-          <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: TXTNAME }}>Recent Posts</h2>
-          <span style={{ fontSize: 12, color: TXTSUB, fontWeight: 500 }}>· {counts.all}</span>
-        </div>
-
-        {/* ── Filter pills + search + Performance ─────────────── */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 18 }}>
-          <FilterPill active={tab === 'all'}     dotColor="#5a52e0" onClick={() => setTab('all')}     label="All"     count={counts.all} />
-          <FilterPill active={tab === 'drafts'}  dotColor="#94a3b8" onClick={() => setTab('drafts')}  label="Drafts"  count={counts.drafts} />
-          <FilterPill active={tab === 'created'} dotColor="#22c55e" onClick={() => setTab('created')} label="Created" count={counts.created} />
-
-          <div style={{ flex: 1 }} />
-
-          <div style={{ position: 'relative', width: 220 }}>
-            <Ic name="Search" size={13} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', pointerEvents: 'none' }} />
-            <input
-              value={search} onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by address…"
-              style={{
-                width: '100%', boxSizing: 'border-box',
-                paddingLeft: 30, paddingRight: 10, height: 32,
-                borderRadius: 999, border: '1px solid #e2e8f0',
-                fontSize: 12, outline: 'none', background: '#fff',
-                fontFamily: "'Open Sans',sans-serif", color: TXT,
-              }}
-            />
-          </div>
-
-          <button style={{
-            display: 'inline-flex', alignItems: 'center', gap: 6,
-            padding: '0 14px', height: 32, borderRadius: 999,
-            background: '#fff', color: TXTNAME,
-            fontSize: 12, fontWeight: 600,
-            border: '1px solid #e2e8f0', cursor: 'pointer',
-          }}
-                  onClick={() => setToastMsg('Performance dashboard ports next — use port 8000 for full analytics.')}>
-            <Ic name="Activity" size={13} />
-            Performance
-          </button>
-        </div>
-
-        {/* ── Horizontal scrolling card row ───────────────────── */}
-        {isLoading ? (
-          <div style={{ padding: 60, color: TXTSUB, fontSize: 13, textAlign: 'center' }}>Loading posts…</div>
-        ) : filtered.length === 0 ? (
-          <EmptyState tab={tab} onNewPost={() => setComposerOpen(true)} />
-        ) : (
+        {/* Title bar — "✨ SOCIAL MEDIA STUDIO" tracked uppercase with fading divider */}
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 7, marginBottom: 18 }}>
+          <Ic name="Stars" size={22} style={{ color: '#f4bd58' }} />
           <div style={{
-            display: 'flex', gap: 14, overflowX: 'auto',
-            paddingBottom: 12, paddingRight: 4,
-          }}>
-            {filtered.map((p) => <PostCard key={p.id} post={p} onDelete={() => setDelTarget(p)} onPlay={() => setToastMsg('Video preview ports next — use port 8000.')} />)}
+            fontSize: 11.5, fontWeight: 800, letterSpacing: '2.5px',
+            color: 'rgba(255,255,255,.95)', textTransform: 'uppercase',
+            whiteSpace: 'nowrap', textShadow: '0 1px 2px rgba(0,0,0,.18)',
+          }}>Social Media Studio</div>
+          <div style={{ flex: 1, height: 1, background: 'linear-gradient(90deg, rgba(255,255,255,.32), rgba(255,255,255,0))' }} />
+        </div>
+
+        {/* Headline + paragraph (left) + 3 phone images (right) */}
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 32, flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 280 }}>
+            <h1 style={{
+              fontSize: 30, fontWeight: 800, lineHeight: 1.15,
+              letterSpacing: '-0.02em', margin: 0, marginBottom: 12,
+            }}>Turn any listing into a polished social post in 60&nbsp;seconds.</h1>
+            <p style={{
+              fontSize: 14, lineHeight: 1.55, margin: 0, opacity: .92, maxWidth: 720,
+              textWrap: 'balance' as React.CSSProperties['textWrap'],
+            }}>
+              AI powered builder uses existing listing information to automatically create a
+              professional high resolution 60 frame per second video with music and voice
+              narration. AI writes the post and narration from your property description that
+              you can choose to edit and post to Instagram, Facebook and TikTok with the click
+              of a button.
+            </p>
+          </div>
+          {/* 3 staggered phone-shaped photos — same as the original.
+              translateY makes the middle one pop forward, the right one
+              slightly raised — keeps the trio from reading as a flat row. */}
+          <div style={{ display: 'flex', gap: 10, flexShrink: 0 }}>
+            {heroPhotos.map((url, i) => (
+              <div key={i} style={{
+                width: 84, aspectRatio: '9 / 16', borderRadius: 8,
+                backgroundImage: `url("${url}")`,
+                backgroundSize: 'cover', backgroundPosition: 'center',
+                boxShadow: '0 8px 18px rgba(0,0,0,.3)',
+                border: '1px solid rgba(255,255,255,.2)',
+                transform: i === 1 ? 'translateY(-12px)' : i === 2 ? 'translateY(-6px)' : 'none',
+                transition: 'transform .3s',
+              }} />
+            ))}
+          </div>
+        </div>
+
+        {/* Bottom row: Create New Post (left), Connected Accounts (right) */}
+        <div style={{
+          position: 'relative', marginTop: 26,
+          display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between',
+          gap: 24, flexWrap: 'wrap',
+        }}>
+          <button onClick={() => setComposerOpen(true)} style={{
+            background: '#fff', color: '#5a52e0', border: 'none',
+            padding: '14px 26px', borderRadius: 10,
+            fontSize: 14, fontWeight: 700, cursor: 'pointer',
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+            boxShadow: '0 8px 20px rgba(0,0,0,.18)', lineHeight: 1, marginBottom: 7,
+            transition: 'transform .15s, box-shadow .15s',
+          }}
+            onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 12px 28px rgba(0,0,0,.22)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = '0 8px 20px rgba(0,0,0,.18)'; }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f4bd58" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginLeft: -5 }}>
+              <line x1="22" y1="2" x2="11" y2="13" />
+              <polygon points="22 2 15 22 11 13 2 9 22 2" />
+            </svg>
+            <span>Create New Post</span>
+          </button>
+          <div style={{ width: 272, display: 'flex', justifyContent: 'center' }}>
+            <HeroConnectedAccounts />
+          </div>
+        </div>
+      </div>
+
+      {/* ── Recent Posts ────────────────────────────────────────── */}
+      <div style={{ marginTop: 36 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+          <h2 style={{ fontSize: 14, fontWeight: 700, color: '#0f1720', margin: 0, letterSpacing: '.2px' }}>
+            Recent Posts {posts.length > 0 && <span style={{ color: '#64748b', fontWeight: 500, marginLeft: 6 }}>· {posts.length}</span>}
+          </h2>
+        </div>
+
+        {/* Filters only when there's enough to filter through */}
+        {posts.length >= 3 && (
+          <PostFilters
+            statusFilter={statusFilter} onStatusChange={setStatusFilter}
+            query={search} onQueryChange={setSearch}
+            counts={counts}
+            onOpenReport={() => setToastMsg('Performance report ports next — use port 8000 for full analytics.')}
+          />
+        )}
+
+        {isLoading ? (
+          <div style={{ padding: 60, color: '#64748b', fontSize: 13, textAlign: 'center' }}>Loading posts…</div>
+        ) : posts.length === 0 ? (
+          <EmptyState onNewPost={() => setComposerOpen(true)} />
+        ) : filtered.length === 0 ? (
+          <FilterEmptyState onClear={() => { setStatusFilter('all'); setSearch(''); }} />
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14 }}>
+            {filtered.map((p) => <PostCard key={p.id} post={p} onDelete={() => setDelTarget(p)} onOpen={() => setToastMsg('Post detail panel ports next — use port 8000.')} />)}
           </div>
         )}
       </div>
 
-      {/* ── Modals ────────────────────────────────────────────── */}
+      {/* ── Modals ──────────────────────────────────────────────── */}
       {composerOpen && (
         <SocialPostComposer
           onClose={() => setComposerOpen(false)}
@@ -236,18 +280,15 @@ export default function SocialMarketing() {
           }}
         />
       )}
-
       <ConfirmModal
         open={!!delTarget}
-        title="Delete Post"
-        iconName="Trash"
+        title="Delete Post" iconName="Trash"
         itemName={delTarget?.listingAddr || delTarget?.id}
         message="This will remove the post and its render. Cannot be undone."
         destructive
         onClose={() => setDelTarget(null)}
         onConfirm={confirmDelete}
       />
-
       {toastMsg && (
         <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 1500 }}>
           <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />
@@ -257,309 +298,369 @@ export default function SocialMarketing() {
   );
 }
 
-// ── PlatformBadge — gold-ringed circle on the hero ──────────
-function PlatformBadge({ platform }: { platform: 'instagram' | 'facebook' | 'tiktok' }) {
-  const sz = 52;
-  const bg = platform === 'instagram' ? 'linear-gradient(135deg, #fbb645 0%, #e1306c 60%, #c13584 100%)'
-            : platform === 'facebook'  ? '#1877f2'
-            :                            '#000';
-  // Simple per-platform glyph — purely visual, no real link semantics
-  // (the original is the same: just an indicator of connected state).
-  const glyph = platform === 'instagram'
-    ? <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" /><circle cx="12" cy="12" r="5" /><circle cx="17.5" cy="6.5" r="1.5" fill="#fff" stroke="none" /></svg>
-    : platform === 'facebook'
-      ? <svg width={22} height={22} viewBox="0 0 24 24" fill="#fff"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" /></svg>
-      : <svg width={22} height={22} viewBox="0 0 24 24" fill="#fff"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005.8 20.1a6.34 6.34 0 0010.86-4.43v-7a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1-.1z" /></svg>;
+// ── HeroConnectedAccounts ──────────────────────────────────
+// Cluster shown on the bottom-right of the hero. Matches the
+// original's structure: small label + row of 56×56 round chips
+// with gold ring + glow (connected style). For 5174 the chips
+// always render as connected — real OAuth handshake belongs in
+// a follow-up port.
+function HeroConnectedAccounts() {
   return (
-    <div style={{
-      width: sz, height: sz, borderRadius: '50%',
-      background: bg,
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      border: '2px solid #fbbf24',
-      boxShadow: '0 2px 6px rgba(0,0,0,.18)',
-    }}>{glyph}</div>
-  );
-}
-
-// ── FilterPill — pill-shaped tab w/ count ──────────────────
-function FilterPill({ active, dotColor, label, count, onClick }: {
-  active: boolean; dotColor: string; label: string; count: number;
-  onClick: () => void;
-}) {
-  return (
-    <button onClick={onClick} style={{
-      display: 'inline-flex', alignItems: 'center', gap: 8,
-      padding: '5px 14px', height: 32, borderRadius: 999,
-      background: active ? '#fff' : 'transparent',
-      border: active ? '1px solid #e2e8f0' : '1px solid #e2e8f0',
-      color: TXTNAME, fontSize: 12, fontWeight: active ? 600 : 500,
-      cursor: 'pointer', boxShadow: active ? '0 1px 2px rgba(0,0,0,.04)' : 'none',
-      transition: 'background .12s',
-    }}>
-      <span style={{ width: 6, height: 6, borderRadius: '50%', background: dotColor }} />
-      <span>{label}</span>
-      <span style={{ color: TXTSUB, fontWeight: 500 }}>{count}</span>
-    </button>
-  );
-}
-
-// ── EmptyState ─────────────────────────────────────────────
-function EmptyState({ tab, onNewPost }: { tab: TabKey; onNewPost: () => void }) {
-  const messages: Record<TabKey, { title: string; sub: string }> = {
-    all:     { title: 'No posts yet',         sub: 'Create your first social post above to get started.' },
-    drafts:  { title: 'No drafts',            sub: 'Save a post as a draft to come back to it later.' },
-    created: { title: 'No created posts yet', sub: 'Created posts appear here once you finish the composer.' },
-  };
-  const { title, sub } = messages[tab];
-  return (
-    <div style={{
-      padding: 40, display: 'flex', alignItems: 'center', justifyContent: 'center',
-    }}>
+    <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
       <div style={{
-        maxWidth: 420, textAlign: 'center',
-        background: '#fff', border: '1px solid #e2e8f0',
-        borderRadius: 12, padding: 36,
-      }}>
-        <div style={{
-          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-          width: 48, height: 48, borderRadius: '50%',
-          background: '#eef0ff', marginBottom: 16, color: '#5a52e0',
-        }}>
-          <Ic name="Share2" size={22} />
+        fontSize: 11, color: 'rgba(255,255,255,.85)', fontWeight: 700,
+        letterSpacing: '.6px', textTransform: 'uppercase',
+      }}>Connected Accounts</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 22 }}>
+        <ChipBadge platform="instagram" />
+        <ChipBadge platform="facebook" />
+        <ChipBadge platform="tiktok" />
+      </div>
+    </div>
+  );
+}
+function ChipBadge({ platform }: { platform: 'instagram' | 'facebook' | 'tiktok' }) {
+  return (
+    <div style={{
+      width: 56, height: 56, borderRadius: '50%',
+      background: 'rgba(244,189,88,.18)',
+      border: '2px solid #f4bd58',
+      color: '#fff',
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      boxShadow: '0 4px 14px rgba(244,189,88,.35)',
+    }}><PlatformGlyph platform={platform} size={26} /></div>
+  );
+}
+
+// ── PostFilters ────────────────────────────────────────────
+// Status pill row + search + Performance — ported from
+// SocialPostFilters in the original (line 10139).
+function PostFilters({ statusFilter, onStatusChange, query, onQueryChange, counts, onOpenReport }: {
+  statusFilter: string;
+  onStatusChange: (v: string) => void;
+  query: string;
+  onQueryChange: (v: string) => void;
+  counts: Record<string, number>;
+  onOpenReport: () => void;
+}) {
+  const TABS: Array<{ key: string; label: string; color: string }> = [
+    { key: 'all',       label: 'All',       color: '#5a52e0' },
+    { key: 'draft',     label: 'Drafts',    color: '#64748b' },
+    { key: 'rendering', label: 'Creating',  color: '#f59e0b' },
+    { key: 'created',   label: 'Created',   color: '#16a34a' },
+    { key: 'scheduled', label: 'Scheduled', color: '#b45309' },
+    { key: 'pastdue',   label: 'Past due',  color: '#dc2626' },
+  ];
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+      gap: 14, marginBottom: 14, flexWrap: 'wrap',
+    }}>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {TABS.map((t) => {
+          const active = statusFilter === t.key;
+          const count = counts[t.key] || 0;
+          if (count === 0 && t.key !== 'all' && !active) return null;
+          return (
+            <button key={t.key} onClick={() => onStatusChange(t.key)} style={{
+              padding: '6px 12px',
+              background: active ? '#fff' : 'transparent',
+              color: active ? '#0f1720' : '#64748b',
+              border: '1px solid ' + (active ? '#5a52e0' : '#e2e8f0'),
+              borderRadius: 20,
+              fontSize: 11.5, fontWeight: active ? 700 : 600,
+              cursor: 'pointer', transition: 'all .15s',
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+              boxShadow: active ? '0 2px 8px rgba(90,82,224,.15)' : 'none',
+            }}>
+              <span style={{ width: 7, height: 7, borderRadius: '50%', background: t.color }} />
+              <span>{t.label}</span>
+              <span style={{
+                fontSize: 10, color: active ? '#5a52e0' : '#94a3b8',
+                fontWeight: 700, minWidth: 12, textAlign: 'center',
+              }}>{count}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '0 0 auto' }}>
+        <div style={{ position: 'relative', flex: '0 0 auto', minWidth: 200, maxWidth: 280 }}>
+          <span style={{
+            position: 'absolute', top: '50%', left: 10, transform: 'translateY(-50%)',
+            display: 'flex', pointerEvents: 'none', color: '#94a3b8',
+          }}><Ic name="Search" size={13} /></span>
+          <input
+            type="text" value={query} onChange={(e) => onQueryChange(e.target.value)}
+            placeholder="Search by address…"
+            style={{
+              width: '100%', padding: '7px 12px 7px 30px',
+              background: '#fff', border: '1px solid #e2e8f0',
+              borderRadius: 20, fontSize: 12, color: '#0f1720',
+              outline: 'none', boxSizing: 'border-box',
+              transition: 'border-color .15s, box-shadow .15s',
+            }}
+            onFocus={(e) => { e.currentTarget.style.borderColor = '#5a52e0'; e.currentTarget.style.boxShadow = '0 0 0 3px rgba(90,82,224,.12)'; }}
+            onBlur={(e) => { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.boxShadow = 'none'; }}
+          />
+          {query && (
+            <button onClick={() => onQueryChange('')} title="Clear search" style={{
+              position: 'absolute', top: '50%', right: 8, transform: 'translateY(-50%)',
+              width: 18, height: 18, borderRadius: '50%',
+              border: 'none', background: '#e2e8f0', color: '#64748b',
+              cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0,
+            }}><Ic name="X" size={10} /></button>
+          )}
         </div>
-        <h2 style={{ margin: '0 0 8px', fontSize: 16, fontWeight: 600, color: TXTNAME }}>{title}</h2>
-        <p style={{ margin: '0 0 18px', color: TXTSUB, fontSize: 13, lineHeight: 1.5 }}>{sub}</p>
-        <button onClick={onNewPost} style={{
-          display: 'inline-flex', alignItems: 'center', gap: 6,
-          padding: '8px 18px', borderRadius: 999,
-          background: '#5a52e0', color: '#fff',
-          fontSize: 12, fontWeight: 700, border: 'none', cursor: 'pointer',
-        }}>
-          <Ic name="Send" size={13} />
-          Create New Post
+        <button onClick={onOpenReport} title="Open the cross-post performance report" style={{
+          display: 'inline-flex', alignItems: 'center', gap: 7,
+          padding: '7px 14px', fontSize: 12, fontWeight: 600,
+          letterSpacing: '.02em', border: '1px solid #d6d9e0',
+          borderRadius: 20, background: '#fff', color: '#475569',
+          cursor: 'pointer', whiteSpace: 'nowrap', flex: '0 0 auto',
+          transition: 'all .15s',
+        }}
+          onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#5a52e0'; e.currentTarget.style.color = '#5a52e0'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#d6d9e0'; e.currentTarget.style.color = '#475569'; }}>
+          <Ic name="Signal" size={13} /> Performance
         </button>
       </div>
     </div>
   );
 }
 
-// ── PostCard — portrait card matching the original layout ──
-// Structure (top→bottom):
-//  1. Photo area (3:4 aspect)
-//     - Status pill TL (DRAFT / CREATED / POSTED / FAILED variants)
-//     - Platform icons row BELOW the status pill (only for non-draft)
-//     - Action icons TR (Play / Download / Delete)
-//     - Center icon — varies by status:
-//         · CREATED   → paper plane (ready to post)
-//         · POSTED    → check mark   (success)
-//         · POST FAILED → refresh   (retry available)
-//         · CREATE FAILED → question (render failed)
-//         · DRAFT / SCHEDULED → no center icon
-//  2. Footer (white)
-//     - Address (bold)
-//     - Verb + date ("Created May 27", "Posted May 23", etc.)
-//     - Thin divider
-//     - "Video · 50s · 8 Photos" metadata
-//
-// NO platform dots in the footer — those live UNDER the status
-// pill on the photo, only when the post has actually been
-// configured for posting (status != 'draft').
-function PostCard({ post, onDelete, onPlay }: {
+// ── Empty states ───────────────────────────────────────────
+function EmptyState({ onNewPost }: { onNewPost: () => void }) {
+  return (
+    <div style={{ padding: '50px 20px', textAlign: 'center', background: '#fff', borderRadius: 12, border: '1px dashed #cbd5e1', color: '#64748b' }}>
+      <div style={{
+        width: 64, height: 64, margin: '0 auto 14px', borderRadius: '50%',
+        background: 'linear-gradient(135deg, #ede9fe 0%, #c4b5fd 100%)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        color: '#5a52e0', boxShadow: '0 4px 12px rgba(90,82,224,.18)',
+      }}><Ic name="Stars" size={28} /></div>
+      <div style={{ fontSize: 14, fontWeight: 600, color: '#0f1720', marginBottom: 4 }}>No posts yet</div>
+      <div style={{ fontSize: 12.5, maxWidth: 360, margin: '0 auto 14px' }}>
+        Click <b>Create New Post</b> above to turn any listing into an animated social post in under a minute.
+      </div>
+      <button onClick={onNewPost} style={{
+        padding: '7px 14px', background: '#5a52e0', border: 'none', color: '#fff',
+        borderRadius: 6, fontSize: 11.5, fontWeight: 700, cursor: 'pointer',
+      }}>Create New Post</button>
+    </div>
+  );
+}
+function FilterEmptyState({ onClear }: { onClear: () => void }) {
+  return (
+    <div style={{ padding: '40px 20px', textAlign: 'center', background: '#fff', borderRadius: 12, border: '1px dashed #cbd5e1', color: '#64748b' }}>
+      <div style={{
+        width: 48, height: 48, margin: '0 auto 12px', borderRadius: '50%',
+        background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center',
+        color: '#94a3b8',
+      }}><Ic name="Search" size={22} /></div>
+      <div style={{ fontSize: 13, fontWeight: 600, color: '#0f1720', marginBottom: 4 }}>No posts match those filters</div>
+      <div style={{ fontSize: 12, marginBottom: 12 }}>Try a different status or clear the search.</div>
+      <button onClick={onClear} style={{
+        padding: '7px 14px', background: '#fff',
+        border: '1px solid #5a52e0', color: '#5a52e0',
+        borderRadius: 6, fontSize: 11.5, fontWeight: 700, cursor: 'pointer',
+      }}>Clear filters</button>
+    </div>
+  );
+}
+
+// ── PostCard — dark navy with overlay text (matches original) ─
+function PostCard({ post, onDelete, onOpen }: {
   post: SocialPost;
   onDelete: () => void;
-  onPlay: () => void;
+  onOpen: () => void;
 }) {
+  const status = classifyPostStatus(post);
   const isVideo = post.postType === 'video';
-  const status = (post.status || 'draft').toLowerCase();
-  const pill = (() => {
-    if (status === 'draft')     return { label: 'DRAFT',         bg: '#94a3b8' };
-    if (status === 'created')   return { label: 'CREATED',       bg: '#f4bd58' };
-    if (status === 'scheduled') return { label: 'SCHEDULED',     bg: '#3b82f6' };
-    if (status === 'published' || status === 'posted')
-                                return { label: 'POSTED',        bg: '#22c55e' };
-    if (status === 'create_failed' || status === 'render_failed')
-                                return { label: 'CREATE FAILED', bg: '#ef4444' };
-    if (status === 'post_failed' || status === 'publish_failed' || status === 'failed')
-                                return { label: 'POST FAILED',   bg: '#ef4444' };
-    return { label: status.toUpperCase().replace(/_/g, ' '), bg: '#5a52e0' };
+  const isPhoto = post.postType === 'photo';
+  const isCarousel = post.postType === 'carousel';
+
+  // Status token map — same colors + labels as the original
+  // (STATUS_TOKENS at line 6204 of the source).
+  const STATUS_TOKENS: Record<string, { bg: string; color: string; label: string }> = {
+    draft:          { bg: 'rgba(15,23,32,.78)',  color: '#fff',    label: 'Saved Draft' },
+    rendering:      { bg: 'rgba(90,82,224,.95)', color: '#fff',    label: 'Creating' },
+    failed:         { bg: 'rgba(220,38,38,.92)', color: '#fff',    label: 'Create Failed' },
+    created:        { bg: 'rgba(244,189,88,.97)', color: '#1a2029', label: 'Created' },
+    publishing:     { bg: 'rgba(90,82,224,.95)', color: '#fff',    label: 'Posting' },
+    publish_failed: { bg: 'rgba(220,38,38,.92)', color: '#fff',    label: 'Post Failed' },
+    published:      { bg: '#16a34a',             color: '#fff',    label: 'Posted' },
+    scheduled:      { bg: 'rgba(244,189,88,.97)', color: '#1a2029', label: 'Scheduled' },
+    pastdue:        { bg: 'rgba(220,38,38,.92)', color: '#fff',    label: 'Past due' },
+  };
+  // Map post.status from the API (some posts have status="published" /
+  // "posted" / "publish_failed" etc.) to the classifyPostStatus output.
+  const tok = STATUS_TOKENS[
+    post.status === 'published' || post.status === 'posted' ? 'published'
+    : post.status === 'publish_failed' || post.status === 'post_failed' || post.status === 'failed' ? 'publish_failed'
+    : status
+  ] || STATUS_TOKENS.draft;
+
+  // Photo count + duration computation — ports the original's logic
+  // (line 6259 of the source). Slot is per-tone; crossfade is 20%.
+  const photoCount = (post.photoOrder || []).filter((p) => p && p.included).length
+                  || (post.photoOrder || []).length || 8;
+  const slot = post.tone === 'energetic' ? 6000 : post.tone === 'luxury' ? 9000 : 7500;
+  const crossfade = slot * 0.20;
+  const videoSec = Math.max(1, Math.round((photoCount * slot - Math.max(0, photoCount - 1) * crossfade) / 1000));
+  const carouselSec = Math.round(slot * photoCount / 1000);
+  const subtitle = isPhoto
+    ? 'Single Photo'
+    : isCarousel
+      ? `Carousel · ${carouselSec}s · ${photoCount} ${photoCount === 1 ? 'Photo' : 'Photos'}`
+      : `Video · ${videoSec}s · ${photoCount} ${photoCount === 1 ? 'Photo' : 'Photos'}`;
+
+  // Date label — verb adapts to lifecycle
+  const date = (() => {
+    if (status === 'scheduled' && post.scheduledAt) return { label: 'Scheduled', ts: post.scheduledAt };
+    if ((post.status === 'published' || post.status === 'posted') && post.firstPublishedAt) return { label: 'Posted', ts: post.firstPublishedAt };
+    if (post.status === 'publish_failed' || post.status === 'post_failed') return { label: 'Failed', ts: post.updatedAt || post.createdAt || '' };
+    return { label: 'Created', ts: post.createdAt || '' };
+  })();
+  const dateStr = (() => {
+    if (!date.ts) return '';
+    try { return new Date(date.ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
+    catch { return ''; }
   })();
 
-  // Center icon — represents the post's lifecycle state. Only shown
-  // for non-draft posts (drafts don't have a meaningful action state).
-  const centerIcon: React.ReactNode = (() => {
-    if (status === 'draft' || status === 'scheduled') return null;
-    if (status === 'created') {
-      // Paper plane — "created, ready to post"
-      return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>;
-    }
-    if (status === 'published' || status === 'posted') {
-      // Check — "posted successfully"
-      return <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>;
-    }
-    if (status === 'create_failed' || status === 'render_failed') {
-      // Question — "create / render failed"
-      return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>;
-    }
-    if (status === 'post_failed' || status === 'publish_failed' || status === 'failed') {
-      // Refresh — "retry available"
-      return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="1 4 1 10 7 10" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" /></svg>;
-    }
-    return null;
+  // Center icon — varies by lifecycle (matches the original's
+  // center-button glyph map: Edit/Send/CheckSquare/RotateCcw).
+  const centerIcon = (() => {
+    if (status === 'draft')     return <Ic name="Edit" size={18} style={{ color: '#fff' }} />;
+    if (status === 'rendering') return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" style={{ animation: 'spin 1.2s linear infinite' }}><path d="M21 12a9 9 0 11-6.219-8.56" /></svg>;
+    if (post.status === 'published' || post.status === 'posted') return <Ic name="CheckSquare" size={20} style={{ color: '#fff' }} />;
+    if (post.status === 'publish_failed' || post.status === 'post_failed' || status === 'pastdue') return <Ic name="RotateCcw" size={18} style={{ color: '#fff' }} />;
+    // Created / Scheduled — Send icon (ready to post)
+    return <Ic name="Send" size={18} style={{ color: '#fff' }} />;
   })();
 
-  const photoCount = (post.photoOrder || []).filter((p) => p.included).length || 8;
-  const durationSec = post.renderedVideoDurationMs ? Math.round(post.renderedVideoDurationMs / 1000) : (isVideo ? 50 : 0);
-
-  const date = post.firstPublishedAt || post.scheduledAt || post.createdAt || '';
-  const dateLabel = (() => {
-    if (!date) return '—';
-    try {
-      const d = new Date(date);
-      const ms = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      const verb = status === 'draft' ? 'Created'
-                  : status === 'scheduled' ? 'Scheduled'
-                  : (status === 'posted' || status === 'published') ? 'Posted'
-                  : status.includes('failed') ? 'Failed'
-                  : 'Created';
-      return `${verb} ${ms}`;
-    } catch { return '—'; }
-  })();
-
-  // Platform icons shown only when the post has been configured for
-  // posting (not a pure draft). Sits directly under the status pill.
-  const showPlatforms = status !== 'draft' && post.platforms && post.platforms.length > 0;
+  const [hover, setHover] = useState(false);
 
   return (
-    <div style={{
-      flexShrink: 0, width: 200,
-      borderRadius: 10, overflow: 'hidden',
-      background: '#0f1720',
-      border: '1px solid #e2e8f0',
-      boxShadow: '0 1px 3px rgba(0,0,0,.06)',
-      display: 'flex', flexDirection: 'column',
-    }}>
-      <div style={{ position: 'relative', aspectRatio: '3/4', overflow: 'hidden' }}>
-        {post.primaryPhoto && (
-          <img src={post.primaryPhoto} alt={post.listingAddr || ''} style={{
-            width: '100%', height: '100%', objectFit: 'cover', display: 'block',
-          }} />
-        )}
-        {/* Status pill TL + platform icons stacked under it */}
-        <div style={{ position: 'absolute', top: 8, left: 8, display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <div style={{
-            background: pill.bg, color: '#fff',
-            fontSize: 9, fontWeight: 700,
-            padding: '4px 8px', borderRadius: 4,
-            letterSpacing: '.4px', alignSelf: 'flex-start',
-          }}>{pill.label}</div>
-          {showPlatforms && (
-            <div style={{ display: 'flex', gap: 3 }}>
-              {post.platforms!.slice(0, 4).map((pl) => <PlatformGlyph key={pl} platform={pl} />)}
-            </div>
-          )}
-        </div>
-        {/* Top-right action icons */}
-        <div style={{ position: 'absolute', top: 6, right: 6, display: 'flex', gap: 4 }}>
-          <IconBtn title="Play" onClick={onPlay}><svg width="10" height="10" viewBox="0 0 24 24" fill="#fff"><polygon points="5 3 19 12 5 21 5 3" /></svg></IconBtn>
-          <IconBtn title="Download" onClick={() => { /* future: render-download */ }}><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg></IconBtn>
-          <IconBtn title="Delete" onClick={onDelete}><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6" /></svg></IconBtn>
-        </div>
-        {/* Center status icon (varies by lifecycle) */}
-        {centerIcon && (
-          <div style={{
-            position: 'absolute', inset: 0,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            pointerEvents: 'none',
-          }}>
-            <div style={{
-              width: 48, height: 48, borderRadius: '50%',
-              background: 'rgba(0,0,0,.45)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>{centerIcon}</div>
-          </div>
-        )}
-      </div>
-      {/* Footer */}
-      <div style={{ padding: '10px 12px', background: '#fff' }}>
+    <div
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      style={{
+        background: '#1c2740',
+        border: '1px solid ' + (hover ? '#5a52e0' : '#2d3a55'),
+        borderRadius: 10, overflow: 'hidden',
+        position: 'relative', cursor: 'default',
+        transition: 'border-color .35s, box-shadow .35s',
+      }}>
+      {/* Photo area with bottom-up dark gradient overlay */}
+      <div style={{
+        aspectRatio: '9 / 12',
+        backgroundImage: post.primaryPhoto ? `url("${post.primaryPhoto}")` : 'none',
+        backgroundColor: '#0f1720',
+        backgroundSize: 'cover', backgroundPosition: 'center',
+        position: 'relative',
+      }}>
         <div style={{
-          fontSize: 12, fontWeight: 700, color: TXTNAME,
-          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-        }}>{post.listingAddr || 'Untitled'}</div>
+          position: 'absolute', inset: 0,
+          background: 'linear-gradient(to top, rgba(0,0,0,.85), transparent 50%)',
+          pointerEvents: 'none',
+        }} />
+
+        {/* Status pill TL */}
         <div style={{
-          fontSize: 10, color: TXTSUB, marginTop: 2,
-          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-        }}>{dateLabel}</div>
-        <div style={{
-          marginTop: 8, paddingTop: 8, borderTop: '1px solid #f1f5f9',
-          fontSize: 10, color: TXTSUB,
+          position: 'absolute', top: 10, left: 12,
+          background: tok.bg, color: tok.color,
+          fontSize: 10, fontWeight: 800,
+          padding: '4px 9px', borderRadius: 4,
+          letterSpacing: '.4px', textTransform: 'uppercase',
+        }}>{tok.label}</div>
+
+        {/* Trash button TR */}
+        <button title="Delete" onClick={(e) => { e.stopPropagation(); onDelete(); }} style={{
+          position: 'absolute', top: 8, right: 8,
+          width: 24, height: 24, borderRadius: 5,
+          background: 'rgba(0,0,0,.55)', border: 'none',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          cursor: 'pointer', color: '#fff',
         }}>
-          {isVideo ? `Video · ${durationSec}s · ${photoCount} Photos` : `Image · ${photoCount} Photos`}
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6" />
+          </svg>
+        </button>
+
+        {/* Center button — varies by lifecycle */}
+        <div style={{
+          position: 'absolute', inset: 0,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}>
+          <button onClick={(e) => { e.stopPropagation(); onOpen(); }} style={{
+            width: 48, height: 48, borderRadius: '50%',
+            background: 'rgba(0,0,0,.55)', border: '1px solid rgba(255,255,255,.18)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            cursor: 'pointer', color: '#fff',
+            transition: 'background .15s, transform .15s',
+          }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(90,82,224,.85)'; e.currentTarget.style.transform = 'scale(1.06)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(0,0,0,.55)'; e.currentTarget.style.transform = ''; }}>
+            {centerIcon}
+          </button>
+        </div>
+
+        {/* Address + date + subtitle — OVERLAY on photo (bottom-left) */}
+        <div style={{ position: 'absolute', bottom: 10, left: 12, right: 12, color: '#fff' }}>
+          <div style={{
+            fontSize: 11.5, fontWeight: 700, lineHeight: 1.25,
+            textShadow: '0 2px 6px rgba(0,0,0,.6)',
+            display: '-webkit-box',
+            WebkitLineClamp: 2 as unknown as number,
+            WebkitBoxOrient: 'vertical' as unknown as 'vertical',
+            overflow: 'hidden',
+          }}>{post.listingAddr || 'Untitled'}</div>
+          <div style={{
+            fontSize: 10, color: 'rgba(255,255,255,.85)',
+            marginTop: 4, textShadow: '0 1px 3px rgba(0,0,0,.6)',
+            display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap',
+          }}>
+            <span>{date.label}{dateStr ? ' ' + dateStr : ''}</span>
+            {/* Inline platform glyphs for posted state */}
+            {(post.status === 'published' || post.status === 'posted') && (post.platforms || []).slice(0, 3).map((pl) => (
+              <span key={pl} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ opacity: .55 }}>·</span>
+                <PlatformGlyph platform={pl} size={11} outlined />
+              </span>
+            ))}
+          </div>
+          <div style={{
+            fontSize: 10, color: 'rgba(255,255,255,.7)',
+            marginTop: 2, textShadow: '0 1px 3px rgba(0,0,0,.6)',
+          }}>{subtitle}</div>
         </div>
       </div>
     </div>
   );
 }
 
-// Small dark pill button used in the top-right of each card.
-function IconBtn({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button title={title} onClick={(e) => { e.stopPropagation(); onClick(); }} style={{
-      width: 22, height: 22, borderRadius: 4,
-      background: 'rgba(0,0,0,.45)', border: 'none',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      cursor: 'pointer', padding: 0,
-    }}>{children}</button>
-  );
-}
-
-// Small per-platform glyph that sits under the status pill on each
-// card. Matches the original — same dark rounded background, white
-// glyph for IG / FB / TT / LI. Indicates which platforms this post
-// is configured for (or attempted to post to / failed on).
-function PlatformGlyph({ platform }: { platform: string }) {
-  const sz = 18;
-  const wrap: React.CSSProperties = {
-    width: sz, height: sz, borderRadius: 4,
-    background: 'rgba(0,0,0,.6)',
-    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-  };
+// ── PlatformGlyph ──────────────────────────────────────────
+// Filled / outlined per-platform SVG icons. The original supports
+// both via an `outlined` prop (line 6945 of source). We do the same.
+function PlatformGlyph({ platform, size = 14, outlined = false }: { platform: string; size?: number; outlined?: boolean }) {
+  if (outlined) {
+    if (platform === 'instagram') return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" /><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z" /><line x1="17.5" y1="6.5" x2="17.51" y2="6.5" /></svg>;
+    if (platform === 'facebook')  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" /></svg>;
+    return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5" /></svg>;
+  }
   if (platform === 'instagram') {
     return (
-      <div style={wrap} title="Instagram">
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="2" y="2" width="20" height="20" rx="5" />
-          <circle cx="12" cy="12" r="5" />
-          <circle cx="17.5" cy="6.5" r="1.2" fill="#fff" stroke="none" />
-        </svg>
-      </div>
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 2.2c3.2 0 3.6 0 4.85.07 1.17.05 1.8.25 2.23.42a3.7 3.7 0 011.36.88 3.7 3.7 0 01.88 1.36c.17.43.37 1.06.42 2.23.07 1.25.07 1.65.07 4.85s0 3.6-.07 4.85c-.05 1.17-.25 1.8-.42 2.23a3.7 3.7 0 01-.88 1.36 3.7 3.7 0 01-1.36.88c-.43.17-1.06.37-2.23.42-1.25.07-1.65.07-4.85.07s-3.6 0-4.85-.07c-1.17-.05-1.8-.25-2.23-.42a3.7 3.7 0 01-1.36-.88 3.7 3.7 0 01-.88-1.36c-.17-.43-.37-1.06-.42-2.23C2.2 15.6 2.2 15.2 2.2 12s0-3.6.07-4.85c.05-1.17.25-1.8.42-2.23a3.7 3.7 0 01.88-1.36 3.7 3.7 0 011.36-.88c.43-.17 1.06-.37 2.23-.42C8.4 2.2 8.8 2.2 12 2.2zm0 2.7c-2.86 0-3.2 0-4.34.06-.95.04-1.46.2-1.8.34-.45.18-.78.4-1.12.74-.34.34-.56.67-.74 1.12-.14.34-.3.85-.34 1.8C5.6 8.8 5.6 9.14 5.6 12s0 3.2.06 4.34c.04.95.2 1.46.34 1.8.18.45.4.78.74 1.12.34.34.67.56 1.12.74.34.14.85.3 1.8.34 1.14.06 1.48.06 4.34.06s3.2 0 4.34-.06c.95-.04 1.46-.2 1.8-.34.45-.18.78-.4 1.12-.74.34-.34.56-.67.74-1.12.14-.34.3-.85.34-1.8.06-1.14.06-1.48.06-4.34s0-3.2-.06-4.34c-.04-.95-.2-1.46-.34-1.8a3 3 0 00-.74-1.12 3 3 0 00-1.12-.74c-.34-.14-.85-.3-1.8-.34C15.2 4.9 14.86 4.9 12 4.9zm0 1.6a5.5 5.5 0 110 11 5.5 5.5 0 010-11zm0 2.7a2.8 2.8 0 100 5.6 2.8 2.8 0 000-5.6zm5.7-3a1.3 1.3 0 110 2.6 1.3 1.3 0 010-2.6z" />
+      </svg>
     );
   }
   if (platform === 'facebook') {
-    return (
-      <div style={wrap} title="Facebook">
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="#fff">
-          <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-        </svg>
-      </div>
-    );
+    return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" /></svg>;
   }
   if (platform === 'tiktok') {
-    return (
-      <div style={wrap} title="TikTok">
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="#fff">
-          <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005.8 20.1a6.34 6.34 0 0010.86-4.43v-7a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1-.1z" />
-        </svg>
-      </div>
-    );
-  }
-  if (platform === 'linkedin') {
-    return (
-      <div style={wrap} title="LinkedIn">
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="#fff">
-          <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" />
-        </svg>
-      </div>
-    );
+    return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005.8 20.1a6.34 6.34 0 0010.86-4.43v-7a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1-.1z" /></svg>;
   }
   return null;
 }
