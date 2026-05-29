@@ -161,7 +161,6 @@ if $REBUILD_CRM_API; then
     # Step 2: kill anything still holding port 3000 (catches stale node processes
     # not owned by systemd — the source of the EADDRINUSE crash-loop)
     sudo_run "fuser -k 3000/tcp 2>/dev/null || true"
-    sudo_run "pkill -f 'node.*dist/server.js' 2>/dev/null || true"
     sleep 1
     # Step 3: start fresh
     sudo_run "systemctl start $CRM_SERVICE"
