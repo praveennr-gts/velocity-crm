@@ -7,7 +7,28 @@ import react from '@vitejs/plugin-react';
 // can A/B during the migration. CSS Modules support is built into Vite
 // — any *.module.css file is auto-scoped.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react({
+      // The legacy social-marketing port (src/legacy/social-marketing.tsx,
+      // 11k lines copied verbatim from crm/js/social-marketing.jsx) was
+      // originally compiled by Babel-standalone in the browser, which
+      // converts `const`/`let` to `var`. esbuild (Vite's default) keeps
+      // them as `const`, which enforces TDZ — and the legacy file
+      // intentionally references `useState`-bound consts inside earlier
+      // useEffect deps arrays, relying on Babel's hoisting. Run the
+      // block-scoping Babel transform on the legacy folder only so the
+      // verbatim copy keeps the original semantics. Rest of the app
+      // gets normal Vite transforms.
+      babel: {
+        plugins: [
+          // Match the original Babel-standalone behavior: const/let → var.
+          // @babel/plugin-transform-block-scoping resolves by name when
+          // run from inside @vitejs/plugin-react.
+          ['@babel/plugin-transform-block-scoping', { throwIfClosureRequired: false }],
+        ],
+      },
+    }),
+  ],
   server: {
     port: 5174,
     host: true,
