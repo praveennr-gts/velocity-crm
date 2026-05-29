@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../store/auth';
+import { vApi } from '../api/client';
 
 // Top navigation — uses the EXACT class names from the original
 // (.top-nav, .tn-logo, .tn-center, .tn-wrap, .tn-item, .tn-dd*, .tn-user)
@@ -32,8 +34,44 @@ export default function TopNav() {
   const { pathname } = useLocation();
   const user = useAuth((s) => s.user);
   const logout = useAuth((s) => s.logout);
+  const queryClient = useQueryClient();
   const [hovered, setHovered] = useState<string | null>(null);
   const [userOpen, setUserOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
+  // Reset demo data — same behavior as port 8000's "Reset Demo Data"
+  // menu item. window.confirm for the destructive warning keeps the
+  // implementation footprint tiny; we can swap to ConfirmModal once
+  // there's a parent that can host it. After success: clear local
+  // overlay caches + invalidate React Query so every page re-fetches
+  // fresh data immediately (no page reload required).
+  const handleReset = async () => {
+    if (resetting) return;
+    const ok = window.confirm(
+      'Reset demo data?\n\nThis wipes ALL of your contacts, activities, and leads, and rebuilds them from the canonical seed. Cannot be undone.'
+    );
+    if (!ok) return;
+    setResetting(true);
+    try {
+      const r = await vApi.resetDemo();
+      // Wipe legacy localStorage caches that would otherwise re-push
+      // stale state onto the server (same cleanup port 8000 does).
+      try { localStorage.removeItem('syncDismissed'); } catch { /* ignore */ }
+      try { localStorage.removeItem('velocity:social-posts'); } catch { /* ignore */ }
+      try { localStorage.removeItem('velocity:social-posts-seeded'); } catch { /* ignore */ }
+      try { localStorage.removeItem('velocity:inbox-last-opened'); } catch { /* ignore */ }
+      // Invalidate every query so dashboard / contacts / etc all re-fetch.
+      await queryClient.invalidateQueries();
+      const c = r.counts;
+      window.alert(`Reset complete — ${c.contacts} contacts, ${c.activities} activities, ${c.leads} leads`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Reset failed';
+      window.alert(msg);
+    } finally {
+      setResetting(false);
+      setUserOpen(false);
+    }
+  };
 
   const isActive = (item: typeof TN_ITEMS[number]) =>
     item.path === '/' ? pathname === '/' : pathname.startsWith(item.path);
@@ -91,7 +129,14 @@ export default function TopNav() {
         <button className="tn-user">{initials}</button>
         {userOpen && (
           <div className="tn-dd" style={{ right: 0, left: 'auto' }}>
-            <div className="tn-dd-item">{user?.email || 'Signed in'}</div>
+            <div className="tn-dd-item" style={{ cursor: 'default', opacity: 0.7 }}>{user?.email || 'Signed in'}</div>
+            <div
+              className="tn-dd-item"
+              onClick={handleReset}
+              style={resetting ? { opacity: 0.5, cursor: 'wait' } : undefined}
+            >
+              {resetting ? 'Resetting…' : 'Reset Demo Data'}
+            </div>
             <div className="tn-dd-item" onClick={() => { logout(); nav('/login'); }}>Sign out</div>
           </div>
         )}

@@ -263,6 +263,16 @@ export const vApi = {
       token: string; user: import('../store/auth').AuthUser;
     }>,
 
+  // Reset demo data — wipes the agent's data and rebuilds from canonical
+  // seed (server dispatches on agent type, see api/src/routes/admin.ts).
+  // Returns { mode: 'reseed' | 'reclone', counts: {contacts, activities,
+  // leads, people?} }. Same endpoint port 8000 calls.
+  resetDemo: () =>
+    crmFetch('/admin/reset-demo', { method: 'POST', body: '{}' }) as Promise<{
+      mode: 'reseed' | 'reclone';
+      counts: { contacts: number; activities: number; leads: number; people?: number };
+    }>,
+
   // Contacts list — returns { items, total } so existing callers don't
   // need to change. Internally we unwrap the backend's {data, total} and
   // map each row through contactFromApi.
