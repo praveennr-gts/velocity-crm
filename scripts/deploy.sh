@@ -57,6 +57,8 @@ WEB_ROOT="/var/www/velocity-crm"
 DOTNET_DEPLOY="/opt/velocity-crm-dotnet"
 API_DIR="$SRC_DIR/crm/api"
 REACT_APP_DIR="$SRC_DIR/crm/app"
+MAILER_DIR="$SRC_DIR/Microservices/Mailer"
+MAILER_SERVICE="velocity-mailer"
 PASS="${SUDO_PASS:-}"
 
 sudo_run() { echo "$PASS" | sudo -S bash -c "$1"; }
@@ -97,6 +99,7 @@ echo ""
 REBUILD_DOTNET=false
 REBUILD_CRM_API=false
 REBUILD_REACT=false
+REBUILD_MAILER=false
 RUN_MIGRATIONS=false
 RUN_LISTINGS_MIGRATIONS=false
 
@@ -105,12 +108,16 @@ echo "$CHANGED" | grep -q "^crm/api/src/"           && REBUILD_CRM_API=true  || 
 echo "$CHANGED" | grep -qE \
   "^crm/app/(src|public|index\.html|package\.json|vite\.config|tsconfig)" \
                                                      && REBUILD_REACT=true   || true
+echo "$CHANGED" | grep -qE \
+  "^Microservices/Mailer/(src|package\.json|tsconfig)" \
+                                                     && REBUILD_MAILER=true  || true
 echo "$CHANGED" | grep -q "^crm/db/migrations/"       && RUN_MIGRATIONS=true         || true
 echo "$CHANGED" | grep -q "^listings/db/migrations/" && RUN_LISTINGS_MIGRATIONS=true  || true
 
 echo "  Rebuild .NET API       : $REBUILD_DOTNET"
 echo "  Rebuild CRM API        : $REBUILD_CRM_API"
 echo "  Rebuild React UI       : $REBUILD_REACT"
+echo "  Rebuild Mailer         : $REBUILD_MAILER"
 echo "  Run CRM migrations     : $RUN_MIGRATIONS"
 echo "  Run Listings migrations: $RUN_LISTINGS_MIGRATIONS"
 echo ""
@@ -170,6 +177,28 @@ if $REBUILD_CRM_API; then
     cd "$SRC_DIR"
 fi
 
+# ── Mailer Microservice rebuild + restart ─────────────────────────────────────
+if $REBUILD_MAILER; then
+    echo ">>> Building Mailer Microservice (TypeScript) ..."
+    cd "$MAILER_DIR"
+    npm install --silent 2>&1 | tail -3
+    npm run build 2>&1 | tail -5
+
+    echo ">>> Running Mailer DB migrations ..."
+    node dist/db/migrate.js 2>&1 | tail -5
+
+    echo ">>> Restarting $MAILER_SERVICE ..."
+    sudo_run "systemctl stop $MAILER_SERVICE 2>/dev/null || true"
+    sleep 2
+    sudo_run "fuser -k 3001/tcp 2>/dev/null || true"
+    sleep 1
+    sudo_run "systemctl start $MAILER_SERVICE"
+    sleep 4
+    STATUS=$(sudo_run "systemctl is-active $MAILER_SERVICE" 2>/dev/null || echo "failed")
+    echo "    $MAILER_SERVICE: $STATUS"
+    cd "$SRC_DIR"
+fi
+
 # ── React frontend build + deploy ─────────────────────────────────────────────
 if $REBUILD_REACT; then
     echo ">>> Building React frontend (Vite) ..."
@@ -226,6 +255,8 @@ curl -s http://localhost:5100/health --max-time 5 | grep -o '"status":"[^"]*"' \
     && echo "  Auth API  :5100 OK" || echo "  Auth API  :5100 FAILED"
 curl -s http://localhost:3000/health --max-time 5 | grep -o '"status":"[^"]*"' \
     && echo "  CRM API   :3000 OK" || echo "  CRM API   :3000 FAILED"
+curl -s http://localhost:3001/health --max-time 5 | grep -o '"status":"[^"]*"' \
+    && echo "  Mailer    :3001 OK" || echo "  Mailer    :3001 FAILED"
 curl -s -o /dev/null -w "  Frontend  :80   HTTP %{http_code}\n" \
     -H 'Host: velocity.gabriels.net' http://127.0.0.1/ --max-time 5
 

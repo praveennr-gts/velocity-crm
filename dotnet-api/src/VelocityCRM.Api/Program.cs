@@ -1,16 +1,23 @@
+using System.Security.Claims;
 using System.Text;
 using Dapper;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
+using VelocityCRM.Core.Activities;
 using VelocityCRM.Core.Auth;
 using VelocityCRM.Core.Contacts;
+using VelocityCRM.Core.Deals;
 using VelocityCRM.Core.Leads;
+using VelocityCRM.Core.Tasks;
+using VelocityCRM.Data.Activities;
 using VelocityCRM.Data.Auth;
 using VelocityCRM.Data.Common;
 using VelocityCRM.Data.Contacts;
+using VelocityCRM.Data.Deals;
 using VelocityCRM.Data.Leads;
 using VelocityCRM.Data.Migrations;
+using VelocityCRM.Data.Tasks;
 
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
@@ -151,7 +158,11 @@ builder.Services.AddScoped<ITokenRepository, TokenRepository>();
 builder.Services.AddScoped<IContactRepository, ContactRepository>();
 builder.Services.AddScoped<ILeadRepository, LeadRepository>();
 builder.Services.AddScoped<IContactService, ContactService>();
+builder.Services.AddScoped<IContactMailService, ContactMailService>();
 builder.Services.AddScoped<ILeadService, LeadService>();
+builder.Services.AddScoped<IActivityRepository, ActivityRepository>();
+builder.Services.AddScoped<ITaskRepository, TaskRepository>();
+builder.Services.AddScoped<IDealRepository, DealRepository>();
 
 builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddSingleton(authOptions);
@@ -175,6 +186,26 @@ app.MapGet("/health", () => new { status = "ok", utc = DateTime.UtcNow });
 app.UseHttpsRedirection();
 app.UseCors("VelocityReact");
 app.UseAuthentication();
+
+// Development-only: accept X-Dev-Org-Id / X-Dev-Agent-Id headers as auth substitute.
+// Mirrors the Fastify API's dev-header support so the frontend can call both APIs
+// during development without a full JWT login flow.
+if (app.Environment.IsDevelopment())
+{
+    app.Use(async (ctx, next) =>
+    {
+        var orgId   = ctx.Request.Headers["X-Dev-Org-Id"].FirstOrDefault();
+        var agentId = ctx.Request.Headers["X-Dev-Agent-Id"].FirstOrDefault();
+        if (!string.IsNullOrEmpty(orgId) && !string.IsNullOrEmpty(agentId))
+        {
+            var claims   = new[] { new Claim("org_id", orgId), new Claim(ClaimTypes.NameIdentifier, agentId) };
+            var identity = new ClaimsIdentity(claims, "DevHeader");
+            ctx.User     = new ClaimsPrincipal(identity);
+        }
+        await next(ctx);
+    });
+}
+
 app.UseAuthorization();
 app.UseRateLimiter();
 app.MapControllers();

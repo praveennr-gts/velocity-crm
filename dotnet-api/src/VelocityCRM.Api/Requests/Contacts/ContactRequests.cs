@@ -1,5 +1,15 @@
 namespace VelocityCRM.Api.Requests.Contacts;
 
+// ── Email ──────────────────────────────────────────────────────────────────────
+
+public record SendEmailRequest(
+    string  To,
+    string  Subject,
+    string  Html,
+    string? Cc       = null,
+    string? Text     = null,
+    Guid?   PersonId = null);
+
 // ── Core CRUD ─────────────────────────────────────────────────────────────────
 
 public record CreateContactRequest(

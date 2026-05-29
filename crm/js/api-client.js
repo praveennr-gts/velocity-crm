@@ -422,6 +422,49 @@
     return data;
   }
 
+  // ════════════════════════════════════════════════════════════════════
+  //   .NET CORE API CLIENT (port 5225 — main backend, auth + all DB)
+  // ════════════════════════════════════════════════════════════════════
+  // All CRM database operations go through this API. In development it
+  // accepts the same X-Dev-Org-Id / X-Dev-Agent-Id headers as the
+  // Fastify API. In production it requires a JWT bearer token.
+  //
+  // Usage:
+  //   window.vDotnetApi.post("/api/contacts/:id/send-email", body)
+  const DOTNET_BASE = window.VELOCITY_DOTNET_API_BASE || "http://localhost:5225";
+  async function dotnetRequest(method,path,{params,body}={}){
+    const headers={...authHeaders()};
+    if(body)headers["Content-Type"]="application/json";
+    let url=DOTNET_BASE+path;
+    if(params){
+      const qs=new URLSearchParams();
+      Object.entries(params).forEach(([k,v])=>{if(v!==undefined&&v!==null&&v!=="")qs.set(k,String(v));});
+      const s=qs.toString();if(s)url+="?"+s;
+    }
+    const r=await fetch(url,{
+      method,
+      headers,
+      body:body?JSON.stringify(body):undefined,
+    });
+    const text=await r.text();
+    let data=null;
+    try{data=text?JSON.parse(text):null;}catch(e){data=text;}
+    if(!r.ok){
+      const err=new Error(`API ${r.status}: ${r.statusText}`);
+      err.status=r.status;err.body=data;
+      throw err;
+    }
+    return data;
+  }
+  window.vDotnetApi={
+    base: DOTNET_BASE,
+    get:    (path,params)=>dotnetRequest("GET",    path,{params}),
+    post:   (path,body)  =>dotnetRequest("POST",   path,{body}),
+    patch:  (path,body)  =>dotnetRequest("PATCH",  path,{body}),
+    delete: (path,body)  =>dotnetRequest("DELETE", path,body?{body}:undefined),
+    health: ()=>dotnetRequest("GET","/health"),
+  };
+
   window.vPortfolioApi={
     base: PORTFOLIO_BASE,
     get:    (path,params)=>portfolioRequest("GET",   path,{params}),

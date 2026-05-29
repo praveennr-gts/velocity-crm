@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using VelocityCRM.Api.Common;
 using VelocityCRM.Api.Requests.Contacts;
 using VelocityCRM.Api.Responses;
+using VelocityCRM.Core.Activities;
 using VelocityCRM.Core.Common;
 using VelocityCRM.Core.Contacts;
 
@@ -9,7 +10,7 @@ namespace VelocityCRM.Api.Controllers;
 
 /// <summary>Contacts — full lifecycle: CRUD, sub-resources, household people, lookups, bulk ops.</summary>
 [Route("api/contacts")]
-public class ContactsController(IContactService svc, IContactRepository repo) : ApiControllerBase
+public class ContactsController(IContactService svc, IContactRepository repo, IContactMailService mail) : ApiControllerBase
 {
     // ── Core CRUD ──────────────────────────────────────────────────────────────
 
@@ -141,6 +142,19 @@ public class ContactsController(IContactService svc, IContactRepository repo) : 
     {
         var deleted = await svc.DeleteAsync(OrgId, id);
         return deleted ? NoContent() : NotFound();
+    }
+
+    /// <summary>Queue an outbound email and log it as a CRM activity.</summary>
+    [HttpPost("{id:guid}/send-email")]
+    [ProducesResponseType(typeof(Activity), 201)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> SendEmail(Guid id, [FromBody] SendEmailRequest req)
+    {
+        var activity = await mail.SendEmailAsync(
+            OrgId, AgentId, id, req.PersonId,
+            req.To, req.Cc, req.Subject, req.Html, req.Text);
+
+        return activity is null ? NotFound() : StatusCode(201, activity);
     }
 
     /// <summary>Convert an existing contact to a lead (idempotent — returns existing lead if already converted).</summary>

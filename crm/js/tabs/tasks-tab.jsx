@@ -1,8 +1,21 @@
-const{useState}=React;
+const{useState,useEffect,useCallback}=React;
 
-function TasksTab(){
-const SEED=()=>[{id:uid(),subject:"Call Client",notes:"Discuss upcoming Open House.",done:false,priority:"normal",due:"2022-06-02",completed:null},{id:uid(),subject:"Send brochure",notes:"855 Peachtree St NE Unit 2606, Atlanta, ...",done:false,priority:"high",due:"2022-06-03",completed:null},{id:uid(),subject:"Send follow-up email",notes:"Are you ready to start looking",done:false,priority:"normal",due:"2022-06-04",completed:null},{id:uid(),subject:"Meet at the location",notes:"45 Ivan Allen Jr Boulevard NW PH#2704...",done:true,priority:"normal",due:"2022-06-06",completed:"2022-06-02"},{id:uid(),subject:"Follow-up call",notes:"Check on mortgage status",done:true,priority:"normal",due:"2022-07-07",completed:"2022-01-01"},{id:uid(),subject:"Schedule showing",notes:"Client requested Sunday afternoon viewing",done:false,priority:"normal",due:"2022-06-08",completed:null},{id:uid(),subject:"Send contract",notes:"Prepare and send purchase agreement",done:false,priority:"high",due:"2022-06-10",completed:null}];
-const[tasks,setTasks]=useState(SEED);
+function fromApiTask(t){
+  return{
+    id:t.id,
+    subject:t.title||"",
+    done:t.completedAt!=null,
+    due:t.dueAt?String(t.dueAt).slice(0,10):"",
+    completed:t.completedAt?String(t.completedAt).slice(0,10):null,
+    notes:"",
+    priority:"normal",
+  };
+}
+
+function TasksTab({contact}){
+const contactId=contact&&contact.id;
+const[tasks,setTasks]=useState([]);
+const[loading,setLoading]=useState(false);
 const[filter,setFilter]=useState("All");
 const[sortKey,setSortKey]=useState("due");
 const[sortDir,setSortDir]=useState("asc");
@@ -10,16 +23,67 @@ const[editId,setEditId]=useState(null);
 const[editData,setEditData]=useState({});
 const[adding,setAdding]=useState(false);
 const[newTask,setNewTask]=useState({subject:"",notes:"",due:"",priority:"normal"});
-const togDone=id=>setTasks(p=>p.map(t=>t.id===id?{...t,done:!t.done,completed:!t.done?new Date().toISOString().slice(0,10):null}:t));
-const del=id=>setTasks(p=>p.filter(t=>t.id!==id));
+
+const load=useCallback(async()=>{
+  if(!contactId||!window.vDotnetApi)return;
+  setLoading(true);
+  try{
+    const rows=await window.vDotnetApi.get("/api/tasks",{contactId,limit:200});
+    setTasks((Array.isArray(rows)?rows:[]).map(fromApiTask));
+  }catch(e){console.warn("[velocity] tasks load failed",e.message||e);}
+  finally{setLoading(false);}
+},[contactId]);
+
+useEffect(()=>{load();},[load]);
+
+const togDone=async(id)=>{
+  const t=tasks.find(x=>x.id===id);if(!t||!window.vDotnetApi)return;
+  const done=!t.done;
+  setTasks(p=>p.map(x=>x.id===id?{...x,done,completed:done?new Date().toISOString().slice(0,10):null}:x));
+  try{
+    await window.vDotnetApi.patch("/api/tasks/"+id,{completedAt:done?new Date().toISOString():null});
+  }catch(e){console.warn("[velocity] task toggle failed",e.message||e);load();}
+};
+
+const del=async(id)=>{
+  setTasks(p=>p.filter(x=>x.id!==id));
+  try{await window.vDotnetApi.delete("/api/tasks/"+id);}
+  catch(e){console.warn("[velocity] task delete failed",e.message||e);load();}
+};
+
 const sort=k=>{if(sortKey===k)setSortDir(d=>d==="asc"?"desc":"asc");else{setSortKey(k);setSortDir("asc");}};
 const filtered=tasks.filter(t=>filter==="All"?true:filter==="Done"?t.done:!t.done).sort((a,b)=>{const d=sortDir==="asc"?1:-1;if(sortKey==="due")return d*((a.due||"9").localeCompare(b.due||"9"));if(sortKey==="status")return d*((a.done?1:0)-(b.done?1:0));return 0;});
 const sDot=t=>t.done?"#94a3b8":t.priority==="high"?"#ef4444":"#f59e0b";
 const TH={padding:"10px 14px",fontSize:11,fontWeight:600,color:"#94a3b8",textTransform:"uppercase",letterSpacing:".5px",background:"#eef1f6",borderBottom:"1px solid #e8eaef",whiteSpace:"nowrap",textAlign:"left"};
 const TD={padding:"10px 14px",fontSize:13,borderBottom:"1px solid #e8eaef",verticalAlign:"middle",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"};
 const SortIc=({k})=>{const active=sortKey===k;return<span style={{display:"inline-flex",marginLeft:3,color:active?"var(--primary)":"#c0c8d4",verticalAlign:"middle"}}><Ic name={active&&sortDir==="desc"?"ChevronDown":"ChevronUp"} size={11}/></span>;};
-const saveEdit=()=>{setTasks(p=>p.map(t=>t.id===editId?{...t,...editData}:t));setEditId(null);};
-const addTask=()=>{if(!newTask.subject.trim())return;setTasks(p=>[{id:uid(),...newTask,done:false,completed:null},...p]);setNewTask({subject:"",notes:"",due:"",priority:"normal"});setAdding(false);};
+
+const saveEdit=async()=>{
+  if(!window.vDotnetApi)return;
+  try{
+    const updated=await window.vDotnetApi.patch("/api/tasks/"+editId,{
+      title:editData.subject,
+      dueAt:editData.due?editData.due+"T00:00:00Z":null,
+    });
+    setTasks(p=>p.map(t=>t.id===editId?fromApiTask(updated):t));
+    setEditId(null);
+  }catch(e){console.warn("[velocity] task save failed",e.message||e);}
+};
+
+const addTask=async()=>{
+  if(!newTask.subject.trim()||!window.vDotnetApi)return;
+  try{
+    const created=await window.vDotnetApi.post("/api/tasks",{
+      contactId:contactId||null,
+      title:newTask.subject,
+      dueAt:newTask.due?newTask.due+"T00:00:00Z":null,
+    });
+    setTasks(p=>[fromApiTask(created),...p]);
+    setNewTask({subject:"",notes:"",due:"",priority:"normal"});
+    setAdding(false);
+  }catch(e){console.warn("[velocity] task add failed",e.message||e);}
+};
+
 return<div style={{display:"flex",flexDirection:"column"}}>
 <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
   <div style={{position:"relative"}}>
@@ -54,7 +118,8 @@ return<div style={{display:"flex",flexDirection:"column"}}>
       <th style={TH}/>
     </tr></thead>
     <tbody>
-      {filtered.map((t,i)=>{const bg=i%2===0?"#fff":"#f9fafb";return<tr key={t.id} style={{background:bg}} onMouseEnter={e=>e.currentTarget.style.background="#f8f9ff"} onMouseLeave={e=>e.currentTarget.style.background=bg}>
+      {loading&&<tr><td colSpan={7} style={{padding:32,textAlign:"center",color:TXTSUB,fontSize:12}}>Loading…</td></tr>}
+      {!loading&&filtered.map((t,i)=>{const bg=i%2===0?"#fff":"#f9fafb";return<tr key={t.id} style={{background:bg}} onMouseEnter={e=>e.currentTarget.style.background="#f8f9ff"} onMouseLeave={e=>e.currentTarget.style.background=bg}>
         <td style={{...TD,textAlign:"center",padding:"10px 4px"}}>
           <div onClick={()=>togDone(t.id)} style={{width:16,height:16,borderRadius:3,border:t.done?"2px solid #818cf8":"2px solid #cbd5e1",background:t.done?"#818cf8":"#fff",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",margin:"0 auto"}}>
             {t.done&&<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}
@@ -77,7 +142,7 @@ return<div style={{display:"flex",flexDirection:"column"}}>
           </div>
         </td>
       </tr>;})}
-      {filtered.length===0&&<tr><td colSpan={7} style={{padding:40,textAlign:"center",color:TXTSUB,fontSize:12}}>No tasks</td></tr>}
+      {!loading&&filtered.length===0&&<tr><td colSpan={7} style={{padding:40,textAlign:"center",color:TXTSUB,fontSize:12}}>No tasks</td></tr>}
     </tbody>
   </table>
 </div>

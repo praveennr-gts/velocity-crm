@@ -1,4 +1,46 @@
-const{useState}=React;
+const{useState,useEffect,useCallback}=React;
+
+function dealToApi(form,contactId){
+  const parsePrice=s=>parseFloat((s||"").replace(/[^0-9.]/g,""))||null;
+  const stageMap={"Active":"Active","Pending":"Under Contract","Sold":"Closed Won","Cancelled":"Closed Lost","Withdrawn":"Closed Lost"};
+  const title=[form.buildingName,form.address,form.unit].filter(Boolean).join(", ")||"New Deal";
+  let closeDate=null;
+  if(form.soldDate){const m=form.soldDate.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);if(m){const yr=m[3].length===2?"20"+m[3]:m[3];closeDate=yr+"-"+m[1].padStart(2,"0")+"-"+m[2].padStart(2,"0");}}
+  const notesData={...form};delete notesData.photo;
+  return{contactId:contactId||null,title,value:parsePrice(form.soldPrice),stage:stageMap[form.status]||"Prospect",closeDate,notes:JSON.stringify(notesData)};
+}
+
+function dealFromApi(d){
+  let extra={};try{extra=JSON.parse(d.notes||"{}");}catch{}
+  return{
+    id:d.id,title:d.title,value:d.value,stage:d.stage,closeDate:d.closeDate,
+    address:extra.address||"",img:0,docs:[],
+    listing:[
+      ["Sold Price",d.value?"$"+Number(d.value).toLocaleString():"—"],
+      ["Listed Price",extra.listedPrice||"—"],
+      ["Property Type",extra.propertyType||"—"],
+      ["Bedrooms",extra.beds||"—"],
+      ["Bathrooms",extra.baths||"—"],
+      ["Square Feet",extra.sqft||"—"],
+    ],
+    transaction:[
+      ["Sold Date",extra.soldDate||"—"],
+      ["Listed Date",extra.listedDate||"—"],
+      ["Type",extra.type||"—"],
+      ["Status",d.stage],
+      ["Total Commission",extra.totalCommission||"—"],
+      ["My Commission",extra.myCommission||"—"],
+    ],
+    representation:[
+      ["Buyer",extra.buyer||"—"],
+      ["Buyer Broker",extra.buyerBroker||"—"],
+      ["Buyer Agent",extra.buyerAgent||"—"],
+      ["Seller",extra.seller||"—"],
+      ["Seller Broker",extra.sellerBroker||"—"],
+      ["Seller Agent",extra.sellerAgent||"—"],
+    ],
+  };
+}
 
 // ── Add Deal modal ──────────────────────────────────────────
 // Mirrors the New Contact modal: indigo header, light classification bar, body
@@ -205,33 +247,53 @@ function DealModal({onClose,onSave}){
   </div>;
 }
 
-function DealsTab(){
+function DealsTab({contact}){
+const contactId=contact&&contact.id;
 const DEAL_IMGS=[
   "https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg?auto=compress&cs=tinysrgb&w=480&h=360&fit=crop",
   "https://images.pexels.com/photos/323780/pexels-photo-323780.jpeg?auto=compress&cs=tinysrgb&w=480&h=360&fit=crop",
   "https://images.pexels.com/photos/1571460/pexels-photo-1571460.jpeg?auto=compress&cs=tinysrgb&w=480&h=360&fit=crop",
 ];
-const DEALS=[
-  {id:"deal1",title:"Continuum South Tower, 30A",address:"100 South Pointe Drive, Miami Beach, FL 33139",img:0,
-    docs:[{name:"Commission Agreement",color:"#ef4444"},{name:"Condo Board Package",color:"#3b82f6"},{name:"Portofino Brochure",color:"#8b5cf6"},{name:"Purchase Agreement",color:"#3b82f6"},{name:"Continuum Fee Breakdown",color:"#ef4444"}],
-    listing:[["Sold Price","$5,000,000"],["Listed Price","$5,500,000"],["Property Type","Single Family"],["Bedrooms","5"],["Bathrooms","5"],["Square Feet","6,500"]],
-    transaction:[["Sold Date","05-15-24"],["Listed Date","10-01-23"],["Type","Sale"],["Status","Sold"],["Total Commission","$250,000 (5%)"],["Commission Paid","$62,500 (25%)"]],
-    representation:[["Buyer","Tom Hammond"],["Buyer Broker","Douglas Elliman"],["Buyer Agent","Raphael Dinero"],["Seller","Jack Daniels"],["Seller Broker","Corcoran Group"],["Seller Agent","Sally Fields"]]},
-  {id:"deal2",title:"251 Collins Avenue",address:"Miami Beach, FL 33106",img:1,
-    docs:[{name:"Purchase Agreement",color:"#3b82f6"},{name:"Inspection Report",color:"#16a34a"},{name:"Title Insurance",color:"#ef4444"}],
-    listing:[["Sold Price","$4,750,000"],["Listed Price","$5,500,000"],["Property Type","Single Family"],["Bedrooms","5"],["Bathrooms","5"],["Square Feet","6,500"]],
-    transaction:[["Sold Date","05-15-24"],["Listed Date","10-01-23"],["Type","Sale"],["Status","Sold"],["Total Commission","$250,000 (5%)"],["Commission Paid","$59,375 (25%)"]],
-    representation:[["Buyer","Sarah Johnson"],["Buyer Broker","Robert Smith"],["Buyer Agent","Raphael Dinero"],["Seller","Jack Daniels"],["Seller Broker","Corcoran Group"],["Seller Agent","Sally Fields"]]},
-  {id:"deal3",title:"Ocean Drive Penthouse",address:"1200 Ocean Drive, Miami Beach, FL 33139",img:2,
-    docs:[{name:"Commission Agreement",color:"#ef4444"},{name:"HOA Documents",color:"#8b5cf6"},{name:"Purchase Agreement",color:"#3b82f6"},{name:"Appraisal Report",color:"#16a34a"}],
-    listing:[["Sold Price","$3,200,000"],["Listed Price","$3,500,000"],["Property Type","Condominium"],["Bedrooms","3"],["Bathrooms","3"],["Square Feet","2,800"]],
-    transaction:[["Sold Date","03-22-24"],["Listed Date","01-15-24"],["Type","Sale"],["Status","Sold"],["Total Commission","$160,000 (5%)"],["Commission Paid","$40,000 (25%)"]],
-    representation:[["Buyer","Michael Torres"],["Buyer Broker","Compass"],["Buyer Agent","Raphael Dinero"],["Seller","Linda Chen"],["Seller Broker","Sotheby's"],["Seller Agent","Maria Garcia"]]},
-];
 
+const[deals,setDeals]=useState([]);
+const[loading,setLoading]=useState(false);
 const[search,setSearch]=useState("");
 const[showAdd,setShowAdd]=useState(false);
-const filtered=DEALS.filter(d=>!search||d.title.toLowerCase().includes(search.toLowerCase())||d.address.toLowerCase().includes(search.toLowerCase()));
+const[editDeal,setEditDeal]=useState(null);
+
+const load=useCallback(async()=>{
+  if(!contactId||!window.vDotnetApi)return;
+  setLoading(true);
+  try{
+    const rows=await window.vDotnetApi.get("/api/deals",{contactId,limit:200});
+    setDeals((Array.isArray(rows)?rows:[]).map((d,i)=>({...dealFromApi(d),img:i%DEAL_IMGS.length})));
+  }catch(e){console.warn("[velocity] deals load failed",e.message||e);}
+  finally{setLoading(false);}
+},[contactId]);
+
+useEffect(()=>{load();},[load]);
+
+const saveDeal=async(form)=>{
+  if(!window.vDotnetApi)return;
+  try{
+    if(editDeal){
+      const updated=await window.vDotnetApi.patch("/api/deals/"+editDeal.id,dealToApi(form,contactId));
+      setDeals(p=>p.map((d,i)=>d.id===editDeal.id?{...dealFromApi(updated),img:i%DEAL_IMGS.length}:d));
+    }else{
+      const created=await window.vDotnetApi.post("/api/deals",dealToApi(form,contactId));
+      setDeals(p=>[...p,{...dealFromApi(created),img:p.length%DEAL_IMGS.length}]);
+    }
+    setEditDeal(null);
+  }catch(e){console.warn("[velocity] deal save failed",e.message||e);}
+};
+
+const delDeal=async(id)=>{
+  setDeals(p=>p.filter(d=>d.id!==id));
+  try{await window.vDotnetApi.delete("/api/deals/"+id);}
+  catch(e){console.warn("[velocity] deal delete failed",e.message||e);load();}
+};
+
+const filtered=deals.filter(d=>!search||d.title.toLowerCase().includes(search.toLowerCase())||(d.address||"").toLowerCase().includes(search.toLowerCase()));
 
 // Map a doc-strip color back to a representative file extension so the shared
 // AttachmentChip (which derives its icon color from filename extension via
@@ -295,21 +357,23 @@ return<div style={{display:"flex",flexDirection:"column"}}>
       <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Deal Address" style={{paddingLeft:28,paddingRight:8,paddingTop:7,paddingBottom:7,borderRadius:5,border:"1px solid #d1d5db",fontSize:12,outline:"none",color:"#334155",fontFamily:"'Open Sans',sans-serif",width:"100%",background:"#fff"}}/>
     </div>
     <div style={{flex:1}}/>
-    <div className="vbtn on" title="Handshake" style={{width:30,height:30,cursor:"pointer"}} onClick={()=>setShowAdd(true)}><Ic name="Handshake" size={14}/></div>
+    <div className="vbtn on" title="New Deal" style={{width:30,height:30,cursor:"pointer"}} onClick={()=>{setEditDeal(null);setShowAdd(true);}}><Ic name="Handshake" size={14}/></div>
   </div>
-  {showAdd&&<DealModal onClose={()=>setShowAdd(false)} onSave={()=>{}}/>}
+  {(showAdd||editDeal)&&<DealModal onClose={()=>{setShowAdd(false);setEditDeal(null);}} onSave={form=>{saveDeal(form);setShowAdd(false);}}/>}
 
-  {filtered.map(deal=><div key={deal.id} style={{marginTop:16}}>
+  {loading&&<div style={{textAlign:"center",padding:60,color:TXTSUB,fontSize:12}}>Loading…</div>}
+
+  {!loading&&filtered.map((deal,di)=><div key={deal.id} style={{marginTop:16}}>
     <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:16,alignItems:"stretch"}}>
-      <div style={{...CARD,position:"relative",background:"#1e293b",minHeight:200,overflow:"hidden",cursor:"pointer"}} onClick={()=>setShowAdd(true)} onMouseEnter={e=>{const o=e.currentTarget.querySelector('.deal-edit-overlay');if(o)o.style.opacity=1;}} onMouseLeave={e=>{const o=e.currentTarget.querySelector('.deal-edit-overlay');if(o)o.style.opacity=0;}}>
+      <div style={{...CARD,position:"relative",background:"#1e293b",minHeight:200,overflow:"hidden",cursor:"pointer"}} onMouseEnter={e=>{const o=e.currentTarget.querySelector('.deal-edit-overlay');if(o)o.style.opacity=1;}} onMouseLeave={e=>{const o=e.currentTarget.querySelector('.deal-edit-overlay');if(o)o.style.opacity=0;}}>
         <img src={DEAL_IMGS[deal.img%DEAL_IMGS.length]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",position:"absolute",inset:0,display:"block"}}/>
         <div style={{position:"absolute",inset:0,background:"linear-gradient(180deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,.08) 40%,rgba(0,0,0,.08) 60%,rgba(0,0,0,.55) 100%)"}}/>
-        <div style={{position:"absolute",top:14,left:14,right:14}}><span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".5px",textTransform:"uppercase"}}>{deal.title}</span></div>
+        <div style={{position:"absolute",top:14,left:14,right:60}}><span style={{fontSize:12,fontWeight:700,color:"#fff",letterSpacing:".5px",textTransform:"uppercase"}}>{deal.title}</span></div>
         <div style={{position:"absolute",bottom:14,left:14,right:14}}><span style={{fontSize:11,color:"rgba(255,255,255,.85)"}}>{deal.address}</span></div>
-        <div className="deal-edit-overlay" style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(0,0,0,.35)",opacity:0,transition:"opacity .15s",pointerEvents:"none"}}>
-          <div style={{width:42,height:42,borderRadius:"50%",background:"rgba(255,255,255,.95)",display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 4px 12px rgba(0,0,0,.3)"}}>
-            <Ic name="Edit" size={18} style={{color:"#5a52e0"}}/>
-          </div>
+        <div style={{position:"absolute",top:10,right:10,display:"flex",gap:4}}>
+          <div onClick={e=>{e.stopPropagation();delDeal(deal.id);}} style={{width:28,height:28,borderRadius:4,background:"rgba(0,0,0,.4)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",color:"rgba(255,255,255,.7)",transition:"all .15s"}} onMouseEnter={e=>e.currentTarget.style.background="rgba(239,68,68,.8)"} onMouseLeave={e=>e.currentTarget.style.background="rgba(0,0,0,.4)"}><Ic name="Trash" size={12}/></div>
+        </div>
+        <div className="deal-edit-overlay" style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(0,0,0,.0)",opacity:0,transition:"opacity .15s",pointerEvents:"none"}}>
         </div>
       </div>
       <Section title="Listing Details" icon="Home" rows={deal.listing}/>
@@ -321,7 +385,7 @@ return<div style={{display:"flex",flexDirection:"column"}}>
     </div>
   </div>)}
 
-  {filtered.length===0&&<div style={{textAlign:"center",padding:60,color:TXTSUB}}>No deals found</div>}
+  {!loading&&filtered.length===0&&<div style={{textAlign:"center",padding:60,color:TXTSUB}}>No deals found</div>}
 </div>;}
 
 Object.assign(window,{DealsTab});

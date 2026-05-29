@@ -812,13 +812,13 @@ return(isEmail||canEdit)?<div className="act-msg-zone" style={{cursor:"pointer",
 </div>
 </div>;})()}
 {tab==="notes"&&<NotesTab contact={f} onSave={v=>sv("notes",v)}/>}
-{tab==="tasks"&&<TasksTab/>}
+{tab==="tasks"&&<TasksTab contact={f}/>}
 {tab==="tags"&&<TagsTab contact={f} allTags={tags} onUpdate={v=>sv("tags",v)} onAddTag={onAddTag}/>}
 {tab==="listings"&&<ListingsTab contact={f} sType={sType} setSType={setSType} priceF={priceF} setPriceF={setPriceF} bedsF={bedsF} setBedsF={setBedsF} bathsF={bathsF} setBathsF={setBathsF} sqftF={sqftF} setSqftF={setSqftF} typeF={typeF} setTypeF={setTypeF} onLogActivity={onLogActivity}/>}
 {tab==="portfolio"&&<PortfolioTab contact={f} onLogActivity={onLogActivity}/>}
 {tab==="events"&&<EventsTab contact={f} activities={activities} allContacts={allContacts||contacts} gCalOrphans={gCalOrphans} onDeleteActivity={onDeleteActivity} onDeleteOrphan={onDeleteOrphan}/>}
 {tab==="campaigns"&&<CampaignsTab/>}
-{tab==="deals"&&<DealsTab/>}
+{tab==="deals"&&<DealsTab contact={f}/>}
 {!["contact","activity","notes","tasks","tags","listings","portfolio","events","campaigns","deals"].includes(tab)&&<div style={{textAlign:"center",padding:60,color:TXTSUB}}><Ic name={DTABS.find(t=>t.key===tab)?.icon||"Activity"} size={32} style={{color:"#dde1e8",marginBottom:12}}/><div style={{fontSize:15,fontWeight:600,marginBottom:4}}>{DTABS.find(t=>t.key===tab)?.label}</div><div style={{fontSize:12}}>Coming soon</div></div>}
 </div>
 {editAct&&editAct.action==="email"&&<EmailComposer contact={editAct.contact} onClose={()=>{setEditAct(null);if(emailUser)setTimeout(triggerSync,2000);}} onLog={onLogActivity} emailUser={emailUser} replyTo={editAct.replyTo} replySubject={editAct.replySubject} origBody={editAct.origBody} origIsHtml={editAct.origIsHtml} origFrom={editAct.origFrom} origDate={editAct.origDate}/>}

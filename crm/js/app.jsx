@@ -243,12 +243,12 @@ function App(){
       if(!window.vApi)return;
       const[cRes,aRes,lRes,pRes]=await Promise.all([
         window.vApi.get("/contacts",{limit:200}),
-        window.vApi.get("/activities",{limit:5000}),
+        window.vDotnetApi.get("/api/activities",{limit:5000}),
         window.vApi.get("/leads",{limit:200}),
         window.vApi.get("/people"),
       ]);
-      const list=(cRes.data||[]).map(window.vApi.contactFromApi);
-      const acts=(aRes.data||[]).map(window.vApi.activityFromApi);
+      const list=(cRes.items||cRes.data||[]).map(window.vApi.contactFromApi);
+      const acts=(Array.isArray(aRes)?aRes:aRes&&aRes.data||[]).map(window.vApi.activityFromApi);
       const byCid={};
       for(const a of acts){
         if(!a.cid)continue;
@@ -570,10 +570,10 @@ function App(){
       if(!target || !window.vApi) return;
       (async () => {
         try{
-          const r = await window.vApi.get("/activities", {
+          const r = await window.vDotnetApi.get("/api/activities", {
             contactId: target.id, type: "Chat", limit: 100,
           });
-          const rows = (r && r.data || []).map(window.vApi.activityFromApi);
+          const rows = (Array.isArray(r)?r:r&&r.data||[]).map(window.vApi.activityFromApi);
           _setActivitiesRaw(prev => {
             const existing = prev[target.id] || [];
             const nonChat = existing.filter(a => a.t !== "Chat");
@@ -652,7 +652,7 @@ function App(){
   const setActivities=React.useCallback((updater)=>{
     _setActivitiesRaw(prev=>{
       const next=typeof updater==="function"?updater(prev):updater;
-      if(sourceRef.current!=="seed"&&window.vApi){
+      if(sourceRef.current!=="seed"&&window.vDotnetApi){
         const flat=(obj)=>{
           const m=new Map();
           Object.entries(obj||{}).forEach(([cid,list])=>{
@@ -666,21 +666,21 @@ function App(){
           if(!prevMap.has(id)){
             const body=window.vApi.activityToApi(a);
             if(!body)continue; // unsupported type (e.g. "Created"), skip
-            window.vApi.post("/activities",{id,...body})
+            window.vDotnetApi.post("/api/activities",{id,...body})
               .catch(e=>console.warn("[velocity] persist activity add failed",id,e.message||e));
           }else{
             const old=prevMap.get(id);
             if(JSON.stringify(old)!==JSON.stringify(a)){
               const body=window.vApi.activityToApi(a);
               if(!body)continue;
-              window.vApi.patch("/activities/"+id,body)
+              window.vDotnetApi.patch("/api/activities/"+id,body)
                 .catch(e=>console.warn("[velocity] persist activity update failed",id,e.message||e));
             }
           }
         }
         for(const[id]of prevMap){
           if(!nextMap.has(id)){
-            window.vApi.delete("/activities/"+id)
+            window.vDotnetApi.delete("/api/activities/"+id)
               .catch(e=>console.warn("[velocity] persist activity delete failed",id,e.message||e));
           }
         }
