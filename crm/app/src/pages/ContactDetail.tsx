@@ -1,0 +1,1564 @@
+// ContactDetail — shape-correct port of crm/js/detail-page.jsx
+// (~832 lines in the original; ~350 here). Same hero header, same
+// tab strip, same dark-navy theme. Only the Contact and Activity
+// tabs render full content this commit; the other 8 tabs show a
+// polished placeholder so they're navigable and don't 404.
+//
+// Route: /contacts/:id
+//
+// What's preserved verbatim:
+//  • Dark navy hero (#1a2029) with avatar, name, status pill,
+//    source pill, types multi-pill — same byte-for-byte styles
+//  • DTABS strip (Contact/Activity/Listings/Portfolio/Events/Tasks/
+//    Tags/Notes/Campaigns/Deals) with the .dp-tab CSS classes
+//    already present in global.css
+//  • Contact tab field rows (.dp-frow / .dp-flbl / .dp-fval) —
+//    rendered as READ-ONLY for now (the original's inline editors
+//    span hundreds of lines; the full port lands later)
+//  • Activity tab — table styled the same as the original, lists
+//    the contact's activities sorted desc by dt|d
+//
+// What's DEFERRED (per-tab):
+//  • Listings tab → "ports next"
+//  • Portfolio tab → "ports next"
+//  • Events / Tasks / Tags / Notes / Campaigns / Deals → same
+//  • Inline editing on Contact tab fields → uses readonly text
+//  • Hero status / type / source dropdowns → display only
+//  • Multi-person sub-people switcher in hero → display only
+//
+// IMPORTANT: clicking a contact's name anywhere in the app should
+// route here. The shell (TopNav + PageToolbar) stays around the
+// page so the user can navigate back.
+
+import { useEffect, useRef, useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Ic, ActIc } from '../components/Ic';
+import PhI from '../components/PhI';
+import Toast from '../components/Toast';
+import ActivityModal from '../components/modals/ActivityModal';
+import ConfirmModal from '../components/modals/ConfirmModal';
+import ContactForm, { type ContactFormResult } from '../components/modals/ContactForm';
+import EmailComposer, { type EmailActivityRecord } from '../components/modals/EmailComposer';
+import TagIconBtn from '../components/TagIconBtn';
+import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES } from '../lib/constants';
+import { fmtD, sColor } from '../lib/helpers';
+import { vApi } from '../api/client';
+import { SEED_CONTACTS, SEED_ACTIVITIES } from '../lib/seedData';
+import type { ContactRow, ActivityRow } from '../components/dashboard/ScheduleSection';
+
+const SOURCE_OPTIONS = [
+  'Zillow', 'Referral', 'Website', 'LinkedIn',
+  'Open House', 'Realtor.com', 'Social Media', 'Cold Call',
+];
+
+// Tab definitions — mirrors DTABS in crm/js/data.js
+const DTABS: Array<{ key: string; label: string; icon: string }> = [
+  { key: 'contact',    label: 'Contact',    icon: 'TabUser' },
+  { key: 'activity',   label: 'Activity',   icon: 'TabList' },
+  { key: 'listings',   label: 'Listings',   icon: 'TabSearch' },
+  { key: 'portfolio',  label: 'Portfolio',  icon: 'TabHome' },
+  { key: 'events',     label: 'Events',     icon: 'TabCalendar' },
+  { key: 'tasks',      label: 'Tasks',      icon: 'TabCheck' },
+  { key: 'tags',       label: 'Tags',       icon: 'Tag' },
+  { key: 'notes',      label: 'Notes',      icon: 'TabNote' },
+  { key: 'campaigns',  label: 'Campaigns',  icon: 'TabCampaign' },
+  { key: 'deals',      label: 'Deals',      icon: 'TabDeals' },
+];
+
+type ActionKey = 'call' | 'tour' | 'meeting' | 'sms' | 'task';
+
+function useContactById(id?: string) {
+  return useQuery({
+    enabled: !!id,
+    queryKey: ['contact', id],
+    queryFn: async (): Promise<{ contact: ContactRow | null; activities: ActivityRow[] }> => {
+      if (!id) return { contact: null, activities: [] };
+      // Try the real backend first. Fall back to seed when 404s or
+      // empty — same pattern as Dashboard.
+      try {
+        const c = await vApi.getContact(id) as ContactRow | null;
+        const acts = await vApi.getActivities({ contactId: id, limit: 200 });
+        const data = (acts as { data?: ActivityRow[] }).data ?? [];
+        if (c) return { contact: c, activities: data };
+      } catch {
+        // fall through
+      }
+      // Seed lookup
+      const sc = SEED_CONTACTS.find((x) => x.id === id);
+      const sa = SEED_ACTIVITIES[id] || [];
+      return { contact: sc || null, activities: sa };
+    },
+  });
+}
+
+export default function ContactDetail() {
+  const { id } = useParams<{ id: string }>();
+  const nav = useNavigate();
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['contact', id] });
+  const { data, isLoading } = useContactById(id);
+  const [tab, setTab] = useState<string>('contact');
+  const [actModal, setActModal] = useState<{ action: ActionKey } | null>(null);
+  const [delOpen, setDelOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [extraActs, setExtraActs] = useState<ActivityRow[]>([]);
+  const [editOpen, setEditOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [overlay, setOverlay] = useState<Partial<ContactRow>>({});
+  // Merge the local overlay so edits show up immediately.
+  const baseC = data?.contact;
+  const c = baseC ? ({ ...baseC, ...overlay } as ContactRow) : null;
+  const allActs = data?.activities ?? [];
+
+  if (isLoading) {
+    return <div style={{ padding: 40, color: TXTSUB, fontSize: 13 }}>Loading…</div>;
+  }
+  if (!c) {
+    return (
+      <div style={{ padding: 40, color: TXTSUB, fontSize: 13 }}>
+        <h2 style={{ marginBottom: 8, color: TXTNAME }}>Contact not found</h2>
+        <p><a href="#/contacts" onClick={(e) => { e.preventDefault(); nav('/contacts'); }} style={{ color: '#5a52e0', cursor: 'pointer' }}>← Back to Contacts</a></p>
+      </div>
+    );
+  }
+
+  const dispName = c.displayAs === 'company' && c.company ? c.company : c.name;
+  const cStatus = (c as { status?: string }).status || '';
+  const cTypes = ((c as { types?: string[] }).types) || [];
+  const cSource = (c as { source?: string }).source || '';
+  const cEmail = (c as { email?: string }).email || '';
+  const cPhone1 = (c as { phone1?: string }).phone1 || '';
+  const cPhone1Type = (c as { phone1Type?: string }).phone1Type || 'mobile';
+  const cPhone2 = (c as { phone2?: string }).phone2 || '';
+  const cPhone2Type = (c as { phone2Type?: string }).phone2Type || 'office';
+  const cAddress = (c as { address?: string }).address || '';
+  const cCity = (c as { city?: string }).city || '';
+  const cState = (c as { state?: string }).state || '';
+  const cZip = (c as { zip?: string }).zip || '';
+  const cCountry = (c as { country?: string }).country || '';
+  const cCompany = (c as { company?: string }).company || '';
+  const cTitle = (c as { title?: string }).title || '';
+  const cBirthday = (c as { birthday?: string }).birthday || '';
+
+  const onQuickAction = (_c: ContactRow, action: 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task') => {
+    if (action === 'email') { setEmailOpen(true); return; }
+    setActModal({ action });
+  };
+  // Persist a single field edit. Optimistic update via the local
+  // overlay; PATCH /contacts/:id on the wire; refresh on success.
+  const saveField = async (field: string, next: string) => {
+    if (!c) return;
+    setOverlay((p) => ({ ...p, [field]: next } as Partial<ContactRow>));
+    setToastMsg('Saved');
+    try { await vApi.updateContact(c.id, { [field]: next }); refresh(); }
+    catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const handleActivitySaved = async (rec: ActivityRow & { cid: string }) => {
+    setExtraActs((p) => [rec, ...p]);
+    setToastMsg(`${rec.t} ${(rec.sub || '').toLowerCase()} — logged`);
+    try {
+      await vApi.createActivity(rec);
+      setExtraActs((p) => p.filter((a) => a.id !== rec.id));
+      refresh();
+    } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const confirmDelete = async () => {
+    if (!c) return;
+    setDelOpen(false);
+    setToastMsg('Contact deleted');
+    try {
+      await vApi.deleteContact(c.id);
+      // Also invalidate the dashboard + contacts list queries so the
+      // deletion shows up everywhere on next navigation.
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'data'] });
+      queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
+      setTimeout(() => nav('/contacts', { replace: true }), 600);
+    } catch (e) { setToastMsg('Delete failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+
+  const acts = [...extraActs, ...allActs].sort((a, b) => {
+    const ad = a.dt || a.d || '';
+    const bd = b.dt || b.d || '';
+    return bd.localeCompare(ad);
+  });
+
+  const ini = (c.name || '').split(' ').map((w) => w[0] || '').join('').slice(0, 2).toUpperCase() || '?';
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
+      {/* ── Compact dark gradient header ─────────────────────── */}
+      <div style={{
+        background: 'linear-gradient(to bottom, #1a2029, #354560)',
+        padding: '34px 22px',
+        boxShadow: 'inset 0 1px 0 rgba(255,255,255,.08)',
+        flexShrink: 0,
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', width: '100%' }}>
+          {/* Left: back arrow + avatar + name */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
+            <div onClick={() => nav('/contacts')} style={{
+              width: 28, height: 28, borderRadius: 6,
+              background: '#262626', border: '1px solid #454545',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              cursor: 'pointer', color: 'rgba(255,255,255,.5)',
+              transition: 'all .15s', flexShrink: 0,
+            }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = '#000'; e.currentTarget.style.color = '#F4BD58'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = '#262626'; e.currentTarget.style.color = 'rgba(255,255,255,.5)'; }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+            </div>
+            <div style={{
+              width: 46, height: 46, borderRadius: '50%',
+              background: 'rgba(255,255,255,.10)',
+              border: '1.5px solid rgba(255,255,255,.15)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: 14, fontWeight: 700, color: 'rgba(255,255,255,.7)',
+              flexShrink: 0,
+            }}>{ini}</div>
+            <div>
+              <div style={{ fontSize: 18, fontWeight: 700, color: '#fff', lineHeight: 1 }}>
+                {dispName}
+              </div>
+              {c.displayAs === 'company' && c.company && c.name !== c.company && (
+                <div style={{ fontSize: 12, fontWeight: 500, color: 'rgba(255,255,255,.55)', marginTop: 4 }}>{c.name}</div>
+              )}
+            </div>
+          </div>
+
+          {/* Center: Status / Type / Source dropdowns */}
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, flexShrink: 0 }}>
+            <HeroDropdown
+              label="Status" value={cStatus || '—'} dotColor={sColor(cStatus)}
+              options={[...STATUSES]}
+              onSelect={(v) => saveField('status', v === 'None' ? '' : v)}
+            />
+            <HeroDropdown
+              label="Type" multi selected={cTypes} options={[...TYPES]}
+              onToggle={(v) => {
+                const next = cTypes.includes(v) ? cTypes.filter((x) => x !== v) : [...cTypes, v];
+                saveField('types' as never, next as never);
+              }}
+            />
+            <HeroDropdown
+              label="Source" value={cSource || '—'}
+              options={SOURCE_OPTIONS}
+              onSelect={(v) => saveField('source', v === 'None' ? '' : v)}
+            />
+            {/* Last Action pill */}
+            {acts[0] && (
+              <HeroDropdown
+                label="Last Action"
+                value={`${acts[0].t} · ${fmtD(acts[0].d)}`}
+                centered
+                readOnly
+              />
+            )}
+          </div>
+
+          {/* Right: action buttons + nav arrows */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, justifyContent: 'flex-end' }}>
+            {([
+              ['email', 'Email', 'Email'],
+              ['call',  'Call',  'Call'],
+              ['tour',  'Tour',  'Tour'],
+              ['meeting','Meeting','Meeting'],
+              ['sms',   'Text',  'Text'],
+              ['task',  'Task',  null],
+            ] as const).map(([key, tt, actType]) => (
+              <HeroActBtn key={key} label={tt} onClick={() => onQuickAction(c, key as never)} icon={
+                actType
+                  ? <ActIc type={actType} size={14} dark style={{ color: 'currentColor' }} />
+                  : <Ic name="CheckSquare" size={14} />
+              } />
+            ))}
+            {/* Divider */}
+            <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,.12)', margin: '0 4px' }} />
+            {/* Edit + Delete */}
+            <HeroActBtn label="Edit" onClick={() => setEditOpen(true)} icon={<Ic name="Edit" size={13} />} />
+            <HeroActBtn label="Delete" onClick={() => setDelOpen(true)} icon={<Ic name="Trash" size={13} />} />
+          </div>
+        </div>
+      </div>
+
+      {/* ── Dark tab strip (.dp-tabs class from global.css) ──── */}
+      <div className="dp-tabs">
+        {DTABS.map((t) => {
+          const active = tab === t.key;
+          return (
+            <div key={t.key} className={'dp-tab' + (active ? ' active' : '')} onClick={() => setTab(t.key)}>
+              <Ic name={t.icon} size={14} />
+              <span>{t.label}</span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Tab body */}
+      <div style={{ flex: 1, overflow: 'auto', padding: '28px 28px' }}>
+        {tab === 'contact' && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 24 }}>
+            {/* ── Card 1: Identity ─────────────────────────────── */}
+            <div style={CARD_WRAP}>
+              <div style={HDR_BAR}>
+                <div style={{
+                  width: 30, height: 30, borderRadius: '50%',
+                  background: '#fff', border: '1.5px solid #d5d9e2',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  fontSize: 10, fontWeight: 700, color: '#a0a8b8', marginRight: 8,
+                  lineHeight: 1, flexShrink: 0,
+                }}>{ini}</div>
+                <span style={HDR_LBL}>{(dispName || 'New Contact').toUpperCase()}</span>
+              </div>
+              <CardRow bg="#fff"      label="Name"     value={c.name}     onSave={(v) => saveField('name', v)} />
+              <CardRow bg="#f9fafb"   label="Company"  value={cCompany}   onSave={(v) => saveField('company', v)} />
+              <CardRow bg="#fff"      label="Title"    value={cTitle}     onSave={(v) => saveField('title', v)} />
+              <CardRow bg="#f9fafb"   label="Birthday" value={cBirthday}  onSave={(v) => saveField('birthday', v)} placeholder="00/00/00" last />
+            </div>
+            {/* ── Card 2: Connect ──────────────────────────────── */}
+            <div style={CARD_WRAP}>
+              <div style={HDR_BAR}>
+                <Ic name="Share2" size={13} style={{ color: '#94a3b8', marginRight: 6 }} />
+                <span style={HDR_LBL}>Connect</span>
+              </div>
+              <CardRow bg="#fff"      label="Phone 1"  value={cPhone1}  onSave={(v) => saveField('phone1', v)}
+                       adornment={<PhI type={cPhone1Type} />} placeholder="(000) 000-0000" />
+              <CardRow bg="#f9fafb"   label="Phone 2"  value={cPhone2}  onSave={(v) => saveField('phone2', v)}
+                       adornment={<PhI type={cPhone2Type} />} placeholder="(000) 000-0000" />
+              <CardRow bg="#fff"      label="Email"    value={cEmail}   onSave={(v) => saveField('email', v)}    placeholder="name@email.com" />
+              <CardRow bg="#f9fafb"   label="Social"   value={(c as { social?: string }).social || ''} onSave={(v) => saveField('social', v)} placeholder="Social" last />
+            </div>
+            {/* ── Card 3: Address ──────────────────────────────── */}
+            <div style={CARD_WRAP}>
+              <div style={HDR_BAR}>
+                <Ic name="Home" size={13} style={{ color: '#94a3b8', marginRight: 6 }} />
+                <span style={HDR_LBL}>Address</span>
+              </div>
+              <CardRow bg="#fff"    label="Street"    value={cAddress}  onSave={(v) => saveField('address', v)} placeholder="Street" />
+              <CardRow bg="#f9fafb" label="City"      value={cCity}     onSave={(v) => saveField('city', v)}    placeholder="City" />
+              <CardRow bg="#fff"    label="State Zip" value={`${cState || ''}${cState && cZip ? ' ' : ''}${cZip || ''}`}
+                       onSave={(v) => {
+                         // Split on whitespace — first chunk = state, rest = zip.
+                         // Single-input convenience; the original splits state/zip
+                         // into two autoWidth fields. Both behaviors save via the
+                         // same PATCH /contacts/:id call.
+                         const parts = v.trim().split(/\s+/);
+                         saveField('state', parts[0] || '');
+                         saveField('zip', parts.slice(1).join(' '));
+                       }} placeholder="State Zip" />
+              <CardRow bg="#f9fafb" label="Country"   value={cCountry}  onSave={(v) => saveField('country', v)} placeholder="Select" last />
+            </div>
+          </div>
+        )}
+
+        {tab === 'activity' && <ActivityTab activities={acts} />}
+
+        {tab === 'notes' && (
+          <NotesTab
+            value={(c as { notes?: string }).notes || ''}
+            onSave={(v) => saveField('notes', v)}
+          />
+        )}
+
+        {tab === 'tasks' && (
+          <TasksTab
+            tasks={acts.filter((a) => a.t === 'Task')}
+            onComplete={async (a) => {
+              try { await vApi.updateActivity(a.id, { sub: 'Completed', status: 'completed' }); refresh(); setToastMsg('Task completed'); }
+              catch (e) { setToastMsg('Update failed: ' + (e instanceof Error ? e.message : '')); }
+            }}
+          />
+        )}
+
+        {tab === 'tags' && (
+          <TagsTab
+            tags={(c as { tags?: string[] }).tags || []}
+            allTags={Array.from(new Set([
+              ...(((c as { tags?: string[] }).tags) || []),
+            ])).sort()}
+            contactId={c.id}
+            onUpdate={async (id, t) => {
+              setOverlay((p) => ({ ...p, tags: t } as Partial<ContactRow>));
+              setToastMsg('Tags saved');
+              try { await vApi.updateContact(id, { tags: t }); refresh(); }
+              catch (e) { setToastMsg('Tags save failed: ' + (e instanceof Error ? e.message : '')); }
+            }}
+          />
+        )}
+
+        {tab === 'events'    && <EventsTab    activities={acts} />}
+        {tab === 'campaigns' && <CampaignsTab />}
+        {tab === 'deals'     && <DealsTab     />}
+
+        {tab !== 'contact' && tab !== 'activity' && tab !== 'notes' && tab !== 'tags' && tab !== 'tasks'
+         && tab !== 'events' && tab !== 'campaigns' && tab !== 'deals' && (
+          <TabPlaceholder tab={tab} />
+        )}
+      </div>
+
+      {/* Modals */}
+      {actModal && (
+        <ActivityModal
+          contact={c as { id: string; name: string }}
+          action={actModal.action}
+          onClose={() => setActModal(null)}
+          onLog={handleActivitySaved}
+        />
+      )}
+      {emailOpen && (
+        <EmailComposer
+          contact={c as { id: string; name: string; email?: string }}
+          onClose={() => setEmailOpen(false)}
+          onLog={async (rec: EmailActivityRecord) => {
+            setExtraActs((p) => [rec as unknown as ActivityRow, ...p]);
+            setToastMsg('Email sent — logged');
+            try {
+              await vApi.createActivity(rec as unknown as ActivityRow);
+              setExtraActs((p) => p.filter((a) => a.id !== rec.id));
+              refresh();
+            } catch (e) { setToastMsg('Email save failed: ' + (e instanceof Error ? e.message : '')); }
+          }}
+        />
+      )}
+      {editOpen && (
+        <ContactForm
+          contact={c}
+          onClose={() => setEditOpen(false)}
+          onSave={async (r: ContactFormResult) => {
+            if (r.action === 'update' && c) {
+              setOverlay((p) => ({ ...p, ...r.person, status: r.status, types: r.types, source: r.source } as Partial<ContactRow>));
+              setToastMsg('Contact saved');
+              setEditOpen(false);
+              try {
+                await vApi.updateContact(c.id, {
+                  ...r.person, status: r.status, types: r.types, source: r.source, displayAs: r.displayAs,
+                });
+                refresh();
+              } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
+            } else {
+              setEditOpen(false);
+            }
+          }}
+        />
+      )}
+      <ConfirmModal
+        open={delOpen}
+        title="Delete Contact"
+        iconName="Users"
+        itemName={dispName}
+        message="This will remove the contact and all their activity history."
+        destructive
+        onClose={() => setDelOpen(false)}
+        onConfirm={confirmDelete}
+      />
+      {toastMsg && (
+        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 1500 }}>
+          <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Hero pill — small label-above + value row used in the hero ─
+function HeroPill({ label, dot, value }: { label: string; dot?: string; value: string }) {
+  return (
+    <div style={{ position: 'relative' }}>
+      <div style={{
+        fontSize: 9, fontWeight: 600, color: 'rgba(255,255,255,.45)',
+        textTransform: 'uppercase', letterSpacing: '.4px',
+        marginBottom: 4, paddingLeft: 10,
+      }}>{label}</div>
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 6,
+        background: '#1a2029', border: '1px solid #354560',
+        borderRadius: 6, padding: '8px 12px', minWidth: 140,
+      }}>
+        {dot && <span style={{ width: 9, height: 9, borderRadius: 1, background: dot, flexShrink: 0 }} />}
+        <span style={{ fontSize: 11, fontWeight: 600, color: '#fff' }}>{value}</span>
+      </div>
+    </div>
+  );
+}
+
+// ── TabPlaceholder ──────────────────────────────────────────
+// Polished "ports next" card for the 5 detail-page tabs still
+// pending (Listings, Portfolio, Events, Campaigns, Deals). Each
+// gets a per-tab description so the user understands what's
+// missing — matches the placeholder card style used for the
+// top-nav routes (Websites/Company/Account/Help).
+function TabPlaceholder({ tab }: { tab: string }) {
+  const DESCRIPTIONS: Record<string, string> = {
+    listings:  'Saved listings, matched listings, and listing-search filters for this contact.',
+    portfolio: 'Properties this contact saved on their portfolio website (separate Portfolio service).',
+    events:    'Calendar events for this contact — meetings, showings, deadlines synced with Google Calendar.',
+    campaigns: 'Email + SMS drip campaigns this contact is enrolled in. Open/click/reply rates.',
+    deals:     'Sales-pipeline deals attached to this contact. Stage, value, and close-date tracking.',
+  };
+  const tabDef = DTABS.find((t) => t.key === tab);
+  return (
+    <div style={{
+      padding: 40, display: 'flex', alignItems: 'center', justifyContent: 'center',
+    }}>
+      <div style={{
+        maxWidth: 520, textAlign: 'center',
+        background: '#fff', border: '1px solid #e2e8f0',
+        borderRadius: 12, padding: 36,
+        boxShadow: '0 1px 3px rgba(0,0,0,.04)',
+      }}>
+        <div style={{
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          width: 48, height: 48, borderRadius: '50%',
+          background: '#eef0ff', marginBottom: 16, color: '#5a52e0',
+        }}>
+          <Ic name={tabDef?.icon || 'HelpCircle'} size={22} />
+        </div>
+        <h2 style={{ margin: '0 0 8px', fontSize: 16, fontWeight: 600, color: TXTNAME }}>{tabDef?.label}</h2>
+        <p style={{ margin: '0 0 16px', color: TXTSUB, fontSize: 13, lineHeight: 1.5 }}>
+          {DESCRIPTIONS[tab] || 'This tab ports next.'}
+        </p>
+        <div style={{
+          fontSize: 11, color: '#94a3b8', textTransform: 'uppercase',
+          letterSpacing: '.5px', fontWeight: 600,
+        }}>Ports next</div>
+        <div style={{ marginTop: 4, fontSize: 11, color: TXTSUB }}>
+          For full functionality, use the original app at <span style={{ color: '#5a52e0', fontWeight: 600 }}>localhost:8000</span>.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Card layout style constants (mirror crm/js/detail-page.jsx) ─
+const HC = '#94a3b8';
+const HDR_LBL: React.CSSProperties = {
+  fontSize: 11, fontWeight: 600, color: HC,
+  textTransform: 'uppercase', letterSpacing: '.5px',
+};
+const CARD_WRAP: React.CSSProperties = {
+  background: '#fff', borderRadius: 10,
+  border: '1px solid #d5d9e2', overflow: 'hidden',
+  boxShadow: '0 1px 3px rgba(0,0,0,.04)',
+};
+const HDR_BAR: React.CSSProperties = {
+  display: 'flex', alignItems: 'center',
+  padding: '6px 16px', background: '#eef1f6',
+  minHeight: 42, boxSizing: 'border-box',
+  borderBottom: '1px solid #d5d9e2',
+  borderRadius: '9px 9px 0 0',
+};
+
+// ── CardRow ────────────────────────────────────────────────
+// A single row inside a Contact tab card. Background alternates
+// (white / #f9fafb) per the original's RW/RW_LAST pattern. Label
+// is fixed 82px wide; value is inline-editable on click (same UX
+// pattern as the EditableField used earlier, but styled to match
+// the .dp-frow rhythm: 42px row height, 16px horizontal padding,
+// 1px bottom border between rows, rounded bottom corners on last).
+function CardRow({ bg, label, value, onSave, adornment, placeholder, last }: {
+  bg: string;
+  label: string;
+  value: string;
+  onSave: (v: string) => void;
+  adornment?: React.ReactNode;
+  placeholder?: string;
+  last?: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value || '');
+  useEffect(() => { if (!editing) setDraft(value || ''); }, [value, editing]);
+  const commit = () => {
+    if (draft !== (value || '')) onSave(draft);
+    setEditing(false);
+  };
+  return (
+    <div style={{
+      background: bg, padding: '0 16px',
+      display: 'flex', alignItems: 'center', minHeight: 42,
+      borderBottom: last ? 'none' : '1px solid #e5e7eb',
+      borderRadius: last ? '0 0 9px 9px' : '0',
+      cursor: 'text',
+    }} onClick={() => { if (!editing) setEditing(true); }}>
+      <div style={{
+        fontSize: 10, fontWeight: 600, color: '#94a3b8',
+        textTransform: 'uppercase', letterSpacing: '.4px',
+        width: 82, flexShrink: 0,
+      }}>{label}</div>
+      <div style={{
+        flex: 1, fontSize: 13, color: value ? '#64748b' : '#cbd5e1',
+        display: 'flex', alignItems: 'center', gap: 6,
+        minHeight: 26, padding: '2px 6px',
+      }}>
+        {adornment}
+        {editing ? (
+          <input
+            value={draft}
+            autoFocus
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commit();
+              else if (e.key === 'Escape') { setDraft(value || ''); setEditing(false); }
+            }}
+            placeholder={placeholder || ''}
+            style={{
+              flex: 1, border: 'none', outline: 'none',
+              background: 'transparent', fontSize: 13, color: '#64748b',
+              padding: 0, fontFamily: "'Open Sans',sans-serif",
+            }}
+          />
+        ) : (
+          <span style={{ flex: 1 }}>{value || placeholder || '—'}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── HeroDropdown ───────────────────────────────────────────
+// Status / Type / Source dropdown in the detail-page header.
+// Dark navy field with white text, opens a dark navy menu.
+// Mirrors crm/js/detail-page.jsx's HeroField — same dimensions
+// (170px wide, 34px tall), same border (#354560), same hover.
+function HeroDropdown({
+  label, value, dotColor, options, onSelect, multi, selected, onToggle, centered, readOnly,
+}: {
+  label: string;
+  value?: string;
+  dotColor?: string;
+  options?: string[];
+  onSelect?: (v: string) => void;
+  multi?: boolean;
+  selected?: string[];
+  onToggle?: (v: string) => void;
+  centered?: boolean;
+  readOnly?: boolean;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const [hov, setHov] = useState(false);
+  const showLabel = hov || open;
+  const isDropdown = !!options && !readOnly;
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [open]);
+  const heroMulti = multi && selected && selected.length > 0;
+  const displayVal = multi && selected && selected.length ? selected.join(', ') : (value || '—');
+  return (
+    <div ref={ref} onClick={() => { if (isDropdown) setOpen(!open); }} style={{
+      position: 'relative', flexShrink: 0, width: 170,
+      cursor: isDropdown ? 'pointer' : 'default',
+    }}>
+      <span style={{
+        position: 'absolute', bottom: '100%', left: 0, right: 0,
+        textAlign: centered ? 'center' : 'left',
+        fontSize: 9, fontWeight: 600, color: 'rgba(255,255,255,.45)',
+        textTransform: 'uppercase', letterSpacing: '.4px',
+        lineHeight: 1, marginBottom: 8,
+        opacity: showLabel ? 1 : 0, transition: 'opacity .15s',
+        pointerEvents: 'none',
+        paddingLeft: centered ? 0 : 10,
+      }}>{label}</span>
+      <div
+        onMouseEnter={() => setHov(true)}
+        onMouseLeave={() => setHov(false)}
+        style={{
+          display: 'flex', alignItems: 'center', gap: 6,
+          height: 34, boxSizing: 'border-box',
+          padding: isDropdown ? '0 8px 0 10px' : '0 10px',
+          background: open && isDropdown
+            ? 'linear-gradient(rgba(255,255,255,.08),rgba(255,255,255,.08)),#1a2029'
+            : '#1a2029',
+          border: '1px solid #354560',
+          borderRadius: open ? '6px 6px 0 0' : 6,
+          transition: 'background .15s',
+          justifyContent: centered ? 'center' : 'flex-start',
+        }}>
+        {dotColor && <span style={{ width: 9, height: 9, borderRadius: 1, background: dotColor, flexShrink: 0 }} />}
+        <span style={{
+          fontSize: 11, fontWeight: 600, color: '#fff',
+          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+          flex: centered ? undefined : 1,
+        }}>{heroMulti ? (selected as string[]).join(', ') : displayVal}</span>
+        {isDropdown && (
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.55)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{
+            flexShrink: 0,
+            transform: open ? 'rotate(180deg)' : 'none',
+            transition: 'transform .15s',
+          }}>
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        )}
+      </div>
+      {open && options && (
+        <div style={{
+          position: 'absolute', top: '100%', left: 0, right: 0,
+          background: '#1a2029', border: '1px solid #354560', borderTop: 'none',
+          borderRadius: '0 0 8px 8px',
+          boxShadow: '0 8px 24px rgba(0,0,0,.35)',
+          zIndex: 100, overflow: 'auto', maxHeight: 290,
+        }}>
+          {options.filter((o) => multi || o !== value).map((o, i, arr) => {
+            const on = multi && selected ? selected.includes(o) : false;
+            const isNone = o === 'None';
+            return (
+              <div key={o}
+                   onClick={(e) => { e.stopPropagation(); if (multi && onToggle) onToggle(o); else if (onSelect) { onSelect(o); setOpen(false); } }}
+                   style={{
+                     display: 'flex', alignItems: 'center', gap: 8,
+                     padding: '9px 10px', cursor: 'pointer',
+                     background: 'transparent',
+                     borderBottom: i < arr.length - 1 ? '1px solid rgba(255,255,255,.15)' : 'none',
+                     transition: 'background .12s',
+                   }}
+                   onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,.08)'; }}
+                   onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>
+                {multi && (
+                  <span style={{
+                    width: 14, height: 14, borderRadius: 3,
+                    border: '1px solid rgba(255,255,255,.25)',
+                    background: 'transparent',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    flexShrink: 0,
+                  }}>
+                    {on && (
+                      <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#F4BD58" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    )}
+                  </span>
+                )}
+                <span style={{
+                  fontSize: 11, fontWeight: multi && on ? 600 : 400,
+                  color: multi && on ? '#F4BD58' : (isNone ? 'rgba(255,255,255,.45)' : 'rgba(255,255,255,.75)'),
+                }}>{o}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── HeroActBtn ─────────────────────────────────────────────
+// Small dark icon button in the detail-page header (Email, Call,
+// Tour, etc + Edit / Delete). 30x30, semi-transparent white bg.
+// Floating label above on hover (mirrors crm/js/detail-page.jsx
+// HeroActBtn behavior).
+function HeroActBtn({ label, icon, onClick }: { label: string; icon: React.ReactNode; onClick: () => void }) {
+  const [show, setShow] = useState(false);
+  const enterT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hideT  = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onEnter = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (hideT.current) clearTimeout(hideT.current);
+    enterT.current = setTimeout(() => {
+      setShow(true);
+      hideT.current = setTimeout(() => setShow(false), 2200);
+    }, 550);
+    const btn = e.currentTarget.querySelector('.abtn') as HTMLElement | null;
+    if (btn) { btn.style.background = 'rgba(255,255,255,.22)'; btn.style.color = '#fff'; }
+  };
+  const onLeave = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (enterT.current) clearTimeout(enterT.current);
+    if (hideT.current)  clearTimeout(hideT.current);
+    setShow(false);
+    const btn = e.currentTarget.querySelector('.abtn') as HTMLElement | null;
+    if (btn) { btn.style.background = 'rgba(255,255,255,.10)'; btn.style.color = 'rgba(255,255,255,.6)'; }
+  };
+  return (
+    <div style={{ position: 'relative' }} onMouseEnter={onEnter} onMouseLeave={onLeave}>
+      <span style={{
+        position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)',
+        fontSize: 9, fontWeight: 600, color: 'rgba(255,255,255,.45)',
+        letterSpacing: '.3px', lineHeight: 1, marginBottom: 6,
+        opacity: show ? 1 : 0, transition: 'opacity .15s',
+        pointerEvents: 'none', whiteSpace: 'nowrap',
+      }}>{label}</span>
+      <div className="abtn" style={{
+        width: 30, height: 30, borderRadius: 6,
+        background: 'rgba(255,255,255,.10)',
+        border: '1px solid rgba(255,255,255,.15)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        cursor: 'pointer', color: 'rgba(255,255,255,.6)',
+        transition: 'all .15s',
+      }} onClick={onClick}>{icon}</div>
+    </div>
+  );
+}
+
+// ── Events tab ─────────────────────────────────────────────
+// Lists Meeting + Tour activities (the "calendar" subset of all
+// activities) sorted upcoming-first. The original uses a real
+// /events SSE stream + Google Calendar orphans; this minimal port
+// derives events from the same activities we already have.
+function EventsTab({ activities }: { activities: ActivityRow[] }) {
+  const events = activities
+    .filter((a) => a.t === 'Meeting' || a.t === 'Tour')
+    .sort((a, b) => (a.dt || a.d || '').localeCompare(b.dt || b.d || ''));
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const upcoming = events.filter((e) => e.d && new Date(e.d + 'T00:00:00') >= today);
+  const past     = events.filter((e) => e.d && new Date(e.d + 'T00:00:00') < today).reverse();
+  return (
+    <div style={{ maxWidth: 720 }}>
+      <div style={{ fontSize: 11, fontWeight: 600, color: TXTSUB, textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 8 }}>
+        {upcoming.length} Upcoming · {past.length} Past
+      </div>
+      {events.length === 0 ? (
+        <div style={{ padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center', border: '1px dashed #e2e8f0', borderRadius: 8 }}>
+          No meetings or tours scheduled yet. Use the lightning button on the header to log one.
+        </div>
+      ) : (
+        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
+          {[...upcoming, ...past].map((e, i) => {
+            const isUpcoming = upcoming.includes(e);
+            return (
+              <div key={e.id} style={{
+                display: 'flex', alignItems: 'flex-start', gap: 12,
+                padding: '12px 16px',
+                borderTop: i > 0 ? '1px solid #e8eaef' : 'none',
+                background: isUpcoming ? '#fff' : '#fafbfc',
+              }}>
+                <div style={{
+                  width: 32, height: 32, borderRadius: 6,
+                  background: isUpcoming ? '#eef0ff' : '#f1f5f9',
+                  color: isUpcoming ? '#5a52e0' : TXTSUB,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                }}>
+                  <ActIc type={e.t} size={14} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13, color: TXTNAME, fontWeight: 600 }}>
+                    {e.t}{e.sub ? <span style={{ color: TXTSUB, fontWeight: 400, marginLeft: 6 }}>· {e.sub}</span> : null}
+                  </div>
+                  {e.subject && <div style={{ fontSize: 12, color: TXT, marginTop: 2 }}>{e.subject}</div>}
+                  {e.l && <div style={{ fontSize: 11, color: TXTSUB, marginTop: 2 }}>📍 {e.l}</div>}
+                  {e.m && <div style={{ fontSize: 11, color: TXTSUB, marginTop: 2 }}>{e.m}</div>}
+                </div>
+                <div style={{ fontSize: 11, color: TXTSUB, whiteSpace: 'nowrap' }}>
+                  {fmtD(e.d)}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Campaigns tab ──────────────────────────────────────────
+// Verbatim port of crm/js/tabs/campaigns-tab.jsx — drip campaign
+// table with name / description / start date / duration /
+// emails / events / completed / status. Local in-memory state
+// (the original is the same — no /campaigns backend yet).
+interface Campaign {
+  id: string; name: string; desc: string; start: string;
+  duration: string; emails: number; events: number;
+  completed: number; active: boolean;
+}
+const SEED_CAMPAIGNS: Campaign[] = [
+  { id: 'cmp_1', name: 'Customer - Newly Closed',  desc: 'Congratulate, thank and follow up with a newly closed customer.', start: '2024-03-31', duration: '360 Day(s)', emails: 6, events: 2, completed: 2, active: true },
+  { id: 'cmp_2', name: 'Happy Anniversary',        desc: 'Wish your contact a Happy Anniversary.',                          start: '2024-04-02', duration: 'Ongoing',     emails: 1, events: 1, completed: 0, active: true },
+  { id: 'cmp_3', name: 'Happy Birthday',           desc: 'Wish your contact a Happy Birthday.',                             start: '2024-04-02', duration: 'Ongoing',     emails: 1, events: 1, completed: 0, active: true },
+  { id: 'cmp_4', name: 'Listing Alert',            desc: 'Follow up with an inquiry on a listing.',                         start: '2024-02-21', duration: 'Ongoing',     emails: 5, events: 3, completed: 3, active: false },
+  { id: 'cmp_5', name: 'Buyer - Website Inquiry',  desc: 'Follow up with an inquiry on a listing.',                         start: '2024-12-28', duration: '45 Day(s)',   emails: 5, events: 3, completed: 7, active: false },
+];
+function CampaignsTab() {
+  const [campaigns, setCampaigns] = useState<Campaign[]>(SEED_CAMPAIGNS);
+  const [search, setSearch] = useState('');
+  const [sortKey, setSortKey] = useState<'name' | 'start' | 'status'>('start');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const togActive = (id: string) => setCampaigns((p) => p.map((c) => c.id === id ? { ...c, active: !c.active } : c));
+  const del = (id: string) => setCampaigns((p) => p.filter((c) => c.id !== id));
+  const sort = (k: typeof sortKey) => { if (sortKey === k) setSortDir((d) => d === 'asc' ? 'desc' : 'asc'); else { setSortKey(k); setSortDir('asc'); } };
+  const fmtStart = (d: string): string => { if (!d) return '—'; const p = d.split('-'); return p[1] + '-' + p[2] + '-' + p[0].slice(2); };
+  const filtered = campaigns
+    .filter((c) => !search || c.name.toLowerCase().includes(search.toLowerCase()) || c.desc.toLowerCase().includes(search.toLowerCase()))
+    .sort((a, b) => {
+      const d = sortDir === 'asc' ? 1 : -1;
+      if (sortKey === 'name')   return d * a.name.localeCompare(b.name);
+      if (sortKey === 'start')  return d * a.start.localeCompare(b.start);
+      if (sortKey === 'status') return d * ((a.active ? 0 : 1) - (b.active ? 0 : 1));
+      return 0;
+    });
+  const TH: React.CSSProperties = { padding: '10px 14px', fontSize: 11, fontWeight: 600, color: '#94a3b8', background: '#eef1f6', borderBottom: '1px solid #e8eaef', textTransform: 'uppercase', letterSpacing: '.5px', textAlign: 'left', whiteSpace: 'nowrap' };
+  const TD: React.CSSProperties = { padding: '10px 14px', fontSize: 13, borderBottom: '1px solid #e8eaef', verticalAlign: 'middle', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+  const SortIc = ({ k }: { k: typeof sortKey }) => {
+    const active = sortKey === k;
+    return (
+      <span style={{ display: 'inline-flex', marginLeft: 3, color: active ? '#5a52e0' : '#c0c8d4', verticalAlign: 'middle' }}>
+        <Ic name="ChevronDown" size={11} style={{ transform: active && sortDir === 'desc' ? 'none' : (active ? 'rotate(180deg)' : 'none') }} />
+      </span>
+    );
+  };
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+        <div style={{ position: 'relative', minWidth: 200 }}>
+          <Ic name="Search" size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', pointerEvents: 'none' }} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search campaigns" style={{ paddingLeft: 28, paddingRight: 8, paddingTop: 7, paddingBottom: 7, borderRadius: 5, border: '1px solid #d1d5db', fontSize: 12, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif", width: '100%', background: '#fff' }} />
+        </div>
+        <div style={{ flex: 1 }} />
+        <button className="tbtn on" style={{ height: 28, padding: '0 10px', fontSize: 11, gap: 4 }}>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"><line x1="12" y1="4" x2="12" y2="20" /><line x1="4" y1="12" x2="20" y2="12" /></svg>
+          Campaign
+        </button>
+      </div>
+      <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+          <colgroup>
+            <col style={{ width: '20%' }} />
+            <col />
+            <col style={{ width: '11%' }} />
+            <col style={{ width: '9%' }} />
+            <col style={{ width: '7%' }} />
+            <col style={{ width: '7%' }} />
+            <col style={{ width: '9%' }} />
+            <col style={{ width: '9%' }} />
+            <col style={{ width: 80 }} />
+          </colgroup>
+          <thead><tr>
+            <th style={{ ...TH, cursor: 'pointer' }} onClick={() => sort('name')}>Name <SortIc k="name" /></th>
+            <th style={TH}>Description</th>
+            <th style={{ ...TH, cursor: 'pointer' }} onClick={() => sort('start')}>Start Date <SortIc k="start" /></th>
+            <th style={TH}>Duration</th>
+            <th style={TH}>Emails</th>
+            <th style={TH}>Events</th>
+            <th style={TH}>Completed</th>
+            <th style={{ ...TH, cursor: 'pointer' }} onClick={() => sort('status')}>Status <SortIc k="status" /></th>
+            <th style={TH} />
+          </tr></thead>
+          <tbody>
+            {filtered.map((c, i) => {
+              const bg = i % 2 === 0 ? '#fff' : '#f9fafb';
+              return (
+                <tr key={c.id} style={{ background: bg }}>
+                  <td style={TD}><span style={{ color: '#5a52e0', fontWeight: 500, cursor: 'pointer' }}>{c.name}</span></td>
+                  <td style={{ ...TD, color: TXT }}>{c.desc}</td>
+                  <td style={{ ...TD, fontSize: 12, color: TXT }}>{fmtStart(c.start)}</td>
+                  <td style={{ ...TD, fontSize: 12, color: TXT }}>{c.duration}</td>
+                  <td style={{ ...TD, fontSize: 12, color: TXT, textAlign: 'center' }}>{c.emails}</td>
+                  <td style={{ ...TD, fontSize: 12, color: TXT, textAlign: 'center' }}>{c.events}</td>
+                  <td style={{ ...TD, fontSize: 12, color: TXT, textAlign: 'center' }}>{c.completed}</td>
+                  <td style={{ ...TD, fontSize: 12, color: c.active ? '#64748b' : TXTSUB }}>{c.active ? 'Active' : 'Inactive'}</td>
+                  <td style={{ ...TD, padding: '10px 10px 10px 4px' }}>
+                    <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
+                      <div title={c.active ? 'Deactivate' : 'Activate'} onClick={() => togActive(c.id)} style={{
+                        width: 26, height: 26, borderRadius: 5,
+                        border: '1px solid ' + (c.active ? '#22c55e' : '#dde1e8'),
+                        background: c.active ? '#22c55e' : '#f8f9fb',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        cursor: 'pointer', color: c.active ? '#fff' : '#a0a8b8', transition: 'all .15s',
+                      }}>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M18.36 6.64a9 9 0 11-12.73 0" /><line x1="12" y1="2" x2="12" y2="12" /></svg>
+                      </div>
+                      <div className="aicon aicon-danger" title="Delete" onClick={() => del(c.id)} style={{ width: 26, height: 26 }}>
+                        <Ic name="Trash" size={11} />
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+            {filtered.length === 0 && (
+              <tr><td colSpan={9} style={{ padding: 40, textAlign: 'center', color: TXTSUB, fontSize: 12 }}>No campaigns</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ── Deals tab ──────────────────────────────────────────────
+// Simplified port — the original has its own Add Deal modal with
+// custom card-style fields (separate ~250 line component). This
+// version renders the same table layout + lifecycle pills; "+ Deal"
+// shows a toast for now (modal port lands later).
+interface Deal {
+  id: string;
+  name: string;
+  property: string;
+  type: 'Buy' | 'Sell' | 'Rent';
+  value: number;
+  stage: 'Lead' | 'Qualified' | 'Tour' | 'Offer' | 'Contract' | 'Closed' | 'Lost';
+  closeDate: string;
+  active: boolean;
+}
+const SEED_DEALS: Deal[] = [
+  { id: 'dl_1', name: 'Sunset Blvd Purchase',   property: '1200 Sunset Blvd', type: 'Buy',  value: 850000,  stage: 'Offer',    closeDate: '2026-06-15', active: true },
+  { id: 'dl_2', name: 'Riverside Condo Sale',   property: '125 Riverside Dr', type: 'Sell', value: 450000,  stage: 'Contract', closeDate: '2026-05-30', active: true },
+  { id: 'dl_3', name: 'Beacon Ave Investment',  property: '77 Beacon Ave',    type: 'Buy',  value: 1200000, stage: 'Tour',     closeDate: '2026-07-10', active: true },
+];
+const STAGE_COLORS: Record<Deal['stage'], string> = {
+  Lead: '#64748b', Qualified: '#3b82f6', Tour: '#a855f7',
+  Offer: '#f59e0b', Contract: '#5a52e0', Closed: '#22c55e', Lost: '#ef4444',
+};
+function DealsTab() {
+  const [deals, setDeals] = useState<Deal[]>(SEED_DEALS);
+  const [search, setSearch] = useState('');
+  const del = (id: string) => setDeals((p) => p.filter((d) => d.id !== id));
+  const fmtMoney = (n: number) => '$' + n.toLocaleString();
+  const fmtStart = (d: string): string => { if (!d) return '—'; const p = d.split('-'); return p[1] + '-' + p[2] + '-' + p[0].slice(2); };
+  const filtered = deals.filter((d) => !search || d.name.toLowerCase().includes(search.toLowerCase()) || d.property.toLowerCase().includes(search.toLowerCase()));
+  const TH: React.CSSProperties = { padding: '10px 14px', fontSize: 11, fontWeight: 600, color: '#94a3b8', background: '#eef1f6', borderBottom: '1px solid #e8eaef', textTransform: 'uppercase', letterSpacing: '.5px', textAlign: 'left', whiteSpace: 'nowrap' };
+  const TD: React.CSSProperties = { padding: '10px 14px', fontSize: 13, borderBottom: '1px solid #e8eaef', verticalAlign: 'middle' };
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+        <div style={{ position: 'relative', minWidth: 200 }}>
+          <Ic name="Search" size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', pointerEvents: 'none' }} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search deals" style={{ paddingLeft: 28, paddingRight: 8, paddingTop: 7, paddingBottom: 7, borderRadius: 5, border: '1px solid #d1d5db', fontSize: 12, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif", width: '100%', background: '#fff' }} />
+        </div>
+        <div style={{ flex: 1 }} />
+        <button className="tbtn on" style={{ height: 28, padding: '0 10px', fontSize: 11, gap: 4 }}>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"><line x1="12" y1="4" x2="12" y2="20" /><line x1="4" y1="12" x2="20" y2="12" /></svg>
+          Deal
+        </button>
+      </div>
+      <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+          <colgroup>
+            <col style={{ width: '22%' }} />
+            <col />
+            <col style={{ width: '10%' }} />
+            <col style={{ width: '13%' }} />
+            <col style={{ width: '13%' }} />
+            <col style={{ width: '13%' }} />
+            <col style={{ width: 80 }} />
+          </colgroup>
+          <thead><tr>
+            <th style={TH}>Name</th>
+            <th style={TH}>Property</th>
+            <th style={TH}>Type</th>
+            <th style={TH}>Value</th>
+            <th style={TH}>Stage</th>
+            <th style={TH}>Close Date</th>
+            <th style={TH} />
+          </tr></thead>
+          <tbody>
+            {filtered.map((d, i) => {
+              const bg = i % 2 === 0 ? '#fff' : '#f9fafb';
+              const stageColor = STAGE_COLORS[d.stage];
+              return (
+                <tr key={d.id} style={{ background: bg }}>
+                  <td style={TD}><span style={{ color: '#5a52e0', fontWeight: 500, cursor: 'pointer' }}>{d.name}</span></td>
+                  <td style={{ ...TD, color: TXT, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.property}</td>
+                  <td style={{ ...TD, fontSize: 12, color: TXT }}>{d.type}</td>
+                  <td style={{ ...TD, fontSize: 12, color: TXT, fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{fmtMoney(d.value)}</td>
+                  <td style={TD}>
+                    <span style={{
+                      display: 'inline-block', padding: '3px 9px', borderRadius: 12,
+                      background: stageColor + '20', color: stageColor,
+                      fontSize: 11, fontWeight: 600,
+                    }}>{d.stage}</span>
+                  </td>
+                  <td style={{ ...TD, fontSize: 12, color: TXT }}>{fmtStart(d.closeDate)}</td>
+                  <td style={{ ...TD, padding: '10px 10px 10px 4px' }}>
+                    <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
+                      <div className="aicon aicon-danger" title="Delete" onClick={() => del(d.id)} style={{ width: 26, height: 26 }}>
+                        <Ic name="Trash" size={11} />
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+            {filtered.length === 0 && (
+              <tr><td colSpan={7} style={{ padding: 40, textAlign: 'center', color: TXTSUB, fontSize: 12 }}>No deals</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ── Activity tab ───────────────────────────────────────────
+// Table-layout port of crm/js/detail-page.jsx's activity tab
+// (line 733). 6 columns: Name / Action / Date / Subject /
+// Message / actions. Same TH/TD style tokens (BC2 #d5d9e2 outer
+// border, 12px padding, sticky header, alternating row bg).
+// Search + action-type filter at the top.
+function ActivityTab({ activities }: { activities: ActivityRow[] }) {
+  const [search, setSearch] = useState('');
+  const [actionFilter, setActionFilter] = useState<string>('all');
+  const [sortKey, setSortKey] = useState<'name' | 'action' | 'date'>('date');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+
+  // Action type list — derived from activities present so filter
+  // only shows types that exist on this contact.
+  const actionTypes = Array.from(new Set(activities.map((a) => a.t))).sort();
+
+  const togSort = (k: 'name' | 'action' | 'date') => {
+    if (sortKey === k) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    else { setSortKey(k); setSortDir(k === 'date' ? 'desc' : 'asc'); }
+  };
+
+  const filtered = activities
+    .filter((a) => actionFilter === 'all' || a.t === actionFilter)
+    .filter((a) => {
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return (a.subject || '').toLowerCase().includes(q)
+          || (a.m || '').toLowerCase().includes(q);
+    })
+    .sort((a, b) => {
+      const d = sortDir === 'asc' ? 1 : -1;
+      if (sortKey === 'name')   return d * (a.n || '').localeCompare(b.n || '');
+      if (sortKey === 'action') return d * (a.t || '').localeCompare(b.t || '');
+      return d * (a.dt || a.d || '').localeCompare(b.dt || b.d || '');
+    });
+
+  const fmtActD = (dStr?: string): string => {
+    if (!dStr) return '—';
+    const today = new Date();
+    const todayStr = today.toISOString().slice(0, 10);
+    const yest = new Date(today); yest.setDate(yest.getDate() - 1);
+    const yestStr = yest.toISOString().slice(0, 10);
+    if (dStr === todayStr) return 'Today';
+    if (dStr === yestStr)  return 'Yesterday';
+    return fmtD(dStr);
+  };
+  const fmtTime = (dt?: string): string => {
+    if (!dt || !dt.includes('T')) return '';
+    try {
+      const d = new Date(dt);
+      if (isNaN(d.getTime())) return '';
+      const h = d.getHours();
+      const m = d.getMinutes();
+      const ap = h >= 12 ? 'PM' : 'AM';
+      const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+      return String(h12).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ap;
+    } catch { return ''; }
+  };
+  const getIni = (n?: string): string =>
+    n ? n.split(' ').map((w) => w[0] || '').join('').slice(0, 2).toUpperCase() : '?';
+
+  const BC2 = '#d5d9e2';
+  const TH2: React.CSSProperties = {
+    textAlign: 'left', padding: '12px 16px',
+    fontSize: 11, fontWeight: 600, color: TXTSUB,
+    textTransform: 'uppercase', letterSpacing: .5,
+    background: '#eef1f6', position: 'sticky', top: 0, zIndex: 10,
+    boxShadow: `inset 0 1px 0 ${BC2}, inset 0 -1px 0 ${BC2}`,
+  };
+  const TD2: React.CSSProperties = {
+    padding: '10px 16px', fontSize: 13, color: TXT,
+    boxShadow: 'inset 0 -1px 0 #e5e7eb', verticalAlign: 'middle',
+  };
+  const tdFirst2 = { boxShadow: `inset 1px 0 0 ${BC2}, inset 0 -1px 0 #e5e7eb` };
+  const tdLast2  = { boxShadow: `inset -1px 0 0 ${BC2}, inset 0 -1px 0 #e5e7eb` };
+  const tdFirstL2 = { boxShadow: `inset 1px 0 0 ${BC2}, inset 0 -1px 0 ${BC2}`,  borderRadius: '0 0 0 8px' };
+  const tdLastL2  = { boxShadow: `inset -1px 0 0 ${BC2}, inset 0 -1px 0 ${BC2}`, borderRadius: '0 0 8px 0' };
+  const tdMidL2   = { boxShadow: `inset 0 -1px 0 ${BC2}` };
+
+  const SH = ({ label, k, w, pl, extra }: { label: string; k: 'name' | 'action' | 'date'; w?: string; pl?: number; extra?: React.CSSProperties }) => {
+    const active = sortKey === k;
+    return (
+      <th style={{ ...TH2, width: w, paddingLeft: pl !== undefined ? pl : 14, cursor: 'pointer', userSelect: 'none', ...(extra || {}) }}
+          onClick={() => togSort(k)}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          {label}
+          <span className="th-arrow" style={{
+            display: 'inline-flex',
+            color: active ? '#5a52e0' : '#cbd5e1',
+            transform: active && sortDir === 'desc' ? 'rotate(180deg)' : '',
+            opacity: active ? 1 : 0,
+          }}><Ic name="ChevronDown" size={11} /></span>
+        </div>
+      </th>
+    );
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      {/* Toolbar — search left, count center, filter right */}
+      <div style={{ padding: '0 0 16px', display: 'flex', alignItems: 'center', gap: 10, position: 'relative' }}>
+        <div style={{ width: 220, display: 'flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', minHeight: 30, boxSizing: 'border-box' }}>
+          <Ic name="Search" size={14} style={{ color: '#94a3b8', flexShrink: 0 }} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Subject or Message"
+                 style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#1f2937', flex: 1, minWidth: 0 }} />
+          {search && (
+            <div onClick={() => setSearch('')} style={{ cursor: 'pointer', color: '#94a3b8', display: 'flex', alignItems: 'center', padding: 2 }}>
+              <Ic name="X" size={12} />
+            </div>
+          )}
+        </div>
+        <div style={{ flex: 1, textAlign: 'center' }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8' }}>
+            {filtered.length} Activit{filtered.length === 1 ? 'y' : 'ies'}
+          </span>
+        </div>
+        <ActionFilterChip value={actionFilter} onChange={setActionFilter} options={actionTypes} />
+      </div>
+
+      {/* Table */}
+      <div style={{ flex: 1, overflow: 'auto' }}>
+        {filtered.length === 0 ? (
+          <div style={{ padding: 40, color: TXTSUB, fontSize: 13, textAlign: 'center', border: '1px dashed #e2e8f0', borderRadius: 8 }}>
+            {activities.length === 0 ? 'No activity yet. Use the lightning button on the header to log one.' : 'No activities match your filters.'}
+          </div>
+        ) : (
+          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' }}>
+            <colgroup>
+              <col style={{ width: '18%' }} />
+              <col style={{ width: '13%' }} />
+              <col style={{ width: '14%' }} />
+              <col style={{ width: '13%' }} />
+              <col />
+              <col style={{ width: 44 }} />
+            </colgroup>
+            <thead><tr>
+              <SH label="Name"   k="name"   pl={14} extra={{ borderRadius: '8px 0 0 0', boxShadow: `inset 0 1px 0 ${BC2}, inset 0 -1px 0 ${BC2}, inset 1px 0 0 ${BC2}` }} />
+              <SH label="Action" k="action" pl={14} />
+              <SH label="Date"   k="date" />
+              <th style={TH2}>Subject</th>
+              <th style={TH2}>Message</th>
+              <th style={{ ...TH2, width: 44, borderRadius: '0 8px 0 0', boxShadow: `inset 0 1px 0 ${BC2}, inset 0 -1px 0 ${BC2}, inset -1px 0 0 ${BC2}` }} />
+            </tr></thead>
+            <tbody>
+              {filtered.map((a, i) => {
+                const isLast = i === filtered.length - 1;
+                return (
+                  <tr key={a.id} className={'trow act-row' + (i % 2 ? ' trow-even' : '')}>
+                    <td style={{ ...TD2, padding: '6px 4px 6px 8px', ...(isLast ? tdFirstL2 : tdFirst2) }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div className="nav act-av" style={{
+                          width: 30, height: 30, borderRadius: '50%',
+                          border: '1.5px solid #e2e8f0',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          fontSize: 11, fontWeight: 700, color: '#94a3b8',
+                          flexShrink: 0,
+                        }}>{getIni(a.n)}</div>
+                        <span style={{
+                          fontWeight: 600, fontSize: 12, color: TXT,
+                          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                          marginLeft: 4,
+                        }}>{a.n || '—'}</span>
+                      </div>
+                    </td>
+                    <td style={{ ...TD2, paddingLeft: 14, ...(isLast ? tdMidL2 : {}) }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0, opacity: .5 }}>
+                          <ActIc type={a.t} size={13} style={{ color: 'currentColor' }} />
+                        </span>
+                        <span style={{ fontSize: 12 }}>
+                          {a.t}
+                          {a.sub && <span style={{ color: TXTSUB }}>{' · ' + a.sub}</span>}
+                        </span>
+                      </div>
+                    </td>
+                    <td style={{ ...TD2, fontSize: 12, ...(isLast ? tdMidL2 : {}) }}>
+                      {fmtActD(a.d)}
+                      {a.dt && fmtTime(a.dt) && (
+                        <span style={{ color: '#94a3b8', marginLeft: 6, fontSize: 12 }}>{fmtTime(a.dt)}</span>
+                      )}
+                    </td>
+                    <td style={{ ...TD2, fontWeight: 500, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', ...(isLast ? tdMidL2 : {}) }}>
+                      {a.t === 'Tour' ? (a.l || '') : (a.subject || '')}
+                    </td>
+                    <td style={{ ...TD2, fontSize: 12, color: TXTSUB, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', ...(isLast ? tdMidL2 : {}) }}>
+                      {a.m || ''}
+                    </td>
+                    <td style={{ ...TD2, ...(isLast ? tdLastL2 : tdLast2) }} />
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Small filter pill for activity action-type — mirrors the
+// FilterChip pattern in the original detail-page activity toolbar.
+function ActionFilterChip({ value, onChange, options }: {
+  value: string;
+  onChange: (v: string) => void;
+  options: string[];
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [open]);
+  const label = value === 'all' ? 'All Actions' : value;
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <div onClick={() => setOpen(!open)} style={{
+        height: 30, minWidth: 130, padding: '0 28px 0 10px',
+        fontSize: 12, fontWeight: 500, color: TXT,
+        border: '1px solid #d4d4e8',
+        borderRadius: open ? '6px 6px 0 0' : 6,
+        background: '#fff', cursor: 'pointer',
+        display: 'flex', alignItems: 'center', gap: 6,
+        position: 'relative', whiteSpace: 'nowrap', boxSizing: 'border-box',
+      }}>
+        {value !== 'all' && <ActIc type={value} size={13} />}
+        <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)' }}>
+          <polyline points="6 9 12 15 18 9" />
+        </svg>
+      </div>
+      {open && (
+        <div style={{
+          position: 'absolute', top: '100%', left: 0, right: 0,
+          minWidth: '100%',
+          background: '#fff', border: '1px solid #d4d4e8', borderTop: 'none',
+          borderRadius: '0 0 6px 6px',
+          boxShadow: '0 8px 20px rgba(0,0,0,.1)',
+          zIndex: 10, maxHeight: 288, overflowY: 'auto',
+        }}>
+          {value !== 'all' && (
+            <div onClick={() => { onChange('all'); setOpen(false); }} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', cursor: 'pointer', color: TXT, fontSize: 12 }}
+                 onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
+                 onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
+              <span>All Actions</span>
+            </div>
+          )}
+          {options.filter((o) => o !== value).map((o) => (
+            <div key={o} onClick={() => { onChange(o); setOpen(false); }}
+                 style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', cursor: 'pointer', color: TXT, fontSize: 12 }}
+                 onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
+                 onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
+              <ActIc type={o} size={13} />
+              <span>{o}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Tasks tab ──────────────────────────────────────────────
+// Filters the contact's activities to type=Task and shows each as
+// a row with the subject + due date + a checkmark button to mark
+// complete. Completed tasks render greyed out with a strikethrough.
+function TasksTab({ tasks, onComplete }: {
+  tasks: ActivityRow[];
+  onComplete: (a: ActivityRow) => void;
+}) {
+  const pending  = tasks.filter((t) => t.status !== 'completed' && t.status !== 'cancelled');
+  const finished = tasks.filter((t) => t.status === 'completed' || t.status === 'cancelled');
+  return (
+    <div style={{ maxWidth: 720 }}>
+      <div style={{
+        fontSize: 11, fontWeight: 600, color: TXTSUB,
+        textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 12,
+      }}>{pending.length} Pending · {finished.length} Done</div>
+      {tasks.length === 0 ? (
+        <div style={{
+          padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center',
+          border: '1px dashed #e2e8f0', borderRadius: 8,
+        }}>No tasks for this contact yet. Use the lightning button to log one.</div>
+      ) : (
+        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
+          {[...pending, ...finished].map((a, i) => {
+            const done = a.status === 'completed' || a.status === 'cancelled';
+            return (
+              <div key={a.id} style={{
+                display: 'flex', alignItems: 'flex-start', gap: 12,
+                padding: '12px 16px',
+                borderTop: i > 0 ? '1px solid #e8eaef' : 'none',
+                background: done ? '#fafbfc' : '#fff',
+              }}>
+                {/* Check-circle button */}
+                <span
+                  onClick={() => { if (!done) onComplete(a); }}
+                  style={{
+                    width: 18, height: 18, borderRadius: '50%',
+                    border: '2px solid ' + (done ? '#22c55e' : '#cbd5e1'),
+                    background: done ? '#22c55e' : '#fff',
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                    flexShrink: 0, marginTop: 2,
+                    cursor: done ? 'default' : 'pointer',
+                    transition: 'all .15s',
+                  }}>
+                  {done && (
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  )}
+                </span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{
+                    fontSize: 13, color: done ? TXTSUB : TXT, fontWeight: 600,
+                    textDecoration: done ? 'line-through' : 'none',
+                    marginBottom: 2,
+                  }}>{a.subject || 'Untitled task'}</div>
+                  {a.m && (
+                    <div style={{ fontSize: 12, color: TXTSUB, marginBottom: 4, textDecoration: done ? 'line-through' : 'none' }}>{a.m}</div>
+                  )}
+                  <div style={{ fontSize: 10, color: TXTSUB }}>{fmtD(a.d)}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Notes tab ──────────────────────────────────────────────
+// Single textarea bound to the contact's notes field. Saves on
+// blur. Auto-resizes. Mirrors the minimal Notes editor from the
+// original — full per-note threading + author timestamps + the
+// rich-text editor are deferred.
+function NotesTab({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+  const [draft, setDraft] = useState(value || '');
+  useEffect(() => { setDraft(value || ''); }, [value]);
+  return (
+    <div style={{ maxWidth: 720 }}>
+      <div style={{
+        fontSize: 11, fontWeight: 600, color: TXTSUB,
+        textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 8,
+      }}>Contact Notes</div>
+      <textarea
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => { if (draft !== value) onSave(draft); }}
+        placeholder="Add notes about this contact…"
+        style={{
+          width: '100%', minHeight: 240,
+          padding: '12px 14px', borderRadius: 6,
+          border: '1px solid #d4d4e8', outline: 'none',
+          fontSize: 13, lineHeight: 1.6, color: TXT,
+          fontFamily: "'Open Sans',sans-serif", resize: 'vertical',
+          background: '#fff',
+        }}
+      />
+      <div style={{ fontSize: 11, color: TXTSUB, marginTop: 8, fontStyle: 'italic' }}>
+        Saves automatically when you click away. Threaded notes with author + timestamps port next.
+      </div>
+    </div>
+  );
+}
+
+// ── Tags tab ───────────────────────────────────────────────
+// Lists the contact's currently-assigned tags as removable chips
+// plus a TagIconBtn to add new ones. Identical persist path to
+// the row-level TagIconBtn elsewhere.
+function TagsTab({ tags, allTags, contactId, onUpdate }: {
+  tags: string[]; allTags: string[]; contactId: string;
+  onUpdate: (id: string, next: string[]) => void;
+}) {
+  const remove = (t: string) => onUpdate(contactId, tags.filter((x) => x !== t));
+  return (
+    <div style={{ maxWidth: 720 }}>
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: 12,
+      }}>
+        <div style={{
+          fontSize: 11, fontWeight: 600, color: TXTSUB,
+          textTransform: 'uppercase', letterSpacing: '.4px',
+        }}>{tags.length} {tags.length === 1 ? 'Tag' : 'Tags'}</div>
+        <TagIconBtn
+          contact={{ id: contactId, tags }}
+          allTags={allTags}
+          onUpdate={onUpdate}
+        />
+      </div>
+      {tags.length === 0 ? (
+        <div style={{
+          padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center',
+          border: '1px dashed #e2e8f0', borderRadius: 8,
+        }}>No tags yet. Use the tag button on the right to add some.</div>
+      ) : (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {tags.map((t) => (
+            <span key={t} style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+              padding: '6px 12px', background: '#eef0ff', color: '#5a52e0',
+              borderRadius: 14, fontSize: 12, fontWeight: 600,
+              border: '1px solid #c7d2fe',
+            }}>
+              {t}
+              <span
+                onClick={() => remove(t)}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                  width: 16, height: 16, borderRadius: '50%',
+                  background: 'transparent', cursor: 'pointer',
+                  color: '#5a52e0', transition: 'background .15s',
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#5a52e0'; }}
+              >
+                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </span>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Inline-editable field row ──────────────────────────────
+// Click the value to start editing, commit on Enter or blur,
+// Escape cancels. Mirrors the original detail-page's DpTextField
+// but simpler (no autoWidth / no commitRef bridge). Same .dp-frow
+// / .dp-flbl / .dp-fval CSS classes from global.css so the visual
+// is identical to the read-only port.
+function EditableField({ label, value, adornment, onSave }: {
+  label: string;
+  value?: string;
+  adornment?: React.ReactNode;
+  onSave: (next: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value || '');
+  // Keep draft synced when value changes externally (e.g. after a refresh).
+  useEffect(() => { if (!editing) setDraft(value || ''); }, [value, editing]);
+  const commit = () => {
+    if (draft !== (value || '')) onSave(draft);
+    setEditing(false);
+  };
+  const cancel = () => { setDraft(value || ''); setEditing(false); };
+  return (
+    <div className="dp-frow" style={{ display: 'flex', alignItems: 'center', borderBottom: '1px solid #e8eaef', padding: '10px 0' }}>
+      <div className="dp-flbl" style={{ width: 120, fontSize: 10, fontWeight: 600, color: TXTSUB, textTransform: 'uppercase', letterSpacing: '.4px', flexShrink: 0 }}>{label}</div>
+      <div className="dp-fval" style={{ flex: 1, fontSize: 13, color: value ? TXT : '#cbd5e1', display: 'flex', alignItems: 'center', gap: 8, cursor: 'text' }}
+           onClick={() => { if (!editing) setEditing(true); }}>
+        {adornment}
+        {editing ? (
+          <input
+            value={draft}
+            autoFocus
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commit();
+              else if (e.key === 'Escape') cancel();
+            }}
+            style={{
+              flex: 1, border: 'none', outline: 'none',
+              background: 'transparent', fontSize: 13, color: TXT,
+              padding: 0, fontFamily: "'Open Sans',sans-serif",
+            }}
+          />
+        ) : (
+          <span style={{ flex: 1 }}>{value || '—'}</span>
+        )}
+      </div>
+    </div>
+  );
+}

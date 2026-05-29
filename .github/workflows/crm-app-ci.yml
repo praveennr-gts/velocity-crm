@@ -1,0 +1,46 @@
+name: crm-app CI
+
+# Runs on every PR + push to main that touches crm/app/**. Type-checks
+# the new modern React app, runs Vitest unit + component tests, and
+# verifies the production build succeeds. Doesn't touch the original
+# vanilla app at crm/velocity_crm.html — that path runs unchanged
+# until the migration target replaces it.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'crm/app/**'
+      - '.github/workflows/crm-app-ci.yml'
+  pull_request:
+    paths:
+      - 'crm/app/**'
+      - '.github/workflows/crm-app-ci.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crm/app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: crm/app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Unit + component tests (Vitest)
+        run: npm test
+
+      - name: Production build
+        run: npm run build

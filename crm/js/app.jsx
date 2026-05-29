@@ -486,9 +486,66 @@ function App(){
       } else {
         _setLeadsRaw(prev => prev.some(l => l.id === fresh.id) ? prev : [fresh, ...prev]);
       }
+      // Toast — same UX as the chat / email toasts. Click opens the
+      // inquiry in EmailReader (matched or unmatched both route to a
+      // `velocity:open-lead` event handled below). Volume is low and
+      // the action is unambiguous, so leads are a strong fit for the
+      // realtime-toast surface.
+      if(window.__velocityToast && window.__velocityToast.showToast){
+        const displayName = (matched ? matched : fresh.name) || fresh.email || "New lead";
+        const initials = (typeof displayName === "string" ? displayName : "?").split(/\s+/)
+          .map(w=>w[0]||"").join("").slice(0,2).toUpperCase() || "?";
+        window.__velocityToast.showToast({
+          initials,
+          title: typeof displayName === "string" ? displayName : (fresh.name || "New lead"),
+          subtitle: "New lead — " + (fresh.source || "website"),
+          body: fresh.message || (fresh.listing ? "Inquiry about " + fresh.listing : ""),
+          cta: "Click to open →",
+          eventName: "velocity:open-lead",
+          payload: {
+            leadId: fresh.id,
+            contactEmail: fresh.email || "",
+            contactName: fresh.name || "",
+            message: fresh.message || "",
+            source: fresh.source || "",
+            listing: fresh.listing || "",
+            dt: fresh.receivedAt || ((fresh.date || "") + "T09:00:00"),
+          },
+        });
+      }
     });
     return () => { try{off();}catch{} };
   },[]);
+
+  // Toast-click handler for new leads — opens the lead's inquiry in
+  // EmailReader regardless of whether the lead matched a CRM contact.
+  // Matched: pull the in_lead_<id> row from inbox state (it has the
+  // full shape `partitionLeadsByMatch` emits). Unmatched: build a
+  // stub from the toast payload so the reader still has something to
+  // render — REPLY then opens the composer pre-addressed to the lead.
+  useEffect(()=>{
+    const handler=e=>{
+      const detail=e.detail||{};
+      if(!detail.leadId)return;
+      let item=(inbox||[]).find(i=>i.id==="in_lead_"+detail.leadId);
+      if(!item){
+        item={
+          id:"toast_lead_"+detail.leadId,
+          channel:"lead",
+          subtype:"Lead",
+          contactEmail:detail.contactEmail||"",
+          contactName:detail.contactName||detail.contactEmail||"New lead",
+          subject:detail.listing?"Lead — "+detail.listing:("Lead from "+(detail.source||"website")),
+          snippet:detail.message||"",
+          listing:detail.listing||"",
+          dt:detail.dt||new Date().toISOString(),
+        };
+      }
+      setToastEmail(item);
+    };
+    window.addEventListener("velocity:open-lead",handler);
+    return()=>window.removeEventListener("velocity:open-lead",handler);
+  },[inbox]);
 
   // ── Live activity refresh on incoming chat messages ─────────────────
   // Activities are loaded once at boot. Without this, a Chat row written
@@ -768,6 +825,210 @@ function App(){
     }
   };
   const disconnectProvider=async()=>{const label=emailProvider.providerLabel();await emailProvider.disconnect();setEmailUser(null);setEmailWarning(null);setToast(label+" disconnected");setTimeout(()=>setToast(null),2800);};
+
+  // ── Gmail → Inbox bridge ────────────────────────────────────────────────
+  // When Gmail connects, pull recent unread inbox messages and merge them
+  // into the in-memory `inbox` state so the Dashboard's Inbox section + the
+  // "Unread Inbox" KPI reflect REAL mail, not just SEED_INBOX. Also fans
+  // the same messages into vRealtime so the per-contact UnreadDot lights up.
+  //
+  // CRM-contacts filter:
+  //   - We only surface messages whose sender email matches an existing CRM
+  //     contact (top-level c.email OR any sub-person's email). System mail
+  //     like `google-noreply@google.com` or random marketing senders stay
+  //     in Gmail's inbox but never appear in the CRM. The intent is "show me
+  //     mail from people I'm tracking" — not a generic email reader.
+  //
+  // Persistence:
+  //   - `velocity:gmail-inbox-dismissed` — array of Gmail msgIds the user
+  //     has actioned (clicked Reply/Call/etc). Filtered out on every pull
+  //     so dismissed items don't re-appear on refresh while still unread in
+  //     Gmail itself.
+  //
+  // Dedupe:
+  //   - Items are keyed by id ("in_gm_<last-12-of-msgId>"); we replace any
+  //     pre-existing entry with the same id (refresh-safe) but never touch
+  //     SEED_INBOX rows or matched-leads.
+  //
+  // Re-trigger model:
+  //   - Raw Gmail pull happens once on emailUser change (no auto-refresh
+  //     yet — that's a future polish). The merge re-runs when contacts
+  //     change too, so a Gmail message from a freshly-added CRM contact
+  //     surfaces without requiring a full reconnect.
+  const rawGmailRef=useRef([]);
+  const[rawGmailVer,setRawGmailVer]=useState(0);
+  // Track which msgIds we've already surfaced via a toast notification so a
+  // second poll doesn't re-pop them. Seeded from the FIRST pull at connect
+  // (those are "already there" mail, not "just arrived" — toasting them
+  // would dump ~20 notifications on every page load). Persisted across
+  // reloads so the agent doesn't get re-toasted after a refresh.
+  const TOASTED_KEY="velocity:gmail-toasted";
+  const TOASTED_MAX_AGE_MS=30*24*60*60*1000; // 30 days
+  const toastedRef=useRef(null);
+  if(toastedRef.current===null){
+    // Storage shape: array of [msgId, timestampMs]. Older string-array
+    // entries (pre-pruning rollout) survive as a Set without timestamps —
+    // we treat those as "ancient" and let the next prune drop them.
+    try{
+      const raw=JSON.parse(localStorage.getItem(TOASTED_KEY)||"[]");
+      const now=Date.now();
+      const fresh=new Map();
+      raw.forEach(entry=>{
+        if(Array.isArray(entry)&&entry.length===2){
+          if(now-entry[1]<TOASTED_MAX_AGE_MS)fresh.set(entry[0],entry[1]);
+        }
+        // legacy string-only entries: skip (effectively pruning them)
+      });
+      toastedRef.current=fresh;
+      // Write back the pruned set so the file shrinks immediately.
+      try{localStorage.setItem(TOASTED_KEY,JSON.stringify([...fresh.entries()]));}catch(e){}
+    }catch(e){toastedRef.current=new Map();}
+  }
+  // Helper to atomically mark a Gmail item as fully-read across all
+  // surfaces: inbox state, vRealtime, dismissed-set, and Gmail-side
+  // labels. Used by the toast-click handler and (indirectly via
+  // InboxSection.dismiss) by the action buttons.
+  const markGmailItemRead=useCallback((item)=>{
+    if(!item)return;
+    if(item.source==="gmail"&&item.msgId){
+      try{
+        const arr=JSON.parse(localStorage.getItem("velocity:gmail-inbox-dismissed")||"[]");
+        if(!arr.includes(item.msgId)){arr.push(item.msgId);localStorage.setItem("velocity:gmail-inbox-dismissed",JSON.stringify(arr));}
+      }catch(e){}
+      if(window.gmailMarkRead)window.gmailMarkRead(item.msgId);
+    }
+    if(item.contactEmail&&window.vRealtime?.markRead){
+      window.vRealtime.markRead(item.contactEmail,item.msgId);
+    }
+    setInbox(prev=>(prev||[]).filter(i=>i.id!==item.id));
+  },[]);
+  // First-pull marker per emailUser session: when this is false, we seed
+  // the toasted set with every item we see (silent batch load). After
+  // the first poll completes it flips true and subsequent polls produce
+  // toasts for genuinely new arrivals.
+  const firstPollRef=useRef(true);
+  useEffect(()=>{
+    if(!emailUser)return;
+    if(emailProvider.providerLabel()!=="Google")return;
+    if(typeof window.gmailFetchRecentInbox!=="function")return;
+    firstPollRef.current=true;
+    let cancelled=false;
+    const doPull=async()=>{
+      if(document.hidden)return; // pause polling when tab isn't visible
+      const items=await window.gmailFetchRecentInbox(20);
+      if(cancelled)return;
+      rawGmailRef.current=items;
+      setRawGmailVer(v=>v+1);
+    };
+    doPull();
+    // Periodic refresh — 5 min cadence is conservative for Gmail's rate
+    // limits and matches the existing contact-sync auto-pull. Higher would
+    // delay incoming-mail awareness; lower would burn quota.
+    const id=setInterval(doPull,5*60*1000);
+    // Visibility resume — if the agent backgrounded the tab for a while,
+    // catch up immediately when they return instead of waiting up to 5
+    // minutes for the next tick.
+    const onVis=()=>{if(!document.hidden)doPull();};
+    document.addEventListener("visibilitychange",onVis);
+    return()=>{cancelled=true;clearInterval(id);document.removeEventListener("visibilitychange",onVis);};
+  },[emailUser]);
+  useEffect(()=>{
+    const items=rawGmailRef.current;
+    if(!items.length)return;
+    let dismissed=[];
+    try{dismissed=JSON.parse(localStorage.getItem("velocity:gmail-inbox-dismissed")||"[]");}catch(e){}
+    const dismissedSet=new Set(dismissed);
+    const crmEmails=new Set();
+    (contacts||[]).forEach(c=>{
+      if(c.email)crmEmails.add(c.email.toLowerCase());
+      (c.people||[]).forEach(p=>{if(p.email)crmEmails.add(p.email.toLowerCase());});
+    });
+    const fresh=items.filter(i=>{
+      const em=(i.contactEmail||"").toLowerCase();
+      return em && crmEmails.has(em) && !dismissedSet.has(i.msgId);
+    });
+    setInbox(prev=>{
+      // Drop any prior Gmail items so we can re-apply with the latest
+      // filter (e.g. user just added a CRM contact whose email is in the
+      // pull, or just disabled one). Seed + matched-lead rows untouched.
+      const next=(prev||[]).filter(p=>p.source!=="gmail");
+      const existingIds=new Set(next.map(p=>p.id));
+      const added=fresh.filter(f=>!existingIds.has(f.id));
+      if(!added.length&&next.length===(prev||[]).length)return prev;
+      return[...added,...next];
+    });
+    if(window.vRealtime&&window.vRealtime.addUnread){
+      fresh.forEach(i=>{if(i.contactEmail)window.vRealtime.addUnread(i.contactEmail,i.msgId);});
+    }
+    // Toast notifications for genuinely-new mail (skipping the first
+    // poll's "already there" batch). Cap at 3 per cycle to avoid
+    // flooding the corner of the screen if a burst of mail arrives.
+    if(window.__velocityToast&&window.__velocityToast.showToast){
+      const seen=toastedRef.current;
+      const now=Date.now();
+      if(firstPollRef.current){
+        fresh.forEach(i=>seen.set(i.msgId,now));
+        try{localStorage.setItem(TOASTED_KEY,JSON.stringify([...seen.entries()]));}catch(e){}
+        firstPollRef.current=false;
+      } else {
+        const newOnes=fresh.filter(i=>!seen.has(i.msgId));
+        newOnes.slice(0,3).forEach(item=>{
+          const initials=(item.contactName||"?").split(/\s+/).map(w=>w[0]||"").join("").slice(0,2).toUpperCase()||"?";
+          window.__velocityToast.showToast({
+            initials,
+            title: item.contactName||item.contactEmail,
+            subtitle: item.subject?("Re: "+item.subject).replace(/^Re: Re:/,"Re:"):"New email",
+            body: item.snippet||"",
+            cta: "Click to read →",
+            eventName: "velocity:open-email-activity",
+            payload: { contactEmail: item.contactEmail, msgId: item.msgId },
+          });
+        });
+        newOnes.forEach(i=>seen.set(i.msgId,now));
+        try{localStorage.setItem(TOASTED_KEY,JSON.stringify([...seen.entries()]));}catch(e){}
+      }
+    }
+  },[rawGmailVer,contacts]);
+
+  // Toast-click → open EmailReader inline (no page navigation). We render
+  // both EmailReader and EmailComposer at the app level for this flow so
+  // the modal pops over whatever page the agent is on. Falls back to a
+  // synthetic stub item if the msgId isn't in the current inbox state
+  // (e.g. dismissed between toast and click).
+  const[toastEmail,setToastEmail]=useState(null);
+  const[toastReply,setToastReply]=useState(null);
+  useEffect(()=>{
+    const handler=e=>{
+      const detail=e.detail||{};
+      const wantEmail=(detail.contactEmail||"").toLowerCase().trim();
+      if(!wantEmail)return;
+      // Try to locate the inbox row by msgId first — it has the snippet
+      // for the stub-render fallback inside EmailReader. If missing, build
+      // a minimal stub so the reader still has something to render.
+      let item=(inbox||[]).find(i=>i.msgId===detail.msgId);
+      if(!item){
+        item={
+          id:"toast_"+(detail.msgId||"x"),
+          msgId:detail.msgId,
+          channel:"email",
+          contactEmail:detail.contactEmail,
+          contactName:detail.contactEmail,
+          subject:"",
+          snippet:"",
+          source:"gmail",
+        };
+      }
+      setToastEmail(item);
+      // Clicking the toast = "I read it." Mark fully read across every
+      // surface (inbox state, vRealtime, dismissed-set, Gmail labels) so
+      // the KPI/UnreadDot/inbox row stay consistent with the agent's
+      // intent. Without this, the count stayed inflated and a future
+      // poll could re-toast the same message.
+      markGmailItemRead(item);
+    };
+    window.addEventListener("velocity:open-email-activity",handler);
+    return()=>window.removeEventListener("velocity:open-email-activity",handler);
+  },[inbox,markGmailItemRead]);
   // Logout = sign out of the connected email/calendar provider only.
   // Does NOT clear the CRM session — the platform's auth owns that. After
   // logout the user stays where they were in the CRM, just no longer
@@ -1391,7 +1652,7 @@ return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave=
      it's small and all listings are notionally the agent's. */
   listings={typeof LISTING_DATA!=="undefined"?LISTING_DATA:[]}
   agent={activeAgent}
-  setToast={(m,d)=>{setToast(m);setTimeout(()=>setToast(null),d||2500);}}/>:tn==="Contacts"&&cp==="inbox"&&typeof InboxPage==="function"?<InboxPage contacts={contacts} activities={activities} onViewContact={(c)=>setDc(c)} setActivities={setActivities}/>:tn==="Contacts"&&cp==="calendar"&&typeof CalendarPage==="function"?<CalendarPage contacts={contacts} activities={activities} onViewContact={(c)=>setDc(c)}/>:(tn==="Contacts"||tn==="Marketing")?<div style={{padding:40,textAlign:"center",color:TXTSUB}}>{pt} — coming soon</div>:<div style={{padding:40,textAlign:"center",color:TXTSUB}}>{tn}</div>}</div>{dc&&<div style={{position:"absolute",inset:0,background:"#fff",display:"flex",flexDirection:"column",zIndex:10}}><DetailPage contact={dc} scrollToPersonRef={scrollToPersonRef} initialTab={initialDetailTab} tags={tags} onAddTag={addTag} onBack={()=>{setInitialDetailTab(null);setDc(null);}} onSave={u=>{setContacts(p=>p.map(c=>c.id===u.id?u:c));setDc(u);}} contacts={filteredRef.current} allContacts={contacts} onNavigate={c=>setDc(c)} activities={activities} gCalOrphans={gCalOrphans} onLogActivity={logActivity} onDeleteActivity={deleteActivity} onDeleteOrphan={deleteGCalOrphan} onDeleteContact={()=>{deleteContactCascade(dc.id);setDc(null);setToast("Contact deleted");}} onContactAction={r=>{handleContactAction(r);}} emailUser={emailUser} connectProvider={connectProvider} disconnectProvider={disconnectProvider} openConnectModal={openConnectModal}/></div>}</div>{!activeAgent&&!adminMode&&typeof InviteGate==="function"&&<InviteGate/>}{usersModalOpen&&typeof UsersModal==="function"&&<UsersModal onClose={()=>setUsersModalOpen(false)}/>}{typeof ApiTestPanel==="function"&&<ApiTestPanel/>}{/* App-level chat panel — rendered here so it persists across navigation
+  setToast={(m,d)=>{setToast(m);setTimeout(()=>setToast(null),d||2500);}}/>:tn==="Contacts"&&cp==="inbox"&&typeof InboxPage==="function"?<InboxPage contacts={contacts} activities={activities} inbox={inbox} setInbox={setInbox} onViewContact={(c,personId,tab)=>{setInitialDetailTab(tab||null);setDc(c);}} setActivities={setActivities} onLogActivity={logActivity} emailUser={emailUser}/>:tn==="Contacts"&&cp==="calendar"&&typeof CalendarPage==="function"?<CalendarPage contacts={contacts} activities={activities} onViewContact={(c)=>setDc(c)}/>:(tn==="Contacts"||tn==="Marketing")?<div style={{padding:40,textAlign:"center",color:TXTSUB}}>{pt} — coming soon</div>:<div style={{padding:40,textAlign:"center",color:TXTSUB}}>{tn}</div>}</div>{dc&&<div style={{position:"absolute",inset:0,background:"#fff",display:"flex",flexDirection:"column",zIndex:10}}><DetailPage contact={dc} scrollToPersonRef={scrollToPersonRef} initialTab={initialDetailTab} tags={tags} onAddTag={addTag} onBack={()=>{setInitialDetailTab(null);setDc(null);}} onSave={u=>{setContacts(p=>p.map(c=>c.id===u.id?u:c));setDc(u);}} contacts={filteredRef.current} allContacts={contacts} onNavigate={c=>setDc(c)} activities={activities} gCalOrphans={gCalOrphans} onLogActivity={logActivity} onDeleteActivity={deleteActivity} onDeleteOrphan={deleteGCalOrphan} onDeleteContact={()=>{deleteContactCascade(dc.id);setDc(null);setToast("Contact deleted");}} onContactAction={r=>{handleContactAction(r);}} emailUser={emailUser} connectProvider={connectProvider} disconnectProvider={disconnectProvider} openConnectModal={openConnectModal}/></div>}</div>{!activeAgent&&!adminMode&&typeof InviteGate==="function"&&<InviteGate/>}{usersModalOpen&&typeof UsersModal==="function"&&<UsersModal onClose={()=>setUsersModalOpen(false)}/>}{typeof ApiTestPanel==="function"&&<ApiTestPanel/>}{/* App-level chat panel — rendered here so it persists across navigation
    (Dashboard ↔ Contacts ↔ contact detail). Minimized state collapses
    it to a small floating bubble bottom-right; click to re-expand. */}
 {activeChat&&!activeChat.minimized&&typeof ListingChatPanel==="function"&&
@@ -1407,7 +1668,19 @@ return<div key={n} className="tn-wrap" onMouseEnter={()=>setHv(n)} onMouseLeave=
     listing={activeChat.listing}
     onExpand={expandChat}
     onClose={closeChat}/>}
-{toast&&<Toast msg={toast} onDone={()=>setToast(null)}/>}{conflictOpen&&conflictOpen.orphan&&<GoogleEventViewer event={conflictOpen.activity} onClose={()=>setConflictOpen(null)}/>}{conflictOpen&&!conflictOpen.orphan&&(()=>{const a=conflictOpen.activity;const c=contactsRef.current?.find(x=>x.id===a.cid);const actionKey={Call:"call",Tour:"tour",Meeting:"meeting",Text:"sms",Task:"task"}[a.t];if(!actionKey||!c)return null;return<ActivityModalShared contact={c} action={actionKey} existing={a} zIndex={1200} onClose={()=>setConflictOpen(null)} onLog={(rec)=>{logActivity(rec);setConflictOpen(null);}}/>;})()}</div>;
+{toast&&<Toast msg={toast} onDone={()=>setToast(null)}/>}{conflictOpen&&conflictOpen.orphan&&<GoogleEventViewer event={conflictOpen.activity} onClose={()=>setConflictOpen(null)}/>}{conflictOpen&&!conflictOpen.orphan&&(()=>{const a=conflictOpen.activity;const c=contactsRef.current?.find(x=>x.id===a.cid);const actionKey={Call:"call",Tour:"tour",Meeting:"meeting",Text:"sms",Task:"task"}[a.t];if(!actionKey||!c)return null;return<ActivityModalShared contact={c} action={actionKey} existing={a} zIndex={1200} onClose={()=>setConflictOpen(null)} onLog={(rec)=>{logActivity(rec);setConflictOpen(null);}}/>;})()}
+{/* App-level EmailReader + EmailComposer — driven by email-toast clicks
+    so the inbox can be read from any page without navigating away. Pulls
+    the matching contact (by email) for reply attribution; falls back to
+    a stub if the contact isn't in the CRM. */}
+{toastEmail&&typeof window.EmailReader==="function"&&(()=>{
+  const target=(toastEmail.contactEmail||"").toLowerCase().trim();
+  const c=contacts.find(x=>(x.email||"").toLowerCase()===target
+    ||(x.people||[]).some(p=>(p.email||"").toLowerCase()===target))
+    ||{name:toastEmail.contactName||toastEmail.contactEmail,email:toastEmail.contactEmail};
+  return<window.EmailReader email={toastEmail} contact={c} emailUser={emailUser?emailProvider.providerLabel():null} onClose={()=>setToastEmail(null)} onReply={({to,subject,origBody,origIsHtml,origFrom,origDate})=>{setToastReply({contact:c,to,subject,origBody,origIsHtml,origFrom,origDate,sourceItem:toastEmail});setToastEmail(null);}}/>;
+})()}
+{toastReply&&typeof window.EmailComposer==="function"&&<window.EmailComposer contact={toastReply.contact} replyTo={toastReply.to||toastReply.contact.email||""} replySubject={toastReply.subject||""} origBody={toastReply.origBody||toastReply.sourceItem?.snippet||""} origIsHtml={toastReply.origIsHtml||false} origFrom={toastReply.origFrom||toastReply.sourceItem?.contactName||""} origDate={toastReply.origDate||toastReply.sourceItem?.dt||""} emailUser={emailUser} onClose={()=>setToastReply(null)} onLog={rec=>{logActivity(rec);setToastReply(null);}}/>}</div>;
 }
 
 // ── Listings boot gate ───────────────────────────────────────────────

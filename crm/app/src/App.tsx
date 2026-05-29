@@ -1,0 +1,90 @@
+import { Routes, Route, Navigate } from 'react-router-dom';
+import TopNav from './components/TopNav';
+import PageToolbar from './components/PageToolbar';
+import Dashboard from './pages/Dashboard';
+import Contacts from './pages/Contacts';
+import ContactDetail from './pages/ContactDetail';
+import SocialMarketing from './pages/SocialMarketing';
+import Login from './pages/Login';
+import { useAuth } from './store/auth';
+import './api/client';   // installs window.vApi etc. on load
+
+// Internal routing. The original app handled this with state (top-nav
+// active item picks the page); we use React Router so URLs work
+// (back button, deep-link, etc.) without changing any of the ported
+// components — they just live behind routes.
+function Protected({ children }: { children: React.ReactNode }) {
+  const token = useAuth((s) => s.token);
+  if (!token) return <Navigate to="/login" replace />;
+  return <>{children}</>;
+}
+
+function Shell({ children, title, hideToolbar }: { children: React.ReactNode; title: string; hideToolbar?: boolean }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
+      <TopNav />
+      {!hideToolbar && <PageToolbar title={title} />}
+      <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', minHeight: 0 }}>{children}</div>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="/"          element={<Protected><Shell title="Dashboard"><Dashboard /></Shell></Protected>} />
+      <Route path="/contacts"  element={<Protected><Shell title="Contacts"><Contacts /></Shell></Protected>} />
+      <Route path="/contacts/:id" element={<Protected><Shell title="Contact" hideToolbar><ContactDetail /></Shell></Protected>} />
+      <Route path="/marketing"        element={<Navigate to="/marketing/social" replace />} />
+      <Route path="/marketing/social" element={<Protected><Shell title="Social Media"><SocialMarketing /></Shell></Protected>} />
+      <Route path="/websites"         element={<Protected><Shell title="Websites"><Placeholder name="Websites" description="Agent website + property websites. Templates, domains, and live previews." /></Shell></Protected>} />
+      <Route path="/company"          element={<Protected><Shell title="Company"><Placeholder name="Company" description="Brokerage settings, agents, and shared listings." /></Shell></Protected>} />
+      <Route path="/account"          element={<Protected><Shell title="Account"><Placeholder name="Account" description="Profile, billing, integrations, and notification preferences." /></Shell></Protected>} />
+      <Route path="/help"             element={<Protected><Shell title="Help"><Placeholder name="Help" description="Documentation, support, and the in-app tour." /></Shell></Protected>} />
+      <Route path="*"                 element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+// Placeholder rendered for pages we haven't ported yet — keeps routes
+// alive without bringing in stub UI that could be confused for finished.
+// Shows a clear "ported next" notice + a pointer to the original at
+// port 8000 so the agent can still get work done.
+function Placeholder({ name, description }: { name: string; description?: string }) {
+  return (
+    <div style={{
+      flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center',
+      padding: 40,
+    }}>
+      <div style={{
+        maxWidth: 520, textAlign: 'center',
+        background: '#fff', border: '1px solid #e2e8f0',
+        borderRadius: 12, padding: 40,
+        boxShadow: '0 1px 3px rgba(0,0,0,.04)',
+      }}>
+        <div style={{
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          width: 48, height: 48, borderRadius: '50%',
+          background: '#eef0ff', marginBottom: 16,
+        }}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="12 6 12 12 16 14" />
+          </svg>
+        </div>
+        <h2 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 600, color: '#334155' }}>{name}</h2>
+        {description && (
+          <p style={{ margin: '0 0 18px', color: '#64748b', fontSize: 13, lineHeight: 1.5 }}>{description}</p>
+        )}
+        <div style={{
+          fontSize: 11, color: '#94a3b8', textTransform: 'uppercase',
+          letterSpacing: '.5px', fontWeight: 600,
+        }}>Ports next</div>
+        <div style={{ marginTop: 4, fontSize: 11, color: '#94a3b8' }}>
+          For full functionality, use the original app at <span style={{ color: '#5a52e0', fontWeight: 600 }}>localhost:8000</span>.
+        </div>
+      </div>
+    </div>
+  );
+}

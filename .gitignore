@@ -16,6 +16,9 @@ dist/
 build/
 *.log
 npm-debug.log*
+# TypeScript incremental build cache — regenerated on every tsc run
+tsconfig.tsbuildinfo
+*.tsbuildinfo
 
 # ── OS / editor noise ────────────────────────────────────────
 .DS_Store

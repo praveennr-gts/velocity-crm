@@ -1443,7 +1443,27 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
     })();
     return()=>{cancelled=true;};
   },[account?.id,activeListing?.id,isDirect]);
-  useEffect(()=>{if(scrollRef.current)scrollRef.current.scrollTop=scrollRef.current.scrollHeight;},[messages.length]);
+  // Scroll the conversation to the bottom on:
+  //   - first paint after messages load
+  //   - new message appended (incoming SSE or sent)
+  //   - the panel being reused for a different conversation (account/
+  //     listing/direct change), even if the new thread happens to have
+  //     the same message count as the old one
+  // Done via requestAnimationFrame so the DOM has laid out the new rows
+  // before we measure scrollHeight (the old synchronous version measured
+  // a stale height and landed mid-thread on long conversations).
+  useEffect(()=>{
+    const el=scrollRef.current;
+    if(!el)return;
+    const id=requestAnimationFrame(()=>{
+      // Double-rAF: first frame the messages mount, second frame they're
+      // measured. Important for HTML message bodies (images/iframes).
+      requestAnimationFrame(()=>{
+        if(scrollRef.current)scrollRef.current.scrollTop=scrollRef.current.scrollHeight;
+      });
+    });
+    return()=>cancelAnimationFrame(id);
+  },[messages.length,account?.id,activeListing?.id,isDirect]);
   // NOTE: We intentionally do NOT clear the unread badge on panel
   // open. The Inbox row should persist until the agent actually
   // replies — opening the panel and walking away shouldn't make the
@@ -1547,14 +1567,11 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
   return<div style={{position:"fixed",top:0,right:0,bottom:0,width:400,background:"#fff",borderLeft:"1px solid #e2e8f0",boxShadow:"-12px 0 32px rgba(15,23,32,.10)",zIndex:1200,display:"flex",flexDirection:"column",fontFamily:"'Open Sans',sans-serif",transform:panelOpen?"translateX(0)":"translateX(100%)",transition:"transform .35s cubic-bezier(.2,.85,.3,1.05)"}}>
     {/* Thread switcher — at the very top, ABOVE the black header,
         so the agent can flip between conversations with this contact
-        without leaving the panel. Always rendered so there's no
-        layout shift between initial paint and threads-loaded. */}
-    <div style={{padding:"10px 14px",borderBottom:"1px solid #e2e8f0",background:"#f1f5f9",display:"flex",alignItems:"center",gap:10,flexShrink:0}}>
-      <span style={{fontSize:10.5,color:"#475569",fontWeight:700,letterSpacing:".06em",textTransform:"uppercase",flexShrink:0}}>Thread</span>
-      <select value={switcherValue} onChange={onSwitchThread} style={{flex:1,padding:"7px 28px 7px 10px",border:"1px solid #cbd5e1",borderRadius:6,background:"#fff",fontSize:12.5,color:"#1f1f1f",cursor:"pointer",fontFamily:"inherit",fontWeight:500,height:34}}>
-        {dropdownOptions.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
-      </select>
-    </div>
+        without leaving the panel. The earlier "Thread" label + dropdown
+        bar was redundant: the listing strip below already tells the agent
+        which conversation they're in, and direct/listing threads are
+        switched by clicking inbox rows rather than by changing this
+        dropdown. Removed for clarity. */}
     <div style={{background:"#000",color:"#fff",padding:"12px 16px",display:"flex",alignItems:"center",gap:10,flexShrink:0}}>
       {isDirect
         ? <div style={{display:"inline-flex",alignItems:"center",gap:6,fontSize:11,fontWeight:600,color:"#a5a0ff"}}><span>💬 Direct</span></div>
@@ -1563,8 +1580,15 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
             <span>{pflio}</span>
           </div>}
       <div style={{flex:1,textAlign:"center",fontSize:13,fontWeight:600,letterSpacing:".2px"}}>{contact?.name||"Contact"}</div>
-      <div style={{fontSize:11,color:"rgba(255,255,255,.65)"}}>{headerDate}</div>
-      {onMinimize&&<button onClick={onMinimize} title="Minimize" style={{marginLeft:6,background:"transparent",border:"none",color:"rgba(255,255,255,.7)",cursor:"pointer",padding:2,display:"flex",alignItems:"center",fontSize:18,lineHeight:1,fontWeight:700}} onMouseEnter={e=>e.currentTarget.style.color="#fff"} onMouseLeave={e=>e.currentTarget.style.color="rgba(255,255,255,.7)"}>—</button>}
+      {/* Date label removed — per-message timestamps below already convey
+          when each message was sent; the header date was a static
+          "today" string that didn't carry useful context. */}
+      {onMinimize&&<button onClick={onMinimize} title="Minimize" style={{marginLeft:6,background:"transparent",border:"none",color:"rgba(255,255,255,.7)",cursor:"pointer",padding:4,display:"flex",alignItems:"center",justifyContent:"center",borderRadius:4}} onMouseEnter={e=>{e.currentTarget.style.color="#fff";e.currentTarget.style.background="rgba(255,255,255,.12)";}} onMouseLeave={e=>{e.currentTarget.style.color="rgba(255,255,255,.7)";e.currentTarget.style.background="transparent";}}>
+        {/* Downward chevron — "collapse this panel down to the dock
+            bubble." More directional than a bare line at this contrast,
+            while staying bare-bones (matches the X next to it). */}
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>}
       <button onClick={onClose} style={{marginLeft:6,background:"transparent",border:"none",color:"rgba(255,255,255,.7)",cursor:"pointer",padding:2,display:"flex",alignItems:"center"}} onMouseEnter={e=>e.currentTarget.style.color="#fff"} onMouseLeave={e=>e.currentTarget.style.color="rgba(255,255,255,.7)"}><Ic name="X" size={16}/></button>
     </div>
     {/* Listing tile — clickable when a listing is in scope. Click takes
