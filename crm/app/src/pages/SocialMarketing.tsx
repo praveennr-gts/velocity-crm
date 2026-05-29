@@ -307,19 +307,27 @@ export default function SocialMarketing() {
       {pickedListing && (
         <SocialPostComposer
           listing={pickedListing}
+          agent={null}
+          initialPost={null}
           onClose={() => setPickedListing(null)}
-          onSaved={() => {
+          onSave={() => {
             setPickedListing(null);
             queryClient.invalidateQueries({ queryKey: ['social-posts', 'list'] });
             setToastMsg('Post created');
           }}
+          setToast={(msg: string) => setToastMsg(msg)}
         />
       )}
       {detailPost && (
         <PostDetailPanel
           post={detailPost as DetailPost}
+          listings={derivedListings}
           onClose={() => setDetailPost(null)}
+          onEdit={() => { setPickedListing(detailPost as unknown as ComposerListing); setDetailPost(null); }}
           onDelete={() => { setDelTarget(detailPost); setDetailPost(null); }}
+          onDuplicate={() => {}}
+          onReschedule={() => {}}
+          setToast={(msg: string) => setToastMsg(msg)}
         />
       )}
       <ConfirmModal
