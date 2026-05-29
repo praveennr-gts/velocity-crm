@@ -840,11 +840,27 @@ function PersonGroupCard({
   const role = person.role || '';
   const otherRoles = DEFAULT_RELATIONSHIPS.filter((r) => r !== role);
   const personMenuActive = personHov || personMenuOpen;
+  // Display-As eye is shown ONLY when (a) this is the Primary, (b) we
+  // were given a toggle handler, AND (c) both name + company are set.
+  // The original uses the same gating — if there's no company, there
+  // is nothing to switch to.
+  const showDisplayEye = !!onToggleDisplayAs && isPrimary && !!person.name && !!person.company;
+  // Whether Phone 1 ↔ Phone 2 swap is offered. Same rule as original:
+  // only when BOTH phones have a number.
+  const canSwapPhones = !!person.phone1 && !!person.phone2;
+  // CARD_WRAP overflow: keep hidden in the default state so the
+  // rounded corners on the card stay clean, but switch to visible
+  // any time a dropdown / popover could escape the card bounds —
+  // matches CARD_WRAP_ROLE in crm/js/detail-page.jsx so the role
+  // dropdown isn't clipped at the bottom of the card.
+  const identityCardStyle: React.CSSProperties = (roleMenuOpen || personMenuOpen)
+    ? { ...CARD_WRAP, overflow: 'visible' as const }
+    : CARD_WRAP;
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 24 }}>
       {/* Card 1: Identity (with avatar/name action menu LEFT + role picker RIGHT) */}
-      <div style={CARD_WRAP}>
+      <div style={identityCardStyle}>
         <div style={{ ...HDR_BAR, position: 'relative' }}>
           {/* LEFT: avatar + name = click target for Move/Delete menu */}
           <div
@@ -911,26 +927,10 @@ function PersonGroupCard({
               (star + label, no dropdown). Other roles open a dropdown
               to switch role. */}
           {isPrimary ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 8, flexShrink: 0 }}>
-              {/* Display-As toggle — Primary-only. Eye icon flips the
-                  contact-level displayAs between person ↔ company.
-                  When displayAs='person', the icon is the company
-                  glyph (Building) hinting "click to show as company".
-                  When displayAs='company', the icon is the person
-                  glyph (User) hinting "click to show as person". */}
-              {onToggleDisplayAs && (
-                <span onClick={(e) => { e.stopPropagation(); onToggleDisplayAs(); }}
-                      title={contactDisplayAs === 'company' ? 'Display as Person' : 'Display as Company'}
-                      style={{
-                        cursor: 'pointer', padding: 4, borderRadius: 4,
-                        color: '#94a3b8', display: 'inline-flex',
-                        transition: 'background .12s, color .12s',
-                      }}
-                      onMouseEnter={(e) => { e.currentTarget.style.background = '#eef0ff'; e.currentTarget.style.color = '#5a52e0'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#94a3b8'; }}>
-                  <Ic name={contactDisplayAs === 'company' ? 'User' : 'Building'} size={13} />
-                </span>
-              )}
+            /* Primary card right side: just the gold star + label. The
+               displayAs toggle lives in the Name and Company rows
+               below (one eye per row), matching the original. */
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginLeft: 8, flexShrink: 0 }}>
               <Ic name="Stars" size={13} style={{ color: '#F4BD58' }} />
               <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', whiteSpace: 'nowrap' }}>Primary</span>
             </div>
@@ -988,43 +988,45 @@ function PersonGroupCard({
             </div>
           )}
         </div>
-        <CardRow bg="#fff"      label="Name"     value={person.name || ''}     onSave={(v) => save({ name: v })} />
-        <CardRow bg="#f9fafb"   label="Company"  value={person.company || ''}  onSave={(v) => save({ company: v })} />
-        <CardRow bg="#fff"      label="Title"    value={person.title || ''}    onSave={(v) => save({ title: v })} />
-        <CardRow bg="#f9fafb"   label="Birthday" value={person.birthday || ''} onSave={(v) => save({ birthday: v })} placeholder="00/00/00" last />
+        <CardRow bg="#fff" label="Name" value={person.name || ''} onSave={(v) => save({ name: v })}
+                 rightSlot={showDisplayEye ? (
+                   <EyeToggle
+                     active={!contactDisplayAs || contactDisplayAs === 'individual' || contactDisplayAs === 'person'}
+                     title="Display as Individual"
+                     onClick={() => onToggleDisplayAs && onToggleDisplayAs()}
+                   />
+                 ) : undefined} />
+        <CardRow bg="#f9fafb" label="Company" value={person.company || ''} onSave={(v) => save({ company: v })}
+                 rightSlot={showDisplayEye ? (
+                   <EyeToggle
+                     active={contactDisplayAs === 'company'}
+                     title="Display as Company"
+                     onClick={() => onToggleDisplayAs && onToggleDisplayAs()}
+                   />
+                 ) : undefined} />
+        <CardRow bg="#fff"    label="Title"    value={person.title || ''}    onSave={(v) => save({ title: v })} />
+        <CardRow bg="#f9fafb" label="Birthday" value={person.birthday || ''} onSave={(v) => save({ birthday: v })} placeholder="00/00/00" last />
       </div>
       {/* Card 2: Connect */}
       <div style={CARD_WRAP}>
-        <div style={{ ...HDR_BAR, position: 'relative' }}>
+        <div style={HDR_BAR}>
           <Ic name="Share2" size={13} style={{ color: '#94a3b8', marginRight: 6 }} />
           <span style={HDR_LBL}>Connect</span>
-          <div style={{ flex: 1 }} />
-          {/* Phone-swap button — swaps Phone 1 ↔ Phone 2 (including
-              their type adornments). Useful when the user wants to
-              promote the secondary phone to primary position without
-              manually retyping. */}
-          {(person.phone1 || person.phone2) && (
-            <div onClick={swapPhones}
-                 title="Swap Phone 1 and Phone 2"
-                 style={{
-                   width: 22, height: 22, borderRadius: 4, cursor: 'pointer',
-                   display: 'flex', alignItems: 'center', justifyContent: 'center',
-                   color: '#94a3b8', transition: 'background .12s, color .12s',
-                 }}
-                 onMouseEnter={(e) => { e.currentTarget.style.background = '#eef0ff'; e.currentTarget.style.color = '#5a52e0'; }}
-                 onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#94a3b8'; }}>
-              <Ic name="TwoWay" size={13} />
-            </div>
-          )}
         </div>
-        <CardRow bg="#fff"      label="Phone 1"  value={person.phone1 || ''}   onSave={(v) => save({ phone1: v })}
+        <CardRow bg="#fff" label="Phone 1" value={person.phone1 || ''} onSave={(v) => save({ phone1: v })}
                  adornment={<ClickablePhI type={person.phone1Type || 'mobile'} onClick={() => togglePhoneType(1)} />}
-                 placeholder="(000) 000-0000" />
-        <CardRow bg="#f9fafb"   label="Phone 2"  value={person.phone2 || ''}   onSave={(v) => save({ phone2: v })}
+                 placeholder="(000) 000-0000"
+                 rightSlot={canSwapPhones ? (
+                   <SwapArrowBtn dir="down" title="Swap with Phone 2" onClick={swapPhones} />
+                 ) : undefined} />
+        <CardRow bg="#f9fafb" label="Phone 2" value={person.phone2 || ''} onSave={(v) => save({ phone2: v })}
                  adornment={<ClickablePhI type={person.phone2Type || 'office'} onClick={() => togglePhoneType(2)} />}
-                 placeholder="(000) 000-0000" />
-        <CardRow bg="#fff"      label="Email"    value={person.email || ''}    onSave={(v) => save({ email: v })} placeholder="name@email.com" />
-        <CardRow bg="#f9fafb"   label="Social"   value={(person as { social?: string }).social || ''} onSave={(v) => save({ social: v })} placeholder="Social" last />
+                 placeholder="(000) 000-0000"
+                 rightSlot={canSwapPhones ? (
+                   <SwapArrowBtn dir="up" title="Swap with Phone 1" onClick={swapPhones} />
+                 ) : undefined} />
+        <CardRow bg="#fff"    label="Email"    value={person.email || ''}   onSave={(v) => save({ email: v })} placeholder="name@email.com" />
+        <CardRow bg="#f9fafb" label="Social"   value={(person as { social?: string }).social || ''} onSave={(v) => save({ social: v })} placeholder="Social" last />
       </div>
       {/* Card 3: Address */}
       <div style={CARD_WRAP}>
@@ -1063,7 +1065,79 @@ function ClickablePhI({ type, onClick }: { type?: string; onClick: () => void })
   );
 }
 
-function CardRow({ bg, label, value, onSave, adornment, placeholder, last }: {
+// EyeToggle — display-as toggle that lives in the Name / Company rows
+// of the Identity card. Two instances per Primary person: one in the
+// Name row (active when displayAs is individual/person), one in the
+// Company row (active when displayAs is company). The active one shows
+// a filled eye glyph; the inactive shows a hollow eye. Click flips the
+// contact-level displayAs. Mirrors crm/js/detail-page.jsx lines
+// 431-432.
+function EyeToggle({ active, title, onClick }: { active: boolean; title: string; onClick: () => void }) {
+  return (
+    <span title={title} onClick={(e) => { e.stopPropagation(); onClick(); }}
+          style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            padding: 6, cursor: 'pointer',
+          }}
+          onMouseEnter={(e) => {
+            const sv = e.currentTarget.querySelector('svg');
+            if (sv && !active) (sv as SVGElement).style.color = '#5a52e0';
+          }}
+          onMouseLeave={(e) => {
+            const sv = e.currentTarget.querySelector('svg');
+            if (sv && !active) (sv as SVGElement).style.color = '#c0c8d4';
+          }}>
+      {active ? (
+        // Filled eye — "this display mode is currently active"
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+          <circle cx="12" cy="12" r="3" fill="#94a3b8" />
+        </svg>
+      ) : (
+        // Hollow eye — "click to switch to this display mode"
+        <Ic name="Eye" size={14} style={{ color: '#c0c8d4', transition: 'color .15s' }} />
+      )}
+    </span>
+  );
+}
+
+// SwapArrowBtn — hover-revealed phone-row swap button. Down arrow on
+// the Phone 1 row, up arrow on the Phone 2 row; clicking either swaps
+// the two phone numbers + their type adornments. Only visible (passed
+// in as rightSlot) when both phones have a value.
+function SwapArrowBtn({ dir, title, onClick }: { dir: 'up' | 'down'; title: string; onClick: () => void }) {
+  return (
+    <span title={title} onClick={(e) => { e.stopPropagation(); onClick(); }}
+          style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            padding: 6, cursor: 'pointer',
+          }}
+          onMouseEnter={(e) => {
+            const sv = e.currentTarget.querySelector('svg');
+            if (sv) (sv as SVGElement).style.color = '#5a52e0';
+          }}
+          onMouseLeave={(e) => {
+            const sv = e.currentTarget.querySelector('svg');
+            if (sv) (sv as SVGElement).style.color = '#c0c8d4';
+          }}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#c0c8d4', transition: 'color .15s' }}>
+        {dir === 'down' ? (
+          <>
+            <polyline points="12 3 12 21" />
+            <polyline points="6 15 12 21 18 15" />
+          </>
+        ) : (
+          <>
+            <polyline points="12 3 12 21" />
+            <polyline points="6 9 12 3 18 9" />
+          </>
+        )}
+      </svg>
+    </span>
+  );
+}
+
+function CardRow({ bg, label, value, onSave, adornment, placeholder, last, rightSlot }: {
   bg: string;
   label: string;
   value: string;
@@ -1071,6 +1145,12 @@ function CardRow({ bg, label, value, onSave, adornment, placeholder, last }: {
   adornment?: React.ReactNode;
   placeholder?: string;
   last?: boolean;
+  // Optional right-aligned slot. Renders absolutely positioned on the
+  // right of the row; fades in when the row is hovered. Used for the
+  // EyeToggle on Name/Company rows and the SwapArrow on Phone rows.
+  // Matches the .phone-swap / .dp-eye hover-reveal pattern in the
+  // original at port 8000.
+  rightSlot?: React.ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const [hover, setHover] = useState(false);
@@ -1131,6 +1211,20 @@ function CardRow({ bg, label, value, onSave, adornment, placeholder, last }: {
           <span style={{ flex: 1 }}>{value || placeholder || '—'}</span>
         )}
       </div>
+      {/* Right-side overlay (display-as eye, phone swap arrow, etc) —
+          fades in on row hover. Pointer events only when visible so the
+          icon doesn't block clicks elsewhere on the row. */}
+      {rightSlot && (
+        <div style={{
+          position: 'absolute', right: 6, top: 0, bottom: 0,
+          display: 'flex', alignItems: 'center', zIndex: 3,
+          opacity: hover || editing ? 1 : 0,
+          pointerEvents: (hover || editing) ? 'auto' : 'none',
+          transition: 'opacity .15s',
+        }}>
+          {rightSlot}
+        </div>
+      )}
     </div>
   );
 }
