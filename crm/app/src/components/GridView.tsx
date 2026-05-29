@@ -20,6 +20,7 @@
 import { Ic } from './Ic';
 import PhI from './PhI';
 import SDot from './SDot';
+import AV from './AV';
 import { ActIc } from './Ic';
 import { TXTSUB } from '../lib/constants';
 import { fmtD, sColor } from '../lib/helpers';
@@ -60,7 +61,9 @@ export default function GridView({ contacts, activities, onViewContact, sel, tog
         const dispName = isCo ? c.company : c.name;
         const cEmail = (c as { email?: string }).email;
         const dispSub = isCo ? c.name : (cEmail || '');
-        const ini = dispName ? dispName.split(' ').map((w) => w[0]).join('').slice(0, 2) : '?';
+        const people = (c as { people?: unknown[] }).people || [];
+        const isGroup = people.length > 1;
+        const extra = isGroup ? people.length - 1 : 0;
         const cStatus = (c as { status?: string }).status || '';
         const cPhone1 = (c as { phone1?: string }).phone1;
         const cPhone1Type = (c as { phone1Type?: string }).phone1Type;
@@ -82,7 +85,18 @@ export default function GridView({ contacts, activities, onViewContact, sel, tog
               <div className={'sel-av' + (isSel ? ' sel-on' : '')}
                    onClick={(e) => { e.stopPropagation(); togSel && togSel(c.id); }}
                    style={{ position: 'relative', width: 36, height: 36, flexShrink: 0, cursor: 'pointer' }}>
-                <div className="gc-av" style={{ width: 36, height: 36 }}>{ini}</div>
+                <AV name={dispName} size={36} />
+                {isGroup && (
+                  <div style={{
+                    position: 'absolute', right: -3, bottom: -3,
+                    width: 18, height: 18, borderRadius: '50%',
+                    background: '#fff',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    boxShadow: '0 1px 3px rgba(0,0,0,.18)',
+                  }}>
+                    <Ic name="UsersFilled" size={12} style={{ color: '#64748b' }} />
+                  </div>
+                )}
                 <div className="sel-chk" style={{
                   position: 'absolute', inset: 0, borderRadius: '50%',
                   background: '#5a52e0', display: 'flex',
@@ -92,10 +106,12 @@ export default function GridView({ contacts, activities, onViewContact, sel, tog
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
                 </div>
-                {/* TODO: PresenceDot overlay — needs vRealtime port */}
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="gc-name">{dispName}</div>
+                <div className="gc-name">
+                  {dispName}
+                  {extra > 0 && <span style={{ color: TXTSUB, fontWeight: 500, fontSize: 11, marginLeft: 6 }}>+{extra}</span>}
+                </div>
                 <div className="gc-email">{dispSub}</div>
               </div>
             </div>

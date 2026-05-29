@@ -149,13 +149,21 @@ export default function ClientBoard({ contacts, onChangeStatus, onClickContact }
                 <div style={{ padding: 20, textAlign: 'center', fontSize: 11, color: '#c0c8d0' }}>
                   {isNone ? 'No unassigned contacts' : 'No contacts'}
                 </div>
-              ) : vis.map((c) => (
+              ) : vis.map((c) => {
+                const people = (c as unknown as { people?: unknown[] }).people || [];
+                const isGroup = people.length > 1;
+                const extra = isGroup ? people.length - 1 : 0;
+                const dName = c.displayAs === 'company' && c.company ? c.company : c.name;
+                return (
                 <div key={c.id}
                      className={'kb-card' + (did === c.id ? ' dragging' : '') + (jd === c.id ? ' just-dropped' : '')}
                      draggable
                      onDragStart={(e) => { setDid(c.id); e.dataTransfer.setData('text/plain', c.id); }}
                      onClick={() => onClickContact(c)}>
-                  <div className="kb-card-name">{c.displayAs === 'company' && c.company ? c.company : c.name}</div>
+                  <div className="kb-card-name" style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{dName}</span>
+                    {extra > 0 && <span style={{ color: '#94a3b8', fontWeight: 500, fontSize: 11, flexShrink: 0 }}>+{extra}</span>}
+                  </div>
                   <div className="kb-card-sub"><PhI type={c.phone1Type} />{c.phone1}</div>
                   {((c.types || []).length > 0 || c.source) && (
                     <div className="kb-card-tags">
@@ -164,7 +172,8 @@ export default function ClientBoard({ contacts, onChangeStatus, onClickContact }
                     </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
               {hm && (
                 <button
                   onClick={() => setExp((p) => ({ ...p, [col]: true }))}

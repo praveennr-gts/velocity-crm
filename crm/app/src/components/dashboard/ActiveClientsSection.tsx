@@ -313,22 +313,41 @@ export default function ActiveClientsSection({
               return (
                 <tr key={c.id} data-active-row={c.id} className="db-trow" style={{ background: i % 2 ? '#f9fafb' : '#fff' }}>
                   <td style={{ ...DB_TD, ...(isLast ? tdFirstL : tdFirst) }} className="name-cell">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, cursor: 'pointer' }} onClick={() => onViewContact?.(c)}>
-                      <div style={{ position: 'relative', flexShrink: 0 }}>
-                        {/* Colored AV — same identity-color avatar used on the
-                            Contacts list view, applied here for visual
-                            consistency across the app. See docs/MIGRATION_
-                            DECISIONS.md for the avatar-color rationale. */}
-                        <AV name={dispName} size={30} />
-                        {/* TODO: PresenceDot overlay — needs window.vRealtime port */}
-                      </div>
-                      <div className="cname" style={{
-                        fontSize: 12, fontWeight: 500, color: TXTNAME,
-                        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                        minWidth: 0, flex: 1,
-                      }}>{dispName}</div>
-                      {/* TODO: UnreadDot — needs vRealtime port */}
-                    </div>
+                    {(() => {
+                      const people = (c as { people?: unknown[] }).people || [];
+                      const isGroup = people.length > 1;
+                      const extra = isGroup ? people.length - 1 : 0;
+                      return (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, cursor: 'pointer' }} onClick={() => onViewContact?.(c)}>
+                          <div style={{ position: 'relative', flexShrink: 0 }}>
+                            {/* Colored AV — same identity-color avatar used on the
+                                Contacts list view. See docs/MIGRATION_DECISIONS.md
+                                for the rationale. */}
+                            <AV name={dispName} size={30} />
+                            {isGroup && (
+                              <div style={{
+                                position: 'absolute', right: -2, bottom: -2,
+                                width: 14, height: 14, borderRadius: '50%',
+                                background: '#fff',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                boxShadow: '0 1px 3px rgba(0,0,0,.18)',
+                              }}>
+                                <Ic name="UsersFilled" size={10} style={{ color: '#64748b' }} />
+                              </div>
+                            )}
+                          </div>
+                          <div className="cname" style={{
+                            display: 'flex', alignItems: 'baseline', gap: 6,
+                            fontSize: 12, fontWeight: 500, color: TXTNAME,
+                            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                            minWidth: 0, flex: 1,
+                          }}>
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{dispName}</span>
+                            {extra > 0 && <span style={{ color: TXTSUB, fontWeight: 500, fontSize: 11, flexShrink: 0 }}>+{extra}</span>}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td style={{ ...DB_TD, ...(isLast ? tdMidL : {}) }}>
                     <span style={{
