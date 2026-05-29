@@ -420,6 +420,13 @@ export default function ContactDetail() {
                 contactAddress={cAddress}
                 onMove={() => setMovePerson(p)}
                 onDelete={() => onPersonDeleteClick(p)}
+                onRoleChange={async (personId, newRole) => {
+                  setToastMsg(`Role updated to ${newRole}`);
+                  try {
+                    await vApi.updatePerson(personId, { role: newRole });
+                    refresh();
+                  } catch (e) { setToastMsg('Update failed: ' + (e instanceof Error ? e.message : '')); }
+                }}
               />
             ))}
           </div>
@@ -732,9 +739,11 @@ const HDR_BAR: React.CSSProperties = {
 // can swap them to vApi.updatePerson() for true per-person edits.
 // For now they're a no-op stub; the read-only display is what matters
 // for the audit fix.
+const DEFAULT_RELATIONSHIPS = ['Spouse', 'Partner', 'Co-Signer', 'Attorney', 'Family Member', 'Friend', 'Other'];
+
 function PersonGroupCard({
   person, contactCity, contactState, contactZip, contactCountry, contactAddress,
-  onMove, onDelete,
+  onMove, onDelete, onRoleChange,
 }: {
   person: { id: string; name: string; email?: string; phone1?: string; phone1Type?: string;
             phone2?: string; phone2Type?: string; company?: string; title?: string;
@@ -744,17 +753,39 @@ function PersonGroupCard({
   contactCountry?: string; contactAddress?: string;
   onMove: () => void;
   onDelete: () => void;
+  onRoleChange: (personId: string, newRole: string) => void;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement | null>(null);
+  // Two separate dropdowns, matching the original at port 8000:
+  //   • personMenu — triggered by the avatar+name region (LEFT side
+  //     of the header bar). Opens Move Contact + Delete options.
+  //   • roleMenu   — triggered by the Relationship label (RIGHT side
+  //     of the header bar). Opens a list of roles to switch this
+  //     person's role to (Spouse / Family Member / etc). Primary is
+  //     special — no dropdown, just shows the gold star + label.
+  const [personMenuOpen, setPersonMenuOpen] = useState(false);
+  const [personHov, setPersonHov] = useState(false);
+  const personMenuRef = useRef<HTMLDivElement | null>(null);
+  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const roleMenuRef = useRef<HTMLDivElement | null>(null);
+
+  // Close on outside click — separate listener for each so they don't
+  // affect each other.
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!personMenuOpen) return;
     const h = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+      if (personMenuRef.current && !personMenuRef.current.contains(e.target as Node)) setPersonMenuOpen(false);
     };
     document.addEventListener('mousedown', h);
     return () => document.removeEventListener('mousedown', h);
-  }, [menuOpen]);
+  }, [personMenuOpen]);
+  useEffect(() => {
+    if (!roleMenuOpen) return;
+    const h = (e: MouseEvent) => {
+      if (roleMenuRef.current && !roleMenuRef.current.contains(e.target as Node)) setRoleMenuOpen(false);
+    };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [roleMenuOpen]);
 
   // Sub-people may override address fields; fall back to the parent
   // contact's address when the sub-person doesn't have its own.
@@ -766,66 +797,138 @@ function PersonGroupCard({
 
   const noOp = () => { /* per-person field edit deferred; see comment above */ };
 
+  const isPrimary = person.role === 'Primary';
+  const role = person.role || '';
+  const otherRoles = DEFAULT_RELATIONSHIPS.filter((r) => r !== role);
+  const personMenuActive = personHov || personMenuOpen;
+
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 24 }}>
-      {/* Card 1: Identity (with role badge + 3-dot menu) */}
+      {/* Card 1: Identity (with avatar/name action menu LEFT + role picker RIGHT) */}
       <div style={CARD_WRAP}>
         <div style={{ ...HDR_BAR, position: 'relative' }}>
-          <AV name={person.name} size={26} style={{ marginRight: 8 }} />
-          <span style={HDR_LBL}>{(person.name || '').toUpperCase()}</span>
-          <div style={{ flex: 1 }} />
-          {/* Role badge */}
-          <span style={{
-            fontSize: 10, fontWeight: 700, color: person.role === 'Primary' ? '#F4BD58' : '#94a3b8',
-            textTransform: 'uppercase', letterSpacing: '.4px',
-            display: 'flex', alignItems: 'center', gap: 4, marginRight: 8,
-          }}>
-            {person.role === 'Primary' && <Ic name="Stars" size={11} style={{ color: '#F4BD58' }} />}
-            {person.role || 'Member'}
-          </span>
-          {/* 3-dot menu */}
-          <div ref={menuRef} style={{ position: 'relative' }}>
-            <div onClick={() => setMenuOpen(!menuOpen)} style={{
-              width: 22, height: 22, borderRadius: 4, cursor: 'pointer',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              color: '#94a3b8', background: menuOpen ? '#f1f5f9' : 'transparent',
-              transition: 'background .12s',
-            }}
-              onMouseEnter={(e) => { e.currentTarget.style.background = '#f1f5f9'; }}
-              onMouseLeave={(e) => { if (!menuOpen) e.currentTarget.style.background = 'transparent'; }}>
-              <Ic name="MoreVertical" size={14} />
-            </div>
-            {menuOpen && (
-              <div style={{
-                position: 'absolute', top: 'calc(100% + 4px)', right: 0,
-                background: '#fff', border: '1px solid #d4d4e8', borderRadius: 6,
-                boxShadow: '0 10px 24px rgba(0,0,0,.18)',
-                minWidth: 180, zIndex: 60, overflow: 'hidden',
+          {/* LEFT: avatar + name = click target for Move/Delete menu */}
+          <div
+            ref={personMenuRef}
+            onClick={() => setPersonMenuOpen((o) => !o)}
+            onMouseEnter={() => setPersonHov(true)}
+            onMouseLeave={() => setPersonHov(false)}
+            style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', minWidth: 0, flexShrink: 1, position: 'relative' }}
+          >
+            <AV name={person.name} size={26} style={{ marginRight: 8 }} />
+            <span style={{
+              ...HDR_LBL,
+              color: personMenuActive ? '#5a52e0' : HDR_LBL.color,
+              transition: 'color .15s',
+              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0,
+            }}>{(person.name || '').toUpperCase()}</span>
+            <Ic name="ChevronDown" size={11} style={{
+              color: '#5a52e0', marginLeft: 4, flexShrink: 0,
+              opacity: personMenuActive ? 1 : 0,
+              transform: personMenuOpen ? 'rotate(180deg)' : 'none',
+              transition: 'opacity .15s, transform .15s',
+            }} />
+            {personMenuOpen && (
+              <div onClick={(e) => e.stopPropagation()} style={{
+                position: 'absolute', top: 'calc(100% + 6px)', left: -17,
+                background: '#fff', border: '1px solid #d5d9e2',
+                borderRadius: '0 0 9px 9px',
+                boxShadow: '0 6px 12px rgba(0,0,0,.08), -2px 2px 6px rgba(0,0,0,.04), 2px 2px 6px rgba(0,0,0,.04)',
+                zIndex: 50, width: 200, overflow: 'hidden',
               }}>
-                <div onClick={() => { setMenuOpen(false); onMove(); }} style={{
-                  display: 'flex', alignItems: 'center', gap: 10,
-                  padding: '10px 12px', cursor: 'pointer', fontSize: 12, color: TXT,
-                  borderBottom: '1px solid #f1f5f9',
-                  transition: 'background .12s',
+                <div onClick={() => { setPersonMenuOpen(false); onMove(); }} style={{
+                  display: 'flex', alignItems: 'center', gap: 8,
+                  padding: '10px 16px', fontSize: 12, color: '#64748b', cursor: 'pointer',
+                  borderBottom: '1px solid #e8eaef', transition: 'background .12s',
                 }}
                   onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>
-                  <Ic name="Link" size={13} style={{ color: '#94a3b8' }} />
-                  Move Contact
+                  onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
+                  <div style={{ width: 22, display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" />
+                      <polyline points="16 17 21 12 16 7" />
+                      <line x1="21" y1="12" x2="9" y2="12" />
+                    </svg>
+                  </div>
+                  <span>Move Contact</span>
                 </div>
-                <div onClick={() => { setMenuOpen(false); onDelete(); }} style={{
-                  display: 'flex', alignItems: 'center', gap: 10,
-                  padding: '10px 12px', cursor: 'pointer', fontSize: 12, color: '#dc2626',
+                <div onClick={() => { setPersonMenuOpen(false); onDelete(); }} style={{
+                  display: 'flex', alignItems: 'center', gap: 8,
+                  padding: '10px 16px', fontSize: 12, color: '#ef4444', cursor: 'pointer',
                   transition: 'background .12s',
                 }}
                   onMouseEnter={(e) => { e.currentTarget.style.background = '#fef2f2'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>
-                  <Ic name="Trash" size={13} style={{ color: '#dc2626' }} />
-                  {person.role === 'Primary' ? 'Delete Contact' : 'Delete Person'}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
+                  <div style={{ width: 22, display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
+                    <Ic name="Trash" size={13} style={{ color: '#ef4444' }} />
+                  </div>
+                  <span>{isPrimary ? 'Delete Contact' : 'Delete Person'}</span>
                 </div>
               </div>
             )}
           </div>
+          <div style={{ flex: 1 }} />
+          {/* RIGHT: role badge / picker. Primary is non-interactive
+              (star + label, no dropdown). Other roles open a dropdown
+              to switch role. */}
+          {isPrimary ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginLeft: 8, flexShrink: 0 }}>
+              <Ic name="Stars" size={13} style={{ color: '#F4BD58' }} />
+              <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', whiteSpace: 'nowrap' }}>Primary</span>
+            </div>
+          ) : (
+            <div ref={roleMenuRef} style={{ position: 'relative', flexShrink: 0, marginLeft: 8 }}>
+              <div onClick={() => setRoleMenuOpen(!roleMenuOpen)} style={{
+                display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer',
+                padding: '3px 4px', transition: 'color .12s',
+              }}
+                onMouseEnter={(e) => {
+                  const span = e.currentTarget.querySelector('span');
+                  const sv = e.currentTarget.querySelector('svg');
+                  if (span) (span as HTMLElement).style.color = '#5a52e0';
+                  if (sv) (sv as SVGElement).style.color = '#5a52e0';
+                }}
+                onMouseLeave={(e) => {
+                  if (roleMenuOpen) return;
+                  const span = e.currentTarget.querySelector('span');
+                  const sv = e.currentTarget.querySelector('svg');
+                  if (span) (span as HTMLElement).style.color = role ? '#94a3b8' : '#c0c8d4';
+                  if (sv) (sv as SVGElement).style.color = '#94a3b8';
+                }}>
+                <span style={{
+                  fontSize: 11, fontWeight: 600,
+                  color: roleMenuOpen ? '#5a52e0' : (role ? '#94a3b8' : '#c0c8d4'),
+                  whiteSpace: 'nowrap', transition: 'color .12s',
+                }}>{role || 'Relationship'}</span>
+                <Ic name="ChevronDown" size={11} style={{
+                  color: roleMenuOpen ? '#5a52e0' : '#94a3b8',
+                  transform: roleMenuOpen ? 'rotate(180deg)' : 'none',
+                  transition: 'transform .15s,color .12s', flexShrink: 0,
+                }} />
+              </div>
+              {roleMenuOpen && (
+                <div style={{
+                  position: 'absolute', top: 'calc(100% + 6px)', right: 0,
+                  background: '#fff', border: '1px solid #d5d9e2',
+                  borderRadius: '0 0 9px 9px',
+                  boxShadow: '0 6px 12px rgba(0,0,0,.08), -2px 2px 6px rgba(0,0,0,.04), 2px 2px 6px rgba(0,0,0,.04)',
+                  zIndex: 50, minWidth: 180, overflow: 'hidden',
+                }}>
+                  {otherRoles.map((r, i) => (
+                    <div key={r} onClick={() => { setRoleMenuOpen(false); onRoleChange(person.id, r); }} style={{
+                      padding: '9px 14px', fontSize: 12, color: TXT, cursor: 'pointer',
+                      borderBottom: i < otherRoles.length - 1 ? '1px solid #f1f5f9' : 'none',
+                      transition: 'background .12s',
+                    }}
+                      onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; e.currentTarget.style.color = '#5a52e0'; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.background = ''; e.currentTarget.style.color = TXT; }}>
+                      {r}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
         <CardRow bg="#fff"      label="Name"     value={person.name || ''}     onSave={noOp} />
         <CardRow bg="#f9fafb"   label="Company"  value={person.company || ''}  onSave={noOp} />
