@@ -226,7 +226,12 @@ export function velocityBodyToESDoc(
     lastName  = parts.slice(1).join(' ') || null;
   }
 
-  const esStatus = body.status ? (VELOCITY_TO_ES_STATUS[body.status] ?? body.status) : undefined;
+  // '' means "clear status" (frontend 'None' sentinel); undefined means "not in body, don't touch".
+  const esStatus = body.status === undefined
+    ? undefined
+    : body.status === ''
+      ? null
+      : (VELOCITY_TO_ES_STATUS[body.status] ?? body.status);
 
   const doc: ContactESDoc = {
     idAgent:       agentExternalId,
