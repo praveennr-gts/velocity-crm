@@ -139,6 +139,15 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
     return tags;
   });
 
+  f.get('/contacts/lookup/sources', async (req) => {
+    const { agentId } = req.scope;
+    const agentExternalId = await getAgentExternalId(agentId);
+    const labels = await esAggTerms(agentExternalId, agentId, 'source', 200, req.log);
+    return labels.filter(Boolean).sort((a, b) => a.localeCompare(b)).map((label, i) => ({
+      id: `source-${label}`, key: label, name: label, sortOrder: i,
+    }));
+  });
+
   // ─── Bulk status update ────────────────────────────────────────────────────
   f.post('/contacts/bulk/status', {
     schema: { body: z.object({ contactIds: z.array(z.string().min(1)).min(1), status: z.string() }) },
@@ -405,6 +414,15 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
     const { id } = req.params;
     const body = req.body;
 
+    if (!isUUID(id)) {
+      const esDoc = await esGet(id, req.log);
+      if (!esDoc) return reply.notFound('Contact not found');
+      const agentExternalId = await getAgentExternalId(agentId);
+      const partial = velocityBodyToESDoc(body as Parameters<typeof velocityBodyToESDoc>[0], agentExternalId ?? agentId, esDoc);
+      await esPartialUpdate(id, partial, req.log);
+      return esDocToContact({ ...esDoc, ...partial } as Parameters<typeof esDocToContact>[0], id, orgId, agentId);
+    }
+
     const before = await db.select().from(schema.contacts).where(and(
       eq(schema.contacts.id, id),
       eq(schema.contacts.orgId, orgId),
@@ -452,6 +470,16 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
     const { orgId, agentId } = req.scope;
     const { id } = req.params;
     const body = req.body;
+
+    if (!isUUID(id)) {
+      const esDoc = await esGet(id, req.log);
+      if (!esDoc) return reply.notFound('Contact not found');
+      const agentExternalId = await getAgentExternalId(agentId);
+      const partial = velocityBodyToESDoc(body as Parameters<typeof velocityBodyToESDoc>[0], agentExternalId ?? agentId, esDoc);
+      await esPartialUpdate(id, partial, req.log);
+      return esDocToContact({ ...esDoc, ...partial } as Parameters<typeof esDocToContact>[0], id, orgId, agentId);
+    }
+
     const before = await db.select().from(schema.contacts).where(and(
       eq(schema.contacts.id, id), eq(schema.contacts.orgId, orgId),
       eq(schema.contacts.agentId, agentId), isNull(schema.contacts.deletedAt),
@@ -477,6 +505,13 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
   f.delete('/contacts/:id', { schema: { params: IdParams } }, async (req, reply) => {
     const { orgId, agentId } = req.scope;
     const { id } = req.params;
+
+    if (!isUUID(id)) {
+      const esDoc = await esGet(id, req.log);
+      if (!esDoc) return reply.notFound('Contact not found');
+      await esDelete(id, req.log);
+      return reply.code(204).send();
+    }
 
     const before = await db.select().from(schema.contacts).where(and(
       eq(schema.contacts.id, id),

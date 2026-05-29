@@ -132,6 +132,12 @@ export default function Contacts() {
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
   const { data } = useContactsData();
+  const { data: sourceDefs } = useQuery({
+    queryKey: ['contacts', 'sources'],
+    queryFn: () => vApi.getSources(),
+    staleTime: 5 * 60 * 1000,
+  });
+  const sourceOptions = sourceDefs?.map(s => s.key) ?? SOURCE_OPTIONS;
   // Local overlay state — until vApi.updateContact / deleteContact ship.
   const [contactsOverlay, setContactsOverlay] = useState<Record<string, Partial<ContactRow>>>({});
   const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
@@ -155,6 +161,8 @@ export default function Contacts() {
   const [sortKey, setSortKey] = useState<SortKey>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
   const [sel, setSel] = useState<Set<string>>(new Set());
   // Modal state
   const [actModal, setActModal] = useState<{ contact: ContactRow; action: ActionKey } | null>(null);
@@ -258,6 +266,10 @@ export default function Contacts() {
       return name.toLowerCase().includes(q)
         || email.toLowerCase().includes(q)
         || phone.toLowerCase().includes(q);
+    }).filter((c) => {
+      if (statusFilter && (c as { status?: string }).status !== statusFilter) return false;
+      if (sourceFilter && (c as { source?: string }).source !== sourceFilter) return false;
+      return true;
     });
     out.sort((a, b) => {
       const get = (c: ContactRow): string => {
@@ -277,7 +289,7 @@ export default function Contacts() {
       return sortDir === 'asc' ? cmp : -cmp;
     });
     return out;
-  }, [contacts, activities, search, sortKey, sortDir]);
+  }, [contacts, activities, search, sortKey, sortDir, statusFilter, sourceFilter]);
 
   // Reset page when filter/sort changes if the current page becomes empty.
   const pgs = Math.max(1, Math.ceil(fl.length / PAGE_SIZE));
@@ -333,18 +345,28 @@ export default function Contacts() {
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <div style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 }}>
         {viewSwitch}
-        <div style={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
-          {/* Search — replaces the original's much-larger filter row.
-              Status/Type/Source/Group/Tag filters land in a follow-up commit. */}
+        <div style={{ flex: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8 }}>
           <input
             type="search" value={search} placeholder="Search contacts…"
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            style={{
-              width: 360, height: 32, padding: '0 12px',
-              border: '1px solid #d4d4e8', borderRadius: 6,
-              fontSize: 13, color: TXT, outline: 'none', background: '#fff',
-            }}
+            style={{ width: 220, height: 32, padding: '0 12px', border: '1px solid #d4d4e8', borderRadius: 6, fontSize: 13, color: TXT, outline: 'none', background: '#fff' }}
           />
+          <select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1); }}
+            style={{ height: 32, padding: '0 8px', border: '1px solid #d4d4e8', borderRadius: 6, fontSize: 12, color: statusFilter ? TXT : TXTSUB, outline: 'none', background: '#fff', cursor: 'pointer' }}>
+            <option value="">All statuses</option>
+            {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <select value={sourceFilter} onChange={e => { setSourceFilter(e.target.value); setPage(1); }}
+            style={{ height: 32, padding: '0 8px', border: '1px solid #d4d4e8', borderRadius: 6, fontSize: 12, color: sourceFilter ? TXT : TXTSUB, outline: 'none', background: '#fff', cursor: 'pointer' }}>
+            <option value="">All sources</option>
+            {sourceOptions.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+          {(statusFilter || sourceFilter) && (
+            <button onClick={() => { setStatusFilter(''); setSourceFilter(''); setPage(1); }}
+              style={{ height: 32, padding: '0 10px', border: '1px solid #fca5a5', borderRadius: 6, fontSize: 11, color: '#ef4444', background: '#fff', cursor: 'pointer' }}>
+              Clear
+            </button>
+          )}
         </div>
         <div style={{ minWidth: 130, display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
           <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{fl.length} Contact{fl.length !== 1 ? 's' : ''}</span>
@@ -358,6 +380,31 @@ export default function Contacts() {
           </Tip>
         </div>
       </div>
+
+      {sel.size > 0 && (
+        <div style={{ background: '#1e293b', color: '#fff', padding: '10px 24px', display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 }}>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>{sel.size} selected</span>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <span style={{ fontSize: 12, color: '#94a3b8' }}>Set status:</span>
+            {STATUSES.map(s => (
+              <button key={s} onClick={async () => {
+                const ids = Array.from(sel);
+                try {
+                  await vApi.bulkUpdateStatus(ids, s);
+                  ids.forEach(id => setContactsOverlay(p => ({ ...p, [id]: { ...(p[id] || {}), status: s } as Partial<ContactRow> })));
+                  setToastMsg(`${ids.length} contact${ids.length !== 1 ? 's' : ''} → ${s}`);
+                } catch (e) { setToastMsg('Bulk update failed: ' + (e instanceof Error ? e.message : '')); }
+                clearSel(); refresh();
+              }} style={{ padding: '3px 9px', border: '1px solid #475569', borderRadius: 4, background: 'transparent', color: '#e2e8f0', fontSize: 11, cursor: 'pointer' }}>
+                {s}
+              </button>
+            ))}
+          </div>
+          <button onClick={clearSel} style={{ marginLeft: 'auto', padding: '3px 9px', border: '1px solid #475569', borderRadius: 4, background: 'transparent', color: '#94a3b8', fontSize: 12, cursor: 'pointer' }}>
+            Clear selection
+          </button>
+        </div>
+      )}
 
       {view === 'pipeline' && (
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
@@ -490,7 +537,7 @@ export default function Contacts() {
                       <MultiCell values={cTypes} options={[...TYPES]} onUpdate={(v) => updateTypes(c.id, v)} />
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
-                      <SourceCell value={cSource} options={SOURCE_OPTIONS} onUpdate={(v) => updateSource(c.id, v)} />
+                      <SourceCell value={cSource} options={sourceOptions} onUpdate={(v) => updateSource(c.id, v)} />
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: la ? 'pointer' : 'default' }}>
                       {la

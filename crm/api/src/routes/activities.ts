@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { and, desc, eq, gte, isNull, lte } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
+import { isUUID } from '../lib/es-contacts.js';
 
 // 'Web' activities are system-generated entries from the Portfolio website
 // (registration, save listing, status changes). They use the existing schema
@@ -29,7 +30,7 @@ const ACTIVITY_SOURCES = ['crm','google','outlook','portfolio'] as const;
 const ACTIVITY_DIRECTIONS = ['inbound','outbound'] as const;
 
 const ActivityBody = z.object({
-  contactId:       z.string().uuid().nullish(),
+  contactId:       z.string().min(1).nullish(),
   personId:        z.string().uuid().nullish(),
   type:            z.enum(ACTIVITY_TYPES),
   subtype:         z.string().max(40).nullish(),
@@ -57,7 +58,7 @@ const CreateBody = ActivityBody.extend({ id: z.string().uuid().optional() });
 const UpdateBody = ActivityBody.partial();
 
 const ListQuery = z.object({
-  contactId:  z.string().uuid().optional(),
+  contactId:  z.string().min(1).optional(),
   type:       z.enum(ACTIVITY_TYPES).optional(),
   status:     z.enum(ACTIVITY_STATUSES).optional(),
   from:       z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -86,7 +87,13 @@ export async function activitiesRoutes(fastify: FastifyInstance): Promise<void> 
       eq(schema.activities.agentId, agentId),
       isNull(schema.activities.deletedAt),
     ];
-    if (contactId)  conditions.push(eq(schema.activities.contactId, contactId));
+    if (contactId) {
+      if (isUUID(contactId)) {
+        conditions.push(eq(schema.activities.contactId, contactId));
+      } else {
+        conditions.push(eq(schema.activities.externalId, contactId));
+      }
+    }
     if (type)       conditions.push(eq(schema.activities.type, type));
     if (status)     conditions.push(eq(schema.activities.status, status));
     if (from)       conditions.push(gte(schema.activities.d, from));
@@ -123,7 +130,7 @@ export async function activitiesRoutes(fastify: FastifyInstance): Promise<void> 
       ...(body.id ? { id: body.id } : {}),
       orgId,
       agentId,
-      contactId:       body.contactId ?? null,
+      contactId:       (body.contactId && isUUID(body.contactId)) ? body.contactId : null,
       personId:        body.personId ?? null,
       type:            body.type,
       subtype:         body.subtype ?? null,

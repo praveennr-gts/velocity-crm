@@ -356,6 +356,10 @@ export const vApi = {
   getContactTypeDefs:   () => crmFetch('/contacts/type-defs')   as Promise<unknown[]>,
   getLeadStatusDefs:    () => crmFetch('/leads/status-defs')    as Promise<unknown[]>,
   getLeadTypeDefs:      () => crmFetch('/leads/type-defs')      as Promise<unknown[]>,
+  getSources: () => crmFetch('/contacts/lookup/sources') as Promise<Array<{ key: string; name: string }>>,
+  bulkUpdateStatus: async (contactIds: string[], status: string) => {
+    await crmFetch('/contacts/bulk/status', { method: 'POST', body: JSON.stringify({ contactIds, status }) });
+  },
 };
 
 // ── vSocialApi ────────────────────────────────────────────────────────

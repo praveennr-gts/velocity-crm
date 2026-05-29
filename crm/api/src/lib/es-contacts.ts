@@ -65,6 +65,7 @@ export interface ContactESDoc {
   };
   notes?: Array<{ note?: string; dateCreated?: string; idAppUserCreator?: number | null }>;
   unengaged?: boolean;
+  source?: string | null;
 }
 
 // ── Velocity contact shape (what the API returns) ──────────────────────────
@@ -152,7 +153,7 @@ export function esDocToContact(
     phone2:      secondPhone?.phone  ?? null,
     phone2Type:  secondPhone?.type   ?? null,
     status:      velocityStatus,
-    source:      null,
+    source:      doc.source ?? null,
     score:       50,
     notes:       null,
     addedDate:   doc.date?.dateCreated
@@ -193,6 +194,7 @@ export function velocityBodyToESDoc(
     address?: string | null; city?: string | null; state?: string | null;
     zip?: string | null; country?: string | null;
     types?: string[]; tagLabels?: string[];
+    source?: string | null;
   }>,
   agentExternalId: string,
   existingDoc?: Partial<ContactESDoc>,
@@ -248,6 +250,8 @@ export function velocityBodyToESDoc(
     dateModified: now,
     birthday: body.birthday ?? existingDoc?.date?.birthday ?? null,
   };
+
+  if (body.source !== undefined) doc.source = body.source ?? undefined;
 
   return doc;
 }
