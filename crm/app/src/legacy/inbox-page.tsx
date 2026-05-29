@@ -391,9 +391,11 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
     } else if(m.channel==="text"){
       setActModal({contact:m.contact,itemId:m.id,action:"sms",origItem:m,defaultTab:"Received"});
     } else {
-      // email + lead — both render in EmailReader; leads carry an email
-      // inquiry as their snippet so the reader's stub mode handles them.
-      setReadEmail(m);
+      // email + lead — open the reply composer (with the original message
+      // quoted), same as clicking a message on the dashboard Unread Inbox.
+      // (The original opened a read-only EmailReader; that component isn't
+      // ported, so we go straight to the composer like the dashboard does.)
+      setActModal({contact:m.contact,itemId:m.id,action:"email",origItem:m});
     }
   };
 
@@ -419,8 +421,9 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
   const BC="#d5d9e2";
   const TH={textAlign:"left",padding:`12px 14px`,fontSize:11,fontWeight:600,color:TXTSUB,textTransform:"uppercase",letterSpacing:.5,background:"#eef1f6",position:"sticky",top:0,zIndex:10,boxShadow:`inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}`};
   const TD={padding:`12.5px 14px`,fontSize:13,color:TXT,boxShadow:`inset 0 -1px 0 #e5e7eb`};
-  // "All selected" applies to the current page only (matches contacts-page).
-  const allSel=pg.length>0&&pg.every(m=>sel.has(m.id));
+  // "All selected" spans the full filtered set (every page), not just the
+  // current page — the header checkbox selects/clears all messages.
+  const allSel=filtered.length>0&&filtered.every(m=>sel.has(m.id));
   // Type-column icon — uses the same `ActIc` filled icons the Dashboard
   // InboxSection renders so the two surfaces feel like one system.
   // Chat is the one channel without an ActIc entry, so we draw the
@@ -516,7 +519,7 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
         </colgroup>
         <thead>
           <tr>
-            <th className="th-first" style={{...TH,width:40,padding:"12px 0",textAlign:"center",cursor:"pointer",borderRadius:"8px 0 0 0",boxShadow:`inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}, inset 1px 0 0 ${BC}`}} onClick={()=>{if(allSel){clearSel();}else{setSel(new Set([...sel,...pg.map(m=>m.id)]));}}}>
+            <th className="th-first" style={{...TH,width:40,padding:"12px 0",textAlign:"center",cursor:"pointer",borderRadius:"8px 0 0 0",boxShadow:`inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}, inset 1px 0 0 ${BC}`}} onClick={()=>{if(allSel){clearSel();}else{setSel(new Set(filtered.map(m=>m.id)));}}}>
               <div className={"tbl-chk"+(allSel?" checked":"")}>{allSel?<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>:<svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div>
             </th>
             {/* Only Date and Type are sortable — Name/Phone/Subject/

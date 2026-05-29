@@ -114,6 +114,23 @@ function EmailReplyBtn({ label, onClick }: { label: string; onClick: () => void 
   );
 }
 
+// Read-state shared with the Contacts › Inbox page (same localStorage
+// keys). The dashboard's "Unread Inbox" shows ONLY unread messages, so a
+// message marked read on EITHER surface drops off here.
+const READ_KEY = 'velocity:inbox-last-opened';  // per-contact last-opened baseline
+const MSG_KEY = 'velocity:inbox-msg-state';      // per-message read/unread overrides
+function readReadMap(): Record<string, { _c?: string }> {
+  try {
+    const raw = (JSON.parse(localStorage.getItem(READ_KEY) || '{}') || {}) as Record<string, unknown>;
+    const out: Record<string, { _c?: string }> = {};
+    for (const cid in raw) { const v = raw[cid]; out[cid] = typeof v === 'string' ? { _c: v } : ((v as { _c?: string }) || {}); }
+    return out;
+  } catch { return {}; }
+}
+function readMsgState(): Record<string, string> {
+  try { return (JSON.parse(localStorage.getItem(MSG_KEY) || '{}') || {}) as Record<string, string>; } catch { return {}; }
+}
+
 export default function InboxSection({
   inbox, setInbox, contacts, activities = {}, onViewContact, onLogActivity, pinToggle,
 }: InboxSectionProps) {
@@ -124,9 +141,11 @@ export default function InboxSection({
   const [actModal, setActModal] = useState<
     { contact: ContactRow; itemId: string; action: 'email' | 'sms' | 'call'; origItem: InboxItem; defaultTab?: string } | null
   >(null);
-  // Handled/answered rows. Activity-derived rows aren't in inbox[], so a
-  // dismissed-id set hides both those and inbox[] rows uniformly.
-  const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
+  // Read-state mirrors the Inbox page (localStorage). readMap = per-contact
+  // last-opened baseline (read-only here); msgState = per-message overrides,
+  // written when this section marks a message handled / logs a reply.
+  const [readMap] = useState(readReadMap);
+  const [msgState, setMsgState] = useState(readMsgState);
   // Date sort — newest-first by default; the Date header toggles it.
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
@@ -177,11 +196,20 @@ export default function InboxSection({
       );
       if (c) out.push({ item, c });
     }
+    // Show ONLY unread rows — same rule the Inbox page uses: a per-message
+    // override wins, otherwise the message is unread when its timestamp is
+    // newer than the contact's last-opened baseline.
+    const isUnread = (id: string, cid: string, dt: string) => {
+      const ov = msgState[id];
+      if (ov) return ov === 'unread';
+      const lastOpened = readMap[cid]?._c;
+      return !!(dt && (!lastOpened || dt > lastOpened));
+    };
     const dir = sortDir === 'asc' ? 1 : -1;
     return out
-      .filter((o) => !dismissedIds.has(o.item.id))
+      .filter((o) => isUnread(o.item.id, o.c.id, o.item.dt || ''))
       .sort((a, b) => dir * (a.item.dt || '').localeCompare(b.item.dt || ''));
-  }, [inbox, contacts, activities, dismissedIds, sortDir]);
+  }, [inbox, contacts, activities, msgState, readMap, sortDir]);
   const visibleRows = expanded ? rows : rows.slice(0, COLLAPSED_LIMIT);
   const hasFooter = rows.length > COLLAPSED_LIMIT;
 
@@ -219,9 +247,13 @@ export default function InboxSection({
       // TODO once vRealtime is ported: window.vRealtime.markRead(...)
       // TODO once gmail bridge is ported: window.gmailMarkRead(...)
     }
-    // Hide the row regardless of source — activity-derived chat/email/text
-    // rows aren't in inbox[], so the dismissed-id set covers both.
-    setDismissedIds((p) => { const n = new Set(p); n.add(itemId); return n; });
+    // Mark the message read in the shared store (same key the Inbox page
+    // uses) → it leaves the unread queue here AND reads as read there.
+    setMsgState((p) => {
+      const next = { ...p, [itemId]: 'read' };
+      try { localStorage.setItem(MSG_KEY, JSON.stringify(next)); } catch { /* quota */ }
+      return next;
+    });
     if (setInbox) setInbox((p) => (p || []).filter((i) => i.id !== itemId));
   };
 
