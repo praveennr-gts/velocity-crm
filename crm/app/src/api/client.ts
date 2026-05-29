@@ -339,8 +339,33 @@ export const vApi = {
   // Single contact by id — wraps the backend's /contacts/:id route.
   // contactFromApi applied so callers get the in-memory shape.
   getContact: async (id: string) => {
-    const raw = await crmFetch(`/contacts/${id}`);
-    return contactFromApi(raw as ApiContact);
+    // Same pattern as getContacts: pull /contacts/:id and /people in
+    // parallel, then attach the people array. The Contact Detail page
+    // needs c.people to render multi-person groups.
+    const [rawContact, rawPeople] = await Promise.all([
+      crmFetch(`/contacts/${id}`),
+      crmFetch('/people').catch(() => ({ data: [] })),
+    ]);
+    const mapped = contactFromApi(rawContact as ApiContact) as Record<string, unknown> & { id: string };
+    const peopleArr = unwrapList(rawPeople);
+    const own = peopleArr.filter((p) => (p as { contactId?: string }).contactId === id);
+    own.sort((a, b) => Number((a as { sortOrder?: number }).sortOrder ?? 0) - Number((b as { sortOrder?: number }).sortOrder ?? 0));
+    if (own.length > 0) mapped.people = own;
+    return mapped;
+  },
+
+  // ── People (sub-records of a multi-person contact) ────────────
+  // The Move + Delete-Person flows on the Contact Detail page call
+  // these. updatePerson is used to move a person to a different
+  // contact (set contactId), promote to Primary (set role), or
+  // edit fields inline. deletePerson removes a sub-person without
+  // touching the parent contact.
+  updatePerson: async (id: string, body: Record<string, unknown>) => {
+    const raw = await crmFetch(`/people/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) });
+    return raw;
+  },
+  deletePerson: async (id: string) => {
+    await crmFetch(`/people/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   // ── Mutations ────────────────────────────────────────────────

@@ -40,6 +40,9 @@ import ActivityModal from '../components/modals/ActivityModal';
 import ConfirmModal from '../components/modals/ConfirmModal';
 import ContactForm, { type ContactFormResult } from '../components/modals/ContactForm';
 import EmailComposer, { type EmailActivityRecord } from '../components/modals/EmailComposer';
+import MoveContactModal, { type MoveResult, type MoveContactTarget } from '../components/modals/MoveContactModal';
+import DeletePrimaryModal from '../components/modals/DeletePrimaryModal';
+import AV from '../components/AV';
 import TagIconBtn from '../components/TagIconBtn';
 import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES } from '../lib/constants';
 import { fmtD, sColor } from '../lib/helpers';
@@ -106,6 +109,22 @@ export default function ContactDetail() {
   const [editOpen, setEditOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [overlay, setOverlay] = useState<Partial<ContactRow>>({});
+  // Multi-person ("group") state — only used when c.people.length > 1
+  type GroupPerson = { id: string; name: string; email?: string; phone1?: string; role?: string };
+  const [movePerson, setMovePerson] = useState<GroupPerson | null>(null);
+  const [delPerson, setDelPerson] = useState<GroupPerson | null>(null);
+  const [delPrimaryOpen, setDelPrimaryOpen] = useState(false);
+  // Other contacts (for MoveContactModal target picker) — fetched once
+  // and reused across modal opens. Filtered later (after c is computed)
+  // to exclude the current contact itself.
+  const { data: allContactsData } = useQuery({
+    queryKey: ['contacts', 'list', 'minimal'],
+    enabled: !!id,
+    queryFn: async () => {
+      const r = await vApi.getContacts({ from: 0, to: 500 });
+      return r.items as Array<{ id: string; name: string; company?: string; displayAs?: string; people?: unknown[] }>;
+    },
+  });
   // Merge the local overlay so edits show up immediately.
   const baseC = data?.contact;
   const c = baseC ? ({ ...baseC, ...overlay } as ContactRow) : null;
@@ -177,6 +196,74 @@ export default function ContactDetail() {
     } catch (e) { setToastMsg('Delete failed: ' + (e instanceof Error ? e.message : '')); }
   };
 
+  // ── Multi-person (group) handlers ─────────────────────────────────
+  // The Delete button on a non-Primary person row removes JUST that
+  // sub-person. The Primary opens DeletePrimaryModal (two-option flow).
+  const onPersonDeleteClick = (p: GroupPerson) => {
+    if (p.role === 'Primary') setDelPrimaryOpen(true);
+    else setDelPerson(p);
+  };
+  const confirmDeletePerson = async () => {
+    if (!delPerson) return;
+    const pid = delPerson.id;
+    const pname = delPerson.name;
+    setDelPerson(null);
+    setToastMsg(`${pname} removed`);
+    try {
+      await vApi.deletePerson(pid);
+      refresh();
+      queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
+    } catch (e) { setToastMsg('Delete failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  // From DeletePrimaryModal: "delete this Primary, promote another"
+  const deletePrimaryAndPromote = async (newPrimaryId: string) => {
+    if (!c) return;
+    setDelPrimaryOpen(false);
+    setToastMsg('Primary deleted; promoting new Primary…');
+    try {
+      const primary = ((c as { people?: GroupPerson[] }).people || []).find((p) => p.role === 'Primary');
+      if (!primary) throw new Error('No Primary to delete');
+      // Two writes: promote the new primary, then delete the old one.
+      await vApi.updatePerson(newPrimaryId, { role: 'Primary', sortOrder: 0 });
+      await vApi.deletePerson(primary.id);
+      setToastMsg('Primary deleted');
+      refresh();
+      queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
+    } catch (e) { setToastMsg('Delete failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  // From MoveContactModal — either makes the person standalone (new
+  // contact) or moves them to an existing target contact.
+  const handleMoveResult = async (r: MoveResult) => {
+    setMovePerson(null);
+    if (r.mode === 'makeStandalone') {
+      // Create a new contact whose primary is this person, then update
+      // the person's contactId to the new contact id and role to Primary.
+      try {
+        const newContact = await vApi.createContact({
+          name: r.person.name,
+          email: r.person.email,
+          phone1: r.person.phone1,
+          displayAs: 'individual',
+        });
+        const newId = (newContact as { id: string }).id;
+        await vApi.updatePerson(r.person.id, { contactId: newId, role: 'Primary', sortOrder: 0 });
+        setToastMsg(`${r.person.name} is now standalone`);
+        refresh();
+        queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
+      } catch (e) { setToastMsg('Move failed: ' + (e instanceof Error ? e.message : '')); }
+    } else if (r.mode === 'moveToContact' && r.targetContactId) {
+      try {
+        await vApi.updatePerson(r.person.id, {
+          contactId: r.targetContactId,
+          role: 'Family Member',
+        });
+        setToastMsg(`${r.person.name} moved`);
+        refresh();
+        queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
+      } catch (e) { setToastMsg('Move failed: ' + (e instanceof Error ? e.message : '')); }
+    }
+  };
+
   const acts = [...extraActs, ...allActs].sort((a, b) => {
     const ad = a.dt || a.d || '';
     const bd = b.dt || b.d || '';
@@ -184,6 +271,17 @@ export default function ContactDetail() {
   });
 
   const ini = (c.name || '').split(' ').map((w) => w[0] || '').join('').slice(0, 2).toUpperCase() || '?';
+
+  // Multi-person rendering — when the contact has 2+ people, the
+  // Contact tab body renders ONE 3-column card per person instead
+  // of just the parent contact's card.
+  const people = ((c as { people?: GroupPerson[] }).people) || [];
+  const isGroup = people.length > 1;
+  // Move target list: every OTHER contact (the user can't move a
+  // person into the same contact they're already in).
+  const moveTargets: MoveContactTarget[] = (allContactsData || [])
+    .filter((x) => x.id !== c.id)
+    .map((x) => ({ id: x.id, name: x.name, company: x.company, displayAs: x.displayAs, peopleCount: x.people?.length }));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
@@ -219,11 +317,19 @@ export default function ContactDetail() {
               flexShrink: 0,
             }}>{ini}</div>
             <div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: '#fff', lineHeight: 1 }}>
-                {dispName}
+              <div style={{ fontSize: 18, fontWeight: 700, color: '#fff', lineHeight: 1, display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                <span>{dispName}</span>
+                {isGroup && (
+                  <span style={{ fontSize: 12, fontWeight: 500, color: 'rgba(255,255,255,.6)' }}>+{people.length - 1}</span>
+                )}
               </div>
               {c.displayAs === 'company' && c.company && c.name !== c.company && (
                 <div style={{ fontSize: 12, fontWeight: 500, color: 'rgba(255,255,255,.55)', marginTop: 4 }}>{c.name}</div>
+              )}
+              {isGroup && !(c.displayAs === 'company' && c.company && c.name !== c.company) && (
+                <div style={{ fontSize: 11, fontWeight: 500, color: 'rgba(255,255,255,.45)', marginTop: 4 }}>
+                  {people.length} people in this contact group
+                </div>
               )}
             </div>
           </div>
@@ -298,7 +404,27 @@ export default function ContactDetail() {
 
       {/* Tab body */}
       <div style={{ flex: 1, overflow: 'auto', padding: '28px 28px' }}>
-        {tab === 'contact' && (
+        {tab === 'contact' && isGroup && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+            {/* Multi-person rendering — one 3-column card row per
+                person in the group, ordered with Primary first.
+                Each row gets a role badge + per-person 3-dot menu. */}
+            {people.map((p) => (
+              <PersonGroupCard
+                key={p.id}
+                person={p}
+                contactCity={cCity}
+                contactState={cState}
+                contactZip={cZip}
+                contactCountry={cCountry}
+                contactAddress={cAddress}
+                onMove={() => setMovePerson(p)}
+                onDelete={() => onPersonDeleteClick(p)}
+              />
+            ))}
+          </div>
+        )}
+        {tab === 'contact' && !isGroup && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 24 }}>
             {/* ── Card 1: Identity ─────────────────────────────── */}
             <div style={CARD_WRAP}>
@@ -453,6 +579,38 @@ export default function ContactDetail() {
         onClose={() => setDelOpen(false)}
         onConfirm={confirmDelete}
       />
+      {/* Per-person delete (non-Primary). For Primary in a group,
+          DeletePrimaryModal opens instead with two options. */}
+      <ConfirmModal
+        open={!!delPerson}
+        title="Delete Person"
+        iconName="UsersFilled"
+        itemName={delPerson?.name || ''}
+        message={`Remove ${delPerson?.name || 'this person'} from ${dispName}? The parent contact and other people on it stay intact.`}
+        destructive
+        onClose={() => setDelPerson(null)}
+        onConfirm={confirmDeletePerson}
+      />
+      {/* Move a person to another contact (or extract as standalone). */}
+      {movePerson && (
+        <MoveContactModal
+          person={movePerson}
+          contacts={moveTargets}
+          currentContactName={dispName}
+          onClose={() => setMovePerson(null)}
+          onConfirm={handleMoveResult}
+        />
+      )}
+      {/* Primary deletion in a group — two-option flow. */}
+      {delPrimaryOpen && (
+        <DeletePrimaryModal
+          primaryName={people.find((p) => p.role === 'Primary')?.name || dispName}
+          people={people}
+          onClose={() => setDelPrimaryOpen(false)}
+          onDeletePerson={deletePrimaryAndPromote}
+          onDeleteContact={() => { setDelPrimaryOpen(false); confirmDelete(); }}
+        />
+      )}
       {toastMsg && (
         <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 1500 }}>
           <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />
@@ -557,6 +715,151 @@ const HDR_BAR: React.CSSProperties = {
 // pattern as the EditableField used earlier, but styled to match
 // the .dp-frow rhythm: 42px row height, 16px horizontal padding,
 // 1px bottom border between rows, rounded bottom corners on last).
+// ── PersonGroupCard ────────────────────────────────────────────────
+// Single-person row inside a multi-person contact. Renders the same
+// 3-column layout (Identity / Connect / Address) as the single-person
+// Contact tab body, but scoped to one sub-person rather than the
+// parent contact. Each card has a role badge (Primary / Spouse / etc)
+// in the top-right of the Identity card and a 3-dot menu trigger
+// next to it. The menu exposes:
+//   • Move Contact — opens MoveContactModal (move to another contact
+//                    or make standalone)
+//   • Delete       — opens ConfirmModal (for non-Primary) or
+//                    DeletePrimaryModal (for Primary)
+//
+// Editing person fields is wired through onSave handlers that defer
+// to the parent ContactDetail's persistence path — a follow-up commit
+// can swap them to vApi.updatePerson() for true per-person edits.
+// For now they're a no-op stub; the read-only display is what matters
+// for the audit fix.
+function PersonGroupCard({
+  person, contactCity, contactState, contactZip, contactCountry, contactAddress,
+  onMove, onDelete,
+}: {
+  person: { id: string; name: string; email?: string; phone1?: string; phone1Type?: string;
+            phone2?: string; phone2Type?: string; company?: string; title?: string;
+            birthday?: string; role?: string; address?: string; city?: string;
+            state?: string; zip?: string; country?: string };
+  contactCity?: string; contactState?: string; contactZip?: string;
+  contactCountry?: string; contactAddress?: string;
+  onMove: () => void;
+  onDelete: () => void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const h = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [menuOpen]);
+
+  // Sub-people may override address fields; fall back to the parent
+  // contact's address when the sub-person doesn't have its own.
+  const addr = person.address || contactAddress || '';
+  const city = person.city || contactCity || '';
+  const state = person.state || contactState || '';
+  const zip = person.zip || contactZip || '';
+  const country = person.country || contactCountry || '';
+
+  const noOp = () => { /* per-person field edit deferred; see comment above */ };
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 24 }}>
+      {/* Card 1: Identity (with role badge + 3-dot menu) */}
+      <div style={CARD_WRAP}>
+        <div style={{ ...HDR_BAR, position: 'relative' }}>
+          <AV name={person.name} size={26} style={{ marginRight: 8 }} />
+          <span style={HDR_LBL}>{(person.name || '').toUpperCase()}</span>
+          <div style={{ flex: 1 }} />
+          {/* Role badge */}
+          <span style={{
+            fontSize: 10, fontWeight: 700, color: person.role === 'Primary' ? '#F4BD58' : '#94a3b8',
+            textTransform: 'uppercase', letterSpacing: '.4px',
+            display: 'flex', alignItems: 'center', gap: 4, marginRight: 8,
+          }}>
+            {person.role === 'Primary' && <Ic name="Stars" size={11} style={{ color: '#F4BD58' }} />}
+            {person.role || 'Member'}
+          </span>
+          {/* 3-dot menu */}
+          <div ref={menuRef} style={{ position: 'relative' }}>
+            <div onClick={() => setMenuOpen(!menuOpen)} style={{
+              width: 22, height: 22, borderRadius: 4, cursor: 'pointer',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              color: '#94a3b8', background: menuOpen ? '#f1f5f9' : 'transparent',
+              transition: 'background .12s',
+            }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = '#f1f5f9'; }}
+              onMouseLeave={(e) => { if (!menuOpen) e.currentTarget.style.background = 'transparent'; }}>
+              <Ic name="MoreVertical" size={14} />
+            </div>
+            {menuOpen && (
+              <div style={{
+                position: 'absolute', top: 'calc(100% + 4px)', right: 0,
+                background: '#fff', border: '1px solid #d4d4e8', borderRadius: 6,
+                boxShadow: '0 10px 24px rgba(0,0,0,.18)',
+                minWidth: 180, zIndex: 60, overflow: 'hidden',
+              }}>
+                <div onClick={() => { setMenuOpen(false); onMove(); }} style={{
+                  display: 'flex', alignItems: 'center', gap: 10,
+                  padding: '10px 12px', cursor: 'pointer', fontSize: 12, color: TXT,
+                  borderBottom: '1px solid #f1f5f9',
+                  transition: 'background .12s',
+                }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>
+                  <Ic name="Link" size={13} style={{ color: '#94a3b8' }} />
+                  Move Contact
+                </div>
+                <div onClick={() => { setMenuOpen(false); onDelete(); }} style={{
+                  display: 'flex', alignItems: 'center', gap: 10,
+                  padding: '10px 12px', cursor: 'pointer', fontSize: 12, color: '#dc2626',
+                  transition: 'background .12s',
+                }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = '#fef2f2'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>
+                  <Ic name="Trash" size={13} style={{ color: '#dc2626' }} />
+                  {person.role === 'Primary' ? 'Delete Contact' : 'Delete Person'}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+        <CardRow bg="#fff"      label="Name"     value={person.name || ''}     onSave={noOp} />
+        <CardRow bg="#f9fafb"   label="Company"  value={person.company || ''}  onSave={noOp} />
+        <CardRow bg="#fff"      label="Title"    value={person.title || ''}    onSave={noOp} />
+        <CardRow bg="#f9fafb"   label="Birthday" value={person.birthday || ''} onSave={noOp} placeholder="00/00/00" last />
+      </div>
+      {/* Card 2: Connect */}
+      <div style={CARD_WRAP}>
+        <div style={HDR_BAR}>
+          <Ic name="Share2" size={13} style={{ color: '#94a3b8', marginRight: 6 }} />
+          <span style={HDR_LBL}>Connect</span>
+        </div>
+        <CardRow bg="#fff"      label="Phone 1"  value={person.phone1 || ''}   onSave={noOp}
+                 adornment={<PhI type={person.phone1Type || 'mobile'} />} placeholder="(000) 000-0000" />
+        <CardRow bg="#f9fafb"   label="Phone 2"  value={person.phone2 || ''}   onSave={noOp}
+                 adornment={<PhI type={person.phone2Type || 'office'} />} placeholder="(000) 000-0000" />
+        <CardRow bg="#fff"      label="Email"    value={person.email || ''}    onSave={noOp} placeholder="name@email.com" />
+        <CardRow bg="#f9fafb"   label="Social"   value=""                     onSave={noOp} placeholder="Social" last />
+      </div>
+      {/* Card 3: Address */}
+      <div style={CARD_WRAP}>
+        <div style={HDR_BAR}>
+          <Ic name="Home" size={13} style={{ color: '#94a3b8', marginRight: 6 }} />
+          <span style={HDR_LBL}>Address</span>
+        </div>
+        <CardRow bg="#fff"    label="Street"    value={addr}    onSave={noOp} placeholder="Street" />
+        <CardRow bg="#f9fafb" label="City"      value={city}    onSave={noOp} placeholder="City" />
+        <CardRow bg="#fff"    label="State Zip" value={`${state}${state && zip ? ' ' : ''}${zip}`} onSave={noOp} placeholder="State Zip" />
+        <CardRow bg="#f9fafb" label="Country"   value={country} onSave={noOp} placeholder="Select" last />
+      </div>
+    </div>
+  );
+}
+
 function CardRow({ bg, label, value, onSave, adornment, placeholder, last }: {
   bg: string;
   label: string;
