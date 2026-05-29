@@ -85,7 +85,7 @@ const ListQuery = z.object({
   status:  z.string().optional(),
   search:  z.string().optional(),
   from:    z.coerce.number().int().nonnegative().default(0),
-  to:      z.coerce.number().int().positive().max(200).default(50),
+  to:      z.coerce.number().int().positive().max(500).default(50),
   orderBy: z.string().optional(),
   asc:     z.coerce.boolean().optional(),
   agentId: z.string().optional(), // ignored — scope enforces agent
