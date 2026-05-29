@@ -155,8 +155,17 @@ if $REBUILD_CRM_API; then
     npm run build 2>&1 | tail -5
 
     echo ">>> Restarting $CRM_SERVICE ..."
-    sudo_run "systemctl stop $CRM_SERVICE; sleep 1; fuser -k 3000/tcp 2>/dev/null || true; sleep 1; systemctl start $CRM_SERVICE"
-    sleep 4
+    # Step 1: stop the systemd unit
+    sudo_run "systemctl stop $CRM_SERVICE 2>/dev/null || true"
+    sleep 2
+    # Step 2: kill anything still holding port 3000 (catches stale node processes
+    # not owned by systemd — the source of the EADDRINUSE crash-loop)
+    sudo_run "fuser -k 3000/tcp 2>/dev/null || true"
+    sudo_run "pkill -f 'node.*dist/server.js' 2>/dev/null || true"
+    sleep 1
+    # Step 3: start fresh
+    sudo_run "systemctl start $CRM_SERVICE"
+    sleep 5
     STATUS=$(sudo_run "systemctl is-active $CRM_SERVICE" 2>/dev/null || echo "failed")
     echo "    $CRM_SERVICE: $STATUS"
     cd "$SRC_DIR"
