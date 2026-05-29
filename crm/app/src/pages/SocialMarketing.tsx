@@ -40,7 +40,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic } from '../components/Ic';
 import Toast from '../components/Toast';
 import ConfirmModal from '../components/modals/ConfirmModal';
-import SocialPostComposer from '../components/modals/SocialPostComposer';
+import SocialPostComposer, { type ComposerListing } from '../components/modals/SocialPostComposer';
+import ListingPickerModal, { type PickerListing } from '../components/modals/ListingPickerModal';
+import PostDetailPanel, { type DetailPost } from '../components/modals/PostDetailPanel';
 import { vSocialApi } from '../api/client';
 
 interface SocialPost {
@@ -95,7 +97,13 @@ export default function SocialMarketing() {
   const [search, setSearch] = useState('');
   const [delTarget, setDelTarget] = useState<SocialPost | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [composerOpen, setComposerOpen] = useState(false);
+  // Composer flow is now 2-step (matches the original):
+  //   1. ListingPickerModal — agent picks which listing to post about
+  //   2. SocialPostComposer — fills in caption, post type, platforms
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickedListing, setPickedListing] = useState<ComposerListing | null>(null);
+  // Detail panel — opens when an existing card is clicked.
+  const [detailPost, setDetailPost] = useState<SocialPost | null>(null);
 
   const posts = data || [];
 
@@ -145,6 +153,25 @@ export default function SocialMarketing() {
       if (out.length === 3) break;
     }
     return out;
+  }, [posts]);
+
+  // Derive a listing-set from the existing posts (each post has
+  // listingId + listingAddr + listingCity + primaryPhoto). Used by
+  // ListingPickerModal until a real /listings query lands.
+  const derivedListings = useMemo<PickerListing[]>(() => {
+    const map = new Map<string, PickerListing>();
+    for (const p of posts) {
+      if (!p.listingId || !p.listingAddr) continue;
+      if (!map.has(p.listingId)) {
+        map.set(p.listingId, {
+          id: p.listingId,
+          addr: p.listingAddr,
+          city: p.listingCity,
+          photos: p.primaryPhoto ? [p.primaryPhoto] : [],
+        });
+      }
+    }
+    return Array.from(map.values());
   }, [posts]);
 
   return (
@@ -216,7 +243,7 @@ export default function SocialMarketing() {
           display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between',
           gap: 24, flexWrap: 'wrap',
         }}>
-          <button onClick={() => setComposerOpen(true)} style={{
+          <button onClick={() => setPickerOpen(true)} style={{
             background: '#fff', color: '#5a52e0', border: 'none',
             padding: '14px 26px', borderRadius: 10,
             fontSize: 14, fontWeight: 700, cursor: 'pointer',
@@ -259,25 +286,40 @@ export default function SocialMarketing() {
         {isLoading ? (
           <div style={{ padding: 60, color: '#64748b', fontSize: 13, textAlign: 'center' }}>Loading posts…</div>
         ) : posts.length === 0 ? (
-          <EmptyState onNewPost={() => setComposerOpen(true)} />
+          <EmptyState onNewPost={() => setPickerOpen(true)} />
         ) : filtered.length === 0 ? (
           <FilterEmptyState onClear={() => { setStatusFilter('all'); setSearch(''); }} />
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14 }}>
-            {filtered.map((p) => <PostCard key={p.id} post={p} onDelete={() => setDelTarget(p)} onOpen={() => setToastMsg('Post detail panel ports next — use port 8000.')} />)}
+            {filtered.map((p) => <PostCard key={p.id} post={p} onDelete={() => setDelTarget(p)} onOpen={() => setDetailPost(p)} />)}
           </div>
         )}
       </div>
 
-      {/* ── Modals ──────────────────────────────────────────────── */}
-      {composerOpen && (
+      {/* ── Modals: 2-step composer flow + detail panel ────────── */}
+      {pickerOpen && (
+        <ListingPickerModal
+          listings={derivedListings}
+          onClose={() => setPickerOpen(false)}
+          onPick={(L) => { setPickerOpen(false); setPickedListing(L as ComposerListing); }}
+        />
+      )}
+      {pickedListing && (
         <SocialPostComposer
-          onClose={() => setComposerOpen(false)}
+          listing={pickedListing}
+          onClose={() => setPickedListing(null)}
           onSaved={() => {
-            setComposerOpen(false);
+            setPickedListing(null);
             queryClient.invalidateQueries({ queryKey: ['social-posts', 'list'] });
             setToastMsg('Post created');
           }}
+        />
+      )}
+      {detailPost && (
+        <PostDetailPanel
+          post={detailPost as DetailPost}
+          onClose={() => setDetailPost(null)}
+          onDelete={() => { setDelTarget(detailPost); setDetailPost(null); }}
         />
       )}
       <ConfirmModal
