@@ -238,7 +238,9 @@ export function velocityBodyToESDoc(
     firstName,
     lastName,
     fullName:      body.name ?? [firstName, lastName].filter(Boolean).join(' ') ?? null,
-    title:         body.title ?? null,
+    // Only include title when explicitly provided — omit rather than null so
+    // a status-only PATCH doesn't silently clear the existing title in ES.
+    ...(body.title !== undefined ? { title: body.title } : existingDoc?.title !== undefined ? { title: existingDoc.title } : {}),
     contactStatus: esStatus,
     types:         body.types    ?? existingDoc?.types   ?? [],
     tags:          body.tagLabels ?? existingDoc?.tags    ?? [],
@@ -341,8 +343,10 @@ export async function esPartialUpdate(
   partial: Partial<ContactESDoc>,
   log?: FastifyBaseLogger,
 ): Promise<void> {
+  // ?refresh=wait_for forces ES to refresh the shard before returning so the
+  // next _search sees the update immediately (avoids stale-read after PATCH).
   const res = await esRequest(
-    'POST', `/${env.ES_CONTACTS_INDEX}/_update/${encodeURIComponent(id)}`,
+    'POST', `/${env.ES_CONTACTS_INDEX}/_update/${encodeURIComponent(id)}?refresh=wait_for`,
     { doc: partial, doc_as_upsert: false },
     log,
   );
