@@ -36,6 +36,7 @@
 import { useState, useMemo, useRef, useLayoutEffect, useEffect } from 'react';
 import { Ic, ActIc } from '../Ic';
 import Tip from '../Tip';
+import AV from '../AV';
 import { TXT, TXTSUB, TXTNAME } from '../../lib/constants';
 import { fmtSchedDate, fmtSchedTime } from '../../lib/helpers';
 import { DB_TH, DB_TD, DB_BC, ModuleCard, OverflowCell } from './primitives';
@@ -234,16 +235,22 @@ export default function ScheduleSection({
                 <td style={{ ...DB_TD, ...(isLast ? tdFirstL : tdFirst) }} className="name-cell">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, cursor: 'pointer' }}
                        onClick={() => onViewContact?.(c, null, 'activity')}>
-                    <div className="nav" style={{
-                      width: 30, height: 30, borderRadius: '50%',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 11, fontWeight: 600, color: '#c0c8d4',
-                      flexShrink: 0, border: '1.5px solid #e2e8f0', lineHeight: 1,
-                    }}>
-                      {isMultiPerson
-                        ? <Ic name="UsersFilled" size={16} style={{ color: '#c0c8d4' }} />
-                        : (firstName ? firstName.split(' ').map((w) => w[0]).join('').slice(0, 2) : '?')}
-                    </div>
+                    {/* Multi-person attendees render a group icon on a
+                        neutral gray bg (no single identity color makes
+                        sense for a group). Single-name rows get the
+                        colored AV like the rest of the app. */}
+                    {isMultiPerson ? (
+                      <div style={{
+                        width: 30, height: 30, borderRadius: '50%',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        fontSize: 11, fontWeight: 600, color: '#fff',
+                        flexShrink: 0, background: '#94a3b8', lineHeight: 1,
+                      }}>
+                        <Ic name="UsersFilled" size={16} style={{ color: '#fff' }} />
+                      </div>
+                    ) : (
+                      <AV name={firstName} size={30} />
+                    )}
                     <div className="cname" style={{
                       display: 'flex', alignItems: 'baseline', gap: 5,
                       fontSize: 12, fontWeight: 500, color: TXTNAME,

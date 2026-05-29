@@ -42,6 +42,7 @@ import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { Ic, ActIc } from '../Ic';
 import Tip from '../Tip';
 import PhI from '../PhI';
+import AV from '../AV';
 import QuickActions from '../QuickActions';
 import TagIconBtn from '../TagIconBtn';
 import { StatusCell, MultiCell } from '../cells';
@@ -314,13 +315,11 @@ export default function ActiveClientsSection({
                   <td style={{ ...DB_TD, ...(isLast ? tdFirstL : tdFirst) }} className="name-cell">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, cursor: 'pointer' }} onClick={() => onViewContact?.(c)}>
                       <div style={{ position: 'relative', flexShrink: 0 }}>
-                        <div className="nav" style={{
-                          width: 30, height: 30, borderRadius: '50%',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          fontSize: 11, fontWeight: 600, color: '#c0c8d4',
-                          border: '1.5px solid #e2e8f0', lineHeight: 1,
-                          transition: 'background .15s,border-color .15s,color .15s',
-                        }}>{dispName ? dispName.split(' ').map((w) => w[0]).join('').slice(0, 2) : '?'}</div>
+                        {/* Colored AV — same identity-color avatar used on the
+                            Contacts list view, applied here for visual
+                            consistency across the app. See docs/MIGRATION_
+                            DECISIONS.md for the avatar-color rationale. */}
+                        <AV name={dispName} size={30} />
                         {/* TODO: PresenceDot overlay — needs window.vRealtime port */}
                       </div>
                       <div className="cname" style={{
