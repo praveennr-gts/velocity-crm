@@ -43,12 +43,11 @@ export default function TopNav() {
   return (
     <div className="top-nav">
       <div className="tn-logo">
-        {/* Real logo asset would go here; matching the original which uses
-            a PNG. For dev we just render the wordmark. */}
-        <div>
-          <div className="tn-logo-name">Velocity</div>
-          <div className="tn-logo-sub">Real Estate CRM</div>
-        </div>
+        {/* Logo PNG — same asset the original app at port 8000 uses
+            (crm/gabriels_logowhite.png copied to crm/app/public/). At
+            height 38 the PNG renders atom + GABRIELS + DIGITAL MARKETING
+            SUITE identical to the original. */}
+        <img src="/gabriels_logowhite.png" alt="Gabriels Digital Marketing Suite" style={{ height: 38 }} />
       </div>
 
       <div className="tn-center">

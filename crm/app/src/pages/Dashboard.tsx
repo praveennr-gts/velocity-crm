@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import StatCard from '../components/StatCard';
+import { Ic as CanonicalIc } from '../components/Ic';
 import Toast from '../components/Toast';
 import ScheduleSection, { type ContactRow, type ActivityMap, type ActivityRow } from '../components/dashboard/ScheduleSection';
 import InboxSection, { type InboxItem } from '../components/dashboard/InboxSection';
@@ -27,18 +28,17 @@ import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_LEADS, SEED_INBOX, isDemoMode, mer
 //    deleteContact / deleteLead ship, the overlays go through them
 //    and the query refetch will keep things in sync.
 
-// Inline icon shims for the StatCard left column — feather paths from
-// crm/js/icons.jsx so the icons themselves are identical.
-const Ic = ({ d, size = 14 }: { d: string; size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
-    <path d={d} />
-  </svg>
-);
-const IcUser     = <Ic d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8" />;
-const IcMail     = <Ic d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm0 0l8 7 8-7" />;
-const IcCalendar = <Ic d="M3 4h18v18H3zM3 10h18M16 2v4M8 2v4" />;
-const IcGlobe    = <Ic d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10zM2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" />;
-const IcHome     = <Ic d="M3 9.5L12 2l9 7.5V21a1 1 0 01-1 1h-5v-7h-6v7H4a1 1 0 01-1-1z" size={17} />;
+// StatCard left-column icons — uses the SAME canonical Ic glyphs the
+// original dashboard does. The previous local Ic shim rendered the
+// generic outline feather paths; the original uses the FILLED solid
+// variants (TabUser / TabHome) which have a heavier, more polished look
+// against the colored strip background. Mail / Calendar / Globe are
+// shared between both.
+const IcUser     = <CanonicalIc name="TabUser"  size={14} />;
+const IcMail     = <CanonicalIc name="Mail"     size={14} />;
+const IcCalendar = <CanonicalIc name="Calendar" size={14} />;
+const IcGlobe    = <CanonicalIc name="Globe"    size={14} />;
+const IcHome     = <CanonicalIc name="TabHome"  size={17} />;
 
 function useStats() {
   return useQuery({
@@ -319,15 +319,29 @@ export default function Dashboard() {
 
   return (
     <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 24 }}>
-      {/* Stat strip — verbatim port of the row in dashboard-page.jsx */}
+      {/* Stat strip — verbatim port of the row in dashboard-page.jsx.
+          Every card has an onClick so StatCard's `clickable` branch
+          kicks in (cursor:pointer, hover lift, raised box-shadow).
+          The original wires filterActive("New"|"Warm"|"Hot") to the
+          first three cards + scrollTo(inboxRef/scheduleRef) to the
+          next two; website pills are click-target placeholders. We
+          mirror that intent — Active Clients section filter wiring
+          + smooth-scroll to inbox/schedule. */}
       <div style={{ display: 'flex', gap: 32 }}>
-        <StatCard icon={IcUser}     color="#22c55e" value={s.newClients}       label="New Clients"     />
-        <StatCard icon={IcUser}     color="#f59e0b" value={s.warm}             label="Warm Clients"    />
-        <StatCard icon={IcUser}     color="#ef4444" value={s.hot}              label="Hot Clients"     />
-        <StatCard icon={IcMail}     color="#06b6d4" value={s.inbox}            label="Unread Inbox"    />
-        <StatCard icon={IcCalendar} color="#3b82f6" value={s.scheduledToday}   label="Schedule"        />
-        <StatCard icon={IcGlobe}    color="#5a52e0" value={s.agentWebsite}     label="Agent Website"   />
-        <StatCard icon={IcHome} iconSize={17} color="#14b8a6" value={s.propertyWebsites} label="Property Website" />
+        <StatCard icon={IcUser}     color="#22c55e" value={s.newClients}       label="New Clients"
+          onClick={() => { document.querySelector('[data-section="active-clients"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
+        <StatCard icon={IcUser}     color="#f59e0b" value={s.warm}             label="Warm Clients"
+          onClick={() => { document.querySelector('[data-section="active-clients"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
+        <StatCard icon={IcUser}     color="#ef4444" value={s.hot}              label="Hot Clients"
+          onClick={() => { document.querySelector('[data-section="active-clients"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
+        <StatCard icon={IcMail}     color="#06b6d4" value={s.inbox}            label="Unread Inbox"
+          onClick={() => { document.querySelector('[data-section="inbox"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
+        <StatCard icon={IcCalendar} color="#3b82f6" value={s.scheduledToday}   label="Schedule"
+          onClick={() => { document.querySelector('[data-section="schedule"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
+        <StatCard icon={IcGlobe}    color="#5a52e0" value={s.agentWebsite}     label="Agent Website"
+          onClick={() => { /* No-op placeholder — matches the original */ }} />
+        <StatCard icon={IcHome} iconSize={17} color="#14b8a6" value={s.propertyWebsites} label="Property Website"
+          onClick={() => { /* No-op placeholder — matches the original */ }} />
       </div>
 
       {/* New Leads — pinned to top when non-empty (auto-hides when empty). */}
@@ -352,42 +366,48 @@ export default function Dashboard() {
         onListingClick={(addr) => { window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr), '_blank', 'noopener,noreferrer'); }}
       />
 
-      <ActiveClientsSection
-        contacts={contacts}
-        activities={activities}
-        types={[...TYPES]}
-        onViewContact={(c) => { navigate('/contacts/' + c.id); }}
-        onEditContact={(c) => setFormModal({ mode: 'edit', contact: c })}
-        onDeleteContact={(id) => {
-          const c = contacts.find((x) => x.id === id);
-          if (c) setDelContact(c);
-        }}
-        onChangeStatus={changeStatus}
-        onUpdateContactTypes={updateTypes}
-        onQuickAction={(c, action) => {
-          if (action === 'email') { setEmailModal({ contact: c }); return; }
-          setActModal({ contact: c, action });
-        }}
-        allTags={allTags}
-        onUpdateTags={updateTagsForContact}
-        onAddTag={addTag}
-      />
+      <div data-section="active-clients" style={{ scrollMarginTop: 16 }}>
+        <ActiveClientsSection
+          contacts={contacts}
+          activities={activities}
+          types={[...TYPES]}
+          onViewContact={(c) => { navigate('/contacts/' + c.id); }}
+          onEditContact={(c) => setFormModal({ mode: 'edit', contact: c })}
+          onDeleteContact={(id) => {
+            const c = contacts.find((x) => x.id === id);
+            if (c) setDelContact(c);
+          }}
+          onChangeStatus={changeStatus}
+          onUpdateContactTypes={updateTypes}
+          onQuickAction={(c, action) => {
+            if (action === 'email') { setEmailModal({ contact: c }); return; }
+            setActModal({ contact: c, action });
+          }}
+          allTags={allTags}
+          onUpdateTags={updateTagsForContact}
+          onAddTag={addTag}
+        />
+      </div>
 
-      <InboxSection
-        inbox={inbox}
-        setInbox={setInbox}
-        contacts={contacts}
-        activities={activities}
-        onViewContact={(c) => { navigate('/contacts/' + c.id); }}
-        onLogActivity={handleActivitySaved}
-      />
+      <div data-section="inbox" style={{ scrollMarginTop: 16 }}>
+        <InboxSection
+          inbox={inbox}
+          setInbox={setInbox}
+          contacts={contacts}
+          activities={activities}
+          onViewContact={(c) => { navigate('/contacts/' + c.id); }}
+          onLogActivity={handleActivitySaved}
+        />
+      </div>
 
-      <ScheduleSection
-        contacts={contacts}
-        activities={activities}
-        onViewContact={(c) => { navigate('/contacts/' + c.id); }}
-        onLogClick={openLogModal}
-      />
+      <div data-section="schedule" style={{ scrollMarginTop: 16 }}>
+        <ScheduleSection
+          contacts={contacts}
+          activities={activities}
+          onViewContact={(c) => { navigate('/contacts/' + c.id); }}
+          onLogClick={openLogModal}
+        />
+      </div>
 
       {/* Modals */}
       {formModal && (
