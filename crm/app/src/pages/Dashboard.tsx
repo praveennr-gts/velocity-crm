@@ -182,7 +182,57 @@ export default function Dashboard() {
   for (const rec of extraActivities) {
     (activities[rec.cid] ||= []).unshift(rec as unknown as ActivityRow);
   }
-  const leads = (dash?.leads ?? []).filter((l) => !deletedLeadIds.has(l.id));
+  // NEW LEADS = website leads that DON'T match an existing contact.
+  //
+  // Design intent (per Mike): this section is a pre-CRM triage queue.
+  // Website form submissions land here first so the agent can either
+  // (a) Delete + Mark as Spam — keeps garbage out of the DB, or
+  // (b) Add as Contact — promotes lead to a real contact and removes
+  //                      it from this list automatically.
+  // The match-against-contacts filter below is what prevents already-
+  // imported leads from re-surfacing here (e.g. a lead submitted weeks
+  // ago, then imported as Diego Alvarez in Active Clients — the lead
+  // row hides from NEW LEADS once the contact exists).
+  //
+  // Match signals (any one suffices):
+  //   • email (case-insensitive, trimmed)
+  //   • phone1 or phone2 (digits-only comparison so formatting noise
+  //     like "(555) 123-4567" vs "5551234567" doesn't break dedup)
+  //   • people[].email / people[].phone — multi-person contacts can
+  //     have a sub-person matching the lead even when the top-level
+  //     contact doesn't
+  const normPhone = (p: string | undefined) => (p || '').replace(/[^0-9]/g, '');
+  const contactIdSets = (() => {
+    const emails = new Set<string>();
+    const phones = new Set<string>();
+    for (const c of contacts) {
+      const cEmail = ((c as { email?: string }).email || '').trim().toLowerCase();
+      if (cEmail) emails.add(cEmail);
+      const p1 = normPhone((c as { phone1?: string }).phone1);
+      const p2 = normPhone((c as { phone2?: string }).phone2);
+      if (p1) phones.add(p1);
+      if (p2) phones.add(p2);
+      // Sub-people
+      const people = (c as { people?: Array<Record<string, unknown>> }).people || [];
+      for (const sub of people) {
+        const se = ((sub.email as string) || '').trim().toLowerCase();
+        if (se) emails.add(se);
+        const sp1 = normPhone(sub.phone1 as string);
+        const sp2 = normPhone(sub.phone2 as string);
+        if (sp1) phones.add(sp1);
+        if (sp2) phones.add(sp2);
+      }
+    }
+    return { emails, phones };
+  })();
+  const leads = (dash?.leads ?? []).filter((l) => {
+    if (deletedLeadIds.has(l.id)) return false;
+    const le = (l.email || '').trim().toLowerCase();
+    if (le && contactIdSets.emails.has(le)) return false;
+    const lp = normPhone(l.phone);
+    if (lp && contactIdSets.phones.has(lp)) return false;
+    return true;
+  });
 
   // Modal state
   const [actModal, setActModal] = useState<{ contact: ContactRow; action: ActionKey } | null>(null);
