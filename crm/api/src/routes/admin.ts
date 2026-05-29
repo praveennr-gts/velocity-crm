@@ -44,7 +44,8 @@ async function loadSeedSql(): Promise<{ sql: string; path: string }> {
 // seed.sql inside a single transaction. A partial failure rolls back
 // the wipe so the agent's account never ends up empty mid-reset.
 async function wipeAndReseedAgent(orgId: string, agentId: string): Promise<{
-  contacts: number; activities: number; leads: number; people: number; seedPath: string;
+  contacts: number; activities: number; leads: number; people: number;
+  plannedFuture: number; seedPath: string;
 }> {
   const { sql: seedSql, path: seedPath } = await loadSeedSql();
   // seed.sql brackets its content with BEGIN; ... COMMIT; — strip both
@@ -54,21 +55,53 @@ async function wipeAndReseedAgent(orgId: string, agentId: string): Promise<{
   const counts = await db.transaction(async (tx) => {
     await wipeAgentData(tx, orgId, agentId);
     await tx.execute(sql.raw(cleaned));
-    const result = await tx.execute<{ contacts: string; activities: string; leads: string; people: string }>(sql`
+    // Time-shift the seed's planned activities so the Dashboard's
+    // Schedule section always has upcoming items regardless of when
+    // the reset is run. seed.sql was generated at a fixed point in
+    // time (2026-05-04) and includes ~158 planned activities for the
+    // ~2 weeks after that; without this shift, by the time you reset
+    // any time after ~mid-May 2026 the Schedule section would be empty.
+    //
+    // Strategy: find the gap between the seed's latest planned date
+    // and "today + 3 days", and add that delta to every planned row.
+    // Historical (status != 'planned') activities stay where they are
+    // because they represent "what already happened".
+    await tx.execute(sql`
+      WITH cfg AS (
+        SELECT
+          (CURRENT_DATE + INTERVAL '3 days')::date AS target_max,
+          (SELECT MAX(d) FROM activities
+            WHERE agent_id = ${agentId} AND org_id = ${orgId}
+              AND status = 'planned' AND d IS NOT NULL) AS seed_max
+      )
+      UPDATE activities a
+         SET d  = a.d  + ((cfg.target_max - cfg.seed_max) * INTERVAL '1 day'),
+             dt = CASE WHEN a.dt IS NULL THEN NULL
+                  ELSE a.dt + ((cfg.target_max - cfg.seed_max) * INTERVAL '1 day')
+                  END
+        FROM cfg
+       WHERE a.agent_id = ${agentId} AND a.org_id = ${orgId}
+         AND a.status = 'planned' AND cfg.seed_max IS NOT NULL
+         AND cfg.target_max > cfg.seed_max
+    `);
+    const result = await tx.execute<{ contacts: string; activities: string; leads: string; people: string; planned_future: string }>(sql`
       SELECT
         (SELECT COUNT(*) FROM contacts   WHERE agent_id = ${agentId} AND org_id = ${orgId} AND deleted_at IS NULL)::text AS contacts,
         (SELECT COUNT(*) FROM activities WHERE agent_id = ${agentId} AND org_id = ${orgId} AND deleted_at IS NULL)::text AS activities,
         (SELECT COUNT(*) FROM leads      WHERE agent_id = ${agentId} AND org_id = ${orgId} AND deleted_at IS NULL)::text AS leads,
         (SELECT COUNT(*) FROM people p
           JOIN contacts c ON c.id = p.contact_id
-          WHERE c.agent_id = ${agentId} AND c.org_id = ${orgId} AND p.deleted_at IS NULL)::text AS people
+          WHERE c.agent_id = ${agentId} AND c.org_id = ${orgId} AND p.deleted_at IS NULL)::text AS people,
+        (SELECT COUNT(*) FROM activities WHERE agent_id = ${agentId} AND org_id = ${orgId} AND deleted_at IS NULL
+          AND status = 'planned' AND d >= CURRENT_DATE)::text AS planned_future
     `);
-    const row = result.rows[0] as { contacts: string; activities: string; leads: string; people: string };
+    const row = result.rows[0] as { contacts: string; activities: string; leads: string; people: string; planned_future: string };
     return {
-      contacts:   Number(row.contacts),
-      activities: Number(row.activities),
-      leads:      Number(row.leads),
-      people:     Number(row.people),
+      contacts:       Number(row.contacts),
+      activities:     Number(row.activities),
+      leads:          Number(row.leads),
+      people:         Number(row.people),
+      plannedFuture:  Number(row.planned_future),
     };
   });
 

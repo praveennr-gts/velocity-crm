@@ -12,6 +12,8 @@ import { vApi } from '../api/client';
 // Routes are React Router routes now; the active state derives from
 // the URL instead of internal state. Visual behavior identical.
 
+// Special action keys that don't navigate to a path — they run a
+// handler instead. Keeps dropdowns declarative.
 const TN_ITEMS = [
   { label: 'Dashboard', path: '/' },
   { label: 'Contacts',  path: '/contacts', dropdown: [
@@ -25,7 +27,12 @@ const TN_ITEMS = [
   ]},
   { label: 'Websites',  path: '/websites' },
   { label: 'Company',   path: '/company' },
-  { label: 'Account',   path: '/account' },
+  { label: 'Account',   path: '/account', dropdown: [
+    // 'reset-demo' is a sentinel — the click handler intercepts it
+    // before nav() runs. Same UX the original at port 8000 uses
+    // (Account → Reset Demo Data) so the menu placement matches.
+    { label: 'Reset Demo Data', path: '/account', action: 'reset-demo' as const },
+  ]},
   { label: 'Help',      path: '/help' },
 ];
 
@@ -108,16 +115,34 @@ export default function TopNav() {
               </div>
               {showDd && (
                 <div className="tn-dd">
-                  {it.dropdown!.map((sub) => (
-                    <div
-                      key={sub.label}
-                      className={'tn-dd-item' + (pathname === sub.path ? ' active' : '')}
-                      onClick={() => { if (!('comingSoon' in sub) || !sub.comingSoon) nav(sub.path); }}
-                      style={'comingSoon' in sub && sub.comingSoon ? { opacity: 0.5, cursor: 'default' } : undefined}
-                    >
-                      {sub.label}{'comingSoon' in sub && sub.comingSoon && <span style={{ marginLeft: 'auto', fontSize: 9, color: '#94a3b8' }}>soon</span>}
-                    </div>
-                  ))}
+                  {it.dropdown!.map((sub) => {
+                    const hasAction = 'action' in sub && sub.action;
+                    const isComingSoon = 'comingSoon' in sub && sub.comingSoon;
+                    const isResetBusy = hasAction && sub.action === 'reset-demo' && resetting;
+                    return (
+                      <div
+                        key={sub.label}
+                        className={'tn-dd-item' + (!hasAction && pathname === sub.path ? ' active' : '')}
+                        onClick={() => {
+                          if (isComingSoon) return;
+                          setHovered(null);
+                          if (hasAction && sub.action === 'reset-demo') {
+                            handleReset();
+                            return;
+                          }
+                          nav(sub.path);
+                        }}
+                        style={
+                          isComingSoon ? { opacity: 0.5, cursor: 'default' }
+                          : isResetBusy ? { opacity: 0.5, cursor: 'wait' }
+                          : undefined
+                        }
+                      >
+                        {isResetBusy ? 'Resetting…' : sub.label}
+                        {isComingSoon && <span style={{ marginLeft: 'auto', fontSize: 9, color: '#94a3b8' }}>soon</span>}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -130,13 +155,6 @@ export default function TopNav() {
         {userOpen && (
           <div className="tn-dd" style={{ right: 0, left: 'auto' }}>
             <div className="tn-dd-item" style={{ cursor: 'default', opacity: 0.7 }}>{user?.email || 'Signed in'}</div>
-            <div
-              className="tn-dd-item"
-              onClick={handleReset}
-              style={resetting ? { opacity: 0.5, cursor: 'wait' } : undefined}
-            >
-              {resetting ? 'Resetting…' : 'Reset Demo Data'}
-            </div>
             <div className="tn-dd-item" onClick={() => { logout(); nav('/login'); }}>Sign out</div>
           </div>
         )}
