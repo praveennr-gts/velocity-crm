@@ -11,7 +11,7 @@
 #
 #   dotnet-api/src/          → dotnet publish (self-contained) + restart velocity-dotnet
 #   crm/api/src/             → npm run build + restart velocity-crm
-#   crm/react-app/src|public → npm run build (Vite) + rsync dist/ → /var/www/velocity-crm
+#   crm/app/src|public       → npm run build (Vite) + rsync dist/ → /var/www/velocity-crm
 #   crm/db/migrations/       → run new SQL migration files
 #
 # The last-deployed commit is recorded in /tmp/.velocity-last-deploy-<ENV>
@@ -56,7 +56,7 @@ SRC_DIR="$HOME/velocity-crm-src"
 WEB_ROOT="/var/www/velocity-crm"
 DOTNET_DEPLOY="/opt/velocity-crm-dotnet"
 API_DIR="$SRC_DIR/crm/api"
-REACT_APP_DIR="$SRC_DIR/crm/react-app"
+REACT_APP_DIR="$SRC_DIR/crm/app"
 PASS="${SUDO_PASS:-}"
 
 sudo_run() { echo "$PASS" | sudo -S bash -c "$1"; }
@@ -102,7 +102,7 @@ RUN_MIGRATIONS=false
 echo "$CHANGED" | grep -q "^dotnet-api/src/"       && REBUILD_DOTNET=true   || true
 echo "$CHANGED" | grep -q "^crm/api/src/"           && REBUILD_CRM_API=true  || true
 echo "$CHANGED" | grep -qE \
-  "^crm/react-app/(src|public|index\.html|package\.json|vite\.config|tailwind\.config|postcss\.config)" \
+  "^crm/app/(src|public|index\.html|package\.json|vite\.config|tsconfig)" \
                                                      && REBUILD_REACT=true   || true
 echo "$CHANGED" | grep -q "^crm/db/migrations/"    && RUN_MIGRATIONS=true  || true
 

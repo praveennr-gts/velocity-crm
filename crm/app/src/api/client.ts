@@ -27,8 +27,8 @@ import { getToken, getUser, useAuth } from '../store/auth';
 //
 // The Bearer token is still attached when present so production
 // (which DOES validate JWTs) works without code changes.
-const SEED_ORG_ID   = '00000000-0000-0000-0000-000000000001';
-const SEED_AGENT_ID = '00000000-0000-0000-0000-000000000002';
+const SEED_ORG_ID   = '5c274a55-c486-4427-91f8-10daefce9021';
+const SEED_AGENT_ID = '41b102b3-2799-42af-9661-963dbc5d8108';
 const IS_DEV = typeof import.meta !== 'undefined' && Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV);
 
 // nginx injects this into the HTML in production; default "/api" for dev.
@@ -60,9 +60,14 @@ async function crmFetch(path: string, init: RequestInit = {}): Promise<unknown> 
   if (init.headers) Object.assign(headers, init.headers as Record<string, string>);
   const res = await fetch(CRM_BASE() + path, { ...init, headers });
   if (res.status === 401) {
-    useAuth.getState().logout();
-    if (typeof window !== 'undefined') window.location.href = '/login';
-    throw new Error('Unauthorized');
+    let msg = 'Unauthorized';
+    try { const body = await res.json() as { message?: string }; if (body?.message) msg = body.message; } catch { /* ignore */ }
+    if (token) {
+      // Session expired — clear auth and return to login.
+      useAuth.getState().logout();
+      if (typeof window !== 'undefined') window.location.href = '/login';
+    }
+    throw new Error(msg);
   }
   if (!res.ok) {
     let msg = `HTTP ${res.status}`;

@@ -94,6 +94,6 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
       ).toString('base64url');
     }
 
-    return reply.code(200).send({ token, user: { ...user, token } });
+    return reply.code(200).send({ token, user });
   });
 }
