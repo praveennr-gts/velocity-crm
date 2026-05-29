@@ -455,8 +455,28 @@ export const vSocialApi = {
     crmFetch(`/social-posts/insights/timing${buildQs(opts as Record<string, unknown>)}`),
 };
 
-// ── vListingsApi placeholder — fills in as the Listings page ports ─
-export const vListingsApi  = {} as Record<string, never>;
+// ── vListingsApi ─────────────────────────────────────────────────────
+// Backs the Social Marketing → Pick a Listing modal and the future
+// Listings page. The backend serves the listings DB at GET /listings
+// with full photos array + description + beds/baths/sqft/price — which
+// the SocialPostGenerator needs to populate the photo strip, narration
+// script, and overlay text. Without this wired, the composer would only
+// see a synthetic listing built from the post's single primaryPhoto +
+// listingAddr, which is why the composer was showing 1 photo and an
+// empty narration script.
+export const vListingsApi = {
+  list: async (filters: Record<string, unknown> = {}) => {
+    const raw = await crmFetch(`/listings${buildQs(filters)}`);
+    return {
+      data: unwrapList(raw),
+      total: (raw as { total?: number })?.total ?? 0,
+      page:  (raw as { page?:  number })?.page,
+      limit: (raw as { limit?: number })?.limit,
+    };
+  },
+  get: (id: string) =>
+    crmFetch(`/listings/${encodeURIComponent(id)}`),
+};
 export const vPortfolioApi = {
   getAccountsByAgent: () => portfolioFetch('/accounts/by-agent') as Promise<unknown[]>,
 };

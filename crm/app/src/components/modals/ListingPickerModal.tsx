@@ -23,11 +23,18 @@ export interface PickerListing {
   id: string;
   addr: string;
   city?: string;
+  state?: string;
   price?: number;
   beds?: number;
   baths?: number;
   sqft?: number;
+  type?: string;
+  status?: string;
+  description?: string;   // legacy SocialPostGenerator seeds narrationScript from this
   photos?: string[];
+  // Allow any other fields to pass through to SocialPostGenerator
+  // without dropping data the composer might use.
+  [key: string]: unknown;
 }
 
 export interface ListingPickerModalProps {

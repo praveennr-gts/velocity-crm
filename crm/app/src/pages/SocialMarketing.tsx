@@ -43,7 +43,7 @@ import ConfirmModal from '../components/modals/ConfirmModal';
 import SocialPostComposer, { type ComposerListing } from '../components/modals/SocialPostComposer';
 import ListingPickerModal, { type PickerListing } from '../components/modals/ListingPickerModal';
 import PostDetailPanel, { type DetailPost } from '../components/modals/PostDetailPanel';
-import { vSocialApi } from '../api/client';
+import { vSocialApi, vListingsApi } from '../api/client';
 
 interface SocialPost {
   id: string;
@@ -77,6 +77,37 @@ function useSocialPosts() {
   });
 }
 
+// Listings — full shape returned by GET /listings. The composer reads
+// listing.photos (full array, not just primaryPhoto), listing.description
+// (used to seed narrationScript), and listing.beds/baths/sqft (used to
+// build the default caption + stats overlay). Without this query the
+// ListingPickerModal can only fall back to listings derived from the
+// posts table, which is why testers were seeing fewer entries with one
+// photo each + empty narration.
+interface FullListing {
+  id: string;
+  addr: string;
+  city?: string;
+  state?: string;
+  price?: number;
+  beds?: number;
+  baths?: number;
+  sqft?: number;
+  type?: string;
+  status?: string;
+  description?: string;
+  photos?: string[];
+}
+function useListings() {
+  return useQuery({
+    queryKey: ['listings', 'list'],
+    queryFn: async () => {
+      const res = await vListingsApi.list({ limit: 100 });
+      return (res.data || []) as FullListing[];
+    },
+  });
+}
+
 // ── classifyPostStatus — ported from crm/js/social-marketing.jsx
 // line 10221. Determines which filter-chip bucket a post belongs to.
 function classifyPostStatus(post: SocialPost): string {
@@ -92,6 +123,7 @@ function classifyPostStatus(post: SocialPost): string {
 
 export default function SocialMarketing() {
   const { data, isLoading } = useSocialPosts();
+  const { data: listingsData } = useListings();
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState('all');
   const [search, setSearch] = useState('');
@@ -155,10 +187,23 @@ export default function SocialMarketing() {
     return out;
   }, [posts]);
 
-  // Derive a listing-set from the existing posts (each post has
-  // listingId + listingAddr + listingCity + primaryPhoto). Used by
-  // ListingPickerModal until a real /listings query lands.
+  // Real listings from GET /listings — full photos array + description
+  // + beds/baths/sqft. This is what the picker shows and what gets
+  // handed off to the composer, so the photo strip, narration script,
+  // and stats overlay all have the data they need.
+  //
+  // Falls back to listings derived from posts if the listings query
+  // hasn't responded yet (or if the backend doesn't have the listings
+  // table seeded). Falling back means at least SOMETHING shows in the
+  // picker during slow loads rather than a flash of "no listings".
   const derivedListings = useMemo<PickerListing[]>(() => {
+    if (listingsData && listingsData.length > 0) {
+      // Pass listings through verbatim so the composer sees every field
+      // it expects (description for narration script, full photos array
+      // for the photo strip, type/status for status preset matching, etc.).
+      return listingsData.map((L) => ({ ...L, photos: L.photos || [] } as unknown as PickerListing));
+    }
+    // Fallback: build a thin listing set from the posts table.
     const map = new Map<string, PickerListing>();
     for (const p of posts) {
       if (!p.listingId || !p.listingAddr) continue;
@@ -172,7 +217,7 @@ export default function SocialMarketing() {
       }
     }
     return Array.from(map.values());
-  }, [posts]);
+  }, [listingsData, posts]);
 
   return (
     <div style={{ flex: 1, padding: '36px 36px 60px', background: '#f8fafc', minHeight: 0, overflow: 'auto' }}>
