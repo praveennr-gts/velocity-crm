@@ -47,7 +47,9 @@ import PhI from '../PhI';
 import { TXT, TXTSUB, TXTNAME } from '../../lib/constants';
 import { splitInboxDateTime } from '../../lib/helpers';
 import { DB_TH, DB_TD, DB_BC, ModuleCard, OverflowCell } from './primitives';
-import type { ContactRow, ActivityRow } from './ScheduleSection';
+import type { ContactRow, ActivityRow, ActivityMap } from './ScheduleSection';
+import EmailComposer, { type EmailActivityRecord } from '../modals/EmailComposer';
+import ActivityModal, { type ActivityRecord } from '../modals/ActivityModal';
 
 // ── Types ──────────────────────────────────────────────────
 // InboxItem is the original `inbox[]` shape from app.jsx. Field names
@@ -77,8 +79,17 @@ export interface InboxSectionProps {
   inbox: InboxItem[];
   setInbox?: (updater: (p: InboxItem[]) => InboxItem[]) => void;
   contacts: ContactRow[];
+  // Inbound email/text/chat rows are synthesized from here so the
+  // dashboard queue matches the Contacts › Inbox page (which also reads
+  // the activity feed). Without it the dashboard would only show the
+  // inbox[] queue (leads/Gmail) and miss real chat/SMS messages.
+  activities?: ActivityMap;
   onViewContact?: (c: ContactRow, p: unknown, tab?: string) => void;
-  onLogActivity?: (a: ActivityRow & { cid: string }) => void;
+  // Reply / Call / message-click open the EmailComposer or ActivityModal
+  // INSIDE this section (matching the original InboxSection). A logged
+  // reply/call bubbles up here to be persisted, after which this section
+  // auto-dismisses the answered inbox row.
+  onLogActivity?: (rec: ActivityRecord) => void;
   pinToggle?: (setter: (v: boolean) => void) => void;
 }
 
@@ -88,11 +99,36 @@ const SCROLL_ROWS = 10;
 const ROW_PX = 42;
 const SCROLL_MAX = HDR_H + ROW_PX * SCROLL_ROWS;
 
+// Email reply button — the envelope flap color swaps on hover so the
+// icon reads crisply at rest (gray rect / white flap) and over the
+// purple .aicon hover state (white rect / dark flap). Ported from the
+// original's EmailReplyBtn (dashboard-page.jsx:927) via ActIc's `dark`.
+function EmailReplyBtn({ label, onClick }: { label: string; onClick: () => void }) {
+  const [h, setH] = useState(false);
+  return (
+    <Tip text={label} pos="top">
+      <button className="aicon" onClick={onClick} onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}>
+        <ActIc type="Email" size={13} dark={h} />
+      </button>
+    </Tip>
+  );
+}
+
 export default function InboxSection({
-  inbox, setInbox, contacts, onViewContact, pinToggle,
+  inbox, setInbox, contacts, activities = {}, onViewContact, onLogActivity, pinToggle,
 }: InboxSectionProps) {
   const [expanded, setExpanded] = useState(false);
   const chevronRef = useRef<HTMLButtonElement | null>(null);
+  // Reply / call / read modal. Carries the inbox item id so a logged
+  // response auto-dismisses that row (mirrors the original's actModal).
+  const [actModal, setActModal] = useState<
+    { contact: ContactRow; itemId: string; action: 'email' | 'sms' | 'call'; origItem: InboxItem; defaultTab?: string } | null
+  >(null);
+  // Handled/answered rows. Activity-derived rows aren't in inbox[], so a
+  // dismissed-id set hides both those and inbox[] rows uniformly.
+  const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
+  // Date sort — newest-first by default; the Date header toggles it.
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
   // FLIP reorder animation refs — declared at the top so dismiss()
   // can refresh the captured positions before mutating state. See
@@ -102,26 +138,50 @@ export default function InboxSection({
   const skipFlipRef  = useRef(false);
   const mountedRef   = useRef(false);
 
-  // Match inbox items to contacts. Same lookup the original uses:
-  // by contact.name OR by any sub-person.name on the contact (so a
-  // message addressed to a person inside a multi-person contact still
-  // resolves to the parent contact for routing).
-  //
-  // NOTE: chat items, lead-row rollup, and mismatched-phone are all
-  // deferred — see header comment. This yields a simple {item,c} list
-  // sorted desc by dt, matching the original's basic shape.
+  // Build the unread queue from BOTH the inbound activity feed (email /
+  // text / chat) AND the inbox[] queue (leads + Gmail) — the SAME way the
+  // Contacts › Inbox page does, so the two surfaces show the same
+  // messages. Gmail inbox[] rows dedupe against activity rows by msgId.
   const rows = useMemo(() => {
-    const out = (inbox || [])
-      .map((item) => {
-        const c = contacts.find(
-          (x) => x.name === item.contactName
-            || (x.people || []).some((p) => p.name === item.contactName)
-        );
-        return c ? { item, c } : null;
-      })
-      .filter((x): x is { item: InboxItem; c: ContactRow } => x !== null);
-    return out.sort((a, b) => (b.item.dt || '').localeCompare(a.item.dt || ''));
-  }, [inbox, contacts]);
+    const out: Array<{ item: InboxItem; c: ContactRow }> = [];
+    const isInbound = (a: ActivityRow) =>
+      a.sub === 'Received'
+      || (a.t === 'Chat' && ((a as { direction?: string }).direction === 'inbound' || a.sub === 'inbound'));
+    for (const c of contacts) {
+      for (const a of (activities[c.id] || [])) {
+        if (a.t !== 'Email' && a.t !== 'Text' && a.t !== 'Chat') continue;
+        if (!isInbound(a)) continue;
+        out.push({ c, item: {
+          id: a.id,
+          dt: a.dt || a.d || '',
+          channel: a.t.toLowerCase(),
+          subtype: a.sub || '',
+          contactName: c.displayAs === 'company' && c.company ? c.company : c.name,
+          subject: a.subject || '',
+          snippet: a.m || '',
+          msgId: a.msgId,
+          source: (a as { synced?: boolean }).synced ? 'gmail' : 'local',
+        } });
+      }
+    }
+    const seenMsgIds = new Set(out.map((o) => o.item.msgId).filter(Boolean));
+    for (const item of (inbox || [])) {
+      const isLead = item.subtype === 'Lead';
+      const isGmail = item.source === 'gmail';
+      if (!isLead && !isGmail) continue;
+      if (isGmail && item.msgId && seenMsgIds.has(item.msgId)) continue;
+      const c = contacts.find(
+        (x) => x.name === item.contactName
+          || (x.people || []).some((p) => p.name === item.contactName)
+          || (!!(x as { email?: string }).email && !!item.email && (x as { email?: string }).email!.toLowerCase() === item.email.toLowerCase())
+      );
+      if (c) out.push({ item, c });
+    }
+    const dir = sortDir === 'asc' ? 1 : -1;
+    return out
+      .filter((o) => !dismissedIds.has(o.item.id))
+      .sort((a, b) => dir * (a.item.dt || '').localeCompare(b.item.dt || ''));
+  }, [inbox, contacts, activities, dismissedIds, sortDir]);
   const visibleRows = expanded ? rows : rows.slice(0, COLLAPSED_LIMIT);
   const hasFooter = rows.length > COLLAPSED_LIMIT;
 
@@ -145,8 +205,8 @@ export default function InboxSection({
   // localStorage key matches the original ("velocity:gmail-inbox-
   // dismissed") so dismissed lists survive the migration.
   const dismiss = (itemId: string) => {
-    if (!setInbox) return;
     refreshFlipBaseline();
+    // Gmail inbox[] rows: persist msgId so the bridge doesn't re-add them.
     const victim = (inbox || []).find((i) => i.id === itemId);
     if (victim && victim.source === 'gmail' && victim.msgId) {
       try {
@@ -159,7 +219,32 @@ export default function InboxSection({
       // TODO once vRealtime is ported: window.vRealtime.markRead(...)
       // TODO once gmail bridge is ported: window.gmailMarkRead(...)
     }
-    setInbox((p) => (p || []).filter((i) => i.id !== itemId));
+    // Hide the row regardless of source — activity-derived chat/email/text
+    // rows aren't in inbox[], so the dismissed-id set covers both.
+    setDismissedIds((p) => { const n = new Set(p); n.add(itemId); return n; });
+    if (setInbox) setInbox((p) => (p || []).filter((i) => i.id !== itemId));
+  };
+
+  // Message-click → open the right surface for the channel (matches the
+  // original openMessage): text → activity log on the Received tab so
+  // the agent sees the incoming SMS; email/lead → EmailComposer (the
+  // original opened a read-only EmailReader, not yet ported, so we open
+  // the reply composer); chat → contact view (chat panel not ported).
+  const openMessage = (item: InboxItem, c: ContactRow) => {
+    if (!item.snippet) return;
+    if (item.channel === 'chat') { onViewContact?.(c, null, 'activity'); return; }
+    if (item.channel === 'text') { setActModal({ contact: c, itemId: item.id, action: 'sms', origItem: item, defaultTab: 'Received' }); return; }
+    setActModal({ contact: c, itemId: item.id, action: 'email', origItem: item });
+  };
+
+  // After a reply/call is logged: persist it (bubbles up to the
+  // dashboard) AND dismiss the now-answered inbox row, then close the
+  // modal. Mirrors the original's handleActivityLog (dashboard-page.jsx:1039).
+  const handleActivityLog = (rec: ActivityRecord) => {
+    if (!actModal) return;
+    onLogActivity?.({ ...rec, cid: actModal.contact.id });
+    dismiss(actModal.itemId);
+    setActModal(null);
   };
 
   useEffect(() => {
@@ -212,6 +297,7 @@ export default function InboxSection({
   };
 
   return (
+    <>
     <ModuleCard title="Unread Inbox" icon="Mail">
       <div style={expanded ? { maxHeight: SCROLL_MAX, overflowY: 'auto' } : undefined}>
         <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' }}>
@@ -228,7 +314,15 @@ export default function InboxSection({
             <th style={{ ...DB_TH, boxShadow: `inset 0 -1px 0 ${DB_BC}, inset 1px 0 0 ${DB_BC}` }}>Name</th>
             <th style={DB_TH}>Phone</th>
             <th style={DB_TH}>Type</th>
-            <th style={DB_TH}>Date</th>
+            <th style={{ ...DB_TH, cursor: 'pointer', userSelect: 'none' }}
+                onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                Date
+                <span className="th-arrow" style={{ display: 'inline-flex', color: '#5a52e0', transform: sortDir === 'desc' ? 'rotate(180deg)' : '', transition: 'transform .15s' }}>
+                  <Ic name="ChevronDown" size={11} />
+                </span>
+              </div>
+            </th>
             <th style={DB_TH}>Subject</th>
             <th style={DB_TH}>Message</th>
             <th style={{ ...DB_TH, boxShadow: `inset 0 -1px 0 ${DB_BC}, inset -1px 0 0 ${DB_BC}` }} />
@@ -302,12 +396,37 @@ export default function InboxSection({
                     {/* TODO: ListingLink for Lead+listing rows — deferred */}
                     {isEmail ? (item.subject || '') : (subtype === 'Lead' ? (item.listing || item.subject || '') : '')}
                   </td>
-                  <td style={{ ...DB_TD, ...(isLast ? tdMidL : {}) }}>
-                    {/* TODO: EmailReader popup on click — deferred */}
+                  <td style={{ ...DB_TD, ...(isLast ? tdMidL : {}), cursor: item.snippet ? 'pointer' : 'default' }}
+                      onClick={() => openMessage(item, c)}>
                     <OverflowCell text={item.snippet || ''} />
                   </td>
                   <td style={{ ...DB_TD, ...(isLast ? tdLastL : tdLast), padding: '6px 14px 6px 0' }}>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
+                      {/* Reply — channel-specific, matching the original:
+                          Email + Lead reply via email (envelope), Text via
+                          SMS, Chat opens the contact (chat panel unported). */}
+                      {isChat ? (
+                        <Tip text="Open Chat" pos="top">
+                          <button className="aicon" onClick={() => onViewContact?.(c, null, 'activity')}>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+                          </button>
+                        </Tip>
+                      ) : (isEmail || subtype === 'Lead') ? (
+                        <EmailReplyBtn label="Reply" onClick={() => setActModal({ contact: c, itemId: item.id, action: 'email', origItem: item })} />
+                      ) : (
+                        <Tip text="Reply Text" pos="top">
+                          <button className="aicon" onClick={() => setActModal({ contact: c, itemId: item.id, action: 'sms', origItem: item })}>
+                            <ActIc type="Text" size={13} />
+                          </button>
+                        </Tip>
+                      )}
+                      {/* Call — shown for every type so the agent can pick up
+                          the phone instead of replying in-channel. */}
+                      <Tip text="Call" pos="top">
+                        <button className="aicon" onClick={() => setActModal({ contact: c, itemId: item.id, action: 'call', origItem: item })}>
+                          <ActIc type="Call" size={13} />
+                        </button>
+                      </Tip>
                       <Tip text="Mark Handled" pos="top">
                         <button className="aicon" onClick={() => dismiss(item.id)}>
                           <Ic name="CheckSquare" size={13} />
@@ -339,5 +458,29 @@ export default function InboxSection({
         </button>
       )}
     </ModuleCard>
+      {actModal && actModal.action === 'email' && (
+        <EmailComposer
+          contact={actModal.contact as { id: string; name: string; email?: string }}
+          replyTo={actModal.origItem.email || (actModal.contact as { email?: string }).email}
+          replySubject={actModal.origItem.subject ? (actModal.origItem.subject.startsWith('Re:') ? actModal.origItem.subject : 'Re: ' + actModal.origItem.subject) : ''}
+          origFrom={actModal.origItem.contactName || actModal.contact.name}
+          origDate={actModal.origItem.dt}
+          origBody={actModal.origItem.snippet}
+          onClose={() => setActModal(null)}
+          onLog={(rec: EmailActivityRecord) => handleActivityLog(rec as unknown as ActivityRecord)}
+        />
+      )}
+      {actModal && actModal.action !== 'email' && (
+        <ActivityModal
+          contact={actModal.contact as { id: string; name: string }}
+          action={actModal.action as 'call' | 'sms'}
+          defaultTab={actModal.defaultTab}
+          prefillSubject={actModal.origItem.subject}
+          prefillMessage={actModal.origItem.snippet}
+          onClose={() => setActModal(null)}
+          onLog={handleActivityLog}
+        />
+      )}
+    </>
   );
 }

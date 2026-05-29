@@ -160,6 +160,9 @@ export const SEED_ACTIVITIES: ActivityMap = {
     { id: 'a_tom_5', cid: 'c_tom', n: 'Michael Gabriel', d: dOffset(7), dt: dtOffset(7,  9, 0),  t: 'Email',   sub: 'Sent',      status: 'completed', subject: 'Listing comparison report', m: 'Sent the comparison report Tom asked for.' },
   ],
   c_sarah: [
+    // Inbound (Received) — paired with SEED_INBOX i_2 (msgId m1) so the
+    // Inbox page renders this via activities with the correct Email icon.
+    { id: 'in_sarah', cid: 'c_sarah', n: 'Sarah Mitchell', d: dOffset(0), dt: dtOffset(0, 10, 30), t: 'Email', sub: 'Received', status: 'completed', msgId: 'm1', subject: 'Re: Park Ave listing', m: 'Saturday at 2pm works perfectly. Should I bring the pre-approval letter?' },
     { id: 'a_sarah_1', cid: 'c_sarah', n: 'Sarah Mitchell', d: dateFuture(0), dt: dtFuture(0, 15, 0), t: 'Tour', sub: 'Scheduled', status: 'planned', subject: 'Park Ave showing', l: '450 Park Ave, 18C', m: 'Private showing at 3pm.' },
     { id: 'a_sarah_2', cid: 'c_sarah', n: 'Michael Gabriel', d: dOffset(1), dt: dtOffset(1, 11, 15), t: 'Call',    sub: 'Connected', status: 'completed', subject: 'Pre-approval check-in', m: 'Reviewed financing options for the Park Ave listing.' },
     { id: 'a_sarah_3', cid: 'c_sarah', n: 'Michael Gabriel', d: dOffset(3), dt: dtOffset(3, 14, 0),  t: 'Email',   sub: 'Sent',      status: 'completed', subject: 'Listing details for 450 Park Ave', m: 'Attached the spec sheet and recent comps.' },
@@ -169,10 +172,12 @@ export const SEED_ACTIVITIES: ActivityMap = {
     { id: 'a_james_2', cid: 'c_james', n: 'Michael Gabriel', d: dOffset(8), dt: dtOffset(8, 13, 30), t: 'Email',  sub: 'Sent',      status: 'completed', subject: 'CMA report', m: 'Sent the comparative market analysis.' },
   ],
   c_emily: [
+    { id: 'in_emily', cid: 'c_emily', n: 'Emily Chen', d: dOffset(0), dt: dtOffset(0, 9, 15), t: 'Text', sub: 'Received', status: 'completed', msgId: 'm2', subject: '', m: 'Hey — can you send me the disclosures for the River Terrace condo?' },
     { id: 'a_emily_1', cid: 'c_emily', n: 'Emily Chen',       d: dateFuture(2), dt: dtFuture(2, 10, 0), t: 'Tour',    sub: 'Scheduled', status: 'planned',   subject: 'Condo showing', l: '22 River Terrace, 5A', m: 'Saturday morning showing.' },
     { id: 'a_emily_2', cid: 'c_emily', n: 'Michael Gabriel',  d: dOffset(1), dt: dtOffset(1, 12, 0),  t: 'Call',    sub: 'Connected', status: 'completed', subject: 'Discovery call', m: 'Discussed budget and neighborhood preferences.' },
   ],
   c_david: [
+    { id: 'in_david', cid: 'c_david', n: 'David Park', d: dOffset(1), dt: dtOffset(1, 14, 0), t: 'Email', sub: 'Received', status: 'completed', msgId: 'm4', subject: 'Pricing on the duplex', m: "We're thinking $2.4M. Can we discuss tomorrow morning?" },
     { id: 'a_david_1', cid: 'c_david', n: 'Michael Gabriel', d: dateFuture(0), dt: dtFuture(0, 16, 30), t: 'Call',  sub: 'Scheduled', status: 'planned',   subject: 'Pricing strategy review', m: '' },
     { id: 'a_david_2', cid: 'c_david', n: 'Michael Gabriel', d: dOffset(8), dt: dtOffset(8, 9, 0),     t: 'Tour',  sub: 'Toured',    status: 'completed', subject: 'Pre-listing walkthrough', l: '1200 Sunset Blvd', m: 'Final walkthrough before listing.' },
   ],
@@ -181,6 +186,7 @@ export const SEED_ACTIVITIES: ActivityMap = {
     { id: 'a_angela_2', cid: 'c_angela', n: 'Michael Gabriel', d: dOffset(20), dt: dtOffset(20, 14, 0), t: 'Email', sub: 'Sent',      status: 'completed', subject: 'Initial outreach', m: 'Sent the welcome packet.' },
   ],
   c_marcus: [
+    { id: 'in_marcus', cid: 'c_marcus', n: 'Marcus Johnson', d: dOffset(1), dt: dtOffset(1, 22, 48), t: 'Email', sub: 'Received', status: 'completed', msgId: 'm3', subject: 'Question on offer terms', m: 'Wanted to circle back on the contingency window before we counter.' },
     { id: 'a_marcus_1', cid: 'c_marcus', n: 'Michael Gabriel', d: dOffset(3), dt: dtOffset(3, 15, 0), t: 'Call', sub: 'Connected', status: 'completed', subject: 'Portfolio review', m: 'Discussed the luxury portfolio strategy.' },
   ],
   c_omar: [
@@ -191,6 +197,7 @@ export const SEED_ACTIVITIES: ActivityMap = {
     { id: 'a_natasha_2', cid: 'c_natasha', n: 'Michael Gabriel', d: dOffset(4), dt: dtOffset(4, 16, 0),    t: 'Call', sub: 'Connected', status: 'completed', subject: 'Discovery call', m: 'Relocation budget + timeline.' },
   ],
   c_hannah: [
+    { id: 'in_hannah', cid: 'c_hannah', n: 'Hannah Lee', d: dOffset(2), dt: dtOffset(2, 18, 2), t: 'Text', sub: 'Received', status: 'completed', msgId: 'm5', subject: '', m: "Thanks for sending those over. I'll review tonight and call you in the morning." },
     { id: 'a_hannah_1', cid: 'c_hannah', n: 'Michael Gabriel', d: dOffset(10), dt: dtOffset(10, 13, 0), t: 'Tour', sub: 'Toured', status: 'completed', subject: 'Maple Ct showing', l: '88 Maple Ct, Portland', m: 'Hannah considering downsizing.' },
   ],
   c_lisa: [
@@ -218,13 +225,51 @@ export const SEED_LEADS: Lead[] = [
   { id: 'l_8',  name: "Kevin O'Brien",   date: dOffset(13), receivedAt: dtOffset(13, 13, 0), source: 'Agent Website',   message: 'Saw your listing on the open house tour. Interested in making an offer.',                      phone: '(555) 514-8807', email: 'kobrien@example.com' },
 ];
 
-// Inbox — incoming emails / texts from existing contacts that
-// haven't been responded to yet. Resolved by contactName so the
-// section can pair each item with its matched ContactRow.
+// Inbox — incoming leads / emails / texts that haven't been responded
+// to yet, shown in the dashboard's "Unread Inbox" section and the
+// Contacts › Inbox page. Resolved by contactName so each row pairs with
+// its matched ContactRow (all names below exist in SEED_CONTACTS). The
+// Lead / Email / Text mix mirrors the original app's demo inbox so the
+// migration target's section looks the same side-by-side.
+// `email` mirrors each contact's SEED_CONTACTS email so BOTH inbox
+// surfaces resolve the row: the dashboard InboxSection matches by
+// contactName, while the legacy Contacts › Inbox page (inbox-page.tsx)
+// matches by contactId/email.
 export const SEED_INBOX: InboxItem[] = [
-  { id: 'i_1', dt: dtOffset(0, 10, 30), channel: 'email', subtype: 'Received', contactName: 'Sarah Mitchell', subject: 'Re: Park Ave listing',  snippet: "Great news — we got approved. When can we make the offer?", source: 'gmail', msgId: 'm1' },
-  { id: 'i_2', dt: dtOffset(0,  9, 15), channel: 'text',  subtype: 'Received', contactName: 'Emily Chen',     subject: '',                       snippet: 'Saturday at 10 works for the tour — see you then!',         source: 'gmail', msgId: 'm2' },
-  { id: 'i_3', dt: dtOffset(1, 14,  0), channel: 'email', subtype: 'Received', contactName: 'David Park',     subject: 'Pricing on the duplex',   snippet: "We're thinking $2.4M. Can we discuss tomorrow morning?",   source: 'gmail', msgId: 'm3' },
-  { id: 'i_4', dt: dtOffset(1, 11, 30), channel: 'email', subtype: 'Received', contactName: 'Hannah Lee',     subject: 'Downsizing timeline',     snippet: 'Could we push the listing date to next month?',            source: 'gmail', msgId: 'm4' },
-  { id: 'i_5', dt: dtOffset(2, 16, 45), channel: 'text',  subtype: 'Received', contactName: 'Marcus Johnson', subject: '',                       snippet: 'Reviewed the offer. Going to counter — call me when free.', source: 'gmail', msgId: 'm5' },
+  { id: 'i_1', dt: dtOffset(0, 14, 47), channel: 'lead',  subtype: 'Lead',     contactName: 'James Rodriguez', email: 'james.r@example.com', subject: '',                      listing: '412 Elm Ridge Rd, Austin, TX', snippet: 'Following up on our discussion last week — are we still on to list this spring?', source: 'website' },
+  { id: 'i_2', dt: dtOffset(0, 10, 30), channel: 'email', subtype: 'Received', contactName: 'Sarah Mitchell',  email: 'sarah@example.com',   subject: 'Re: Park Ave listing',  snippet: 'Saturday at 2pm works perfectly. Should I bring the pre-approval letter?',     source: 'gmail',   msgId: 'm1' },
+  { id: 'i_3', dt: dtOffset(0,  9, 15), channel: 'text',  subtype: 'Received', contactName: 'Emily Chen',      email: 'emily.c@example.com', subject: '',                      snippet: 'Hey — can you send me the disclosures for the River Terrace condo?',          source: 'gmail',   msgId: 'm2' },
+  { id: 'i_4', dt: dtOffset(1, 22, 48), channel: 'email', subtype: 'Received', contactName: 'Marcus Johnson',  email: 'm.johnson@example.com', subject: 'Question on offer terms', snippet: 'Wanted to circle back on the contingency window before we counter.',          source: 'gmail',   msgId: 'm3' },
+  { id: 'i_5', dt: dtOffset(1, 14,  0), channel: 'email', subtype: 'Received', contactName: 'David Park',      email: 'dpark@example.com',   subject: 'Pricing on the duplex',  snippet: "We're thinking $2.4M. Can we discuss tomorrow morning?",                       source: 'gmail',   msgId: 'm4' },
+  { id: 'i_6', dt: dtOffset(2, 18,  2), channel: 'text',  subtype: 'Received', contactName: 'Hannah Lee',      email: 'hannah.l@example.com', subject: '',                     snippet: "Thanks for sending those over. I'll review tonight and call you in the morning.", source: 'gmail',   msgId: 'm5' },
+  { id: 'i_7', dt: dtOffset(2,  9, 30), channel: 'lead',  subtype: 'Lead',     contactName: 'Omar Hassan',     email: 'o.hassan@example.com', subject: '',                     listing: '77 Beacon Ave, Austin, TX', snippet: "Investment property inquiry — what's the cap rate on this one?",               source: 'website' },
 ];
+
+// Demo mode — when on, the dashboard + inbox loaders return the full
+// seed dataset above instead of the live backend, so the demo sections
+// (Unread Inbox especially) are populated for visual parity with the
+// original app even when the real API has data. Sticky: `?demo=1` turns
+// it on and persists in localStorage; `?demo=0` turns it off. Read on
+// every loader call so toggling takes effect on the next query.
+// Merge two activity maps (keyed by contact id): primary's rows are
+// prepended to secondary's per contact. Used in demo mode to lay the
+// seed activities on top of the live backend's.
+export function mergeActivityMaps<T>(primary: Record<string, T[]>, secondary: Record<string, T[]>): Record<string, T[]> {
+  const out: Record<string, T[]> = { ...secondary };
+  for (const cid in primary) out[cid] = [...(primary[cid] || []), ...(out[cid] || [])];
+  return out;
+}
+
+export function isDemoMode(): boolean {
+  try {
+    const p = new URLSearchParams(window.location.search);
+    if (p.has('demo')) {
+      const on = p.get('demo') !== '0' && p.get('demo') !== 'false';
+      localStorage.setItem('velocity:demo', on ? '1' : '0');
+      return on;
+    }
+    return localStorage.getItem('velocity:demo') === '1';
+  } catch {
+    return false;
+  }
+}

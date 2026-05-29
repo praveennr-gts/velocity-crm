@@ -53,6 +53,11 @@ export interface EmailComposerProps {
   agentName?: string;
   replyTo?: string;
   replySubject?: string;
+  // Reply mode — the original message shown in a collapsible quote below
+  // the body (ported from the original EmailComposer). Plain text only.
+  origFrom?: string;
+  origDate?: string;
+  origBody?: string;
   onClose: () => void;
   onLog: (rec: EmailActivityRecord) => void;
 }
@@ -67,8 +72,10 @@ function uid(): string {
 }
 
 export default function EmailComposer({
-  contact, agentName, replyTo, replySubject, onClose, onLog,
+  contact, agentName, replyTo, replySubject, origFrom, origDate, origBody, onClose, onLog,
 }: EmailComposerProps) {
+  // Original-message quote expanded by default (matches the original).
+  const [origExpanded, setOrigExpanded] = useState(true);
   const extractEmails = (raw: string): string => {
     if (!raw) return '';
     const matches = raw.match(/[\w.-]+@[\w.-]+\.\w+/g);
@@ -145,7 +152,7 @@ export default function EmailComposer({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Ic name="Mail" size={16} style={{ color: '#fff' }} />
             <span style={{ fontSize: 12, fontWeight: 700, color: '#fff', letterSpacing: '.3px', textTransform: 'uppercase' }}>
-              {replySubject ? 'Reply' : 'New Email'}
+              {(replySubject || origBody) ? 'Reply' : 'New Email'}
             </span>
           </div>
           <div style={{
@@ -201,6 +208,32 @@ export default function EmailComposer({
             fontFamily: "'Open Sans',sans-serif", resize: 'none',
           }}
         />
+
+        {/* Reply mode — collapsible "Original message" quote, ported from
+            the original EmailComposer (activity.jsx:347). Plain text only
+            (the new composer body is a textarea, not rich HTML). */}
+        {origBody && (
+          <div style={{ borderTop: '1px solid #e2e8f0', flexShrink: 0, maxHeight: origExpanded ? 260 : 36, transition: 'max-height .2s ease', overflow: 'hidden', background: '#fafbfd' }}>
+            <div
+              onClick={() => setOrigExpanded((p) => !p)}
+              style={{ height: 36, padding: '0 20px', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', userSelect: 'none', borderBottom: origExpanded ? '1px solid #eef0f4' : 'none', background: '#fafbfd' }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = '#f1f3f8'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = '#fafbfd'; }}
+            >
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ transform: origExpanded ? 'none' : 'rotate(180deg)', transition: 'transform .15s', flexShrink: 0 }}><polyline points="6 9 12 15 18 9" /></svg>
+              <span style={{ fontSize: 11, fontWeight: 600, color: '#64748b', letterSpacing: '.04em', textTransform: 'uppercase' }}>Original message</span>
+              {origFrom && <span style={{ fontSize: 11, color: '#94a3b8', marginLeft: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>— {origFrom}</span>}
+              {origDate && (
+                <span style={{ fontSize: 10, color: '#cbd5e1', marginLeft: 'auto', flexShrink: 0 }}>
+                  {(() => { try { return new Date(origDate).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return origDate; } })()}
+                </span>
+              )}
+            </div>
+            {origExpanded && (
+              <div style={{ padding: '12px 24px', fontSize: 12.5, lineHeight: 1.6, color: '#64748b', overflow: 'auto', maxHeight: 220, fontFamily: "'Open Sans',sans-serif", whiteSpace: 'pre-wrap' }}>{origBody}</div>
+            )}
+          </div>
+        )}
 
         {/* Footer */}
         <div style={{

@@ -12,7 +12,11 @@ import { useAuth } from '../store/auth';
 
 const TN_ITEMS = [
   { label: 'Dashboard', path: '/' },
-  { label: 'Contacts',  path: '/contacts' },
+  { label: 'Contacts',  path: '/contacts', dropdown: [
+    { label: 'Active Clients', path: '/contacts' },
+    { label: 'Inbox',          path: '/contacts/inbox' },
+    { label: 'Calendar',       path: '/contacts/calendar', comingSoon: true },
+  ]},
   { label: 'Marketing', path: '/marketing', dropdown: [
     { label: 'Social Media', path: '/marketing/social' },
     { label: 'Campaigns',    path: '/marketing/campaigns', comingSoon: true },
@@ -61,7 +65,7 @@ export default function TopNav() {
               <div
                 className="tn-item"
                 style={active ? { color: '#fff', borderBottom: '2px solid #5a52e0' } : undefined}
-                onClick={() => { if (!it.dropdown) nav(it.path); }}
+                onClick={() => { nav(it.path); }}
               >
                 {it.label}
               </div>
