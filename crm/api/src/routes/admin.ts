@@ -13,6 +13,9 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, eq, isNull } from 'drizzle-orm';
 import { sql } from 'drizzle-orm';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve as resolvePath } from 'node:path';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
 import { cloneSeedDataToAgent, wipeAgentData, SEED_AGENT_ID } from '../lib/demo-clone.js';
@@ -89,6 +92,103 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
     });
 
     return { mode: 'reclone', counts };
+  });
+
+  /**
+   * POST /admin/factory-reset-seed
+   *
+   * TRUE factory reset for the seed agent — does what /admin/reset-demo
+   * intentionally does NOT do: hard-wipes EVERYTHING on the seed agent
+   * (including test data added during development) and re-runs the
+   * canonical crm/db/seed/seed.sql to rebuild from scratch.
+   *
+   * Why this exists alongside /admin/reset-demo:
+   *   • /admin/reset-demo for SEED agent = restore-only (un-deletes
+   *     soft-deleted rows). Non-destructive. Test additions survive.
+   *   • /admin/factory-reset-seed = destructive wipe + re-seed. The
+   *     50/26/etc counts that accumulate over weeks of testing get
+   *     reset to the canonical 36/11 counts that match what the seed
+   *     SQL specifies.
+   *
+   * GUARDED:
+   *   • Only the SEED agent can call this. Any other caller → 403.
+   *     A tester agent that wants a clean slate already has the
+   *     /admin/reset-demo wipe + reclone path.
+   *   • The seed SQL file lives at /app/db/seed/seed.sql inside the
+   *     velocity-api container (mounted from crm/db/seed/seed.sql).
+   *     Path is resolved relative to this file at runtime.
+   */
+  fastify.post('/admin/factory-reset-seed', async (req, reply) => {
+    const { orgId, agentId } = req.scope;
+    if (agentId !== SEED_AGENT_ID) {
+      reply.code(403);
+      return { error: 'factory-reset-seed is only available to the seed agent' };
+    }
+
+    // Resolve the seed.sql path. In the velocity-api container the API
+    // source lives under /app/api/src; the seed file lives at
+    // /app/db/seed/seed.sql. Use process.cwd() + a relative path so
+    // local dev (where cwd = crm/api) and container builds both find it.
+    // First candidate: relative to the API working directory.
+    const candidates = [
+      '/seed/seed.sql',                                    // container bind-mount (docker-compose)
+      resolvePath(process.cwd(), '../db/seed/seed.sql'),   // local dev (cwd = crm/api)
+      resolvePath('/app/db/seed/seed.sql'),                // legacy container layout
+      resolvePath(process.cwd(), 'db/seed/seed.sql'),      // tooling-invoked
+    ];
+    let seedSql: string | null = null;
+    let seedPath: string | null = null;
+    for (const p of candidates) {
+      try {
+        seedSql = await readFile(p, 'utf8');
+        seedPath = p;
+        break;
+      } catch { /* try next */ }
+    }
+    if (!seedSql) {
+      reply.code(500);
+      return { error: 'seed.sql not found', tried: candidates };
+    }
+
+    // The seed.sql starts with `BEGIN;` and ends with `COMMIT;`. We can
+    // run it as-is because pg drivers accept multi-statement scripts.
+    // The script uses ON CONFLICT DO NOTHING for organizations + agents
+    // so re-running won't error on the tenant rows.
+    const counts = await db.transaction(async (tx) => {
+      await wipeAgentData(tx, orgId, agentId);
+      // Strip the outer BEGIN/COMMIT — we're already inside a transaction.
+      const cleaned = seedSql!
+        .replace(/^\s*BEGIN\s*;\s*$/im, '')
+        .replace(/^\s*COMMIT\s*;\s*$/im, '');
+      await tx.execute(sql.raw(cleaned));
+      // Final row counts after re-seed.
+      const result = await tx.execute<{ contacts: string; activities: string; leads: string; people: string }>(sql`
+        SELECT
+          (SELECT COUNT(*) FROM contacts   WHERE agent_id = ${agentId} AND org_id = ${orgId} AND deleted_at IS NULL)::text AS contacts,
+          (SELECT COUNT(*) FROM activities WHERE agent_id = ${agentId} AND org_id = ${orgId} AND deleted_at IS NULL)::text AS activities,
+          (SELECT COUNT(*) FROM leads      WHERE agent_id = ${agentId} AND org_id = ${orgId} AND deleted_at IS NULL)::text AS leads,
+          (SELECT COUNT(*) FROM people p
+            JOIN contacts c ON c.id = p.contact_id
+            WHERE c.agent_id = ${agentId} AND c.org_id = ${orgId} AND p.deleted_at IS NULL)::text AS people
+      `);
+      const row = result.rows[0] as { contacts: string; activities: string; leads: string; people: string };
+      return {
+        contacts:   Number(row.contacts),
+        activities: Number(row.activities),
+        leads:      Number(row.leads),
+        people:     Number(row.people),
+      };
+    });
+
+    await recordAudit({
+      request: req,
+      action: 'other',
+      entityType: 'session',
+      entityId: agentId,
+      after: { reason: 'factory-reset-seed', counts, seedPath },
+    });
+
+    return { mode: 'factory-reset', counts, seedPath };
   });
 
   /**
