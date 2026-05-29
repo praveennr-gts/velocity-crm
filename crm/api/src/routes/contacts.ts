@@ -461,10 +461,12 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
         }];
       }
 
-      // Birthday — merge into existing date object (preserves dateCreated/dateModified
-      // in their legacy format; do NOT add a new dateModified here)
+      // Birthday — legacy index maps date.birthday as 'yyyy-MM-dd HH:mm:ss Z'.
+      // Convert the ISO-date-only body value before sending; merge into the
+      // existing date object so dateCreated/dateModified stay unchanged.
       if (body.birthday !== undefined) {
-        partial.date = { ...(esDoc.date ?? {}), birthday: body.birthday ?? null };
+        const bday = body.birthday ? `${body.birthday} 00:00:00 +0000` : null;
+        partial.date = { ...(esDoc.date ?? {}), birthday: bday };
       }
 
       await esPartialUpdate(id, partial, req.log);
