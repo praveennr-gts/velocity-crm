@@ -98,18 +98,21 @@ REBUILD_DOTNET=false
 REBUILD_CRM_API=false
 REBUILD_REACT=false
 RUN_MIGRATIONS=false
+RUN_LISTINGS_MIGRATIONS=false
 
 echo "$CHANGED" | grep -q "^dotnet-api/src/"       && REBUILD_DOTNET=true   || true
 echo "$CHANGED" | grep -q "^crm/api/src/"           && REBUILD_CRM_API=true  || true
 echo "$CHANGED" | grep -qE \
   "^crm/app/(src|public|index\.html|package\.json|vite\.config|tsconfig)" \
                                                      && REBUILD_REACT=true   || true
-echo "$CHANGED" | grep -q "^crm/db/migrations/"    && RUN_MIGRATIONS=true  || true
+echo "$CHANGED" | grep -q "^crm/db/migrations/"       && RUN_MIGRATIONS=true         || true
+echo "$CHANGED" | grep -q "^listings/db/migrations/" && RUN_LISTINGS_MIGRATIONS=true  || true
 
-echo "  Rebuild .NET API  : $REBUILD_DOTNET"
-echo "  Rebuild CRM API   : $REBUILD_CRM_API"
-echo "  Rebuild React UI  : $REBUILD_REACT"
-echo "  Run DB migrations : $RUN_MIGRATIONS"
+echo "  Rebuild .NET API       : $REBUILD_DOTNET"
+echo "  Rebuild CRM API        : $REBUILD_CRM_API"
+echo "  Rebuild React UI       : $REBUILD_REACT"
+echo "  Run CRM migrations     : $RUN_MIGRATIONS"
+echo "  Run Listings migrations: $RUN_LISTINGS_MIGRATIONS"
 echo ""
 
 # ── .NET Auth API rebuild + deploy ────────────────────────────────────────────
@@ -193,6 +196,15 @@ if $RUN_MIGRATIONS; then
     for f in "$SRC_DIR/crm/db/migrations/"*.sql; do
         echo "    Applying $(basename $f) ..."
         PGPASSWORD=postgres psql -U postgres -d "$DB_NAME" -f "$f" 2>&1 | tail -3
+    done
+fi
+
+# ── DB migrations (Listings schema) ──────────────────────────────────────────
+if $RUN_LISTINGS_MIGRATIONS; then
+    echo ">>> Running new Listings DB migrations ..."
+    for f in "$SRC_DIR/listings/db/migrations/"*.sql; do
+        echo "    Applying $(basename $f) ..."
+        PGPASSWORD=postgres psql -U postgres -d "velocity_listings" -f "$f" 2>&1 | tail -3
     done
 fi
 

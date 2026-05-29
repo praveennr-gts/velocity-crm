@@ -86,7 +86,26 @@ if [[ ! -f "$PROD_SETTINGS" ]]; then
 EOF
 fi
 
-# ── 5. Make deploy.sh executable ─────────────────────────────────────────────
+# ── 5. Create velocity_listings DB + run listings migrations ─────────────────
+echo ">>> Setting up velocity_listings database ..."
+PGPASSWORD="${DB_PASS}" psql -U postgres -c "CREATE DATABASE velocity_listings;" 2>/dev/null || true
+for f in "$SRC_DIR/listings/db/migrations/"*.sql; do
+    echo "    Applying $(basename $f) ..."
+    PGPASSWORD="${DB_PASS}" psql -U postgres -d velocity_listings -f "$f" 2>&1 | tail -3
+done
+
+# ── 6. Add LISTINGS_DATABASE_URL to CRM service if not already present ────────
+CRM_SERVICE_FILE="/etc/systemd/system/velocity-crm.service"
+if [[ -f "$CRM_SERVICE_FILE" ]]; then
+    if ! grep -q "LISTINGS_DATABASE_URL" "$CRM_SERVICE_FILE"; then
+        echo ">>> Adding LISTINGS_DATABASE_URL to velocity-crm service ..."
+        sudo_run "sed -i '/Environment=JWT_AUDIENCE/a Environment=LISTINGS_DATABASE_URL=postgresql://listings_reader:readonly@localhost:5432/velocity_listings' $CRM_SERVICE_FILE"
+        sudo_run "systemctl daemon-reload"
+        sudo_run "systemctl restart velocity-crm"
+    fi
+fi
+
+# ── 7. Make deploy.sh executable ─────────────────────────────────────────────
 chmod +x "$SRC_DIR/scripts/deploy.sh"
 
 echo ""
