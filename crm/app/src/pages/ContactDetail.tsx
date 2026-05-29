@@ -30,7 +30,7 @@
 // route here. The shell (TopNav + PageToolbar) stays around the
 // page so the user can navigate back.
 
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic, ActIc } from '../components/Ic';
@@ -166,10 +166,11 @@ export default function ContactDetail() {
   };
   // Persist a single field edit. Optimistic update via the local
   // overlay; PATCH /contacts/:id on the wire; refresh on success.
+  // No success toast — the row updates inline so the agent already has
+  // confirmation. Errors still surface via toast.
   const saveField = async (field: string, next: string) => {
     if (!c) return;
     setOverlay((p) => ({ ...p, [field]: next } as Partial<ContactRow>));
-    setToastMsg('Saved');
     try { await vApi.updateContact(c.id, { [field]: next }); refresh(); }
     catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
   };
@@ -423,14 +424,12 @@ export default function ContactDetail() {
                 onMove={() => setMovePerson(p)}
                 onDelete={() => onPersonDeleteClick(p)}
                 onRoleChange={async (personId, newRole) => {
-                  setToastMsg(`Role updated to ${newRole}`);
                   try {
                     await vApi.updatePerson(personId, { role: newRole });
                     refresh();
                   } catch (e) { setToastMsg('Update failed: ' + (e instanceof Error ? e.message : '')); }
                 }}
                 onSavePerson={async (personId, body) => {
-                  setToastMsg('Saved');
                   try {
                     await vApi.updatePerson(personId, body);
                     refresh();
@@ -759,6 +758,45 @@ const HDR_BAR: React.CSSProperties = {
 // for the audit fix.
 const DEFAULT_RELATIONSHIPS = ['Spouse', 'Partner', 'Co-Signer', 'Attorney', 'Family Member', 'Friend', 'Other'];
 
+// Section icons — match the original at crm/js/detail-page.jsx 390-391.
+// These are FILLED custom SVGs, not the outline feather-style icons
+// from the Ic library. STAR_PRIMARY is the gold marker next to a
+// Primary person; CONNECT_ICON_F is the share-style 3-circle glyph
+// for the Connect card; ADDR_ICON_F is the filled location pin for
+// the Address card.
+const HC_GRAY = '#94a3b8';
+const STAR_PRIMARY = (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="#F4BD58" stroke="none">
+    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+  </svg>
+);
+const CONNECT_ICON_F = (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={HC_GRAY} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="18" cy="5" r="3.5" fill={HC_GRAY} stroke="none" />
+    <circle cx="6" cy="12" r="3.5" fill={HC_GRAY} stroke="none" />
+    <circle cx="18" cy="19" r="3.5" fill={HC_GRAY} stroke="none" />
+    <line x1="8.7" y1="10.7" x2="15.3" y2="6.3" stroke={HC_GRAY} strokeWidth="1.2" />
+    <line x1="8.7" y1="13.3" x2="15.3" y2="17.7" stroke={HC_GRAY} strokeWidth="1.2" />
+  </svg>
+);
+const ADDR_ICON_F = (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill={HC_GRAY} stroke="none">
+    <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z" />
+  </svg>
+);
+
+// Phone-swap flash animation — matches the dashboard's row-glow pattern.
+// Brief purple-tinted background fades in then out over 700ms on both
+// phone rows when a swap completes. Triggered by swapFlash counter.
+const PHONE_SWAP_FLASH_CSS = `
+@keyframes dp-phone-swap-flash {
+  0%   { background: #f5f3ff; box-shadow: inset 0 0 0 1px rgba(90,82,224,.20); }
+  60%  { background: #f5f3ff; box-shadow: inset 0 0 0 1px rgba(90,82,224,.10); }
+  100% { background: transparent; box-shadow: none; }
+}
+.dp-phone-flash { animation: dp-phone-swap-flash .7s ease-out; }
+`;
+
 function PersonGroupCard({
   person, contactDisplayAs, contactCompany, contactCity, contactState, contactZip, contactCountry, contactAddress,
   onMove, onDelete, onRoleChange, onSavePerson, onToggleDisplayAs,
@@ -824,12 +862,20 @@ function PersonGroupCard({
   // Per-field save shim — funnels every CardRow edit + phone-type
   // toggle + phone swap through onSavePerson(id, {field: value}).
   const save = (body: Record<string, unknown>) => onSavePerson(person.id, body);
-  const swapPhones = () => save({
-    phone1: person.phone2 || '',
-    phone1Type: person.phone2Type || 'office',
-    phone2: person.phone1 || '',
-    phone2Type: person.phone1Type || 'mobile',
-  });
+  // Swap-feedback flash: bumps a counter that drives a brief purple-
+  // tinted background animation on both phone rows so the agent
+  // sees the swap visually. Same idea the dashboard's row-glow uses,
+  // scoped to this card.
+  const [swapFlash, setSwapFlash] = useState(0);
+  const swapPhones = () => {
+    save({
+      phone1: person.phone2 || '',
+      phone1Type: person.phone2Type || 'office',
+      phone2: person.phone1 || '',
+      phone2Type: person.phone1Type || 'mobile',
+    });
+    setSwapFlash((n) => n + 1);
+  };
   const togglePhoneType = (which: 1 | 2) => {
     const cur = (which === 1 ? person.phone1Type : person.phone2Type) || (which === 1 ? 'mobile' : 'office');
     const next = cur === 'mobile' ? 'office' : 'mobile';
@@ -931,7 +977,7 @@ function PersonGroupCard({
                displayAs toggle lives in the Name and Company rows
                below (one eye per row), matching the original. */
             <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginLeft: 8, flexShrink: 0 }}>
-              <Ic name="Stars" size={13} style={{ color: '#F4BD58' }} />
+              {STAR_PRIMARY}
               <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', whiteSpace: 'nowrap' }}>Primary</span>
             </div>
           ) : (
@@ -966,23 +1012,40 @@ function PersonGroupCard({
               </div>
               {roleMenuOpen && (
                 <div style={{
-                  position: 'absolute', top: 'calc(100% + 6px)', right: 0,
+                  // Match the original at port 8000:
+                  //   top:  10px gap below the trigger (calc(100% + 10px))
+                  //   right: -17 — extends past the trigger so the
+                  //          dropdown's right edge sits at the card edge
+                  //          rather than at the inside of HDR_BAR's
+                  //          16px padding
+                  //   width: 170 fixed (was minWidth:180 which made the
+                  //          dropdown spill past the card)
+                  //   separator color #e8eaef (was #f1f5f9 — too light)
+                  position: 'absolute', top: 'calc(100% + 10px)', right: -17,
                   background: '#fff', border: '1px solid #d5d9e2',
                   borderRadius: '0 0 9px 9px',
                   boxShadow: '0 6px 12px rgba(0,0,0,.08), -2px 2px 6px rgba(0,0,0,.04), 2px 2px 6px rgba(0,0,0,.04)',
-                  zIndex: 50, minWidth: 180, overflow: 'hidden',
+                  zIndex: 61, width: 170, overflow: 'hidden',
+                  display: 'flex', flexDirection: 'column',
                 }}>
-                  {otherRoles.map((r, i) => (
-                    <div key={r} onClick={() => { setRoleMenuOpen(false); onRoleChange(person.id, r); }} style={{
-                      padding: '9px 14px', fontSize: 12, color: TXT, cursor: 'pointer',
-                      borderBottom: i < otherRoles.length - 1 ? '1px solid #f1f5f9' : 'none',
-                      transition: 'background .12s',
-                    }}
-                      onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; e.currentTarget.style.color = '#5a52e0'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.background = ''; e.currentTarget.style.color = TXT; }}>
-                      {r}
-                    </div>
-                  ))}
+                  <div style={{ overflowY: 'auto', maxHeight: 240 }}>
+                    {otherRoles.map((r, i) => (
+                      <Fragment key={r}>
+                        <div onClick={() => { setRoleMenuOpen(false); onRoleChange(person.id, r); }} style={{
+                          display: 'flex', alignItems: 'center', gap: 6,
+                          padding: '10px 16px', fontSize: 12, color: '#64748b',
+                          cursor: 'pointer', transition: 'background .15s',
+                        }}
+                          onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
+                          {r}
+                        </div>
+                        {i < otherRoles.length - 1 && (
+                          <div style={{ height: 1, background: '#e8eaef' }} />
+                        )}
+                      </Fragment>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -1009,19 +1072,24 @@ function PersonGroupCard({
       </div>
       {/* Card 2: Connect */}
       <div style={CARD_WRAP}>
+        {/* Inject the swap-flash keyframes once. Cheap to redeclare per
+            card; the class only triggers when swapFlash changes. */}
+        <style dangerouslySetInnerHTML={{ __html: PHONE_SWAP_FLASH_CSS }} />
         <div style={HDR_BAR}>
-          <Ic name="Share2" size={13} style={{ color: '#94a3b8', marginRight: 6 }} />
+          <span style={{ marginRight: 6, display: 'inline-flex' }}>{CONNECT_ICON_F}</span>
           <span style={HDR_LBL}>Connect</span>
         </div>
         <CardRow bg="#fff" label="Phone 1" value={person.phone1 || ''} onSave={(v) => save({ phone1: v })}
                  adornment={<ClickablePhI type={person.phone1Type || 'mobile'} onClick={() => togglePhoneType(1)} />}
                  placeholder="(000) 000-0000"
+                 flashKey={swapFlash}
                  rightSlot={canSwapPhones ? (
                    <SwapArrowBtn dir="down" title="Swap with Phone 2" onClick={swapPhones} />
                  ) : undefined} />
         <CardRow bg="#f9fafb" label="Phone 2" value={person.phone2 || ''} onSave={(v) => save({ phone2: v })}
                  adornment={<ClickablePhI type={person.phone2Type || 'office'} onClick={() => togglePhoneType(2)} />}
                  placeholder="(000) 000-0000"
+                 flashKey={swapFlash}
                  rightSlot={canSwapPhones ? (
                    <SwapArrowBtn dir="up" title="Swap with Phone 1" onClick={swapPhones} />
                  ) : undefined} />
@@ -1031,7 +1099,7 @@ function PersonGroupCard({
       {/* Card 3: Address */}
       <div style={CARD_WRAP}>
         <div style={HDR_BAR}>
-          <Ic name="Home" size={13} style={{ color: '#94a3b8', marginRight: 6 }} />
+          <span style={{ marginRight: 6, display: 'inline-flex' }}>{ADDR_ICON_F}</span>
           <span style={HDR_LBL}>Address</span>
         </div>
         <CardRow bg="#fff"    label="Street"    value={addr}    onSave={(v) => save({ address: v })} placeholder="Street" />
@@ -1137,7 +1205,7 @@ function SwapArrowBtn({ dir, title, onClick }: { dir: 'up' | 'down'; title: stri
   );
 }
 
-function CardRow({ bg, label, value, onSave, adornment, placeholder, last, rightSlot }: {
+function CardRow({ bg, label, value, onSave, adornment, placeholder, last, rightSlot, flashKey }: {
   bg: string;
   label: string;
   value: string;
@@ -1151,10 +1219,26 @@ function CardRow({ bg, label, value, onSave, adornment, placeholder, last, right
   // Matches the .phone-swap / .dp-eye hover-reveal pattern in the
   // original at port 8000.
   rightSlot?: React.ReactNode;
+  // When this key changes, the row plays the phone-swap flash
+  // animation once. Used by the Phone 1 / Phone 2 rows so the user
+  // visually sees the swap take effect.
+  flashKey?: number;
 }) {
   const [editing, setEditing] = useState(false);
   const [hover, setHover] = useState(false);
   const [draft, setDraft] = useState(value || '');
+  // Re-trigger the swap-flash CSS class by toggling a per-row state
+  // each time flashKey changes. Skip the first paint so we don't
+  // animate on mount.
+  const [flashOn, setFlashOn] = useState(false);
+  const firstFlash = useRef(true);
+  useEffect(() => {
+    if (flashKey === undefined) return;
+    if (firstFlash.current) { firstFlash.current = false; return; }
+    setFlashOn(true);
+    const t = setTimeout(() => setFlashOn(false), 750);
+    return () => clearTimeout(t);
+  }, [flashKey]);
   useEffect(() => { if (!editing) setDraft(value || ''); }, [value, editing]);
   const commit = () => {
     if (draft !== (value || '')) onSave(draft);
@@ -1164,7 +1248,9 @@ function CardRow({ bg, label, value, onSave, adornment, placeholder, last, right
   // user sees the row is editable. Matches the original at port 8000.
   const active = editing || hover;
   return (
-    <div style={{
+    <div
+      className={flashOn ? 'dp-phone-flash' : undefined}
+      style={{
       background: active ? '#fff' : bg, padding: '0 16px',
       display: 'flex', alignItems: 'center', minHeight: 42,
       borderBottom: last ? 'none' : '1px solid #e5e7eb',
