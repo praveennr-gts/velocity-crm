@@ -500,23 +500,59 @@ export default function Contacts() {
                       </div>
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: `12.5px ${ROW_PAD}px 12.5px 4px`, position: 'relative' }} className="name-cell">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        {/* TODO: group-avatar with sub-people expand — defer */}
-                        <AV name={dispName} size={34} />
-                        <div style={{ minWidth: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}
-                             onClick={() => navigate('/contacts/' + c.id)}>
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div className="cname" style={{
-                              fontWeight: 600, color: TXTNAME,
-                              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                            }}>{dispName}</div>
-                            <div style={{
-                              fontSize: 11, color: TXTSUB,
-                              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                            }}>{c.displayAs === 'company' && c.company ? c.name : cEmail}</div>
+                      {(() => {
+                        // Multi-person contact (a "group" — household, business
+                        // partnership, etc.) — c.people has >= 2 entries. We
+                        // mark these with two affordances borrowed from the
+                        // original at port 8000:
+                        //   • a Users (group) icon overlay on the avatar's
+                        //     bottom-right corner — same idea as Slack's
+                        //     presence dot, but in identity color so it
+                        //     doesn't compete with status indicators
+                        //   • a "+N" suffix next to the displayed name where
+                        //     N = (people.length - 1) — the number of other
+                        //     members beyond the primary
+                        const people = (c as { people?: unknown[] }).people || [];
+                        const isGroup = people.length > 1;
+                        const extra = isGroup ? people.length - 1 : 0;
+                        return (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <div style={{ position: 'relative', flexShrink: 0 }}>
+                              <AV name={dispName} size={34} />
+                              {isGroup && (
+                                <div style={{
+                                  position: 'absolute', right: -2, bottom: -2,
+                                  width: 16, height: 16, borderRadius: '50%',
+                                  background: '#fff', border: '1.5px solid #fff',
+                                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                  boxShadow: '0 1px 3px rgba(0,0,0,.18)',
+                                }}>
+                                  <Ic name="UsersFilled" size={11} style={{ color: '#64748b' }} />
+                                </div>
+                              )}
+                            </div>
+                            <div style={{ minWidth: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}
+                                 onClick={() => navigate('/contacts/' + c.id)}>
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div className="cname" style={{
+                                  display: 'flex', alignItems: 'baseline', gap: 6,
+                                  fontWeight: 600, color: TXTNAME,
+                                  whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                                }}>
+                                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{dispName}</span>
+                                  {extra > 0 && (
+                                    <span style={{ color: TXTSUB, fontWeight: 500, fontSize: 11, flexShrink: 0 }}>+{extra}</span>
+                                  )}
+                                </div>
+                                <div style={{
+                                  fontSize: 11, color: TXTSUB,
+                                  whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                                }}>{c.displayAs === 'company' && c.company ? c.name : cEmail}</div>
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      </div>
+                        );
+                      })()}
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}) }}>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12 }}>

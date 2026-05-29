@@ -277,16 +277,42 @@ export const vApi = {
   // need to change. Internally we unwrap the backend's {data, total} and
   // map each row through contactFromApi.
   getContacts: async (params: { from?: number; to?: number; search?: string; status?: string } = {}) => {
+    // Backend serves people sub-records on a SEPARATE /people endpoint —
+    // /contacts intentionally doesn't join them (see crm/js/api-client.js
+    // comment "sub-people handled via separate endpoint" — the original
+    // takes the same approach). To get the multi-person contact ("group")
+    // shape the UI needs, fetch both in parallel and stitch them in here.
     const qs = new URLSearchParams();
     if (params.from !== undefined) qs.set('from', String(params.from));
     if (params.to !== undefined)   qs.set('to',   String(params.to));
     if (params.search)             qs.set('search', params.search);
     if (params.status)             qs.set('status', params.status);
-    const raw = await crmFetch(`/contacts${qs.toString() ? '?' + qs.toString() : ''}`);
-    const arr = unwrapList(raw);
+    const [rawContacts, rawPeople] = await Promise.all([
+      crmFetch(`/contacts${qs.toString() ? '?' + qs.toString() : ''}`),
+      crmFetch('/people').catch(() => ({ data: [] })),   // tolerate older API w/o /people
+    ]);
+    const contactsArr = unwrapList(rawContacts);
+    const peopleArr   = unwrapList(rawPeople);
+    // Index people by contactId (camelCase from the API), then attach each
+    // contact's people array sorted by sort_order so the Primary lands
+    // first. A contact with .people.length > 1 is a multi-person "group".
+    const peopleByContact: Record<string, Array<Record<string, unknown>>> = {};
+    for (const p of peopleArr) {
+      const cid = (p as { contactId?: string }).contactId;
+      if (!cid) continue;
+      (peopleByContact[cid] ||= []).push(p as Record<string, unknown>);
+    }
+    for (const cid of Object.keys(peopleByContact)) {
+      peopleByContact[cid].sort((a, b) => Number((a as { sortOrder?: number }).sortOrder ?? 0) - Number((b as { sortOrder?: number }).sortOrder ?? 0));
+    }
     return {
-      items: arr.map((c) => contactFromApi(c as ApiContact)),
-      total: (raw as { total?: number })?.total ?? arr.length,
+      items: contactsArr.map((c) => {
+        const mapped = contactFromApi(c as ApiContact) as Record<string, unknown> & { id: string };
+        const subPeople = peopleByContact[mapped.id];
+        if (subPeople && subPeople.length > 0) mapped.people = subPeople;
+        return mapped;
+      }),
+      total: (rawContacts as { total?: number })?.total ?? contactsArr.length,
     };
   },
 
