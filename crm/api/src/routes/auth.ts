@@ -16,14 +16,15 @@
 import type { FastifyInstance } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { eq, and, isNull } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { SignJWT } from 'jose';
+import bcrypt from 'bcryptjs';
 import { db, schema } from '../db/client.js';
 import { env, jwtConfigured } from '../lib/env.js';
 
 const LoginBody = z.object({
   email:    z.string().email(),
-  password: z.string().optional(),
+  password: z.string().min(1),
 });
 
 export async function authRoutes(fastify: FastifyInstance): Promise<void> {
@@ -33,7 +34,7 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
     config: { skipAuth: true },
     schema: { body: LoginBody },
   }, async (req, reply) => {
-    const { email } = req.body;
+    const { email, password } = req.body;
 
     // Find agent by email (case-insensitive).
     const rows = await db
@@ -48,6 +49,26 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
 
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
     const agent = rows[0]!;
+
+    // Verify password against auth.credentials (bcrypt $2b$).
+    // If no credential row exists the login is rejected — every agent must
+    // have a password set before they can log in.
+    const credRows = await db
+      .select()
+      .from(schema.credentials)
+      .where(eq(schema.credentials.agentId, agent.id))
+      .limit(1);
+
+    if (credRows.length === 0) {
+      return reply.unauthorized('Invalid email or password');
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    const cred = credRows[0]!;
+    const passwordOk = await bcrypt.compare(password, cred.passwordHash);
+    if (!passwordOk) {
+      return reply.unauthorized('Invalid email or password');
+    }
 
     // Resolve org to confirm it exists.
     const orgRows = await db

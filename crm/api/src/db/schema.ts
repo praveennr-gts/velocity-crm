@@ -6,7 +6,20 @@
  *
  * Convention: snake_case in the database, camelCase in TypeScript.
  */
-import { pgTable, uuid, text, integer, timestamp, date, boolean, jsonb, numeric } from 'drizzle-orm/pg-core';
+import { pgTable, pgSchema, uuid, text, integer, timestamp, date, boolean, jsonb, numeric } from 'drizzle-orm/pg-core';
+
+const authSchema = pgSchema('auth');
+
+export const credentials = authSchema.table('credentials', {
+  id:            uuid('id').primaryKey().defaultRandom(),
+  agentId:       uuid('agent_id').notNull(),
+  email:         text('email').notNull(),
+  passwordHash:  text('password_hash').notNull(),
+  emailVerified: boolean('email_verified').notNull().default(false),
+  active:        boolean('active').notNull().default(true),
+  createdAt:     timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt:     timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 // Helper: timestamp columns we apply consistently.
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
