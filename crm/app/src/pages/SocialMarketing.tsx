@@ -35,7 +35,7 @@
 //  • Video lightbox + detail panel modals
 //  • Cross-post Performance report
 
-import { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic } from '../components/Ic';
 import Toast from '../components/Toast';
@@ -320,14 +320,20 @@ function HeroConnectedAccounts() {
   );
 }
 function ChipBadge({ platform }: { platform: 'instagram' | 'facebook' | 'tiktok' }) {
+  // Connected-accounts circle — solid brand-color background (user
+  // prefers this over the gold-ring active style from the original).
+  const bg = platform === 'instagram'
+    ? 'linear-gradient(135deg, #fbb645 0%, #e1306c 60%, #c13584 100%)'
+    : platform === 'facebook'
+      ? '#1877f2'
+      : '#000';
   return (
     <div style={{
       width: 56, height: 56, borderRadius: '50%',
-      background: 'rgba(244,189,88,.18)',
-      border: '2px solid #f4bd58',
-      color: '#fff',
+      background: bg, color: '#fff',
+      border: '2px solid #fbbf24',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      boxShadow: '0 4px 14px rgba(244,189,88,.35)',
+      boxShadow: '0 4px 14px rgba(0,0,0,.25)',
     }}><PlatformGlyph platform={platform} size={26} /></div>
   );
 }
@@ -539,6 +545,18 @@ function PostCard({ post, onDelete, onOpen }: {
   })();
 
   const [hover, setHover] = useState(false);
+  const isPosted   = post.status === 'published' || post.status === 'posted';
+  const isFailed   = post.status === 'publish_failed' || post.status === 'post_failed' || post.status === 'failed';
+  const hasVideo   = !!post.renderedVideoUrl;
+  // Center-button hover background — gold for "Created" lifecycle,
+  // green for "Posted", red for failed, brand purple otherwise.
+  const centerHoverBg = status === 'created' || status === 'scheduled'
+    ? '#f4bd58'
+    : isPosted
+      ? '#16a34a'
+      : isFailed
+        ? '#dc2626'
+        : '#5a52e0';
 
   return (
     <div
@@ -551,7 +569,7 @@ function PostCard({ post, onDelete, onOpen }: {
         position: 'relative', cursor: 'default',
         transition: 'border-color .35s, box-shadow .35s',
       }}>
-      {/* Photo area with bottom-up dark gradient overlay */}
+      {/* ── Photo area (9:12 aspect) with bottom-up dark gradient ── */}
       <div style={{
         aspectRatio: '9 / 12',
         backgroundImage: post.primaryPhoto ? `url("${post.primaryPhoto}")` : 'none',
@@ -565,48 +583,110 @@ function PostCard({ post, onDelete, onOpen }: {
           pointerEvents: 'none',
         }} />
 
-        {/* Status pill TL */}
-        <div style={{
-          position: 'absolute', top: 10, left: 12,
-          background: tok.bg, color: tok.color,
-          fontSize: 10, fontWeight: 800,
-          padding: '4px 9px', borderRadius: 4,
-          letterSpacing: '.4px', textTransform: 'uppercase',
-        }}>{tok.label}</div>
+        {/* Status pill — exact specs from original (line 6633):
+            minWidth 78, padding 3px 8px, fontSize 9, fontWeight 700,
+            borderRadius 4, letterSpacing .5px, boxShadow + textShadow,
+            backdropFilter blur(4px) for draft state only. */}
+        <div style={{ position: 'absolute', top: 10, left: 10, display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
+          <div style={{
+            minWidth: 78,
+            padding: '3px 8px',
+            background: tok.bg, color: tok.color,
+            borderRadius: 4,
+            fontSize: 9, fontWeight: 700,
+            letterSpacing: '.5px', textTransform: 'uppercase',
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5,
+            boxShadow: '0 2px 8px rgba(0,0,0,.4)',
+            textShadow: tok.color === '#fff' ? '0 1px 2px rgba(0,0,0,.2)' : 'none',
+            backdropFilter: status === 'draft' ? 'blur(4px)' : 'none',
+            boxSizing: 'border-box',
+            whiteSpace: 'nowrap',
+          }}>{tok.label}</div>
+          {/* Platform glyph strip below the pill, when failed (matches original) */}
+          {isFailed && post.platforms && post.platforms.length > 0 && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#fff', filter: 'drop-shadow(0 2px 5px rgba(0,0,0,.85))' }}>
+              {post.platforms.map((pl, i) => (
+                <React.Fragment key={pl}>
+                  {i > 0 && <span style={{ fontSize: 10, lineHeight: 1, opacity: .7, fontWeight: 700 }}>·</span>}
+                  <PlatformGlyph platform={pl} size={11} />
+                </React.Fragment>
+              ))}
+            </div>
+          )}
+        </div>
 
-        {/* Trash button TR */}
-        <button title="Delete" onClick={(e) => { e.stopPropagation(); onDelete(); }} style={{
-          position: 'absolute', top: 8, right: 8,
-          width: 24, height: 24, borderRadius: 5,
-          background: 'rgba(0,0,0,.55)', border: 'none',
+        {/* TR action icons: [Play] [Download] [Trash] — round 24×24,
+            bg rgba(0,0,0,.55), spaced at right:8/38/68 like the original. */}
+        {hasVideo && (
+          <div onClick={(e) => { e.stopPropagation(); onOpen(); }} title="Play" style={{
+            position: 'absolute', top: 8, right: 68, zIndex: 5,
+            width: 24, height: 24, borderRadius: 12,
+            background: 'rgba(0,0,0,.55)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            cursor: 'pointer', color: 'rgba(255,255,255,.8)',
+            transition: 'background .15s',
+          }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(0,0,0,.55)'; e.currentTarget.style.color = 'rgba(255,255,255,.8)'; }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7V5z" /></svg>
+          </div>
+        )}
+        {hasVideo && (
+          <a
+            href={post.renderedVideoUrl || '#'}
+            download={(post.listingAddr || 'social-post').replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '.mp4'}
+            onClick={(e) => e.stopPropagation()}
+            title="Download"
+            style={{
+              position: 'absolute', top: 8, right: 38, zIndex: 5,
+              width: 24, height: 24, borderRadius: 12,
+              background: 'rgba(0,0,0,.55)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              cursor: 'pointer', color: 'rgba(255,255,255,.8)',
+              transition: 'background .15s',
+              textDecoration: 'none',
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(0,0,0,.55)'; e.currentTarget.style.color = 'rgba(255,255,255,.8)'; }}>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+          </a>
+        )}
+        <div onClick={(e) => { e.stopPropagation(); onDelete(); }} title="Delete" style={{
+          position: 'absolute', top: 8, right: 8, zIndex: 5,
+          width: 24, height: 24, borderRadius: 12,
+          background: 'rgba(0,0,0,.55)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          cursor: 'pointer', color: '#fff',
-        }}>
+          cursor: 'pointer', color: 'rgba(255,255,255,.8)',
+          transition: 'background .15s',
+        }}
+          onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(220,38,38,.85)'; e.currentTarget.style.color = '#fff'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(0,0,0,.55)'; e.currentTarget.style.color = 'rgba(255,255,255,.8)'; }}>
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
             <polyline points="3 6 5 6 21 6" />
             <path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6" />
           </svg>
-        </button>
-
-        {/* Center button — varies by lifecycle */}
-        <div style={{
-          position: 'absolute', inset: 0,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}>
-          <button onClick={(e) => { e.stopPropagation(); onOpen(); }} style={{
-            width: 48, height: 48, borderRadius: '50%',
-            background: 'rgba(0,0,0,.55)', border: '1px solid rgba(255,255,255,.18)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            cursor: 'pointer', color: '#fff',
-            transition: 'background .15s, transform .15s',
-          }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(90,82,224,.85)'; e.currentTarget.style.transform = 'scale(1.06)'; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(0,0,0,.55)'; e.currentTarget.style.transform = ''; }}>
-            {centerIcon}
-          </button>
         </div>
 
-        {/* Address + date + subtitle — OVERLAY on photo (bottom-left) */}
+        {/* Center button — 62×62 round with bg rgba(0,0,0,.35), no
+            border. Hover bg = state-specific (gold/green/red/purple). */}
+        <div onClick={(e) => { e.stopPropagation(); onOpen(); }} style={{
+          position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)',
+          width: 62, height: 62, borderRadius: '50%',
+          background: 'rgba(0,0,0,.35)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          cursor: 'pointer', color: '#fff', zIndex: 4,
+          transition: 'background .15s',
+        }}
+          onMouseEnter={(e) => { e.currentTarget.style.background = centerHoverBg; }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(0,0,0,.35)'; }}>
+          {centerIcon}
+        </div>
+
+        {/* Address + date overlay (bottom-left of photo). Original line 6742. */}
         <div style={{ position: 'absolute', bottom: 10, left: 12, right: 12, color: '#fff' }}>
           <div style={{
             fontSize: 11.5, fontWeight: 700, lineHeight: 1.25,
@@ -622,20 +702,24 @@ function PostCard({ post, onDelete, onOpen }: {
             display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap',
           }}>
             <span>{date.label}{dateStr ? ' ' + dateStr : ''}</span>
-            {/* Inline platform glyphs for posted state */}
-            {(post.status === 'published' || post.status === 'posted') && (post.platforms || []).slice(0, 3).map((pl) => (
+            {isPosted && (post.platforms || []).slice(0, 3).map((pl) => (
               <span key={pl} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                 <span style={{ opacity: .55 }}>·</span>
                 <PlatformGlyph platform={pl} size={11} outlined />
               </span>
             ))}
           </div>
-          <div style={{
-            fontSize: 10, color: 'rgba(255,255,255,.7)',
-            marginTop: 2, textShadow: '0 1px 3px rgba(0,0,0,.6)',
-          }}>{subtitle}</div>
         </div>
       </div>
+
+      {/* ── Footer below the photo (original line 6839) ──
+          Centered, padding 8px 12px, fontSize 10.5. Contains the
+          post-type subtitle "Video · 50s · 8 Photos". Lives in the
+          card's dark navy chrome BELOW the photo. */}
+      <div style={{
+        padding: '8px 12px', fontSize: 10.5, textAlign: 'center',
+        color: 'rgba(255,255,255,.7)',
+      }}>{subtitle}</div>
     </div>
   );
 }
