@@ -195,6 +195,8 @@ function contactToApi(c: ContactToApiInput): Record<string, unknown> {
   // Map and drop legacy fields that aren't part of the API schema.
   const o: Record<string, unknown> = { ...c };
   if (o.displayAs === 'individual') o.displayAs = 'person';
+  // 'None' is the frontend sentinel for "no status"; backend accepts '' (empty string).
+  if (o.status === 'None') o.status = '';
   // tags / groups → tagLabels / groupLabels
   if ('tags' in o)   { o.tagLabels   = o.tags;   delete o.tags; }
   if ('groups' in o) { o.groupLabels = o.groups; delete o.groups; }
