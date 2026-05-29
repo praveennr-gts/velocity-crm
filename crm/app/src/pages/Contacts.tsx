@@ -52,6 +52,7 @@ import TagIconBtn from '../components/TagIconBtn';
 import ClientBoard from '../components/ClientBoard';
 import GridView from '../components/GridView';
 import { StatusCell, MultiCell, SourceCell } from '../components/cells';
+import { StatusFilter, MultiFilter, SearchBox } from '../components/filters';
 import ActivityModal from '../components/modals/ActivityModal';
 import ConfirmModal from '../components/modals/ConfirmModal';
 import ContactForm, { type ContactFormResult } from '../components/modals/ContactForm';
@@ -152,6 +153,14 @@ export default function Contacts() {
 
   const [view, setView] = useState<'list' | 'grid' | 'pipeline' | 'sync'>('list');
   const [search, setSearch] = useState('');
+  // Filter axes — Status / Type / Tags / Source. Each is a multi-select
+  // string array; empty array = "no filter applied on this axis".
+  // 'None' is a sentinel value that matches contacts with that field empty
+  // (see fl computation below). Mirrors the original at port 8000.
+  const [fStatus, setFStatus] = useState<string[]>([]);
+  const [fType,   setFType]   = useState<string[]>([]);
+  const [fTags,   setFTags]   = useState<string[]>([]);
+  const [fSource, setFSource] = useState<string[]>([]);
   const [sortKey, setSortKey] = useState<SortKey>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
@@ -247,10 +256,37 @@ export default function Contacts() {
     else { setSortKey(k); setSortDir('asc'); }
   };
 
-  // Filter + sort. Search across name, email, phone1.
+  // Source options for the Source filter — derived from the union of
+  // every contact's source string. Same approach the original takes
+  // (the sources list grows dynamically as new contacts get unique
+  // source values).
+  const allSources = useMemo(() => Array.from(new Set(
+    contacts.map((c) => (c as { source?: string }).source).filter((s): s is string => !!s)
+  )).sort(), [contacts]);
+
+  // Filter + sort. Search across name, email, phone1; plus four
+  // multi-select axes (Status / Type / Tags / Source). 'None' is a
+  // sentinel inside any axis that matches contacts with that field
+  // empty — mirrors the original filter semantics at port 8000.
   const fl = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const matchesAxis = (val: string | string[] | undefined, sel: string[]): boolean => {
+      if (sel.length === 0) return true;
+      const wantNone = sel.includes('None');
+      const isEmpty = !val || (Array.isArray(val) ? val.length === 0 : val.trim() === '');
+      if (isEmpty) return wantNone;
+      const actual = Array.isArray(val) ? val : [val];
+      return actual.some((v) => sel.includes(v));
+    };
     const out = contacts.filter((c) => {
+      const status = (c as { status?: string }).status;
+      const types  = (c as { types?: string[] }).types;
+      const tags   = (c as { tags?: string[] }).tags;
+      const source = (c as { source?: string }).source;
+      if (!matchesAxis(status, fStatus)) return false;
+      if (!matchesAxis(types,  fType))   return false;
+      if (!matchesAxis(tags,   fTags))   return false;
+      if (!matchesAxis(source, fSource)) return false;
       if (!q) return true;
       const name = (c.displayAs === 'company' && c.company ? c.company : c.name) || '';
       const email = (c as { email?: string }).email || '';
@@ -277,7 +313,7 @@ export default function Contacts() {
       return sortDir === 'asc' ? cmp : -cmp;
     });
     return out;
-  }, [contacts, activities, search, sortKey, sortDir]);
+  }, [contacts, activities, search, sortKey, sortDir, fStatus, fType, fTags, fSource]);
 
   // Reset page when filter/sort changes if the current page becomes empty.
   const pgs = Math.max(1, Math.ceil(fl.length / PAGE_SIZE));
@@ -331,22 +367,26 @@ export default function Contacts() {
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      {/* Filter bar — matches the original at port 8000. Search lives
+          left-most, followed by Status / Type / Tags / Source dropdowns.
+          Background #eef1f6 with the same bottom border the original
+          uses; padding 12px 24px verbatim. */}
+      <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px', flexShrink: 0 }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <SearchBox search={search} setSearch={(v) => { setSearch(v); setPage(1); }} />
+          <StatusFilter selected={fStatus} onChange={(v) => { setFStatus(v); setPage(1); }} />
+          <MultiFilter label="Type"   options={[...TYPES]}   selected={fType}   onChange={(v) => { setFType(v); setPage(1); }} />
+          <MultiFilter label="Tags"   options={allTags}      selected={fTags}   onChange={(v) => { setFTags(v); setPage(1); }} />
+          <MultiFilter label="Source" options={allSources}   selected={fSource} onChange={(v) => { setFSource(v); setPage(1); }} />
+        </div>
+      </div>
+
+      {/* View-switcher row — view toggles left, count + Add right.
+          Matches the original below-filter-bar toolbar. */}
       <div style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 }}>
         {viewSwitch}
-        <div style={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
-          {/* Search — replaces the original's much-larger filter row.
-              Status/Type/Source/Group/Tag filters land in a follow-up commit. */}
-          <input
-            type="search" value={search} placeholder="Search contacts…"
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            style={{
-              width: 360, height: 32, padding: '0 12px',
-              border: '1px solid #d4d4e8', borderRadius: 6,
-              fontSize: 13, color: TXT, outline: 'none', background: '#fff',
-            }}
-          />
-        </div>
-        <div style={{ minWidth: 130, display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
+        <div style={{ flex: 1 }} />
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
           <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{fl.length} Contact{fl.length !== 1 ? 's' : ''}</span>
           <Tip text="Add Contact" pos="top">
             <button className="vbtn on vbtn-add" onClick={() => setFormModal({ mode: 'create' })}>
