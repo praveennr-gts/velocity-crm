@@ -62,6 +62,7 @@ export interface ActivityRow {
   subject?: string;
   status?: string;
   personId?: string | null;
+  msgId?: string;   // provider message id — inbound rows; Inbox page dedups by it
 }
 export interface ActivityMap { [contactId: string]: ActivityRow[] }
 

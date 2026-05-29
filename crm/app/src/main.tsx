@@ -12,12 +12,25 @@ import './global.css';
 // module api-client to window so the verbatim ports keep working.
 import * as ReactDOMLegacy from 'react-dom';
 import * as ApiClient from './api/client';
+// Modal components the legacy ports reach for via window.X. The inbox
+// port (src/legacy/inbox-page.tsx) renders window.ConfirmModal /
+// window.EmailComposer / window.ActivityModalShared. They're prop-
+// compatible with what the legacy code passes (ActivityModal accepts
+// defaultTab/prefillSubject/prefillMessage; EmailComposer accepts
+// replyTo/replySubject). EmailReader is not ported yet — left undefined;
+// the legacy code guards it with typeof.
+import ConfirmModal from './components/modals/ConfirmModal';
+import EmailComposer from './components/modals/EmailComposer';
+import ActivityModal from './components/modals/ActivityModal';
 (window as unknown as Record<string, unknown>).React = React;
 (window as unknown as Record<string, unknown>).ReactDOM = ReactDOMLegacy;
 (window as unknown as Record<string, unknown>).vApi = ApiClient.vApi;
 (window as unknown as Record<string, unknown>).vSocialApi = ApiClient.vSocialApi;
 (window as unknown as Record<string, unknown>).vPortfolioApi = ApiClient.vPortfolioApi;
 (window as unknown as Record<string, unknown>).vListingsApi = ApiClient.vListingsApi;
+(window as unknown as Record<string, unknown>).ConfirmModal = ConfirmModal;
+(window as unknown as Record<string, unknown>).EmailComposer = EmailComposer;
+(window as unknown as Record<string, unknown>).ActivityModalShared = ActivityModal;
 // Default API base — legacy code reads `window.VELOCITY_API_BASE`
 // directly in places (e.g. resolving audio file URLs). Falls through
 // to the same /api proxy the imported client uses.
