@@ -417,10 +417,27 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
     if (!isUUID(id)) {
       const esDoc = await esGet(id, req.log);
       if (!esDoc) return reply.notFound('Contact not found');
-      const agentExternalId = await getAgentExternalId(agentId);
-      const partial = velocityBodyToESDoc(body as Parameters<typeof velocityBodyToESDoc>[0], agentExternalId ?? agentId, esDoc);
+
+      // Build a minimal ES partial — only fields explicitly in the body.
+      // Avoids sending date.dateModified in ISO 8601 format, which the legacy
+      // index rejects (its date mapping expects 'yyyy-MM-dd HH:mm:ss Z').
+      const partial: Record<string, unknown> = {};
+      if (body.status !== undefined) {
+        partial.contactStatus = body.status === ''
+          ? null
+          : (VELOCITY_TO_ES_STATUS[body.status as string] ?? body.status);
+      }
+      if (body.tagLabels  !== undefined) partial.tags      = body.tagLabels;
+      if (body.types      !== undefined) partial.types     = body.types;
+      if (body.name       !== undefined) partial.fullName  = body.name;
+      if (body.source     !== undefined) partial.source    = body.source;
+      if (body.title      !== undefined) partial.title     = body.title;
+
       await esPartialUpdate(id, partial, req.log);
-      return esDocToContact({ ...esDoc, ...partial } as Parameters<typeof esDocToContact>[0], id, orgId, agentId);
+      return esDocToContact(
+        { ...esDoc, ...partial } as Parameters<typeof esDocToContact>[0],
+        id, orgId, agentId,
+      );
     }
 
     const before = await db.select().from(schema.contacts).where(and(
