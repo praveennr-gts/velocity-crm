@@ -427,11 +427,45 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
           ? null
           : (VELOCITY_TO_ES_STATUS[body.status as string] ?? body.status);
       }
-      if (body.tagLabels  !== undefined) partial.tags      = body.tagLabels;
-      if (body.types      !== undefined) partial.types     = body.types;
-      if (body.name       !== undefined) partial.fullName  = body.name;
-      if (body.source     !== undefined) partial.source    = body.source;
-      if (body.title      !== undefined) partial.title     = body.title;
+      if (body.tagLabels  !== undefined) partial.tags     = body.tagLabels;
+      if (body.types      !== undefined) partial.types    = body.types;
+      if (body.name       !== undefined) partial.fullName = body.name;
+      if (body.source     !== undefined) partial.source   = body.source;
+      if (body.title      !== undefined) partial.title    = body.title;
+
+      // Emails — replace primary if provided
+      if (body.email !== undefined) {
+        partial.emails = body.email
+          ? [{ email: body.email, isPrimary: true, isVerified: false }]
+          : (esDoc.emails ?? []).map(e => ({ ...e, isPrimary: false }));
+      }
+
+      // Phones — rebuild from body; fall back to existing secondary if not supplied
+      if (body.phone1 !== undefined || body.phone2 !== undefined) {
+        const phones: Array<{ phone: string; type?: string; isPrimary: boolean }> = [];
+        if (body.phone1) phones.push({ phone: body.phone1, type: body.phone1Type ?? undefined, isPrimary: true });
+        if (body.phone2) phones.push({ phone: body.phone2, type: body.phone2Type ?? undefined, isPrimary: false });
+        partial.phones = phones;
+      }
+
+      // Address — replace first address entry when any address field is sent
+      if (body.address !== undefined || body.city !== undefined || body.state !== undefined || body.zip !== undefined) {
+        const existing = esDoc.addresses?.[0] ?? {};
+        partial.addresses = [{
+          ...existing,
+          ...(body.address  !== undefined ? { address1: body.address  ?? undefined } : {}),
+          ...(body.city     !== undefined ? { city:     body.city     ?? undefined } : {}),
+          ...(body.state    !== undefined ? { state:    body.state    ?? undefined } : {}),
+          ...(body.zip      !== undefined ? { zip:      body.zip      ?? undefined } : {}),
+          ...(body.country  !== undefined ? { country:  body.country  ?? undefined } : {}),
+        }];
+      }
+
+      // Birthday — merge into existing date object (preserves dateCreated/dateModified
+      // in their legacy format; do NOT add a new dateModified here)
+      if (body.birthday !== undefined) {
+        partial.date = { ...(esDoc.date ?? {}), birthday: body.birthday ?? null };
+      }
 
       await esPartialUpdate(id, partial, req.log);
       return esDocToContact(
