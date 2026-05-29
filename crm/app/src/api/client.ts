@@ -247,6 +247,16 @@ function activityToApi(a: ActivityToApiInput): Record<string, unknown> {
 // Same method names the original components call (see crm/js/api-client.js).
 // Each method unwraps `{data: [...]}` and maps backend → frontend shape.
 export const vApi = {
+  // Identity — legacy components (notably the social-marketing port)
+  // call window.vApi.getActiveAgent() to fetch the current agent's
+  // org/id so they can populate OAuth start URLs and watermark posts.
+  // The new app keeps the same shape so the legacy code finds it.
+  getActiveAgent: () => {
+    const u = getUser();
+    if (!u) return null;
+    return { id: u.id, orgId: u.orgId, name: u.name, email: u.email };
+  },
+
   // Auth
   login: (email: string, password: string) =>
     crmFetch('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }) as Promise<{
@@ -348,21 +358,101 @@ export const vApi = {
 // /social-accounts (the latter ports as the surfaces grow). Returns
 // raw rows for now — the social-post schema is large and not yet
 // mapped through a fromApi helper.
+// Helper: build a querystring from an object (skips undefined / null).
+function buildQs(params: Record<string, unknown> | undefined): string {
+  if (!params) return '';
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined || v === null) continue;
+    qs.set(k, String(v));
+  }
+  const s = qs.toString();
+  return s ? '?' + s : '';
+}
+
 export const vSocialApi = {
-  listPosts: async (params: { limit?: number; offset?: number } = {}) => {
-    const qs = new URLSearchParams();
-    if (params.limit !== undefined)  qs.set('limit', String(params.limit));
-    if (params.offset !== undefined) qs.set('offset', String(params.offset));
-    const raw = await crmFetch(`/social-posts${qs.toString() ? '?' + qs.toString() : ''}`);
+  // ── Posts CRUD ────────────────────────────────────────────────────
+  listPosts: async (params: { limit?: number; offset?: number; status?: string; listingId?: string } = {}) => {
+    const raw = await crmFetch(`/social-posts${buildQs(params as Record<string, unknown>)}`);
     return { items: unwrapList(raw), total: (raw as { total?: number })?.total ?? 0 };
   },
+  getPost: (id: string) => crmFetch(`/social-posts/${encodeURIComponent(id)}`),
+  createPost: (body: Record<string, unknown>) =>
+    crmFetch('/social-posts', { method: 'POST', body: JSON.stringify(body) }),
+  updatePost: (id: string, body: Record<string, unknown>) =>
+    crmFetch(`/social-posts/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deletePost: async (id: string) => {
-    await crmFetch(`/social-posts/${id}`, { method: 'DELETE' });
+    await crmFetch(`/social-posts/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
-  createPost: async (body: Record<string, unknown>) => {
-    const raw = await crmFetch('/social-posts', { method: 'POST', body: JSON.stringify(body) });
-    return raw;
+
+  // ── Render pipeline ───────────────────────────────────────────────
+  renderPost: (id: string, body?: Record<string, unknown>) =>
+    crmFetch(`/social-posts/${encodeURIComponent(id)}/render`, body ? { method: 'POST', body: JSON.stringify(body) } : { method: 'POST' }),
+  getRenderProgress: (id: string) =>
+    crmFetch(`/social-posts/${encodeURIComponent(id)}/render-progress`),
+  synthesizeVoice: (id: string) =>
+    crmFetch(`/social-posts/${encodeURIComponent(id)}/synthesize-voice`, { method: 'POST' }),
+
+  // ── AI generation (post-bound) ────────────────────────────────────
+  generateCaption: (id: string, params?: Record<string, unknown>) =>
+    crmFetch(`/social-posts/${encodeURIComponent(id)}/generate-caption${buildQs(params)}`, { method: 'POST' }),
+  generateNarration: (id: string, params?: Record<string, unknown>) =>
+    crmFetch(`/social-posts/${encodeURIComponent(id)}/generate-narration${buildQs(params)}`, { method: 'POST' }),
+
+  // ── AI generation (stateless — no post id needed) ─────────────────
+  // Composer hits these on AI Generate so the agent can preview output
+  // before committing to a saved post.
+  generateCaptionStateless: (body: Record<string, unknown>) =>
+    crmFetch('/social-marketing/generate-caption', { method: 'POST', body: JSON.stringify(body) }),
+  generateNarrationStateless: (body: Record<string, unknown>) =>
+    crmFetch('/social-marketing/generate-narration', { method: 'POST', body: JSON.stringify(body) }),
+  synthesizeVoiceStateless: (body: Record<string, unknown>) =>
+    crmFetch('/social-marketing/synthesize-voice', { method: 'POST', body: JSON.stringify(body) }),
+  lintCopy: (body: Record<string, unknown>) =>
+    crmFetch('/social-marketing/lint-copy', { method: 'POST', body: JSON.stringify(body) }),
+  listMusicTracks: (params?: Record<string, unknown>) =>
+    crmFetch(`/social-marketing/music-tracks${buildQs(params)}`),
+
+  // ── Publish flow (per-platform fanout) ────────────────────────────
+  publishPost: (id: string, body?: Record<string, unknown>) =>
+    crmFetch(`/social-posts/${encodeURIComponent(id)}/publish`, body ? { method: 'POST', body: JSON.stringify(body) } : { method: 'POST' }),
+  publishStatus: (id: string) =>
+    crmFetch(`/social-posts/${encodeURIComponent(id)}/publish-status`),
+  retryPublish: (id: string, publishRowId: string) =>
+    crmFetch(`/social-posts/${encodeURIComponent(id)}/publish/${encodeURIComponent(publishRowId)}/retry`, { method: 'POST' }),
+
+  // ── Connected accounts ────────────────────────────────────────────
+  listAccounts: (params?: Record<string, unknown>) =>
+    crmFetch(`/social-accounts${buildQs(params)}`),
+  getAccount: (id: string) =>
+    crmFetch(`/social-accounts/${encodeURIComponent(id)}`),
+  upsertAccount: (body: Record<string, unknown>) =>
+    crmFetch('/social-accounts', { method: 'POST', body: JSON.stringify(body) }),
+  disconnectAccount: async (id: string) => {
+    await crmFetch(`/social-accounts/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
+  oauthStartUrl: (platform: string, returnTo?: string): string => {
+    const PROVIDER_FOR: Record<string, string> = { instagram: 'meta', facebook: 'meta', tiktok: 'tiktok' };
+    const provider = PROVIDER_FOR[platform] || platform;
+    const u = new URL(CRM_BASE() + `/oauth/${encodeURIComponent(provider)}/start`, window.location.origin);
+    if (returnTo) u.searchParams.set('return_to', returnTo);
+    const user = getUser();
+    if (user?.orgId) u.searchParams.set('org_id', user.orgId);
+    if (user?.id)    u.searchParams.set('agent_id', user.id);
+    return u.toString();
+  },
+
+  // ── Insights / analytics ──────────────────────────────────────────
+  getInsights: (id: string, opts: { platform?: string; window?: string } = {}) =>
+    crmFetch(`/social-posts/${encodeURIComponent(id)}/insights${buildQs(opts as Record<string, unknown>)}`),
+  getInsightsLeaderboard: (opts: { window?: string; platform?: string; limit?: number } = {}) =>
+    crmFetch(`/social-posts/insights/leaderboard${buildQs(opts as Record<string, unknown>)}`),
+  getInsightsListings: (opts: { window?: string; platform?: string; limit?: number } = {}) =>
+    crmFetch(`/social-posts/insights/listings${buildQs(opts as Record<string, unknown>)}`),
+  getInsightsHashtags: (opts: { window?: string; limit?: number; minPosts?: number } = {}) =>
+    crmFetch(`/social-posts/insights/hashtags${buildQs(opts as Record<string, unknown>)}`),
+  getInsightsTiming: (opts: { window?: string; platform?: string } = {}) =>
+    crmFetch(`/social-posts/insights/timing${buildQs(opts as Record<string, unknown>)}`),
 };
 
 // ── vListingsApi placeholder — fills in as the Listings page ports ─
