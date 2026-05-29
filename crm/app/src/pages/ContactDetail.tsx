@@ -413,6 +413,8 @@ export default function ContactDetail() {
               <PersonGroupCard
                 key={p.id}
                 person={p}
+                contactDisplayAs={c.displayAs}
+                contactCompany={cCompany}
                 contactCity={cCity}
                 contactState={cState}
                 contactZip={cZip}
@@ -427,6 +429,22 @@ export default function ContactDetail() {
                     refresh();
                   } catch (e) { setToastMsg('Update failed: ' + (e instanceof Error ? e.message : '')); }
                 }}
+                onSavePerson={async (personId, body) => {
+                  setToastMsg('Saved');
+                  try {
+                    await vApi.updatePerson(personId, body);
+                    refresh();
+                  } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
+                }}
+                onToggleDisplayAs={p.role === 'Primary' ? () => {
+                  // Toggle contact-level displayAs between person and company.
+                  // Only the Primary's card surfaces this control (matches
+                  // the original — displayAs is a contact setting that
+                  // gates whether the parent contact reads as "Aaron
+                  // Bennett" (person) or "Bennett Architects" (company)).
+                  const next = c.displayAs === 'company' ? 'person' : 'company';
+                  saveField('displayAs', next);
+                } : undefined}
               />
             ))}
           </div>
@@ -742,18 +760,26 @@ const HDR_BAR: React.CSSProperties = {
 const DEFAULT_RELATIONSHIPS = ['Spouse', 'Partner', 'Co-Signer', 'Attorney', 'Family Member', 'Friend', 'Other'];
 
 function PersonGroupCard({
-  person, contactCity, contactState, contactZip, contactCountry, contactAddress,
-  onMove, onDelete, onRoleChange,
+  person, contactDisplayAs, contactCompany, contactCity, contactState, contactZip, contactCountry, contactAddress,
+  onMove, onDelete, onRoleChange, onSavePerson, onToggleDisplayAs,
 }: {
   person: { id: string; name: string; email?: string; phone1?: string; phone1Type?: string;
             phone2?: string; phone2Type?: string; company?: string; title?: string;
             birthday?: string; role?: string; address?: string; city?: string;
             state?: string; zip?: string; country?: string };
+  contactDisplayAs?: string; contactCompany?: string;
   contactCity?: string; contactState?: string; contactZip?: string;
   contactCountry?: string; contactAddress?: string;
   onMove: () => void;
   onDelete: () => void;
   onRoleChange: (personId: string, newRole: string) => void;
+  // Persist a single field edit on this sub-person — body merges into
+  // vApi.updatePerson(person.id, body). The PersonGroupCard doesn't
+  // know about React Query; the parent handles refresh + toast.
+  onSavePerson: (personId: string, body: Record<string, unknown>) => void;
+  // Only set on the Primary's card — toggles the contact-level
+  // displayAs between 'person' and 'company'. undefined hides the eye.
+  onToggleDisplayAs?: () => void;
 }) {
   // Two separate dropdowns, matching the original at port 8000:
   //   • personMenu — triggered by the avatar+name region (LEFT side
@@ -795,7 +821,20 @@ function PersonGroupCard({
   const zip = person.zip || contactZip || '';
   const country = person.country || contactCountry || '';
 
-  const noOp = () => { /* per-person field edit deferred; see comment above */ };
+  // Per-field save shim — funnels every CardRow edit + phone-type
+  // toggle + phone swap through onSavePerson(id, {field: value}).
+  const save = (body: Record<string, unknown>) => onSavePerson(person.id, body);
+  const swapPhones = () => save({
+    phone1: person.phone2 || '',
+    phone1Type: person.phone2Type || 'office',
+    phone2: person.phone1 || '',
+    phone2Type: person.phone1Type || 'mobile',
+  });
+  const togglePhoneType = (which: 1 | 2) => {
+    const cur = (which === 1 ? person.phone1Type : person.phone2Type) || (which === 1 ? 'mobile' : 'office');
+    const next = cur === 'mobile' ? 'office' : 'mobile';
+    save({ [which === 1 ? 'phone1Type' : 'phone2Type']: next });
+  };
 
   const isPrimary = person.role === 'Primary';
   const role = person.role || '';
@@ -872,7 +911,26 @@ function PersonGroupCard({
               (star + label, no dropdown). Other roles open a dropdown
               to switch role. */}
           {isPrimary ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginLeft: 8, flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 8, flexShrink: 0 }}>
+              {/* Display-As toggle — Primary-only. Eye icon flips the
+                  contact-level displayAs between person ↔ company.
+                  When displayAs='person', the icon is the company
+                  glyph (Building) hinting "click to show as company".
+                  When displayAs='company', the icon is the person
+                  glyph (User) hinting "click to show as person". */}
+              {onToggleDisplayAs && (
+                <span onClick={(e) => { e.stopPropagation(); onToggleDisplayAs(); }}
+                      title={contactDisplayAs === 'company' ? 'Display as Person' : 'Display as Company'}
+                      style={{
+                        cursor: 'pointer', padding: 4, borderRadius: 4,
+                        color: '#94a3b8', display: 'inline-flex',
+                        transition: 'background .12s, color .12s',
+                      }}
+                      onMouseEnter={(e) => { e.currentTarget.style.background = '#eef0ff'; e.currentTarget.style.color = '#5a52e0'; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#94a3b8'; }}>
+                  <Ic name={contactDisplayAs === 'company' ? 'User' : 'Building'} size={13} />
+                </span>
+              )}
               <Ic name="Stars" size={13} style={{ color: '#F4BD58' }} />
               <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', whiteSpace: 'nowrap' }}>Primary</span>
             </div>
@@ -930,23 +988,43 @@ function PersonGroupCard({
             </div>
           )}
         </div>
-        <CardRow bg="#fff"      label="Name"     value={person.name || ''}     onSave={noOp} />
-        <CardRow bg="#f9fafb"   label="Company"  value={person.company || ''}  onSave={noOp} />
-        <CardRow bg="#fff"      label="Title"    value={person.title || ''}    onSave={noOp} />
-        <CardRow bg="#f9fafb"   label="Birthday" value={person.birthday || ''} onSave={noOp} placeholder="00/00/00" last />
+        <CardRow bg="#fff"      label="Name"     value={person.name || ''}     onSave={(v) => save({ name: v })} />
+        <CardRow bg="#f9fafb"   label="Company"  value={person.company || ''}  onSave={(v) => save({ company: v })} />
+        <CardRow bg="#fff"      label="Title"    value={person.title || ''}    onSave={(v) => save({ title: v })} />
+        <CardRow bg="#f9fafb"   label="Birthday" value={person.birthday || ''} onSave={(v) => save({ birthday: v })} placeholder="00/00/00" last />
       </div>
       {/* Card 2: Connect */}
       <div style={CARD_WRAP}>
-        <div style={HDR_BAR}>
+        <div style={{ ...HDR_BAR, position: 'relative' }}>
           <Ic name="Share2" size={13} style={{ color: '#94a3b8', marginRight: 6 }} />
           <span style={HDR_LBL}>Connect</span>
+          <div style={{ flex: 1 }} />
+          {/* Phone-swap button — swaps Phone 1 ↔ Phone 2 (including
+              their type adornments). Useful when the user wants to
+              promote the secondary phone to primary position without
+              manually retyping. */}
+          {(person.phone1 || person.phone2) && (
+            <div onClick={swapPhones}
+                 title="Swap Phone 1 and Phone 2"
+                 style={{
+                   width: 22, height: 22, borderRadius: 4, cursor: 'pointer',
+                   display: 'flex', alignItems: 'center', justifyContent: 'center',
+                   color: '#94a3b8', transition: 'background .12s, color .12s',
+                 }}
+                 onMouseEnter={(e) => { e.currentTarget.style.background = '#eef0ff'; e.currentTarget.style.color = '#5a52e0'; }}
+                 onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#94a3b8'; }}>
+              <Ic name="TwoWay" size={13} />
+            </div>
+          )}
         </div>
-        <CardRow bg="#fff"      label="Phone 1"  value={person.phone1 || ''}   onSave={noOp}
-                 adornment={<PhI type={person.phone1Type || 'mobile'} />} placeholder="(000) 000-0000" />
-        <CardRow bg="#f9fafb"   label="Phone 2"  value={person.phone2 || ''}   onSave={noOp}
-                 adornment={<PhI type={person.phone2Type || 'office'} />} placeholder="(000) 000-0000" />
-        <CardRow bg="#fff"      label="Email"    value={person.email || ''}    onSave={noOp} placeholder="name@email.com" />
-        <CardRow bg="#f9fafb"   label="Social"   value=""                     onSave={noOp} placeholder="Social" last />
+        <CardRow bg="#fff"      label="Phone 1"  value={person.phone1 || ''}   onSave={(v) => save({ phone1: v })}
+                 adornment={<ClickablePhI type={person.phone1Type || 'mobile'} onClick={() => togglePhoneType(1)} />}
+                 placeholder="(000) 000-0000" />
+        <CardRow bg="#f9fafb"   label="Phone 2"  value={person.phone2 || ''}   onSave={(v) => save({ phone2: v })}
+                 adornment={<ClickablePhI type={person.phone2Type || 'office'} onClick={() => togglePhoneType(2)} />}
+                 placeholder="(000) 000-0000" />
+        <CardRow bg="#fff"      label="Email"    value={person.email || ''}    onSave={(v) => save({ email: v })} placeholder="name@email.com" />
+        <CardRow bg="#f9fafb"   label="Social"   value={(person as { social?: string }).social || ''} onSave={(v) => save({ social: v })} placeholder="Social" last />
       </div>
       {/* Card 3: Address */}
       <div style={CARD_WRAP}>
@@ -954,12 +1032,34 @@ function PersonGroupCard({
           <Ic name="Home" size={13} style={{ color: '#94a3b8', marginRight: 6 }} />
           <span style={HDR_LBL}>Address</span>
         </div>
-        <CardRow bg="#fff"    label="Street"    value={addr}    onSave={noOp} placeholder="Street" />
-        <CardRow bg="#f9fafb" label="City"      value={city}    onSave={noOp} placeholder="City" />
-        <CardRow bg="#fff"    label="State Zip" value={`${state}${state && zip ? ' ' : ''}${zip}`} onSave={noOp} placeholder="State Zip" />
-        <CardRow bg="#f9fafb" label="Country"   value={country} onSave={noOp} placeholder="Select" last />
+        <CardRow bg="#fff"    label="Street"    value={addr}    onSave={(v) => save({ address: v })} placeholder="Street" />
+        <CardRow bg="#f9fafb" label="City"      value={city}    onSave={(v) => save({ city: v })}    placeholder="City" />
+        <CardRow bg="#fff"    label="State Zip" value={`${state}${state && zip ? ' ' : ''}${zip}`}
+                 onSave={(v) => {
+                   // Split on whitespace — first chunk = state, rest = zip.
+                   const parts = v.trim().split(/\s+/);
+                   save({ state: parts[0] || '', zip: parts.slice(1).join(' ') });
+                 }} placeholder="State Zip" />
+        <CardRow bg="#f9fafb" label="Country"   value={country} onSave={(v) => save({ country: v })} placeholder="Select" last />
       </div>
     </div>
+  );
+}
+
+// Phone-type icon (mobile/office) wrapped in a clickable button. Clicking
+// flips the type — same UX the original at port 8000 uses (click the
+// little phone icon to swap mobile ↔ office on a per-line basis).
+function ClickablePhI({ type, onClick }: { type?: string; onClick: () => void }) {
+  return (
+    <span
+      onClick={(e) => { e.stopPropagation(); onClick(); }}
+      title={(type === 'mobile' ? 'Mobile' : 'Office') + ' — click to swap'}
+      style={{ display: 'inline-flex', cursor: 'pointer', padding: 2, borderRadius: 3, transition: 'background .12s' }}
+      onMouseEnter={(e) => { e.currentTarget.style.background = '#eef0ff'; }}
+      onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+    >
+      <PhI type={type} />
+    </span>
   );
 }
 
@@ -973,20 +1073,32 @@ function CardRow({ bg, label, value, onSave, adornment, placeholder, last }: {
   last?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
+  const [hover, setHover] = useState(false);
   const [draft, setDraft] = useState(value || '');
   useEffect(() => { if (!editing) setDraft(value || ''); }, [value, editing]);
   const commit = () => {
     if (draft !== (value || '')) onSave(draft);
     setEditing(false);
   };
+  // Editing or hovered → white background + subtle purple outline so the
+  // user sees the row is editable. Matches the original at port 8000.
+  const active = editing || hover;
   return (
     <div style={{
-      background: bg, padding: '0 16px',
+      background: active ? '#fff' : bg, padding: '0 16px',
       display: 'flex', alignItems: 'center', minHeight: 42,
       borderBottom: last ? 'none' : '1px solid #e5e7eb',
       borderRadius: last ? '0 0 9px 9px' : '0',
       cursor: 'text',
-    }} onClick={() => { if (!editing) setEditing(true); }}>
+      outline: editing ? '2px solid #5a52e0' : 'none',
+      outlineOffset: '-1px',
+      transition: 'background .12s',
+      position: 'relative',
+      zIndex: editing ? 3 : 'auto',
+    }}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      onClick={() => { if (!editing) setEditing(true); }}>
       <div style={{
         fontSize: 10, fontWeight: 600, color: '#94a3b8',
         textTransform: 'uppercase', letterSpacing: '.4px',
