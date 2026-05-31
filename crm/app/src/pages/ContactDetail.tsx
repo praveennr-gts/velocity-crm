@@ -30,7 +30,7 @@
 // route here. The shell (TopNav + PageToolbar) stays around the
 // page so the user can navigate back.
 
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic, ActIc } from '../components/Ic';
@@ -134,6 +134,62 @@ export default function ContactDetail() {
   // Multi-person ("group") state — only used when c.people.length > 1
   type GroupPerson = { id: string; name: string; email?: string; phone1?: string; role?: string };
   const [movePerson, setMovePerson] = useState<GroupPerson | null>(null);
+  // Editable relationship list for the per-person role menu's "Manage"
+  // footer — local-only (not persisted), matching detail-page.jsx's
+  // `roles` state. `showManageRoles` toggles the Manage Relationships modal.
+  const [roles, setRoles] = useState<string[]>(() => [...DEFAULT_RELATIONSHIPS]);
+  const [showManageRoles, setShowManageRoles] = useState(false);
+  // FLIP reorder animation — when a person's role changes (e.g. promoted
+  // to Primary), the people cards re-sort Primary-first and slide into
+  // their new positions. capturePositions() snapshots current card rects
+  // before the change; the useLayoutEffect below animates the delta after
+  // the re-render. Matches detail-page.jsx lines 509-513.
+  const peopleContainerRef = useRef<HTMLDivElement | null>(null);
+  const prevRects = useRef<Record<string, DOMRect>>({});
+  // The card order at capture time. Because the reorder lands asynchronously
+  // (after vApi + React Query refetch), the layout effect runs on intermediate
+  // re-renders too. We only animate — and only discard the snapshot — once the
+  // DOM order actually differs from what we captured; otherwise we keep waiting.
+  const prevOrder = useRef<string>('');
+  const readOrder = () => {
+    if (!peopleContainerRef.current) return '';
+    return Array.from(peopleContainerRef.current.querySelectorAll<HTMLElement>('[data-pid]'))
+      .map((c) => c.dataset.pid || '').join('|');
+  };
+  const capturePositions = () => {
+    if (!peopleContainerRef.current) return;
+    const cards = peopleContainerRef.current.querySelectorAll<HTMLElement>('[data-pid]');
+    const r: Record<string, DOMRect> = {};
+    cards.forEach((c) => { if (c.dataset.pid) r[c.dataset.pid] = c.getBoundingClientRect(); });
+    prevRects.current = r;
+    prevOrder.current = readOrder();
+  };
+  useLayoutEffect(() => {
+    const prev = prevRects.current;
+    if (!Object.keys(prev).length || !peopleContainerRef.current) return;
+    // Order unchanged yet → this is an intermediate render (e.g. React Query
+    // toggling isFetching before fresh data arrives). Keep the snapshot.
+    if (readOrder() === prevOrder.current) return;
+    const cards = peopleContainerRef.current.querySelectorAll<HTMLElement>('[data-pid]');
+    cards.forEach((c) => {
+      const pid = c.dataset.pid;
+      const old = pid ? prev[pid] : undefined;
+      if (!old) return;
+      const nw = c.getBoundingClientRect();
+      const dy = old.top - nw.top;
+      if (Math.abs(dy) < 2) return;
+      c.style.transform = 'translateY(' + dy + 'px)';
+      c.style.transition = 'none';
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          c.style.transition = 'transform .35s ease';
+          c.style.transform = '';
+        });
+      });
+    });
+    prevRects.current = {};
+    prevOrder.current = '';
+  });
   // Editable Type / Source lists for the hero dropdowns' "Manage" footer.
   // Seeded from the constants; local-only (not persisted to the backend),
   // matching detail-page.jsx's localTypes/localSources. `manageField`
@@ -286,7 +342,15 @@ export default function ContactDetail() {
   // Multi-person rendering — when the contact has 2+ people, the
   // Contact tab body renders ONE 3-column card per person instead
   // of just the parent contact's card.
-  const people = ((c as { people?: GroupPerson[] }).people) || [];
+  // Primary first, then the rest alphabetical by name — matches the
+  // ordering detail-page.jsx applies after every role change so the
+  // FLIP animation has a stable target order to slide cards into.
+  const people = (() => {
+    const arr = ((c as { people?: GroupPerson[] }).people) || [];
+    const pri = arr.filter((p) => p.role === 'Primary');
+    const rest = arr.filter((p) => p.role !== 'Primary').sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    return [...pri, ...rest];
+  })();
   const isGroup = people.length > 1;
 
   return (
@@ -448,13 +512,14 @@ export default function ContactDetail() {
           // lib/helpers.
           const groupColors = groupAvatarColors(people.map((p) => p.name));
           return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+          <div ref={peopleContainerRef} style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
             {/* Multi-person rendering — one 3-column card row per
                 person in the group, ordered with Primary first.
-                Each row gets a role badge + per-person 3-dot menu. */}
+                Each row gets a role badge + per-person 3-dot menu.
+                The data-pid wrapper is what the FLIP animation tracks. */}
             {people.map((p, i) => (
+              <div key={p.id} data-pid={p.id}>
               <PersonGroupCard
-                key={p.id}
                 person={p}
                 avatarColor={groupColors[i]}
                 contactDisplayAs={c.displayAs}
@@ -464,10 +529,22 @@ export default function ContactDetail() {
                 contactZip={cZip}
                 contactCountry={cCountry}
                 contactAddress={cAddress}
+                roles={roles}
+                onManageRoles={() => setShowManageRoles(true)}
                 onMove={() => setMovePerson(p)}
                 onDelete={() => setDelModal({ person: p })}
                 onRoleChange={async (personId, newRole) => {
+                  // Snapshot positions BEFORE the reorder so the FLIP
+                  // effect can animate the cards into their new order.
+                  capturePositions();
                   try {
+                    // Promoting someone to Primary demotes the current
+                    // Primary to "Other" — a group has exactly one Primary
+                    // (matches detail-page.jsx onRoleChange line 512).
+                    if (newRole === 'Primary') {
+                      const cur = people.find((pp) => pp.role === 'Primary' && pp.id !== personId);
+                      if (cur) await vApi.updatePerson(cur.id, { role: 'Other' });
+                    }
                     await vApi.updatePerson(personId, { role: newRole });
                     refresh();
                   } catch (e) { setToastMsg('Update failed: ' + (e instanceof Error ? e.message : '')); }
@@ -488,6 +565,7 @@ export default function ContactDetail() {
                   saveField('displayAs', next);
                 } : undefined}
               />
+              </div>
             ))}
           </div>
           );
@@ -712,6 +790,30 @@ export default function ContactDetail() {
           if (cSource === v) saveField('source', '');
         }}
       />
+      {showManageRoles && (
+        <ManageListModal
+          open
+          onClose={() => setShowManageRoles(false)}
+          title="Manage Relationships"
+          items={roles.filter((r) => r !== 'Primary')}
+          icon="Users"
+          onAdd={(v) => setRoles((prev) => [...prev, v])}
+          onRename={(oldV, newV) => {
+            setRoles((prev) => prev.map((r) => (r === oldV ? newV : r)));
+            // Re-label any person currently carrying the old relationship.
+            people.filter((p) => p.role === oldV).forEach((p) => {
+              vApi.updatePerson(p.id, { role: newV }).then(refresh).catch(() => {});
+            });
+          }}
+          onDelete={(v) => {
+            setRoles((prev) => prev.filter((r) => r !== v));
+            // Clear the relationship from any person who held it.
+            people.filter((p) => p.role === v).forEach((p) => {
+              vApi.updatePerson(p.id, { role: '' }).then(refresh).catch(() => {});
+            });
+          }}
+        />
+      )}
       {toastMsg && (
         <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 1500 }}>
           <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />
@@ -833,7 +935,10 @@ const HDR_BAR: React.CSSProperties = {
 // can swap them to vApi.updatePerson() for true per-person edits.
 // For now they're a no-op stub; the read-only display is what matters
 // for the audit fix.
-const DEFAULT_RELATIONSHIPS = ['Spouse', 'Partner', 'Co-Signer', 'Attorney', 'Family Member', 'Friend', 'Other'];
+// Matches crm/js/detail-page.jsx line 327 exactly — "Primary" is first so
+// it surfaces (with a star) at the top of the relationship menu for any
+// non-primary person.
+const DEFAULT_RELATIONSHIPS = ['Primary', 'Spouse', 'Partner', 'Co-Signer', 'Attorney', 'Family Member', 'Other'];
 
 // Section icons — match the original at crm/js/detail-page.jsx 390-391.
 // These are FILLED custom SVGs, not the outline feather-style icons
@@ -955,7 +1060,7 @@ const PHONE_SWAP_FLIP_CSS = `
 
 function PersonGroupCard({
   person, contactDisplayAs, contactCompany, contactCity, contactState, contactZip, contactCountry, contactAddress,
-  onMove, onDelete, onRoleChange, onSavePerson, onToggleDisplayAs, avatarColor,
+  onMove, onDelete, onRoleChange, onSavePerson, onToggleDisplayAs, avatarColor, roles, onManageRoles,
 }: {
   person: { id: string; name: string; email?: string; phone1?: string; phone1Type?: string;
             phone2?: string; phone2Type?: string; company?: string; title?: string;
@@ -978,6 +1083,10 @@ function PersonGroupCard({
   // When two siblings would otherwise hash to the same palette slot,
   // the parent walks them onto distinct colors and threads them down.
   avatarColor?: string;
+  // Relationship options for the role menu (falls back to the module
+  // default). onManageRoles opens the parent's Manage Relationships modal.
+  roles?: string[];
+  onManageRoles?: () => void;
 }) {
   // Two separate dropdowns, matching the original at port 8000:
   //   • personMenu — triggered by the avatar+name region (LEFT side
@@ -1075,7 +1184,7 @@ function PersonGroupCard({
 
   const isPrimary = person.role === 'Primary';
   const role = person.role || '';
-  const otherRoles = DEFAULT_RELATIONSHIPS.filter((r) => r !== role);
+  const otherRoles = (roles || DEFAULT_RELATIONSHIPS).filter((r) => r !== role);
   const personMenuActive = personHov || personMenuOpen;
   // Display-As eye is shown ONLY when (a) this is the Primary, (b) we
   // were given a toggle handler, AND (c) both name + company are set.
@@ -1229,13 +1338,26 @@ function PersonGroupCard({
                         }}
                           onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
                           onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
-                          {r}
+                          {r === 'Primary' && STAR_PRIMARY}{r}
                         </div>
                         {i < otherRoles.length - 1 && (
                           <div style={{ height: 1, background: '#e8eaef' }} />
                         )}
                       </Fragment>
                     ))}
+                  </div>
+                  {/* Manage footer — mirrors DdManageFooter (ui.jsx 36):
+                      cog glyph + "Manage", opens the Manage Relationships
+                      modal. */}
+                  <div style={{ flexShrink: 0, borderTop: '1px solid #e8eaef', background: '#f9fafb', borderRadius: '0 0 9px 9px', overflow: 'hidden' }}>
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 16px', height: 34, cursor: 'pointer', fontSize: 12, fontWeight: 400, color: '#94a3b8', background: '#f9fafb', boxSizing: 'border-box' }}
+                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); setRoleMenuOpen(false); if (onManageRoles) onManageRoles(); }}
+                      onMouseEnter={(e) => { e.currentTarget.style.color = '#5a52e0'; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.color = '#94a3b8'; }}>
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" /></svg>
+                      <span style={{ fontSize: 12, lineHeight: 1 }}>Manage</span>
+                    </div>
                   </div>
                 </div>
               )}
