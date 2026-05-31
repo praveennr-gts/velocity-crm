@@ -339,7 +339,7 @@ export default function Dashboard() {
         });
         refresh();
       } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
-    } else {
+    } else if (r.action === 'create') {
       const newId = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : ('c_' + Math.random().toString(36).slice(2));
       const nc = {
         id: newId, displayAs: r.displayAs, ...r.person,

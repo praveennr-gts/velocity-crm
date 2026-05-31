@@ -1,21 +1,14 @@
-// MoveContactModal — moves a sub-person out of their current parent
-// contact. Two destinations:
-//   • "Make standalone"  → creates a new parent contact whose primary
-//                          is this person. Person's contactId becomes
-//                          the new contact's id.
-//   • "Move to existing" → search + pick another contact; the person's
-//                          contactId updates to that contact's id and
-//                          their role defaults to "Family Member" (the
-//                          target contact's primary stays Primary).
-//
-// PORTED from crm/js/detail-page.jsx's MoveContactModal — keeps the
-// same two-column layout (search left, results right) but simplified
-// (no multi-tab presets, no role-picker UI; defaults are sane).
+// MoveContactModal — verbatim port of crm/js/contact-form.jsx
+// MoveContactModal (lines 268-326). Renders the New Contact / Join
+// Contact flow for moving a person out of a group. Auto-collapses to a
+// simple "dissolve" view when the source group has exactly 2 people,
+// and shows a new-primary promotion dropdown when the Primary is being
+// moved out of a 3+ person group.
 
-import { useEffect, useState, useMemo, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Ic } from '../Ic';
-import AV from '../AV';
-import { TXT, TXTSUB, TXTNAME } from '../../lib/constants';
+import { TXT, TXTNAME } from '../../lib/constants';
+import { CF_STAR, CfLinkSearch, type CfContact } from './cfShared';
 
 export interface MoveContactPerson {
   id: string;
@@ -25,6 +18,7 @@ export interface MoveContactPerson {
   role?: string;
 }
 
+// Kept for back-compat with existing imports.
 export interface MoveContactTarget {
   id: string;
   name: string;
@@ -34,177 +28,110 @@ export interface MoveContactTarget {
 }
 
 export interface MoveResult {
-  mode: 'makeStandalone' | 'moveToContact';
+  action: 'makeStandalone' | 'moveToContact';
   person: MoveContactPerson;
-  targetContactId?: string;   // only for moveToContact
+  targetContactId?: string;
+  newPrimaryId?: string | null;
 }
 
 export interface MoveContactModalProps {
-  person: MoveContactPerson;
-  contacts: MoveContactTarget[];   // available targets (excluding the current contact)
-  currentContactName: string;       // for the "Moving from …" header
+  contact: CfContact;            // source contact (with people[])
+  person: MoveContactPerson;     // the person being moved
+  contacts: CfContact[];         // all contacts (for the Join search)
   onClose: () => void;
   onConfirm: (r: MoveResult) => void;
 }
 
-export default function MoveContactModal({
-  person, contacts, currentContactName, onClose, onConfirm,
-}: MoveContactModalProps) {
-  const [mounted, setMounted] = useState(false);
-  const [search, setSearch] = useState('');
-  const [picked, setPicked] = useState<MoveContactTarget | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-
+export default function MoveContactModal({ contact, person, contacts, onClose, onConfirm }: MoveContactModalProps) {
+  const [moveMode, setMoveMode] = useState<'standalone' | 'attach'>('standalone');
+  const [moveTarget, setMoveTarget] = useState<CfContact | null>(null);
+  const [newPrimary, setNewPrimary] = useState<string | null>(null);
+  const [primaryMenuOpen, setPrimaryMenuOpen] = useState(false);
+  const primaryMenuRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    requestAnimationFrame(() => setMounted(true));
-    setTimeout(() => inputRef.current?.focus(), 80);
-  }, []);
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose && onClose(); } };
+    document.addEventListener('keydown', h);
+    return () => document.removeEventListener('keydown', h);
   }, [onClose]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const list = contacts.slice().sort((a, b) => a.name.localeCompare(b.name));
-    if (!q) return list.slice(0, 25);
-    return list.filter((c) => c.name.toLowerCase().includes(q) || (c.company || '').toLowerCase().includes(q)).slice(0, 25);
-  }, [contacts, search]);
-
-  const submit = () => {
-    if (picked) onConfirm({ mode: 'moveToContact', person, targetContactId: picked.id });
+  useEffect(() => {
+    if (!primaryMenuOpen) return;
+    const h = (e: MouseEvent) => { if (primaryMenuRef.current && !primaryMenuRef.current.contains(e.target as Node)) setPrimaryMenuOpen(false); };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [primaryMenuOpen]);
+  const people = (contact && contact.people) || [];
+  const movingPrimary = person.role === 'Primary';
+  const totalPeople = people.length;
+  const needsPromotion = movingPrimary && totalPeople > 2;
+  const isDissolve = totalPeople === 2;
+  const remainingEligible = people.filter((p) => p.id !== person.id && p.role !== 'Primary');
+  const otherPerson = people.find((p) => p.id !== person.id);
+  const canConfirm = isDissolve || ((moveMode === 'standalone' || (moveMode === 'attach' && moveTarget)) && (!needsPromotion || newPrimary));
+  const handleConfirm = () => {
+    if (!canConfirm) return;
+    if (isDissolve || moveMode === 'standalone') onConfirm({ action: 'makeStandalone', person, newPrimaryId: newPrimary });
+    else if (moveTarget) onConfirm({ action: 'moveToContact', person, targetContactId: moveTarget.id, newPrimaryId: newPrimary });
   };
-  const submitStandalone = () => onConfirm({ mode: 'makeStandalone', person });
-
+  const HC = '#94a3b8';
   return (
-    <div onClick={onClose} style={{
-      position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      zIndex: 1500, padding: 24,
-      opacity: mounted ? 1 : 0, transition: 'opacity .25s ease-out',
-    }}>
-      <div onClick={(e) => e.stopPropagation()} style={{
-        background: '#fff', borderRadius: 14, width: '100%', maxWidth: 560,
-        maxHeight: 'calc(100vh - 48px)', display: 'flex', flexDirection: 'column',
-        overflow: 'hidden', boxShadow: '0 30px 80px rgba(0,0,0,.35)',
-        transform: mounted ? 'scale(1)' : 'scale(.96) translateY(-8px)',
-        transition: 'transform .3s cubic-bezier(.2,.9,.3,1.05)',
-      }}>
-        {/* Header */}
-        <div style={{
-          padding: '14px 18px', background: '#5a52e0', color: '#fff',
-          display: 'flex', alignItems: 'center', gap: 8,
-        }}>
-          <Ic name="Link" size={16} />
-          <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase' }}>Move Contact</span>
-          <div style={{ flex: 1 }} />
-          <div onClick={onClose} style={{ cursor: 'pointer', opacity: .85, display: 'flex', padding: 2 }}>
-            <Ic name="X" size={15} />
-          </div>
+    <div style={{ position: 'fixed', inset: 0, zIndex: 1200, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', background: 'rgba(0,0,0,.35)', paddingTop: 'max(16px, calc(50vh - 160px))' }} onClick={onClose}>
+      <div style={{ width: 400, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', overflow: 'visible' }} onClick={(e) => e.stopPropagation()}>
+        <div style={{ background: '#5a52e0', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8, borderRadius: '12px 12px 0 0' }}>
+          <Ic name="LogOut" size={16} style={{ color: '#fff' }} />
+          <span style={{ fontSize: 13, fontWeight: 700, color: '#fff', letterSpacing: '.5px', textTransform: 'uppercase' }}>Move Contact</span>
+          <div style={{ marginLeft: 'auto', cursor: 'pointer', color: 'rgba(255,255,255,.85)', display: 'flex', borderRadius: 4, padding: 2 }} onMouseEnter={(e) => { e.currentTarget.style.color = '#fff'; e.currentTarget.style.background = 'rgba(255,255,255,.15)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,.85)'; e.currentTarget.style.background = 'transparent'; }} onClick={onClose}><Ic name="X" size={15} /></div>
         </div>
-
-        {/* Person being moved */}
-        <div style={{ padding: '14px 18px', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <AV name={person.name} size={36} />
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: TXTNAME }}>{person.name}</div>
-            <div style={{ fontSize: 11, color: TXTSUB }}>
-              Moving from <strong style={{ color: TXT }}>{currentContactName}</strong>
-              {person.role && <> · <span>{person.role}</span></>}
-            </div>
+        {!isDissolve && (
+          <div style={{ display: 'flex', borderBottom: '1px solid #b0b8c4', flexShrink: 0 }}>
+            {([
+              { key: 'standalone', label: 'New Contact', icon: 'TabUser', iconSize: 13, filled: true },
+              { key: 'attach', label: 'Join Contact', icon: 'Link', iconSize: 12, filled: false },
+            ] as const).map((t, idx, arr) => {
+              const a = moveMode === t.key;
+              const iconEl = t.filled
+                ? <Ic name={t.icon} size={t.iconSize} />
+                : <svg width={t.iconSize} height={t.iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={a ? '2.8' : '2'} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71" /></svg>;
+              return (
+                <div key={t.key} onClick={() => setMoveMode(t.key)} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '12px 8px', cursor: 'pointer', fontSize: 10, fontWeight: a ? 700 : 600, color: a ? '#5a52e0' : '#64748b', background: a ? '#ede9fe' : '#eceef2', letterSpacing: '.3px', textTransform: 'uppercase', transition: 'all .15s', borderRight: idx < arr.length - 1 ? '1px solid #b0b8c4' : 'none', gap: 6, lineHeight: 1 }} onMouseEnter={(e) => { if (!a) e.currentTarget.style.background = '#e2e5eb'; }} onMouseLeave={(e) => { if (!a) e.currentTarget.style.background = '#eceef2'; }}>{iconEl}{t.label}</div>
+              );
+            })}
           </div>
-        </div>
-
-        {/* Make Standalone option */}
-        <div onClick={submitStandalone} style={{
-          padding: '12px 18px', borderBottom: '1px solid #e2e8f0', display: 'flex',
-          alignItems: 'center', gap: 10, cursor: 'pointer',
-          transition: 'background .12s',
-        }}
-          onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
-          onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>
-          <div style={{
-            width: 32, height: 32, borderRadius: '50%', background: '#eef0ff',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            flexShrink: 0,
-          }}>
-            <Ic name="User" size={16} style={{ color: '#5a52e0' }} />
-          </div>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: TXTNAME }}>Make standalone contact</div>
-            <div style={{ fontSize: 11, color: TXTSUB, marginTop: 2 }}>Creates a new contact with {person.name} as primary.</div>
-          </div>
-          <Ic name="ChevronRight" size={14} style={{ color: TXTSUB }} />
-        </div>
-
-        {/* Search */}
-        <div style={{ padding: '12px 18px 8px', background: '#f8fafc' }}>
-          <div style={{ fontSize: 10, color: TXTSUB, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.3px', marginBottom: 8 }}>
-            Or move to existing contact
-          </div>
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 8,
-            background: '#fff', border: '1px solid #d4d4e8', borderRadius: 6, padding: '0 10px', height: 32,
-          }}>
-            <Ic name="Search" size={14} style={{ color: TXTSUB }} />
-            <input ref={inputRef} value={search} onChange={(e) => setSearch(e.target.value)}
-                   placeholder="Search contacts…"
-                   style={{ flex: 1, border: 'none', outline: 'none', fontSize: 13, color: TXT, background: 'transparent' }} />
-          </div>
-        </div>
-
-        {/* Results */}
-        <div style={{ flex: 1, overflowY: 'auto', minHeight: 120, maxHeight: 320 }}>
-          {filtered.length === 0 && (
-            <div style={{ padding: 30, textAlign: 'center', color: TXTSUB, fontSize: 12 }}>
-              {search ? `No contacts match "${search}"` : 'No other contacts available.'}
-            </div>
+        )}
+        <div style={{ padding: '20px 24px', textAlign: 'center', boxSizing: 'border-box' }}>
+          {isDissolve ? (
+            <>
+              <div style={{ display: 'inline-block', textAlign: 'left', marginBottom: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}><span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 14, flexShrink: 0 }}>{CF_STAR}</span><div style={{ fontSize: 12, fontWeight: 600, color: HC, letterSpacing: '.3px' }}>{person.name || 'Contact'}</div></div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 14, flexShrink: 0, color: '#94a3b8' }}><Ic name="Link" size={12} /></span><div style={{ fontSize: 12, fontWeight: 600, color: HC, letterSpacing: '.3px' }}>{otherPerson?.name || 'Contact'}</div></div>
+              </div>
+              <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>Dissolve Group &amp; Create Two Separate Contacts?</div>
+            </>
+          ) : (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 14 }}>{movingPrimary && CF_STAR}<div style={{ fontSize: 12, fontWeight: 700, color: '#5a52e0', letterSpacing: '.3px' }}>{person.name || 'Contact'}</div></div>
+              {moveMode === 'standalone'
+                ? <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>Move from this Group &amp; Create a New Contact?</div>
+                : <div style={{ textAlign: 'left', maxWidth: 260, margin: '0 auto' }}><div style={{ fontSize: 12, color: '#64748b', marginBottom: 8, textAlign: 'center' }}>Move from this Group to Selected Contact</div><CfLinkSearch contacts={(contacts || []).filter((cc) => cc.id !== contact.id)} onSelect={(cc) => setMoveTarget(cc)} linkContact={moveTarget} onClear={() => setMoveTarget(null)} /></div>}
+            </>
           )}
-          {filtered.map((t) => {
-            const isPicked = picked?.id === t.id;
+          {needsPromotion && (() => {
+            const sel = remainingEligible.find((p) => p.id === newPrimary);
             return (
-              <div key={t.id} onClick={() => setPicked(t)} style={{
-                padding: '10px 18px', display: 'flex', alignItems: 'center', gap: 10,
-                cursor: 'pointer', background: isPicked ? '#eef0ff' : 'transparent',
-                borderBottom: '1px solid #f1f5f9',
-                transition: 'background .12s',
-              }}
-                onMouseEnter={(e) => { if (!isPicked) e.currentTarget.style.background = '#f8fafc'; }}
-                onMouseLeave={(e) => { if (!isPicked) e.currentTarget.style.background = 'transparent'; }}>
-                <AV name={t.displayAs === 'company' && t.company ? t.company : t.name} size={28} />
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: TXTNAME }}>
-                    {t.displayAs === 'company' && t.company ? t.company : t.name}
+              <div style={{ textAlign: 'left', maxWidth: 260, margin: '16px auto 0' }}>
+                <div style={{ fontSize: 12, color: '#64748b', marginBottom: 6, textAlign: 'center' }}>Select New Primary Contact for the Group</div>
+                <div className="fdd" ref={primaryMenuRef} style={{ position: 'relative' }}>
+                  <div className={'ftrig' + (primaryMenuOpen ? ' open' : '')} onClick={() => setPrimaryMenuOpen(!primaryMenuOpen)} style={{ cursor: 'pointer' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>{sel ? CF_STAR : <Ic name="TabUser" size={13} style={{ color: '#94a3b8' }} />}<span style={{ fontSize: 12, color: sel ? TXTNAME : '#94a3b8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sel ? sel.name : 'Select'}</span></div>
+                    <Ic name="ChevronDown" size={13} style={{ color: '#94a3b8', flexShrink: 0, transform: primaryMenuOpen ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />
                   </div>
-                  <div style={{ fontSize: 10.5, color: TXTSUB }}>
-                    {t.displayAs === 'company' && t.company ? t.name : ''}
-                    {t.peopleCount && t.peopleCount > 1 ? `${t.displayAs === 'company' ? ' · ' : ''}${t.peopleCount} people` : ''}
-                  </div>
+                  {primaryMenuOpen && <div className="fmenu">{remainingEligible.map((p) => <div key={p.id} className="fopt" onClick={() => { setNewPrimary(p.id); setPrimaryMenuOpen(false); }} style={{ color: newPrimary === p.id ? '#8b5cf6' : TXT, fontWeight: newPrimary === p.id ? 600 : 400, display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0, color: '#94a3b8' }}><Ic name="Link" size={12} /></span><span style={{ flex: 1 }}>{p.name || 'Unnamed'}</span>{p.role && <span style={{ fontSize: 10, fontWeight: 600, color: '#94a3b8', flexShrink: 0 }}>{p.role}</span>}</div>)}</div>}
                 </div>
-                {isPicked && <Ic name="CheckCircle" size={16} style={{ color: '#5a52e0' }} />}
               </div>
             );
-          })}
+          })()}
         </div>
-
-        {/* Footer */}
-        <div style={{
-          padding: '12px 18px', display: 'flex', gap: 8, alignItems: 'center',
-          borderTop: '1px solid #e2e8f0', background: '#f8fafc',
-        }}>
-          <div style={{ flex: 1 }} />
-          <button onClick={onClose} style={{
-            height: 32, padding: '0 14px', borderRadius: 6,
-            background: 'transparent', border: '1px solid #d4d4e8', color: TXTNAME,
-            fontSize: 12, fontWeight: 600, cursor: 'pointer',
-          }}>Cancel</button>
-          <button onClick={submit} disabled={!picked} style={{
-            height: 32, padding: '0 16px', borderRadius: 6,
-            background: picked ? '#5a52e0' : '#cbd5e1', border: 'none', color: '#fff',
-            fontSize: 12, fontWeight: 700, cursor: picked ? 'pointer' : 'not-allowed',
-            letterSpacing: '.3px',
-          }}>Move</button>
+        <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <button disabled={!canConfirm} style={{ height: 32, width: 96, padding: 0, borderRadius: 6, border: '1px solid ' + (canConfirm ? '#d5d9e2' : '#eceef3'), background: '#fff', fontSize: 11, fontWeight: 600, color: canConfirm ? '#a0a8b8' : '#cbd5e1', cursor: canConfirm ? 'pointer' : 'not-allowed', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s', letterSpacing: '.04em', textTransform: 'uppercase', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} onMouseEnter={(e) => { if (!canConfirm) return; e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = '#5a52e0'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = canConfirm ? '#a0a8b8' : '#cbd5e1'; e.currentTarget.style.borderColor = canConfirm ? '#d5d9e2' : '#eceef3'; }} onClick={handleConfirm}>{isDissolve ? 'Move' : (moveMode === 'standalone' ? 'Move' : 'Join')}</button>
         </div>
       </div>
     </div>
