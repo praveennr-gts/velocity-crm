@@ -202,8 +202,12 @@ export function sortC<T extends Record<string, unknown>>(list: T[], key: string,
 // the StatusCell, StatusPick (dashboard), and StatusFilter (list-view
 // header). Keeping it here means a future tweak (e.g. inset shadow)
 // only changes one place.
+// Rounded SQUARE (3px) — deliberately not a circle. Now that avatars are
+// colored circles, a colored circular status dot read as related to them;
+// the rounded square (matching the old app's `.stdot`) keeps "status" a
+// visually distinct token. See velocity_crm.html `.stdot{border-radius:3px}`.
 export const sDotStyle = (status: string, size = 8): CSSProperties => ({
-  width: size, height: size, borderRadius: '50%',
+  width: size, height: size, borderRadius: 3,
   background: sColor(status), flexShrink: 0,
   boxShadow: '0 0 0 1px rgba(0,0,0,.04)',
 });

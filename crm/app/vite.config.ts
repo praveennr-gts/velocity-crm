@@ -32,6 +32,27 @@ export default defineConfig({
   server: {
     port: 5174,
     host: true,
+    // File-watching over the bind mount. The project root lives in a
+    // OneDrive folder bind-mounted into the velocity-app container on
+    // Windows/Docker Desktop, where native inotify events do NOT propagate
+    // across the mount. Without polling, Vite never sees edits — HMR never
+    // fires and even a full reload serves a stale in-memory transform, so
+    // every change needs a container restart (the bug this fixes). Polling
+    // sidesteps inotify by stat-ing files on an interval.
+    //
+    // Default ON so it "just works" for everyone running the dockerised dev
+    // server (the team's standard). The only cost is a little CPU for a dev
+    // running Vite on a NATIVE filesystem with working inotify — they can
+    // opt out with VITE_POLL=0. interval 300ms ≈ instant-feeling HMR without
+    // hammering the CPU.
+    watch: {
+      usePolling: process.env.VITE_POLL !== '0',
+      interval: 300,
+    },
+    // The HMR websocket the browser connects back to. Pin it to the mapped
+    // host port (5174) so the browser reconnects correctly through the
+    // container's port mapping and HMR updates actually push through.
+    hmr: { clientPort: 5174 },
     // Dev-mode proxy to Jeya's CRM API. In production nginx handles
     // the /api → :3000 rewrite (see his backend brief).
     //

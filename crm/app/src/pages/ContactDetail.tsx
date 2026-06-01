@@ -31,7 +31,7 @@
 // page so the user can navigate back.
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic, ActIc } from '../components/Ic';
 import PhI from '../components/PhI';
@@ -116,6 +116,17 @@ function useContactById(id?: string) {
 export default function ContactDetail() {
   const { id } = useParams<{ id: string }>();
   const nav = useNavigate();
+  const location = useLocation();
+  // Scroll-to-person: when the list view's group popup links to a specific
+  // person, it navigates with { state: { scrollToPerson } }. We snapshot that
+  // id once into a ref (so a later refetch / re-render can't re-trigger it),
+  // pad the people column with 50vh of bottom space so even the last person
+  // can reach the top, then smooth-scroll that card to 28px below the scroll
+  // container's top — matching detail-page.jsx lines 514/517-518.
+  const scrollToPersonRef = useRef<string | null>(
+    (location.state as { scrollToPerson?: string } | null)?.scrollToPerson ?? null,
+  );
+  const [scrollPad, setScrollPad] = useState<boolean>(() => !!scrollToPersonRef.current);
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['contact', id] });
   const { data, isLoading } = useContactById(id);
@@ -190,6 +201,40 @@ export default function ContactDetail() {
     prevRects.current = {};
     prevOrder.current = '';
   });
+  // Scroll-to-person: once the contact's data has loaded and the people cards
+  // are in the DOM, smooth-scroll the targeted person's card to 28px below the
+  // scroll container's top, then clear the request. Keyed on `data` (not a
+  // fixed timer like detail-page.jsx line 514) because our contact arrives via
+  // React Query and may resolve async. Placed here — above the loading/early
+  // returns — so the hook order stays stable across renders.
+  useEffect(() => {
+    const pid = scrollToPersonRef.current;
+    if (!pid || !peopleContainerRef.current) return;
+    const t = setTimeout(() => {
+      const container = peopleContainerRef.current;
+      const el = container?.querySelector<HTMLElement>('[data-pid="' + pid + '"]');
+      if (!el) { setScrollPad(false); scrollToPersonRef.current = null; return; }
+      scrollToPersonRef.current = null;
+      let sp: HTMLElement | null = el.parentElement;
+      while (sp) {
+        const s = getComputedStyle(sp);
+        if (s.overflow === 'auto' || s.overflowY === 'auto' || s.overflow === 'scroll' || s.overflowY === 'scroll') break;
+        sp = sp.parentElement;
+      }
+      if (sp) {
+        // 28px top margin — matches the scroll container's side padding and
+        // the inter-card gap (both 28px), so the targeted card lands with the
+        // same breathing room on top as the cards have left/right. With gap ==
+        // margin, the previous card's body bottom lands exactly at the top edge
+        // (hidden); only its near-invisible 0.04-alpha shadow could graze it.
+        const offset = el.getBoundingClientRect().top - sp.getBoundingClientRect().top + sp.scrollTop - 28;
+        sp.scrollTo({ top: offset, behavior: 'smooth' });
+      } else {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 60);
+    return () => clearTimeout(t);
+  }, [id, data]);
   // Editable Type / Source lists for the hero dropdowns' "Manage" footer.
   // Seeded from the constants; local-only (not persisted to the backend),
   // matching detail-page.jsx's localTypes/localSources. `manageField`
@@ -512,7 +557,7 @@ export default function ContactDetail() {
           // lib/helpers.
           const groupColors = groupAvatarColors(people.map((p) => p.name));
           return (
-          <div ref={peopleContainerRef} style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+          <div ref={peopleContainerRef} style={{ display: 'flex', flexDirection: 'column', gap: 28, paddingBottom: scrollPad ? '50vh' : 0 }}>
             {/* Multi-person rendering — one 3-column card row per
                 person in the group, ordered with Primary first.
                 Each row gets a role badge + per-person 3-dot menu.
@@ -1862,7 +1907,7 @@ function HeroDropdown({
           transition: 'background .15s',
           justifyContent: centered ? 'center' : 'flex-start',
         }}>
-        {dotColor && <span style={{ width: 9, height: 9, borderRadius: '50%', background: dotColor, flexShrink: 0, marginTop: -1 }} />}
+        {dotColor && <span style={{ width: 9, height: 9, borderRadius: 3, background: dotColor, flexShrink: 0, marginTop: -1 }} />}
         {icon && <span style={{ display: 'inline-flex', alignItems: 'center', color: 'rgba(255,255,255,.7)', fontSize: 0 }}>{icon}</span>}
         <span style={{
           fontSize: 11, fontWeight: 600, color: '#fff',
@@ -1922,7 +1967,7 @@ function HeroDropdown({
                 )}
                 {dotFn && (isNone
                   ? <span style={{ display: 'inline-block', width: 9, height: 9, flexShrink: 0 }} />
-                  : (dc && <span style={{ width: 9, height: 9, borderRadius: '50%', background: dc, flexShrink: 0 }} />))}
+                  : (dc && <span style={{ width: 9, height: 9, borderRadius: 3, background: dc, flexShrink: 0 }} />))}
                 <span style={{
                   fontSize: 11, fontWeight: multi && on ? 600 : 400,
                   color: multi && on ? '#F4BD58' : (isNone ? 'rgba(255,255,255,.45)' : 'rgba(255,255,255,.75)'),

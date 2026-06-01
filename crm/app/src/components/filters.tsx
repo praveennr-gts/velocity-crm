@@ -18,7 +18,7 @@
 // they work for the union of (status string), (type string), (tag
 // string), (source string) — all just string[].
 
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState, useEffect, useMemo } from 'react';
 import { Ic } from './Ic';
 import { useDrop } from '../lib/useDrop';
 import SDot from './SDot';
@@ -169,22 +169,146 @@ export function MultiFilter({ label, options, selected, onChange }: {
   );
 }
 
-// SearchBox — left-most element of the filter bar. Triggers the
-// parent's `search` state which then filters the contacts list. Less
-// elaborate than the original's typeahead suggest popup; that's
-// covered by a second-pass commit when the typeahead is needed.
-export function SearchBox({ search, setSearch }: { search: string; setSearch: (v: string) => void }) {
+// SearchBox — left-most element of the filter bar. PORTED VERBATIM from
+// crm/js/filters.jsx (lines 36-46): typeahead "suggest" popup that walks
+// each contact AND its sub-people (c.people) so secondary household / group
+// members are discoverable by search — not just the primary. Each result is
+// tagged matchType 'primary' | 'secondary'; the parent's onSelect decides what
+// to do (the Contacts page opens the inline group popup focused on a matched
+// secondary person). Min 3 chars; first 8 matches shown.
+//
+// Backward-compatible: when `contacts`/`onSelect` are omitted the box behaves
+// as a plain filter input (no suggest menu), so callers that only need the
+// search string keep working.
+const STAR_S = (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="#F4BD58" stroke="none" style={{ flexShrink: 0 }}>
+    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+  </svg>
+);
+
+function HlText({ text, query }: { text: string; query: string }) {
+  if (!query || !text) return <span>{text}</span>;
+  const idx = text.toLowerCase().indexOf(query.toLowerCase());
+  if (idx === -1) return <span style={{ fontWeight: 400 }}>{text}</span>;
   return (
-    <div className="sw">
-      <div className="sb">
+    <span style={{ fontWeight: 400 }}>
+      {text.slice(0, idx)}
+      <strong style={{ fontWeight: 700 }}>{text.slice(idx, idx + query.length)}</strong>
+      {text.slice(idx + query.length)}
+    </span>
+  );
+}
+
+export type SbPerson = { id: string; name?: string; company?: string; role?: string; phone1?: string; phone1Type?: string };
+export type SbContact = { id: string; name: string; company?: string; displayAs?: string; email?: string; people?: SbPerson[] };
+export type SearchResult = {
+  id: string;
+  contact: SbContact;
+  matchType: 'primary' | 'secondary';
+  matchedName: string;
+  contextLine: string;
+  isPrimary: boolean;
+  person?: SbPerson;
+};
+
+export function SearchBox({ search, setSearch, contacts, onSelect }: {
+  search: string;
+  setSearch: (v: string) => void;
+  contacts?: SbContact[];
+  onSelect?: (contact: SbContact, result: SearchResult) => void;
+}) {
+  const r = useRef<HTMLDivElement | null>(null);
+  const [f, setF] = useDrop(r);
+  const MIN_CHARS = 3;
+  const list = contacts || [];
+
+  const sg = useMemo<SearchResult[]>(() => {
+    const q = search.trim().toLowerCase();
+    if (!q || q.length < MIN_CHARS || !f) return [];
+    const results: SearchResult[] = [];
+    const isCompany = (c: SbContact) => c.displayAs === 'company';
+    list.forEach((c) => {
+      const people = c.people && c.people.length ? c.people : null;
+      const primary = people ? people.find((p) => p.role === 'Primary') : null;
+      const companyDisplay = isCompany(c);
+      if (people) {
+        let primaryMatched = false;
+        people.forEach((p) => {
+          const nm = (p.name || '').toLowerCase();
+          const co2 = (p.company || '').toLowerCase();
+          if (nm.includes(q) || co2.includes(q)) {
+            const isP = p.role === 'Primary';
+            if (isP) primaryMatched = true;
+            if (isP && companyDisplay && p.company) {
+              results.push({ id: c.id + '-' + p.id, contact: c, matchType: 'primary', matchedName: p.company, contextLine: p.name || '', isPrimary: true });
+            } else {
+              results.push({ id: c.id + '-' + p.id, contact: c, matchType: isP ? 'primary' : 'secondary', matchedName: p.name || 'Unnamed', contextLine: isP ? (p.company || '') : (primary ? (primary.name || '') : c.name), isPrimary: isP, person: p });
+            }
+          }
+        });
+        if (!primaryMatched && (c.company || '').toLowerCase().includes(q)) {
+          if (companyDisplay) {
+            results.push({ id: c.id + '-co', contact: c, matchType: 'primary', matchedName: c.company || '', contextLine: primary ? (primary.name || '') : c.name, isPrimary: true });
+          } else if (primary) {
+            results.push({ id: c.id + '-' + primary.id, contact: c, matchType: 'primary', matchedName: primary.name || 'Unnamed', contextLine: c.company || '', isPrimary: true });
+          }
+        }
+      } else {
+        const nm = c.name.toLowerCase();
+        const co = (c.company || '').toLowerCase();
+        if (nm.includes(q) || co.includes(q)) {
+          if (companyDisplay && c.company) {
+            results.push({ id: c.id + '-p', contact: c, matchType: 'primary', matchedName: c.company, contextLine: c.name, isPrimary: true });
+          } else {
+            results.push({ id: c.id + '-p', contact: c, matchType: 'primary', matchedName: c.name, contextLine: c.company || '', isPrimary: true });
+          }
+        }
+      }
+    });
+    return results.slice(0, 8);
+  }, [search, list, f]);
+
+  const sh = f && search.trim().length >= MIN_CHARS && sg.length > 0;
+  const q = search.trim();
+  const [foc, setFoc] = useState(false);
+
+  return (
+    <div className="sw" ref={r}>
+      <div className={'sb' + (sh ? ' sopen' : '')}>
         <Ic name="Search" size={16} />
-        <input placeholder="Name or Company" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input
+          placeholder={foc ? '' : 'Name or Company'}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          onFocus={() => { setFoc(true); setF(true); }}
+          onBlur={() => setFoc(false)}
+          onKeyDown={(e) => { if (e.key === 'Enter') { setF(false); (e.target as HTMLInputElement).blur(); } }}
+        />
         {search && (
-          <span className="fclear" onClick={() => setSearch('')}>
+          <span className="fclear" onClick={() => { setSearch(''); setF(false); }}>
             <Ic name="X" size={14} />
           </span>
         )}
       </div>
+      {sh && (
+        <div className="smenu">
+          {sg.map((r2) => (
+            <div key={r2.id} className="sitem" onClick={() => { if (onSelect) { onSelect(r2.contact, r2); setF(false); } else { setSearch(r2.matchedName); setF(false); } }}>
+              <div style={{ width: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                {r2.matchType === 'primary' ? STAR_S : <Ic name="Link" size={12} style={{ color: '#94a3b8' }} />}
+              </div>
+              <div style={{ minWidth: 0, flex: 1, overflow: 'hidden' }}>
+                <div style={{ color: TXTNAME, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <HlText text={r2.matchedName} query={q} />
+                </div>
+                {r2.contextLine && (
+                  <div style={{ fontSize: 10, color: TXTSUB, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 1, lineHeight: 1.3 }}>{r2.contextLine}</div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

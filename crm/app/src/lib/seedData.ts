@@ -13,6 +13,7 @@
 import type { ContactRow, ActivityMap } from '../components/dashboard/ScheduleSection';
 import type { InboxItem } from '../components/dashboard/InboxSection';
 import type { Lead } from '../components/dashboard/WebsiteLeadsSection';
+import type { SyncContact } from '../components/SyncBoard';
 
 // Generate dates relative to today so the dashboard's "today" / overdue
 // indicators behave like a fresh install. Returns YYYY-MM-DD.
@@ -243,6 +244,39 @@ export const SEED_INBOX: InboxItem[] = [
   { id: 'i_5', dt: dtOffset(1, 14,  0), channel: 'email', subtype: 'Received', contactName: 'David Park',      email: 'dpark@example.com',   subject: 'Pricing on the duplex',  snippet: "We're thinking $2.4M. Can we discuss tomorrow morning?",                       source: 'gmail',   msgId: 'm4' },
   { id: 'i_6', dt: dtOffset(2, 18,  2), channel: 'text',  subtype: 'Received', contactName: 'Hannah Lee',      email: 'hannah.l@example.com', subject: '',                     snippet: "Thanks for sending those over. I'll review tonight and call you in the morning.", source: 'gmail',   msgId: 'm5' },
   { id: 'i_7', dt: dtOffset(2,  9, 30), channel: 'lead',  subtype: 'Lead',     contactName: 'Omar Hassan',     email: 'o.hassan@example.com', subject: '',                     listing: '77 Beacon Ave, Austin, TX', snippet: "Investment property inquiry — what's the cap rate on this one?",               source: 'website' },
+];
+
+// Sync — provider contacts (e.g. Google / Outlook records) that have
+// NOT yet been imported into the CRM. These populate the "Synced" rail
+// in the Sync Contacts view; the user drags them into the status columns
+// to import. `updatedAt` is an ISO timestamp (provider last-modified)
+// used by the card's relative-date label. A couple have `people[]` so
+// the multi-person import path is testable too.
+export const SEED_SYNC_CONTACTS: SyncContact[] = [
+  { id: 's_1',  name: 'Gregory Sutton',  company: 'Sutton & Vale Architects', phone1: '(555) 201-3344', updatedAt: dtOffset(0, 9, 12) },
+  { id: 's_2',  name: 'Priya Nair',      company: '',                          phone1: '(555) 202-7781', updatedAt: dtOffset(0, 14, 5) },
+  { id: 's_3',  name: 'Daniel Foster',   company: 'Foster Holdings LLC',       phone1: '(555) 203-1190', updatedAt: dtOffset(1, 11, 40) },
+  { id: 's_4',  name: 'Aisha Rahman',    company: '',                          phone1: '(555) 204-6620', updatedAt: dtOffset(2, 16, 25) },
+  { id: 's_5',  name: 'Carlos Mendez',   company: 'Mendez Construction',       phone1: '(555) 205-8852', updatedAt: dtOffset(3, 8, 50) },
+  { id: 's_6',  name: 'Rebecca Stone',   company: '',                          phone1: '(555) 206-3315', updatedAt: dtOffset(4, 13, 10) },
+  { id: 's_7',  name: 'Victor Cho',      company: 'Cho Capital Partners',      phone1: '(555) 207-9924', updatedAt: dtOffset(6, 10, 0) },
+  { id: 's_8',  name: 'Linda Park',      company: '',                          phone1: '(555) 208-4471', updatedAt: dtOffset(8, 15, 35) },
+  {
+    id: 's_9', name: 'Frank Delgado', company: 'Delgado Family Trust', phone1: '(555) 209-7700', updatedAt: dtOffset(10, 9, 45),
+    people: [
+      { id: 'sp_frank', name: 'Frank Delgado', role: 'Primary' },
+      { id: 'sp_rosa',  name: 'Rosa Delgado',  role: 'Spouse' },
+    ],
+  },
+  { id: 's_10', name: 'Yuki Tanaka',     company: '',                          phone1: '(555) 210-2218', updatedAt: dtOffset(13, 12, 20) },
+];
+
+// Dismissed — provider contacts the user has explicitly skipped. They
+// live in the Dismissed view (toggled from the Sync toolbar) and can be
+// restored back to the Synced rail.
+export const SEED_DISMISSED_CONTACTS: SyncContact[] = [
+  { id: 's_d1', name: 'Marvin Pratt',  company: 'Pratt & Sons Plumbing', phone1: '(555) 301-1102', updatedAt: dtOffset(5, 11, 0) },
+  { id: 's_d2', name: 'Theresa Quinn', company: '',                       phone1: '(555) 302-6647', updatedAt: dtOffset(9, 16, 30) },
 ];
 
 // Demo mode — when on, the dashboard + inbox loaders return the full
