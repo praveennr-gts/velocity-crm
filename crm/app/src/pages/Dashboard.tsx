@@ -13,7 +13,7 @@ import ContactForm, { type ContactFormResult } from '../components/modals/Contac
 import EmailComposer, { type EmailActivityRecord } from '../components/modals/EmailComposer';
 import { TYPES } from '../lib/constants';
 import { vApi } from '../api/client';
-import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_LEADS, SEED_INBOX } from '../lib/seedData';
+import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_LEADS, SEED_INBOX, isDemoMode, mergeActivityMaps } from '../lib/seedData';
 
 // Dashboard — all four sections live with full interactivity:
 //  • Stat strip + Active Clients (with inline edit on Status/Type) +
@@ -64,11 +64,14 @@ function useStats() {
 }
 
 function useDashboardData() {
+  const demo = isDemoMode();
   return useQuery({
-    queryKey: ['dashboard', 'data'],
+    queryKey: ['dashboard', 'data', demo],
     queryFn: async (): Promise<{
       contacts: ContactRow[]; activities: ActivityMap; inbox: InboxItem[]; leads: Lead[];
     }> => {
+      // Fetch the live backend first (empty on failure).
+      let real: { contacts: ContactRow[]; activities: ActivityMap; inbox: InboxItem[]; leads: Lead[] };
       try {
         const [contactsRes, activitiesRes, leadsRes] = await Promise.all([
           vApi.getContacts({ from: 0, to: 200 }),
@@ -84,20 +87,26 @@ function useDashboardData() {
           if (!cid) continue;
           (activities[cid] ||= []).push(a as never);
         }
-        const inbox: InboxItem[] = [];
         const leads = (leadsRes as { items?: Lead[] }).items ?? [];
-        // Fallback to seed data when API returns empty — same shape,
-        // same field names. Once the backend has real contacts, the
-        // seed automatically stops being used.
-        if (contacts.length === 0) {
-          return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES, inbox: SEED_INBOX, leads: SEED_LEADS };
-        }
-        return { contacts, activities, inbox, leads };
+        real = { contacts, activities, inbox: [], leads };
       } catch {
-        // Backend unreachable — full seed fallback so the dev preview
-        // still has something to look at.
+        real = { contacts: [], activities: {}, inbox: [], leads: [] };
+      }
+      // Demo mode (?demo=1, sticky): MERGE the seed demo dataset on top of
+      // the live data so the dashboard shows demo AND real together.
+      if (demo) {
+        return {
+          contacts: [...SEED_CONTACTS, ...real.contacts],
+          activities: mergeActivityMaps(SEED_ACTIVITIES, real.activities),
+          inbox: [...SEED_INBOX, ...real.inbox],
+          leads: [...SEED_LEADS, ...real.leads],
+        };
+      }
+      // Not in demo and backend empty → seed fallback so the preview isn't blank.
+      if (real.contacts.length === 0) {
         return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES, inbox: SEED_INBOX, leads: SEED_LEADS };
       }
+      return real;
     },
   });
 }
@@ -368,11 +377,9 @@ export default function Dashboard() {
         inbox={inbox}
         setInbox={setInbox}
         contacts={contacts}
+        activities={activities}
         onViewContact={(c) => { navigate('/contacts/' + c.id); }}
-        onLogActivity={(a) => {
-          const c = contacts.find((x) => x.id === a.cid);
-          if (c) openLogModal(c, a as unknown as ActivityRow);
-        }}
+        onLogActivity={handleActivitySaved}
       />
 
       <ScheduleSection
