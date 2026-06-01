@@ -43,7 +43,7 @@ import EmailComposer, { type EmailActivityRecord } from '../components/modals/Em
 import TagIconBtn from '../components/TagIconBtn';
 import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES } from '../lib/constants';
 import { fmtD, sColor } from '../lib/helpers';
-import { vApi } from '../api/client';
+import { vApi, vDotnetApi, type ApiTask, type ApiDeal, type ApiContactNote } from '../api/client';
 import { SEED_CONTACTS, SEED_ACTIVITIES } from '../lib/seedData';
 import type { ContactRow, ActivityRow } from '../components/dashboard/ScheduleSection';
 
@@ -356,20 +356,11 @@ export default function ContactDetail() {
         {tab === 'activity' && <ActivityTab activities={acts} />}
 
         {tab === 'notes' && (
-          <NotesTab
-            value={(c as { notes?: string }).notes || ''}
-            onSave={(v) => saveField('notes', v)}
-          />
+          <NotesTab contactId={c.id} onToast={setToastMsg} />
         )}
 
         {tab === 'tasks' && (
-          <TasksTab
-            tasks={acts.filter((a) => a.t === 'Task')}
-            onComplete={async (a) => {
-              try { await vApi.updateActivity(a.id, { sub: 'Completed', status: 'completed' }); refresh(); setToastMsg('Task completed'); }
-              catch (e) { setToastMsg('Update failed: ' + (e instanceof Error ? e.message : '')); }
-            }}
-          />
+          <TasksTab contactId={c.id} onToast={setToastMsg} />
         )}
 
         {tab === 'tags' && (
@@ -390,10 +381,10 @@ export default function ContactDetail() {
 
         {tab === 'events'    && <EventsTab    activities={acts} />}
         {tab === 'campaigns' && <CampaignsTab />}
-        {tab === 'deals'     && <DealsTab     />}
+        {tab === 'deals'     && <DealsTab contactId={c.id} onToast={setToastMsg} />}
 
-        {tab !== 'contact' && tab !== 'activity' && tab !== 'notes' && tab !== 'tags' && tab !== 'tasks'
-         && tab !== 'events' && tab !== 'campaigns' && tab !== 'deals' && (
+        {tab !== 'contact' && tab !== 'activity' && tab !== 'notes' && tab !== 'tags'
+         && tab !== 'tasks' && tab !== 'events' && tab !== 'campaigns' && tab !== 'deals' && (
           <TabPlaceholder tab={tab} />
         )}
       </div>
@@ -977,38 +968,63 @@ function CampaignsTab() {
 }
 
 // ── Deals tab ──────────────────────────────────────────────
-// Simplified port — the original has its own Add Deal modal with
-// custom card-style fields (separate ~250 line component). This
-// version renders the same table layout + lifecycle pills; "+ Deal"
-// shows a toast for now (modal port lands later).
-interface Deal {
-  id: string;
-  name: string;
-  property: string;
-  type: 'Buy' | 'Sell' | 'Rent';
-  value: number;
-  stage: 'Lead' | 'Qualified' | 'Tour' | 'Offer' | 'Contract' | 'Closed' | 'Lost';
-  closeDate: string;
-  active: boolean;
-}
-const SEED_DEALS: Deal[] = [
-  { id: 'dl_1', name: 'Sunset Blvd Purchase',   property: '1200 Sunset Blvd', type: 'Buy',  value: 850000,  stage: 'Offer',    closeDate: '2026-06-15', active: true },
-  { id: 'dl_2', name: 'Riverside Condo Sale',   property: '125 Riverside Dr', type: 'Sell', value: 450000,  stage: 'Contract', closeDate: '2026-05-30', active: true },
-  { id: 'dl_3', name: 'Beacon Ave Investment',  property: '77 Beacon Ave',    type: 'Buy',  value: 1200000, stage: 'Tour',     closeDate: '2026-07-10', active: true },
-];
-const STAGE_COLORS: Record<Deal['stage'], string> = {
-  Lead: '#64748b', Qualified: '#3b82f6', Tour: '#a855f7',
-  Offer: '#f59e0b', Contract: '#5a52e0', Closed: '#22c55e', Lost: '#ef4444',
+// Loads deals from /api/deals?contactId=... (vDotnetApi). Inline
+// "+ Deal" form creates via POST; trash icon deletes. Stage pills
+// use the .NET API stage names (Prospect / Active / Under Contract /
+// Closed Won / Closed Lost) with colour-coded backgrounds.
+const DEAL_STAGE_COLORS: Record<string, string> = {
+  Prospect: '#64748b', Active: '#3b82f6', 'Under Contract': '#5a52e0',
+  'Closed Won': '#22c55e', 'Closed Lost': '#ef4444',
 };
-function DealsTab() {
-  const [deals, setDeals] = useState<Deal[]>(SEED_DEALS);
-  const [search, setSearch] = useState('');
-  const del = (id: string) => setDeals((p) => p.filter((d) => d.id !== id));
-  const fmtMoney = (n: number) => '$' + n.toLocaleString();
-  const fmtStart = (d: string): string => { if (!d) return '—'; const p = d.split('-'); return p[1] + '-' + p[2] + '-' + p[0].slice(2); };
-  const filtered = deals.filter((d) => !search || d.name.toLowerCase().includes(search.toLowerCase()) || d.property.toLowerCase().includes(search.toLowerCase()));
+const DEAL_STAGES = ['Prospect', 'Active', 'Under Contract', 'Closed Won', 'Closed Lost'];
+
+function DealsTab({ contactId, onToast }: { contactId: string; onToast: (msg: string) => void }) {
+  const qc = useQueryClient();
+  const { data: deals = [], isLoading } = useQuery<ApiDeal[]>({
+    queryKey: ['deals', contactId],
+    queryFn: () => vDotnetApi.getDeals({ contactId, limit: 200 }),
+    enabled: !!contactId,
+  });
+  const [search, setSearch]     = useState('');
+  const [addOpen, setAddOpen]   = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const [newStage, setNewStage] = useState('Prospect');
+  const [newValue, setNewValue] = useState('');
+  const [newClose, setNewClose] = useState('');
+
+  const del = async (id: string) => {
+    try {
+      await vDotnetApi.deleteDeal(id);
+      qc.invalidateQueries({ queryKey: ['deals', contactId] });
+    } catch (e) { onToast('Delete failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+
+  const add = async () => {
+    if (!newTitle.trim()) return;
+    const val = newValue ? parseFloat(newValue.replace(/[^0-9.]/g, '')) : null;
+    try {
+      await vDotnetApi.createDeal({ contactId, title: newTitle, stage: newStage, value: val || null, closeDate: newClose || null });
+      qc.invalidateQueries({ queryKey: ['deals', contactId] });
+      setNewTitle(''); setNewStage('Prospect'); setNewValue(''); setNewClose('');
+      setAddOpen(false);
+      onToast('Deal added');
+    } catch (e) { onToast('Add failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+
+  const fmtMoney = (n: number | null): string => n == null ? '—' : '$' + n.toLocaleString();
+  const fmtClose = (d: string | null): string => {
+    if (!d) return '—';
+    const p = d.split('-');
+    return p.length >= 3 ? p[1] + '-' + p[2] + '-' + p[0].slice(2) : d;
+  };
+
+  const filtered = deals.filter((d) => !search || d.title.toLowerCase().includes(search.toLowerCase()));
+
   const TH: React.CSSProperties = { padding: '10px 14px', fontSize: 11, fontWeight: 600, color: '#94a3b8', background: '#eef1f6', borderBottom: '1px solid #e8eaef', textTransform: 'uppercase', letterSpacing: '.5px', textAlign: 'left', whiteSpace: 'nowrap' };
   const TD: React.CSSProperties = { padding: '10px 14px', fontSize: 13, borderBottom: '1px solid #e8eaef', verticalAlign: 'middle' };
+
+  if (isLoading) return <div style={{ padding: 24, color: TXTSUB, fontSize: 12 }}>Loading deals…</div>;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
@@ -1017,26 +1033,40 @@ function DealsTab() {
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search deals" style={{ paddingLeft: 28, paddingRight: 8, paddingTop: 7, paddingBottom: 7, borderRadius: 5, border: '1px solid #d1d5db', fontSize: 12, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif", width: '100%', background: '#fff' }} />
         </div>
         <div style={{ flex: 1 }} />
-        <button className="tbtn on" style={{ height: 28, padding: '0 10px', fontSize: 11, gap: 4 }}>
+        <button className="tbtn on" style={{ height: 28, padding: '0 10px', fontSize: 11, gap: 4 }} onClick={() => setAddOpen(!addOpen)}>
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"><line x1="12" y1="4" x2="12" y2="20" /><line x1="4" y1="12" x2="20" y2="12" /></svg>
           Deal
         </button>
       </div>
+      {addOpen && (
+        <div style={{ background: '#fff', border: '1px solid #d4d4e8', borderRadius: 8, padding: '12px 14px', marginBottom: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <input value={newTitle} onChange={(e) => setNewTitle(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') add(); else if (e.key === 'Escape') setAddOpen(false); }}
+            placeholder="Deal title…" autoFocus
+            style={{ flex: '1 1 200px', border: '1px solid #d4d4e8', borderRadius: 5, padding: '6px 10px', fontSize: 13, outline: 'none', color: TXT, fontFamily: "'Open Sans',sans-serif" }} />
+          <select value={newStage} onChange={(e) => setNewStage(e.target.value)}
+            style={{ border: '1px solid #d4d4e8', borderRadius: 5, padding: '6px 10px', fontSize: 12, outline: 'none', color: TXT, fontFamily: "'Open Sans',sans-serif" }}>
+            {DEAL_STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <input value={newValue} onChange={(e) => setNewValue(e.target.value)} placeholder="Value ($)"
+            style={{ width: 110, border: '1px solid #d4d4e8', borderRadius: 5, padding: '6px 10px', fontSize: 12, outline: 'none', color: TXT, fontFamily: "'Open Sans',sans-serif" }} />
+          <input type="date" value={newClose} onChange={(e) => setNewClose(e.target.value)}
+            style={{ border: '1px solid #d4d4e8', borderRadius: 5, padding: '6px 10px', fontSize: 12, outline: 'none', color: TXT, fontFamily: "'Open Sans',sans-serif" }} />
+          <button className="tbtn on" style={{ height: 30, padding: '0 12px', fontSize: 12 }} onClick={add}>Add</button>
+          <button className="tbtn" style={{ height: 30, padding: '0 10px', fontSize: 12 }} onClick={() => setAddOpen(false)}>Cancel</button>
+        </div>
+      )}
       <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
           <colgroup>
-            <col style={{ width: '22%' }} />
             <col />
-            <col style={{ width: '10%' }} />
             <col style={{ width: '13%' }} />
-            <col style={{ width: '13%' }} />
-            <col style={{ width: '13%' }} />
+            <col style={{ width: '18%' }} />
+            <col style={{ width: '14%' }} />
             <col style={{ width: 80 }} />
           </colgroup>
           <thead><tr>
-            <th style={TH}>Name</th>
-            <th style={TH}>Property</th>
-            <th style={TH}>Type</th>
+            <th style={TH}>Title</th>
             <th style={TH}>Value</th>
             <th style={TH}>Stage</th>
             <th style={TH}>Close Date</th>
@@ -1044,22 +1074,15 @@ function DealsTab() {
           </tr></thead>
           <tbody>
             {filtered.map((d, i) => {
-              const bg = i % 2 === 0 ? '#fff' : '#f9fafb';
-              const stageColor = STAGE_COLORS[d.stage];
+              const stageColor = DEAL_STAGE_COLORS[d.stage] ?? '#64748b';
               return (
-                <tr key={d.id} style={{ background: bg }}>
-                  <td style={TD}><span style={{ color: '#5a52e0', fontWeight: 500, cursor: 'pointer' }}>{d.name}</span></td>
-                  <td style={{ ...TD, color: TXT, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.property}</td>
-                  <td style={{ ...TD, fontSize: 12, color: TXT }}>{d.type}</td>
-                  <td style={{ ...TD, fontSize: 12, color: TXT, fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{fmtMoney(d.value)}</td>
+                <tr key={d.id} style={{ background: i % 2 === 0 ? '#fff' : '#f9fafb' }}>
+                  <td style={TD}><span style={{ color: '#5a52e0', fontWeight: 500 }}>{d.title}</span></td>
+                  <td style={{ ...TD, fontSize: 12, fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{fmtMoney(d.value)}</td>
                   <td style={TD}>
-                    <span style={{
-                      display: 'inline-block', padding: '3px 9px', borderRadius: 12,
-                      background: stageColor + '20', color: stageColor,
-                      fontSize: 11, fontWeight: 600,
-                    }}>{d.stage}</span>
+                    <span style={{ display: 'inline-block', padding: '3px 9px', borderRadius: 12, background: stageColor + '20', color: stageColor, fontSize: 11, fontWeight: 600 }}>{d.stage}</span>
                   </td>
-                  <td style={{ ...TD, fontSize: 12, color: TXT }}>{fmtStart(d.closeDate)}</td>
+                  <td style={{ ...TD, fontSize: 12, color: TXT }}>{fmtClose(d.closeDate)}</td>
                   <td style={{ ...TD, padding: '10px 10px 10px 4px' }}>
                     <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
                       <div className="aicon aicon-danger" title="Delete" onClick={() => del(d.id)} style={{ width: 26, height: 26 }}>
@@ -1071,7 +1094,7 @@ function DealsTab() {
               );
             })}
             {filtered.length === 0 && (
-              <tr><td colSpan={7} style={{ padding: 40, textAlign: 'center', color: TXTSUB, fontSize: 12 }}>No deals</td></tr>
+              <tr><td colSpan={5} style={{ padding: 40, textAlign: 'center', color: TXTSUB, fontSize: 12 }}>No deals</td></tr>
             )}
           </tbody>
         </table>
@@ -1344,49 +1367,91 @@ function ActionFilterChip({ value, onChange, options }: {
 }
 
 // ── Tasks tab ──────────────────────────────────────────────
-// Filters the contact's activities to type=Task and shows each as
-// a row with the subject + due date + a checkmark button to mark
-// complete. Completed tasks render greyed out with a strikethrough.
-function TasksTab({ tasks, onComplete }: {
-  tasks: ActivityRow[];
-  onComplete: (a: ActivityRow) => void;
-}) {
-  const pending  = tasks.filter((t) => t.status !== 'completed' && t.status !== 'cancelled');
-  const finished = tasks.filter((t) => t.status === 'completed' || t.status === 'cancelled');
+// Loads tasks from /api/tasks?contactId=... (vDotnetApi). Inline
+// "+ Task" form adds via POST; check circle marks complete; tasks
+// stay in the list greyed-out after completion.
+function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: string) => void }) {
+  const qc = useQueryClient();
+  const { data: tasks = [], isLoading } = useQuery<ApiTask[]>({
+    queryKey: ['tasks', contactId],
+    queryFn: () => vDotnetApi.getTasks({ contactId, limit: 200 }),
+    enabled: !!contactId,
+  });
+  const [adding, setAdding]     = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const [newDue, setNewDue]     = useState('');
+
+  const pending  = tasks.filter((t) => !t.completedAt);
+  const finished = tasks.filter((t) => !!t.completedAt);
+
+  const complete = async (t: ApiTask) => {
+    try {
+      await vDotnetApi.updateTask(t.id, { completedAt: new Date().toISOString() });
+      qc.invalidateQueries({ queryKey: ['tasks', contactId] });
+      onToast('Task completed');
+    } catch (e) { onToast('Update failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+
+  const addTask = async () => {
+    if (!newTitle.trim()) return;
+    try {
+      await vDotnetApi.createTask({ contactId, title: newTitle, dueAt: newDue ? newDue + 'T00:00:00Z' : null });
+      qc.invalidateQueries({ queryKey: ['tasks', contactId] });
+      setNewTitle(''); setNewDue(''); setAdding(false);
+      onToast('Task added');
+    } catch (e) { onToast('Add failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+
+  const fmtDue = (dt: string | null): string => dt ? fmtD(dt.slice(0, 10)) : '';
+
+  if (isLoading) return <div style={{ padding: 24, color: TXTSUB, fontSize: 12 }}>Loading tasks…</div>;
+
   return (
     <div style={{ maxWidth: 720 }}>
-      <div style={{
-        fontSize: 11, fontWeight: 600, color: TXTSUB,
-        textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 12,
-      }}>{pending.length} Pending · {finished.length} Done</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+        <div style={{ fontSize: 11, fontWeight: 600, color: TXTSUB, textTransform: 'uppercase', letterSpacing: '.4px' }}>
+          {pending.length} Pending · {finished.length} Done
+        </div>
+        <button className="tbtn on" style={{ height: 28, padding: '0 10px', fontSize: 11, gap: 4 }} onClick={() => setAdding(!adding)}>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"><line x1="12" y1="4" x2="12" y2="20" /><line x1="4" y1="12" x2="20" y2="12" /></svg>
+          Task
+        </button>
+      </div>
+      {adding && (
+        <div style={{ background: '#fff', border: '1px solid #d4d4e8', borderRadius: 8, padding: '12px 14px', marginBottom: 12, display: 'flex', gap: 8, alignItems: 'center' }}>
+          <input value={newTitle} onChange={(e) => setNewTitle(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') addTask(); else if (e.key === 'Escape') setAdding(false); }}
+            placeholder="Task title…" autoFocus
+            style={{ flex: 1, border: '1px solid #d4d4e8', borderRadius: 5, padding: '6px 10px', fontSize: 13, outline: 'none', color: TXT, fontFamily: "'Open Sans',sans-serif" }} />
+          <input type="date" value={newDue} onChange={(e) => setNewDue(e.target.value)}
+            style={{ border: '1px solid #d4d4e8', borderRadius: 5, padding: '6px 10px', fontSize: 12, outline: 'none', color: TXT, fontFamily: "'Open Sans',sans-serif" }} />
+          <button className="tbtn on" style={{ height: 30, padding: '0 12px', fontSize: 12 }} onClick={addTask}>Add</button>
+          <button className="tbtn" style={{ height: 30, padding: '0 10px', fontSize: 12 }} onClick={() => setAdding(false)}>Cancel</button>
+        </div>
+      )}
       {tasks.length === 0 ? (
-        <div style={{
-          padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center',
-          border: '1px dashed #e2e8f0', borderRadius: 8,
-        }}>No tasks for this contact yet. Use the lightning button to log one.</div>
+        <div style={{ padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center', border: '1px dashed #e2e8f0', borderRadius: 8 }}>
+          No tasks yet. Click "+ Task" to add one.
+        </div>
       ) : (
         <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
-          {[...pending, ...finished].map((a, i) => {
-            const done = a.status === 'completed' || a.status === 'cancelled';
+          {[...pending, ...finished].map((t, i) => {
+            const done = !!t.completedAt;
             return (
-              <div key={a.id} style={{
+              <div key={t.id} style={{
                 display: 'flex', alignItems: 'flex-start', gap: 12,
                 padding: '12px 16px',
                 borderTop: i > 0 ? '1px solid #e8eaef' : 'none',
                 background: done ? '#fafbfc' : '#fff',
               }}>
-                {/* Check-circle button */}
-                <span
-                  onClick={() => { if (!done) onComplete(a); }}
-                  style={{
-                    width: 18, height: 18, borderRadius: '50%',
-                    border: '2px solid ' + (done ? '#22c55e' : '#cbd5e1'),
-                    background: done ? '#22c55e' : '#fff',
-                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                    flexShrink: 0, marginTop: 2,
-                    cursor: done ? 'default' : 'pointer',
-                    transition: 'all .15s',
-                  }}>
+                <span onClick={() => { if (!done) complete(t); }} style={{
+                  width: 18, height: 18, borderRadius: '50%',
+                  border: '2px solid ' + (done ? '#22c55e' : '#cbd5e1'),
+                  background: done ? '#22c55e' : '#fff',
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                  flexShrink: 0, marginTop: 2,
+                  cursor: done ? 'default' : 'pointer', transition: 'all .15s',
+                }}>
                   {done && (
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                       <polyline points="20 6 9 17 4 12" />
@@ -1394,15 +1459,10 @@ function TasksTab({ tasks, onComplete }: {
                   )}
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{
-                    fontSize: 13, color: done ? TXTSUB : TXT, fontWeight: 600,
-                    textDecoration: done ? 'line-through' : 'none',
-                    marginBottom: 2,
-                  }}>{a.subject || 'Untitled task'}</div>
-                  {a.m && (
-                    <div style={{ fontSize: 12, color: TXTSUB, marginBottom: 4, textDecoration: done ? 'line-through' : 'none' }}>{a.m}</div>
-                  )}
-                  <div style={{ fontSize: 10, color: TXTSUB }}>{fmtD(a.d)}</div>
+                  <div style={{ fontSize: 13, color: done ? TXTSUB : TXT, fontWeight: 600, textDecoration: done ? 'line-through' : 'none', marginBottom: 2 }}>
+                    {t.title || 'Untitled task'}
+                  </div>
+                  {t.dueAt && <div style={{ fontSize: 10, color: TXTSUB }}>{fmtDue(t.dueAt)}</div>}
                 </div>
               </div>
             );
@@ -1414,36 +1474,91 @@ function TasksTab({ tasks, onComplete }: {
 }
 
 // ── Notes tab ──────────────────────────────────────────────
-// Single textarea bound to the contact's notes field. Saves on
-// blur. Auto-resizes. Mirrors the minimal Notes editor from the
-// original — full per-note threading + author timestamps + the
-// rich-text editor are deferred.
-function NotesTab({ value, onSave }: { value: string; onSave: (v: string) => void }) {
-  const [draft, setDraft] = useState(value || '');
-  useEffect(() => { setDraft(value || ''); }, [value]);
+// Loads structured notes from /api/contacts/:id/notes (vDotnetApi).
+// Textarea at top adds a new note on Save (Ctrl+Enter also works).
+// Each note shows body + relative timestamp + delete button.
+function NotesTab({ contactId, onToast }: { contactId: string; onToast: (msg: string) => void }) {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: ['notes', contactId],
+    queryFn: () => vDotnetApi.getNotes(contactId, { to: 50 }),
+    enabled: !!contactId,
+  });
+  const notes: ApiContactNote[] = data?.items ?? [];
+  const [draft, setDraft]   = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    if (!draft.trim()) return;
+    setSaving(true);
+    try {
+      await vDotnetApi.createNote(contactId, draft.trim());
+      qc.invalidateQueries({ queryKey: ['notes', contactId] });
+      setDraft('');
+      onToast('Note saved');
+    } catch (e) {
+      onToast('Save failed: ' + (e instanceof Error ? e.message : ''));
+    } finally { setSaving(false); }
+  };
+
+  const del = async (noteId: string) => {
+    try {
+      await vDotnetApi.deleteNote(contactId, noteId);
+      qc.invalidateQueries({ queryKey: ['notes', contactId] });
+    } catch (e) { onToast('Delete failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+
+  const fmtAgo = (iso: string): string => {
+    const diff = Date.now() - new Date(iso).getTime();
+    const min = Math.floor(diff / 60000);
+    if (min < 1) return 'just now';
+    if (min < 60) return `${min}m ago`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr}h ago`;
+    return fmtD(iso.slice(0, 10));
+  };
+
+  if (isLoading) return <div style={{ padding: 24, color: TXTSUB, fontSize: 12 }}>Loading notes…</div>;
+
   return (
     <div style={{ maxWidth: 720 }}>
-      <div style={{
-        fontSize: 11, fontWeight: 600, color: TXTSUB,
-        textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 8,
-      }}>Contact Notes</div>
-      <textarea
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => { if (draft !== value) onSave(draft); }}
-        placeholder="Add notes about this contact…"
-        style={{
-          width: '100%', minHeight: 240,
-          padding: '12px 14px', borderRadius: 6,
-          border: '1px solid #d4d4e8', outline: 'none',
-          fontSize: 13, lineHeight: 1.6, color: TXT,
-          fontFamily: "'Open Sans',sans-serif", resize: 'vertical',
-          background: '#fff',
-        }}
-      />
-      <div style={{ fontSize: 11, color: TXTSUB, marginTop: 8, fontStyle: 'italic' }}>
-        Saves automatically when you click away. Threaded notes with author + timestamps port next.
+      <div style={{ fontSize: 11, fontWeight: 600, color: TXTSUB, textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 8 }}>
+        Contact Notes
       </div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 16, alignItems: 'flex-end' }}>
+        <textarea
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save(); }}
+          placeholder="Add a note… (Ctrl+Enter to save)"
+          rows={3}
+          style={{ flex: 1, padding: '10px 12px', borderRadius: 6, border: '1px solid #d4d4e8', outline: 'none', fontSize: 13, lineHeight: 1.6, color: TXT, fontFamily: "'Open Sans',sans-serif", resize: 'vertical', background: '#fff' }}
+        />
+        <button className="tbtn on"
+          style={{ height: 34, padding: '0 14px', fontSize: 12, flexShrink: 0, opacity: (!draft.trim() || saving) ? .5 : 1 }}
+          onClick={save} disabled={saving || !draft.trim()}>
+          {saving ? '…' : 'Save'}
+        </button>
+      </div>
+      {notes.length === 0 ? (
+        <div style={{ padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center', border: '1px dashed #e2e8f0', borderRadius: 8 }}>
+          No notes yet. Type a note above and click Save.
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {notes.map((n) => (
+            <div key={n.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: '12px 14px' }}>
+              <div style={{ fontSize: 13, color: TXT, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{n.body}</div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
+                <span style={{ fontSize: 10, color: TXTSUB }}>{fmtAgo(n.createdAt)}</span>
+                <div className="aicon aicon-danger" title="Delete" onClick={() => del(n.id)} style={{ width: 22, height: 22 }}>
+                  <Ic name="Trash" size={10} />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -38,6 +38,7 @@ declare global {
   interface Window {
     VELOCITY_API_BASE?: string;
     VELOCITY_PORTFOLIO_API_BASE?: string;
+    VELOCITY_DOTNET_API_BASE?: string;
   }
 }
 
@@ -99,6 +100,105 @@ async function portfolioFetch(path: string, init: RequestInit = {}): Promise<unk
   if (res.status === 204) return null;
   return res.json();
 }
+
+// ── .NET API fetch — same auth headers, separate base URL ─────────────
+// The .NET API (VelocityCRM.Api) runs on port 5225 (dev) / 5100 (prod).
+// nginx injects VELOCITY_DOTNET_API_BASE in the HTML in production the
+// same way it does for VELOCITY_API_BASE.
+const DOTNET_BASE = () => window.VELOCITY_DOTNET_API_BASE ?? 'http://localhost:5225';
+
+async function dotnetFetch(path: string, init: RequestInit = {}): Promise<unknown> {
+  const token = getToken();
+  const user  = getUser();
+  const orgId   = user?.orgId || (IS_DEV ? DEV_ORG_ID   : '');
+  const agentId = user?.id    || (IS_DEV ? DEV_AGENT_ID : '');
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (IS_DEV) {
+    headers['X-Dev-Org-Id']   = orgId;
+    headers['X-Dev-Agent-Id'] = agentId;
+  }
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (init.headers) Object.assign(headers, init.headers as Record<string, string>);
+  const res = await fetch(DOTNET_BASE() + path, { ...init, headers });
+  if (res.status === 401) {
+    if (token) { useAuth.getState().logout(); if (typeof window !== 'undefined') window.location.href = '/login'; }
+    throw new Error('Unauthorized');
+  }
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`;
+    try { const body = await res.json() as { message?: string }; if (body?.message) msg = body.message; } catch { /* ignore */ }
+    throw new Error(msg);
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+export interface ApiTask {
+  id: string;
+  title: string;
+  dueAt: string | null;
+  completedAt: string | null;
+  contactId: string | null;
+}
+
+export interface ApiDeal {
+  id: string;
+  title: string;
+  value: number | null;
+  stage: string;
+  closeDate: string | null;
+  notes: string | null;
+  contactId: string | null;
+}
+
+export interface ApiContactNote {
+  id: string;
+  body: string;
+  createdAt: string;
+}
+
+export const vDotnetApi = {
+  getTasks: async (params: { contactId?: string; limit?: number } = {}): Promise<ApiTask[]> => {
+    const qs = new URLSearchParams();
+    if (params.contactId) qs.set('contactId', params.contactId);
+    if (params.limit)     qs.set('limit', String(params.limit));
+    const raw = await dotnetFetch(`/api/tasks${qs.toString() ? '?' + qs.toString() : ''}`);
+    return (Array.isArray(raw) ? raw : []) as ApiTask[];
+  },
+  createTask: (data: { contactId?: string | null; title: string; dueAt?: string | null }) =>
+    dotnetFetch('/api/tasks', { method: 'POST', body: JSON.stringify(data) }) as Promise<ApiTask>,
+  updateTask: (id: string, patch: { title?: string; dueAt?: string | null; completedAt?: string | null }) =>
+    dotnetFetch(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }) as Promise<ApiTask>,
+  deleteTask: (id: string) =>
+    dotnetFetch(`/api/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  getDeals: async (params: { contactId?: string; limit?: number } = {}): Promise<ApiDeal[]> => {
+    const qs = new URLSearchParams();
+    if (params.contactId) qs.set('contactId', params.contactId);
+    if (params.limit)     qs.set('limit', String(params.limit));
+    const raw = await dotnetFetch(`/api/deals${qs.toString() ? '?' + qs.toString() : ''}`);
+    return (Array.isArray(raw) ? raw : []) as ApiDeal[];
+  },
+  createDeal: (data: { contactId?: string | null; title: string; value?: number | null; stage?: string; closeDate?: string | null; notes?: string | null }) =>
+    dotnetFetch('/api/deals', { method: 'POST', body: JSON.stringify(data) }) as Promise<ApiDeal>,
+  updateDeal: (id: string, patch: { title?: string; value?: number | null; stage?: string; closeDate?: string | null; notes?: string | null }) =>
+    dotnetFetch(`/api/deals/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }) as Promise<ApiDeal>,
+  deleteDeal: (id: string) =>
+    dotnetFetch(`/api/deals/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  getNotes: async (contactId: string, params: { from?: number; to?: number } = {}): Promise<{ items: ApiContactNote[]; total: number }> => {
+    const qs = new URLSearchParams();
+    if (params.from !== undefined) qs.set('from', String(params.from));
+    if (params.to   !== undefined) qs.set('to',   String(params.to));
+    const raw = await dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes${qs.toString() ? '?' + qs.toString() : ''}`);
+    const r = raw as { items?: unknown[]; total?: number };
+    return { items: (r?.items ?? []) as ApiContactNote[], total: r?.total ?? 0 };
+  },
+  createNote: (contactId: string, body: string) =>
+    dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes`, { method: 'POST', body: JSON.stringify({ body }) }) as Promise<ApiContactNote>,
+  deleteNote: (contactId: string, noteId: string) =>
+    dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes/${encodeURIComponent(noteId)}`, { method: 'DELETE' }),
+};
 
 // ── Field-name mappers ─────────────────────────────────────────────────
 // The frontend uses the in-memory shape from crm/js/data.js (cid, t, sub,
@@ -510,4 +610,6 @@ if (typeof window !== 'undefined') {
   window.vListingsApi = vListingsApi;
   // @ts-expect-error
   window.vPortfolioApi = vPortfolioApi;
+  // @ts-expect-error
+  window.vDotnetApi = vDotnetApi;
 }
