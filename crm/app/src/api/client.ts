@@ -27,8 +27,10 @@ import { getToken, getUser, useAuth } from '../store/auth';
 //
 // The Bearer token is still attached when present so production
 // (which DOES validate JWTs) works without code changes.
-const SEED_ORG_ID   = '5c274a55-c486-4427-91f8-10daefce9021';
-const SEED_AGENT_ID = '41b102b3-2799-42af-9661-963dbc5d8108';
+// Dev-mode fallback identities. Override via VITE_DEV_ORG_ID / VITE_DEV_AGENT_ID
+// in .env.local so different dev databases can be targeted without touching code.
+const DEV_ORG_ID   = (import.meta as { env?: Record<string, string> }).env?.VITE_DEV_ORG_ID   ?? '5c274a55-c486-4427-91f8-10daefce9021';
+const DEV_AGENT_ID = (import.meta as { env?: Record<string, string> }).env?.VITE_DEV_AGENT_ID ?? '41b102b3-2799-42af-9661-963dbc5d8108';
 const IS_DEV = typeof import.meta !== 'undefined' && Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV);
 
 // nginx injects this into the HTML in production; default "/api" for dev.
@@ -46,8 +48,11 @@ const PORTFOLIO_BASE = () => window.VELOCITY_PORTFOLIO_API_BASE ?? '/portfolio-a
 async function crmFetch(path: string, init: RequestInit = {}): Promise<unknown> {
   const token = getToken();
   const user  = getUser();
-  const orgId   = user?.orgId || SEED_ORG_ID;
-  const agentId = user?.id    || SEED_AGENT_ID;
+  const orgId   = user?.orgId || (IS_DEV ? DEV_ORG_ID   : '');
+  const agentId = user?.id    || (IS_DEV ? DEV_AGENT_ID : '');
+  if (IS_DEV && (!user?.orgId || !user?.id)) {
+    console.warn('[velocity] crmFetch: no authenticated user — falling back to dev seed identity');
+  }
   // Dev headers ONLY in dev builds — see SECURITY note above.
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',

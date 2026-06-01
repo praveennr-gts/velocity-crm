@@ -19,6 +19,7 @@ import * as ApiClient from './api/client';
 // defaultTab/prefillSubject/prefillMessage; EmailComposer accepts
 // replyTo/replySubject). EmailReader is not ported yet — left undefined;
 // the legacy code guards it with typeof.
+import ErrorBoundary from './components/ErrorBoundary';
 import ConfirmModal from './components/modals/ConfirmModal';
 import EmailComposer from './components/modals/EmailComposer';
 import ActivityModal from './components/modals/ActivityModal';
@@ -47,10 +48,12 @@ const queryClient = new QueryClient({
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ErrorBoundary>
   </React.StrictMode>
 );

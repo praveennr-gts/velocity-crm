@@ -15,14 +15,18 @@ import { useQuery } from '@tanstack/react-query';
 import { vApi } from '../api/client';
 import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_INBOX, isDemoMode, mergeActivityMaps } from '../lib/seedData';
 import { InboxPage } from '../legacy/inbox-page';
+import type { Contact, ActivityRow, InboxItem } from '../legacy/inbox-page';
 
-type AnyRec = Record<string, unknown>;
-interface InboxData { contacts: AnyRec[]; activities: Record<string, AnyRec[]>; inbox: AnyRec[] }
+interface InboxData {
+  contacts: Contact[];
+  activities: Record<string, ActivityRow[]>;
+  inbox: InboxItem[];
+}
 
 const SEED: InboxData = {
-  contacts: SEED_CONTACTS as unknown as AnyRec[],
-  activities: SEED_ACTIVITIES as unknown as Record<string, AnyRec[]>,
-  inbox: SEED_INBOX as unknown as AnyRec[],
+  contacts: SEED_CONTACTS as unknown as Contact[],
+  activities: SEED_ACTIVITIES as unknown as Record<string, ActivityRow[]>,
+  inbox: SEED_INBOX as unknown as InboxItem[],
 };
 
 function useInboxData() {
@@ -37,14 +41,15 @@ function useInboxData() {
           vApi.getContacts({ from: 0, to: 200 }),
           vApi.getActivities({ limit: 500 }),
         ]);
-        const contacts = (contactsRes as { items?: AnyRec[] }).items ?? [];
+        const contacts = ((contactsRes as { items?: unknown[] }).items ?? []) as Contact[];
         // Backend returns a flat activity list; the legacy InboxPage wants
         // them grouped by contact id (activities[cid] -> rows), the same
         // shape app.jsx held in memory.
-        const flat = (activitiesRes as { data?: AnyRec[] }).data ?? [];
-        const activities: Record<string, AnyRec[]> = {};
+        const flat = ((activitiesRes as { data?: unknown[] }).data ?? []) as ActivityRow[];
+        const activities: Record<string, ActivityRow[]> = {};
         for (const a of flat) {
-          const cid = (a.cid || a.contactId) as string | undefined;
+          const cid = (a as { cid?: string; contactId?: string }).cid
+                   || (a as { cid?: string; contactId?: string }).contactId;
           if (!cid) continue;
           (activities[cid] ||= []).push(a);
         }
@@ -59,7 +64,10 @@ function useInboxData() {
       if (demo) {
         return {
           contacts: [...SEED.contacts, ...real.contacts],
-          activities: mergeActivityMaps(SEED_ACTIVITIES as unknown as Record<string, AnyRec[]>, real.activities),
+          activities: mergeActivityMaps(
+            SEED_ACTIVITIES as unknown as Record<string, ActivityRow[]>,
+            real.activities,
+          ),
           inbox: [...SEED.inbox, ...real.inbox],
         };
       }
@@ -77,7 +85,7 @@ export default function Inbox() {
   const activities = data?.activities ?? {};
   // inbox[] is local state so the legacy setInbox prop has somewhere to
   // write; seeded once the query resolves.
-  const [inbox, setInbox] = useState<AnyRec[]>([]);
+  const [inbox, setInbox] = useState<InboxItem[]>([]);
   useEffect(() => {
     if (data && data.inbox.length > 0 && inbox.length === 0) setInbox(data.inbox);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -90,8 +98,8 @@ export default function Inbox() {
       inbox={inbox}
       setInbox={setInbox}
       setActivities={() => {}}
-      onViewContact={(c: { id: string }) => navigate('/contacts/' + c.id)}
-      onLogActivity={async (rec: AnyRec) => {
+      onViewContact={(c) => navigate('/contacts/' + c.id)}
+      onLogActivity={async (rec) => {
         // Persist a logged reply/call best-effort; the modal closes either
         // way. Optimistic in-list updates aren't needed — replies are
         // outbound and don't appear in the inbound inbox list.

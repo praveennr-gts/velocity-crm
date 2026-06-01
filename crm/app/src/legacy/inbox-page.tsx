@@ -1,5 +1,3 @@
-// @ts-nocheck
-/* eslint-disable */
 // Verbatim port of crm/js/inbox-page.jsx. In the original, React hooks
 // and Ic/ActIc/PhI/TXT* came from inline Babel scripts that shared
 // top-level scope in velocity_crm.html; here they're explicit imports.
@@ -10,6 +8,121 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Ic, ActIc } from '../components/Ic';
 import PhI from '../components/PhI';
 import { TXT, TXTSUB, TXTNAME } from '../lib/constants';
+
+// ─── Types ────────────────────────────────────────────────────────────
+interface Contact {
+  id: string;
+  name: string;
+  displayAs?: string;
+  company?: string;
+  email?: string;
+  phone1?: string;
+  phone1Type?: string;
+}
+
+interface ActivityRow {
+  id: string;
+  t: string;
+  sub?: string;
+  m?: string;
+  message?: string;
+  d?: string;
+  dt?: string;
+  direction?: string;
+  subject?: string;
+  msgId?: string | null;
+  listingId?: string | null;
+  synced?: boolean;
+}
+
+interface InboxItem {
+  id: string;
+  contactId?: string;
+  email?: string;
+  contactEmail?: string;
+  subtype?: string;
+  source?: string;
+  msgId?: string | null;
+  dt?: string;
+  subject?: string;
+  snippet?: string;
+  listing?: string;
+}
+
+interface MessageRow {
+  id: string;
+  activityId: string | null;
+  msgId: string | null;
+  contact: Contact;
+  cid: string;
+  contactName: string;
+  contactEmail: string;
+  phone: string;
+  phoneType: string;
+  channel: string;
+  dt: string;
+  d: string;
+  subject: string;
+  snippet: string;
+  source: string;
+  unread: boolean;
+  subtype: string;
+  listing?: string;
+  listingId?: string | null;
+}
+
+interface ActModal {
+  contact: Contact;
+  itemId: string;
+  action: string;
+  origItem?: Partial<MessageRow & { origBody?: string; origIsHtml?: boolean; origFrom?: string; origDate?: string }>;
+  defaultTab?: string;
+}
+
+interface DelConfirm {
+  id: string;
+  contactName: string;
+  subject: string;
+}
+
+interface InboxPageProps {
+  contacts: Contact[];
+  activities: Record<string, ActivityRow[]>;
+  inbox: InboxItem[];
+  setInbox: React.Dispatch<React.SetStateAction<InboxItem[]>>;
+  onViewContact?: (contact: Contact, extra: null, tab: string) => void;
+  setActivities: React.Dispatch<React.SetStateAction<Record<string, ActivityRow[]>>>;
+  onLogActivity?: (r: unknown) => void;
+  emailUser?: unknown;
+}
+
+interface InboxBulkBarProps {
+  count: number;
+  onClear: () => void;
+  onMarkRead: () => void;
+  onMarkUnread: () => void;
+  onDelete: () => void;
+  onRestore: () => void;
+  viewMode: string;
+}
+
+declare global {
+  interface Window {
+    __inboxDelMigrated?: boolean;
+    __velocityChat?: { open: (opts: Record<string, unknown>) => void };
+    LISTING_DATA?: Array<{ id: string }>;
+    vPortfolioApi?: {
+      listAccountsForAgent: () => Promise<{ data?: Array<{ id: string }> }>;
+      getAccountMembers: (id: string) => Promise<{ data?: Array<{ email?: string }> }>;
+    };
+    EmailReader?: React.ComponentType<Record<string, unknown>>;
+    emailProvider?: { providerLabel?: () => string };
+    EmailComposer?: React.ComponentType<Record<string, unknown>>;
+    ActivityModalShared?: React.ComponentType<Record<string, unknown>>;
+    ConfirmModal?: React.ComponentType<Record<string, unknown>>;
+    InboxPage?: typeof InboxPage;
+  }
+}
 
 // ─────────────────────────────────────────────────────────────────
 // InboxPage — flat list of all inbound messages (email + text + chat)
@@ -30,7 +143,7 @@ import { TXT, TXTSUB, TXTNAME } from '../lib/constants';
 // threads, the Text activity modal (Received tab) for SMS — same
 // model the agent already learned on the Dashboard.
 // ─────────────────────────────────────────────────────────────────
-function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActivities,onLogActivity,emailUser}){
+function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActivities,onLogActivity,emailUser}: InboxPageProps){
 
   // ── Read state ───────────────────────────────────────────────────
   // Two-layer model so we get both bulk + per-message control:
@@ -48,10 +161,10 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
   //   - Else → derive from (msg.dt > readMap[cid]._c)
   const READ_KEY="velocity:inbox-last-opened";
   const MSG_KEY="velocity:inbox-msg-state";
-  const readReducer=()=>{
+  const readReducer=(): Record<string, Record<string, string>>=>{
     try{
-      const raw=JSON.parse(localStorage.getItem(READ_KEY))||{};
-      const out={};
+      const raw=JSON.parse(localStorage.getItem(READ_KEY)||'null')||{};
+      const out: Record<string, Record<string, string>>={};
       for(const cid in raw){
         const v=raw[cid];
         out[cid]=typeof v==="string"?{_c:v}:(v||{});
@@ -59,13 +172,13 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
       return out;
     }catch(e){return{};}
   };
-  const msgReducer=()=>{try{return JSON.parse(localStorage.getItem(MSG_KEY))||{};}catch(e){return{};}};
-  const[readMap,setReadMap]=useState(readReducer);
-  const[msgState,setMsgState]=useState(msgReducer);
-  const lastOpenedFor=(cid)=>{const e=readMap[cid];return e?(e._c||null):null;};
+  const msgReducer=(): Record<string, string>=>{try{return JSON.parse(localStorage.getItem(MSG_KEY)||'null')||{};}catch(e){return{};}};
+  const[readMap,setReadMap]=useState<Record<string,Record<string,string>>>(readReducer);
+  const[msgState,setMsgState]=useState<Record<string,string>>(msgReducer);
+  const lastOpenedFor=(cid: string): string|null=>{const e=readMap[cid];return e?(e._c||null):null;};
   // Existing contact-overall mass-read — kept for the "click row name"
   // path that opens the contact-detail (marks everything reviewed).
-  const markRead=(cid)=>{
+  const markRead=(cid: string)=>{
     setReadMap(prev=>{
       const cur=prev[cid]||{};
       const now=new Date().toISOString();
@@ -76,8 +189,8 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
   };
   // Per-message overrides — fired by the row's Mark Read / Mark Unread
   // toggle button. Only this single row flips state.
-  const setMsgRead=(msgId)=>setMsgState(prev=>{const next={...prev,[msgId]:"read"};try{localStorage.setItem(MSG_KEY,JSON.stringify(next));}catch(e){}return next;});
-  const setMsgUnread=(msgId)=>setMsgState(prev=>{const next={...prev,[msgId]:"unread"};try{localStorage.setItem(MSG_KEY,JSON.stringify(next));}catch(e){}return next;});
+  const setMsgRead=(msgId: string)=>setMsgState(prev=>{const next={...prev,[msgId]:"read"};try{localStorage.setItem(MSG_KEY,JSON.stringify(next));}catch(e){}return next;});
+  const setMsgUnread=(msgId: string)=>setMsgState(prev=>{const next={...prev,[msgId]:"unread"};try{localStorage.setItem(MSG_KEY,JSON.stringify(next));}catch(e){}return next;});
 
   // ── Inbox-row deletion ───────────────────────────────────────────
   // Soft-delete a single message row. The underlying activity stays
@@ -94,10 +207,10 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
     try{localStorage.removeItem("velocity:inbox-deleted-convos");}catch(e){}
     window.__inboxDelMigrated=true;
   }
-  const delReducer=()=>{try{return new Set(JSON.parse(localStorage.getItem(DEL_KEY))||[]);}catch(e){return new Set();}};
-  const[deletedMsgs,setDeletedMsgs]=useState(delReducer);
-  const[delConfirm,setDelConfirm]=useState(null); // {id, contactName, subject} or null
-  const deleteMsg=(id)=>{
+  const delReducer=(): Set<string>=>{try{return new Set(JSON.parse(localStorage.getItem(DEL_KEY)||'null')||[]);}catch(e){return new Set();}};
+  const[deletedMsgs,setDeletedMsgs]=useState<Set<string>>(delReducer);
+  const[delConfirm,setDelConfirm]=useState<DelConfirm|null>(null);
+  const deleteMsg=(id: string)=>{
     setDeletedMsgs(prev=>{
       const next=new Set(prev);next.add(id);
       try{localStorage.setItem(DEL_KEY,JSON.stringify([...next]));}catch(e){}
@@ -105,7 +218,7 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
     });
     setSel(prev=>{const n=new Set(prev);n.delete(id);return n;});
   };
-  const restoreMsg=(id)=>{
+  const restoreMsg=(id: string)=>{
     setDeletedMsgs(prev=>{
       if(!prev.has(id))return prev;
       const next=new Set(prev);next.delete(id);
@@ -120,7 +233,7 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
   // small writes. Delete batches by contact: rows from the same
   // single deletedMsgs entry per selected row. The bulk-delete
   // routes through the same ConfirmModal as the single-row delete.
-  const[bulkDelConfirm,setBulkDelConfirm]=useState(null);
+  const[bulkDelConfirm,setBulkDelConfirm]=useState<boolean|null>(null);
   const bulkMarkRead=()=>{
     setMsgState(prev=>{
       const next={...prev};
@@ -157,33 +270,33 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
   };
 
   // ── Filter state ──────────────────────────────────────────────────
-  const[search,setSearch]=useState("");
-  const[channelFilter,setChannelFilter]=useState("all"); // all|unread|email|text|chat
-  const[filterOpen,setFilterOpen]=useState(false);
-  const filterRef=React.useRef(null);
-  useEffect(()=>{const h=e=>{if(filterRef.current&&!filterRef.current.contains(e.target))setFilterOpen(false);};document.addEventListener("mousedown",h);return()=>document.removeEventListener("mousedown",h);},[]);
+  const[search,setSearch]=useState<string>("");
+  const[channelFilter,setChannelFilter]=useState<string>("all"); // all|unread|email|text|chat
+  const[filterOpen,setFilterOpen]=useState<boolean>(false);
+  const filterRef=useRef<HTMLDivElement>(null);
+  useEffect(()=>{const h=(e: MouseEvent)=>{if(filterRef.current&&!filterRef.current.contains(e.target as Node))setFilterOpen(false);};document.addEventListener("mousedown",h);return()=>document.removeEventListener("mousedown",h);},[]);
 
   // ── Open-row state — drives the reader/chat/activity-modal popups ──
-  const[readEmail,setReadEmail]=useState(null);
-  const[actModal,setActModal]=useState(null);
+  const[readEmail,setReadEmail]=useState<MessageRow|null>(null);
+  const[actModal,setActModal]=useState<ActModal|null>(null);
 
   // ── Selection (checkbox column) — bulk-action scaffolding ─────────
-  const[sel,setSel]=useState(()=>new Set());
-  const togSel=id=>setSel(p=>{const n=new Set(p);if(n.has(id))n.delete(id);else n.add(id);return n;});
+  const[sel,setSel]=useState<Set<string>>(()=>new Set());
+  const togSel=(id: string)=>setSel(p=>{const n=new Set(p);if(n.has(id))n.delete(id);else n.add(id);return n;});
   const clearSel=()=>setSel(new Set());
 
   // ── Pagination ────────────────────────────────────────────────────
   const PAGE_SIZE=20;
-  const[page,setPage]=useState(1);
+  const[page,setPage]=useState<number>(1);
 
   // ── Sort state ────────────────────────────────────────────────────
   // Same pattern as the contacts page: click a header to toggle the
   // direction, or to switch keys (defaults to desc for date/recency,
   // asc for everything else). Sort happens AFTER filtering so a Type
   // sort respects the active channel filter.
-  const[sortKey,setSortKey]=useState("date");
-  const[sortDir,setSortDir]=useState("desc");
-  const togSort=(k)=>{
+  const[sortKey,setSortKey]=useState<string>("date");
+  const[sortDir,setSortDir]=useState<string>("desc");
+  const togSort=(k: string)=>{
     if(sortKey===k){setSortDir(d=>d==="asc"?"desc":"asc");}
     else{setSortKey(k);setSortDir(k==="date"?"desc":"asc");}
   };
@@ -203,7 +316,7 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
   //   - Chat (legacy + some bridge rows): sub === "inbound" (the
   //     server stores the direction in the `subtype` column for some
   //     paths, so we accept both spellings)
-  const isInbound=(m)=>{
+  const isInbound=(m: ActivityRow): boolean=>{
     if(m.sub==="Received")return true;
     if(m.t==="Chat"){
       if(m.direction==="inbound")return true;
@@ -212,7 +325,7 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
     return false;
   };
   const messages=useMemo(()=>{
-    const out=[];
+    const out: MessageRow[]=[];
     contacts.forEach(c=>{
       // Deletion filter is applied later (in `filtered` below) so the
       // "Deleted" view can opt-IN to seeing these rows. Don't drop them
@@ -326,15 +439,14 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
     // empty values fall to the end regardless of direction so blank
     // cells don't randomly jump on toggle.
     const dir=sortDir==="asc"?1:-1;
-    const cmp=(a,b,getter)=>{
+    const cmp=(a: MessageRow, b: MessageRow, getter: (m: MessageRow)=>string)=>{
       const av=getter(a)||"";
       const bv=getter(b)||"";
       if(av&&!bv)return -1;
       if(!av&&bv)return 1;
-      if(typeof av==="string")return dir*av.localeCompare(bv);
-      return dir*(av-bv);
+      return dir*av.localeCompare(bv);
     };
-    const getters={
+    const getters: Record<string, (m: MessageRow)=>string>={
       name:m=>(m.contactName||"").toLowerCase(),
       phone:m=>m.phone||"",
       type:m=>m.channel||"",
@@ -342,7 +454,7 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
       subject:m=>(m.subject||"").toLowerCase(),
       message:m=>(m.snippet||"").toLowerCase(),
     };
-    const get=getters[sortKey]||getters.date;
+    const get=getters[sortKey]??getters.date;
     // Unread messages float to the top regardless of the active column
     // sort; within the unread and read groups the column sort applies.
     return out.sort((a,b)=>{
@@ -361,7 +473,7 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
   const pg=filtered.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE);
 
   // ── Click handlers ────────────────────────────────────────────────
-  const openMessage=(m)=>{
+  const openMessage=(m: MessageRow)=>{
     markRead(m.cid);
     if(m.channel==="chat"){
       // Chat panel — needs vPortfolioApi account lookup like the Dashboard
@@ -370,20 +482,20 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
       if(window.__velocityChat&&window.vPortfolioApi){
         (async()=>{
           try{
-            const acctRes=await window.vPortfolioApi.listAccountsForAgent();
+            const acctRes=await window.vPortfolioApi!.listAccountsForAgent();
             const target=(m.contactEmail||"").toLowerCase().trim();
-            let matchedAccount=null;
+            let matchedAccount: { id: string }|null=null;
             for(const acct of (acctRes.data||[])){
-              const mm=await window.vPortfolioApi.getAccountMembers(acct.id);
+              const mm=await window.vPortfolioApi!.getAccountMembers(acct.id);
               if((mm.data||[]).some(x=>(x.email||"").trim().toLowerCase()===target)){matchedAccount=acct;break;}
             }
             if(!matchedAccount)return;
-            let listing=null;
+            let listing: { id: string }|null=null;
             if(m.listingId&&window.LISTING_DATA){
               listing=window.LISTING_DATA.find(l=>l.id===m.listingId)||null;
             }
-            window.__velocityChat.open({contact:m.contact,listing,account:matchedAccount});
-          }catch(e){console.warn("[InboxPage chat open] failed:",e?.message||e);}
+            window.__velocityChat!.open({contact:m.contact,listing,account:matchedAccount});
+          }catch(e){console.warn("[InboxPage chat open] failed:",(e as Error)?.message||e);}
         })();
       } else if(onViewContact){
         onViewContact(m.contact,null,"activity");
@@ -402,7 +514,7 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
   // Reply icon click — sets up the same actModal payload the Dashboard
   // uses, so EmailComposer / Activity-text composer receive the same
   // origItem shape (subject, snippet, etc.).
-  const replyTo=(m)=>{
+  const replyTo=(m: MessageRow)=>{
     markRead(m.cid);
     if(m.channel==="email"||m.channel==="lead"){
       setActModal({contact:m.contact,itemId:m.id,action:"email",origItem:m});
@@ -412,14 +524,14 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
       openMessage(m);
     }
   };
-  const callContact=(m)=>{setActModal({contact:m.contact,itemId:m.id,action:"call",origItem:m});};
+  const callContact=(m: MessageRow)=>{setActModal({contact:m.contact,itemId:m.id,action:"call",origItem:m});};
 
   // ── Table styling — mirrors the contacts page (BC border, TH header
   //    bar, TD cell padding, rounded corners on first+last cells of the
   //    header and last row). Kept inline here so the file doesn't need
   //    to depend on contacts-page.jsx internals.
   const BC="#d5d9e2";
-  const TH={textAlign:"left",padding:`12px 14px`,fontSize:11,fontWeight:600,color:TXTSUB,textTransform:"uppercase",letterSpacing:.5,background:"#eef1f6",position:"sticky",top:0,zIndex:10,boxShadow:`inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}`};
+  const TH={textAlign:"left" as const,padding:`12px 14px`,fontSize:11,fontWeight:600,color:TXTSUB,textTransform:"uppercase" as const,letterSpacing:.5,background:"#eef1f6",position:"sticky" as const,top:0,zIndex:10,boxShadow:`inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}`};
   const TD={padding:`12.5px 14px`,fontSize:13,color:TXT,boxShadow:`inset 0 -1px 0 #e5e7eb`};
   // "All selected" spans the full filtered set (every page), not just the
   // current page — the header checkbox selects/clears all messages.
@@ -428,15 +540,15 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
   // InboxSection renders so the two surfaces feel like one system.
   // Chat is the one channel without an ActIc entry, so we draw the
   // inline outline bubble svg the dashboard uses there too.
-  const channelIc=(ch)=>{
+  const channelIc=(ch: string)=>{
     if(ch==="email")return<ActIc type="Email" size={14} style={{color:"currentColor"}}/>;
     if(ch==="text")return<ActIc type="Text" size={14} style={{color:"currentColor"}}/>;
     if(ch==="lead")return<ActIc type="Web" size={14} style={{color:"currentColor"}}/>;
     if(ch==="chat")return<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>;
     return null;
   };
-  const channelLabel=(ch)=>ch==="email"?"Email":ch==="text"?"Text":ch==="chat"?"Chat":ch==="lead"?"Lead":ch;
-  const fmtRowDate=(dt,d)=>{
+  const channelLabel=(ch: string)=>ch==="email"?"Email":ch==="text"?"Text":ch==="chat"?"Chat":ch==="lead"?"Lead":ch;
+  const fmtRowDate=(dt: string,d: string)=>{
     if(!dt&&!d)return"";
     const date=new Date(dt||d);
     if(isNaN(date.getTime()))return d||"";
@@ -451,6 +563,10 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
     const md=date.toLocaleDateString("en-US",{month:"short",day:"numeric"});
     return sameYear?{date:md,time}:{date:date.toLocaleDateString("en-US",{year:"numeric",month:"short",day:"numeric"}),time};
   };
+
+  // Suppress unused-var warnings for props that are passed through to
+  // legacy window globals but not used directly in this component.
+  void setInbox; void setActivities; void unreadCount;
 
   return<div style={{display:"flex",flexDirection:"column",height:"100%",paddingBottom:sel.size>0?72:0,transition:"padding-bottom .15s"}}>
 
@@ -476,16 +592,16 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
         <div ref={filterRef} style={{position:"relative"}}>
           <div onClick={()=>setFilterOpen(o=>!o)} style={{display:"flex",alignItems:"center",gap:8,padding:"8px 12px",border:"1px solid #d4d4e8",borderRadius:6,background:"#fff",cursor:"pointer",fontSize:12.5,color:TXT,minWidth:180,userSelect:"none"}}>
             <Ic name="Filter" size={13} style={{color:"#64748b"}}/>
-            <span style={{flex:1}}>{({all:"All Messages",unread:"Unread",email:"Email",text:"Text",chat:"Chat",lead:"Lead",deleted:"Deleted"})[channelFilter]}</span>
+            <span style={{flex:1}}>{({all:"All Messages",unread:"Unread",email:"Email",text:"Text",chat:"Chat",lead:"Lead",deleted:"Deleted"} as Record<string,string>)[channelFilter]}</span>
             <Ic name="ChevronDown" size={11} style={{color:"#94a3b8",transform:filterOpen?"rotate(180deg)":"none",transition:"transform .15s"}}/>
           </div>
           {filterOpen&&<div style={{position:"absolute",top:"calc(100% + 4px)",right:0,minWidth:180,background:"#fff",border:"1px solid #d4d4e8",borderRadius:6,boxShadow:"0 10px 24px rgba(0,0,0,.12)",zIndex:50,overflow:"hidden"}}>
             {["all","unread","email","text","chat","lead","deleted"].map(opt=>{
-              const lbl={all:"All Messages",unread:"Unread",email:"Email",text:"Text",chat:"Chat",lead:"Lead",deleted:"Deleted"}[opt];
-              const sel=channelFilter===opt;
-              return<div key={opt} onClick={()=>{setChannelFilter(opt);setFilterOpen(false);}} style={{padding:"9px 14px",cursor:"pointer",fontSize:12.5,color:sel?"#5a52e0":TXT,fontWeight:sel?600:400,background:sel?"#f5f3ff":"#fff",display:"flex",alignItems:"center",justifyContent:"space-between"}} onMouseEnter={e=>{if(!sel)e.currentTarget.style.background="#f8f7fc";}} onMouseLeave={e=>{if(!sel)e.currentTarget.style.background="#fff";}}>
+              const lbl=({all:"All Messages",unread:"Unread",email:"Email",text:"Text",chat:"Chat",lead:"Lead",deleted:"Deleted"} as Record<string,string>)[opt];
+              const isSel=channelFilter===opt;
+              return<div key={opt} onClick={()=>{setChannelFilter(opt);setFilterOpen(false);}} style={{padding:"9px 14px",cursor:"pointer",fontSize:12.5,color:isSel?"#5a52e0":TXT,fontWeight:isSel?600:400,background:isSel?"#f5f3ff":"#fff",display:"flex",alignItems:"center",justifyContent:"space-between"}} onMouseEnter={e=>{if(!isSel)e.currentTarget.style.background="#f8f7fc";}} onMouseLeave={e=>{if(!isSel)e.currentTarget.style.background="#fff";}}>
                 <span>{lbl}</span>
-                {sel&&<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
+                {isSel&&<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
               </div>;
             })}
           </div>}
@@ -526,7 +642,7 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
                 Message don't carry meaningful ordering semantics for
                 an inbox queue (the agent thinks chronologically and by
                 channel). Non-sortable headers render as plain TH. */}
-            {(()=>{const SH=({l,k})=>{const a=sortKey===k;return<th style={{...TH,cursor:"pointer",userSelect:"none"}} onClick={()=>togSort(k)}><div style={{display:"flex",alignItems:"center",gap:4}}>{l}<span className="th-arrow" style={{display:"inline-flex",color:a?"#5a52e0":"#cbd5e1",transform:a&&sortDir==="desc"?"rotate(180deg)":"",opacity:a?1:0,transition:"opacity .15s, transform .15s"}}><Ic name="ChevronDown" size={11}/></span></div></th>;};return<>
+            {(()=>{const SH=({l,k}:{l:string;k:string})=>{const a=sortKey===k;return<th style={{...TH,cursor:"pointer",userSelect:"none"}} onClick={()=>togSort(k)}><div style={{display:"flex",alignItems:"center",gap:4}}>{l}<span className="th-arrow" style={{display:"inline-flex",color:a?"#5a52e0":"#cbd5e1",transform:a&&sortDir==="desc"?"rotate(180deg)":"",opacity:a?1:0,transition:"opacity .15s, transform .15s"}}><Ic name="ChevronDown" size={11}/></span></div></th>;};return<>
               <th style={TH}>Name</th>
               <th style={TH}>Phone</th>
               <SH l="Type" k="type"/>
@@ -580,7 +696,7 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
               </td>
               {/* Date */}
               <td style={{...TD,...(isLast?tdMidL:{}),whiteSpace:"nowrap"}}>
-                {date?<span style={{fontSize:12}}>{date.date}<span style={{color:"#94a3b8",marginLeft:6}}>{date.time}</span></span>:""}
+                {date?<span style={{fontSize:12}}>{(date as {date:string;time:string}).date}<span style={{color:"#94a3b8",marginLeft:6}}>{(date as {date:string;time:string}).time}</span></span>:""}
               </td>
               {/* Subject */}
               <td style={{...TD,...(isLast?tdMidL:{}),whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
@@ -588,7 +704,7 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
               </td>
               {/* Message */}
               <td style={{...TD,...(isLast?tdMidL:{}),cursor:m.snippet?"pointer":"default",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}
-                  onClick={e=>{if(!m.snippet)return;if(e.target.closest("a,button,[data-row-action]"))return;openMessage(m);}}
+                  onClick={e=>{if(!m.snippet)return;if((e.target as Element).closest("a,button,[data-row-action]"))return;openMessage(m);}}
                   title={m.snippet}>
                 <span style={{fontSize:12,color:m.unread?"#334155":"#64748b"}}>{m.snippet||""}</span>
               </td>
@@ -656,31 +772,13 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
     </div>
 
     {/* ── Modals ───────────────────────────────────────────────────── */}
-    {readEmail&&typeof window.EmailReader==="function"&&<window.EmailReader email={readEmail} contact={readEmail.contact} emailUser={emailUser?(window.emailProvider&&window.emailProvider.providerLabel()):null} onClose={()=>setReadEmail(null)} onReply={({to,subject,origBody,origIsHtml,origFrom,origDate})=>{setReadEmail(null);setActModal({contact:readEmail.contact,itemId:readEmail.id,action:"email",origItem:{...readEmail,subject,origBody,origIsHtml,origFrom,origDate}});}}/>}
-    {actModal&&actModal.action==="email"&&typeof window.EmailComposer==="function"&&<window.EmailComposer contact={actModal.contact} replyTo={actModal.contact.email||""} replySubject={actModal.origItem?.subject?(actModal.origItem.subject.startsWith("Re:")?actModal.origItem.subject:"Re: "+actModal.origItem.subject):""} origBody={actModal.origItem?.origBody||actModal.origItem?.snippet||""} origIsHtml={actModal.origItem?.origIsHtml||false} origFrom={actModal.origItem?.origFrom||actModal.origItem?.contactName||""} origDate={actModal.origItem?.origDate||actModal.origItem?.dt||""} emailUser={emailUser} onClose={()=>setActModal(null)} onLog={r=>{if(onLogActivity)onLogActivity(r);setActModal(null);}}/>}
-    {actModal&&actModal.action!=="email"&&typeof window.ActivityModalShared==="function"&&<window.ActivityModalShared contact={actModal.contact} action={actModal.action} defaultTab={actModal.defaultTab} prefillSubject={actModal.origItem?.subject} prefillMessage={actModal.origItem?.snippet||""} onClose={()=>setActModal(null)} onLog={r=>{if(onLogActivity)onLogActivity(r);setActModal(null);}}/>}
+    {readEmail&&typeof window.EmailReader==="function"&&React.createElement(window.EmailReader as React.ComponentType<Record<string,unknown>>,{email:readEmail,contact:readEmail.contact,emailUser:emailUser?(window.emailProvider&&(window.emailProvider as {providerLabel?:()=>string}).providerLabel?.()):null,onClose:()=>setReadEmail(null),onReply:({to,subject,origBody,origIsHtml,origFrom,origDate}:{to?:string;subject?:string;origBody?:string;origIsHtml?:boolean;origFrom?:string;origDate?:string})=>{setReadEmail(null);setActModal({contact:readEmail.contact,itemId:readEmail.id,action:"email",origItem:{...readEmail,subject,origBody,origIsHtml,origFrom,origDate}});}})}
+    {actModal&&actModal.action==="email"&&typeof window.EmailComposer==="function"&&React.createElement(window.EmailComposer as React.ComponentType<Record<string,unknown>>,{contact:actModal.contact,replyTo:actModal.contact.email||"",replySubject:actModal.origItem?.subject?(actModal.origItem.subject.startsWith("Re:")?actModal.origItem.subject:"Re: "+actModal.origItem.subject):"",origBody:actModal.origItem?.origBody||actModal.origItem?.snippet||"",origIsHtml:actModal.origItem?.origIsHtml||false,origFrom:actModal.origItem?.origFrom||actModal.origItem?.contactName||"",origDate:actModal.origItem?.origDate||actModal.origItem?.dt||"",emailUser,onClose:()=>setActModal(null),onLog:(r: unknown)=>{if(onLogActivity)onLogActivity(r);setActModal(null);}})}
+    {actModal&&actModal.action!=="email"&&typeof window.ActivityModalShared==="function"&&React.createElement(window.ActivityModalShared as React.ComponentType<Record<string,unknown>>,{contact:actModal.contact,action:actModal.action,defaultTab:actModal.defaultTab,prefillSubject:actModal.origItem?.subject,prefillMessage:actModal.origItem?.snippet||"",onClose:()=>setActModal(null),onLog:(r: unknown)=>{if(onLogActivity)onLogActivity(r);setActModal(null);}})}
     {/* Per-row delete confirmation. */}
-    {delConfirm&&typeof window.ConfirmModal==="function"&&<window.ConfirmModal
-      open
-      onClose={()=>setDelConfirm(null)}
-      onConfirm={()=>{deleteMsg(delConfirm.id);setDelConfirm(null);}}
-      iconName="Trash"
-      title="Delete Message"
-      itemName={delConfirm.contactName+(delConfirm.subject?" — "+delConfirm.subject:"")}
-      message="Remove this message from your inbox? The underlying activity stays on the contact's Activity tab."
-      destructive
-    />}
+    {delConfirm&&typeof window.ConfirmModal==="function"&&React.createElement(window.ConfirmModal as React.ComponentType<Record<string,unknown>>,{open:true,onClose:()=>setDelConfirm(null),onConfirm:()=>{deleteMsg(delConfirm.id);setDelConfirm(null);},iconName:"Trash",title:"Delete Message",itemName:delConfirm.contactName+(delConfirm.subject?" — "+delConfirm.subject:""),message:"Remove this message from your inbox? The underlying activity stays on the contact's Activity tab.",destructive:true})}
     {/* Bulk-delete confirmation. Counts rows. */}
-    {bulkDelConfirm&&typeof window.ConfirmModal==="function"&&<window.ConfirmModal
-      open
-      onClose={()=>setBulkDelConfirm(null)}
-      onConfirm={()=>{bulkDelete();setBulkDelConfirm(null);}}
-      iconName="Trash"
-      title="Delete Messages"
-      itemName={sel.size+(sel.size===1?" Message":" Messages")}
-      message="Remove from your inbox? Underlying activity stays on each contact's Activity tab."
-      destructive
-    />}
+    {bulkDelConfirm&&typeof window.ConfirmModal==="function"&&React.createElement(window.ConfirmModal as React.ComponentType<Record<string,unknown>>,{open:true,onClose:()=>setBulkDelConfirm(null),onConfirm:()=>{bulkDelete();setBulkDelConfirm(null);},iconName:"Trash",title:"Delete Messages",itemName:sel.size+(sel.size===1?" Message":" Messages"),message:"Remove from your inbox? Underlying activity stays on each contact's Activity tab.",destructive:true})}
     {/* Bulk bar — fires on any selection. Mirrors the contacts page
         styling (dark bg, purple top border, yellow count chip) but
         with just the 3 actions the inbox cares about. */}
@@ -694,14 +792,15 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
 // dark surface, purple top border, yellow count chip — so the two
 // surfaces feel like one system. Just 3 actions here (no Status /
 // Type / Tag dropdowns), since inbox rows don't carry that metadata.
-function InboxBulkBar({count,onClear,onMarkRead,onMarkUnread,onDelete,onRestore,viewMode}){
+function InboxBulkBar({count,onClear,onMarkRead,onMarkUnread,onDelete,onRestore,viewMode}: InboxBulkBarProps){
   // In the Deleted view we swap the Delete action for Restore. Mark
   // Read / Mark Unread stay available so the agent can clean up state
   // before restoring (e.g. mark everything read, then put it back).
-  const lastAction=viewMode==="deleted"
+  interface BulkAction { key: string; label: string; sz: number; onClick: () => void; icon: React.ReactNode; }
+  const lastAction: BulkAction=viewMode==="deleted"
     ?{key:"restore",label:"Restore",sz:16,onClick:onRestore,icon:(<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>)}
     :{key:"delete",label:"Delete",sz:16,onClick:onDelete,icon:(<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-2 14a2 2 0 01-2 2H9a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a2 2 0 012-2h2a2 2 0 012 2v2"/></svg>)};
-  const actions=[
+  const actions: BulkAction[]=[
     {key:"read",label:"Mark Read",sz:16,onClick:onMarkRead,icon:(<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>)},
     {key:"unread",label:"Mark Unread",sz:16,onClick:onMarkUnread,icon:(<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 8h13c1.1 0 2 .9 2 2v9c0 1.1-.9 2-2 2H3c-1.1 0-2-.9-2-2v-9c0-1.1.9-2 2-2z"/><polyline points="18,10 9.5,15 1,10"/><circle cx="20" cy="4" r="3" fill="currentColor" stroke="none"/></svg>)},
     lastAction,
@@ -713,13 +812,13 @@ function InboxBulkBar({count,onClear,onMarkRead,onMarkUnread,onDelete,onRestore,
     </div>
     <div style={{flex:1,display:"flex",justifyContent:"center",gap:16,flexWrap:"wrap"}}>
       {actions.map(a=>
-        <button key={a.key} type="button" onClick={a.onClick} style={{height:36,minWidth:152,padding:"0 14px",borderRadius:5,border:"1px solid #414141",background:"#1A1A1A",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:11,fontWeight:700,letterSpacing:".04em",textTransform:"uppercase",cursor:"pointer",transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#000";e.currentTarget.style.color="#F4BD58";const svg=e.currentTarget.querySelector('.bulk-ic svg');if(svg)svg.style.color="#F4BD58";}} onMouseLeave={e=>{e.currentTarget.style.background="#1A1A1A";e.currentTarget.style.color="#fff";const svg=e.currentTarget.querySelector('.bulk-ic svg');if(svg)svg.style.color="#818cf8";}}>
+        <button key={a.key} type="button" onClick={a.onClick} style={{height:36,minWidth:152,padding:"0 14px",borderRadius:5,border:"1px solid #414141",background:"#1A1A1A",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:11,fontWeight:700,letterSpacing:".04em",textTransform:"uppercase",cursor:"pointer",transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#000";e.currentTarget.style.color="#F4BD58";const svg=e.currentTarget.querySelector<HTMLElement>('.bulk-ic svg');if(svg)svg.style.color="#F4BD58";}} onMouseLeave={e=>{e.currentTarget.style.background="#1A1A1A";e.currentTarget.style.color="#fff";const svg=e.currentTarget.querySelector<HTMLElement>('.bulk-ic svg');if(svg)svg.style.color="#818cf8";}}>
           <span className="bulk-ic" style={{display:"flex",alignItems:"center",color:"#818cf8"}}>{a.icon}</span>
           <span>{a.label}</span>
         </button>
       )}
     </div>
-    <button type="button" onClick={onClear} title="Clear selection" style={{width:36,height:36,borderRadius:5,border:"1px solid #414141",background:"#1A1A1A",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#000";e.currentTarget.querySelector('svg').style.color="#F4BD58";}} onMouseLeave={e=>{e.currentTarget.style.background="#1A1A1A";e.currentTarget.querySelector('svg').style.color="#fff";}}>
+    <button type="button" onClick={onClear} title="Clear selection" style={{width:36,height:36,borderRadius:5,border:"1px solid #414141",background:"#1A1A1A",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#000";const svg=e.currentTarget.querySelector<HTMLElement>('svg');if(svg)svg.style.color="#F4BD58";}} onMouseLeave={e=>{e.currentTarget.style.background="#1A1A1A";const svg=e.currentTarget.querySelector<HTMLElement>('svg');if(svg)svg.style.color="#fff";}}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{color:"#fff"}}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
     </button>
   </div>;
@@ -727,3 +826,4 @@ function InboxBulkBar({count,onClear,onMarkRead,onMarkUnread,onDelete,onRestore,
 
 Object.assign(window,{InboxPage});
 export { InboxPage };
+export type { Contact, ActivityRow, InboxItem };

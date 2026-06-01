@@ -265,10 +265,12 @@ export function isDemoMode(): boolean {
     const p = new URLSearchParams(window.location.search);
     if (p.has('demo')) {
       const on = p.get('demo') !== '0' && p.get('demo') !== 'false';
-      localStorage.setItem('velocity:demo', on ? '1' : '0');
+      // sessionStorage: demo mode resets on tab close so it can't
+      // accidentally persist into a production session.
+      sessionStorage.setItem('velocity:demo', on ? '1' : '0');
       return on;
     }
-    return localStorage.getItem('velocity:demo') === '1';
+    return sessionStorage.getItem('velocity:demo') === '1';
   } catch {
     return false;
   }
