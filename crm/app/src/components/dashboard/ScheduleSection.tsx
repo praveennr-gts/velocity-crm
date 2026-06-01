@@ -46,6 +46,8 @@ export interface ContactRow {
   name: string;
   displayAs?: string;
   company?: string;
+  email?: string;
+  phone?: string;
   people?: Array<{ id: string; name: string; [k: string]: unknown }>;
   [k: string]: unknown;
 }

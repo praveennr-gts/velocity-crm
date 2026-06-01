@@ -157,6 +157,18 @@ export interface ApiContactNote {
   createdAt: string;
 }
 
+export interface ApiContactCampaign {
+  id: string;
+  dripEmailId: number;
+  name: string;
+  dripStatus: number;
+  contactStatus: number;
+  enrolledAt: string;
+  emailsSent: number;
+  opens: number;
+  clicks: number;
+}
+
 export const vDotnetApi = {
   getTasks: async (params: { contactId?: string; limit?: number } = {}): Promise<ApiTask[]> => {
     const qs = new URLSearchParams();
@@ -198,6 +210,11 @@ export const vDotnetApi = {
     dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes`, { method: 'POST', body: JSON.stringify({ body }) }) as Promise<ApiContactNote>,
   deleteNote: (contactId: string, noteId: string) =>
     dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes/${encodeURIComponent(noteId)}`, { method: 'DELETE' }),
+
+  getCampaigns: async (contactId: string): Promise<ApiContactCampaign[]> => {
+    const raw = await dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/campaigns`);
+    return (Array.isArray(raw) ? raw : []) as ApiContactCampaign[];
+  },
 };
 
 // ── Field-name mappers ─────────────────────────────────────────────────
@@ -593,8 +610,71 @@ export const vListingsApi = {
   get: (id: string) =>
     crmFetch(`/listings/${encodeURIComponent(id)}`),
 };
+export interface PortfolioAccount {
+  id: string;
+  name?: string;
+  [k: string]: unknown;
+}
+export interface PortfolioMember {
+  id?: string;
+  email: string;
+  [k: string]: unknown;
+}
+export interface SavedListing {
+  id: string;
+  listingId: string;
+  status: string;
+  notes?: string;
+  [k: string]: unknown;
+}
+export interface SavedSearch {
+  id: string;
+  name: string;
+  criteria: Record<string, unknown>;
+  alertFrequency?: string;
+  [k: string]: unknown;
+}
+
 export const vPortfolioApi = {
-  getAccountsByAgent: () => portfolioFetch('/accounts/by-agent') as Promise<unknown[]>,
+  // account discovery
+  listAccountsForAgent: () =>
+    portfolioFetch('/accounts/by-agent') as Promise<{ data: PortfolioAccount[] }>,
+  getAccountsByAgent: () =>
+    portfolioFetch('/accounts/by-agent') as Promise<PortfolioAccount[]>,
+  getAccountMembers: (accountId: string) =>
+    portfolioFetch(`/accounts/${encodeURIComponent(accountId)}/members`) as
+      Promise<{ data: PortfolioMember[] }>,
+
+  // saved listings
+  listSavedListings: (accountId: string) =>
+    portfolioFetch(`/saved-listings?account_id=${encodeURIComponent(accountId)}`) as
+      Promise<{ data: SavedListing[] }>,
+  setListingStatus: (savedListingId: string, status: string) =>
+    portfolioFetch(`/saved-listings/${encodeURIComponent(savedListingId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+  deleteSavedListing: (savedListingId: string) =>
+    portfolioFetch(`/saved-listings/${encodeURIComponent(savedListingId)}`, { method: 'DELETE' }),
+
+  // saved searches
+  listSavedSearches: (accountId: string) =>
+    portfolioFetch(`/saved-searches?account_id=${encodeURIComponent(accountId)}`) as
+      Promise<{ data: SavedSearch[] }>,
+  createSavedSearch: (
+    accountId: string, name: string,
+    criteria: Record<string, unknown>, alertFrequency: string,
+  ) =>
+    portfolioFetch('/saved-searches', {
+      method: 'POST',
+      body: JSON.stringify({ accountId, name, criteria, alertFrequency }),
+    }),
+  deleteSavedSearch: (id: string) =>
+    portfolioFetch(`/saved-searches/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  // generic POST helper used for creating saved-listing rows from the agent side
+  post: (path: string, data: unknown) =>
+    portfolioFetch(path, { method: 'POST', body: JSON.stringify(data) }),
 };
 
 // Expose on window so any ported component that still references
@@ -608,7 +688,6 @@ if (typeof window !== 'undefined') {
   window.vSocialApi = vSocialApi;
   // @ts-expect-error
   window.vListingsApi = vListingsApi;
-  // @ts-expect-error
   window.vPortfolioApi = vPortfolioApi;
   // @ts-expect-error
   window.vDotnetApi = vDotnetApi;

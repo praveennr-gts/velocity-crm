@@ -151,7 +151,7 @@ export default function ActivityModal({
     // Append save-time seconds so two activities logged in the same
     // minute have distinct dt for sort tie-breaking (per the original).
     const sec = String(new Date().getSeconds()).padStart(2, '0');
-    const dtStr = dStr + 'T' + tStr + ':' + sec;
+    const dtStr = dStr + 'T' + tStr + ':' + sec + 'Z';
     const msgText = ms.trim() || 'Activity logged';
     const rec: ActivityRecord = {
       id:        existing?.id || uid(),

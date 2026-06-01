@@ -43,9 +43,10 @@ import EmailComposer, { type EmailActivityRecord } from '../components/modals/Em
 import TagIconBtn from '../components/TagIconBtn';
 import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES } from '../lib/constants';
 import { fmtD, sColor } from '../lib/helpers';
-import { vApi, vDotnetApi, type ApiTask, type ApiDeal, type ApiContactNote } from '../api/client';
+import { vApi, vDotnetApi, type ApiTask, type ApiDeal, type ApiContactNote, type ApiContactCampaign } from '../api/client';
 import { SEED_CONTACTS, SEED_ACTIVITIES } from '../lib/seedData';
 import type { ContactRow, ActivityRow } from '../components/dashboard/ScheduleSection';
+import { ListingsTab, PortfolioTab } from './ListingsTab';
 
 const SOURCE_OPTIONS = [
   'Zillow', 'Referral', 'Website', 'LinkedIn',
@@ -380,11 +381,14 @@ export default function ContactDetail() {
         )}
 
         {tab === 'events'    && <EventsTab    activities={acts} />}
-        {tab === 'campaigns' && <CampaignsTab />}
+        {tab === 'campaigns' && <CampaignsTab contactId={c.id} />}
         {tab === 'deals'     && <DealsTab contactId={c.id} onToast={setToastMsg} />}
+        {tab === 'listings'  && <ListingsTab  contact={c as ContactRow} onLogActivity={handleActivitySaved} />}
+        {tab === 'portfolio' && <PortfolioTab contact={c as ContactRow} onLogActivity={handleActivitySaved} />}
 
         {tab !== 'contact' && tab !== 'activity' && tab !== 'notes' && tab !== 'tags'
-         && tab !== 'tasks' && tab !== 'events' && tab !== 'campaigns' && tab !== 'deals' && (
+         && tab !== 'tasks' && tab !== 'events' && tab !== 'campaigns' && tab !== 'deals'
+         && tab !== 'listings' && tab !== 'portfolio' && (
           <TabPlaceholder tab={tab} />
         )}
       </div>
@@ -844,40 +848,44 @@ function EventsTab({ activities }: { activities: ActivityRow[] }) {
 }
 
 // ── Campaigns tab ──────────────────────────────────────────
-// Verbatim port of crm/js/tabs/campaigns-tab.jsx — drip campaign
-// table with name / description / start date / duration /
-// emails / events / completed / status. Local in-memory state
-// (the original is the same — no /campaigns backend yet).
-interface Campaign {
-  id: string; name: string; desc: string; start: string;
-  duration: string; emails: number; events: number;
-  completed: number; active: boolean;
+// Loads drip campaign enrollments from GET /api/contacts/{id}/campaigns
+// (vDotnetApi → .NET API → mailer schema). Columns match what the
+// backend actually stores: name (drip subject), enrolled date, status
+// derived from dripStatus/contactStatus codes, and open/click stats.
+// Write operations (enroll / unenroll) are deferred to the Campaign
+// Management feature.
+
+// ProcessStatus codes (mailer drip_email_queue.status):
+//   0=ReadyToProcess  3=Preparing  2=Processing  10=Sending  1=Sent  -1=Failed
+function dripStatusLabel(dripStatus: number, contactStatus: number): { label: string; color: string } {
+  if (contactStatus === -1)         return { label: 'Failed',    color: '#ef4444' };
+  if (dripStatus === 1)             return { label: 'Sent',      color: '#22c55e' };
+  if (dripStatus === -1)            return { label: 'Cancelled', color: '#94a3b8' };
+  if (contactStatus === 1)          return { label: 'Delivered', color: '#22c55e' };
+  if ([10, 2, 3].includes(dripStatus)) return { label: 'Active', color: '#5a52e0' };
+  return                                   { label: 'Pending',   color: '#f59e0b' };
 }
-const SEED_CAMPAIGNS: Campaign[] = [
-  { id: 'cmp_1', name: 'Customer - Newly Closed',  desc: 'Congratulate, thank and follow up with a newly closed customer.', start: '2024-03-31', duration: '360 Day(s)', emails: 6, events: 2, completed: 2, active: true },
-  { id: 'cmp_2', name: 'Happy Anniversary',        desc: 'Wish your contact a Happy Anniversary.',                          start: '2024-04-02', duration: 'Ongoing',     emails: 1, events: 1, completed: 0, active: true },
-  { id: 'cmp_3', name: 'Happy Birthday',           desc: 'Wish your contact a Happy Birthday.',                             start: '2024-04-02', duration: 'Ongoing',     emails: 1, events: 1, completed: 0, active: true },
-  { id: 'cmp_4', name: 'Listing Alert',            desc: 'Follow up with an inquiry on a listing.',                         start: '2024-02-21', duration: 'Ongoing',     emails: 5, events: 3, completed: 3, active: false },
-  { id: 'cmp_5', name: 'Buyer - Website Inquiry',  desc: 'Follow up with an inquiry on a listing.',                         start: '2024-12-28', duration: '45 Day(s)',   emails: 5, events: 3, completed: 7, active: false },
-];
-function CampaignsTab() {
-  const [campaigns, setCampaigns] = useState<Campaign[]>(SEED_CAMPAIGNS);
+
+function CampaignsTab({ contactId }: { contactId: string }) {
+  const { data: rows = [], isLoading } = useQuery<ApiContactCampaign[]>({
+    queryKey: ['campaigns', contactId],
+    queryFn:  () => vDotnetApi.getCampaigns(contactId),
+  });
   const [search, setSearch] = useState('');
-  const [sortKey, setSortKey] = useState<'name' | 'start' | 'status'>('start');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
-  const togActive = (id: string) => setCampaigns((p) => p.map((c) => c.id === id ? { ...c, active: !c.active } : c));
-  const del = (id: string) => setCampaigns((p) => p.filter((c) => c.id !== id));
+  const [sortKey, setSortKey] = useState<'name' | 'enrolledAt' | 'status'>('enrolledAt');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const sort = (k: typeof sortKey) => { if (sortKey === k) setSortDir((d) => d === 'asc' ? 'desc' : 'asc'); else { setSortKey(k); setSortDir('asc'); } };
-  const fmtStart = (d: string): string => { if (!d) return '—'; const p = d.split('-'); return p[1] + '-' + p[2] + '-' + p[0].slice(2); };
-  const filtered = campaigns
-    .filter((c) => !search || c.name.toLowerCase().includes(search.toLowerCase()) || c.desc.toLowerCase().includes(search.toLowerCase()))
+
+  const filtered = rows
+    .filter((r) => !search || r.name.toLowerCase().includes(search.toLowerCase()))
     .sort((a, b) => {
       const d = sortDir === 'asc' ? 1 : -1;
-      if (sortKey === 'name')   return d * a.name.localeCompare(b.name);
-      if (sortKey === 'start')  return d * a.start.localeCompare(b.start);
-      if (sortKey === 'status') return d * ((a.active ? 0 : 1) - (b.active ? 0 : 1));
+      if (sortKey === 'name')       return d * a.name.localeCompare(b.name);
+      if (sortKey === 'enrolledAt') return d * a.enrolledAt.localeCompare(b.enrolledAt);
+      if (sortKey === 'status')     return d * (a.dripStatus - b.dripStatus);
       return 0;
     });
+
   const TH: React.CSSProperties = { padding: '10px 14px', fontSize: 11, fontWeight: 600, color: '#94a3b8', background: '#eef1f6', borderBottom: '1px solid #e8eaef', textTransform: 'uppercase', letterSpacing: '.5px', textAlign: 'left', whiteSpace: 'nowrap' };
   const TD: React.CSSProperties = { padding: '10px 14px', fontSize: 13, borderBottom: '1px solid #e8eaef', verticalAlign: 'middle', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
   const SortIc = ({ k }: { k: typeof sortKey }) => {
@@ -888,6 +896,7 @@ function CampaignsTab() {
       </span>
     );
   };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
@@ -896,69 +905,47 @@ function CampaignsTab() {
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search campaigns" style={{ paddingLeft: 28, paddingRight: 8, paddingTop: 7, paddingBottom: 7, borderRadius: 5, border: '1px solid #d1d5db', fontSize: 12, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif", width: '100%', background: '#fff' }} />
         </div>
         <div style={{ flex: 1 }} />
-        <button className="tbtn on" style={{ height: 28, padding: '0 10px', fontSize: 11, gap: 4 }}>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"><line x1="12" y1="4" x2="12" y2="20" /><line x1="4" y1="12" x2="20" y2="12" /></svg>
-          Campaign
-        </button>
       </div>
       <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
           <colgroup>
-            <col style={{ width: '20%' }} />
             <col />
+            <col style={{ width: '13%' }} />
+            <col style={{ width: '10%' }} />
+            <col style={{ width: '9%' }} />
+            <col style={{ width: '9%' }} />
             <col style={{ width: '11%' }} />
-            <col style={{ width: '9%' }} />
-            <col style={{ width: '7%' }} />
-            <col style={{ width: '7%' }} />
-            <col style={{ width: '9%' }} />
-            <col style={{ width: '9%' }} />
-            <col style={{ width: 80 }} />
           </colgroup>
           <thead><tr>
-            <th style={{ ...TH, cursor: 'pointer' }} onClick={() => sort('name')}>Name <SortIc k="name" /></th>
-            <th style={TH}>Description</th>
-            <th style={{ ...TH, cursor: 'pointer' }} onClick={() => sort('start')}>Start Date <SortIc k="start" /></th>
-            <th style={TH}>Duration</th>
-            <th style={TH}>Emails</th>
-            <th style={TH}>Events</th>
-            <th style={TH}>Completed</th>
+            <th style={{ ...TH, cursor: 'pointer' }} onClick={() => sort('name')}>Campaign <SortIc k="name" /></th>
+            <th style={{ ...TH, cursor: 'pointer' }} onClick={() => sort('enrolledAt')}>Enrolled <SortIc k="enrolledAt" /></th>
+            <th style={TH}>Emails Sent</th>
+            <th style={TH}>Opens</th>
+            <th style={TH}>Clicks</th>
             <th style={{ ...TH, cursor: 'pointer' }} onClick={() => sort('status')}>Status <SortIc k="status" /></th>
-            <th style={TH} />
           </tr></thead>
           <tbody>
-            {filtered.map((c, i) => {
+            {isLoading && (
+              <tr><td colSpan={6} style={{ padding: 40, textAlign: 'center', color: TXTSUB, fontSize: 12 }}>Loading…</td></tr>
+            )}
+            {!isLoading && filtered.map((r, i) => {
+              const { label, color } = dripStatusLabel(r.dripStatus, r.contactStatus);
               const bg = i % 2 === 0 ? '#fff' : '#f9fafb';
               return (
-                <tr key={c.id} style={{ background: bg }}>
-                  <td style={TD}><span style={{ color: '#5a52e0', fontWeight: 500, cursor: 'pointer' }}>{c.name}</span></td>
-                  <td style={{ ...TD, color: TXT }}>{c.desc}</td>
-                  <td style={{ ...TD, fontSize: 12, color: TXT }}>{fmtStart(c.start)}</td>
-                  <td style={{ ...TD, fontSize: 12, color: TXT }}>{c.duration}</td>
-                  <td style={{ ...TD, fontSize: 12, color: TXT, textAlign: 'center' }}>{c.emails}</td>
-                  <td style={{ ...TD, fontSize: 12, color: TXT, textAlign: 'center' }}>{c.events}</td>
-                  <td style={{ ...TD, fontSize: 12, color: TXT, textAlign: 'center' }}>{c.completed}</td>
-                  <td style={{ ...TD, fontSize: 12, color: c.active ? '#64748b' : TXTSUB }}>{c.active ? 'Active' : 'Inactive'}</td>
-                  <td style={{ ...TD, padding: '10px 10px 10px 4px' }}>
-                    <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                      <div title={c.active ? 'Deactivate' : 'Activate'} onClick={() => togActive(c.id)} style={{
-                        width: 26, height: 26, borderRadius: 5,
-                        border: '1px solid ' + (c.active ? '#22c55e' : '#dde1e8'),
-                        background: c.active ? '#22c55e' : '#f8f9fb',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        cursor: 'pointer', color: c.active ? '#fff' : '#a0a8b8', transition: 'all .15s',
-                      }}>
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M18.36 6.64a9 9 0 11-12.73 0" /><line x1="12" y1="2" x2="12" y2="12" /></svg>
-                      </div>
-                      <div className="aicon aicon-danger" title="Delete" onClick={() => del(c.id)} style={{ width: 26, height: 26 }}>
-                        <Ic name="Trash" size={11} />
-                      </div>
-                    </div>
+                <tr key={r.id} style={{ background: bg }}>
+                  <td style={TD}><span style={{ color: '#5a52e0', fontWeight: 500 }}>{r.name}</span></td>
+                  <td style={{ ...TD, fontSize: 12, color: TXT }}>{fmtD(r.enrolledAt)}</td>
+                  <td style={{ ...TD, fontSize: 12, color: TXT, textAlign: 'center' }}>{r.emailsSent}</td>
+                  <td style={{ ...TD, fontSize: 12, color: TXT, textAlign: 'center' }}>{r.opens}</td>
+                  <td style={{ ...TD, fontSize: 12, color: TXT, textAlign: 'center' }}>{r.clicks}</td>
+                  <td style={{ ...TD, fontSize: 12 }}>
+                    <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: color + '18', color }}>{label}</span>
                   </td>
                 </tr>
               );
             })}
-            {filtered.length === 0 && (
-              <tr><td colSpan={9} style={{ padding: 40, textAlign: 'center', color: TXTSUB, fontSize: 12 }}>No campaigns</td></tr>
+            {!isLoading && filtered.length === 0 && (
+              <tr><td colSpan={6} style={{ padding: 40, textAlign: 'center', color: TXTSUB, fontSize: 12 }}>No campaigns</td></tr>
             )}
           </tbody>
         </table>
