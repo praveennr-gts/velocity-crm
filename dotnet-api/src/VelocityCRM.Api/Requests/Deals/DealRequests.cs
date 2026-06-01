@@ -2,7 +2,7 @@ namespace VelocityCRM.Api.Requests.Deals;
 
 public record CreateDealRequest(
     string    Title,
-    Guid?     ContactId = null,
+    string?     ContactId = null,
     decimal?  Value     = null,
     string    Stage     = "Prospect",
     string?   CloseDate = null,
@@ -10,7 +10,7 @@ public record CreateDealRequest(
 
 public record UpdateDealRequest(
     string?   Title     = null,
-    Guid?     ContactId = null,
+    string?     ContactId = null,
     decimal?  Value     = null,
     string?   Stage     = null,
     string?   CloseDate = null,

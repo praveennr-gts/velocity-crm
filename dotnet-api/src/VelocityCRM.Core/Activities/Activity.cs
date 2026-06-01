@@ -5,8 +5,8 @@ public class Activity
     public Guid      Id              { get; set; }
     public Guid      OrgId           { get; set; }
     public Guid      AgentId         { get; set; }
-    public Guid?     ContactId       { get; set; }
-    public Guid?     PersonId        { get; set; }
+    public string?   ContactId       { get; set; }
+    public string?   PersonId        { get; set; }
     public string    Type            { get; set; } = "";
     public string?   Subtype         { get; set; }
     public string    Status          { get; set; } = "planned";

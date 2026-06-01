@@ -5,7 +5,7 @@ public class Deal
     public Guid      Id        { get; set; }
     public Guid      OrgId     { get; set; }
     public Guid      AgentId   { get; set; }
-    public Guid?     ContactId { get; set; }
+    public string?   ContactId { get; set; }
     public string    Title     { get; set; } = "";
     public decimal?  Value     { get; set; }
     public string    Stage     { get; set; } = "Prospect";

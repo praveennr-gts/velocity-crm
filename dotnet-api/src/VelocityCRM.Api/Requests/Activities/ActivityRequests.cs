@@ -4,8 +4,8 @@ public record CreateActivityRequest(
     string    Type,
     string    D,
     Guid?     Id              = null,
-    Guid?     ContactId       = null,
-    Guid?     PersonId        = null,
+    string?   ContactId       = null,
+    string?   PersonId        = null,
     string?   Subtype         = null,
     string    Status          = "planned",
     string?   Dt              = null,
@@ -19,8 +19,8 @@ public record CreateActivityRequest(
     string?   ExternalEtag    = null);
 
 public record UpdateActivityRequest(
-    Guid?     ContactId       = null,
-    Guid?     PersonId        = null,
+    string?   ContactId       = null,
+    string?   PersonId        = null,
     string?   Type            = null,
     string?   Subtype         = null,
     string?   Status          = null,
