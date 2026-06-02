@@ -81,14 +81,19 @@ public class ContactService(IContactRepository contacts, ILeadRepository leads) 
     {
         var saved = await contacts.AddNoteAsync(note);
 
-        var lead = await leads.FindByContactIdAsync(note.OrgId, note.ContactId);
+        // Only cross-post to leads when contactId is a valid UUID (Fastify numeric IDs
+        // won't have a matching lead row in the .NET leads table).
+        Lead? lead = null;
+        if (Guid.TryParse(note.ContactId, out var contactGuid))
+            lead = await leads.FindByContactIdAsync(note.OrgId, contactGuid);
+
         if (lead is not null)
         {
             await leads.AddActivityAsync(new LeadActivity
             {
                 OrgId            = note.OrgId,
                 LeadId           = lead.Id,
-                ContactId        = note.ContactId,
+                ContactId        = contactGuid,
                 AgentId          = note.AgentId,
                 ActivityTypeCode = 30,   // NoteAdded
                 Comments         = note.Content
