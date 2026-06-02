@@ -54,11 +54,10 @@ import GridView from '../components/GridView';
 import { StatusCell, MultiCell, SourceCell } from '../components/cells';
 import { StatusFilter, MultiFilter, SearchBox, type SbContact, type SearchResult } from '../components/filters';
 import ActivityModal from '../components/modals/ActivityModal';
-import ConfirmModal from '../components/modals/ConfirmModal';
 import ContactForm, { type ContactFormResult } from '../components/modals/ContactForm';
 import EmailComposer, { type EmailActivityRecord } from '../components/modals/EmailComposer';
 import SyncBoard, { SYNC_MODES, type SyncContact } from '../components/SyncBoard';
-import { type DeleteResult } from '../components/modals/DeleteContactModal';
+import DeleteContactModal, { type DeleteResult, type DcContact } from '../components/modals/DeleteContactModal';
 import ContactsBulkBar from '../components/ContactsBulkBar';
 import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES, COL_PAD } from '../lib/constants';
 import { fmtD, daysSince, snapScore } from '../lib/helpers';
@@ -372,16 +371,28 @@ export default function Contacts() {
       refresh();
     } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
   };
-  const confirmDelete = async () => {
-    if (!delContact) return;
-    const id = delContact.id;
-    setDeletedIds((p) => new Set(p).add(id));
-    setToastMsg('Contact deleted');
+  // Dispatch the verbatim DeleteContactModal's result (matches the old
+  // cells.jsx delete modal): whole-contact delete, sub-person removal, or
+  // promote-new-primary-then-delete-old.
+  const handleDeleteResult = async (r: DeleteResult) => {
     setDelContact(null);
-    try { await vApi.deleteContact(id); refresh(); } catch (e) {
-      setToastMsg('Delete failed — restoring. ' + (e instanceof Error ? e.message : ''));
-      setDeletedIds((p) => { const n = new Set(p); n.delete(id); return n; });
-    }
+    try {
+      if (r.action === 'deleteContact') {
+        setDeletedIds((p) => new Set(p).add(r.contactId));
+        setToastMsg('Contact deleted');
+        await vApi.deleteContact(r.contactId);
+        refresh();
+      } else if (r.action === 'deletePerson') {
+        setToastMsg('Contact removed');
+        await vApi.deletePerson(r.personId);
+        refresh();
+      } else if (r.action === 'transferPrimary') {
+        setToastMsg('Primary deleted');
+        await vApi.updatePerson(r.newPrimaryId, { role: 'Primary', sortOrder: 0 });
+        if (r.oldPrimaryId) await vApi.deletePerson(r.oldPrimaryId);
+        refresh();
+      }
+    } catch (e) { setToastMsg('Delete failed: ' + (e instanceof Error ? e.message : '')); }
   };
 
   const togSort = (k: SortKey) => {
@@ -1176,16 +1187,14 @@ export default function Contacts() {
           onLog={handleActivitySaved}
         />
       )}
-      <ConfirmModal
-        open={!!delContact}
-        title="Delete Contact"
-        iconName="Users"
-        itemName={delContact?.displayAs === 'company' && delContact?.company ? delContact.company : delContact?.name}
-        message="This will remove the contact and all their activity history."
-        destructive
-        onClose={() => setDelContact(null)}
-        onConfirm={confirmDelete}
-      />
+      {delContact && (
+        <DeleteContactModal
+          contact={delContact as unknown as DcContact}
+          person={null}
+          onClose={() => setDelContact(null)}
+          onConfirm={handleDeleteResult}
+        />
+      )}
       {view !== 'sync' && sel.size > 0 && (
         <ContactsBulkBar
           count={sel.size}
