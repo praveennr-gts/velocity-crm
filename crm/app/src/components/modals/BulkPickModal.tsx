@@ -56,13 +56,13 @@ export default function BulkPickModal({
   return (
     <>
       <div style={{ position: 'fixed', inset: 0, zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.35)' }} onClick={onClose}>
-        <div style={{ width: 300, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
-          <div style={{ background: '#5a52e0', padding: '16px 18px', display: 'flex', alignItems: 'center', flexShrink: 0, position: 'relative', WebkitFontSmoothing: 'antialiased' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {iconName && <Ic name={iconName} size={15} style={{ color: '#fff' }} />}
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#fff', letterSpacing: '.3px', textTransform: 'uppercase' }}>{title}</span>
-            </div>
-            <span style={{ position: 'absolute', left: 0, right: 0, textAlign: 'center', fontSize: 12, fontWeight: 600, color: 'rgba(255,255,255,.85)', pointerEvents: 'none' }}>{label}</span>
+        <div style={{ width: 230, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
+          {/* Compact header: title + count inline-left, X on the right —
+              lets the modal hug the content width. */}
+          <div style={{ background: '#5a52e0', padding: '13px 16px', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, WebkitFontSmoothing: 'antialiased' }}>
+            {iconName && <Ic name={iconName} size={15} style={{ color: '#fff' }} />}
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#fff', letterSpacing: '.3px', textTransform: 'uppercase' }}>{title}</span>
+            <span style={{ fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,.7)', whiteSpace: 'nowrap' }}>· {label}</span>
             <div style={{ marginLeft: 'auto', cursor: 'pointer', color: 'rgba(255,255,255,.85)', display: 'flex', borderRadius: 4, padding: 2, transition: 'all .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = '#fff'; e.currentTarget.style.background = 'rgba(255,255,255,.15)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,.85)'; e.currentTarget.style.background = 'transparent'; }} onClick={onClose}><Ic name="X" size={15} /></div>
           </div>
           {/* Rows left-aligned, full width — same convention as the
