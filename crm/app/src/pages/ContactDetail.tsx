@@ -46,6 +46,8 @@ import { fmtD, sColor } from '../lib/helpers';
 import { vApi } from '../api/client';
 import { SEED_CONTACTS, SEED_ACTIVITIES } from '../lib/seedData';
 import type { ContactRow, ActivityRow } from '../components/dashboard/ScheduleSection';
+import { ListingsTab, PortfolioTab } from '../legacy/listings';
+import { ListingsToolbar } from '../legacy/listings-toolbar';
 
 const SOURCE_OPTIONS = [
   'Zillow', 'Referral', 'Website', 'LinkedIn',
@@ -106,6 +108,17 @@ export default function ContactDetail() {
   const [editOpen, setEditOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [overlay, setOverlay] = useState<Partial<ContactRow>>({});
+  // Listings-tab filter state — owned here, threaded into <ListingsToolbar>
+  // and <ListingsTab>, mirroring DetailPage in crm/js/detail-page.jsx:567.
+  const [sType, setSType] = useState('Sales');
+  const [priceF, setPriceF] = useState<any>('');
+  const [bedsF, setBedsF] = useState('');
+  const [bathsF, setBathsF] = useState('');
+  const [sqftF, setSqftF] = useState<any>('');
+  const [acresF, setAcresF] = useState<any>('');
+  const [typeF, setTypeF] = useState<string[]>([]);
+  const [amenitiesF, setAmenitiesF] = useState<string[]>([]);
+  const [listingLocations, setListingLocations] = useState<string[]>(['New York City']);
   // Merge the local overlay so edits show up immediately.
   const baseC = data?.contact;
   const c = baseC ? ({ ...baseC, ...overlay } as ContactRow) : null;
@@ -296,8 +309,28 @@ export default function ContactDetail() {
         })}
       </div>
 
-      {/* Tab body */}
-      <div style={{ flex: 1, overflow: 'auto', padding: '28px 28px' }}>
+      {/* Listings filter toolbar — sits between the tab strip and the body,
+          exactly as in crm/js/detail-page.jsx:730 (only rendered on the tab). */}
+      {tab === 'listings' && (
+        <ListingsToolbar
+          listingLocations={listingLocations} setListingLocations={setListingLocations}
+          priceF={priceF} setPriceF={setPriceF}
+          bedsF={bedsF} setBedsF={setBedsF}
+          bathsF={bathsF} setBathsF={setBathsF}
+          sqftF={sqftF} setSqftF={setSqftF}
+          acresF={acresF} setAcresF={setAcresF}
+          typeF={typeF} setTypeF={setTypeF}
+          amenitiesF={amenitiesF} setAmenitiesF={setAmenitiesF}
+        />
+      )}
+
+      {/* Tab body — the Listings + Portfolio tabs manage their own
+          scroll/layout (matches detail-page.jsx:731): overflow hidden,
+          no padding, flex column for Listings / block for Portfolio.
+          Every other tab scrolls + pads. */}
+      <div style={(tab === 'listings' || tab === 'portfolio')
+        ? { flex: 1, overflow: 'hidden', padding: 0, display: tab === 'listings' ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
+        : { flex: 1, overflow: 'auto', padding: '28px 28px' }}>
         {tab === 'contact' && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 24 }}>
             {/* ── Card 1: Identity ─────────────────────────────── */}
@@ -392,8 +425,33 @@ export default function ContactDetail() {
         {tab === 'campaigns' && <CampaignsTab />}
         {tab === 'deals'     && <DealsTab     />}
 
+        {/* Listings — verbatim port (src/legacy/listings.tsx). Filter state
+            is owned above and threaded in, same as crm/js/detail-page.jsx:817. */}
+        {tab === 'listings' && (
+          <ListingsTab
+            contact={c}
+            sType={sType} setSType={setSType}
+            priceF={priceF} setPriceF={setPriceF}
+            bedsF={bedsF} setBedsF={setBedsF}
+            bathsF={bathsF} setBathsF={setBathsF}
+            sqftF={sqftF} setSqftF={setSqftF}
+            typeF={typeF} setTypeF={setTypeF}
+            onLogActivity={handleActivitySaved}
+          />
+        )}
+
+        {/* Portfolio — verbatim port (src/legacy/listings.tsx). Renders the
+            contact's saved-listing portfolio; manages its own data via the
+            shared portfolio hooks. Same prop wiring as detail-page.jsx:818. */}
+        {tab === 'portfolio' && (
+          <PortfolioTab
+            contact={c}
+            onLogActivity={handleActivitySaved}
+          />
+        )}
+
         {tab !== 'contact' && tab !== 'activity' && tab !== 'notes' && tab !== 'tags' && tab !== 'tasks'
-         && tab !== 'events' && tab !== 'campaigns' && tab !== 'deals' && (
+         && tab !== 'events' && tab !== 'campaigns' && tab !== 'deals' && tab !== 'listings' && tab !== 'portfolio' && (
           <TabPlaceholder tab={tab} />
         )}
       </div>

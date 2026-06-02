@@ -477,8 +477,60 @@ export const vListingsApi = {
   get: (id: string) =>
     crmFetch(`/listings/${encodeURIComponent(id)}`),
 };
+// ── vPortfolioApi ────────────────────────────────────────────────────
+// Full method surface mirroring window.vPortfolioApi in the original
+// crm/js/api-client.js (the legacy Listings/Portfolio/Inbox components
+// call these directly). The initial port only shipped getAccountsByAgent,
+// which left the Listings tab's Save Search, portfolio-status pills, and
+// chat panel broken ("listAccountsForAgent is not a function"). Each
+// method maps to the same Portfolio API endpoint the original used.
 export const vPortfolioApi = {
-  getAccountsByAgent: () => portfolioFetch('/accounts/by-agent') as Promise<unknown[]>,
+  base: PORTFOLIO_BASE,
+  // Low-level verbs — calling code uses these for endpoints without a helper.
+  get:    (path: string, params?: Record<string, unknown>) => portfolioFetch(path + buildQs(params)),
+  post:   (path: string, body?: unknown) => portfolioFetch(path, { method: 'POST',  body: JSON.stringify(body ?? {}) }),
+  patch:  (path: string, body?: unknown) => portfolioFetch(path, { method: 'PATCH', body: JSON.stringify(body ?? {}) }),
+  delete: (path: string) => portfolioFetch(path, { method: 'DELETE' }),
+  health: () => portfolioFetch('/health'),
+
+  // Accounts. listAccountsForAgent is the name the legacy code expects;
+  // getAccountsByAgent is kept as a back-compat alias for the first port.
+  listAccountsForAgent: () => portfolioFetch('/accounts/by-agent'),
+  getAccountsByAgent:   () => portfolioFetch('/accounts/by-agent'),
+  getAccountMembers:    (accountId: string) => portfolioFetch(`/accounts/${accountId}/members`),
+
+  // Saved searches (powers the Listings tab's Save Search modal).
+  listSavedSearches: (accountId: string, opts?: { includeArchived?: boolean }) =>
+    portfolioFetch('/saved-searches' + buildQs({ accountId, includeArchived: opts?.includeArchived ? true : undefined })),
+  createSavedSearch: (accountId: string, name: string, criteria: unknown, alertFrequency?: string) =>
+    portfolioFetch('/saved-searches', { method: 'POST', body: JSON.stringify({ accountId, name, criteria, alertFrequency: alertFrequency || 'off' }) }),
+  updateSavedSearch: (id: string, patch: unknown) =>
+    portfolioFetch(`/saved-searches/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteSavedSearch: (id: string) =>
+    portfolioFetch(`/saved-searches/${id}`, { method: 'DELETE' }),
+
+  // Saved listings (portfolio-status pills on listing rows).
+  listSavedListings: (accountId: string, status?: string) =>
+    portfolioFetch('/saved-listings' + buildQs({ accountId, status })),
+  suggestListing: (accountId: string, listingId: string, notes?: string) =>
+    portfolioFetch('/saved-listings', { method: 'POST', body: JSON.stringify({ accountId, listingId, status: 'Suggested', notes: notes || undefined }) }),
+  setListingStatus: (id: string, status: string) =>
+    portfolioFetch(`/saved-listings/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+
+  // Listing messages (chat panel).
+  listMessages: (accountId: string, listingId?: string) =>
+    portfolioFetch('/listing-messages' + buildQs({ accountId, listingId })),
+  sendMessage: (accountId: string, listingId: string | null, body: string) =>
+    portfolioFetch('/listing-messages', { method: 'POST', body: JSON.stringify({ accountId, listingId, body }) }),
+  markMessageRead: (id: string) =>
+    portfolioFetch(`/listing-messages/${id}/read`, { method: 'PATCH' }),
+
+  // Notifications.
+  listNotifications: (unread?: boolean) =>
+    portfolioFetch('/notifications' + buildQs({ unread: unread ? true : undefined })),
+  notificationsUnreadCount: () => portfolioFetch('/notifications/unread-count'),
+  markNotificationRead: (id: string) => portfolioFetch(`/notifications/${id}/read`, { method: 'PATCH' }),
+  markAllNotificationsRead: () => portfolioFetch('/notifications/mark-all-read', { method: 'POST' }),
 };
 
 // Expose on window so any ported component that still references
