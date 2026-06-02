@@ -697,11 +697,15 @@ export default function Contacts() {
           <MultiFilter label="Source" options={allSources}   selected={sourceFilter} onChange={(v) => { setSourceFilter(v); setPage(1); }} />
         </div>
       </div>
-      <div style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 }}>
+
+      {/* View-switcher row — view toggles left, count + Add right.
+          Matches the original below-filter-bar toolbar. */}
+      <div style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', flexShrink: 0 }}>
         {viewSwitch}
-        <div style={{ flex: 1 }} />
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
+        <div style={{ flex: 1, textAlign: 'center' }}>
           <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{fl.length} Contact{fl.length !== 1 ? 's' : ''}</span>
+        </div>
+        <div style={{ width: 130, display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
           <Tip text="Add Contact" pos="top">
             <button className="vbtn on vbtn-add" onClick={() => setFormModal({ mode: 'create' })}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
