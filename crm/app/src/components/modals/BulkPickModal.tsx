@@ -79,7 +79,7 @@ export default function BulkPickModal({
               );
             })}
           </div>
-          <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 52, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <button
               style={{ ...btnBase, color: sel ? '#a0a8b8' : '#c0c8d4', cursor: sel ? 'pointer' : 'default' }}
               onMouseEnter={(e) => { if (sel) { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = '#5a52e0'; } }}
