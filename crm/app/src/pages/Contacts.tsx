@@ -59,6 +59,7 @@ import ContactForm, { type ContactFormResult } from '../components/modals/Contac
 import EmailComposer, { type EmailActivityRecord } from '../components/modals/EmailComposer';
 import SyncBoard, { SYNC_MODES, type SyncContact } from '../components/SyncBoard';
 import { type DeleteResult } from '../components/modals/DeleteContactModal';
+import ContactsBulkBar from '../components/ContactsBulkBar';
 import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES, COL_PAD } from '../lib/constants';
 import { fmtD, daysSince, snapScore } from '../lib/helpers';
 import { useDrop } from '../lib/useDrop';
@@ -300,6 +301,55 @@ export default function Contacts() {
     ...extraTags,
     ...contacts.flatMap((c) => ((c as { tags?: string[] }).tags) || []),
   ])).sort();
+
+  // ── Bulk actions (selection toolbar) ────────────────────────────────
+  // Fan the single-row handlers out across the selected set, persisting
+  // each via vApi then refreshing once. Ported in spirit from
+  // crm/js/contacts-page.jsx bulkSetStatus/Type/ApplyTags/ReplaceTags/Del
+  // (lines 395-416) — adapted to the new app's overlay + vApi layer.
+  const bulkSetStatus = async (s: string) => {
+    const v = s === 'None' ? '' : s;
+    const ids = [...sel];
+    setContactsOverlay((p) => { const n = { ...p }; ids.forEach((id) => { n[id] = { ...(n[id] || {}), status: v } as Partial<ContactRow>; }); return n; });
+    clearSel();
+    try { await Promise.all(ids.map((id) => vApi.updateContact(id, { status: v }))); refresh(); }
+    catch (e) { setToastMsg('Bulk status failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const bulkSetType = async (t: string) => {
+    const ids = [...sel];
+    const next: Record<string, string[]> = {};
+    ids.forEach((id) => { const c = contacts.find((x) => x.id === id); const cur = ((c as { types?: string[] })?.types) || []; next[id] = cur.includes(t) ? cur : [...cur, t]; });
+    setContactsOverlay((p) => { const n = { ...p }; ids.forEach((id) => { n[id] = { ...(n[id] || {}), types: next[id] } as Partial<ContactRow>; }); return n; });
+    clearSel();
+    try { await Promise.all(ids.map((id) => vApi.updateContact(id, { types: next[id] }))); refresh(); }
+    catch (e) { setToastMsg('Bulk type failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const bulkSetTagsList = async (ids: string[], compute: (cur: string[]) => string[]) => {
+    const next: Record<string, string[]> = {};
+    ids.forEach((id) => { const c = contacts.find((x) => x.id === id); const cur = ((c as { tags?: string[] })?.tags) || []; next[id] = compute(cur); });
+    setContactsOverlay((p) => { const n = { ...p }; ids.forEach((id) => { n[id] = { ...(n[id] || {}), tags: next[id] } as Partial<ContactRow>; }); return n; });
+    clearSel();
+    try { await Promise.all(ids.map((id) => vApi.updateContact(id, { tags: next[id] }))); refresh(); }
+    catch (e) { setToastMsg('Bulk tags failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const bulkApplyTags = (ts: string[]) => bulkSetTagsList([...sel], (cur) => [...new Set([...cur, ...ts])]);
+  const bulkReplaceTags = (ts: string[]) => bulkSetTagsList([...sel], () => [...ts]);
+  const bulkDel = async () => {
+    const ids = [...sel];
+    setDeletedIds((p) => { const n = new Set(p); ids.forEach((id) => n.add(id)); return n; });
+    setToastMsg(ids.length + ' Contact' + (ids.length !== 1 ? 's' : '') + ' deleted');
+    clearSel();
+    try { await Promise.all(ids.map((id) => vApi.deleteContact(id))); refresh(); }
+    catch (e) { setToastMsg('Bulk delete failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const delTag = async (t: string) => {
+    setExtraTags((p) => p.filter((x) => x !== t));
+    const affected = contacts.filter((c) => (((c as { tags?: string[] }).tags) || []).includes(t));
+    if (!affected.length) return;
+    setContactsOverlay((p) => { const n = { ...p }; affected.forEach((c) => { const cur = ((n[c.id]?.tags as string[] | undefined) ?? ((c as { tags?: string[] }).tags) ?? []); n[c.id] = { ...(n[c.id] || {}), tags: cur.filter((x) => x !== t) } as Partial<ContactRow>; }); return n; });
+    try { await Promise.all(affected.map((c) => vApi.updateContact(c.id, { tags: (((c as { tags?: string[] }).tags) || []).filter((x) => x !== t) }))); refresh(); }
+    catch (e) { setToastMsg('Delete tag failed: ' + (e instanceof Error ? e.message : '')); }
+  };
   const onQuickAction = (c: ContactRow, action: 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task') => {
     if (action === 'email') { setEmailModal({ contact: c }); return; }
     setActModal({ contact: c, action });
@@ -681,7 +731,7 @@ export default function Contacts() {
   );
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, paddingBottom: view !== 'sync' && sel.size > 0 ? 60 : 0 }}>
       {view !== 'sync' && (<>
       <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px', flexShrink: 0 }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -1136,6 +1186,22 @@ export default function Contacts() {
         onClose={() => setDelContact(null)}
         onConfirm={confirmDelete}
       />
+      {view !== 'sync' && sel.size > 0 && (
+        <ContactsBulkBar
+          count={sel.size}
+          onClear={clearSel}
+          onStatus={bulkSetStatus}
+          onType={bulkSetType}
+          onDelete={bulkDel}
+          statuses={STATUSES}
+          types={TYPES}
+          tags={allTags}
+          onAddTag={addTag}
+          onDeleteTag={delTag}
+          onBulkApplyTags={bulkApplyTags}
+          onBulkReplaceTags={bulkReplaceTags}
+        />
+      )}
       {toastMsg && (
         <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 1500 }}>
           <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />
