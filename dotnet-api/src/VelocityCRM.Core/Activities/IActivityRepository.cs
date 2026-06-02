@@ -1,7 +1,7 @@
 namespace VelocityCRM.Core.Activities;
 
 public record ActivityListFilter(
-    Guid?   ContactId  = null,
+    string? ContactId  = null,
     string? Type       = null,
     string? Status     = null,
     string? From       = null,
