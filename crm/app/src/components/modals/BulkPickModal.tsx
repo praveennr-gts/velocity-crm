@@ -69,14 +69,13 @@ export default function BulkPickModal({
   const overIn = (e: React.MouseEvent<HTMLButtonElement>) => { if (has) { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = '#5a52e0'; } };
   const overOut = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = has ? '#a0a8b8' : '#c0c8d4'; e.currentTarget.style.borderColor = '#d5d9e2'; };
 
-  const lower = title.toLowerCase();
   let confirm: { title: string; message: string; onConfirm: () => void } | null = null;
   if (confirmKind === 'apply' && selected[0]) {
     confirm = { title: confirmTitle || title, message: confirmMessage ? confirmMessage(selected[0]) : `Apply "${selected[0]}" to ${label}?`, onConfirm: () => onApply && onApply(selected[0]) };
   } else if (confirmKind === 'append') {
-    confirm = { title: `Add ${title}`, message: `Add the selected ${lower} to ${label}?`, onConfirm: () => onAppend && onAppend(selected) };
+    confirm = { title: `Add ${title}`, message: `Add the Selected ${title} to ${label}?`, onConfirm: () => onAppend && onAppend(selected) };
   } else if (confirmKind === 'replace') {
-    confirm = { title: `Replace ${title}`, message: `Replace the ${lower} on ${label} with the selected?`, onConfirm: () => onReplace && onReplace(selected) };
+    confirm = { title: `Replace ${title}`, message: `Replace the ${title} on ${label} with the Selected?`, onConfirm: () => onReplace && onReplace(selected) };
   }
 
   return (
