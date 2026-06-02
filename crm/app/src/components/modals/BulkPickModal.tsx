@@ -56,13 +56,13 @@ export default function BulkPickModal({
   return (
     <>
       <div style={{ position: 'fixed', inset: 0, zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.35)' }} onClick={onClose}>
-        <div style={{ width: 230, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
-          {/* Compact header: title + count inline-left, X on the right —
-              lets the modal hug the content width. */}
+        <div style={{ width: 200, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
+          {/* Compact header: just the title + X. The selected-contact
+              count is shown in the toolbar and in the confirm dialog, so
+              it's intentionally omitted here. */}
           <div style={{ background: '#5a52e0', padding: '13px 16px', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, WebkitFontSmoothing: 'antialiased' }}>
             {iconName && <Ic name={iconName} size={15} style={{ color: '#fff' }} />}
             <span style={{ fontSize: 12, fontWeight: 700, color: '#fff', letterSpacing: '.3px', textTransform: 'uppercase' }}>{title}</span>
-            <span style={{ fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,.7)', whiteSpace: 'nowrap' }}>· {label}</span>
             <div style={{ marginLeft: 'auto', cursor: 'pointer', color: 'rgba(255,255,255,.85)', display: 'flex', borderRadius: 4, padding: 2, transition: 'all .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = '#fff'; e.currentTarget.style.background = 'rgba(255,255,255,.15)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,.85)'; e.currentTarget.style.background = 'transparent'; }} onClick={onClose}><Ic name="X" size={15} /></div>
           </div>
           {/* Rows left-aligned, full width — same convention as the
@@ -72,7 +72,7 @@ export default function BulkPickModal({
               const on = sel === o;
               return (
                 <div key={o} className="fopt" onClick={() => setSel(o)}>
-                  <span style={{ width: 15, height: 15, borderRadius: '50%', border: `1.5px solid ${on ? '#5a52e0' : '#cbd5e1'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'border-color .12s' }}>{on && <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#5a52e0' }} />}</span>
+                  <span style={{ width: 15, height: 15, borderRadius: '50%', border: '1.5px solid #cbd5e1', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{on && <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#5a52e0' }} />}</span>
                   {showStatusDot && <SDot status={o} size={12} />}
                   <span style={{ color: on ? TXTNAME : TXT, fontWeight: on ? 600 : 400 }}>{o}</span>
                 </div>
