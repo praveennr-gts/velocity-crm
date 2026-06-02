@@ -51,7 +51,7 @@ export default function BulkPickModal({
     display: 'inline-flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1,
     border: '1px solid #d5d9e2', background: '#fff', fontSize: 11, fontWeight: 700,
     letterSpacing: '.04em', textTransform: 'uppercase',
-    color: TXT, cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s',
+    color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s',
   };
   return (
     <>
@@ -81,9 +81,9 @@ export default function BulkPickModal({
           </div>
           <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 52, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <button
-              style={{ ...btnBase, color: sel ? TXT : '#c0c8d4', cursor: sel ? 'pointer' : 'default' }}
+              style={{ ...btnBase, color: sel ? '#a0a8b8' : '#c0c8d4', cursor: sel ? 'pointer' : 'default' }}
               onMouseEnter={(e) => { if (sel) { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = '#5a52e0'; } }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = sel ? TXT : '#c0c8d4'; e.currentTarget.style.borderColor = '#d5d9e2'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = sel ? '#a0a8b8' : '#c0c8d4'; e.currentTarget.style.borderColor = '#d5d9e2'; }}
               onClick={() => { if (sel) setConfirmOpen(true); }}
             >{applyLabel}</button>
           </div>
