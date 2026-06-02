@@ -13,8 +13,8 @@ git status
 Stash or commit anything pending, then switch:
 ```
 git fetch origin
-git checkout jeya-dotnet-api
-git pull origin jeya-dotnet-api
+git checkout develop
+git pull origin develop
 ```
 
 ## 2. Install dependencies
@@ -50,12 +50,12 @@ Use the shared test account:
 
 ## Day-to-day workflow
 
-- Always branch off `jeya-dotnet-api` for new work:
+- Always branch off `develop` for new work:
   ```
-  git checkout jeya-dotnet-api
+  git checkout develop
   git checkout -b mike/<feature-name>
   ```
-- Open PRs targeting `jeya-dotnet-api` (not main)
+- Open PRs targeting `develop` (not main)
 - Design changes are reviewed before merging — flag any styling/layout changes in the PR description
 
 ## Rollback
