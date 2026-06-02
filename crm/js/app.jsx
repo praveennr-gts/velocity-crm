@@ -1500,18 +1500,16 @@ function App(){
     {key:"reset",label:"Reset Demo Data",icon:"Sync"},
   ];
   const handleResetDemoData=async()=>{
-    // Confirmation copy + post-reset toast vary by agent type:
-    //   • Tester agents → wipe + reclone (destructive, "Cannot be undone").
-    //   • Seed agent (TA) → restore any soft-deleted seed rows (non-
-    //     destructive; new entries are preserved). The seed agent can't
-    //     wipe-and-reclone itself because it IS the source — instead
-    //     the server falls back to a "resurrect everything that was
-    //     soft-deleted" path. See api/src/routes/admin.ts.
-    const active=window.vApi.getActiveAgent();
-    const isSeed=!!(active&&active.id===window.vApi.seedAgentId);
-    const confirmMsg=isSeed
-      ?"Restore demo data?\n\nYou're signed in as the Test Agent (TA) — this is the source of demo data, so we don't wipe it. Instead, any contacts, activities, or leads you've soft-deleted will be restored. Entries you added stay put."
-      :"Reset demo data?\n\nThis wipes ALL of your contacts, activities, and leads, and reclones them from the seed agent. Cannot be undone.";
+    // Both agent types arrive at the same outcome (your data == canonical
+    // seed), so the confirmation copy is now identical. The server
+    // dispatches under the hood:
+    //   • Tester agent → wipe + reclone from seed agent's current data.
+    //   • Seed agent   → wipe + re-execute crm/db/seed/seed.sql. Earlier
+    //                    versions of this code path restored soft-deletes
+    //                    only (non-destructive), which left test additions
+    //                    behind and confused users — now it's destructive
+    //                    like the tester path. See api/src/routes/admin.ts.
+    const confirmMsg="Reset demo data?\n\nThis wipes ALL of your contacts, activities, and leads, and rebuilds them from the canonical seed. Cannot be undone.";
     if(!window.confirm(confirmMsg))return;
     try{
       const r=await window.vApi.post("/admin/reset-demo",{});
@@ -1532,12 +1530,12 @@ function App(){
         localStorage.removeItem("velocity:social-posts-seeded");
         localStorage.removeItem("velocity:inbox-last-opened");
       }catch(e){}
-      // Response shape: { mode: "restore"|"reclone", counts: {contacts,activities,leads[,people]} }
-      // Legacy callers expected counts directly on the response root —
-      // tolerate both shapes for safety.
+      // Response shape: { mode: "reseed"|"reclone", counts: {contacts,activities,leads[,people]} }
+      // Both modes now leave the agent with canonical seed data, so the
+      // toast wording is identical. Legacy callers expected counts on
+      // the root — tolerate both shapes for safety.
       const c=(r&&r.counts)?r.counts:r;
-      const verb=(r&&r.mode==="restore")?"Restored":"Reset complete —";
-      setToast(`${verb} ${c.contacts||0} contacts, ${c.activities||0} activities, ${c.leads||0} leads`);
+      setToast(`Reset complete — ${c.contacts||0} contacts, ${c.activities||0} activities, ${c.leads||0} leads`);
       setTimeout(()=>setToast(null),3500);
       await fetchContactsFromApi();
       // Re-hydrate the dismissed cache from the (now-empty) server so the

@@ -16,7 +16,7 @@ export type IcName =
   | 'AlertTriangle' | 'MoreVertical' | 'LogOut' | 'Settings' | 'Square'
   | 'Eye' | 'Heart' | 'MessageCircle' | 'EyeOff' | 'Upload' | 'RotateCcw'
   | 'MinusCircle' | 'Ban' | 'TwoWay' | 'Link' | 'TabUser' | 'TabList'
-  | 'TabSearch' | 'TabHome' | 'TabCalendar' | 'TabCheck' | 'TabGroup'
+  | 'TabSearch' | 'TabHome' | 'TabCalendar' | 'TabCheck' | 'TabGroup' | 'TabTag'
   | 'TabNote' | 'TabCampaign' | 'TabDeals' | 'Funnel' | 'Share2' | 'Copy'
   | 'Download' | 'Play' | 'Bookmark' | 'CheckCircle';
 
@@ -97,6 +97,7 @@ export function Ic({ name, size, style: s2 }: { name: IcName | string; size?: nu
     TabHome:<svg viewBox="0 0 24 24" style={base} fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>,
     TabCalendar:<svg viewBox="0 0 24 24" style={base} fill="currentColor"><path d="M17 12h-5v5h5v-5zM16 1v2H8V1H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-1V1h-2zm3 18H5V8h14v11z"/></svg>,
     TabCheck:<svg viewBox="0 0 24 24" style={base} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>,
+    TabTag:<svg viewBox="0 0 24 24" style={base} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/><circle cx="7" cy="7" r="1" fill="currentColor"/></svg>,
     TabGroup:<svg viewBox="0 0 24 24" style={base} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>,
     TabNote:<svg viewBox="0 0 24 24" style={base} fill="currentColor"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.89 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>,
     TabCampaign:<svg viewBox="0 0 24 24" style={base} fill="currentColor"><path d="M12 15.5A3.5 3.5 0 018.5 12 3.5 3.5 0 0112 8.5a3.5 3.5 0 013.5 3.5 3.5 3.5 0 01-3.5 3.5zm7.43-2.47c.04-.32.07-.65.07-.97s-.03-.66-.07-1l2.16-1.63c.19-.15.24-.42.12-.64l-2.04-3.53c-.12-.22-.39-.3-.61-.22l-2.55 1.03c-.52-.4-1.08-.73-1.69-.98L14.37 3c-.04-.24-.24-.42-.49-.42h-4c-.25 0-.46.18-.49.42L9.1 5.55c-.61.25-1.17.59-1.69.98L4.86 5.5c-.23-.09-.49 0-.61.22L2.21 9.25c-.13.22-.07.49.12.64L4.5 11.5c-.04.34-.07.67-.07 1s.03.65.07.97l-2.16 1.66c-.19.15-.24.42-.12.64l2.04 3.52c.12.22.39.3.61.22l2.55-1.02c.52.4 1.08.73 1.69.98l.38 2.55c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.55c.61-.25 1.17-.58 1.69-.98l2.55 1.02c.23.08.49 0 .61-.22l2.04-3.52c.12-.22.07-.49-.12-.64l-2.14-1.66z"/></svg>,

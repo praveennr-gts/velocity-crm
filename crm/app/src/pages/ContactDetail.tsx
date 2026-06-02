@@ -30,19 +30,23 @@
 // route here. The shell (TopNav + PageToolbar) stays around the
 // page so the user can navigate back.
 
-import { useEffect, useRef, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic, ActIc } from '../components/Ic';
 import PhI from '../components/PhI';
 import Toast from '../components/Toast';
 import ActivityModal from '../components/modals/ActivityModal';
-import ConfirmModal from '../components/modals/ConfirmModal';
+import ManageListModal from '../components/modals/ManageListModal';
 import ContactForm, { type ContactFormResult } from '../components/modals/ContactForm';
 import EmailComposer, { type EmailActivityRecord } from '../components/modals/EmailComposer';
+import MoveContactModal, { type MoveResult } from '../components/modals/MoveContactModal';
+import DeleteContactModal, { type DeleteResult } from '../components/modals/DeleteContactModal';
+import AV from '../components/AV';
+import Tip from '../components/Tip';
 import TagIconBtn from '../components/TagIconBtn';
 import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES } from '../lib/constants';
-import { fmtD, sColor } from '../lib/helpers';
+import { fmtD, sColor, groupAvatarColors } from '../lib/helpers';
 import { vApi, vDotnetApi, type ApiTask, type ApiDeal, type ApiContactNote, type ApiContactCampaign } from '../api/client';
 import { SEED_CONTACTS, SEED_ACTIVITIES } from '../lib/seedData';
 import type { ContactRow, ActivityRow } from '../components/dashboard/ScheduleSection';
@@ -53,6 +57,23 @@ const SOURCE_OPTIONS = [
   'Open House', 'Realtor.com', 'Social Media', 'Cold Call',
 ];
 
+// ── Birthday formatters ────────────────────────────────────
+// Ported verbatim from crm/js/detail-page.jsx. Storage format is
+// "YYYY-MM-DD"; the field displays + edits as "MM/DD/YY". parseBday
+// converts a typed "M/D/YY" (or with dashes) back to storage form,
+// expanding 2-digit years (>50 → 19xx, else 20xx).
+const fmtBday = (v: string): string => {
+  const m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? m[2] + '/' + m[3] + '/' + m[1].slice(2) : v;
+};
+const editBday = fmtBday;
+const parseBday = (v: string): string => {
+  const m = v.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
+  if (!m) return v;
+  const yr = m[3].length === 2 ? (parseInt(m[3], 10) > 50 ? '19' : '20') + m[3] : m[3];
+  return yr + '-' + m[1].padStart(2, '0') + '-' + m[2].padStart(2, '0');
+};
+
 // Tab definitions — mirrors DTABS in crm/js/data.js
 const DTABS: Array<{ key: string; label: string; icon: string }> = [
   { key: 'contact',    label: 'Contact',    icon: 'TabUser' },
@@ -61,7 +82,7 @@ const DTABS: Array<{ key: string; label: string; icon: string }> = [
   { key: 'portfolio',  label: 'Portfolio',  icon: 'TabHome' },
   { key: 'events',     label: 'Events',     icon: 'TabCalendar' },
   { key: 'tasks',      label: 'Tasks',      icon: 'TabCheck' },
-  { key: 'tags',       label: 'Tags',       icon: 'Tag' },
+  { key: 'tags',       label: 'Tags',       icon: 'TabTag' },
   { key: 'notes',      label: 'Notes',      icon: 'TabNote' },
   { key: 'campaigns',  label: 'Campaigns',  icon: 'TabCampaign' },
   { key: 'deals',      label: 'Deals',      icon: 'TabDeals' },
@@ -96,17 +117,154 @@ function useContactById(id?: string) {
 export default function ContactDetail() {
   const { id } = useParams<{ id: string }>();
   const nav = useNavigate();
+  const location = useLocation();
+  // Scroll-to-person: when the list view's group popup links to a specific
+  // person, it navigates with { state: { scrollToPerson } }. We snapshot that
+  // id once into a ref (so a later refetch / re-render can't re-trigger it),
+  // pad the people column with 50vh of bottom space so even the last person
+  // can reach the top, then smooth-scroll that card to 28px below the scroll
+  // container's top — matching detail-page.jsx lines 514/517-518.
+  const scrollToPersonRef = useRef<string | null>(
+    (location.state as { scrollToPerson?: string } | null)?.scrollToPerson ?? null,
+  );
+  const [scrollPad, setScrollPad] = useState<boolean>(() => !!scrollToPersonRef.current);
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['contact', id] });
   const { data, isLoading } = useContactById(id);
   const [tab, setTab] = useState<string>('contact');
   const [actModal, setActModal] = useState<{ action: ActionKey } | null>(null);
-  const [delOpen, setDelOpen] = useState(false);
+  // Unified delete modal (matches old detail-page's single DeleteContactModal
+  // that handles individual / secondary / primary modes). `delModal` holds the
+  // person whose delete was triggered (or null for the hero "Delete Contact"
+  // button on a single-person contact). The modal computes its own mode.
+  const [delModal, setDelModal] = useState<{ person: GroupPerson | null } | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [extraActs, setExtraActs] = useState<ActivityRow[]>([]);
   const [editOpen, setEditOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [overlay, setOverlay] = useState<Partial<ContactRow>>({});
+  // Listings-tab filter state — owned here, threaded into <ListingsToolbar>
+  // and <ListingsTab>, mirroring DetailPage in crm/js/detail-page.jsx:567.
+  const [sType, setSType] = useState('Sales');
+  const [priceF, setPriceF] = useState<any>('');
+  const [bedsF, setBedsF] = useState('');
+  const [bathsF, setBathsF] = useState('');
+  const [sqftF, setSqftF] = useState<any>('');
+  const [acresF, setAcresF] = useState<any>('');
+  const [typeF, setTypeF] = useState<string[]>([]);
+  const [amenitiesF, setAmenitiesF] = useState<string[]>([]);
+  const [listingLocations, setListingLocations] = useState<string[]>(['New York City']);
+  // Multi-person ("group") state — only used when c.people.length > 1
+  type GroupPerson = { id: string; name: string; email?: string; phone1?: string; role?: string };
+  const [movePerson, setMovePerson] = useState<GroupPerson | null>(null);
+  // Editable relationship list for the per-person role menu's "Manage"
+  // footer — local-only (not persisted), matching detail-page.jsx's
+  // `roles` state. `showManageRoles` toggles the Manage Relationships modal.
+  const [roles, setRoles] = useState<string[]>(() => [...DEFAULT_RELATIONSHIPS]);
+  const [showManageRoles, setShowManageRoles] = useState(false);
+  // FLIP reorder animation — when a person's role changes (e.g. promoted
+  // to Primary), the people cards re-sort Primary-first and slide into
+  // their new positions. capturePositions() snapshots current card rects
+  // before the change; the useLayoutEffect below animates the delta after
+  // the re-render. Matches detail-page.jsx lines 509-513.
+  const peopleContainerRef = useRef<HTMLDivElement | null>(null);
+  const prevRects = useRef<Record<string, DOMRect>>({});
+  // The card order at capture time. Because the reorder lands asynchronously
+  // (after vApi + React Query refetch), the layout effect runs on intermediate
+  // re-renders too. We only animate — and only discard the snapshot — once the
+  // DOM order actually differs from what we captured; otherwise we keep waiting.
+  const prevOrder = useRef<string>('');
+  const readOrder = () => {
+    if (!peopleContainerRef.current) return '';
+    return Array.from(peopleContainerRef.current.querySelectorAll<HTMLElement>('[data-pid]'))
+      .map((c) => c.dataset.pid || '').join('|');
+  };
+  const capturePositions = () => {
+    if (!peopleContainerRef.current) return;
+    const cards = peopleContainerRef.current.querySelectorAll<HTMLElement>('[data-pid]');
+    const r: Record<string, DOMRect> = {};
+    cards.forEach((c) => { if (c.dataset.pid) r[c.dataset.pid] = c.getBoundingClientRect(); });
+    prevRects.current = r;
+    prevOrder.current = readOrder();
+  };
+  useLayoutEffect(() => {
+    const prev = prevRects.current;
+    if (!Object.keys(prev).length || !peopleContainerRef.current) return;
+    // Order unchanged yet → this is an intermediate render (e.g. React Query
+    // toggling isFetching before fresh data arrives). Keep the snapshot.
+    if (readOrder() === prevOrder.current) return;
+    const cards = peopleContainerRef.current.querySelectorAll<HTMLElement>('[data-pid]');
+    cards.forEach((c) => {
+      const pid = c.dataset.pid;
+      const old = pid ? prev[pid] : undefined;
+      if (!old) return;
+      const nw = c.getBoundingClientRect();
+      const dy = old.top - nw.top;
+      if (Math.abs(dy) < 2) return;
+      c.style.transform = 'translateY(' + dy + 'px)';
+      c.style.transition = 'none';
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          c.style.transition = 'transform .35s ease';
+          c.style.transform = '';
+        });
+      });
+    });
+    prevRects.current = {};
+    prevOrder.current = '';
+  });
+  // Scroll-to-person: once the contact's data has loaded and the people cards
+  // are in the DOM, smooth-scroll the targeted person's card to 28px below the
+  // scroll container's top, then clear the request. Keyed on `data` (not a
+  // fixed timer like detail-page.jsx line 514) because our contact arrives via
+  // React Query and may resolve async. Placed here — above the loading/early
+  // returns — so the hook order stays stable across renders.
+  useEffect(() => {
+    const pid = scrollToPersonRef.current;
+    if (!pid || !peopleContainerRef.current) return;
+    const t = setTimeout(() => {
+      const container = peopleContainerRef.current;
+      const el = container?.querySelector<HTMLElement>('[data-pid="' + pid + '"]');
+      if (!el) { setScrollPad(false); scrollToPersonRef.current = null; return; }
+      scrollToPersonRef.current = null;
+      let sp: HTMLElement | null = el.parentElement;
+      while (sp) {
+        const s = getComputedStyle(sp);
+        if (s.overflow === 'auto' || s.overflowY === 'auto' || s.overflow === 'scroll' || s.overflowY === 'scroll') break;
+        sp = sp.parentElement;
+      }
+      if (sp) {
+        // 28px top margin — matches the scroll container's side padding and
+        // the inter-card gap (both 28px), so the targeted card lands with the
+        // same breathing room on top as the cards have left/right. With gap ==
+        // margin, the previous card's body bottom lands exactly at the top edge
+        // (hidden); only its near-invisible 0.04-alpha shadow could graze it.
+        const offset = el.getBoundingClientRect().top - sp.getBoundingClientRect().top + sp.scrollTop - 28;
+        sp.scrollTo({ top: offset, behavior: 'smooth' });
+      } else {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 60);
+    return () => clearTimeout(t);
+  }, [id, data]);
+  // Editable Type / Source lists for the hero dropdowns' "Manage" footer.
+  // Seeded from the constants; local-only (not persisted to the backend),
+  // matching detail-page.jsx's localTypes/localSources. `manageField`
+  // tracks which ManageListModal is open ('types' | 'sources' | null).
+  const [localTypes, setLocalTypes] = useState<string[]>(() => [...TYPES]);
+  const [localSources, setLocalSources] = useState<string[]>(() => [...SOURCE_OPTIONS]);
+  const [manageField, setManageField] = useState<'types' | 'sources' | null>(null);
+  // Other contacts (for MoveContactModal target picker) — fetched once
+  // and reused across modal opens. Filtered later (after c is computed)
+  // to exclude the current contact itself.
+  const { data: allContactsData } = useQuery({
+    queryKey: ['contacts', 'list', 'minimal'],
+    enabled: !!id,
+    queryFn: async () => {
+      const r = await vApi.getContacts({ from: 0, to: 500 });
+      return r.items as Array<{ id: string; name: string; company?: string; displayAs?: string; people?: unknown[] }>;
+    },
+  });
   // Merge the local overlay so edits show up immediately.
   const baseC = data?.contact;
   const c = baseC ? ({ ...baseC, ...overlay } as ContactRow) : null;
@@ -148,10 +306,11 @@ export default function ContactDetail() {
   };
   // Persist a single field edit. Optimistic update via the local
   // overlay; PATCH /contacts/:id on the wire; refresh on success.
+  // No success toast — the row updates inline so the agent already has
+  // confirmation. Errors still surface via toast.
   const saveField = async (field: string, next: string) => {
     if (!c) return;
     setOverlay((p) => ({ ...p, [field]: next } as Partial<ContactRow>));
-    setToastMsg('Saved');
     try { await vApi.updateContact(c.id, { [field]: next }); refresh(); }
     catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
   };
@@ -164,18 +323,69 @@ export default function ContactDetail() {
       refresh();
     } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
   };
-  const confirmDelete = async () => {
+  // ── Unified delete handler ────────────────────────────────────────
+  // DeleteContactModal emits one of three action objects (matching the
+  // old cells.jsx DeleteContactModal). We dispatch each to the API here:
+  //   • deleteContact   — drop the whole contact, navigate back to list
+  //   • deletePerson    — remove a single sub-person from the group
+  //   • transferPrimary — promote a new Primary, then delete the old one
+  const handleDeleteResult = async (r: DeleteResult) => {
     if (!c) return;
-    setDelOpen(false);
-    setToastMsg('Contact deleted');
+    setDelModal(null);
     try {
-      await vApi.deleteContact(c.id);
-      // Also invalidate the dashboard + contacts list queries so the
-      // deletion shows up everywhere on next navigation.
-      queryClient.invalidateQueries({ queryKey: ['dashboard', 'data'] });
-      queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
-      setTimeout(() => nav('/contacts', { replace: true }), 600);
+      if (r.action === 'deleteContact') {
+        setToastMsg('Contact deleted');
+        await vApi.deleteContact(r.contactId);
+        queryClient.invalidateQueries({ queryKey: ['dashboard', 'data'] });
+        queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
+        setTimeout(() => nav('/contacts', { replace: true }), 600);
+      } else if (r.action === 'deletePerson') {
+        setToastMsg('Contact removed');
+        await vApi.deletePerson(r.personId);
+        refresh();
+        queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
+      } else if (r.action === 'transferPrimary') {
+        setToastMsg('Primary deleted');
+        // Two writes: promote the new primary, then delete the old one.
+        await vApi.updatePerson(r.newPrimaryId, { role: 'Primary', sortOrder: 0 });
+        if (r.oldPrimaryId) await vApi.deletePerson(r.oldPrimaryId);
+        refresh();
+        queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
+      }
     } catch (e) { setToastMsg('Delete failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  // From MoveContactModal — either makes the person standalone (new
+  // contact) or moves them to an existing target contact.
+  const handleMoveResult = async (r: MoveResult) => {
+    setMovePerson(null);
+    try {
+      if (r.action === 'makeStandalone') {
+        // Create a new contact whose primary is this person, then update
+        // the person's contactId to the new contact id and role to Primary.
+        const newContact = await vApi.createContact({
+          name: r.person.name,
+          email: r.person.email,
+          phone1: r.person.phone1,
+          displayAs: 'individual',
+        });
+        const newId = (newContact as { id: string }).id;
+        await vApi.updatePerson(r.person.id, { contactId: newId, role: 'Primary', sortOrder: 0 });
+        setToastMsg(`${r.person.name} is now standalone`);
+      } else if (r.action === 'moveToContact' && r.targetContactId) {
+        await vApi.updatePerson(r.person.id, {
+          contactId: r.targetContactId,
+          role: 'Family Member',
+        });
+        setToastMsg(`${r.person.name} moved`);
+      }
+      // When the moved person was the group's Primary (3+ group), promote
+      // the chosen remaining person to Primary in the source contact.
+      if (r.newPrimaryId) {
+        await vApi.updatePerson(r.newPrimaryId, { role: 'Primary' });
+      }
+      refresh();
+      queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
+    } catch (e) { setToastMsg('Move failed: ' + (e instanceof Error ? e.message : '')); }
   };
 
   const acts = [...extraActs, ...allActs].sort((a, b) => {
@@ -186,14 +396,30 @@ export default function ContactDetail() {
 
   const ini = (c.name || '').split(' ').map((w) => w[0] || '').join('').slice(0, 2).toUpperCase() || '?';
 
+  // Multi-person rendering — when the contact has 2+ people, the
+  // Contact tab body renders ONE 3-column card per person instead
+  // of just the parent contact's card.
+  // Primary first, then the rest alphabetical by name — matches the
+  // ordering detail-page.jsx applies after every role change so the
+  // FLIP animation has a stable target order to slide cards into.
+  const people = (() => {
+    const arr = ((c as { people?: GroupPerson[] }).people) || [];
+    const pri = arr.filter((p) => p.role === 'Primary');
+    const rest = arr.filter((p) => p.role !== 'Primary').sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    return [...pri, ...rest];
+  })();
+  const isGroup = people.length > 1;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
-      {/* ── Compact dark gradient header ─────────────────────── */}
+      {/* ── Compact dark gradient header (wrapped in #354560 panel so
+           the tab strip's gap:1 separators show that color, matching
+           detail-page.jsx) ───────────────────────────────────── */}
+      <div style={{ background: '#354560', flexShrink: 0, borderTop: 'none' }}>
       <div style={{
         background: 'linear-gradient(to bottom, #1a2029, #354560)',
-        padding: '34px 22px',
+        padding: '34px 22px 34px',
         boxShadow: 'inset 0 1px 0 rgba(255,255,255,.08)',
-        flexShrink: 0,
       }}>
         <div style={{ display: 'flex', alignItems: 'center', width: '100%' }}>
           {/* Left: back arrow + avatar + name */}
@@ -208,7 +434,8 @@ export default function ContactDetail() {
               onMouseEnter={(e) => { e.currentTarget.style.background = '#000'; e.currentTarget.style.color = '#F4BD58'; }}
               onMouseLeave={(e) => { e.currentTarget.style.background = '#262626'; e.currentTarget.style.color = 'rgba(255,255,255,.5)'; }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="15 18 9 12 15 6" />
+                <polyline points="11 17 6 12 11 7" />
+                <polyline points="18 17 13 12 18 7" />
               </svg>
             </div>
             <div style={{
@@ -220,8 +447,18 @@ export default function ContactDetail() {
               flexShrink: 0,
             }}>{ini}</div>
             <div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: '#fff', lineHeight: 1 }}>
-                {dispName}
+              <div style={{ fontSize: 18, fontWeight: 700, color: '#fff', lineHeight: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span>{dispName}</span>
+                {isGroup && (
+                  <span style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 4,
+                    fontSize: 12, fontWeight: 600, color: 'rgba(255,255,255,.6)',
+                    lineHeight: 1,
+                  }}>
+                    <Ic name="UsersFilled" size={15} />
+                    {people.length}
+                  </span>
+                )}
               </div>
               {c.displayAs === 'company' && c.company && c.name !== c.company && (
                 <div style={{ fontSize: 12, fontWeight: 500, color: 'rgba(255,255,255,.55)', marginTop: 4 }}>{c.name}</div>
@@ -232,31 +469,49 @@ export default function ContactDetail() {
           {/* Center: Status / Type / Source dropdowns */}
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, flexShrink: 0 }}>
             <HeroDropdown
-              label="Status" value={cStatus || '—'} dotColor={sColor(cStatus)}
+              label="Status" value={cStatus || '—'} dotColor={sColor(cStatus)} dotFn={sColor}
               options={[...STATUSES]}
               onSelect={(v) => saveField('status', v === 'None' ? '' : v)}
             />
             <HeroDropdown
-              label="Type" multi selected={cTypes} options={[...TYPES]}
+              label="Type" multi selected={cTypes} options={localTypes}
               onToggle={(v) => {
                 const next = cTypes.includes(v) ? cTypes.filter((x) => x !== v) : [...cTypes, v];
                 saveField('types' as never, next as never);
               }}
+              onManage={() => setManageField('types')}
             />
             <HeroDropdown
               label="Source" value={cSource || '—'}
-              options={SOURCE_OPTIONS}
+              options={localSources}
               onSelect={(v) => saveField('source', v === 'None' ? '' : v)}
+              onManage={() => setManageField('sources')}
             />
-            {/* Last Action pill */}
-            {acts[0] && (
-              <HeroDropdown
-                label="Last Action"
-                value={`${acts[0].t} · ${fmtD(acts[0].d)}`}
-                centered
-                readOnly
-              />
-            )}
+            {/* Last Action pill — always rendered. Surfaces the most
+                recent logged activity, or falls back to a "Created ·
+                <date>" stamp (lastContact then created) when the contact
+                has no logged activities. Matches detail-page.jsx's hero. */}
+            {(() => {
+              const la = acts[0];
+              const cc = c as { lastContact?: string; created?: string };
+              const fallbackDate: string = cc.lastContact || cc.created || '';
+              const laD: string = la ? (la.dt || la.d || '') : '';
+              const valueText = la
+                ? `${la.t} · ${fmtD(laD)}`
+                : (fallbackDate ? `Created · ${fmtD(fallbackDate)}` : '—');
+              const heroIcon = la
+                ? <ActIc type={la.t} size={14} dark style={{ color: 'rgba(255,255,255,.7)' }} />
+                : (fallbackDate ? <ActIc type="Created" size={14} dark style={{ color: 'rgba(255,255,255,.7)' }} /> : null);
+              return (
+                <HeroDropdown
+                  label="Last Action"
+                  value={valueText}
+                  icon={heroIcon}
+                  centered
+                  readOnly
+                />
+              );
+            })()}
           </div>
 
           {/* Right: action buttons + nav arrows */}
@@ -279,29 +534,102 @@ export default function ContactDetail() {
             <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,.12)', margin: '0 4px' }} />
             {/* Edit + Delete */}
             <HeroActBtn label="Edit" onClick={() => setEditOpen(true)} icon={<Ic name="Edit" size={13} />} />
-            <HeroActBtn label="Delete" onClick={() => setDelOpen(true)} icon={<Ic name="Trash" size={13} />} />
+            <HeroActBtn label="Delete" onClick={() => setDelModal({ person: isGroup ? (people.find((p) => p.role === 'Primary') || null) : null })} icon={<Ic name="Trash" size={13} />} />
           </div>
         </div>
       </div>
 
       {/* ── Dark tab strip (.dp-tabs class from global.css) ──── */}
-      <div className="dp-tabs">
+      <div className="dp-tabs" style={{ background: 'transparent', borderBottom: 'none', gap: 1, paddingBottom: 1 }}>
         {DTABS.map((t) => {
           const active = tab === t.key;
           return (
-            <div key={t.key} className={'dp-tab' + (active ? ' active' : '')} onClick={() => setTab(t.key)}>
-              <Ic name={t.icon} size={14} />
-              <span>{t.label}</span>
+            <div
+              key={t.key}
+              className={'dp-tab' + (active ? ' active' : '')}
+              style={{ background: active ? '#1a1a1a' : '#262626', borderRight: 'none' }}
+              onClick={() => setTab(t.key)}
+            >
+              <Ic name={t.icon} size={15} />
+              {t.label}
             </div>
           );
         })}
+      </div>
       </div>
 
       {/* Tab body */}
       <div style={(tab === 'listings' || tab === 'portfolio')
         ? { flex: 1, overflow: 'hidden', padding: 0, display: tab === 'listings' ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
         : { flex: 1, overflow: 'auto', padding: '28px 28px' }}>
-        {tab === 'contact' && (
+        {tab === 'contact' && isGroup && (() => {
+          // Force-distinct avatar colors within the group so two
+          // siblings can never collide on the same palette slot (the
+          // 10-color identity hash has ~28% collision rate for a
+          // 3-person group). Primary goes first so its color stays
+          // closest to its natural hash. See groupAvatarColors in
+          // lib/helpers.
+          const groupColors = groupAvatarColors(people.map((p) => p.name));
+          return (
+          <div ref={peopleContainerRef} style={{ display: 'flex', flexDirection: 'column', gap: 28, paddingBottom: scrollPad ? '50vh' : 0 }}>
+            {/* Multi-person rendering — one 3-column card row per
+                person in the group, ordered with Primary first.
+                Each row gets a role badge + per-person 3-dot menu.
+                The data-pid wrapper is what the FLIP animation tracks. */}
+            {people.map((p, i) => (
+              <div key={p.id} data-pid={p.id}>
+              <PersonGroupCard
+                person={p}
+                avatarColor={groupColors[i]}
+                contactDisplayAs={c.displayAs}
+                contactCompany={cCompany}
+                contactCity={cCity}
+                contactState={cState}
+                contactZip={cZip}
+                contactCountry={cCountry}
+                contactAddress={cAddress}
+                roles={roles}
+                onManageRoles={() => setShowManageRoles(true)}
+                onMove={() => setMovePerson(p)}
+                onDelete={() => setDelModal({ person: p })}
+                onRoleChange={async (personId, newRole) => {
+                  // Snapshot positions BEFORE the reorder so the FLIP
+                  // effect can animate the cards into their new order.
+                  capturePositions();
+                  try {
+                    // Promoting someone to Primary demotes the current
+                    // Primary to "Other" — a group has exactly one Primary
+                    // (matches detail-page.jsx onRoleChange line 512).
+                    if (newRole === 'Primary') {
+                      const cur = people.find((pp) => pp.role === 'Primary' && pp.id !== personId);
+                      if (cur) await vApi.updatePerson(cur.id, { role: 'Other' });
+                    }
+                    await vApi.updatePerson(personId, { role: newRole });
+                    refresh();
+                  } catch (e) { setToastMsg('Update failed: ' + (e instanceof Error ? e.message : '')); }
+                }}
+                onSavePerson={async (personId, body) => {
+                  try {
+                    await vApi.updatePerson(personId, body);
+                    refresh();
+                  } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
+                }}
+                onToggleDisplayAs={p.role === 'Primary' ? () => {
+                  // Toggle contact-level displayAs between person and company.
+                  // Only the Primary's card surfaces this control (matches
+                  // the original — displayAs is a contact setting that
+                  // gates whether the parent contact reads as "Aaron
+                  // Bennett" (person) or "Bennett Architects" (company)).
+                  const next = c.displayAs === 'company' ? 'person' : 'company';
+                  saveField('displayAs', next);
+                } : undefined}
+              />
+              </div>
+            ))}
+          </div>
+          );
+        })()}
+        {tab === 'contact' && !isGroup && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 24 }}>
             {/* ── Card 1: Identity ─────────────────────────────── */}
             <div style={CARD_WRAP}>
@@ -318,7 +646,7 @@ export default function ContactDetail() {
               <CardRow bg="#fff"      label="Name"     value={c.name}     onSave={(v) => saveField('name', v)} />
               <CardRow bg="#f9fafb"   label="Company"  value={cCompany}   onSave={(v) => saveField('company', v)} />
               <CardRow bg="#fff"      label="Title"    value={cTitle}     onSave={(v) => saveField('title', v)} />
-              <CardRow bg="#f9fafb"   label="Birthday" value={cBirthday}  onSave={(v) => saveField('birthday', v)} placeholder="00/00/00" last />
+              <CardRow bg="#f9fafb"   label="Birthday" value={cBirthday}  onSave={(v) => saveField('birthday', v)} displayFmt={fmtBday} editFmt={editBday} parseFmt={parseBday} placeholder="00/00/00" last />
             </div>
             {/* ── Card 2: Connect ──────────────────────────────── */}
             <div style={CARD_WRAP}>
@@ -330,8 +658,22 @@ export default function ContactDetail() {
                        adornment={<PhI type={cPhone1Type} />} placeholder="(000) 000-0000" />
               <CardRow bg="#f9fafb"   label="Phone 2"  value={cPhone2}  onSave={(v) => saveField('phone2', v)}
                        adornment={<PhI type={cPhone2Type} />} placeholder="(000) 000-0000" />
-              <CardRow bg="#fff"      label="Email"    value={cEmail}   onSave={(v) => saveField('email', v)}    placeholder="name@email.com" />
-              <CardRow bg="#f9fafb"   label="Social"   value={(c as { social?: string }).social || ''} onSave={(v) => saveField('social', v)} placeholder="Social" last />
+              <CardRow bg="#fff"      label="Email"    value={cEmail}   onSave={(v) => saveField('email', v)}
+                       adornment={<MailRowIcon />} placeholder="name@email.com" />
+              {(() => {
+                const sType = ((c as { socialType?: SocialType }).socialType || 'website') as SocialType;
+                const cycleSocialType = () => {
+                  const idx = SOCIAL_TYPES.indexOf(sType);
+                  saveField('socialType', SOCIAL_TYPES[(idx + 1) % SOCIAL_TYPES.length]);
+                };
+                return (
+                  <CardRow bg="#f9fafb" label="Social"
+                           value={(c as { social?: string }).social || ''}
+                           onSave={(v) => saveField('social', v)}
+                           adornment={<ClickableSocialIcon type={sType} onClick={cycleSocialType} />}
+                           placeholder={SOCIAL_PLACEHOLDERS[sType]} last />
+                );
+              })()}
             </div>
             {/* ── Card 3: Address ──────────────────────────────── */}
             <div style={CARD_WRAP}>
@@ -440,16 +782,91 @@ export default function ContactDetail() {
           }}
         />
       )}
-      <ConfirmModal
-        open={delOpen}
-        title="Delete Contact"
-        iconName="Users"
-        itemName={dispName}
-        message="This will remove the contact and all their activity history."
-        destructive
-        onClose={() => setDelOpen(false)}
-        onConfirm={confirmDelete}
+      {/* Delete — one modal handles individual / secondary / primary modes
+          (Delete Group vs. transfer-Primary tabs), matching the old
+          cells.jsx DeleteContactModal exactly. `person` is null for a
+          single-person contact so the modal renders "individual" mode. */}
+      {delModal && (
+        <DeleteContactModal
+          contact={c as unknown as import('../components/modals/DeleteContactModal').DcContact}
+          person={isGroup ? (delModal.person as unknown as import('../components/modals/DeleteContactModal').DcPerson) : null}
+          onClose={() => setDelModal(null)}
+          onConfirm={handleDeleteResult}
+        />
+      )}
+      {/* Move a person to another contact (or extract as standalone). */}
+      {movePerson && (
+        <MoveContactModal
+          contact={c as unknown as import('../components/modals/cfShared').CfContact}
+          person={movePerson}
+          contacts={(allContactsData || []) as unknown as import('../components/modals/cfShared').CfContact[]}
+          onClose={() => setMovePerson(null)}
+          onConfirm={handleMoveResult}
+        />
+      )}
+      {/* Manage Types / Sources — opened from the hero dropdowns' footer.
+          Local-only edits (rename cascades onto the contact's current
+          type/source selections so the hero stays in sync). */}
+      <ManageListModal
+        open={manageField === 'types'}
+        onClose={() => setManageField(null)}
+        title="Manage Types"
+        items={localTypes}
+        icon="Tag"
+        onAdd={(v) => setLocalTypes((prev) => [...prev, v])}
+        onRename={(oldV, newV) => {
+          setLocalTypes((prev) => prev.map((t) => (t === oldV ? newV : t)));
+          if (cTypes.includes(oldV)) {
+            saveField('types' as never, cTypes.map((t) => (t === oldV ? newV : t)) as never);
+          }
+        }}
+        onDelete={(v) => {
+          setLocalTypes((prev) => prev.filter((t) => t !== v));
+          if (cTypes.includes(v)) {
+            saveField('types' as never, cTypes.filter((t) => t !== v) as never);
+          }
+        }}
       />
+      <ManageListModal
+        open={manageField === 'sources'}
+        onClose={() => setManageField(null)}
+        title="Manage Sources"
+        items={localSources}
+        icon="Globe"
+        onAdd={(v) => setLocalSources((prev) => [...prev, v])}
+        onRename={(oldV, newV) => {
+          setLocalSources((prev) => prev.map((s) => (s === oldV ? newV : s)));
+          if (cSource === oldV) saveField('source', newV);
+        }}
+        onDelete={(v) => {
+          setLocalSources((prev) => prev.filter((s) => s !== v));
+          if (cSource === v) saveField('source', '');
+        }}
+      />
+      {showManageRoles && (
+        <ManageListModal
+          open
+          onClose={() => setShowManageRoles(false)}
+          title="Manage Relationships"
+          items={roles.filter((r) => r !== 'Primary')}
+          icon="Users"
+          onAdd={(v) => setRoles((prev) => [...prev, v])}
+          onRename={(oldV, newV) => {
+            setRoles((prev) => prev.map((r) => (r === oldV ? newV : r)));
+            // Re-label any person currently carrying the old relationship.
+            people.filter((p) => p.role === oldV).forEach((p) => {
+              vApi.updatePerson(p.id, { role: newV }).then(refresh).catch(() => {});
+            });
+          }}
+          onDelete={(v) => {
+            setRoles((prev) => prev.filter((r) => r !== v));
+            // Clear the relationship from any person who held it.
+            people.filter((p) => p.role === v).forEach((p) => {
+              vApi.updatePerson(p.id, { role: '' }).then(refresh).catch(() => {});
+            });
+          }}
+        />
+      )}
       {toastMsg && (
         <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 1500 }}>
           <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />
@@ -554,7 +971,644 @@ const HDR_BAR: React.CSSProperties = {
 // pattern as the EditableField used earlier, but styled to match
 // the .dp-frow rhythm: 42px row height, 16px horizontal padding,
 // 1px bottom border between rows, rounded bottom corners on last).
-function CardRow({ bg, label, value, onSave, adornment, placeholder, last }: {
+// ── PersonGroupCard ────────────────────────────────────────────────
+// Single-person row inside a multi-person contact. Renders the same
+// 3-column layout (Identity / Connect / Address) as the single-person
+// Contact tab body, but scoped to one sub-person rather than the
+// parent contact. Each card has a role badge (Primary / Spouse / etc)
+// in the top-right of the Identity card and a 3-dot menu trigger
+// next to it. The menu exposes:
+//   • Move Contact — opens MoveContactModal (move to another contact
+//                    or make standalone)
+//   • Delete       — opens DeleteContactModal (one modal handles
+//                    individual / secondary / primary modes)
+//
+// Editing person fields is wired through onSave handlers that defer
+// to the parent ContactDetail's persistence path — a follow-up commit
+// can swap them to vApi.updatePerson() for true per-person edits.
+// For now they're a no-op stub; the read-only display is what matters
+// for the audit fix.
+// Matches crm/js/detail-page.jsx line 327 exactly — "Primary" is first so
+// it surfaces (with a star) at the top of the relationship menu for any
+// non-primary person.
+const DEFAULT_RELATIONSHIPS = ['Primary', 'Spouse', 'Partner', 'Co-Signer', 'Attorney', 'Family Member', 'Other'];
+
+// Section icons — match the original at crm/js/detail-page.jsx 390-391.
+// These are FILLED custom SVGs, not the outline feather-style icons
+// from the Ic library. STAR_PRIMARY is the gold marker next to a
+// Primary person; CONNECT_ICON_F is the share-style 3-circle glyph
+// for the Connect card; ADDR_ICON_F is the filled location pin for
+// the Address card.
+const HC_GRAY = '#94a3b8';
+const STAR_PRIMARY = (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="#F4BD58" stroke="none">
+    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+  </svg>
+);
+const CONNECT_ICON_F = (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={HC_GRAY} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="18" cy="5" r="3.5" fill={HC_GRAY} stroke="none" />
+    <circle cx="6" cy="12" r="3.5" fill={HC_GRAY} stroke="none" />
+    <circle cx="18" cy="19" r="3.5" fill={HC_GRAY} stroke="none" />
+    <line x1="8.7" y1="10.7" x2="15.3" y2="6.3" stroke={HC_GRAY} strokeWidth="1.2" />
+    <line x1="8.7" y1="13.3" x2="15.3" y2="17.7" stroke={HC_GRAY} strokeWidth="1.2" />
+  </svg>
+);
+const ADDR_ICON_F = (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill={HC_GRAY} stroke="none">
+    <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z" />
+  </svg>
+);
+
+// Social field — type cycler (matches CF_SOCIAL_TYPES in
+// crm/js/contact-form.jsx). The icon to the left of the Social row's
+// value is clickable; clicking cycles through website → linkedin →
+// instagram → facebook → website. SocialIcon renders one of four
+// brand-specific SVGs based on the current type.
+const SOCIAL_TYPES = ['website', 'linkedin', 'instagram', 'facebook'] as const;
+type SocialType = typeof SOCIAL_TYPES[number];
+const SOCIAL_LABELS: Record<SocialType, string> = {
+  website: 'Website', linkedin: 'LinkedIn', instagram: 'Instagram', facebook: 'Facebook',
+};
+const SOCIAL_PLACEHOLDERS: Record<SocialType, string> = {
+  website: 'www.website.com',
+  linkedin: 'linkedin.com/in/name',
+  instagram: '@username',
+  facebook: 'facebook.com/name',
+};
+function SocialIcon({ type, color }: { type: SocialType; color: string }) {
+  if (type === 'linkedin') return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill={color} stroke="none" style={{ flexShrink: 0 }}>
+      <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
+    </svg>
+  );
+  if (type === 'instagram') return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill={color} stroke="none" style={{ flexShrink: 0 }}>
+      <path d="M7.8 2h8.4C19.4 2 22 4.6 22 7.8v8.4a5.8 5.8 0 0 1-5.8 5.8H7.8C4.6 22 2 19.4 2 16.2V7.8A5.8 5.8 0 0 1 7.8 2m-.2 2A3.6 3.6 0 0 0 4 7.6v8.8C4 18.39 5.61 20 7.6 20h8.8a3.6 3.6 0 0 0 3.6-3.6V7.6C20 5.61 18.39 4 16.4 4H7.6m9.65 1.5a1.25 1.25 0 0 1 1.25 1.25A1.25 1.25 0 0 1 17.25 8 1.25 1.25 0 0 1 16 6.75a1.25 1.25 0 0 1 1.25-1.25M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3z" />
+    </svg>
+  );
+  if (type === 'facebook') return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill={color} stroke="none" style={{ flexShrink: 0 }}>
+      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+    </svg>
+  );
+  // website (globe) — default
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+      <circle cx="12" cy="12" r="10"/>
+      <line x1="2" y1="12" x2="22" y2="12"/>
+      <path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/>
+    </svg>
+  );
+}
+
+// ClickableSocialIcon — wraps SocialIcon in a click-to-cycle button.
+// Used as the adornment on the Social CardRow. Matches the ClickablePhI
+// pattern: hover the icon → purple, click → next type in the cycle.
+function ClickableSocialIcon({ type, onClick }: { type: SocialType; onClick: () => void }) {
+  const [hov, setHov] = useState(false);
+  return (
+    <Tip text={SOCIAL_LABELS[type]} pos="top" delay={700} persistent>
+      <span
+        onClick={(e) => { e.stopPropagation(); onClick(); }}
+        onMouseEnter={() => setHov(true)}
+        onMouseLeave={() => setHov(false)}
+        style={{
+          cursor: 'pointer', display: 'inline-flex', alignItems: 'center',
+          padding: 2, borderRadius: 4,
+          transition: 'background .12s',
+        }}>
+        <SocialIcon type={type} color={hov ? '#5a52e0' : '#b0b8c4'} />
+      </span>
+    </Tip>
+  );
+}
+
+// Phone-swap FLIP animation — same family as the dashboard's row-glow
+// reordering pattern, but here we animate the value content of each
+// row sliding past the boundary into the swapped position.
+//
+// After a swap:
+//   Phone 1's new value was previously DOWN (at Phone 2's row), so it
+//     animates from translateY(+42px) → 0  — appears to come up from below.
+//   Phone 2's new value was previously UP (at Phone 1's row), so it
+//     animates from translateY(-42px) → 0  — appears to come down from above.
+//
+// The two animations crossover, communicating "these two values
+// swapped positions" without any color flash. 42px matches the row's
+// minHeight so the slide distance lines up exactly with the row above/
+// below.
+const PHONE_SWAP_FLIP_CSS = `
+@keyframes dp-swap-from-below {
+  0%   { transform: translateY(42px); }
+  100% { transform: translateY(0); }
+}
+@keyframes dp-swap-from-above {
+  0%   { transform: translateY(-42px); }
+  100% { transform: translateY(0); }
+}
+.dp-swap-from-below { animation: dp-swap-from-below .5s cubic-bezier(.22,.61,.36,1); }
+.dp-swap-from-above { animation: dp-swap-from-above .5s cubic-bezier(.22,.61,.36,1); }
+`;
+
+function PersonGroupCard({
+  person, contactDisplayAs, contactCompany, contactCity, contactState, contactZip, contactCountry, contactAddress,
+  onMove, onDelete, onRoleChange, onSavePerson, onToggleDisplayAs, avatarColor, roles, onManageRoles,
+}: {
+  person: { id: string; name: string; email?: string; phone1?: string; phone1Type?: string;
+            phone2?: string; phone2Type?: string; company?: string; title?: string;
+            birthday?: string; role?: string; address?: string; city?: string;
+            state?: string; zip?: string; country?: string };
+  contactDisplayAs?: string; contactCompany?: string;
+  contactCity?: string; contactState?: string; contactZip?: string;
+  contactCountry?: string; contactAddress?: string;
+  onMove: () => void;
+  onDelete: () => void;
+  onRoleChange: (personId: string, newRole: string) => void;
+  // Persist a single field edit on this sub-person — body merges into
+  // vApi.updatePerson(person.id, body). The PersonGroupCard doesn't
+  // know about React Query; the parent handles refresh + toast.
+  onSavePerson: (personId: string, body: Record<string, unknown>) => void;
+  // Only set on the Primary's card — toggles the contact-level
+  // displayAs between 'person' and 'company'. undefined hides the eye.
+  onToggleDisplayAs?: () => void;
+  // Explicit avatar color from the parent's groupAvatarColors() pass.
+  // When two siblings would otherwise hash to the same palette slot,
+  // the parent walks them onto distinct colors and threads them down.
+  avatarColor?: string;
+  // Relationship options for the role menu (falls back to the module
+  // default). onManageRoles opens the parent's Manage Relationships modal.
+  roles?: string[];
+  onManageRoles?: () => void;
+}) {
+  // Two separate dropdowns, matching the original at port 8000:
+  //   • personMenu — triggered by the avatar+name region (LEFT side
+  //     of the header bar). Opens Move Contact + Delete options.
+  //   • roleMenu   — triggered by the Relationship label (RIGHT side
+  //     of the header bar). Opens a list of roles to switch this
+  //     person's role to (Spouse / Family Member / etc). Primary is
+  //     special — no dropdown, just shows the gold star + label.
+  const [personMenuOpen, setPersonMenuOpen] = useState(false);
+  const [personHov, setPersonHov] = useState(false);
+  const personMenuRef = useRef<HTMLDivElement | null>(null);
+  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const roleMenuRef = useRef<HTMLDivElement | null>(null);
+
+  // Close on outside click — separate listener for each so they don't
+  // affect each other.
+  useEffect(() => {
+    if (!personMenuOpen) return;
+    const h = (e: MouseEvent) => {
+      if (personMenuRef.current && !personMenuRef.current.contains(e.target as Node)) setPersonMenuOpen(false);
+    };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [personMenuOpen]);
+  useEffect(() => {
+    if (!roleMenuOpen) return;
+    const h = (e: MouseEvent) => {
+      if (roleMenuRef.current && !roleMenuRef.current.contains(e.target as Node)) setRoleMenuOpen(false);
+    };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [roleMenuOpen]);
+
+  // Sub-people may override address fields; fall back to the parent
+  // contact's address when the sub-person doesn't have its own.
+  const addr = person.address || contactAddress || '';
+  const city = person.city || contactCity || '';
+  const state = person.state || contactState || '';
+  const zip = person.zip || contactZip || '';
+  const country = person.country || contactCountry || '';
+
+  // Per-field save shim — funnels every CardRow edit + phone-type
+  // toggle + phone swap through onSavePerson(id, {field: value}).
+  const save = (body: Record<string, unknown>) => onSavePerson(person.id, body);
+  // Optimistic phone override + swap-animation counter.
+  //
+  // When the user clicks the swap arrow:
+  //   1. We immediately stash the swapped values in `phoneOverride`
+  //      so the displayed Phone 1 / Phone 2 cells render the NEW
+  //      values synchronously (no waiting on the API round-trip).
+  //   2. We bump `swapFlash` — this is the swapKey threaded down to
+  //      both phone CardRows. The CardRow notices the change and
+  //      remounts its value cell, restarting the slide-in keyframe.
+  //   3. We fire save() in the background to persist.
+  //   4. When React Query's refetch lands and `person.phone1/phone2`
+  //      catch up to the override, we clear the override.
+  //
+  // This shape (optimistic display + sync animation trigger) is what
+  // makes the FLIP feel right — the animation plays on the new
+  // values, with motion that crosses past the row boundary, just
+  // like the dashboard's row-reorder pattern.
+  const [phoneOverride, setPhoneOverride] = useState<{
+    phone1: string; phone1Type: string; phone2: string; phone2Type: string;
+  } | null>(null);
+  const [swapFlash, setSwapFlash] = useState(0);
+  useEffect(() => {
+    if (!phoneOverride) return;
+    if ((person.phone1 || '') === phoneOverride.phone1 &&
+        (person.phone2 || '') === phoneOverride.phone2) {
+      setPhoneOverride(null);
+    }
+  }, [person.phone1, person.phone2, phoneOverride]);
+
+  const displayedPhone1     = phoneOverride?.phone1     ?? person.phone1     ?? '';
+  const displayedPhone2     = phoneOverride?.phone2     ?? person.phone2     ?? '';
+  const displayedPhone1Type = phoneOverride?.phone1Type ?? person.phone1Type ?? 'mobile';
+  const displayedPhone2Type = phoneOverride?.phone2Type ?? person.phone2Type ?? 'office';
+
+  const swapPhones = () => {
+    const next = {
+      phone1: person.phone2 || '',
+      phone1Type: person.phone2Type || 'office',
+      phone2: person.phone1 || '',
+      phone2Type: person.phone1Type || 'mobile',
+    };
+    setPhoneOverride(next);
+    setSwapFlash((n) => n + 1);
+    save(next);
+  };
+  const togglePhoneType = (which: 1 | 2) => {
+    const cur = (which === 1 ? person.phone1Type : person.phone2Type) || (which === 1 ? 'mobile' : 'office');
+    const next = cur === 'mobile' ? 'office' : 'mobile';
+    save({ [which === 1 ? 'phone1Type' : 'phone2Type']: next });
+  };
+
+  const isPrimary = person.role === 'Primary';
+  const role = person.role || '';
+  const otherRoles = (roles || DEFAULT_RELATIONSHIPS).filter((r) => r !== role);
+  const personMenuActive = personHov || personMenuOpen;
+  // Display-As eye is shown ONLY when (a) this is the Primary, (b) we
+  // were given a toggle handler, AND (c) both name + company are set.
+  // The original uses the same gating — if there's no company, there
+  // is nothing to switch to.
+  const showDisplayEye = !!onToggleDisplayAs && isPrimary && !!person.name && !!person.company;
+  // Whether Phone 1 ↔ Phone 2 swap is offered. Same rule as original:
+  // only when BOTH phones have a number.
+  const canSwapPhones = !!displayedPhone1 && !!displayedPhone2;
+  // CARD_WRAP overflow: keep hidden in the default state so the
+  // rounded corners on the card stay clean, but switch to visible
+  // any time a dropdown / popover could escape the card bounds —
+  // matches CARD_WRAP_ROLE in crm/js/detail-page.jsx so the role
+  // dropdown isn't clipped at the bottom of the card.
+  const identityCardStyle: React.CSSProperties = (roleMenuOpen || personMenuOpen)
+    ? { ...CARD_WRAP, overflow: 'visible' as const }
+    : CARD_WRAP;
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 24 }}>
+      {/* Card 1: Identity (with avatar/name action menu LEFT + role picker RIGHT) */}
+      <div style={identityCardStyle}>
+        <div style={{ ...HDR_BAR, position: 'relative' }}>
+          {/* LEFT: avatar + name = click target for Move/Delete menu */}
+          <div
+            ref={personMenuRef}
+            onClick={() => setPersonMenuOpen((o) => !o)}
+            onMouseEnter={() => setPersonHov(true)}
+            onMouseLeave={() => setPersonHov(false)}
+            style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', minWidth: 0, flexShrink: 1, position: 'relative' }}
+          >
+            <AV name={person.name} size={26} style={{ marginRight: 8 }} color={avatarColor} />
+            <span style={{
+              ...HDR_LBL,
+              color: personMenuActive ? '#5a52e0' : HDR_LBL.color,
+              transition: 'color .15s',
+              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0,
+            }}>{(person.name || '').toUpperCase()}</span>
+            <Ic name="ChevronDown" size={11} style={{
+              color: '#5a52e0', marginLeft: 4, flexShrink: 0,
+              opacity: personMenuActive ? 1 : 0,
+              transform: personMenuOpen ? 'rotate(180deg)' : 'none',
+              transition: 'opacity .15s, transform .15s',
+            }} />
+            {personMenuOpen && (
+              <div onClick={(e) => e.stopPropagation()} style={{
+                position: 'absolute', top: 'calc(100% + 6px)', left: -17,
+                background: '#fff', border: '1px solid #d5d9e2',
+                borderRadius: '0 0 9px 9px',
+                boxShadow: '0 6px 12px rgba(0,0,0,.08), -2px 2px 6px rgba(0,0,0,.04), 2px 2px 6px rgba(0,0,0,.04)',
+                zIndex: 50, width: 200, overflow: 'hidden',
+              }}>
+                <div onClick={() => { setPersonMenuOpen(false); onMove(); }} style={{
+                  display: 'flex', alignItems: 'center', gap: 8,
+                  padding: '10px 16px', fontSize: 12, color: '#64748b', cursor: 'pointer',
+                  borderBottom: '1px solid #e8eaef', transition: 'background .12s',
+                }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
+                  <div style={{ width: 22, display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" />
+                      <polyline points="16 17 21 12 16 7" />
+                      <line x1="21" y1="12" x2="9" y2="12" />
+                    </svg>
+                  </div>
+                  <span>Move Contact</span>
+                </div>
+                <div onClick={() => { setPersonMenuOpen(false); onDelete(); }} style={{
+                  display: 'flex', alignItems: 'center', gap: 8,
+                  padding: '10px 16px', fontSize: 12, color: '#ef4444', cursor: 'pointer',
+                  transition: 'background .12s',
+                }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = '#fef2f2'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
+                  <div style={{ width: 22, display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
+                    <Ic name="Trash" size={13} style={{ color: '#ef4444' }} />
+                  </div>
+                  <span>{isPrimary ? 'Delete Contact' : 'Delete Person'}</span>
+                </div>
+              </div>
+            )}
+          </div>
+          <div style={{ flex: 1 }} />
+          {/* RIGHT: role badge / picker. Primary is non-interactive
+              (star + label, no dropdown). Other roles open a dropdown
+              to switch role. */}
+          {isPrimary ? (
+            /* Primary card right side: just the gold star + label. The
+               displayAs toggle lives in the Name and Company rows
+               below (one eye per row), matching the original. */
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginLeft: 8, flexShrink: 0 }}>
+              {STAR_PRIMARY}
+              <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', whiteSpace: 'nowrap' }}>Primary</span>
+            </div>
+          ) : (
+            <div ref={roleMenuRef} style={{ position: 'relative', flexShrink: 0, marginLeft: 8 }}>
+              <div onClick={() => setRoleMenuOpen(!roleMenuOpen)} style={{
+                display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer',
+                padding: '3px 4px', transition: 'color .12s',
+              }}
+                onMouseEnter={(e) => {
+                  const span = e.currentTarget.querySelector('span');
+                  const sv = e.currentTarget.querySelector('svg');
+                  if (span) (span as HTMLElement).style.color = '#5a52e0';
+                  if (sv) (sv as SVGElement).style.color = '#5a52e0';
+                }}
+                onMouseLeave={(e) => {
+                  if (roleMenuOpen) return;
+                  const span = e.currentTarget.querySelector('span');
+                  const sv = e.currentTarget.querySelector('svg');
+                  if (span) (span as HTMLElement).style.color = role ? '#94a3b8' : '#c0c8d4';
+                  if (sv) (sv as SVGElement).style.color = '#94a3b8';
+                }}>
+                <span style={{
+                  fontSize: 11, fontWeight: 600,
+                  color: roleMenuOpen ? '#5a52e0' : (role ? '#94a3b8' : '#c0c8d4'),
+                  whiteSpace: 'nowrap', transition: 'color .12s',
+                }}>{role || 'Relationship'}</span>
+                <Ic name="ChevronDown" size={11} style={{
+                  color: roleMenuOpen ? '#5a52e0' : '#94a3b8',
+                  transform: roleMenuOpen ? 'rotate(180deg)' : 'none',
+                  transition: 'transform .15s,color .12s', flexShrink: 0,
+                }} />
+              </div>
+              {roleMenuOpen && (
+                <div style={{
+                  // Match the original at port 8000:
+                  //   top:  10px gap below the trigger (calc(100% + 10px))
+                  //   right: -17 — extends past the trigger so the
+                  //          dropdown's right edge sits at the card edge
+                  //          rather than at the inside of HDR_BAR's
+                  //          16px padding
+                  //   width: 170 fixed (was minWidth:180 which made the
+                  //          dropdown spill past the card)
+                  //   separator color #e8eaef (was #f1f5f9 — too light)
+                  position: 'absolute', top: 'calc(100% + 10px)', right: -17,
+                  background: '#fff', border: '1px solid #d5d9e2',
+                  borderRadius: '0 0 9px 9px',
+                  boxShadow: '0 6px 12px rgba(0,0,0,.08), -2px 2px 6px rgba(0,0,0,.04), 2px 2px 6px rgba(0,0,0,.04)',
+                  zIndex: 61, width: 170, overflow: 'hidden',
+                  display: 'flex', flexDirection: 'column',
+                }}>
+                  <div style={{ overflowY: 'auto', maxHeight: 240 }}>
+                    {otherRoles.map((r, i) => (
+                      <Fragment key={r}>
+                        <div onClick={() => { setRoleMenuOpen(false); onRoleChange(person.id, r); }} style={{
+                          display: 'flex', alignItems: 'center', gap: 6,
+                          padding: '10px 16px', fontSize: 12, color: '#64748b',
+                          cursor: 'pointer', transition: 'background .15s',
+                        }}
+                          onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
+                          {r === 'Primary' && STAR_PRIMARY}{r}
+                        </div>
+                        {i < otherRoles.length - 1 && (
+                          <div style={{ height: 1, background: '#e8eaef' }} />
+                        )}
+                      </Fragment>
+                    ))}
+                  </div>
+                  {/* Manage footer — mirrors DdManageFooter (ui.jsx 36):
+                      cog glyph + "Manage", opens the Manage Relationships
+                      modal. */}
+                  <div style={{ flexShrink: 0, borderTop: '1px solid #e8eaef', background: '#f9fafb', borderRadius: '0 0 9px 9px', overflow: 'hidden' }}>
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 16px', height: 34, cursor: 'pointer', fontSize: 12, fontWeight: 400, color: '#94a3b8', background: '#f9fafb', boxSizing: 'border-box' }}
+                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); setRoleMenuOpen(false); if (onManageRoles) onManageRoles(); }}
+                      onMouseEnter={(e) => { e.currentTarget.style.color = '#5a52e0'; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.color = '#94a3b8'; }}>
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" /></svg>
+                      <span style={{ fontSize: 12, lineHeight: 1 }}>Manage</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        <CardRow bg="#fff" label="Name" value={person.name || ''} onSave={(v) => save({ name: v })}
+                 rightSlot={showDisplayEye ? (
+                   <EyeToggle
+                     active={!contactDisplayAs || contactDisplayAs === 'individual' || contactDisplayAs === 'person'}
+                     title="Display as Individual"
+                     onClick={() => onToggleDisplayAs && onToggleDisplayAs()}
+                   />
+                 ) : undefined} />
+        <CardRow bg="#f9fafb" label="Company" value={person.company || ''} onSave={(v) => save({ company: v })}
+                 rightSlot={showDisplayEye ? (
+                   <EyeToggle
+                     active={contactDisplayAs === 'company'}
+                     title="Display as Company"
+                     onClick={() => onToggleDisplayAs && onToggleDisplayAs()}
+                   />
+                 ) : undefined} />
+        <CardRow bg="#fff"    label="Title"    value={person.title || ''}    onSave={(v) => save({ title: v })} />
+        <CardRow bg="#f9fafb" label="Birthday" value={person.birthday || ''} onSave={(v) => save({ birthday: v })} displayFmt={fmtBday} editFmt={editBday} parseFmt={parseBday} placeholder="00/00/00" last />
+      </div>
+      {/* Card 2: Connect */}
+      <div style={CARD_WRAP}>
+        {/* Inject the swap FLIP keyframes once per card mount. */}
+        <style dangerouslySetInnerHTML={{ __html: PHONE_SWAP_FLIP_CSS }} />
+        <div style={HDR_BAR}>
+          <span style={{ marginRight: 6, display: 'inline-flex' }}>{CONNECT_ICON_F}</span>
+          <span style={HDR_LBL}>Connect</span>
+        </div>
+        <CardRow bg="#fff" label="Phone 1" value={displayedPhone1} onSave={(v) => save({ phone1: v })}
+                 adornment={<ClickablePhI type={displayedPhone1Type} onClick={() => togglePhoneType(1)} />}
+                 placeholder="(000) 000-0000"
+                 swapKey={swapFlash}
+                 swapDir="from-below"
+                 rightSlot={canSwapPhones ? (
+                   <SwapArrowBtn dir="down" onClick={swapPhones} />
+                 ) : undefined} />
+        <CardRow bg="#f9fafb" label="Phone 2" value={displayedPhone2} onSave={(v) => save({ phone2: v })}
+                 adornment={<ClickablePhI type={displayedPhone2Type} onClick={() => togglePhoneType(2)} />}
+                 placeholder="(000) 000-0000"
+                 swapKey={swapFlash}
+                 swapDir="from-above"
+                 rightSlot={canSwapPhones ? (
+                   <SwapArrowBtn dir="up" onClick={swapPhones} />
+                 ) : undefined} />
+        <CardRow bg="#fff"    label="Email"    value={person.email || ''}   onSave={(v) => save({ email: v })}
+                 adornment={<MailRowIcon />} placeholder="name@email.com" />
+        {(() => {
+          // Social row: type cycler on the LEFT (website → linkedin →
+          // instagram → facebook), placeholder + validation derive
+          // from the current type. Matches the original Social row in
+          // crm/js/detail-page.jsx.
+          const sType = ((person as { socialType?: SocialType }).socialType || 'website') as SocialType;
+          const cycleSocialType = () => {
+            const idx = SOCIAL_TYPES.indexOf(sType);
+            const next = SOCIAL_TYPES[(idx + 1) % SOCIAL_TYPES.length];
+            save({ socialType: next });
+          };
+          return (
+            <CardRow bg="#f9fafb" label="Social"
+                     value={(person as { social?: string }).social || ''}
+                     onSave={(v) => save({ social: v })}
+                     adornment={<ClickableSocialIcon type={sType} onClick={cycleSocialType} />}
+                     placeholder={SOCIAL_PLACEHOLDERS[sType]} last />
+          );
+        })()}
+      </div>
+      {/* Card 3: Address */}
+      <div style={CARD_WRAP}>
+        <div style={HDR_BAR}>
+          <span style={{ marginRight: 6, display: 'inline-flex' }}>{ADDR_ICON_F}</span>
+          <span style={HDR_LBL}>Address</span>
+        </div>
+        <CardRow bg="#fff"    label="Street"    value={addr}    onSave={(v) => save({ address: v })} placeholder="Street" />
+        <CardRow bg="#f9fafb" label="City"      value={city}    onSave={(v) => save({ city: v })}    placeholder="City" />
+        <CardRow bg="#fff"    label="State Zip" value={`${state}${state && zip ? ' ' : ''}${zip}`}
+                 onSave={(v) => {
+                   // Split on whitespace — first chunk = state, rest = zip.
+                   const parts = v.trim().split(/\s+/);
+                   save({ state: parts[0] || '', zip: parts.slice(1).join(' ') });
+                 }} placeholder="State Zip" />
+        <CardRow bg="#f9fafb" label="Country"   value={country} onSave={(v) => save({ country: v })} placeholder="Select" last />
+      </div>
+    </div>
+  );
+}
+
+// Phone-type icon (mobile/office) wrapped in a clickable button. Clicking
+// flips the type — same UX the original at port 8000 uses (click the
+// little phone icon to swap mobile ↔ office on a per-line basis).
+function ClickablePhI({ type, onClick }: { type?: string; onClick: () => void }) {
+  return (
+    <Tip text={type === 'mobile' ? 'Change to Phone' : 'Change to Mobile'} pos="top" delay={700}>
+      <span
+        onClick={(e) => { e.stopPropagation(); onClick(); }}
+        style={{ display: 'inline-flex', cursor: 'pointer', padding: 2, borderRadius: 3, transition: 'background .12s' }}
+        onMouseEnter={(e) => { e.currentTarget.style.background = '#eef0ff'; }}
+        onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+      >
+        <PhI type={type} />
+      </span>
+    </Tip>
+  );
+}
+
+// MailRowIcon — static envelope glyph for the Email row's leading slot.
+// Unlike the phone/social icons it isn't a type-cycler (email has no
+// sub-type), it's purely there so the Email row matches the other Connect
+// rows visually and its value text aligns with them. Same 13px footprint
+// + muted gray (#b0b8c4) as PhI. Wrapped with the same padding so it sits
+// in the fixed adornment slot identically to the phone/social icons.
+function MailRowIcon() {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', padding: 2 }}>
+      <ActIc type="Email" size={14} style={{ color: '#b0b8c4' }} />
+    </span>
+  );
+}
+
+// EyeToggle — display-as toggle that lives in the Name / Company rows
+// of the Identity card. Two instances per Primary person: one in the
+// Name row (active when displayAs is individual/person), one in the
+// Company row (active when displayAs is company). The active one shows
+// a filled eye glyph; the inactive shows a hollow eye. Click flips the
+// contact-level displayAs. Mirrors crm/js/detail-page.jsx lines
+// 431-432.
+function EyeToggle({ active, title, onClick }: { active: boolean; title: string; onClick: () => void }) {
+  return (
+    <Tip text={title} pos="top" delay={700}>
+      <span onClick={(e) => { e.stopPropagation(); onClick(); }}
+            style={{
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              padding: 6, cursor: 'pointer',
+            }}
+            onMouseEnter={(e) => {
+              const sv = e.currentTarget.querySelector('svg');
+              if (sv && !active) (sv as SVGElement).style.color = '#5a52e0';
+            }}
+            onMouseLeave={(e) => {
+              const sv = e.currentTarget.querySelector('svg');
+              if (sv && !active) (sv as SVGElement).style.color = '#c0c8d4';
+            }}>
+        {active ? (
+          // Filled eye — "this display mode is currently active"
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+            <circle cx="12" cy="12" r="3" fill="#94a3b8" />
+          </svg>
+        ) : (
+          // Hollow eye — "click to switch to this display mode"
+          <Ic name="Eye" size={14} style={{ color: '#c0c8d4', transition: 'color .15s' }} />
+        )}
+      </span>
+    </Tip>
+  );
+}
+
+// SwapArrowBtn — hover-revealed phone-row swap button. Down arrow on
+// the Phone 1 row, up arrow on the Phone 2 row; clicking either swaps
+// the two phone numbers + their type adornments. Only visible (passed
+// in as rightSlot) when both phones have a value.
+function SwapArrowBtn({ dir, onClick }: { dir: 'up' | 'down'; onClick: () => void }) {
+  return (
+    <span onClick={(e) => { e.stopPropagation(); onClick(); }}
+          style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            padding: 6, cursor: 'pointer',
+          }}
+          onMouseEnter={(e) => {
+            const sv = e.currentTarget.querySelector('svg');
+            if (sv) (sv as SVGElement).style.color = '#5a52e0';
+          }}
+          onMouseLeave={(e) => {
+            const sv = e.currentTarget.querySelector('svg');
+            if (sv) (sv as SVGElement).style.color = '#c0c8d4';
+          }}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#c0c8d4', transition: 'color .15s' }}>
+        {dir === 'down' ? (
+          <>
+            <polyline points="12 3 12 21" />
+            <polyline points="6 15 12 21 18 15" />
+          </>
+        ) : (
+          <>
+            <polyline points="12 3 12 21" />
+            <polyline points="6 9 12 3 18 9" />
+          </>
+        )}
+      </svg>
+    </span>
+  );
+}
+
+function CardRow({ bg, label, value, onSave, adornment, placeholder, last, rightSlot, swapKey, swapDir, displayFmt, editFmt, parseFmt }: {
   bg: string;
   label: string;
   value: string;
@@ -562,54 +1616,236 @@ function CardRow({ bg, label, value, onSave, adornment, placeholder, last }: {
   adornment?: React.ReactNode;
   placeholder?: string;
   last?: boolean;
+  // Optional format transforms (used by the Birthday row). displayFmt
+  // formats the stored value for the read-only span; editFmt seeds the
+  // input draft; parseFmt converts the typed draft back to storage form
+  // on commit. When omitted, the value passes through unchanged.
+  displayFmt?: (v: string) => string;
+  editFmt?: (v: string) => string;
+  parseFmt?: (v: string) => string;
+  // Optional right-aligned slot. Renders absolutely positioned on the
+  // right of the row; fades in when the row is hovered. Used for the
+  // EyeToggle on Name/Company rows and the SwapArrow on Phone rows.
+  // Matches the .phone-swap / .dp-eye hover-reveal pattern in the
+  // original at port 8000.
+  rightSlot?: React.ReactNode;
+  // When swapKey changes, the value cell (NOT the row) plays the
+  // FLIP animation indicated by swapDir. Used by the Phone 1 / Phone 2
+  // rows so the values appear to slide past each other into their
+  // swapped positions. Label stays put.
+  swapKey?: number;
+  swapDir?: 'from-above' | 'from-below';
 }) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value || '');
-  useEffect(() => { if (!editing) setDraft(value || ''); }, [value, editing]);
+  const [hover, setHover] = useState(false);
+  const [draft, setDraft] = useState(editFmt ? editFmt(value || '') : (value || ''));
+  // Click coords + input ref. When the user clicks the read-only
+  // span, we capture (x,y) and use it after the input mounts to drop
+  // the cursor at the clicked character — matching native text-edit
+  // behavior. Without this, autoFocus drops the cursor at the END,
+  // which feels off when the user intentionally clicked in the middle
+  // of a long field.
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const clickCoordsRef = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!editing || !inputRef.current) return;
+    const input = inputRef.current;
+    input.focus();
+    const coords = clickCoordsRef.current;
+    clickCoordsRef.current = null;
+    if (!coords) {
+      // Fallback when entered via keyboard / no click coords known:
+      // place cursor at end (matches original DpTextField behavior).
+      const end = input.value.length;
+      input.setSelectionRange(end, end);
+      return;
+    }
+    // Compute character offset from click coords using the
+    // caretPositionFromPoint / caretRangeFromPoint browser APIs. The
+    // span was unmounted by the time this effect runs, so we measure
+    // against the input itself by temporarily setting an invisible
+    // probe span at the same position. Simplest fallback: measure
+    // against the input's bounding rect + approximate offset.
+    const rect = input.getBoundingClientRect();
+    const relX = Math.max(0, coords.x - rect.left);
+    // Approximate via font metrics — create a hidden measuring span
+    // matching the input's font and walk through characters until we
+    // pass relX. Reliable enough for 8–12px monospace-ish fonts at
+    // this size; falls back to end-of-string if we run out of chars.
+    const measure = document.createElement('span');
+    const cs = window.getComputedStyle(input);
+    measure.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${cs.font};letter-spacing:${cs.letterSpacing};`;
+    document.body.appendChild(measure);
+    const txt = input.value;
+    let pos = txt.length;
+    for (let i = 0; i <= txt.length; i++) {
+      measure.textContent = txt.slice(0, i);
+      if (measure.offsetWidth >= relX) { pos = i; break; }
+    }
+    document.body.removeChild(measure);
+    input.setSelectionRange(pos, pos);
+  }, [editing]);
+  // FLIP animation trigger.
+  //
+  // We watch BOTH swapKey (the user-clicked-swap counter) AND the
+  // value prop. The animation has to fire when the new value actually
+  // arrives, not when the click happens — because save() is async,
+  // so swapKey bumps immediately but value updates one render later
+  // (after the API + React Query refetch lands).
+  //
+  // armedRef is set when swapKey actually CHANGES (compared against
+  // the previous swapKey, not against a "first render" flag — React
+  // 18 strict-mode dev fires effects twice on mount which trips a
+  // first-render flag, but a value-equality check is idempotent and
+  // survives double-fire correctly). It's consumed on the next real
+  // value change. That ensures the animation ONLY plays after an
+  // explicit swap (not on initial data load / not on unrelated edits).
+  // FLIP animation trigger.
+  //
+  // The parent (PersonGroupCard) owns the swap action. When the
+  // user clicks the swap arrow, the parent does an OPTIMISTIC
+  // update of the displayed phone values AND synchronously bumps
+  // swapKey. By the time this CardRow re-renders, the displayed
+  // value is already the new value — so the slide-in animation
+  // animates the NEW value into position. The actual save() runs
+  // in the background.
+  //
+  // We compare swapKey against its previous value (not against a
+  // "first render" flag) so that React 18 strict-mode dev's
+  // double-effect-fire on mount is naturally idempotent — both
+  // fires see the same swapKey, and the equality check returns
+  // early without bumping valueAnimKey.
+  const [valueAnimKey, setValueAnimKey] = useState(0);
+  const prevSwapKeyRef = useRef(swapKey);
+  useEffect(() => {
+    if (swapKey === undefined) return;
+    if (swapKey === prevSwapKeyRef.current) return;
+    prevSwapKeyRef.current = swapKey;
+    setValueAnimKey((n) => n + 1);
+  }, [swapKey]);
+  useEffect(() => { if (!editing) setDraft(editFmt ? editFmt(value || '') : (value || '')); }, [value, editing, editFmt]);
   const commit = () => {
-    if (draft !== (value || '')) onSave(draft);
+    const parsed = parseFmt ? parseFmt(draft) : draft;
+    if (parsed !== (value || '')) onSave(parsed);
     setEditing(false);
   };
+  // Match original (.dp-frow) behavior:
+  //   - cursor: pointer over the whole row (hand, not text)
+  //   - hover background tinted, editing row keeps background
+  //   - value TEXT turns purple on hover, and on editing
+  // Purple-on-hover for the text and the empty-placeholder reveal
+  // are handled by the .dp-frow / .dp-fval / .row-active CSS in
+  // global.css — DO NOT inline-style the text color here, or it
+  // overrides those rules.
+  const active = editing || hover;
   return (
-    <div style={{
-      background: bg, padding: '0 16px',
+    <div
+      className={'dp-frow' + (editing ? ' row-active' : '')}
+      style={{
+      background: active ? '#fff' : bg, padding: '0 16px',
       display: 'flex', alignItems: 'center', minHeight: 42,
       borderBottom: last ? 'none' : '1px solid #e5e7eb',
       borderRadius: last ? '0 0 9px 9px' : '0',
-      cursor: 'text',
-    }} onClick={() => { if (!editing) setEditing(true); }}>
-      <div style={{
+      cursor: 'pointer',
+      transition: 'background .12s',
+      position: 'relative',
+      // Purple 2px outline when editing — matches the RW() inline
+      // style in crm/js/detail-page.jsx. Without it, the active row
+      // has no visual indicator beyond the text-color change, which
+      // reads as too subtle.
+      outline: editing ? '2px solid #5a52e0' : 'none',
+      outlineOffset: '-1px',
+      // While the FLIP animation is mid-swap, the value cell is
+      // translated up to 42px out of its row. We bump z-index so it
+      // renders ABOVE neighbor rows while crossing past them.
+      zIndex: editing ? 3 : 'auto',
+      margin: 0,
+    }}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      onClick={(e) => {
+        if (editing) return;
+        // Capture click coords so the post-mount focus effect can
+        // drop the cursor at the clicked character position rather
+        // than at the end of the input.
+        clickCoordsRef.current = { x: e.clientX, y: e.clientY };
+        setEditing(true);
+      }}>
+      <div className="dp-flbl" style={{
         fontSize: 10, fontWeight: 600, color: '#94a3b8',
         textTransform: 'uppercase', letterSpacing: '.4px',
         width: 82, flexShrink: 0,
       }}>{label}</div>
-      <div style={{
-        flex: 1, fontSize: 13, color: value ? '#64748b' : '#cbd5e1',
-        display: 'flex', alignItems: 'center', gap: 6,
-        minHeight: 26, padding: '2px 6px',
-      }}>
-        {adornment}
+      {/* Value cell — keyed by valueAnimKey so React remounts it
+          when the parent bumps swapKey, restarting the slide-in
+          keyframe. swapDir picks which direction the value comes
+          from (Phone 1 receives from-below, Phone 2 from-above).
+          Class .dp-fval lets the global hover rule color the text
+          purple on hover (and the .row-active sibling rule colors
+          it purple while editing). */}
+      <div
+        key={valueAnimKey}
+        className={'dp-fval' + (editing ? ' is-editing' : '') + (swapDir && valueAnimKey > 0 ? ` dp-swap-${swapDir}` : '')}
+        style={{
+          flex: 1, fontSize: 13,
+          display: 'flex', alignItems: 'center', gap: 6,
+          minHeight: 26, padding: '2px 6px',
+        }}>
+        {/* Type-cycler / social adornment. When the field is EMPTY it gets
+            .dp-icon-empty so the icon is hidden until the row is hovered —
+            matches detail-page.jsx's `className={value?"":"dp-icon-empty"}`
+            on the phone / social icons. */}
+        {adornment && (
+          <span
+            className={value ? '' : 'dp-icon-empty'}
+            style={{ width: 20, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+          >
+            {adornment}
+          </span>
+        )}
         {editing ? (
           <input
+            ref={inputRef}
             value={draft}
-            autoFocus
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
             onKeyDown={(e) => {
               if (e.key === 'Enter') commit();
-              else if (e.key === 'Escape') { setDraft(value || ''); setEditing(false); }
+              else if (e.key === 'Escape') { setDraft(editFmt ? editFmt(value || '') : (value || '')); setEditing(false); }
             }}
             placeholder={placeholder || ''}
             style={{
               flex: 1, border: 'none', outline: 'none',
-              background: 'transparent', fontSize: 13, color: '#64748b',
+              background: 'transparent', fontSize: 13,
               padding: 0, fontFamily: "'Open Sans',sans-serif",
             }}
           />
         ) : (
-          <span style={{ flex: 1 }}>{value || placeholder || '—'}</span>
+          // Empty fields: render the placeholder via .dp-empty-placeholder
+          // (opacity 0 at rest, fades to gray on row hover / while editing) —
+          // never a literal "—". Matches DpTextField in detail-page.jsx so an
+          // empty Company etc. shows nothing until the row is hovered.
+          // Non-empty values run through displayFmt when provided (Birthday).
+          <span
+            className={value ? '' : 'dp-empty-placeholder'}
+            style={{ flex: 1, color: value ? '#64748b' : '#cbd5e1' }}
+          >{value ? (displayFmt ? displayFmt(value) : value) : (placeholder || '')}</span>
         )}
       </div>
+      {/* Right-side overlay (display-as eye, phone swap arrow, etc) —
+          fades in on row hover. Pointer events only when visible so the
+          icon doesn't block clicks elsewhere on the row. */}
+      {rightSlot && (
+        <div style={{
+          position: 'absolute', right: 6, top: 0, bottom: 0,
+          display: 'flex', alignItems: 'center', zIndex: 3,
+          opacity: hover || editing ? 1 : 0,
+          pointerEvents: (hover || editing) ? 'auto' : 'none',
+          transition: 'opacity .15s',
+        }}>
+          {rightSlot}
+        </div>
+      )}
     </div>
   );
 }
@@ -620,13 +1856,16 @@ function CardRow({ bg, label, value, onSave, adornment, placeholder, last }: {
 // Mirrors crm/js/detail-page.jsx's HeroField — same dimensions
 // (170px wide, 34px tall), same border (#354560), same hover.
 function HeroDropdown({
-  label, value, dotColor, options, onSelect, multi, selected, onToggle, centered, readOnly,
+  label, value, dotColor, dotFn, icon, options, onSelect, onManage, multi, selected, onToggle, centered, readOnly,
 }: {
   label: string;
   value?: string;
   dotColor?: string;
+  dotFn?: (v: string) => string;
+  icon?: React.ReactNode;
   options?: string[];
   onSelect?: (v: string) => void;
+  onManage?: () => void;
   multi?: boolean;
   selected?: string[];
   onToggle?: (v: string) => void;
@@ -676,7 +1915,8 @@ function HeroDropdown({
           transition: 'background .15s',
           justifyContent: centered ? 'center' : 'flex-start',
         }}>
-        {dotColor && <span style={{ width: 9, height: 9, borderRadius: 1, background: dotColor, flexShrink: 0 }} />}
+        {dotColor && <span style={{ width: 9, height: 9, borderRadius: 3, background: dotColor, flexShrink: 0, marginTop: -1 }} />}
+        {icon && <span style={{ display: 'inline-flex', alignItems: 'center', color: 'rgba(255,255,255,.7)', fontSize: 0 }}>{icon}</span>}
         <span style={{
           fontSize: 11, fontWeight: 600, color: '#fff',
           whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
@@ -703,6 +1943,9 @@ function HeroDropdown({
           {options.filter((o) => multi || o !== value).map((o, i, arr) => {
             const on = multi && selected ? selected.includes(o) : false;
             const isNone = o === 'None';
+            // Per-option status dot (Status dropdown passes dotFn=sColor).
+            // "None" reserves the same 9px slot with no dot so labels align.
+            const dc = dotFn ? dotFn(o) : null;
             return (
               <div key={o}
                    onClick={(e) => { e.stopPropagation(); if (multi && onToggle) onToggle(o); else if (onSelect) { onSelect(o); setOpen(false); } }}
@@ -710,7 +1953,7 @@ function HeroDropdown({
                      display: 'flex', alignItems: 'center', gap: 8,
                      padding: '9px 10px', cursor: 'pointer',
                      background: 'transparent',
-                     borderBottom: i < arr.length - 1 ? '1px solid rgba(255,255,255,.15)' : 'none',
+                     borderBottom: i < arr.length - 1 || onManage ? '1px solid rgba(255,255,255,.15)' : 'none',
                      transition: 'background .12s',
                    }}
                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,.08)'; }}
@@ -730,6 +1973,9 @@ function HeroDropdown({
                     )}
                   </span>
                 )}
+                {dotFn && (isNone
+                  ? <span style={{ display: 'inline-block', width: 9, height: 9, flexShrink: 0 }} />
+                  : (dc && <span style={{ width: 9, height: 9, borderRadius: 3, background: dc, flexShrink: 0 }} />))}
                 <span style={{
                   fontSize: 11, fontWeight: multi && on ? 600 : 400,
                   color: multi && on ? '#F4BD58' : (isNone ? 'rgba(255,255,255,.45)' : 'rgba(255,255,255,.75)'),
@@ -737,6 +1983,24 @@ function HeroDropdown({
               </div>
             );
           })}
+          {/* Manage footer — opens ManageListModal (Type / Source). */}
+          {onManage && (
+            <div
+              onClick={(e) => { e.stopPropagation(); setOpen(false); onManage(); }}
+              style={{
+                display: 'flex', alignItems: 'center', gap: multi ? 8 : 6,
+                padding: '9px 10px', cursor: 'pointer',
+                background: 'rgba(0,0,0,.3)', borderRadius: '0 0 7px 7px',
+                transition: 'color .12s',
+              }}
+              onMouseEnter={(e) => { e.currentTarget.querySelectorAll<HTMLElement>('span').forEach((s) => { s.style.color = '#7c6ef6'; }); e.currentTarget.querySelectorAll<SVGElement>('svg').forEach((s) => { s.style.color = '#7c6ef6'; }); }}
+              onMouseLeave={(e) => { e.currentTarget.querySelectorAll<HTMLElement>('span').forEach((s) => { s.style.color = 'rgba(255,255,255,.55)'; }); e.currentTarget.querySelectorAll<SVGElement>('svg').forEach((s) => { s.style.color = 'rgba(255,255,255,.45)'; }); }}>
+              {multi
+                ? <span style={{ width: 14, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Ic name="Settings" size={14} style={{ color: 'rgba(255,255,255,.45)', transition: 'color .12s' }} /></span>
+                : <Ic name="Settings" size={14} style={{ color: 'rgba(255,255,255,.45)', transition: 'color .12s' }} />}
+              <span style={{ fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,.55)', transition: 'color .12s' }}>Manage</span>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -1074,9 +2338,11 @@ function DealsTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
                   <td style={{ ...TD, fontSize: 12, color: TXT }}>{fmtClose(d.closeDate)}</td>
                   <td style={{ ...TD, padding: '10px 10px 10px 4px' }}>
                     <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                      <div className="aicon aicon-danger" title="Delete" onClick={() => del(d.id)} style={{ width: 26, height: 26 }}>
-                        <Ic name="Trash" size={11} />
-                      </div>
+                      <Tip text="Delete" pos="top">
+                        <div className="aicon aicon-danger" onClick={() => del(d.id)} style={{ width: 26, height: 26 }}>
+                          <Ic name="Trash" size={11} />
+                        </div>
+                      </Tip>
                     </div>
                   </td>
                 </tr>

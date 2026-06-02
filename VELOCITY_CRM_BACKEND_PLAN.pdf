@@ -1,0 +1,1176 @@
+%PDF-1.5
+%ту╧╙
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+3 0 obj
+<< /Length 4983 >>
+stream
+BT
+/FB 30 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 56.00 706.00 Tm
+(Velocity CRM) Tj
+ET
+BT
+/FB 17 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 681.00 Tm
+(PostgreSQL Backend Ч Project Plan) Tj
+ET
+BT
+/FR 10 Tf
+0.42 0.46 0.52 rg
+1 0 0 1 56.00 662.00 Tm
+(Database recommendation & phased implementation roadmap) Tj
+ET
+BT
+/FR 10 Tf
+0.42 0.46 0.52 rg
+1 0 0 1 56.00 647.00 Tm
+(Prepared 2026-06-01) Tj
+ET
+0.85 0.86 0.92 RG
+0.8 w
+56 634.00 m 556 634.00 l S
+BT
+/FB 15 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 56.00 595.00 Tm
+(1. Recommendation Summary) Tj
+ET
+0.85 0.86 0.92 RG
+0.6 w
+56 590.00 m 556 590.00 l S
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 569.50 Tm
+(Adopt PostgreSQL 16 as the system of record for Velocity CRM, hosted on Supabase. This pairs a mature,) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 555.01 Tm
+(open-source relational engine with a managed platform that supplies the auth, realtime, storage, and) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 540.52 Tm
+(serverless pieces a CRM needs Ч so the team ships product features instead of rebuilding infrastructure.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 521.03 Tm
+(The recommendation aligns with the stack already declared for the project: Postgres 16, Drizzle ORM, and) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 506.54 Tm
+(a Fastify API service running in Docker. Supabase is Postgres under the hood, so local development) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 492.05 Tm
+(against plain Postgres and production on Supabase share one schema and one ORM with no dialect drift.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 472.56 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 472.56 Tm
+(Engine: PostgreSQL 16 \(open-source, ACID, JSONB, full-text search, row-level security\).) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 455.07 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 455.07 Tm
+(Platform: Supabase \(managed Postgres + auth + realtime + storage + edge functions\).) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 437.58 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 437.58 Tm
+(Local parity: identical Postgres in Docker for development and CI.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 420.09 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 420.09 Tm
+(Migration risk: low Ч the chosen ORM and schema are portable across any Postgres host.) Tj
+ET
+BT
+/FB 15 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 56.00 386.10 Tm
+(2. Why PostgreSQL Specifically) Tj
+ET
+0.85 0.86 0.92 RG
+0.6 w
+56 381.10 m 556 381.10 l S
+BT
+/FB 11.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 352.10 Tm
+(JSONB Ч structured + semi-structured in one store) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 335.60 Tm
+(Velocity already models multi-person contacts \(people[] sub-records\) and provider-sync snapshots) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 321.11 Tm
+(\(syncSource\). JSONB columns let those nested, schema-flexible payloads live next to relational data, with) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 306.62 Tm
+(GIN indexes for fast containment queries Ч no second document database required.) Tj
+ET
+BT
+/FB 11.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 278.63 Tm
+(Full-text search \(FTS\)) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 262.13 Tm
+(Native tsvector / tsquery search covers contact name, company, notes, and tags without standing up) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 247.64 Tm
+(Elasticsearch. A generated tsvector column plus a GIN index gives ranked, typo-tolerant search that scales) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 233.15 Tm
+(to hundreds of thousands of rows.) Tj
+ET
+BT
+/FB 11.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 205.16 Tm
+(Row-level security \(RLS\)) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 188.66 Tm
+(The CRM is multi-tenant \(org / agent scoping\). RLS enforces that isolation in the database itself: a policy) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 174.17 Tm
+(keyed on the authenticated org/agent guarantees one tenant can never read another tenantТs rows, even if) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 159.68 Tm
+(an API bug forgets a WHERE clause. Supabase wires JWT claims directly into RLS policies.) Tj
+ET
+BT
+/FB 11.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 131.69 Tm
+(ACID transactions) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 115.19 Tm
+(Sync orchestration \(import drafts, dismissals, status snaps, audit-log writes\) must be atomic Ч a) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 100.70 Tm
+(half-applied import corrupts the synced/dismissed state model. Postgres transactions make multi-table) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 86.21 Tm
+(writes all-or-nothing.) Tj
+ET
+BT
+/FR 9 Tf
+0.42 0.46 0.52 rg
+1 0 0 1 56 50 Tm
+(Velocity CRM  PostgreSQL Backend Project Plan) Tj
+ET
+BT
+/FR 9 Tf
+0.42 0.46 0.52 rg
+1 0 0 1 509.96 50 Tm
+(Page 1 of 4) Tj
+ET
+endstream
+endobj
+4 0 obj
+<< /Length 5782 >>
+stream
+BT
+/FB 11.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 725.00 Tm
+(Open-source, no lock-in) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 708.50 Tm
+(PostgreSQL is BSD-licensed and runs anywhere. If Supabase is ever outgrown, the same database moves) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 694.01 Tm
+(to RDS, Cloud SQL, or self-hosted with a dump/restore Ч the application code is unchanged.) Tj
+ET
+BT
+/FB 15 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 56.00 658.02 Tm
+(3. Why Supabase) Tj
+ET
+0.85 0.86 0.92 RG
+0.6 w
+56 653.02 m 556 653.02 l S
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 632.52 Tm
+(Supabase is a managed layer over standard Postgres. It removes the undifferentiated infrastructure work) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 618.03 Tm
+(while leaving the database fully standard and portable.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 598.54 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 598.54 Tm
+(Auth: hosted user management, email/OAuth providers, JWT issuance Ч integrates directly with) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 584.05 Tm
+(Postgres RLS via request claims.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 566.56 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 566.56 Tm
+(Realtime: subscribe to row changes over websockets. Powers live sync-board updates and the inbox) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 552.07 Tm
+(without custom socket plumbing.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 534.58 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 534.58 Tm
+(Storage: S3-compatible object store for attachments, avatars, and document uploads, with access) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 520.09 Tm
+(governed by the same policy model.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 502.60 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 502.60 Tm
+(Edge functions: Deno-based serverless functions for webhooks \(provider sync callbacks\), scheduled) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 488.11 Tm
+(jobs, and lightweight integrations.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 470.62 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 470.62 Tm
+(Operational: automated backups, point-in-time recovery, connection pooling \(PgBouncer\), and a SQL) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 456.13 Tm
+(console Ч included, not assembled.) Tj
+ET
+BT
+/FB 15 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 56.00 422.14 Tm
+(4. Recommended Stack) Tj
+ET
+0.85 0.86 0.92 RG
+0.6 w
+56 417.14 m 556 417.14 l S
+BT
+/FB 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 62.00 396.64 Tm
+(Database:) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 118.18 396.64 Tm
+(PostgreSQL 16 on Supabase \(managed\); plain Postgres 16 in Docker for local & CI.) Tj
+ET
+BT
+/FB 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 62.00 379.15 Tm
+(ORM:) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 95.99 379.15 Tm
+(Drizzle ORM Ч typed schema in TypeScript, SQL-first migrations, zero runtime overhead.) Tj
+ET
+BT
+/FB 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 62.00 361.66 Tm
+(API:) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 89.00 361.66 Tm
+(Fastify service \(Node 20, TypeScript\) exposing REST CRUD + /dismissed sync blocklist routes.) Tj
+ET
+BT
+/FB 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 62.00 344.17 Tm
+(Email / SMS:) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 131.02 344.17 Tm
+(Transactional email via Resend or Postmark; SMS via Twilio. Triggered from edge) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 131.02 329.68 Tm
+(functions / API.) Tj
+ET
+BT
+/FB 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 62.00 312.19 Tm
+(Background jobs:) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 157.26 312.19 Tm
+(pg-boss \(Postgres-backed queue\) for sync pulls/pushes and digests; or Supabase) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 157.26 297.70 Tm
+(scheduled edge functions for cron-style work.) Tj
+ET
+BT
+/FB 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 62.00 280.21 Tm
+(Auth:) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 95.41 280.21 Tm
+(Supabase Auth \(JWT\) in production; header-based dev auth locally, matching the current stubbed) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 95.41 265.72 Tm
+(path.) Tj
+ET
+BT
+/FB 15 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 56.00 231.73 Tm
+(5. Phased Implementation Plan) Tj
+ET
+0.85 0.86 0.92 RG
+0.6 w
+56 226.73 m 556 226.73 l S
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 206.23 Tm
+(Seven phases, ordered so each delivers a testable increment and de-risks the next. Phases 1Ц3 stand up) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 191.74 Tm
+(persistence end-to-end; 4Ц7 layer on security, data migration, and integrations.) Tj
+ET
+BT
+/FB 11.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 163.75 Tm
+(Phase 1 Ч Schema + local Postgres + ORM) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 147.25 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 147.25 Tm
+(Author the Drizzle schema \(contacts, people, groups, tags, sources, types, activities, schedule,) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 132.76 Tm
+(audit_log\) in crm/api/src/db/schema.ts.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 115.27 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 115.27 Tm
+(Add soft-delete \(deleted_at\) and org/agent scoping columns across tenant tables.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 97.78 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 97.78 Tm
+(Generate the initial SQL migration into crm/db/migrations/ and apply to local Postgres in Docker.) Tj
+ET
+BT
+/FR 9 Tf
+0.42 0.46 0.52 rg
+1 0 0 1 56 50 Tm
+(Velocity CRM  PostgreSQL Backend Project Plan) Tj
+ET
+BT
+/FR 9 Tf
+0.42 0.46 0.52 rg
+1 0 0 1 509.96 50 Tm
+(Page 2 of 4) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Length 6156 >>
+stream
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 725.50 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 725.50 Tm
+(Verify the round-trip: drizzle-kit generate -> migrate -> introspect matches.) Tj
+ET
+BT
+/FB 11.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 699.51 Tm
+(Phase 2 Ч API endpoints) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 683.01 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 683.01 Tm
+(Implement REST CRUD routes in crm/api/src/routes/ for each resource, plus the /dismissed sync) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 668.52 Tm
+(blocklist.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 651.03 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 651.03 Tm
+(Request validation \(zod\) and consistent error envelopes.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 633.54 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 633.54 Tm
+(Pagination, sorting, and filtering parity with the current in-memory list/grid/kanban views.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 616.05 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 616.05 Tm
+(Integration tests hitting a disposable Postgres.) Tj
+ET
+BT
+/FB 11.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 590.06 Tm
+(Phase 3 Ч Frontend wire-up via TanStack Query) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 573.56 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 573.56 Tm
+(Replace in-memory React state with TanStack Query hooks backed by the API \(crm/js/api-client.js ->) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 559.07 Tm
+(window.vApi\).) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 541.58 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 541.58 Tm
+(Optimistic updates for inline edits \(status snap, group assignment\) with rollback on error.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 524.09 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 524.09 Tm
+(Query invalidation tied to mutations so list/detail/kanban stay coherent.) Tj
+ET
+BT
+/FB 11.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 498.10 Tm
+(Phase 4 Ч Auth + RLS) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 481.60 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 481.60 Tm
+(Enable Supabase Auth; issue JWTs carrying org_id / agent_id claims.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 464.11 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 464.11 Tm
+(Write RLS policies on every tenant table keyed on those claims; deny-by-default.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 446.62 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 446.62 Tm
+(Swap the dev header-auth shim for JWT verification in the Fastify middleware.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 429.13 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 429.13 Tm
+(Test cross-tenant isolation explicitly \(tenant A cannot read tenant B\).) Tj
+ET
+BT
+/FB 11.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 403.14 Tm
+(Phase 5 Ч Seed converter) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 386.64 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 386.64 Tm
+(Write a one-shot converter that reads existing localStorage / mock contact data and inserts it through) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 372.15 Tm
+(the API \(preserving people[], sync ids, dismissed sets\).) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 354.66 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 354.66 Tm
+(Idempotent re-runs \(dedupe on syncId / resourceName / email / phone, walking sub-people\).) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 337.17 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 337.17 Tm
+(Produce a reusable seed dataset for local dev and CI.) Tj
+ET
+BT
+/FB 11.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 311.18 Tm
+(Phase 6 Ч Email sync skeleton) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 294.68 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 294.68 Tm
+(Scaffold provider abstraction on the server side \(gmail / outlook / dev-mock\) mirroring) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 280.19 Tm
+(crm/js/email-provider.js.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 262.70 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 262.70 Tm
+(Edge-function webhook receiver + pg-boss jobs for periodic pull and debounced push.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 245.21 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 245.21 Tm
+(Persist sync state \(synced / dismissed / draft imports\) in Postgres rather than localStorage.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 227.72 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 227.72 Tm
+(Skeleton only Ч real OAuth credentials and provider console setup are out of scope \(see з7\).) Tj
+ET
+BT
+/FB 11.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 201.73 Tm
+(Phase 7 Ч Local dev environment) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 185.23 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 185.23 Tm
+(docker-compose bringing up Postgres, the Fastify API, and the app with one command.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 167.74 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 167.74 Tm
+(Seed-on-boot, hot-reload, and a documented .env.example.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 150.25 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 150.25 Tm
+(CI pipeline: spin up Postgres, run migrations, run API + frontend tests.) Tj
+ET
+BT
+/FB 15 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 56.00 116.26 Tm
+(6. Effort Estimates) Tj
+ET
+0.85 0.86 0.92 RG
+0.6 w
+56 111.26 m 556 111.26 l S
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 90.76 Tm
+(Rough engineering effort for one mid/senior full-stack developer. Ranges reflect unknowns in data shape) Tj
+ET
+BT
+/FR 9 Tf
+0.42 0.46 0.52 rg
+1 0 0 1 56 50 Tm
+(Velocity CRM  PostgreSQL Backend Project Plan) Tj
+ET
+BT
+/FR 9 Tf
+0.42 0.46 0.52 rg
+1 0 0 1 509.96 50 Tm
+(Page 3 of 4) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Length 3510 >>
+stream
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 725.50 Tm
+(and provider quirks, not padding.) Tj
+ET
+BT
+/FB 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 62.00 706.01 Tm
+(Phase 1 Ч Schema + ORM:) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 201.34 706.01 Tm
+(3Ц5 days) Tj
+ET
+BT
+/FB 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 62.00 688.52 Tm
+(Phase 2 Ч API endpoints:) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 195.20 688.52 Tm
+(5Ц8 days) Tj
+ET
+BT
+/FB 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 62.00 671.03 Tm
+(Phase 3 Ч Frontend wire-up:) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 210.36 671.03 Tm
+(5Ц7 days) Tj
+ET
+BT
+/FB 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 62.00 653.54 Tm
+(Phase 4 Ч Auth + RLS:) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 181.48 653.54 Tm
+(3Ц5 days) Tj
+ET
+BT
+/FB 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 62.00 636.05 Tm
+(Phase 5 Ч Seed converter:) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 200.47 636.05 Tm
+(2Ц3 days) Tj
+ET
+BT
+/FB 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 62.00 618.56 Tm
+(Phase 6 Ч Email sync skeleton:) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 224.99 618.56 Tm
+(4Ц6 days) Tj
+ET
+BT
+/FB 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 62.00 601.07 Tm
+(Phase 7 Ч Local dev environment:) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 238.97 601.07 Tm
+(2Ц3 days) Tj
+ET
+BT
+/FB 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 62.00 583.58 Tm
+(Total:) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 96.58 583.58 Tm
+(~24Ц37 working days \(5Ц7 calendar weeks\)) Tj
+ET
+BT
+/FB 15 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 56.00 549.59 Tm
+(7. Out of Scope / Requires Partner) Tj
+ET
+0.85 0.86 0.92 RG
+0.6 w
+56 544.59 m 556 544.59 l S
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 524.09 Tm
+(The following need a specialist, an external account owner, or a compliance sign-off and should be planned) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 56.00 509.60 Tm
+(as separate workstreams.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 490.11 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 490.11 Tm
+(DevOps / production hosting: Supabase project provisioning, environment promotion, secrets) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 475.62 Tm
+(management, monitoring, and on-call.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 458.13 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 458.13 Tm
+(OAuth console setup: Google Cloud and Microsoft Azure app registrations, consent-screen verification,) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 443.64 Tm
+(and production OAuth credentials for Gmail/Outlook sync.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 426.15 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 426.15 Tm
+(Compliance: data-retention policy, PII handling, GDPR/CCPA review, and any SOC 2 obligations tied) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 411.66 Tm
+(to storing client contact data.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 394.17 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 394.17 Tm
+(Email deliverability: domain authentication \(SPF/DKIM/DMARC\) with the chosen ESP.) Tj
+ET
+BT
+/FR 10.5 Tf
+0.353 0.322 0.878 rg
+1 0 0 1 62.00 376.68 Tm
+(Х) Tj
+ET
+BT
+/FR 10.5 Tf
+0.10 0.12 0.16 rg
+1 0 0 1 76.00 376.68 Tm
+(Production data migration cutover plan and rollback \(distinct from the dev seed converter in Phase 5\).) Tj
+ET
+BT
+/FR 9 Tf
+0.42 0.46 0.52 rg
+1 0 0 1 56 50 Tm
+(Velocity CRM  PostgreSQL Backend Project Plan) Tj
+ET
+BT
+/FR 9 Tf
+0.42 0.46 0.52 rg
+1 0 0 1 509.96 50 Tm
+(Page 4 of 4) Tj
+ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 612 792] /Resources << /Font << /FR 1 0 R /FB 2 0 R >> >> /Contents 3 0 R >>
+endobj
+8 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 612 792] /Resources << /Font << /FR 1 0 R /FB 2 0 R >> >> /Contents 4 0 R >>
+endobj
+9 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 612 792] /Resources << /Font << /FR 1 0 R /FB 2 0 R >> >> /Contents 5 0 R >>
+endobj
+10 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 612 792] /Resources << /Font << /FR 1 0 R /FB 2 0 R >> >> /Contents 6 0 R >>
+endobj
+11 0 obj
+<< /Type /Pages /Kids [ 7 0 R 8 0 R 9 0 R 10 0 R ] /Count 4 >>
+endobj
+12 0 obj
+<< /Type /Catalog /Pages 11 0 R >>
+endobj
+xref
+0 13
+0000000000 65535 f 
+0000000015 00000 n 
+0000000112 00000 n 
+0000000214 00000 n 
+0000005249 00000 n 
+0000011083 00000 n 
+0000017291 00000 n 
+0000020853 00000 n 
+0000020990 00000 n 
+0000021127 00000 n 
+0000021264 00000 n 
+0000021402 00000 n 
+0000021481 00000 n 
+trailer
+<< /Size 13 /Root 12 0 R >>
+startxref
+21532
+%%EOF

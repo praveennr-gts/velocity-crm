@@ -393,20 +393,56 @@ export const vApi = {
       token: string; user: import('../store/auth').AuthUser;
     }>,
 
+  // Reset demo data — wipes the agent's data and rebuilds from canonical
+  // seed (server dispatches on agent type, see api/src/routes/admin.ts).
+  // Returns { mode: 'reseed' | 'reclone', counts: {contacts, activities,
+  // leads, people?} }. Same endpoint port 8000 calls.
+  resetDemo: () =>
+    crmFetch('/admin/reset-demo', { method: 'POST', body: '{}' }) as Promise<{
+      mode: 'reseed' | 'reclone';
+      counts: { contacts: number; activities: number; leads: number; people?: number };
+    }>,
+
   // Contacts list — returns { items, total } so existing callers don't
   // need to change. Internally we unwrap the backend's {data, total} and
   // map each row through contactFromApi.
   getContacts: async (params: { from?: number; to?: number; search?: string; status?: string } = {}) => {
+    // Backend serves people sub-records on a SEPARATE /people endpoint —
+    // /contacts intentionally doesn't join them (see crm/js/api-client.js
+    // comment "sub-people handled via separate endpoint" — the original
+    // takes the same approach). To get the multi-person contact ("group")
+    // shape the UI needs, fetch both in parallel and stitch them in here.
     const qs = new URLSearchParams();
     if (params.from !== undefined) qs.set('from', String(params.from));
     if (params.to !== undefined)   qs.set('to',   String(params.to));
     if (params.search)             qs.set('search', params.search);
     if (params.status)             qs.set('status', params.status);
-    const raw = await crmFetch(`/contacts${qs.toString() ? '?' + qs.toString() : ''}`);
-    const arr = unwrapList(raw);
+    const [rawContacts, rawPeople] = await Promise.all([
+      crmFetch(`/contacts${qs.toString() ? '?' + qs.toString() : ''}`),
+      crmFetch('/people').catch(() => ({ data: [] })),   // tolerate older API w/o /people
+    ]);
+    const contactsArr = unwrapList(rawContacts);
+    const peopleArr   = unwrapList(rawPeople);
+    // Index people by contactId (camelCase from the API), then attach each
+    // contact's people array sorted by sort_order so the Primary lands
+    // first. A contact with .people.length > 1 is a multi-person "group".
+    const peopleByContact: Record<string, Array<Record<string, unknown>>> = {};
+    for (const p of peopleArr) {
+      const cid = (p as { contactId?: string }).contactId;
+      if (!cid) continue;
+      (peopleByContact[cid] ||= []).push(p as Record<string, unknown>);
+    }
+    for (const cid of Object.keys(peopleByContact)) {
+      peopleByContact[cid].sort((a, b) => Number((a as { sortOrder?: number }).sortOrder ?? 0) - Number((b as { sortOrder?: number }).sortOrder ?? 0));
+    }
     return {
-      items: arr.map((c) => contactFromApi(c as ApiContact)),
-      total: (raw as { total?: number })?.total ?? arr.length,
+      items: contactsArr.map((c) => {
+        const mapped = contactFromApi(c as ApiContact) as Record<string, unknown> & { id: string };
+        const subPeople = peopleByContact[mapped.id];
+        if (subPeople && subPeople.length > 0) mapped.people = subPeople;
+        return mapped;
+      }),
+      total: (rawContacts as { total?: number })?.total ?? contactsArr.length,
     };
   },
 
@@ -433,8 +469,33 @@ export const vApi = {
   // Single contact by id — wraps the backend's /contacts/:id route.
   // contactFromApi applied so callers get the in-memory shape.
   getContact: async (id: string) => {
-    const raw = await crmFetch(`/contacts/${id}`);
-    return contactFromApi(raw as ApiContact);
+    // Same pattern as getContacts: pull /contacts/:id and /people in
+    // parallel, then attach the people array. The Contact Detail page
+    // needs c.people to render multi-person groups.
+    const [rawContact, rawPeople] = await Promise.all([
+      crmFetch(`/contacts/${id}`),
+      crmFetch('/people').catch(() => ({ data: [] })),
+    ]);
+    const mapped = contactFromApi(rawContact as ApiContact) as Record<string, unknown> & { id: string };
+    const peopleArr = unwrapList(rawPeople);
+    const own = peopleArr.filter((p) => (p as { contactId?: string }).contactId === id);
+    own.sort((a, b) => Number((a as { sortOrder?: number }).sortOrder ?? 0) - Number((b as { sortOrder?: number }).sortOrder ?? 0));
+    if (own.length > 0) mapped.people = own;
+    return mapped;
+  },
+
+  // ── People (sub-records of a multi-person contact) ────────────
+  // The Move + Delete-Person flows on the Contact Detail page call
+  // these. updatePerson is used to move a person to a different
+  // contact (set contactId), promote to Primary (set role), or
+  // edit fields inline. deletePerson removes a sub-person without
+  // touching the parent contact.
+  updatePerson: async (id: string, body: Record<string, unknown>) => {
+    const raw = await crmFetch(`/people/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) });
+    return raw;
+  },
+  deletePerson: async (id: string) => {
+    await crmFetch(`/people/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   // ── Mutations ────────────────────────────────────────────────
