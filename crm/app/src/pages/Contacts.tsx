@@ -59,7 +59,7 @@ import ContactForm, { type ContactFormResult } from '../components/modals/Contac
 import EmailComposer, { type EmailActivityRecord } from '../components/modals/EmailComposer';
 import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES, COL_PAD } from '../lib/constants';
 import { fmtD, daysSince } from '../lib/helpers';
-import { vApi } from '../api/client';
+import { vApi, vDotnetApi } from '../api/client';
 import { SEED_CONTACTS, SEED_ACTIVITIES } from '../lib/seedData';
 import type { ContactRow, ActivityMap, ActivityRow } from '../components/dashboard/ScheduleSection';
 
@@ -314,6 +314,15 @@ export default function Contacts() {
     try {
       await vApi.createActivity(rec);
       setExtraActivities((p) => p.filter((a) => a.id !== rec.id));
+      // When a Task activity is logged from the contacts page, also write it
+      // to the .NET tasks table so it appears in the Tasks tab on contact detail.
+      if (rec.t === 'Task' && rec.cid) {
+        vDotnetApi.createTask({
+          contactId: rec.cid,
+          title: rec.subject || rec.m || 'Task',
+          dueAt: rec.d ? rec.d + 'T00:00:00Z' : null,
+        }).catch(() => {});
+      }
       refresh();
     } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
   };
