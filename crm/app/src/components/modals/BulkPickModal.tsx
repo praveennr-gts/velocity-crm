@@ -1,13 +1,20 @@
 // BulkPickModal — single-select picker + explicit confirm for bulk
 // Status / Type changes on the contacts list view.
 //
-// DESIGN NOTE: this is a deliberate enhancement BEYOND the :8000 original
-// (which used a lightweight dropdown and applied instantly). Because bulk
-// actions affect many contacts at once, we require an explicit
-// confirmation. Visual language matches TwoColModal / ConfirmModal
-// (purple header, centered "N Contacts" subtitle, Cancel / Apply footer).
+// DESIGN NOTE: a deliberate enhancement BEYOND the :8000 original (which
+// applied instantly from a dropdown). Bulk actions touch many contacts,
+// so we require an explicit confirm.
+//
+// Styling matches the app's conventions for consistency:
+//  • Option rows reuse the `.fopt` class (same height / hover #f5f3ff /
+//    horizontal separators as the Status & Type filter dropdowns).
+//  • `showStatusDot` renders the SDot colour dot per row (Status), so the
+//    body mirrors the Status filter dropdown exactly.
+//  • Footer is the app's STANDARD footer: centered Cancel / Apply buttons
+//    in the ConfirmModal style (72×32, fill-on-hover).
 import { useEffect, useState } from 'react';
 import { Ic, type IcName } from '../Ic';
+import SDot from '../SDot';
 import { TXT, TXTNAME } from '../../lib/constants';
 
 export interface BulkPickModalProps {
@@ -19,10 +26,15 @@ export interface BulkPickModalProps {
   options: readonly string[] | string[];
   onApply: (value: string) => void;
   applyLabel?: string;
+  showStatusDot?: boolean;
 }
 
+const CHECK = (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+);
+
 export default function BulkPickModal({
-  open, onClose, title, iconName, count, options, onApply, applyLabel = 'Apply',
+  open, onClose, title, iconName, count, options, onApply, applyLabel = 'Apply', showStatusDot,
 }: BulkPickModalProps) {
   const [sel, setSel] = useState<string | null>(null);
   useEffect(() => { if (!open) setSel(null); });
@@ -34,6 +46,12 @@ export default function BulkPickModal({
   }, [open, onClose]);
   if (!open) return null;
   const label = count + ' Contact' + (count !== 1 ? 's' : '');
+  const btnBase: React.CSSProperties = {
+    height: 32, width: 80, padding: 0, borderRadius: 6,
+    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+    border: '1px solid #d5d9e2', background: '#fff', fontSize: 12, fontWeight: 600,
+    color: TXT, cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s',
+  };
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.35)' }} onClick={onClose}>
       <div style={{ width: 420, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
@@ -45,20 +63,31 @@ export default function BulkPickModal({
           <span style={{ position: 'absolute', left: 0, right: 0, textAlign: 'center', fontSize: 12, fontWeight: 600, color: 'rgba(255,255,255,.85)', pointerEvents: 'none' }}>{label}</span>
           <div style={{ marginLeft: 'auto', cursor: 'pointer', color: 'rgba(255,255,255,.85)', display: 'flex', borderRadius: 4, padding: 2, transition: 'all .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = '#fff'; e.currentTarget.style.background = 'rgba(255,255,255,.15)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,.85)'; e.currentTarget.style.background = 'transparent'; }} onClick={onClose}><Ic name="X" size={15} /></div>
         </div>
-        <div style={{ padding: '14px 14px', maxHeight: 340, overflowY: 'auto' }}>
+        <div style={{ maxHeight: 360, overflowY: 'auto' }}>
           {options.map((o) => {
             const on = sel === o;
             return (
-              <div key={o} onClick={() => setSel(o)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '11px 12px', borderRadius: 7, cursor: 'pointer', background: on ? '#f5f3ff' : 'transparent', transition: 'background .12s' }} onMouseEnter={(e) => { if (!on) e.currentTarget.style.background = '#f7f8fa'; }} onMouseLeave={(e) => { if (!on) e.currentTarget.style.background = 'transparent'; }}>
-                <span style={{ width: 16, height: 16, borderRadius: '50%', border: `2px solid ${on ? '#5a52e0' : '#cbd5e1'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'border-color .12s' }}>{on && <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#5a52e0' }} />}</span>
-                <span style={{ fontSize: 13, fontWeight: on ? 600 : 400, color: on ? TXTNAME : TXT }}>{o}</span>
+              <div key={o} className="fopt" onClick={() => setSel(o)}>
+                {showStatusDot && <SDot status={o} size={12} />}
+                <span style={{ flex: 1, color: on ? TXTNAME : TXT, fontWeight: on ? 600 : 400 }}>{o}</span>
+                {on && <span style={{ display: 'inline-flex', flexShrink: 0 }}>{CHECK}</span>}
               </div>
             );
           })}
         </div>
-        <div style={{ borderTop: '1px solid #e6e9f0', background: '#f7f8fb', padding: '12px 16px', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button onClick={onClose} style={{ height: 34, padding: '0 16px', borderRadius: 6, border: '1px solid #d5d9e2', background: '#fff', fontSize: 12, fontWeight: 600, color: TXT, cursor: 'pointer' }}>Cancel</button>
-          <button disabled={!sel} onClick={() => { if (sel) onApply(sel); }} style={{ height: 34, padding: '0 18px', borderRadius: 6, border: 'none', background: sel ? '#5a52e0' : '#c7c3ee', color: '#fff', fontSize: 12, fontWeight: 700, letterSpacing: '.02em', cursor: sel ? 'pointer' : 'default', transition: 'background .15s' }}>{applyLabel}</button>
+        <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+          <button
+            style={btnBase}
+            onMouseEnter={(e) => { e.currentTarget.style.background = '#94a3b8'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = '#94a3b8'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = TXT; e.currentTarget.style.borderColor = '#d5d9e2'; }}
+            onClick={onClose}
+          >Cancel</button>
+          <button
+            style={{ ...btnBase, color: sel ? TXT : '#c0c8d4', cursor: sel ? 'pointer' : 'default' }}
+            onMouseEnter={(e) => { if (sel) { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = '#5a52e0'; } }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = sel ? TXT : '#c0c8d4'; e.currentTarget.style.borderColor = '#d5d9e2'; }}
+            onClick={() => { if (sel) onApply(sel); }}
+          >{applyLabel}</button>
         </div>
       </div>
     </div>

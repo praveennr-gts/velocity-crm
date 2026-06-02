@@ -84,10 +84,10 @@ export default function ContactsBulkBar({
       </button>
 
       {modal === 'status' && (
-        <BulkPickModal open onClose={() => setModal(null)} title="Set Status" iconName="Signal" count={count} options={statuses} onApply={(v) => { onStatus(v); setModal(null); }} applyLabel="Apply" />
+        <BulkPickModal open onClose={() => setModal(null)} title="Status" iconName="Signal" count={count} options={statuses} onApply={(v) => { onStatus(v); setModal(null); }} applyLabel="Apply" showStatusDot />
       )}
       {modal === 'type' && (
-        <BulkPickModal open onClose={() => setModal(null)} title="Add Type" iconName="UserType" count={count} options={types} onApply={(v) => { onType(v); setModal(null); }} applyLabel="Add" />
+        <BulkPickModal open onClose={() => setModal(null)} title="Type" iconName="UserType" count={count} options={types} onApply={(v) => { onType(v); setModal(null); }} applyLabel="Apply" />
       )}
       {modal === 'delete' && (
         <ConfirmModal open onClose={() => setModal(null)} onConfirm={() => { onDelete(); setModal(null); }} iconName="Trash" title="Delete Contacts" itemName={selLabel} message="This removes the selected contacts and all their activity history. This cannot be undone." destructive />
