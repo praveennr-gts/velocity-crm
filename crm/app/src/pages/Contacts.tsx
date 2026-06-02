@@ -742,9 +742,9 @@ export default function Contacts() {
             onSelect={handleSearchSelect}
           />
           <StatusFilter selected={statusFilter} onChange={(v) => { setStatusFilter(v); setPage(1); }} />
-          <MultiFilter label="Type"   options={[...TYPES]}   selected={typeFilter}   onChange={(v) => { setTypeFilter(v); setPage(1); }} />
-          <MultiFilter label="Tags"   options={allTags}      selected={tagsFilter}   onChange={(v) => { setTagsFilter(v); setPage(1); }} />
-          <MultiFilter label="Source" options={allSources}   selected={sourceFilter} onChange={(v) => { setSourceFilter(v); setPage(1); }} />
+          <MultiFilter label="Type"   icon="UserType" options={[...TYPES]}   selected={typeFilter}   onChange={(v) => { setTypeFilter(v); setPage(1); }} />
+          <MultiFilter label="Tags"   icon="Tag"      options={allTags}      selected={tagsFilter}   onChange={(v) => { setTagsFilter(v); setPage(1); }} />
+          <MultiFilter label="Source" icon="Globe"    options={allSources}   selected={sourceFilter} onChange={(v) => { setSourceFilter(v); setPage(1); }} />
         </div>
       </div>
 
