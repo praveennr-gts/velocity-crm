@@ -695,12 +695,6 @@ export default function Contacts() {
           <MultiFilter label="Type"   options={[...TYPES]}   selected={typeFilter}   onChange={(v) => { setTypeFilter(v); setPage(1); }} />
           <MultiFilter label="Tags"   options={allTags}      selected={tagsFilter}   onChange={(v) => { setTagsFilter(v); setPage(1); }} />
           <MultiFilter label="Source" options={allSources}   selected={sourceFilter} onChange={(v) => { setSourceFilter(v); setPage(1); }} />
-          {(statusFilter.length > 0 || sourceFilter.length > 0 || typeFilter.length > 0 || tagsFilter.length > 0) && (
-            <button onClick={() => { setStatusFilter([]); setSourceFilter([]); setTypeFilter([]); setTagsFilter([]); setPage(1); }}
-              className="fclear-swap-danger" style={{ padding: '0 10px', height: 36, border: '1px solid #fca5a5', borderRadius: 6, fontSize: 11, background: '#fff', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-              Clear filters
-            </button>
-          )}
         </div>
       </div>
       <div style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 }}>
@@ -720,30 +714,6 @@ export default function Contacts() {
       </div>
       </>)}
 
-      {sel.size > 0 && view !== 'sync' && (
-        <div style={{ background: '#1e293b', color: '#fff', padding: '10px 24px', display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 }}>
-          <span style={{ fontSize: 13, fontWeight: 600 }}>{sel.size} selected</span>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <span style={{ fontSize: 12, color: '#94a3b8' }}>Set status:</span>
-            {STATUSES.map(s => (
-              <button key={s} onClick={async () => {
-                const ids = Array.from(sel);
-                try {
-                  await vApi.bulkUpdateStatus(ids, s);
-                  ids.forEach(id => setContactsOverlay(p => ({ ...p, [id]: { ...(p[id] || {}), status: s } as Partial<ContactRow> })));
-                  setToastMsg(`${ids.length} contact${ids.length !== 1 ? 's' : ''} → ${s}`);
-                } catch (e) { setToastMsg('Bulk update failed: ' + (e instanceof Error ? e.message : '')); }
-                clearSel(); refresh();
-              }} style={{ padding: '3px 9px', border: '1px solid #475569', borderRadius: 4, background: 'transparent', color: '#e2e8f0', fontSize: 11, cursor: 'pointer' }}>
-                {s}
-              </button>
-            ))}
-          </div>
-          <button onClick={clearSel} style={{ marginLeft: 'auto', padding: '3px 9px', border: '1px solid #475569', borderRadius: 4, background: 'transparent', color: '#94a3b8', fontSize: 12, cursor: 'pointer' }}>
-            Clear selection
-          </button>
-        </div>
-      )}
 
       {view === 'sync' && (
       <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px', flexShrink: 0 }}>

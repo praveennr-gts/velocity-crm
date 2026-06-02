@@ -40,11 +40,11 @@ export default function Login() {
   // Production path (real /api/auth/login) stays untouched.
   const devLogin = () => {
     login('dev-token', {
-      id: '41b102b3-2799-42af-9661-963dbc5d8108',
-      orgId: '5c274a55-c486-4427-91f8-10daefce9021',
-      name: 'Jeya Murugan',
-      email: 'jeyamurugank@gabriels.net',
-      role: 'admin',
+      id: '00000000-0000-0000-0000-000000000002',
+      orgId: '00000000-0000-0000-0000-000000000001',
+      name: 'Michael Gabriel',
+      email: 'mike@velocity.dev',
+      role: 'agent',
     });
     nav('/', { replace: true });
   };
