@@ -44,6 +44,7 @@ import { useState, useRef, useLayoutEffect, useEffect, useMemo } from 'react';
 import { Ic, ActIc } from '../Ic';
 import Tip from '../Tip';
 import PhI from '../PhI';
+import AV from '../AV';
 import { TXT, TXTSUB, TXTNAME } from '../../lib/constants';
 import { splitInboxDateTime } from '../../lib/helpers';
 import { DB_TH, DB_TD, DB_BC, ModuleCard, OverflowCell } from './primitives';
@@ -382,15 +383,8 @@ export default function InboxSection({
                   <td style={{ ...DB_TD, ...(isLast ? tdFirstL : tdFirst) }} className="name-cell">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, cursor: 'pointer' }}
                          onClick={() => onViewContact?.(c, null, 'activity')}>
-                      <div className="nav" style={{
-                        width: 30, height: 30, borderRadius: '50%',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontSize: 11, fontWeight: 600, color: '#c0c8d4',
-                        flexShrink: 0, border: '1.5px solid #e2e8f0', lineHeight: 1,
-                        transition: 'background .15s,border-color .15s,color .15s',
-                      }}>
-                        {dispName ? dispName.split(' ').map((w) => w[0]).join('').slice(0, 2) : '?'}
-                      </div>
+                      {/* Colored AV for consistency with Contacts list. */}
+                      <AV name={dispName} size={30} />
                       <span className="cname" style={{
                         fontSize: 12, fontWeight: 500, color: TXTNAME,
                         whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',

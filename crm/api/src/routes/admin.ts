@@ -13,65 +13,135 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, eq, isNull } from 'drizzle-orm';
 import { sql } from 'drizzle-orm';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve as resolvePath } from 'node:path';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
 import { cloneSeedDataToAgent, wipeAgentData, SEED_AGENT_ID } from '../lib/demo-clone.js';
 import { encryptToken, encryptTokenOrNull } from '../lib/oauth-tokens.js';
 
+// Helper — load the canonical seed.sql from disk. Path resolution
+// tries the container bind-mount first, then local-dev paths so the
+// same code works in both `docker compose` and `npm run dev`.
+async function loadSeedSql(): Promise<{ sql: string; path: string }> {
+  const candidates = [
+    '/seed/seed.sql',                                    // container bind-mount (docker-compose)
+    resolvePath(process.cwd(), '../db/seed/seed.sql'),   // local dev (cwd = crm/api)
+    resolvePath('/app/db/seed/seed.sql'),                // legacy container layout
+    resolvePath(process.cwd(), 'db/seed/seed.sql'),      // tooling-invoked
+  ];
+  for (const p of candidates) {
+    try {
+      const content = await readFile(p, 'utf8');
+      return { sql: content, path: p };
+    } catch { /* try next */ }
+  }
+  throw new Error('seed.sql not found; tried: ' + candidates.join(', '));
+}
+
+// Helper — wipe a seed agent's data and re-execute the canonical
+// seed.sql inside a single transaction. A partial failure rolls back
+// the wipe so the agent's account never ends up empty mid-reset.
+async function wipeAndReseedAgent(orgId: string, agentId: string): Promise<{
+  contacts: number; activities: number; leads: number; people: number;
+  plannedFuture: number; seedPath: string;
+}> {
+  const { sql: seedSql, path: seedPath } = await loadSeedSql();
+  // seed.sql brackets its content with BEGIN; ... COMMIT; — strip both
+  // since we're running inside an outer transaction below.
+  const cleaned = seedSql.replace(/^\s*BEGIN\s*;\s*$/im, '').replace(/^\s*COMMIT\s*;\s*$/im, '');
+
+  const counts = await db.transaction(async (tx) => {
+    await wipeAgentData(tx, orgId, agentId);
+    await tx.execute(sql.raw(cleaned));
+    // Time-shift the seed's planned activities so the Dashboard's
+    // Schedule section always has upcoming items regardless of when
+    // the reset is run. seed.sql was generated at a fixed point in
+    // time (2026-05-04) and includes ~158 planned activities for the
+    // ~2 weeks after that; without this shift, by the time you reset
+    // any time after ~mid-May 2026 the Schedule section would be empty.
+    //
+    // Strategy: find the gap between the seed's latest planned date
+    // and "today + 3 days", and add that delta to every planned row.
+    // Historical (status != 'planned') activities stay where they are
+    // because they represent "what already happened".
+    await tx.execute(sql`
+      WITH cfg AS (
+        SELECT
+          (CURRENT_DATE + INTERVAL '3 days')::date AS target_max,
+          (SELECT MAX(d) FROM activities
+            WHERE agent_id = ${agentId} AND org_id = ${orgId}
+              AND status = 'planned' AND d IS NOT NULL) AS seed_max
+      )
+      UPDATE activities a
+         SET d  = a.d  + ((cfg.target_max - cfg.seed_max) * INTERVAL '1 day'),
+             dt = CASE WHEN a.dt IS NULL THEN NULL
+                  ELSE a.dt + ((cfg.target_max - cfg.seed_max) * INTERVAL '1 day')
+                  END
+        FROM cfg
+       WHERE a.agent_id = ${agentId} AND a.org_id = ${orgId}
+         AND a.status = 'planned' AND cfg.seed_max IS NOT NULL
+         AND cfg.target_max > cfg.seed_max
+    `);
+    const result = await tx.execute<{ contacts: string; activities: string; leads: string; people: string; planned_future: string }>(sql`
+      SELECT
+        (SELECT COUNT(*) FROM contacts   WHERE agent_id = ${agentId} AND org_id = ${orgId} AND deleted_at IS NULL)::text AS contacts,
+        (SELECT COUNT(*) FROM activities WHERE agent_id = ${agentId} AND org_id = ${orgId} AND deleted_at IS NULL)::text AS activities,
+        (SELECT COUNT(*) FROM leads      WHERE agent_id = ${agentId} AND org_id = ${orgId} AND deleted_at IS NULL)::text AS leads,
+        (SELECT COUNT(*) FROM people p
+          JOIN contacts c ON c.id = p.contact_id
+          WHERE c.agent_id = ${agentId} AND c.org_id = ${orgId} AND p.deleted_at IS NULL)::text AS people,
+        (SELECT COUNT(*) FROM activities WHERE agent_id = ${agentId} AND org_id = ${orgId} AND deleted_at IS NULL
+          AND status = 'planned' AND d >= CURRENT_DATE)::text AS planned_future
+    `);
+    const row = result.rows[0] as { contacts: string; activities: string; leads: string; people: string; planned_future: string };
+    return {
+      contacts:       Number(row.contacts),
+      activities:     Number(row.activities),
+      leads:          Number(row.leads),
+      people:         Number(row.people),
+      plannedFuture:  Number(row.planned_future),
+    };
+  });
+
+  return { ...counts, seedPath };
+}
+
 export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
+  /**
+   * POST /admin/reset-demo
+   *
+   * Two paths based on which agent is logged in — both arrive at the
+   * SAME outcome (the agent's data matches the canonical seed):
+   *
+   *   • TESTER agent → wipe + reclone from seed agent's current data.
+   *     Always destructive. The agent's account ends up looking like
+   *     the seed agent did at the time of the call.
+   *
+   *   • SEED agent → wipe + re-execute crm/db/seed/seed.sql. Also
+   *     destructive: test data accumulated on the seed agent during
+   *     development gets reset to the canonical 36/11/etc counts
+   *     specified in the SQL file. Earlier versions of this endpoint
+   *     used a non-destructive "restore soft-deletes only" path, but
+   *     that left test additions in place and confused users who
+   *     clicked Reset expecting clean state. Now both paths are
+   *     destructive and predictable.
+   */
   fastify.post('/admin/reset-demo', async (req) => {
     const { orgId, agentId } = req.scope;
 
     if (agentId === SEED_AGENT_ID) {
-      // Seed agent path: this account holds the canonical demo data
-      // that other testers clone from, so we can't wipe + reclone
-      // (there's nothing else to clone from). Instead, restore every
-      // soft-deleted row owned by this agent — the seed agent's
-      // contract is "always represents the seeded state," and any
-      // soft-delete on it should be reversible. User-created entries
-      // (e.g. test leads added while logged in as seed) come back
-      // too; that's fine — the seed agent isn't where you should be
-      // doing personal work. Use a tester agent for sandboxing.
-      const counts = await db.transaction(async (tx) => {
-        const r1 = await tx.execute(sql`
-          UPDATE leads SET deleted_at = NULL
-           WHERE org_id = ${orgId} AND agent_id = ${agentId} AND deleted_at IS NOT NULL
-        `);
-        const r2 = await tx.execute(sql`
-          UPDATE contacts SET deleted_at = NULL
-           WHERE org_id = ${orgId} AND agent_id = ${agentId} AND deleted_at IS NOT NULL
-        `);
-        const r3 = await tx.execute(sql`
-          UPDATE activities SET deleted_at = NULL
-           WHERE org_id = ${orgId} AND agent_id = ${agentId} AND deleted_at IS NOT NULL
-        `);
-        // People hang off contacts (no direct agent_id). Restore by
-        // join through contacts owned by the seed agent.
-        const r4 = await tx.execute(sql`
-          UPDATE people p SET deleted_at = NULL
-            FROM contacts c
-           WHERE p.contact_id = c.id
-             AND c.org_id = ${orgId}
-             AND c.agent_id = ${agentId}
-             AND p.deleted_at IS NOT NULL
-        `);
-        return {
-          leads:      r1.rowCount ?? 0,
-          contacts:   r2.rowCount ?? 0,
-          activities: r3.rowCount ?? 0,
-          people:     r4.rowCount ?? 0,
-        };
-      });
-
+      // Seed agent path: wipe + re-execute canonical seed.sql.
+      const { seedPath, ...counts } = await wipeAndReseedAgent(orgId, agentId);
       await recordAudit({
         request: req,
         action: 'other',
         entityType: 'session',
         entityId: agentId,
-        after: { reason: 'restore-seed', counts },
+        after: { reason: 'reset-demo-seed', counts, seedPath },
       });
-
-      return { mode: 'restore', counts };
+      return { mode: 'reseed', counts };
     }
 
     // Tester agent path: hard wipe and re-clone from the seed agent.

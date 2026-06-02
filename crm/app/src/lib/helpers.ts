@@ -74,6 +74,37 @@ export const avatarColor = (name?: string | null): string => {
   return AV_COLORS[h % AV_COLORS.length];
 };
 
+// ── Group avatar colors (force-distinct within a group) ────
+// Identity-hash avatar colors collide ~28% of the time for a 3-person
+// group (10-color palette). When that happens inside ONE contact group
+// (e.g. Aaron Bennett + Beth Bennett both hash to the same peach),
+// they're hard to scan visually. This helper takes the people in a
+// group, starts with each person's natural hash color, and resolves
+// collisions by walking forward through the palette to the next
+// unused color. Order matters — earlier people keep their hash color,
+// later people may shift. Primary should be passed first so its
+// color is the most "expected" one.
+export function groupAvatarColors(names: (string | null | undefined)[]): string[] {
+  const used = new Set<string>();
+  const out: string[] = [];
+  for (const n of names) {
+    let c = avatarColor(n);
+    if (used.has(c)) {
+      // Walk forward in the palette until we find an unused color.
+      // Falls back to the natural hash if all 10 are used (group of
+      // 10+ people — unrealistic, but defensive).
+      const startIdx = AV_COLORS.indexOf(c);
+      for (let step = 1; step < AV_COLORS.length; step++) {
+        const candidate = AV_COLORS[(startIdx + step) % AV_COLORS.length];
+        if (!used.has(candidate)) { c = candidate; break; }
+      }
+    }
+    used.add(c);
+    out.push(c);
+  }
+  return out;
+}
+
 // ── Pluralize ──────────────────────────────────────────────
 // Small convenience used by "3 days ago" / "1 day ago" stretches.
 export const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
@@ -171,8 +202,12 @@ export function sortC<T extends Record<string, unknown>>(list: T[], key: string,
 // the StatusCell, StatusPick (dashboard), and StatusFilter (list-view
 // header). Keeping it here means a future tweak (e.g. inset shadow)
 // only changes one place.
+// Rounded SQUARE (3px) — deliberately not a circle. Now that avatars are
+// colored circles, a colored circular status dot read as related to them;
+// the rounded square (matching the old app's `.stdot`) keeps "status" a
+// visually distinct token. See velocity_crm.html `.stdot{border-radius:3px}`.
 export const sDotStyle = (status: string, size = 8): CSSProperties => ({
-  width: size, height: size, borderRadius: '50%',
+  width: size, height: size, borderRadius: 3,
   background: sColor(status), flexShrink: 0,
   boxShadow: '0 0 0 1px rgba(0,0,0,.04)',
 });

@@ -6,14 +6,20 @@ import type { CSSProperties } from 'react';
 import { getInitials, avatarColor } from '../lib/helpers';
 
 export default function AV({
-  name, size = 28, style,
+  name, size = 28, style, color,
 }: {
   name?: string | null;
   size?: number;
   style?: CSSProperties;
+  // Optional explicit color override. When supplied (e.g. by
+  // groupAvatarColors() to force-distinct sub-people within a contact
+  // group), it wins over the identity-hash color. Used in places where
+  // we need to guarantee visually-distinct avatars even when two names
+  // happen to hash to the same palette slot.
+  color?: string;
 }) {
   const initials = getInitials(name);
-  const bg = avatarColor(name);
+  const bg = color || avatarColor(name);
   return (
     <div style={{
       width: size, height: size, borderRadius: '50%',

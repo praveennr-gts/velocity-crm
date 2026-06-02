@@ -32,6 +32,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, Fragment } from 'react';
 import { Ic } from '../Ic';
 import Tip from '../Tip';
+import AV from '../AV';
 import { TXT, TXTSUB, TXTNAME, COL_PAD } from '../../lib/constants';
 import { fmtD } from '../../lib/helpers';
 import { DB_TH, DB_TD, DB_BC, ModuleCard, OverflowCell, ListingMessageCell } from './primitives';
@@ -311,12 +312,7 @@ export default function WebsiteLeadsSection({
                             lineHeight: 1,
                             transition: 'background .15s, color .15s, border-color .15s',
                           }}>{group.members.length}</div>
-                        : <div className="nav" style={{
-                            width: 30, height: 30, borderRadius: '50%',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            fontSize: 11, fontWeight: 600, color: '#c0c8d4',
-                            flexShrink: 0, border: '1.5px solid #e2e8f0', lineHeight: 1,
-                          }}>{lead.name ? lead.name.split(' ').map((w) => w[0]).join('').slice(0, 2) : '?'}</div>}
+                        : <AV name={lead.name} size={30} />}
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
                         <span style={{
                           fontSize: 12, fontWeight: 500,

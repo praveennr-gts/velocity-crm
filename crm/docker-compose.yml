@@ -136,6 +136,12 @@ services:
       # the tunnel points at the API for OAuth, so nginx isn't reachable
       # through it. Read-only: the API never writes renders.
       - velocity-renders:/storage/renders:ro
+      # Canonical demo seed SQL, read-only. The /admin/factory-reset-seed
+      # endpoint reads this file to wipe and re-seed the seed agent from
+      # scratch (separate from /admin/reset-demo which only un-deletes
+      # soft-deleted rows). Lives outside the API source tree so changing
+      # the seed doesn't require a container rebuild.
+      - ./db/seed:/seed:ro
 
   # ── Portfolio API ──
   # Fastify service that owns saved searches, saved listings, sites,
