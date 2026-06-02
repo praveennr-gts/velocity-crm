@@ -47,9 +47,10 @@ export default function BulkPickModal({
   if (!open) return null;
   const label = count + ' Contact' + (count !== 1 ? 's' : '');
   const btnBase: React.CSSProperties = {
-    height: 32, width: 80, padding: 0, borderRadius: 6,
+    height: 32, minWidth: 80, padding: '0 16px', borderRadius: 6,
     display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-    border: '1px solid #d5d9e2', background: '#fff', fontSize: 12, fontWeight: 600,
+    border: '1px solid #d5d9e2', background: '#fff', fontSize: 11, fontWeight: 700,
+    letterSpacing: '.04em', textTransform: 'uppercase',
     color: TXT, cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s',
   };
   return (
@@ -68,21 +69,15 @@ export default function BulkPickModal({
             {options.map((o) => {
               const on = sel === o;
               return (
-                <div key={o} className="fopt" onClick={() => setSel(o)}>
-                  <span style={{ width: 15, height: 15, borderRadius: '50%', border: `2px solid ${on ? '#5a52e0' : '#cbd5e1'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'border-color .12s' }}>{on && <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#5a52e0' }} />}</span>
+                <div key={o} className="fopt" onClick={() => setSel(o)} style={{ justifyContent: 'center' }}>
+                  <span style={{ width: 15, height: 15, borderRadius: '50%', border: `1.5px solid ${on ? '#5a52e0' : '#cbd5e1'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'border-color .12s' }}>{on && <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#5a52e0' }} />}</span>
                   {showStatusDot && <SDot status={o} size={12} />}
                   <span style={{ color: on ? TXTNAME : TXT, fontWeight: on ? 600 : 400 }}>{o}</span>
                 </div>
               );
             })}
           </div>
-          <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-            <button
-              style={btnBase}
-              onMouseEnter={(e) => { e.currentTarget.style.background = '#94a3b8'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = '#94a3b8'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = TXT; e.currentTarget.style.borderColor = '#d5d9e2'; }}
-              onClick={onClose}
-            >Cancel</button>
+          <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <button
               style={{ ...btnBase, color: sel ? TXT : '#c0c8d4', cursor: sel ? 'pointer' : 'default' }}
               onMouseEnter={(e) => { if (sel) { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = '#5a52e0'; } }}
