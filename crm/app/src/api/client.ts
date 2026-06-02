@@ -102,10 +102,11 @@ async function portfolioFetch(path: string, init: RequestInit = {}): Promise<unk
 }
 
 // ── .NET API fetch — same auth headers, separate base URL ─────────────
-// The .NET API (VelocityCRM.Api) runs on port 5225 (dev) / 5100 (prod).
-// nginx injects VELOCITY_DOTNET_API_BASE in the HTML in production the
-// same way it does for VELOCITY_API_BASE.
-const DOTNET_BASE = () => window.VELOCITY_DOTNET_API_BASE ?? 'http://localhost:5225';
+// Production: nginx injects VELOCITY_DOTNET_API_BASE="/dotnet-api" into HTML.
+// Dev: falls back to "/dotnet-api" so Vite's proxy handles routing — point
+// VITE_DOTNET_API_TARGET at localhost:5225 (local .NET API) or the staging
+// server (http://172.18.56.46:5100) via .env.local. No absolute URL needed.
+const DOTNET_BASE = () => window.VELOCITY_DOTNET_API_BASE ?? '/dotnet-api';
 
 async function dotnetFetch(path: string, init: RequestInit = {}): Promise<unknown> {
   const token = getToken();

@@ -55,6 +55,11 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/portfolio-api/, ''),
       },
+      '/dotnet-api': {
+        target: process.env.VITE_DOTNET_API_TARGET || 'http://host.docker.internal:5225',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/dotnet-api/, ''),
+      },
     },
   },
   // Vitest config — jsdom env so React Testing Library can mount
