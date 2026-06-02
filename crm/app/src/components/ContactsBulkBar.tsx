@@ -14,7 +14,7 @@
 import { useState } from 'react';
 import { Ic, type IcName } from './Ic';
 import BulkPickModal from './modals/BulkPickModal';
-import ConfirmModal from './modals/ConfirmModal';
+import DeleteContactsModal from './modals/DeleteContactsModal';
 import TwoColModal from './modals/TwoColModal';
 
 export interface ContactsBulkBarProps {
@@ -90,7 +90,7 @@ export default function ContactsBulkBar({
         <BulkPickModal open onClose={() => setModal(null)} title="Type" iconName="UserType" count={count} options={types} onApply={(v) => { onType(v); setModal(null); }} applyLabel="Apply" confirmTitle="Add Type" confirmMessage={(v) => `Add the "${v}" type?`} />
       )}
       {modal === 'delete' && (
-        <ConfirmModal open onClose={() => setModal(null)} onConfirm={() => { onDelete(); setModal(null); }} iconName="Trash" title="Delete Contacts" itemName={selLabel} message="This removes the selected contacts and all their activity history. This cannot be undone." destructive />
+        <DeleteContactsModal count={count} onClose={() => setModal(null)} onConfirm={() => { onDelete(); setModal(null); }} />
       )}
       {modal === 'tag' && (
         <TwoColModal
