@@ -91,7 +91,7 @@ export default function BulkPickModal({
             {options.map((o) => {
               const on = selected.includes(o);
               return (
-                <div key={o} className="fopt" onClick={() => toggle(o)}>
+                <div key={o} className="fopt" onClick={() => toggle(o)} style={{ paddingLeft: 16 }}>
                   {multiSelect
                     ? <div className={'fchk' + (on ? ' checked' : '')}>{on && CHK}</div>
                     : <span style={{ width: 15, height: 15, borderRadius: '50%', border: '1.5px solid #cbd5e1', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{on && <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#5a52e0' }} />}</span>}
