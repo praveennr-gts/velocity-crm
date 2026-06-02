@@ -21,7 +21,6 @@ export interface ContactsBulkBarProps {
   count: number;
   onClear: () => void;
   onStatus: (s: string) => void;
-  onType: (t: string) => void;
   onDelete: () => void;
   statuses: readonly string[] | string[];
   types: readonly string[] | string[];
@@ -30,6 +29,8 @@ export interface ContactsBulkBarProps {
   onDeleteTag?: (t: string) => void;
   onBulkApplyTags: (ts: string[]) => void;
   onBulkReplaceTags: (ts: string[]) => void;
+  onBulkApplyTypes: (ts: string[]) => void;
+  onBulkReplaceTypes: (ts: string[]) => void;
 }
 
 type BulkModal = 'status' | 'type' | 'tag' | 'delete' | null;
@@ -37,8 +38,9 @@ type BulkModal = 'status' | 'type' | 'tag' | 'delete' | null;
 interface BulkAction { key: Exclude<BulkModal, null>; label: string; icon: IcName; sz: number; }
 
 export default function ContactsBulkBar({
-  count, onClear, onStatus, onType, onDelete, statuses, types, tags,
+  count, onClear, onStatus, onDelete, statuses, types, tags,
   onAddTag, onDeleteTag, onBulkApplyTags, onBulkReplaceTags,
+  onBulkApplyTypes, onBulkReplaceTypes,
 }: ContactsBulkBarProps) {
   const [modal, setModal] = useState<BulkModal>(null);
   const TAG_ICON = (
@@ -87,7 +89,7 @@ export default function ContactsBulkBar({
         <BulkPickModal open onClose={() => setModal(null)} title="Status" iconName="Signal" count={count} options={statuses} onApply={(v) => { onStatus(v); setModal(null); }} applyLabel="Apply" showStatusDot confirmTitle="Set Status" confirmMessage={(v) => `Set status to "${v}"?`} />
       )}
       {modal === 'type' && (
-        <BulkPickModal open onClose={() => setModal(null)} title="Type" iconName="TabUser" count={count} options={types} onApply={(v) => { onType(v); setModal(null); }} applyLabel="Apply" confirmTitle="Add Type" confirmMessage={(v) => `Add the "${v}" type?`} />
+        <BulkPickModal open onClose={() => setModal(null)} title="Type" iconName="TabUser" count={count} options={types} multiSelect onAppend={(vs) => { onBulkApplyTypes(vs); setModal(null); }} onReplace={(vs) => { onBulkReplaceTypes(vs); setModal(null); }} />
       )}
       {modal === 'delete' && (
         <DeleteContactsModal count={count} onClose={() => setModal(null)} onConfirm={() => { onDelete(); setModal(null); }} />

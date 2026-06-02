@@ -314,15 +314,17 @@ export default function Contacts() {
     try { await Promise.all(ids.map((id) => vApi.updateContact(id, { status: v }))); refresh(); }
     catch (e) { setToastMsg('Bulk status failed: ' + (e instanceof Error ? e.message : '')); }
   };
-  const bulkSetType = async (t: string) => {
-    const ids = [...sel];
+  // Type is multi-value: bulk Append (union) or Replace across the set.
+  const bulkSetTypesList = async (ids: string[], compute: (cur: string[]) => string[]) => {
     const next: Record<string, string[]> = {};
-    ids.forEach((id) => { const c = contacts.find((x) => x.id === id); const cur = ((c as { types?: string[] })?.types) || []; next[id] = cur.includes(t) ? cur : [...cur, t]; });
+    ids.forEach((id) => { const c = contacts.find((x) => x.id === id); const cur = ((c as { types?: string[] })?.types) || []; next[id] = compute(cur); });
     setContactsOverlay((p) => { const n = { ...p }; ids.forEach((id) => { n[id] = { ...(n[id] || {}), types: next[id] } as Partial<ContactRow>; }); return n; });
     clearSel();
     try { await Promise.all(ids.map((id) => vApi.updateContact(id, { types: next[id] }))); refresh(); }
-    catch (e) { setToastMsg('Bulk type failed: ' + (e instanceof Error ? e.message : '')); }
+    catch (e) { setToastMsg('Bulk types failed: ' + (e instanceof Error ? e.message : '')); }
   };
+  const bulkApplyTypes = (ts: string[]) => bulkSetTypesList([...sel], (cur) => [...new Set([...cur, ...ts])]);
+  const bulkReplaceTypes = (ts: string[]) => bulkSetTypesList([...sel], () => [...ts]);
   const bulkSetTagsList = async (ids: string[], compute: (cur: string[]) => string[]) => {
     const next: Record<string, string[]> = {};
     ids.forEach((id) => { const c = contacts.find((x) => x.id === id); const cur = ((c as { tags?: string[] })?.tags) || []; next[id] = compute(cur); });
@@ -1200,7 +1202,8 @@ export default function Contacts() {
           count={sel.size}
           onClear={clearSel}
           onStatus={bulkSetStatus}
-          onType={bulkSetType}
+          onBulkApplyTypes={bulkApplyTypes}
+          onBulkReplaceTypes={bulkReplaceTypes}
           onDelete={bulkDel}
           statuses={STATUSES}
           types={TYPES}
