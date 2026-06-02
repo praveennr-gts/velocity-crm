@@ -65,17 +65,22 @@ export default function BulkPickModal({
             <span style={{ position: 'absolute', left: 0, right: 0, textAlign: 'center', fontSize: 12, fontWeight: 600, color: 'rgba(255,255,255,.85)', pointerEvents: 'none' }}>{label}</span>
             <div style={{ marginLeft: 'auto', cursor: 'pointer', color: 'rgba(255,255,255,.85)', display: 'flex', borderRadius: 4, padding: 2, transition: 'all .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = '#fff'; e.currentTarget.style.background = 'rgba(255,255,255,.15)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,.85)'; e.currentTarget.style.background = 'transparent'; }} onClick={onClose}><Ic name="X" size={15} /></div>
           </div>
-          <div style={{ maxHeight: 360, overflowY: 'auto' }}>
-            {options.map((o) => {
-              const on = sel === o;
-              return (
-                <div key={o} className="fopt" onClick={() => setSel(o)} style={{ justifyContent: 'center' }}>
-                  <span style={{ width: 15, height: 15, borderRadius: '50%', border: `1.5px solid ${on ? '#5a52e0' : '#cbd5e1'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'border-color .12s' }}>{on && <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#5a52e0' }} />}</span>
-                  {showStatusDot && <SDot status={o} size={12} />}
-                  <span style={{ color: on ? TXTNAME : TXT, fontWeight: on ? 600 : 400 }}>{o}</span>
-                </div>
-              );
-            })}
+          {/* Rows left-aligned in a shrink-to-fit column; the column is
+              centered as a group, so the radios line up vertically while
+              the whole block sits centered in the modal. */}
+          <div style={{ maxHeight: 360, overflowY: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '6px 0' }}>
+            <div style={{ width: 'fit-content', minWidth: 150 }}>
+              {options.map((o) => {
+                const on = sel === o;
+                return (
+                  <div key={o} className="fopt" onClick={() => setSel(o)} style={{ width: '100%' }}>
+                    <span style={{ width: 15, height: 15, borderRadius: '50%', border: `1.5px solid ${on ? '#5a52e0' : '#cbd5e1'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'border-color .12s' }}>{on && <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#5a52e0' }} />}</span>
+                    {showStatusDot && <SDot status={o} size={12} />}
+                    <span style={{ color: on ? TXTNAME : TXT, fontWeight: on ? 600 : 400 }}>{o}</span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
           <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <button
