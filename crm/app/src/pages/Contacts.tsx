@@ -39,7 +39,8 @@
 // touched. This page is a new view; it does NOT remove or replace
 // any of the sync surface elsewhere.
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
+import { useDrop } from '../lib/useDrop';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic, ActIc } from '../components/Ic';
@@ -83,6 +84,82 @@ const TD: React.CSSProperties = {
 };
 
 const PAGE_SIZE = 20;
+
+// ── Filter components (ported from crm/js/filters.jsx) ─────────────
+const CHKSVG = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>;
+
+function FmtMulti({ items }: { items: string[] }) {
+  if (items.length === 1) return <>{items[0]}</>;
+  return <>{items[0]} <span style={{ color: '#94a3b8', fontWeight: 400 }}>+{items.length - 1}</span></>;
+}
+
+function MultiFilter({ label, options, selected, onChange }: {
+  label: string; options: string[]; selected: string[]; onChange: (v: string[]) => void;
+}) {
+  const r = useRef<HTMLDivElement>(null);
+  const [o, setO] = useDrop(r);
+  const [xHov, setXHov] = useState(false);
+  const allOpts = [...options, 'None'];
+  const tog = (v: string) => onChange(selected.includes(v) ? selected.filter(x => x !== v) : [...selected, v]);
+  return (
+    <div className="fdd" ref={r}>
+      <div className={'ftrig' + (o ? ' open' : '')} onClick={() => setO(!o)}
+        onMouseEnter={() => setXHov(true)} onMouseLeave={() => setXHov(false)}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
+          {selected.length > 0
+            ? <span style={{ fontSize: 12, color: TXT, overflow: 'hidden', flex: 1, minWidth: 0 }}><FmtMulti items={selected} /></span>
+            : <span style={{ color: '#94a3b8', fontSize: 13 }}>{label}</span>}
+        </div>
+        {selected.length > 0 && xHov
+          ? <span className="fclear-swap" onClick={e => { e.stopPropagation(); onChange([]); }}><Ic name="X" size={14} /></span>
+          : <span style={{ color: '#94a3b8', transition: 'transform .2s', transform: o ? 'rotate(180deg)' : '', display: 'flex' }}><Ic name="ChevronDown" size={15} /></span>}
+      </div>
+      {o && (
+        <div className="fmenu">
+          {allOpts.map(x => (
+            <div key={x} className="fopt" onClick={() => tog(x)}>
+              <div className="fchk">{selected.includes(x) && CHKSVG}</div>
+              <span style={{ color: selected.includes(x) ? TXTNAME : TXT, fontWeight: selected.includes(x) ? 600 : 400 }}>{x}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StatusFilter({ selected, onChange }: { selected: string[]; onChange: (v: string[]) => void }) {
+  const r = useRef<HTMLDivElement>(null);
+  const [o, setO] = useDrop(r);
+  const [xHov, setXHov] = useState(false);
+  const tog = (s: string) => onChange(selected.includes(s) ? selected.filter(x => x !== s) : [...selected, s]);
+  return (
+    <div className="fdd" ref={r}>
+      <div className={'ftrig' + (o ? ' open' : '')} onClick={() => setO(!o)}
+        onMouseEnter={() => setXHov(true)} onMouseLeave={() => setXHov(false)}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
+          <Ic name="Signal" size={15} style={{ color: '#818cf8' }} />
+          {selected.length > 0
+            ? <span style={{ fontSize: 12, color: TXT, overflow: 'hidden', flex: 1, minWidth: 0 }}><FmtMulti items={selected} /></span>
+            : <span style={{ color: '#94a3b8', fontSize: 13 }}>Status</span>}
+        </div>
+        {selected.length > 0 && xHov
+          ? <span className="fclear-swap" onClick={e => { e.stopPropagation(); onChange([]); }}><Ic name="X" size={14} /></span>
+          : <span style={{ color: '#94a3b8', transition: 'transform .2s', transform: o ? 'rotate(180deg)' : '', display: 'flex' }}><Ic name="ChevronDown" size={15} /></span>}
+      </div>
+      {o && (
+        <div className="fmenu">
+          {[...STATUSES, 'None'].map(s => (
+            <div key={s} className="fopt" onClick={() => tog(s)}>
+              <div className="fchk">{selected.includes(s) && CHKSVG}</div>
+              <span style={{ color: selected.includes(s) ? TXTNAME : TXT, fontWeight: selected.includes(s) ? 600 : 400 }}>{s}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // Helper: most-recent completed activity for a contact. Mirrors
 // crm/js/data.js getLastAction. Returns null when empty.
@@ -161,8 +238,10 @@ export default function Contacts() {
   const [sortKey, setSortKey] = useState<SortKey>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
-  const [statusFilter, setStatusFilter] = useState('');
-  const [sourceFilter, setSourceFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string[]>([]);
+  const [typeFilter,   setTypeFilter]   = useState<string[]>([]);
+  const [tagsFilter,   setTagsFilter]   = useState<string[]>([]);
+  const [sourceFilter, setSourceFilter] = useState<string[]>([]);
   const [sel, setSel] = useState<Set<string>>(new Set());
   // Modal state
   const [actModal, setActModal] = useState<{ contact: ContactRow; action: ActionKey } | null>(null);
@@ -267,8 +346,14 @@ export default function Contacts() {
         || email.toLowerCase().includes(q)
         || phone.toLowerCase().includes(q);
     }).filter((c) => {
-      if (statusFilter && (c as { status?: string }).status !== statusFilter) return false;
-      if (sourceFilter && (c as { source?: string }).source !== sourceFilter) return false;
+      const status = (c as { status?: string }).status || '';
+      const source = (c as { source?: string }).source || '';
+      const types  = (c as { types?: string[] }).types  || [];
+      const tags   = (c as { tags?:  string[] }).tags   || [];
+      if (statusFilter.length && !statusFilter.some(s => s === 'None' ? !status : s === status)) return false;
+      if (sourceFilter.length && !sourceFilter.some(s => s === 'None' ? !source : s === source)) return false;
+      if (typeFilter.length   && !typeFilter.some(t   => t === 'None' ? types.length === 0 : types.includes(t))) return false;
+      if (tagsFilter.length   && !tagsFilter.some(t   => t === 'None' ? tags.length  === 0 : tags.includes(t)))  return false;
       return true;
     });
     out.sort((a, b) => {
@@ -289,7 +374,7 @@ export default function Contacts() {
       return sortDir === 'asc' ? cmp : -cmp;
     });
     return out;
-  }, [contacts, activities, search, sortKey, sortDir, statusFilter, sourceFilter]);
+  }, [contacts, activities, search, sortKey, sortDir, statusFilter, sourceFilter, typeFilter, tagsFilter]);
 
   // Reset page when filter/sort changes if the current page becomes empty.
   const pgs = Math.max(1, Math.ceil(fl.length / PAGE_SIZE));
@@ -343,32 +428,10 @@ export default function Contacts() {
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 }}>
+      {/* View switcher row */}
+      <div style={{ padding: '12px 24px 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
         {viewSwitch}
-        <div style={{ flex: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8 }}>
-          <input
-            type="search" value={search} placeholder="Search contacts…"
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            style={{ width: 220, height: 32, padding: '0 12px', border: '1px solid #d4d4e8', borderRadius: 6, fontSize: 13, color: TXT, outline: 'none', background: '#fff' }}
-          />
-          <select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1); }}
-            style={{ height: 32, padding: '0 8px', border: '1px solid #d4d4e8', borderRadius: 6, fontSize: 12, color: statusFilter ? TXT : TXTSUB, outline: 'none', background: '#fff', cursor: 'pointer' }}>
-            <option value="">All statuses</option>
-            {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-          </select>
-          <select value={sourceFilter} onChange={e => { setSourceFilter(e.target.value); setPage(1); }}
-            style={{ height: 32, padding: '0 8px', border: '1px solid #d4d4e8', borderRadius: 6, fontSize: 12, color: sourceFilter ? TXT : TXTSUB, outline: 'none', background: '#fff', cursor: 'pointer' }}>
-            <option value="">All sources</option>
-            {sourceOptions.map(s => <option key={s} value={s}>{s}</option>)}
-          </select>
-          {(statusFilter || sourceFilter) && (
-            <button onClick={() => { setStatusFilter(''); setSourceFilter(''); setPage(1); }}
-              style={{ height: 32, padding: '0 10px', border: '1px solid #fca5a5', borderRadius: 6, fontSize: 11, color: '#ef4444', background: '#fff', cursor: 'pointer' }}>
-              Clear
-            </button>
-          )}
-        </div>
-        <div style={{ minWidth: 130, display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{fl.length} Contact{fl.length !== 1 ? 's' : ''}</span>
           <Tip text="Add Contact" pos="top">
             <button className="vbtn on vbtn-add" onClick={() => setFormModal({ mode: 'create' })}>
@@ -378,6 +441,37 @@ export default function Contacts() {
               </svg>
             </button>
           </Tip>
+        </div>
+      </div>
+      {/* Filter / search toolbar */}
+      <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px', flexShrink: 0 }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          {/* Search */}
+          <div className="sw" style={{ maxWidth: 220 }}>
+            <div className="sb">
+              <Ic name="Search" size={16} style={{ color: '#94a3b8', flexShrink: 0 }} />
+              <input
+                placeholder="Name or Company" value={search}
+                onChange={e => { setSearch(e.target.value); setPage(1); }}
+              />
+              {search && <span className="fclear" onClick={() => { setSearch(''); setPage(1); }}><Ic name="X" size={14} /></span>}
+            </div>
+          </div>
+          {/* Status */}
+          <StatusFilter selected={statusFilter} onChange={v => { setStatusFilter(v); setPage(1); }} />
+          {/* Type */}
+          <MultiFilter label="Type" options={[...TYPES]} selected={typeFilter} onChange={v => { setTypeFilter(v); setPage(1); }} />
+          {/* Tags */}
+          <MultiFilter label="Tags" options={allTags} selected={tagsFilter} onChange={v => { setTagsFilter(v); setPage(1); }} />
+          {/* Source */}
+          <MultiFilter label="Source" options={sourceOptions} selected={sourceFilter} onChange={v => { setSourceFilter(v); setPage(1); }} />
+          {/* Clear all */}
+          {(statusFilter.length > 0 || sourceFilter.length > 0 || typeFilter.length > 0 || tagsFilter.length > 0) && (
+            <button onClick={() => { setStatusFilter([]); setSourceFilter([]); setTypeFilter([]); setTagsFilter([]); setPage(1); }}
+              className="fclear-swap-danger" style={{ padding: '0 10px', height: 36, border: '1px solid #fca5a5', borderRadius: 6, fontSize: 11, background: '#fff', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+              Clear filters
+            </button>
+          )}
         </div>
       </div>
 
