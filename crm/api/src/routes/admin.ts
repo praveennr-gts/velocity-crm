@@ -265,58 +265,10 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
    * the `idAgent` field — without it, the ES agent filter falls back to the
    * Velocity UUID and no legacy contacts appear in the list.
    */
-  f.post('/admin/agents/seed-external-ids', {}, async (req, reply) => {
-    let sqlPool: mssql.ConnectionPool | null = null;
-    try {
-      req.log.info('Connecting to legacy SQL Server for agent externalId seed…');
-      sqlPool = await mssql.connect(LEGACY_MSSQL_CONFIG);
-
-      const result = await sqlPool.request().query<{ email: string; idAgent: string }>(`
-        SELECT LOWER(RTRIM(LTRIM(au.Email))) AS email,
-               RTRIM(LTRIM(ac.IdAgent))      AS idAgent
-        FROM   AppUser           au
-        JOIN   AppUser_Contexts  ac ON ac.IdAppUser = au.IdAppUser
-        WHERE  au.Active  = 'Y'
-          AND  au.Email  IS NOT NULL
-          AND  au.Email  <> ''
-          AND  ac.IdAgent IS NOT NULL
-          AND  ac.IdAgent <> ''
-      `);
-
-      const legacyMap = new Map<string, string>();
-      for (const row of result.recordset) {
-        if (!legacyMap.has(row.email)) legacyMap.set(row.email, row.idAgent);
-      }
-      req.log.info({ count: legacyMap.size }, 'Loaded legacy email→IdAgent map');
-
-      const agents = await db
-        .select({ id: schema.agents.id, email: schema.agents.email })
-        .from(schema.agents)
-        .where(isNull(schema.agents.externalId));
-
-      const skipped: string[] = [];
-      let updated = 0;
-
-      for (const agent of agents) {
-        const email   = agent.email?.toLowerCase().trim() ?? '';
-        const idAgent = legacyMap.get(email);
-        if (!idAgent) { skipped.push(email || agent.id); continue; }
-
-        await db.update(schema.agents)
-          .set({ externalId: idAgent, updatedAt: new Date() })
-          .where(eq(schema.agents.id, agent.id));
-
-        updated++;
-      }
-
-      req.log.info({ updated, skipped: skipped.length }, 'Agent externalId seed complete');
-      return { updated, skipped };
-    } catch (err) {
-      req.log.error({ err }, 'Agent externalId seed failed');
-      return reply.internalServerError('Seed failed — check server logs');
-    } finally {
-      await sqlPool?.close();
-    }
+  f.post('/admin/agents/seed-external-ids', {}, async (_req, reply) => {
+    // Legacy migration tool — requires direct MSSQL connection to legacy SQL Server.
+    // Run the standalone script scripts/migrate-legacy-users.ps1 instead.
+    return reply.code(501).send({ error: 'Requires legacy SQL Server access. Use the migrate-legacy-users.ps1 script.' });
   });
 
   /**
