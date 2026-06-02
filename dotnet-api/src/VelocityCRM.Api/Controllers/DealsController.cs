@@ -10,7 +10,7 @@ public class DealsController(IDealRepository repo) : ApiControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> List(
-        [FromQuery] Guid?   contactId = null,
+        [FromQuery] string? contactId = null,
         [FromQuery] string? stage     = null,
         [FromQuery] int     limit     = 100,
         [FromQuery] int     offset    = 0)

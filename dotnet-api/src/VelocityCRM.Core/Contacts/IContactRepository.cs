@@ -30,10 +30,10 @@ public interface IContactRepository
     Task<bool> RemoveAddressAsync(Guid orgId, Guid contactId, Guid addressId);
 
     // ── Notes ──────────────────────────────────────────────────────────────────
-    Task<(IEnumerable<ContactNote> Items, int Total)> GetNotesAsync(Guid orgId, Guid contactId, int from, int to);
+    Task<(IEnumerable<ContactNote> Items, int Total)> GetNotesAsync(Guid orgId, string contactId, int from, int to);
     Task<ContactNote> AddNoteAsync(ContactNote note);
     Task<ContactNote?> UpdateNoteAsync(ContactNote note);
-    Task<bool> DeleteNoteAsync(Guid orgId, Guid contactId, Guid noteId);
+    Task<bool> DeleteNoteAsync(Guid orgId, string contactId, Guid noteId);
 
     // ── Tags ───────────────────────────────────────────────────────────────────
     Task<IEnumerable<TagDefinition>> GetContactTagsAsync(Guid contactId);

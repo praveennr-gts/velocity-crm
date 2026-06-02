@@ -5,7 +5,7 @@ using VelocityCRM.Core.Contacts;
 
 namespace VelocityCRM.Api.Controllers;
 
-[Route("api/contacts/{contactId:guid}/campaigns")]
+[Route("api/contacts/{contactId}/campaigns")]
 public class CampaignsController(
     IContactRepository contacts,
     ICampaignRepository campaigns) : ApiControllerBase
@@ -13,15 +13,19 @@ public class CampaignsController(
     /// <summary>
     /// Returns drip campaigns the contact is enrolled in, with open/click stats.
     /// Lookup is by the contact's primary email address (mailer schema stores email,
-    /// not the Velocity UUID).
+    /// not the Velocity UUID). contactId may be a UUID or a Fastify numeric string ID;
+    /// if not a valid UUID the contact won't be in the .NET contacts table so we
+    /// return an empty list rather than 404.
     /// </summary>
     [HttpGet]
     [ProducesResponseType(typeof(IEnumerable<ContactCampaign>), 200)]
-    [ProducesResponseType(404)]
-    public async Task<IActionResult> List(Guid contactId)
+    public async Task<IActionResult> List(string contactId)
     {
-        var contact = await contacts.GetAsync(OrgId, contactId);
-        if (contact is null) return NotFound();
+        if (!Guid.TryParse(contactId, out var contactGuid))
+            return Ok(Array.Empty<ContactCampaign>());
+
+        var contact = await contacts.GetAsync(OrgId, contactGuid);
+        if (contact is null) return Ok(Array.Empty<ContactCampaign>());
 
         if (string.IsNullOrWhiteSpace(contact.Email))
             return Ok(Array.Empty<ContactCampaign>());

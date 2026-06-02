@@ -49,7 +49,7 @@ public class DealRepository(DbConnectionFactory factory) : IDealRepository
             """;
     }
 
-    public async Task<IEnumerable<Deal>> ListAsync(Guid orgId, Guid agentId, Guid? contactId, string? stage, int limit, int offset)
+    public async Task<IEnumerable<Deal>> ListAsync(Guid orgId, Guid agentId, string? contactId, string? stage, int limit, int offset)
     {
         using var conn = factory.Create();
         return await conn.QueryAsync<Deal>(Sql.List, new

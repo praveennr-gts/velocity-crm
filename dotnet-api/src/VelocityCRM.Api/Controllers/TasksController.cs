@@ -10,9 +10,9 @@ public class TasksController(ITaskRepository repo) : ApiControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> List(
-        [FromQuery] Guid? contactId = null,
-        [FromQuery] int   limit     = 100,
-        [FromQuery] int   offset    = 0)
+        [FromQuery] string? contactId = null,
+        [FromQuery] int     limit     = 100,
+        [FromQuery] int     offset    = 0)
     {
         var items = await repo.ListAsync(OrgId, AgentId, contactId, limit, offset);
         return Ok(items);

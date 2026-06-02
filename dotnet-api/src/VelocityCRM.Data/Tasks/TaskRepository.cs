@@ -46,7 +46,7 @@ public class TaskRepository(DbConnectionFactory factory) : ITaskRepository
             """;
     }
 
-    public async Task<IEnumerable<CrmTask>> ListAsync(Guid orgId, Guid agentId, Guid? contactId, int limit, int offset)
+    public async Task<IEnumerable<CrmTask>> ListAsync(Guid orgId, Guid agentId, string? contactId, int limit, int offset)
     {
         using var conn = factory.Create();
         return await conn.QueryAsync<CrmTask>(Sql.List, new

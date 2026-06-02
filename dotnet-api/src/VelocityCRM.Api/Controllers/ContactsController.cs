@@ -384,35 +384,35 @@ public class ContactsController(IContactService svc, IContactRepository repo, IC
 
     // ── Notes ──────────────────────────────────────────────────────────────────
 
-    [HttpGet("{id:guid}/notes")]
+    [HttpGet("{id}/notes")]
     [ProducesResponseType(typeof(PagedResult<ContactNote>), 200)]
-    public async Task<IActionResult> GetNotes(Guid id, [FromQuery] int from = 0, [FromQuery] int to = 20)
+    public async Task<IActionResult> GetNotes(string id, [FromQuery] int from = 0, [FromQuery] int to = 20)
     {
         var (items, total) = await repo.GetNotesAsync(OrgId, id, from, to);
         return Ok(Paged(items, total, from, to));
     }
 
-    [HttpPost("{id:guid}/notes")]
+    [HttpPost("{id}/notes")]
     [ProducesResponseType(typeof(ContactNote), 201)]
-    public async Task<IActionResult> AddNote(Guid id, [FromBody] NoteBody req)
+    public async Task<IActionResult> AddNote(string id, [FromBody] NoteBody req)
     {
         var note = new ContactNote { OrgId = OrgId, ContactId = id, AgentId = AgentId, Content = req.Body };
         return Ok(await svc.AddNoteAsync(note));
     }
 
-    [HttpPut("{id:guid}/notes/{noteId:guid}")]
+    [HttpPut("{id}/notes/{noteId:guid}")]
     [ProducesResponseType(typeof(ContactNote), 200)]
     [ProducesResponseType(404)]
-    public async Task<IActionResult> UpdateNote(Guid id, Guid noteId, [FromBody] NoteBody req)
+    public async Task<IActionResult> UpdateNote(string id, Guid noteId, [FromBody] NoteBody req)
     {
         var updated = await repo.UpdateNoteAsync(new ContactNote { Id = noteId, OrgId = OrgId, ContactId = id, Content = req.Body });
         return updated is null ? NotFound() : Ok(updated);
     }
 
-    [HttpDelete("{id:guid}/notes/{noteId:guid}")]
+    [HttpDelete("{id}/notes/{noteId:guid}")]
     [ProducesResponseType(204)]
     [ProducesResponseType(404)]
-    public async Task<IActionResult> DeleteNote(Guid id, Guid noteId)
+    public async Task<IActionResult> DeleteNote(string id, Guid noteId)
     {
         var deleted = await repo.DeleteNoteAsync(OrgId, id, noteId);
         return deleted ? NoContent() : NotFound();

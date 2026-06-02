@@ -600,7 +600,7 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
 
     // ── Notes ──────────────────────────────────────────────────────────────────
 
-    public async Task<(IEnumerable<ContactNote> Items, int Total)> GetNotesAsync(Guid orgId, Guid contactId, int from, int to)
+    public async Task<(IEnumerable<ContactNote> Items, int Total)> GetNotesAsync(Guid orgId, string contactId, int from, int to)
     {
         using var conn = factory.Create();
         var rows = (await conn.QueryAsync<NoteWithTotal>(Sql.GetNotes,
@@ -621,7 +621,7 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
         return await conn.QuerySingleOrDefaultAsync<ContactNote>(Sql.UpdateNote, n);
     }
 
-    public async Task<bool> DeleteNoteAsync(Guid orgId, Guid contactId, Guid noteId)
+    public async Task<bool> DeleteNoteAsync(Guid orgId, string contactId, Guid noteId)
     {
         using var conn = factory.Create();
         return await conn.ExecuteAsync(Sql.DeleteNote,
