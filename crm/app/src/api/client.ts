@@ -610,71 +610,60 @@ export const vListingsApi = {
   get: (id: string) =>
     crmFetch(`/listings/${encodeURIComponent(id)}`),
 };
-export interface PortfolioAccount {
-  id: string;
-  name?: string;
-  [k: string]: unknown;
-}
-export interface PortfolioMember {
-  id?: string;
-  email: string;
-  [k: string]: unknown;
-}
-export interface SavedListing {
-  id: string;
-  listingId: string;
-  status: string;
-  notes?: string;
-  [k: string]: unknown;
-}
-export interface SavedSearch {
-  id: string;
-  name: string;
-  criteria: Record<string, unknown>;
-  alertFrequency?: string;
-  [k: string]: unknown;
-}
+// Typed interfaces used by ListingsTab.tsx hooks.
+export interface PortfolioAccount { id: string; name?: string; [k: string]: unknown; }
+export interface PortfolioMember  { id?: string; email: string; [k: string]: unknown; }
+export interface SavedListing     { id: string; listingId: string; status: string; notes?: string; [k: string]: unknown; }
+export interface SavedSearch      { id: string; name: string; criteria: Record<string, unknown>; alertFrequency?: string; [k: string]: unknown; }
 
 export const vPortfolioApi = {
-  // account discovery
-  listAccountsForAgent: () =>
-    portfolioFetch('/accounts/by-agent') as Promise<{ data: PortfolioAccount[] }>,
-  getAccountsByAgent: () =>
-    portfolioFetch('/accounts/by-agent') as Promise<PortfolioAccount[]>,
-  getAccountMembers: (accountId: string) =>
-    portfolioFetch(`/accounts/${encodeURIComponent(accountId)}/members`) as
-      Promise<{ data: PortfolioMember[] }>,
+  base: PORTFOLIO_BASE,
+  // Low-level verbs
+  get:    (path: string, params?: Record<string, unknown>) => portfolioFetch(path + buildQs(params)),
+  post:   (path: string, body?: unknown) => portfolioFetch(path, { method: 'POST',  body: JSON.stringify(body ?? {}) }),
+  patch:  (path: string, body?: unknown) => portfolioFetch(path, { method: 'PATCH', body: JSON.stringify(body ?? {}) }),
+  delete: (path: string) => portfolioFetch(path, { method: 'DELETE' }),
+  health: () => portfolioFetch('/health'),
 
-  // saved listings
-  listSavedListings: (accountId: string) =>
-    portfolioFetch(`/saved-listings?account_id=${encodeURIComponent(accountId)}`) as
-      Promise<{ data: SavedListing[] }>,
-  setListingStatus: (savedListingId: string, status: string) =>
-    portfolioFetch(`/saved-listings/${encodeURIComponent(savedListingId)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    }),
-  deleteSavedListing: (savedListingId: string) =>
-    portfolioFetch(`/saved-listings/${encodeURIComponent(savedListingId)}`, { method: 'DELETE' }),
+  // Accounts
+  listAccountsForAgent: () => portfolioFetch('/accounts/by-agent'),
+  getAccountsByAgent:   () => portfolioFetch('/accounts/by-agent'),
+  getAccountMembers:    (accountId: string) => portfolioFetch(`/accounts/${accountId}/members`),
 
-  // saved searches
-  listSavedSearches: (accountId: string) =>
-    portfolioFetch(`/saved-searches?account_id=${encodeURIComponent(accountId)}`) as
-      Promise<{ data: SavedSearch[] }>,
-  createSavedSearch: (
-    accountId: string, name: string,
-    criteria: Record<string, unknown>, alertFrequency: string,
-  ) =>
-    portfolioFetch('/saved-searches', {
-      method: 'POST',
-      body: JSON.stringify({ accountId, name, criteria, alertFrequency }),
-    }),
+  // Saved searches
+  listSavedSearches: (accountId: string, opts?: { includeArchived?: boolean }) =>
+    portfolioFetch('/saved-searches' + buildQs({ accountId, includeArchived: opts?.includeArchived ? true : undefined })),
+  createSavedSearch: (accountId: string, name: string, criteria: unknown, alertFrequency?: string) =>
+    portfolioFetch('/saved-searches', { method: 'POST', body: JSON.stringify({ accountId, name, criteria, alertFrequency: alertFrequency || 'off' }) }),
+  updateSavedSearch: (id: string, patch: unknown) =>
+    portfolioFetch(`/saved-searches/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteSavedSearch: (id: string) =>
-    portfolioFetch(`/saved-searches/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    portfolioFetch(`/saved-searches/${id}`, { method: 'DELETE' }),
 
-  // generic POST helper used for creating saved-listing rows from the agent side
-  post: (path: string, data: unknown) =>
-    portfolioFetch(path, { method: 'POST', body: JSON.stringify(data) }),
+  // Saved listings
+  listSavedListings: (accountId: string, status?: string) =>
+    portfolioFetch('/saved-listings' + buildQs({ accountId, status })),
+  suggestListing: (accountId: string, listingId: string, notes?: string) =>
+    portfolioFetch('/saved-listings', { method: 'POST', body: JSON.stringify({ accountId, listingId, status: 'Suggested', notes: notes || undefined }) }),
+  setListingStatus: (id: string, status: string) =>
+    portfolioFetch(`/saved-listings/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  deleteSavedListing: (id: string) =>
+    portfolioFetch(`/saved-listings/${id}`, { method: 'DELETE' }),
+
+  // Listing messages (chat panel)
+  listMessages: (accountId: string, listingId?: string) =>
+    portfolioFetch('/listing-messages' + buildQs({ accountId, listingId })),
+  sendMessage: (accountId: string, listingId: string | null, body: string) =>
+    portfolioFetch('/listing-messages', { method: 'POST', body: JSON.stringify({ accountId, listingId, body }) }),
+  markMessageRead: (id: string) =>
+    portfolioFetch(`/listing-messages/${id}/read`, { method: 'PATCH' }),
+
+  // Notifications
+  listNotifications: (unread?: boolean) =>
+    portfolioFetch('/notifications' + buildQs({ unread: unread ? true : undefined })),
+  notificationsUnreadCount: () => portfolioFetch('/notifications/unread-count'),
+  markNotificationRead: (id: string) => portfolioFetch(`/notifications/${id}/read`, { method: 'PATCH' }),
+  markAllNotificationsRead: () => portfolioFetch('/notifications/mark-all-read', { method: 'POST' }),
 };
 
 // Expose on window so any ported component that still references

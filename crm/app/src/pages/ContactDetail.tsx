@@ -298,7 +298,9 @@ export default function ContactDetail() {
       </div>
 
       {/* Tab body */}
-      <div style={{ flex: 1, overflow: 'auto', padding: '28px 28px' }}>
+      <div style={(tab === 'listings' || tab === 'portfolio')
+        ? { flex: 1, overflow: 'hidden', padding: 0, display: tab === 'listings' ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
+        : { flex: 1, overflow: 'auto', padding: '28px 28px' }}>
         {tab === 'contact' && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 24 }}>
             {/* ── Card 1: Identity ─────────────────────────────── */}

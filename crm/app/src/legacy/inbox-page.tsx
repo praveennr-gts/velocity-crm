@@ -111,10 +111,7 @@ declare global {
     __inboxDelMigrated?: boolean;
     __velocityChat?: { open: (opts: Record<string, unknown>) => void };
     LISTING_DATA?: Array<{ id: string }>;
-    vPortfolioApi?: {
-      listAccountsForAgent: () => Promise<{ data?: Array<{ id: string }> }>;
-      getAccountMembers: (id: string) => Promise<{ data?: Array<{ email?: string }> }>;
-    };
+    vPortfolioApi?: Record<string, unknown>;
     EmailReader?: React.ComponentType<Record<string, unknown>>;
     emailProvider?: { providerLabel?: () => string };
     EmailComposer?: React.ComponentType<Record<string, unknown>>;
@@ -482,12 +479,12 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
       if(window.__velocityChat&&window.vPortfolioApi){
         (async()=>{
           try{
-            const acctRes=await window.vPortfolioApi!.listAccountsForAgent();
+            const acctRes=await (window.vPortfolioApi as { listAccountsForAgent: () => Promise<{ data?: Array<{ id: string }> }> })!.listAccountsForAgent();
             const target=(m.contactEmail||"").toLowerCase().trim();
             let matchedAccount: { id: string }|null=null;
             for(const acct of (acctRes.data||[])){
-              const mm=await window.vPortfolioApi!.getAccountMembers(acct.id);
-              if((mm.data||[]).some(x=>(x.email||"").trim().toLowerCase()===target)){matchedAccount=acct;break;}
+              const mm=await (window.vPortfolioApi as { getAccountMembers: (id: string) => Promise<{ data?: Array<{ email?: string }> }> })!.getAccountMembers(acct.id);
+              if((mm.data||[]).some((x: { email?: string })=>(x.email||"").trim().toLowerCase()===target)){matchedAccount=acct;break;}
             }
             if(!matchedAccount)return;
             let listing: { id: string }|null=null;

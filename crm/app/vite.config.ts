@@ -46,6 +46,15 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
+      // Portfolio API (port 3001 — saved searches, saved listings, account
+      // members, listing messages). client.ts uses base `/portfolio-api`;
+      // proxy it to the portfolio service. Running Vite on the host? Set
+      // VITE_PORTFOLIO_TARGET=http://localhost:3001.
+      '/portfolio-api': {
+        target: process.env.VITE_PORTFOLIO_TARGET || 'http://host.docker.internal:3001',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/portfolio-api/, ''),
+      },
     },
   },
   // Vitest config — jsdom env so React Testing Library can mount

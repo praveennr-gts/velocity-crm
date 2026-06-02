@@ -12,6 +12,7 @@ import { fmtD } from '../lib/helpers';
 import {
   vPortfolioApi,
   type PortfolioAccount,
+  type PortfolioMember,
   type SavedListing,
   type SavedSearch,
 } from '../api/client';
@@ -54,12 +55,12 @@ export function useContactPortfolioAccount(contact: ContactRow | null) {
       try {
         const email = (contact?.email || '').trim().toLowerCase();
         if (!email) { setLoading(false); return; }
-        const res = await vPortfolioApi.listAccountsForAgent();
+        const res = await vPortfolioApi.listAccountsForAgent() as { data?: PortfolioAccount[] };
         if (cancelled) return;
         for (const acct of (res.data || [])) {
-          const members = await vPortfolioApi.getAccountMembers(acct.id);
+          const members = await vPortfolioApi.getAccountMembers(acct.id) as { data?: PortfolioMember[] };
           if (cancelled) return;
-          if ((members.data || []).some((m) =>
+          if ((members.data || []).some((m: PortfolioMember) =>
             (m.email || '').trim().toLowerCase() === email)) {
             setAccount(acct);
             break;
@@ -89,7 +90,7 @@ export function useContactSavedListings(contact: ContactRow | null) {
     if (!acct.account) { setSavedListings([]); return; }
     (async () => {
       try {
-        const r = await vPortfolioApi.listSavedListings(acct.account!.id);
+        const r = await vPortfolioApi.listSavedListings(acct.account!.id) as { data?: SavedListing[] };
         if (!cancelled) setSavedListings(r.data || []);
       } catch (e) {
         if (!cancelled) console.warn('[useContactSavedListings]', (e as Error)?.message);
@@ -417,7 +418,7 @@ function LiveSavedSearchesPanel({
   const reload = useCallback(async () => {
     if (!account) return;
     try {
-      const r = await vPortfolioApi.listSavedSearches(account.id);
+      const r = await vPortfolioApi.listSavedSearches(account.id) as { data?: SavedSearch[] };
       setSearches(r.data || []);
     } catch (e) { console.warn('[LiveSavedSearchesPanel]', (e as Error)?.message); }
   }, [account?.id]);
