@@ -87,7 +87,7 @@ export default function ContactsBulkBar({
         <BulkPickModal open onClose={() => setModal(null)} title="Status" iconName="Signal" count={count} options={statuses} onApply={(v) => { onStatus(v); setModal(null); }} applyLabel="Apply" showStatusDot confirmTitle="Set Status" confirmMessage={(v) => `Set status to "${v}"?`} />
       )}
       {modal === 'type' && (
-        <BulkPickModal open onClose={() => setModal(null)} title="Type" iconName="UserType" count={count} options={types} onApply={(v) => { onType(v); setModal(null); }} applyLabel="Apply" confirmTitle="Add Type" confirmMessage={(v) => `Add the "${v}" type?`} />
+        <BulkPickModal open onClose={() => setModal(null)} title="Type" iconName="TabUser" count={count} options={types} onApply={(v) => { onType(v); setModal(null); }} applyLabel="Apply" confirmTitle="Add Type" confirmMessage={(v) => `Add the "${v}" type?`} />
       )}
       {modal === 'delete' && (
         <DeleteContactsModal count={count} onClose={() => setModal(null)} onConfirm={() => { onDelete(); setModal(null); }} />
