@@ -138,9 +138,9 @@ export default function TwoColModal({
           </div>
         )}
       </div>
-      {delTarget && <ConfirmModal open={!!delTarget} onClose={() => setDelTarget(null)} onConfirm={() => { onDelete?.(delTarget); setDelTarget(null); }} iconName={iconName} title={`Delete ${singularLabel}`} itemName={delTarget} message={`Remove All Assigned Contacts & Delete This ${singularLabel}?`} destructive />}
-      {confirmAction === 'replace' && <ConfirmModal open onClose={() => setConfirmAction(null)} onConfirm={() => { if (onBulkReplace) { onBulkReplace(localAssigned); onClose(); } }} iconName={iconName} title={`Replace ${title}`} itemName={contactName} message={`Replace Existing ${title} with Selected ${title}?`} />}
-      {confirmAction === 'add' && <ConfirmModal open onClose={() => setConfirmAction(null)} onConfirm={() => { if (onBulkApply) { onBulkApply(localAssigned); onClose(); } }} iconName={iconName} title={`Add ${title}`} itemName={contactName} message={`Add Selected ${title} to Existing ${title}?`} />}
+      {delTarget && <ConfirmModal open={!!delTarget} onClose={() => setDelTarget(null)} onConfirm={() => { onDelete?.(delTarget); setDelTarget(null); }} iconName={iconName} zIndex={(zIndexProp || 300) + 100} title={`Delete ${singularLabel}`} itemName={delTarget} message={`Remove All Assigned Contacts & Delete This ${singularLabel}?`} destructive />}
+      {confirmAction === 'replace' && <ConfirmModal open onClose={() => setConfirmAction(null)} onConfirm={() => { if (onBulkReplace) { onBulkReplace(localAssigned); onClose(); } }} iconName={iconName} zIndex={(zIndexProp || 300) + 100} title={`Replace ${title}`} itemName={contactName} message={`Replace Existing ${title} with Selected ${title}?`} />}
+      {confirmAction === 'add' && <ConfirmModal open onClose={() => setConfirmAction(null)} onConfirm={() => { if (onBulkApply) { onBulkApply(localAssigned); onClose(); } }} iconName={iconName} zIndex={(zIndexProp || 300) + 100} title={`Add ${title}`} itemName={contactName} message={`Add Selected ${title} to Existing ${title}?`} />}
     </div>
   );
 }

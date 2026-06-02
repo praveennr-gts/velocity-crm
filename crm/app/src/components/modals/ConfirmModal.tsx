@@ -24,10 +24,11 @@ export interface ConfirmModalProps {
   message?: string;
   destructive?: boolean;
   children?: ReactNode;
+  zIndex?: number;
 }
 
 export default function ConfirmModal({
-  open, onClose, onConfirm, iconName, title, itemName, message, destructive, children,
+  open, onClose, onConfirm, iconName, title, itemName, message, destructive, children, zIndex,
 }: ConfirmModalProps) {
   useEffect(() => {
     if (!open) return;
@@ -41,7 +42,7 @@ export default function ConfirmModal({
   const yesHover = destructive ? '#ef4444' : '#5a52e0';
   return (
     <div style={{
-      position: 'fixed', inset: 0, zIndex: 400,
+      position: 'fixed', inset: 0, zIndex: zIndex ?? 400,
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       background: 'rgba(0,0,0,.35)',
     }} onClick={onClose}>
