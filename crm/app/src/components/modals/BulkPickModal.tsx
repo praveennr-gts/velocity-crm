@@ -47,16 +47,16 @@ export default function BulkPickModal({
   if (!open) return null;
   const label = count + ' Contact' + (count !== 1 ? 's' : '');
   const btnBase: React.CSSProperties = {
-    height: 32, minWidth: 80, padding: '0 16px', borderRadius: 6,
-    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+    height: 32, minWidth: 80, padding: '0 16px', borderRadius: 6, boxSizing: 'border-box',
+    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1,
     border: '1px solid #d5d9e2', background: '#fff', fontSize: 11, fontWeight: 700,
     letterSpacing: '.04em', textTransform: 'uppercase',
     color: TXT, cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s',
   };
   return (
     <>
-      <div style={{ position: 'fixed', inset: 0, zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.35)' }} onClick={onClose}>
-        <div style={{ width: 200, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
+      <div style={{ position: 'fixed', inset: 0, zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.35)' }}>
+        <div style={{ width: 200, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           {/* Compact header: just the title + X. The selected-contact
               count is shown in the toolbar and in the confirm dialog, so
               it's intentionally omitted here. */}
