@@ -10,7 +10,7 @@ public class ActivitiesController(IActivityRepository repo) : ApiControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> List(
-        [FromQuery] Guid?   contactId       = null,
+        [FromQuery] string? contactId       = null,
         [FromQuery] string? type            = null,
         [FromQuery] string? status          = null,
         [FromQuery] string? from            = null,

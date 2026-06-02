@@ -21,12 +21,12 @@ RUN dotnet publish src/VelocityCRM.Api/VelocityCRM.Api.csproj \
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 
-# Non-root user for security
-RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser
+# Non-root user for security: the .NET runtime image ships a pre-created
+# non-root user 'app' (UID/GID 1654) — no need to create one (the Debian-based
+# aspnet image has no addgroup/adduser).
+COPY --from=build --chown=app:app /app/publish .
 
-COPY --from=build --chown=appuser:appgroup /app/publish .
-
-USER appuser
+USER app
 
 ENV ASPNETCORE_URLS=http://+:8080
 ENV DOTNET_RUNNING_IN_CONTAINER=true
