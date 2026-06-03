@@ -51,6 +51,7 @@ import { vApi, vDotnetApi, type ApiTask, type ApiDeal, type ApiContactNote, type
 import { SEED_CONTACTS, SEED_ACTIVITIES } from '../lib/seedData';
 import type { ContactRow, ActivityRow } from '../components/dashboard/ScheduleSection';
 import { ListingsTab, PortfolioTab } from './ListingsTab';
+import { ListingsToolbar, type RangeVal } from './ListingsToolbar';
 
 const SOURCE_OPTIONS = [
   'Zillow', 'Referral', 'Website', 'LinkedIn',
@@ -147,12 +148,11 @@ export default function ContactDetail() {
   const [overlay, setOverlay] = useState<Partial<ContactRow>>({});
   // Listings-tab filter state — owned here, threaded into <ListingsToolbar>
   // and <ListingsTab>, mirroring DetailPage in crm/js/detail-page.jsx:567.
-  const [sType, setSType] = useState('Sales');
-  const [priceF, setPriceF] = useState<any>('');
+  const [priceF, setPriceF] = useState<RangeVal>('');
   const [bedsF, setBedsF] = useState('');
   const [bathsF, setBathsF] = useState('');
-  const [sqftF, setSqftF] = useState<any>('');
-  const [acresF, setAcresF] = useState<any>('');
+  const [sqftF, setSqftF] = useState<RangeVal>('');
+  const [acresF, setAcresF] = useState<RangeVal>('');
   const [typeF, setTypeF] = useState<string[]>([]);
   const [amenitiesF, setAmenitiesF] = useState<string[]>([]);
   const [listingLocations, setListingLocations] = useState<string[]>(['New York City']);
@@ -560,6 +560,21 @@ export default function ContactDetail() {
       </div>
       </div>
 
+      {/* Listings filter toolbar band — sits above the tab body, only on the
+          Listings tab (mirrors crm/js/detail-page.jsx:730). */}
+      {tab === 'listings' && (
+        <ListingsToolbar
+          listingLocations={listingLocations} setListingLocations={setListingLocations}
+          priceF={priceF} setPriceF={setPriceF}
+          bedsF={bedsF} setBedsF={setBedsF}
+          bathsF={bathsF} setBathsF={setBathsF}
+          typeF={typeF} setTypeF={setTypeF}
+          sqftF={sqftF} setSqftF={setSqftF}
+          amenitiesF={amenitiesF} setAmenitiesF={setAmenitiesF}
+          acresF={acresF} setAcresF={setAcresF}
+        />
+      )}
+
       {/* Tab body */}
       <div style={(tab === 'listings' || tab === 'portfolio')
         ? { flex: 1, overflow: 'hidden', padding: 0, display: tab === 'listings' ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
@@ -729,7 +744,19 @@ export default function ContactDetail() {
         {tab === 'events'    && <EventsTab    activities={acts} />}
         {tab === 'campaigns' && <CampaignsTab contactId={c.id} />}
         {tab === 'deals'     && <DealsTab contactId={c.id} onToast={setToastMsg} />}
-        {tab === 'listings'  && <ListingsTab  contact={c as ContactRow} onLogActivity={handleActivitySaved} />}
+        {tab === 'listings'  && (
+          <ListingsTab
+            contact={c as ContactRow}
+            onLogActivity={handleActivitySaved}
+            onQuickAction={onQuickAction}
+            priceF={priceF} setPriceF={setPriceF}
+            bedsF={bedsF} setBedsF={setBedsF}
+            bathsF={bathsF} setBathsF={setBathsF}
+            sqftF={sqftF} setSqftF={setSqftF}
+            typeF={typeF} setTypeF={setTypeF}
+            listingLocations={listingLocations}
+          />
+        )}
         {tab === 'portfolio' && <PortfolioTab contact={c as ContactRow} onLogActivity={handleActivitySaved} />}
 
         {tab !== 'contact' && tab !== 'activity' && tab !== 'notes' && tab !== 'tags'

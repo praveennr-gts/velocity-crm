@@ -6,9 +6,9 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Ic } from '../components/Ic';
+import { Ic, ActIc } from '../components/Ic';
+import QuickActions from '../components/QuickActions';
 import { TXT, TXTSUB, TXTNAME } from '../lib/constants';
-import { fmtD } from '../lib/helpers';
 import {
   vPortfolioApi,
   type PortfolioAccount,
@@ -18,11 +18,16 @@ import {
 } from '../api/client';
 import {
   LISTING_DATA, LD_PP, LISTING_IMGS, LISTING_IMGS_LG,
-  PFLIO_CFG, PFLIO_OPTIONS, LST_STAT_CLR,
+  PFLIO_CFG, PFLIO_OPTIONS, LST_STAT_CLR, LAIC_TO_TYPE,
   type Listing,
 } from '../lib/listingData';
+import { type RangeVal, PRICE_RANGE_MAX, SQFT_RANGE_MAX } from './ListingsToolbar';
+import { SuggestListingsPane, EmailMarketingPane, PrintMarketingPane, TourPane } from './ListingMarketingPanes';
+import { ListingChatPanel, ChatBubble, useListingUnreadSet } from './ListingChatPanel';
 import type { ActivityRow } from '../components/dashboard/ScheduleSection';
 import type { ContactRow } from '../components/dashboard/ScheduleSection';
+
+type QuickActionKey = 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task';
 
 // ── Fix Leaflet default icon paths broken by bundlers ──────────────────
 import leafletIconUrl from 'leaflet/dist/images/marker-icon.png';
@@ -194,34 +199,57 @@ function PflioCell({ value, onUpdate }: { value: string; onUpdate: (v: string) =
 }
 
 // ── ListingThumbHover ─────────────────────────────────────────────────────
+// Verbatim port of crm/js/listings.jsx:57 — hovering the thumbnail opens a
+// dark 300×223 preview anchored to the right of the cell (flips left near the
+// viewport edge, clamps top/bottom), with a prev/next image carousel, a top
+// BD/BR · SF · price bar, and a bottom address bar. Hover-intent (120ms close
+// delay) lets the cursor travel from the thumb into the popup without closing.
 function ListingThumbHover({ listing, imgIndex, thumbStyle }: {
   listing: Listing; imgIndex: number; thumbStyle?: React.CSSProperties;
 }) {
-  const [hover, setHover] = useState(false);
-  const imgSrc = LISTING_IMGS[imgIndex % LISTING_IMGS.length];
+  const [open, setOpen] = useState(false);
+  const [ci, setCi] = useState(0);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const thumbRef = useRef<HTMLDivElement | null>(null);
+  const N = LISTING_IMGS_LG.length;
+  const W = 300, H = 223;
+  const cancelClose = () => { if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; } };
+  const scheduleClose = () => { cancelClose(); closeTimer.current = setTimeout(() => { setOpen(false); setCi(0); }, 120); };
+  const openNow = () => {
+    cancelClose();
+    const r = thumbRef.current && thumbRef.current.getBoundingClientRect();
+    if (!r) return;
+    let left = r.right + 10, top = r.top + r.height / 2 - H / 2;
+    if (left + W > window.innerWidth - 12) left = r.left - W - 10;
+    if (top < 12) top = 12;
+    if (top + H > window.innerHeight - 12) top = window.innerHeight - H - 12;
+    setPos({ left, top }); setOpen(true);
+  };
+  useEffect(() => () => cancelClose(), []);
+  const baseThumb: React.CSSProperties = thumbStyle || { width: 48, height: 34, borderRadius: 4 };
   return (
-    <div style={{ position: 'relative', display: 'inline-block' }}
-      onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
-      <div style={{ width: 56, height: 40, borderRadius: 4, overflow: 'hidden', background: '#e2e8f0', ...thumbStyle }}>
-        <img src={imgSrc} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-      </div>
-      {hover && (
-        <div style={{
-          position: 'fixed', zIndex: 500,
-          background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8,
-          boxShadow: '0 12px 32px rgba(0,0,0,.18)', padding: 10, width: 220,
-          pointerEvents: 'none',
-        }}>
-          <img src={LISTING_IMGS_LG[imgIndex % LISTING_IMGS_LG.length]} alt=""
-            style={{ width: '100%', height: 120, objectFit: 'cover', borderRadius: 4, display: 'block' }} />
-          <div style={{ marginTop: 8, fontSize: 12, fontWeight: 600, color: TXTNAME }}>{listing.addr}</div>
-          <div style={{ fontSize: 11, color: TXTSUB }}>{listing.city}</div>
-          <div style={{ fontSize: 12, fontWeight: 600, color: '#0f1f75', marginTop: 4 }}>
-            ${listing.price.toLocaleString()}
+    <div ref={thumbRef} onMouseEnter={openNow} onMouseLeave={scheduleClose}
+      style={{ ...baseThumb, overflow: 'hidden', background: '#e2e8f0', flexShrink: 0, position: 'relative', cursor: 'pointer' }}>
+      <img src={LISTING_IMGS[imgIndex % LISTING_IMGS.length]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+      {open && pos && (
+        <div onMouseEnter={cancelClose} onMouseLeave={scheduleClose}
+          style={{ position: 'fixed', left: pos.left, top: pos.top, width: W, height: H, background: '#0d1628', borderRadius: 6, overflow: 'hidden', boxShadow: '0 18px 40px rgba(0,0,0,.4)', zIndex: 1000 }}>
+          <img src={LISTING_IMGS_LG[(imgIndex + ci) % N]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+          <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 22, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 10px', color: '#fff', fontSize: 9, fontWeight: 700, letterSpacing: '.03em' }}>
+            <span>{listing.beds}BD/{listing.baths}BR</span>
+            <span>{listing.sqft.toLocaleString()} SF</span>
+            <span>{'$' + listing.price.toLocaleString()}</span>
           </div>
-          <div style={{ fontSize: 11, color: TXTSUB }}>
-            {listing.beds}bd · {listing.baths}ba · {listing.sqft.toLocaleString()} sqft
+          <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 30, background: 'rgba(0,0,0,0.55)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 10px' }}>
+            <span style={{ fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{listing.addr}</span>
           </div>
+          <button type="button" onClick={(e) => { e.stopPropagation(); setCi((c) => (c - 1 + N) % N); }} aria-label="Previous" style={{ position: 'absolute', left: 6, top: '50%', transform: 'translateY(-50%)', width: 26, height: 26, borderRadius: '50%', background: 'rgba(0,0,0,.45)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', boxShadow: '0 2px 6px rgba(0,0,0,.18)' }}>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+          </button>
+          <button type="button" onClick={(e) => { e.stopPropagation(); setCi((c) => (c + 1) % N); }} aria-label="Next" style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', width: 26, height: 26, borderRadius: '50%', background: 'rgba(0,0,0,.45)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', boxShadow: '0 2px 6px rgba(0,0,0,.18)' }}>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
+          </button>
         </div>
       )}
     </div>
@@ -621,195 +649,44 @@ function BulkPaneShell({ title, icon, contact, selectedListings, onRemove, onClo
   );
 }
 
-// ── TourPane ─────────────────────────────────────────────────────────────
-// Plans a multi-stop showing tour. Saves a Tour activity + bumps pflio to "Go Tour".
-function TourPane({
-  contact, selectedListings, onRemove, onAdd, onClose,
-  onLogActivity, apiByListingId, portfolioAccount, setPflioMap, reloadListings, onSaved,
-}: {
-  contact: ContactRow; selectedListings: Listing[];
-  onRemove: (id: string) => void; onAdd: (id: string) => void;
-  onClose: () => void; onLogActivity?: (rec: ActivityRow & { cid: string }) => void;
-  apiByListingId: Record<string, SavedListing>; portfolioAccount: PortfolioAccount | null;
-  setPflioMap: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-  reloadListings: () => void; onSaved?: () => void;
-}) {
-  const today = new Date(); const p = (n: number) => String(n).padStart(2, '0');
-  const todayStr = today.getFullYear() + '-' + p(today.getMonth() + 1) + '-' + p(today.getDate());
-  const [tourDate, setTourDate] = useState(todayStr);
-  const [tourTime, setTourTime] = useState('10:00');
-  const [notes, setNotes] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [q, setQ] = useState('');
-  const mapDivRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const markersRef = useRef<L.Marker[]>([]);
-
-  // Map init
-  useEffect(() => {
-    const t = setTimeout(() => {
-      if (!mapDivRef.current) return;
-      if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; }
-      const map = L.map(mapDivRef.current, { zoomControl: false }).setView([40.7128, -73.9352], 11);
-      L.control.zoom({ position: 'bottomleft' }).addTo(map);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© <a href="https://openstreetmap.org">OpenStreetMap</a>',
-      }).addTo(map);
-      mapRef.current = map;
-    }, 80);
-    return () => { clearTimeout(t); if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; } };
-  }, []);
-
-  // Update markers on itinerary change
-  useEffect(() => {
-    if (!mapRef.current) return;
-    markersRef.current.forEach((m) => m.remove()); markersRef.current = [];
-    const bounds = L.latLngBounds([]);
-    selectedListings.forEach((l, i) => {
-      const lat = 40.7128 + Math.sin(i * 2.37 + 0.5) * 0.11;
-      const lng = -73.9352 + Math.cos(i * 1.89 + 1.2) * 0.16;
-      const letter = i < 26 ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i] : String(i + 1);
-      const icon = L.divIcon({
-        className: '',
-        html: `<div style="background:#5a52e0;color:#fff;border-radius:4px 4px 4px 0;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.3)">${letter}</div>`,
-        iconSize: [28, 28], iconAnchor: [14, 14],
-      });
-      const m = L.marker([lat, lng], { icon }).bindPopup(`<b>${l.addr}</b><br/>$${l.price.toLocaleString()}`).addTo(mapRef.current!);
-      markersRef.current.push(m);
-      bounds.extend([lat, lng]);
-    });
-    if (selectedListings.length >= 2) mapRef.current.fitBounds(bounds, { padding: [40, 40] });
-  }, [selectedListings]);
-
-  const suggestions = useMemo(() => {
-    const nq = q.trim().toLowerCase(); if (!nq) return [];
-    return LISTING_DATA.filter((l) => !selectedListings.some((s) => s.id === l.id) && (l.addr + ' ' + l.city).toLowerCase().includes(nq)).slice(0, 6);
-  }, [q, selectedListings]);
-
-  const handleSave = async () => {
-    if (saving) return;
-    if (!selectedListings.length) { window.alert('Add at least one listing.'); return; }
-    setSaving(true);
-    try {
-      const listingStr = selectedListings.map((l, i) => (i < 26 ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i] : String(i + 1)) + '. ' + l.addr).join('; ');
-      const rec: ActivityRow & { cid: string } = {
-        id: String(Date.now()) + Math.random().toString(36).slice(2, 6),
-        cid: contact.id, n: '', d: tourDate, dt: tourDate + 'T' + tourTime + ':00',
-        t: 'Tour', sub: 'Scheduled', status: 'planned', l: listingStr,
-        subject: `Tour — ${selectedListings.length} propert${selectedListings.length === 1 ? 'y' : 'ies'} · ${tourDate}`,
-        m: notes,
-      };
-      if (onLogActivity) onLogActivity(rec);
-      for (const l of selectedListings) {
-        const apiRow = apiByListingId[l.id];
-        const cur = apiRow?.status ? String(apiRow.status) : '';
-        if (/toured|contracted/i.test(cur)) continue;
-        await persistPflioChange({ listing: l, uiStatus: 'Go Tour', apiByListingId, portfolioAccount, setPflioMap, reloadListings, where: 'TourPane' });
-      }
-      if (onSaved) onSaved();
-      onClose();
-    } catch (e) { window.alert('Save failed: ' + ((e as Error)?.message || e)); }
-    finally { setSaving(false); }
-  };
-
-  return (
-    <div style={{ position: 'fixed', left: 0, right: 0, top: 0, bottom: 74, zIndex: 2000, display: 'flex', pointerEvents: 'none' }}>
-      <div style={{ width: 'min(1100px,100vw)', height: '100%', background: '#f4f6fb', boxShadow: '18px 0 48px rgba(15,23,32,.2)', display: 'flex', pointerEvents: 'auto' }}>
-        {/* Left rail */}
-        <div style={{ width: 400, display: 'flex', flexDirection: 'column', borderRight: '1px solid #d5d9e2', background: '#fff' }}>
-          <div style={{ background: '#5a52e0', padding: '0 18px', height: 52, display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-            <Ic name="Compass" size={14} style={{ color: '#fff' }} />
-            <span style={{ fontSize: 13, fontWeight: 700, color: '#fff', textTransform: 'uppercase', letterSpacing: '.3px' }}>Plan Tour</span>
-            <span style={{ flex: 1 }} />
-            <div style={{ cursor: 'pointer', color: 'rgba(255,255,255,.8)' }} onClick={onClose}><Ic name="X" size={15} /></div>
-          </div>
-          <div style={{ padding: '16px 20px', flex: 1, overflow: 'auto', paddingBottom: 80 }}>
-            <div style={{ fontSize: 12, color: TXTSUB, marginBottom: 12 }}>Buyer: <b style={{ color: TXTNAME }}>{contact.name}</b></div>
-            <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-              <input type="date" value={tourDate} onChange={(e) => setTourDate(e.target.value)}
-                style={{ flex: 1, height: 32, padding: '0 10px', border: '1px solid #d5d9e2', borderRadius: 6, fontSize: 12, outline: 'none' }} />
-              <input type="time" value={tourTime} onChange={(e) => setTourTime(e.target.value)}
-                style={{ width: 110, height: 32, padding: '0 10px', border: '1px solid #d5d9e2', borderRadius: 6, fontSize: 12, outline: 'none' }} />
-            </div>
-            {/* Add listing search */}
-            <div style={{ position: 'relative', marginBottom: 8 }}>
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Add listing by address"
-                style={{ width: '100%', height: 32, padding: '0 10px', border: '1px solid #d5d9e2', borderRadius: 6, fontSize: 12, outline: 'none', boxSizing: 'border-box' }} />
-              {suggestions.length > 0 && (
-                <div style={{ position: 'absolute', left: 0, right: 0, top: 36, background: '#fff', border: '1px solid #d5d9e2', borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,.12)', zIndex: 2, overflow: 'hidden' }}>
-                  {suggestions.map((l) => (
-                    <div key={l.id} style={{ padding: '8px 12px', fontSize: 12, cursor: 'pointer' }}
-                      onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}
-                      onClick={() => { onAdd(l.id); setQ(''); }}>
-                      <div style={{ fontWeight: 600, color: TXTNAME }}>{l.addr}</div>
-                      <div style={{ fontSize: 11, color: TXTSUB }}>{l.city}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            {/* Stops */}
-            {selectedListings.map((l, i) => {
-              const letter = i < 26 ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i] : String(i + 1);
-              return (
-                <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0', borderBottom: '1px solid #e5e7eb' }}>
-                  <div style={{ width: 22, height: 22, borderRadius: '4px 4px 4px 0', background: '#5a52e0', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>{letter}</div>
-                  <img src={LISTING_IMGS[i % LISTING_IMGS.length]} alt="" style={{ width: 48, height: 34, objectFit: 'cover', borderRadius: 4, flexShrink: 0 }} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 600, color: TXTNAME, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.addr}</div>
-                    <div style={{ fontSize: 11, color: TXTSUB }}>${l.price.toLocaleString()}</div>
-                  </div>
-                  <div style={{ cursor: 'pointer', color: TXTSUB }} onClick={() => onRemove(l.id)}><Ic name="X" size={12} /></div>
-                </div>
-              );
-            })}
-            {selectedListings.length === 0 && <div style={{ fontSize: 12, color: TXTSUB, padding: '12px 0' }}>Select listings to add stops.</div>}
-            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes (meeting point, parking, etc.)"
-              style={{ width: '100%', minHeight: 64, marginTop: 12, padding: '8px 10px', border: '1px solid #d5d9e2', borderRadius: 6, fontFamily: "'Open Sans',sans-serif", fontSize: 12, resize: 'vertical', outline: 'none', boxSizing: 'border-box' }} />
-          </div>
-          {/* Footer */}
-          <div style={{ position: 'absolute', bottom: 0, left: 0, width: 400, boxSizing: 'border-box', height: 64, background: '#fff', borderTop: '1px solid #d5d9e2', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10, padding: '0 18px' }}>
-            <button onClick={onClose} style={{ height: 34, padding: '0 14px', border: '1px solid #d5d9e2', borderRadius: 6, background: '#fff', color: TXTSUB, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
-            <button onClick={handleSave} disabled={saving || !selectedListings.length}
-              style={{ height: 34, padding: '0 16px', borderRadius: 6, border: 'none', background: saving || !selectedListings.length ? '#cbd5e1' : '#5a52e0', color: '#fff', fontSize: 12, fontWeight: 700, cursor: saving || !selectedListings.length ? 'not-allowed' : 'pointer' }}>
-              {saving ? 'Saving…' : 'Save Tour'}
-            </button>
-          </div>
-        </div>
-        {/* Right: map */}
-        <div style={{ flex: 1, position: 'relative' }}>
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: '12px 16px', background: 'rgba(0,0,0,.7)', zIndex: 10 }}>
-            <span style={{ fontSize: 11, fontWeight: 600, color: '#fff', textTransform: 'uppercase', letterSpacing: '.3px' }}>Route Preview — {selectedListings.length} stop{selectedListings.length !== 1 ? 's' : ''}</span>
-          </div>
-          <div ref={mapDivRef} style={{ position: 'absolute', inset: 0 }} />
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // ── ListingsBulkBar ───────────────────────────────────────────────────────
+// Verbatim port of crm/js/listings.jsx:1270 — dark #1A1A1A bar, 2px indigo
+// top border, gold count badge + "LISTINGS", four uppercase bordered action
+// buttons (indigo icon → gold on hover), and a square ✕ clear button.
 function ListingsBulkBar({ count, onClear, onAction }: {
   count: number; onClear: () => void; onAction: (key: string) => void;
 }) {
+  const BB = '#1A1A1A', BBD = '#000', BBB = '#414141', BAC = '#F4BD58', BIC = '#818cf8';
+  const actions: Array<{ key: string; label: string; icon: string; sz: number }> = [
+    { key: 'suggest', label: 'Suggest', icon: 'ThumbsUp', sz: 15 },
+    { key: 'email', label: 'Email', icon: 'Mail', sz: 15 },
+    { key: 'tour', label: 'Tour', icon: 'Compass', sz: 15 },
+    { key: 'print', label: 'Print', icon: 'Print', sz: 15 },
+  ];
+  const btnBase: React.CSSProperties = { height: 36, minWidth: 132, padding: '0 14px', borderRadius: 5, border: '1px solid ' + BBB, background: BB, color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', cursor: 'pointer', transition: 'all .15s' };
+  const sqBase: React.CSSProperties = { width: 36, height: 36, borderRadius: 5, border: '1px solid ' + BBB, background: BB, color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0, transition: 'all .15s' };
+  const hoverOn = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = BBD; e.currentTarget.style.color = BAC; const ic = e.currentTarget.querySelector<HTMLElement>('.lb-ic'); if (ic) ic.style.color = BAC; };
+  const hoverOff = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = BB; e.currentTarget.style.color = '#fff'; const ic = e.currentTarget.querySelector<HTMLElement>('.lb-ic'); if (ic) ic.style.color = BIC; };
+  const sqHoverOn = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = BBD; e.currentTarget.style.color = BAC; };
+  const sqHoverOff = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = BB; e.currentTarget.style.color = '#fff'; };
   return (
-    <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, height: 64, background: '#1a2029', borderTop: '1px solid #354560', display: 'flex', alignItems: 'center', gap: 12, padding: '0 24px', zIndex: 100 }}>
-      <span style={{ fontSize: 13, fontWeight: 600, color: '#fff' }}>{count} selected</span>
-      <span style={{ flex: 1 }} />
-      {[
-        ['suggest', 'Lightbulb', 'Suggest'],
-        ['email', 'Mail', 'Email'],
-        ['print', 'Print', 'Print'],
-        ['tour', 'Compass', 'Tour'],
-      ].map(([key, icon, label]) => (
-        <button key={key} onClick={() => onAction(key)}
-          style={{ height: 34, padding: '0 14px', border: '1px solid rgba(255,255,255,.2)', borderRadius: 6, background: 'transparent', color: 'rgba(255,255,255,.85)', fontSize: 12, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Ic name={icon} size={13} />
-          {label}
-        </button>
-      ))}
-      <button onClick={onClear} style={{ height: 34, padding: '0 14px', border: 'none', borderRadius: 6, background: 'transparent', color: 'rgba(255,255,255,.5)', fontSize: 12, cursor: 'pointer' }}>Clear</button>
+    <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 1100, padding: '18px 34px', background: BB, borderTop: '2px solid var(--primary)', display: 'flex', alignItems: 'center', gap: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+        <div style={{ minWidth: 24, height: 24, borderRadius: 999, background: BAC, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 7px', fontSize: 11, fontWeight: 700, color: BB, lineHeight: 1 }}>{count}</div>
+        <span style={{ fontSize: 11, fontWeight: 700, color: '#fff', letterSpacing: '.04em', textTransform: 'uppercase' }}>Listings</span>
+      </div>
+      <div style={{ flex: 1, display: 'flex', justifyContent: 'center', gap: 16, flexWrap: 'wrap' }}>
+        {actions.map((a) => (
+          <button key={a.key} type="button" onClick={() => onAction(a.key)} style={btnBase} onMouseEnter={hoverOn} onMouseLeave={hoverOff}>
+            <span className="lb-ic" style={{ display: 'flex', alignItems: 'center', color: BIC, transition: 'color .15s' }}><Ic name={a.icon} size={a.sz} /></span>
+            <span>{a.label}</span>
+          </button>
+        ))}
+      </div>
+      <button type="button" onClick={onClear} style={sqBase} onMouseEnter={sqHoverOn} onMouseLeave={sqHoverOff}>
+        <Ic name="X" size={16} />
+      </button>
     </div>
   );
 }
@@ -819,7 +696,7 @@ function SaveSearchModal({
   account, filters, onSaved, onClose,
 }: {
   account: PortfolioAccount | null;
-  filters: { priceF: string; bedsF: string; bathsF: string; sqftF: string; typeF: string[] };
+  filters: { priceF: RangeVal; bedsF: string; bathsF: string; sqftF: RangeVal; typeF: string[] };
   onSaved: () => void; onClose: () => void;
 }) {
   const [title, setTitle] = useState('');
@@ -870,11 +747,13 @@ function SaveSearchModal({
 // ── ListingRow (shared between Listings + Portfolio tabs) ─────────────────
 function ListingRow({
   listing, index, isLast, isSel, onToggleSel, effPflio, onPflioChange, onOpenDetail,
-  contact, isLastRow,
+  contact, isLastRow, onQuickAction, onMessage, onViewPublic, unread,
 }: {
   listing: Listing; index: number; isLast: boolean; isSel: boolean;
   onToggleSel: () => void; effPflio: string; onPflioChange: (v: string) => void;
   onOpenDetail: () => void; contact: ContactRow; isLastRow: boolean;
+  onQuickAction?: (c: ContactRow, key: QuickActionKey) => void;
+  onMessage?: () => void; onViewPublic?: () => void; unread?: boolean;
 }) {
   const LBC = '#d5d9e2';
   const ltdBase: React.CSSProperties = { fontSize: 13, color: TXT, boxShadow: 'inset 0 -1px 0 #e5e7eb' };
@@ -886,7 +765,6 @@ function ListingRow({
   const fst = isLastRow ? ltdFirstL : ltdFirst;
   const lst = isLastRow ? ltdLastL : ltdLast;
   const mid = isLastRow ? ltdMidL : {};
-  const statusColor = LST_STAT_CLR[listing.status] || '#94a3b8';
   void isLast; // used by parent for last-item logic
   void contact;
   return (
@@ -909,18 +787,28 @@ function ListingRow({
       <td style={{ ...ltdBase, ...mid, fontSize: 12, textAlign: 'center' }}>{listing.baths}</td>
       <td style={{ ...ltdBase, ...mid, fontSize: 12, textAlign: 'center' }}>{listing.sqft.toLocaleString()}</td>
       <td style={{ ...ltdBase, ...mid, fontSize: 12, textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{listing.type}</td>
-      <td style={{ ...ltdBase, ...mid, textAlign: 'center' }}>
-        <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: statusColor + '20', color: statusColor }}>{listing.status}</span>
-      </td>
+      <td style={{ ...ltdBase, ...mid, textAlign: 'center', fontSize: 12 }}>{listing.status}</td>
       <td style={{ ...ltdBase, ...mid, overflow: 'visible' }}>
         <PflioCell value={effPflio} onUpdate={onPflioChange} />
       </td>
       <td style={{ ...ltdBase, ...mid, fontSize: 11, color: TXTSUB, whiteSpace: 'nowrap' }}>
-        {listing.laDt ? <span>{listing.laDt} {listing.laAct}</span> : null}
+        {listing.laIc && listing.laDt ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: TXTSUB, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <span style={{ display: 'inline-flex', color: TXTSUB, flexShrink: 0 }}><ActIc type={LAIC_TO_TYPE[listing.laIc] || 'Email'} size={12} /></span>
+            {listing.laDt} {listing.laAct}
+          </div>
+        ) : null}
       </td>
       <td style={{ ...ltdBase, padding: '10px 14px', ...lst }}>
         <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-          <div className="aicon" title="View" onClick={onOpenDetail}><Ic name="Eye" size={11} /></div>
+          {onQuickAction && <QuickActions contact={contact} onAction={onQuickAction} />}
+          <div className="aicon" title="Message" onClick={(e) => { e.stopPropagation(); onMessage?.(); }} style={{ position: 'relative' }}>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" /></svg>
+            {unread ? <span style={{ position: 'absolute', top: -3, right: -3, width: 9, height: 9, borderRadius: '50%', background: '#ef4444', border: '1.5px solid #fff' }} /> : null}
+          </div>
+          <div className="aicon" title="View on public site" onClick={(e) => { e.stopPropagation(); onViewPublic ? onViewPublic() : onOpenDetail(); }}>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+          </div>
         </div>
       </td>
     </tr>
@@ -998,11 +886,14 @@ function MapView({ listings }: { listings: Listing[] }) {
 }
 
 // ── FullListingsTable ─────────────────────────────────────────────────────
-function FullListingsTable({ listings, sel, onToggleSel, onSelectAll, effPflioFn, onPflioChange, onOpenDetail, contact }: {
+function FullListingsTable({ listings, sel, onToggleSel, onSelectAll, effPflioFn, onPflioChange, onOpenDetail, contact, onQuickAction, onMessage, onViewPublic, unreadSet }: {
   listings: Listing[]; sel: Set<string>;
   onToggleSel: (id: string) => void; onSelectAll: () => void;
   effPflioFn: (l: Listing) => string; onPflioChange: (l: Listing, v: string) => void;
   onOpenDetail: (l: Listing, idx: number) => void; contact: ContactRow;
+  onQuickAction?: (c: ContactRow, key: QuickActionKey) => void;
+  onMessage?: (l: Listing) => void; onViewPublic?: (l: Listing) => void;
+  unreadSet?: Set<string>;
 }) {
   const LBC = '#d5d9e2';
   const thBase: React.CSSProperties = { padding: '12px 16px', fontSize: 11, fontWeight: 600, color: TXTSUB, background: '#eef1f6', textAlign: 'left', whiteSpace: 'nowrap', letterSpacing: '.5px', textTransform: 'uppercase', position: 'sticky', top: 0, zIndex: 10, boxShadow: `inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}` };
@@ -1031,7 +922,8 @@ function FullListingsTable({ listings, sel, onToggleSel, onSelectAll, effPflioFn
           <ListingRow key={l.id} listing={l} index={i} isLast={i === listings.length - 1} isLastRow={i === listings.length - 1}
             isSel={sel.has(l.id)} onToggleSel={() => onToggleSel(l.id)}
             effPflio={effPflioFn(l)} onPflioChange={(v) => onPflioChange(l, v)}
-            onOpenDetail={() => onOpenDetail(l, i)} contact={contact} />
+            onOpenDetail={() => onOpenDetail(l, i)} contact={contact}
+            onQuickAction={onQuickAction} onMessage={onMessage ? () => onMessage(l) : undefined} onViewPublic={onViewPublic ? () => onViewPublic(l) : undefined} unread={unreadSet?.has(l.id)} />
         ))}
       </tbody>
     </table>
@@ -1041,31 +933,76 @@ function FullListingsTable({ listings, sel, onToggleSel, onSelectAll, effPflioFn
 // ══════════════════════════════════════════════════════════════════════════
 // ListingsTab
 // ══════════════════════════════════════════════════════════════════════════
-export function ListingsTab({ contact, onLogActivity }: {
+export function ListingsTab({
+  contact, onLogActivity, onQuickAction,
+  priceF, setPriceF, bedsF, setBedsF, bathsF, setBathsF, sqftF, setSqftF,
+  typeF, setTypeF, listingLocations,
+}: {
   contact: ContactRow;
   onLogActivity?: (rec: ActivityRow & { cid: string }) => void;
+  onQuickAction?: (c: ContactRow, key: QuickActionKey) => void;
+  // Filter state owned by ContactDetail and shared with <ListingsToolbar>.
+  priceF: RangeVal; setPriceF: (v: RangeVal) => void;
+  bedsF: string; setBedsF: (v: string) => void;
+  bathsF: string; setBathsF: (v: string) => void;
+  sqftF: RangeVal; setSqftF: (v: RangeVal) => void;
+  typeF: string[]; setTypeF: (v: string[]) => void;
+  listingLocations: string[];
 }) {
   const [vm, setVm] = useState<'list' | 'map'>('list');
   const [page, setPage] = useState(1);
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const [priceF, setPriceF] = useState('');
-  const [bedsF, setBedsF] = useState('');
-  const [bathsF, setBathsF] = useState('');
-  const [sqftF, setSqftF] = useState('');
-  const [typeF, setTypeF] = useState<string[]>([]);
-  const [sType, setSType] = useState('All');
   const [selListing, setSelListing] = useState<Listing | null>(null);
   const [selListingIdx, setSelListingIdx] = useState(0);
   const [saveOpen, setSaveOpen] = useState(false);
+  const [savedSearch, setSavedSearch] = useState('');
+  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
   const [savedSearchesVersion, setSavedSearchesVersion] = useState(0);
   const [pflioMap, setPflioMap] = useState<Record<string, string>>({});
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  // Per-listing chat (row "Message" button). `chat` holds the open thread's
+  // listing (null = direct); `chatMin` collapses the panel to a ChatBubble.
+  const [chat, setChat] = useState<{ listing: Listing | null } | null>(null);
+  const [chatMin, setChatMin] = useState(false);
+  const unreadListingSet = useListingUnreadSet(contact.email || '');
 
   const portfolioData = useContactSavedListings(contact);
   const { byListingId: apiByListingId, account: portfolioAccount, reloadListings } = portfolioData;
+
+  // Saved searches for the header dropdown (mirrors crm/js/listings.jsx:1688).
+  // Errors (e.g. Portfolio API down → HTML response) degrade to an empty list
+  // rather than surfacing a banner — matches the legacy header behavior.
+  useEffect(() => {
+    if (!portfolioAccount) { setSavedSearches([]); return; }
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await vPortfolioApi.listSavedSearches(portfolioAccount.id) as { data?: SavedSearch[] };
+        if (!cancelled) setSavedSearches(r.data || []);
+      } catch (e) { if (!cancelled) console.warn('[ListingsTab savedSearches]', (e as Error)?.message); }
+    })();
+    return () => { cancelled = true; };
+  }, [portfolioAccount?.id, savedSearchesVersion]);
+
+  const applySavedSearch = (s: SavedSearch) => {
+    const c = (s.criteria || {}) as Record<string, unknown>;
+    setPriceF((c.price as RangeVal) || '');
+    setBedsF((c.beds as string) || '');
+    setBathsF((c.baths as string) || '');
+    setSqftF((c.sqft as RangeVal) || '');
+    setTypeF(Array.isArray(c.types) ? c.types as string[] : []);
+  };
+  const deleteSavedSearch = (s: SavedSearch) => {
+    vPortfolioApi.deleteSavedSearch(s.id).then(() => setSavedSearchesVersion((v) => v + 1)).catch(() => {});
+  };
+  const openListingPublic = (l: Listing) => {
+    const u = '../website/affinity_listing.html?id=' + encodeURIComponent(l.id);
+    window.open(u, '_blank', 'noopener');
+  };
+  const messageListing = (l: Listing) => { setChat({ listing: l }); setChatMin(false); };
   const effPflio = (l: Listing) => {
     const apiRow = apiByListingId[l.id];
     if (apiRow) return fromApiStatus(apiRow.status);
@@ -1075,20 +1012,21 @@ export function ListingsTab({ contact, onLogActivity }: {
   const handlePflioChange = (listing: Listing, uiStatus: string) =>
     persistPflioChange({ listing, uiStatus, apiByListingId, portfolioAccount, setPflioMap, reloadListings, where: 'ListingsTab' });
 
-  // Filter
+  // Filter — legacy semantics (crm/js/listings.jsx:1737). priceF/sqftF are
+  // {min,max} range objects ('' = unset); bedsF/bathsF single-select strings
+  // where "4+"/"3+" mean ">= N"; typeF a multi-select array.
   const filtered = useMemo(() => {
     return LISTING_DATA.filter((l) => {
-      if (sType !== 'All' && l.type !== sType) return false;
-      if (priceF) { const [min, max] = priceF.split('-').map((s) => parseInt(s.replace(/[^0-9]/g, ''), 10) || 0); if (min && l.price < min) return false; if (max && l.price > max) return false; }
-      if (bedsF) { const n = parseInt(bedsF, 10); if (!isNaN(n) && l.beds < n) return false; }
-      if (bathsF) { const n = parseInt(bathsF, 10); if (!isNaN(n) && l.baths < n) return false; }
-      if (sqftF) { const [min, max] = sqftF.split('-').map((s) => parseInt(s.replace(/[^0-9]/g, ''), 10) || 0); if (min && l.sqft < min) return false; if (max && l.sqft > max) return false; }
-      if (typeF.length > 0 && !typeF.includes(l.type)) return false;
+      if (priceF) { const min = priceF.min || 0; const max = priceF.max >= PRICE_RANGE_MAX ? Infinity : priceF.max; if (!(l.price >= min && l.price <= max)) return false; }
+      if (bedsF) { if (bedsF === '4+' ? !(l.beds >= 4) : l.beds !== parseInt(bedsF, 10)) return false; }
+      if (bathsF) { if (bathsF === '3+' ? !(l.baths >= 3) : l.baths !== parseInt(bathsF, 10)) return false; }
+      if (sqftF) { const min = sqftF.min || 0; const max = sqftF.max >= SQFT_RANGE_MAX ? Infinity : sqftF.max; if (!(l.sqft >= min && l.sqft <= max)) return false; }
+      if (Array.isArray(typeF) && typeF.length > 0 && !typeF.includes(l.type)) return false;
       return true;
     });
-  }, [sType, priceF, bedsF, bathsF, sqftF, typeF]);
+  }, [priceF, bedsF, bathsF, sqftF, typeF]);
 
-  useEffect(() => setPage(1), [priceF, bedsF, bathsF, sqftF, typeF, sType]);
+  useEffect(() => setPage(1), [priceF, bedsF, bathsF, sqftF, typeF]);
 
   const totalPgs = Math.max(1, Math.ceil(filtered.length / LD_PP));
   const pgItems = filtered.slice((page - 1) * LD_PP, page * LD_PP);
@@ -1102,26 +1040,13 @@ export function ListingsTab({ contact, onLogActivity }: {
     setSel(all ? new Set() : new Set([...sel, ...pgItems.map((l) => l.id)]));
   };
 
-  const PROPERTY_TYPES = ['Condominium', 'Single Family', 'Townhouse', 'Co-op'];
-  const BEDS_OPTS = ['1+', '2+', '3+', '4+', '5+'];
-  const BATHS_OPTS = ['1+', '2+', '3+', '4+'];
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, paddingBottom: selectedCount ? 74 : 0 }}>
-      {/* Saved searches panel */}
-      <LiveSavedSearchesPanel contact={contact} priceF={priceF} bedsF={bedsF} bathsF={bathsF} sqftF={sqftF} typeF={typeF}
-        setPriceF={setPriceF} setBedsF={setBedsF} setBathsF={setBathsF} setSqftF={setSqftF} setTypeF={setTypeF}
-        refreshKey={savedSearchesVersion} />
-
-      {/* Filter toolbar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14, flexWrap: 'wrap' }}>
-        <LstFilter label="Beds" value={bedsF} options={BEDS_OPTS} onChange={(v) => setBedsF(v as string)} />
-        <LstFilter label="Baths" value={bathsF} options={BATHS_OPTS} onChange={(v) => setBathsF(v as string)} />
-        <LstFilter label="Type" value={typeF} options={PROPERTY_TYPES} onChange={(v) => setTypeF(v as string[])} variant="multiSelect" />
-        <LstFilter label="Status Type" value={sType === 'All' ? '' : sType} options={['All', ...PROPERTY_TYPES]} onChange={(v) => setSType((v as string) || 'All')} />
-        <span style={{ flex: 1 }} />
-        {/* View toggle */}
-        <div style={{ display: 'flex', gap: 4 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, padding: '20px 0 0 24px', paddingBottom: selectedCount ? 74 : 0 }}>
+      {/* Header — view toggle left · centered count · saved-search dropdown right
+          (mirrors crm/js/listings.jsx:1853). The filter toolbar lives above in
+          ContactDetail's <ListingsToolbar> band. */}
+      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 20, flexShrink: 0, paddingRight: 24 }}>
+        <div style={{ flex: 1, display: 'flex', gap: 6, justifyContent: 'flex-start' }}>
           <button className={'vbtn' + (vm === 'list' ? ' on' : '')} title="List" onClick={() => setVm('list')}><Ic name="List" size={13} /></button>
           <button className={'vbtn' + (vm === 'map' ? ' on' : '')} title="Map" onClick={() => setVm('map')}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" /><line x1="8" y1="2" x2="8" y2="18" /><line x1="16" y1="6" x2="16" y2="22" /></svg>
@@ -1130,7 +1055,12 @@ export function ListingsTab({ contact, onLogActivity }: {
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
           </button>
         </div>
-        <span style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8' }}>{filtered.length} Listings</span>
+        <div style={{ textAlign: 'center' }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8' }}>{filtered.length} Sales Listings in {listingLocations?.[0] || 'New York City'}</span>
+        </div>
+        <div style={{ flex: 1, display: 'flex', justifyContent: 'flex-end', paddingRight: 0 }}>
+          <SavedSearchSelect value={savedSearch} onChange={setSavedSearch} searches={savedSearches} onApply={applySavedSearch} onDelete={deleteSavedSearch} />
+        </div>
       </div>
 
       {/* Main content */}
@@ -1182,7 +1112,8 @@ export function ListingsTab({ contact, onLogActivity }: {
           <div style={{ paddingRight: 4 }}>
             <FullListingsTable listings={pgItems} sel={sel} onToggleSel={togSel} onSelectAll={onSelectAll}
               effPflioFn={effPflio} onPflioChange={handlePflioChange}
-              onOpenDetail={(l, i) => { setSelListing(l); setSelListingIdx(i); }} contact={contact} />
+              onOpenDetail={(l, i) => { setSelListing(l); setSelListingIdx(i); }} contact={contact}
+              onQuickAction={onQuickAction} onMessage={messageListing} onViewPublic={openListingPublic} unreadSet={unreadListingSet} />
             {totalPgs > 1 && (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '12px 16px' }}>
                 <button className="pbtn" disabled={page === 1} onClick={() => setPage((p) => p - 1)}><Ic name="ChevronLeft" size={12} /></button>
@@ -1207,31 +1138,19 @@ export function ListingsTab({ contact, onLogActivity }: {
           onSaved={() => setSavedSearchesVersion((v) => v + 1)} onClose={() => setSaveOpen(false)} />
       )}
       {suggestOpen && (
-        <BulkPaneShell title="Suggest Listings" icon="Lightbulb" contact={contact}
-          selectedListings={selectedListings} onRemove={(id) => setSel((p) => { const n = new Set(p); n.delete(id); return n; })}
-          onClose={() => setSuggestOpen(false)}>
-          <div style={{ padding: '16px 0', fontSize: 13, color: TXTSUB }}>
-            AI-powered listing suggestions based on buyer criteria — available in the full app.
-          </div>
-        </BulkPaneShell>
+        <SuggestListingsPane contact={contact} selectedListings={selectedListings}
+          onRemove={(id) => setSel((p) => { const n = new Set(p); n.delete(id); return n; })}
+          onAdd={addSel} onClose={() => setSuggestOpen(false)} />
       )}
       {emailOpen && (
-        <BulkPaneShell title="Email Marketing" icon="Mail" contact={contact}
-          selectedListings={selectedListings} onRemove={(id) => setSel((p) => { const n = new Set(p); n.delete(id); return n; })}
-          onClose={() => setEmailOpen(false)}>
-          <div style={{ padding: '16px 0', fontSize: 13, color: TXTSUB }}>
-            Email template builder with selected listings — available in the full app.
-          </div>
-        </BulkPaneShell>
+        <EmailMarketingPane contact={contact} selectedListings={selectedListings}
+          onRemove={(id) => setSel((p) => { const n = new Set(p); n.delete(id); return n; })}
+          onAdd={addSel} onClose={() => setEmailOpen(false)} />
       )}
       {printOpen && (
-        <BulkPaneShell title="Print Marketing" icon="Print" contact={contact}
-          selectedListings={selectedListings} onRemove={(id) => setSel((p) => { const n = new Set(p); n.delete(id); return n; })}
-          onClose={() => setPrintOpen(false)}>
-          <div style={{ padding: '16px 0', fontSize: 13, color: TXTSUB }}>
-            Printable property comparison sheets — available in the full app.
-          </div>
-        </BulkPaneShell>
+        <PrintMarketingPane contact={contact} selectedListings={selectedListings}
+          onRemove={(id) => setSel((p) => { const n = new Set(p); n.delete(id); return n; })}
+          onAdd={addSel} onClose={() => setPrintOpen(false)} />
       )}
       {tourOpen && (
         <TourPane contact={contact} selectedListings={selectedListings}
@@ -1239,11 +1158,21 @@ export function ListingsTab({ contact, onLogActivity }: {
           onAdd={addSel} onClose={() => setTourOpen(false)} onLogActivity={onLogActivity}
           apiByListingId={apiByListingId} portfolioAccount={portfolioAccount}
           setPflioMap={setPflioMap} reloadListings={reloadListings}
+          persistPflioChange={persistPflioChange}
           onSaved={() => { clearSel(); setTourOpen(false); }} />
       )}
       {selectedCount > 0 && (
         <ListingsBulkBar count={selectedCount} onClear={() => { clearSel(); setSuggestOpen(false); setEmailOpen(false); setPrintOpen(false); setTourOpen(false); }}
           onAction={(key) => { setSuggestOpen(key === 'suggest'); setEmailOpen(key === 'email'); setPrintOpen(key === 'print'); setTourOpen(key === 'tour'); }} />
+      )}
+      {/* Per-listing chat — slide-in panel, or a docked ChatBubble when minimized. */}
+      {chat && !chatMin && (
+        <ListingChatPanel listing={chat.listing} contact={contact} account={portfolioAccount}
+          onClose={() => setChat(null)} onMinimize={() => setChatMin(true)} />
+      )}
+      {chat && chatMin && (
+        <ChatBubble contact={contact} listing={chat.listing}
+          onExpand={() => setChatMin(false)} onClose={() => setChat(null)} />
       )}
     </div>
   );
@@ -1267,9 +1196,14 @@ export function PortfolioTab({ contact, onLogActivity }: {
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
+  const [chat, setChat] = useState<{ listing: Listing | null } | null>(null);
+  const [chatMin, setChatMin] = useState(false);
+  const unreadListingSet = useListingUnreadSet(contact.email || '');
 
   const portfolioData = useContactSavedListings(contact);
   const { byListingId: apiByListingId, account: portfolioAccount, reloadListings, savedListings } = portfolioData;
+  const messageListing = (l: Listing) => { setChat({ listing: l }); setChatMin(false); };
+  const openListingPublic = (l: Listing) => { window.open('../website/affinity_listing.html?id=' + encodeURIComponent(l.id), '_blank', 'noopener'); };
 
   const effPflio = (l: Listing) => {
     const apiRow = apiByListingId[l.id];
@@ -1355,7 +1289,8 @@ export function PortfolioTab({ contact, onLogActivity }: {
             <FullListingsTable listings={pgItems} sel={sel} onToggleSel={togSel}
               onSelectAll={() => { const all = pgItems.every((l) => sel.has(l.id)); setSel(all ? new Set() : new Set([...sel, ...pgItems.map((l) => l.id)])); }}
               effPflioFn={effPflio} onPflioChange={handlePflioChange}
-              onOpenDetail={(l, i) => { setSelListing(l); setSelListingIdx(i); }} contact={contact} />
+              onOpenDetail={(l, i) => { setSelListing(l); setSelListingIdx(i); }} contact={contact}
+              onMessage={messageListing} onViewPublic={openListingPublic} unreadSet={unreadListingSet} />
             {totalPgs > 1 && (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '12px 16px' }}>
                 <button className="pbtn" disabled={page === 1} onClick={() => setPage((p) => p - 1)}><Ic name="ChevronLeft" size={12} /></button>
@@ -1376,25 +1311,19 @@ export function PortfolioTab({ contact, onLogActivity }: {
           onToggleSelect={() => setSel((p) => { const n = new Set(p); n.has(selListing.id) ? n.delete(selListing.id) : n.add(selListing.id); return n; })} />
       )}
       {suggestOpen && (
-        <BulkPaneShell title="Suggest Listings" icon="Lightbulb" contact={contact}
-          selectedListings={selectedListings} onRemove={(id) => setSel((p) => { const n = new Set(p); n.delete(id); return n; })}
-          onClose={() => setSuggestOpen(false)}>
-          <div style={{ padding: '16px 0', fontSize: 13, color: TXTSUB }}>AI-powered listing suggestions — available in the full app.</div>
-        </BulkPaneShell>
+        <SuggestListingsPane contact={contact} selectedListings={selectedListings}
+          onRemove={(id) => setSel((p) => { const n = new Set(p); n.delete(id); return n; })}
+          onAdd={addSel} onClose={() => setSuggestOpen(false)} />
       )}
       {emailOpen && (
-        <BulkPaneShell title="Email Marketing" icon="Mail" contact={contact}
-          selectedListings={selectedListings} onRemove={(id) => setSel((p) => { const n = new Set(p); n.delete(id); return n; })}
-          onClose={() => setEmailOpen(false)}>
-          <div style={{ padding: '16px 0', fontSize: 13, color: TXTSUB }}>Email marketing builder — available in the full app.</div>
-        </BulkPaneShell>
+        <EmailMarketingPane contact={contact} selectedListings={selectedListings}
+          onRemove={(id) => setSel((p) => { const n = new Set(p); n.delete(id); return n; })}
+          onAdd={addSel} onClose={() => setEmailOpen(false)} />
       )}
       {printOpen && (
-        <BulkPaneShell title="Print Marketing" icon="Print" contact={contact}
-          selectedListings={selectedListings} onRemove={(id) => setSel((p) => { const n = new Set(p); n.delete(id); return n; })}
-          onClose={() => setPrintOpen(false)}>
-          <div style={{ padding: '16px 0', fontSize: 13, color: TXTSUB }}>Print marketing builder — available in the full app.</div>
-        </BulkPaneShell>
+        <PrintMarketingPane contact={contact} selectedListings={selectedListings}
+          onRemove={(id) => setSel((p) => { const n = new Set(p); n.delete(id); return n; })}
+          onAdd={addSel} onClose={() => setPrintOpen(false)} />
       )}
       {tourOpen && (
         <TourPane contact={contact} selectedListings={selectedListings}
@@ -1402,11 +1331,20 @@ export function PortfolioTab({ contact, onLogActivity }: {
           onAdd={addSel} onClose={() => setTourOpen(false)} onLogActivity={onLogActivity}
           apiByListingId={apiByListingId} portfolioAccount={portfolioAccount}
           setPflioMap={setPflioMap} reloadListings={reloadListings}
+          persistPflioChange={persistPflioChange}
           onSaved={() => { clearSel(); setTourOpen(false); }} />
       )}
       {selectedCount > 0 && (
         <ListingsBulkBar count={selectedCount} onClear={() => { clearSel(); setSuggestOpen(false); setEmailOpen(false); setPrintOpen(false); setTourOpen(false); }}
           onAction={(key) => { setSuggestOpen(key === 'suggest'); setEmailOpen(key === 'email'); setPrintOpen(key === 'print'); setTourOpen(key === 'tour'); }} />
+      )}
+      {chat && !chatMin && (
+        <ListingChatPanel listing={chat.listing} contact={contact} account={portfolioAccount}
+          onClose={() => setChat(null)} onMinimize={() => setChatMin(true)} />
+      )}
+      {chat && chatMin && (
+        <ChatBubble contact={contact} listing={chat.listing}
+          onExpand={() => setChatMin(false)} onClose={() => setChat(null)} />
       )}
     </div>
   );

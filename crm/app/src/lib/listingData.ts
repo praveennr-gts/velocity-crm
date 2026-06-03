@@ -30,6 +30,21 @@ export const PFLIO_CFG: Record<string, { c: string; bg: string }> = {
 
 export const PFLIO_OPTIONS = ['Suggested', 'Interested', 'Go Tour', 'Toured', 'Uninterested'];
 
+// ── Listing filter option lists (ported from crm/js/detail-page.jsx:66-68) ──
+// Shared between the ListingsToolbar (filter triggers) and ListingsTab (header /
+// future use). Bed/Bath are single-select strings; "4+"/"3+" mean ">= N".
+export const LISTING_TYPE_OPTIONS = ['Condominium', 'Single Family', 'Townhouse', 'Co-op', 'Multi-Family'];
+export const LISTING_BED_OPTIONS = ['0', '1', '2', '3', '4+'];
+export const LISTING_BATH_OPTIONS = ['1', '2', '3+'];
+
+// ── Last-Action icon → activity-type map (crm/js/listings.jsx:111) ──
+// Maps a listing's `laIc` glyph key to the ActIc activity type used in the
+// Last Action cell.
+export const LAIC_TO_TYPE: Record<string, string> = {
+  Mail: 'Email', Send: 'Email', Globe: 'Email', Mobile: 'Call',
+  Video: 'Meeting', Home: 'Tour', CheckSquare: 'Task',
+};
+
 export const LST_STAT_CLR: Record<string, string> = {
   Listed:   '#22c55e',
   Contract: '#f59e0b',
