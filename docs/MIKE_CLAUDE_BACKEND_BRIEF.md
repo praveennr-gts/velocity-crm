@@ -1,0 +1,289 @@
+# Velocity CRM — Backend Brief for Mike's Claude
+
+> Feed this entire document to your Claude at the start of a session.
+> It covers the full backend architecture, API conventions, auth flow,
+> data ownership, and the PR notes template you must generate on every PR.
+
+---
+
+## Section 1: Architecture Overview
+
+### Three-service model
+
+```
+Browser
+  │
+  ▼
+nginx (port 80 — velocity.gabriels.net)
+  │
+  ├── /api/contacts/*   ──────────►  .NET API   (port 5100)  ← ALL contact data
+  ├── /api/auth/*       ──────────►  .NET API   (port 5100)  ← JWT issuance + auth
+  ├── /dotnet-api/*     ──────────►  .NET API   (port 5100)  ← tasks, deals, notes, campaigns
+  │
+  ├── /api/activities/* ──────────►  Fastify    (port 3000)  ← activity log
+  ├── /api/people/*     ──────────►  Fastify    (port 3000)  ← sub-person reads
+  ├── /api/social/*     ──────────►  Fastify    (port 3000)  ← social publishing
+  ├── /api/sync/*       ──────────►  Fastify    (port 3000)  ← Google/Outlook sync
+  ├── /api/events       ──────────►  Fastify    (port 3000)  ← SSE stream
+  └── /api/*            ──────────►  Fastify    (port 3000)  ← everything else
+```
+
+**Key nginx rule:** `location ^~ /api/contacts` is declared BEFORE the general
+`location /api/` block. This specificity-first ordering is what routes contacts
+to .NET. Any new data endpoint added to .NET needs either a new `^~` block in
+`/etc/nginx/conf.d/velocity-domain.conf` OR a path under `/dotnet-api/`.
+
+### nginx routing table (in match priority order)
+
+| nginx block | Method restriction | Proxies to | Path rewrite |
+|---|---|---|---|
+| `= /api/events` | — | Fastify :3000/events | strips `/api` |
+| `= /api/auth/login` | — | Fastify :3000/auth/login | strips `/api` |
+| `/api/auth/` | — | .NET :5100/api/auth/ | keeps `/api/auth/` |
+| `/dotnet-api/` | — | .NET :5100/ | strips `/dotnet-api` |
+| `^~ /api/contacts` | — | .NET :5100 | keeps full path |
+| `/api/` | — | Fastify :3000/ | strips `/api` |
+| `/` | — | Static files | SPA fallback |
+
+### Three frontend fetch clients
+
+| Client | Dev proxy env var | Dev default | Prod base URL (injected by nginx) |
+|---|---|---|---|
+| `crmFetch` (vApi) | `VITE_API_TARGET` | `host.docker.internal:3000` | `window.VELOCITY_API_BASE = "/api"` |
+| `portfolioFetch` | `VITE_PORTFOLIO_TARGET` | `host.docker.internal:3001` | `window.VELOCITY_PORTFOLIO_API_BASE` |
+| `dotnetFetch` (vDotnetApi) | `VITE_DOTNET_API_TARGET` | `host.docker.internal:5225` | `window.VELOCITY_DOTNET_API_BASE = "/dotnet-api"` |
+
+Mike's `.env.local` for frontend-only dev (points all APIs at staging):
+```
+VITE_API_TARGET=http://172.18.56.46:3000
+VITE_PORTFOLIO_TARGET=http://172.18.56.46:3001
+VITE_DOTNET_API_TARGET=http://172.18.56.46:5100
+```
+
+### Data layer
+
+- **Single PostgreSQL DB** (`velocity` on `localhost:5432`)
+- Both .NET (Dapper) and Fastify (Drizzle ORM) read/write the **same physical tables**
+- .NET **owns** schema migrations — `MigrationRunner.cs` applies SQL files from `dotnet-api/src/VelocityCRM.Data/Migrations/`
+- Elasticsearch is **not in active use** — contacts now read from PostgreSQL. ES config is kept for future Phase 3 sync layer
+
+---
+
+## Section 2: Authentication Flow
+
+### Login → token → API calls
+
+```
+1. Browser  →  POST /api/auth/login  →  Fastify (port 3000)
+              { email, password }
+              ← { token: "<HS256 JWT>", user: { id, orgId, name, email, role } }
+
+2. Browser stores token in Zustand auth store (persisted to localStorage)
+
+3. Every API call attaches:
+   Authorization: Bearer <token>
+
+4. .NET validates JWT:
+   - Algorithm: HS256
+   - Secret:    shared with Fastify (env Jwt__Secret)
+   - Issuer:    "velocity-crm"
+   - Audience:  "velocity-crm"
+   - Sub claim: agentId (Guid)
+   - org_id claim: orgId (Guid)
+
+5. 401 from any backend → Zustand logout() → redirect to /login
+   No silent refresh. Token lifetime: 7 days.
+```
+
+### Dev mode bypass (Fastify only — NOT .NET in production)
+
+When `import.meta.env.DEV === true` (Vite dev server), the frontend also sends:
+```
+X-Dev-Org-Id:   5c274a55-c486-4427-91f8-10daefce9021
+X-Dev-Agent-Id: 41b102b3-2799-42af-9661-963dbc5d8108
+```
+Fastify's dev middleware accepts these as a substitute for JWT.
+**.NET in Production ignores these headers** — JWT required.
+
+### Known risks to be aware of
+- No token refresh mechanism — sessions expire after 7 days silently
+- Swagger UI is publicly accessible at `/swagger` on .NET (no auth gate)
+- nginx does not strip `X-Dev-*` headers before forwarding to .NET
+
+---
+
+## Section 3: API Conventions
+
+### Response envelopes
+
+Both backends return data but in different shapes. The frontend's `unwrapList()`
+handles all of them:
+
+| Backend | Typical list shape | Single item |
+|---|---|---|
+| .NET (Paged) | `{ items: [...], total, from, to }` | plain object |
+| Fastify | `{ data: [...] }` or bare `[...]` | plain object |
+| `unwrapList()` handles | `Array`, `{items}`, `{data}` | — |
+
+Always return `{ items, total }` from .NET list endpoints. Always return `{ data }` from Fastify list endpoints.
+
+### Field naming rules
+
+| Frontend field | Wire field (API) | Notes |
+|---|---|---|
+| `c.tags` | `tagLabels` | `contactToApi()` maps this |
+| `c.groups` | `groupLabels` | `contactToApi()` maps this |
+| `a.cid` | `contactId` | `activityToApi()` maps this |
+| `a.t` | `type` | `activityToApi()` maps this |
+| `a.sub` | `subtype` | `activityToApi()` maps this |
+| `a.m` | `message` | `activityToApi()` maps this |
+| `a.l` | `location` | `activityToApi()` maps this |
+| `displayAs: 'individual'` | `displayAs: 'person'` | `contactToApi()` maps this |
+| `status: 'None'` | `status: ''` | `contactToApi()` maps this |
+| `contactId` | `string` (not Guid) | migration 0021 changed all FK columns to TEXT |
+
+All JSON is **camelCase** from both backends. .NET uses `System.Text.Json`
+default camelCase policy. Fastify uses Drizzle camelCase column mapping.
+
+### DateOnly and Dapper
+
+.NET models use `DateOnly?` for `birthday`, `addedDate`, `lastContact`.
+Dapper does not support `DateOnly` natively. **Custom handlers are registered
+in `Program.cs`** (`DateOnlyHandler` and `NullableDateOnlyHandler`).
+Any new model that adds `DateOnly` fields automatically benefits from these.
+Do NOT use raw `DateTime` for date-only fields — use `DateOnly`.
+
+### Error codes
+
+| Code | Meaning | Action |
+|---|---|---|
+| 400 | Validation failed (Zod/model binding) | Fix request body |
+| 401 | Auth failed or expired | Frontend auto-logs out |
+| 404 | Resource not found | Expected — handle gracefully |
+| 405 | Wrong HTTP method | Check `[HttpPatch]` vs `[HttpPut]` in .NET |
+| 500 | Unhandled server exception | Check service logs |
+
+---
+
+## Section 4: Data Ownership
+
+### Who owns what
+
+| Entity | Primary API | DB table(s) | Notes |
+|---|---|---|---|
+| Contacts | **.NET** | `contacts` | nginx routes `^~ /api/contacts` → .NET |
+| People (sub-persons) | **Fastify** (read) / .NET (write via contact) | `people` | `GET /api/people` → Fastify; `POST /api/contacts/:id/people` → .NET |
+| Activities | **Fastify** | `activities` | Full CRUD via Fastify; UUID contact IDs supported |
+| Tasks | **.NET** | `tasks` | `/dotnet-api/api/tasks` |
+| Deals | **.NET** | `deals` | `/dotnet-api/api/deals` |
+| Notes | **.NET** | `contact_notes` | `/dotnet-api/api/contacts/:id/notes` |
+| Campaigns | **.NET** | campaign data via mailer | `/dotnet-api/api/contacts/:id/campaigns` |
+| Auth / JWT | **Fastify** (issue) + **.NET** (validate) | `auth.credentials`, `auth.refresh_tokens` | Shared secret |
+| Social publishing | **Fastify** | `social_posts`, `social_accounts` | BullMQ async jobs |
+| Sync (Google/Outlook) | **Fastify** | `dismissed_provider_contacts` | Complex stateful flow |
+| Portfolio (saved listings) | **Portfolio API** (port 3001) | separate `portfolio` DB | `portfolioFetch` client |
+
+### Dual-write gap (known, intentional for now)
+
+People sub-records are written by **both** Fastify (`POST /contacts/:id/people`) and .NET (`POST /api/contacts/:id/people`). Both write to the same `people` table. This is intentional until the migration to .NET is complete. Do NOT add a third write path.
+
+### Migration convention
+
+Every schema change must be a numbered SQL file in:
+```
+dotnet-api/src/VelocityCRM.Data/Migrations/0NNN_description.sql
+```
+Migrations are applied automatically on .NET startup via `MigrationRunner.cs`.
+The deploy script runs `--migrate-only` before starting the service.
+Always wrap in `BEGIN; ... COMMIT;` and use `IF NOT EXISTS` for idempotency.
+Always add an entry to `schema_migrations` at the end.
+
+---
+
+## Section 5: PR Notes Template
+
+### Instruction to Mike's Claude
+
+**On every PR Mike submits that touches any of the following — API routes, DB schema, response shapes, auth, nginx config, field names — you MUST generate the block below in full. Fill every field. Never write "N/A" without a reason. Never abbreviate.**
+
+Trigger conditions:
+- Any change to `crm/api/src/routes/**`
+- Any change to `dotnet-api/src/**`
+- Any change to `crm/app/src/api/client.ts`
+- Any change to `crm/db/migrations/**`
+- Any change to `dotnet-api/src/VelocityCRM.Data/Migrations/**`
+- Any change to `docs/velocity-domain.conf` or nginx config
+
+---
+
+```markdown
+## Backend Notes
+
+### API changes
+<!-- List every new, modified, or removed endpoint -->
+| Change | Method | Path | Service | Notes |
+|--------|--------|------|---------|-------|
+| Added   | GET  | /api/contacts/lookup/sources | .NET | Returns distinct sources from contacts table |
+| ...     | ...  | ...  | ...     | ...  |
+
+### Database changes
+- **New tables/columns:** [describe or "none"]
+- **Migration file:** [filename or "none"]
+- **Migration is idempotent:** [yes/no — uses IF NOT EXISTS + ON CONFLICT]
+- **Seed data impact:** [does this break existing test contacts/activities? describe]
+
+### nginx routing
+- **New paths needing a location block:** [describe or "none"]
+- **Deployment order dependency:** [nginx must be reloaded AFTER / BEFORE service restart? describe]
+
+### Frontend ↔ Backend contract
+- **New fields sent by frontend:** [list field names and types, or "none"]
+- **New fields returned to frontend:** [list, note camelCase]
+- **Field name mappings required** (contactToApi / activityToApi): [describe or "none"]
+- **Breaking change to existing callers:** [yes/no — if yes, which files break and how]
+- **unwrapList() envelope:** [which shape does this endpoint return: {items}, {data}, or bare array]
+
+### Auth / CORS
+- **New origin needed in .NET CORS policy:** [hostname or "none"]
+- **New scope or claim required:** [describe or "none"]
+- **Works with Fastify-issued JWT:** [yes/no — confirm same secret/issuer/audience]
+
+### Backend checklist
+- [ ] JWT Bearer token accepted on new endpoints (tested with real login token)
+- [ ] CORS preflight (OPTIONS) returns 204 for new endpoints from velocity.gabriels.net
+- [ ] `contactId` is `string?` not `Guid?` on any new endpoint that accepts a contact filter
+- [ ] `DateOnly` fields use registered Dapper handler (no raw parameter binding)
+- [ ] Response envelope matches `unwrapList()` expectations
+- [ ] Migration is wrapped in `BEGIN/COMMIT`, uses `IF NOT EXISTS`, inserts into `schema_migrations`
+- [ ] No new direct DB writes to tables owned by the other service (see data ownership table)
+```
+
+---
+
+## Quick Reference Card
+
+```
+Login:            POST /api/auth/login              → Fastify
+Contacts list:    GET  /api/contacts                → .NET
+Contact detail:   GET  /api/contacts/:id            → .NET
+Update contact:   PATCH /api/contacts/:id           → .NET
+Delete contact:   DELETE /api/contacts/:id          → .NET
+People (list):    GET  /api/people                  → Fastify
+Add person:       POST /api/contacts/:id/people     → .NET
+Activities:       GET/POST /api/activities          → Fastify
+Tasks:            GET/POST /dotnet-api/api/tasks    → .NET
+Deals:            GET/POST /dotnet-api/api/deals    → .NET
+Notes:            GET/POST /dotnet-api/api/contacts/:id/notes → .NET
+Bulk status:      POST /api/contacts/bulk/status   → .NET
+Sources lookup:   GET  /api/contacts/lookup/sources → .NET
+Tags lookup:      GET  /api/contacts/lookup/tags    → .NET
+
+Staging server:   172.18.56.46
+.NET port:        5100  (prod)  / 5225 (local dev)
+Fastify port:     3000
+Portfolio port:   3001
+```
+
+---
+
+*Last updated: 2026-06-03 — Jeya*
