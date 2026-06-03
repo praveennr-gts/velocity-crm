@@ -111,10 +111,10 @@ function useContactsData() {
     queryFn: async (): Promise<{ contacts: ContactRow[]; activities: ActivityMap }> => {
       try {
         const [contactsRes, activitiesRes] = await Promise.all([
-          vApi.getContacts({ from: 0, to: 500 }),
+          vDotnetApi.getContacts({ from: 0, to: 500 }),
           vApi.getActivities({ limit: 1000 }),
         ]);
-        const contacts = (contactsRes as unknown as { items?: ContactRow[] }).items ?? [];
+        const contacts = (contactsRes.items ?? []) as unknown as ContactRow[];
         const flat = (activitiesRes as { data?: Array<Record<string, unknown>> }).data ?? [];
         const activities: ActivityMap = {};
         for (const raw of flat) {
@@ -123,7 +123,6 @@ function useContactsData() {
           if (!cid) continue;
           (activities[cid] ||= []).push(a as never);
         }
-        // Fallback to seed when API has no contacts (same pattern as Dashboard).
         if (contacts.length === 0) return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES };
         return { contacts, activities };
       } catch {

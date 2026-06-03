@@ -99,14 +99,16 @@ function useContactById(id?: string) {
       // Try the real backend first. Fall back to seed when 404s or
       // empty — same pattern as Dashboard.
       try {
-        const c = await vApi.getContact(id) as ContactRow | null;
-        const acts = await vApi.getActivities({ contactId: id, limit: 200 });
+        const [c, acts] = await Promise.all([
+          vDotnetApi.getContact(id),
+          vApi.getActivities({ contactId: id, limit: 200 }),
+        ]);
         const data = (acts as { data?: ActivityRow[] }).data ?? [];
-        if (c) return { contact: c, activities: data };
+        if (c) return { contact: c as unknown as ContactRow, activities: data };
       } catch {
         // fall through
       }
-      // Seed lookup
+      // Seed fallback
       const sc = SEED_CONTACTS.find((x) => x.id === id);
       const sa = SEED_ACTIVITIES[id] || [];
       return { contact: sc || null, activities: sa };

@@ -134,6 +134,31 @@ async function dotnetFetch(path: string, init: RequestInit = {}): Promise<unknow
   return res.json();
 }
 
+// ── .NET Contact types ──────────────────────────────────────────────────────
+export interface ApiContactPerson {
+  id: string; contactId: string; role?: string;
+  name?: string; email?: string; phone1?: string; phone1Type?: string;
+  phone2?: string; company?: string; title?: string;
+  address?: string; city?: string; state?: string; zip?: string;
+  sortOrder: number;
+}
+export interface ApiContactRecord {
+  id: string; orgId: string; agentId?: string;
+  displayAs: string; name: string; firstName?: string; lastName?: string;
+  email?: string; phone1?: string; phone1Type?: string;
+  phone2?: string; company?: string; title?: string;
+  address?: string; city?: string; state?: string; zip?: string;
+  status?: string; source?: string; score: number; notes?: string;
+  types: string[]; tagLabels: string[]; groupLabels: string[];
+  createdAt: string; updatedAt: string;
+  people?: ApiContactPerson[];
+  emails?: unknown[]; phones?: unknown[]; addresses?: unknown[];
+  tags?: unknown[]; contactTypes?: unknown[];
+}
+export interface ApiContactsPage {
+  items: ApiContactRecord[]; total: number; from: number; to: number;
+}
+
 export interface ApiTask {
   id: string;
   title: string;
@@ -171,6 +196,29 @@ export interface ApiContactCampaign {
 }
 
 export const vDotnetApi = {
+  // ── Contacts ────────────────────────────────────────────────────────────────
+  getContacts: async (params: { from?: number; to?: number; search?: string; status?: string } = {}): Promise<ApiContactsPage> => {
+    const qs = new URLSearchParams();
+    if (params.from   != null) qs.set('from',   String(params.from));
+    if (params.to     != null) qs.set('to',     String(params.to));
+    if (params.search)         qs.set('search', params.search);
+    if (params.status)         qs.set('status', params.status);
+    const raw = await dotnetFetch(`/api/contacts${qs.toString() ? '?' + qs.toString() : ''}`);
+    return raw as ApiContactsPage;
+  },
+  getContact: async (id: string): Promise<ApiContactRecord | null> => {
+    try {
+      const raw = await dotnetFetch(`/api/contacts/${encodeURIComponent(id)}`);
+      return raw as ApiContactRecord;
+    } catch { return null; }
+  },
+  updateContact: (id: string, patch: Partial<ApiContactRecord>) =>
+    dotnetFetch(`/api/contacts/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  createContact: (data: Partial<ApiContactRecord>) =>
+    dotnetFetch('/api/contacts', { method: 'POST', body: JSON.stringify(data) }) as Promise<ApiContactRecord>,
+  deleteContact: (id: string) =>
+    dotnetFetch(`/api/contacts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
   getTasks: async (params: { contactId?: string; limit?: number } = {}): Promise<ApiTask[]> => {
     const qs = new URLSearchParams();
     if (params.contactId) qs.set('contactId', params.contactId);
