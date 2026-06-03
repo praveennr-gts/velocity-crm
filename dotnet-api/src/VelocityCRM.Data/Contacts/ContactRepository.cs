@@ -785,6 +785,20 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
         return await conn.QueryAsync<ContactStatusDef>(Sql.GetStatusDefs, new { OrgId = orgId });
     }
 
+    public async Task<IEnumerable<string>> GetDistinctSourcesAsync(Guid orgId, Guid agentId)
+    {
+        using var conn = factory.Create();
+        return await conn.QueryAsync<string>("""
+            SELECT DISTINCT source FROM contacts
+            WHERE  org_id   = @OrgId
+              AND  agent_id = @AgentId
+              AND  deleted_at IS NULL
+              AND  source IS NOT NULL
+              AND  source <> ''
+            ORDER BY source
+            """, new { OrgId = orgId, AgentId = agentId });
+    }
+
     // ── Bulk ───────────────────────────────────────────────────────────────────
 
     public async Task<int> BulkUpdateStatusAsync(Guid orgId, IEnumerable<Guid> ids, string status)

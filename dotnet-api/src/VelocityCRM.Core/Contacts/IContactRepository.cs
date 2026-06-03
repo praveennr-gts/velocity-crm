@@ -62,6 +62,7 @@ public interface IContactRepository
     Task<IEnumerable<ContactTypeDef>> GetTypeDefsAsync(Guid orgId);
     Task<IEnumerable<ContactRelationshipType>> GetRelationshipTypesAsync();
     Task<IEnumerable<ContactStatusDef>> GetStatusDefsAsync(Guid orgId);
+    Task<IEnumerable<string>> GetDistinctSourcesAsync(Guid orgId, Guid agentId);
 
     // ── Household sub-people (people table) ───────────────────────────────────
     Task<IEnumerable<ContactPerson>> GetPeopleAsync(Guid contactId);

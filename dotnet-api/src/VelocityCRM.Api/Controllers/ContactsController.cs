@@ -570,6 +570,14 @@ public class ContactsController(IContactService svc, IContactRepository repo, IC
     public async Task<IActionResult> GetStatusDefs()
         => Ok(await repo.GetStatusDefsAsync(OrgId));
 
+    [HttpGet("lookup/sources")]
+    [ProducesResponseType(200)]
+    public async Task<IActionResult> GetSources()
+    {
+        var sources = (await repo.GetDistinctSourcesAsync(OrgId, AgentId)).ToList();
+        return Ok(sources.Select((s, i) => new { id = $"source-{s}", key = s, name = s, sortOrder = i }));
+    }
+
     // ── Bulk ───────────────────────────────────────────────────────────────────
 
     [HttpPost("bulk/status")]
