@@ -5,6 +5,8 @@
 import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import L from 'leaflet';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 import { Ic } from '../components/Ic';
 import { TXT, TXTSUB, TXTNAME } from '../lib/constants';
 import {
@@ -643,12 +645,11 @@ const PDF_MAX_OTHER = 30;
 const pdfSlug = (s: string) => String(s || 'listing').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'listing';
 const pdfDateStamp = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`; };
 const pdfRenderPagesToDoc = async (pages: Element[]) => {
-  const { jsPDF } = (window as any).jspdf;
   const doc = new jsPDF({ unit: 'pt', format: 'letter', orientation: 'portrait' });
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
   for (let i = 0; i < pages.length; i++) {
-    const canvas = await (window as any).html2canvas(pages[i], { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
+    const canvas = await html2canvas(pages[i] as HTMLElement, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
     const img = canvas.toDataURL('image/jpeg', 0.92);
     if (i > 0) doc.addPage();
     doc.addImage(img, 'JPEG', 0, 0, W, H, undefined, 'FAST');
@@ -695,7 +696,6 @@ export function PrintMarketingPane({ contact, selectedListings, onRemove, onAdd,
     if (!n) { window.alert('Select at least one listing before downloading.'); return; }
     const cap = template === 'complete' ? PDF_MAX_COMPLETE : PDF_MAX_OTHER;
     if (n > cap) { window.alert(`This template allows up to ${cap} listings per export.`); return; }
-    if (!(window as any).jspdf || !(window as any).html2canvas) { window.alert('PDF library failed to load. Check your network and reload.'); return; }
     setPdfBusy(true);
     try {
       const root = printAreaRef.current || document.querySelector('.pm-print-area');
@@ -1247,7 +1247,6 @@ export function TourPane(props: TourPaneProps): React.JSX.Element {
   const handleDownloadPdf = async () => {
     if (pdfBusy) return;
     if (!orderedListings.length) { window.alert('Add at least one listing before downloading.'); return; }
-    if (!(window as any).jspdf || !(window as any).html2canvas) { window.alert('PDF library failed to load. Check your network and reload.'); return; }
     setPdfBusy(true);
     try {
       const root = printAreaRef.current;

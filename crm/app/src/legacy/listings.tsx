@@ -16,6 +16,8 @@ import ListingDetailOverlay from './listing-detail-overlay';
 import { TXT, TXTSUB, TXTNAME, DD_WRAP_OPEN } from '../lib/constants';
 import { PFLIO_CFG, QUICK_ACTS } from '../lib/listings-constants';
 import { uid, deriveActivityStatus, LST_STAT_CLR, LST_THUMB_BGCLR, mkL, LISTING_DATA, LD_PP, CARD } from '../lib/listings-data';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 const LISTING_IMGS=[
   "https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
   "https://images.pexels.com/photos/106399/pexels-photo-106399.jpeg?auto=compress&cs=tinysrgb&w=84&h=60&fit=crop",
@@ -748,12 +750,11 @@ const PDF_MAX_OTHER=30;
 const pdfSlug=(s)=>String(s||"listing").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"listing";
 const pdfDateStamp=()=>{const d=new Date();const p=n=>String(n).padStart(2,"0");return`${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`;};
 const pdfRenderPagesToDoc=async(pages)=>{
-  const {jsPDF}=window.jspdf;
   const doc=new jsPDF({unit:"pt",format:"letter",orientation:"portrait"});
   const W=doc.internal.pageSize.getWidth();
   const H=doc.internal.pageSize.getHeight();
   for(let i=0;i<pages.length;i++){
-    const canvas=await window.html2canvas(pages[i],{scale:2,useCORS:true,backgroundColor:"#ffffff",logging:false});
+    const canvas=await html2canvas(pages[i],{scale:2,useCORS:true,backgroundColor:"#ffffff",logging:false});
     const img=canvas.toDataURL("image/jpeg",0.92);
     if(i>0)doc.addPage();
     doc.addImage(img,"JPEG",0,0,W,H,undefined,"FAST");
@@ -799,7 +800,6 @@ const handleDownloadPdf=async()=>{
   if(!n){window.alert("Select at least one listing before downloading.");return;}
   const cap=template==="complete"?PDF_MAX_COMPLETE:PDF_MAX_OTHER;
   if(n>cap){window.alert(`This template allows up to ${cap} listings per export.`);return;}
-  if(!window.jspdf||!window.html2canvas){window.alert("PDF library failed to load. Check your network and reload.");return;}
   setPdfBusy(true);
   try{
     const root=printAreaRef.current||document.querySelector(".pm-print-area");
@@ -2514,7 +2514,6 @@ const printAreaRef=useRef(null);
 const handleDownloadPdf=async()=>{
   if(pdfBusy)return;
   if(!orderedListings.length){window.alert("Add at least one listing before downloading.");return;}
-  if(!window.jspdf||!window.html2canvas){window.alert("PDF library failed to load. Check your network and reload.");return;}
   setPdfBusy(true);
   try{
     const root=printAreaRef.current;
