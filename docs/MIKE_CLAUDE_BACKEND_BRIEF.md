@@ -280,7 +280,66 @@ Trigger conditions:
 - [ ] Response envelope matches `unwrapList()` expectations
 - [ ] Migration is wrapped in `BEGIN/COMMIT`, uses `IF NOT EXISTS`, inserts into `schema_migrations`
 - [ ] No new direct DB writes to tables owned by the other service (see data ownership table)
+
+**Frontend tech stack (scan every PR regardless of backend impact):**
+- [ ] No new `<script src="http...">` CDN tags in HTML files
+- [ ] No `window.*` globals used to access third-party libraries
+- [ ] No new `as any` overuse (flag if > 3 in a new file)
+- [ ] No new files > 800 lines (flag for split if adding new)
+- [ ] No hardcoded IP addresses or absolute API URLs in fetch calls
+- [ ] New npm packages declared in PR notes with rationale
 ```
+
+---
+
+## Section 6: Frontend Tech Stack Rules
+
+The React app (`crm/app`) is a **self-contained Vite + TypeScript + React 19**
+application. It must not depend on external HTML files, CDN scripts, or window
+globals for third-party libraries.
+
+### Hard rules — flag any violation in a PR review
+
+| Rule | Wrong | Right |
+|---|---|---|
+| Third-party libraries | `<script src="https://cdn...">` in HTML | `npm install <pkg>` + ES import |
+| Library access | `window.jsPDF`, `window.html2canvas`, `window.L` | `import jsPDF from 'jspdf'` |
+| TypeScript types | `useState<any>('')` | `useState<string>('')` or proper type |
+| New HTML files | Adding standalone `.html` pages | Not allowed in `crm/app/` — SPA only |
+| Inline styles on new components | Large `style={{ ... }}` blocks on new components | CSS classes or existing design tokens |
+| DOM manipulation | `document.querySelector(...)` | React refs (`useRef`) |
+| Hardcoded URLs/secrets | `fetch('http://172.18.x.x/...')` | Use `vApi`/`vDotnetApi`/`vPortfolioApi` |
+| Very large single files | Component file > 800 lines (new file) | Split into sub-components |
+
+### Allowed exceptions
+
+- `window.vApi`, `window.vSocialApi`, `window.React` etc. in `main.tsx` —
+  intentional compatibility bridges for legacy JSX ports. Do not remove.
+- Existing large legacy ports (`ListingMarketingPanes.tsx`, `social-marketing.tsx`) —
+  these are verbatim ports from JSX; splitting them is a separate refactor task.
+- `window.L` in existing legacy files until Alex's CDN cleanup PR is merged.
+
+### New npm package policy
+
+Any PR that adds a new `npm install <pkg>` must declare it in the PR notes:
+
+```
+**New npm dependencies:**
+- `jspdf@2.5.1` — PDF export for Tour/Print panes (replaces CDN)
+- Rationale: removes CDN dependency, enables tree-shaking
+```
+
+### Trigger: always run this check on every PR
+
+Regardless of whether the PR touches backend files, scan every PR diff for:
+
+1. `<script src="http` in any `.html` file
+2. `window\.[a-zA-Z]` in `.tsx`/`.ts` files (excluding `window.location`, `window.open`, `window.alert`, `window.confirm`, `window.addEventListener`, `window.dispatchEvent`, `window.VELOCITY_`, `window.vApi`, `window.vSocialApi`, `window.vPortfolioApi`, `window.vListingsApi`, `window.vDotnetApi`, `window.React`, `window.ReactDOM`, `window.ConfirmModal`, `window.EmailComposer`, `window.ActivityModalShared`, `window.InboxPage`, `window.LISTING_DATA`, `window.__velocity`, `window.emailProvider`)
+3. `as any` more than 3 times in a new file
+4. New files > 800 lines
+5. Hardcoded IP addresses or absolute URLs in fetch/axios calls
+
+If any of these are found: list them in the review as **Tech Stack flags** before approving the PR.
 
 ---
 
