@@ -202,6 +202,30 @@ Always add an entry to `schema_migrations` at the end.
 
 ## Section 5: PR Notes Template
 
+### Where to store the notes
+
+Every PR that triggers backend notes must create a file at:
+```
+docs/PR/<pr-number>.md
+```
+
+Examples: `docs/PR/12.md`, `docs/PR/13.md`
+
+**Steps:**
+1. Mike submits the PR on GitHub
+2. Mike pastes the PR number + diff into his Claude
+3. Claude generates the backend notes block (see template below)
+4. Claude creates `docs/PR/<number>.md` with that content
+5. Mike commits the file to the same PR branch and pushes
+
+This keeps every PR's backend impact permanently version-controlled alongside
+the code. Jeya can open `docs/PR/12.md` at any time to understand exactly
+what PR 12 changed on the backend without reading the full diff.
+
+Use the template in `docs/PR/_TEMPLATE.md` as the starting point.
+
+---
+
 ### Instruction to Mike's Claude
 
 **On every PR Mike submits that touches any of the following — API routes, DB schema, response shapes, auth, nginx config, field names — you MUST generate the block below in full. Fill every field. Never write "N/A" without a reason. Never abbreviate.**
