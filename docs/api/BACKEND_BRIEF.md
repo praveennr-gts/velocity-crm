@@ -306,6 +306,7 @@ globals for third-party libraries.
 | Library access | `window.jsPDF`, `window.html2canvas`, `window.L` | `import jsPDF from 'jspdf'` |
 | TypeScript types | `useState<any>('')` | `useState<string>('')` or proper type |
 | New HTML files | Adding standalone `.html` pages | Not allowed in `crm/app/` — SPA only |
+| Modifying `index.html` beyond meta/fonts | Adding `<script>`, `<style>`, or `<link>` to `crm/app/index.html` | Only `<meta>`, font `<link>`, `<title>`, and `<div id="root">` allowed — all JS via npm |
 | Inline styles on new components | Large `style={{ ... }}` blocks on new components | CSS classes or existing design tokens |
 | DOM manipulation | `document.querySelector(...)` | React refs (`useRef`) |
 | Hardcoded URLs/secrets | `fetch('http://172.18.x.x/...')` | Use `vApi`/`vDotnetApi`/`vPortfolioApi` |
@@ -333,7 +334,8 @@ Any PR that adds a new `npm install <pkg>` must declare it in the PR notes:
 
 Regardless of whether the PR touches backend files, scan every PR diff for:
 
-1. `<script src="http` in any `.html` file
+1. Any modification to `crm/app/index.html` beyond `<meta>`, font `<link>`, `<title>` — flag immediately
+2. `<script src="http` in any `.html` file
 2. `window\.[a-zA-Z]` in `.tsx`/`.ts` files (excluding `window.location`, `window.open`, `window.alert`, `window.confirm`, `window.addEventListener`, `window.dispatchEvent`, `window.VELOCITY_`, `window.vApi`, `window.vSocialApi`, `window.vPortfolioApi`, `window.vListingsApi`, `window.vDotnetApi`, `window.React`, `window.ReactDOM`, `window.ConfirmModal`, `window.EmailComposer`, `window.ActivityModalShared`, `window.InboxPage`, `window.LISTING_DATA`, `window.__velocity`, `window.emailProvider`)
 3. `as any` more than 3 times in a new file
 4. New files > 800 lines
