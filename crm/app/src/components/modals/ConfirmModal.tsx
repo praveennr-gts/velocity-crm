@@ -12,7 +12,7 @@
 
 import { useEffect, type ReactNode } from 'react';
 import { Ic, type IcName } from '../Ic';
-import { TXT, TXTSUB } from '../../lib/constants';
+import { TXTSUB } from '../../lib/constants';
 
 export interface ConfirmModalProps {
   open: boolean;
@@ -24,10 +24,11 @@ export interface ConfirmModalProps {
   message?: string;
   destructive?: boolean;
   children?: ReactNode;
+  zIndex?: number;
 }
 
 export default function ConfirmModal({
-  open, onClose, onConfirm, iconName, title, itemName, message, destructive, children,
+  open, onClose, onConfirm, iconName, title, itemName, message, destructive, children, zIndex,
 }: ConfirmModalProps) {
   useEffect(() => {
     if (!open) return;
@@ -41,7 +42,7 @@ export default function ConfirmModal({
   const yesHover = destructive ? '#ef4444' : '#5a52e0';
   return (
     <div style={{
-      position: 'fixed', inset: 0, zIndex: 400,
+      position: 'fixed', inset: 0, zIndex: zIndex ?? 400,
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       background: 'rgba(0,0,0,.35)',
     }} onClick={onClose}>
@@ -76,7 +77,7 @@ export default function ConfirmModal({
           {itemName && (
             <div style={{
               fontSize: 12, fontWeight: 700,
-              color: destructive ? '#ef4444' : TXTSUB,
+              color: destructive ? '#ef4444' : '#5a52e0',
               letterSpacing: '.3px', marginBottom: 12,
             }}>{itemName}</div>
           )}
@@ -102,7 +103,7 @@ export default function ConfirmModal({
             cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s',
           }}
             onMouseEnter={(e) => { e.currentTarget.style.background = noHover; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = noHover; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = TXT; e.currentTarget.style.borderColor = '#d5d9e2'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d5d9e2'; }}
             onClick={onClose}>No</button>
           <button style={{
             height: 32, width: 72, padding: 0, borderRadius: 6,
@@ -112,7 +113,7 @@ export default function ConfirmModal({
             cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s',
           }}
             onMouseEnter={(e) => { e.currentTarget.style.background = yesHover; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = yesHover; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = TXT; e.currentTarget.style.borderColor = '#d5d9e2'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d5d9e2'; }}
             onClick={onConfirm}>Yes</button>
         </div>
       </div>

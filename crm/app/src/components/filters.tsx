@@ -19,7 +19,7 @@
 // string), (source string) — all just string[].
 
 import { useRef, useState, useEffect, useMemo } from 'react';
-import { Ic } from './Ic';
+import { Ic, type IcName } from './Ic';
 import { useDrop } from '../lib/useDrop';
 import SDot from './SDot';
 import { FmtMulti } from './cells';
@@ -102,9 +102,9 @@ export function StatusFilter({ selected, onChange }: { selected: string[]; onCha
   );
 }
 
-export function MultiFilter({ label, options, selected, onChange }: {
+export function MultiFilter({ label, icon, options, selected, onChange }: {
   label: string;
-  icon?: string;  // legacy passes an icon name; the original never used it inside the JSX, so we accept and ignore
+  icon?: IcName;  // restores the original's intent: it passes UserType/Tag/Globe at the call sites
   options: string[];
   selected: string[];
   onChange: (next: string[]) => void;
@@ -135,6 +135,7 @@ export function MultiFilter({ label, options, selected, onChange }: {
     <div className="fdd" ref={r}>
       <div className={'ftrig' + (o ? ' open' : '')} onClick={() => setO(!o)} onMouseEnter={() => setXHov(true)} onMouseLeave={() => setXHov(false)}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
+          {icon && <Ic name={icon} size={15} style={{ color: '#818cf8' }} />}
           {selected.length > 0 ? (
             <span style={{ fontSize: 12, color: TXT, overflow: 'hidden', flex: 1, minWidth: 0 }}>
               <FmtMulti items={selected} />

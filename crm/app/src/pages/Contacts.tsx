@@ -54,11 +54,11 @@ import GridView from '../components/GridView';
 import { StatusCell, MultiCell, SourceCell } from '../components/cells';
 import { StatusFilter, MultiFilter, SearchBox, type SbContact, type SearchResult } from '../components/filters';
 import ActivityModal from '../components/modals/ActivityModal';
-import ConfirmModal from '../components/modals/ConfirmModal';
 import ContactForm, { type ContactFormResult } from '../components/modals/ContactForm';
 import EmailComposer, { type EmailActivityRecord } from '../components/modals/EmailComposer';
 import SyncBoard, { SYNC_MODES, type SyncContact } from '../components/SyncBoard';
-import { type DeleteResult } from '../components/modals/DeleteContactModal';
+import DeleteContactModal, { type DeleteResult, type DcContact } from '../components/modals/DeleteContactModal';
+import ContactsBulkBar from '../components/ContactsBulkBar';
 import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES, COL_PAD } from '../lib/constants';
 import { fmtD, daysSince, snapScore } from '../lib/helpers';
 import { useDrop } from '../lib/useDrop';
@@ -299,6 +299,57 @@ export default function Contacts() {
     ...extraTags,
     ...contacts.flatMap((c) => ((c as { tags?: string[] }).tags) || []),
   ])).sort();
+
+  // ── Bulk actions (selection toolbar) ────────────────────────────────
+  // Fan the single-row handlers out across the selected set, persisting
+  // each via vApi then refreshing once. Ported in spirit from
+  // crm/js/contacts-page.jsx bulkSetStatus/Type/ApplyTags/ReplaceTags/Del
+  // (lines 395-416) — adapted to the new app's overlay + vApi layer.
+  const bulkSetStatus = async (s: string) => {
+    const v = s === 'None' ? '' : s;
+    const ids = [...sel];
+    setContactsOverlay((p) => { const n = { ...p }; ids.forEach((id) => { n[id] = { ...(n[id] || {}), status: v } as Partial<ContactRow>; }); return n; });
+    clearSel();
+    try { await Promise.all(ids.map((id) => vApi.updateContact(id, { status: v }))); refresh(); }
+    catch (e) { setToastMsg('Bulk status failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  // Type is multi-value: bulk Append (union) or Replace across the set.
+  const bulkSetTypesList = async (ids: string[], compute: (cur: string[]) => string[]) => {
+    const next: Record<string, string[]> = {};
+    ids.forEach((id) => { const c = contacts.find((x) => x.id === id); const cur = ((c as { types?: string[] })?.types) || []; next[id] = compute(cur); });
+    setContactsOverlay((p) => { const n = { ...p }; ids.forEach((id) => { n[id] = { ...(n[id] || {}), types: next[id] } as Partial<ContactRow>; }); return n; });
+    clearSel();
+    try { await Promise.all(ids.map((id) => vApi.updateContact(id, { types: next[id] }))); refresh(); }
+    catch (e) { setToastMsg('Bulk types failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const bulkApplyTypes = (ts: string[]) => bulkSetTypesList([...sel], (cur) => [...new Set([...cur, ...ts])]);
+  const bulkReplaceTypes = (ts: string[]) => bulkSetTypesList([...sel], () => [...ts]);
+  const bulkSetTagsList = async (ids: string[], compute: (cur: string[]) => string[]) => {
+    const next: Record<string, string[]> = {};
+    ids.forEach((id) => { const c = contacts.find((x) => x.id === id); const cur = ((c as { tags?: string[] })?.tags) || []; next[id] = compute(cur); });
+    setContactsOverlay((p) => { const n = { ...p }; ids.forEach((id) => { n[id] = { ...(n[id] || {}), tags: next[id] } as Partial<ContactRow>; }); return n; });
+    clearSel();
+    try { await Promise.all(ids.map((id) => vApi.updateContact(id, { tags: next[id] }))); refresh(); }
+    catch (e) { setToastMsg('Bulk tags failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const bulkApplyTags = (ts: string[]) => bulkSetTagsList([...sel], (cur) => [...new Set([...cur, ...ts])]);
+  const bulkReplaceTags = (ts: string[]) => bulkSetTagsList([...sel], () => [...ts]);
+  const bulkDel = async () => {
+    const ids = [...sel];
+    setDeletedIds((p) => { const n = new Set(p); ids.forEach((id) => n.add(id)); return n; });
+    setToastMsg(ids.length + ' Contact' + (ids.length !== 1 ? 's' : '') + ' deleted');
+    clearSel();
+    try { await Promise.all(ids.map((id) => vApi.deleteContact(id))); refresh(); }
+    catch (e) { setToastMsg('Bulk delete failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const delTag = async (t: string) => {
+    setExtraTags((p) => p.filter((x) => x !== t));
+    const affected = contacts.filter((c) => (((c as { tags?: string[] }).tags) || []).includes(t));
+    if (!affected.length) return;
+    setContactsOverlay((p) => { const n = { ...p }; affected.forEach((c) => { const cur = ((n[c.id]?.tags as string[] | undefined) ?? ((c as { tags?: string[] }).tags) ?? []); n[c.id] = { ...(n[c.id] || {}), tags: cur.filter((x) => x !== t) } as Partial<ContactRow>; }); return n; });
+    try { await Promise.all(affected.map((c) => vApi.updateContact(c.id, { tags: (((c as { tags?: string[] }).tags) || []).filter((x) => x !== t) }))); refresh(); }
+    catch (e) { setToastMsg('Delete tag failed: ' + (e instanceof Error ? e.message : '')); }
+  };
   const onQuickAction = (c: ContactRow, action: 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task') => {
     if (action === 'email') { setEmailModal({ contact: c }); return; }
     setActModal({ contact: c, action });
@@ -321,16 +372,28 @@ export default function Contacts() {
       refresh();
     } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
   };
-  const confirmDelete = async () => {
-    if (!delContact) return;
-    const id = delContact.id;
-    setDeletedIds((p) => new Set(p).add(id));
-    setToastMsg('Contact deleted');
+  // Dispatch the verbatim DeleteContactModal's result (matches the old
+  // cells.jsx delete modal): whole-contact delete, sub-person removal, or
+  // promote-new-primary-then-delete-old.
+  const handleDeleteResult = async (r: DeleteResult) => {
     setDelContact(null);
-    try { await vApi.deleteContact(id); refresh(); } catch (e) {
-      setToastMsg('Delete failed — restoring. ' + (e instanceof Error ? e.message : ''));
-      setDeletedIds((p) => { const n = new Set(p); n.delete(id); return n; });
-    }
+    try {
+      if (r.action === 'deleteContact') {
+        setDeletedIds((p) => new Set(p).add(r.contactId));
+        setToastMsg('Contact deleted');
+        await vApi.deleteContact(r.contactId);
+        refresh();
+      } else if (r.action === 'deletePerson') {
+        setToastMsg('Contact removed');
+        await vApi.deletePerson(r.personId);
+        refresh();
+      } else if (r.action === 'transferPrimary') {
+        setToastMsg('Primary deleted');
+        await vApi.updatePerson(r.newPrimaryId, { role: 'Primary', sortOrder: 0 });
+        if (r.oldPrimaryId) await vApi.deletePerson(r.oldPrimaryId);
+        refresh();
+      }
+    } catch (e) { setToastMsg('Delete failed: ' + (e instanceof Error ? e.message : '')); }
   };
 
   const togSort = (k: SortKey) => {
@@ -680,7 +743,7 @@ export default function Contacts() {
   );
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, paddingBottom: view !== 'sync' && sel.size > 0 ? 60 : 0 }}>
       {view !== 'sync' && (<>
       <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px', flexShrink: 0 }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -691,9 +754,9 @@ export default function Contacts() {
             onSelect={handleSearchSelect}
           />
           <StatusFilter selected={statusFilter} onChange={(v) => { setStatusFilter(v); setPage(1); }} />
-          <MultiFilter label="Type"   options={[...TYPES]}   selected={typeFilter}   onChange={(v) => { setTypeFilter(v); setPage(1); }} />
-          <MultiFilter label="Tags"   options={allTags}      selected={tagsFilter}   onChange={(v) => { setTagsFilter(v); setPage(1); }} />
-          <MultiFilter label="Source" options={allSources}   selected={sourceFilter} onChange={(v) => { setSourceFilter(v); setPage(1); }} />
+          <MultiFilter label="Type"   icon="UserType" options={[...TYPES]}   selected={typeFilter}   onChange={(v) => { setTypeFilter(v); setPage(1); }} />
+          <MultiFilter label="Tags"   icon="Tag"      options={allTags}      selected={tagsFilter}   onChange={(v) => { setTagsFilter(v); setPage(1); }} />
+          <MultiFilter label="Source" icon="Globe"    options={allSources}   selected={sourceFilter} onChange={(v) => { setSourceFilter(v); setPage(1); }} />
         </div>
       </div>
 
@@ -1125,16 +1188,31 @@ export default function Contacts() {
           onLog={handleActivitySaved}
         />
       )}
-      <ConfirmModal
-        open={!!delContact}
-        title="Delete Contact"
-        iconName="Users"
-        itemName={delContact?.displayAs === 'company' && delContact?.company ? delContact.company : delContact?.name}
-        message="This will remove the contact and all their activity history."
-        destructive
-        onClose={() => setDelContact(null)}
-        onConfirm={confirmDelete}
-      />
+      {delContact && (
+        <DeleteContactModal
+          contact={delContact as unknown as DcContact}
+          person={null}
+          onClose={() => setDelContact(null)}
+          onConfirm={handleDeleteResult}
+        />
+      )}
+      {view !== 'sync' && sel.size > 0 && (
+        <ContactsBulkBar
+          count={sel.size}
+          onClear={clearSel}
+          onStatus={bulkSetStatus}
+          onBulkApplyTypes={bulkApplyTypes}
+          onBulkReplaceTypes={bulkReplaceTypes}
+          onDelete={bulkDel}
+          statuses={STATUSES}
+          types={TYPES}
+          tags={allTags}
+          onAddTag={addTag}
+          onDeleteTag={delTag}
+          onBulkApplyTags={bulkApplyTags}
+          onBulkReplaceTags={bulkReplaceTags}
+        />
+      )}
       {toastMsg && (
         <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 1500 }}>
           <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />
