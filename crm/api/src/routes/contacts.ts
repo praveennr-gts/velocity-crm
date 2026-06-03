@@ -331,29 +331,6 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
     return { ...c, people, noteHistory: notes, tags, contactTypes };
   });
 
-  // ─── People list (all sub-people for this agent, optionally by contact) ─
-  f.get('/people', {
-    schema: { querystring: z.object({ contactId: z.string().uuid().optional() }) },
-  }, async (req) => {
-    const { orgId, agentId } = req.scope;
-    const { contactId } = req.query;
-
-    const conditions = [
-      eq(schema.contacts.orgId, orgId),
-      eq(schema.contacts.agentId, agentId),
-      isNull(schema.contacts.deletedAt),
-      isNull(schema.people.deletedAt),
-    ];
-    if (contactId) conditions.push(eq(schema.people.contactId, contactId));
-
-    const rows = await db.select({ person: schema.people })
-      .from(schema.people)
-      .innerJoin(schema.contacts, eq(schema.people.contactId, schema.contacts.id))
-      .where(and(...conditions))
-      .orderBy(asc(schema.people.sortOrder));
-
-    return { data: rows.map(r => r.person) };
-  });
 
   // ─── Create ────────────────────────────────────────────────────────────
   f.post('/contacts', { schema: { body: CreateBody } }, async (req, reply) => {
