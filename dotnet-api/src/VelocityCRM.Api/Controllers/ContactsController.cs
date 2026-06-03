@@ -88,6 +88,7 @@ public class ContactsController(IContactService svc, IContactRepository repo, IC
     }
 
     /// <summary>Update contact fields (partial — only supplied fields are changed).</summary>
+    [HttpPatch("{id:guid}")]
     [HttpPut("{id:guid}")]
     [ProducesResponseType(typeof(Contact), 200)]
     [ProducesResponseType(404)]
@@ -211,6 +212,7 @@ public class ContactsController(IContactService svc, IContactRepository repo, IC
         return Ok(await repo.AddPersonAsync(person));
     }
 
+    [HttpPatch("{id:guid}/people/{personId:guid}")]
     [HttpPut("{id:guid}/people/{personId:guid}")]
     [ProducesResponseType(typeof(ContactPerson), 200)]
     [ProducesResponseType(404)]
