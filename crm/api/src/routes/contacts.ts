@@ -14,7 +14,7 @@
 import type { FastifyInstance } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { and, desc, eq, isNull, sql, asc } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql, asc, or, ilike, count } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
 import {
@@ -127,25 +127,23 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
 
   f.get('/contacts/lookup/tags', async (req) => {
     const { orgId, agentId } = req.scope;
-    // Pull unique tags from ES — covers all 749K legacy contacts, not just Postgres rows.
-    const agentExternalId = await getAgentExternalId(agentId);
-    const labels = await esAggTerms(agentExternalId, agentId, 'tags', 2000, req.log);
-    const tags = labels
-      .sort((a, b) => a.localeCompare(b))
-      .map((label, i) => ({
-        id: `tag-${label}`, key: label, name: label, orgId,
-        isCompanyTag: false, isRestricted: false, sortOrder: i,
-      }));
-    return tags;
+    const rows = await db.select({ tagLabels: schema.contacts.tagLabels })
+      .from(schema.contacts)
+      .where(and(eq(schema.contacts.orgId, orgId), eq(schema.contacts.agentId, agentId), isNull(schema.contacts.deletedAt)));
+    const labels = [...new Set(rows.flatMap(r => r.tagLabels))].sort();
+    return labels.map((label, i) => ({
+      id: `tag-${label}`, key: label, name: label, orgId,
+      isCompanyTag: false, isRestricted: false, sortOrder: i,
+    }));
   });
 
   f.get('/contacts/lookup/sources', async (req) => {
-    const { agentId } = req.scope;
-    const agentExternalId = await getAgentExternalId(agentId);
-    const labels = await esAggTerms(agentExternalId, agentId, 'source', 200, req.log);
-    return labels.filter(Boolean).sort((a, b) => a.localeCompare(b)).map((label, i) => ({
-      id: `source-${label}`, key: label, name: label, sortOrder: i,
-    }));
+    const { orgId, agentId } = req.scope;
+    const rows = await db.select({ source: schema.contacts.source })
+      .from(schema.contacts)
+      .where(and(eq(schema.contacts.orgId, orgId), eq(schema.contacts.agentId, agentId), isNull(schema.contacts.deletedAt)));
+    const labels = [...new Set(rows.map(r => r.source).filter(Boolean) as string[])].sort();
+    return labels.map((label, i) => ({ id: `source-${label}`, key: label, name: label, sortOrder: i }));
   });
 
   // ─── Bulk status update ────────────────────────────────────────────────────
@@ -260,85 +258,101 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
     return reply.code(204).send();
   });
 
-  // ─── List (reads from ES — 749K+ legacy contacts) ─────────────────────
+  // ─── List (PostgreSQL — scoped to this agent's contacts) ──────────────
   f.get('/contacts', { schema: { querystring: ListQuery } }, async (req) => {
     const { orgId, agentId } = req.scope;
-    const { status, search, from, to, orderBy, asc: ascending } = req.query;
+    const { status, search, from, to } = req.query;
     const size = Math.max(1, to - from);
 
-    const agentExternalId = await getAgentExternalId(agentId);
-    const esQuery = buildContactESQuery({
-      agentExternalId,
-      agentId,
-      status,
-      search,
-      from,
-      size,
-      orderBy,
-      ascending,
-    });
+    const conditions = [
+      eq(schema.contacts.orgId, orgId),
+      eq(schema.contacts.agentId, agentId),
+      isNull(schema.contacts.deletedAt),
+    ];
+    if (status) conditions.push(eq(schema.contacts.status, status));
+    if (search) {
+      const q = `%${search}%`;
+      conditions.push(or(
+        ilike(schema.contacts.name,   q),
+        ilike(schema.contacts.email,  q),
+        ilike(schema.contacts.phone1, q),
+        ilike(schema.contacts.company, q),
+      )!);
+    }
 
-    const { hits, total } = await esSearch(esQuery, req.log);
-    const items = hits.map(h => esDocToContact(h._source, h._id, orgId, agentId));
-    return { items, total, from, to: from + items.length };
+    const [rows, countRows] = await Promise.all([
+      db.select().from(schema.contacts)
+        .where(and(...conditions))
+        .orderBy(desc(schema.contacts.createdAt))
+        .limit(size).offset(from),
+      db.select({ total: count() }).from(schema.contacts).where(and(...conditions)),
+    ]);
+
+    const total = countRows[0]?.total ?? 0;
+    return { items: rows, total, from, to: from + rows.length };
   });
 
-  // ─── Get one (ES primary; Postgres enrichment for UUID contacts) ──────
+  // ─── Get one (PostgreSQL for UUID contacts) ────────────────────────────
   f.get('/contacts/:id', { schema: { params: IdParams } }, async (req, reply) => {
     const { orgId, agentId } = req.scope;
     const { id } = req.params;
 
-    const esDoc = await esGet(id, req.log);
-    if (!esDoc) return reply.notFound('Contact not found');
+    if (!isUUID(id)) return reply.notFound('Contact not found');
 
-    const contact = esDocToContact(esDoc, id, orgId, agentId);
+    const rows = await db.select().from(schema.contacts).where(and(
+      eq(schema.contacts.id, id),
+      eq(schema.contacts.orgId, orgId),
+      isNull(schema.contacts.deletedAt),
+    )).limit(1);
 
-    let people: unknown[] = [];
-    let notes:  unknown[] = [];
+    if (!rows[0]) return reply.notFound('Contact not found');
+    const c = rows[0];
 
-    if (isUUID(id)) {
-      // Velocity-created contact — enrich from Postgres people + notes tables
-      [people, notes] = await Promise.all([
-        db.select().from(schema.people).where(and(
-          eq(schema.people.contactId, id),
-          isNull(schema.people.deletedAt),
-        )).orderBy(asc(schema.people.sortOrder)),
-        db.select().from(schema.contactNotes).where(and(
-          eq(schema.contactNotes.contactId, id),
-          eq(schema.contactNotes.orgId, orgId),
-          isNull(schema.contactNotes.deletedAt),
-        )).orderBy(desc(schema.contactNotes.createdAt)).limit(20),
-      ]);
-    } else {
-      // Legacy contact — surface notes embedded in the ES document itself
-      notes = (esDoc.notes ?? []).map((n, i) => ({
-        id:        `es-note-${id}-${i}`,
-        contactId: id,
-        orgId,
-        note:      n.note ?? '',
-        createdAt: n.dateCreated ?? null,
-        updatedAt: n.dateCreated ?? null,
-        deletedAt: null,
-      }));
-    }
+    const [people, notes] = await Promise.all([
+      db.select().from(schema.people).where(and(
+        eq(schema.people.contactId, id),
+        isNull(schema.people.deletedAt),
+      )).orderBy(asc(schema.people.sortOrder)),
+      db.select().from(schema.contactNotes).where(and(
+        eq(schema.contactNotes.contactId, id),
+        eq(schema.contactNotes.orgId, orgId),
+        isNull(schema.contactNotes.deletedAt),
+      )).orderBy(desc(schema.contactNotes.createdAt)).limit(20),
+    ]);
 
-    const tags = contact.tagLabels.map((label, i) => ({
+    const tags = c.tagLabels.map((label, i) => ({
       id: `tag-${label}`, orgId, key: label, name: label,
       isCompanyTag: false, isRestricted: false, sortOrder: i,
     }));
-    const contactTypes = contact.types
+    const contactTypes = c.types
       .map(key => TYPE_DEFS.find(t => t.key === key))
       .filter((t): t is typeof TYPE_DEFS[number] => !!t);
 
-    return {
-      ...contact,
-      parentContactId: null,
-      websiteId:       null,
-      noteHistory:     notes,
-      tags,
-      contactTypes,
-      people,
-    };
+    return { ...c, people, noteHistory: notes, tags, contactTypes };
+  });
+
+  // ─── People list (all sub-people for this agent, optionally by contact) ─
+  f.get('/people', {
+    schema: { querystring: z.object({ contactId: z.string().uuid().optional() }) },
+  }, async (req) => {
+    const { orgId, agentId } = req.scope;
+    const { contactId } = req.query;
+
+    const conditions = [
+      eq(schema.contacts.orgId, orgId),
+      eq(schema.contacts.agentId, agentId),
+      isNull(schema.contacts.deletedAt),
+      isNull(schema.people.deletedAt),
+    ];
+    if (contactId) conditions.push(eq(schema.people.contactId, contactId));
+
+    const rows = await db.select({ person: schema.people })
+      .from(schema.people)
+      .innerJoin(schema.contacts, eq(schema.people.contactId, schema.contacts.id))
+      .where(and(...conditions))
+      .orderBy(asc(schema.people.sortOrder));
+
+    return { data: rows.map(r => r.person) };
   });
 
   // ─── Create ────────────────────────────────────────────────────────────

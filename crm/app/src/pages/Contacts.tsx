@@ -111,10 +111,10 @@ function useContactsData() {
     queryFn: async (): Promise<{ contacts: ContactRow[]; activities: ActivityMap }> => {
       try {
         const [contactsRes, activitiesRes] = await Promise.all([
-          vDotnetApi.getContacts({ from: 0, to: 500 }),
+          vApi.getContacts({ from: 0, to: 500 }),
           vApi.getActivities({ limit: 1000 }),
         ]);
-        const contacts = (contactsRes.items ?? []) as unknown as ContactRow[];
+        const contacts = (contactsRes as unknown as { items?: ContactRow[] }).items ?? [];
         const flat = (activitiesRes as { data?: Array<Record<string, unknown>> }).data ?? [];
         const activities: ActivityMap = {};
         for (const raw of flat) {

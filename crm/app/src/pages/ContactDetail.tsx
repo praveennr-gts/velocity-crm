@@ -100,11 +100,11 @@ function useContactById(id?: string) {
       // empty — same pattern as Dashboard.
       try {
         const [c, acts] = await Promise.all([
-          vDotnetApi.getContact(id),
+          vApi.getContact(id),
           vApi.getActivities({ contactId: id, limit: 200 }),
         ]);
         const data = (acts as { data?: ActivityRow[] }).data ?? [];
-        if (c) return { contact: c as unknown as ContactRow, activities: data };
+        if (c) return { contact: c as ContactRow, activities: data };
       } catch {
         // fall through
       }
