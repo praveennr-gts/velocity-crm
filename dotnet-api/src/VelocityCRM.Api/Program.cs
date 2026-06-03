@@ -23,6 +23,25 @@ using VelocityCRM.Data.Tasks;
 
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
+// Dapper doesn't handle DateOnly / DateOnly? natively — register handlers.
+SqlMapper.AddTypeHandler(new DateOnlyHandler());
+SqlMapper.AddTypeHandler(new NullableDateOnlyHandler());
+
+class DateOnlyHandler : SqlMapper.TypeHandler<DateOnly>
+{
+    public override void SetValue(System.Data.IDbDataParameter p, DateOnly v)
+        => p.Value = v.ToDateTime(TimeOnly.MinValue);
+    public override DateOnly Parse(object v)
+        => DateOnly.FromDateTime(Convert.ToDateTime(v));
+}
+class NullableDateOnlyHandler : SqlMapper.TypeHandler<DateOnly?>
+{
+    public override void SetValue(System.Data.IDbDataParameter p, DateOnly? v)
+        => p.Value = v.HasValue ? v.Value.ToDateTime(TimeOnly.MinValue) : DBNull.Value;
+    public override DateOnly? Parse(object v)
+        => v == null || v == DBNull.Value ? null : DateOnly.FromDateTime(Convert.ToDateTime(v));
+}
+
 // ─── Migrate-only mode ────────────────────────────────────────────────────────
 // Used by deploy scripts: dotnet VelocityCRM.Api.dll --migrate-only
 if (args.Contains("--migrate-only"))
