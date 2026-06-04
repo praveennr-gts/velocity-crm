@@ -425,7 +425,55 @@ channel                 → Listing channel (MLS, Manual, etc.)
 
 ---
 
-## Section 14: Implementation Priority
+## Section 14: User Account Context (agents table — verified)
+
+### Phase 1 columns (migration 0025 — applied)
+
+The `agents` table now has these fields populated from `AppUser_Contexts`:
+
+| PostgreSQL column | Legacy source | Example value |
+|---|---|---|
+| `id_account_group` | `AppUser_Contexts.IdAccountGroup` | `170` |
+| `id_account` | `AppUser_Contexts.IdAccount` | `82278` |
+| `id_agent_legacy` | `AppUser_Contexts.IdAgent` | `82278-aux0000003` |
+| `id_website` | `Configuration_AccountGroupCRMUrlAssociation.IdWebsite` | `170` |
+| `account_hierarchy` | `AppUser_Contexts.AccountHierarchy` | `170/165/2/169/82268/82278` |
+
+The `organizations` table has:
+
+| Column | Example |
+|---|---|
+| `id_account_group` | `170` |
+| `id_website` | `170` |
+
+### How these fields drive ES queries
+
+```
+GET /api/listings?view=mine
+→ ES filter: agents[].id = agent.id_agent_legacy      ("82278-aux0000003")
+→ ES alias:  listings-website-christies-{id_website}-*  ("listings-website-christies-170-*")
+
+GET /api/listings?view=company
+→ ES filter: scope by account_hierarchy             ("170/165/2/169/82268/82278")
+→ ES alias:  same
+
+GET /api/listings?view=mls
+→ ES filter: meta.dataSourceType = "Local MLS Listings"
+→ ES alias:  same
+```
+
+### Phase 2 gaps (future migrations)
+
+| Missing | Impact | Migration |
+|---|---|---|
+| `agent_contexts` table (multi-context per agent) | Agents in multiple offices | 0026 |
+| Team membership table | `ViewMyListings` team option | 0027 |
+| `website_feature_flags` table | Gate listing view tabs per website | 0028 |
+| `AppUser_ServiceAreas` data | `ViewAll (type=local)` | 0029 |
+
+---
+
+## Section 15: Implementation Priority
 
 ### Phase 2 (now — core CRM functionality)
 1. `GET /api/listings` — listing search (ViewMyListings, ViewAll variants)
