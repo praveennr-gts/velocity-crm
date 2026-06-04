@@ -463,6 +463,177 @@ link to the property website URL if one exists, but not manage the website itsel
 
 ---
 
+---
+
+## Section 16: Elasticsearch Index Configuration (from legacy source review)
+
+### ES Indices
+
+| Index | ElasticSearchType enum | Config property | Primary DB source | Document class |
+|---|---|---|---|---|
+| `listings` | `Listings` | `Uri_Listings` + `Alias_Listings` | MLS + CRM enter-listings | `ListingESInfo` |
+| `offline_listings` | `OfflineListings` | `Uri_OfflineListings` + `Alias_OfflineListings` | `Listing_PocketListing` table | `ListingESInfo` (same) |
+
+- ES configuration is stored **per `IdWebsite`** in the database, not hardcoded
+- Cached with key: `ElasticSearchConfigurationInfo_{IdWebsite}`
+- Library: NEST (Elasticsearch.Net)
+- Known staging host: `https://vpc-gts-dr-es-stvqbut37fg4biyajsrw7nhlra.us-east-1.es.amazonaws.com`
+
+### ES Document Structure (`ListingESInfo` → JSON field mappings)
+
+```
+Root document:
+  _id              → listing ID (string)
+  advertiser       → { name, listingUrl, listingAttribution, listingCourtesyText }
+  agents[]         → [{ id, name }]
+  backfill         → { wLevel30[] }     ← SIR Network classification
+  broker           → { id }
+  addresses[]      → [{
+    street, streetDisplay, full, zip,
+    regions: { country, state, city, county, neighborhood }
+  }]
+  description      → { details: { full } }  ← EXCLUDE on list views
+  features         → {
+    bedrooms,
+    baths: { full, partial, combined },
+    parkingTypes[], petPolicies[], propertyType[],
+    popularFeatures[], lifeStyleTypes[]
+  }
+  flags            → { status[], priceChanged }
+  media            → { photos[], virtualTour, videoTour }
+  meta             → {
+    website, marketStatus, type (channel),
+    date: { added, lastUpdated },
+    idMLS[], idAgentsShared[], idWeb[], idProperty,
+    dataSourceType
+  }
+  price            → { value }          ← double, for range queries
+  size             → {
+    interior: { imperial: { value } },  ← sq ft
+    lot:      { imperial: { value } }   ← acreage
+  }
+  openHouses[]     → [{ from, to }]
+  rental           → { ... }            ← rental-specific fields
+  deletionMark     → bool               ← soft delete
+  status           → bool               ← active flag
+```
+
+### ES Query Fields (used in filters)
+
+| CRM filter | ES field path |
+|---|---|
+| Agent listings | `agents[].id` |
+| Shared with agent | `meta.idAgentsShared` |
+| MLS ID | `meta.idMLS[]` |
+| Market status | `meta.marketStatus` (Under Contract, Sold, Temporarily Off Market, etc.) |
+| Channel | `meta.type` (Active, Expired, Pocket, etc.) |
+| Data source | `meta.dataSourceType` (Broker Listings, Local MLS Listings) |
+| SIR Network | `backfill.wLevel30[]` |
+| Shared listing | `meta.idAgentsShared` (contains agentId) |
+| Price range | `price.value` (double) |
+| Beds | `features.bedrooms` (int range) |
+| Baths | `features.baths.combined` (int range) |
+| Sq ft | `size.interior.imperial.value` (double range) |
+| Lot size | `size.lot.imperial.value` (double range) |
+| Property type | `features.propertyType[]` |
+| Lifestyle | `features.lifeStyleTypes[]` |
+| Zip code | `addresses[0].zip` |
+| City/State | `addresses[0].regions.city/state` |
+| Address keyword | `addresses[0].full` (wildcard) |
+| Open house | `openHouses[0].from/to` (nested date range) |
+
+### CRM vs BWS ES Filter Difference
+
+```
+CRM:  filters by account hierarchy + agent IDs (scoped per agent/office)
+BWS:  filters by idWeb[] (website ID array, public-facing)
+```
+
+---
+
+## Section 17: Legacy SQL Server Tables (CRM_Staging → migrate to PostgreSQL)
+
+### Listings-related tables
+
+| SQL Server table | Purpose | PostgreSQL equivalent (Velocity) |
+|---|---|---|
+| `Listing_PocketListing` | Manually entered offline listings | `pocket_listings` (new) |
+| `Listing_ShowingEvent` | Showing appointments | `listing_showings` (new) |
+| `Listing_Note` | Listing notes | `listing_notes` (new) |
+| `Listing_Expense` | Listing expense tracking | `listing_expenses` (new) |
+| `Listing_Instruction` | Showing/entry instructions | `listing_instructions` (new) |
+| `Listing_PropertyWebsite` | Property websites (BWS) | ❌ Not in Velocity scope |
+| `Listing_EnterListing` | CRM-entered MLS data | Read from ES only in Velocity |
+
+### `Listing_PocketListing` key columns
+
+```sql
+IdPocketListing    INT           PK
+IdAccountGroup     INT
+IdAccount          INT
+IdAgent            VARCHAR
+Address            NVARCHAR(600)
+AddrCity           NVARCHAR(400)
+AddrState          NVARCHAR(400)
+AddrZip            NVARCHAR(50)
+AddrCountry        NVARCHAR(400)
+Title              NVARCHAR(200)
+Channel            VARCHAR(20)
+PropertyType       NVARCHAR(200)
+Bedroom            INT
+BathsFull          INT
+BathsPartial       INT
+SqFeetInterior     NVARCHAR(100)
+CommentsLong       NVARCHAR(MAX)
+Price              VARCHAR(100)
+ExpirationDate     NVARCHAR(300)
+PropertyThumbnail  NVARCHAR(600)
+DataSourceType     VARCHAR(200)
+LifeStyle          NVARCHAR(4000)
+DateCreated        DATETIME
+DateLastUpdated    DATETIME
+```
+
+### Key stored procedures
+
+| Procedure | Purpose |
+|---|---|
+| `usp_Listing_CreatePocketListing` | Create pocket listing |
+| `usp_Listing_UpdatePocketListing` | Update pocket listing |
+| `usp_Listing_DeletePocketListing` | Delete pocket listing |
+| `usp_Listing_GetPocketListingById` | Get single pocket listing |
+| `usp_Listing_CreateShowingEvent` | Schedule showing |
+| `usp_Listing_GetShowingEvent` | Get showing details |
+| `usp_CRM_UpdateListingNote` | Create/update note |
+| `usp_CRM_DeleteListingNote` | Delete note |
+| `usp_CRM_AddRemoveListingForCrossMarketing` | Share for cross-marketing |
+| `usp_Cache_RefreshListing` | Refresh listing in ES cache |
+
+---
+
+## Section 18: ES Sync Mechanism
+
+Listings are **NOT written to ES by the Velocity CRM API directly**. The legacy sync mechanism is:
+
+```
+SQL Server (Listing_* tables)
+    → CLR procedure: usp_CRM_CLR_SyncContactToElasticSearch
+    → NEST bulk indexing: IndexManyAsync<ListingESInfo>()
+    → Elasticsearch
+```
+
+For the **Velocity CRM**, the read-only ES approach means:
+- CRM reads listing data from ES (search, detail, media)
+- CRM writes CRM-specific data to PostgreSQL only (notes, showings, expenses)
+- Pocket listings (user-created) are written to PostgreSQL AND synced to ES offline index
+- MLS listings come from the same external sync that feeds the legacy system
+
+---
+
 *Document owner: Jeya (backend)*
-*Source: `H:\CRM\Legacy\crm.leadmanagement\Gabriels.CRM.LeadManagement\ajax\ListingsHandler.ashx.cs`*
+*Sources:*
+- *`H:\CRM\Legacy\crm.leadmanagement\Gabriels.CRM.LeadManagement\ajax\ListingsHandler.ashx.cs`*
+- *`H:\CRM\Legacy\crm.leadmanagement\Gabriels.CRM.DataAccessLayer.Entities\RecordES\Listing\ListingESInfo.cs`*
+- *`H:\CRM\Legacy\crm.leadmanagement\Gabriels.CRM.DataAccessLayer\Listings\Metas\ListingSearchFilterProvider.cs`*
+- *`H:\CRM\Legacy\crm.leadmanagement\Gabriels.CRM.DataAccessLayer.Entities\Configuration\ElasticSearchConfigurationInfo.cs`*
 *Last updated: 2026-06-04*
