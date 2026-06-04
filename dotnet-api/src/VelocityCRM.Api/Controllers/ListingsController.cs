@@ -103,7 +103,7 @@ public class ListingsController(
 }
 
 /// <summary>Internal DTO — agent ES context resolved from PostgreSQL.</summary>
-file record AgentEsContext(
+internal sealed record AgentEsContext(
     string? AgentLegacyId,
     int?    IdAccountGroup,
     int?    IdAccount,
