@@ -467,17 +467,37 @@ link to the property website URL if one exists, but not manage the website itsel
 
 ## Section 16: Elasticsearch Index Configuration (from legacy source review)
 
-### ES Indices
+### ES Indices (verified from `Configuration_ElasticSearch` table)
 
 | Index | ElasticSearchType enum | Config property | Primary DB source | Document class |
 |---|---|---|---|---|
-| `listings` | `Listings` | `Uri_Listings` + `Alias_Listings` | MLS + CRM enter-listings | `ListingESInfo` |
-| `offline_listings` | `OfflineListings` | `Uri_OfflineListings` + `Alias_OfflineListings` | `Listing_PocketListing` table | `ListingESInfo` (same) |
+| `listings-website-{idWebsite}-*` | `Listings` | `Uri_Listings` + `Alias_Listings` | MLS + CRM enter-listings | `ListingESInfo` |
+| `offline-listings` | `OfflineListings` | `Uri_OfflineListings` + `Alias_OfflineListings` | `Listing_PocketListing` table | `ListingESInfo` (same) |
 
-- ES configuration is stored **per `IdWebsite`** in the database, not hardcoded
+- **ES Host:** `http://aws-smes-affinity-prod.gabriels.net` (single host, per `Configuration_ElasticSearch`)
+- **Alias pattern for listings:** `listings-website-{idWebsite}-*` (e.g. `listings-website-170-*`) — per-website
+- **Default/global alias:** `listings-*` (IdWebsite = 0)
+- **Offline listings alias:** `offline-listings` (shared across all websites)
+- Configuration is stored **per `IdWebsite`** in `Configuration_ElasticSearch` table, NOT hardcoded
 - Cached with key: `ElasticSearchConfigurationInfo_{IdWebsite}`
 - Library: NEST (Elasticsearch.Net)
-- Known staging host: `https://vpc-gts-dr-es-stvqbut37fg4biyajsrw7nhlra.us-east-1.es.amazonaws.com`
+
+### Listing ID Format (verified from real data)
+
+```
+Format:  {IdAccountGroup}-l-{IdAccount}-{mlsCode}
+Example: 756-l-757-dcdc2243598
+         857-l-702-6cz6lk
+         510-l-544-72_a11752720
+
+Components:
+  IdAccountGroup  → broker/company ID
+  l               → literal separator
+  IdAccount       → office/account ID
+  mlsCode         → MLS-derived code (alphanumeric)
+```
+
+This ID is used as the ES document `_id` AND as the FK in all SQL Server listing tables (`Listing_ShowingEvent.IdListing`, `Listing_Note.IdListing`, etc.).
 
 ### ES Document Structure (`ListingESInfo` → JSON field mappings)
 
@@ -594,20 +614,89 @@ DateCreated        DATETIME
 DateLastUpdated    DATETIME
 ```
 
-### Key stored procedures
+### Key stored procedures (with verified parameter signatures)
 
-| Procedure | Purpose |
-|---|---|
-| `usp_Listing_CreatePocketListing` | Create pocket listing |
-| `usp_Listing_UpdatePocketListing` | Update pocket listing |
-| `usp_Listing_DeletePocketListing` | Delete pocket listing |
-| `usp_Listing_GetPocketListingById` | Get single pocket listing |
-| `usp_Listing_CreateShowingEvent` | Schedule showing |
-| `usp_Listing_GetShowingEvent` | Get showing details |
-| `usp_CRM_UpdateListingNote` | Create/update note |
-| `usp_CRM_DeleteListingNote` | Delete note |
-| `usp_CRM_AddRemoveListingForCrossMarketing` | Share for cross-marketing |
-| `usp_Cache_RefreshListing` | Refresh listing in ES cache |
+**Showings:**
+```sql
+usp_Listing_CreateShowingEvent
+  @IdListing varchar(50), @StartDate datetime, @EndDate datetime,
+  @IdContactShowingAgent int, @IdShowingStatusOption int,
+  @Note varchar(MAX), @IdListingAgent varchar(200), @Buyer varchar(200)
+
+usp_Listing_UpdateShowingEvent
+  @IdShowingEvent int, @StartDate datetime, @EndDate datetime,
+  @IdContactShowingAgent int, @IdShowingStatusOption int,
+  @Note varchar(MAX), @Buyer varchar(200)
+
+usp_Listing_GetShowingEvent       @IdAccountGroup int, @IdAccount int, @IdAgent varchar(50)
+usp_Listing_GetShowingEventById   @IdShowingEvent int
+usp_Listing_DeleteShowingEvent    @IdShowingEvent int
+
+usp_Listing_UpdateShowingInstruction
+  @IdListing varchar(50), @ActivelyShown char(1), @Vacant char(1),
+  @IdShowingInstructionOption int, @IdEntryInstructionOption int,
+  @InstructionDetail varchar(MAX), @SpecialNotes varchar(MAX)
+
+usp_Listing_GetShowingInstruction @IdListing varchar(50)
+usp_Listing_GetShowingAgents      (no params — returns contacts with ShowingAgent type)
+```
+
+**Notes:**
+```sql
+usp_CRM_CreateListingNote
+  @IdListing varchar(50), @Note varchar(MAX),
+  @DateCreated datetime, @IdAgent varchar(50)
+
+usp_CRM_UpdateListingNote   @IdNote int, @Note varchar(MAX), @IdAppUserContext int, @IdAgents [table type]
+usp_CRM_DeleteListingNote   @IdNote int, @IdAppUserContext int, @IdAgents [table type]
+usp_CRM_GetListingNoteById  @IdNote int
+```
+
+**Expenses:**
+```sql
+usp_Listing_CreateExpense
+  @IdListing varchar(50), @Category varchar(200), @Amount money,
+  @DateCreated datetime, @Comments varchar(MAX), @Attachments varchar(MAX)
+
+usp_Listing_GetExpense    @IdListing varchar(50)
+usp_Listing_DeleteExpense @IdListingExpense int
+usp_CRM_GetListingExpenseCategories  (no params — returns categories for IdWebsite)
+```
+
+**Pocket Listings (key fields from real SP params):**
+```sql
+usp_Listing_CreatePocketListing
+  @IdAppUserContext int, @Address nvarchar(600), @AddrCity nvarchar(400),
+  @AddrState nvarchar(400), @AddrStateAbbr nvarchar(100), @AddrZip nvarchar(50),
+  @AddrCountry nvarchar(400), @AddrCounty nvarchar(400), @AddrDisplay nvarchar(600),
+  @AddrNeighborhood nvarchar(4000), @AddrNeighborhoodPrimary nvarchar(4000),
+  @Title nvarchar(200), @Channel varchar(20), @PropertyType nvarchar(200),
+  @Bedroom int, @BathsFull int, @BathsPartial int,
+  @SqFeetInterior nvarchar(100), @LotSize nvarchar(100),
+  @Price varchar(100), @PricePer varchar(100),
+  @CommentsLong nvarchar(MAX), @CommentsAlternative varchar(MAX),
+  @Category nvarchar(MAX), @LifeStyle nvarchar(4000),
+  @DataSourceType varchar(200), @ExpirationDate nvarchar(300),
+  @IdWeb nvarchar(200), @PropertyThumbnail nvarchar(600),
+  @ContactName varchar(100), @ContactEmail varchar(150), @ContactPhone varchar(100),
+  @AdvertiserName nvarchar(200), @OpenHouseDate nvarchar(300),
+  @OpenHouseDate2 nvarchar(300), @UnitAptId nvarchar(300), @BuiltYear int
+
+usp_Listing_GetPocketListingById  @IdListing int
+usp_Listing_GetPocketListings     (paginated — full list)
+usp_Listing_DeletePocketListing   @IdListing int
+```
+
+**Other:**
+```sql
+usp_CRM_GetListingForCrossMarketing           @IdListing varchar(50)
+usp_CRM_AddRemoveListingForCrossMarketing     @IdListing varchar(50), @IdAppUsers [table], @IsSharedGlobally int
+usp_CRM_GetCrossMarketingListings             @IdAppUserContext int
+usp_CRM_AddRemoveListingForDailyQuickLook     @IdListing varchar(50), @IdAppUserContext int
+usp_CRM_GetListingsDailyQuickLookConfig       @IdListings [table type]
+usp_Listing_CreateListingMarketingRequest     @IdListing varchar(50), @MarketingRequestData varchar(MAX), @Designer int, @Comments varchar(MAX)
+usp_Listing_GetListingMarketingRequest        @IdListing varchar(50)
+```
 
 ---
 
