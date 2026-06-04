@@ -1,0 +1,332 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using VelocityCRM.Core.Listings;
+
+namespace VelocityCRM.Data.Listings;
+
+/// <summary>
+/// Queries Elasticsearch for listing data using raw HTTP (same approach
+/// as crm/api/src/lib/es-contacts.ts in the Fastify service).
+/// No ES SDK dependency — ES-version agnostic, works with v7 and v8.
+/// </summary>
+public class ListingsSearchService(IHttpClientFactory httpFactory) : IListingsSearchService
+{
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    // ── Search helpers ────────────────────────────────────────────────────────
+
+    private async Task<ListingSearchResult> SearchAsync(
+        string esUrl, string alias,
+        object query, int from, int size,
+        CancellationToken ct)
+    {
+        var client = httpFactory.CreateClient("es");
+        var url    = $"{esUrl.TrimEnd('/')}/{alias}/_search";
+        var body   = JsonSerializer.Serialize(new { from, size, query }, JsonOpts);
+        using var req = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+        };
+        using var res = await client.SendAsync(req, ct);
+        var json = await res.Content.ReadAsStringAsync(ct);
+
+        using var doc = JsonDocument.Parse(json);
+        var hits  = doc.RootElement.GetProperty("hits");
+        var total = hits.GetProperty("total").ValueKind == JsonValueKind.Object
+            ? hits.GetProperty("total").GetProperty("value").GetInt32()
+            : hits.GetProperty("total").GetInt32();
+
+        var items = hits.GetProperty("hits").EnumerateArray()
+            .Select(h =>
+            {
+                var src = h.GetProperty("_source").GetRawText();
+                var listing = JsonSerializer.Deserialize<EsListingSource>(src, JsonOpts)
+                              ?? new EsListingSource();
+                return MapToDocument(h.GetProperty("_id").GetString()!, listing);
+            })
+            .ToList();
+
+        return new ListingSearchResult { Total = total, From = from, Items = items };
+    }
+
+    // ── IListingsSearchService ────────────────────────────────────────────────
+
+    public Task<ListingSearchResult> SearchAgentListingsAsync(
+        string esUrl, string alias, string agentLegacyId,
+        ListingSearchParams p, CancellationToken ct = default)
+    {
+        var query = BuildQuery(p, new
+        {
+            nested = new
+            {
+                path = "agents",
+                query = new { term = new { @id = agentLegacyId } },
+            }
+        });
+        return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
+    }
+
+    public Task<ListingSearchResult> SearchCompanyListingsAsync(
+        string esUrl, string alias, string accountHierarchy,
+        ListingSearchParams p, CancellationToken ct = default)
+    {
+        var query = BuildQuery(p, new
+        {
+            wildcard = new { account = $"{accountHierarchy}*" },
+        });
+        return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
+    }
+
+    public Task<ListingSearchResult> SearchSoldListingsAsync(
+        string esUrl, string alias, string agentLegacyId,
+        ListingSearchParams p, CancellationToken ct = default)
+    {
+        var query = BuildQuery(p,
+            new { nested = new { path = "agents", query = new { term = new { @id = agentLegacyId } } } },
+            new { term = new { @meta_marketStatus = "Sold" } }
+        );
+        return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
+    }
+
+    public async Task<ListingDocument?> GetByIdAsync(
+        string esUrl, string alias, string listingId,
+        CancellationToken ct = default)
+    {
+        var client = httpFactory.CreateClient("es");
+        var url    = $"{esUrl.TrimEnd('/')}/{alias}/_doc/{Uri.EscapeDataString(listingId)}";
+        using var res = await client.GetAsync(url, ct);
+        if (!res.IsSuccessStatusCode) return null;
+
+        var json = await res.Content.ReadAsStringAsync(ct);
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("found", out var found) || !found.GetBoolean())
+            return null;
+
+        var src = doc.RootElement.GetProperty("_source").GetRawText();
+        var listing = JsonSerializer.Deserialize<EsListingSource>(src, JsonOpts) ?? new EsListingSource();
+        var result  = MapToDocument(listingId, listing);
+        result.Description = listing.Description?.Details?.Full;
+        return result;
+    }
+
+    // ── Query builder ─────────────────────────────────────────────────────────
+
+    private static object BuildQuery(ListingSearchParams p, params object[] extra)
+    {
+        var must = new List<object>(extra);
+
+        if (!string.IsNullOrEmpty(p.Search))
+            must.Add(new { multi_match = new { query = p.Search, fields = new[] { "addresses.*.street", "addresses.*.full", "meta.idMLS" } } });
+
+        if (!string.IsNullOrEmpty(p.Status))
+            must.Add(new { term = new { meta_marketStatus = p.Status } });
+
+        if (p.PriceMin.HasValue || p.PriceMax.HasValue)
+        {
+            var range = new Dictionary<string, double?>();
+            if (p.PriceMin.HasValue) range["gte"] = p.PriceMin;
+            if (p.PriceMax.HasValue) range["lte"] = p.PriceMax;
+            must.Add(new { range = new { @price_value = range } });
+        }
+
+        if (p.Beds.HasValue)
+            must.Add(new { term = new { @features_bedrooms = p.Beds.Value } });
+
+        return new { @bool = new { must } };
+    }
+
+    // ── ES source → domain model mapping ─────────────────────────────────────
+
+    private static ListingDocument MapToDocument(string id, EsListingSource src)
+    {
+        var addr = src.Addresses?.FirstOrDefault();
+        return new ListingDocument
+        {
+            Id           = id,
+            MarketStatus = src.Meta?.MarketStatus,
+            Website      = src.Meta?.Website,
+            Address = addr == null ? null : new ListingAddress
+            {
+                Street      = addr.Street,
+                Full        = addr.Full,
+                City        = addr.Regions?.City,
+                State       = addr.Regions?.State,
+                StateAbbr   = addr.Regions?.StateAbbr,
+                Zip         = addr.Zip,
+                Country     = addr.Regions?.Country,
+                County      = addr.Regions?.County,
+                Neighborhood = addr.Regions?.Neighborhood,
+            },
+            Features = src.Features == null ? null : new ListingFeatures
+            {
+                Bedrooms      = src.Features.Bedrooms,
+                BathsFull     = src.Features.Baths?.Full,
+                BathsPartial  = src.Features.Baths?.Partial,
+                BathsCombined = src.Features.Baths?.Combined,
+                PropertyTypes = src.Features.PropertyType ?? [],
+                PopularFeatures = src.Features.PopularFeatures ?? [],
+                LifeStyleTypes  = src.Features.LifeStyleTypes ?? [],
+                ParkingTypes    = src.Features.ParkingTypes ?? [],
+                PetPolicies     = src.Features.PetPolicies ?? [],
+            },
+            Price = src.Price == null ? null : new ListingPrice { Value = src.Price.Value },
+            Size  = new ListingSize
+            {
+                InteriorSqFt = src.Size?.Interior?.Imperial?.Value,
+                LotAcres     = src.Size?.Lot?.Imperial?.Value,
+            },
+            Media = new ListingMedia
+            {
+                Photos      = src.Media?.Photos?.Select(p => p.Url ?? "").Where(u => u != "").ToList() ?? [],
+                VirtualTour = src.Media?.VirtualTour,
+                VideoTour   = src.Media?.VideoTour,
+                Thumbnail   = src.Media?.Photos?.FirstOrDefault()?.Url,
+            },
+            Meta = src.Meta == null ? null : new ListingMeta
+            {
+                MlsId          = src.Meta.IdMLS?.FirstOrDefault(),
+                Type           = src.Meta.Type,
+                DataSourceType = src.Meta.DataSourceType,
+                IdProperty     = src.Meta.IdProperty,
+                DateAdded      = src.Meta.Date?.Added,
+                IdAgentsShared = src.Meta.IdAgentsShared ?? [],
+                IdWeb          = src.Meta.IdWeb ?? [],
+            },
+            Advertiser = src.Advertiser == null ? null : new ListingAdvertiser
+            {
+                Name               = src.Advertiser.Name,
+                ListingAttribution = src.Advertiser.ListingAttribution,
+            },
+            Agents = src.Agents?.Select(a => new ListingAgent { Id = a.Id, Name = a.Name }).ToList() ?? [],
+            Flags  = src.Flags == null ? null : new ListingFlags
+            {
+                Status       = src.Flags.Status ?? [],
+                PriceChanged = src.Flags.PriceChanged,
+            },
+        };
+    }
+
+    // ── ES source DTOs (internal, not exposed) ────────────────────────────────
+
+    private class EsListingSource
+    {
+        public List<EsAddress>? Addresses   { get; set; }
+        public EsFeatures?      Features    { get; set; }
+        public EsPrice?         Price       { get; set; }
+        public EsSize?          Size        { get; set; }
+        public EsMedia?         Media       { get; set; }
+        public EsMeta?          Meta        { get; set; }
+        public EsAdvertiser?    Advertiser  { get; set; }
+        public List<EsAgent>?   Agents      { get; set; }
+        public EsFlags?         Flags       { get; set; }
+        public EsDescription?   Description { get; set; }
+    }
+
+    private class EsAddress
+    {
+        public string?     Street  { get; set; }
+        public string?     Full    { get; set; }
+        public string?     Zip     { get; set; }
+        public EsRegions?  Regions { get; set; }
+    }
+
+    private class EsRegions
+    {
+        public string? Country      { get; set; }
+        public string? State        { get; set; }
+        public string? StateAbbr    { get; set; }
+        public string? City         { get; set; }
+        public string? County       { get; set; }
+        public string? Neighborhood { get; set; }
+    }
+
+    private class EsFeatures
+    {
+        public int?          Bedrooms        { get; set; }
+        public EsBaths?      Baths           { get; set; }
+        public List<string>? PropertyType    { get; set; }
+        public List<string>? PopularFeatures { get; set; }
+        public List<string>? LifeStyleTypes  { get; set; }
+        public List<string>? ParkingTypes    { get; set; }
+        public List<string>? PetPolicies     { get; set; }
+    }
+
+    private class EsBaths
+    {
+        public int? Full     { get; set; }
+        public int? Partial  { get; set; }
+        public int? Combined { get; set; }
+    }
+
+    private class EsPrice  { public double? Value { get; set; } }
+
+    private class EsSize
+    {
+        public EsSizeDetail? Interior { get; set; }
+        public EsSizeDetail? Lot      { get; set; }
+    }
+
+    private class EsSizeDetail
+    {
+        public EsImperial? Imperial { get; set; }
+    }
+
+    private class EsImperial { public double? Value { get; set; } }
+
+    private class EsMedia
+    {
+        public List<EsPhoto>? Photos      { get; set; }
+        public string?        VirtualTour { get; set; }
+        public string?        VideoTour   { get; set; }
+    }
+
+    private class EsPhoto { public string? Url { get; set; } }
+
+    private class EsMeta
+    {
+        public string?       Website        { get; set; }
+        public string?       MarketStatus   { get; set; }
+        public string?       Type           { get; set; }
+        public string?       DataSourceType { get; set; }
+        public string?       IdProperty     { get; set; }
+        public List<string>? IdMLS          { get; set; }
+        public List<string>? IdAgentsShared { get; set; }
+        public List<string>? IdWeb          { get; set; }
+        public EsMetaDate?   Date           { get; set; }
+    }
+
+    private class EsMetaDate
+    {
+        public DateTime? Added       { get; set; }
+        public DateTime? LastUpdated { get; set; }
+    }
+
+    private class EsAdvertiser
+    {
+        public string? Name               { get; set; }
+        public string? ListingAttribution { get; set; }
+    }
+
+    private class EsAgent
+    {
+        public string? Id   { get; set; }
+        public string? Name { get; set; }
+    }
+
+    private class EsFlags
+    {
+        public List<string>? Status       { get; set; }
+        public bool          PriceChanged { get; set; }
+    }
+
+    private class EsDescription
+    {
+        public EsDescDetails? Details { get; set; }
+    }
+
+    private class EsDescDetails { public string? Full { get; set; } }
+}

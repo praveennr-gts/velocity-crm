@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using VelocityCRM.Core.Activities;
 using VelocityCRM.Core.Auth;
+using VelocityCRM.Core.Listings;
+using VelocityCRM.Data.Listings;
 using VelocityCRM.Core.Campaigns;
 using VelocityCRM.Core.Contacts;
 using VelocityCRM.Core.Deals;
@@ -170,6 +172,8 @@ builder.Services.AddScoped<IActivityRepository, ActivityRepository>();
 builder.Services.AddScoped<ITaskRepository, TaskRepository>();
 builder.Services.AddScoped<IDealRepository, DealRepository>();
 builder.Services.AddScoped<ICampaignRepository, CampaignRepository>();
+builder.Services.AddHttpClient("es");
+builder.Services.AddScoped<IListingsSearchService, ListingsSearchService>();
 
 builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddSingleton(authOptions);
