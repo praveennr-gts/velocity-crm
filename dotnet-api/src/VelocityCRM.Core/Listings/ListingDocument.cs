@@ -34,7 +34,6 @@ public class ListingAddress
     public string? Zip        { get; set; }
     public string? Country    { get; set; }
     public string? County     { get; set; }
-    public string? Neighborhood { get; set; }
     public string? Full       { get; set; }
     public double? Latitude   { get; set; }
     public double? Longitude  { get; set; }

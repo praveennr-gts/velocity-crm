@@ -144,15 +144,14 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
             Website      = src.Meta?.Website,
             Address = addr == null ? null : new ListingAddress
             {
-                Street      = addr.Street,
-                Full        = addr.Full,
-                City        = addr.Regions?.City,
-                State       = addr.Regions?.State,
-                StateAbbr   = addr.Regions?.StateAbbr,
-                Zip         = addr.Zip,
-                Country     = addr.Regions?.Country,
-                County      = addr.Regions?.County,
-                Neighborhood = addr.Regions?.Neighborhood,
+                Street    = addr.Street ?? Lang(addr.StreetDisplay),
+                Full      = Lang(addr.Full),
+                City      = Lang(addr.City),
+                State     = Lang(addr.State),
+                StateAbbr = addr.StateAbbreviation,
+                Zip       = addr.Zip,
+                Country   = Lang(addr.Country),
+                County    = Lang(addr.County),
             },
             Features = src.Features == null ? null : new ListingFeatures
             {
@@ -220,22 +219,36 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         public EsDescription?   Description { get; set; }
     }
 
+    // Helper — extract English text from a multi-language field object.
+    private static string? Lang(Dictionary<string, string>? d)
+        => d?.GetValueOrDefault("eng");
+
     private class EsAddress
     {
-        public string?     Street  { get; set; }
-        public string?     Full    { get; set; }
-        public string?     Zip     { get; set; }
-        public EsRegions?  Regions { get; set; }
+        // Plain string fields
+        public string? Street          { get; set; }
+        public string? Zip             { get; set; }
+        public string? StateAbbreviation { get; set; }
+        public string? CountryISO3     { get; set; }
+
+        // Multi-language object fields
+        public Dictionary<string, string>? Full         { get; set; }
+        public Dictionary<string, string>? Country      { get; set; }
+        public Dictionary<string, string>? State        { get; set; }
+        public Dictionary<string, string>? City         { get; set; }
+        public Dictionary<string, string>? County       { get; set; }
+        public Dictionary<string, string>? StreetDisplay { get; set; }
+
+        // Nested region ID object (not used for display)
+        public EsRegions? Regions { get; set; }
     }
 
     private class EsRegions
     {
-        public string? Country      { get; set; }
-        public string? State        { get; set; }
-        public string? StateAbbr    { get; set; }
-        public string? City         { get; set; }
-        public string? County       { get; set; }
-        public string? Neighborhood { get; set; }
+        public string? Country { get; set; }
+        public string? State   { get; set; }
+        public string? City    { get; set; }
+        public string? County  { get; set; }
     }
 
     private class EsFeatures
