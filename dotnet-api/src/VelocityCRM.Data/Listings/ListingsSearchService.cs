@@ -101,7 +101,8 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         var src = doc.RootElement.GetProperty("_source").GetRawText();
         var listing = JsonSerializer.Deserialize<EsListingSource>(src, JsonOpts) ?? new EsListingSource();
         var result  = MapToDocument(listingId, listing);
-        result.Description = listing.Description?.Details?.Full;
+        // Full description is a multi-language object — extract "eng" value
+        result.Description = listing.Description?.Details?.Full?.GetValueOrDefault("eng");
         return result;
     }
 
@@ -330,5 +331,9 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         public EsDescDetails? Details { get; set; }
     }
 
-    private class EsDescDetails { public string? Full { get; set; } }
+    private class EsDescDetails
+    {
+        public Dictionary<string, string>? Full    { get; set; }   // { "eng": "..." }
+        public Dictionary<string, string>? Excerpt { get; set; }
+    }
 }
