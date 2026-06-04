@@ -187,7 +187,7 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
                 IdProperty     = src.Meta.IdProperty,
                 DateAdded      = ParseEsDate(src.Meta.Date?.Added),
                 IdAgentsShared = src.Meta.IdAgentsShared ?? [],
-                IdWeb          = src.Meta.IdWeb ?? [],
+                IdWeb          = src.Meta.IdWeb is not null ? [src.Meta.IdWeb] : [],
             },
             Advertiser = src.Advertiser == null ? null : new ListingAdvertiser
             {
