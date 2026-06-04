@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Office Management</title>
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Open Sans',sans-serif;background:#fff;color:#1e293b;font-size:13px;overflow:hidden;height:100vh}
+#root{height:100vh}
+input,select,textarea,button{font-family:'Open Sans',sans-serif}
+input::placeholder,.sb input::placeholder{color:#c0c8d4;opacity:1}
+::-webkit-scrollbar{width:7px}::-webkit-scrollbar-track{background:#f3f4f7}::-webkit-scrollbar-thumb{background:#d8dbe2;border-radius:3px;border:2px solid #f3f4f7;min-height:20px}::-webkit-scrollbar-thumb:hover{background:#c0c5ce}
+.btn-ghost{background:transparent;color:#64748b;border:1px solid #e2e8f0;display:inline-flex;align-items:center;gap:6px;border-radius:6px;font-weight:600;cursor:pointer;padding:8px 16px;font-size:13px}.btn-ghost:hover{background:#f1f5f9;border-color:#c7d2fe;color:#4338ca}
+.btn-icon{padding:5px;background:transparent;border:none;color:#94a3b8;cursor:pointer;border-radius:4px;display:inline-flex;align-items:center;justify-content:center}.btn-icon:hover{background:#eef2ff;color:#4f46e5}
+.tbtn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:30px;padding:0 12px;border-radius:5px;border:1px solid #d9dde5;background:#f8f9fb;cursor:pointer;color:#64748b;font-size:12px;font-weight:600;transition:all .15s}.tbtn:hover{border-color:#a5b4fc;color:#5a52e0;background:#eef0ff}.tbtn.on{background:#5a52e0;border-color:#5a52e0;color:#fff}
+.pbtn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:5px;border:1px solid #dde1e8;background:#f8f9fb;cursor:pointer;color:#a0a8b8;font-size:11px;font-weight:600;transition:all .15s;flex-shrink:0}.pbtn:hover{background:#eef0ff;border-color:#a5b4fc;color:#5a52e0}.pbtn.on{background:#5a52e0;border-color:#5a52e0;color:#fff}.pbtn:disabled{opacity:.3;cursor:default}
+.ptb{background:#2a3444;padding:0 24px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;border-bottom:1px solid #3d4a5c;min-height:56px}.ptb h1{margin:0;font-size:14px;font-weight:600;color:#e2e8f0}
+.top-nav{background:#0f1720;display:flex;align-items:center;padding:0 32px;height:85px;flex-shrink:0;position:relative}
+.tn-logo{position:absolute;left:32px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:1px}.tn-logo-name{font-size:20px;font-weight:300;color:#fff;letter-spacing:3px;text-transform:uppercase}.tn-logo-sub{font-size:8.5px;font-weight:600;color:#8899aa;letter-spacing:1.8px;text-transform:uppercase}
+.tn-center{display:flex;align-items:center;margin:0 auto}.tn-wrap{position:relative}.tn-item{padding:10px 18px;font-size:11.5px;font-weight:600;color:#8899aa;letter-spacing:1px;text-transform:uppercase;cursor:pointer;transition:all .15s}.tn-item:hover{background:rgba(0,0,0,.35);color:#fff}.tn-item.active{background:rgba(0,0,0,.35);color:#fff}
+.tn-dd{position:absolute;top:100%;left:0;background:rgba(0,0,0,.8);backdrop-filter:blur(12px);border-radius:0 0 6px 6px;box-shadow:0 12px 32px rgba(0,0,0,.45);z-index:200;min-width:185px;padding:4px 0}.tn-dd-item{display:flex;align-items:center;gap:8px;padding:10px 18px;font-size:12px;font-weight:500;color:#b0b8c8;cursor:pointer;transition:all .12s;border-bottom:1px solid rgba(255,255,255,.07)}.tn-dd-item:last-child{border-bottom:none}.tn-dd-item:hover{background:rgba(255,255,255,.1);color:#fff}.tn-dd-item.active{color:#fff;font-weight:600}
+.tn-user{position:absolute;right:32px;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;background:#334155;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#e0e7ff;cursor:pointer;border:2px solid #475569}.tn-user:hover{border-color:#6366f1}
+.sb{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:6px;border:1px solid #d4d4e8;background:#fff;min-height:36px;transition:all .15s;min-width:280px}.sb:hover,.sb:focus-within{border-color:#a5b4fc}.sb input{border:none;outline:none;background:transparent;font-size:13px;flex:1;min-width:0;color:#334155}
+.aicon{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex-shrink:0;border-radius:5px;border:1px solid #dde1e8;background:#f8f9fb;color:#a0a8b8;cursor:pointer;transition:all .15s;position:relative}.aicon:hover{background:#5a52e0;border-color:#5a52e0;color:#fff !important}.aicon-danger:hover{background:#dc2626;border-color:#dc2626;color:#fff !important}
+.toast{position:fixed;bottom:24px;right:24px;background:#1e293b;color:#fff;padding:12px 20px;border-radius:8px;font-size:12px;font-weight:600;display:flex;align-items:center;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:2000;animation:toastIn .3s ease-out}
+@keyframes toastIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+.page-body{flex:1;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.offices-page{flex:1;display:flex;flex-direction:column;min-height:0;background:#fff}
+.offices-subbar{padding:20px 24px;display:flex;align-items:center;gap:12px;flex-shrink:0}
+.offices-subbar-left,.offices-subbar-right{display:flex;align-items:center;gap:10px;flex:1}
+.offices-subbar-left{justify-content:flex-start;min-width:0}
+.offices-subbar-right{justify-content:flex-end}
+.offices-subbar-center{flex:0 0 auto;text-align:center;font-size:13px;font-weight:600;color:#94a3b8;white-space:nowrap}
+.tbl-scroll{flex:1;min-height:0;overflow:auto;padding:0 24px 24px}.tbl-scroll::-webkit-scrollbar{width:6px;background:transparent}.tbl-scroll::-webkit-scrollbar-track{background:transparent}.tbl-scroll::-webkit-scrollbar-thumb{background:rgba(0,0,0,.15);border-radius:3px}.tbl-scroll::-webkit-scrollbar-thumb:hover{background:rgba(0,0,0,.25)}
+.tbl{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
+.tbl th{text-align:left;padding:10px 14px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:.5px;background:#eef1f6;white-space:nowrap;position:sticky;top:0;z-index:10;box-shadow:inset 0 1px 0 #d5d9e2,inset 0 -1px 0 #d5d9e2}
+.tbl th:first-child{border-radius:8px 0 0 0;box-shadow:inset 0 1px 0 #d5d9e2,inset 0 -1px 0 #d5d9e2,inset 1px 0 0 #d5d9e2}
+.tbl th:first-child::before{content:'';position:absolute;top:0;left:0;width:9px;height:9px;background:radial-gradient(circle at 8px 8px,transparent 8px,#fff 8px);pointer-events:none;z-index:1}
+.tbl th:last-child{border-radius:0 8px 0 0;box-shadow:inset 0 1px 0 #d5d9e2,inset 0 -1px 0 #d5d9e2,inset -1px 0 0 #d5d9e2}
+.tbl th:last-child::before{content:'';position:absolute;top:0;right:0;width:9px;height:9px;background:radial-gradient(circle at 1px 8px,transparent 8px,#fff 8px);pointer-events:none;z-index:1}
+.tbl th.sortable{cursor:pointer;user-select:none}
+.th-sort{display:inline-flex;align-items:center;gap:4px}
+.sort-arrow{display:inline-flex;color:#cbd5e1;transition:all .15s}
+.sort-arrow.on{color:#5a52e0}
+.sort-arrow.desc{transform:rotate(180deg)}
+.tbl td{padding:8px 14px;height:58px;vertical-align:middle;box-shadow:inset 0 -1px 0 #e5e7eb}
+.tbl td:first-child{box-shadow:inset 1px 0 0 #d5d9e2,inset 0 -1px 0 #e5e7eb}
+.tbl td:last-child{box-shadow:inset -1px 0 0 #d5d9e2,inset 0 -1px 0 #e5e7eb}
+.tbl tbody tr:last-child td{box-shadow:inset 0 -1px 0 #d5d9e2}
+.tbl tbody tr:last-child td:first-child{box-shadow:inset 1px 0 0 #d5d9e2,inset 0 -1px 0 #d5d9e2;border-radius:0 0 0 8px}
+.tbl tbody tr:last-child td:last-child{box-shadow:inset -1px 0 0 #d5d9e2,inset 0 -1px 0 #d5d9e2;border-radius:0 0 8px 0}
+.tbl tbody tr:last-child td{border-bottom:none}
+.tbl tbody tr:hover td{background:#f8f9ff}
+.trow td{padding:8px 14px;height:52px;box-sizing:border-box}.trow-even{background:#f9fafb}
+.office-cell{display:flex;align-items:center;gap:10px;min-width:0}
+.office-thumb{width:36px;height:36px;border-radius:6px;background:#e2e8f0;border:1.5px solid #d5d9e2;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden}
+.office-thumb img{width:100%;height:100%;object-fit:cover}
+.office-name{font-size:13px;font-weight:700;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.address-cell{display:flex;flex-direction:column;gap:2px;line-height:1.2}
+.address-line{font-size:13px;color:#64748b;font-weight:400}
+.address-sub{font-size:12px;color:#7b8492;font-weight:400}
+.phone-cell{font-size:12px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.email-cell{font-size:12px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.feature-cell{display:flex;align-items:center;justify-content:center}
+.feature-head{text-align:center !important;padding-left:8px !important;padding-right:8px !important}
+.feature-head .th-sort{justify-content:center;width:100%}
+.feature-dot{width:10px;height:10px;border-radius:50%;background:#8ea0c7;display:inline-block}
+.feature-dot.off{opacity:0}
+.status-head{text-align:center !important}
+.status-head .th-sort{justify-content:center;width:100%}
+.status-cell{text-align:center}
+.status-chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}.status-chip.active{background:#ecfdf5;color:#059669}.status-chip.inactive{background:#f8fafc;color:#94a3b8}
+.actions{display:flex;gap:4px;align-items:center;justify-content:flex-end}
+.pagination{display:flex;align-items:center;justify-content:center;padding:16px 0 0;gap:4px;flex-shrink:0}
+.office-row{cursor:pointer}
+.office-modal-backdrop{position:fixed;inset:0;z-index:1400;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+.office-modal{width:min(700px,100%);background:#fff;border-radius:10px;max-height:90vh;box-shadow:0 25px 50px rgba(0,0,0,.25);overflow:hidden;display:flex;flex-direction:column;border:2px solid #5e6a9a}
+.office-modal-header{display:flex;align-items:center;padding:0 20px;min-height:46px;flex-shrink:0;border-radius:8px 8px 0 0;background:#5e6a9a}
+.office-modal-title{display:flex;align-items:center;gap:10px;flex:1;font-size:12.5px;font-weight:700;color:#fff;letter-spacing:.3px;text-transform:uppercase}
+.office-modal-name{font-size:12.5px;font-weight:600;color:#fff;text-align:center;flex:1}
+.office-modal-close-wrap{flex:1;display:flex;justify-content:flex-end}
+.office-modal-close{border:1px solid transparent;background:transparent;color:#fff;cursor:pointer;padding:0;width:20px;height:20px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center;transition:all .15s}
+.office-modal-close:hover{background:#fff;color:#5e6a9a}
+.office-modal-content{padding:20px 20px 0;flex:1 1 auto;min-height:0;overflow:auto;background:#fafafa}
+.office-section{margin-bottom:28px}
+.office-section-head{font-size:13px;font-weight:700;color:#475569;letter-spacing:.5px;text-transform:uppercase;margin-bottom:0}
+.office-section-rule{height:1px;background:#5e6a9a;margin:8px 0 0;opacity:.3}
+.office-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 18px;margin-top:14px}
+.office-grid.office-grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.office-grid.office-grid-about{grid-template-columns:2fr 1fr}
+.office-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.office-field.full{grid-column:1/-1}
+.office-label{font-size:10.5px;font-weight:500;color:#94a3b8;letter-spacing:.3px;text-transform:uppercase}
+.office-input,.office-select,.office-textarea{width:100%;height:40px;border:1px solid #d4d4e8;border-radius:6px;padding:0 12px;font-size:13px;color:#555;background:#fff;outline:none;font-family:'Open Sans',sans-serif;transition:border-color .15s,box-shadow .15s}
+.office-input:focus,.office-select:focus,.office-textarea:focus{border-color:#a5b4fc;box-shadow:0 0 0 3px rgba(165,180,252,.18)}
+.office-textarea{height:auto;min-height:220px;padding:10px 12px;resize:vertical;line-height:1.45}
+.phone-split{display:grid;grid-template-columns:minmax(0,1fr) 106px}
+.phone-split .office-input{border-top-right-radius:0;border-bottom-right-radius:0}
+.phone-split .office-select{border-top-left-radius:0;border-bottom-left-radius:0;border-left:none}
+.mis-row{display:grid;grid-template-columns:2fr 1fr;gap:18px;align-items:end}
+.mis-row+.mis-row{margin-top:10px}
+.upload-box{height:220px;border:2px dashed #d4d4e8;border-radius:6px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px;color:#7b8492;cursor:pointer;white-space:pre-line}
+.upload-plus{width:30px;height:30px;border-radius:50%;background:#727272;color:#fff;display:flex;align-items:center;justify-content:center}
+.upload-file{font-size:12px;font-weight:700;color:#5a52e0}
+.office-modal-footer{padding:14px 24px;background:#e2e2e2;display:flex;justify-content:center;flex-shrink:0;border-radius:0 0 8px 8px}
+.office-save-btn{min-width:120px;height:36px;padding:0 36px;border:1px solid #bbb;border-radius:5px;background:#fafafa;color:#888;font-size:10.5px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:all .15s}
+.office-save-btn:hover{background:#5e6a9a;color:#fff;border-color:#5e6a9a}
+.empty-state{padding:48px 24px;text-align:center;color:#94a3b8;font-size:13px}
+@media (max-width:960px){
+  .sb{min-width:0;flex:1}
+  .offices-subbar{flex-wrap:wrap}
+  .offices-subbar-left{width:100%}
+  .offices-subbar-center{order:2;width:100%}
+  .offices-subbar-right{order:3;width:100%;justify-content:flex-end}
+  .office-modal-backdrop{padding:12px}
+  .office-modal{width:min(100%,640px)}
+  .office-modal-content{padding:18px 16px 0}
+  .office-grid,.office-grid.office-grid-2,.office-grid.office-grid-about{grid-template-columns:1fr}
+  .office-modal-footer{padding:14px 16px}
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useEffect,useMemo,useRef,useState}=React;
+
+const TN=["Dashboard","Contacts","Marketing","Websites","Company","Account","Help"];
+const CRM_NAV=[{key:"contacts",label:"Contacts",icon:"Users"},{key:"active",label:"Active Clients",icon:"Users"},{key:"inbox",label:"Inbox",icon:"Mail"},{key:"calendar",label:"Calendar",icon:"Calendar"},{key:"social",label:"Social Media",icon:"Share2"},{key:"campaigns",label:"Campaigns",icon:"Sparkles"}];
+const PAGE_SIZE=10;
+const PHONE_TYPE_OPTIONS=["Mobile","Work","Home"];
+
+const OFFICE_DATA=[
+  {id:"of1",name:"SoHo District Office",address:"13 Maple Street",city:"Springfield",state:"IL",zip:"62704",phone:"347-358-8673",email:"email@email.com",description:true,mlsLink:true,status:"Active",photo:"",mlsLinks:[{service:"Houston Association of Realtors",officeId:"1234567890"},{service:"Real Estate Board of New York",officeId:""}],_description:"",updatedAt:"04/09/24 7:33AM",updatedBy:"Zeng Wen",updatedEmail:"zeng@email.com"},
+  {id:"of2",name:"Tribeca Suite Office",address:"13 Maple Street",city:"Springfield",state:"IL",zip:"62704",phone:"347-358-8673",email:"email@email.com",description:true,mlsLink:true,status:"Active",photo:"",mlsLinks:[{service:"Houston Association of Realtors",officeId:"9876543210"}],_description:"",updatedAt:"04/09/24 7:33AM",updatedBy:"Zeng Wen",updatedEmail:"zeng@email.com"},
+  {id:"of3",name:"Financial District Office",address:"13 Maple Street",city:"Springfield",state:"IL",zip:"62704",phone:"347-358-8673",email:"email@email.com",description:true,mlsLink:true,status:"Active",photo:"",mlsLinks:[{service:"Real Estate Board of New York",officeId:"5551234567"}],_description:"",updatedAt:"04/09/24 7:33AM",updatedBy:"Zeng Wen",updatedEmail:"zeng@email.com"},
+  {id:"of4",name:"Upper West Side Office",address:"13 Maple Street",city:"Springfield",state:"IL",zip:"62704",phone:"347-358-8673",email:"email@email.com",description:true,mlsLink:true,status:"Active",photo:"",mlsLinks:[],_description:"",updatedAt:"04/09/24 7:33AM",updatedBy:"Zeng Wen",updatedEmail:"zeng@email.com"},
+  {id:"of5",name:"Lower East Side Office",address:"13 Maple Street",city:"Springfield",state:"IL",zip:"62704",phone:"347-358-8673",email:"email@email.com",description:true,mlsLink:true,status:"Active",photo:"",mlsLinks:[{service:"Multiple Listing Service of Long Island",officeId:""}],_description:"",updatedAt:"04/09/24 7:33AM",updatedBy:"Zeng Wen",updatedEmail:"zeng@email.com"},
+  {id:"of6",name:"Midtown Manhattan Office",address:"13 Maple Street",city:"Springfield",state:"IL",zip:"62704",phone:"347-358-8673",email:"email@email.com",description:true,mlsLink:true,status:"Inactive",photo:"",mlsLinks:[],_description:"",updatedAt:"04/09/24 7:33AM",updatedBy:"Zeng Wen",updatedEmail:"zeng@email.com"},
+  {id:"of7",name:"Greenwich Village Office",address:"13 Maple Street",city:"Springfield",state:"IL",zip:"62704",phone:"347-358-8673",email:"email@email.com",description:true,mlsLink:true,status:"Active",photo:"",mlsLinks:[{service:"Hudson Valley MLS",officeId:"3334445566"}],_description:"",updatedAt:"04/09/24 7:33AM",updatedBy:"Zeng Wen",updatedEmail:"zeng@email.com"},
+  {id:"of8",name:"SoHo District Office",address:"13 Maple Street",city:"Springfield",state:"IL",zip:"62704",phone:"347-358-8673",email:"email@email.com",description:true,mlsLink:true,status:"Active",photo:"",mlsLinks:[{service:"Real Estate Board of New York",officeId:"7778889900"}],_description:"",updatedAt:"04/09/24 7:33AM",updatedBy:"Zeng Wen",updatedEmail:"zeng@email.com"},
+  {id:"of9",name:"Tribeca Suite Office",address:"13 Maple Street",city:"Springfield",state:"IL",zip:"62704",phone:"347-358-8673",email:"email@email.com",description:false,mlsLink:false,status:"Inactive",photo:"",mlsLinks:[],_description:"",updatedAt:"04/09/24 7:33AM",updatedBy:"Zeng Wen",updatedEmail:"zeng@email.com"},
+  {id:"of10",name:"Financial District Office",address:"13 Maple Street",city:"Springfield",state:"IL",zip:"62704",phone:"347-358-8673",email:"email@email.com",description:true,mlsLink:true,status:"Active",photo:"",mlsLinks:[{service:"Real Estate Board of New York",officeId:"1112223344"}],_description:"",updatedAt:"04/09/24 7:33AM",updatedBy:"Zeng Wen",updatedEmail:"zeng@email.com"}
+];
+
+function Ic({name,size=15,style}) {
+  const base={width:size,height:size,flexShrink:0,...style};
+  const p={viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:"2",strokeLinecap:"round",strokeLinejoin:"round",style:base};
+  const icons={
+    Users:<svg {...p}><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>,
+    Building:<svg {...p}><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/></svg>,
+    DollarSign:<svg {...p}><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>,
+    CheckSquare:<svg {...p}><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>,
+    Sparkles:<svg {...p}><path d="M12 3l1.9 5.8a2 2 0 001.3 1.3L21 12l-5.8 1.9a2 2 0 00-1.3 1.3L12 21l-1.9-5.8a2 2 0 00-1.3-1.3L3 12l5.8-1.9a2 2 0 001.3-1.3z"/></svg>,
+    Search:<svg {...p} style={{...base,color:"#818cf8"}}><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>,
+    Globe:<svg {...p}><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>,
+    Plus:<svg {...p}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,
+    Edit:<svg {...p}><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>,
+    Trash:<svg {...p}><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3"/></svg>,
+    ChevronDown:<svg {...p}><polyline points="6 9 12 15 18 9"/></svg>,
+    ChevronLeft:<svg {...p}><polyline points="15 18 9 12 15 6"/></svg>,
+    ChevronRight:<svg {...p}><polyline points="9 18 15 12 9 6"/></svg>,
+    OnOff:<svg style={base} viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6.375 6C6.375 6.42188 6.02344 6.75 5.625 6.75C5.20312 6.75 4.875 6.42188 4.875 6V0.75C4.875 0.351562 5.20312 0 5.625 0C6.02344 0 6.375 0.351562 6.375 0.75V6ZM1.5 6C1.5 8.29688 3.32812 10.125 5.625 10.125C7.89844 10.125 9.75 8.29688 9.75 6C9.75 4.73438 9.16406 3.58594 8.25 2.83594C7.92188 2.57812 7.89844 2.10938 8.15625 1.78125C8.41406 1.45312 8.88281 1.42969 9.21094 1.6875C10.4531 2.71875 11.25 4.26562 11.25 6C11.25 9.11719 8.71875 11.625 5.625 11.625C2.50781 11.625 0 9.11719 0 6C0 4.26562 0.773438 2.71875 2.01562 1.6875C2.34375 1.42969 2.8125 1.45312 3.07031 1.78125C3.32812 2.10938 3.30469 2.57812 2.97656 2.83594C2.0625 3.58594 1.5 4.73438 1.5 6Z" fill="currentColor"/></svg>,
+    X:<svg {...p}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>,
+    CheckCircle:<svg {...p}><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>,
+    BuildingSolid:<svg style={base} viewBox="0 0 24 24" fill="currentColor"><path d="M4 2a2 2 0 00-2 2v16a2 2 0 002 2h5v-4h6v4h5a2 2 0 002-2V4a2 2 0 00-2-2H4zm2 3h3v3H6V5zm0 5h3v3H6v-3zm0 5h3v3H6v-3zm7-10h3v3h-3V5zm0 5h3v3h-3v-3zm0 5h3v3h-3v-3z"/></svg>,
+    XCircle:<svg {...p}><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+  };
+  return icons[name] || null;
+}
+
+function buildOfficeForm(office={}){
+  return {
+    name: office.name || "",
+    address: office.address || "",
+    city: office.city || "",
+    state: office.state || "",
+    zip: office.zip || "",
+    phone: office.phone || "",
+    phoneType: "Work",
+    email: office.email || "",
+    description: office._description || "",
+    photo: office.photo || "",
+    mlsLinks: (office.mlsLinks && office.mlsLinks.length) ? office.mlsLinks.map(l=>({...l})) : [{service:"",officeId:""}],
+    updatedAt: office.updatedAt || "",
+    updatedBy: office.updatedBy || "",
+    updatedEmail: office.updatedEmail || ""
+  };
+}
+
+function persistOfficeForm(form, existing){
+  const trim=f=>form[f]?.trim() || "";
+  const mlsLinks=(form.mlsLinks||[]).filter(l=>l.service.trim()||l.officeId.trim()).map(l=>({service:l.service.trim(),officeId:l.officeId.trim()}));
+  const savedAt=trim("updatedAt") || new Date().toLocaleString("en-US",{month:"2-digit",day:"2-digit",year:"2-digit",hour:"numeric",minute:"2-digit"});
+  const savedBy=trim("updatedBy") || "MG";
+  const savedEmail=trim("updatedEmail") || trim("email");
+  return {
+    ...existing,
+    id: existing?.id || `of${Date.now()}`,
+    name: trim("name") || "New Office",
+    address: trim("address"),
+    city: trim("city"),
+    state: trim("state"),
+    zip: trim("zip"),
+    phone: trim("phone"),
+    email: trim("email"),
+    _description: trim("description"),
+    description: !!trim("description"),
+    mlsLink: mlsLinks.length > 0,
+    mlsLinks,
+    photo: trim("photo"),
+    status: existing?.status || "Active",
+    updatedAt: savedAt,
+    updatedBy: savedBy,
+    updatedEmail: savedEmail
+  };
+}
+
+function SortTh({label,sortKey,activeSort,activeDir,onSort,width,className=""}){
+  const active=activeSort===sortKey;
+  return (
+    <th className={`sortable ${className}`.trim()} style={{width}}>
+      <span className="th-sort" onClick={()=>onSort(sortKey)}>
+        {label}
+        <span className={"sort-arrow"+(active?" on":"")+(active&&activeDir==="desc"?" desc":"")}>
+          <Ic name="ChevronDown" size={11}/>
+        </span>
+      </span>
+    </th>
+  );
+}
+
+function Toast({msg,onDone}){
+  useEffect(()=>{
+    const t=setTimeout(onDone,2500);
+    return()=>clearTimeout(t);
+  },[msg,onDone]);
+  return <div className="toast"><Ic name="CheckCircle" size={14}/>{msg}</div>;
+}
+
+function OfficeModal({form,setForm,onClose,onSave}){
+  const fileInputRef=useRef(null);
+  const update=(field,value)=>setForm(prev=>({...prev,[field]:value}));
+  const updateMls=(index,field,value)=>setForm(prev=>{
+    const next=[...(prev.mlsLinks||[])];
+    next[index]={...next[index],[field]:value};
+    return {...prev,mlsLinks:next};
+  });
+  const addMlsRow=()=>setForm(prev=>({...prev,mlsLinks:[...(prev.mlsLinks||[]),{service:"",officeId:""}]}));
+  const removeMlsRow=(index)=>setForm(prev=>({...prev,mlsLinks:(prev.mlsLinks||[]).filter((_,i)=>i!==index)}));
+
+  return (
+    <div className="office-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget) onClose();}}>
+      <div className="office-modal" onMouseDown={e=>e.stopPropagation()}>
+        <div className="office-modal-header">
+          <div className="office-modal-title"><Ic name="BuildingSolid" size={19} style={{color:"#e2e4ec"}}/> Office Profile</div>
+          <span className="office-modal-name">{form.name||""}</span>
+          <div className="office-modal-close-wrap"><button className="office-modal-close" type="button" title="Close" onClick={onClose}><Ic name="X" size={14}/></button></div>
+        </div>
+        <div className="office-modal-content">
+          <div className="office-section">
+            <div className="office-section-head">Office</div>
+            <div className="office-section-rule"/>
+            <div className="office-grid">
+              <label className="office-field">
+                <span className="office-label">* Office Name</span>
+                <input className="office-input" value={form.name} onChange={e=>update("name",e.target.value)}/>
+              </label>
+              <label className="office-field">
+                <span className="office-label">Address</span>
+                <input className="office-input" value={form.address} onChange={e=>update("address",e.target.value)}/>
+              </label>
+              <label className="office-field">
+                <span className="office-label">City</span>
+                <input className="office-input" value={form.city} onChange={e=>update("city",e.target.value)}/>
+              </label>
+            </div>
+            <div className="office-grid office-grid-2" style={{marginTop:16}}>
+              <label className="office-field">
+                <span className="office-label">* State</span>
+                <input className="office-input" value={form.state} onChange={e=>update("state",e.target.value)}/>
+              </label>
+              <label className="office-field">
+                <span className="office-label">Zip Code</span>
+                <input className="office-input" value={form.zip} onChange={e=>update("zip",e.target.value)}/>
+              </label>
+            </div>
+          </div>
+
+          <div className="office-section">
+            <div className="office-section-head">Address</div>
+            <div className="office-section-rule"/>
+            <div className="office-grid office-grid-2" style={{marginTop:14}}>
+              <label className="office-field">
+                <span className="office-label">* Phone</span>
+                <span className="phone-split">
+                  <input className="office-input" value={form.phone} onChange={e=>update("phone",e.target.value)}/>
+                  <select className="office-select" value={form.phoneType} onChange={e=>update("phoneType",e.target.value)}>
+                    {PHONE_TYPE_OPTIONS.map(o=><option key={o} value={o}>{o}</option>)}
+                  </select>
+                </span>
+              </label>
+              <label className="office-field">
+                <span className="office-label">* Email</span>
+                <input className="office-input" value={form.email} onChange={e=>update("email",e.target.value)}/>
+              </label>
+            </div>
+          </div>
+
+          <div className="office-section">
+            <div className="office-section-head">MIS Link</div>
+            <div className="office-section-rule"/>
+            <div style={{marginTop:14}}>
+              {(form.mlsLinks||[]).map((link,i)=>(
+                <div className="mis-row" key={i}>
+                  <label className="office-field">
+                    {i===0 && <span className="office-label">Multiple Listing Service</span>}
+                    <input className="office-input" value={link.service} onChange={e=>updateMls(i,"service",e.target.value)}/>
+                  </label>
+                  <label className="office-field">
+                    {i===0 && <span className="office-label">Office ID</span>}
+                    <div style={{display:"flex",gap:6,alignItems:"center"}}>
+                      <input className="office-input" value={link.officeId} onChange={e=>updateMls(i,"officeId",e.target.value)} style={{flex:1}}/>
+                      {form.mlsLinks.length > 1 && (
+                        <button className="aicon aicon-danger" type="button" title="Remove" onClick={()=>removeMlsRow(i)} style={{flexShrink:0}}><Ic name="XCircle" size={12}/></button>
+                      )}
+                    </div>
+                  </label>
+                </div>
+              ))}
+              <div style={{marginTop:10}}>
+                <button className="pbtn" type="button" title="Add MLS Row" onClick={addMlsRow}><Ic name="Plus" size={13}/></button>
+              </div>
+            </div>
+          </div>
+
+          <div className="office-section">
+            <div className="office-section-head">About</div>
+            <div className="office-section-rule"/>
+            <div className="office-grid office-grid-about" style={{marginTop:14}}>
+              <label className="office-field">
+                <span className="office-label">Description</span>
+                <textarea className="office-textarea" value={form.description} onChange={e=>update("description",e.target.value)}/>
+              </label>
+              <div className="office-field">
+                <span className="office-label">Office Photo</span>
+                <input ref={fileInputRef} type="file" accept="image/*" style={{display:"none"}} onChange={e=>update("photo",e.target.files?.[0]?.name || "")}/>
+                <button className="upload-box" type="button" onClick={()=>fileInputRef.current?.click()}>
+                  <div>{form.photo ? form.photo : "Drag & Drop or Click +\nto Load Image File"}</div>
+                  <span className="upload-plus"><Ic name="Plus" size={16}/></span>
+                  {form.photo && <span className="upload-file">Replace Image</span>}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="office-section">
+            <div className="office-section-head">Last Updated</div>
+            <div className="office-section-rule"/>
+            <div className="office-grid" style={{marginTop:14}}>
+              <label className="office-field">
+                <span className="office-label">Updated</span>
+                <input className="office-input" value={form.updatedAt} readOnly style={{background:"#f8f9fb",color:"#94a3b8"}}/>
+              </label>
+              <label className="office-field">
+                <span className="office-label">Updated By</span>
+                <input className="office-input" value={form.updatedBy} readOnly style={{background:"#f8f9fb",color:"#94a3b8"}}/>
+              </label>
+              <label className="office-field">
+                <span className="office-label">Email</span>
+                <input className="office-input" value={form.updatedEmail} readOnly style={{background:"#f8f9fb",color:"#94a3b8"}}/>
+              </label>
+            </div>
+          </div>
+        </div>
+        <div className="office-modal-footer">
+          <button className="office-save-btn" type="button" onClick={onSave}>Save</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function App(){
+  const [hoveredNav,setHoveredNav]=useState(null);
+  const [offices,setOffices]=useState(OFFICE_DATA);
+  const [search,setSearch]=useState("");
+  const [statusFilters,setStatusFilters]=useState({active:true,inactive:true});
+  const [sortKey,setSortKey]=useState("name");
+  const [sortDir,setSortDir]=useState("asc");
+  const [page,setPage]=useState(1);
+  const [toast,setToast]=useState(null);
+  const [officeModal,setOfficeModal]=useState(null);
+  const [officeForm,setOfficeForm]=useState(null);
+
+  useEffect(()=>{setPage(1);},[search,statusFilters]);
+  useEffect(()=>{
+    if(!officeModal) return;
+    const onKey=e=>{if(e.key==="Escape") closeOfficeModal();};
+    document.addEventListener("keydown",onKey);
+    return ()=>document.removeEventListener("keydown",onKey);
+  },[officeModal]);
+
+  const filtered=useMemo(()=>{
+    const term=search.trim().toLowerCase();
+    const next=offices.filter(office=>{
+      if(term && ![office.name,office.address,office.city,office.phone,office.email].join(" ").toLowerCase().includes(term)) return false;
+      if(!statusFilters[office.status.toLowerCase()]) return false;
+      return true;
+    });
+    next.sort((a,b)=>{
+      const dir=sortDir==="asc"?1:-1;
+      switch(sortKey){
+        case "address": return dir*(a.address+a.city).localeCompare(b.address+b.city);
+        case "status": return dir*a.status.localeCompare(b.status);
+        case "description": return dir*((a.description===b.description)?a.name.localeCompare(b.name):(a.description?-1:1));
+        case "mlsLink": return dir*((a.mlsLink===b.mlsLink)?a.name.localeCompare(b.name):(a.mlsLink?-1:1));
+        default: return dir*a.name.localeCompare(b.name);
+      }
+    });
+    return next;
+  },[offices,search,statusFilters,sortKey,sortDir]);
+
+  const pageCount=Math.max(1,Math.ceil(filtered.length/PAGE_SIZE));
+  const safePage=Math.min(page,pageCount);
+  const paged=filtered.slice((safePage-1)*PAGE_SIZE,safePage*PAGE_SIZE);
+
+  function toggleSort(key){
+    if(sortKey===key){setSortDir(dir=>dir==="asc"?"desc":"asc");return;}
+    setSortKey(key);
+    setSortDir(key==="name"?"asc":"desc");
+  }
+
+  function flash(msg){setToast(msg);}
+
+  function closeOfficeModal(){
+    setOfficeModal(null);
+    setOfficeForm(null);
+  }
+
+  function openOfficeModal(office){
+    setOfficeForm(buildOfficeForm(office));
+    setOfficeModal({mode:"edit",officeId:office.id});
+  }
+
+  function addOffice(){
+    setOfficeForm(buildOfficeForm());
+    setOfficeModal({mode:"create"});
+  }
+
+  function saveOfficeModal(){
+    if(!officeModal || !officeForm) return;
+    if(officeModal.mode==="create"){
+      const saved=persistOfficeForm(officeForm);
+      setOffices(prev=>[saved,...prev]);
+      setPage(1);
+      flash(`${saved.name} added`);
+      closeOfficeModal();
+      return;
+    }
+    const existing=offices.find(o=>o.id===officeModal.officeId);
+    if(!existing) return;
+    const saved=persistOfficeForm(officeForm,existing);
+    setOffices(prev=>prev.map(o=>o.id===officeModal.officeId?saved:o));
+    flash(`${saved.name} updated`);
+    closeOfficeModal();
+  }
+
+  function toggleStatus(id){
+    setOffices(prev=>prev.map(o=>o.id===id?{...o,status:o.status==="Active"?"Inactive":"Active"}:o));
+    const target=offices.find(o=>o.id===id);
+    if(target) flash(`${target.name} status updated`);
+  }
+
+  function deleteOffice(id){
+    const target=offices.find(o=>o.id===id);
+    setOffices(prev=>prev.filter(o=>o.id!==id));
+    if(target) flash(`${target.name} removed`);
+  }
+
+  function handleNavClick(item){
+    if(item==="Velocity"){window.location.href="crm_v4.html";return;}
+    flash(`${item} is not wired on this page`);
+  }
+
+  function handleCrmNavClick(item){
+    if(item.key==="contacts"){window.location.href="crm_v4.html";return;}
+    flash(`${item.label} lives in the CRM app shell`);
+  }
+
+  const nav=(
+    <div className="top-nav">
+      <div className="tn-logo">
+        <span className="tn-logo-name">GABRIELS</span>
+        <span className="tn-logo-sub">DIGITAL MARKETING SUITE</span>
+      </div>
+      <div className="tn-center">
+        {TN.map(item=>{
+          const isVelocity=item==="Velocity";
+          return (
+            <div key={item} className="tn-wrap" onMouseEnter={()=>setHoveredNav(item)} onMouseLeave={()=>setHoveredNav(null)}>
+              <div className={"tn-item"+(item==="Company"?" active":"")} onClick={()=>handleNavClick(item)}>{item}</div>
+              {isVelocity && hoveredNav==="Velocity" && (
+                <div className="tn-dd">
+                  {CRM_NAV.map(entry=>(
+                    <div key={entry.key} className={"tn-dd-item"+(entry.key==="contacts"?" active":"")} onClick={()=>handleCrmNavClick(entry)}>
+                      <Ic name={entry.icon} size={15}/> {entry.label}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="tn-user">MG</div>
+    </div>
+  );
+
+  return (
+    <div style={{display:"flex",flexDirection:"column",height:"100vh",overflow:"hidden"}}>
+      {nav}
+      <div className="ptb"><h1>Office Management</h1><span style={{fontSize:14,fontWeight:600,color:"#e2e8f0"}}>Office Results</span></div>
+      <div className="page-body">
+        <div className="offices-page">
+          <div className="offices-subbar">
+            <div className="offices-subbar-left">
+              <div className="sb">
+                <Ic name="Search" size={15}/>
+                <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Office Name"/>
+              </div>
+            </div>
+            <div className="offices-subbar-center">{filtered.length} Office{filtered.length!==1?"s":""}</div>
+            <div className="offices-subbar-right">
+              <button className="tbtn" type="button" title="Website" onClick={()=>flash("Opening website settings")}>
+                <span style={{fontWeight:700}}>WEBSITE</span> <Ic name="Globe" size={14}/>
+              </button>
+              <button className="tbtn on" type="button" title="Add Office" onClick={addOffice}>
+                <span style={{fontWeight:700}}>ADD OFFICE</span> <Ic name="Plus" size={14}/>
+              </button>
+            </div>
+          </div>
+          <div className="tbl-scroll">
+            <table className="tbl">
+              <colgroup>
+                <col style={{width:"18%"}}/>
+                <col style={{width:"16%"}}/>
+                <col style={{width:"12%"}}/>
+                <col style={{width:"16%"}}/>
+                <col style={{width:"10%"}}/>
+                <col style={{width:"10%"}}/>
+                <col style={{width:"8%"}}/>
+                <col style={{width:"10%"}}/>
+              </colgroup>
+              <thead>
+                <tr>
+                  <SortTh label="Office Name" sortKey="name" activeSort={sortKey} activeDir={sortDir} onSort={toggleSort}/>
+                  <SortTh label="Address" sortKey="address" activeSort={sortKey} activeDir={sortDir} onSort={toggleSort}/>
+                  <th>Phone</th>
+                  <th>Email</th>
+                  <SortTh label="Description" sortKey="description" activeSort={sortKey} activeDir={sortDir} onSort={toggleSort} className="feature-head"/>
+                  <SortTh label="MLS Link" sortKey="mlsLink" activeSort={sortKey} activeDir={sortDir} onSort={toggleSort} className="feature-head"/>
+                  <SortTh label="Status" sortKey="status" activeSort={sortKey} activeDir={sortDir} onSort={toggleSort} className="status-head"/>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {paged.length===0 ? (
+                  <tr>
+                    <td colSpan="8" className="empty-state">No offices match the current filters.</td>
+                  </tr>
+                ) : paged.map((office,index)=>(
+                  <tr key={office.id} className={"trow"+(index%2?" trow-even":"")+" office-row"} onClick={()=>openOfficeModal(office)}>
+                    <td>
+                      <div className="office-cell">
+                        <div className="office-thumb">
+                          <Ic name="Building" size={16} style={{color:"#94a3b8"}}/>
+                        </div>
+                        <div className="office-name">{office.name}</div>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="address-cell">
+                        <div className="address-line">{office.address}</div>
+                        <div className="address-sub">{office.city}, {office.state}</div>
+                      </div>
+                    </td>
+                    <td><div className="phone-cell">{office.phone}</div></td>
+                    <td><div className="email-cell">{office.email}</div></td>
+                    <td><div className="feature-cell"><span className={"feature-dot"+(office.description?"":" off")}></span></div></td>
+                    <td><div className="feature-cell"><span className={"feature-dot"+(office.mlsLink?"":" off")}></span></div></td>
+                    <td className="status-cell"><span className={"status-chip "+office.status.toLowerCase()}>{office.status}</span></td>
+                    <td onClick={e=>e.stopPropagation()}>
+                      <div className="actions">
+                        <button className="aicon" type="button" title="Toggle Active" onClick={e=>{e.stopPropagation();toggleStatus(office.id);}}><Ic name="OnOff" size={12}/></button>
+                        <button className="aicon" type="button" title="Edit" onClick={e=>{e.stopPropagation();openOfficeModal(office);}}><Ic name="Edit" size={13}/></button>
+                        <button className="aicon aicon-danger" type="button" title="Delete" onClick={e=>{e.stopPropagation();deleteOffice(office.id);}}><Ic name="Trash" size={13}/></button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {filtered.length>0 && pageCount>1 && (
+              <div className="pagination">
+                <button className="pbtn" type="button" disabled={safePage===1} onClick={()=>setPage(p=>Math.max(1,p-1))}><Ic name="ChevronLeft" size={15}/></button>
+                {Array.from({length:pageCount},(_,i)=>i+1).map(n=>(
+                  <button key={n} className={"pbtn"+(n===safePage?" on":"")} type="button" onClick={()=>setPage(n)}>{n}</button>
+                ))}
+                <button className="pbtn" type="button" disabled={safePage===pageCount} onClick={()=>setPage(p=>Math.min(pageCount,p+1))}><Ic name="ChevronRight" size={15}/></button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+      {officeModal && officeForm && (
+        <OfficeModal
+          form={officeForm}
+          setForm={setOfficeForm}
+          onClose={closeOfficeModal}
+          onSave={saveOfficeModal}
+        />
+      )}
+      {toast && <Toast msg={toast} onDone={()=>setToast(null)}/>}
+    </div>
+  );
+}
+
+ReactDOM.render(<App/>,document.getElementById("root"));
+</script>
+</body>
+</html>
