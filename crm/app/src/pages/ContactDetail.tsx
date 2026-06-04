@@ -757,7 +757,7 @@ export default function ContactDetail() {
             listingLocations={listingLocations}
           />
         )}
-        {tab === 'portfolio' && <PortfolioTab contact={c as ContactRow} onLogActivity={handleActivitySaved} />}
+        {tab === 'portfolio' && <PortfolioTab contact={c as ContactRow} onLogActivity={handleActivitySaved} onQuickAction={onQuickAction} />}
 
         {tab !== 'contact' && tab !== 'activity' && tab !== 'notes' && tab !== 'tags'
          && tab !== 'tasks' && tab !== 'events' && tab !== 'campaigns' && tab !== 'deals'

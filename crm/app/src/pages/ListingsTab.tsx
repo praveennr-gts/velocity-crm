@@ -8,7 +8,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Ic, ActIc } from '../components/Ic';
 import QuickActions from '../components/QuickActions';
-import { TXT, TXTSUB, TXTNAME } from '../lib/constants';
+import { TXT, TXTSUB, TXTNAME, DD_WRAP_OPEN } from '../lib/constants';
 import {
   vPortfolioApi,
   type PortfolioAccount,
@@ -154,8 +154,12 @@ async function persistPflioChange({
 }
 
 // ── PflioCell ─────────────────────────────────────────────────────────────
+// Verbatim port of crm/js/listings.jsx PflioCell — uses the .st-cell/.arr
+// classes so the chevron only shows on hover/open, and an empty status renders
+// just the blank checkbox + spacer (no "—"), matching legacy.
 function PflioCell({ value, onUpdate }: { value: string; onUpdate: (v: string) => void }) {
   const [open, setOpen] = useState(false);
+  const [flip, setFlip] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!open) return;
@@ -163,32 +167,38 @@ function PflioCell({ value, onUpdate }: { value: string; onUpdate: (v: string) =
     document.addEventListener('mousedown', h);
     return () => document.removeEventListener('mousedown', h);
   }, [open]);
+  const isEmpty = !value;
   const allOpts = [...PFLIO_OPTIONS, 'None'];
-  const cfg = value ? (PFLIO_CFG[value] || { c: '#94a3b8' }) : null;
+  const SW = 130;
+  const doOpen = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!open && ref.current) { const rect = ref.current.getBoundingClientRect(); setFlip(rect.bottom + 220 > window.innerHeight); }
+    setOpen(!open);
+  };
   return (
-    <div ref={ref} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
-      onClick={() => setOpen(!open)}>
-      {cfg
-        ? <div style={{ width: 12, height: 12, borderRadius: 3, background: cfg.c, flexShrink: 0 }} />
-        : <div style={{ width: 12, height: 12, border: '1.5px solid #d1d5db', borderRadius: 3, background: '#fff', flexShrink: 0 }} />}
-      <span style={{ fontSize: 12, color: TXT }}>{value || '—'}</span>
-      <Ic name="ChevronDown" size={10} style={{ color: '#94a3b8' }} />
+    <div ref={ref} style={{ position: 'relative', width: SW, ...(open ? DD_WRAP_OPEN : {}) }}>
+      <div className={'st-cell' + (open ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen}>
+        {isEmpty
+          ? <div style={{ width: 12, height: 12, border: '1.5px solid #d1d5db', borderRadius: 3, background: '#fff', flexShrink: 0 }} />
+          : <div style={{ width: 12, height: 12, borderRadius: 3, background: (PFLIO_CFG[value] || { c: '#94a3b8' }).c, flexShrink: 0 }} />}
+        {!isEmpty && <span style={{ fontSize: 12, color: TXT, flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>}
+        {isEmpty && <span style={{ flex: 1 }} />}
+        <span className="arr" style={{ color: '#94a3b8' }}><Ic name="ChevronDown" size={12} /></span>
+      </div>
       {open && (
-        <div style={{
-          position: 'absolute', top: '100%', left: 0, zIndex: 200,
-          background: '#fff', border: '1px solid #d5d9e2', borderRadius: 8,
-          boxShadow: '0 8px 24px rgba(0,0,0,.14)', minWidth: 140, overflow: 'hidden',
-        }}>
-          {allOpts.filter((s) => (s === 'None' ? !!value : value !== s)).map((s) => {
+        <div style={{ position: 'absolute', left: 0, right: 0, background: '#fff', border: '1px solid #d4d4e8', zIndex: 50, ...(flip ? { bottom: '100%', borderBottom: 'none', borderRadius: '6px 6px 0 0' } : { top: '100%', borderTop: 'none', borderRadius: '0 0 6px 6px' }) }} onClick={(e) => e.stopPropagation()}>
+          {allOpts.filter((s) => (s === 'None' ? !isEmpty : value !== s)).map((s, idx, arr) => {
             const isNone = s === 'None';
             const c = isNone ? null : (PFLIO_CFG[s] || { c: '#94a3b8' }).c;
             return (
-              <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 10px', cursor: 'pointer', fontSize: 12, color: TXT }}
+              <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 10px', cursor: 'pointer', fontSize: 12, color: TXT, transition: 'background .15s', whiteSpace: 'nowrap', borderBottom: idx < arr.length - 1 ? '1px solid #e8eaef' : 'none' }}
                 onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
                 onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}
-                onClick={(e) => { e.stopPropagation(); onUpdate(isNone ? '' : s); setOpen(false); }}>
-                {c ? <div style={{ width: 10, height: 10, borderRadius: 3, background: c, flexShrink: 0 }} /> : null}
-                <span style={{ color: isNone ? TXTSUB : TXT }}>{s}</span>
+                onClick={() => { onUpdate(isNone ? '' : s); setOpen(false); }}>
+                {isNone
+                  ? <div style={{ width: 12, height: 12, border: '1.5px solid #d1d5db', borderRadius: 3, background: '#fff', flexShrink: 0 }} />
+                  : <div style={{ width: 12, height: 12, borderRadius: 3, background: c as string, flexShrink: 0 }} />}
+                <span>{s}</span>
               </div>
             );
           })}
@@ -349,32 +359,33 @@ function PortfolioFilter({ value, counts, onChange }: {
     return () => document.removeEventListener('mousedown', h);
   }, [open]);
   const total = PFLIO_OPTIONS.reduce((s, k) => s + (counts[k] || 0), 0);
+  const label = value || 'All Listings';
   return (
-    <div ref={ref} style={{ position: 'relative' }}>
-      <div
-        style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 10px', border: '1px solid #d5d9e2', borderRadius: 6, background: '#fff', cursor: 'pointer', fontSize: 12, color: TXT, userSelect: 'none' }}
-        onClick={() => setOpen(!open)}>
-        {value ? <div style={{ width: 10, height: 10, borderRadius: 3, background: (PFLIO_CFG[value] || { c: '#94a3b8' }).c }} /> : null}
-        <span>{value || 'Filter by Status'} {value ? `(${counts[value] || 0})` : `(${total})`}</span>
-        <Ic name="ChevronDown" size={12} style={{ color: '#94a3b8' }} />
+    <div ref={ref} style={{ position: 'relative', flexShrink: 0 }}>
+      <div onClick={() => setOpen(!open)}
+        style={{ display: 'flex', alignItems: 'center', gap: 8, height: 32, padding: '0 10px', border: '1px solid #d5d9e2', borderRadius: 6, background: '#fff', cursor: 'pointer', width: 180, fontSize: 12, color: '#334155' }}>
+        {value ? <div style={{ width: 12, height: 12, borderRadius: 3, background: (PFLIO_CFG[value] || { c: '#94a3b8' }).c, flexShrink: 0 }} /> : null}
+        <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: value ? '#334155' : '#94a3b8' }}>{label} ({value ? (counts[value] || 0) : total})</span>
+        {value && <span className="fclear" onClick={(e) => { e.stopPropagation(); onChange(''); }} style={{ display: 'flex', alignItems: 'center', color: '#94a3b8', cursor: 'pointer' }}><Ic name="X" size={14} /></span>}
+        <span style={{ color: '#94a3b8', display: 'flex', transform: open ? 'rotate(180deg)' : '', transition: 'transform .15s' }}><Ic name="ChevronDown" size={14} /></span>
       </div>
       {open && (
-        <div style={{ position: 'absolute', top: '100%', right: 0, zIndex: 200, marginTop: 4, background: '#fff', border: '1px solid #d5d9e2', borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,.12)', minWidth: 180, overflow: 'hidden' }}>
-          <div
-            style={{ padding: '10px 14px', fontSize: 12, color: TXTSUB, cursor: 'pointer', borderBottom: '1px solid #e8eaef', background: !value ? '#f4f6ff' : '#fff' }}
+        <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, minWidth: 220, background: '#fff', border: '1px solid #d5d9e2', borderRadius: 6, boxShadow: '0 8px 24px rgba(15,23,32,.14)', zIndex: 200, overflow: 'hidden' }}>
+          <div onClick={() => { onChange(''); setOpen(false); }}
+            style={{ padding: '11px 14px', fontSize: 13, color: '#334155', cursor: 'pointer', borderBottom: '1px solid #e8eaef', background: !value ? '#f4f6ff' : '#fff', display: 'flex', alignItems: 'center', gap: 10 }}
             onMouseEnter={(e) => { if (value) e.currentTarget.style.background = '#f9fafb'; }}
-            onMouseLeave={(e) => { if (value) e.currentTarget.style.background = '#fff'; }}
-            onClick={() => { onChange(''); setOpen(false); }}>
-            All ({total})
+            onMouseLeave={(e) => { if (value) e.currentTarget.style.background = '#fff'; }}>
+            <span style={{ flex: 1 }}>All Listings</span>
+            <span style={{ color: '#94a3b8', fontSize: 12 }}>({total})</span>
           </div>
-          {PFLIO_OPTIONS.map((k) => (
-            <div key={k}
-              style={{ padding: '10px 14px', fontSize: 12, color: TXT, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, background: value === k ? '#f4f6ff' : '#fff' }}
+          {PFLIO_OPTIONS.map((k, i) => (
+            <div key={k} onClick={() => { onChange(k); setOpen(false); }}
+              style={{ padding: '11px 14px', fontSize: 13, color: '#334155', cursor: 'pointer', borderBottom: i < PFLIO_OPTIONS.length - 1 ? '1px solid #e8eaef' : 'none', background: value === k ? '#f4f6ff' : '#fff', display: 'flex', alignItems: 'center', gap: 10 }}
               onMouseEnter={(e) => { if (value !== k) e.currentTarget.style.background = '#f9fafb'; }}
-              onMouseLeave={(e) => { if (value !== k) e.currentTarget.style.background = '#fff'; }}
-              onClick={() => { onChange(k); setOpen(false); }}>
-              <div style={{ width: 10, height: 10, borderRadius: 3, background: (PFLIO_CFG[k] || { c: '#94a3b8' }).c }} />
-              {k} ({counts[k] || 0})
+              onMouseLeave={(e) => { if (value !== k) e.currentTarget.style.background = '#fff'; }}>
+              <div style={{ width: 12, height: 12, borderRadius: 3, background: (PFLIO_CFG[k] || { c: '#94a3b8' }).c, flexShrink: 0 }} />
+              <span style={{ flex: 1 }}>{k}</span>
+              <span style={{ color: '#94a3b8', fontSize: 12 }}>({counts[k] || 0})</span>
             </div>
           ))}
         </div>
@@ -769,16 +780,16 @@ function ListingRow({
   void contact;
   return (
     <tr className={'trow' + (index % 2 ? ' trow-even' : '')}>
-      <td style={{ ...ltdBase, padding: '12px 0', textAlign: 'center', ...fst }}>
+      <td style={{ ...ltdBase, padding: '12.5px 0', textAlign: 'center', ...fst }}>
         <div className={'tbl-chk' + (isSel ? ' checked' : '')} onClick={onToggleSel}>
           {isSel ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
             : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
         </div>
       </td>
-      <td style={{ ...ltdBase, padding: '12px 8px', ...mid }}>
+      <td style={{ ...ltdBase, padding: '12.5px 8px', ...mid }}>
         <ListingThumbHover listing={listing} imgIndex={index} />
       </td>
-      <td style={{ ...ltdBase, overflow: 'hidden', padding: '12px 8px', ...mid }}>
+      <td style={{ ...ltdBase, overflow: 'hidden', ...mid }}>
         <div onClick={onOpenDetail} style={{ fontWeight: 600, color: TXTNAME, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{listing.addr}</div>
         <div style={{ fontSize: 11, color: TXTSUB }}>{listing.city}</div>
       </td>
@@ -799,7 +810,7 @@ function ListingRow({
           </div>
         ) : null}
       </td>
-      <td style={{ ...ltdBase, padding: '10px 14px', ...lst }}>
+      <td style={{ ...ltdBase, padding: '10px 14px 10px 36px', ...lst }}>
         <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
           {onQuickAction && <QuickActions contact={contact} onAction={onQuickAction} />}
           <div className="aicon" title="Message" onClick={(e) => { e.stopPropagation(); onMessage?.(); }} style={{ position: 'relative' }}>
@@ -886,7 +897,21 @@ function MapView({ listings }: { listings: Listing[] }) {
 }
 
 // ── FullListingsTable ─────────────────────────────────────────────────────
-function FullListingsTable({ listings, sel, onToggleSel, onSelectAll, effPflioFn, onPflioChange, onOpenDetail, contact, onQuickAction, onMessage, onViewPublic, unreadSet }: {
+// Shared sort comparator (mirrors crm/js/listings.jsx — pflio/unknown keys
+// fall through to address order).
+function sortListings(rows: Listing[], sk: string, sd: 'asc' | 'desc'): Listing[] {
+  const d = sd === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    if (sk === 'price') return d * (a.price - b.price);
+    if (sk === 'beds') return d * (a.beds - b.beds);
+    if (sk === 'sqft') return d * (a.sqft - b.sqft);
+    if (sk === 'type') return d * a.type.localeCompare(b.type);
+    if (sk === 'laAct') return d * a.laAct.localeCompare(b.laAct);
+    return d * a.addr.localeCompare(b.addr);
+  });
+}
+
+function FullListingsTable({ listings, sel, onToggleSel, onSelectAll, effPflioFn, onPflioChange, onOpenDetail, contact, onQuickAction, onMessage, onViewPublic, unreadSet, sortKey, sortDir, onSort }: {
   listings: Listing[]; sel: Set<string>;
   onToggleSel: (id: string) => void; onSelectAll: () => void;
   effPflioFn: (l: Listing) => string; onPflioChange: (l: Listing, v: string) => void;
@@ -894,28 +919,35 @@ function FullListingsTable({ listings, sel, onToggleSel, onSelectAll, effPflioFn
   onQuickAction?: (c: ContactRow, key: QuickActionKey) => void;
   onMessage?: (l: Listing) => void; onViewPublic?: (l: Listing) => void;
   unreadSet?: Set<string>;
+  sortKey?: string; sortDir?: 'asc' | 'desc'; onSort?: (k: string) => void;
 }) {
   const LBC = '#d5d9e2';
   const thBase: React.CSSProperties = { padding: '12px 16px', fontSize: 11, fontWeight: 600, color: TXTSUB, background: '#eef1f6', textAlign: 'left', whiteSpace: 'nowrap', letterSpacing: '.5px', textTransform: 'uppercase', position: 'sticky', top: 0, zIndex: 10, boxShadow: `inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}` };
   const all = listings.length > 0 && listings.every((l) => sel.has(l.id));
+  // Sort-arrow (only the active column shows it) — mirrors legacy thArr.
+  const arr = (col: string) => { const a = sortKey === col; return <span style={{ display: 'inline-flex', color: a ? 'var(--primary)' : '#cbd5e1', transform: a && sortDir === 'desc' ? 'rotate(180deg)' : '', opacity: a ? 1 : 0, transition: 'opacity .12s' }}><Ic name="ChevronDown" size={11} /></span>; };
+  // Sortable header cell — clickable + arrow when onSort is provided; static otherwise.
+  const sortTh = (col: string, label: string, align: 'left' | 'right' | 'center' = 'left') => onSort
+    ? <th style={{ ...thBase, textAlign: align, cursor: 'pointer', userSelect: 'none' }} onClick={() => onSort(col)}><div style={{ display: 'flex', alignItems: 'center', gap: 3, justifyContent: align === 'right' ? 'flex-end' : align === 'center' ? 'center' : 'flex-start' }}>{label} {arr(col)}</div></th>
+    : <th style={{ ...thBase, textAlign: align }}>{label}</th>;
   return (
     <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', minWidth: 940 }}>
-      <colgroup><col style={{ width: 40 }} /><col style={{ width: 64 }} /><col style={{ width: 220 }} /><col style={{ width: 110 }} /><col /><col /><col /><col /><col style={{ width: 90 }} /><col style={{ width: 110 }} /><col style={{ width: 110 }} /><col style={{ width: 90 }} /></colgroup>
+      <colgroup><col style={{ width: 40 }} /><col style={{ width: 64 }} /><col style={{ width: 240 }} /><col style={{ width: 120 }} /><col /><col /><col /><col /><col /><col /><col /><col style={{ width: 120 }} /></colgroup>
       <thead><tr>
         <th style={{ ...thBase, padding: '12px 0', textAlign: 'center', cursor: 'pointer', borderRadius: '8px 0 0 0', boxShadow: `inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset 1px 0 0 ${LBC}` }} onClick={onSelectAll}>
           <div className={'tbl-chk' + (all ? ' checked' : '')}>{all ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg> : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}</div>
         </th>
         <th style={{ ...thBase, padding: '12px 8px' }} />
-        <th style={{ ...thBase }}>Address</th>
-        <th style={{ ...thBase, textAlign: 'right' }}>Price</th>
-        <th style={{ ...thBase, textAlign: 'center' }}>Beds</th>
+        {sortTh('addr', 'Address')}
+        {sortTh('price', 'Price', 'right')}
+        {sortTh('beds', 'Beds', 'center')}
         <th style={{ ...thBase, textAlign: 'center' }}>Baths</th>
-        <th style={{ ...thBase, textAlign: 'center' }}>Sq Ft</th>
-        <th style={{ ...thBase, textAlign: 'center' }}>Type</th>
+        {sortTh('sqft', 'Sq Ft', 'center')}
+        {sortTh('type', 'Type', 'center')}
         <th style={{ ...thBase, textAlign: 'center' }}>Status</th>
-        <th style={{ ...thBase }}>Portfolio</th>
-        <th style={{ ...thBase }}>Last Action</th>
-        <th style={{ ...thBase, borderRadius: '0 8px 0 0', boxShadow: `inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset -1px 0 0 ${LBC}` }} />
+        {sortTh('pflio', 'Portfolio')}
+        {sortTh('laAct', 'Last Action')}
+        <th style={{ ...thBase, padding: '12px 14px 12px 6px', borderRadius: '0 8px 0 0', boxShadow: `inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset -1px 0 0 ${LBC}` }} />
       </tr></thead>
       <tbody>
         {listings.map((l, i) => (
@@ -951,6 +983,9 @@ export function ListingsTab({
 }) {
   const [vm, setVm] = useState<'list' | 'map'>('list');
   const [page, setPage] = useState(1);
+  const [sk, setSk] = useState('addr');
+  const [sd, setSd] = useState<'asc' | 'desc'>('asc');
+  const togSort = (k: string) => { if (sk === k) setSd((d) => d === 'asc' ? 'desc' : 'asc'); else { setSk(k); setSd(k === 'addr' ? 'asc' : 'desc'); } };
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [selListing, setSelListing] = useState<Listing | null>(null);
   const [selListingIdx, setSelListingIdx] = useState(0);
@@ -1016,7 +1051,7 @@ export function ListingsTab({
   // {min,max} range objects ('' = unset); bedsF/bathsF single-select strings
   // where "4+"/"3+" mean ">= N"; typeF a multi-select array.
   const filtered = useMemo(() => {
-    return LISTING_DATA.filter((l) => {
+    const r = LISTING_DATA.filter((l) => {
       if (priceF) { const min = priceF.min || 0; const max = priceF.max >= PRICE_RANGE_MAX ? Infinity : priceF.max; if (!(l.price >= min && l.price <= max)) return false; }
       if (bedsF) { if (bedsF === '4+' ? !(l.beds >= 4) : l.beds !== parseInt(bedsF, 10)) return false; }
       if (bathsF) { if (bathsF === '3+' ? !(l.baths >= 3) : l.baths !== parseInt(bathsF, 10)) return false; }
@@ -1024,7 +1059,8 @@ export function ListingsTab({
       if (Array.isArray(typeF) && typeF.length > 0 && !typeF.includes(l.type)) return false;
       return true;
     });
-  }, [priceF, bedsF, bathsF, sqftF, typeF]);
+    return sortListings(r, sk, sd);
+  }, [priceF, bedsF, bathsF, sqftF, typeF, sk, sd]);
 
   useEffect(() => setPage(1), [priceF, bedsF, bathsF, sqftF, typeF]);
 
@@ -1108,12 +1144,13 @@ export function ListingsTab({
           <MapView listings={filtered} />
         </div>
       ) : (
-        <div className="tbl-scroll" style={{ flex: 1, minHeight: 0 }}>
-          <div style={{ paddingRight: 4 }}>
+        <div className="tbl-scroll" style={{ flex: 1, minHeight: 0, scrollbarGutter: 'stable' }}>
+          <div style={{ paddingRight: 18 }}>
             <FullListingsTable listings={pgItems} sel={sel} onToggleSel={togSel} onSelectAll={onSelectAll}
               effPflioFn={effPflio} onPflioChange={handlePflioChange}
               onOpenDetail={(l, i) => { setSelListing(l); setSelListingIdx(i); }} contact={contact}
-              onQuickAction={onQuickAction} onMessage={messageListing} onViewPublic={openListingPublic} unreadSet={unreadListingSet} />
+              onQuickAction={onQuickAction} onMessage={messageListing} onViewPublic={openListingPublic} unreadSet={unreadListingSet}
+              sortKey={sk} sortDir={sd} onSort={togSort} />
             {totalPgs > 1 && (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '12px 16px' }}>
                 <button className="pbtn" disabled={page === 1} onClick={() => setPage((p) => p - 1)}><Ic name="ChevronLeft" size={12} /></button>
@@ -1181,12 +1218,16 @@ export function ListingsTab({
 // ══════════════════════════════════════════════════════════════════════════
 // PortfolioTab — shows only this contact's saved listings (Portfolio API)
 // ══════════════════════════════════════════════════════════════════════════
-export function PortfolioTab({ contact, onLogActivity }: {
+export function PortfolioTab({ contact, onLogActivity, onQuickAction }: {
   contact: ContactRow;
   onLogActivity?: (rec: ActivityRow & { cid: string }) => void;
+  onQuickAction?: (c: ContactRow, key: QuickActionKey) => void;
 }) {
   const [vm, setVm] = useState<'list' | 'map'>('list');
   const [page, setPage] = useState(1);
+  const [sk, setSk] = useState('addr');
+  const [sd, setSd] = useState<'asc' | 'desc'>('asc');
+  const togSort = (k: string) => { if (sk === k) setSd((d) => d === 'asc' ? 'desc' : 'asc'); else { setSk(k); setSd(k === 'addr' ? 'asc' : 'desc'); } };
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [pflioFilter, setPflioFilter] = useState('');
   const [pflioMap, setPflioMap] = useState<Record<string, string>>({});
@@ -1214,30 +1255,26 @@ export function PortfolioTab({ contact, onLogActivity }: {
   const handlePflioChange = (listing: Listing, uiStatus: string) =>
     persistPflioChange({ listing, uiStatus, apiByListingId, portfolioAccount, setPflioMap, reloadListings, where: 'PortfolioTab' });
 
+  // The Portfolio tab shows the same catalog as the Listings tab (LISTING_DATA),
+  // narrowed to listings that have a portfolio status assigned (effPflio non-empty).
+  // effPflio precedence: live API row → local optimistic override → mock l.pflio.
   const pflioCounts = useMemo(() => {
     const c: Record<string, number> = {};
-    for (const r of savedListings) { const ui = fromApiStatus(r.status); if (ui) c[ui] = (c[ui] || 0) + 1; }
+    for (const l of LISTING_DATA) { const ui = effPflio(l); if (ui) c[ui] = (c[ui] || 0) + 1; }
     return c;
-  }, [savedListings]);
-
-  // Join saved-listing API rows against LISTING_DATA for full listing details
-  const detailsById = useMemo(() => {
-    const m: Record<string, Listing> = {};
-    for (const l of LISTING_DATA) m[l.id] = l;
-    return m;
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiByListingId, pflioMap]);
 
   const filtered = useMemo(() => {
-    const rows: Listing[] = [];
-    for (const r of savedListings) {
-      const detail = detailsById[r.listingId];
-      if (!detail) continue;
-      const ui = fromApiStatus(r.status);
-      if (pflioFilter && ui !== pflioFilter) continue;
-      rows.push(detail);
-    }
-    return rows;
-  }, [savedListings, detailsById, pflioFilter]);
+    const rows = LISTING_DATA.filter((l) => {
+      const ui = effPflio(l);
+      if (!ui) return false;                          // only listings WITH a portfolio status
+      if (pflioFilter && ui !== pflioFilter) return false;
+      return true;
+    });
+    return sortListings(rows, sk, sd);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiByListingId, pflioMap, pflioFilter, sk, sd]);
 
   useEffect(() => setPage(1), [pflioFilter]);
 
@@ -1250,21 +1287,22 @@ export function PortfolioTab({ contact, onLogActivity }: {
   const addSel = (id: string) => setSel((p) => new Set([...p, id]));
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, paddingBottom: selectedCount ? 74 : 0 }}>
-      {/* Live portfolio banner */}
-      <LivePortfolioPanel contact={contact} hookData={portfolioData} />
-
-      {/* Toolbar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-        <div style={{ display: 'flex', gap: 4 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, padding: '20px 0 0 24px', paddingBottom: selectedCount ? 74 : 0 }}>
+      {/* Toolbar — toggle left · centered count · filter right (mirrors crm/js/listings.jsx PortfolioTab).
+          Legacy renders no "Live Portfolio" banner here (LivePortfolioPanel is a dead component there). */}
+      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 20, paddingRight: 24 }}>
+        <div style={{ flex: 1, display: 'flex', gap: 6, justifyContent: 'flex-start' }}>
           <button className={'vbtn' + (vm === 'list' ? ' on' : '')} title="List" onClick={() => setVm('list')}><Ic name="List" size={13} /></button>
           <button className={'vbtn' + (vm === 'map' ? ' on' : '')} title="Map" onClick={() => setVm('map')}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" /><line x1="8" y1="2" x2="8" y2="18" /><line x1="16" y1="6" x2="16" y2="22" /></svg>
           </button>
         </div>
-        <span style={{ flex: 1 }} />
-        <span style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8' }}>{filtered.length} Listings</span>
-        <PortfolioFilter value={pflioFilter} counts={pflioCounts} onChange={setPflioFilter} />
+        <div style={{ textAlign: 'center' }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8' }}>{filtered.length} Listings</span>
+        </div>
+        <div style={{ flex: 1, display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
+          <PortfolioFilter value={pflioFilter} counts={pflioCounts} onChange={setPflioFilter} />
+        </div>
       </div>
 
       {/* Content */}
@@ -1284,13 +1322,14 @@ export function PortfolioTab({ contact, onLogActivity }: {
           <MapView listings={filtered} />
         </div>
       ) : (
-        <div className="tbl-scroll" style={{ flex: 1, minHeight: 0 }}>
-          <div style={{ paddingRight: 4 }}>
+        <div className="tbl-scroll" style={{ flex: 1, minHeight: 0, scrollbarGutter: 'stable' }}>
+          <div style={{ paddingRight: 18 }}>
             <FullListingsTable listings={pgItems} sel={sel} onToggleSel={togSel}
               onSelectAll={() => { const all = pgItems.every((l) => sel.has(l.id)); setSel(all ? new Set() : new Set([...sel, ...pgItems.map((l) => l.id)])); }}
               effPflioFn={effPflio} onPflioChange={handlePflioChange}
               onOpenDetail={(l, i) => { setSelListing(l); setSelListingIdx(i); }} contact={contact}
-              onMessage={messageListing} onViewPublic={openListingPublic} unreadSet={unreadListingSet} />
+              onQuickAction={onQuickAction} onMessage={messageListing} onViewPublic={openListingPublic} unreadSet={unreadListingSet}
+              sortKey={sk} sortDir={sd} onSort={togSort} />
             {totalPgs > 1 && (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '12px 16px' }}>
                 <button className="pbtn" disabled={page === 1} onClick={() => setPage((p) => p - 1)}><Ic name="ChevronLeft" size={12} /></button>
