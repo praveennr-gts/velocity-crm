@@ -177,11 +177,11 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
                 Photos      = src.Media?.Photos?.Select(p => p.Url ?? "").Where(u => u != "").ToList() ?? [],
                 VirtualTour = src.Media?.VirtualTour,
                 VideoTour   = src.Media?.VideoTour,
-                Thumbnail   = src.Media?.Photos?.FirstOrDefault()?.Url,
+                Thumbnail   = src.Media?.Thumbnail ?? src.Media?.Photos?.FirstOrDefault()?.Url,
             },
             Meta = src.Meta == null ? null : new ListingMeta
             {
-                MlsId          = src.Meta.IdMLS?.FirstOrDefault(),
+                MlsId          = src.Meta.IdMLS,
                 Type           = src.Meta.Type,
                 DataSourceType = src.Meta.DataSourceType,
                 IdProperty     = src.Meta.IdProperty,
@@ -274,6 +274,7 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
 
     private class EsMedia
     {
+        public string?        Thumbnail   { get; set; }
         public List<EsPhoto>? Photos      { get; set; }
         public string?        VirtualTour { get; set; }
         public string?        VideoTour   { get; set; }
@@ -288,9 +289,9 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         public string?       Type           { get; set; }
         public string?       DataSourceType { get; set; }
         public string?       IdProperty     { get; set; }
-        public List<string>? IdMLS          { get; set; }
-        public List<string>? IdAgentsShared { get; set; }
-        public List<string>? IdWeb          { get; set; }
+        public string?       IdMLS          { get; set; }   // string in real ES, not array
+        public string?       IdWeb          { get; set; }   // string in real ES, not array
+        public List<string>? IdAgentsShared { get; set; }   // array of agent IDs
         public EsMetaDate?   Date           { get; set; }
     }
 
