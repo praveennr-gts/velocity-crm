@@ -9,7 +9,7 @@ namespace VelocityCRM.Data.Listings;
 /// as crm/api/src/lib/es-contacts.ts in the Fastify service).
 /// No ES SDK dependency — ES-version agnostic, works with v7 and v8.
 /// </summary>
-public class ListingsSearchService(IHttpClientFactory httpFactory) : IListingsSearchService
+public class ListingsSearchService(HttpClient http) : IListingsSearchService
 {
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -24,14 +24,13 @@ public class ListingsSearchService(IHttpClientFactory httpFactory) : IListingsSe
         object query, int from, int size,
         CancellationToken ct)
     {
-        var client = httpFactory.CreateClient("es");
-        var url    = $"{esUrl.TrimEnd('/')}/{alias}/_search";
+        var url = $"{esUrl.TrimEnd('/')}/{alias}/_search";
         var body   = JsonSerializer.Serialize(new { from, size, query }, JsonOpts);
         using var req = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
         };
-        using var res = await client.SendAsync(req, ct);
+        using var res = await http.SendAsync(req, ct);
         var json = await res.Content.ReadAsStringAsync(ct);
 
         using var doc = JsonDocument.Parse(json);
@@ -96,9 +95,8 @@ public class ListingsSearchService(IHttpClientFactory httpFactory) : IListingsSe
         string esUrl, string alias, string listingId,
         CancellationToken ct = default)
     {
-        var client = httpFactory.CreateClient("es");
-        var url    = $"{esUrl.TrimEnd('/')}/{alias}/_doc/{Uri.EscapeDataString(listingId)}";
-        using var res = await client.GetAsync(url, ct);
+        var url = $"{esUrl.TrimEnd('/')}/{alias}/_doc/{Uri.EscapeDataString(listingId)}";
+        using var res = await http.GetAsync(url, ct);
         if (!res.IsSuccessStatusCode) return null;
 
         var json = await res.Content.ReadAsStringAsync(ct);

@@ -172,7 +172,7 @@ builder.Services.AddScoped<IActivityRepository, ActivityRepository>();
 builder.Services.AddScoped<ITaskRepository, TaskRepository>();
 builder.Services.AddScoped<IDealRepository, DealRepository>();
 builder.Services.AddScoped<ICampaignRepository, CampaignRepository>();
-builder.Services.AddHttpClient("es");
+builder.Services.AddHttpClient<ListingsSearchService>();
 builder.Services.AddScoped<IListingsSearchService, ListingsSearchService>();
 
 builder.Services.AddSingleton(jwtOptions);
