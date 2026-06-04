@@ -17,11 +17,9 @@ import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
 
-const PERSON_ROLES = ['Primary','Spouse','Family Member','Friend','Other'] as const;
-
 const PersonBody = z.object({
   contactId:    z.string().uuid(),
-  role:         z.enum(PERSON_ROLES).nullish(),
+  role:         z.string().max(50).nullish(),
   name:         z.string().max(255).nullish(),
   email:        z.string().email().max(255).nullish(),
   phone1:       z.string().max(40).nullish(),
