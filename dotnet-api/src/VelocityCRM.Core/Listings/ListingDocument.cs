@@ -47,6 +47,7 @@ public class ListingFeatures
     public int?    BathsPartial  { get; set; }
     public int?    BathsCombined { get; set; }
     public string? PropertyType  { get; set; }
+    public string? PropertyType  { get; set; }
     public List<string> PropertyTypes  { get; set; } = [];
     public List<string> ParkingTypes   { get; set; } = [];
     public List<string> PetPolicies    { get; set; } = [];

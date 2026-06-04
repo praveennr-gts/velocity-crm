@@ -159,7 +159,8 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
                 BathsFull     = src.Features.Baths?.Full,
                 BathsPartial  = src.Features.Baths?.Partial,
                 BathsCombined = src.Features.Baths?.Combined,
-                PropertyTypes = src.Features.PropertyType ?? [],
+                PropertyType  = src.Features.PropertyType,
+                PropertyTypes = src.Features.PropertyType is not null ? [src.Features.PropertyType] : [],
                 PopularFeatures = src.Features.PopularFeatures ?? [],
                 LifeStyleTypes  = src.Features.LifeStyleTypes ?? [],
                 ParkingTypes    = src.Features.ParkingTypes ?? [],
@@ -238,13 +239,15 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
 
     private class EsFeatures
     {
-        public int?          Bedrooms        { get; set; }
-        public EsBaths?      Baths           { get; set; }
-        public List<string>? PropertyType    { get; set; }
-        public List<string>? PopularFeatures { get; set; }
-        public List<string>? LifeStyleTypes  { get; set; }
-        public List<string>? ParkingTypes    { get; set; }
-        public List<string>? PetPolicies     { get; set; }
+        public int?          Bedrooms          { get; set; }
+        public EsBaths?      Baths             { get; set; }
+        public string?       PropertyType      { get; set; }   // string in real ES (not array)
+        public List<string>? PopularFeatures   { get; set; }
+        public List<string>? LocationAmenities { get; set; }
+        public List<string>? LotFeatures       { get; set; }
+        public List<string>? LifeStyleTypes    { get; set; }
+        public List<string>? ParkingTypes      { get; set; }
+        public List<string>? PetPolicies       { get; set; }
     }
 
     private class EsBaths
