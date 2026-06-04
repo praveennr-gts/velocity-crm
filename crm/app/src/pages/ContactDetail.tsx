@@ -1019,8 +1019,8 @@ const HDR_BAR: React.CSSProperties = {
 // for the audit fix.
 // Matches crm/js/detail-page.jsx line 327 exactly — "Primary" is first so
 // it surfaces (with a star) at the top of the relationship menu for any
-// non-primary person.
-const DEFAULT_RELATIONSHIPS = ['Primary', 'Spouse', 'Partner', 'Co-Signer', 'Attorney', 'Family Member', 'Other'];
+// non-primary person. Must stay in sync with PERSON_ROLES in crm/api/src/routes/people.ts
+const DEFAULT_RELATIONSHIPS = ['Primary', 'Spouse', 'Partner', 'Co-Signer', 'Attorney', 'Family Member', 'Friend', 'Other'];
 
 // Section icons — match the original at crm/js/detail-page.jsx 390-391.
 // These are FILLED custom SVGs, not the outline feather-style icons

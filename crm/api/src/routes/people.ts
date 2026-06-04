@@ -17,9 +17,17 @@ import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
 
+// Canonical person roles — must match DEFAULT_RELATIONSHIPS in ContactDetail.tsx
+// and CF_RELATIONSHIPS in ContactForm.tsx. Add new values here AND in those
+// frontend constants together; never accept open strings.
+const PERSON_ROLES = [
+  'Primary', 'Spouse', 'Partner', 'Co-Signer',
+  'Attorney', 'Family Member', 'Friend', 'Other',
+] as const;
+
 const PersonBody = z.object({
   contactId:    z.string().uuid(),
-  role:         z.string().max(50).nullish(),
+  role:         z.enum(PERSON_ROLES).nullish(),
   name:         z.string().max(255).nullish(),
   email:        z.string().email().max(255).nullish(),
   phone1:       z.string().max(40).nullish(),
