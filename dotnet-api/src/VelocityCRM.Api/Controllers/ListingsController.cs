@@ -55,7 +55,7 @@ public class ListingsController(
         [FromQuery] string  view      = "mine",
         [FromQuery] int     from      = 0,
         [FromQuery] int     to        = 20,
-        [FromQuery] string? search    = null,
+        [FromQuery] string? keyword   = null,
         [FromQuery] string? status    = null,
         [FromQuery] double? priceMin  = null,
         [FromQuery] double? priceMax  = null,
@@ -70,7 +70,7 @@ public class ListingsController(
         var p = new ListingSearchParams
         {
             From = from, Size = Math.Max(1, to - from),
-            Search = search, Status = status,
+            Search = keyword, Status = status,
             PriceMin = priceMin, PriceMax = priceMax,
             Beds = beds, OrderBy = orderBy, Asc = asc,
         };
