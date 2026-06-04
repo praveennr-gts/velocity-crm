@@ -58,14 +58,9 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         string esUrl, string alias, string agentLegacyId,
         ListingSearchParams p, CancellationToken ct = default)
     {
-        var query = BuildQuery(p, new
-        {
-            nested = new
-            {
-                path = "agents",
-                query = new { term = new { @id = agentLegacyId } },
-            }
-        });
+        // ES `account` field stores the full account hierarchy path
+        // (e.g. "170/165/2/169/82268/82278"). Exact match = agent's office listings.
+        var query = BuildQuery(p, new { term = new { account = agentLegacyId } });
         return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
     }
 
@@ -73,10 +68,9 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         string esUrl, string alias, string accountHierarchy,
         ListingSearchParams p, CancellationToken ct = default)
     {
-        var query = BuildQuery(p, new
-        {
-            wildcard = new { account = $"{accountHierarchy}*" },
-        });
+        // Prefix on account hierarchy = all listings under this company/branch.
+        var rootId = accountHierarchy.Split('/').FirstOrDefault() ?? accountHierarchy;
+        var query  = BuildQuery(p, new { prefix = new { account = rootId + "/" } });
         return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
     }
 
@@ -85,8 +79,8 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         ListingSearchParams p, CancellationToken ct = default)
     {
         var query = BuildQuery(p,
-            new { nested = new { path = "agents", query = new { term = new { @id = agentLegacyId } } } },
-            new { term = new { @meta_marketStatus = "Sold" } }
+            new { term  = new { account = agentLegacyId } },
+            new { term  = new { @meta_marketStatus = "Sold" } }
         );
         return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
     }

@@ -75,11 +75,16 @@ public class ListingsController(
             Beds = beds, OrderBy = orderBy, Asc = asc,
         };
 
+        // For "mine" and "sold" views, the ES `account` field holds the
+        // full hierarchy (e.g. "170/165/2/169/82268/82278"). Use that to
+        // scope to the agent's office.  Company view uses a prefix on the
+        // root account group.
+        var hierarchy = ctx.AccountHierarchy ?? "";
         ListingSearchResult result = view switch
         {
-            "company" => await search.SearchCompanyListingsAsync(ctx.EsUrl, ctx.EsListingsAlias, ctx.AccountHierarchy ?? "", p),
-            "sold"    => await search.SearchSoldListingsAsync(ctx.EsUrl, ctx.EsListingsAlias, ctx.AgentLegacyId ?? "", p),
-            _         => await search.SearchAgentListingsAsync(ctx.EsUrl, ctx.EsListingsAlias, ctx.AgentLegacyId ?? "", p),
+            "company" => await search.SearchCompanyListingsAsync(ctx.EsUrl, ctx.EsListingsAlias, hierarchy, p),
+            "sold"    => await search.SearchSoldListingsAsync(ctx.EsUrl, ctx.EsListingsAlias, hierarchy, p),
+            _         => await search.SearchAgentListingsAsync(ctx.EsUrl, ctx.EsListingsAlias, hierarchy, p),
         };
 
         result.From = from;
