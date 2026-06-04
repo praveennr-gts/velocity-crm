@@ -185,7 +185,7 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
                 Type           = src.Meta.Type,
                 DataSourceType = src.Meta.DataSourceType,
                 IdProperty     = src.Meta.IdProperty,
-                DateAdded      = src.Meta.Date?.Added,
+                DateAdded      = ParseEsDate(src.Meta.Date?.Added),
                 IdAgentsShared = src.Meta.IdAgentsShared ?? [],
                 IdWeb          = src.Meta.IdWeb ?? [],
             },
@@ -296,8 +296,14 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
 
     private class EsMetaDate
     {
-        public DateTime? Added       { get; set; }
-        public DateTime? LastUpdated { get; set; }
+        public string? Added       { get; set; }   // e.g. "2025-03-07 13:00:00 -0400"
+        public string? LastUpdated { get; set; }
+    }
+
+    private static DateTime? ParseEsDate(string? s)
+    {
+        if (string.IsNullOrEmpty(s)) return null;
+        return DateTimeOffset.TryParse(s, out var dto) ? dto.UtcDateTime : null;
     }
 
     private class EsAdvertiser
