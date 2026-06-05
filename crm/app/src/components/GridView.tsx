@@ -22,7 +22,7 @@ import QuickActions from './QuickActions';
 import TagIconBtn from './TagIconBtn';
 import { StatusCell, MultiCell, SourceCell } from './cells';
 import { TXT, TXTSUB, TXTNAME, ACT_TYPE_TO_KEY, ACTIVE_THRESHOLDS } from '../lib/constants';
-import { fmtD, daysSince } from '../lib/helpers';
+import { fmtD, daysSince, sColor } from '../lib/helpers';
 import type { ContactRow, ActivityMap, ActivityRow } from './dashboard/ScheduleSection';
 
 type GroupPerson = { id: string; name?: string; company?: string; role?: string; phone1?: string; phone1Type?: string };
@@ -132,17 +132,32 @@ export function GridCard(props: GridCardProps) {
     </>
   );
 
-  // Pipeline-only: Last Action element that takes the Status slot, red when overdue.
-  const laDays = daysSince(la ? la.d : cLastContact);
-  const overdue = !!pipeline && ACTIVE_THRESHOLDS[cStatus] != null && laDays != null && laDays >= (ACTIVE_THRESHOLDS[cStatus] as number);
+  // Last Action (pipeline) — neutral; mirrors the phone row's icon (13/#b0b8c4)
+  // + gap (6) + text (11.5px/#64748b) so its icon sits under the phone icon and
+  // its date under the phone number.
   const lastActionEl = (
     <span
       onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as QuickActionKey); }}
-      style={{ flex: 1, minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 9px 7px 0', fontSize: 11, color: overdue ? '#dc2626' : TXT, cursor: la ? 'pointer' : 'default', overflow: 'hidden' }}>
-      <span className="la-ic" style={{ display: 'inline-flex', flexShrink: 0, width: 13, height: 13, color: overdue ? '#dc2626' : '#b0b8c4' }}><ActIc type={la ? la.t : 'Created'} size={13} style={{ color: 'currentColor' }} /></span>
+      style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#64748b', overflow: 'hidden', cursor: la ? 'pointer' : 'default' }}>
+      <ActIc type={la ? la.t : 'Created'} size={13} style={{ color: '#b0b8c4', flexShrink: 0 }} />
       <span style={{ flexShrink: 0 }}>{la ? fmtD(la.d) : fmtD(cCreated || cLastContact || '')}</span>
-      <span style={{ color: overdue ? '#dc2626' : TXTSUB, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{la ? (la.sub || la.t) : 'Created'}</span>
+      <span style={{ color: TXTSUB, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{la ? (la.sub || la.t) : 'Created'}</span>
     </span>
+  );
+
+  // Days-since-last-action badge (pipeline, top-right of the name) — same logic
+  // + custom tooltip as the dashboard Active Clients "Days" column. This is
+  // where the red urgency lives now (the Last Action row stays neutral).
+  const laDays = daysSince(la ? la.d : cLastContact);
+  const dueTh = ACTIVE_THRESHOLDS[cStatus];
+  const isOverdue = dueTh != null && laDays != null && laDays >= dueTh;
+  const daysBadge = (!pipeline || laDays == null) ? null : (
+    isOverdue
+      ? <Tip pos="top" persistent portal tipStyle={{ padding: '9px 12px', fontSize: 12 }}
+             text={<div style={{ textAlign: 'center' }}><div style={{ color: sColor(cStatus), fontWeight: 500 }}>{`${cStatus} Clients Require Action Within ${dueTh} ${dueTh === 1 ? 'Day' : 'Days'}`}</div><div style={{ marginTop: 6 }}>Update Status Accordingly</div></div>}>
+          <span style={{ fontSize: 11, fontWeight: 600, color: '#dc2626', fontVariantNumeric: 'tabular-nums', cursor: 'default' }}>{laDays}d</span>
+        </Tip>
+      : <span style={{ fontSize: 11, fontWeight: 600, color: TXTSUB, fontVariantNumeric: 'tabular-nums' }}>{laDays}d</span>
   );
 
   return (
@@ -181,12 +196,19 @@ export function GridCard(props: GridCardProps) {
                 <span className="gt-ic" style={{ display: 'inline-flex', alignItems: 'center', transform: grpOpen ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }}><Ic name="ChevronDown" size={12} /></span>
               </span>
             )}
+            {daysBadge && <span style={{ marginLeft: 'auto', flexShrink: 0, display: 'inline-flex' }}>{daysBadge}</span>}
           </div>
-          <div className="gc-email" style={{ lineHeight: 1.3 }}>{dispSub}</div>
+          {pipeline ? (
+            <div className="gc-email" style={{ lineHeight: 1.3, position: 'relative' }}>
+              <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dispSub}</span>
+              {/* Hover action cluster — bare Sync-style icons overlaid on the
+                  email's right end (fade-mask) so they fit at any email length. */}
+              <div className="gc-actions gc-actions-bare" onClick={stop} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, display: 'flex', alignItems: 'center' }}>{actionBtns}</div>
+            </div>
+          ) : (
+            <div className="gc-email" style={{ lineHeight: 1.3 }}>{dispSub}</div>
+          )}
         </div>
-        {/* Pipeline: the action cluster lives top-right of the name (the space
-            the avatar vacated), as compact bare Sync-style icons on hover. */}
-        {pipeline && <div className="gc-actions gc-actions-bare" onClick={stop} style={{ marginLeft: 'auto' }}>{actionBtns}</div>}
       </div>
 
       {/* Group popover — full card width, dropping just below the header. Each

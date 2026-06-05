@@ -90,8 +90,8 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .grid-card.just-dropped{animation:kb-flash .9s ease-out}
 /* Pipeline name-row action cluster: all four Grid actions, but bare/compact
    Sync-style icons (no button chrome; color-only hover) to save space. */
-.gc-actions.gc-actions-bare{gap:5px}
-.gc-actions.gc-actions-bare .aicon{width:20px;height:20px;border:none;background:transparent !important;color:#c0c8d4;border-radius:4px}
+.gc-actions.gc-actions-bare{gap:5px;background:linear-gradient(90deg,transparent,#fff 32%);padding-left:24px}
+.gc-actions.gc-actions-bare .aicon{width:20px;height:20px;border:none;background:transparent !important;color:#b0b8c4;border-radius:4px}
 .gc-actions.gc-actions-bare .aicon:hover{color:#5a52e0 !important}
 .gc-actions.gc-actions-bare .aicon.aicon-danger:hover{color:#dc2626 !important}
 .kb-card:hover{border-color:var(--kb-col,#a78bfa);box-shadow:0 2px 8px var(--kb-col-shadow,rgba(139,92,246,.1))}
