@@ -97,9 +97,12 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 /* Uniform glyph size + centering across the four (different) action icons.
    !important overrides the inline width/height the Ic component sets. */
 .gc-actions.gc-actions-bare .aicon svg{width:14px !important;height:14px !important;display:block;vertical-align:middle}
-/* Per-glyph nudges: the tag rides a touch high; the trash reads a hair small. */
+/* Per-glyph nudges: the tag rides a touch high; the thin-stroke Actions
+   bolt and trash read a hair small next to the boxed edit + tag, so each
+   gets +1px to balance the cluster optically. */
 .gc-actions.gc-actions-bare .aicon-tag svg,.gc-actions.gc-actions-bare .has-tags svg,.gc-actions.gc-actions-bare .aicon-tag-open svg{transform:translateY(1px)}
-.gc-actions.gc-actions-bare .aicon-danger svg{width:15px !important;height:15px !important}
+.gc-actions.gc-actions-bare .aicon-act svg{width:15px !important;height:15px !important}
+.gc-actions.gc-actions-bare .aicon-danger svg{width:16px !important;height:16px !important}
 .kb-card:hover{border-color:var(--kb-col,#a78bfa);box-shadow:0 2px 8px var(--kb-col-shadow,rgba(139,92,246,.1))}
 .kb-card-grp::before{content:"";position:absolute;inset:-6px}.kb-card-grp:hover{color:#8b5cf6 !important}
 .cf-person-trigger:hover .cf-person-av-ini,.cf-person-trigger.active .cf-person-av-ini{color:var(--primary)}

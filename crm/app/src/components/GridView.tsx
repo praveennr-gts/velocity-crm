@@ -167,7 +167,7 @@ export function GridCard(props: GridCardProps) {
   // the avatar vacated.
   const swatchEl = <span style={{ width: 10, height: 10, borderRadius: 3, background: cStatus ? sColor(cStatus) : '#cbd5e1', display: 'block', flexShrink: 0 }} />;
   const gutterInner = (
-    <span style={{ width: 13, flexShrink: 0, alignSelf: 'stretch', display: 'flex', flexDirection: 'column', cursor: daysTip ? 'pointer' : 'default' }}>
+    <span style={{ width: 13, flexShrink: 0, alignSelf: 'stretch', display: 'flex', flexDirection: 'column', cursor: daysTip ? 'pointer' : 'default', transform: 'translateY(1px)' }}>
       <span style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{swatchEl}</span>
       <span style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{laDays != null ? daysNum : null}</span>
     </span>
@@ -200,7 +200,7 @@ export function GridCard(props: GridCardProps) {
           </div>
         </div>
         )}
-        <div style={{ flex: 1, minWidth: 0, ...(pipeline ? { display: 'flex', gap: 6, alignItems: 'stretch' } : {}) }}>
+        <div style={{ flex: 1, minWidth: 0, ...(pipeline ? { display: 'flex', gap: 8, alignItems: 'stretch' } : {}) }}>
           {/* Pipeline gutter (swatch over count) — in-flow so its single Tip
               positions correctly; the text column sits to its right. */}
           {gutterEl}
