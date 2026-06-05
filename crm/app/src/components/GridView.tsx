@@ -151,13 +151,16 @@ export function GridCard(props: GridCardProps) {
   const laDays = daysSince(la ? la.d : cLastContact);
   const dueTh = ACTIVE_THRESHOLDS[cStatus];
   const isOverdue = dueTh != null && laDays != null && laDays >= dueTh;
-  const daysBadge = (!pipeline || laDays == null) ? null : (
-    isOverdue
-      ? <Tip pos="top" persistent portal tipStyle={{ padding: '9px 12px', fontSize: 12 }}
-             text={<div style={{ textAlign: 'center' }}><div style={{ color: sColor(cStatus), fontWeight: 500 }}>{`${cStatus} Clients Require Action Within ${dueTh} ${dueTh === 1 ? 'Day' : 'Days'}`}</div><div style={{ marginTop: 6 }}>Update Status Accordingly</div></div>}>
-          <span style={{ fontSize: 11, fontWeight: 600, color: '#dc2626', fontVariantNumeric: 'tabular-nums', cursor: 'default' }}>{laDays}d</span>
-        </Tip>
-      : <span style={{ fontSize: 11, fontWeight: 600, color: TXTSUB, fontVariantNumeric: 'tabular-nums' }}>{laDays}d</span>
+  const daysNum = <span style={{ fontSize: 11, fontWeight: 600, color: isOverdue ? '#dc2626' : '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>{laDays}</span>;
+  const daysGutter = (!pipeline || laDays == null) ? null : (
+    <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, display: 'flex', alignItems: 'center', cursor: isOverdue ? 'default' : 'inherit' }}>
+      {isOverdue
+        ? <Tip pos="top" persistent portal tipStyle={{ padding: '9px 12px', fontSize: 12 }}
+               text={<div style={{ textAlign: 'center' }}><div style={{ color: sColor(cStatus), fontWeight: 500 }}>{`${cStatus} Clients Require Action Within ${dueTh} ${dueTh === 1 ? 'Day' : 'Days'}`}</div><div style={{ marginTop: 6 }}>Update Status Accordingly</div></div>}>
+            {daysNum}
+          </Tip>
+        : daysNum}
+    </span>
   );
 
   return (
@@ -184,7 +187,11 @@ export function GridCard(props: GridCardProps) {
         </div>
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="gc-name" style={{ display: 'flex', alignItems: 'center', gap: 2, lineHeight: 1.3 }}>
+          <div className="gc-name" style={{ display: 'flex', alignItems: 'center', gap: 2, lineHeight: 1.3, ...(pipeline ? { position: 'relative', paddingLeft: 19 } : {}) }}>
+            {/* Pipeline: days-since count in the left gutter, aligned under the
+                phone / last-action icons; name indented to align with the
+                phone number. */}
+            {daysGutter}
             <span className="cname-name" onClick={() => onViewContact(c)} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, transition: 'color .12s', cursor: 'pointer' }}>{dispName}</span>
             {isGroup && (
               <span
@@ -196,18 +203,11 @@ export function GridCard(props: GridCardProps) {
                 <span className="gt-ic" style={{ display: 'inline-flex', alignItems: 'center', transform: grpOpen ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }}><Ic name="ChevronDown" size={12} /></span>
               </span>
             )}
-            {daysBadge && <span style={{ marginLeft: 'auto', flexShrink: 0, display: 'inline-flex' }}>{daysBadge}</span>}
+            {/* Pipeline: action cluster on the name row (right), bare Sync-style
+                icons revealed on hover, overlaid with a fade-mask. */}
+            {pipeline && <div className="gc-actions gc-actions-bare" onClick={stop} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, display: 'flex', alignItems: 'center' }}>{actionBtns}</div>}
           </div>
-          {pipeline ? (
-            <div className="gc-email" style={{ lineHeight: 1.3, position: 'relative' }}>
-              <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dispSub}</span>
-              {/* Hover action cluster — bare Sync-style icons overlaid on the
-                  email's right end (fade-mask) so they fit at any email length. */}
-              <div className="gc-actions gc-actions-bare" onClick={stop} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, display: 'flex', alignItems: 'center' }}>{actionBtns}</div>
-            </div>
-          ) : (
-            <div className="gc-email" style={{ lineHeight: 1.3 }}>{dispSub}</div>
-          )}
+          <div className="gc-email" style={{ lineHeight: 1.3, ...(pipeline ? { paddingLeft: 19 } : {}) }}>{dispSub}</div>
         </div>
       </div>
 
