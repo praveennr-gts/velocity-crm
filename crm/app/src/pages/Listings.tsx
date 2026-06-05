@@ -81,28 +81,32 @@ export default function Listings() {
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', overflow: 'hidden' }}>
 
       {/* View tabs + search */}
-      <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '10px 16px', display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+      <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
+        {/* Tabs */}
+        <div style={{ display: 'flex', gap: 2, flexShrink: 0, background: '#e2e6f0', borderRadius: 7, padding: 3 }}>
           {VIEWS.map(v => (
             <button key={v.key}
-              className={'vbtn' + (view === v.key ? ' on' : '')}
-              style={{ whiteSpace: 'nowrap', fontSize: 12, padding: '0 10px', height: 28 }}
-              onClick={() => { setView(v.key); setPage(0); }}>
+              onClick={() => { setView(v.key); setPage(0); }}
+              style={{
+                whiteSpace: 'nowrap', fontSize: 12, fontWeight: 500, padding: '4px 10px',
+                border: 'none', borderRadius: 5, cursor: 'pointer',
+                background: view === v.key ? '#fff' : 'transparent',
+                color: view === v.key ? TXTNAME : TXTSUB,
+                boxShadow: view === v.key ? '0 1px 3px rgba(0,0,0,.1)' : 'none',
+                fontFamily: 'inherit',
+              }}>
               {v.label}
             </button>
           ))}
         </div>
-        <div style={{ flex: 1, minWidth: 160, maxWidth: 260 }}>
-          <div className="sb" style={{ height: 30 }}>
-            <input
-              placeholder="Search address, MLS…"
-              value={search}
-              style={{ fontSize: 12 }}
-              onChange={e => { setSearch(e.target.value); setPage(0); }}
-            />
-          </div>
+        {/* Search */}
+        <div className="sb" style={{ height: 30, maxWidth: 220, flex: 1 }}>
+          <input placeholder="Search address, MLS…" value={search} style={{ fontSize: 12 }}
+            onChange={e => { setSearch(e.target.value); setPage(0); }} />
         </div>
-        <span style={{ fontSize: 12, color: TXTSUB, whiteSpace: 'nowrap' }}>{total.toLocaleString()} listing{total !== 1 ? 's' : ''}</span>
+        <span style={{ fontSize: 12, color: TXTSUB, whiteSpace: 'nowrap', flexShrink: 0 }}>
+          {total.toLocaleString()} listing{total !== 1 ? 's' : ''}
+        </span>
       </div>
 
       {/* Table */}
@@ -112,14 +116,14 @@ export default function Listings() {
           : listings.length === 0
             ? <div style={{ padding: 40, textAlign: 'center', color: TXTSUB }}>No listings found.</div>
             : (
-              <table style={{ width: '100%', minWidth: 700, borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+              <table style={{ width: '100%', minWidth: 680, borderCollapse: 'collapse' }}>
                 <colgroup>
                   <col style={{ width: 56 }} />
                   <col />
                   <col style={{ width: 110 }} />
-                  <col style={{ width: 60 }} />
-                  <col style={{ width: 60 }} />
-                  <col style={{ width: 130 }} />
+                  <col style={{ width: 56 }} />
+                  <col style={{ width: 56 }} />
+                  <col style={{ width: 120 }} />
                   <col style={{ width: 110 }} />
                 </colgroup>
                 <thead>
