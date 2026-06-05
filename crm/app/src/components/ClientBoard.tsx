@@ -49,6 +49,10 @@ export default function ClientBoard({ contacts, onChangeStatus, onClickContact }
   const [oc,  setOc]  = useState<string | null>(null);
   const [jd,  setJd]  = useState<string | null>(null);
   const [exp, setExp] = useState<Record<string, boolean>>({});
+  // openId = the multi-person card whose member list is expanded inline
+  // (one at a time). Mirrors the original kanban's inline group reveal —
+  // the +N toggles a slide-down .kb-card-person-list inside the card.
+  const [openId, setOpenId] = useState<string | null>(null);
   const [cs,  setCs]  = useState<Record<string, { key: string; dir: 'asc' | 'desc' }>>({
     None: { key: 'newest', dir: 'desc' }, ...KB_DEF,
   });
@@ -150,9 +154,14 @@ export default function ClientBoard({ contacts, onChangeStatus, onClickContact }
                   {isNone ? 'No unassigned contacts' : 'No contacts'}
                 </div>
               ) : vis.map((c) => {
-                const people = (c as unknown as { people?: unknown[] }).people || [];
+                const people = ((c as unknown as { people?: Array<{ id: string; name?: string; role?: string; phone1?: string; phone1Type?: string }> }).people) || [];
                 const isGroup = people.length > 1;
                 const extra = isGroup ? people.length - 1 : 0;
+                const open = openId === c.id;
+                const subPeople = people
+                  .filter((p) => p.role !== 'Primary')
+                  .slice()
+                  .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
                 const dName = c.displayAs === 'company' && c.company ? c.company : c.name;
                 return (
                 <div key={c.id}
@@ -162,13 +171,31 @@ export default function ClientBoard({ contacts, onChangeStatus, onClickContact }
                      onClick={() => onClickContact(c)}>
                   <div className="kb-card-name" style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{dName}</span>
-                    {extra > 0 && <span style={{ color: '#94a3b8', fontWeight: 500, fontSize: 11, flexShrink: 0 }}>+{extra}</span>}
+                    {isGroup && (
+                      <span className="kb-card-grp"
+                            onClick={(e) => { e.stopPropagation(); setOpenId(open ? null : c.id); }}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 1, flexShrink: 0, cursor: 'pointer', fontSize: 11, fontWeight: 600, color: open ? '#8b5cf6' : '#94a3b8', transition: 'color .12s' }}>
+                        +{extra}
+                        <span style={{ display: 'inline-flex', alignItems: 'center', transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }}><Ic name="ChevronDown" size={11} /></span>
+                      </span>
+                    )}
                   </div>
                   <div className="kb-card-sub"><PhI type={c.phone1Type} />{c.phone1}</div>
                   {((c.types || []).length > 0 || c.source) && (
                     <div className="kb-card-tags">
                       {(c.types || []).map((t) => <span key={t} className="kb-card-tag">{t}</span>)}
                       {c.source && <span className="kb-card-tag" style={{ background: cc + '14', color: cc }}>{c.source}</span>}
+                    </div>
+                  )}
+                  {isGroup && open && subPeople.length > 0 && (
+                    <div className="kb-card-person-list">
+                      {subPeople.map((p) => (
+                        <div key={p.id} className="kb-card-person"
+                             onClick={(e) => { e.stopPropagation(); onClickContact(c); }}>
+                          <div style={{ fontSize: 12, fontWeight: 600, color: '#334155', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || 'Unnamed'}</div>
+                          {p.phone1 && <div style={{ fontSize: 11, color: '#94a3b8', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}><PhI type={p.phone1Type} />{p.phone1}</div>}
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
