@@ -55,9 +55,12 @@ async function crmFetch(path: string, init: RequestInit = {}): Promise<unknown> 
     console.warn('[velocity] crmFetch: no authenticated user — falling back to dev seed identity');
   }
   // Dev headers ONLY in dev builds — see SECURITY note above.
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
+  // Only declare a JSON content-type when there's actually a body —
+  // sending `Content-Type: application/json` with an empty body makes
+  // Fastify reject the request (FST_ERR_CTP_EMPTY_JSON_BODY), which
+  // breaks body-less calls like DELETE /contacts/:id and DELETE /people/:id.
+  const headers: Record<string, string> = {};
+  if (init.body !== undefined && init.body !== null) headers['Content-Type'] = 'application/json';
   if (IS_DEV) {
     headers['X-Dev-Org-Id'] = orgId;
     headers['X-Dev-Agent-Id'] = agentId;
