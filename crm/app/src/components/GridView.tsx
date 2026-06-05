@@ -151,7 +151,7 @@ export function GridCard(props: GridCardProps) {
   const laDays = daysSince(la ? la.d : cLastContact);
   const dueTh = ACTIVE_THRESHOLDS[cStatus];
   const isOverdue = dueTh != null && laDays != null && laDays >= dueTh;
-  const daysNum = <span style={{ fontSize: 11, fontWeight: 600, color: isOverdue ? '#dc2626' : '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>{laDays}</span>;
+  const daysNum = <span style={{ fontSize: 10, fontWeight: 600, color: isOverdue ? '#dc2626' : '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>{laDays}</span>;
   const daysGutter = (!pipeline || laDays == null) ? null : (
     <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, display: 'flex', alignItems: 'center', cursor: isOverdue ? 'default' : 'inherit' }}>
       {isOverdue
@@ -168,7 +168,8 @@ export function GridCard(props: GridCardProps) {
       className={'grid-card' + (cardClass ? ' ' + cardClass : '')}
       draggable={draggable}
       onDragStart={onCardDragStart}
-      style={{ position: 'relative', cursor: draggable ? 'grab' : 'default', ...(isSel ? { outline: '2px solid #5a52e0', outlineOffset: -2 } : {}) }}
+      onClick={pipeline ? () => onViewContact(c) : undefined}
+      style={{ position: 'relative', cursor: pipeline ? 'pointer' : (draggable ? 'grab' : 'default'), ...(isSel ? { outline: '2px solid #5a52e0', outlineOffset: -2 } : {}) }}
     >
       <div className="gc-top">
         {!hideAvatar && (
