@@ -35,9 +35,12 @@ export default function ListingDetail() {
   const addr     = listing.address as Record<string, string> | undefined;
   const price    = listing.price   as { value?: number }     | undefined;
   const feat     = listing.features as Record<string, unknown> | undefined;
-  const media    = listing.media    as { thumbnail?: string; photos?: { url: string }[]; virtualTour?: string } | undefined;
+  // Media.Photos is List<string> in the .NET model — plain URL strings, not objects
+  const media    = listing.media    as { thumbnail?: string; photos?: string[]; virtualTour?: string } | undefined;
   const meta     = listing.meta     as Record<string, unknown> | undefined;
-  const photos   = media?.photos ?? (media?.thumbnail ? [{ url: media.thumbnail }] : []);
+  const rawPhotos: string[] = media?.photos?.length
+    ? media.photos
+    : media?.thumbnail ? [media.thumbnail] : [];
 
   const CARD: React.CSSProperties = {
     background: '#fff', border: '1px solid #d5d9e2', borderRadius: 10,
@@ -62,17 +65,17 @@ export default function ListingDetail() {
       </button>
 
       {/* Hero — photos */}
-      {photos.length > 0 && (
+      {rawPhotos.length > 0 && (
         <div style={{ display: 'flex', gap: 8, marginBottom: 24, alignItems: 'flex-start' }}>
           <img
-            src={photos[photo]?.url}
+            src={rawPhotos[photo]}
             alt=""
             style={{ flex: 1, height: 340, objectFit: 'cover', borderRadius: 10, minWidth: 0 }}
           />
-          {photos.length > 1 && (
+          {rawPhotos.length > 1 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: 100, maxHeight: 340, overflowY: 'auto' }}>
-              {photos.slice(0, 12).map((p, i) => (
-                <img key={i} src={p.url} alt=""
+              {rawPhotos.slice(0, 12).map((url, i) => (
+                <img key={i} src={url} alt=""
                   onClick={() => setPhoto(i)}
                   style={{
                     width: 100, height: 66, objectFit: 'cover', borderRadius: 6,
