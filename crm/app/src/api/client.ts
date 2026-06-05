@@ -222,6 +222,66 @@ export const vDotnetApi = {
   deleteContact: (id: string) =>
     dotnetFetch(`/api/contacts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+  // ── Listings (ES-backed via .NET) ─────────────────────────────────────────
+  getListings: async (params: {
+    view?: string; from?: number; to?: number;
+    keyword?: string; status?: string;
+    priceMin?: number; priceMax?: number;
+    beds?: number; baths?: number;
+    sqftMin?: number; sqftMax?: number;
+    propertyType?: string;
+  } = {}): Promise<{ items: unknown[]; total: number; from: number }> => {
+    const qs = new URLSearchParams();
+    if (params.view)         qs.set('view',         params.view);
+    if (params.from != null) qs.set('from',         String(params.from));
+    if (params.to   != null) qs.set('to',           String(params.to));
+    if (params.keyword)      qs.set('keyword',      params.keyword);
+    if (params.status)       qs.set('status',       params.status);
+    if (params.priceMin)     qs.set('priceMin',     String(params.priceMin));
+    if (params.priceMax)     qs.set('priceMax',     String(params.priceMax));
+    if (params.beds)         qs.set('beds',         String(params.beds));
+    if (params.baths)        qs.set('baths',        String(params.baths));
+    if (params.sqftMin)      qs.set('sqftMin',      String(params.sqftMin));
+    if (params.sqftMax)      qs.set('sqftMax',      String(params.sqftMax));
+    if (params.propertyType) qs.set('propertyType', params.propertyType);
+    const raw = await dotnetFetch(`/api/listings${qs.toString() ? '?' + qs.toString() : ''}`);
+    return raw as { items: unknown[]; total: number; from: number };
+  },
+  getListing: (id: string) =>
+    dotnetFetch(`/api/listings/${encodeURIComponent(id)}`),
+  getListingSearchFilters: () =>
+    dotnetFetch('/api/listings/search-filters'),
+
+  // ── Listing CRM annotations (showings, notes, expenses, instructions) ──────
+  getListingShowings:    (listingId?: string) =>
+    dotnetFetch(`/api/listing-crm/showings${listingId ? '?listingId=' + encodeURIComponent(listingId) : ''}`),
+  createListingShowing:  (data: unknown) =>
+    dotnetFetch('/api/listing-crm/showings', { method: 'POST', body: JSON.stringify(data) }),
+  updateListingShowing:  (id: string, data: unknown) =>
+    dotnetFetch(`/api/listing-crm/showings/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteListingShowing:  (id: string) =>
+    dotnetFetch(`/api/listing-crm/showings/${id}`, { method: 'DELETE' }),
+  getListingInstruction: (listingId: string) =>
+    dotnetFetch(`/api/listing-crm/instructions/${encodeURIComponent(listingId)}`),
+  upsertListingInstruction: (listingId: string, data: unknown) =>
+    dotnetFetch(`/api/listing-crm/instructions/${encodeURIComponent(listingId)}`, { method: 'PUT', body: JSON.stringify(data) }),
+  getListingNotes:   (listingId: string) =>
+    dotnetFetch(`/api/listing-crm/notes?listingId=${encodeURIComponent(listingId)}`),
+  createListingNote: (data: unknown) =>
+    dotnetFetch('/api/listing-crm/notes', { method: 'POST', body: JSON.stringify(data) }),
+  updateListingNote: (id: string, data: unknown) =>
+    dotnetFetch(`/api/listing-crm/notes/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteListingNote: (id: string) =>
+    dotnetFetch(`/api/listing-crm/notes/${id}`, { method: 'DELETE' }),
+  getListingExpenses:        (listingId: string) =>
+    dotnetFetch(`/api/listing-crm/expenses?listingId=${encodeURIComponent(listingId)}`),
+  createListingExpense:      (data: unknown) =>
+    dotnetFetch('/api/listing-crm/expenses', { method: 'POST', body: JSON.stringify(data) }),
+  deleteListingExpense:      (id: string) =>
+    dotnetFetch(`/api/listing-crm/expenses/${id}`, { method: 'DELETE' }),
+  getListingExpenseCategories: () =>
+    dotnetFetch('/api/listing-crm/expenses/categories'),
+
   getTasks: async (params: { contactId?: string; limit?: number } = {}): Promise<ApiTask[]> => {
     const qs = new URLSearchParams();
     if (params.contactId) qs.set('contactId', params.contactId);
