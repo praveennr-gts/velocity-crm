@@ -384,11 +384,8 @@ export default function SocialMarketing() {
         onClose={() => setDelTarget(null)}
         onConfirm={confirmDelete}
       />
-      {toastMsg && (
-        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 1500 }}>
-          <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />
-        </div>
-      )}
+      {/* Toast self-positions bottom-right via the `.toast` class. */}
+      {toastMsg && <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />}
     </div>
   );
 }

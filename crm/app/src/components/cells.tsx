@@ -16,10 +16,19 @@
 // global.css for the focused/open styling.
 
 import { useEffect, useLayoutEffect, useRef, useState, Fragment, type CSSProperties } from 'react';
-import { Ic } from './Ic';
+import { Ic, type IcName } from './Ic';
 import SDot from './SDot';
 import { useDrop } from '../lib/useDrop';
 import { TXT, TXTSUB, TXTNAME, DD_WRAP_OPEN } from '../lib/constants';
+
+// Placeholder colour for the empty state of the compact (Grid card) cells —
+// shows the field name in a consistently subtle tone.
+const PH = '#cbd5e1';
+// Resting leading-icon colour for the compact cells — matches the phone icon
+// (PhI #b0b8c4) so all the card's utility icons share one light tone and the
+// values stand out. Note: when a dropdown is open the icon stays TXTSUB
+// (unchanged), per request.
+const ICON_MUTE = '#b0b8c4';
 
 // ── PLUS / CHECK SVG sprites ───────────────────────────────
 // Re-declared here (not imported) so this file is self-contained — the
@@ -80,7 +89,7 @@ export function FmtMulti({ items, countColor }: { items?: string[] | null; count
     <span ref={ref} style={{ display: 'flex', alignItems: 'center', minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}>
       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{shown.join(', ')}</span>
       {rem > 0 && (
-        <span style={{ flexShrink: 0, fontWeight: 600, color: countColor || '#94a3b8', marginLeft: GAP, whiteSpace: 'nowrap' }}>+{rem}</span>
+        <span style={{ flexShrink: 0, fontSize: 11, fontWeight: 600, color: countColor || '#94a3b8', marginLeft: GAP, whiteSpace: 'nowrap' }}>+{rem}</span>
       )}
     </span>
   );
@@ -91,8 +100,8 @@ export function FmtMulti({ items, countColor }: { items?: string[] | null; count
 // the currently-selected value from the dropdown (standard pattern).
 // Inactive renders muted (TXTSUB) so it recedes when scanning lists.
 export function StatusCell({
-  value, options, onUpdate,
-}: { value: string; options: readonly string[] | string[]; onUpdate: (v: string) => void }) {
+  value, options, onUpdate, width, compact, icon, placeholder,
+}: { value: string; options: readonly string[] | string[]; onUpdate: (v: string) => void; width?: number; compact?: boolean; icon?: IcName; placeholder?: string }) {
   const r = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [o, setO] = useDrop(r);
@@ -102,7 +111,7 @@ export function StatusCell({
   // "None" is a UI sentinel — hide when current value is already empty
   // (can't pick what's already selected). Otherwise filter out current.
   const filteredOpts = options.filter((s) => (s === 'None' ? !isEmpty : s !== value));
-  const SW = 106;
+  const SW = width ?? 106;
   const doOpen = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!o && r.current) {
@@ -126,19 +135,32 @@ export function StatusCell({
     return () => document.removeEventListener('keydown', kh);
   }, [o, filteredOpts, setO]);
   return (
-    <div ref={r} style={{ position: 'relative', width: SW, ...(o ? DD_WRAP_OPEN : {}) }}>
-      <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen}>
-        {isEmpty ? <span style={{ flex: 1 }} /> : (
-          <>
-            <SDot status={value} size={12} />
-            <span style={{ fontSize: 12, color: isInactive ? TXTSUB : TXT, flex: 1 }}>{value}</span>
-          </>
-        )}
-        <span className="arr" style={{ color: '#94a3b8' }}><Ic name="ChevronDown" size={12} /></span>
-      </div>
+    <div ref={r} style={{ position: 'relative', ...(compact ? { flex: 1, minWidth: 0 } : { width: SW }), ...(o ? DD_WRAP_OPEN : {}) }}>
+      {compact ? (
+        <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen}>
+          {icon && <Ic name={icon} size={13} style={{ color: isEmpty ? PH : (o ? TXTSUB : ICON_MUTE), flexShrink: 0 }} />}
+          {isEmpty
+            ? <span style={{ flex: 1, fontSize: 12, color: PH, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{placeholder}</span>
+            : <span style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                <SDot status={value} size={11} />
+                <span style={{ fontSize: 12, color: isInactive ? TXTSUB : TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+              </span>}
+          <span className="arr" style={{ color: '#94a3b8', flexShrink: 0, display: 'inline-flex' }}><Ic name="ChevronDown" size={12} /></span>
+        </div>
+      ) : (
+        <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen}>
+          {isEmpty ? <span style={{ flex: 1 }} /> : (
+            <>
+              <SDot status={value} size={12} />
+              <span style={{ fontSize: 12, color: isInactive ? TXTSUB : TXT, flex: 1 }}>{value}</span>
+            </>
+          )}
+          <span className="arr" style={{ color: '#94a3b8' }}><Ic name="ChevronDown" size={12} /></span>
+        </div>
+      )}
       {o && (
         <div ref={scrollRef} style={{
-          position: 'absolute', left: 0, right: 0,
+          position: 'absolute', left: compact ? -10 : 0, right: 0,
           background: '#fff', border: '1px solid #d4d4e8',
           zIndex: 50, maxHeight: 288, overflow: 'auto',
           ...(flip
@@ -149,7 +171,7 @@ export function StatusCell({
             const isNone = s === 'None';
             return (
               <Fragment key={s}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 10px', cursor: 'pointer', fontSize: 12, color: TXT, transition: 'background .15s', whiteSpace: 'nowrap' }}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: compact ? '8px 10px' : '9px 10px', cursor: 'pointer', fontSize: 12, color: TXT, transition: 'background .15s', whiteSpace: 'nowrap' }}
                      onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
                      onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}
                      onClick={() => { onUpdate(isNone ? '' : s); setO(false); }}>
@@ -177,13 +199,16 @@ export function StatusCell({
 // modal). Original used DdManageFooter + ManageListModal; we surface
 // the click as a callback to keep this component standalone.
 export function MultiCell({
-  values, options, onUpdate, onManageClick, width,
+  values, options, onUpdate, onManageClick, width, compact, icon, placeholder,
 }: {
   values: string[];
   options: string[];
   onUpdate: (next: string[]) => void;
   onManageClick?: () => void;
   width?: number;
+  compact?: boolean;
+  icon?: IcName;
+  placeholder?: string;
 }) {
   const r = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -225,13 +250,13 @@ export function MultiCell({
       overflow: 'hidden',
     }}>
       <div style={{
-        display: 'flex', alignItems: 'center', gap: 8, padding: '0 16px',
-        height: 34, cursor: 'pointer', fontSize: 12, color: TXTSUB,
+        display: 'flex', alignItems: 'center', gap: 8, padding: '0 10px',
+        height: compact ? 32 : 34, cursor: 'pointer', fontSize: 12, color: TXTSUB,
       }}
         onMouseEnter={(e) => { e.currentTarget.style.color = '#5a52e0'; }}
         onMouseLeave={(e) => { e.currentTarget.style.color = TXTSUB; }}
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setO(false); onManageClick(); }}>
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
           <circle cx="12" cy="12" r="3" />
           <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />
         </svg>
@@ -240,16 +265,29 @@ export function MultiCell({
     </div>
   ) : null;
   return (
-    <div ref={r} style={{ position: 'relative', width: width || 130, ...(o ? DD_WRAP_OPEN : {}) }}>
+    <div ref={r} style={{ position: 'relative', ...(compact ? { flex: 1, minWidth: 0 } : { width: width || 130 }), ...(o ? DD_WRAP_OPEN : {}) }}>
+      {compact ? (
+        <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen}>
+          {icon && <Ic name={icon} size={13} style={{ color: values.length ? (o ? TXTSUB : ICON_MUTE) : PH, flexShrink: 0 }} />}
+          {values.length > 0
+            ? <span style={{ flex: 1, display: 'flex', alignItems: 'baseline', minWidth: 0 }}>
+                <span style={{ fontSize: 12, color: TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{values[0]}</span>
+                {values.length > 1 && <span style={{ flexShrink: 0, fontSize: 11, fontWeight: 600, color: '#94a3b8', marginLeft: 4 }}>+{values.length - 1}</span>}
+              </span>
+            : <span style={{ flex: 1, fontSize: 12, color: PH, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{placeholder}</span>}
+          <span className="arr" style={{ color: '#94a3b8', flexShrink: 0, display: 'inline-flex' }}><Ic name="ChevronDown" size={12} /></span>
+        </div>
+      ) : (
       <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen}>
         {values.length > 0
           ? <span style={{ fontSize: 12, color: TXT, flex: 1, overflow: 'hidden', minWidth: 0 }}><FmtMulti items={values} /></span>
-          : <span style={{ flex: 1 }} />}
+          : <span style={{ fontSize: 12, flex: 1, minWidth: 0 }}>{' '}</span>}
         <span className="arr" style={{ color: '#94a3b8' }}><Ic name="ChevronDown" size={12} /></span>
       </div>
+      )}
       {o && (
         <div style={{
-          position: 'absolute', left: 0, right: 0,
+          position: 'absolute', left: compact ? -10 : 0, right: 0,
           background: '#fff', border: '1px solid #d4d4e8',
           display: 'flex', flexDirection: 'column', zIndex: 50,
           ...(flip
@@ -260,13 +298,15 @@ export function MultiCell({
           <div ref={scrollRef} style={{ overflowY: 'auto', maxHeight: maxH }}>
             {options.map((x, idx) => (
               <Fragment key={x}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 10px', cursor: 'pointer', fontSize: 12, transition: 'background .15s' }}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: compact ? '8px 10px' : '9px 10px', cursor: 'pointer', fontSize: 12, transition: 'background .15s' }}
                      onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
                      onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}
                      onClick={() => onUpdate(values.includes(x) ? values.filter((v) => v !== x) : [...values, x])}>
                   <div style={{
                     width: 14, height: 14, borderRadius: 3,
-                    border: values.includes(x) ? '1.5px solid #a5b4fc' : '1.5px solid #cbd5e1',
+                    // Border stays neutral when selected; only the check goes
+                    // purple (CHKSVG) — the app's standard checkbox treatment.
+                    border: '1.5px solid #cbd5e1',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     flexShrink: 0, background: '#fff',
                   }}>{values.includes(x) && CHKSVG}</div>
@@ -291,13 +331,16 @@ export function MultiCell({
 // Single-select with "None" sentinel appended (when a value is set,
 // so the user can clear). Hidden when value is already empty.
 export function SourceCell({
-  value, options, onUpdate, onManageClick, width,
+  value, options, onUpdate, onManageClick, width, compact, icon, placeholder,
 }: {
   value: string;
   options: string[];
   onUpdate: (v: string) => void;
   onManageClick?: () => void;
   width?: number;
+  compact?: boolean;
+  icon?: IcName;
+  placeholder?: string;
 }) {
   const r = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -340,11 +383,11 @@ export function SourceCell({
   };
   const foot = onManageClick ? (
     <div style={footStyle}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 16px', height: 34, cursor: 'pointer', fontSize: 12, color: TXTSUB }}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 10px', height: compact ? 32 : 34, cursor: 'pointer', fontSize: 12, color: TXTSUB }}
            onMouseEnter={(e) => { e.currentTarget.style.color = '#5a52e0'; }}
            onMouseLeave={(e) => { e.currentTarget.style.color = TXTSUB; }}
            onClick={(e) => { e.preventDefault(); e.stopPropagation(); setO(false); onManageClick(); }}>
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
           <circle cx="12" cy="12" r="3" />
           <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />
         </svg>
@@ -353,14 +396,24 @@ export function SourceCell({
     </div>
   ) : null;
   return (
-    <div ref={r} style={{ position: 'relative', width: width || 140, ...(o ? DD_WRAP_OPEN : {}) }}>
-      <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen}>
-        <span style={{ fontSize: 12, color: TXT, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</span>
-        <span className="arr" style={{ color: '#94a3b8', flexShrink: 0, display: 'inline-flex' }}><Ic name="ChevronDown" size={12} /></span>
-      </div>
+    <div ref={r} style={{ position: 'relative', ...(compact ? { flex: 1, minWidth: 0 } : { width: width || 140 }), ...(o ? DD_WRAP_OPEN : {}) }}>
+      {compact ? (
+        <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen}>
+          {icon && <Ic name={icon} size={12} style={{ color: value ? (o ? TXTSUB : ICON_MUTE) : PH, flexShrink: 0 }} />}
+          {value
+            ? <span style={{ flex: 1, fontSize: 12, color: TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+            : <span style={{ flex: 1, fontSize: 12, color: PH, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{placeholder}</span>}
+          <span className="arr" style={{ color: '#94a3b8', flexShrink: 0, display: 'inline-flex' }}><Ic name="ChevronDown" size={12} /></span>
+        </div>
+      ) : (
+        <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen}>
+          <span style={{ fontSize: 12, color: TXT, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</span>
+          <span className="arr" style={{ color: '#94a3b8', flexShrink: 0, display: 'inline-flex' }}><Ic name="ChevronDown" size={12} /></span>
+        </div>
+      )}
       {o && (
         <div style={{
-          position: 'absolute', left: 0, right: 0,
+          position: 'absolute', left: compact ? -10 : 0, right: 0,
           background: '#fff', border: '1px solid #d4d4e8',
           display: 'flex', flexDirection: 'column', zIndex: 50,
           ...(flip
@@ -373,7 +426,7 @@ export function SourceCell({
               const isNone = s === 'None';
               return (
                 <Fragment key={s}>
-                  <div style={{ display: 'flex', alignItems: 'center', padding: '9px 10px', fontSize: 12, cursor: 'pointer', transition: 'background .15s' }}
+                  <div style={{ display: 'flex', alignItems: 'center', padding: compact ? '8px 10px' : '9px 10px', fontSize: 12, cursor: 'pointer', transition: 'background .15s' }}
                        onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
                        onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}
                        onClick={() => { onUpdate(isNone ? '' : s); setO(false); }}>

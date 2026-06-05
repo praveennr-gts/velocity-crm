@@ -38,6 +38,7 @@ import PhI from '../components/PhI';
 import Toast from '../components/Toast';
 import ActivityModal from '../components/modals/ActivityModal';
 import ManageListModal from '../components/modals/ManageListModal';
+import ManageTypeSourceModals from '../components/modals/ManageTypeSourceModals';
 import ContactForm, { type ContactFormResult } from '../components/modals/ContactForm';
 import EmailComposer, { type EmailActivityRecord } from '../components/modals/EmailComposer';
 import MoveContactModal, { type MoveResult } from '../components/modals/MoveContactModal';
@@ -256,6 +257,10 @@ export default function ContactDetail() {
   const [localTypes, setLocalTypes] = useState<string[]>(() => [...TYPES]);
   const [localSources, setLocalSources] = useState<string[]>(() => [...SOURCE_OPTIONS]);
   const [manageField, setManageField] = useState<'types' | 'sources' | null>(null);
+  // Alphabetical (case-insensitive) views for the dropdowns + manage modals.
+  const alpha = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
+  const typesSorted = [...localTypes].sort(alpha);
+  const sourcesSorted = [...localSources].sort(alpha);
   // Other contacts (for MoveContactModal target picker) — fetched once
   // and reused across modal opens. Filtered later (after c is computed)
   // to exclude the current contact itself.
@@ -476,7 +481,7 @@ export default function ContactDetail() {
               onSelect={(v) => saveField('status', v === 'None' ? '' : v)}
             />
             <HeroDropdown
-              label="Type" multi selected={cTypes} options={localTypes}
+              label="Type" multi selected={cTypes} options={typesSorted}
               onToggle={(v) => {
                 const next = cTypes.includes(v) ? cTypes.filter((x) => x !== v) : [...cTypes, v];
                 saveField('types' as never, next as never);
@@ -485,7 +490,7 @@ export default function ContactDetail() {
             />
             <HeroDropdown
               label="Source" value={cSource || '—'}
-              options={localSources}
+              options={sourcesSorted}
               onSelect={(v) => saveField('source', v === 'None' ? '' : v)}
               onManage={() => setManageField('sources')}
             />
@@ -836,38 +841,30 @@ export default function ContactDetail() {
       {/* Manage Types / Sources — opened from the hero dropdowns' footer.
           Local-only edits (rename cascades onto the contact's current
           type/source selections so the hero stays in sync). */}
-      <ManageListModal
-        open={manageField === 'types'}
+      <ManageTypeSourceModals
+        open={manageField}
         onClose={() => setManageField(null)}
-        title="Manage Types"
-        items={localTypes}
-        icon="Tag"
-        onAdd={(v) => setLocalTypes((prev) => [...prev, v])}
-        onRename={(oldV, newV) => {
+        types={typesSorted}
+        sources={sourcesSorted}
+        onAddType={(v) => setLocalTypes((prev) => [...prev, v])}
+        onRenameType={(oldV, newV) => {
           setLocalTypes((prev) => prev.map((t) => (t === oldV ? newV : t)));
           if (cTypes.includes(oldV)) {
             saveField('types' as never, cTypes.map((t) => (t === oldV ? newV : t)) as never);
           }
         }}
-        onDelete={(v) => {
+        onDeleteType={(v) => {
           setLocalTypes((prev) => prev.filter((t) => t !== v));
           if (cTypes.includes(v)) {
             saveField('types' as never, cTypes.filter((t) => t !== v) as never);
           }
         }}
-      />
-      <ManageListModal
-        open={manageField === 'sources'}
-        onClose={() => setManageField(null)}
-        title="Manage Sources"
-        items={localSources}
-        icon="Globe"
-        onAdd={(v) => setLocalSources((prev) => [...prev, v])}
-        onRename={(oldV, newV) => {
+        onAddSource={(v) => setLocalSources((prev) => [...prev, v])}
+        onRenameSource={(oldV, newV) => {
           setLocalSources((prev) => prev.map((s) => (s === oldV ? newV : s)));
           if (cSource === oldV) saveField('source', newV);
         }}
-        onDelete={(v) => {
+        onDeleteSource={(v) => {
           setLocalSources((prev) => prev.filter((s) => s !== v));
           if (cSource === v) saveField('source', '');
         }}
@@ -896,11 +893,8 @@ export default function ContactDetail() {
           }}
         />
       )}
-      {toastMsg && (
-        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 1500 }}>
-          <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />
-        </div>
-      )}
+      {/* Toast self-positions bottom-right via the `.toast` class. */}
+      {toastMsg && <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />}
     </div>
   );
 }

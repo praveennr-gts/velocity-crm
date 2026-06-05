@@ -1,153 +1,236 @@
-// GridView — card-grid layout for the Contacts page. Verbatim port
-// of crm/js/contacts-page.jsx's GridView (line 189).
+// GridView — card-grid layout for the Contacts page. Card-shaped
+// presentation of the SAME data + functionality as the List view:
+//  • Selection (avatar ↔ check), click-to-open
+//  • Group (multi-person) badge + "+N" popover of secondary people,
+//    each navigating straight to that person
+//  • Inline Status / Type / Source editors (with the Manage footer)
+//  • Phone + type icon
+//  • Last Action with the "Created" fallback
+//  • Action cluster: QuickActions, Tags, Edit, Delete (revealed on hover)
 //
-// What's preserved:
-//  • CSS Grid: repeat(auto-fill, minmax(260px, 1fr)) so cards reflow
-//    naturally as the page width changes
-//  • .grid-card / .gc-* classes already in global.css from the
-//    verbatim CSS port, so the visual is byte-identical
-//  • Avatar + checkbox flip on hover (.sel-av .sel-chk pattern from
-//    the original — selection state shows the check, hover state
-//    shows it ready)
-//  • Status dot + status label + dot separator + source
-//  • Type pills row (only when contact has types)
-//  • Score progress bar in the tier color
-//  • Footer: "Score: NN" + last action timeline mini-strip
+// Score is intentionally omitted (deferred until functionality is complete).
 //
 // DEFERRED: PresenceDot overlay on the avatar — needs window.vRealtime
-// port (same as everywhere else PresenceDot would render).
+// (same as everywhere else PresenceDot would render).
 
-import { Ic } from './Ic';
+import { Ic, ActIc } from './Ic';
 import PhI from './PhI';
 import SDot from './SDot';
 import AV from './AV';
-import { ActIc } from './Ic';
-import { TXTSUB } from '../lib/constants';
-import { fmtD, sColor } from '../lib/helpers';
+import Tip from './Tip';
+import QuickActions from './QuickActions';
+import TagIconBtn from './TagIconBtn';
+import { StatusCell, MultiCell, SourceCell } from './cells';
+import { TXT, TXTSUB, TXTNAME, ACT_TYPE_TO_KEY } from '../lib/constants';
+import { fmtD } from '../lib/helpers';
 import type { ContactRow, ActivityMap, ActivityRow } from './dashboard/ScheduleSection';
 
-// Helper: most-recent completed activity for a contact. Shared
-// pattern with the rest of the app — kept local here so this file
-// doesn't import from /pages.
+type GroupPerson = { id: string; name?: string; company?: string; role?: string; phone1?: string; phone1Type?: string };
+type QuickActionKey = 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task';
+
+// Most-recent completed activity for a contact (shared pattern; kept local
+// so this file doesn't import from /pages).
 function getLastAction(cid: string, activities: ActivityMap): ActivityRow | null {
   const ca = activities[cid]; if (!ca || !ca.length) return null;
   return [...ca]
     .filter((a) => a.status !== 'planned')
-    .sort((a, b) => {
-      const at = a.dt || a.d || '';
-      const bt = b.dt || b.d || '';
-      return bt.localeCompare(at);
-    })[0] || null;
+    .sort((a, b) => (b.dt || b.d || '').localeCompare(a.dt || a.d || ''))[0] || null;
 }
 
 export interface GridViewProps {
   contacts: ContactRow[];
   activities: ActivityMap;
-  onViewContact: (c: ContactRow) => void;
   sel?: Set<string>;
   togSel?: (id: string) => void;
+  onViewContact: (c: ContactRow) => void;
+  onViewPerson?: (cid: string, personId: string) => void;
+  statuses: readonly string[] | string[];
+  onChangeStatus: (id: string, v: string) => void;
+  typeOptions: string[];
+  onUpdateTypes: (id: string, v: string[]) => void;
+  onManageTypes: () => void;
+  sourceOptions: string[];
+  onUpdateSource: (id: string, v: string) => void;
+  onManageSource: () => void;
+  allTags: string[];
+  onUpdateTags: (id: string, tags: string[]) => void;
+  onAddTag: (t: string) => void;
+  onQuickAction: (c: ContactRow, key: QuickActionKey) => void;
+  onEdit: (c: ContactRow) => void;
+  onDelete: (c: ContactRow) => void;
+  // Shared group-popover state (same mechanism as List view) so a search
+  // selection for a sub-person opens the right card's popover.
+  peopleOpen: PeopleOpen;
+  setPeopleOpen: (v: PeopleOpen) => void;
+  peopleRef: React.RefObject<HTMLDivElement | null>;
 }
 
-export default function GridView({ contacts, activities, onViewContact, sel, togSel }: GridViewProps) {
-  void Ic; // ActIc imported from same module; keeps TS happy on unused-import paths
+type PeopleOpen = { cid: string; mode: 'click' | 'search'; personId?: string } | null;
+
+function GridCard(props: GridViewProps & { contact: ContactRow }) {
+  const {
+    contact: c, activities, sel, togSel, onViewContact, onViewPerson,
+    statuses, onChangeStatus, typeOptions, onUpdateTypes, onManageTypes,
+    sourceOptions, onUpdateSource, onManageSource,
+    allTags, onUpdateTags, onAddTag, onQuickAction, onEdit, onDelete,
+    peopleOpen, setPeopleOpen, peopleRef,
+  } = props;
+
+  const isCo = c.displayAs === 'company' && c.company;
+  const dispName = isCo ? c.company! : c.name;
+  const cEmail = (c as { email?: string }).email;
+  const dispSub = isCo ? c.name : (cEmail || '');
+  const people = (((c as { people?: GroupPerson[] }).people) || []);
+  const isGroup = people.length > 1;
+  const extra = isGroup ? people.length - 1 : 0;
+  // Shared popover state (mirrors List): click shows all secondary people;
+  // a search match shows just that person, focused.
+  const po = peopleOpen && peopleOpen.cid === c.id ? peopleOpen : null;
+  const grpOpen = !!po;
+  const subPeople = po && po.mode === 'search'
+    ? people.filter((p) => p.id === po.personId)
+    : people
+        .filter((p) => p.role !== 'Primary')
+        .slice()
+        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  const cStatus = (c as { status?: string }).status || '';
+  const cPhone1 = (c as { phone1?: string }).phone1;
+  const cPhone1Type = (c as { phone1Type?: string }).phone1Type;
+  const cTypes = ((c as { types?: string[] }).types) || [];
+  const cSource = (c as { source?: string }).source || '';
+  const cLastContact = (c as { lastContact?: string }).lastContact;
+  const cCreated = (c as { created?: string }).created;
+  const la = getLastAction(c.id, activities);
+  const isSel = !!(sel && sel.has(c.id));
+
+  const stop = (e: React.MouseEvent) => e.stopPropagation();
+
+  return (
+    <div
+      className="grid-card"
+      style={{ position: 'relative', cursor: 'default', ...(isSel ? { outline: '2px solid #5a52e0', outlineOffset: -2 } : {}) }}
+    >
+      <div className="gc-top">
+        <div className={'sel-av' + (isSel ? ' sel-on' : '')}
+             onClick={(e) => { e.stopPropagation(); togSel && togSel(c.id); }}
+             style={{ position: 'relative', width: 36, height: 36, flexShrink: 0, cursor: 'pointer' }}>
+          <AV name={dispName} size={36} />
+          <div className="sel-chk" style={{
+            position: 'absolute', inset: 0, borderRadius: '50%', background: '#5a52e0',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </div>
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="gc-name" style={{ display: 'flex', alignItems: 'center', gap: 2, lineHeight: 1.3 }}>
+            <span className="cname-name" onClick={() => onViewContact(c)} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, transition: 'color .12s', cursor: 'pointer' }}>{dispName}</span>
+            {isGroup && (
+              <span
+                className={'grp-trig' + (grpOpen ? ' is-open' : '')}
+                onClick={(e) => { e.stopPropagation(); setPeopleOpen(grpOpen ? null : { cid: c.id, mode: 'click' }); }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 1, flexShrink: 0, padding: '1px 5px', borderRadius: 6, cursor: 'pointer', fontSize: 11, fontWeight: 600, lineHeight: 1 }}
+              >
+                <span className="gt-ct" style={{ fontSize: 11, lineHeight: 1 }}>+{extra}</span>
+                <span className="gt-ic" style={{ display: 'inline-flex', alignItems: 'center', transform: grpOpen ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }}><Ic name="ChevronDown" size={12} /></span>
+              </span>
+            )}
+          </div>
+          <div className="gc-email" style={{ lineHeight: 1.3 }}>{dispSub}</div>
+        </div>
+      </div>
+
+      {/* Group popover — full card width, dropping just below the header. Each
+          row mirrors gc-top (avatar centered under the main avatar at the same
+          x, name aligned) so it reads like the List view's inline group popup.
+          top:52 = card padding-top (16) + avatar (36). */}
+      {isGroup && grpOpen && subPeople.length > 0 && (
+        <div ref={peopleRef} onClick={stop} style={{ position: 'absolute', left: 0, right: 0, top: 52, zIndex: 100, background: '#fff', border: '1px solid #d4d4e8', borderRadius: '0 0 10px 10px', boxShadow: '0 12px 28px rgba(0,0,0,.18)', overflow: 'hidden' }}>
+          {subPeople.map((p, pi, arr) => (
+            <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 16px', cursor: 'pointer', fontSize: 12, borderBottom: pi < arr.length - 1 ? '1px solid #e8eaef' : 'none' }}
+                 onClick={(e) => { e.stopPropagation(); setPeopleOpen(null); (onViewPerson || (() => onViewContact(c)))(c.id, p.id); }}
+                 onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
+                 onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
+              <div style={{ width: 36, display: 'flex', justifyContent: 'center', flexShrink: 0 }}><AV name={p.name || 'Unnamed'} size={30} /></div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 600, color: TXTNAME, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || 'Unnamed'}</div>
+                {p.phone1 && <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: TXT }}><PhI type={p.phone1Type} />{p.phone1}</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Two 2-field rows: Phone + Type, then Status + Source (which pair
+          naturally). Columns align vertically (Phone over Status, Type over
+          Source). The card body is not a navigation target — only the name
+          (see gc-name above) opens the contact, matching List view; the cells
+          handle their own edit clicks. */}
+      <div className="gc-meta" style={{ borderTop: '1px solid #edf0f4', paddingTop: 5 }}>
+        <span className="gc-phone">
+          {cPhone1 ? <PhI type={cPhone1Type} /> : null}
+          {cPhone1
+            ? <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cPhone1}</span>
+            : <span style={{ color: '#cbd5e1' }}>No phone</span>}
+        </span>
+        <MultiCell compact icon="TabUser" placeholder="Type" values={cTypes} options={typeOptions} onUpdate={(v) => onUpdateTypes(c.id, v)} onManageClick={onManageTypes} />
+      </div>
+      {/* Pull the Status row up: the two editor rows are taller than their
+          centered text, so the row gap visually doubles the inner half-space.
+          The negative margin trims the inter-row gap to match the spacing
+          above the phone row and below the status row. */}
+      <div className="gc-meta" style={{ marginTop: -10 }}>
+        <StatusCell compact icon="Signal" placeholder="Status" value={cStatus} options={statuses} onUpdate={(v) => onChangeStatus(c.id, v)} />
+        <SourceCell compact icon="Globe" placeholder="Source" value={cSource} options={sourceOptions} onUpdate={(v) => onUpdateSource(c.id, v)} onManageClick={onManageSource} />
+      </div>
+
+      <div className="gc-footer">
+        <span
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, lineHeight: 1, color: TXT, minWidth: 0, overflow: 'hidden', cursor: la ? 'pointer' : 'default' }}
+          onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as QuickActionKey); }}
+          onMouseEnter={(e) => { if (!la) return; e.currentTarget.style.color = '#5a52e0'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.color = '#5a52e0'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.color = TXT; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.color = '#b0b8c4'; }}
+        >
+          <span className="la-ic" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 13, height: 13, flexShrink: 0, color: '#b0b8c4', transition: 'color .15s' }}>
+            <ActIc type={la ? la.t : 'Created'} size={13} style={{ color: 'currentColor' }} />
+          </span>
+          {la
+            ? <>
+                <span style={{ lineHeight: 1 }}>{fmtD(la.d)}</span>
+                <span className="la-sub" style={{ color: TXTSUB, lineHeight: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', transition: 'color .15s' }}>{la.sub || la.t}</span>
+              </>
+            : <>
+                <span style={{ lineHeight: 1 }}>{fmtD(cCreated || cLastContact || '')}</span>
+                <span className="la-sub" style={{ color: TXTSUB, lineHeight: 1 }}>Created</span>
+              </>}
+        </span>
+        <div className="gc-actions" onClick={stop}>
+          <QuickActions contact={c} onAction={(ct, key) => onQuickAction(ct, key)} />
+          <TagIconBtn
+            contact={c as { id: string; tags?: string[] }}
+            allTags={allTags}
+            onUpdate={onUpdateTags}
+            onAddTag={onAddTag}
+          />
+          <Tip text="Edit" pos="top"><button className="aicon" onClick={() => onEdit(c)}><Ic name="Edit" size={13} /></button></Tip>
+          <Tip text="Delete" pos="top"><button className="aicon aicon-danger" onClick={() => onDelete(c)}><Ic name="Trash" size={13} /></button></Tip>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function GridView(props: GridViewProps) {
+  const { contacts } = props;
   return (
     <div style={{
       display: 'grid',
-      gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
-      gap: 14, padding: '0 24px 24px',
+      gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+      gap: 14, padding: '0 16px 24px 24px', alignItems: 'start',
     }}>
-      {contacts.map((c) => {
-        const isCo = c.displayAs === 'company' && c.company;
-        const dispName = isCo ? c.company : c.name;
-        const cEmail = (c as { email?: string }).email;
-        const dispSub = isCo ? c.name : (cEmail || '');
-        const people = (c as { people?: unknown[] }).people || [];
-        const isGroup = people.length > 1;
-        const extra = isGroup ? people.length - 1 : 0;
-        const cStatus = (c as { status?: string }).status || '';
-        const cPhone1 = (c as { phone1?: string }).phone1;
-        const cPhone1Type = (c as { phone1Type?: string }).phone1Type;
-        const cTypes = ((c as { types?: string[] }).types) || [];
-        const cSource = (c as { source?: string }).source || '';
-        const cScore = (c as { score?: number }).score ?? 0;
-        const cLastContact = (c as { lastContact?: string }).lastContact;
-        const sc = sColor(cStatus);
-        const la = getLastAction(c.id, activities);
-        const isSel = sel && sel.has(c.id);
-        return (
-          <div
-            key={c.id}
-            className="grid-card"
-            onClick={() => onViewContact(c)}
-            style={isSel ? { outline: '2px solid #5a52e0', outlineOffset: -2 } : undefined}
-          >
-            <div className="gc-top">
-              <div className={'sel-av' + (isSel ? ' sel-on' : '')}
-                   onClick={(e) => { e.stopPropagation(); togSel && togSel(c.id); }}
-                   style={{ position: 'relative', width: 36, height: 36, flexShrink: 0, cursor: 'pointer' }}>
-                <AV name={dispName} size={36} />
-                {isGroup && (
-                  <div style={{
-                    position: 'absolute', right: -3, bottom: -3,
-                    width: 18, height: 18, borderRadius: '50%',
-                    background: '#fff',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    boxShadow: '0 1px 3px rgba(0,0,0,.18)',
-                  }}>
-                    <Ic name="UsersFilled" size={12} style={{ color: '#64748b' }} />
-                  </div>
-                )}
-                <div className="sel-chk" style={{
-                  position: 'absolute', inset: 0, borderRadius: '50%',
-                  background: '#5a52e0', display: 'flex',
-                  alignItems: 'center', justifyContent: 'center',
-                }}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                </div>
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="gc-name">
-                  {dispName}
-                  {extra > 0 && <span style={{ color: TXTSUB, fontWeight: 500, fontSize: 11, marginLeft: 6 }}>+{extra}</span>}
-                </div>
-                <div className="gc-email">{dispSub}</div>
-              </div>
-            </div>
-            <div className="gc-row">
-              {cPhone1 ? <PhI type={cPhone1Type} /> : null}{cPhone1}
-            </div>
-            <div className="gc-row" style={{ gap: 8 }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <SDot status={cStatus} size={8} />
-                <span style={{ fontSize: 10.5, fontWeight: 600 }}>{cStatus || '——'}</span>
-              </span>
-              <span style={{ color: '#cbd5e1' }}>·</span>
-              <span style={{ fontSize: 11 }}>{cSource}</span>
-            </div>
-            {cTypes.length > 0 && (
-              <div className="gc-tags">
-                {cTypes.map((t) => <span key={t} className="gc-tag">{t}</span>)}
-              </div>
-            )}
-            <div className="gc-score-bar">
-              <div className="gc-score-fill" style={{ width: cScore + '%', background: sc }} />
-            </div>
-            <div className="gc-footer">
-              <span style={{ fontSize: 10, color: TXTSUB }}>Score: {cScore}</span>
-              <span style={{ fontSize: 10, color: TXTSUB }}>
-                {la
-                  ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                      <ActIc type={la.t} size={10} style={{ color: TXTSUB }} />
-                      {la.sub} · {fmtD(la.d)}
-                    </span>
-                  : fmtD(cLastContact)}
-              </span>
-            </div>
-          </div>
-        );
-      })}
+      {contacts.map((c) => <GridCard key={c.id} {...props} contact={c} />)}
       {contacts.length === 0 && (
         <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: 60, color: TXTSUB }}>
           No contacts found

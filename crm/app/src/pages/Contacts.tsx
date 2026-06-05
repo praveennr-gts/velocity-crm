@@ -41,6 +41,7 @@
 
 import { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useUrlState } from '../lib/useUrlState';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic, ActIc } from '../components/Ic';
 import Tip from '../components/Tip';
@@ -59,7 +60,8 @@ import EmailComposer, { type EmailActivityRecord } from '../components/modals/Em
 import SyncBoard, { SYNC_MODES, type SyncContact } from '../components/SyncBoard';
 import DeleteContactModal, { type DeleteResult, type DcContact } from '../components/modals/DeleteContactModal';
 import ContactsBulkBar from '../components/ContactsBulkBar';
-import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES, COL_PAD } from '../lib/constants';
+import ManageTypeSourceModals from '../components/modals/ManageTypeSourceModals';
+import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES, COL_PAD, ACT_TYPE_TO_KEY } from '../lib/constants';
 import { fmtD, daysSince, snapScore } from '../lib/helpers';
 import { useDrop } from '../lib/useDrop';
 import { vApi, vDotnetApi } from '../api/client';
@@ -77,6 +79,10 @@ const BC = '#d5d9e2';
 const ROW_PAD = 14;
 const COL_NAME = '18%';
 const COL_REST = '13.67%';
+// Type is widened (and the trailing actions column trimmed to compensate, so
+// the table still sums to 100%) so two type selections show before "+N".
+const COL_TYPE = '17.5%';
+const COL_ACT = '9.84%';
 const TH: React.CSSProperties = {
   textAlign: 'left', padding: `12px ${COL_PAD}px`,
   fontSize: 11, fontWeight: 600, color: TXTSUB,
@@ -110,11 +116,27 @@ function useContactsData() {
     queryKey: ['contacts', 'list'],
     queryFn: async (): Promise<{ contacts: ContactRow[]; activities: ActivityMap }> => {
       try {
-        const [contactsRes, activitiesRes] = await Promise.all([
-          vApi.getContacts({ from: 0, to: 500 }),
+        // Load the agent's FULL contact set so client-side sort / filter /
+        // pagination operate on everything, not just the first page. The
+        // backend caps each request at 500 rows, so page through until we
+        // have them all (typical spheres of <500 take a single request).
+        // MAX_PAGES is a safety ceiling (~20k); beyond that we'd move to true
+        // server-side pagination — which also needs backend Type/Tags/Source
+        // filter support (today those filters are client-side only).
+        const LIMIT = 500;
+        const MAX_PAGES = 40;
+        const [firstRes, activitiesRes] = await Promise.all([
+          vApi.getContacts({ from: 0, to: LIMIT }),
           vApi.getActivities({ limit: 1000 }),
         ]);
-        const contacts = (contactsRes as unknown as { items?: ContactRow[] }).items ?? [];
+        const total = (firstRes as unknown as { total?: number }).total ?? 0;
+        const contacts = [...(((firstRes as unknown as { items?: ContactRow[] }).items) ?? [])];
+        for (let offset = LIMIT, page = 1; contacts.length < total && page < MAX_PAGES; offset += LIMIT, page++) {
+          const res = await vApi.getContacts({ from: offset, to: LIMIT });
+          const items = ((res as unknown as { items?: ContactRow[] }).items) ?? [];
+          if (!items.length) break;
+          contacts.push(...items);
+        }
         const flat = (activitiesRes as { data?: Array<Record<string, unknown>> }).data ?? [];
         const activities: ActivityMap = {};
         for (const raw of flat) {
@@ -123,6 +145,7 @@ function useContactsData() {
           if (!cid) continue;
           (activities[cid] ||= []).push(a as never);
         }
+        // Fallback to seed when API has no contacts (same pattern as Dashboard).
         if (contacts.length === 0) return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES };
         return { contacts, activities };
       } catch {
@@ -163,23 +186,39 @@ export default function Contacts() {
     (activities[rec.cid] ||= []).unshift(rec);
   }
 
-  const [view, setView] = useState<'list' | 'grid' | 'pipeline' | 'sync'>('list');
-  const [search, setSearch] = useState('');
-  // Filter axes — Status / Type / Tags / Source. Each is a multi-select
-  // string array; empty array = "no filter applied on this axis".
-  // 'None' is a sentinel value that matches contacts with that field empty
-  // (see fl computation below). Mirrors the original at port 8000.
-  const [fStatus, setFStatus] = useState<string[]>([]);
-  const [fType,   setFType]   = useState<string[]>([]);
-  const [fTags,   setFTags]   = useState<string[]>([]);
-  const [fSource, setFSource] = useState<string[]>([]);
-  const [sortKey, setSortKey] = useState<SortKey>('name');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
-  const [page, setPage] = useState(1);
-  const [statusFilter, setStatusFilter] = useState<string[]>([]);
-  const [typeFilter,   setTypeFilter]   = useState<string[]>([]);
-  const [tagsFilter,   setTagsFilter]   = useState<string[]>([]);
-  const [sourceFilter, setSourceFilter] = useState<string[]>([]);
+  // ── URL-backed list state (PROJECT STANDARD — see useUrlState /
+  // docs/URL_STATE_CONVENTION.md). The URL is the source of truth for
+  // view / search / filters / sort / page, so refresh, shareable links,
+  // deep links, and back/forward all reflect the current view. Defaults are
+  // omitted from the URL. Setters keep the old useState signatures so call
+  // sites are unchanged; filter/search setters also reset page in the same
+  // (single) write to avoid a second racy history entry.
+  type ViewKey = 'list' | 'grid' | 'pipeline' | 'sync';
+  const { sp, update } = useUrlState();
+  const VIEW_KEYS: readonly ViewKey[] = ['list', 'grid', 'pipeline', 'sync'];
+  const view: ViewKey = VIEW_KEYS.includes((sp.get('view') || '') as ViewKey) ? (sp.get('view') as ViewKey) : 'list';
+  const setView = (v: ViewKey) => update({ view: v === 'list' ? null : v });
+  const search = sp.get('q') || '';
+  const setSearch = (v: string) => update({ q: v || null, page: null });
+  const SORT_KEYS: readonly SortKey[] = ['name', 'phone', 'status', 'type', 'source', 'lastContact'];
+  const sortKey: SortKey = SORT_KEYS.includes((sp.get('sort') || '') as SortKey) ? (sp.get('sort') as SortKey) : 'name';
+  const sortDir: 'asc' | 'desc' = sp.get('dir') === 'desc' ? 'desc' : 'asc';
+  const page = Math.max(1, parseInt(sp.get('page') || '1', 10) || 1);
+  const setPage = (p: number) => update({ page: p <= 1 ? null : p });
+  // Filter axes — Status / Type / Tags / Source. Multi-select; comma-joined in
+  // the URL (?status=Hot,Warm). Empty = no filter. Memoized on the raw string
+  // so the arrays keep a stable identity between renders (so `fl` doesn't
+  // recompute every render). 'None' is a sentinel matching empty fields.
+  const statusStr = sp.get('status') || ''; const typeStr = sp.get('type') || '';
+  const tagsStr = sp.get('tags') || '';     const sourceStr = sp.get('source') || '';
+  const statusFilter = useMemo(() => (statusStr ? statusStr.split(',').filter(Boolean) : []), [statusStr]);
+  const typeFilter   = useMemo(() => (typeStr ? typeStr.split(',').filter(Boolean) : []), [typeStr]);
+  const tagsFilter   = useMemo(() => (tagsStr ? tagsStr.split(',').filter(Boolean) : []), [tagsStr]);
+  const sourceFilter = useMemo(() => (sourceStr ? sourceStr.split(',').filter(Boolean) : []), [sourceStr]);
+  const setStatusFilter = (v: string[]) => update({ status: v, page: null });
+  const setTypeFilter   = (v: string[]) => update({ type: v, page: null });
+  const setTagsFilter   = (v: string[]) => update({ tags: v, page: null });
+  const setSourceFilter = (v: string[]) => update({ source: v, page: null });
   const [sel, setSel] = useState<Set<string>>(new Set());
   // Modal state
   const [actModal, setActModal] = useState<{ contact: ContactRow; action: ActionKey } | null>(null);
@@ -237,8 +276,7 @@ export default function Contacts() {
   // was a SECONDARY (sub-)person, open the inline group popup focused on that
   // person so it's immediately visible. Mirrors contacts-page.jsx line 392.
   const handleSearchSelect = (contact: SbContact, result: SearchResult) => {
-    setSearch(result.matchedName);
-    setPage(1);
+    setSearch(result.matchedName); // setSearch also resets page (single URL write)
     const ppl = (contact.people || []);
     if (result && result.matchType === 'secondary' && result.person && ppl.length > 1) {
       setPeopleOpen({ cid: contact.id, mode: 'search', personId: result.person.id });
@@ -290,6 +328,45 @@ export default function Contacts() {
     setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), source: src } as Partial<ContactRow> }));
     try { await vApi.updateContact(id, { source: src }); refresh(); } catch (e) { setToastMsg('Source save failed: ' + (e instanceof Error ? e.message : '')); }
   };
+  // ── Manage Types / Sources (list-level) ──────────────────────────────
+  // Opened from the inline Type/Source dropdowns' "Manage" footer. Edits the
+  // global option list AND cascades rename/delete across every contact (with
+  // an optional reassign target on delete) — the full :8000 ManageListModal
+  // reassign flow (crm/js/cells.jsx line 373). countAffected in the modal
+  // counts against `contacts`; these handlers do the matching cascade.
+  const [manageField, setManageField] = useState<'types' | 'sources' | null>(null);
+  const [listTypes, setListTypes] = useState<string[]>([...TYPES]);
+  const [listSources, setListSources] = useState<string[]>([]);
+  useEffect(() => { setListSources((prev) => (prev.length ? prev : sourceOptions)); }, [sourceOptions]);
+  // Option lists for the dropdowns + manage modal: the editable base list ∪
+  // any value already present on a contact (so existing data stays selectable),
+  // sorted alphabetically (case-insensitive).
+  const alpha = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
+  const typeItems = useMemo(() => Array.from(new Set([
+    ...listTypes, ...contacts.flatMap((c) => ((c as { types?: string[] }).types) || []),
+  ])).sort(alpha), [listTypes, contacts]);
+  const sourceItems = useMemo(() => Array.from(new Set([
+    ...listSources, ...contacts.map((c) => (c as { source?: string }).source || '').filter(Boolean),
+  ])).sort(alpha), [listSources, contacts]);
+  const addType = (v: string) => setListTypes((p) => (p.includes(v) ? p : [...p, v]));
+  const renameType = (oldV: string, newV: string) => {
+    setListTypes((p) => p.map((t) => (t === oldV ? newV : t)));
+    contacts.forEach((c) => { const ts = ((c as { types?: string[] }).types) || []; if (ts.includes(oldV)) updateTypes(c.id, ts.map((t) => (t === oldV ? newV : t))); });
+  };
+  const deleteType = (v: string, reassignTo?: string) => {
+    setListTypes((p) => p.filter((t) => t !== v));
+    contacts.forEach((c) => { const ts = ((c as { types?: string[] }).types) || []; if (ts.includes(v)) { let next = ts.filter((t) => t !== v); if (reassignTo && !next.includes(reassignTo)) next = [...next, reassignTo]; updateTypes(c.id, next); } });
+  };
+  const addSource = (v: string) => setListSources((p) => (p.includes(v) ? p : [...p, v]));
+  const renameSource = (oldV: string, newV: string) => {
+    setListSources((p) => p.map((s) => (s === oldV ? newV : s)));
+    contacts.forEach((c) => { if (((c as { source?: string }).source) === oldV) updateSource(c.id, newV); });
+  };
+  const deleteSource = (v: string, reassignTo?: string) => {
+    setListSources((p) => p.filter((s) => s !== v));
+    contacts.forEach((c) => { if (((c as { source?: string }).source) === v) updateSource(c.id, reassignTo || ''); });
+  };
+
   const updateTagsForContact = async (id: string, tags: string[]) => {
     setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), tags } as Partial<ContactRow> }));
     try { await vApi.updateContact(id, { tags }); refresh(); } catch (e) { setToastMsg('Tags save failed: ' + (e instanceof Error ? e.message : '')); }
@@ -334,14 +411,22 @@ export default function Contacts() {
   };
   const bulkApplyTags = (ts: string[]) => bulkSetTagsList([...sel], (cur) => [...new Set([...cur, ...ts])]);
   const bulkReplaceTags = (ts: string[]) => bulkSetTagsList([...sel], () => [...ts]);
-  const bulkDel = async () => {
-    const ids = [...sel];
+  // Bulk delete is split by category (plain contacts vs multi-person
+  // groups) so each is a deliberate, separate confirmation — deleting a
+  // group also removes its people. Each handler removes ONLY its ids from
+  // the selection, so the delete modal re-renders to the remaining
+  // category (or the bar unmounts when the selection empties).
+  const isGroupRow = (c: ContactRow) => (((c as { people?: unknown[] }).people) || []).length > 1;
+  const bulkDelIds = async (ids: string[], noun: string) => {
+    if (!ids.length) return;
     setDeletedIds((p) => { const n = new Set(p); ids.forEach((id) => n.add(id)); return n; });
-    setToastMsg(ids.length + ' Contact' + (ids.length !== 1 ? 's' : '') + ' deleted');
-    clearSel();
+    setSel((p) => { const n = new Set(p); ids.forEach((id) => n.delete(id)); return n; });
+    setToastMsg(ids.length + ' ' + noun + (ids.length !== 1 ? 's' : '') + ' Deleted');
     try { await Promise.all(ids.map((id) => vApi.deleteContact(id))); refresh(); }
     catch (e) { setToastMsg('Bulk delete failed: ' + (e instanceof Error ? e.message : '')); }
   };
+  const bulkDelContacts = () => bulkDelIds(contacts.filter((c) => sel.has(c.id) && !isGroupRow(c)).map((c) => c.id), 'Contact');
+  const bulkDelGroups = () => bulkDelIds(contacts.filter((c) => sel.has(c.id) && isGroupRow(c)).map((c) => c.id), 'Contact Group');
   const delTag = async (t: string) => {
     setExtraTags((p) => p.filter((x) => x !== t));
     const affected = contacts.filter((c) => (((c as { tags?: string[] }).tags) || []).includes(t));
@@ -380,15 +465,15 @@ export default function Contacts() {
     try {
       if (r.action === 'deleteContact') {
         setDeletedIds((p) => new Set(p).add(r.contactId));
-        setToastMsg('Contact deleted');
+        setToastMsg('Contact Deleted');
         await vApi.deleteContact(r.contactId);
         refresh();
       } else if (r.action === 'deletePerson') {
-        setToastMsg('Contact removed');
+        setToastMsg('Contact Removed');
         await vApi.deletePerson(r.personId);
         refresh();
       } else if (r.action === 'transferPrimary') {
-        setToastMsg('Primary deleted');
+        setToastMsg('Primary Deleted');
         await vApi.updatePerson(r.newPrimaryId, { role: 'Primary', sortOrder: 0 });
         if (r.oldPrimaryId) await vApi.deletePerson(r.oldPrimaryId);
         refresh();
@@ -397,8 +482,10 @@ export default function Contacts() {
   };
 
   const togSort = (k: SortKey) => {
-    if (sortKey === k) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    else { setSortKey(k); setSortDir('asc'); }
+    // Same column toggles asc<->desc; a new column starts asc. One URL write;
+    // defaults (name / asc) are dropped from the URL.
+    const dir = sortKey === k && sortDir === 'asc' ? 'desc' : 'asc';
+    update({ sort: k === 'name' ? null : k, dir: dir === 'asc' ? null : 'desc' });
   };
 
   // Source options for the Source filter — derived from the union of
@@ -629,48 +716,31 @@ export default function Contacts() {
   // empty — mirrors the original filter semantics at port 8000.
   const fl = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const matchesAxis = (val: string | string[] | undefined, sel: string[]): boolean => {
-      if (sel.length === 0) return true;
-      const wantNone = sel.includes('None');
-      const isEmpty = !val || (Array.isArray(val) ? val.length === 0 : val.trim() === '');
-      if (isEmpty) return wantNone;
-      const actual = Array.isArray(val) ? val : [val];
-      return actual.some((v) => sel.includes(v));
-    };
     const out = contacts.filter((c) => {
-      const status = (c as { status?: string }).status;
-      const types  = (c as { types?: string[] }).types;
-      const tags   = (c as { tags?: string[] }).tags;
-      const source = (c as { source?: string }).source;
-      if (!matchesAxis(status, fStatus)) return false;
-      if (!matchesAxis(types,  fType))   return false;
-      if (!matchesAxis(tags,   fTags))   return false;
-      if (!matchesAxis(source, fSource)) return false;
+      // Axis filters — Status / Type / Tags / Source. The 'None' option
+      // matches contacts with no value on that axis.
+      const status = (c as { status?: string }).status || '';
+      const source = (c as { source?: string }).source || '';
+      const types  = (c as { types?: string[] }).types  || [];
+      const tags   = (c as { tags?:  string[] }).tags   || [];
+      if (statusFilter.length && !statusFilter.some((s) => (s === 'None' ? !status : s === status))) return false;
+      if (sourceFilter.length && !sourceFilter.some((s) => (s === 'None' ? !source : s === source))) return false;
+      if (typeFilter.length   && !typeFilter.some((t)   => (t === 'None' ? types.length === 0 : types.includes(t)))) return false;
+      if (tagsFilter.length   && !tagsFilter.some((t)   => (t === 'None' ? tags.length  === 0 : tags.includes(t))))  return false;
+      // Search — name / company / email / phone1, plus any sub-person
+      // (group member) name or company (mirrors contacts-page.jsx peopleMatch).
       if (!q) return true;
       const name = (c.displayAs === 'company' && c.company ? c.company : c.name) || '';
       const company = (c as { company?: string }).company || '';
       const email = (c as { email?: string }).email || '';
       const phone = (c as { phone1?: string }).phone1 || '';
-      // Walk sub-people too — secondary household / group members must be
-      // searchable, not just the primary. Mirrors contacts-page.jsx's
-      // `peopleMatch` clause (line 472).
-      const people = ((c as { people?: GroupPerson[] }).people) || [];
-      const peopleMatch = people.some((p) =>
+      const peopleMatch = (((c as { people?: GroupPerson[] }).people) || []).some((p) =>
         (p.name || '').toLowerCase().includes(q) || (p.company || '').toLowerCase().includes(q));
       return name.toLowerCase().includes(q)
         || company.toLowerCase().includes(q)
         || email.toLowerCase().includes(q)
-        || phone.toLowerCase().includes(q);
-    }).filter((c) => {
-      const status = (c as { status?: string }).status || '';
-      const source = (c as { source?: string }).source || '';
-      const types  = (c as { types?: string[] }).types  || [];
-      const tags   = (c as { tags?:  string[] }).tags   || [];
-      if (statusFilter.length && !statusFilter.some(s => s === 'None' ? !status : s === status)) return false;
-      if (sourceFilter.length && !sourceFilter.some(s => s === 'None' ? !source : s === source)) return false;
-      if (typeFilter.length   && !typeFilter.some(t   => t === 'None' ? types.length === 0 : types.includes(t))) return false;
-      if (tagsFilter.length   && !tagsFilter.some(t   => t === 'None' ? tags.length  === 0 : tags.includes(t)))  return false;
-      return true;
+        || phone.toLowerCase().includes(q)
+        || peopleMatch;
     });
     out.sort((a, b) => {
       const get = (c: ContactRow): string => {
@@ -749,14 +819,14 @@ export default function Contacts() {
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <SearchBox
             search={search}
-            setSearch={(v) => { setSearch(v); setPage(1); }}
+            setSearch={setSearch}
             contacts={contacts as unknown as SbContact[]}
             onSelect={handleSearchSelect}
           />
-          <StatusFilter selected={statusFilter} onChange={(v) => { setStatusFilter(v); setPage(1); }} />
-          <MultiFilter label="Type"   icon="UserType" options={[...TYPES]}   selected={typeFilter}   onChange={(v) => { setTypeFilter(v); setPage(1); }} />
-          <MultiFilter label="Tags"   icon="Tag"      options={allTags}      selected={tagsFilter}   onChange={(v) => { setTagsFilter(v); setPage(1); }} />
-          <MultiFilter label="Source" icon="Globe"    options={allSources}   selected={sourceFilter} onChange={(v) => { setSourceFilter(v); setPage(1); }} />
+          <StatusFilter selected={statusFilter} onChange={setStatusFilter} />
+          <MultiFilter label="Type"   icon="UserType" options={[...TYPES]}   selected={typeFilter}   onChange={setTypeFilter} />
+          <MultiFilter label="Tags"   icon="Tag"      options={allTags}      selected={tagsFilter}   onChange={setTagsFilter} />
+          <MultiFilter label="Source" icon="Globe"    options={allSources}   selected={sourceFilter} onChange={setSourceFilter} />
         </div>
       </div>
 
@@ -839,7 +909,7 @@ export default function Contacts() {
           </span>;
         })()}</div>
         <div style={{ width: 200, display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-          <Tip text="Sync Now" pos="top"><button className="vbtn" onClick={() => setToastMsg('Contacts up to date')}><Ic name="Sync" size={13} /></button></Tip>
+          <Tip text="Sync Now" pos="top"><button className="vbtn" onClick={() => setToastMsg('Contacts Up to Date')}><Ic name="Sync" size={13} /></button></Tip>
           <Tip text="Add Contact" pos="top"><button className="vbtn on vbtn-add" onClick={() => setFormModal({ mode: 'create' })}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg></button></Tip>
         </div>
       </div>
@@ -897,13 +967,31 @@ export default function Contacts() {
       )}
 
       {view === 'grid' && (
-        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '8px 0' }}>
+        <div className="tbl-scroll" style={{ flex: 1, minHeight: 0 }}>
           <GridView
             contacts={fl}
             activities={activities}
-            onViewContact={(c) => navigate('/contacts/' + c.id)}
             sel={sel}
             togSel={togSel}
+            onViewContact={(c) => navigate('/contacts/' + c.id)}
+            onViewPerson={(cid, personId) => navigate('/contacts/' + cid, { state: { scrollToPerson: personId } })}
+            statuses={STATUSES}
+            onChangeStatus={changeStatus}
+            typeOptions={typeItems}
+            onUpdateTypes={updateTypes}
+            onManageTypes={() => setManageField('types')}
+            sourceOptions={sourceItems}
+            onUpdateSource={updateSource}
+            onManageSource={() => setManageField('sources')}
+            allTags={allTags}
+            onUpdateTags={updateTagsForContact}
+            onAddTag={addTag}
+            onQuickAction={onQuickAction}
+            onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
+            onDelete={(c) => setDelContact(c)}
+            peopleOpen={peopleOpen}
+            setPeopleOpen={setPeopleOpen}
+            peopleRef={peopleRef}
           />
         </div>
       )}
@@ -917,10 +1005,10 @@ export default function Contacts() {
               <col style={{ width: COL_NAME }} />
               <col style={{ width: COL_REST }} />
               <col style={{ width: COL_REST }} />
+              <col style={{ width: COL_TYPE }} />
               <col style={{ width: COL_REST }} />
               <col style={{ width: COL_REST }} />
-              <col style={{ width: COL_REST }} />
-              <col style={{ width: COL_REST }} />
+              <col style={{ width: COL_ACT }} />
             </colgroup>
             <thead><tr>
               <th className="th-first" style={{
@@ -1075,12 +1163,15 @@ export default function Contacts() {
                       <StatusCell value={cStatus} options={STATUSES} onUpdate={(v) => changeStatus(c.id, v)} />
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
-                      <MultiCell values={cTypes} options={[...TYPES]} onUpdate={(v) => updateTypes(c.id, v)} />
+                      <MultiCell values={cTypes} options={typeItems} width={165} onUpdate={(v) => updateTypes(c.id, v)} onManageClick={() => setManageField('types')} />
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
-                      <SourceCell value={cSource} options={sourceOptions} onUpdate={(v) => updateSource(c.id, v)} />
+                      <SourceCell value={cSource} options={sourceItems} onUpdate={(v) => updateSource(c.id, v)} onManageClick={() => setManageField('sources')} />
                     </td>
-                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: la ? 'pointer' : 'default' }}>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: la ? 'pointer' : 'default' }}
+                      onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task'); }}
+                      onMouseEnter={(e) => { if (!la) return; const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = '#5a52e0'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '1'; }}
+                      onMouseLeave={(e) => { const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = TXT; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '.5'; }}>
                       {la
                         ? <div className="la-inner" style={{
                             display: 'flex', alignItems: 'center', gap: 5, color: TXT,
@@ -1093,7 +1184,20 @@ export default function Contacts() {
                             <span style={{ fontSize: 12 }}>{fmtD(la.d)}</span>
                             <span className="la-sub" style={{ fontSize: 12, color: TXTSUB, transition: 'color .15s' }}>{la.sub || la.t}</span>
                           </div>
-                        : <span style={{ fontSize: 12, color: TXT }}>{fmtD(cLastContact)}</span>}
+                        : <div className="la-inner" style={{
+                            display: 'flex', alignItems: 'center', gap: 5, color: TXT,
+                            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                          }}>
+                            {/* No logged activity yet → fall back to the contact's
+                                creation as the baseline last action (person icon +
+                                date + "Created"), matching the original's per-contact
+                                "Contact created" activity. */}
+                            <span className="la-ic" style={{ opacity: .5, display: 'inline-flex', alignItems: 'center', flexShrink: 0, width: 14, height: 14 }}>
+                              <ActIc type="Created" size={14} style={{ color: 'currentColor' }} />
+                            </span>
+                            <span style={{ fontSize: 12 }}>{fmtD(((c as { created?: string }).created) || cLastContact || '')}</span>
+                            <span className="la-sub" style={{ fontSize: 12, color: TXTSUB }}>Created</span>
+                          </div>}
                     </td>
                     <td style={{ ...TD, padding: `10px ${ROW_PAD}px 10px 6px`, ...(isLast ? tdLastL : tdLast) }}>
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
@@ -1134,7 +1238,7 @@ export default function Contacts() {
             <button className="pbtn" disabled={safePage === 1} onClick={() => setPage(safePage - 1)}>
               <Ic name="ChevronLeft" size={15} />
             </button>
-            {Array.from({ length: Math.min(pgs, 5) }, (_, i) => i + Math.max(1, Math.min(safePage - 2, pgs - 4))).map((p2) => (
+            {Array.from({ length: Math.min(pgs, 10) }, (_, i) => i + Math.max(1, Math.min(safePage - 4, pgs - 9))).map((p2) => (
               <button key={p2} className={'pbtn' + (p2 === safePage ? ' on' : '')} onClick={() => setPage(p2)}>{p2}</button>
             ))}
             <button className="pbtn" disabled={safePage === pgs} onClick={() => setPage(safePage + 1)}>
@@ -1203,7 +1307,10 @@ export default function Contacts() {
           onStatus={bulkSetStatus}
           onBulkApplyTypes={bulkApplyTypes}
           onBulkReplaceTypes={bulkReplaceTypes}
-          onDelete={bulkDel}
+          onDeleteContacts={bulkDelContacts}
+          onDeleteGroups={bulkDelGroups}
+          contactCount={contacts.filter((c) => sel.has(c.id) && !isGroupRow(c)).length}
+          groupCount={contacts.filter((c) => sel.has(c.id) && isGroupRow(c)).length}
           statuses={STATUSES}
           types={TYPES}
           tags={allTags}
@@ -1213,11 +1320,23 @@ export default function Contacts() {
           onBulkReplaceTags={bulkReplaceTags}
         />
       )}
-      {toastMsg && (
-        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 1500 }}>
-          <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />
-        </div>
-      )}
+      {/* Manage Types / Sources — opened from the inline cells' "Manage"
+          footer. Deleting an in-use entry opens the reassign step. */}
+      <ManageTypeSourceModals
+        open={manageField}
+        onClose={() => setManageField(null)}
+        types={typeItems}
+        sources={sourceItems}
+        contacts={contacts as unknown as { types?: string[]; source?: string | null }[]}
+        onAddType={addType}
+        onRenameType={renameType}
+        onDeleteType={deleteType}
+        onAddSource={addSource}
+        onRenameSource={renameSource}
+        onDeleteSource={deleteSource}
+      />
+      {/* Toast self-positions bottom-right via the `.toast` class. */}
+      {toastMsg && <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />}
     </div>
   );
 }

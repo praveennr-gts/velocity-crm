@@ -28,6 +28,7 @@ export interface BulkPickModalProps {
   options: readonly string[] | string[];
   showStatusDot?: boolean;
   confirmTitle?: string;
+  pluralNoun?: string; // noun used in Append/Replace confirm copy (e.g. 'Types')
   // single-select mode (Status)
   onApply?: (value: string) => void;
   applyLabel?: string;
@@ -39,7 +40,7 @@ export interface BulkPickModalProps {
 }
 
 export default function BulkPickModal({
-  open, onClose, title, iconName, count, options, showStatusDot, confirmTitle,
+  open, onClose, title, iconName, count, options, showStatusDot, confirmTitle, pluralNoun,
   onApply, applyLabel = 'Apply', confirmMessage, multiSelect, onAppend, onReplace,
 }: BulkPickModalProps) {
   const [selected, setSelected] = useState<string[]>([]);
@@ -69,13 +70,14 @@ export default function BulkPickModal({
   const overIn = (e: React.MouseEvent<HTMLButtonElement>) => { if (has) { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = '#5a52e0'; } };
   const overOut = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = has ? '#a0a8b8' : '#c0c8d4'; e.currentTarget.style.borderColor = '#d5d9e2'; };
 
+  const noun = pluralNoun || title;
   let confirm: { title: string; message: string; onConfirm: () => void } | null = null;
   if (confirmKind === 'apply' && selected[0]) {
     confirm = { title: confirmTitle || title, message: confirmMessage ? confirmMessage(selected[0]) : `Apply "${selected[0]}" to ${label}?`, onConfirm: () => onApply && onApply(selected[0]) };
   } else if (confirmKind === 'append') {
-    confirm = { title: `Add ${title}`, message: `Add the Selected ${title} to ${label}?`, onConfirm: () => onAppend && onAppend(selected) };
+    confirm = { title: `Add ${noun}`, message: `Add Selected ${noun} to Existing ${noun}?`, onConfirm: () => onAppend && onAppend(selected) };
   } else if (confirmKind === 'replace') {
-    confirm = { title: `Replace ${title}`, message: `Replace the ${title} on ${label} with the Selected?`, onConfirm: () => onReplace && onReplace(selected) };
+    confirm = { title: `Replace ${noun}`, message: `Replace Existing ${noun} with Selected ${noun}?`, onConfirm: () => onReplace && onReplace(selected) };
   }
 
   return (
@@ -114,7 +116,14 @@ export default function BulkPickModal({
         </div>
       </div>
       {confirm && (
-        <ConfirmModal open zIndex={1300} iconName={iconName} title={confirm.title} itemName={label} message={confirm.message} onClose={() => setConfirmKind(null)} onConfirm={confirm.onConfirm} />
+        <ConfirmModal open zIndex={1300} iconName={iconName} title={confirm.title} itemName={label} message={confirm.message} onClose={() => setConfirmKind(null)} onConfirm={confirm.onConfirm}>
+          {showStatusDot && confirmKind === 'apply' && selected[0] && (
+            <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+              <SDot status={selected[0]} size={12} />
+              <span style={{ fontSize: 12, fontWeight: 600, color: TXTNAME }}>{selected[0]}</span>
+            </div>
+          )}
+        </ConfirmModal>
       )}
     </>
   );

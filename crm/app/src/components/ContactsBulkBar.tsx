@@ -21,7 +21,10 @@ export interface ContactsBulkBarProps {
   count: number;
   onClear: () => void;
   onStatus: (s: string) => void;
-  onDelete: () => void;
+  contactCount: number;
+  groupCount: number;
+  onDeleteContacts: () => void;
+  onDeleteGroups: () => void;
   statuses: readonly string[] | string[];
   types: readonly string[] | string[];
   tags: string[];
@@ -38,9 +41,10 @@ type BulkModal = 'status' | 'type' | 'tag' | 'delete' | null;
 interface BulkAction { key: Exclude<BulkModal, null>; label: string; icon: IcName; sz: number; }
 
 export default function ContactsBulkBar({
-  count, onClear, onStatus, onDelete, statuses, types, tags,
+  count, onClear, onStatus, statuses, types, tags,
   onAddTag, onDeleteTag, onBulkApplyTags, onBulkReplaceTags,
   onBulkApplyTypes, onBulkReplaceTypes,
+  contactCount, groupCount, onDeleteContacts, onDeleteGroups,
 }: ContactsBulkBarProps) {
   const [modal, setModal] = useState<BulkModal>(null);
   const TAG_ICON = (
@@ -86,13 +90,19 @@ export default function ContactsBulkBar({
       </button>
 
       {modal === 'status' && (
-        <BulkPickModal open onClose={() => setModal(null)} title="Status" iconName="Signal" count={count} options={statuses} onApply={(v) => { onStatus(v); setModal(null); }} applyLabel="Apply" showStatusDot confirmTitle="Set Status" confirmMessage={(v) => `Set Status to "${v}"?`} />
+        <BulkPickModal open onClose={() => setModal(null)} title="Status" iconName="Signal" count={count} options={statuses} onApply={(v) => { onStatus(v); setModal(null); }} applyLabel="Apply" showStatusDot confirmTitle="Replace Status" confirmMessage={() => 'Replace Existing Status to:'} />
       )}
       {modal === 'type' && (
-        <BulkPickModal open onClose={() => setModal(null)} title="Type" iconName="TabUser" count={count} options={types} multiSelect onAppend={(vs) => { onBulkApplyTypes(vs); setModal(null); }} onReplace={(vs) => { onBulkReplaceTypes(vs); setModal(null); }} />
+        <BulkPickModal open onClose={() => setModal(null)} title="Type" iconName="TabUser" count={count} options={types} multiSelect pluralNoun="Types" onAppend={(vs) => { onBulkApplyTypes(vs); setModal(null); }} onReplace={(vs) => { onBulkReplaceTypes(vs); setModal(null); }} />
       )}
       {modal === 'delete' && (
-        <DeleteContactsModal count={count} onClose={() => setModal(null)} onConfirm={() => { onDelete(); setModal(null); }} />
+        <DeleteContactsModal
+          contactCount={contactCount}
+          groupCount={groupCount}
+          onDeleteContacts={onDeleteContacts}
+          onDeleteGroups={onDeleteGroups}
+          onClose={() => setModal(null)}
+        />
       )}
       {modal === 'tag' && (
         <TwoColModal
