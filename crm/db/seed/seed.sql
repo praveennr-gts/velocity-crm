@@ -1647,4 +1647,27 @@ INSERT INTO leads (id, org_id, agent_id, name, email, phone, source, message, li
 INSERT INTO leads (id, org_id, agent_id, name, email, phone, source, message, listing, received_at, status) VALUES ('434df437-4464-0f42-8243-2607123f540a', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', 'Kevin O''Brien', 'kobrien@example.com', '(555) 514-8807', 'Agent Website', 'Saw your listing on the open house tour. Interested in making an offer.', NULL, '2026-04-15T09:00:00Z'::TIMESTAMPTZ, 'new');
 INSERT INTO leads (id, org_id, agent_id, name, email, phone, source, message, listing, received_at, status) VALUES ('0dd6fbc5-bb88-b7ef-aaf4-a6d86be65db7', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', 'James Rodriguez', 'james.r@example.com', '(555) 234-5678', 'Agent Website', 'Following up on our discussion last week - ready to move forward with the listing if you have time this week.', '412 Elm Ridge Rd, Austin, TX', '2026-04-30T09:00:00Z'::TIMESTAMPTZ, 'new');
 
+-- ── Phone 1 completeness ────────────────────────────────────────────────────
+-- Every seeded contact and person must have a Phone 1 so the dashboard and
+-- contact views always show a number (and a demo reset keeps them populated).
+-- Backfill any rows the INSERTs above left without one — deterministic,
+-- sequential demo numbers; idempotent (only touches rows still missing one).
+WITH missing AS (
+  SELECT id, row_number() OVER (ORDER BY added_date, name, id) AS rn
+  FROM contacts WHERE phone1 IS NULL OR phone1 = ''
+)
+UPDATE contacts c
+SET phone1 = '(555) 200-' || lpad(m.rn::text, 4, '0'),
+    phone1_type = COALESCE(NULLIF(c.phone1_type, ''), 'mobile')
+FROM missing m WHERE c.id = m.id;
+
+WITH missing AS (
+  SELECT id, row_number() OVER (ORDER BY contact_id, sort_order, name, id) AS rn
+  FROM people WHERE phone1 IS NULL OR phone1 = ''
+)
+UPDATE people p
+SET phone1 = '(555) 300-' || lpad(m.rn::text, 4, '0'),
+    phone1_type = COALESCE(NULLIF(p.phone1_type, ''), 'mobile')
+FROM missing m WHERE p.id = m.id;
+
 COMMIT;
