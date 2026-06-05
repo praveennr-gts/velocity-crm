@@ -153,7 +153,7 @@ export function GridCard(props: GridCardProps) {
   const isOverdue = dueTh != null && laDays != null && laDays >= dueTh;
   const daysNum = <span style={{ fontSize: 10, fontWeight: 600, color: isOverdue ? '#dc2626' : '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>{laDays}</span>;
   const daysGutter = (!pipeline || laDays == null) ? null : (
-    <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, display: 'flex', alignItems: 'center', cursor: isOverdue ? 'default' : 'inherit' }}>
+    <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: isOverdue ? 'default' : 'inherit' }}>
       {isOverdue
         ? <Tip pos="top" persistent portal tipStyle={{ padding: '9px 12px', fontSize: 12 }}
                text={<div style={{ textAlign: 'center' }}><div style={{ color: sColor(cStatus), fontWeight: 500 }}>{`${cStatus} Clients Require Action Within ${dueTh} ${dueTh === 1 ? 'Day' : 'Days'}`}</div><div style={{ marginTop: 6 }}>Update Status Accordingly</div></div>}>
@@ -166,8 +166,8 @@ export function GridCard(props: GridCardProps) {
   // per-card status indicator (most useful in the lens/search column where
   // statuses mix). The days count sits below it on the email line.
   const statusBox = !pipeline ? null : (
-    <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, display: 'flex', alignItems: 'center' }}>
-      <span style={{ width: 9, height: 9, borderRadius: 2, background: cStatus ? sColor(cStatus) : '#cbd5e1', display: 'block', flexShrink: 0 }} />
+    <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 13, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <span style={{ width: 12, height: 12, borderRadius: 3, background: cStatus ? sColor(cStatus) : '#cbd5e1', display: 'block', flexShrink: 0 }} />
     </span>
   );
 
