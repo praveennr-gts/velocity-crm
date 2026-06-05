@@ -67,13 +67,25 @@ export interface GridViewProps {
 
 type PeopleOpen = { cid: string; mode: 'click' | 'search'; personId?: string } | null;
 
-function GridCard(props: GridViewProps & { contact: ContactRow }) {
+// Exported so the Client Pipeline (ClientBoard) can render the EXACT same
+// card. Optional extras let the kanban hide the avatar and make the card a
+// drag source without forking the component.
+export type GridCardProps = GridViewProps & {
+  contact: ContactRow;
+  hideAvatar?: boolean;
+  draggable?: boolean;
+  onCardDragStart?: (e: React.DragEvent) => void;
+  cardClass?: string;
+};
+
+export function GridCard(props: GridCardProps) {
   const {
     contact: c, activities, sel, togSel, onViewContact, onViewPerson,
     statuses, onChangeStatus, typeOptions, onUpdateTypes, onManageTypes,
     sourceOptions, onUpdateSource, onManageSource,
     allTags, onUpdateTags, onAddTag, onQuickAction, onEdit, onDelete,
     peopleOpen, setPeopleOpen, peopleRef,
+    hideAvatar, draggable, onCardDragStart, cardClass,
   } = props;
 
   const isCo = c.displayAs === 'company' && c.company;
@@ -107,10 +119,13 @@ function GridCard(props: GridViewProps & { contact: ContactRow }) {
 
   return (
     <div
-      className="grid-card"
-      style={{ position: 'relative', cursor: 'default', ...(isSel ? { outline: '2px solid #5a52e0', outlineOffset: -2 } : {}) }}
+      className={'grid-card' + (cardClass ? ' ' + cardClass : '')}
+      draggable={draggable}
+      onDragStart={onCardDragStart}
+      style={{ position: 'relative', cursor: draggable ? 'grab' : 'default', ...(isSel ? { outline: '2px solid #5a52e0', outlineOffset: -2 } : {}) }}
     >
       <div className="gc-top">
+        {!hideAvatar && (
         <div className={'sel-av' + (isSel ? ' sel-on' : '')}
              onClick={(e) => { e.stopPropagation(); togSel && togSel(c.id); }}
              style={{ position: 'relative', width: 36, height: 36, flexShrink: 0, cursor: 'pointer' }}>
@@ -124,6 +139,7 @@ function GridCard(props: GridViewProps & { contact: ContactRow }) {
             </svg>
           </div>
         </div>
+        )}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="gc-name" style={{ display: 'flex', alignItems: 'center', gap: 2, lineHeight: 1.3 }}>
             <span className="cname-name" onClick={() => onViewContact(c)} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, transition: 'color .12s', cursor: 'pointer' }}>{dispName}</span>

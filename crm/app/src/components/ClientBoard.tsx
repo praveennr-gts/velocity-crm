@@ -1,74 +1,24 @@
 // ClientBoard — the Client Pipeline: the agent's ACTIVE book of business.
 //
-// Redesigned (was a verbatim all-statuses kanban) to FOCUS on active
-// clients — distinct from List/Grid, which browse the full database:
-//   • Four active stage columns: New / Warm / Hot / Cold. Drag a card
-//     between them → onChangeStatus(id, stage).
-//   • A first "lens" column whose dropdown title chooses which off-board
-//     segment it shows — Unsorted (No Status) / Closed / Inactive — and
-//     which auto-switches to "Search" whenever there's a query (showing
-//     matches that aren't already on the board). Drag any of these into a
-//     stage to bring them onto the board (intake / reactivate).
-//   • Dropping an active card ONTO the lens column opens a Quick-Mode
-//     status picker (Closed / Inactive / None, pre-set to the current
-//     lens) — the way a client leaves the active board.
-//
-// Preserved from the original kanban: native HTML5 drag-and-drop, the
-// just-dropped flash, per-column sort cycle, "Show N more" pagination,
-// and the inline group reveal (.kb-card-person-list).
+// Cards are the EXACT Grid card (reused GridCard) — same Status / Type /
+// Source cells, Last Action, group popover, and hover action cluster — with
+// only the avatar omitted (saves vertical space; the column color carries
+// the status identity). The board itself focuses on active clients:
+//   • Four active stage columns: New / Warm / Hot / Cold (drag to restage).
+//   • A first "lens" column whose dropdown shows an off-board segment —
+//     Unsorted (No Status) / Closed / Inactive — and auto-switches to Search
+//     when there's a query. Drag from here into a stage to bring a contact on.
+//   • Dropping an active card onto the lens column opens a Quick-Mode exit
+//     picker (Closed / Inactive / None, pre-set to the current lens).
 
 import { useMemo, useState, useRef, useEffect } from 'react';
-import { Ic, ActIc } from './Ic';
-import PhI from './PhI';
-import Tip from './Tip';
-import QuickActions from './QuickActions';
-import TagIconBtn from './TagIconBtn';
-import { ACTIVE_STATUSES, ACTIVE_THRESHOLDS, ACT_TYPE_TO_KEY, KB_DEF, KB_SORTS } from '../lib/constants';
-import { sColor, sortC, fmtD, daysSince } from '../lib/helpers';
-import type { ActivityMap, ActivityRow } from './dashboard/ScheduleSection';
+import { Ic } from './Ic';
+import { GridCard, type GridViewProps } from './GridView';
+import { ACTIVE_STATUSES, KB_DEF, KB_SORTS } from '../lib/constants';
+import { sColor, sortC } from '../lib/helpers';
+import type { ContactRow } from './dashboard/ScheduleSection';
 
-interface GroupPerson { id: string; name?: string; role?: string; phone1?: string; phone1Type?: string; company?: string }
-
-type QAKey = 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task';
-
-// Most-recent completed activity — mirrors List/Grid/Dashboard getLastAction.
-function getLastAction(cid: string, activities?: ActivityMap): ActivityRow | null {
-  const ca = activities?.[cid]; if (!ca || !ca.length) return null;
-  return [...ca].filter((a) => a.status !== 'planned').sort((a, b) => {
-    const at = a.dt || a.d || ''; const bt = b.dt || b.d || '';
-    return bt.localeCompare(at);
-  })[0] || null;
-}
-
-interface BoardContact {
-  id: string;
-  name: string;
-  displayAs?: string;
-  company?: string;
-  status?: string;
-  phone1?: string;
-  phone1Type?: string;
-  types?: string[];
-  source?: string;
-  [k: string]: unknown;
-}
-
-export interface ClientBoardProps {
-  // Base set: filtered by Type/Tags/Source only — ALL statuses, NOT search.
-  // The lens column needs the off-board contacts, and search drives it.
-  contacts: BoardContact[];
-  search?: string;
-  onChangeStatus: (id: string, newStatus: string) => void;
-  onClickContact: (c: BoardContact) => void;
-  // Row-4 footer (Last Action + hover action cluster) — same wiring as Grid.
-  activities?: ActivityMap;
-  allTags?: string[];
-  onQuickAction?: (c: BoardContact, action: QAKey) => void;
-  onUpdateTags?: (contactId: string, tags: string[]) => void;
-  onAddTag?: (tag: string) => void;
-  onEdit?: (c: BoardContact) => void;
-  onDelete?: (c: BoardContact) => void;
-}
+interface GroupPerson { id: string; name?: string; company?: string }
 
 const ACTIVE = ACTIVE_STATUSES as readonly string[];
 type Lens = 'unsorted' | 'closed' | 'inactive';
@@ -77,19 +27,24 @@ const LENS_OPTS: { key: Lens; label: string }[] = [
   { key: 'closed',   label: 'Closed' },
   { key: 'inactive', label: 'Inactive' },
 ];
-// Exit choices when an active card is dropped on the lens column.
 const EXIT_OPTS: { label: string; status: string; color: string }[] = [
   { label: 'Closed',   status: 'Closed',   color: sColor('Closed') },
   { label: 'Inactive', status: 'Inactive', color: '#94a3b8' },
   { label: 'None',     status: 'None',     color: '#cbd5e1' },
 ];
 
-export default function ClientBoard({ contacts, search = '', onChangeStatus, onClickContact, activities, allTags, onQuickAction, onUpdateTags, onAddTag, onEdit, onDelete }: ClientBoardProps) {
+// Cards are the reused GridCard, so ClientBoard takes the SAME props GridView
+// does (forwarded straight through) plus the pipeline's search query.
+export interface ClientBoardProps extends GridViewProps {
+  search?: string;
+}
+
+export default function ClientBoard(props: ClientBoardProps) {
+  const { contacts, search = '', onChangeStatus } = props;
   const [did, setDid] = useState<string | null>(null);   // id being dragged
   const [oc,  setOc]  = useState<string | null>(null);   // column under cursor
   const [jd,  setJd]  = useState<string | null>(null);   // just-dropped (flash)
   const [exp, setExp] = useState<Record<string, boolean>>({});
-  const [openId, setOpenId] = useState<string | null>(null);   // expanded group card
   const [lens, setLens] = useState<Lens>('unsorted');
   const [lensMenu, setLensMenu] = useState(false);
   const [pendingExit, setPendingExit] = useState<{ id: string; name: string } | null>(null);
@@ -108,12 +63,12 @@ export default function ClientBoard({ contacts, search = '', onChangeStatus, onC
     return () => document.removeEventListener('mousedown', h);
   }, [lensMenu]);
 
-  const matchQ = (c: BoardContact): boolean => {
+  const matchQ = (c: ContactRow): boolean => {
     if (!q) return true;
     const nm = (c.displayAs === 'company' && c.company ? c.company : c.name) || '';
-    const company = c.company || '';
+    const company = (c as { company?: string }).company || '';
     const email = (c as { email?: string }).email || '';
-    const phone = c.phone1 || '';
+    const phone = (c as { phone1?: string }).phone1 || '';
     const pm = (((c as { people?: GroupPerson[] }).people) || []).some((p) => (p.name || '').toLowerCase().includes(q) || (p.company || '').toLowerCase().includes(q));
     return nm.toLowerCase().includes(q) || company.toLowerCase().includes(q) || email.toLowerCase().includes(q) || phone.toLowerCase().includes(q) || pm;
   };
@@ -123,33 +78,32 @@ export default function ClientBoard({ contacts, search = '', onChangeStatus, onC
     const k = keys[(keys.indexOf(cs[col]?.key || 'name') + 1) % keys.length];
     setCs((p) => ({ ...p, [col]: { key: k, dir: k === 'name' ? 'asc' : 'desc' } }));
   };
-  const sortBy = (list: BoardContact[], col: string): BoardContact[] => {
-    const x = cs[col]; return x ? (sortC(list as never, x.key, x.dir) as BoardContact[]) : list;
+  const sortBy = (list: ContactRow[], col: string): ContactRow[] => {
+    const x = cs[col]; return x ? (sortC(list as never, x.key, x.dir) as ContactRow[]) : list;
   };
 
-  // Active-column groups (status-grouped; filtered to search matches while searching).
+  const status = (c: ContactRow) => (c as { status?: string }).status || '';
+
   const activeGroups = useMemo(() => {
-    const g: Record<string, BoardContact[]> = {};
+    const g: Record<string, ContactRow[]> = {};
     ACTIVE.forEach((s) => { g[s] = []; });
-    contacts.forEach((c) => { const st = c.status || ''; if (ACTIVE.includes(st) && matchQ(c)) g[st].push(c); });
+    contacts.forEach((c) => { const st = status(c); if (ACTIVE.includes(st) && matchQ(c)) g[st].push(c); });
     ACTIVE.forEach((s) => { g[s] = sortBy(g[s], s); });
     return g;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contacts, cs, q]);
 
-  // Lens column content per the effective mode.
   const lensList = useMemo(() => {
-    let list: BoardContact[];
-    if (effLens === 'search')        list = contacts.filter((c) => matchQ(c) && !ACTIVE.includes(c.status || ''));
-    else if (effLens === 'closed')   list = contacts.filter((c) => (c.status || '') === 'Closed');
-    else if (effLens === 'inactive') list = contacts.filter((c) => (c.status || '') === 'Inactive');
-    else                             list = contacts.filter((c) => { const s = c.status || ''; return !s || s === 'None'; });
+    let list: ContactRow[];
+    if (effLens === 'search')        list = contacts.filter((c) => matchQ(c) && !ACTIVE.includes(status(c)));
+    else if (effLens === 'closed')   list = contacts.filter((c) => status(c) === 'Closed');
+    else if (effLens === 'inactive') list = contacts.filter((c) => status(c) === 'Inactive');
+    else                             list = contacts.filter((c) => { const s = status(c); return !s || s === 'None'; });
     return sortBy(list, '__lens');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contacts, effLens, q, cs]);
 
-  // Surface a just-dropped card at the top of its (new) column.
-  const surface = (list: BoardContact[]): BoardContact[] => {
+  const surface = (list: ContactRow[]): ContactRow[] => {
     if (!jd) return list; const d = list.find((x) => x.id === jd); if (!d) return list; return [d, ...list.filter((x) => x.id !== jd)];
   };
 
@@ -162,88 +116,28 @@ export default function ClientBoard({ contacts, search = '', onChangeStatus, onC
     if (!did) return;
     const dragged = contacts.find((c) => c.id === did);
     setDid(null);
-    // Only active cards trigger the exit picker; dragging an off-board card
-    // around within the lens is a no-op.
-    if (dragged && ACTIVE.includes(dragged.status || '')) {
+    if (dragged && ACTIVE.includes(status(dragged))) {
       setPendingExit({ id: dragged.id, name: (dragged.displayAs === 'company' && dragged.company ? dragged.company : dragged.name) || 'this contact' });
     }
   };
-  const applyExit = (status: string) => {
-    if (pendingExit) { onChangeStatus(pendingExit.id, status); setJd(pendingExit.id); setTimeout(() => setJd(null), 1200); }
+  const applyExit = (st: string) => {
+    if (pendingExit) { onChangeStatus(pendingExit.id, st); setJd(pendingExit.id); setTimeout(() => setJd(null), 1200); }
     setPendingExit(null);
   };
 
-  // ── Shared card renderer (active + lens columns) ──
-  const renderCard = (c: BoardContact, accent: string) => {
-    const people = (((c as { people?: GroupPerson[] }).people) || []);
-    const isGroup = people.length > 1;
-    const extra = isGroup ? people.length - 1 : 0;
-    const open = openId === c.id;
-    const subPeople = people.filter((p) => p.role !== 'Primary').slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-    const dName = c.displayAs === 'company' && c.company ? c.company : c.name;
-    return (
-      <div key={c.id}
-           className={'kb-card' + (did === c.id ? ' dragging' : '') + (jd === c.id ? ' just-dropped' : '')}
-           draggable
-           onDragStart={(e) => { setDid(c.id); e.dataTransfer.setData('text/plain', c.id); }}
-           onClick={() => onClickContact(c)}>
-        <div className="kb-card-name" style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{dName}</span>
-          {isGroup && (
-            <span className="kb-card-grp"
-                  onClick={(e) => { e.stopPropagation(); setOpenId(open ? null : c.id); }}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 1, flexShrink: 0, cursor: 'pointer', fontSize: 11, fontWeight: 600, color: open ? '#8b5cf6' : '#94a3b8', transition: 'color .12s' }}>
-              +{extra}
-              <span style={{ display: 'inline-flex', alignItems: 'center', transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }}><Ic name="ChevronDown" size={11} /></span>
-            </span>
-          )}
-        </div>
-        <div className="kb-card-sub"><PhI type={c.phone1Type} />{c.phone1}</div>
-        {((c.types || []).length > 0 || c.source) && (
-          <div className="kb-card-tags">
-            {(c.types || []).map((t) => <span key={t} className="kb-card-tag">{t}</span>)}
-            {c.source && <span className="kb-card-tag" style={{ background: accent + '14', color: accent }}>{c.source}</span>}
-          </div>
-        )}
-        {/* Row 4 — Last Action (red when overdue) + hover-reveal action cluster (Grid-style). */}
-        {(() => {
-          const la = getLastAction(c.id, activities);
-          const lastStr = la ? la.d : ((c as { lastContact?: string }).lastContact || '');
-          const th = ACTIVE_THRESHOLDS[c.status || ''];
-          const days = daysSince(la ? la.d : (c as { lastContact?: string }).lastContact);
-          const overdue = th != null && days != null && days >= th;
-          return (
-            <div className="kb-card-foot" style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 5, marginTop: 8, minHeight: 18 }}>
-              <span onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction?.(c, ACT_TYPE_TO_KEY[la.t] as QAKey); }}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0, overflow: 'hidden', fontSize: 11, lineHeight: '18px', color: overdue ? '#dc2626' : '#94a3b8', cursor: la ? 'pointer' : 'default' }}>
-                <span style={{ display: 'inline-flex', flexShrink: 0, width: 13, height: 13, color: overdue ? '#dc2626' : '#b0b8c4' }}><ActIc type={la ? la.t : 'Created'} size={13} style={{ color: 'currentColor' }} /></span>
-                <span style={{ flexShrink: 0 }}>{lastStr ? fmtD(lastStr) : '—'}</span>
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: overdue ? '#dc2626' : '#cbd5e1' }}>{la ? (la.sub || la.t) : 'No activity'}</span>
-              </span>
-              <div className="kb-card-actions" onClick={(e) => e.stopPropagation()} style={{ position: 'absolute', right: 0, bottom: 0, display: 'flex', alignItems: 'center', gap: 4 }}>
-                {onQuickAction && <QuickActions contact={c} onAction={(ct, key) => onQuickAction(ct, key)} />}
-                {onUpdateTags && <TagIconBtn contact={c as { id: string; tags?: string[] }} allTags={allTags || []} onUpdate={onUpdateTags} onAddTag={onAddTag} />}
-                {onEdit && <Tip text="Edit" pos="top"><button className="aicon" onClick={() => onEdit(c)}><Ic name="Edit" size={13} /></button></Tip>}
-                {onDelete && <Tip text="Delete" pos="top"><button className="aicon aicon-danger" onClick={() => onDelete(c)}><Ic name="Trash" size={13} /></button></Tip>}
-              </div>
-            </div>
-          );
-        })()}
-        {isGroup && open && subPeople.length > 0 && (
-          <div className="kb-card-person-list">
-            {subPeople.map((p) => (
-              <div key={p.id} className="kb-card-person" onClick={(e) => { e.stopPropagation(); onClickContact(c); }}>
-                <div style={{ fontSize: 12, fontWeight: 600, color: '#334155', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || 'Unnamed'}</div>
-                {p.phone1 && <div style={{ fontSize: 11, color: '#94a3b8', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}><PhI type={p.phone1Type} />{p.phone1}</div>}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  };
+  // Each card is the reused GridCard — avatar hidden, made a drag source.
+  const renderCard = (c: ContactRow) => (
+    <GridCard
+      key={c.id}
+      {...props}
+      contact={c}
+      hideAvatar
+      draggable
+      onCardDragStart={(e) => { setDid(c.id); e.dataTransfer.setData('text/plain', c.id); }}
+      cardClass={[did === c.id ? 'dragging' : '', jd === c.id ? 'just-dropped' : ''].filter(Boolean).join(' ')}
+    />
+  );
 
-  // ── Shared per-column sort header ──
   const sortHdr = (col: string) => {
     const cl = KB_SORTS.find((s) => s.key === cs[col]?.key)?.label || 'Name';
     return (
@@ -313,7 +207,7 @@ export default function ClientBoard({ contacts, search = '', onChangeStatus, onC
             <div style={{ padding: 20, textAlign: 'center', fontSize: 11, color: '#c0c8d0' }}>
               {searching ? 'No matches' : effLens === 'closed' ? 'No closed contacts' : effLens === 'inactive' ? 'No inactive contacts' : 'No unsorted contacts'}
             </div>
-          ) : lensVis.map((c) => renderCard(c, '#94a3b8'))}
+          ) : lensVis.map((c) => renderCard(c))}
           {lensList.length > 15 && !exp.__lens && (
             <button onClick={() => setExp((p) => ({ ...p, __lens: true }))} style={{ background: 'none', border: 'none', color: '#5a52e0', fontSize: 11, fontWeight: 600, cursor: 'pointer', padding: 8, width: '100%' }}>Show {lensList.length - 15} more</button>
           )}
@@ -343,7 +237,7 @@ export default function ClientBoard({ contacts, search = '', onChangeStatus, onC
               <div className={'kb-drop-line' + (oc === col ? ' visible' : '')} style={{ background: cc }} />
               {vis.length === 0 && !did ? (
                 <div style={{ padding: 20, textAlign: 'center', fontSize: 11, color: '#c0c8d0' }}>{searching ? 'No matches' : 'No contacts'}</div>
-              ) : vis.map((c) => renderCard(c, cc))}
+              ) : vis.map((c) => renderCard(c))}
               {hm && (
                 <button onClick={() => setExp((p) => ({ ...p, [col]: true }))} style={{ background: 'none', border: 'none', color: '#5a52e0', fontSize: 11, fontWeight: 600, cursor: 'pointer', padding: 8, width: '100%' }}>Show {tot - 15} more</button>
               )}

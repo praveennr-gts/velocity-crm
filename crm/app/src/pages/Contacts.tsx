@@ -976,14 +976,25 @@ export default function Contacts() {
             contacts={pipelineBase}
             search={search}
             activities={activities}
+            onViewContact={(c) => navigate('/contacts/' + c.id)}
+            onViewPerson={(cid, personId) => navigate('/contacts/' + cid, { state: { scrollToPerson: personId } })}
+            statuses={STATUSES}
+            onChangeStatus={changeStatus}
+            typeOptions={typeItems}
+            onUpdateTypes={updateTypes}
+            onManageTypes={() => setManageField('types')}
+            sourceOptions={sourceItems}
+            onUpdateSource={updateSource}
+            onManageSource={() => setManageField('sources')}
             allTags={allTags}
-            onChangeStatus={(id, next) => changeStatus(id, next)}
-            onClickContact={(c) => navigate('/contacts/' + c.id)}
-            onQuickAction={(c, k) => onQuickAction(c as unknown as ContactRow, k)}
             onUpdateTags={updateTagsForContact}
             onAddTag={addTag}
-            onEdit={(c) => setFormModal({ mode: 'edit', contact: c as unknown as ContactRow })}
-            onDelete={(c) => setDelContact(c as unknown as ContactRow)}
+            onQuickAction={onQuickAction}
+            onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
+            onDelete={(c) => setDelContact(c)}
+            peopleOpen={peopleOpen}
+            setPeopleOpen={setPeopleOpen}
+            peopleRef={peopleRef}
           />
         </div>
       )}
