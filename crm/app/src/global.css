@@ -77,7 +77,7 @@ input::placeholder,.sb input::placeholder,.multicell-input::placeholder{color:#c
 th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .kb-wrap{display:flex;gap:12px;padding:0 24px 16px;flex:1;overflow-x:auto;overflow-y:clip;padding-top:36px;margin-top:-36px}.kb-col{flex:1;min-width:180px;display:flex;flex-direction:column;border-radius:8px;max-height:100%}.kb-col-status{background:#f4f5f8;border:1px solid #eceef3}.kb-col-import{background:#f5f3ff;border:1px solid #ddd6fe}.kb-col-nostatus{background:#f8f9fa;border:1px solid #e5e7eb}.kb-col-nostatus .kb-hdr{background:#eef0f3}.kb-col-general{background:#f8fafc;border:1px solid #e2e8f0}.kb-col-general .kb-hdr{background:#eef1f5}
 .kb-loadmore-tab{background:#f5f3ff;color:#8b5cf6;cursor:pointer;padding:8px 12px;border:none;border-radius:0 0 8px 8px;display:flex;align-items:center;justify-content:center;width:100%;transition:background .2s;margin:0}.kb-loadmore-tab:hover{background:#ede9fe}
-.kb-hdr{padding:10px 12px;display:flex;align-items:center;gap:8px;flex-shrink:0;border-radius:8px 8px 0 0}.kb-col-status .kb-hdr{background:#eceef3}.kb-col-import .kb-hdr{background:#ede9fe}.kb-hdr-dot{width:10px;height:10px;border-radius:3px;flex-shrink:0}.kb-hdr-label{font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.5px}.kb-hdr-count{font-size:12px;font-weight:600;color:#94a3b8}
+.kb-hdr{padding:10px 12px;display:flex;align-items:center;gap:8px;flex-shrink:0;border-radius:8px 8px 0 0}.kb-col-status .kb-hdr{background:#eceef3}.kb-col-import .kb-hdr{background:#ede9fe}.kb-hdr-dot{width:10px;height:10px;border-radius:3px;flex-shrink:0}.kb-pipeline .kb-hdr-dot{width:12px;height:12px;border-radius:4px}.kb-hdr-label{font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.5px}.kb-hdr-count{font-size:12px;font-weight:600;color:#94a3b8}
 .kb-hdr-btn{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:4px;cursor:pointer;color:#b0b8c8;transition:all .15s;margin-left:auto;border:none;background:transparent}.kb-hdr-btn:hover{color:var(--primary)}
 .kb-cards{flex:1;overflow-y:auto;scrollbar-gutter:stable both-edges;padding:10px 4px;display:flex;flex-direction:column;gap:6px;min-height:60px;position:relative}
 .kb-col-status .kb-cards,.kb-col-general .kb-cards,.kb-col-import .kb-cards{scroll-snap-type:y proximity;scroll-padding-top:0;padding-top:10px}
@@ -102,7 +102,7 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
    gets +1px to balance the cluster optically. */
 .gc-actions.gc-actions-bare .aicon-tag svg,.gc-actions.gc-actions-bare .has-tags svg,.gc-actions.gc-actions-bare .aicon-tag-open svg{transform:translateY(1px)}
 .gc-actions.gc-actions-bare .aicon-act svg{width:15px !important;height:15px !important}
-.gc-actions.gc-actions-bare .aicon-danger svg{width:16px !important;height:16px !important}
+.gc-actions.gc-actions-bare .aicon-danger svg{width:15px !important;height:15px !important}
 .kb-card:hover{border-color:var(--kb-col,#a78bfa);box-shadow:0 2px 8px var(--kb-col-shadow,rgba(139,92,246,.1))}
 .kb-card-grp::before{content:"";position:absolute;inset:-6px}.kb-card-grp:hover{color:#8b5cf6 !important}
 .cf-person-trigger:hover .cf-person-av-ini,.cf-person-trigger.active .cf-person-av-ini{color:var(--primary)}

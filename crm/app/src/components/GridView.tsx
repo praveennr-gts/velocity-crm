@@ -200,7 +200,7 @@ export function GridCard(props: GridCardProps) {
           </div>
         </div>
         )}
-        <div style={{ flex: 1, minWidth: 0, ...(pipeline ? { display: 'flex', gap: 8, alignItems: 'stretch' } : {}) }}>
+        <div style={{ flex: 1, minWidth: 0, ...(pipeline ? { display: 'flex', gap: 10, alignItems: 'stretch' } : {}) }}>
           {/* Pipeline gutter (swatch over count) — in-flow so its single Tip
               positions correctly; the text column sits to its right. */}
           {gutterEl}

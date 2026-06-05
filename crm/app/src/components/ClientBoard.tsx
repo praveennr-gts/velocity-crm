@@ -156,7 +156,7 @@ export default function ClientBoard(props: ClientBoardProps) {
   const lensVis = surface(lensList).slice(0, exp.__lens ? lensList.length : 15);
 
   return (
-    <div className="kb-wrap">
+    <div className="kb-wrap kb-pipeline">
       {/* ── Lens column: off-board source + exit airlock ── */}
       <div className="kb-col kb-col-nostatus">
         <div className="kb-hdr">
