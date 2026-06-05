@@ -762,6 +762,20 @@ export default function Contacts() {
     return out;
   }, [contacts, activities, search, sortKey, sortDir, statusFilter, sourceFilter, typeFilter, tagsFilter]);
 
+  // Pipeline base set — Type/Tags/Source filters apply, but NOT status (the
+  // columns ARE statuses) and NOT search (search drives the pipeline's lens
+  // column). The board needs every status so its lens can surface
+  // Closed/Inactive/Unsorted contacts to pull back in.
+  const pipelineBase = useMemo(() => contacts.filter((c) => {
+    const source = (c as { source?: string }).source || '';
+    const types  = (c as { types?: string[] }).types || [];
+    const tags   = (c as { tags?: string[] }).tags || [];
+    if (sourceFilter.length && !sourceFilter.some((s) => (s === 'None' ? !source : s === source))) return false;
+    if (typeFilter.length   && !typeFilter.some((t)   => (t === 'None' ? types.length === 0 : types.includes(t)))) return false;
+    if (tagsFilter.length   && !tagsFilter.some((t)   => (t === 'None' ? tags.length  === 0 : tags.includes(t))))  return false;
+    return true;
+  }), [contacts, sourceFilter, typeFilter, tagsFilter]);
+
   // Reset page when filter/sort changes if the current page becomes empty.
   const pgs = Math.max(1, Math.ceil(fl.length / PAGE_SIZE));
   const safePage = Math.min(page, pgs);
@@ -959,7 +973,8 @@ export default function Contacts() {
       {view === 'pipeline' && (
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
           <ClientBoard
-            contacts={fl}
+            contacts={pipelineBase}
+            search={search}
             onChangeStatus={(id, next) => changeStatus(id, next)}
             onClickContact={(c) => navigate('/contacts/' + c.id)}
           />
