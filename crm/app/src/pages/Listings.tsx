@@ -80,26 +80,29 @@ export default function Listings() {
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', overflow: 'hidden' }}>
 
-      {/* View tabs */}
-      <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px', display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
-        {VIEWS.map(v => (
-          <button key={v.key}
-            className={'vbtn' + (view === v.key ? ' on' : '')}
-            onClick={() => { setView(v.key); setPage(0); }}>
-            {v.label}
-          </button>
-        ))}
-        <div style={{ flex: 1 }} />
-        <div className="sw" style={{ maxWidth: 220 }}>
-          <div className="sb">
+      {/* View tabs + search */}
+      <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '10px 16px', display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+          {VIEWS.map(v => (
+            <button key={v.key}
+              className={'vbtn' + (view === v.key ? ' on' : '')}
+              style={{ whiteSpace: 'nowrap', fontSize: 12, padding: '0 10px', height: 28 }}
+              onClick={() => { setView(v.key); setPage(0); }}>
+              {v.label}
+            </button>
+          ))}
+        </div>
+        <div style={{ flex: 1, minWidth: 160, maxWidth: 260 }}>
+          <div className="sb" style={{ height: 30 }}>
             <input
               placeholder="Search address, MLS…"
               value={search}
+              style={{ fontSize: 12 }}
               onChange={e => { setSearch(e.target.value); setPage(0); }}
             />
           </div>
         </div>
-        <span style={{ fontSize: 12, color: TXTSUB, marginLeft: 8 }}>{total.toLocaleString()} listing{total !== 1 ? 's' : ''}</span>
+        <span style={{ fontSize: 12, color: TXTSUB, whiteSpace: 'nowrap' }}>{total.toLocaleString()} listing{total !== 1 ? 's' : ''}</span>
       </div>
 
       {/* Table */}
@@ -109,15 +112,15 @@ export default function Listings() {
           : listings.length === 0
             ? <div style={{ padding: 40, textAlign: 'center', color: TXTSUB }}>No listings found.</div>
             : (
-              <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+              <table style={{ width: '100%', minWidth: 700, borderCollapse: 'collapse', tableLayout: 'fixed' }}>
                 <colgroup>
-                  <col style={{ width: 60 }} />
+                  <col style={{ width: 56 }} />
                   <col />
-                  <col style={{ width: '13%' }} />
-                  <col style={{ width: '10%' }} />
-                  <col style={{ width: '10%' }} />
-                  <col style={{ width: '14%' }} />
-                  <col style={{ width: '12%' }} />
+                  <col style={{ width: 110 }} />
+                  <col style={{ width: 60 }} />
+                  <col style={{ width: 60 }} />
+                  <col style={{ width: 130 }} />
+                  <col style={{ width: 110 }} />
                 </colgroup>
                 <thead>
                   <tr>
