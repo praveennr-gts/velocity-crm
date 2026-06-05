@@ -160,21 +160,21 @@ export function GridCard(props: GridCardProps) {
     </div>
   );
   const daysNum = <span style={{ fontSize: 10, fontWeight: 600, color: isOverdue ? '#dc2626' : '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>{laDays}</span>;
-  const daysGutter = (!pipeline || laDays == null) ? null : (
-    <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
-      <Tip pos="top" persistent portal tipStyle={{ padding: '9px 12px', fontSize: 12 }} text={daysTip}>{daysNum}</Tip>
-    </span>
-  );
-  // Status swatch in the gutter on the name line (pipeline) — restores a
-  // per-card status indicator (most useful in the lens/search column where
-  // statuses mix). Matches the column-header dot (10px). The days count sits
-  // below it on the email line; both share the same hover tooltip.
+  // Single gutter element spanning the name + email lines: status swatch
+  // (10px, matches the column-header dot — aligned to the name line) over the
+  // days count (aligned to the email line). ONE Tip wraps both so moving the
+  // cursor swatch->count keeps the tooltip up (no blink). Lives in the gutter
+  // the avatar vacated.
   const swatchEl = <span style={{ width: 10, height: 10, borderRadius: 3, background: cStatus ? sColor(cStatus) : '#cbd5e1', display: 'block', flexShrink: 0 }} />;
-  const statusBox = !pipeline ? null : (
-    <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: daysTip ? 'pointer' : 'default' }}>
-      {daysTip ? <Tip pos="top" persistent portal tipStyle={{ padding: '9px 12px', fontSize: 12 }} text={daysTip}>{swatchEl}</Tip> : swatchEl}
+  const gutterInner = (
+    <span style={{ width: 13, flexShrink: 0, alignSelf: 'stretch', display: 'flex', flexDirection: 'column', cursor: daysTip ? 'pointer' : 'default' }}>
+      <span style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{swatchEl}</span>
+      <span style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{laDays != null ? daysNum : null}</span>
     </span>
   );
+  const gutterEl = !pipeline ? null : (daysTip
+    ? <Tip pos="top" persistent portal tipStyle={{ padding: '9px 12px', fontSize: 12 }} text={daysTip}>{gutterInner}</Tip>
+    : gutterInner);
 
   return (
     <div
@@ -200,35 +200,35 @@ export function GridCard(props: GridCardProps) {
           </div>
         </div>
         )}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="gc-name" style={{ display: 'flex', alignItems: 'center', gap: 2, lineHeight: 1.3, ...(pipeline ? { position: 'relative', paddingLeft: 19 } : {}) }}>
-            {/* Pipeline: status swatch in the gutter (name line); the days count
-                sits below it on the email line. Name indented to align with
-                the phone number. */}
-            {statusBox}
-            <span className="cname-name" onClick={() => onViewContact(c)} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, transition: 'color .12s', cursor: 'pointer' }}>{dispName}</span>
-            {isGroup && (
-              <span
-                className={'grp-trig' + (grpOpen ? ' is-open' : '')}
-                onClick={(e) => { e.stopPropagation(); setPeopleOpen(grpOpen ? null : { cid: c.id, mode: 'click' }); }}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 1, flexShrink: 0, padding: '1px 5px', borderRadius: 6, cursor: 'pointer', fontSize: 11, fontWeight: 600, lineHeight: 1 }}
-              >
-                <span className="gt-ct" style={{ fontSize: 11, lineHeight: 1 }}>+{extra}</span>
-                <span className="gt-ic" style={{ display: 'inline-flex', alignItems: 'center', transform: grpOpen ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }}><Ic name="ChevronDown" size={12} /></span>
-              </span>
-            )}
-            {/* Pipeline: action cluster on the name row (right), bare Sync-style
-                icons revealed on hover, overlaid with a fade-mask. */}
-            {pipeline && <div className="gc-actions gc-actions-bare" onClick={stop} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, display: 'flex', alignItems: 'center' }}>{actionBtns}</div>}
-          </div>
-          {pipeline ? (
-            <div className="gc-email" style={{ lineHeight: 1.3, position: 'relative', paddingLeft: 19 }}>
-              {daysGutter}
-              <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dispSub}</span>
+        <div style={{ flex: 1, minWidth: 0, ...(pipeline ? { display: 'flex', gap: 6, alignItems: 'stretch' } : {}) }}>
+          {/* Pipeline gutter (swatch over count) — in-flow so its single Tip
+              positions correctly; the text column sits to its right. */}
+          {gutterEl}
+          <div style={{ minWidth: 0, ...(pipeline ? { flex: 1 } : {}) }}>
+            <div className="gc-name" style={{ display: 'flex', alignItems: 'center', gap: 2, lineHeight: 1.3, ...(pipeline ? { position: 'relative' } : {}) }}>
+              <span className="cname-name" onClick={() => onViewContact(c)} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, transition: 'color .12s', cursor: 'pointer' }}>{dispName}</span>
+              {isGroup && (
+                <span
+                  className={'grp-trig' + (grpOpen ? ' is-open' : '')}
+                  onClick={(e) => { e.stopPropagation(); setPeopleOpen(grpOpen ? null : { cid: c.id, mode: 'click' }); }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 1, flexShrink: 0, padding: '1px 5px', borderRadius: 6, cursor: 'pointer', fontSize: 11, fontWeight: 600, lineHeight: 1 }}
+                >
+                  <span className="gt-ct" style={{ fontSize: 11, lineHeight: 1 }}>+{extra}</span>
+                  <span className="gt-ic" style={{ display: 'inline-flex', alignItems: 'center', transform: grpOpen ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }}><Ic name="ChevronDown" size={12} /></span>
+                </span>
+              )}
+              {/* Pipeline: action cluster on the name row (right), bare Sync-style
+                  icons revealed on hover, overlaid with a fade-mask. */}
+              {pipeline && <div className="gc-actions gc-actions-bare" onClick={stop} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, display: 'flex', alignItems: 'center' }}>{actionBtns}</div>}
             </div>
-          ) : (
-            <div className="gc-email" style={{ lineHeight: 1.3 }}>{dispSub}</div>
-          )}
+            {pipeline ? (
+              <div className="gc-email" style={{ lineHeight: 1.3, marginTop: 2 }}>
+                <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dispSub}</span>
+              </div>
+            ) : (
+              <div className="gc-email" style={{ lineHeight: 1.3 }}>{dispSub}</div>
+            )}
+          </div>
         </div>
       </div>
 
