@@ -152,19 +152,31 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         string esUrl, string alias, string listingId,
         CancellationToken ct = default)
     {
-        var url = $"{esUrl.TrimEnd('/')}/{alias}/_doc/{Uri.EscapeDataString(listingId)}";
-        using var res = await http.GetAsync(url, ct);
+        // Wildcard aliases (e.g. "listings-website-christies-170-*") do not
+        // support direct _doc GET — use _search with an _id term filter instead.
+        var url  = $"{esUrl.TrimEnd('/')}/{alias}/_search";
+        var body = JsonSerializer.Serialize(new
+        {
+            size  = 1,
+            query = new { ids = new { values = new[] { listingId } } },
+        }, JsonOpts);
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+        };
+        using var res = await http.SendAsync(req, ct);
         if (!res.IsSuccessStatusCode) return null;
 
         var json = await res.Content.ReadAsStringAsync(ct);
         using var doc = JsonDocument.Parse(json);
-        if (!doc.RootElement.TryGetProperty("found", out var found) || !found.GetBoolean())
-            return null;
+        var hits = doc.RootElement.GetProperty("hits").GetProperty("hits");
+        if (hits.GetArrayLength() == 0) return null;
 
-        var src = doc.RootElement.GetProperty("_source").GetRawText();
+        var hit = hits[0];
+        var src = hit.GetProperty("_source").GetRawText();
         var listing = JsonSerializer.Deserialize<EsListingSource>(src, JsonOpts) ?? new EsListingSource();
         var result  = MapToDocument(listingId, listing);
-        // Full description is a multi-language object — extract "eng" value
         result.Description = listing.Description?.Details?.Full?.GetValueOrDefault("eng");
         return result;
     }

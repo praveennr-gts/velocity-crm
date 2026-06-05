@@ -78,7 +78,7 @@ export default function Listings() {
   };
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', overflow: 'hidden' }}>
 
       {/* View tabs */}
       <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px', display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
