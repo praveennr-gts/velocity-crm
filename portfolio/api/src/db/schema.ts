@@ -56,6 +56,9 @@ export const users = portfolio.table('users', {
   emailValidationAt:      ts('email_validation_at'),
   emailValidationGuid:    uuid('email_validation_guid'),
   resetPasswordGuid:      uuid('reset_password_guid'),
+  // Velocity CRM bridge — links this visitor to a contacts.id in the velocity DB.
+  // Not in the real Affinity schema; set by the Portfolio API on lead creation or email match.
+  crmContactId:           text('crm_contact_id'),
 });
 
 // ── portfolio.saved_entries ────────────────────────────────────────────────────
