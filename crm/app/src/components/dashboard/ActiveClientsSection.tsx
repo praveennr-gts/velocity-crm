@@ -468,23 +468,23 @@ export default function ActiveClientsSection({
                     rounded bottom + drop shadow. Each member is a clickable row. */}
                 {openHere && (
                   <tr style={{ height: 0 }}>
-                    <td colSpan={6} style={{ padding: 0, height: 0, position: 'relative', border: 'none', background: 'transparent' }}>
+                    {/* Overlay spans only Name + Phone — the other columns
+                        (Status/Type/Last Action/Days) are contact-level and would
+                        just repeat, so the panel stops at the Phone column's edge.
+                        Inner col widths rescale the parent's 18% / 16% to fill the
+                        2-col span (18/34, 16/34) so Name + Phone stay aligned. */}
+                    <td colSpan={2} style={{ padding: 0, height: 0, position: 'relative', border: 'none', background: 'transparent' }}>
                       <div ref={peopleRef} style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 50, borderRadius: '0 0 8px 8px', overflow: 'hidden', boxShadow: '0 14px 10px -8px rgba(0,0,0,.22)' }}>
                         <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', background: '#fff' }}>
                           <colgroup>
-                            <col style={{ width: '20.93%' }} />
-                            <col style={{ width: '18.60%' }} />
-                            <col style={{ width: '15.12%' }} />
-                            <col style={{ width: '16.28%' }} />
-                            <col style={{ width: '13.95%' }} />
-                            <col style={{ width: '15.12%' }} />
+                            <col style={{ width: '52.94%' }} />
+                            <col style={{ width: '47.06%' }} />
                           </colgroup>
                           <tbody>
                             {subPeople.map((p, j, arr) => {
                               const subLast = j === arr.length - 1;
                               const line = `inset 0 -1px 0 ${subLast ? DB_BC : '#e8eaef'}`;
                               const sF = { boxShadow: `inset 1px 0 0 ${DB_BC}, ${line}` };
-                              const sM = { boxShadow: line };
                               const sL = { boxShadow: `inset -1px 0 0 ${DB_BC}, ${line}` };
                               const sRadF = subLast ? { borderRadius: '0 0 0 8px' } : {};
                               const sRadL = subLast ? { borderRadius: '0 0 8px 0' } : {};
@@ -493,19 +493,17 @@ export default function ActiveClientsSection({
                                     onClick={() => { setPeopleOpen(null); onViewContact?.(c, p); }}
                                     onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
                                     onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; }}>
-                                  <td style={{ ...DB_TD, ...sF, ...sRadF, paddingLeft: 28, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                  {/* Avatar same size (30) as the parent row and no
+                                      indent, so the avatars stack in one vertical line. */}
+                                  <td style={{ ...DB_TD, ...sF, ...sRadF, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                                      <AV name={p.name || 'Unnamed'} size={26} />
+                                      <AV name={p.name || 'Unnamed'} size={30} />
                                       <span className="cname-name" style={{ fontSize: 12, fontWeight: 500, color: TXTNAME, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{p.name || 'Unnamed'}</span>
                                     </div>
                                   </td>
-                                  <td style={{ ...DB_TD, ...sM, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                  <td style={{ ...DB_TD, ...sL, ...sRadL, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                     <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>{p.phone1 && <PhI type={p.phone1Type} />}{p.phone1 || ''}</span>
                                   </td>
-                                  <td style={{ ...DB_TD, ...sM }} />
-                                  <td style={{ ...DB_TD, ...sM }} />
-                                  <td style={{ ...DB_TD, ...sM }} />
-                                  <td style={{ ...DB_TD, ...sL, ...sRadL }} />
                                 </tr>
                               );
                             })}
@@ -513,7 +511,7 @@ export default function ActiveClientsSection({
                         </table>
                       </div>
                     </td>
-                    <td style={{ padding: 0, border: 'none', background: 'transparent' }} />
+                    <td colSpan={5} style={{ padding: 0, border: 'none', background: 'transparent' }} />
                   </tr>
                 )}
                 </Fragment>
