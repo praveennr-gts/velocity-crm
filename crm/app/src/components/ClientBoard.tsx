@@ -132,6 +132,7 @@ export default function ClientBoard(props: ClientBoardProps) {
       {...props}
       contact={c}
       hideAvatar
+      pipeline
       draggable
       onCardDragStart={(e) => { setDid(c.id); e.dataTransfer.setData('text/plain', c.id); }}
       cardClass={[did === c.id ? 'dragging' : '', jd === c.id ? 'just-dropped' : ''].filter(Boolean).join(' ')}
