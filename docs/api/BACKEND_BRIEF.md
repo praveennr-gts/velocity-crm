@@ -18,7 +18,7 @@ nginx (port 80 — velocity.gabriels.net)
   │
   ├── /api/contacts/*   ──────────►  .NET API   (port 5100)  ← ALL contact data
   ├── /api/auth/*       ──────────►  .NET API   (port 5100)  ← JWT issuance + auth
-  ├── /dotnet-api/*     ──────────►  .NET API   (port 5100)  ← tasks, deals, notes, campaigns
+  ├── /dotnet-api/*     ──────────►  .NET API   (port 5100)  ← listings (ES), tasks, deals, notes, campaigns
   │
   ├── /api/activities/* ──────────►  Fastify    (port 3000)  ← activity log
   ├── /api/people/*     ──────────►  Fastify    (port 3000)  ← sub-person reads
@@ -83,9 +83,102 @@ VITE_DOTNET_API_TARGET=http://172.18.56.46:5100
 
 **`agents.external_id` is NOT used for contact queries.** Contacts are scoped by `agents.id` (UUID) and `organizations.id` (UUID) directly in PostgreSQL. The legacy ES `idAgent` filter no longer applies to contacts.
 
-**ES is only used for Listings** (Phase 2). The ES host is `http://aws-smes-affinity-prod.gabriels.net` — accessible from the staging server only (hostname added to `/etc/hosts` on 172.18.56.46). ES_URL at `http://172.18.1.63:9200` is the contacts ES (legacy, development only) — do not reference it for any new feature.
+**ES is only used for Listings** (Phase 2). The ES host is `http://aws-smes-affinity-prod.gabriels.net` — accessible from the staging server only (hostname added to `/etc/hosts` on 172.18.56.46: `172.22.13.92`). ES_URL at `http://172.18.1.63:9200` is the contacts ES (legacy, development only) — do not reference it for any new feature.
 
 **When reviewing a PR:** if you see any contact endpoint referencing ES, `getAgentExternalId`, `ES_CONTACTS_INDEX`, or `esSearch/esGet` — flag it. Those patterns are legacy and should not appear in new contact code.
+
+---
+
+## Section 1b: Listings Module — Deep Dive
+
+The listings module is the first full ES-backed feature in Velocity CRM. Misunderstanding the data shape causes subtle frontend bugs. Read this before touching any listing page.
+
+### Data flow
+
+```
+Frontend
+  │  vDotnetApi.getListings({ view, keyword, from, to })
+  ▼
+POST /dotnet-api/api/listings
+  │  nginx strips /dotnet-api → .NET :5100
+  ▼
+ListingsController
+  │  1. Reads agent's account_hierarchy + org's es_url + es_listings_alias from PostgreSQL
+  │  2. Calls ListingsSearchService (raw HTTP — no ES SDK)
+  ▼
+Elasticsearch 7.10.2
+  aws-smes-affinity-prod.gabriels.net
+  alias: listings-website-christies-170-*
+  ▼
+{ hits: { total, hits: [{ _id, _source }] } }
+  ▼
+.NET maps EsListingSource → ListingDocument → JSON response
+  ▼
+{ items: ListingDocument[], total, from }
+```
+
+### Account hierarchy and ES filtering
+
+- **`agents.account_hierarchy`** in PostgreSQL: `170/165/2/169/82268/82278`
+- **ES `account` field** on each listing document: same format full path string
+- `170` = root (franchisor), `82278` = leaf (individual agent legacy ID)
+
+| View | ES filter |
+|---|---|
+| `mine` | `term: { account: "82278" }` — exact leaf match |
+| `company` | `prefix: { account: "170/" }` — all under root |
+| `sold` | account term + `term meta_marketStatus: "Sold"` |
+| `mls` | prefix + `term meta_dataSourceType: "Local MLS Listings"` |
+| `contract` | account term + `terms meta_marketStatus: ["Under Contract","Contract Pending"]` |
+| `offline` | prefix on separate offline alias |
+
+### Critical ES field gotchas
+
+**1. Wildcard aliases do NOT support direct document GET.**
+`GET /alias-*/_doc/:id` fails. Always use `_search` with `ids` query:
+```json
+{ "size": 1, "query": { "ids": { "values": ["529-l-82278-f1002538879"] } } }
+```
+
+**2. Multi-language address fields are objects, not strings.**
+`city`, `state`, `country`, `streetDisplay` are `{ "eng": "...", "spa": "..." }`.
+In .NET: deserialized to `Dictionary<string, string>` and passed through `Lang(d)` helper.
+In the API JSON response these are already resolved to plain strings.
+
+**3. `media.photos` in the API response is `string[]` (plain URLs), NOT `{url}[]`.**
+```typescript
+// CORRECT — photos is string[] in the JSON response
+const media = listing.media as { thumbnail?: string; photos?: string[]; virtualTour?: string }
+const photos: string[] = media?.photos ?? []
+// img src:
+<img src={photos[i]} />
+
+// WRONG — will silently show nothing
+const photos = (media?.photos as {url: string}[]).map(p => p.url)
+```
+The `{url: string}` shape is internal to the .NET `EsPhoto` DTO and is unwrapped before the API returns data.
+
+**4. ES `account` vs `agents[].id` — different ID systems.**
+ES `account` = `82278` (legacy numeric).
+ES `agents[].id` = `529-a-me318919` (a different legacy format).
+PostgreSQL `agents.id` = UUID.
+These three are NOT interchangeable. Use `account` for listing ownership queries.
+
+**5. ES dates are strings with timezone offsets.**
+`meta.date.added` = `"2025-03-07 13:00:00 -0400"`. Parse with `DateTimeOffset.TryParse` → `.UtcDateTime`.
+
+### CRM annotation tables (PostgreSQL, not ES)
+
+Showings, notes, expenses, instructions are stored in PostgreSQL. The ES document is read-only.
+
+| Table | Endpoint | Methods |
+|---|---|---|
+| `listing_showings` | `/dotnet-api/api/listing-crm/:id/showings` | GET / POST / PATCH / DELETE |
+| `listing_notes` | `/dotnet-api/api/listing-crm/:id/notes` | GET / POST / PATCH / DELETE |
+| `listing_expenses` | `/dotnet-api/api/listing-crm/:id/expenses` | GET / POST / DELETE |
+| `listing_instructions` | `/dotnet-api/api/listing-crm/:id/instructions` | GET / PUT (upsert) |
+
+All four tables use `listing_id TEXT` as the foreign key — the ES `_id` string (e.g. `529-l-82278-f1002538879`). No integer or UUID FK.
 
 ---
 
@@ -196,8 +289,13 @@ Do NOT use raw `DateTime` for date-only fields — use `DateOnly`.
 | Activities | **Fastify** | `activities` | Full CRUD via Fastify; UUID contact IDs supported |
 | Tasks | **.NET** | `tasks` | `/dotnet-api/api/tasks` |
 | Deals | **.NET** | `deals` | `/dotnet-api/api/deals` |
-| Notes | **.NET** | `contact_notes` | `/dotnet-api/api/contacts/:id/notes` |
+| Notes (contact) | **.NET** | `contact_notes` | `/dotnet-api/api/contacts/:id/notes` |
 | Campaigns | **.NET** | campaign data via mailer | `/dotnet-api/api/contacts/:id/campaigns` |
+| **Listings (search/detail)** | **.NET → Elasticsearch** | ES only (read-only) | `/dotnet-api/api/listings` — see Section 1b |
+| **Listing showings** | **.NET** | `listing_showings` | `/dotnet-api/api/listing-crm/:id/showings` |
+| **Listing notes** | **.NET** | `listing_notes` | `/dotnet-api/api/listing-crm/:id/notes` |
+| **Listing expenses** | **.NET** | `listing_expenses` | `/dotnet-api/api/listing-crm/:id/expenses` |
+| **Listing instructions** | **.NET** | `listing_instructions` | `/dotnet-api/api/listing-crm/:id/instructions` |
 | Auth / JWT | **Fastify** (issue) + **.NET** (validate) | `auth.credentials`, `auth.refresh_tokens` | Shared secret |
 | Social publishing | **Fastify** | `social_posts`, `social_accounts` | BullMQ async jobs |
 | Sync (Google/Outlook) | **Fastify** | `dismissed_provider_contacts` | Complex stateful flow |
@@ -301,6 +399,13 @@ Trigger conditions:
 - [ ] Migration is wrapped in `BEGIN/COMMIT`, uses `IF NOT EXISTS`, inserts into `schema_migrations`
 - [ ] No new direct DB writes to tables owned by the other service (see data ownership table)
 
+**Listings-specific checks (only when touching listing pages or listing-crm endpoints):**
+- [ ] `media.photos` treated as `string[]` (URL strings) — NOT `{ url: string }[]`
+- [ ] Listing detail GET uses `vDotnetApi.getListing(id)` — `id` is the ES document `_id` string, not a UUID
+- [ ] No direct ES calls from the frontend — all ES access goes through .NET endpoints
+- [ ] CRM annotation endpoints use `listing_id TEXT` (ES `_id`), not a numeric or UUID key
+- [ ] Wildcard alias queries use `_search` with `ids` query, NOT `_doc/{id}` GET
+
 **Frontend tech stack (scan every PR regardless of backend impact):**
 - [ ] No new `<script src="http...">` CDN tags in HTML files
 - [ ] No `window.*` globals used to access third-party libraries
@@ -369,6 +474,8 @@ If any of these are found: list them in the review as **Tech Stack flags** befor
 
 ```
 Login:            POST /api/auth/login              → Fastify
+
+── Contacts ──────────────────────────────────────────────────────────
 Contacts list:    GET  /api/contacts                → .NET
 Contact detail:   GET  /api/contacts/:id            → .NET
 Update contact:   PATCH /api/contacts/:id           → .NET
@@ -379,16 +486,32 @@ Activities:       GET/POST /api/activities          → Fastify
 Tasks:            GET/POST /dotnet-api/api/tasks    → .NET
 Deals:            GET/POST /dotnet-api/api/deals    → .NET
 Notes:            GET/POST /dotnet-api/api/contacts/:id/notes → .NET
-Bulk status:      POST /api/contacts/bulk/status   → .NET
+Bulk status:      POST /api/contacts/bulk/status    → .NET
 Sources lookup:   GET  /api/contacts/lookup/sources → .NET
 Tags lookup:      GET  /api/contacts/lookup/tags    → .NET
 
+── Listings (ES-backed, read-only) ───────────────────────────────────
+Listings list:    GET  /dotnet-api/api/listings?view=mine|company|sold|mls|contract|offline
+                                                    → .NET → ES
+Listing detail:   GET  /dotnet-api/api/listings/:id → .NET → ES
+Search filters:   GET  /dotnet-api/api/listings/search-filters → .NET (static)
+  Note: :id is the ES document _id (e.g. "529-l-82278-f1002538879")
+
+── Listing CRM annotations (PostgreSQL) ──────────────────────────────
+Showings:         GET/POST/PATCH/DELETE /dotnet-api/api/listing-crm/:id/showings → .NET
+Notes:            GET/POST/PATCH/DELETE /dotnet-api/api/listing-crm/:id/notes    → .NET
+Expenses:         GET/POST/DELETE       /dotnet-api/api/listing-crm/:id/expenses → .NET
+Instructions:     GET/PUT               /dotnet-api/api/listing-crm/:id/instructions → .NET
+Expense cats:     GET /dotnet-api/api/listing-crm/expense-categories → .NET
+
+── Infrastructure ─────────────────────────────────────────────────────
 Staging server:   172.18.56.46
-.NET port:        5100  (prod)  / 5225 (local dev)
+.NET port:        5100 (prod) / 5225 (local dev)
 Fastify port:     3000
 Portfolio port:   3001
+ES host:          aws-smes-affinity-prod.gabriels.net (server-side only, not reachable from browser)
 ```
 
 ---
 
-*Last updated: 2026-06-03 — Jeya*
+*Last updated: 2026-06-05 — Jeya*
