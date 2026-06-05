@@ -166,6 +166,11 @@ export default function Contacts() {
     queryKey: ['contacts', 'sources'],
     queryFn: () => vApi.getSources(),
     staleTime: 5 * 60 * 1000,
+    // GET /api/contacts/lookup/sources is a .NET endpoint that isn't built
+    // yet (see docs/api/BACKEND_BRIEF.md — marked ❌). Until it ships we
+    // fall back to SOURCE_OPTIONS below; don't retry the 404 three times
+    // and spam the console — one expected miss is enough.
+    retry: false,
   });
   const sourceOptions = sourceDefs?.map(s => s.key) ?? SOURCE_OPTIONS;
   // Local overlay state — until vApi.updateContact / deleteContact ship.
