@@ -975,8 +975,15 @@ export default function Contacts() {
           <ClientBoard
             contacts={pipelineBase}
             search={search}
+            activities={activities}
+            allTags={allTags}
             onChangeStatus={(id, next) => changeStatus(id, next)}
             onClickContact={(c) => navigate('/contacts/' + c.id)}
+            onQuickAction={(c, k) => onQuickAction(c as unknown as ContactRow, k)}
+            onUpdateTags={updateTagsForContact}
+            onAddTag={addTag}
+            onEdit={(c) => setFormModal({ mode: 'edit', contact: c as unknown as ContactRow })}
+            onDelete={(c) => setDelContact(c as unknown as ContactRow)}
           />
         </div>
       )}

@@ -18,12 +18,27 @@
 // and the inline group reveal (.kb-card-person-list).
 
 import { useMemo, useState, useRef, useEffect } from 'react';
-import { Ic } from './Ic';
+import { Ic, ActIc } from './Ic';
 import PhI from './PhI';
-import { ACTIVE_STATUSES, KB_DEF, KB_SORTS } from '../lib/constants';
-import { sColor, sortC } from '../lib/helpers';
+import Tip from './Tip';
+import QuickActions from './QuickActions';
+import TagIconBtn from './TagIconBtn';
+import { ACTIVE_STATUSES, ACTIVE_THRESHOLDS, ACT_TYPE_TO_KEY, KB_DEF, KB_SORTS } from '../lib/constants';
+import { sColor, sortC, fmtD, daysSince } from '../lib/helpers';
+import type { ActivityMap, ActivityRow } from './dashboard/ScheduleSection';
 
 interface GroupPerson { id: string; name?: string; role?: string; phone1?: string; phone1Type?: string; company?: string }
+
+type QAKey = 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task';
+
+// Most-recent completed activity — mirrors List/Grid/Dashboard getLastAction.
+function getLastAction(cid: string, activities?: ActivityMap): ActivityRow | null {
+  const ca = activities?.[cid]; if (!ca || !ca.length) return null;
+  return [...ca].filter((a) => a.status !== 'planned').sort((a, b) => {
+    const at = a.dt || a.d || ''; const bt = b.dt || b.d || '';
+    return bt.localeCompare(at);
+  })[0] || null;
+}
 
 interface BoardContact {
   id: string;
@@ -45,6 +60,14 @@ export interface ClientBoardProps {
   search?: string;
   onChangeStatus: (id: string, newStatus: string) => void;
   onClickContact: (c: BoardContact) => void;
+  // Row-4 footer (Last Action + hover action cluster) — same wiring as Grid.
+  activities?: ActivityMap;
+  allTags?: string[];
+  onQuickAction?: (c: BoardContact, action: QAKey) => void;
+  onUpdateTags?: (contactId: string, tags: string[]) => void;
+  onAddTag?: (tag: string) => void;
+  onEdit?: (c: BoardContact) => void;
+  onDelete?: (c: BoardContact) => void;
 }
 
 const ACTIVE = ACTIVE_STATUSES as readonly string[];
@@ -61,7 +84,7 @@ const EXIT_OPTS: { label: string; status: string; color: string }[] = [
   { label: 'None',     status: 'None',     color: '#cbd5e1' },
 ];
 
-export default function ClientBoard({ contacts, search = '', onChangeStatus, onClickContact }: ClientBoardProps) {
+export default function ClientBoard({ contacts, search = '', onChangeStatus, onClickContact, activities, allTags, onQuickAction, onUpdateTags, onAddTag, onEdit, onDelete }: ClientBoardProps) {
   const [did, setDid] = useState<string | null>(null);   // id being dragged
   const [oc,  setOc]  = useState<string | null>(null);   // column under cursor
   const [jd,  setJd]  = useState<string | null>(null);   // just-dropped (flash)
@@ -182,6 +205,30 @@ export default function ClientBoard({ contacts, search = '', onChangeStatus, onC
             {c.source && <span className="kb-card-tag" style={{ background: accent + '14', color: accent }}>{c.source}</span>}
           </div>
         )}
+        {/* Row 4 — Last Action (red when overdue) + hover-reveal action cluster (Grid-style). */}
+        {(() => {
+          const la = getLastAction(c.id, activities);
+          const lastStr = la ? la.d : ((c as { lastContact?: string }).lastContact || '');
+          const th = ACTIVE_THRESHOLDS[c.status || ''];
+          const days = daysSince(la ? la.d : (c as { lastContact?: string }).lastContact);
+          const overdue = th != null && days != null && days >= th;
+          return (
+            <div className="kb-card-foot" style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 5, marginTop: 8, minHeight: 18 }}>
+              <span onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction?.(c, ACT_TYPE_TO_KEY[la.t] as QAKey); }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0, overflow: 'hidden', fontSize: 11, lineHeight: '18px', color: overdue ? '#dc2626' : '#94a3b8', cursor: la ? 'pointer' : 'default' }}>
+                <span style={{ display: 'inline-flex', flexShrink: 0, width: 13, height: 13, color: overdue ? '#dc2626' : '#b0b8c4' }}><ActIc type={la ? la.t : 'Created'} size={13} style={{ color: 'currentColor' }} /></span>
+                <span style={{ flexShrink: 0 }}>{lastStr ? fmtD(lastStr) : '—'}</span>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: overdue ? '#dc2626' : '#cbd5e1' }}>{la ? (la.sub || la.t) : 'No activity'}</span>
+              </span>
+              <div className="kb-card-actions" onClick={(e) => e.stopPropagation()} style={{ position: 'absolute', right: 0, bottom: 0, display: 'flex', alignItems: 'center', gap: 4 }}>
+                {onQuickAction && <QuickActions contact={c} onAction={(ct, key) => onQuickAction(ct, key)} />}
+                {onUpdateTags && <TagIconBtn contact={c as { id: string; tags?: string[] }} allTags={allTags || []} onUpdate={onUpdateTags} onAddTag={onAddTag} />}
+                {onEdit && <Tip text="Edit" pos="top"><button className="aicon" onClick={() => onEdit(c)}><Ic name="Edit" size={13} /></button></Tip>}
+                {onDelete && <Tip text="Delete" pos="top"><button className="aicon aicon-danger" onClick={() => onDelete(c)}><Ic name="Trash" size={13} /></button></Tip>}
+              </div>
+            </div>
+          );
+        })()}
         {isGroup && open && subPeople.length > 0 && (
           <div className="kb-card-person-list">
             {subPeople.map((p) => (

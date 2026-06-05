@@ -85,6 +85,9 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .kb-col-status .kb-cards.scrolled::before,.kb-col-general .kb-cards.scrolled::before,.kb-col-import .kb-cards.scrolled::before{content:"";position:sticky;top:0;left:0;right:0;height:6px;margin-bottom:-6px;z-index:0;background:linear-gradient(to bottom,rgba(15,23,42,.10),rgba(15,23,42,0));pointer-events:none;flex-shrink:0}
 .kb-cards::-webkit-scrollbar{width:6px}.kb-cards::-webkit-scrollbar-track{background:transparent}.kb-cards::-webkit-scrollbar-thumb{background:transparent;border-radius:3px}.kb-col.show-scroll .kb-cards::-webkit-scrollbar-thumb{background:rgba(148,163,184,.22)}.kb-col.show-scroll .kb-cards::-webkit-scrollbar-thumb:hover{background:rgba(148,163,184,.55)}
 .kb-card{background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:8px 12px;cursor:grab;transition:border-color .15s,box-shadow .15s;user-select:none}.kb-card:active{cursor:grabbing}.kb-card-name{cursor:pointer}
+/* Row-4 action cluster — hidden until the card is hovered (like the Grid card). A short gradient masks the Last Action text behind it. */
+.kb-card-actions{opacity:0;transition:opacity .12s;background:linear-gradient(90deg,transparent,#fff 28%);padding-left:26px}
+.kb-card:hover .kb-card-actions{opacity:1}
 .kb-card:hover{border-color:var(--kb-col,#a78bfa);box-shadow:0 2px 8px var(--kb-col-shadow,rgba(139,92,246,.1))}
 .kb-card-grp::before{content:"";position:absolute;inset:-6px}.kb-card-grp:hover{color:#8b5cf6 !important}
 .cf-person-trigger:hover .cf-person-av-ini,.cf-person-trigger.active .cf-person-av-ini{color:var(--primary)}
