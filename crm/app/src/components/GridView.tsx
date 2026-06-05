@@ -162,6 +162,14 @@ export function GridCard(props: GridCardProps) {
         : daysNum}
     </span>
   );
+  // Status swatch in the gutter on the name line (pipeline) — restores a
+  // per-card status indicator (most useful in the lens/search column where
+  // statuses mix). The days count sits below it on the email line.
+  const statusBox = !pipeline ? null : (
+    <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, display: 'flex', alignItems: 'center' }}>
+      <span style={{ width: 9, height: 9, borderRadius: 2, background: cStatus ? sColor(cStatus) : '#cbd5e1', display: 'block', flexShrink: 0 }} />
+    </span>
+  );
 
   return (
     <div
@@ -189,10 +197,10 @@ export function GridCard(props: GridCardProps) {
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="gc-name" style={{ display: 'flex', alignItems: 'center', gap: 2, lineHeight: 1.3, ...(pipeline ? { position: 'relative', paddingLeft: 19 } : {}) }}>
-            {/* Pipeline: days-since count in the left gutter, aligned under the
-                phone / last-action icons; name indented to align with the
-                phone number. */}
-            {daysGutter}
+            {/* Pipeline: status swatch in the gutter (name line); the days count
+                sits below it on the email line. Name indented to align with
+                the phone number. */}
+            {statusBox}
             <span className="cname-name" onClick={() => onViewContact(c)} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, transition: 'color .12s', cursor: 'pointer' }}>{dispName}</span>
             {isGroup && (
               <span
@@ -208,7 +216,14 @@ export function GridCard(props: GridCardProps) {
                 icons revealed on hover, overlaid with a fade-mask. */}
             {pipeline && <div className="gc-actions gc-actions-bare" onClick={stop} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, display: 'flex', alignItems: 'center' }}>{actionBtns}</div>}
           </div>
-          <div className="gc-email" style={{ lineHeight: 1.3, ...(pipeline ? { paddingLeft: 19 } : {}) }}>{dispSub}</div>
+          {pipeline ? (
+            <div className="gc-email" style={{ lineHeight: 1.3, position: 'relative', paddingLeft: 19 }}>
+              {daysGutter}
+              <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dispSub}</span>
+            </div>
+          ) : (
+            <div className="gc-email" style={{ lineHeight: 1.3 }}>{dispSub}</div>
+          )}
         </div>
       </div>
 
