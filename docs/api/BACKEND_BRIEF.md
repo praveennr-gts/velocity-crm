@@ -65,7 +65,27 @@ VITE_DOTNET_API_TARGET=http://172.18.56.46:5100
 - **Single PostgreSQL DB** (`velocity` on `localhost:5432`)
 - Both .NET (Dapper) and Fastify (Drizzle ORM) read/write the **same physical tables**
 - .NET **owns** schema migrations — `MigrationRunner.cs` applies SQL files from `dotnet-api/src/VelocityCRM.Data/Migrations/`
-- Elasticsearch is **not in active use** — contacts now read from PostgreSQL. ES config is kept for future Phase 3 sync layer
+
+### ⚠️ Elasticsearch — CRITICAL: what uses it and what does NOT
+
+**Contacts → PostgreSQL only. ES is NOT used for contacts.**
+
+| Feature | Data source | ES involved? |
+|---|---|---|
+| `GET /api/contacts` | PostgreSQL via .NET | ❌ NO |
+| `GET /api/contacts/:id` | PostgreSQL via .NET | ❌ NO |
+| `PATCH /api/contacts/:id` | PostgreSQL via .NET | ❌ NO |
+| `GET /api/contacts/lookup/sources` | PostgreSQL distinct query | ❌ NO |
+| `GET /api/contacts/lookup/tags` | PostgreSQL distinct query | ❌ NO |
+| `GET /api/people` | PostgreSQL via Fastify | ❌ NO |
+| `GET /api/activities` | PostgreSQL via Fastify | ❌ NO |
+| `GET /api/listings` | **Elasticsearch** (`aws-smes-affinity-prod.gabriels.net`) | ✅ YES |
+
+**`agents.external_id` is NOT used for contact queries.** Contacts are scoped by `agents.id` (UUID) and `organizations.id` (UUID) directly in PostgreSQL. The legacy ES `idAgent` filter no longer applies to contacts.
+
+**ES is only used for Listings** (Phase 2). The ES host is `http://aws-smes-affinity-prod.gabriels.net` — accessible from the staging server only (hostname added to `/etc/hosts` on 172.18.56.46). ES_URL at `http://172.18.1.63:9200` is the contacts ES (legacy, development only) — do not reference it for any new feature.
+
+**When reviewing a PR:** if you see any contact endpoint referencing ES, `getAgentExternalId`, `ES_CONTACTS_INDEX`, or `esSearch/esGet` — flag it. Those patterns are legacy and should not appear in new contact code.
 
 ---
 
