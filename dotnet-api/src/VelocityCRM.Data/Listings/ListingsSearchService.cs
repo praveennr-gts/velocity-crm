@@ -75,15 +75,78 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
     }
 
     public Task<ListingSearchResult> SearchSoldListingsAsync(
-        string esUrl, string alias, string agentLegacyId,
+        string esUrl, string alias, string accountHierarchy,
         ListingSearchParams p, CancellationToken ct = default)
     {
         var query = BuildQuery(p,
-            new { term  = new { account = agentLegacyId } },
-            new { term  = new { @meta_marketStatus = "Sold" } }
+            new { term = new { account = accountHierarchy } },
+            new { term = new { @meta_marketStatus = "Sold" } }
         );
         return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
     }
+
+    public Task<ListingSearchResult> SearchMlsListingsAsync(
+        string esUrl, string alias, string accountHierarchy,
+        ListingSearchParams p, CancellationToken ct = default)
+    {
+        var rootId = accountHierarchy.Split('/').FirstOrDefault() ?? accountHierarchy;
+        var query  = BuildQuery(p,
+            new { prefix = new { account = rootId + "/" } },
+            new { term   = new { @meta_dataSourceType = "Local MLS Listings" } }
+        );
+        return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
+    }
+
+    public Task<ListingSearchResult> SearchSharedListingsAsync(
+        string esUrl, string alias, string agentLegacyId,
+        ListingSearchParams p, CancellationToken ct = default)
+    {
+        var query = BuildQuery(p, new
+        {
+            nested = new
+            {
+                path  = "meta",
+                query = new { term = new { @meta_idAgentsShared = agentLegacyId } },
+            }
+        });
+        return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
+    }
+
+    public Task<ListingSearchResult> SearchContractListingsAsync(
+        string esUrl, string alias, string accountHierarchy,
+        ListingSearchParams p, CancellationToken ct = default)
+    {
+        var query = BuildQuery(p,
+            new { term = new { account = accountHierarchy } },
+            new
+            {
+                terms = new
+                {
+                    @meta_marketStatus = new[] { "Under Contract", "Contract Pending" }
+                }
+            }
+        );
+        return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
+    }
+
+    public Task<ListingSearchResult> SearchOfflineListingsAsync(
+        string esUrl, string offlineAlias, string accountHierarchy,
+        ListingSearchParams p, CancellationToken ct = default)
+    {
+        var rootId = accountHierarchy.Split('/').FirstOrDefault() ?? accountHierarchy;
+        var query  = BuildQuery(p, new { prefix = new { account = rootId + "/" } });
+        return SearchAsync(esUrl, offlineAlias, query, p.From, p.Size, ct);
+    }
+
+    public ListingSearchFilters GetSearchFilters() => new()
+    {
+        PropertyTypes  = ["Condominium", "Single Family", "Townhouse", "Co-op", "Multi-Family",
+                          "Land", "Commercial", "Rental", "Other"],
+        MarketStatuses = ["Available", "Sold", "Under Contract", "Contract Pending",
+                          "Rented", "Back on Market", "Temporarily Off Market"],
+        Channels       = ["Sales", "Rental"],
+        DataSources    = ["Broker Listings", "Local MLS Listings"],
+    };
 
     public async Task<ListingDocument?> GetByIdAsync(
         string esUrl, string alias, string listingId,

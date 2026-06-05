@@ -14,11 +14,34 @@ public interface IListingsSearchService
 
     /// <summary>Search sold listings (ViewSoldListings).</summary>
     Task<ListingSearchResult> SearchSoldListingsAsync(
+        string esUrl, string alias, string accountHierarchy,
+        ListingSearchParams p, CancellationToken ct = default);
+
+    /// <summary>Search MLS listings (ViewMlsListings) — dataSourceType = Local MLS Listings.</summary>
+    Task<ListingSearchResult> SearchMlsListingsAsync(
+        string esUrl, string alias, string accountHierarchy,
+        ListingSearchParams p, CancellationToken ct = default);
+
+    /// <summary>Search listings shared with the agent (ViewSharedListings).</summary>
+    Task<ListingSearchResult> SearchSharedListingsAsync(
         string esUrl, string alias, string agentLegacyId,
+        ListingSearchParams p, CancellationToken ct = default);
+
+    /// <summary>Search under-contract listings (ViewContractSignedListings).</summary>
+    Task<ListingSearchResult> SearchContractListingsAsync(
+        string esUrl, string alias, string accountHierarchy,
+        ListingSearchParams p, CancellationToken ct = default);
+
+    /// <summary>Search offline/pocket listings — uses the offline alias.</summary>
+    Task<ListingSearchResult> SearchOfflineListingsAsync(
+        string esUrl, string offlineAlias, string accountHierarchy,
         ListingSearchParams p, CancellationToken ct = default);
 
     /// <summary>Get full listing detail by ES document ID.</summary>
     Task<ListingDocument?> GetByIdAsync(
         string esUrl, string alias, string listingId,
         CancellationToken ct = default);
+
+    /// <summary>Get available search filter options (property types, market statuses).</summary>
+    ListingSearchFilters GetSearchFilters();
 }

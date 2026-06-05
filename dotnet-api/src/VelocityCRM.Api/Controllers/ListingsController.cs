@@ -45,51 +45,67 @@ public class ListingsController(
     // ── Listing search ─────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Search listings. view=mine|company|sold (default: mine).
+    /// Search listings.
+    /// view = mine | company | sold | mls | shared | contract | offline (default: mine).
     /// </summary>
     [HttpGet]
     [ProducesResponseType(typeof(ListingSearchResult), 200)]
-    [ProducesResponseType(400)]
     [ProducesResponseType(503)]
     public async Task<IActionResult> List(
-        [FromQuery] string  view      = "mine",
-        [FromQuery] int     from      = 0,
-        [FromQuery] int     to        = 20,
-        [FromQuery] string? keyword   = null,
-        [FromQuery] string? status    = null,
-        [FromQuery] double? priceMin  = null,
-        [FromQuery] double? priceMax  = null,
-        [FromQuery] int?    beds      = null,
-        [FromQuery] string? orderBy   = "dateAdded",
-        [FromQuery] bool    asc       = false)
+        [FromQuery] string  view         = "mine",
+        [FromQuery] int     from         = 0,
+        [FromQuery] int     to           = 20,
+        [FromQuery] string? keyword      = null,
+        [FromQuery] string? status       = null,
+        [FromQuery] double? priceMin     = null,
+        [FromQuery] double? priceMax     = null,
+        [FromQuery] int?    beds         = null,
+        [FromQuery] int?    baths        = null,
+        [FromQuery] double? sqftMin      = null,
+        [FromQuery] double? sqftMax      = null,
+        [FromQuery] string? propertyType = null,
+        [FromQuery] string? orderBy      = "dateAdded",
+        [FromQuery] bool    asc          = false)
     {
         var ctx = await ResolveEsContext();
         if (ctx is null || string.IsNullOrEmpty(ctx.EsUrl) || string.IsNullOrEmpty(ctx.EsListingsAlias))
-            return StatusCode(503, new { error = "Elasticsearch not configured for this organisation. Contact your administrator." });
+            return StatusCode(503, new { error = "Elasticsearch not configured for this organisation." });
 
         var p = new ListingSearchParams
         {
             From = from, Size = Math.Max(1, to - from),
             Search = keyword, Status = status,
             PriceMin = priceMin, PriceMax = priceMax,
-            Beds = beds, OrderBy = orderBy, Asc = asc,
+            Beds = beds, Baths = baths,
+            SqFtMin = sqftMin, SqFtMax = sqftMax,
+            PropertyType = propertyType,
+            OrderBy = orderBy, Asc = asc,
         };
 
-        // For "mine" and "sold" views, the ES `account` field holds the
-        // full hierarchy (e.g. "170/165/2/169/82268/82278"). Use that to
-        // scope to the agent's office.  Company view uses a prefix on the
-        // root account group.
-        var hierarchy = ctx.AccountHierarchy ?? "";
+        var hierarchy  = ctx.AccountHierarchy  ?? "";
+        var agentId    = ctx.AgentLegacyId     ?? "";
+        var listAlias  = ctx.EsListingsAlias   ?? "";
+        var offAlias   = ctx.EsOfflineAlias    ?? "offline-listings";
+
         ListingSearchResult result = view switch
         {
-            "company" => await search.SearchCompanyListingsAsync(ctx.EsUrl, ctx.EsListingsAlias, hierarchy, p),
-            "sold"    => await search.SearchSoldListingsAsync(ctx.EsUrl, ctx.EsListingsAlias, hierarchy, p),
-            _         => await search.SearchAgentListingsAsync(ctx.EsUrl, ctx.EsListingsAlias, hierarchy, p),
+            "company"  => await search.SearchCompanyListingsAsync(ctx.EsUrl, listAlias, hierarchy, p),
+            "sold"     => await search.SearchSoldListingsAsync(ctx.EsUrl, listAlias, hierarchy, p),
+            "mls"      => await search.SearchMlsListingsAsync(ctx.EsUrl, listAlias, hierarchy, p),
+            "shared"   => await search.SearchSharedListingsAsync(ctx.EsUrl, listAlias, agentId, p),
+            "contract" => await search.SearchContractListingsAsync(ctx.EsUrl, listAlias, hierarchy, p),
+            "offline"  => await search.SearchOfflineListingsAsync(ctx.EsUrl, offAlias, hierarchy, p),
+            _          => await search.SearchAgentListingsAsync(ctx.EsUrl, listAlias, hierarchy, p),
         };
 
         result.From = from;
         return Ok(result);
     }
+
+    /// <summary>Available filter options for the listing search UI.</summary>
+    [HttpGet("search-filters")]
+    [ProducesResponseType(typeof(ListingSearchFilters), 200)]
+    public IActionResult SearchFilters() => Ok(search.GetSearchFilters());
 
     /// <summary>Get single listing by ES document ID.</summary>
     [HttpGet("{id}")]

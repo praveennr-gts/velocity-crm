@@ -132,3 +132,11 @@ public class ListingSearchResult
     public int                  From     { get; set; }
     public List<ListingDocument> Items   { get; set; } = [];
 }
+
+public class ListingSearchFilters
+{
+    public List<string> PropertyTypes  { get; set; } = [];
+    public List<string> MarketStatuses { get; set; } = [];
+    public List<string> Channels       { get; set; } = [];
+    public List<string> DataSources    { get; set; } = [];
+}
