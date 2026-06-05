@@ -4,6 +4,8 @@ import PageToolbar from './components/PageToolbar';
 import Dashboard from './pages/Dashboard';
 import Contacts from './pages/Contacts';
 import ContactDetail from './pages/ContactDetail';
+import Listings from './pages/Listings';
+import ListingDetail from './pages/ListingDetail';
 import SocialMarketing from './pages/SocialMarketing';
 import Inbox from './pages/Inbox';
 import Login from './pages/Login';
@@ -43,6 +45,8 @@ export default function App() {
       <Route path="/marketing"        element={<Navigate to="/marketing/social" replace />} />
       <Route path="/marketing/social" element={<Protected><Shell title="Social Media"><SocialMarketing /></Shell></Protected>} />
       <Route path="/websites"         element={<Protected><Shell title="Websites"><Placeholder name="Websites" description="Agent website + property websites. Templates, domains, and live previews." /></Shell></Protected>} />
+      <Route path="/listings"    element={<Protected><Shell title="Listings"><Listings /></Shell></Protected>} />
+      <Route path="/listings/:id" element={<Protected><Shell title="Listing" hideToolbar><ListingDetail /></Shell></Protected>} />
       <Route path="/company"          element={<Protected><Shell title="Company"><Placeholder name="Company" description="Brokerage settings, agents, and shared listings." /></Shell></Protected>} />
       <Route path="/account"          element={<Protected><Shell title="Account"><Placeholder name="Account" description="Profile, billing, integrations, and notification preferences." /></Shell></Protected>} />
       <Route path="/help"             element={<Protected><Shell title="Help"><Placeholder name="Help" description="Documentation, support, and the in-app tour." /></Shell></Protected>} />
