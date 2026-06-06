@@ -195,7 +195,7 @@ export default function ClientBoard(props: ClientBoardProps) {
     const open = exp[lane.key];
     const vis = open ? full : full.slice(0, 15);
     return (
-      <div key={lane.key} className={'kb-col ' + (isContacts ? 'kb-col-nostatus' : 'kb-col-status')}>
+      <div key={lane.key} className="kb-col kb-col-status">
         <div className="kb-hdr">
           {isContacts
             ? <span style={{ color: '#94a3b8', display: 'flex' }}><Ic name="TabUser" size={13} /></span>
