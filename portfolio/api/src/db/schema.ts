@@ -46,9 +46,10 @@ export const users = portfolio.table('users', {
   brokerAssociationId:    text('broker_association_id'),
   brokerAssociationEmail: text('broker_association_email'),
   // PII — stored encrypted; application layer handles encryption/decryption.
-  // emailHash is a plain SHA-256 hex used for matching without decryption.
+  // emailHash: SHA-256 bytes of lowercase email for lookup without decryption.
+  // passwordHash: stored as text (bcrypt/argon2 output is an ASCII string).
   emailHash:              bytea('email_hash'),
-  passwordHash:           bytea('password_hash'),
+  passwordHash:           text('password_hash'),
   usernameEncrypted:      bytea('username_encrypted'),
   passwordEncrypted:      bytea('password_encrypted'),
   emailEncrypted:         bytea('email_encrypted'),
