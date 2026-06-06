@@ -420,22 +420,26 @@ export default function ActiveClientsSection({
                     ...DB_TD, ...(rowLast ? tdMidL : {}),
                     textAlign: 'center', fontVariantNumeric: 'tabular-nums',
                     fontWeight: 600, color: daysColor,
-                    cursor: isOverdue ? 'pointer' : 'default',
+                    cursor: days != null ? 'pointer' : 'default',
                     transition: 'color .15s',
                   }}
-                    onMouseEnter={(e) => { if (isOverdue) e.currentTarget.style.color = '#5a52e0'; }}
-                    onMouseLeave={(e) => { if (isOverdue) e.currentTarget.style.color = daysColor; }}>
+                    onMouseEnter={(e) => { if (days != null) e.currentTarget.style.color = '#5a52e0'; }}
+                    onMouseLeave={(e) => { if (days != null) e.currentTarget.style.color = daysColor; }}>
                     {(() => {
-                      const txt = days == null ? '—' : days;
-                      if (!isOverdue) return txt;
+                      if (days == null) return '—';
                       const unit = threshold === 1 ? 'Day' : 'Days';
+                      // Mirror the Client Pipeline gutter tip exactly: when overdue,
+                      // the action-cadence warning (red header + "Update Status
+                      // Accordingly"); otherwise the neutral "N days since last
+                      // action" context. Previously the dashboard showed a tip ONLY
+                      // when overdue (red) — non-red counts had no hover tip.
                       const tipBody = (
                         <div style={{ textAlign: 'center' }}>
-                          <div style={{ color: sColor(cStatus), fontWeight: 500 }}>{`${cStatus} Clients Require Action Within ${threshold} ${unit}`}</div>
-                          <div style={{ marginTop: 6 }}>Update Status Accordingly</div>
+                          {threshold != null && <div style={{ color: isOverdue ? '#dc2626' : sColor(cStatus), fontWeight: 500 }}>{`${cStatus} Clients Require Action Within ${threshold} ${unit}`}</div>}
+                          <div style={{ marginTop: threshold != null ? 6 : 0 }}>{isOverdue ? 'Update Status Accordingly' : `${days} ${days === 1 ? 'day' : 'days'} since last action`}</div>
                         </div>
                       );
-                      return <Tip text={tipBody} pos="top" persistent portal tipStyle={{ padding: '9px 12px', fontSize: 12 }}>{String(txt)}</Tip>;
+                      return <Tip text={tipBody} pos="top" persistent portal tipStyle={{ padding: '9px 12px', fontSize: 12 }}>{String(days)}</Tip>;
                     })()}
                   </td>
                   <td style={{ ...DB_TD, ...(rowLast ? tdLastL : tdLast) }}>
