@@ -860,7 +860,31 @@ export default function Contacts() {
       <div style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', flexShrink: 0 }}>
         {viewSwitch}
         <div style={{ flex: 1, textAlign: 'center' }}>
-          <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{fl.length} Contact{fl.length !== 1 ? 's' : ''}</span>
+          {(() => {
+            // Count title. The number reflects what each view actually shows:
+            //  • List/Grid → fl (status/type/tags/source/search filtered).
+            //  • Pipeline → contacts whose status lands in a visible lane
+            //    (the pipeline defaults to the Active-Clients statuses even
+            //    when no explicit filter is set, so fl's total would be wrong).
+            // The noun reads "Active Clients" only when the effective status
+            // selection IS exactly the Active Clients preset; otherwise
+            // "Contacts". Same rule across all three views.
+            const effSel = view === 'pipeline' ? pipelineStatusSel : statusFilter;
+            const isActivePreset = effSel.length === ACTIVE_STATUSES.length && ACTIVE_STATUSES.every((s) => effSel.includes(s));
+            let n: number;
+            if (view === 'pipeline') {
+              const q = search.trim();
+              n = pipelineBase.filter((c) => {
+                const st = (c as { status?: string }).status || '';
+                if (!st) return pipelineStatusSel.includes('None') || !!q;
+                return pipelineStatusSel.includes(st);
+              }).length;
+            } else {
+              n = fl.length;
+            }
+            const noun = isActivePreset ? 'Active Client' : 'Contact';
+            return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} {noun}{n !== 1 ? 's' : ''}</span>;
+          })()}
         </div>
         <div style={{ minWidth: 130, display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
           {/* Grid + Pipeline have no column headers, so a single sort dropdown
