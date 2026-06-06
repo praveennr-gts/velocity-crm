@@ -16,7 +16,7 @@
 // Status field) or by adding that lane (filter, or drop onto its ghost). The
 // card is the reused GridCard with the avatar hidden.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Ic } from './Ic';
 import { GridCard, type GridViewProps } from './GridView';
 import { ACTIVE_STATUSES } from '../lib/constants';
@@ -55,6 +55,10 @@ export default function ClientBoard(props: ClientBoardProps) {
   const [oc,  setOc]  = useState<string | null>(null);   // lane under cursor
   const [jd,  setJd]  = useState<string | null>(null);   // just-dropped (flash)
   const [exp, setExp] = useState<Record<string, boolean>>({});
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  // How many columns the board can show at a comfortable width — used to pad
+  // the real lanes with subtle filler columns so the board fills the width.
+  const [fillCount, setFillCount] = useState(4);
 
   const q = search.trim().toLowerCase();
   const searching = q.length > 0;
@@ -75,6 +79,19 @@ export default function ClientBoard(props: ClientBoardProps) {
     return () => { cols.forEach((c) => { c.removeEventListener('mouseenter', enter); c.removeEventListener('mouseleave', leave); clearTimeout(hoverT.get(c)); clearTimeout(scrollT.get(c)); const cards = c.querySelector('.kb-cards'); if (cards) cards.removeEventListener('scroll', onScroll); }); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contacts, statusFilter, q, exp]);
+
+  // Measure the board and decide how many columns comfortably fill its width
+  // (~one per 460px lane + 12px gap, minus the 41px side padding). Re-measures
+  // on resize so the filler count tracks the monitor / window size.
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const compute = () => setFillCount(Math.max(1, Math.round((el.clientWidth - 29) / 472)));
+    compute();
+    const ro = new ResizeObserver(compute);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const matchQ = (c: ContactRow): boolean => {
     if (!q) return true;
@@ -229,9 +246,16 @@ export default function ClientBoard(props: ClientBoardProps) {
     );
   };
 
+  // Subtle, empty filler columns to pad the real lanes out to the board width
+  // (no header text — purely a placeholder so the board reads as a full grid).
+  const fillers = Math.max(0, fillCount - lanes.length);
+
   return (
-    <div className="kb-wrap kb-pipeline">
+    <div ref={wrapRef} className="kb-wrap kb-pipeline">
       {lanes.map((lane) => (lane.kind === 'ghost' ? renderGhost(lane) : renderReal(lane)))}
+      {Array.from({ length: fillers }).map((_, i) => (
+        <div key={'filler-' + i} className="kb-col kb-col-filler" aria-hidden="true"><div className="kb-hdr" /></div>
+      ))}
     </div>
   );
 }
