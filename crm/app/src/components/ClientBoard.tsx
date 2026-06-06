@@ -16,7 +16,7 @@
 // Status field) or by adding that lane (filter, or drop onto its ghost). The
 // card is the reused GridCard with the avatar hidden.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Ic } from './Ic';
 import { GridCard, type GridViewProps } from './GridView';
 import { ACTIVE_STATUSES } from '../lib/constants';
@@ -59,6 +59,22 @@ export default function ClientBoard(props: ClientBoardProps) {
   const q = search.trim().toLowerCase();
   const searching = q.length > 0;
   const hasFilter = statusFilter.length > 0;
+
+  // Reveal a column's (subtle) vertical scrollbar on hover / while scrolling
+  // and hide it otherwise, so the full-height columns scroll independently —
+  // mirrors the Sync Contacts board.
+  useEffect(() => {
+    const cols = document.querySelectorAll('.kb-pipeline .kb-col');
+    const hoverT = new Map<Element, number>();
+    const scrollT = new Map<Element, number>();
+    const canScroll = (c: Element) => { const cards = c.querySelector('.kb-cards'); return !!cards && cards.scrollHeight > cards.clientHeight + 1; };
+    const enter = (e: Event) => { const c = e.currentTarget as Element; if (!canScroll(c)) return; clearTimeout(hoverT.get(c)); hoverT.set(c, window.setTimeout(() => c.classList.add('show-scroll'), 500)); };
+    const leave = (e: Event) => { const c = e.currentTarget as Element; clearTimeout(hoverT.get(c)); c.classList.remove('show-scroll'); };
+    const onScroll = (e: Event) => { const cards = e.currentTarget as Element; const col = cards.closest('.kb-col'); if (!col) return; col.classList.add('show-scroll'); clearTimeout(scrollT.get(col)); scrollT.set(col, window.setTimeout(() => { if (!col.matches(':hover')) col.classList.remove('show-scroll'); }, 800)); };
+    cols.forEach((c) => { c.addEventListener('mouseenter', enter); c.addEventListener('mouseleave', leave); const cards = c.querySelector('.kb-cards'); if (cards) cards.addEventListener('scroll', onScroll, { passive: true }); });
+    return () => { cols.forEach((c) => { c.removeEventListener('mouseenter', enter); c.removeEventListener('mouseleave', leave); clearTimeout(hoverT.get(c)); clearTimeout(scrollT.get(c)); const cards = c.querySelector('.kb-cards'); if (cards) cards.removeEventListener('scroll', onScroll); }); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contacts, statusFilter, q, exp]);
 
   const matchQ = (c: ContactRow): boolean => {
     if (!q) return true;
