@@ -52,6 +52,7 @@ import QuickActions from '../components/QuickActions';
 import TagIconBtn from '../components/TagIconBtn';
 import ClientBoard from '../components/ClientBoard';
 import GridView from '../components/GridView';
+import SortMenu from '../components/SortMenu';
 import { StatusCell, MultiCell, SourceCell } from '../components/cells';
 import { StatusFilter, MultiFilter, SearchBox, type SbContact, type SearchResult } from '../components/filters';
 import ActivityModal from '../components/modals/ActivityModal';
@@ -856,7 +857,19 @@ export default function Contacts() {
         <div style={{ flex: 1, textAlign: 'center' }}>
           <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{fl.length} Contact{fl.length !== 1 ? 's' : ''}</span>
         </div>
-        <div style={{ width: 130, display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
+        <div style={{ minWidth: 130, display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
+          {/* Grid + Pipeline have no column headers, so a single sort dropdown
+              here drives the shared URL sort (List uses its headers; all three
+              stay in sync). Just Name + Last Action — the two that matter for
+              working an active board. */}
+          {(view === 'grid' || view === 'pipeline') && (
+            <SortMenu
+              options={[{ key: 'name', label: 'Name' }, { key: 'lastContact', label: 'Last Action' }]}
+              sortKey={sortKey}
+              sortDir={sortDir}
+              onChange={(k, dir) => update({ sort: k === 'name' ? null : k, dir: dir === 'asc' ? null : 'desc' })}
+            />
+          )}
           <Tip text="Add Contact" pos="top">
             <button className="vbtn on vbtn-add" onClick={() => setFormModal({ mode: 'create' })}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -980,6 +993,8 @@ export default function Contacts() {
           <ClientBoard
             contacts={pipelineBase}
             search={search}
+            sortKey={sortKey}
+            sortDir={sortDir}
             activities={activities}
             onViewContact={(c) => navigate('/contacts/' + c.id)}
             onViewPerson={(cid, personId) => navigate('/contacts/' + cid, { state: { scrollToPerson: personId } })}

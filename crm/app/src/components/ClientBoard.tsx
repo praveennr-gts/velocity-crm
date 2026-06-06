@@ -14,8 +14,8 @@
 import { useMemo, useState, useRef, useEffect } from 'react';
 import { Ic } from './Ic';
 import { GridCard, type GridViewProps } from './GridView';
-import { ACTIVE_STATUSES, KB_DEF, KB_SORTS } from '../lib/constants';
-import { sColor, sortC } from '../lib/helpers';
+import { ACTIVE_STATUSES } from '../lib/constants';
+import { sColor } from '../lib/helpers';
 import type { ContactRow } from './dashboard/ScheduleSection';
 
 interface GroupPerson { id: string; name?: string; company?: string }
@@ -37,10 +37,14 @@ const EXIT_OPTS: { label: string; status: string; color: string }[] = [
 // does (forwarded straight through) plus the pipeline's search query.
 export interface ClientBoardProps extends GridViewProps {
   search?: string;
+  // The board mirrors the shared List/Grid sort (URL-backed). The toolbar
+  // dropdown offers Name + Last Action; every column sorts by the same key.
+  sortKey?: string;
+  sortDir?: 'asc' | 'desc';
 }
 
 export default function ClientBoard(props: ClientBoardProps) {
-  const { contacts, search = '', onChangeStatus } = props;
+  const { contacts, search = '', onChangeStatus, sortKey = 'name', sortDir = 'asc', activities } = props;
   const [did, setDid] = useState<string | null>(null);   // id being dragged
   const [oc,  setOc]  = useState<string | null>(null);   // column under cursor
   const [jd,  setJd]  = useState<string | null>(null);   // just-dropped (flash)
@@ -48,7 +52,6 @@ export default function ClientBoard(props: ClientBoardProps) {
   const [lens, setLens] = useState<Lens>('unsorted');
   const [lensMenu, setLensMenu] = useState(false);
   const [pendingExit, setPendingExit] = useState<{ id: string; name: string } | null>(null);
-  const [cs, setCs] = useState<Record<string, { key: string; dir: 'asc' | 'desc' }>>({ __lens: { key: 'name', dir: 'asc' }, ...KB_DEF });
   const lensMenuRef = useRef<HTMLDivElement | null>(null);
 
   const q = search.trim().toLowerCase();
@@ -73,13 +76,27 @@ export default function ClientBoard(props: ClientBoardProps) {
     return nm.toLowerCase().includes(q) || company.toLowerCase().includes(q) || email.toLowerCase().includes(q) || phone.toLowerCase().includes(q) || pm;
   };
 
-  const cyc = (col: string) => {
-    const keys = KB_SORTS.map((s) => s.key as string);
-    const k = keys[(keys.indexOf(cs[col]?.key || 'name') + 1) % keys.length];
-    setCs((p) => ({ ...p, [col]: { key: k, dir: k === 'name' ? 'asc' : 'desc' } }));
+  // Last-action timestamp — most recent non-planned activity, falling back to
+  // the lastContact field. Matches the Grid/List "lastContact" sort exactly
+  // (and the gutter Days count) so the views agree.
+  const lastTs = (c: ContactRow): string => {
+    const ca = activities?.[c.id];
+    if (ca && ca.length) {
+      const la = [...ca]
+        .filter((a) => a.status !== 'planned')
+        .sort((x, y) => (y.dt || y.d || '').localeCompare(x.dt || x.d || ''))[0];
+      if (la) return la.dt || la.d || '';
+    }
+    return (c as { lastContact?: string }).lastContact || '';
   };
-  const sortBy = (list: ContactRow[], col: string): ContactRow[] => {
-    const x = cs[col]; return x ? (sortC(list as never, x.key, x.dir) as ContactRow[]) : list;
+  // One global comparator drives every column (no per-column sort anymore) —
+  // the board mirrors the shared List/Grid sort.
+  const sortBy = (list: ContactRow[]): ContactRow[] => {
+    const d = sortDir === 'asc' ? 1 : -1;
+    const val = (c: ContactRow): string => sortKey === 'lastContact'
+      ? lastTs(c)
+      : ((c.displayAs === 'company' && c.company ? c.company : c.name) || '').toLowerCase();
+    return [...list].sort((a, b) => d * val(a).localeCompare(val(b)));
   };
 
   const status = (c: ContactRow) => (c as { status?: string }).status || '';
@@ -88,10 +105,10 @@ export default function ClientBoard(props: ClientBoardProps) {
     const g: Record<string, ContactRow[]> = {};
     ACTIVE.forEach((s) => { g[s] = []; });
     contacts.forEach((c) => { const st = status(c); if (ACTIVE.includes(st) && matchQ(c)) g[st].push(c); });
-    ACTIVE.forEach((s) => { g[s] = sortBy(g[s], s); });
+    ACTIVE.forEach((s) => { g[s] = sortBy(g[s]); });
     return g;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contacts, cs, q]);
+  }, [contacts, sortKey, sortDir, q]);
 
   const lensList = useMemo(() => {
     let list: ContactRow[];
@@ -99,9 +116,9 @@ export default function ClientBoard(props: ClientBoardProps) {
     else if (effLens === 'closed')   list = contacts.filter((c) => status(c) === 'Closed');
     else if (effLens === 'inactive') list = contacts.filter((c) => status(c) === 'Inactive');
     else                             list = contacts.filter((c) => { const s = status(c); return !s || s === 'None'; });
-    return sortBy(list, '__lens');
+    return sortBy(list);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contacts, effLens, q, cs]);
+  }, [contacts, effLens, q, sortKey, sortDir]);
 
   const surface = (list: ContactRow[]): ContactRow[] => {
     if (!jd) return list; const d = list.find((x) => x.id === jd); if (!d) return list; return [d, ...list.filter((x) => x.id !== jd)];
@@ -139,19 +156,6 @@ export default function ClientBoard(props: ClientBoardProps) {
     />
   );
 
-  const sortHdr = (col: string) => {
-    const cl = KB_SORTS.find((s) => s.key === cs[col]?.key)?.label || 'Name';
-    return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 3, marginLeft: 'auto', cursor: 'pointer', padding: '2px 4px', borderRadius: 4 }}
-           onClick={() => cyc(col)}
-           onMouseEnter={(e) => { const l = e.currentTarget.querySelector('.ksl') as HTMLElement | null; const i = e.currentTarget.querySelector('.ksi') as HTMLElement | null; if (l) l.style.color = '#7c3aed'; if (i) i.style.color = '#7c3aed'; }}
-           onMouseLeave={(e) => { const l = e.currentTarget.querySelector('.ksl') as HTMLElement | null; const i = e.currentTarget.querySelector('.ksi') as HTMLElement | null; if (l) l.style.color = '#c0c8d4'; if (i) i.style.color = '#94a3b8'; }}>
-        <span className="ksl" style={{ fontSize: 9, color: '#c0c8d4', fontWeight: 600, letterSpacing: '.3px', transition: 'color .15s' }}>{cl}</span>
-        <span className="ksi" style={{ display: 'inline-flex', color: '#94a3b8', transition: 'color .15s' }}><Ic name="Sort" size={11} /></span>
-      </div>
-    );
-  };
-
   const lensLabel = searching ? 'Search' : (LENS_OPTS.find((o) => o.key === lens)?.label || 'Unsorted');
   const lensVis = surface(lensList).slice(0, exp.__lens ? lensList.length : 15);
 
@@ -182,7 +186,6 @@ export default function ClientBoard(props: ClientBoardProps) {
             )}
           </div>
           <span className="kb-hdr-count">{lensList.length}</span>
-          {sortHdr('__lens')}
         </div>
         <div className="kb-cards"
              onDragOver={(e) => { e.preventDefault(); setOc('__lens'); }}
@@ -229,7 +232,6 @@ export default function ClientBoard(props: ClientBoardProps) {
               <div className="kb-hdr-dot" style={{ background: cc }} />
               <span className="kb-hdr-label">{col}</span>
               <span className="kb-hdr-count">{tot}</span>
-              {sortHdr(col)}
             </div>
             <div className="kb-cards"
                  onDragOver={(e) => { e.preventDefault(); setOc(col); }}
