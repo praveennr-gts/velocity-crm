@@ -53,6 +53,13 @@ export default function Tip({
   const hideT  = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [portalPos, setPortalPos] = useState<PortalPos | null>(null);
+  // Measured width of the rendered tip — used for the edge clamp instead of a
+  // hardcoded 240 guess. The guess over-clamped narrow tips near the left edge
+  // (e.g. the pipeline first-column day-count tip), shoving them well right of
+  // their anchor. Measuring the real width centers them correctly while still
+  // keeping wide tips (the multi-line overdue warning) on-screen.
+  const tipElRef = useRef<HTMLDivElement | null>(null);
+  const [measuredW, setMeasuredW] = useState<number | null>(null);
 
   useEffect(() => {
     if (disabled) {
@@ -88,6 +95,18 @@ export default function Tip({
     if (hideT.current)  clearTimeout(hideT.current);
     setShow(false);
   };
+
+  // After the portal tip paints, measure its real width so the edge clamp can
+  // use it. Runs in a layout effect (pre-paint) so the corrected position is
+  // the first thing painted — no flash from the initial 240-guess position.
+  useLayoutEffect(() => {
+    if (show && portal && portalPos && tipElRef.current) {
+      const w = tipElRef.current.getBoundingClientRect().width;
+      if (w > 0 && (measuredW == null || Math.abs(w - measuredW) > 0.5)) setMeasuredW(w);
+    } else if (!show && measuredW != null) {
+      setMeasuredW(null);
+    }
+  }, [show, portal, portalPos, measuredW, text]);
 
   const above = pos === 'top';
   const hPos: CSSProperties = align === 'right'
@@ -141,12 +160,12 @@ export default function Tip({
         // Clamp the centered position so a wide tip near the right/left
         // edge doesn't render off-screen. Assumes tipStyle.maxWidth (or
         // 240 fallback); 8px viewport padding on each side.
-        const tipMaxW = (tipStyle && (tipStyle.maxWidth as number)) || 240;
+        const tipMaxW = measuredW ?? ((tipStyle && (tipStyle.maxWidth as number)) || 240);
         const halfW = (tipMaxW as number) / 2 + 8;
         const clampedX = Math.max(halfW, Math.min(portalPos.centerX, window.innerWidth - halfW));
         const wrapWS = (tipStyle && tipStyle.whiteSpace) ? tipStyle.whiteSpace : 'nowrap';
         return createPortal(
-          <div style={{
+          <div ref={tipElRef} style={{
             position: 'fixed',
             ...(above ? { top: portalPos.top - _gap } : { top: portalPos.bottom + _gap }),
             ...(align === 'right'
