@@ -155,7 +155,7 @@ export function GridCard(props: GridCardProps) {
   // the action-cadence warning when overdue, else the days-since context.
   const daysTip = !laDays ? null : (
     <div style={{ textAlign: 'center' }}>
-      {dueTh != null && <div style={{ color: isOverdue ? '#dc2626' : sColor(cStatus), fontWeight: 500 }}>{`${cStatus} Clients Require Action Within ${dueTh} ${dueTh === 1 ? 'Day' : 'Days'}`}</div>}
+      {dueTh != null && <div style={{ color: sColor(cStatus), fontWeight: 500 }}>{`${cStatus} Clients Require Action Within ${dueTh} ${dueTh === 1 ? 'Day' : 'Days'}`}</div>}
       <div style={{ marginTop: dueTh != null ? 6 : 0 }}>{isOverdue ? 'Update Status Accordingly' : `${laDays} ${laDays === 1 ? 'day' : 'days'} since last action`}</div>
     </div>
   );

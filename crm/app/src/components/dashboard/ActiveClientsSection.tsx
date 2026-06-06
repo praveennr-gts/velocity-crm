@@ -437,7 +437,7 @@ export default function ActiveClientsSection({
                       // when overdue (red) — non-red counts had no hover tip.
                       const tipBody = (
                         <div style={{ textAlign: 'center' }}>
-                          {threshold != null && <div style={{ color: isOverdue ? '#dc2626' : sColor(cStatus), fontWeight: 500 }}>{`${cStatus} Clients Require Action Within ${threshold} ${unit}`}</div>}
+                          {threshold != null && <div style={{ color: sColor(cStatus), fontWeight: 500 }}>{`${cStatus} Clients Require Action Within ${threshold} ${unit}`}</div>}
                           <div style={{ marginTop: threshold != null ? 6 : 0 }}>{isOverdue ? 'Update Status Accordingly' : `${days} ${days === 1 ? 'day' : 'days'} since last action`}</div>
                         </div>
                       );
