@@ -181,27 +181,16 @@ export default function ClientBoard(props: ClientBoardProps) {
       pipeline
       draggable
       onCardDragStart={(e) => {
-        setDid(c.id);
         e.dataTransfer.setData('text/plain', c.id);
         e.dataTransfer.effectAllowed = 'move';
-        // Custom drag image: a clean, fully-opaque clone of the card (minus the
-        // hover action cluster) so the dragged ghost is clearly visible, rather
-        // than the faint/cluttered default snapshot of the large card.
+        // Match Sync's clear ghost: use the DEFAULT drag image, but (a) hide the
+        // hover action cluster so it isn't in the snapshot, and (b) defer the
+        // .dragging dim to the next tick so the snapshot (taken right after this
+        // handler) is the full-opacity card rather than the dimmed one.
         const card = e.currentTarget as HTMLElement;
-        const clone = card.cloneNode(true) as HTMLElement;
-        clone.querySelector('.gc-actions-bare')?.remove();
-        clone.classList.remove('dragging');
-        clone.style.width = card.offsetWidth + 'px';
-        clone.style.position = 'fixed';
-        clone.style.top = '-1000px';
-        clone.style.left = '-1000px';
-        clone.style.margin = '0';
-        clone.style.opacity = '1';
-        clone.style.pointerEvents = 'none';
-        clone.style.boxShadow = '0 10px 24px rgba(0,0,0,.2)';
-        document.body.appendChild(clone);
-        e.dataTransfer.setDragImage(clone, 24, 24);
-        setTimeout(() => clone.remove(), 0);
+        const cluster = card.querySelector('.gc-actions-bare') as HTMLElement | null;
+        if (cluster) { cluster.style.visibility = 'hidden'; setTimeout(() => { cluster.style.visibility = ''; }, 0); }
+        setTimeout(() => setDid(c.id), 0);
       }}
       cardClass={[did === c.id ? 'dragging' : '', jd === c.id ? 'just-dropped' : ''].filter(Boolean).join(' ')}
     />
