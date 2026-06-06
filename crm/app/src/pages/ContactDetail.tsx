@@ -431,7 +431,7 @@ export default function ContactDetail() {
         <div style={{ display: 'flex', alignItems: 'center', width: '100%' }}>
           {/* Left: back arrow + avatar + name */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
-            <div onClick={() => nav('/contacts')} style={{
+            <div onClick={() => { if (location.key && location.key !== 'default') nav(-1); else nav('/contacts'); }} style={{
               width: 28, height: 28, borderRadius: 6,
               background: '#262626', border: '1px solid #454545',
               display: 'flex', alignItems: 'center', justifyContent: 'center',

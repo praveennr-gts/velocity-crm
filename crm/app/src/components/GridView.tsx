@@ -138,10 +138,12 @@ export function GridCard(props: GridCardProps) {
   const lastActionEl = (
     <span
       onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as QuickActionKey); }}
-      style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#64748b', overflow: 'hidden', cursor: la ? 'pointer' : 'default' }}>
-      <ActIc type={la ? la.t : 'Created'} size={13} style={{ color: '#b0b8c4', flexShrink: 0 }} />
+      onMouseEnter={(e) => { if (!la) return; e.currentTarget.style.color = '#5a52e0'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.color = '#5a52e0'; }}
+      onMouseLeave={(e) => { e.currentTarget.style.color = '#64748b'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.color = '#b0b8c4'; }}
+      style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#64748b', overflow: 'hidden', cursor: la ? 'pointer' : 'default', transition: 'color .15s' }}>
+      <span className="la-ic" style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0, color: '#b0b8c4', transition: 'color .15s' }}><ActIc type={la ? la.t : 'Created'} size={13} style={{ color: 'currentColor' }} /></span>
       <span style={{ flexShrink: 0 }}>{la ? fmtD(la.d) : fmtD(cCreated || cLastContact || '')}</span>
-      <span style={{ color: TXTSUB, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{la ? (la.sub || la.t) : 'Created'}</span>
+      <span className="la-sub" style={{ color: TXTSUB, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{la ? (la.sub || la.t) : 'Created'}</span>
     </span>
   );
 
@@ -181,8 +183,7 @@ export function GridCard(props: GridCardProps) {
       className={'grid-card' + (cardClass ? ' ' + cardClass : '')}
       draggable={draggable}
       onDragStart={onCardDragStart}
-      onClick={pipeline ? () => onViewContact(c) : undefined}
-      style={{ position: 'relative', cursor: pipeline ? 'pointer' : (draggable ? 'grab' : 'default'), ...(isSel ? { outline: '2px solid #5a52e0', outlineOffset: -2 } : {}) }}
+      style={{ position: 'relative', cursor: draggable ? 'grab' : 'default', ...(isSel ? { outline: '2px solid #5a52e0', outlineOffset: -2 } : {}) }}
     >
       <div className="gc-top">
         {!hideAvatar && (
