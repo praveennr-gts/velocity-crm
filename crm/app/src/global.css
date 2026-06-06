@@ -121,8 +121,12 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 /* Grab/grabbing hand on draggable pipeline cards (grid cards stay default). */
 .grid-card[draggable="true"]{cursor:grab}
 .grid-card[draggable="true"]:active{cursor:grabbing}
-/* Snap each card to the top so none sits half-hidden under the header. */
+/* Snap each card to the top so none sits half-hidden under the header — but
+   keep the snap point 10px down (matching padding-top) so the gap above the
+   top card (where the drop line sits) is preserved and the board doesn't
+   auto-scroll past it on load. */
 .kb-pipeline .kb-cards .grid-card{scroll-snap-align:start}
+.kb-pipeline .kb-col-status .kb-cards{scroll-padding-top:10px}
 /* Pipeline name-row action cluster: all four Grid actions, but bare/compact
    Sync-style icons (no button chrome; color-only hover) to save space. */
 /* gap:0 + wider buttons so the icon hotspots touch — the cursor stays a hand

@@ -184,10 +184,24 @@ export default function ClientBoard(props: ClientBoardProps) {
         setDid(c.id);
         e.dataTransfer.setData('text/plain', c.id);
         e.dataTransfer.effectAllowed = 'move';
-        // Keep the hover action cluster out of the drag ghost so the dragged
-        // card image is clean (the snapshot is taken right after this handler).
-        const cluster = (e.currentTarget as HTMLElement).querySelector('.gc-actions-bare') as HTMLElement | null;
-        if (cluster) { cluster.style.visibility = 'hidden'; setTimeout(() => { cluster.style.visibility = ''; }, 0); }
+        // Custom drag image: a clean, fully-opaque clone of the card (minus the
+        // hover action cluster) so the dragged ghost is clearly visible, rather
+        // than the faint/cluttered default snapshot of the large card.
+        const card = e.currentTarget as HTMLElement;
+        const clone = card.cloneNode(true) as HTMLElement;
+        clone.querySelector('.gc-actions-bare')?.remove();
+        clone.classList.remove('dragging');
+        clone.style.width = card.offsetWidth + 'px';
+        clone.style.position = 'fixed';
+        clone.style.top = '-1000px';
+        clone.style.left = '-1000px';
+        clone.style.margin = '0';
+        clone.style.opacity = '1';
+        clone.style.pointerEvents = 'none';
+        clone.style.boxShadow = '0 10px 24px rgba(0,0,0,.2)';
+        document.body.appendChild(clone);
+        e.dataTransfer.setDragImage(clone, 24, 24);
+        setTimeout(() => clone.remove(), 0);
       }}
       cardClass={[did === c.id ? 'dragging' : '', jd === c.id ? 'just-dropped' : ''].filter(Boolean).join(' ')}
     />
