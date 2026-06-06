@@ -90,8 +90,8 @@ export async function eventsRoutes(fastify: FastifyInstance): Promise<void> {
     if (!actor) {
       const q = req.query as Record<string, string | undefined>;
       const t = q.authType;
-      if (t === 'visitor' && q.userId)  actor = { type: 'visitor', userId: q.userId } as typeof actor;
-      if (t === 'agent'   && q.agentId) actor = { type: 'agent',   agentId: q.agentId } as typeof actor;
+      if (t === 'visitor' && q.userId)  actor = { type: 'visitor', userId: q.userId } as unknown as typeof actor;
+      if (t === 'agent'   && q.agentId) actor = { type: 'agent',   agentId: q.agentId } as unknown as typeof actor;
     }
     if (!actor) return reply.code(401).send({ error: 'unauthorized' });
 
