@@ -67,6 +67,18 @@ export default function ClientBoard(props: ClientBoardProps) {
     const r: Record<string, DOMRect> = {};
     cards.forEach((c) => { r[c.dataset.cardId as string] = c.getBoundingClientRect(); });
     prevRectsRef.current = r;
+    // Suspend scroll-snap + scroll-anchoring on every column while the drop
+    // reflows. Without this the destination column's browser scroll-anchoring
+    // holds its existing cards visually still as the new card is inserted (and
+    // scroll-snap re-snaps), so those cards barely move and the FLIP has almost
+    // nothing to animate — the reflow looks like it only happens in the origin
+    // column. With anchoring/snap off, the cards actually shift to their new
+    // slots so the FLIP can slide them. Set imperatively (not via the React
+    // className/style props) so the upcoming re-render doesn't clear it.
+    document.querySelectorAll<HTMLElement>('.kb-pipeline .kb-cards').forEach((el) => {
+      el.style.scrollSnapType = 'none';
+      el.style.overflowAnchor = 'none';
+    });
   };
   // How many columns the board can show at a comfortable width — used to pad
   // the real lanes with subtle filler columns so the board fills the width.
@@ -131,6 +143,13 @@ export default function ClientBoard(props: ClientBoardProps) {
       }); });
     });
     prevRectsRef.current = {};
+    // Re-enable scroll-snap + anchoring once the slide is done.
+    window.setTimeout(() => {
+      document.querySelectorAll<HTMLElement>('.kb-pipeline .kb-cards').forEach((el) => {
+        el.style.scrollSnapType = '';
+        el.style.overflowAnchor = '';
+      });
+    }, 420);
   });
 
   const matchQ = (c: ContactRow): boolean => {
