@@ -59,6 +59,24 @@ export const users = portfolio.table('users', {
   // Velocity CRM bridge — links this visitor to a contacts.id in the velocity DB.
   // Not in the real Affinity schema; set by the Portfolio API on lead creation or email match.
   crmContactId:           text('crm_contact_id'),
+  // Magic link / passwordless auth for chat leads
+  magicLinkToken:         text('magic_link_token'),
+  magicLinkExpiresAt:     ts('magic_link_expires_at'),
+  magicLinkAttempts:      integer('magic_link_attempts').notNull().default(0),
+});
+
+// ── portfolio.sites ────────────────────────────────────────────────────────────
+// Registry of broker/agent websites that integrate with the Portfolio API.
+// The website sends api_key on every request; the API resolves id_client/id_website.
+export const sites = portfolio.table('sites', {
+  id:             serial('id').primaryKey(),
+  idClient:       integer('id_client').notNull(),
+  idWebsite:      integer('id_website').notNull(),
+  apiKey:         uuid('api_key').notNull().defaultRandom(),
+  displayName:    text('display_name').notNull(),
+  agentLegacyId:  text('agent_legacy_id'),
+  active:         boolean('active').notNull().default(true),
+  dateCreated:    ts('date_created').notNull().defaultNow(),
 });
 
 // ── portfolio.saved_entries ────────────────────────────────────────────────────
@@ -151,3 +169,5 @@ export type FolderEntry      = typeof folderEntries.$inferSelect;
 export type NewFolderEntry   = typeof folderEntries.$inferInsert;
 export type Message          = typeof messages.$inferSelect;
 export type NewMessage       = typeof messages.$inferInsert;
+export type Site             = typeof sites.$inferSelect;
+export type NewSite          = typeof sites.$inferInsert;

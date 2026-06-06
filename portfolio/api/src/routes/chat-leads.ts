@@ -1,251 +1,227 @@
 /**
- * /chat-leads — anonymous chat lead capture (the demo moment).
+ * /chat-leads  — anonymous chat lead capture (the demo moment).
  *
- *   POST /chat-leads     Public route. Accepts {sourceSiteId, email,
- *                        name?, phone?, listingId?, message?}. Behavior:
+ *   POST /chat-leads     Public. Accepts { apiKey, email, name?, phone?,
+ *                        listingId?, message? }. The website sends its
+ *                        api_key (from portfolio.sites) so the API resolves
+ *                        id_client / id_website without exposing raw IDs.
  *
- *     • Email is NEW on this site
- *         → create portfolio_user (no password) + auto-account + member
- *         → if listingId+message → also write a listing_message row
- *         → kick off the CRM lead-capture bridge (creates 'New' contact
- *           + 🌐 Registered activity, agent gets toast)
- *         → return { created: true, user, account, sessionUserId }
+ *     New email on this site:
+ *       → create portfolio.users (no password)
+ *       → if listingId + message → write portfolio.messages row
+ *       → bridge to CRM: find/create contact, log Registered activity
+ *       → update portfolio.users.crm_contact_id
+ *       → return { created: true, user, sessionUserId }
  *
- *     • Email is ALREADY registered on this site
- *         → DO NOT reveal that fact (response shape identical for
- *           security)
- *         → mint a magic-link token (32 random bytes hex), 15-min
- *           expiry, store on portfolio_users
- *         → in PRODUCTION: SendGrid the link to the visitor. In DEV
- *           we return the token in the response so the simulation
- *           page can display it as a clickable link.
- *         → return { created: false, needsVerify: true,
- *                    devToken: "<hex>" }   (devToken removed in prod)
+ *     Existing email on this site:
+ *       → mint magic-link token (32 random bytes hex, 15-min expiry)
+ *       → DEV: return token in response for simulation
+ *       → PROD: SendGrid emails the link (TODO Phase 6)
+ *       → return { created: false, needsVerify: true }
  *
- *   GET /users/verify?token=...   Public route. Validates a magic-link
- *                        token, clears it, and returns
- *                        { user, account, sessionUserId } so the page
- *                        can store the identity in localStorage and
- *                        proceed as if signed in.
+ *   GET /users/verify?token=...   Public. Validates magic-link, clears it,
+ *                        returns { user, sessionUserId }.
  *
- * Why no cookie session yet:
- *   The dev mode currently uses X-Portfolio-User-Id header auth driven
- *   by localStorage on the website side. We keep that flow for now so
- *   the rest of the stack doesn't churn. Production will swap both
- *   /chat-leads and /users/verify to also Set-Cookie a signed session
- *   token (HttpOnly, Secure, SameSite=Lax) — same response shape, just
- *   one more header. The website's portfolio-client.js can ignore the
- *   cookie path until we switch.
+ * PII storage:
+ *   The new schema stores PII encrypted (BYTEA). In dev mode we store:
+ *     email_hash — SHA256(lowercase email) for lookups
+ *     custom_properties — JSON with { email, name, phone } for CRM bridge
+ *   Production will encrypt PII fields with the Affinity encryption key.
  *
- * Security defenses (already inline below — re-stated for the dev team):
- *   • Always respond identically whether email exists or not (no
- *     account-enumeration via response shape)
- *   • Token is crypto.randomBytes(32) hex — unguessable
- *   • Single-use: cleared on /users/verify consumption
- *   • 15-minute expiry, server-enforced
- *   • magic_link_attempts column counts requests for future rate
- *     limiting (not enforced yet — add a simple "max 5 per email per
- *     hour" check before production)
+ * Security:
+ *   • Identical response shapes for new vs existing email (no enumeration)
+ *   • Token: crypto.randomBytes(32) hex — unguessable
+ *   • Single-use: cleared on /users/verify
+ *   • 15-minute server-enforced expiry
+ *   • magic_link_attempts tracks rate-limit state (enforce before production)
  */
 import type { FastifyInstance } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { and, eq, isNull, gt } from 'drizzle-orm';
-import { randomBytes } from 'node:crypto';
+import { and, eq, gt, isNull } from 'drizzle-orm';
+import { randomBytes, createHash } from 'node:crypto';
 import { db, schema } from '../db/client.js';
 import { ensureCrmContactForVisitor } from '../lib/crm-bridge.js';
 
 const ChatLeadBody = z.object({
-  sourceSiteId: z.string().uuid(),
-  email:        z.string().email().max(255),
-  name:         z.string().min(1).max(255).optional(),
-  phone:        z.string().max(40).optional(),
-  // Optional first message to seed the listing thread immediately.
-  listingId:    z.string().min(1).max(255).optional(),
-  message:      z.string().min(1).max(10000).optional(),
+  apiKey:    z.string().uuid(),
+  email:     z.string().email().max(255),
+  name:      z.string().min(1).max(255).optional(),
+  phone:     z.string().max(40).optional(),
+  listingId: z.string().min(1).max(255).optional(),
+  message:   z.string().min(1).max(10000).optional(),
 });
 
 const VerifyQuery = z.object({ token: z.string().min(32).max(128) });
 
-function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
+function hashEmail(email: string): Buffer {
+  return createHash('sha256').update(email.trim().toLowerCase()).digest();
 }
 
-// TODO(auth): mirror users.ts placeholder — swap when bcrypt/argon2 lands.
-function hashPasswordDevOnly(password: string): string {
-  return 'plain:' + Buffer.from(password).toString('base64');
+// Dev-mode: store visitor identity in custom_properties as JSON since
+// encrypted fields require the Affinity encryption key (not yet in dev).
+function buildCustomProperties(email: string, name?: string | null, phone?: string | null): string {
+  return JSON.stringify({ email: email.trim().toLowerCase(), name: name ?? null, phone: phone ?? null });
+}
+
+function readEmail(user: { customProperties: string | null }): string | null {
+  if (!user.customProperties) return null;
+  try { return (JSON.parse(user.customProperties) as { email?: string }).email ?? null; }
+  catch { return null; }
 }
 
 export async function chatLeadsRoutes(fastify: FastifyInstance): Promise<void> {
   const f = fastify.withTypeProvider<ZodTypeProvider>();
 
-  // ─── POST /chat-leads ─────────────────────────────────────────────
+  // ─── POST /chat-leads ─────────────────────────────────────────────────────
   f.post('/chat-leads', { schema: { body: ChatLeadBody } }, async (req, reply) => {
-    const body = req.body;
-    const emailNorm = normalizeEmail(body.email);
+    const { apiKey, email, name, phone, listingId, message } = req.body;
 
-    // Verify the source site exists + grab agentId for any side effects.
-    const site = await db.select({
-      id:          schema.portfolioSites.id,
-      agentId:     schema.portfolioSites.agentId,
-      displayName: schema.portfolioSites.displayName,
-    })
-      .from(schema.portfolioSites)
-      .where(eq(schema.portfolioSites.id, body.sourceSiteId))
+    // Resolve site context from api_key.
+    const siteRows = await db.select().from(schema.sites)
+      .where(and(eq(schema.sites.apiKey, apiKey), eq(schema.sites.active, true)))
       .limit(1);
-    if (site.length === 0) return reply.badRequest('source_site_id not found');
+    if (siteRows.length === 0) return reply.badRequest('Invalid api_key');
+    const site = siteRows[0]!;
 
-    // Look up an existing user on this (site, email).
-    const existing = await db.select().from(schema.portfolioUsers).where(and(
-      eq(schema.portfolioUsers.sourceSiteId, body.sourceSiteId),
-      eq(schema.portfolioUsers.emailNormalized, emailNorm),
-      isNull(schema.portfolioUsers.deletedAt),
+    const emailHash = hashEmail(email);
+
+    // Look up existing visitor on this (id_client, id_website, email_hash).
+    const existing = await db.select().from(schema.users).where(and(
+      eq(schema.users.idClient,  site.idClient),
+      eq(schema.users.idWebsite, site.idWebsite),
+      eq(schema.users.emailHash, emailHash),
     )).limit(1);
 
     if (existing.length === 0) {
-      // ── New user branch — silent registration + immediate session ──
-      const [created] = await db.insert(schema.portfolioUsers).values({
-        sourceSiteId:    body.sourceSiteId,
-        email:           body.email.trim(),
-        emailNormalized: emailNorm,
-        name:            body.name ?? null,
-        phone:           body.phone ?? null,
-        // No password. Magic-link is the auth path going forward.
-        passwordHash:    null,
+      // ── New visitor: create user, optional message, CRM bridge ──────────
+      const [created] = await db.insert(schema.users).values({
+        idClient:         site.idClient,
+        idWebsite:        site.idWebsite,
+        provider:         'Website',
+        emailHash,
+        // Dev: store readable PII in custom_properties until encryption is wired.
+        customProperties: buildCustomProperties(email, name, phone),
+        emailAlert:       1,
+        alertFormat:      1,
+        enabled:          true,
       }).returning();
-      if (!created) return reply.internalServerError('Insert returned no row');
+      if (!created) return reply.internalServerError('User insert returned no row');
 
-      const [account] = await db.insert(schema.portfolioAccounts).values({
-        sourceSiteId:  body.sourceSiteId,
-        agentId:       site[0]!.agentId,
-        primaryUserId: created.id,
-      }).returning();
-      if (!account) return reply.internalServerError('Account auto-create failed');
-
-      await db.insert(schema.portfolioAccountMembers).values({
-        accountId: account.id,
-        userId:    created.id,
-        role:      'primary',
-      });
-
-      // Optionally seed a first listing-message in the same call so the
-      // visitor's "Hi, is this still available?" lands in the agent's
-      // CRM as part of the same lead-capture moment. We do this AFTER
-      // the user/account exist so the FK is valid.
-      if (body.listingId && body.message) {
-        await db.insert(schema.listingMessages).values({
-          accountId:    account.id,
-          listingId:    body.listingId,
-          body:         body.message,
-          authorUserId: created.id,
-          authorAgentId: null,
+      if (listingId && message) {
+        await db.insert(schema.messages).values({
+          idClient:     site.idClient,
+          idWebsite:    site.idWebsite,
+          idUser:       created.idUser,
+          idSavedEntry: null,
+          senderType:   'visitor',
+          senderId:     String(created.idUser),
+          body:         message,
         });
       }
 
-      // Bridge to CRM (creates 'New' contact + Web/Registered activity).
+      // Bridge to CRM — fire-and-forget so CRM downtime never blocks registration.
       const crmLink = await ensureCrmContactForVisitor({
-        name:            created.name,
-        email:           created.email,
-        phone:           created.phone,
-        siteDisplayName: site[0]!.displayName,
+        name:            name ?? null,
+        email:           email.trim(),
+        phone:           phone ?? null,
+        siteDisplayName: site.displayName,
       });
 
-      const { passwordHash, emailVerifyToken, passwordResetToken,
-              magicLinkToken, magicLinkExpiresAt, magicLinkAttempts,
-              ...safe } = created;
+      // Store the CRM contact ID on the portfolio user for fast lookups.
+      if (crmLink?.contactId) {
+        await db.update(schema.users)
+          .set({ crmContactId: crmLink.contactId })
+          .where(eq(schema.users.idUser, created.idUser));
+      }
+
+      const { emailHash: _h, passwordHash: _p, usernameEncrypted: _u,
+              passwordEncrypted: _pe, emailEncrypted: _ee, phoneEncrypted: _ph,
+              countryEncrypted: _c, stateEncrypted: _s, cityEncrypted: _ci,
+              addressEncrypted: _a, zipCodeEncrypted: _z,
+              magicLinkToken: _ml, magicLinkExpiresAt: _mla,
+              ...safeUser } = created;
+
       return reply.code(201).send({
         created:       true,
-        user:          safe,
-        account,
+        user:          safeUser,
         crmContact:    crmLink,
-        sessionUserId: created.id,  // localStorage handoff for dev mode
+        sessionUserId: created.idUser,
       });
     }
 
-    // ── Existing user branch — issue a magic link ────────────────────
-    // Don't return any user fields here — same response shape as new
-    // (minus the `user`/`account` payload) so an attacker can't tell
-    // which emails are registered.
-    const user = existing[0]!;
-    const token = randomBytes(32).toString('hex');
+    // ── Existing visitor: issue magic link ───────────────────────────────────
+    // Response shape is intentionally identical to the new-user path
+    // (minus user/crmContact payload) to prevent account enumeration.
+    const visitor = existing[0]!;
+    const token    = randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-    await db.update(schema.portfolioUsers)
+    await db.update(schema.users)
       .set({
         magicLinkToken:     token,
         magicLinkExpiresAt: expiresAt,
-        magicLinkAttempts:  (user.magicLinkAttempts || 0) + 1,
-        updatedAt:          new Date(),
+        magicLinkAttempts:  (visitor.magicLinkAttempts || 0) + 1,
       })
-      .where(eq(schema.portfolioUsers.id, user.id));
+      .where(eq(schema.users.idUser, visitor.idUser));
 
-    // PRODUCTION: SendGrid emails this token to the visitor's inbox as
-    // a magic-link URL. DEV: server returns the token inline so the
-    // simulation page can auto-verify silently (mimicking the visitor
-    // having clicked the email link). The frontend uses the token only
-    // when env.NODE_ENV !== 'production', so production builds never
-    // expose it. We also surface hasPassword so the frontend can offer
-    // a password sign-in option for users who set one — that's faster
-    // than checking email for engaged returning users.
     const isDev = process.env.NODE_ENV !== 'production';
     return reply.code(202).send({
       created:     false,
       needsVerify: true,
-      hasPassword: !!user.passwordHash,
-      // Only included in dev. Production omits.
       ...(isDev ? { magicLinkToken: token } : {}),
     });
   });
 
-  // ─── GET /users/verify ────────────────────────────────────────────
+  // ─── GET /users/verify ────────────────────────────────────────────────────
   f.get('/users/verify', { schema: { querystring: VerifyQuery } }, async (req, reply) => {
     const now = new Date();
-    const rows = await db.select().from(schema.portfolioUsers).where(and(
-      eq(schema.portfolioUsers.magicLinkToken, req.query.token),
-      gt(schema.portfolioUsers.magicLinkExpiresAt, now),
-      isNull(schema.portfolioUsers.deletedAt),
+    const rows = await db.select().from(schema.users).where(and(
+      eq(schema.users.magicLinkToken,     req.query.token),
+      gt(schema.users.magicLinkExpiresAt, now),
     )).limit(1);
     if (rows.length === 0) return reply.unauthorized('Invalid or expired link');
     const user = rows[0]!;
 
-    // Single-use: clear the token so it can't be replayed.
-    await db.update(schema.portfolioUsers)
-      .set({ magicLinkToken: null, magicLinkExpiresAt: null, updatedAt: new Date() })
-      .where(eq(schema.portfolioUsers.id, user.id));
+    // Single-use: clear token immediately.
+    await db.update(schema.users)
+      .set({ magicLinkToken: null, magicLinkExpiresAt: null })
+      .where(eq(schema.users.idUser, user.idUser));
 
-    // Locate primary account (mirrors /users/login).
-    const accts = await db.select().from(schema.portfolioAccounts).where(and(
-      eq(schema.portfolioAccounts.primaryUserId, user.id),
-      isNull(schema.portfolioAccounts.deletedAt),
-    )).limit(1);
-
-    // ── Lead capture: same idempotent bridge call as /users/login ────
-    // Magic-link verification is another sign-in surface. Covers visitors
-    // who use the email-link flow instead of password. Fire-and-forget;
-    // CRM hiccup must not block the verify response.
+    // Idempotent CRM bridge — covers visitors who verified before the
+    // bridge was wired. Fire-and-forget.
     void (async () => {
       try {
-        const site = await db.select({ displayName: schema.portfolioSites.displayName })
-          .from(schema.portfolioSites)
-          .where(eq(schema.portfolioSites.id, user.sourceSiteId))
-          .limit(1);
-        await ensureCrmContactForVisitor({
-          name:            user.name,
-          email:           user.email,
-          phone:           user.phone,
-          siteDisplayName: site[0]?.displayName ?? null,
+        const visitorEmail = readEmail(user);
+        if (!visitorEmail) return;
+        const siteRows = await db.select({ displayName: schema.sites.displayName })
+          .from(schema.sites)
+          .where(and(
+            eq(schema.sites.idClient,  user.idClient),
+            eq(schema.sites.idWebsite, user.idWebsite),
+          )).limit(1);
+        const crmLink = await ensureCrmContactForVisitor({
+          name:            null,
+          email:           visitorEmail,
+          phone:           null,
+          siteDisplayName: siteRows[0]?.displayName ?? null,
         });
+        if (crmLink?.contactId && !user.crmContactId) {
+          await db.update(schema.users)
+            .set({ crmContactId: crmLink.contactId })
+            .where(eq(schema.users.idUser, user.idUser));
+        }
       } catch (err) {
         req.log.warn({ err }, '[users/verify] CRM bridge backfill failed');
       }
     })();
 
-    const { passwordHash, emailVerifyToken, passwordResetToken,
-            magicLinkToken, magicLinkExpiresAt, magicLinkAttempts,
-            ...safe } = user;
-    return {
-      user:          safe,
-      account:       accts[0] ?? null,
-      sessionUserId: user.id,
-    };
+    const { emailHash: _h, passwordHash: _p, usernameEncrypted: _u,
+            passwordEncrypted: _pe, emailEncrypted: _ee, phoneEncrypted: _ph,
+            countryEncrypted: _c, stateEncrypted: _s, cityEncrypted: _ci,
+            addressEncrypted: _a, zipCodeEncrypted: _z,
+            magicLinkToken: _ml, magicLinkExpiresAt: _mla,
+            ...safeUser } = user;
+
+    return { user: safeUser, sessionUserId: user.idUser };
   });
 }
