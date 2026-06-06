@@ -62,7 +62,7 @@ import SyncBoard, { SYNC_MODES, type SyncContact } from '../components/SyncBoard
 import DeleteContactModal, { type DeleteResult, type DcContact } from '../components/modals/DeleteContactModal';
 import ContactsBulkBar from '../components/ContactsBulkBar';
 import ManageTypeSourceModals from '../components/modals/ManageTypeSourceModals';
-import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES, COL_PAD, ACT_TYPE_TO_KEY } from '../lib/constants';
+import { TXT, TXTSUB, TXTNAME, STATUSES, ACTIVE_STATUSES, TYPES, COL_PAD, ACT_TYPE_TO_KEY } from '../lib/constants';
 import { fmtD, daysSince, snapScore } from '../lib/helpers';
 import { useDrop } from '../lib/useDrop';
 import { vApi, vDotnetApi } from '../api/client';
@@ -222,6 +222,11 @@ export default function Contacts() {
   const tagsFilter   = useMemo(() => (tagsStr ? tagsStr.split(',').filter(Boolean) : []), [tagsStr]);
   const sourceFilter = useMemo(() => (sourceStr ? sourceStr.split(',').filter(Boolean) : []), [sourceStr]);
   const setStatusFilter = (v: string[]) => update({ status: v, page: null });
+  // Client Pipeline defaults to "Active Clients" (the 4 active stages) when no
+  // status is set — shown selected in the field and as the 4 lanes — WITHOUT
+  // writing it to the URL, so List/Grid keep showing all by default. Any
+  // explicit change writes the real param and is then shared across views.
+  const pipelineStatusSel = statusFilter.length ? statusFilter : [...ACTIVE_STATUSES];
   const setTypeFilter   = (v: string[]) => update({ type: v, page: null });
   const setTagsFilter   = (v: string[]) => update({ tags: v, page: null });
   const setSourceFilter = (v: string[]) => update({ source: v, page: null });
@@ -843,7 +848,7 @@ export default function Contacts() {
             contacts={contacts as unknown as SbContact[]}
             onSelect={handleSearchSelect}
           />
-          <StatusFilter selected={statusFilter} onChange={setStatusFilter} />
+          <StatusFilter selected={view === 'pipeline' ? pipelineStatusSel : statusFilter} onChange={setStatusFilter} />
           <MultiFilter label="Type"   icon="UserType" options={[...TYPES]}   selected={typeFilter}   onChange={setTypeFilter} />
           <MultiFilter label="Tags"   icon="Tag"      options={allTags}      selected={tagsFilter}   onChange={setTagsFilter} />
           <MultiFilter label="Source" icon="Globe"    options={allSources}   selected={sourceFilter} onChange={setSourceFilter} />
@@ -995,7 +1000,7 @@ export default function Contacts() {
             search={search}
             sortKey={sortKey}
             sortDir={sortDir}
-            statusFilter={statusFilter}
+            statusFilter={pipelineStatusSel}
             onChangeStatusFilter={setStatusFilter}
             activities={activities}
             onViewContact={(c) => navigate('/contacts/' + c.id)}

@@ -82,10 +82,10 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .kb-pipeline{padding-right:17px}
 /* Wider lane floor in the pipeline so the cards keep their shape; when the
    lanes no longer fit, .kb-wrap's overflow-x gives a horizontal scroll. */
-.kb-pipeline .kb-col{min-width:270px}
+.kb-pipeline .kb-col{min-width:300px}
 /* Ghost lane — a deselected active stage held as a faint, click-to-add slot
    so the board never collapses below its 4 positions. */
-.kb-col-ghost{flex:1;min-width:270px;display:flex;flex-direction:column;border-radius:8px;max-height:100%;background:#fafbfc;border:1px dashed #e3e7ee;cursor:pointer;transition:background .15s,border-color .15s}
+.kb-col-ghost{flex:1;min-width:300px;display:flex;flex-direction:column;border-radius:8px;max-height:100%;background:#fafbfc;border:1px dashed #e3e7ee;cursor:pointer;transition:background .15s,border-color .15s}
 .kb-col-ghost .kb-hdr{background:transparent}
 .kb-col-ghost:hover,.kb-col-ghost.kb-ghost-over{background:#f5f3ff;border-color:#c7d2fe}
 .kb-col-ghost .kb-ghost-body{align-items:center;justify-content:center}

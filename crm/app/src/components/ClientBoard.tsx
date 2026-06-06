@@ -28,6 +28,10 @@ interface GroupPerson { id: string; name?: string; company?: string }
 const ACTIVE = ACTIVE_STATUSES as readonly string[];      // New / Warm / Hot / Cold
 const EXTRA = ['Closed', 'Inactive'] as const;            // on-demand lanes
 const NONE_KEY = '__none';
+// Toggle: false = a deselected active stage simply reflows away (the lanes
+// close the gap); true = it's held as a faint ghost slot in place. Trying
+// reflow first to compare — flip to true to bring the ghosts back.
+const SHOW_GHOSTS = false;
 
 // Cards are the reused GridCard, so ClientBoard takes the SAME props GridView
 // does (forwarded straight through) plus the pipeline's search + sort + the
@@ -112,7 +116,10 @@ export default function ClientBoard(props: ClientBoardProps) {
   const lanes: Lane[] = useMemo(() => {
     const out: Lane[] = [];
     if (statusFilter.includes('None') || searching) out.push({ key: NONE_KEY, kind: 'contacts' });
-    ACTIVE.forEach((s) => out.push({ key: s, status: s, kind: (!hasFilter || statusFilter.includes(s)) ? 'real' : 'ghost' }));
+    ACTIVE.forEach((s) => {
+      if (!hasFilter || statusFilter.includes(s)) out.push({ key: s, status: s, kind: 'real' });
+      else if (SHOW_GHOSTS) out.push({ key: s, status: s, kind: 'ghost' });
+    });
     EXTRA.forEach((s) => { if (statusFilter.includes(s)) out.push({ key: s, status: s, kind: 'real' }); });
     return out;
   }, [statusFilter, searching, hasFilter]);
