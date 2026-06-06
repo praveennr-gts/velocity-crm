@@ -420,19 +420,21 @@ export default function ActiveClientsSection({
                     ...DB_TD, ...(rowLast ? tdMidL : {}),
                     textAlign: 'center', fontVariantNumeric: 'tabular-nums',
                     fontWeight: 600, color: daysColor,
-                    cursor: days ? 'pointer' : 'default',
+                    cursor: days != null ? 'pointer' : 'default',
                     transition: 'color .15s',
                   }}
-                    onMouseEnter={(e) => { if (days) e.currentTarget.style.color = '#5a52e0'; }}
-                    onMouseLeave={(e) => { if (days) e.currentTarget.style.color = daysColor; }}>
+                    onMouseEnter={(e) => { if (days != null) e.currentTarget.style.color = '#5a52e0'; }}
+                    onMouseLeave={(e) => { if (days != null) e.currentTarget.style.color = daysColor; }}>
                     {(() => {
-                      // 0 days (actioned today) or unknown: plain text — nothing
-                      // actionable, so no tip, no pointer, no hover recolor.
-                      if (!days) return days == null ? '—' : String(days);
+                      // Unknown (no activity): plain em-dash, no tip/pointer. Any
+                      // real count — including 0 (actioned today) — gets the tip
+                      // + pointer per Mike: non-red counts show "Days Last Action"
+                      // regardless of the number.
+                      if (days == null) return '—';
                       const unit = threshold === 1 ? 'Day' : 'Days';
                       // Mirror the Client Pipeline gutter tip: when overdue, the
                       // action-cadence warning (status-colored header + "Update
-                      // Status Accordingly"); otherwise a short "Days Last Contact"
+                      // Status Accordingly"); otherwise a short "Days Last Action"
                       // label (the count itself supplies the number).
                       const tipBody = isOverdue ? (
                         <div style={{ textAlign: 'center' }}>
@@ -440,7 +442,7 @@ export default function ActiveClientsSection({
                           <div style={{ marginTop: threshold != null ? 6 : 0 }}>Update Status Accordingly</div>
                         </div>
                       ) : (
-                        <div style={{ textAlign: 'center' }}>Days Last Contact</div>
+                        <div style={{ textAlign: 'center' }}>Days Last Action</div>
                       );
                       return <Tip text={tipBody} pos="top" persistent portal tipStyle={{ padding: '9px 12px', fontSize: 12 }}>{String(days)}</Tip>;
                     })()}
