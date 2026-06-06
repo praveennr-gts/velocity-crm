@@ -110,7 +110,7 @@ export default function TopNav() {
             >
               <div
                 className="tn-item"
-                style={active ? { color: '#fff', borderBottom: '2px solid #5a52e0' } : undefined}
+                style={active ? { color: '#fff' } : undefined}
                 onClick={() => { nav(it.path); }}
               >
                 {it.label}

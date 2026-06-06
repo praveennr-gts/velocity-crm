@@ -154,12 +154,14 @@ export function GridCard(props: GridCardProps) {
   const isOverdue = dueTh != null && laDays != null && laDays >= dueTh;
   // Shared tooltip for the gutter swatch + days count (they go hand in hand):
   // the action-cadence warning when overdue, else the days-since context.
-  const daysTip = !laDays ? null : (
+  const daysTip = !laDays ? null : (isOverdue ? (
     <div style={{ textAlign: 'center' }}>
       {dueTh != null && <div style={{ color: sColor(cStatus), fontWeight: 500 }}>{`${cStatus} Clients Require Action Within ${dueTh} ${dueTh === 1 ? 'Day' : 'Days'}`}</div>}
-      <div style={{ marginTop: dueTh != null ? 6 : 0 }}>{isOverdue ? 'Update Status Accordingly' : `${laDays} ${laDays === 1 ? 'day' : 'days'} since last action`}</div>
+      <div style={{ marginTop: dueTh != null ? 6 : 0 }}>Update Status Accordingly</div>
     </div>
-  );
+  ) : (
+    <div style={{ textAlign: 'center' }}>Days Last Contact</div>
+  ));
   const daysNum = <span style={{ fontSize: 10, fontWeight: 600, color: isOverdue ? '#dc2626' : '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>{laDays}</span>;
   // Single gutter element spanning the name + email lines: status swatch
   // (10px, matches the column-header dot — aligned to the name line) over the

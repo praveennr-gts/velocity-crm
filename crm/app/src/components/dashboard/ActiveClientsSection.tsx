@@ -430,16 +430,17 @@ export default function ActiveClientsSection({
                       // actionable, so no tip, no pointer, no hover recolor.
                       if (!days) return days == null ? '—' : String(days);
                       const unit = threshold === 1 ? 'Day' : 'Days';
-                      // Mirror the Client Pipeline gutter tip exactly: when overdue,
-                      // the action-cadence warning (red header + "Update Status
-                      // Accordingly"); otherwise the neutral "N days since last
-                      // action" context. Previously the dashboard showed a tip ONLY
-                      // when overdue (red) — non-red counts had no hover tip.
-                      const tipBody = (
+                      // Mirror the Client Pipeline gutter tip: when overdue, the
+                      // action-cadence warning (status-colored header + "Update
+                      // Status Accordingly"); otherwise a short "Days Last Contact"
+                      // label (the count itself supplies the number).
+                      const tipBody = isOverdue ? (
                         <div style={{ textAlign: 'center' }}>
                           {threshold != null && <div style={{ color: sColor(cStatus), fontWeight: 500 }}>{`${cStatus} Clients Require Action Within ${threshold} ${unit}`}</div>}
-                          <div style={{ marginTop: threshold != null ? 6 : 0 }}>{isOverdue ? 'Update Status Accordingly' : `${days} ${days === 1 ? 'day' : 'days'} since last action`}</div>
+                          <div style={{ marginTop: threshold != null ? 6 : 0 }}>Update Status Accordingly</div>
                         </div>
+                      ) : (
+                        <div style={{ textAlign: 'center' }}>Days Last Contact</div>
                       );
                       return <Tip text={tipBody} pos="top" persistent portal tipStyle={{ padding: '9px 12px', fontSize: 12 }}>{String(days)}</Tip>;
                     })()}
