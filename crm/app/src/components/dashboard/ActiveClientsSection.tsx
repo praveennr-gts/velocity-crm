@@ -420,13 +420,15 @@ export default function ActiveClientsSection({
                     ...DB_TD, ...(rowLast ? tdMidL : {}),
                     textAlign: 'center', fontVariantNumeric: 'tabular-nums',
                     fontWeight: 600, color: daysColor,
-                    cursor: days != null ? 'pointer' : 'default',
+                    cursor: days ? 'pointer' : 'default',
                     transition: 'color .15s',
                   }}
-                    onMouseEnter={(e) => { if (days != null) e.currentTarget.style.color = '#5a52e0'; }}
-                    onMouseLeave={(e) => { if (days != null) e.currentTarget.style.color = daysColor; }}>
+                    onMouseEnter={(e) => { if (days) e.currentTarget.style.color = '#5a52e0'; }}
+                    onMouseLeave={(e) => { if (days) e.currentTarget.style.color = daysColor; }}>
                     {(() => {
-                      if (days == null) return '—';
+                      // 0 days (actioned today) or unknown: plain text — nothing
+                      // actionable, so no tip, no pointer, no hover recolor.
+                      if (!days) return days == null ? '—' : String(days);
                       const unit = threshold === 1 ? 'Day' : 'Days';
                       // Mirror the Client Pipeline gutter tip exactly: when overdue,
                       // the action-cadence warning (red header + "Update Status
@@ -453,12 +455,12 @@ export default function ActiveClientsSection({
                           onAddTag={onAddTag}
                         />
                       )}
-                      <Tip text="Edit" pos="top">
+                      <Tip text="Edit" pos="top" portal>
                         <button className="aicon" onClick={() => onEditContact?.(c)}>
                           <Ic name="Edit" size={13} />
                         </button>
                       </Tip>
-                      <Tip text="Delete" pos="top">
+                      <Tip text="Delete" pos="top" portal>
                         <button className="aicon aicon-danger" onClick={() => onDeleteContact?.(c.id)}>
                           <Ic name="Trash" size={13} />
                         </button>

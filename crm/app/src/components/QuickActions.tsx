@@ -59,7 +59,7 @@ export default function QuickActions<T extends { id: string }>({
   );
   return (
     <div ref={r} style={{ position: 'relative', display: 'inline-block' }}>
-      <Tip text="Actions" pos="top" disabled={o}>
+      <Tip text="Actions" pos="top" portal disabled={o}>
         <button className={'aicon aicon-act' + (o ? ' aicon-x-open' : '')} onClick={doOpen}>
           {o ? <Ic name="X" size={13} /> : <Ic name="Activity" size={13} />}
         </button>

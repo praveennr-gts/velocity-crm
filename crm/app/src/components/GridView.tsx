@@ -127,8 +127,8 @@ export function GridCard(props: GridCardProps) {
     <>
       <QuickActions contact={c} onAction={(ct, key) => onQuickAction(ct, key)} />
       <TagIconBtn contact={c as { id: string; tags?: string[] }} allTags={allTags} onUpdate={onUpdateTags} onAddTag={onAddTag} />
-      <Tip text="Edit" pos="top"><button className="aicon" onClick={() => onEdit(c)}><Ic name="Edit" size={13} /></button></Tip>
-      <Tip text="Delete" pos="top"><button className="aicon aicon-danger" onClick={() => onDelete(c)}><Ic name="Trash" size={13} /></button></Tip>
+      <Tip text="Edit" pos="top" portal><button className="aicon" onClick={() => onEdit(c)}><Ic name="Edit" size={13} /></button></Tip>
+      <Tip text="Delete" pos="top" portal><button className="aicon aicon-danger" onClick={() => onDelete(c)}><Ic name="Trash" size={13} /></button></Tip>
     </>
   );
 
@@ -153,7 +153,7 @@ export function GridCard(props: GridCardProps) {
   const isOverdue = dueTh != null && laDays != null && laDays >= dueTh;
   // Shared tooltip for the gutter swatch + days count (they go hand in hand):
   // the action-cadence warning when overdue, else the days-since context.
-  const daysTip = laDays == null ? null : (
+  const daysTip = !laDays ? null : (
     <div style={{ textAlign: 'center' }}>
       {dueTh != null && <div style={{ color: isOverdue ? '#dc2626' : sColor(cStatus), fontWeight: 500 }}>{`${cStatus} Clients Require Action Within ${dueTh} ${dueTh === 1 ? 'Day' : 'Days'}`}</div>}
       <div style={{ marginTop: dueTh != null ? 6 : 0 }}>{isOverdue ? 'Update Status Accordingly' : `${laDays} ${laDays === 1 ? 'day' : 'days'} since last action`}</div>
