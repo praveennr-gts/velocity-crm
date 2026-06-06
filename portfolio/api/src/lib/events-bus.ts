@@ -30,47 +30,40 @@ import pg from 'pg';
 
 export type PortfolioEvent =
   | {
-      type: 'listing_message_created';
-      id: string;
-      accountId: string;
-      agentId: string | null;
-      listingId: string;
-      authorUserId: string | null;
-      authorAgentId: string | null;
-      body: string;
-      createdAt: string;
-      visitorEmail?: string | null;
-      visitorName?:  string | null;
+      // Emitted by the NOTIFY trigger in migration 0003 on every INSERT
+      // into portfolio.messages. Fields match the trigger JSON payload.
+      type:         'new_message';
+      messageId:    number;
+      idClient:     number;
+      idWebsite:    number;
+      idUser:       number;
+      idSavedEntry: number | null;
+      senderType:   'visitor' | 'agent';
+      senderId:     string;
+      body:         string;
+      createdAt:    string;
     }
   | {
-      type: 'presence_changed';
-      userId: string;
-      accountId: string;
-      agentId: string;
-      state: 'online' | 'offline';
+      type:             'presence_changed';
+      userId:           string;
+      accountId:        string;    // idUser as string (account proxy in new schema)
+      agentId:          string;
+      state:            'online' | 'offline';
       currentListingId: string | null;
-      visitorEmail: string;
-      visitorName: string | null;
+      visitorEmail:     string;
+      visitorName:      string | null;
     }
   | {
-      // Fired when a website inquiry-form submission creates a new row
-      // in the CRM `leads` table. The publisher is the Portfolio API's
-      // /lead-inquiry route (after the CRM bridge succeeds). The CRM
-      // API's events-bus forwards it onto the agent's SSE so the
-      // Dashboard's "New Leads" widget appears without a refresh.
-      //
-      // Only the IDs + display-relevant fields travel on the wire. The
-      // CRM frontend already has /leads loaded; on this event it can
-      // refetch or splice in the new row directly.
-      type: 'lead_created';
-      leadId: string;
-      agentId: string;
-      name: string | null;
-      email: string | null;
-      phone: string | null;
-      source: string | null;
-      message: string | null;
-      listing: string | null;
+      // Fired by /lead-inquiry after CRM bridge creates a leads row.
+      type:       'lead_created';
+      leadId:     string;
+      agentId:    string;
+      name:       string | null;
+      email:      string | null;
+      phone:      string | null;
+      source:     string | null;
+      message:    string | null;
+      listing:    string | null;
       receivedAt: string;
     };
 
@@ -82,9 +75,9 @@ let reconnectMs = 1000;
 
 async function connect(): Promise<void> {
   if (listener) return;
-  const url = process.env.PORTFOLIO_DATABASE_URL;
+  const url = process.env.AFFINITY_DATABASE_URL;
   if (!url) {
-    console.error('[events-bus] PORTFOLIO_DATABASE_URL not set; events disabled');
+    console.error('[events-bus] AFFINITY_DATABASE_URL not set; events disabled');
     return;
   }
   const client = new pg.Client({ connectionString: url });
@@ -142,9 +135,9 @@ export function subscribe(fn: Subscriber): () => void {
  * channels we'd reuse a pool — but we're nowhere near that.
  */
 export async function publishEvent(ev: PortfolioEvent): Promise<void> {
-  const url = process.env.PORTFOLIO_DATABASE_URL;
+  const url = process.env.AFFINITY_DATABASE_URL;
   if (!url) {
-    console.warn('[events-bus] publishEvent: PORTFOLIO_DATABASE_URL not set; dropping event');
+    console.warn('[events-bus] publishEvent: AFFINITY_DATABASE_URL not set; dropping event');
     return;
   }
   const client = new pg.Client({ connectionString: url });
