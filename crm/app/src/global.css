@@ -85,7 +85,16 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .kb-pipeline{padding-right:17px;overflow:visible}
 /* Wider lane floor in the pipeline so the cards keep their shape; when the
    lanes no longer fit, .kb-wrap's overflow-x gives a horizontal scroll. */
-.kb-pipeline .kb-col{min-width:300px}
+/* Lane floor keeps cards readable; the cap stops them ballooning when only a
+   few lanes are shown (board left-aligns, empty space to the right). */
+.kb-pipeline .kb-col{min-width:300px;max-width:460px}
+/* Horizontal scrollbar only — give it a visible track + thumb since the user
+   must drag it (vertical stays the default subtle bar, scrolled by wheel). */
+.kb-scroll::-webkit-scrollbar:horizontal{height:12px}
+.kb-scroll::-webkit-scrollbar-track:horizontal{background:#dfe3ea;border-radius:6px}
+.kb-scroll::-webkit-scrollbar-thumb:horizontal{background:#aab2c0;border-radius:6px;border:2px solid #dfe3ea}
+.kb-scroll::-webkit-scrollbar-thumb:horizontal:hover{background:#8b95a6}
+.kb-scroll::-webkit-scrollbar-corner{background:#dfe3ea}
 /* Ghost lane — a deselected active stage held as a faint, click-to-add slot
    so the board never collapses below its 4 positions. */
 .kb-col-ghost{flex:1;min-width:300px;display:flex;flex-direction:column;border-radius:8px;max-height:100%;background:#fafbfc;border:1px dashed #e3e7ee;cursor:pointer;transition:background .15s,border-color .15s}

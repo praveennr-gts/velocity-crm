@@ -994,7 +994,7 @@ export default function Contacts() {
       )}
 
       {view === 'pipeline' && (
-        <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+        <div className="kb-scroll" style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
           <ClientBoard
             contacts={pipelineBase}
             search={search}
