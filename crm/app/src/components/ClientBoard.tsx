@@ -254,7 +254,11 @@ export default function ClientBoard(props: ClientBoardProps) {
     <div ref={wrapRef} className="kb-wrap kb-pipeline">
       {lanes.map((lane) => (lane.kind === 'ghost' ? renderGhost(lane) : renderReal(lane)))}
       {Array.from({ length: fillers }).map((_, i) => (
-        <div key={'filler-' + i} className="kb-col kb-col-filler" aria-hidden="true"><div className="kb-hdr" /></div>
+        <div key={'filler-' + i} className="kb-col kb-col-status kb-col-filler" aria-hidden="true">
+          {/* Same header bar + colors as a real column, just no text — a hidden
+              dot + blank label give the header its normal height. */}
+          <div className="kb-hdr"><div className="kb-hdr-dot" style={{ visibility: 'hidden' }} /><span className="kb-hdr-label">{' '}</span></div>
+        </div>
       ))}
     </div>
   );

@@ -92,10 +92,11 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
    shown is handled by the filler columns (which pad the row out to the board
    width), so the real lanes just flex to ~one per 460px. */
 .kb-pipeline .kb-col{min-width:300px}
-/* Subtle, empty placeholder columns that pad the board to its full width when
-   there are fewer real lanes than fit — purely visual (no header, inert). */
-.kb-col-filler{flex:1;min-width:300px;max-height:100%;border-radius:8px;background:#fafbfc;border:1px solid #f0f2f5;pointer-events:none}
-.kb-col-filler .kb-hdr{height:35px;box-sizing:border-box;background:transparent}
+/* Empty placeholder columns that pad the board to its full width when there
+   are fewer real lanes than fit. They reuse .kb-col-status, so they look just
+   like a real column (header bar + colors) but with no text, and are inert. */
+.kb-col-filler{pointer-events:none}
+.kb-col-filler .kb-hdr{height:37px;box-sizing:border-box}
 /* Ghost lane — a deselected active stage held as a faint, click-to-add slot
    so the board never collapses below its 4 positions. */
 .kb-col-ghost{flex:1;min-width:300px;display:flex;flex-direction:column;border-radius:8px;max-height:100%;background:#fafbfc;border:1px dashed #e3e7ee;cursor:pointer;transition:background .15s,border-color .15s}
