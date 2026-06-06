@@ -23,7 +23,7 @@ import { Ic, type IcName } from './Ic';
 import { useDrop } from '../lib/useDrop';
 import SDot from './SDot';
 import { FmtMulti } from './cells';
-import { TXT, TXTSUB, TXTNAME, STATUSES } from '../lib/constants';
+import { TXT, TXTSUB, TXTNAME, STATUSES, ACTIVE_STATUSES } from '../lib/constants';
 
 const CHKSVG = (
   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="3">
@@ -32,6 +32,7 @@ const CHKSVG = (
 );
 
 const STATUSES_FILTER = [...STATUSES];
+const ACTIVE_SET = ACTIVE_STATUSES as readonly string[];
 
 export function StatusFilter({ selected, onChange }: { selected: string[]; onChange: (next: string[]) => void }) {
   const r = useRef<HTMLDivElement | null>(null);
@@ -39,6 +40,10 @@ export function StatusFilter({ selected, onChange }: { selected: string[]; onCha
   const [o, setO] = useDrop(r);
   const [xHov, setXHov] = useState(false);
   const tog = (s: string) => onChange(selected.includes(s) ? selected.filter((x) => x !== s) : [...selected, s]);
+  // "Active Clients" = exactly the 4 active stages. Picking it sets that set;
+  // when the selection is exactly those 4, the field reads "Active Clients".
+  const isActiveClients = selected.length === ACTIVE_SET.length && ACTIVE_SET.every((s) => selected.includes(s));
+  const pickActive = () => onChange([...ACTIVE_SET]);
 
   useEffect(() => {
     if (!o) return;
@@ -62,7 +67,7 @@ export function StatusFilter({ selected, onChange }: { selected: string[]; onCha
           <Ic name="Signal" size={15} style={{ color: '#818cf8' }} />
           {selected.length > 0 ? (
             <span style={{ fontSize: 12, color: TXT, overflow: 'hidden', flex: 1, minWidth: 0 }}>
-              <FmtMulti items={selected} />
+              {isActiveClients ? 'Active Clients' : <FmtMulti items={selected} />}
             </span>
           ) : (
             <span style={{ color: '#94a3b8', fontSize: 13 }}>Status</span>
@@ -81,6 +86,12 @@ export function StatusFilter({ selected, onChange }: { selected: string[]; onCha
       {o && (
         <div className="fmenu">
           <div className="fmenu-scroll" ref={scrollRef}>
+            {/* Quick preset: one click selects the four active stages. */}
+            <div className="fopt" onClick={pickActive} style={{ borderBottom: '1px solid #e8eaef' }}>
+              <div className="fchk">{isActiveClients && CHKSVG}</div>
+              <Ic name="TabUser" size={12} style={{ color: '#818cf8', flexShrink: 0 }} />
+              <span style={{ color: isActiveClients ? TXTNAME : TXT, fontWeight: isActiveClients ? 600 : 500 }}>Active Clients</span>
+            </div>
             {STATUSES_FILTER.map((s) => {
               const isNone = s === 'None';
               return (

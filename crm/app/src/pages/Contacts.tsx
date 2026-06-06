@@ -995,6 +995,8 @@ export default function Contacts() {
             search={search}
             sortKey={sortKey}
             sortDir={sortDir}
+            statusFilter={statusFilter}
+            onChangeStatusFilter={setStatusFilter}
             activities={activities}
             onViewContact={(c) => navigate('/contacts/' + c.id)}
             onViewPerson={(cid, personId) => navigate('/contacts/' + cid, { state: { scrollToPerson: personId } })}
