@@ -873,8 +873,22 @@ export default function Contacts() {
             const isActivePreset = effSel.length === ACTIVE_STATUSES.length && ACTIVE_STATUSES.every((s) => effSel.includes(s));
             let n: number;
             if (view === 'pipeline') {
-              const q = search.trim();
+              // Mirror ClientBoard exactly so the title equals the cards shown:
+              // the board filters every lane by the search (matchQ) and only
+              // renders lanes for the selected statuses (plus the None/Contacts
+              // lane when None is selected or a search is active).
+              const q = search.trim().toLowerCase();
+              const matchesQ = (c: ContactRow): boolean => {
+                if (!q) return true;
+                const nm = (c.displayAs === 'company' && c.company ? c.company : c.name) || '';
+                const company = (c as { company?: string }).company || '';
+                const email = (c as { email?: string }).email || '';
+                const phone = (c as { phone1?: string }).phone1 || '';
+                const pm = (((c as { people?: GroupPerson[] }).people) || []).some((p) => (p.name || '').toLowerCase().includes(q) || (p.company || '').toLowerCase().includes(q));
+                return nm.toLowerCase().includes(q) || company.toLowerCase().includes(q) || email.toLowerCase().includes(q) || phone.toLowerCase().includes(q) || pm;
+              };
               n = pipelineBase.filter((c) => {
+                if (!matchesQ(c)) return false;
                 const st = (c as { status?: string }).status || '';
                 if (!st) return pipelineStatusSel.includes('None') || !!q;
                 return pipelineStatusSel.includes(st);
