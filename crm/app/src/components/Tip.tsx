@@ -114,34 +114,39 @@ export default function Tip({
     : align === 'left'
       ? { left: 0 }
       : { left: '50%', transform: 'translateX(-50%)' };
-  const arrowPos: CSSProperties = align === 'right'
-    ? { right: arrowOffset != null ? arrowOffset : 6 }
-    : align === 'left'
-      ? { left: arrowOffset != null ? arrowOffset : 6 }
-      : { left: '50%', transform: 'translateX(-50%)' };
-
-  const tip = (
-    <div style={{
-      position: 'relative', background: '#fff', border: '1px solid #d1d5db',
-      borderRadius: 4, padding: '5px 10px', fontSize: 11, fontWeight: 400,
-      color: '#94a3b8', boxShadow: '0 2px 8px rgba(0,0,0,.08)', lineHeight: 1.3,
-      ...(tipStyle || {}),
-    }}>
-      {text}
+  // Arrow position. For center-aligned tips, `arrowDelta` (px) nudges the
+  // arrow off the tip's center so the pointer can stay over the anchor even
+  // when the tip body is clamped sideways (e.g. first-column day-count tip
+  // pushed right to stay on-screen — the arrow stays over the swatch).
+  const renderTip = (arrowDelta = 0) => {
+    const arrowPos: CSSProperties = align === 'right'
+      ? { right: arrowOffset != null ? arrowOffset : 6 }
+      : align === 'left'
+        ? { left: arrowOffset != null ? arrowOffset : 6 }
+        : { left: arrowDelta ? `calc(50% ${arrowDelta < 0 ? '-' : '+'} ${Math.abs(arrowDelta)}px)` : '50%', transform: 'translateX(-50%)' };
+    return (
       <div style={{
-        position: 'absolute', ...arrowPos,
-        ...(above
-          ? { bottom: -5, borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderTop: '5px solid ' + _arrowBorder }
-          : { top: -5,    borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderBottom: '5px solid ' + _arrowBorder }),
-      }} />
-      <div style={{
-        position: 'absolute', ...arrowPos,
-        ...(above
-          ? { bottom: -4, borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderTop: '5px solid ' + _arrowBg }
-          : { top: -4,    borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderBottom: '5px solid ' + _arrowBg }),
-      }} />
-    </div>
-  );
+        position: 'relative', background: '#fff', border: '1px solid #d1d5db',
+        borderRadius: 4, padding: '5px 10px', fontSize: 11, fontWeight: 400,
+        color: '#94a3b8', boxShadow: '0 2px 8px rgba(0,0,0,.08)', lineHeight: 1.3,
+        ...(tipStyle || {}),
+      }}>
+        {text}
+        <div style={{
+          position: 'absolute', ...arrowPos,
+          ...(above
+            ? { bottom: -5, borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderTop: '5px solid ' + _arrowBorder }
+            : { top: -5,    borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderBottom: '5px solid ' + _arrowBorder }),
+        }} />
+        <div style={{
+          position: 'absolute', ...arrowPos,
+          ...(above
+            ? { bottom: -4, borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderTop: '5px solid ' + _arrowBg }
+            : { top: -4,    borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderBottom: '5px solid ' + _arrowBg }),
+        }} />
+      </div>
+    );
+  };
 
   return (
     <div ref={wrapRef}
@@ -154,7 +159,7 @@ export default function Tip({
           ...(above ? { bottom: '100%', marginBottom: _gap } : { top: '100%', marginTop: _gap }),
           ...hPos,
           whiteSpace: 'nowrap', pointerEvents: 'none', zIndex: 9999,
-        }}>{tip}</div>
+        }}>{renderTip()}</div>
       )}
       {show && portal && portalPos && (() => {
         // Clamp the centered position so a wide tip near the right/left
@@ -164,6 +169,12 @@ export default function Tip({
         const halfW = (tipMaxW as number) / 2 + 8;
         const clampedX = Math.max(halfW, Math.min(portalPos.centerX, window.innerWidth - halfW));
         const wrapWS = (tipStyle && tipStyle.whiteSpace) ? tipStyle.whiteSpace : 'nowrap';
+        // If a centered tip got clamped sideways, shift the arrow back toward
+        // the real anchor so the pointer stays over it. Keep the arrow inside
+        // the tip body (>=12px from each edge so it clears the rounded corner).
+        const isCenter = align !== 'left' && align !== 'right';
+        const arrowLimit = Math.max(0, (tipMaxW as number) / 2 - 12);
+        const arrowDelta = isCenter ? Math.max(-arrowLimit, Math.min(arrowLimit, portalPos.centerX - clampedX)) : 0;
         return createPortal(
           <div ref={tipElRef} style={{
             position: 'fixed',
@@ -174,7 +185,7 @@ export default function Tip({
                 ? { left: portalPos.left, transform: above ? 'translateY(-100%)' : 'none' }
                 : { left: clampedX, transform: above ? 'translate(-50%,-100%)' : 'translateX(-50%)' }),
             whiteSpace: wrapWS, pointerEvents: 'none', zIndex: 99999,
-          }}>{tip}</div>,
+          }}>{renderTip(arrowDelta)}</div>,
           document.body
         );
       })()}
