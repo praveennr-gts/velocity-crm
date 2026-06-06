@@ -185,7 +185,7 @@ export default function ClientBoard(props: ClientBoardProps) {
               </div>
             )}
           </div>
-          <span className="kb-hdr-count">{lensList.length}</span>
+          <span className="kb-hdr-count" style={{ marginLeft: 'auto' }}>{lensList.length}</span>
         </div>
         <div className="kb-cards"
              onDragOver={(e) => { e.preventDefault(); setOc('__lens'); }}
@@ -231,7 +231,7 @@ export default function ClientBoard(props: ClientBoardProps) {
             <div className="kb-hdr">
               <div className="kb-hdr-dot" style={{ background: cc }} />
               <span className="kb-hdr-label">{col}</span>
-              <span className="kb-hdr-count">{tot}</span>
+              <span className="kb-hdr-count" style={{ marginLeft: 'auto' }}>{tot}</span>
             </div>
             <div className="kb-cards"
                  onDragOver={(e) => { e.preventDefault(); setOc(col); }}
