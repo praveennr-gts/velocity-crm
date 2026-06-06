@@ -1688,4 +1688,24 @@ SET phone1 = '(555) 300-' || lpad(m.rn::text, 4, '0'),
     phone1_type = COALESCE(NULLIF(p.phone1_type, ''), 'mobile')
 FROM missing m WHERE p.id = m.id;
 
+-- Give ~half the active-stage contacts a recent completed activity (within
+-- their days-since-last-action threshold) so the Client Pipeline shows a
+-- realistic mix of on-track (neutral) and overdue (red) cards, not all-red.
+INSERT INTO activities (id, org_id, agent_id, contact_id, type, subtype, status, d, dt, subject, message, source)
+SELECT gen_random_uuid(), c.org_id, c.agent_id, c.id, 'Call', 'Connected', 'completed',
+       c.dd, c.dd::timestamptz + INTERVAL '11 hours',
+       'Recent check-in', 'Touched base — on track.', 'crm'
+FROM (
+  SELECT id, org_id, agent_id, status,
+         CASE status WHEN 'New' THEN DATE '2026-06-06'
+                     WHEN 'Hot' THEN DATE '2026-06-03'
+                     WHEN 'Warm' THEN DATE '2026-05-29'
+                     WHEN 'Cold' THEN DATE '2026-05-18' END AS dd,
+         row_number() OVER (PARTITION BY status ORDER BY name) AS rn
+  FROM contacts
+  WHERE agent_id = '00000000-0000-0000-0000-000000000002'
+    AND status IN ('New','Warm','Hot','Cold')
+) c
+WHERE c.rn % 2 = 1;
+
 COMMIT;
