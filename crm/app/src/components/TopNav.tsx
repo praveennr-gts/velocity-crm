@@ -153,7 +153,16 @@ export default function TopNav() {
       </div>
 
       <div className="tn-user-wrap" style={{ position: 'absolute', right: 38, top: '50%', transform: 'translateY(-50%)' }} onMouseEnter={() => setUserOpen(true)} onMouseLeave={() => setUserOpen(false)}>
-        <button className="tn-user">{initials}</button>
+        <button className="tn-user" style={{ position: 'relative', right: 0, top: 0, transform: 'none' }}>
+          {/* Avatar ring — same SVG circle the original at port 8000 draws
+              around the initials (.tn-user div sizes to the text; the visible
+              48x48 ring is this absolutely-positioned SVG). Without it the
+              avatar was just bare initials with no circle. */}
+          <svg width="48" height="48" viewBox="0 0 48 48" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+            <circle cx="24" cy="24" r="23" fill="none" stroke="#fff" strokeOpacity="0.25" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          </svg>
+          {initials}
+        </button>
         {userOpen && (
           <div className="tn-dd" style={{ right: 0, left: 'auto' }}>
             <div className="tn-dd-item" style={{ cursor: 'default', opacity: 0.7 }}>{user?.email || 'Signed in'}</div>
