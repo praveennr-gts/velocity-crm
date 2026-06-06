@@ -74,7 +74,7 @@ export default function ClientBoard(props: ClientBoardProps) {
     const canScroll = (c: Element) => { const cards = c.querySelector('.kb-cards'); return !!cards && cards.scrollHeight > cards.clientHeight + 1; };
     const enter = (e: Event) => { const c = e.currentTarget as Element; if (!canScroll(c)) return; clearTimeout(hoverT.get(c)); hoverT.set(c, window.setTimeout(() => c.classList.add('show-scroll'), 500)); };
     const leave = (e: Event) => { const c = e.currentTarget as Element; clearTimeout(hoverT.get(c)); c.classList.remove('show-scroll'); };
-    const onScroll = (e: Event) => { const cards = e.currentTarget as Element; const col = cards.closest('.kb-col'); if (!col) return; col.classList.add('show-scroll'); clearTimeout(scrollT.get(col)); scrollT.set(col, window.setTimeout(() => { if (!col.matches(':hover')) col.classList.remove('show-scroll'); }, 800)); };
+    const onScroll = (e: Event) => { const cards = e.currentTarget as Element; if (cards.scrollTop > 8) cards.classList.add('scrolled'); else cards.classList.remove('scrolled'); const col = cards.closest('.kb-col'); if (!col) return; col.classList.add('show-scroll'); clearTimeout(scrollT.get(col)); scrollT.set(col, window.setTimeout(() => { if (!col.matches(':hover')) col.classList.remove('show-scroll'); }, 800)); };
     cols.forEach((c) => { c.addEventListener('mouseenter', enter); c.addEventListener('mouseleave', leave); const cards = c.querySelector('.kb-cards'); if (cards) cards.addEventListener('scroll', onScroll, { passive: true }); });
     return () => { cols.forEach((c) => { c.removeEventListener('mouseenter', enter); c.removeEventListener('mouseleave', leave); clearTimeout(hoverT.get(c)); clearTimeout(scrollT.get(c)); const cards = c.querySelector('.kb-cards'); if (cards) cards.removeEventListener('scroll', onScroll); }); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -180,7 +180,15 @@ export default function ClientBoard(props: ClientBoardProps) {
       hideAvatar
       pipeline
       draggable
-      onCardDragStart={(e) => { setDid(c.id); e.dataTransfer.setData('text/plain', c.id); }}
+      onCardDragStart={(e) => {
+        setDid(c.id);
+        e.dataTransfer.setData('text/plain', c.id);
+        e.dataTransfer.effectAllowed = 'move';
+        // Keep the hover action cluster out of the drag ghost so the dragged
+        // card image is clean (the snapshot is taken right after this handler).
+        const cluster = (e.currentTarget as HTMLElement).querySelector('.gc-actions-bare') as HTMLElement | null;
+        if (cluster) { cluster.style.visibility = 'hidden'; setTimeout(() => { cluster.style.visibility = ''; }, 0); }
+      }}
       cardClass={[did === c.id ? 'dragging' : '', jd === c.id ? 'just-dropped' : ''].filter(Boolean).join(' ')}
     />
   );

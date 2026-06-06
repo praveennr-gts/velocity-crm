@@ -118,6 +118,11 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 /* Grid cards reused as draggable pipeline cards (ClientBoard) — drag/drop visual state. */
 .grid-card.dragging{opacity:.5}
 .grid-card.just-dropped{animation:kb-flash .9s ease-out}
+/* Grab/grabbing hand on draggable pipeline cards (grid cards stay default). */
+.grid-card[draggable="true"]{cursor:grab}
+.grid-card[draggable="true"]:active{cursor:grabbing}
+/* Snap each card to the top so none sits half-hidden under the header. */
+.kb-pipeline .kb-cards .grid-card{scroll-snap-align:start}
 /* Pipeline name-row action cluster: all four Grid actions, but bare/compact
    Sync-style icons (no button chrome; color-only hover) to save space. */
 /* gap:0 + wider buttons so the icon hotspots touch — the cursor stays a hand
@@ -153,7 +158,7 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .kb-card-edit{position:relative;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:none;background:transparent;color:#c0c8d4;cursor:pointer;transition:color .12s;padding:0;flex-shrink:0;margin-right:-2px}.kb-card-edit::before{content:"";position:absolute;inset:-6px}.kb-card-edit svg{transition:stroke-width .12s}.kb-card-name:hover + .kb-card-edit,.kb-card-edit:hover,.kb-card-titleblock:hover ~ .kb-card-edit{color:#8b5cf6}.kb-card-name:hover + .kb-card-edit svg,.kb-card-edit:hover svg,.kb-card-titleblock:hover ~ .kb-card-edit svg{stroke-width:2.5}.kb-card.dragging{opacity:.4;transform:scale(.95)}.kb-card.just-dropped{border-color:#818cf8;box-shadow:0 0 0 3px rgba(129,140,248,.2);animation:kb-flash .8s ease-out}.kb-card.merge-target{border-color:#8b5cf6;box-shadow:0 0 0 3px rgba(139,92,246,.25);background:#faf5ff;transform:scale(1.02)}
 @keyframes kb-flash{0%{box-shadow:0 0 0 4px rgba(129,140,248,.35)}100%{box-shadow:0 0 0 0 rgba(129,140,248,0)}}
 .kb-card-name{font-size:12px;font-weight:600;color:#334155;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-card-sub{font-size:11px;color:#94a3b8;display:flex;align-items:center;gap:4px}.kb-card-tags{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}.kb-card-tag{font-size:10px;font-weight:600;padding:1px 6px;border-radius:4px;background:#f1f5f9;color:#64748b}
-.kb-drop-line{height:3px;border-radius:2px;position:absolute;top:3px;left:10px;right:10px;transition:opacity .15s;opacity:0;pointer-events:none;z-index:5}.kb-drop-line.visible{opacity:1}
+.kb-drop-line{height:3px;border-radius:2px;position:absolute;top:3.5px;left:10px;right:10px;transition:opacity .15s;opacity:0;pointer-events:none;z-index:5}.kb-drop-line.visible{opacity:1}
 .kb-sync-card{background:#fff;border:1px solid #ddd6fe;border-radius:6px;padding:8px 12px;cursor:grab;transition:all .15s;user-select:none}
 .kb-sync-card.kb-sync-fresh{animation:kbSyncSlideIn .35s cubic-bezier(.2,.8,.3,1.05) both}
 @keyframes kbSyncSlideIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:translateY(0)}}.kb-sync-card:hover{border-color:#a78bfa;box-shadow:0 2px 8px rgba(139,92,246,.1)}.kb-sync-card.kb-sync-card-dismissed{border-color:#fde7b8}.kb-sync-card.kb-sync-card-dismissed:hover{border-color:#F4BD58;box-shadow:0 2px 8px rgba(244,189,88,.18)}.kb-sync-card.dragging{opacity:.4;scroll-snap-align:none}.kb-sync-card.kb-sync-pending{background:transparent;border:1.5px dashed #c4b5fd;box-shadow:none;cursor:default;transition:none}.kb-sync-card.kb-sync-pending:hover{border-color:#c4b5fd;box-shadow:none}.kb-sync-card.kb-sync-pending>*{opacity:.45}

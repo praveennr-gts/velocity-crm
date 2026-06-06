@@ -182,7 +182,7 @@ export function GridCard(props: GridCardProps) {
       className={'grid-card' + (cardClass ? ' ' + cardClass : '')}
       draggable={draggable}
       onDragStart={onCardDragStart}
-      style={{ position: 'relative', cursor: draggable ? 'grab' : 'default', ...(isSel ? { outline: '2px solid #5a52e0', outlineOffset: -2 } : {}) }}
+      style={{ position: 'relative', ...(isSel ? { outline: '2px solid #5a52e0', outlineOffset: -2 } : {}) }}
     >
       <div className="gc-top">
         {!hideAvatar && (
