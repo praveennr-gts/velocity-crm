@@ -102,7 +102,7 @@ export function StatusFilter({ selected, onChange }: { selected: string[]; onCha
                   ) : (
                     <SDot status={s} size={12} />
                   )}
-                  <span style={{ color: selected.includes(s) ? TXTNAME : (isNone ? TXTSUB : TXT), fontWeight: selected.includes(s) ? 600 : 400 }}>{s}</span>
+                  <span style={{ color: selected.includes(s) ? TXTNAME : TXT, fontWeight: selected.includes(s) ? 600 : 400 }}>{s}</span>
                 </div>
               );
             })}

@@ -79,7 +79,10 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 /* Pipeline scrolls in a plain overflow:auto wrapper (default 7px scrollbar),
    so trim its right pad to 17 → 17 + 7 = 24px of visual margin, matching the
    Grid's last column and the Add button. Sync keeps the 24px (no .kb-pipeline). */
-.kb-pipeline{padding-right:17px}
+/* Let the lanes overflow into the height-constrained outer scroller (its
+   scrollbar sits at the visible bottom) instead of being trapped inside the
+   tall kb-wrap, whose own horizontal scrollbar lands far below the fold. */
+.kb-pipeline{padding-right:17px;overflow:visible}
 /* Wider lane floor in the pipeline so the cards keep their shape; when the
    lanes no longer fit, .kb-wrap's overflow-x gives a horizontal scroll. */
 .kb-pipeline .kb-col{min-width:300px}
