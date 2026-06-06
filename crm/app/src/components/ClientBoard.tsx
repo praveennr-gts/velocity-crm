@@ -198,9 +198,9 @@ export default function ClientBoard(props: ClientBoardProps) {
       <div key={lane.key} className={'kb-col ' + (isContacts ? 'kb-col-nostatus' : 'kb-col-status')}>
         <div className="kb-hdr">
           {isContacts
-            ? <span style={{ color: '#94a3b8', display: 'flex' }}><Ic name={searching ? 'Search' : 'TabUser'} size={13} /></span>
+            ? <span style={{ color: '#94a3b8', display: 'flex' }}><Ic name="TabUser" size={13} /></span>
             : <div className="kb-hdr-dot" style={{ background: cc }} />}
-          <span className="kb-hdr-label" style={isContacts ? { color: '#64748b' } : undefined}>{isContacts ? (searching ? 'Search' : 'Contacts') : st}</span>
+          <span className="kb-hdr-label" style={isContacts ? { color: '#64748b' } : undefined}>{isContacts ? 'Contacts' : st}</span>
           <span className="kb-hdr-count" style={{ marginLeft: 'auto' }}>{tot}</span>
         </div>
         <div className="kb-cards"
@@ -254,7 +254,7 @@ export default function ClientBoard(props: ClientBoardProps) {
     <div ref={wrapRef} className="kb-wrap kb-pipeline">
       {lanes.map((lane) => (lane.kind === 'ghost' ? renderGhost(lane) : renderReal(lane)))}
       {Array.from({ length: fillers }).map((_, i) => (
-        <div key={'filler-' + i} className="kb-col kb-col-status kb-col-filler" aria-hidden="true">
+        <div key={'filler-' + i} className="kb-col kb-col-filler" aria-hidden="true">
           {/* Same header bar + colors as a real column, just no text — a hidden
               dot + blank label give the header its normal height. */}
           <div className="kb-hdr"><div className="kb-hdr-dot" style={{ visibility: 'hidden' }} /><span className="kb-hdr-label">{' '}</span></div>
