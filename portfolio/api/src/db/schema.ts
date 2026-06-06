@@ -13,10 +13,15 @@ import {
   smallint,
   text,
   boolean,
-  bytea,
   timestamp,
   uuid,
+  customType,
 } from 'drizzle-orm/pg-core';
+
+// bytea is not a named export in drizzle-orm 0.36 — define via customType.
+const bytea = customType<{ data: Buffer | null }>({
+  dataType() { return 'bytea'; },
+});
 
 const portfolio = pgSchema('portfolio');
 
