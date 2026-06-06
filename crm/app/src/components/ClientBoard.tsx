@@ -56,6 +56,18 @@ export default function ClientBoard(props: ClientBoardProps) {
   const [jd,  setJd]  = useState<string | null>(null);   // just-dropped (flash)
   const [exp, setExp] = useState<Record<string, boolean>>({});
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  // FLIP drop animation — same technique as the Sync Contacts board. Before a
+  // drop changes a card's status (which reflows the columns), we snapshot every
+  // card's position; the layout effect below then inverts each card to its old
+  // spot and animates the transform back to 0, so cards slide into place
+  // instead of snapping.
+  const prevRectsRef = useRef<Record<string, DOMRect>>({});
+  const capturePositions = () => {
+    const cards = document.querySelectorAll<HTMLElement>('.kb-pipeline [data-card-id]');
+    const r: Record<string, DOMRect> = {};
+    cards.forEach((c) => { r[c.dataset.cardId as string] = c.getBoundingClientRect(); });
+    prevRectsRef.current = r;
+  };
   // How many columns the board can show at a comfortable width — used to pad
   // the real lanes with subtle filler columns so the board fills the width.
   const [fillCount, setFillCount] = useState(4);
@@ -92,6 +104,34 @@ export default function ClientBoard(props: ClientBoardProps) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // FLIP: after a render where positions were captured (a drop), invert each
+  // card to its previous position and animate the transform back to 0. Runs on
+  // every render but no-ops unless capturePositions() populated the snapshot.
+  // Mirrors the Sync board, plus a horizontal delta so a card dropped into a
+  // different column slides diagonally to its new spot (the pipeline has more
+  // columns than Sync's two, so cross-column moves are common).
+  useLayoutEffect(() => {
+    const prev = prevRectsRef.current;
+    if (!Object.keys(prev).length) return;
+    const cards = document.querySelectorAll<HTMLElement>('.kb-pipeline [data-card-id]');
+    cards.forEach((c) => {
+      const id = c.dataset.cardId as string;
+      const old = prev[id];
+      if (!old) return;
+      const nw = c.getBoundingClientRect();
+      const dx = old.left - nw.left;
+      const dy = old.top - nw.top;
+      if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+      c.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+      c.style.transition = 'none';
+      requestAnimationFrame(() => { requestAnimationFrame(() => {
+        c.style.transition = 'transform .35s ease';
+        c.style.transform = '';
+      }); });
+    });
+    prevRectsRef.current = {};
+  });
 
   const matchQ = (c: ContactRow): boolean => {
     if (!q) return true;
@@ -160,6 +200,7 @@ export default function ClientBoard(props: ClientBoardProps) {
   const dropTo = (st: string, e: React.DragEvent) => {
     e.preventDefault(); setOc(null);
     if (!did) return;
+    capturePositions();
     onChangeStatus(did, st);
     setJd(did); setDid(null); setTimeout(() => setJd(null), 1200);
   };
@@ -169,7 +210,7 @@ export default function ClientBoard(props: ClientBoardProps) {
   const dropGhost = (st: string, e: React.DragEvent) => {
     e.preventDefault(); setOc(null);
     reveal(st);
-    if (did) { onChangeStatus(did, st); setJd(did); setDid(null); setTimeout(() => setJd(null), 1200); }
+    if (did) { capturePositions(); onChangeStatus(did, st); setJd(did); setDid(null); setTimeout(() => setJd(null), 1200); }
   };
 
   const renderCard = (c: ContactRow) => (

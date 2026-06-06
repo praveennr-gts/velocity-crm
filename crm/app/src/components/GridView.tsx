@@ -182,6 +182,7 @@ export function GridCard(props: GridCardProps) {
   return (
     <div
       className={'grid-card' + (cardClass ? ' ' + cardClass : '')}
+      data-card-id={c.id}
       draggable={draggable}
       onDragStart={onCardDragStart}
       style={{ position: 'relative', ...(isSel ? { outline: '2px solid #5a52e0', outlineOffset: -2 } : {}) }}
