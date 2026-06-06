@@ -183,14 +183,20 @@ export default function ClientBoard(props: ClientBoardProps) {
       onCardDragStart={(e) => {
         e.dataTransfer.setData('text/plain', c.id);
         e.dataTransfer.effectAllowed = 'move';
-        // Match Sync's clear ghost: use the DEFAULT drag image, but (a) hide the
-        // hover action cluster so it isn't in the snapshot, and (b) defer the
-        // .dragging dim to the next tick so the snapshot (taken right after this
-        // handler) is the full-opacity card rather than the dimmed one.
+        // Clear, solid drag ghost: a full-opacity clone of the card (minus the
+        // hover cluster) positioned ON-SCREEN over the original so Chrome
+        // actually captures it (an off-screen clone is ignored and the dimmed
+        // original is used instead → the faint ghost we had). Removed next tick.
         const card = e.currentTarget as HTMLElement;
-        const cluster = card.querySelector('.gc-actions-bare') as HTMLElement | null;
-        if (cluster) { cluster.style.visibility = 'hidden'; setTimeout(() => { cluster.style.visibility = ''; }, 0); }
-        setTimeout(() => setDid(c.id), 0);
+        const r = card.getBoundingClientRect();
+        const clone = card.cloneNode(true) as HTMLElement;
+        clone.querySelector('.gc-actions-bare')?.remove();
+        clone.classList.remove('dragging');
+        clone.style.cssText = `position:fixed;top:${r.top}px;left:${r.left}px;width:${r.width}px;margin:0;opacity:1;pointer-events:none;z-index:2147483647;box-shadow:0 12px 28px rgba(0,0,0,.22)`;
+        document.body.appendChild(clone);
+        e.dataTransfer.setDragImage(clone, Math.max(0, e.clientX - r.left), Math.max(0, e.clientY - r.top));
+        setTimeout(() => clone.remove(), 0);
+        setDid(c.id);
       }}
       cardClass={[did === c.id ? 'dragging' : '', jd === c.id ? 'just-dropped' : ''].filter(Boolean).join(' ')}
     />
