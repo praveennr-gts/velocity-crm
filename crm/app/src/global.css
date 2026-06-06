@@ -115,8 +115,12 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .kb-col-status .kb-cards.scrolled::before,.kb-col-general .kb-cards.scrolled::before,.kb-col-import .kb-cards.scrolled::before{content:"";position:sticky;top:0;left:0;right:0;height:6px;margin-bottom:-6px;z-index:0;background:linear-gradient(to bottom,rgba(15,23,42,.10),rgba(15,23,42,0));pointer-events:none;flex-shrink:0}
 .kb-cards::-webkit-scrollbar{width:6px}.kb-cards::-webkit-scrollbar-track{background:transparent}.kb-cards::-webkit-scrollbar-thumb{background:transparent;border-radius:3px}.kb-col.show-scroll .kb-cards::-webkit-scrollbar-thumb{background:rgba(148,163,184,.22)}.kb-col.show-scroll .kb-cards::-webkit-scrollbar-thumb:hover{background:rgba(148,163,184,.55)}
 .kb-card{background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:8px 12px;cursor:grab;transition:border-color .15s,box-shadow .15s;user-select:none}.kb-card:active{cursor:grabbing}.kb-card-name{cursor:pointer}
-/* Grid cards reused as draggable pipeline cards (ClientBoard) — drag/drop visual state. */
-.grid-card.dragging{opacity:.5}
+/* Grid cards reused as draggable pipeline cards (ClientBoard) — drag/drop visual state.
+   The dragged card is intentionally NOT dimmed (no opacity on .dragging): the
+   Sync board's .kb-card has no dragging opacity, and dimming the source caused
+   the browser to snapshot a faint card → a barely-visible drag ghost. Leaving
+   the source full-opacity makes the default drag image solid, matching Sync. */
+.grid-card.dragging{}
 .grid-card.just-dropped{animation:kb-flash .9s ease-out}
 /* Grab/grabbing hand on draggable pipeline cards (grid cards stay default). */
 .grid-card[draggable="true"]{cursor:grab}
