@@ -137,9 +137,8 @@ export function GridCard(props: GridCardProps) {
   // its date under the phone number.
   const lastActionEl = (
     <span
+      className={la ? 'gc-la' : undefined}
       onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as QuickActionKey); }}
-      onMouseEnter={(e) => { if (!la) return; e.currentTarget.style.color = '#5a52e0'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.color = '#5a52e0'; }}
-      onMouseLeave={(e) => { e.currentTarget.style.color = '#64748b'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.color = '#b0b8c4'; }}
       style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#64748b', overflow: 'hidden', cursor: la ? 'pointer' : 'default', transition: 'color .15s' }}>
       <span className="la-ic" style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0, color: '#b0b8c4', transition: 'color .15s' }}><ActIc type={la ? la.t : 'Created'} size={13} style={{ color: 'currentColor' }} /></span>
       <span style={{ flexShrink: 0 }}>{la ? fmtD(la.d) : fmtD(cCreated || cLastContact || '')}</span>
