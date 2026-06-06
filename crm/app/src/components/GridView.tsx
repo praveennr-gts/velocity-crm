@@ -318,7 +318,10 @@ export default function GridView(props: GridViewProps) {
     <div style={{
       display: 'grid',
       gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-      gap: 14, padding: '0 16px 24px 24px', alignItems: 'start',
+      // Right pad is 18 (not 24) so 18 + the 6px scroll-gutter = 24px of
+      // visual margin — matching the 24px left pad and the toolbar's Add/Sort
+      // buttons, so the rightmost column lines up under the Add button.
+      gap: 14, padding: '0 18px 24px 24px', alignItems: 'start',
     }}>
       {contacts.map((c) => <GridCard key={c.id} {...props} contact={c} />)}
       {contacts.length === 0 && (
