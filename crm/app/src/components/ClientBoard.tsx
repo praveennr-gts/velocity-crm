@@ -46,14 +46,6 @@ export interface ClientBoardProps extends GridViewProps {
 
 type Lane = { key: string; kind: 'contacts' | 'real' | 'ghost'; status?: string };
 
-// 1x1 transparent GIF set as the native drag image so the browser draws nothing
-// — the native drag image is rendered translucent by the OS (worst on Windows)
-// and can't be forced opaque, so per best practice we hide it and render our own
-// crisp "custom drag layer" clone (moved by us). See onCardDragStart.
-const GHOST_HIDE_IMG = typeof Image !== 'undefined'
-  ? (() => { const i = new Image(); i.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; return i; })()
-  : null;
-
 export default function ClientBoard(props: ClientBoardProps) {
   const {
     contacts, search = '', onChangeStatus, sortKey = 'name', sortDir = 'asc',
@@ -64,32 +56,6 @@ export default function ClientBoard(props: ClientBoardProps) {
   const [jd,  setJd]  = useState<string | null>(null);   // just-dropped (flash)
   const [exp, setExp] = useState<Record<string, boolean>>({});
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  // Custom drag layer: a crisp live clone we move ourselves (the native drag
-  // image is translucent on Windows and can't be made opaque). A rAF loop reads
-  // the latest pointer position recorded by a document `dragover` listener and
-  // writes one GPU translate3d per frame.
-  const ghostRef = useRef<HTMLElement | null>(null);
-  const grabX = useRef(0);
-  const grabY = useRef(0);
-  const lastX = useRef(0);
-  const lastY = useRef(0);
-  const docMoveRef = useRef<((e: DragEvent) => void) | null>(null);
-  const docEndRef = useRef<(() => void) | null>(null);
-  const rafRef = useRef(0);
-  const removeGhost = () => { if (ghostRef.current) { ghostRef.current.remove(); ghostRef.current = null; } };
-  const endDrag = () => {
-    if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = 0; }
-    if (docMoveRef.current) { document.removeEventListener('dragover', docMoveRef.current); docMoveRef.current = null; }
-    if (docEndRef.current) { document.removeEventListener('dragend', docEndRef.current); document.removeEventListener('drop', docEndRef.current); docEndRef.current = null; }
-    removeGhost();
-    setDid(null); setOc(null);
-  };
-  useEffect(() => () => {
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    if (docMoveRef.current) document.removeEventListener('dragover', docMoveRef.current);
-    if (docEndRef.current) { document.removeEventListener('dragend', docEndRef.current); document.removeEventListener('drop', docEndRef.current); }
-    if (ghostRef.current) ghostRef.current.remove();
-  }, []);
   // FLIP drop animation — same technique as the Sync Contacts board. Before a
   // drop changes a card's status (which reflows the columns), we snapshot every
   // card's position; the layout effect below then inverts each card to its old
@@ -276,37 +242,30 @@ export default function ClientBoard(props: ClientBoardProps) {
       draggable
       onCardDragStart={(e) => {
         e.dataTransfer.setData('text/plain', c.id);
-        // Custom drag layer (best practice for crisp drag visuals — the native
-        // image is translucent on Windows and can't be forced opaque): hide the
-        // native image and show a crisp live clone we move ourselves, every
-        // frame, via a rAF loop reading the latest pointer position from a
-        // document `dragover` listener (GPU translate3d). Lavender border like
-        // Sync, hover cluster removed, transition:none so moves are instant.
+        // Native drag image = compositor-smooth (like Sync, no JS to starve).
+        // Chrome fades native drag images wider than ~300px and our cards are
+        // ~440px, so we snapshot a clone capped at Sync's 280px width: narrow =>
+        // crisp, native => smooth. (Full width is crisp only via a JS-moved
+        // clone, which is choppy.) The clone sits in a fixed host over the source
+        // just long enough to be captured. Lavender border, hover cluster gone.
         const card = e.currentTarget as HTMLElement;
         const r = card.getBoundingClientRect();
-        grabX.current = e.clientX - r.left;
-        grabY.current = e.clientY - r.top;
-        lastX.current = e.clientX;
-        lastY.current = e.clientY;
+        const GW = 280;
         const clone = card.cloneNode(true) as HTMLElement;
         clone.querySelector('.gc-actions-bare')?.remove();
         clone.classList.remove('dragging', 'just-dropped');
-        clone.style.cssText = `position:fixed;left:0;top:0;width:${r.width}px;margin:0;border:1px solid #ddd6fe;border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,.16);transition:none;will-change:transform;pointer-events:none;z-index:2147483647;transform:translate3d(${r.left}px,${r.top}px,0)`;
-        document.body.appendChild(clone);
-        ghostRef.current = clone;
-        if (GHOST_HIDE_IMG) { try { e.dataTransfer.setDragImage(GHOST_HIDE_IMG, 0, 0); } catch { /* older browsers */ } }
-        const move = (ev: DragEvent) => { if (ev.clientX === 0 && ev.clientY === 0) return; lastX.current = ev.clientX; lastY.current = ev.clientY; };
-        const tick = () => {
-          const g = ghostRef.current; if (!g) { rafRef.current = 0; return; }
-          g.style.transform = `translate3d(${lastX.current - grabX.current}px,${lastY.current - grabY.current}px,0)`;
-          rafRef.current = requestAnimationFrame(tick);
-        };
-        docMoveRef.current = move;
-        docEndRef.current = endDrag;
-        document.addEventListener('dragover', move);
-        document.addEventListener('dragend', endDrag);
-        document.addEventListener('drop', endDrag);
-        rafRef.current = requestAnimationFrame(tick);
+        clone.style.cssText = `position:static;width:${GW}px;margin:0;border:1px solid #c4b5fd;border-radius:6px;box-shadow:none`;
+        const host = document.createElement('div');
+        host.style.cssText = `position:fixed;top:${r.top}px;left:${r.left}px;pointer-events:none`;
+        host.appendChild(clone);
+        document.body.appendChild(host);
+        void host.offsetHeight; // force paint before the snapshot
+        const ox = Math.min(Math.max(0, e.clientX - r.left) * (GW / r.width), GW - 12);
+        try { e.dataTransfer.setDragImage(clone, ox, Math.max(0, e.clientY - r.top)); } catch { /* older browsers */ }
+        setTimeout(() => host.remove(), 0);
+        // Reset drag state when the drag ends without a drop (cancel).
+        const clearDrag = () => { setDid(null); setOc(null); document.removeEventListener('dragend', clearDrag); };
+        document.addEventListener('dragend', clearDrag);
         setDid(c.id);
       }}
       cardClass={[did === c.id ? 'dragging' : '', jd === c.id ? 'just-dropped' : ''].filter(Boolean).join(' ')}
