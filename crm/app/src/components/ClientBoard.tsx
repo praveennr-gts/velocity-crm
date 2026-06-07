@@ -46,6 +46,16 @@ export interface ClientBoardProps extends GridViewProps {
 
 type Lane = { key: string; kind: 'contacts' | 'real' | 'ghost'; status?: string };
 
+// 1x1 transparent GIF — set as the native drag image so the browser draws
+// nothing, leaving us to render our own full-opacity clone that follows the
+// cursor (see onCardDragStart / handleDrag). The native default image is dimmed
+// by Chrome whenever the pointer is over a non-droppable area (placeholder
+// columns, the gaps between columns), which made the pipeline ghost look
+// barely-there; the clone stays solid everywhere, matching the Sync board.
+const GHOST_HIDE_IMG = typeof Image !== 'undefined'
+  ? (() => { const i = new Image(); i.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; return i; })()
+  : null;
+
 export default function ClientBoard(props: ClientBoardProps) {
   const {
     contacts, search = '', onChangeStatus, sortKey = 'name', sortDir = 'asc',
@@ -56,6 +66,13 @@ export default function ClientBoard(props: ClientBoardProps) {
   const [jd,  setJd]  = useState<string | null>(null);   // just-dropped (flash)
   const [exp, setExp] = useState<Record<string, boolean>>({});
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  // Custom drag ghost — a full-opacity clone of the card that follows the
+  // cursor (the native drag image is hidden via GHOST_HIDE_IMG). grabX/grabY
+  // hold where inside the card the pointer grabbed it, so the clone tracks 1:1.
+  const ghostRef = useRef<HTMLElement | null>(null);
+  const grabX = useRef(0);
+  const grabY = useRef(0);
+  const removeGhost = () => { if (ghostRef.current) { ghostRef.current.remove(); ghostRef.current = null; } };
   // FLIP drop animation — same technique as the Sync Contacts board. Before a
   // drop changes a card's status (which reflows the columns), we snapshot every
   // card's position; the layout effect below then inverts each card to its old
@@ -231,6 +248,15 @@ export default function ClientBoard(props: ClientBoardProps) {
     reveal(st);
     if (did) { capturePositions(); onChangeStatus(did, st); setJd(did); setDid(null); setTimeout(() => setJd(null), 1200); }
   };
+  // Move the custom ghost with the cursor. `drag` fires continuously on the
+  // source and bubbles to the board wrapper; the final event often reports
+  // (0,0), so ignore that to avoid a jump to the corner.
+  const handleDrag = (e: React.DragEvent) => {
+    const g = ghostRef.current; if (!g) return;
+    if (e.clientX === 0 && e.clientY === 0) return;
+    g.style.transform = `translate(${e.clientX - grabX.current}px,${e.clientY - grabY.current}px)`;
+  };
+  const handleDragEnd = () => { removeGhost(); setDid(null); setOc(null); };
 
   const renderCard = (c: ContactRow) => (
     <GridCard
@@ -241,14 +267,25 @@ export default function ClientBoard(props: ClientBoardProps) {
       pipeline
       draggable
       onCardDragStart={(e) => {
-        // Match the Sync board exactly for a solid, clear ghost: NO custom
-        // drag image. Sync just sets data + the dragging id and lets the
-        // browser snapshot the card — its ghost is crisp because (a) it never
-        // calls setDragImage (our on-screen clone was captured faint) and
-        // (b) .kb-card has no .dragging opacity, so the snapshot is taken of a
-        // full-opacity card. We removed .grid-card.dragging's opacity to match.
         e.dataTransfer.setData('text/plain', c.id);
         e.dataTransfer.effectAllowed = 'move';
+        // Solid, always-visible ghost: hide the native drag image (which Chrome
+        // dims over non-droppable areas) and float a full-opacity clone that we
+        // move ourselves in handleDrag. The cursor still reflects droppability
+        // (move over a column, no-drop over a placeholder) — only the ghost is
+        // forced solid, matching the Sync board.
+        const card = e.currentTarget as HTMLElement;
+        const r = card.getBoundingClientRect();
+        grabX.current = e.clientX - r.left;
+        grabY.current = e.clientY - r.top;
+        removeGhost();
+        const clone = card.cloneNode(true) as HTMLElement;
+        clone.querySelector('.gc-actions-bare')?.remove();
+        clone.classList.remove('dragging', 'just-dropped');
+        clone.style.cssText = `position:fixed;left:0;top:0;width:${r.width}px;margin:0;opacity:1;pointer-events:none;z-index:2147483647;box-shadow:0 12px 28px rgba(15,23,32,.22);border-radius:10px;transform:translate(${r.left}px,${r.top}px)`;
+        document.body.appendChild(clone);
+        ghostRef.current = clone;
+        if (GHOST_HIDE_IMG) { try { e.dataTransfer.setDragImage(GHOST_HIDE_IMG, 0, 0); } catch { /* older browsers */ } }
         setDid(c.id);
       }}
       cardClass={[did === c.id ? 'dragging' : '', jd === c.id ? 'just-dropped' : ''].filter(Boolean).join(' ')}
@@ -321,7 +358,7 @@ export default function ClientBoard(props: ClientBoardProps) {
   const fillers = Math.max(0, fillCount - lanes.length);
 
   return (
-    <div ref={wrapRef} className="kb-wrap kb-pipeline">
+    <div ref={wrapRef} className="kb-wrap kb-pipeline" onDrag={handleDrag} onDragEnd={handleDragEnd}>
       {lanes.map((lane) => (lane.kind === 'ghost' ? renderGhost(lane) : renderReal(lane)))}
       {Array.from({ length: fillers }).map((_, i) => (
         <div key={'filler-' + i} className="kb-col kb-col-filler" aria-hidden="true">
