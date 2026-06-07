@@ -72,7 +72,18 @@ export default function ClientBoard(props: ClientBoardProps) {
   const ghostRef = useRef<HTMLElement | null>(null);
   const grabX = useRef(0);
   const grabY = useRef(0);
+  // Native (non-React) drag listeners: `dragover` on document fires far more
+  // frequently than React's onDrag, so the ghost tracks the cursor smoothly.
+  const docMoveRef = useRef<((e: DragEvent) => void) | null>(null);
+  const docEndRef = useRef<(() => void) | null>(null);
   const removeGhost = () => { if (ghostRef.current) { ghostRef.current.remove(); ghostRef.current = null; } };
+  // Safety net: if the board unmounts mid-drag, tear down the document
+  // listeners and any orphaned ghost.
+  useEffect(() => () => {
+    if (docMoveRef.current) document.removeEventListener('dragover', docMoveRef.current);
+    if (docEndRef.current) { document.removeEventListener('dragend', docEndRef.current); document.removeEventListener('drop', docEndRef.current); }
+    if (ghostRef.current) ghostRef.current.remove();
+  }, []);
   // FLIP drop animation — same technique as the Sync Contacts board. Before a
   // drop changes a card's status (which reflows the columns), we snapshot every
   // card's position; the layout effect below then inverts each card to its old
@@ -248,15 +259,13 @@ export default function ClientBoard(props: ClientBoardProps) {
     reveal(st);
     if (did) { capturePositions(); onChangeStatus(did, st); setJd(did); setDid(null); setTimeout(() => setJd(null), 1200); }
   };
-  // Move the custom ghost with the cursor. `drag` fires continuously on the
-  // source and bubbles to the board wrapper; the final event often reports
-  // (0,0), so ignore that to avoid a jump to the corner.
-  const handleDrag = (e: React.DragEvent) => {
-    const g = ghostRef.current; if (!g) return;
-    if (e.clientX === 0 && e.clientY === 0) return;
-    g.style.transform = `translate(${e.clientX - grabX.current}px,${e.clientY - grabY.current}px)`;
+  // Tear down a drag: stop tracking the cursor, drop the ghost, clear state.
+  const endDrag = () => {
+    if (docMoveRef.current) { document.removeEventListener('dragover', docMoveRef.current); docMoveRef.current = null; }
+    if (docEndRef.current) { document.removeEventListener('dragend', docEndRef.current); document.removeEventListener('drop', docEndRef.current); docEndRef.current = null; }
+    removeGhost();
+    setDid(null); setOc(null);
   };
-  const handleDragEnd = () => { removeGhost(); setDid(null); setOc(null); };
 
   const renderCard = (c: ContactRow) => (
     <GridCard
@@ -270,10 +279,9 @@ export default function ClientBoard(props: ClientBoardProps) {
         e.dataTransfer.setData('text/plain', c.id);
         e.dataTransfer.effectAllowed = 'move';
         // Solid, always-visible ghost: hide the native drag image (which Chrome
-        // dims over non-droppable areas) and float a full-opacity clone that we
-        // move ourselves in handleDrag. The cursor still reflects droppability
-        // (move over a column, no-drop over a placeholder) — only the ghost is
-        // forced solid, matching the Sync board.
+        // dims over the placeholder columns + gaps) and float our own clone that
+        // tracks the cursor via a high-frequency document `dragover` listener
+        // (smoother than React's onDrag) on a GPU-composited transform.
         const card = e.currentTarget as HTMLElement;
         const r = card.getBoundingClientRect();
         grabX.current = e.clientX - r.left;
@@ -282,14 +290,25 @@ export default function ClientBoard(props: ClientBoardProps) {
         const clone = card.cloneNode(true) as HTMLElement;
         clone.querySelector('.gc-actions-bare')?.remove();
         clone.classList.remove('dragging', 'just-dropped');
-        // opacity .85 + light shadow mimics Chrome's native drag image (which
-        // the Sync board uses and renders semi-transparently); transition:none
-        // so position updates in handleDrag are instant, not animated over the
-        // .grid-card's `all .18s` (that lag was the left/right jitter).
-        clone.style.cssText = `position:fixed;left:0;top:0;width:${r.width}px;margin:0;opacity:.85;pointer-events:none;z-index:2147483647;border-radius:10px;box-shadow:0 4px 14px rgba(15,23,32,.12);transition:none;transform:translate(${r.left}px,${r.top}px)`;
+        // Match the Sync ghost: opacity .85 (Chrome renders its native image
+        // semi-transparently) + the purple border the Sync card shows on hover
+        // (.kb-card:hover -> var(--kb-col,#a78bfa)); our clone is a cloneNode so
+        // it loses the :hover state, hence we set it explicitly. transition:none
+        // + will-change keep the JS-driven moves instant and GPU-composited.
+        clone.style.cssText = `position:fixed;left:0;top:0;width:${r.width}px;margin:0;opacity:.85;pointer-events:none;z-index:2147483647;border:1px solid #a5b4fc;border-radius:10px;box-shadow:0 4px 14px rgba(15,23,32,.12);transition:none;will-change:transform;transform:translate3d(${r.left}px,${r.top}px,0)`;
         document.body.appendChild(clone);
         ghostRef.current = clone;
         if (GHOST_HIDE_IMG) { try { e.dataTransfer.setDragImage(GHOST_HIDE_IMG, 0, 0); } catch { /* older browsers */ } }
+        const move = (ev: DragEvent) => {
+          const g = ghostRef.current; if (!g) return;
+          if (ev.clientX === 0 && ev.clientY === 0) return; // ignore the final (0,0)
+          g.style.transform = `translate3d(${ev.clientX - grabX.current}px,${ev.clientY - grabY.current}px,0)`;
+        };
+        docMoveRef.current = move;
+        docEndRef.current = endDrag;
+        document.addEventListener('dragover', move);
+        document.addEventListener('dragend', endDrag);
+        document.addEventListener('drop', endDrag);
         setDid(c.id);
       }}
       cardClass={[did === c.id ? 'dragging' : '', jd === c.id ? 'just-dropped' : ''].filter(Boolean).join(' ')}
@@ -362,7 +381,7 @@ export default function ClientBoard(props: ClientBoardProps) {
   const fillers = Math.max(0, fillCount - lanes.length);
 
   return (
-    <div ref={wrapRef} className="kb-wrap kb-pipeline" onDrag={handleDrag} onDragEnd={handleDragEnd}>
+    <div ref={wrapRef} className="kb-wrap kb-pipeline">
       {lanes.map((lane) => (lane.kind === 'ghost' ? renderGhost(lane) : renderReal(lane)))}
       {Array.from({ length: fillers }).map((_, i) => (
         <div key={'filler-' + i} className="kb-col kb-col-filler" aria-hidden="true">
