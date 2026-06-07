@@ -254,7 +254,7 @@ export default function ClientBoard(props: ClientBoardProps) {
         const clone = card.cloneNode(true) as HTMLElement;
         clone.querySelector('.gc-actions-bare')?.remove();
         clone.classList.remove('dragging', 'just-dropped');
-        clone.style.cssText = `position:static;width:${GW}px;margin:0;border:1px solid #ddd6fe;border-radius:6px;box-shadow:none`;
+        clone.style.cssText = `position:static;width:${GW}px;margin:0;border:1px solid #c4b5fd;border-radius:6px;box-shadow:none`;
         const host = document.createElement('div');
         host.style.cssText = `position:fixed;top:${r.top}px;left:${r.left}px;pointer-events:none`;
         host.appendChild(clone);
