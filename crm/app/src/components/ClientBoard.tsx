@@ -282,7 +282,11 @@ export default function ClientBoard(props: ClientBoardProps) {
         const clone = card.cloneNode(true) as HTMLElement;
         clone.querySelector('.gc-actions-bare')?.remove();
         clone.classList.remove('dragging', 'just-dropped');
-        clone.style.cssText = `position:fixed;left:0;top:0;width:${r.width}px;margin:0;opacity:1;pointer-events:none;z-index:2147483647;box-shadow:0 12px 28px rgba(15,23,32,.22);border-radius:10px;transform:translate(${r.left}px,${r.top}px)`;
+        // opacity .85 + light shadow mimics Chrome's native drag image (which
+        // the Sync board uses and renders semi-transparently); transition:none
+        // so position updates in handleDrag are instant, not animated over the
+        // .grid-card's `all .18s` (that lag was the left/right jitter).
+        clone.style.cssText = `position:fixed;left:0;top:0;width:${r.width}px;margin:0;opacity:.85;pointer-events:none;z-index:2147483647;border-radius:10px;box-shadow:0 4px 14px rgba(15,23,32,.12);transition:none;transform:translate(${r.left}px,${r.top}px)`;
         document.body.appendChild(clone);
         ghostRef.current = clone;
         if (GHOST_HIDE_IMG) { try { e.dataTransfer.setDragImage(GHOST_HIDE_IMG, 0, 0); } catch { /* older browsers */ } }
