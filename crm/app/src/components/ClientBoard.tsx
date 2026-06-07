@@ -46,16 +46,6 @@ export interface ClientBoardProps extends GridViewProps {
 
 type Lane = { key: string; kind: 'contacts' | 'real' | 'ghost'; status?: string };
 
-// 1x1 transparent GIF — set as the native drag image so the browser draws
-// nothing, leaving us to render our own full-opacity clone that follows the
-// cursor (see onCardDragStart / handleDrag). The native default image is dimmed
-// by Chrome whenever the pointer is over a non-droppable area (placeholder
-// columns, the gaps between columns), which made the pipeline ghost look
-// barely-there; the clone stays solid everywhere, matching the Sync board.
-const GHOST_HIDE_IMG = typeof Image !== 'undefined'
-  ? (() => { const i = new Image(); i.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; return i; })()
-  : null;
-
 export default function ClientBoard(props: ClientBoardProps) {
   const {
     contacts, search = '', onChangeStatus, sortKey = 'name', sortDir = 'asc',
@@ -66,24 +56,6 @@ export default function ClientBoard(props: ClientBoardProps) {
   const [jd,  setJd]  = useState<string | null>(null);   // just-dropped (flash)
   const [exp, setExp] = useState<Record<string, boolean>>({});
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  // Custom drag ghost — a full-opacity clone of the card that follows the
-  // cursor (the native drag image is hidden via GHOST_HIDE_IMG). grabX/grabY
-  // hold where inside the card the pointer grabbed it, so the clone tracks 1:1.
-  const ghostRef = useRef<HTMLElement | null>(null);
-  const grabX = useRef(0);
-  const grabY = useRef(0);
-  // Native (non-React) drag listeners: `dragover` on document fires far more
-  // frequently than React's onDrag, so the ghost tracks the cursor smoothly.
-  const docMoveRef = useRef<((e: DragEvent) => void) | null>(null);
-  const docEndRef = useRef<(() => void) | null>(null);
-  const removeGhost = () => { if (ghostRef.current) { ghostRef.current.remove(); ghostRef.current = null; } };
-  // Safety net: if the board unmounts mid-drag, tear down the document
-  // listeners and any orphaned ghost.
-  useEffect(() => () => {
-    if (docMoveRef.current) document.removeEventListener('dragover', docMoveRef.current);
-    if (docEndRef.current) { document.removeEventListener('dragend', docEndRef.current); document.removeEventListener('drop', docEndRef.current); }
-    if (ghostRef.current) ghostRef.current.remove();
-  }, []);
   // FLIP drop animation — same technique as the Sync Contacts board. Before a
   // drop changes a card's status (which reflows the columns), we snapshot every
   // card's position; the layout effect below then inverts each card to its old
@@ -259,13 +231,6 @@ export default function ClientBoard(props: ClientBoardProps) {
     reveal(st);
     if (did) { capturePositions(); onChangeStatus(did, st); setJd(did); setDid(null); setTimeout(() => setJd(null), 1200); }
   };
-  // Tear down a drag: stop tracking the cursor, drop the ghost, clear state.
-  const endDrag = () => {
-    if (docMoveRef.current) { document.removeEventListener('dragover', docMoveRef.current); docMoveRef.current = null; }
-    if (docEndRef.current) { document.removeEventListener('dragend', docEndRef.current); document.removeEventListener('drop', docEndRef.current); docEndRef.current = null; }
-    removeGhost();
-    setDid(null); setOc(null);
-  };
 
   const renderCard = (c: ContactRow) => (
     <GridCard
@@ -276,39 +241,14 @@ export default function ClientBoard(props: ClientBoardProps) {
       pipeline
       draggable
       onCardDragStart={(e) => {
+        // Use the browser's NATIVE drag image, exactly like the Sync board: it
+        // snapshots the card (including the purple :hover border) and the
+        // compositor moves it on the GPU — smooth and solid everywhere, no
+        // hand-rolled clone. The pipeline card carries `user-select:none`
+        // (global.css, matching .kb-card) so Chrome draws a solid element image
+        // instead of the translucent one a selectable-text element produces.
         e.dataTransfer.setData('text/plain', c.id);
         e.dataTransfer.effectAllowed = 'move';
-        // Solid, always-visible ghost: hide the native drag image (which Chrome
-        // dims over the placeholder columns + gaps) and float our own clone that
-        // tracks the cursor via a high-frequency document `dragover` listener
-        // (smoother than React's onDrag) on a GPU-composited transform.
-        const card = e.currentTarget as HTMLElement;
-        const r = card.getBoundingClientRect();
-        grabX.current = e.clientX - r.left;
-        grabY.current = e.clientY - r.top;
-        removeGhost();
-        const clone = card.cloneNode(true) as HTMLElement;
-        clone.querySelector('.gc-actions-bare')?.remove();
-        clone.classList.remove('dragging', 'just-dropped');
-        // Match the Sync ghost: opacity .85 (Chrome renders its native image
-        // semi-transparently) + the purple border the Sync card shows on hover
-        // (.kb-card:hover -> var(--kb-col,#a78bfa)); our clone is a cloneNode so
-        // it loses the :hover state, hence we set it explicitly. transition:none
-        // + will-change keep the JS-driven moves instant and GPU-composited.
-        clone.style.cssText = `position:fixed;left:0;top:0;width:${r.width}px;margin:0;opacity:.85;pointer-events:none;z-index:2147483647;border:1px solid #a5b4fc;border-radius:10px;box-shadow:0 4px 14px rgba(15,23,32,.12);transition:none;will-change:transform;transform:translate3d(${r.left}px,${r.top}px,0)`;
-        document.body.appendChild(clone);
-        ghostRef.current = clone;
-        if (GHOST_HIDE_IMG) { try { e.dataTransfer.setDragImage(GHOST_HIDE_IMG, 0, 0); } catch { /* older browsers */ } }
-        const move = (ev: DragEvent) => {
-          const g = ghostRef.current; if (!g) return;
-          if (ev.clientX === 0 && ev.clientY === 0) return; // ignore the final (0,0)
-          g.style.transform = `translate3d(${ev.clientX - grabX.current}px,${ev.clientY - grabY.current}px,0)`;
-        };
-        docMoveRef.current = move;
-        docEndRef.current = endDrag;
-        document.addEventListener('dragover', move);
-        document.addEventListener('dragend', endDrag);
-        document.addEventListener('drop', endDrag);
         setDid(c.id);
       }}
       cardClass={[did === c.id ? 'dragging' : '', jd === c.id ? 'just-dropped' : ''].filter(Boolean).join(' ')}

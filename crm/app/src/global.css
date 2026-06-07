@@ -122,8 +122,11 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
    the source full-opacity makes the default drag image solid, matching Sync. */
 .grid-card.dragging{}
 .grid-card.just-dropped{animation:kb-flash .9s ease-out}
-/* Grab/grabbing hand on draggable pipeline cards (grid cards stay default). */
-.grid-card[draggable="true"]{cursor:grab}
+/* Grab/grabbing hand on draggable pipeline cards (grid cards stay default).
+   user-select:none matches the Sync board's .kb-card: without it Chrome draws a
+   translucent native drag image for a selectable-text element; with it the drag
+   image is a solid snapshot of the card (incl. its purple :hover border). */
+.grid-card[draggable="true"]{cursor:grab;user-select:none;-webkit-user-select:none}
 .grid-card[draggable="true"]:active{cursor:grabbing}
 /* Snap each card to the top so none sits half-hidden under the header — but
    keep the snap point 10px down (matching padding-top) so the gap above the
