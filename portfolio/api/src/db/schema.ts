@@ -15,6 +15,7 @@ import {
   boolean,
   timestamp,
   uuid,
+  jsonb,
   customType,
 } from 'drizzle-orm/pg-core';
 
@@ -108,9 +109,13 @@ export const savedEntries = portfolio.table('saved_entries', {
   isAlert:        boolean('is_alert').notNull().default(false),
   alertType:      integer('alert_type').notNull().default(0),
   // CRM overlay — agent assigns status on the Velocity side
-  status:         text('status'),                     // 'Interested'|'Suggested'|'Not Interested'|'Viewing'
+  // Status values: Interested | Suggested | Not Interested | Viewing | Go Tour | Toured
+  status:         text('status'),
   suggestedBy:    text('suggested_by'),               // agent UUID
   suggestedAt:    ts('suggested_at'),
+  // Search-only: full criteria object round-tripped verbatim.
+  // { price: ''|{min,max}, beds: ''|'1'|'4+', baths: ''|'3+', sqft: ''|{min,max}, types: string[] }
+  criteria:       jsonb('criteria'),
   markToDelete:   boolean('mark_to_delete').notNull().default(false),
   dateCreated:    ts('date_created').notNull().defaultNow(),
   lastModified:   ts('last_modified').notNull().defaultNow(),

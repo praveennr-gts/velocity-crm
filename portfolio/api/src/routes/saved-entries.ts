@@ -14,7 +14,7 @@
  *   DELETE /saved-entries/:id/notes/:noteId                      Delete a note
  *
  * Status values (portfolio CRM statuses for saved listings):
- *   Interested | Suggested | Not Interested | Viewing
+ *   Interested | Suggested | Not Interested | Viewing | Go Tour | Toured
  *
  * Replaces: saved-listings.ts + saved-searches.ts
  */
@@ -30,7 +30,7 @@ const IdParams     = z.object({ id: z.coerce.number().int().positive() });
 const NoteIdParams = z.object({ id: z.coerce.number().int().positive(), noteId: z.coerce.number().int().positive() });
 
 const ENTRY_TYPES = ['Listing', 'Search'] as const;
-const STATUSES    = ['Interested', 'Suggested', 'Not Interested', 'Viewing'] as const;
+const STATUSES    = ['Interested', 'Suggested', 'Not Interested', 'Viewing', 'Go Tour', 'Toured'] as const;
 const CHANNELS    = ['sales', 'vacation-rentals', 'rental'] as const;
 
 const ListQuery = z.object({
@@ -48,6 +48,10 @@ const CreateBody = z.object({
   searchLocation: z.string().max(500).optional(), // null for listings
   price:          z.string().max(100).optional(),
   bedroom:        z.number().int().optional(),
+  // Search-only: full criteria object — { price, beds, baths, sqft, types }
+  // Stored as JSONB and round-tripped verbatim. Values include ranges {min,max},
+  // option strings like '4+', and string arrays — not scalar-column-friendly.
+  criteria:       z.record(z.any()).optional(),
   bathsFull:      z.number().int().optional(),
   title:          z.string().max(500).optional(),
   isAlert:        z.boolean().optional(),
@@ -153,6 +157,7 @@ export async function savedEntriesRoutes(fastify: FastifyInstance): Promise<void
       status:         body.status ?? defaultStatus ?? null,
       suggestedBy:    isAgent && body.entryType === 'Listing' ? actor.agentId : null,
       suggestedAt:    isAgent && body.entryType === 'Listing' ? new Date() : null,
+      criteria:       body.entryType === 'Search' ? (body.criteria ?? null) : null,
     }).returning();
     if (!created) return reply.internalServerError('Insert returned no row');
     return reply.code(201).send(created);
