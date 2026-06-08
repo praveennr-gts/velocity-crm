@@ -8,6 +8,9 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Ic, ActIc } from '../components/Ic';
 import QuickActions from '../components/QuickActions';
+import ActivityModal from '../components/modals/ActivityModal';
+import EmailComposer from '../components/modals/EmailComposer';
+import { QUICK_ACTS } from '../lib/listings-constants';
 import { TXT, TXTSUB, TXTNAME, DD_WRAP_OPEN } from '../lib/constants';
 import {
   vPortfolioApi,
@@ -562,57 +565,202 @@ function LivePortfolioPanel({ contact, hookData }: {
 }
 
 // ── ListingDetailOverlay ──────────────────────────────────────────────────
-function ListingDetailOverlay({ listing, imgIdx, onClose, contact, selected, onToggleSelect }: {
+function ListingDetailOverlay({ listing, imgIdx, onClose, contact, onLogActivity, selected, onToggleSelect }: {
   listing: Listing; imgIdx: number; onClose: () => void;
-  contact: ContactRow; selected: boolean; onToggleSelect: () => void;
+  contact: ContactRow; onLogActivity?: (rec: ActivityRow & { cid: string }) => void;
+  selected: boolean; onToggleSelect: () => void;
 }) {
-  const lg = LISTING_IMGS_LG[imgIdx % LISTING_IMGS_LG.length];
-  const ppsf = Math.round(listing.price / Math.max(1, listing.sqft));
-  return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}
-      onClick={onClose}>
-      <div style={{ background: '#fff', borderRadius: 12, width: '100%', maxWidth: 680, maxHeight: '90vh', overflow: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.3)' }}
-        onClick={(e) => e.stopPropagation()}>
-        <div style={{ position: 'relative' }}>
-          <img src={lg} alt="" style={{ width: '100%', height: 280, objectFit: 'cover', borderRadius: '12px 12px 0 0', display: 'block' }} />
-          <div style={{ position: 'absolute', top: 12, right: 12, display: 'flex', gap: 8 }}>
-            <button
-              style={{ width: 32, height: 32, borderRadius: 6, border: '1px solid rgba(255,255,255,.3)', background: 'rgba(0,0,0,.5)', color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-              onClick={onToggleSelect}>
-              {selected ? '✓' : '+'}
-            </button>
-            <button
-              style={{ width: 32, height: 32, borderRadius: 6, border: 'none', background: 'rgba(0,0,0,.5)', color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-              onClick={onClose}>
-              <Ic name="X" size={14} />
-            </button>
-          </div>
-          {listing.status && (
-            <div style={{ position: 'absolute', bottom: 12, left: 12, padding: '3px 10px', borderRadius: 4, fontSize: 11, fontWeight: 700, background: LST_STAT_CLR[listing.status] || '#94a3b8', color: '#fff' }}>
-              {listing.status}
-            </div>
-          )}
+  const [actMenu, setActMenu] = useState(false);
+  const [actModal, setActModal] = useState<{ action: 'call' | 'tour' | 'meeting' | 'sms' | 'task' } | null>(null);
+  const [emailOpen, setEmailOpen] = useState(false);
+  useEffect(() => {
+    const fn = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { if (actModal || emailOpen) return; if (actMenu) setActMenu(false); else onClose(); }
+    };
+    document.addEventListener('keydown', fn);
+    return () => document.removeEventListener('keydown', fn);
+  }, [actMenu, actModal, emailOpen, onClose]);
+
+  const price = listing.price; const sqft = listing.sqft;
+  const pricePerSqft = Math.round(price / Math.max(1, sqft));
+  const monthlyFees = Math.round(price * 0.0007);
+  const monthlyTaxes = Math.round(price * 0.0004);
+  const annualTaxes = monthlyTaxes * 12;
+  const acres = Math.max(1, Math.floor(sqft / 4000));
+  const fullBaths = listing.baths;
+  const partialBaths = Math.max(0, Math.floor(listing.baths / 2) - 1);
+  const seed = (listing.id || 'xx').charCodeAt(0);
+  const yearBuilt = 2004 + (seed % 16);
+  const daysPosted = 20 + (seed % 55);
+  const listingNo = 'AHC' + (listing.id || 'xxxxx').slice(0, 5).toUpperCase();
+  const schoolDist = 'School District ' + (1 + (seed % 9));
+  const imgUrl = LISTING_IMGS_LG[(imgIdx || 0) % LISTING_IMGS_LG.length];
+  const fmtP = (p: number) => '$' + p.toLocaleString();
+  const seed2 = ((listing.id || 'yy').charCodeAt(1) || 50);
+  const dt2 = String(1 + (seed2 % 12)).padStart(2, '0') + '-' + String(1 + (seed2 % 28)).padStart(2, '0') + '-24';
+  const desc = 'A Home by the Sea. Experience the magic of Mediterranean Revival architecture in one of Coconut Grove’s most exclusive enclaves. Timeless elegance & unparalleled craftsmanship, “Villa Serenita” delivers an unrivaled South Florida lifestyle. Designed by DeGarmo in 1929, restored by Portuondo-Perotti & re-envisioned by AD100 Bunny Williams in 2023, this Grand Dame of the Golden Age stands unrivaled as a testament to Miami’s rich architectural heritage. Highlighted by films & national publications in which it has been featured over the years. The lush grounds overlooking the sparkling waters of Biscayne Bay were completed by award-winning SMI Landscape Architects—perfect for hosting lavish gatherings & unforgettable soirées, this A Home by the Sea. Experience the magic of';
+  const amenities = ['Terrace', 'Doorman', 'Elevator', 'Terrace', 'Fireplace', 'Tennis Court', 'Tennis Court', 'Gated Entry', 'Garage', 'Central A/C', 'Ocean View', 'Doorman'];
+  const agents = ['Nick Antonio', 'Mary Anderson', 'Joe Robertson', 'Sophie Nichols', 'David Chen'];
+
+  const CARD: React.CSSProperties = { background: '#fff', borderRadius: 10, border: '1px solid #d5d9e2', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,.04)' };
+  const HDR_BAR: React.CSSProperties = { display: 'flex', alignItems: 'center', padding: '6px 16px', background: '#eef1f6', minHeight: 42, boxSizing: 'border-box', borderBottom: '1px solid #d5d9e2', borderRadius: '9px 9px 0 0' };
+  const HDR_LBL: React.CSSProperties = { fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.5px' };
+
+  const SHdr = ({ t, ic }: { t: string; ic?: string }) => (
+    <div style={{ ...HDR_BAR, gap: 6 }}>{ic && <Ic name={ic} size={14} style={{ color: '#94a3b8' }} />}<span style={HDR_LBL}>{t}</span></div>
+  );
+  const Row = ({ label, value, idx, last }: { label: string; value: React.ReactNode; idx: number; last?: boolean }) => (
+    <div style={{ display: 'flex', alignItems: 'center', padding: '0 16px', minHeight: 42, background: idx % 2 ? '#f9fafb' : '#fff', borderBottom: last ? 'none' : '1px solid #e5e7eb' }}>
+      <span style={{ fontSize: 10, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.4px', width: 110, flexShrink: 0 }}>{label}</span>
+      <span style={{ fontSize: 13, color: '#64748b', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</span>
+    </div>
+  );
+  const StatBox = ({ label, value, icon, centered, tooltip }: { label: string; value: React.ReactNode; icon?: React.ReactNode; centered?: boolean; tooltip?: string }) => {
+    const [hov, setHov] = useState(false);
+    return (
+      <div style={{ position: 'relative', flexShrink: 0, width: 120 }}>
+        <span style={{ position: 'absolute', bottom: '100%', left: 0, right: 0, textAlign: centered ? 'center' : 'left', fontSize: 9, fontWeight: 600, color: 'rgba(255,255,255,.45)', textTransform: 'uppercase', letterSpacing: '.4px', lineHeight: 1, marginBottom: 8, opacity: hov ? 1 : 0, transition: 'opacity .15s', pointerEvents: 'none', paddingLeft: centered ? 0 : 10 }}>{label}</span>
+        <div title={tooltip || label} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 34, boxSizing: 'border-box', padding: '0 10px', background: '#1a2029', border: '1px solid #354560', borderRadius: 6, justifyContent: centered ? 'center' : 'flex-start', cursor: 'pointer' }}>
+          {icon && <span style={{ display: 'inline-flex', alignItems: 'center', color: 'rgba(255,255,255,.7)', fontSize: 0 }}>{icon}</span>}
+          <span style={{ fontSize: 11, fontWeight: 600, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: centered ? undefined : 1, marginTop: -1 }}>{value}</span>
         </div>
-        <div style={{ padding: '20px 24px' }}>
-          <div style={{ fontSize: 20, fontWeight: 700, color: TXTNAME }}>{listing.addr}</div>
-          <div style={{ fontSize: 13, color: TXTSUB, marginTop: 2 }}>{listing.city}</div>
-          <div style={{ fontSize: 22, fontWeight: 700, color: '#0f1f75', marginTop: 8 }}>${listing.price.toLocaleString()}</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginTop: 16 }}>
-            {[
-              [listing.beds, 'Beds'], [listing.baths, 'Baths'],
-              [listing.sqft.toLocaleString(), 'Sq Ft'], ['$' + ppsf.toLocaleString(), '$/Sq Ft'],
-            ].map(([v, lbl]) => (
-              <div key={lbl} style={{ padding: '10px 12px', background: '#f1f5f9', borderRadius: 6, textAlign: 'center' }}>
-                <div style={{ fontSize: 16, fontWeight: 700, color: TXTNAME }}>{v}</div>
-                <div style={{ fontSize: 10, color: TXTSUB, textTransform: 'uppercase', letterSpacing: '.05em' }}>{lbl}</div>
+      </div>
+    );
+  };
+  const HActBtn = ({ label, ic, active, onClick }: { label: string; ic: string; active?: boolean; onClick?: () => void }) => {
+    const [hov, setHov] = useState(false);
+    const bg = active ? '#fff' : (hov ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.10)');
+    const col = active ? '#374766' : (hov ? '#fff' : 'rgba(255,255,255,.6)');
+    return (
+      <div style={{ position: 'relative' }} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}>
+        <span style={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', fontSize: 9, fontWeight: 600, color: 'rgba(255,255,255,.45)', letterSpacing: '.3px', lineHeight: 1, marginBottom: 6, opacity: hov ? 1 : 0, transition: 'opacity .15s', pointerEvents: 'none', whiteSpace: 'nowrap', textTransform: 'uppercase' }}>{label}</span>
+        <div onClick={onClick} style={{ width: 30, height: 30, borderRadius: 6, background: bg, border: '1px solid rgba(255,255,255,.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: col, transition: 'all .15s' }}><Ic name={ic} size={14} /></div>
+      </div>
+    );
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: '#fff', zIndex: 400, display: 'flex', flexDirection: 'column' }} onClick={() => { if (actMenu) setActMenu(false); }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }} onClick={(e) => e.stopPropagation()}>
+
+        {/* Hero — gradient + stat boxes + action buttons (matches contact detail) */}
+        <div style={{ background: '#354560', flexShrink: 0 }}><div style={{ background: 'linear-gradient(to bottom, #1a2029, #354560)', padding: '25px 22px', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.08)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', width: '100%', gap: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 18, fontWeight: 700, color: '#fff', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{listing.addr}</div>
+                <div style={{ fontSize: 12, fontWeight: 500, color: 'rgba(255,255,255,.55)', marginTop: 1 }}>{listing.city}</div>
               </div>
-            ))}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, flexShrink: 0 }}>
+              <StatBox label="Status" value="New Listing" icon={<Ic name="Home" size={12} />} tooltip="Listing status" />
+              {listing.laDt && <StatBox label="Last Active" value={listing.laDt} icon={<Ic name="Calendar" size={12} />} centered tooltip="Last active date" />}
+              <StatBox label="Call" value={dt2} icon={<Ic name="Phone" size={12} />} centered tooltip="Call listing agent" />
+              <StatBox label="Website" value="Website" icon={<Ic name="Plus" size={12} />} centered tooltip="Open listing website" />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, justifyContent: 'flex-end' }}>
+              <HActBtn label="Like" ic="ThumbsUp" />
+              <HActBtn label="Select" ic={selected ? 'CheckSquare' : 'Square'} active={selected} onClick={onToggleSelect} />
+              <div style={{ position: 'relative' }}>
+                <HActBtn label="Actions" ic={actMenu ? 'X' : 'Activity'} active={actMenu} onClick={() => setActMenu((v) => !v)} />
+                {actMenu && (
+                  <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, background: '#fff', borderRadius: 10, boxShadow: '0 12px 32px rgba(0,0,0,.15), 0 0 0 1px rgba(90,82,224,.08)', filter: 'drop-shadow(0 6px 10px rgba(0,0,0,.18))', zIndex: 200, width: 130, overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
+                    <div style={{ background: '#5a52e0', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#fff', letterSpacing: '.3px', textTransform: 'uppercase' }}>Actions</span>
+                    </div>
+                    <div>
+                      {QUICK_ACTS.map((a, idx) => (
+                        <div key={a.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', cursor: 'pointer', fontSize: 12, fontWeight: 400, color: TXT, transition: 'all .15s', borderBottom: idx < QUICK_ACTS.length - 1 ? '1px solid #e8eaef' : 'none' }}
+                          onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; e.currentTarget.style.fontWeight = '600'; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.background = ''; e.currentTarget.style.fontWeight = '400'; }}
+                          onClick={() => { setActMenu(false); if (a.key === 'email') setEmailOpen(true); else setActModal({ action: a.key as 'call' | 'tour' | 'meeting' | 'sms' | 'task' }); }}>
+                          {a.icon()}{a.label}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <HActBtn label="Preview" ic="Eye" />
+              <div onClick={onClose} style={{ width: 30, height: 30, borderRadius: 5, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'rgba(255,255,255,.7)', marginLeft: 4 }} onMouseEnter={(e) => (e.currentTarget.style.color = '#fff')} onMouseLeave={(e) => (e.currentTarget.style.color = 'rgba(255,255,255,.7)')}><Ic name="X" size={18} /></div>
+            </div>
           </div>
-          <div style={{ marginTop: 16, display: 'flex', gap: 8, alignItems: 'center' }}>
-            <div style={{ padding: '3px 10px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: '#f1f5f9', color: TXTSUB }}>{listing.type}</div>
+        </div></div>
+
+        {/* Content — 4-column card grid */}
+        <div style={{ flex: 1, overflow: 'auto', minHeight: 0, padding: 24 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 24 }}>
+
+            <div style={{ ...CARD, background: '#e2e8f0', position: 'relative', minHeight: 280 }}>
+              <img src={imgUrl} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+            </div>
+
+            <div style={CARD}>
+              <SHdr t="Size" ic="Home" />
+              <Row idx={0} label="Bedrooms" value={listing.beds} />
+              <Row idx={1} label="Bathrooms" value={fullBaths} />
+              <Row idx={2} label="Full Baths" value={fullBaths} />
+              <Row idx={3} label="Partial Baths" value={partialBaths} />
+              <Row idx={4} label="Square Feet" value={sqft.toLocaleString()} />
+              <Row idx={5} label="Acres" value={acres} last />
+            </div>
+
+            <div style={CARD}>
+              <SHdr t="Financial" ic="DollarSign" />
+              <Row idx={0} label="Price" value={fmtP(price)} />
+              <Row idx={1} label="Price / Sq Ft" value={fmtP(pricePerSqft)} />
+              <Row idx={2} label="Monthly Fees" value={fmtP(monthlyFees)} />
+              <Row idx={3} label="Monthly Taxes" value={fmtP(monthlyTaxes)} />
+              <Row idx={4} label="Annual Taxes" value={fmtP(annualTaxes)} />
+              <Row idx={5} label="Acres" value={acres} last />
+            </div>
+
+            <div style={CARD}>
+              <SHdr t="Details" ic="Tag" />
+              <Row idx={0} label="Type" value={listing.type} />
+              <Row idx={1} label="Schools" value={schoolDist} />
+              <Row idx={2} label="Year Built" value={yearBuilt} />
+              <Row idx={3} label="Listing ID" value={listingNo} />
+              <Row idx={4} label="Days Posted" value={daysPosted} />
+              <Row idx={5} label="Acres" value={acres} last />
+            </div>
+
+            <div style={CARD}>
+              <SHdr t="Douglas Elliman" ic="Users" />
+              {agents.map((a, i) => (
+                <div key={i} style={{ padding: '0 16px', minHeight: 42, display: 'flex', alignItems: 'center', background: i % 2 ? '#f9fafb' : '#fff', borderBottom: i < agents.length - 1 ? '1px solid #e5e7eb' : 'none', fontSize: 13, color: '#64748b' }}>{a}</div>
+              ))}
+            </div>
+
+            <div style={{ gridColumn: 'span 2', ...CARD }}>
+              <SHdr t="Description" ic="List" />
+              <div style={{ padding: '14px 16px', fontSize: 12.5, color: TXT, lineHeight: 1.7 }}>{desc}</div>
+            </div>
+
+            <div style={CARD}>
+              <SHdr t="Amenities" ic="Sparkles" />
+              <div style={{ padding: '14px 16px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 12px' }}>
+                {amenities.map((a, i) => (
+                  <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12.5, color: TXT }}>
+                    <div style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--primary)', flexShrink: 0 }} />{a}
+                  </div>
+                ))}
+              </div>
+            </div>
+
           </div>
         </div>
       </div>
+
+      {emailOpen && (
+        <EmailComposer contact={contact as { id: string; name: string; email?: string }} onClose={() => setEmailOpen(false)}
+          onLog={(rec) => { onLogActivity?.(rec as unknown as ActivityRow & { cid: string }); setEmailOpen(false); }} />
+      )}
+      {actModal && (
+        <ActivityModal contact={contact as { id: string; name: string }} action={actModal.action} zIndex={1100}
+          onClose={() => setActModal(null)} onLog={(rec) => { onLogActivity?.(rec as unknown as ActivityRow & { cid: string }); }} />
+      )}
     </div>
   );
 }
@@ -1167,7 +1315,7 @@ export function ListingsTab({
       {/* Overlays */}
       {selListing && (
         <ListingDetailOverlay listing={selListing} imgIdx={selListingIdx} onClose={() => setSelListing(null)}
-          contact={contact} selected={sel.has(selListing.id)}
+          contact={contact} onLogActivity={onLogActivity} selected={sel.has(selListing.id)}
           onToggleSelect={() => setSel((p) => { const n = new Set(p); n.has(selListing.id) ? n.delete(selListing.id) : n.add(selListing.id); return n; })} />
       )}
       {saveOpen && (
@@ -1346,7 +1494,7 @@ export function PortfolioTab({ contact, onLogActivity, onQuickAction }: {
       {/* Overlays */}
       {selListing && (
         <ListingDetailOverlay listing={selListing} imgIdx={selListingIdx} onClose={() => setSelListing(null)}
-          contact={contact} selected={sel.has(selListing.id)}
+          contact={contact} onLogActivity={onLogActivity} selected={sel.has(selListing.id)}
           onToggleSelect={() => setSel((p) => { const n = new Set(p); n.has(selListing.id) ? n.delete(selListing.id) : n.add(selListing.id); return n; })} />
       )}
       {suggestOpen && (
