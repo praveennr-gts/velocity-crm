@@ -206,6 +206,10 @@ export default function Contacts() {
   const VIEW_KEYS: readonly ViewKey[] = ['list', 'grid', 'pipeline', 'sync'];
   const view: ViewKey = VIEW_KEYS.includes((sp.get('view') || '') as ViewKey) ? (sp.get('view') as ViewKey) : 'list';
   const setView = (v: ViewKey) => update({ view: v === 'list' ? null : v });
+  // Persist the last-used view so the top-nav "Contacts" item reopens it
+  // (List/Grid/Active Clients/Sync). Inbox/Calendar are separate routes and
+  // never write here.
+  useEffect(() => { try { localStorage.setItem('velocity:contactsLastView', view); } catch { /* ignore */ } }, [view]);
   const search = sp.get('q') || '';
   const setSearch = (v: string) => update({ q: v || null, page: null });
   const SORT_KEYS: readonly SortKey[] = ['name', 'phone', 'status', 'type', 'source', 'lastContact'];

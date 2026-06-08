@@ -18,7 +18,7 @@ export type IcName =
   | 'MinusCircle' | 'Ban' | 'TwoWay' | 'Link' | 'TabUser' | 'TabList'
   | 'TabSearch' | 'TabHome' | 'TabCalendar' | 'TabCheck' | 'TabGroup' | 'TabTag'
   | 'TabNote' | 'TabCampaign' | 'TabDeals' | 'Funnel' | 'Share2' | 'Copy'
-  | 'Download' | 'Play' | 'Bookmark' | 'CheckCircle';
+  | 'Download' | 'Play' | 'Bookmark' | 'CheckCircle' | 'Share2Solid' | 'SearchLine';
 
 export function Ic({ name, size, style: s2 }: { name: IcName | string; size?: number; style?: CSSProperties }): ReactElement | null {
   const sz = size || 15;
@@ -104,6 +104,8 @@ export function Ic({ name, size, style: s2 }: { name: IcName | string; size?: nu
     TabDeals:<svg viewBox="0 0 24 24" style={base} fill="currentColor"><path d="M11 5.08V2c-5 .5-9 4.81-9 10s4 9.5 9 10v-3.08c-3-.48-6-3.4-6-6.92s3-6.44 6-6.92zM18.97 11H22c-.47-5-4-8.53-9-9v3.08C16 5.51 18.54 8 18.97 11zM13 18.92V22c5-.47 8.53-4 9-9h-3.03c-.43 3-2.97 5.49-5.97 5.92z"/></svg>,
     Funnel:<svg width={sz} height={sz} viewBox="0 0 24 24" fill="currentColor" stroke="none" style={base}><path d="M3 3h18a1 1 0 01.78 1.62L15 13.2V20a1 1 0 01-1.45.9l-4-2A1 1 0 019 18v-4.8L2.22 4.62A1 1 0 013 3z"/></svg>,
     Share2:<svg {...p}><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>,
+    Share2Solid:<svg style={base} viewBox="0 0 24 24" fill="currentColor" stroke="currentColor"><circle cx="18" cy="5" r="3" stroke="none"/><circle cx="6" cy="12" r="3" stroke="none"/><circle cx="18" cy="19" r="3" stroke="none"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49" strokeWidth="2" strokeLinecap="round"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" strokeWidth="2" strokeLinecap="round"/></svg>,
+    SearchLine:<svg {...p}><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>,
     Copy:<svg {...p}><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>,
     Download:<svg {...p}><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>,
     Play:<svg style={base} viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8 5v14l11-7z"/></svg>,
