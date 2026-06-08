@@ -118,12 +118,14 @@ function useContactsData() {
     queryFn: async (): Promise<{ contacts: ContactRow[]; activities: ActivityMap }> => {
       try {
         // Load the agent's FULL contact set so client-side sort / filter /
-        // pagination operate on everything, not just the first page. The
-        // backend caps each request at 500 rows, so page through until we
-        // have them all (typical spheres of <500 take a single request).
-        // MAX_PAGES is a safety ceiling (~20k); beyond that we'd move to true
-        // server-side pagination — which also needs backend Type/Tags/Source
-        // filter support (today those filters are client-side only).
+        // pagination operate on everything, not just the first page. The API
+        // pages by ABSOLUTE offsets: getContacts({ from, to }) returns rows
+        // [from, to), i.e. a page size of (to - from) — so each request must be
+        // a 500-row window (from=offset, to=offset+500), NOT a fixed to=500.
+        // Walk windows until we have them all (typical spheres of <500 take a
+        // single request). MAX_PAGES is a safety ceiling (~20k); beyond that
+        // we'd move to true server-side pagination — which also needs backend
+        // Type/Tags/Source filter support (client-side today).
         const LIMIT = 500;
         const MAX_PAGES = 40;
         const [firstRes, activitiesRes] = await Promise.all([
@@ -133,7 +135,7 @@ function useContactsData() {
         const total = (firstRes as unknown as { total?: number }).total ?? 0;
         const contacts = [...(((firstRes as unknown as { items?: ContactRow[] }).items) ?? [])];
         for (let offset = LIMIT, page = 1; contacts.length < total && page < MAX_PAGES; offset += LIMIT, page++) {
-          const res = await vApi.getContacts({ from: offset, to: LIMIT });
+          const res = await vApi.getContacts({ from: offset, to: offset + LIMIT });
           const items = ((res as unknown as { items?: ContactRow[] }).items) ?? [];
           if (!items.length) break;
           contacts.push(...items);
