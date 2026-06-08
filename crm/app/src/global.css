@@ -141,18 +141,18 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
    the same visual spacing (28 = old 24 button + 4 gap). The .grid-card prefix
    out-specifies the generic ".grid-card .gc-actions .aicon" sizing below. */
 .grid-card .gc-actions.gc-actions-bare{gap:0;background:linear-gradient(90deg,transparent,#fff 32%);padding-left:24px}
-.grid-card .gc-actions.gc-actions-bare .aicon{width:28px;height:24px;border:none;background:transparent !important;color:#b0b8c4;border-radius:4px}
+.grid-card .gc-actions.gc-actions-bare .aicon{width:28px;height:28px;border:none;background:transparent !important;color:#b0b8c4;border-radius:4px}
 .gc-actions.gc-actions-bare .aicon:hover{color:#5a52e0 !important}
 .gc-actions.gc-actions-bare .aicon.aicon-danger:hover{color:#dc2626 !important}
 /* Uniform glyph size + centering across the four (different) action icons.
    !important overrides the inline width/height the Ic component sets. */
-.gc-actions.gc-actions-bare .aicon svg{width:14px !important;height:14px !important;display:block;vertical-align:middle}
+.gc-actions.gc-actions-bare .aicon svg{width:16px !important;height:16px !important;display:block;vertical-align:middle}
 /* Per-glyph nudges: the tag rides a touch high; the thin-stroke Actions
    bolt and trash read a hair small next to the boxed edit + tag, so each
    gets +1px to balance the cluster optically. */
 .gc-actions.gc-actions-bare .aicon-tag svg,.gc-actions.gc-actions-bare .has-tags svg,.gc-actions.gc-actions-bare .aicon-tag-open svg{transform:translateY(1px)}
-.gc-actions.gc-actions-bare .aicon-act svg{width:15px !important;height:15px !important}
-.gc-actions.gc-actions-bare .aicon-danger svg{width:15px !important;height:15px !important}
+.gc-actions.gc-actions-bare .aicon-act svg{width:17px !important;height:17px !important}
+.gc-actions.gc-actions-bare .aicon-danger svg{width:17px !important;height:17px !important}
 /* Pipeline Last Action: icon + date turn purple on hover (CSS so it can't be
    wiped by a re-render the way an imperative handler was). */
 .grid-card .gc-la:hover{color:#5a52e0 !important}
