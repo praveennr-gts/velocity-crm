@@ -14,10 +14,8 @@ import { QUICK_ACTS } from '../lib/listings-constants';
 import { TXT, TXTSUB, TXTNAME, DD_WRAP_OPEN } from '../lib/constants';
 import {
   vPortfolioApi,
-  type PortfolioAccount,
-  type PortfolioMember,
-  type SavedListing,
-  type SavedSearch,
+  type PortfolioUser,
+  type SavedEntry,
 } from '../api/client';
 import {
   LISTING_DATA, LD_PP, LISTING_IMGS, LISTING_IMGS_LG,
@@ -48,11 +46,17 @@ function toApiStatus(s: string) { return s === 'Uninterested' ? 'Not Interested'
 function fromApiStatus(s: string) { return s === 'Not Interested' ? 'Uninterested' : s; }
 
 // ── useContactPortfolioAccount ────────────────────────────────────────────
-// Matches a CRM contact (by email) to a Portfolio account.
+// Resolves a CRM contact to its Portfolio user in a SINGLE call by contact id
+// (affinity schema) — replaces the old list-accounts + per-account member
+// email-scan (1+N) loop. A 404 means the contact has no portfolio user, which
+// degrades gracefully (account stays null, no error banner) — matching the old
+// "no account resolved" behavior; only real failures surface as `error`.
+// The returned object keeps the `account` field name (now a PortfolioUser) so
+// downstream consumers read `account.idUser` for every subsequent call.
 export function useContactPortfolioAccount(contact: ContactRow | null) {
   const [loading, setLoading] = useState(true);
   const [error, setError]   = useState<string | null>(null);
-  const [account, setAccount] = useState<PortfolioAccount | null>(null);
+  const [account, setAccount] = useState<PortfolioUser | null>(null);
   const [bumpN, setBumpN] = useState(0);
   const refresh = () => setBumpN((n) => n + 1);
 
@@ -61,27 +65,20 @@ export function useContactPortfolioAccount(contact: ContactRow | null) {
     (async () => {
       setLoading(true); setError(null); setAccount(null);
       try {
-        const email = (contact?.email || '').trim().toLowerCase();
-        if (!email) { setLoading(false); return; }
-        const res = await vPortfolioApi.listAccountsForAgent() as { data?: PortfolioAccount[] };
-        if (cancelled) return;
-        for (const acct of (res.data || [])) {
-          const members = await vPortfolioApi.getAccountMembers(acct.id) as { data?: PortfolioMember[] };
-          if (cancelled) return;
-          if ((members.data || []).some((m: PortfolioMember) =>
-            (m.email || '').trim().toLowerCase() === email)) {
-            setAccount(acct);
-            break;
-          }
-        }
+        const cid = (contact?.id || '').trim();
+        if (!cid) { setLoading(false); return; }
+        const user = await vPortfolioApi.getPortfolioUserByContact(cid) as PortfolioUser | null;
+        if (!cancelled) setAccount(user || null);
       } catch (e) {
-        if (!cancelled) setError((e as Error)?.message || String(e));
+        // 404 = contact has no portfolio user → not an error, just no account.
+        const msg = (e as Error)?.message || String(e);
+        if (!cancelled) { if (/\b404\b/.test(msg)) setAccount(null); else setError(msg); }
       } finally {
         if (!cancelled) setLoading(false);
       }
     })();
     return () => { cancelled = true; };
-  }, [contact?.email, bumpN]);
+  }, [contact?.id, bumpN]);
 
   return { loading, error, account, refresh };
 }
@@ -89,7 +86,7 @@ export function useContactPortfolioAccount(contact: ContactRow | null) {
 // ── useContactSavedListings ───────────────────────────────────────────────
 export function useContactSavedListings(contact: ContactRow | null) {
   const acct = useContactPortfolioAccount(contact);
-  const [savedListings, setSavedListings] = useState<SavedListing[]>([]);
+  const [savedListings, setSavedListings] = useState<SavedEntry[]>([]);
   const [bumpN, setBumpN] = useState(0);
   const reloadListings = () => setBumpN((n) => n + 1);
 
@@ -98,18 +95,18 @@ export function useContactSavedListings(contact: ContactRow | null) {
     if (!acct.account) { setSavedListings([]); return; }
     (async () => {
       try {
-        const r = await vPortfolioApi.listSavedListings(acct.account!.id) as { data?: SavedListing[] };
+        const r = await vPortfolioApi.listSavedListings(acct.account!.idUser) as { data?: SavedEntry[] };
         if (!cancelled) setSavedListings(r.data || []);
       } catch (e) {
         if (!cancelled) console.warn('[useContactSavedListings]', (e as Error)?.message);
       }
     })();
     return () => { cancelled = true; };
-  }, [acct.account?.id, bumpN]);
+  }, [acct.account?.idUser, bumpN]);
 
   const byListingId = useMemo(() => {
-    const m: Record<string, SavedListing> = {};
-    for (const r of savedListings) m[r.listingId] = r;
+    const m: Record<string, SavedEntry> = {};
+    for (const r of savedListings) m[r.callString] = r;
     return m;
   }, [savedListings]);
 
@@ -126,8 +123,8 @@ async function persistPflioChange({
   setPflioMap, reloadListings, where,
 }: {
   listing: Listing; uiStatus: string;
-  apiByListingId: Record<string, SavedListing>;
-  portfolioAccount: PortfolioAccount | null;
+  apiByListingId: Record<string, SavedEntry>;
+  portfolioAccount: PortfolioUser | null;
   setPflioMap: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   reloadListings: () => void;
   where: string;
@@ -138,9 +135,10 @@ async function persistPflioChange({
     if (apiRow && uiStatus) {
       await vPortfolioApi.setListingStatus(apiRow.id, toApiStatus(uiStatus));
     } else if (!apiRow && uiStatus && portfolioAccount) {
-      await vPortfolioApi.post('/saved-listings', {
-        accountId: portfolioAccount.id,
-        listingId: listing.id,
+      await vPortfolioApi.post('/saved-entries', {
+        idUser: portfolioAccount.idUser,
+        entryType: 'Listing',
+        callString: listing.id,
         status: toApiStatus(uiStatus),
       });
     } else if (!portfolioAccount) {
@@ -400,8 +398,8 @@ function PortfolioFilter({ value, counts, onChange }: {
 // ── SavedSearchSelect ─────────────────────────────────────────────────────
 function SavedSearchSelect({ value, onChange, searches, onApply, onDelete }: {
   value: string; onChange: (v: string) => void;
-  searches: SavedSearch[]; onApply: (s: SavedSearch) => void;
-  onDelete: (s: SavedSearch) => void;
+  searches: SavedEntry[]; onApply: (s: SavedEntry) => void;
+  onDelete: (s: SavedEntry) => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
@@ -426,9 +424,9 @@ function SavedSearchSelect({ value, onChange, searches, onApply, onDelete }: {
             <div style={{ padding: '12px 14px', fontSize: 12, color: TXTSUB }}>No saved searches</div>
           ) : searches.map((s) => (
             <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid #f0f0f0' }}>
-              <span style={{ flex: 1, fontSize: 12, color: TXT, cursor: 'pointer', fontWeight: value === s.name ? 600 : 400 }}
-                onClick={() => { onChange(s.name); onApply(s); setOpen(false); }}>
-                {s.name}
+              <span style={{ flex: 1, fontSize: 12, color: TXT, cursor: 'pointer', fontWeight: value === s.callString ? 600 : 400 }}
+                onClick={() => { onChange(s.callString); onApply(s); setOpen(false); }}>
+                {s.callString}
               </span>
               <span style={{ fontSize: 11, color: '#5a52e0', cursor: 'pointer' }}
                 onClick={(e) => { e.stopPropagation(); onApply(s); setOpen(false); }}>Apply</span>
@@ -454,21 +452,21 @@ function LiveSavedSearchesPanel({
   setTypeF: (v: string[]) => void; refreshKey: number;
 }) {
   const { loading, error, account, refresh } = useContactPortfolioAccount(contact);
-  const [searches, setSearches] = useState<SavedSearch[]>([]);
+  const [searches, setSearches] = useState<SavedEntry[]>([]);
   const [busy, setBusy] = useState(false);
 
   const reload = useCallback(async () => {
     if (!account) return;
     try {
-      const r = await vPortfolioApi.listSavedSearches(account.id) as { data?: SavedSearch[] };
+      const r = await vPortfolioApi.listSavedSearches(account.idUser) as { data?: SavedEntry[] };
       setSearches(r.data || []);
     } catch (e) { console.warn('[LiveSavedSearchesPanel]', (e as Error)?.message); }
-  }, [account?.id]);
+  }, [account?.idUser]);
 
   useEffect(() => { if (!account) { setSearches([]); return; } void reload(); },
-    [account?.id, reload, refreshKey]);
+    [account?.idUser, reload, refreshKey]);
 
-  const applySearch = (s: SavedSearch) => {
+  const applySearch = (s: SavedEntry) => {
     const c = s.criteria as Record<string, unknown>;
     if (typeof c.price === 'string') setPriceF(c.price || '');
     if (typeof c.beds  === 'string') setBedsF(c.beds || '');
@@ -483,15 +481,15 @@ function LiveSavedSearchesPanel({
     if (!name?.trim()) return;
     setBusy(true);
     try {
-      await vPortfolioApi.createSavedSearch(account.id, name.trim(),
+      await vPortfolioApi.createSavedSearch(account.idUser, name.trim(),
         { price: priceF, beds: bedsF, baths: bathsF, sqft: sqftF, types: typeF }, 'off');
       await reload();
     } catch (e) { window.alert('Save failed: ' + ((e as Error)?.message || e)); }
     finally { setBusy(false); }
   };
 
-  const deleteSearch = async (s: SavedSearch) => {
-    if (!window.confirm(`Delete saved search "${s.name}"?`)) return;
+  const deleteSearch = async (s: SavedEntry) => {
+    if (!window.confirm(`Delete saved search "${s.callString}"?`)) return;
     setBusy(true);
     try { await vPortfolioApi.deleteSavedSearch(s.id); await reload(); }
     catch (e) { window.alert('Delete failed: ' + ((e as Error)?.message || e)); }
@@ -518,7 +516,7 @@ function LiveSavedSearchesPanel({
         {searches.length === 0 ? <span style={{ color: '#94a3b8' }}>None yet — apply filters and click + Save Current.</span> : null}
         {searches.map((s) => (
           <span key={s.id} style={chipS}>
-            <span style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</span>
+            <span style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.callString}</span>
             <span style={{ color: '#5a52e0', cursor: 'pointer' }} onClick={() => !busy && applySearch(s)}>Apply</span>
             <span style={{ color: '#94a3b8', cursor: 'pointer' }} onClick={() => !busy && deleteSearch(s)}>×</span>
           </span>
@@ -536,7 +534,7 @@ function LivePortfolioPanel({ contact, hookData }: {
   hookData: ReturnType<typeof useContactSavedListings>;
 }) {
   const { loading, error, account, savedListings, refresh } = hookData;
-  const statusCounts = savedListings.reduce((m: Record<string, number>, l) => { m[l.status] = (m[l.status] || 0) + 1; return m; }, {});
+  const statusCounts = savedListings.reduce((m: Record<string, number>, l) => { const k = l.status || ''; m[k] = (m[k] || 0) + 1; return m; }, {});
   const containerS: React.CSSProperties = { background: '#fef9e7', border: '1px solid #F4BD58', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 12, color: '#475569' };
   const titleS: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: '#5a52e0', letterSpacing: .5, textTransform: 'uppercase', marginRight: 8 };
   const pillS: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', background: '#fff', border: '1px solid #d5d9e2', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#475569', marginRight: 4, marginBottom: 4 };
@@ -557,7 +555,7 @@ function LivePortfolioPanel({ contact, hookData }: {
         <span style={pillS}>🏠 {savedListings.length} saved listing{savedListings.length === 1 ? '' : 's'}</span>
         {Object.entries(statusCounts).map(([s, c]) => <span key={s} style={{ ...pillS, background: '#f5f3ff' }}>{s}: {c}</span>)}
         <span style={{ flex: 1 }} />
-        <span style={{ fontSize: 10, color: '#94a3b8' }}>account {account.id.slice(0, 8)}…</span>
+        <span style={{ fontSize: 10, color: '#94a3b8' }}>user {account.idUser}…</span>
         <span style={{ cursor: 'pointer', textDecoration: 'underline', marginLeft: 8, color: '#5a52e0', fontSize: 11 }} onClick={refresh}>refresh</span>
       </div>
     </div>
@@ -854,7 +852,7 @@ function ListingsBulkBar({ count, onClear, onAction }: {
 function SaveSearchModal({
   account, filters, onSaved, onClose,
 }: {
-  account: PortfolioAccount | null;
+  account: PortfolioUser | null;
   filters: { priceF: RangeVal; bedsF: string; bathsF: string; sqftF: RangeVal; typeF: string[] };
   onSaved: () => void; onClose: () => void;
 }) {
@@ -865,7 +863,7 @@ function SaveSearchModal({
     if (!title.trim() || !account) return;
     setBusy(true);
     try {
-      await vPortfolioApi.createSavedSearch(account.id, title.trim(),
+      await vPortfolioApi.createSavedSearch(account.idUser, title.trim(),
         { price: filters.priceF, beds: filters.bedsF, baths: filters.bathsF, sqft: filters.sqftF, types: filters.typeF },
         alert ? 'daily' : 'off');
       onSaved(); onClose();
@@ -1139,7 +1137,7 @@ export function ListingsTab({
   const [selListingIdx, setSelListingIdx] = useState(0);
   const [saveOpen, setSaveOpen] = useState(false);
   const [savedSearch, setSavedSearch] = useState('');
-  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
+  const [savedSearches, setSavedSearches] = useState<SavedEntry[]>([]);
   const [savedSearchesVersion, setSavedSearchesVersion] = useState(0);
   const [pflioMap, setPflioMap] = useState<Record<string, string>>({});
   const [suggestOpen, setSuggestOpen] = useState(false);
@@ -1163,14 +1161,14 @@ export function ListingsTab({
     let cancelled = false;
     (async () => {
       try {
-        const r = await vPortfolioApi.listSavedSearches(portfolioAccount.id) as { data?: SavedSearch[] };
+        const r = await vPortfolioApi.listSavedSearches(portfolioAccount.idUser) as { data?: SavedEntry[] };
         if (!cancelled) setSavedSearches(r.data || []);
       } catch (e) { if (!cancelled) console.warn('[ListingsTab savedSearches]', (e as Error)?.message); }
     })();
     return () => { cancelled = true; };
-  }, [portfolioAccount?.id, savedSearchesVersion]);
+  }, [portfolioAccount?.idUser, savedSearchesVersion]);
 
-  const applySavedSearch = (s: SavedSearch) => {
+  const applySavedSearch = (s: SavedEntry) => {
     const c = (s.criteria || {}) as Record<string, unknown>;
     setPriceF((c.price as RangeVal) || '');
     setBedsF((c.beds as string) || '');
@@ -1178,7 +1176,7 @@ export function ListingsTab({
     setSqftF((c.sqft as RangeVal) || '');
     setTypeF(Array.isArray(c.types) ? c.types as string[] : []);
   };
-  const deleteSavedSearch = (s: SavedSearch) => {
+  const deleteSavedSearch = (s: SavedEntry) => {
     vPortfolioApi.deleteSavedSearch(s.id).then(() => setSavedSearchesVersion((v) => v + 1)).catch(() => {});
   };
   const openListingPublic = (l: Listing) => {
@@ -1188,7 +1186,7 @@ export function ListingsTab({
   const messageListing = (l: Listing) => { setChat({ listing: l }); setChatMin(false); };
   const effPflio = (l: Listing) => {
     const apiRow = apiByListingId[l.id];
-    if (apiRow) return fromApiStatus(apiRow.status);
+    if (apiRow) return fromApiStatus(apiRow.status || '');
     if (pflioMap[l.id] !== undefined) return pflioMap[l.id];
     return l.pflio;
   };
@@ -1396,7 +1394,7 @@ export function PortfolioTab({ contact, onLogActivity, onQuickAction }: {
 
   const effPflio = (l: Listing) => {
     const apiRow = apiByListingId[l.id];
-    if (apiRow) return fromApiStatus(apiRow.status);
+    if (apiRow) return fromApiStatus(apiRow.status || '');
     if (pflioMap[l.id] !== undefined) return pflioMap[l.id];
     return l.pflio;
   };

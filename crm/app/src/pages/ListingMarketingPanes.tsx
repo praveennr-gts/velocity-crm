@@ -17,7 +17,7 @@ import {
   type Listing,
 } from '../lib/listingData';
 import type { ContactRow, ActivityRow } from '../components/dashboard/ScheduleSection';
-import type { PortfolioAccount, SavedListing } from '../api/client';
+import type { PortfolioUser, SavedEntry } from '../api/client';
 
 interface MarketingPaneProps {
   contact: ContactRow;
@@ -1129,13 +1129,13 @@ interface TourPaneProps {
   onAdd: (id: string) => void;
   onClose: () => void;
   onLogActivity?: (rec: ActivityRow & { cid: string }) => void;
-  apiByListingId: Record<string, SavedListing>;
-  portfolioAccount: PortfolioAccount | null;
+  apiByListingId: Record<string, SavedEntry>;
+  portfolioAccount: PortfolioUser | null;
   setPflioMap: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   reloadListings: () => void;
   where?: string;
   onSaved?: (info?: { count: number; date: string }) => void;
-  persistPflioChange: (args: { listing: Listing; uiStatus: string; apiByListingId: Record<string, SavedListing>; portfolioAccount: PortfolioAccount | null; setPflioMap: React.Dispatch<React.SetStateAction<Record<string, string>>>; reloadListings: () => void; where: string }) => Promise<void> | void;
+  persistPflioChange: (args: { listing: Listing; uiStatus: string; apiByListingId: Record<string, SavedEntry>; portfolioAccount: PortfolioUser | null; setPflioMap: React.Dispatch<React.SetStateAction<Record<string, string>>>; reloadListings: () => void; where: string }) => Promise<void> | void;
 }
 
 export function TourPane(props: TourPaneProps): React.JSX.Element {

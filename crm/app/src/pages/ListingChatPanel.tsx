@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Ic } from '../components/Ic';
 import { LISTING_DATA, LISTING_IMGS_LG, PFLIO_CFG, type Listing } from '../lib/listingData';
-import { vPortfolioApi, type PortfolioAccount } from '../api/client';
+import { vPortfolioApi, type PortfolioUser } from '../api/client';
 import type { ContactRow } from '../components/dashboard/ScheduleSection';
 
 // Shape of a listing-message row as returned by the Portfolio API.
@@ -48,7 +48,7 @@ export function ChatBubble({ contact, listing, onExpand, onClose }: { contact: C
   </div>;
 }
 
-export function ListingChatPanel({ listing, contact, account, onClose, onMinimize }: { listing: Listing | null; contact: ContactRow; account: PortfolioAccount | null; onClose: () => void; onMinimize?: () => void }): React.JSX.Element {
+export function ListingChatPanel({ listing, contact, account, onClose, onMinimize }: { listing: Listing | null; contact: ContactRow; account: PortfolioUser | null; onClose: () => void; onMinimize?: () => void }): React.JSX.Element {
   // Active thread state. The panel shows ONE conversation at a time
   // but a dropdown at the top lets the agent flip between every
   // conversation they have with this contact (per-listing threads
@@ -84,10 +84,10 @@ export function ListingChatPanel({ listing, contact, account, onClose, onMinimiz
   const [threadsRefresh, setThreadsRefresh] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    if (!account?.id) return;
+    if (!account) return;
     (async () => {
       try {
-        const r = await vPortfolioApi.listMessages(account.id, undefined) as { data?: ApiMsg[] };
+        const r = await vPortfolioApi.listMessages(account.idUser, undefined) as { data?: ApiMsg[] };
         if (cancelled) return;
         const groups = new Map<string, { listingId: string | null | undefined; messages: ApiMsg[] }>();
         for (const m of (r.data || [])) {
@@ -132,7 +132,7 @@ export function ListingChatPanel({ listing, contact, account, onClose, onMinimiz
       }
     })();
     return () => { cancelled = true; };
-  }, [account?.id, listing?.id, threadsRefresh]);
+  }, [account?.idUser, listing?.id, threadsRefresh]);
   const fmtDate = (d: Date) => { const m = String(d.getMonth() + 1).padStart(2, "0"), dd = String(d.getDate()).padStart(2, "0"), y = String(d.getFullYear()).slice(-2); return `${m}-${dd}-${y}`; };
   const fmtTime = (d: Date) => { let h = d.getHours(); const m = String(d.getMinutes()).padStart(2, "0"); const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12; return `${h}:${m} ${ap}`; };
   const today = new Date();
@@ -167,7 +167,7 @@ export function ListingChatPanel({ listing, contact, account, onClose, onMinimiz
     (async () => {
       try {
         // 'direct' is the API sentinel for "rows with NULL listing_id".
-        const r = await vPortfolioApi.listMessages(account.id, isDirect ? "direct" : activeListing!.id) as { data?: ApiMsg[] };
+        const r = await vPortfolioApi.listMessages(account.idUser, isDirect ? "direct" : activeListing!.id) as { data?: ApiMsg[] };
         if (cancelled) return;
         setMessages((r.data || []).map(fromApi));
       } catch (e) {
@@ -177,7 +177,7 @@ export function ListingChatPanel({ listing, contact, account, onClose, onMinimiz
       }
     })();
     return () => { cancelled = true; };
-  }, [account?.id, activeListing?.id, isDirect]);
+  }, [account?.idUser, activeListing?.id, isDirect]);
   // Scroll the conversation to the bottom on:
   //   - first paint after messages load
   //   - new message appended (incoming SSE or sent)
@@ -198,7 +198,7 @@ export function ListingChatPanel({ listing, contact, account, onClose, onMinimiz
       });
     });
     return () => cancelAnimationFrame(id);
-  }, [messages.length, account?.id, activeListing?.id, isDirect]);
+  }, [messages.length, account?.idUser, activeListing?.id, isDirect]);
   // NOTE: We intentionally do NOT clear the unread badge on panel
   // open. The Inbox row should persist until the agent actually
   // replies — opening the panel and walking away shouldn't make the
@@ -208,16 +208,16 @@ export function ListingChatPanel({ listing, contact, account, onClose, onMinimiz
   // toasts for the thread the agent is currently viewing. Cleared on
   // unmount (panel closes OR is minimized).
   useEffect(() => {
-    if (!account?.id) return;
+    if (!account) return;
     // listingId === null in scope means "direct thread" — the
     // toast-suppression check matches null === null for direct
     // messages while the agent has the direct panel open.
     (window as { __velocityActiveChatScope?: unknown }).__velocityActiveChatScope = {
-      accountId: account.id,
+      idUser: account.idUser,
       listingId: isDirect ? null : (activeListing?.id || null),
     };
     return () => { (window as { __velocityActiveChatScope?: unknown }).__velocityActiveChatScope = null; };
-  }, [account?.id, activeListing?.id, isDirect]);
+  }, [account?.idUser, activeListing?.id, isDirect]);
   // Live-append: subscribe to the CRM's SSE stream and add incoming
   // visitor messages to the open thread without a refresh. The server
   // suppresses echo of the agent's own messages, so we only see visitor
@@ -226,11 +226,11 @@ export function ListingChatPanel({ listing, contact, account, onClose, onMinimiz
   // GUARDED: window.vPortfolioApi.onEvent does not exist in the new app.
   // Access it defensively and no-op when absent.
   useEffect(() => {
-    const api = vPortfolioApi as unknown as { onEvent?: (cb: (e: { type: string; data: { accountId: string; listingId?: string | null; id: string; body: string; createdAt: string; authorUserId?: string | null; authorAgentId?: string | null } }) => void) => () => void };
+    const api = vPortfolioApi as unknown as { onEvent?: (cb: (e: { type: string; data: { idUser: number; listingId?: string | null; id: string; body: string; createdAt: string; authorUserId?: string | null; authorAgentId?: string | null } }) => void) => () => void };
     if (!account || !api.onEvent) return;
     const off = api.onEvent(({ type, data }) => {
       if (type !== "listing_message_created") return;
-      if (data.accountId !== account.id) return;
+      if (data.idUser !== account.idUser) return;
       // Match per-listing OR direct-thread messages depending on mode.
       const wantId = isDirect ? null : activeListing?.id || null;
       if ((data.listingId || null) !== wantId) return;
@@ -240,7 +240,7 @@ export function ListingChatPanel({ listing, contact, account, onClose, onMinimiz
       })]);
     });
     return () => off();
-  }, [account?.id, activeListing?.id, isDirect]);
+  }, [account?.idUser, activeListing?.id, isDirect]);
   const canSend = !!account && !!draft.trim() && !sending;
   const send = async () => {
     const t = draft.trim();
@@ -248,7 +248,7 @@ export function ListingChatPanel({ listing, contact, account, onClose, onMinimiz
     setSending(true);
     try {
       // listingId=null on the wire signals a direct-thread message.
-      const created = await vPortfolioApi.sendMessage(account.id, isDirect ? null : activeListing!.id, t) as ApiMsg;
+      const created = await vPortfolioApi.sendMessage(account.idUser, isDirect ? null : activeListing!.id, t) as ApiMsg;
       setMessages(m => [...m, fromApi(created)]);
       setDraft("");
       // Re-fetch threads so a freshly-started thread (first message

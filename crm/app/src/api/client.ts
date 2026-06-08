@@ -783,11 +783,26 @@ export const vListingsApi = {
   get: (id: string) =>
     crmFetch(`/listings/${encodeURIComponent(id)}`),
 };
-// Typed interfaces used by ListingsTab.tsx hooks.
-export interface PortfolioAccount { id: string; name?: string; [k: string]: unknown; }
-export interface PortfolioMember  { id?: string; email: string; [k: string]: unknown; }
-export interface SavedListing     { id: string; listingId: string; status: string; notes?: string; [k: string]: unknown; }
-export interface SavedSearch      { id: string; name: string; criteria: Record<string, unknown>; alertFrequency?: string; [k: string]: unknown; }
+// Typed interfaces used by the Listings/Portfolio tab hooks.
+// Repointed to the Portfolio API "affinity" schema (PR #21): visitors are
+// scoped by an integer `idUser` (the old string `accountId`/account concept
+// is gone), and saved listings + saved searches are unified into one
+// `/saved-entries` table discriminated by `entryType`.
+export interface PortfolioUser {
+  idUser: number;
+  idClient: number;
+  idWebsite: number;
+  [k: string]: unknown;
+}
+export interface SavedEntry {
+  id: number;
+  idUser: number;
+  entryType: 'Listing' | 'Search';
+  callString: string;                 // ES listing ID (Listing) or search name/URL (Search)
+  status?: string;                    // portfolio status (Interested/Suggested/Viewing/…)
+  criteria?: Record<string, unknown>; // Search-only
+  [k: string]: unknown;
+}
 
 export const vPortfolioApi = {
   base: PORTFOLIO_BASE,
@@ -798,38 +813,49 @@ export const vPortfolioApi = {
   delete: (path: string) => portfolioFetch(path, { method: 'DELETE' }),
   health: () => portfolioFetch('/health'),
 
-  // Accounts
+  // Portfolio user — single lookup by CRM contact id (replaces the old
+  // account-by-agent list + member email-scan flow). 404 when the contact has
+  // no portfolio user; callers degrade gracefully (local-only).
+  getPortfolioUserByContact: (contactId: string) =>
+    portfolioFetch(`/portfolio-users/by-contact/${contactId}`),
+
+  // Accounts — DEPRECATED. The "account" concept is gone in the affinity
+  // schema; use getPortfolioUserByContact. Kept as thin shims so the legacy/
+  // pages (legacy/listings.tsx, legacy/inbox-page.tsx) still compile.
+  /** @deprecated use getPortfolioUserByContact */
   listAccountsForAgent: () => portfolioFetch('/accounts/by-agent'),
+  /** @deprecated use getPortfolioUserByContact */
   getAccountsByAgent:   () => portfolioFetch('/accounts/by-agent'),
+  /** @deprecated use getPortfolioUserByContact */
   getAccountMembers:    (accountId: string) => portfolioFetch(`/accounts/${accountId}/members`),
 
-  // Saved searches
-  listSavedSearches: (accountId: string, opts?: { includeArchived?: boolean }) =>
-    portfolioFetch('/saved-searches' + buildQs({ accountId, includeArchived: opts?.includeArchived ? true : undefined })),
-  createSavedSearch: (accountId: string, name: string, criteria: unknown, alertFrequency?: string) =>
-    portfolioFetch('/saved-searches', { method: 'POST', body: JSON.stringify({ accountId, name, criteria, alertFrequency: alertFrequency || 'off' }) }),
-  updateSavedSearch: (id: string, patch: unknown) =>
-    portfolioFetch(`/saved-searches/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
-  deleteSavedSearch: (id: string) =>
-    portfolioFetch(`/saved-searches/${id}`, { method: 'DELETE' }),
+  // Saved searches — unified into /saved-entries (entryType:'Search')
+  listSavedSearches: (idUser: number, opts?: { includeArchived?: boolean }) =>
+    portfolioFetch('/saved-entries' + buildQs({ idUser, entryType: 'Search', includeArchived: opts?.includeArchived ? true : undefined })),
+  createSavedSearch: (idUser: number, name: string, criteria: unknown, alertFrequency?: string) =>
+    portfolioFetch('/saved-entries', { method: 'POST', body: JSON.stringify({ idUser, entryType: 'Search', callString: name, criteria, isAlert: (alertFrequency || 'off') !== 'off', alertType: 0 }) }),
+  updateSavedSearch: (id: number, patch: unknown) =>
+    portfolioFetch(`/saved-entries/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteSavedSearch: (id: number) =>
+    portfolioFetch(`/saved-entries/${id}`, { method: 'DELETE' }),
 
-  // Saved listings
-  listSavedListings: (accountId: string, status?: string) =>
-    portfolioFetch('/saved-listings' + buildQs({ accountId, status })),
-  suggestListing: (accountId: string, listingId: string, notes?: string) =>
-    portfolioFetch('/saved-listings', { method: 'POST', body: JSON.stringify({ accountId, listingId, status: 'Suggested', notes: notes || undefined }) }),
-  setListingStatus: (id: string, status: string) =>
-    portfolioFetch(`/saved-listings/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
-  deleteSavedListing: (id: string) =>
-    portfolioFetch(`/saved-listings/${id}`, { method: 'DELETE' }),
+  // Saved listings — unified into /saved-entries (entryType:'Listing')
+  listSavedListings: (idUser: number, status?: string) =>
+    portfolioFetch('/saved-entries' + buildQs({ idUser, entryType: 'Listing', status })),
+  suggestListing: (idUser: number, listingId: string, notes?: string) =>
+    portfolioFetch('/saved-entries', { method: 'POST', body: JSON.stringify({ idUser, entryType: 'Listing', callString: listingId, status: 'Suggested', notes: notes || undefined }) }),
+  setListingStatus: (id: number, status: string) =>
+    portfolioFetch(`/saved-entries/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  deleteSavedListing: (id: number) =>
+    portfolioFetch(`/saved-entries/${id}`, { method: 'DELETE' }),
 
-  // Listing messages (chat panel)
-  listMessages: (accountId: string, listingId?: string) =>
-    portfolioFetch('/listing-messages' + buildQs({ accountId, listingId })),
-  sendMessage: (accountId: string, listingId: string | null, body: string) =>
-    portfolioFetch('/listing-messages', { method: 'POST', body: JSON.stringify({ accountId, listingId, body }) }),
+  // Messages (chat) — /messages (was /listing-messages)
+  listMessages: (idUser: number, listingId?: string) =>
+    portfolioFetch('/messages' + buildQs({ idUser, listingId })),
+  sendMessage: (idUser: number, listingId: string | null, body: string) =>
+    portfolioFetch('/messages', { method: 'POST', body: JSON.stringify({ idUser, listingId, body }) }),
   markMessageRead: (id: string) =>
-    portfolioFetch(`/listing-messages/${id}/read`, { method: 'PATCH' }),
+    portfolioFetch(`/messages/${id}/read`, { method: 'PATCH' }),
 
   // Notifications
   listNotifications: (unread?: boolean) =>
