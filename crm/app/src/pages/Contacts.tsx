@@ -112,7 +112,7 @@ function getLastAction(cid: string, activities: ActivityMap): ActivityRow | null
     })[0] || null;
 }
 
-function useContactsData() {
+export function useContactsData() {
   return useQuery({
     queryKey: ['contacts', 'list'],
     queryFn: async (): Promise<{ contacts: ContactRow[]; activities: ActivityMap }> => {

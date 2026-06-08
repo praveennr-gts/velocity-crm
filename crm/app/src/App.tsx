@@ -8,6 +8,7 @@ import Listings from './pages/Listings';
 import ListingDetail from './pages/ListingDetail';
 import SocialMarketing from './pages/SocialMarketing';
 import Inbox from './pages/Inbox';
+import Calendar from './pages/Calendar';
 import Login from './pages/Login';
 import { useAuth } from './store/auth';
 import './api/client';   // installs window.vApi etc. on load
@@ -41,6 +42,7 @@ export default function App() {
       {/* Static /contacts/inbox is declared before /contacts/:id; React
           Router v6 ranks the static segment above the dynamic one anyway. */}
       <Route path="/contacts/inbox" element={<Protected><Shell title="Inbox"><Inbox /></Shell></Protected>} />
+      <Route path="/contacts/calendar" element={<Protected><Shell title="Calendar"><Calendar /></Shell></Protected>} />
       <Route path="/contacts/:id" element={<Protected><Shell title="Contact" hideToolbar><ContactDetail /></Shell></Protected>} />
       <Route path="/marketing"        element={<Navigate to="/marketing/social" replace />} />
       <Route path="/marketing/social" element={<Protected><Shell title="Social Media"><SocialMarketing /></Shell></Protected>} />

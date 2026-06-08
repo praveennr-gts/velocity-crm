@@ -17,9 +17,11 @@ import { vApi } from '../api/client';
 const TN_ITEMS = [
   { label: 'Dashboard', path: '/' },
   { label: 'Contacts',  path: '/contacts', dropdown: [
-    { label: 'Active Clients', path: '/contacts' },
+    { label: 'All Contacts',   path: '/contacts' },
+    { label: 'Active Clients', path: '/contacts?view=pipeline' },
+    { label: 'Sync Contacts',  path: '/contacts?view=sync' },
     { label: 'Inbox',          path: '/contacts/inbox' },
-    { label: 'Calendar',       path: '/contacts/calendar', comingSoon: true },
+    { label: 'Calendar',       path: '/contacts/calendar' },
   ]},
   { label: 'Marketing', path: '/marketing', dropdown: [
     { label: 'Social Media', path: '/marketing/social' },
