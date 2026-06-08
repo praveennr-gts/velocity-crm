@@ -75,16 +75,88 @@ input::placeholder,.sb input::placeholder,.multicell-input::placeholder{color:#c
 .st-cell{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:5px;cursor:pointer;transition:all .12s;border:1.5px solid transparent;box-sizing:border-box;width:100%}.st-cell:hover{border-color:#c7d2fe;background:#f5f3ff}.st-cell.st-open{border-color:#d4d4e8;border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom-color:#e8eaef;background:#f5f3ff}.st-cell.st-open-up{border-color:#d4d4e8;border-top-left-radius:0;border-top-right-radius:0;border-top-color:#e8eaef;background:#f5f3ff}.st-cell .arr{opacity:0;transition:opacity .12s;display:inline-flex;align-items:center}.st-cell:hover .arr,.st-cell.st-open .arr,.st-cell.st-open-up .arr{opacity:1}
 .st-dd-i{display:flex;align-items:center;gap:8px;padding:7px 10px;cursor:pointer;font-size:12px;color:#64748b;transition:background .1s}.st-dd-i:hover{background:#f5f3ff}
 th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
-.kb-wrap{display:flex;gap:12px;padding:0 24px 16px;flex:1;overflow-x:auto;overflow-y:clip;padding-top:36px;margin-top:-36px}.kb-col{flex:1;min-width:180px;display:flex;flex-direction:column;border-radius:8px;max-height:100%}.kb-col-status{background:#f4f5f8;border:1px solid #eceef3}.kb-col-import{background:#f5f3ff;border:1px solid #ddd6fe}.kb-col-nostatus{background:#f8f9fa;border:1px solid #e5e7eb}.kb-col-nostatus .kb-hdr{background:#eef0f3}.kb-col-general{background:#f8fafc;border:1px solid #e2e8f0}.kb-col-general .kb-hdr{background:#eef1f5}
+.kb-wrap{display:flex;gap:12px;padding:0 24px 16px;flex:1;overflow-x:auto;overflow-y:clip;padding-top:36px;margin-top:-36px}
+/* Pipeline scrolls in a plain overflow:auto wrapper (default 7px scrollbar),
+   so trim its right pad to 17 → 17 + 7 = 24px of visual margin, matching the
+   Grid's last column and the Add button. Sync keeps the 24px (no .kb-pipeline). */
+.kb-pipeline{padding-right:17px}
+/* The board's own horizontal scrollbar (kb-wrap) gets a visible track + thumb
+   since the user must drag it; the per-column vertical scroll stays subtle. */
+.kb-pipeline::-webkit-scrollbar{height:12px}
+.kb-pipeline::-webkit-scrollbar-track{background:#dfe3ea;border-radius:6px}
+.kb-pipeline::-webkit-scrollbar-thumb{background:#aab2c0;border-radius:6px;border:2px solid #dfe3ea}
+.kb-pipeline::-webkit-scrollbar-thumb:hover{background:#8b95a6}
+/* Wider lane floor in the pipeline so the cards keep their shape; when the
+   lanes no longer fit, .kb-wrap's overflow-x gives a horizontal scroll. */
+/* Lane floor keeps cards readable. Ballooning when only a few real lanes are
+   shown is handled by the filler columns (which pad the row out to the board
+   width), so the real lanes just flex to ~one per 460px. */
+.kb-pipeline .kb-col{min-width:300px}
+/* Empty placeholder columns that pad the board to its full width when there
+   are fewer real lanes than fit. They reuse .kb-col-status, so they look just
+   like a real column (header bar + colors) but with no text, and are inert. */
+.kb-col-filler{background:#f8f9fa;border:1px solid #e5e7eb;pointer-events:none}
+.kb-col-filler .kb-hdr{display:none}
+/* Ghost lane — a deselected active stage held as a faint, click-to-add slot
+   so the board never collapses below its 4 positions. */
+.kb-col-ghost{flex:1;min-width:300px;display:flex;flex-direction:column;border-radius:8px;max-height:100%;background:#fafbfc;border:1px dashed #e3e7ee;cursor:pointer;transition:background .15s,border-color .15s}
+.kb-col-ghost .kb-hdr{background:transparent}
+.kb-col-ghost:hover,.kb-col-ghost.kb-ghost-over{background:#f5f3ff;border-color:#c7d2fe}
+.kb-col-ghost .kb-ghost-body{align-items:center;justify-content:center}
+.kb-ghost-hint{display:inline-flex;align-items:center;gap:5px;color:#aab2bd;font-size:11px;font-weight:600;transition:color .15s}
+.kb-col-ghost:hover .kb-ghost-hint,.kb-col-ghost.kb-ghost-over .kb-ghost-hint{color:#7c3aed}
+.kb-col{flex:1;min-width:180px;display:flex;flex-direction:column;border-radius:8px;max-height:100%}.kb-col-status{background:#f4f5f8;border:1px solid #eceef3}.kb-col-import{background:#f5f3ff;border:1px solid #ddd6fe}.kb-col-nostatus{background:#f8f9fa;border:1px solid #e5e7eb}.kb-col-nostatus .kb-hdr{background:#eef0f3}.kb-col-general{background:#f8fafc;border:1px solid #e2e8f0}.kb-col-general .kb-hdr{background:#eef1f5}
 .kb-loadmore-tab{background:#f5f3ff;color:#8b5cf6;cursor:pointer;padding:8px 12px;border:none;border-radius:0 0 8px 8px;display:flex;align-items:center;justify-content:center;width:100%;transition:background .2s;margin:0}.kb-loadmore-tab:hover{background:#ede9fe}
-.kb-hdr{padding:10px 12px;display:flex;align-items:center;gap:8px;flex-shrink:0;border-radius:8px 8px 0 0}.kb-col-status .kb-hdr{background:#eceef3}.kb-col-import .kb-hdr{background:#ede9fe}.kb-hdr-dot{width:10px;height:10px;border-radius:3px;flex-shrink:0}.kb-hdr-label{font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.5px}.kb-hdr-count{font-size:12px;font-weight:600;color:#94a3b8}
+.kb-hdr{padding:10px 12px;display:flex;align-items:center;gap:8px;flex-shrink:0;border-radius:8px 8px 0 0}.kb-col-status .kb-hdr{background:#eceef3}.kb-col-import .kb-hdr{background:#ede9fe}.kb-hdr-dot{width:12px;height:12px;border-radius:4px;flex-shrink:0}.kb-hdr-label{font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.5px}.kb-hdr-count{font-size:12px;font-weight:600;color:#94a3b8}
 .kb-hdr-btn{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:4px;cursor:pointer;color:#b0b8c8;transition:all .15s;margin-left:auto;border:none;background:transparent}.kb-hdr-btn:hover{color:var(--primary)}
 .kb-cards{flex:1;overflow-y:auto;scrollbar-gutter:stable both-edges;padding:10px 4px;display:flex;flex-direction:column;gap:6px;min-height:60px;position:relative}
-.kb-col-status .kb-cards,.kb-col-general .kb-cards,.kb-col-import .kb-cards{scroll-snap-type:y proximity;scroll-padding-top:0;padding-top:0}
+.kb-col-status .kb-cards,.kb-col-general .kb-cards,.kb-col-import .kb-cards{scroll-snap-type:y proximity;scroll-padding-top:0;padding-top:10px}
 .kb-col-status .kb-cards .kb-card,.kb-col-general .kb-cards .kb-card,.kb-col-import .kb-cards .kb-sync-card{scroll-snap-align:start}
 .kb-col-status .kb-cards.scrolled::before,.kb-col-general .kb-cards.scrolled::before,.kb-col-import .kb-cards.scrolled::before{content:"";position:sticky;top:0;left:0;right:0;height:6px;margin-bottom:-6px;z-index:0;background:linear-gradient(to bottom,rgba(15,23,42,.10),rgba(15,23,42,0));pointer-events:none;flex-shrink:0}
 .kb-cards::-webkit-scrollbar{width:6px}.kb-cards::-webkit-scrollbar-track{background:transparent}.kb-cards::-webkit-scrollbar-thumb{background:transparent;border-radius:3px}.kb-col.show-scroll .kb-cards::-webkit-scrollbar-thumb{background:rgba(148,163,184,.22)}.kb-col.show-scroll .kb-cards::-webkit-scrollbar-thumb:hover{background:rgba(148,163,184,.55)}
 .kb-card{background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:8px 12px;cursor:grab;transition:border-color .15s,box-shadow .15s;user-select:none}.kb-card:active{cursor:grabbing}.kb-card-name{cursor:pointer}
+/* Grid cards reused as draggable pipeline cards (ClientBoard) — drag/drop visual state.
+   The dragged card is intentionally NOT dimmed (no opacity on .dragging): the
+   Sync board's .kb-card has no dragging opacity, and dimming the source caused
+   the browser to snapshot a faint card → a barely-visible drag ghost. Leaving
+   the source full-opacity makes the default drag image solid, matching Sync. */
+.grid-card.dragging{}
+.grid-card.just-dropped{animation:kb-flash .9s ease-out}
+/* Grab/grabbing hand on draggable pipeline cards (grid cards stay default).
+   user-select:none matches the Sync board's .kb-card: without it Chrome draws a
+   translucent native drag image for a selectable-text element; with it the drag
+   image is a solid snapshot of the card (incl. its purple :hover border). */
+.grid-card[draggable="true"]{cursor:grab;user-select:none;-webkit-user-select:none}
+.grid-card[draggable="true"]:active{cursor:grabbing}
+/* Snap each card to the top so none sits half-hidden under the header — but
+   keep the snap point 10px down (matching padding-top) so the gap above the
+   top card (where the drop line sits) is preserved and the board doesn't
+   auto-scroll past it on load. */
+.kb-pipeline .kb-cards .grid-card{scroll-snap-align:start}
+.kb-pipeline .kb-col-status .kb-cards{scroll-padding-top:10px}
+/* Pipeline name-row action cluster: all four Grid actions, but bare/compact
+   Sync-style icons (no button chrome; color-only hover) to save space. */
+/* gap:0 + wider buttons so the icon hotspots touch — the cursor stays a hand
+   as you slide between them (no dead arrow-gap), while the centered icons keep
+   the same visual spacing (28 = old 24 button + 4 gap). The .grid-card prefix
+   out-specifies the generic ".grid-card .gc-actions .aicon" sizing below. */
+.grid-card .gc-actions.gc-actions-bare{gap:0;background:linear-gradient(90deg,transparent,#fff 32%);padding-left:24px}
+.grid-card .gc-actions.gc-actions-bare .aicon{width:28px;height:24px;border:none;background:transparent !important;color:#b0b8c4;border-radius:4px}
+.gc-actions.gc-actions-bare .aicon:hover{color:#5a52e0 !important}
+.gc-actions.gc-actions-bare .aicon.aicon-danger:hover{color:#dc2626 !important}
+/* Uniform glyph size + centering across the four (different) action icons.
+   !important overrides the inline width/height the Ic component sets. */
+.gc-actions.gc-actions-bare .aicon svg{width:14px !important;height:14px !important;display:block;vertical-align:middle}
+/* Per-glyph nudges: the tag rides a touch high; the thin-stroke Actions
+   bolt and trash read a hair small next to the boxed edit + tag, so each
+   gets +1px to balance the cluster optically. */
+.gc-actions.gc-actions-bare .aicon-tag svg,.gc-actions.gc-actions-bare .has-tags svg,.gc-actions.gc-actions-bare .aicon-tag-open svg{transform:translateY(1px)}
+.gc-actions.gc-actions-bare .aicon-act svg{width:15px !important;height:15px !important}
+.gc-actions.gc-actions-bare .aicon-danger svg{width:15px !important;height:15px !important}
+/* Pipeline Last Action: icon + date turn purple on hover (CSS so it can't be
+   wiped by a re-render the way an imperative handler was). */
+.grid-card .gc-la:hover{color:#5a52e0 !important}
+.grid-card .gc-la:hover .la-ic{color:#5a52e0 !important}
 .kb-card:hover{border-color:var(--kb-col,#a78bfa);box-shadow:0 2px 8px var(--kb-col-shadow,rgba(139,92,246,.1))}
 .kb-card-grp::before{content:"";position:absolute;inset:-6px}.kb-card-grp:hover{color:#8b5cf6 !important}
 .cf-person-trigger:hover .cf-person-av-ini,.cf-person-trigger.active .cf-person-av-ini{color:var(--primary)}
@@ -97,7 +169,7 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .kb-card-edit{position:relative;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:none;background:transparent;color:#c0c8d4;cursor:pointer;transition:color .12s;padding:0;flex-shrink:0;margin-right:-2px}.kb-card-edit::before{content:"";position:absolute;inset:-6px}.kb-card-edit svg{transition:stroke-width .12s}.kb-card-name:hover + .kb-card-edit,.kb-card-edit:hover,.kb-card-titleblock:hover ~ .kb-card-edit{color:#8b5cf6}.kb-card-name:hover + .kb-card-edit svg,.kb-card-edit:hover svg,.kb-card-titleblock:hover ~ .kb-card-edit svg{stroke-width:2.5}.kb-card.dragging{opacity:.4;transform:scale(.95)}.kb-card.just-dropped{border-color:#818cf8;box-shadow:0 0 0 3px rgba(129,140,248,.2);animation:kb-flash .8s ease-out}.kb-card.merge-target{border-color:#8b5cf6;box-shadow:0 0 0 3px rgba(139,92,246,.25);background:#faf5ff;transform:scale(1.02)}
 @keyframes kb-flash{0%{box-shadow:0 0 0 4px rgba(129,140,248,.35)}100%{box-shadow:0 0 0 0 rgba(129,140,248,0)}}
 .kb-card-name{font-size:12px;font-weight:600;color:#334155;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-card-sub{font-size:11px;color:#94a3b8;display:flex;align-items:center;gap:4px}.kb-card-tags{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}.kb-card-tag{font-size:10px;font-weight:600;padding:1px 6px;border-radius:4px;background:#f1f5f9;color:#64748b}
-.kb-drop-line{height:3px;border-radius:2px;position:absolute;top:3px;left:10px;right:10px;transition:opacity .15s;opacity:0;pointer-events:none;z-index:5}.kb-drop-line.visible{opacity:1}
+.kb-drop-line{height:3px;border-radius:2px;position:absolute;top:3.5px;left:10px;right:10px;transition:opacity .15s;opacity:0;pointer-events:none;z-index:5}.kb-drop-line.visible{opacity:1}
 .kb-sync-card{background:#fff;border:1px solid #ddd6fe;border-radius:6px;padding:8px 12px;cursor:grab;transition:all .15s;user-select:none}
 .kb-sync-card.kb-sync-fresh{animation:kbSyncSlideIn .35s cubic-bezier(.2,.8,.3,1.05) both}
 @keyframes kbSyncSlideIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:translateY(0)}}.kb-sync-card:hover{border-color:#a78bfa;box-shadow:0 2px 8px rgba(139,92,246,.1)}.kb-sync-card.kb-sync-card-dismissed{border-color:#fde7b8}.kb-sync-card.kb-sync-card-dismissed:hover{border-color:#F4BD58;box-shadow:0 2px 8px rgba(244,189,88,.18)}.kb-sync-card.dragging{opacity:.4;scroll-snap-align:none}.kb-sync-card.kb-sync-pending{background:transparent;border:1.5px dashed #c4b5fd;box-shadow:none;cursor:default;transition:none}.kb-sync-card.kb-sync-pending:hover{border-color:#c4b5fd;box-shadow:none}.kb-sync-card.kb-sync-pending>*{opacity:.45}
@@ -123,8 +195,8 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .act-action-zone{cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:2px 0}.act-action-zone:hover .act-action-inner{color:var(--primary)}.act-action-zone:hover .act-action-ic{opacity:1 !important}
 .act-del-btn{opacity:0;transition:opacity .15s}.act-row:hover .act-del-btn{opacity:1}
 .act-msg-zone{cursor:pointer}
-.grid-card{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:16px 16px 8px;cursor:pointer;transition:all .18s;display:flex;flex-direction:column;gap:8px}.grid-card:hover{border-color:#a5b4fc;box-shadow:0 4px 16px rgba(99,102,241,.1)}
-.grid-card .gc-top{display:flex;align-items:center;gap:10px}.grid-card .gc-av{width:38px;height:38px;border-radius:50%;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#94a3b8;border:1.5px solid #e2e8f0;flex-shrink:0}.grid-card .gc-name{font-weight:600;color:#334155;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grid-card .gc-email{font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grid-card .gc-row{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#64748b}.grid-card .gc-tags{display:flex;gap:4px;flex-wrap:wrap}.grid-card .gc-tag{font-size:10px;font-weight:600;padding:2px 7px;border-radius:4px;background:#f1f5f9;color:#64748b}.grid-card .gc-actions{display:flex;align-items:center;gap:4px;flex-shrink:0;opacity:0;transition:opacity .15s}.grid-card:hover .gc-actions{opacity:1}.grid-card .gc-actions .aicon{width:24px;height:24px}.grid-card .gc-meta{display:flex;align-items:center;gap:6px;margin-top:2px}.grid-card .gc-meta>*{flex:1;min-width:0}.grid-card .gc-phone{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#64748b}.grid-card .gc-meta .st-cell{padding:7px 9px 7px 0;gap:6px}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover{border-color:transparent;background:transparent}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover *{color:#5a52e0 !important}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover .arr{opacity:0}
+.grid-card{position:relative;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:16px 16px 8px;transition:all .18s;display:flex;flex-direction:column;gap:8px}.grid-card:hover{border-color:#a5b4fc;box-shadow:0 4px 16px rgba(99,102,241,.1)}
+.grid-card .gc-top{display:flex;align-items:center;gap:10px}.grid-card .gc-av{width:38px;height:38px;border-radius:50%;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#94a3b8;border:1.5px solid #e2e8f0;flex-shrink:0}.grid-card .gc-name{font-weight:600;color:#334155;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grid-card .gc-email{font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grid-card .gc-row{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#64748b}.grid-card .gc-tags{display:flex;gap:4px;flex-wrap:wrap}.grid-card .gc-tag{font-size:10px;font-weight:600;padding:2px 7px;border-radius:4px;background:#f1f5f9;color:#64748b}.grid-card .gc-actions{display:flex;align-items:center;gap:4px;flex-shrink:0;opacity:0;transition:opacity .15s}.grid-card:hover .gc-actions:not(.gc-actions-bare){opacity:1}.grid-card .gc-top:hover .gc-actions-bare{opacity:1}.grid-card .gc-actions .aicon{width:24px;height:24px}.grid-card .gc-meta{display:flex;align-items:center;gap:6px;margin-top:2px}.grid-card .gc-meta>*{flex:1;min-width:0}.grid-card .gc-phone{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#64748b}.grid-card .gc-meta .st-cell{padding:7px 9px 7px 0;gap:6px}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover{border-color:transparent;background:transparent}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover *{color:#5a52e0 !important}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover .arr{opacity:0}
 /* Open dropdown: extend the trigger 10px to the LEFT (into the card padding /
    gap) and add matching left padding so the icon stays put (no shift) but
    gains breathing room, and lines up with the menu rows' checkboxes (which

@@ -37,7 +37,10 @@ import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_LEADS, SEED_INBOX, isDemoMode, mer
 const IcUser     = <CanonicalIc name="TabUser"  size={14} />;
 const IcMail     = <CanonicalIc name="Mail"     size={14} />;
 const IcCalendar = <CanonicalIc name="Calendar" size={14} />;
-const IcGlobe    = <CanonicalIc name="Globe"    size={14} />;
+// Globe defaults to the muted #818cf8 (icS) used for field icons elsewhere;
+// inside the StatCard's colored strip it must be white like the other pill
+// icons (which use fill/stroke currentColor → the wrapper's #fff). Force white.
+const IcGlobe    = <CanonicalIc name="Globe"    size={14} style={{ color: '#fff' }} />;
 const IcHome     = <CanonicalIc name="TabHome"  size={17} />;
 
 function useStats() {

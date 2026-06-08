@@ -85,7 +85,7 @@ export default function TagIconBtn({ contact, allTags, onUpdate, onAddTag }: Tag
 
   return (
     <div ref={ref} style={{ position: 'relative', display: 'inline-block' }}>
-      <Tip text="Tags" pos="top" disabled={open}>
+      <Tip text={hasTags ? `${cTags.length} ${cTags.length === 1 ? 'Tag' : 'Tags'}` : 'Tags'} pos="top" portal disabled={open}>
         <button className={'aicon' + (open ? ' aicon-tag-open' : hasTags ? ' has-tags' : ' aicon-tag')} onClick={doOpen}>
           <TagRowIcon size={13} />
         </button>

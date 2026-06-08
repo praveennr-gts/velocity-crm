@@ -8,7 +8,8 @@ BEGIN;
 INSERT INTO organizations (id, external_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'seed-org', 'Acme Realty') ON CONFLICT (id) DO NOTHING;
 INSERT INTO agents (id, org_id, external_id, email, name) VALUES ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'seed-agent', 'agent@acme.test', 'Test Agent') ON CONFLICT (id) DO NOTHING;
 
--- 37 contacts (with sub-people for multi-person households)
+-- 43 contacts (with sub-people for multi-person households) — 37 across the
+-- active stages plus 6 covering Closed / Inactive / no-status for the pipeline
 -- Aaron Bennett — household group example. Demonstrates the multi-person
 -- contact pattern (one parent contact, multiple people sub-records) and
 -- lands at the top of the alphabetical list so testers immediately see
@@ -19,6 +20,23 @@ INSERT INTO contacts (id, org_id, agent_id, display_as, name, email, phone1, pho
 INSERT INTO people (id, contact_id, role, name, email, phone1, phone1_type, phone2, phone2_type, company, title, birthday, address, city, state, zip, country, website, sort_order) VALUES ('a0000001-cccc-4444-bbbb-000000000001', 'a0000001-bbbb-4444-aaaa-000000000001', 'Primary', 'Aaron Bennett', 'aaron.bennett@example.com', '(555) 248-1100', 'mobile', '(555) 248-1200', 'office', 'Bennett Architects', 'Principal', '1981-09-14'::DATE, '1248 Highland Park Dr', 'Westchester', 'New York', '10583', 'United States', NULL, 0);
 INSERT INTO people (id, contact_id, role, name, email, phone1, phone1_type, phone2, phone2_type, company, title, birthday, address, city, state, zip, country, website, sort_order) VALUES ('a0000001-cccc-4444-bbbb-000000000002', 'a0000001-bbbb-4444-aaaa-000000000001', 'Spouse', 'Beth Bennett', 'beth.bennett@example.com', '(555) 248-1101', 'mobile', NULL, 'office', 'Pediatric Associates', 'Pediatrician', '1983-04-22'::DATE, '1248 Highland Park Dr', 'Westchester', 'New York', '10583', 'United States', NULL, 1);
 INSERT INTO people (id, contact_id, role, name, email, phone1, phone1_type, phone2, phone2_type, company, title, birthday, address, city, state, zip, country, website, sort_order) VALUES ('a0000001-cccc-4444-bbbb-000000000003', 'a0000001-bbbb-4444-aaaa-000000000001', 'Family Member', 'Kira Bennett', NULL, '(555) 248-1102', 'mobile', NULL, 'office', NULL, 'Daughter', '2012-11-30'::DATE, '1248 Highland Park Dr', 'Westchester', 'New York', '10583', 'United States', NULL, 2);
+
+-- Non-active statuses (Closed / Inactive) + a couple with no status (''), so
+-- the Client Pipeline's Closed / Inactive / Contacts lanes have data to show.
+INSERT INTO contacts (id, org_id, agent_id, display_as, name, email, phone1, phone1_type, phone2, phone2_type, status, source, score, notes, added_date, last_contact, address, city, state, zip, country, company, title, birthday, types, tag_labels, group_labels) VALUES
+('b0000001-bbbb-4444-aaaa-000000000001','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','person','Gregory Stone','gregory.stone@example.com','(555) 300-0001','mobile',NULL,'office','Closed','Referral',55,'Closed — purchased 250 Park Ave last quarter.','2025-07-10'::DATE,'2026-01-20'::DATE,NULL,'New York','New York',NULL,'United States',NULL,NULL,NULL,ARRAY['Buyer']::TEXT[],ARRAY[]::TEXT[],ARRAY[]::TEXT[]),
+('b0000001-bbbb-4444-aaaa-000000000002','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','person','Tara Wells','tara.wells@example.com','(555) 300-0002','mobile',NULL,'office','Closed','Website',60,'Closed — sold and relocated out of state.','2025-05-22'::DATE,'2026-02-02'::DATE,NULL,'Brooklyn','New York',NULL,'United States',NULL,NULL,NULL,ARRAY['Seller']::TEXT[],ARRAY[]::TEXT[],ARRAY[]::TEXT[]),
+('b0000001-bbbb-4444-aaaa-000000000003','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','person','Victor Reyes','victor.reyes@example.com','(555) 300-0003','mobile',NULL,'office','Inactive','Cold Call',30,'Went quiet — no response in several months.','2025-03-15'::DATE,'2025-09-12'::DATE,NULL,'Queens','New York',NULL,'United States',NULL,NULL,NULL,ARRAY['Buyer']::TEXT[],ARRAY[]::TEXT[],ARRAY[]::TEXT[]),
+('b0000001-bbbb-4444-aaaa-000000000004','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','person','Nina Patel','nina.patel@example.com','(555) 300-0004','mobile',NULL,'office','Inactive','LinkedIn',35,'Paused her search indefinitely.','2025-02-08'::DATE,'2025-08-30'::DATE,NULL,'Jersey City','New Jersey',NULL,'United States',NULL,NULL,NULL,ARRAY['Renter']::TEXT[],ARRAY[]::TEXT[],ARRAY[]::TEXT[]),
+('b0000001-bbbb-4444-aaaa-000000000005','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','person','Owen Frost','owen.frost@example.com','(555) 300-0005','mobile',NULL,'office','','Open House',10,'New web lead — not yet triaged into a stage.','2026-03-28'::DATE,'2026-03-28'::DATE,NULL,'New York','New York',NULL,'United States',NULL,NULL,NULL,ARRAY[]::TEXT[],ARRAY[]::TEXT[],ARRAY[]::TEXT[]),
+('b0000001-bbbb-4444-aaaa-000000000006','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','person','Mia Sandoval','mia.sandoval@example.com','(555) 300-0006','mobile',NULL,'office','','Social Media',12,'Imported from an event list — needs review.','2026-04-02'::DATE,'2026-04-02'::DATE,NULL,'New York','New York',NULL,'United States',NULL,NULL,NULL,ARRAY[]::TEXT[],ARRAY[]::TEXT[],ARRAY[]::TEXT[]);
+INSERT INTO people (id, contact_id, role, name, email, phone1, phone1_type, phone2, phone2_type, company, title, birthday, address, city, state, zip, country, website, sort_order) VALUES
+('b0000001-cccc-4444-bbbb-000000000001','b0000001-bbbb-4444-aaaa-000000000001','Primary','Gregory Stone','gregory.stone@example.com','(555) 300-0001','mobile',NULL,'office',NULL,NULL,NULL,NULL,'New York','New York',NULL,'United States',NULL,0),
+('b0000001-cccc-4444-bbbb-000000000002','b0000001-bbbb-4444-aaaa-000000000002','Primary','Tara Wells','tara.wells@example.com','(555) 300-0002','mobile',NULL,'office',NULL,NULL,NULL,NULL,'Brooklyn','New York',NULL,'United States',NULL,0),
+('b0000001-cccc-4444-bbbb-000000000003','b0000001-bbbb-4444-aaaa-000000000003','Primary','Victor Reyes','victor.reyes@example.com','(555) 300-0003','mobile',NULL,'office',NULL,NULL,NULL,NULL,'Queens','New York',NULL,'United States',NULL,0),
+('b0000001-cccc-4444-bbbb-000000000004','b0000001-bbbb-4444-aaaa-000000000004','Primary','Nina Patel','nina.patel@example.com','(555) 300-0004','mobile',NULL,'office',NULL,NULL,NULL,NULL,'Jersey City','New Jersey',NULL,'United States',NULL,0),
+('b0000001-cccc-4444-bbbb-000000000005','b0000001-bbbb-4444-aaaa-000000000005','Primary','Owen Frost','owen.frost@example.com','(555) 300-0005','mobile',NULL,'office',NULL,NULL,NULL,NULL,'New York','New York',NULL,'United States',NULL,0),
+('b0000001-cccc-4444-bbbb-000000000006','b0000001-bbbb-4444-aaaa-000000000006','Primary','Mia Sandoval','mia.sandoval@example.com','(555) 300-0006','mobile',NULL,'office',NULL,NULL,NULL,NULL,'New York','New York',NULL,'United States',NULL,0);
 
 INSERT INTO contacts (id, org_id, agent_id, display_as, name, email, phone1, phone1_type, phone2, phone2_type, status, source, score, notes, added_date, last_contact, address, city, state, zip, country, company, title, birthday, types, tag_labels, group_labels) VALUES ('44632981-73a4-f1c1-f1ac-a167137d89c2', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', 'person', 'Tom Morgan', 'tmorgan@gabriels.net', NULL, 'mobile', NULL, 'office', 'Warm', 'Referral', 75, 'Testing email sync', '2026-04-01'::DATE, '2026-04-15'::DATE, NULL, 'New York', 'New York', NULL, 'United States', NULL, NULL, NULL, '{}', ARRAY['Priority']::TEXT[], ARRAY['VIP Clients']::TEXT[]);
 INSERT INTO people (id, contact_id, role, name, email, phone1, phone1_type, phone2, phone2_type, company, title, birthday, address, city, state, zip, country, website, sort_order) VALUES ('1a7829c8-3c64-56d3-ee90-8dc0f297afe3', '44632981-73a4-f1c1-f1ac-a167137d89c2', 'Primary', 'Tom Morgan', 'tmorgan@gabriels.net', NULL, 'mobile', NULL, 'office', NULL, NULL, NULL, NULL, 'New York', 'New York', NULL, 'United States', NULL, 0);
@@ -1646,5 +1664,48 @@ INSERT INTO leads (id, org_id, agent_id, name, email, phone, source, message, li
 INSERT INTO leads (id, org_id, agent_id, name, email, phone, source, message, listing, received_at, status) VALUES ('9e41895d-2f2c-b590-2a8c-e7708496622d', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', 'Olivia Martinez', 'o.martinez@example.com', NULL, 'Broker Website', 'Need to relocate for work — looking for rentals near downtown.', NULL, '2026-04-18T09:00:00Z'::TIMESTAMPTZ, 'new');
 INSERT INTO leads (id, org_id, agent_id, name, email, phone, source, message, listing, received_at, status) VALUES ('434df437-4464-0f42-8243-2607123f540a', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', 'Kevin O''Brien', 'kobrien@example.com', '(555) 514-8807', 'Agent Website', 'Saw your listing on the open house tour. Interested in making an offer.', NULL, '2026-04-15T09:00:00Z'::TIMESTAMPTZ, 'new');
 INSERT INTO leads (id, org_id, agent_id, name, email, phone, source, message, listing, received_at, status) VALUES ('0dd6fbc5-bb88-b7ef-aaf4-a6d86be65db7', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', 'James Rodriguez', 'james.r@example.com', '(555) 234-5678', 'Agent Website', 'Following up on our discussion last week - ready to move forward with the listing if you have time this week.', '412 Elm Ridge Rd, Austin, TX', '2026-04-30T09:00:00Z'::TIMESTAMPTZ, 'new');
+
+-- ── Phone 1 completeness ────────────────────────────────────────────────────
+-- Every seeded contact and person must have a Phone 1 so the dashboard and
+-- contact views always show a number (and a demo reset keeps them populated).
+-- Backfill any rows the INSERTs above left without one — deterministic,
+-- sequential demo numbers; idempotent (only touches rows still missing one).
+WITH missing AS (
+  SELECT id, row_number() OVER (ORDER BY added_date, name, id) AS rn
+  FROM contacts WHERE phone1 IS NULL OR phone1 = ''
+)
+UPDATE contacts c
+SET phone1 = '(555) 200-' || lpad(m.rn::text, 4, '0'),
+    phone1_type = COALESCE(NULLIF(c.phone1_type, ''), 'mobile')
+FROM missing m WHERE c.id = m.id;
+
+WITH missing AS (
+  SELECT id, row_number() OVER (ORDER BY contact_id, sort_order, name, id) AS rn
+  FROM people WHERE phone1 IS NULL OR phone1 = ''
+)
+UPDATE people p
+SET phone1 = '(555) 300-' || lpad(m.rn::text, 4, '0'),
+    phone1_type = COALESCE(NULLIF(p.phone1_type, ''), 'mobile')
+FROM missing m WHERE p.id = m.id;
+
+-- Give ~half the active-stage contacts a recent completed activity (within
+-- their days-since-last-action threshold) so the Client Pipeline shows a
+-- realistic mix of on-track (neutral) and overdue (red) cards, not all-red.
+INSERT INTO activities (id, org_id, agent_id, contact_id, type, subtype, status, d, dt, subject, message, source)
+SELECT gen_random_uuid(), c.org_id, c.agent_id, c.id, 'Call', 'Connected', 'completed',
+       c.dd, c.dd::timestamptz + INTERVAL '11 hours',
+       'Recent check-in', 'Touched base — on track.', 'crm'
+FROM (
+  SELECT id, org_id, agent_id, status,
+         CASE status WHEN 'New' THEN DATE '2026-06-06'
+                     WHEN 'Hot' THEN DATE '2026-06-03'
+                     WHEN 'Warm' THEN DATE '2026-05-29'
+                     WHEN 'Cold' THEN DATE '2026-05-18' END AS dd,
+         row_number() OVER (PARTITION BY status ORDER BY name) AS rn
+  FROM contacts
+  WHERE agent_id = '00000000-0000-0000-0000-000000000002'
+    AND status IN ('New','Warm','Hot','Cold')
+) c
+WHERE c.rn % 2 = 1;
 
 COMMIT;

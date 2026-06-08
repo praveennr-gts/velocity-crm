@@ -21,8 +21,8 @@ import Tip from './Tip';
 import QuickActions from './QuickActions';
 import TagIconBtn from './TagIconBtn';
 import { StatusCell, MultiCell, SourceCell } from './cells';
-import { TXT, TXTSUB, TXTNAME, ACT_TYPE_TO_KEY } from '../lib/constants';
-import { fmtD } from '../lib/helpers';
+import { TXT, TXTSUB, TXTNAME, ACT_TYPE_TO_KEY, ACTIVE_THRESHOLDS } from '../lib/constants';
+import { fmtD, daysSince, sColor } from '../lib/helpers';
 import type { ContactRow, ActivityMap, ActivityRow } from './dashboard/ScheduleSection';
 
 type GroupPerson = { id: string; name?: string; company?: string; role?: string; phone1?: string; phone1Type?: string };
@@ -67,13 +67,29 @@ export interface GridViewProps {
 
 type PeopleOpen = { cid: string; mode: 'click' | 'search'; personId?: string } | null;
 
-function GridCard(props: GridViewProps & { contact: ContactRow }) {
+// Exported so the Client Pipeline (ClientBoard) can render the EXACT same
+// card. Optional extras let the kanban hide the avatar and make the card a
+// drag source without forking the component.
+export type GridCardProps = GridViewProps & {
+  contact: ContactRow;
+  hideAvatar?: boolean;
+  draggable?: boolean;
+  onCardDragStart?: (e: React.DragEvent) => void;
+  cardClass?: string;
+  // Pipeline (ClientBoard) variant: drop the Status cell (the column is the
+  // status), put Last Action in its slot (red when overdue), and move the
+  // action cluster to the name row as compact bare icons.
+  pipeline?: boolean;
+};
+
+export function GridCard(props: GridCardProps) {
   const {
     contact: c, activities, sel, togSel, onViewContact, onViewPerson,
     statuses, onChangeStatus, typeOptions, onUpdateTypes, onManageTypes,
     sourceOptions, onUpdateSource, onManageSource,
     allTags, onUpdateTags, onAddTag, onQuickAction, onEdit, onDelete,
     peopleOpen, setPeopleOpen, peopleRef,
+    hideAvatar, draggable, onCardDragStart, cardClass, pipeline,
   } = props;
 
   const isCo = c.displayAs === 'company' && c.company;
@@ -105,12 +121,74 @@ function GridCard(props: GridViewProps & { contact: ContactRow }) {
 
   const stop = (e: React.MouseEvent) => e.stopPropagation();
 
+  // Shared action cluster — Grid footer renders these full-size; the pipeline
+  // renders the SAME four as compact bare (Sync-style) icons on the name row.
+  const actionBtns = (
+    <>
+      <QuickActions contact={c} onAction={(ct, key) => onQuickAction(ct, key)} />
+      <TagIconBtn contact={c as { id: string; tags?: string[] }} allTags={allTags} onUpdate={onUpdateTags} onAddTag={onAddTag} />
+      <Tip text="Edit" pos="top" portal><button className="aicon" onClick={() => onEdit(c)}><Ic name="Edit" size={13} /></button></Tip>
+      <Tip text="Delete" pos="top" portal><button className="aicon aicon-danger" onClick={() => onDelete(c)}><Ic name="Trash" size={13} /></button></Tip>
+    </>
+  );
+
+  // Last Action (pipeline) — neutral; mirrors the phone row's icon (13/#b0b8c4)
+  // + gap (6) + text (11.5px/#64748b) so its icon sits under the phone icon and
+  // its date under the phone number.
+  const lastActionEl = (
+    <span
+      className={la ? 'gc-la' : undefined}
+      onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as QuickActionKey); }}
+      style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#64748b', overflow: 'hidden', cursor: la ? 'pointer' : 'default', transition: 'color .15s' }}>
+      <span className="la-ic" style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0, color: '#b0b8c4', transition: 'color .15s' }}><ActIc type={la ? la.t : 'Created'} size={13} style={{ color: 'currentColor' }} /></span>
+      <span style={{ flexShrink: 0 }}>{la ? fmtD(la.d) : fmtD(cCreated || cLastContact || '')}</span>
+      <span className="la-sub" style={{ color: TXTSUB, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{la ? (la.sub || la.t) : 'Created'}</span>
+    </span>
+  );
+
+  // Days-since-last-action badge (pipeline, top-right of the name) — same logic
+  // + custom tooltip as the dashboard Active Clients "Days" column. This is
+  // where the red urgency lives now (the Last Action row stays neutral).
+  const laDays = daysSince(la ? la.d : cLastContact);
+  const dueTh = ACTIVE_THRESHOLDS[cStatus];
+  const isOverdue = dueTh != null && laDays != null && laDays >= dueTh;
+  // Shared tooltip for the gutter swatch + days count (they go hand in hand):
+  // the action-cadence warning when overdue, else the days-since context.
+  const daysTip = laDays == null ? null : (isOverdue ? (
+    <div style={{ textAlign: 'center' }}>
+      {dueTh != null && <div style={{ color: sColor(cStatus), fontWeight: 500 }}>{`${cStatus} Clients Require Action Within ${dueTh} ${dueTh === 1 ? 'Day' : 'Days'}`}</div>}
+      <div style={{ marginTop: dueTh != null ? 6 : 0 }}>Update Status Accordingly</div>
+    </div>
+  ) : (
+    <div style={{ textAlign: 'center' }}>Days Last Action</div>
+  ));
+  const daysNum = <span style={{ fontSize: 10, fontWeight: 600, color: isOverdue ? '#dc2626' : '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>{laDays}</span>;
+  // Single gutter element spanning the name + email lines: status swatch
+  // (10px, matches the column-header dot — aligned to the name line) over the
+  // days count (aligned to the email line). ONE Tip wraps both so moving the
+  // cursor swatch->count keeps the tooltip up (no blink). Lives in the gutter
+  // the avatar vacated.
+  const swatchEl = <span style={{ width: 10, height: 10, borderRadius: 3, background: cStatus ? sColor(cStatus) : '#cbd5e1', display: 'block', flexShrink: 0 }} />;
+  const gutterInner = (
+    <span style={{ width: 13, flexShrink: 0, alignSelf: 'stretch', display: 'flex', flexDirection: 'column', cursor: daysTip ? 'pointer' : 'default', transform: 'translateY(1px)' }}>
+      <span style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{swatchEl}</span>
+      <span style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{laDays != null ? daysNum : null}</span>
+    </span>
+  );
+  const gutterEl = !pipeline ? null : (daysTip
+    ? <Tip pos="top" persistent portal tipStyle={{ padding: '9px 12px', fontSize: 12 }} text={daysTip}>{gutterInner}</Tip>
+    : gutterInner);
+
   return (
     <div
-      className="grid-card"
-      style={{ position: 'relative', cursor: 'default', ...(isSel ? { outline: '2px solid #5a52e0', outlineOffset: -2 } : {}) }}
+      className={'grid-card' + (cardClass ? ' ' + cardClass : '')}
+      data-card-id={c.id}
+      draggable={draggable}
+      onDragStart={onCardDragStart}
+      style={isSel ? { outline: '2px solid #5a52e0', outlineOffset: -2 } : undefined}
     >
       <div className="gc-top">
+        {!hideAvatar && (
         <div className={'sel-av' + (isSel ? ' sel-on' : '')}
              onClick={(e) => { e.stopPropagation(); togSel && togSel(c.id); }}
              style={{ position: 'relative', width: 36, height: 36, flexShrink: 0, cursor: 'pointer' }}>
@@ -124,21 +202,36 @@ function GridCard(props: GridViewProps & { contact: ContactRow }) {
             </svg>
           </div>
         </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="gc-name" style={{ display: 'flex', alignItems: 'center', gap: 2, lineHeight: 1.3 }}>
-            <span className="cname-name" onClick={() => onViewContact(c)} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, transition: 'color .12s', cursor: 'pointer' }}>{dispName}</span>
-            {isGroup && (
-              <span
-                className={'grp-trig' + (grpOpen ? ' is-open' : '')}
-                onClick={(e) => { e.stopPropagation(); setPeopleOpen(grpOpen ? null : { cid: c.id, mode: 'click' }); }}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 1, flexShrink: 0, padding: '1px 5px', borderRadius: 6, cursor: 'pointer', fontSize: 11, fontWeight: 600, lineHeight: 1 }}
-              >
-                <span className="gt-ct" style={{ fontSize: 11, lineHeight: 1 }}>+{extra}</span>
-                <span className="gt-ic" style={{ display: 'inline-flex', alignItems: 'center', transform: grpOpen ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }}><Ic name="ChevronDown" size={12} /></span>
-              </span>
+        )}
+        <div style={{ flex: 1, minWidth: 0, ...(pipeline ? { display: 'flex', gap: 10, alignItems: 'stretch' } : {}) }}>
+          {/* Pipeline gutter (swatch over count) — in-flow so its single Tip
+              positions correctly; the text column sits to its right. */}
+          {gutterEl}
+          <div style={{ minWidth: 0, ...(pipeline ? { flex: 1 } : {}) }}>
+            <div className="gc-name" style={{ display: 'flex', alignItems: 'center', gap: 2, lineHeight: 1.3, ...(pipeline ? { position: 'relative' } : {}) }}>
+              <span className="cname-name" onClick={() => onViewContact(c)} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, transition: 'color .12s', cursor: 'pointer' }}>{dispName}</span>
+              {isGroup && (
+                <span
+                  className={'grp-trig' + (grpOpen ? ' is-open' : '')}
+                  onClick={(e) => { e.stopPropagation(); setPeopleOpen(grpOpen ? null : { cid: c.id, mode: 'click' }); }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 1, flexShrink: 0, padding: '1px 5px', borderRadius: 6, cursor: 'pointer', fontSize: 11, fontWeight: 600, lineHeight: 1 }}
+                >
+                  <span className="gt-ct" style={{ fontSize: 11, lineHeight: 1 }}>+{extra}</span>
+                  <span className="gt-ic" style={{ display: 'inline-flex', alignItems: 'center', transform: grpOpen ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }}><Ic name="ChevronDown" size={12} /></span>
+                </span>
+              )}
+              {/* Pipeline: action cluster on the name row (right), bare Sync-style
+                  icons revealed on hover, overlaid with a fade-mask. */}
+              {pipeline && <div className="gc-actions gc-actions-bare" onClick={stop} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, display: 'flex', alignItems: 'center' }}>{actionBtns}</div>}
+            </div>
+            {pipeline ? (
+              <div className="gc-email" style={{ lineHeight: 1.3, marginTop: 2 }}>
+                <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dispSub}</span>
+              </div>
+            ) : (
+              <div className="gc-email" style={{ lineHeight: 1.3 }}>{dispSub}</div>
             )}
           </div>
-          <div className="gc-email" style={{ lineHeight: 1.3 }}>{dispSub}</div>
         </div>
       </div>
 
@@ -182,10 +275,18 @@ function GridCard(props: GridViewProps & { contact: ContactRow }) {
           The negative margin trims the inter-row gap to match the spacing
           above the phone row and below the status row. */}
       <div className="gc-meta" style={{ marginTop: -10 }}>
-        <StatusCell compact icon="Signal" placeholder="Status" value={cStatus} options={statuses} onUpdate={(v) => onChangeStatus(c.id, v)} />
+        {/* Pipeline drops the Status cell (the column IS the status) and puts
+            Last Action here instead; Grid keeps the editable Status cell. */}
+        {pipeline
+          ? lastActionEl
+          : <StatusCell compact icon="Signal" placeholder="Status" value={cStatus} options={statuses} onUpdate={(v) => onChangeStatus(c.id, v)} />}
         <SourceCell compact icon="Globe" placeholder="Source" value={cSource} options={sourceOptions} onUpdate={(v) => onUpdateSource(c.id, v)} onManageClick={onManageSource} />
       </div>
 
+      {/* Grid footer (Last Action + full-size action cluster). The pipeline
+          omits it — Last Action moved into the Status slot, actions to the
+          name row. */}
+      {!pipeline && (
       <div className="gc-footer">
         <span
           style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, lineHeight: 1, color: TXT, minWidth: 0, overflow: 'hidden', cursor: la ? 'pointer' : 'default' }}
@@ -206,18 +307,9 @@ function GridCard(props: GridViewProps & { contact: ContactRow }) {
                 <span className="la-sub" style={{ color: TXTSUB, lineHeight: 1 }}>Created</span>
               </>}
         </span>
-        <div className="gc-actions" onClick={stop}>
-          <QuickActions contact={c} onAction={(ct, key) => onQuickAction(ct, key)} />
-          <TagIconBtn
-            contact={c as { id: string; tags?: string[] }}
-            allTags={allTags}
-            onUpdate={onUpdateTags}
-            onAddTag={onAddTag}
-          />
-          <Tip text="Edit" pos="top"><button className="aicon" onClick={() => onEdit(c)}><Ic name="Edit" size={13} /></button></Tip>
-          <Tip text="Delete" pos="top"><button className="aicon aicon-danger" onClick={() => onDelete(c)}><Ic name="Trash" size={13} /></button></Tip>
-        </div>
+        <div className="gc-actions" onClick={stop}>{actionBtns}</div>
       </div>
+      )}
     </div>
   );
 }
@@ -228,7 +320,10 @@ export default function GridView(props: GridViewProps) {
     <div style={{
       display: 'grid',
       gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-      gap: 14, padding: '0 16px 24px 24px', alignItems: 'start',
+      // Right pad is 18 (not 24) so 18 + the 6px scroll-gutter = 24px of
+      // visual margin — matching the 24px left pad and the toolbar's Add/Sort
+      // buttons, so the rightmost column lines up under the Add button.
+      gap: 14, padding: '0 18px 24px 24px', alignItems: 'start',
     }}>
       {contacts.map((c) => <GridCard key={c.id} {...props} contact={c} />)}
       {contacts.length === 0 && (

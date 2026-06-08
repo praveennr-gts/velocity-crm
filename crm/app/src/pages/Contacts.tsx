@@ -52,6 +52,7 @@ import QuickActions from '../components/QuickActions';
 import TagIconBtn from '../components/TagIconBtn';
 import ClientBoard from '../components/ClientBoard';
 import GridView from '../components/GridView';
+import SortMenu from '../components/SortMenu';
 import { StatusCell, MultiCell, SourceCell } from '../components/cells';
 import { StatusFilter, MultiFilter, SearchBox, type SbContact, type SearchResult } from '../components/filters';
 import ActivityModal from '../components/modals/ActivityModal';
@@ -61,7 +62,7 @@ import SyncBoard, { SYNC_MODES, type SyncContact } from '../components/SyncBoard
 import DeleteContactModal, { type DeleteResult, type DcContact } from '../components/modals/DeleteContactModal';
 import ContactsBulkBar from '../components/ContactsBulkBar';
 import ManageTypeSourceModals from '../components/modals/ManageTypeSourceModals';
-import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES, COL_PAD, ACT_TYPE_TO_KEY } from '../lib/constants';
+import { TXT, TXTSUB, TXTNAME, STATUSES, ACTIVE_STATUSES, TYPES, COL_PAD, ACT_TYPE_TO_KEY } from '../lib/constants';
 import { fmtD, daysSince, snapScore } from '../lib/helpers';
 import { useDrop } from '../lib/useDrop';
 import { vApi, vDotnetApi } from '../api/client';
@@ -166,6 +167,11 @@ export default function Contacts() {
     queryKey: ['contacts', 'sources'],
     queryFn: () => vApi.getSources(),
     staleTime: 5 * 60 * 1000,
+    // GET /api/contacts/lookup/sources is a .NET endpoint that isn't built
+    // yet (see docs/api/BACKEND_BRIEF.md — marked ❌). Until it ships we
+    // fall back to SOURCE_OPTIONS below; don't retry the 404 three times
+    // and spam the console — one expected miss is enough.
+    retry: false,
   });
   const sourceOptions = sourceDefs?.map(s => s.key) ?? SOURCE_OPTIONS;
   // Local overlay state — until vApi.updateContact / deleteContact ship.
@@ -216,6 +222,11 @@ export default function Contacts() {
   const tagsFilter   = useMemo(() => (tagsStr ? tagsStr.split(',').filter(Boolean) : []), [tagsStr]);
   const sourceFilter = useMemo(() => (sourceStr ? sourceStr.split(',').filter(Boolean) : []), [sourceStr]);
   const setStatusFilter = (v: string[]) => update({ status: v, page: null });
+  // Client Pipeline defaults to "Active Clients" (the 4 active stages) when no
+  // status is set — shown selected in the field and as the 4 lanes — WITHOUT
+  // writing it to the URL, so List/Grid keep showing all by default. Any
+  // explicit change writes the real param and is then shared across views.
+  const pipelineStatusSel = statusFilter.length ? statusFilter : [...ACTIVE_STATUSES];
   const setTypeFilter   = (v: string[]) => update({ type: v, page: null });
   const setTagsFilter   = (v: string[]) => update({ tags: v, page: null });
   const setSourceFilter = (v: string[]) => update({ source: v, page: null });
@@ -762,6 +773,20 @@ export default function Contacts() {
     return out;
   }, [contacts, activities, search, sortKey, sortDir, statusFilter, sourceFilter, typeFilter, tagsFilter]);
 
+  // Pipeline base set — Type/Tags/Source filters apply, but NOT status (the
+  // columns ARE statuses) and NOT search (search drives the pipeline's lens
+  // column). The board needs every status so its lens can surface
+  // Closed/Inactive/Unsorted contacts to pull back in.
+  const pipelineBase = useMemo(() => contacts.filter((c) => {
+    const source = (c as { source?: string }).source || '';
+    const types  = (c as { types?: string[] }).types || [];
+    const tags   = (c as { tags?: string[] }).tags || [];
+    if (sourceFilter.length && !sourceFilter.some((s) => (s === 'None' ? !source : s === source))) return false;
+    if (typeFilter.length   && !typeFilter.some((t)   => (t === 'None' ? types.length === 0 : types.includes(t)))) return false;
+    if (tagsFilter.length   && !tagsFilter.some((t)   => (t === 'None' ? tags.length  === 0 : tags.includes(t))))  return false;
+    return true;
+  }), [contacts, sourceFilter, typeFilter, tagsFilter]);
+
   // Reset page when filter/sort changes if the current page becomes empty.
   const pgs = Math.max(1, Math.ceil(fl.length / PAGE_SIZE));
   const safePage = Math.min(page, pgs);
@@ -823,7 +848,7 @@ export default function Contacts() {
             contacts={contacts as unknown as SbContact[]}
             onSelect={handleSearchSelect}
           />
-          <StatusFilter selected={statusFilter} onChange={setStatusFilter} />
+          <StatusFilter selected={view === 'pipeline' ? pipelineStatusSel : statusFilter} onChange={setStatusFilter} />
           <MultiFilter label="Type"   icon="UserType" options={[...TYPES]}   selected={typeFilter}   onChange={setTypeFilter} />
           <MultiFilter label="Tags"   icon="Tag"      options={allTags}      selected={tagsFilter}   onChange={setTagsFilter} />
           <MultiFilter label="Source" icon="Globe"    options={allSources}   selected={sourceFilter} onChange={setSourceFilter} />
@@ -835,9 +860,59 @@ export default function Contacts() {
       <div style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', flexShrink: 0 }}>
         {viewSwitch}
         <div style={{ flex: 1, textAlign: 'center' }}>
-          <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{fl.length} Contact{fl.length !== 1 ? 's' : ''}</span>
+          {(() => {
+            // Count title. The number reflects what each view actually shows:
+            //  • List/Grid → fl (status/type/tags/source/search filtered).
+            //  • Pipeline → contacts whose status lands in a visible lane
+            //    (the pipeline defaults to the Active-Clients statuses even
+            //    when no explicit filter is set, so fl's total would be wrong).
+            // The noun reads "Active Clients" only when the effective status
+            // selection IS exactly the Active Clients preset; otherwise
+            // "Contacts". Same rule across all three views.
+            const effSel = view === 'pipeline' ? pipelineStatusSel : statusFilter;
+            const isActivePreset = effSel.length === ACTIVE_STATUSES.length && ACTIVE_STATUSES.every((s) => effSel.includes(s));
+            let n: number;
+            if (view === 'pipeline') {
+              // Mirror ClientBoard exactly so the title equals the cards shown:
+              // the board filters every lane by the search (matchQ) and only
+              // renders lanes for the selected statuses (plus the None/Contacts
+              // lane when None is selected or a search is active).
+              const q = search.trim().toLowerCase();
+              const matchesQ = (c: ContactRow): boolean => {
+                if (!q) return true;
+                const nm = (c.displayAs === 'company' && c.company ? c.company : c.name) || '';
+                const company = (c as { company?: string }).company || '';
+                const email = (c as { email?: string }).email || '';
+                const phone = (c as { phone1?: string }).phone1 || '';
+                const pm = (((c as { people?: GroupPerson[] }).people) || []).some((p) => (p.name || '').toLowerCase().includes(q) || (p.company || '').toLowerCase().includes(q));
+                return nm.toLowerCase().includes(q) || company.toLowerCase().includes(q) || email.toLowerCase().includes(q) || phone.toLowerCase().includes(q) || pm;
+              };
+              n = pipelineBase.filter((c) => {
+                if (!matchesQ(c)) return false;
+                const st = (c as { status?: string }).status || '';
+                if (!st) return pipelineStatusSel.includes('None') || !!q;
+                return pipelineStatusSel.includes(st);
+              }).length;
+            } else {
+              n = fl.length;
+            }
+            const noun = isActivePreset ? 'Active Client' : 'Contact';
+            return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} {noun}{n !== 1 ? 's' : ''}</span>;
+          })()}
         </div>
-        <div style={{ width: 130, display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
+        <div style={{ minWidth: 130, display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
+          {/* Grid + Pipeline have no column headers, so a single sort dropdown
+              here drives the shared URL sort (List uses its headers; all three
+              stay in sync). Just Name + Last Action — the two that matter for
+              working an active board. */}
+          {(view === 'grid' || view === 'pipeline') && (
+            <SortMenu
+              options={[{ key: 'name', label: 'Name' }, { key: 'lastContact', label: 'Last Action' }]}
+              sortKey={sortKey}
+              sortDir={sortDir}
+              onChange={(k, dir) => update({ sort: k === 'name' ? null : k, dir: dir === 'asc' ? null : 'desc' })}
+            />
+          )}
           <Tip text="Add Contact" pos="top">
             <button className="vbtn on vbtn-add" onClick={() => setFormModal({ mode: 'create' })}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -957,11 +1032,34 @@ export default function Contacts() {
       )}
 
       {view === 'pipeline' && (
-        <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <ClientBoard
-            contacts={fl}
-            onChangeStatus={(id, next) => changeStatus(id, next)}
-            onClickContact={(c) => navigate('/contacts/' + c.id)}
+            contacts={pipelineBase}
+            search={search}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            statusFilter={pipelineStatusSel}
+            onChangeStatusFilter={setStatusFilter}
+            activities={activities}
+            onViewContact={(c) => navigate('/contacts/' + c.id)}
+            onViewPerson={(cid, personId) => navigate('/contacts/' + cid, { state: { scrollToPerson: personId } })}
+            statuses={STATUSES}
+            onChangeStatus={changeStatus}
+            typeOptions={typeItems}
+            onUpdateTypes={updateTypes}
+            onManageTypes={() => setManageField('types')}
+            sourceOptions={sourceItems}
+            onUpdateSource={updateSource}
+            onManageSource={() => setManageField('sources')}
+            allTags={allTags}
+            onUpdateTags={updateTagsForContact}
+            onAddTag={addTag}
+            onQuickAction={onQuickAction}
+            onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
+            onDelete={(c) => setDelContact(c)}
+            peopleOpen={peopleOpen}
+            setPeopleOpen={setPeopleOpen}
+            peopleRef={peopleRef}
           />
         </div>
       )}

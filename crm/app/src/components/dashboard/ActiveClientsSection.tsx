@@ -38,7 +38,7 @@
 //    that read window.vRealtime; once realtime is ported, they slot
 //    back into the avatar wrapper.
 
-import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useMemo, Fragment } from 'react';
 import { Ic, ActIc } from '../Ic';
 import Tip from '../Tip';
 import PhI from '../PhI';
@@ -54,6 +54,9 @@ import { sColor, fmtD, daysSince } from '../../lib/helpers';
 import { DB_TH, DB_TD, DB_BC, DB_ROW_H, ModuleCard } from './primitives';
 import StatusPick from './StatusPick';
 import type { ContactRow, ActivityRow, ActivityMap } from './ScheduleSection';
+
+// Sub-person shape for the inline group popover (multi-person contacts).
+interface GroupPerson { id: string; name?: string; role?: string; phone1?: string; phone1Type?: string }
 
 export interface ActiveClientsSectionProps {
   contacts: ContactRow[];
@@ -114,6 +117,25 @@ export default function ActiveClientsSection({
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [hoverSortKey, setHoverSortKey] = useState<string | null>(null);
   const chevronRef = useRef<HTMLButtonElement | null>(null);
+
+  // Inline group popover (multi-person contacts) — mirrors the List/Grid
+  // views: no badge on the avatar; the +N chevron toggles a popover listing
+  // the group's other people. Local state (the dashboard has no search-driven
+  // open like the Contacts page). Closes on outside click (but not when the
+  // click landed on a .grp-trig toggle, which manages its own open state).
+  const [peopleOpen, setPeopleOpen] = useState<{ cid: string } | null>(null);
+  const peopleRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!peopleOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (peopleRef.current && peopleRef.current.contains(t)) return;
+      if (t.closest && t.closest('.grp-trig')) return;
+      setPeopleOpen(null);
+    };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [peopleOpen]);
 
   // skipFlipRef: set when the user initiates a bulk reorder so dozens
   // of rows don't slide at once. mountedRef gates FLIP for the first
@@ -310,59 +332,65 @@ export default function ActiveClientsSection({
               const threshold = ACTIVE_THRESHOLDS[cStatus];
               const isOverdue = threshold != null && days != null && days >= threshold;
               const daysColor = isOverdue ? '#dc2626' : TXTSUB;
+              // Group (multi-person) state — the avatar stays a plain colored AV
+              // (no badge, never swapped for a count). The +N chevron toggles a
+              // New-Leads-style expansion that floats over the rows below (the
+              // overlay <tr> rendered right after this row).
+              const groupPeople = ((c as { people?: GroupPerson[] }).people) || [];
+              const isGroup = groupPeople.length > 1;
+              const extra = isGroup ? groupPeople.length - 1 : 0;
+              const open = !!(peopleOpen && peopleOpen.cid === c.id);
+              const subPeople = groupPeople
+                .filter((p) => p.role !== 'Primary')
+                .slice()
+                .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+              const openHere = isGroup && open && subPeople.length > 0;
+              // When open, the overlay supplies the rounded bottom + border, so
+              // the parent row should not also render its "last row" cap.
+              const rowLast = isLast && !openHere;
               return (
-                <tr key={c.id} data-active-row={c.id} className="db-trow" style={{ background: i % 2 ? '#f9fafb' : '#fff' }}>
-                  <td style={{ ...DB_TD, ...(isLast ? tdFirstL : tdFirst) }} className="name-cell">
-                    {(() => {
-                      const people = (c as { people?: unknown[] }).people || [];
-                      const isGroup = people.length > 1;
-                      const extra = isGroup ? people.length - 1 : 0;
-                      return (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, cursor: 'pointer' }} onClick={() => onViewContact?.(c)}>
-                          <div style={{ position: 'relative', flexShrink: 0 }}>
-                            {/* Colored AV — same identity-color avatar used on the
-                                Contacts list view. See docs/MIGRATION_DECISIONS.md
-                                for the rationale. */}
-                            <AV name={dispName} size={30} />
+                <Fragment key={c.id}>
+                <tr data-active-row={c.id} className="db-trow" style={{ background: i % 2 ? '#f9fafb' : '#fff' }}>
+                  <td style={{ ...DB_TD, ...(rowLast ? tdFirstL : tdFirst) }} className="name-cell">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                      {/* Colored avatar — no badge, and never swapped for a count
+                          (the avatar stays exactly as-is, unlike New Leads). */}
+                      <div style={{ flexShrink: 0 }}><AV name={dispName} size={30} /></div>
+                      {/* Name is the click target (hover-purple via .cname-name);
+                          the +N chevron toggles the expansion that drops below. */}
+                      <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', flex: 1 }}>
+                        <div style={{ minWidth: 0, cursor: 'pointer', flex: '0 1 auto', overflow: 'hidden' }} onClick={() => onViewContact?.(c)}>
+                          <div className="cname" style={{ display: 'flex', alignItems: 'baseline', gap: 2, fontSize: 12 }}>
+                            <span className="cname-name" style={{ fontWeight: 500, color: TXTNAME, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: '0 1 auto', minWidth: 0 }}>{dispName}</span>
                             {isGroup && (
-                              <div style={{
-                                position: 'absolute', right: -2, bottom: -2,
-                                width: 14, height: 14, borderRadius: '50%',
-                                background: '#fff',
-                                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                boxShadow: '0 1px 3px rgba(0,0,0,.18)',
-                              }}>
-                                <Ic name="UsersFilled" size={10} style={{ color: '#64748b' }} />
+                              <div
+                                className={'grp-trig' + (open ? ' is-open' : '')}
+                                onClick={(e) => { e.stopPropagation(); setPeopleOpen(open ? null : { cid: c.id }); }}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: 1, flexShrink: 0, padding: '1px 5px', borderRadius: 6, cursor: 'pointer', fontSize: 11, fontWeight: 600, lineHeight: 1 }}
+                              >
+                                <span className="gt-ct" style={{ fontSize: 11, lineHeight: 1 }}>+{extra}</span>
+                                <span className="gt-ic" style={{ display: 'inline-flex', alignItems: 'center', transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }}><Ic name="ChevronDown" size={12} /></span>
                               </div>
                             )}
                           </div>
-                          <div className="cname" style={{
-                            display: 'flex', alignItems: 'baseline', gap: 6,
-                            fontSize: 12, fontWeight: 500, color: TXTNAME,
-                            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                            minWidth: 0, flex: 1,
-                          }}>
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{dispName}</span>
-                            {extra > 0 && <span style={{ color: TXTSUB, fontWeight: 500, fontSize: 11, flexShrink: 0 }}>+{extra}</span>}
-                          </div>
                         </div>
-                      );
-                    })()}
+                      </div>
+                    </div>
                   </td>
-                  <td style={{ ...DB_TD, ...(isLast ? tdMidL : {}) }}>
+                  <td style={{ ...DB_TD, ...(rowLast ? tdMidL : {}) }}>
                     <span style={{
                       display: 'flex', alignItems: 'center', gap: 5,
                       fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                     }}>{cPhone1 && <PhI type={cPhone1Type} />}{cPhone1}</span>
                   </td>
-                  <td style={{ ...DB_TD, ...(isLast ? tdMidL : {}), paddingTop: 4, paddingBottom: 4 }}>
+                  <td style={{ ...DB_TD, ...(rowLast ? tdMidL : {}), paddingTop: 4, paddingBottom: 4 }}>
                     <StatusCell
                       value={cStatus}
                       options={STATUSES}
                       onUpdate={(v) => onChangeStatus?.(c.id, v)}
                     />
                   </td>
-                  <td style={{ ...DB_TD, ...(isLast ? tdMidL : {}), paddingTop: 4, paddingBottom: 4 }}>
+                  <td style={{ ...DB_TD, ...(rowLast ? tdMidL : {}), paddingTop: 4, paddingBottom: 4 }}>
                     <MultiCell
                       values={cTypes}
                       options={types}
@@ -370,7 +398,7 @@ export default function ActiveClientsSection({
                     />
                   </td>
                   <td style={{
-                    ...DB_TD, ...(isLast ? tdMidL : {}),
+                    ...DB_TD, ...(rowLast ? tdMidL : {}),
                     whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                     cursor: la ? 'pointer' : 'default',
                   }}>
@@ -389,28 +417,37 @@ export default function ActiveClientsSection({
                     ) : <span style={{ fontSize: 12, color: TXTSUB }}>{cLastContact ? fmtD(cLastContact) : '—'}</span>}
                   </td>
                   <td style={{
-                    ...DB_TD, ...(isLast ? tdMidL : {}),
+                    ...DB_TD, ...(rowLast ? tdMidL : {}),
                     textAlign: 'center', fontVariantNumeric: 'tabular-nums',
                     fontWeight: 600, color: daysColor,
-                    cursor: isOverdue ? 'pointer' : 'default',
+                    cursor: days != null ? 'pointer' : 'default',
                     transition: 'color .15s',
                   }}
-                    onMouseEnter={(e) => { if (isOverdue) e.currentTarget.style.color = '#5a52e0'; }}
-                    onMouseLeave={(e) => { if (isOverdue) e.currentTarget.style.color = daysColor; }}>
+                    onMouseEnter={(e) => { if (days != null) e.currentTarget.style.color = '#5a52e0'; }}
+                    onMouseLeave={(e) => { if (days != null) e.currentTarget.style.color = daysColor; }}>
                     {(() => {
-                      const txt = days == null ? '—' : days;
-                      if (!isOverdue) return txt;
+                      // Unknown (no activity): plain em-dash, no tip/pointer. Any
+                      // real count — including 0 (actioned today) — gets the tip
+                      // + pointer per Mike: non-red counts show "Days Last Action"
+                      // regardless of the number.
+                      if (days == null) return '—';
                       const unit = threshold === 1 ? 'Day' : 'Days';
-                      const tipBody = (
+                      // Mirror the Client Pipeline gutter tip: when overdue, the
+                      // action-cadence warning (status-colored header + "Update
+                      // Status Accordingly"); otherwise a short "Days Last Action"
+                      // label (the count itself supplies the number).
+                      const tipBody = isOverdue ? (
                         <div style={{ textAlign: 'center' }}>
-                          <div style={{ color: sColor(cStatus), fontWeight: 500 }}>{`${cStatus} Clients Require Action Within ${threshold} ${unit}`}</div>
-                          <div style={{ marginTop: 6 }}>Update Status Accordingly</div>
+                          {threshold != null && <div style={{ color: sColor(cStatus), fontWeight: 500 }}>{`${cStatus} Clients Require Action Within ${threshold} ${unit}`}</div>}
+                          <div style={{ marginTop: threshold != null ? 6 : 0 }}>Update Status Accordingly</div>
                         </div>
+                      ) : (
+                        <div style={{ textAlign: 'center' }}>Days Last Action</div>
                       );
-                      return <Tip text={tipBody} pos="top" persistent portal tipStyle={{ padding: '9px 12px', fontSize: 12 }}>{String(txt)}</Tip>;
+                      return <Tip text={tipBody} pos="top" persistent portal tipStyle={{ padding: '9px 12px', fontSize: 12 }}>{String(days)}</Tip>;
                     })()}
                   </td>
-                  <td style={{ ...DB_TD, ...(isLast ? tdLastL : tdLast) }}>
+                  <td style={{ ...DB_TD, ...(rowLast ? tdLastL : tdLast) }}>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
                       {onQuickAction && <QuickActions contact={c} onAction={onQuickAction} />}
                       {onUpdateTags && (
@@ -421,12 +458,12 @@ export default function ActiveClientsSection({
                           onAddTag={onAddTag}
                         />
                       )}
-                      <Tip text="Edit" pos="top">
+                      <Tip text="Edit" pos="top" portal>
                         <button className="aicon" onClick={() => onEditContact?.(c)}>
                           <Ic name="Edit" size={13} />
                         </button>
                       </Tip>
-                      <Tip text="Delete" pos="top">
+                      <Tip text="Delete" pos="top" portal>
                         <button className="aicon aicon-danger" onClick={() => onDeleteContact?.(c.id)}>
                           <Ic name="Trash" size={13} />
                         </button>
@@ -434,6 +471,59 @@ export default function ActiveClientsSection({
                     </div>
                   </td>
                 </tr>
+                {/* Group expansion — mirrors New Leads' "Jennifer Adams" popup:
+                    an absolute-positioned overlay table that floats over the rows
+                    below (does NOT push them down), columns aligned to the parent,
+                    rounded bottom + drop shadow. Each member is a clickable row. */}
+                {openHere && (
+                  <tr style={{ height: 0 }}>
+                    {/* Overlay spans only Name + Phone — the other columns
+                        (Status/Type/Last Action/Days) are contact-level and would
+                        just repeat, so the panel stops at the Phone column's edge.
+                        Inner col widths rescale the parent's 18% / 16% to fill the
+                        2-col span (18/34, 16/34) so Name + Phone stay aligned. */}
+                    <td colSpan={2} style={{ padding: 0, height: 0, position: 'relative', border: 'none', background: 'transparent' }}>
+                      <div ref={peopleRef} style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 50, borderRadius: '0 0 8px 8px', overflow: 'hidden', boxShadow: '0 14px 10px -8px rgba(0,0,0,.22)' }}>
+                        <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', background: '#fff' }}>
+                          <colgroup>
+                            <col style={{ width: '52.94%' }} />
+                            <col style={{ width: '47.06%' }} />
+                          </colgroup>
+                          <tbody>
+                            {subPeople.map((p, j, arr) => {
+                              const subLast = j === arr.length - 1;
+                              const line = `inset 0 -1px 0 ${subLast ? DB_BC : '#e8eaef'}`;
+                              const sF = { boxShadow: `inset 1px 0 0 ${DB_BC}, ${line}` };
+                              const sL = { boxShadow: `inset -1px 0 0 ${DB_BC}, ${line}` };
+                              const sRadF = subLast ? { borderRadius: '0 0 0 8px' } : {};
+                              const sRadL = subLast ? { borderRadius: '0 0 8px 0' } : {};
+                              return (
+                                <tr key={p.id} style={{ height: 45, cursor: 'pointer', background: '#fff' }}
+                                    onClick={() => { setPeopleOpen(null); onViewContact?.(c, p); }}
+                                    onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
+                                    onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; }}>
+                                  {/* Avatar same size (30) as the parent row and no
+                                      indent, so the avatars stack in one vertical line. */}
+                                  <td style={{ ...DB_TD, ...sF, ...sRadF, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                                      <AV name={p.name || 'Unnamed'} size={30} />
+                                      <span className="cname-name" style={{ fontSize: 12, fontWeight: 500, color: TXTNAME, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{p.name || 'Unnamed'}</span>
+                                    </div>
+                                  </td>
+                                  <td style={{ ...DB_TD, ...sL, ...sRadL, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>{p.phone1 && <PhI type={p.phone1Type} />}{p.phone1 || ''}</span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </td>
+                    <td colSpan={5} style={{ padding: 0, border: 'none', background: 'transparent' }} />
+                  </tr>
+                )}
+                </Fragment>
               );
             })}
           </tbody>
