@@ -566,6 +566,19 @@ export const vApi = {
     return { data: unwrapList(raw).map((a) => activityFromApi(a as ApiActivity)) };
   },
 
+  // Calendar — date-range view over activities (GET /calendar/events returns a
+  // raw array, not {data:[]}). Used by the Events tab's Sync button to pull the
+  // agent's events for the visible month. Same per-row mapping as getActivities.
+  getCalendar: async (params: { from?: string; to?: string; contactId?: string; limit?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.from)      qs.set('from', params.from);
+    if (params.to)        qs.set('to', params.to);
+    if (params.contactId) qs.set('contactId', params.contactId);
+    qs.set('limit', String(params.limit ?? 500));
+    const raw = await crmFetch(`/calendar/events?${qs.toString()}`);
+    return { data: unwrapList(raw).map((a) => activityFromApi(a as ApiActivity)) };
+  },
+
   getLeads: async (params: { from?: number; to?: number; search?: string; workflowStatus?: string } = {}) => {
     const qs = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => { if (v !== undefined) qs.set(k, String(v)); });

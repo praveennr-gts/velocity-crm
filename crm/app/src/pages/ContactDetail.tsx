@@ -53,6 +53,7 @@ import { SEED_CONTACTS, SEED_ACTIVITIES } from '../lib/seedData';
 import type { ContactRow, ActivityRow } from '../components/dashboard/ScheduleSection';
 import { ListingsTab, PortfolioTab } from './ListingsTab';
 import { ListingsToolbar, type RangeVal } from './ListingsToolbar';
+import EventsTab from '../components/contact/EventsTab';
 
 const SOURCE_OPTIONS = [
   'Zillow', 'Referral', 'Website', 'LinkedIn',
@@ -581,8 +582,8 @@ export default function ContactDetail() {
       )}
 
       {/* Tab body */}
-      <div style={(tab === 'listings' || tab === 'portfolio')
-        ? { flex: 1, overflow: 'hidden', padding: 0, display: tab === 'listings' ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
+      <div style={(tab === 'listings' || tab === 'portfolio' || tab === 'events')
+        ? { flex: 1, overflow: 'hidden', padding: 0, display: (tab === 'listings' || tab === 'events') ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
         : { flex: 1, overflow: 'auto', padding: '28px 28px' }}>
         {tab === 'contact' && isGroup && (() => {
           // Force-distinct avatar colors within the group so two
@@ -746,7 +747,7 @@ export default function ContactDetail() {
           />
         )}
 
-        {tab === 'events'    && <EventsTab    activities={acts} />}
+        {tab === 'events'    && <EventsTab contact={c as ContactRow} thisActs={acts} onToast={setToastMsg} onAfterMutate={() => { refresh(); queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] }); }} />}
         {tab === 'campaigns' && <CampaignsTab contactId={c.id} />}
         {tab === 'deals'     && <DealsTab contactId={c.id} onToast={setToastMsg} />}
         {tab === 'listings'  && (
@@ -2077,65 +2078,6 @@ function HeroActBtn({ label, icon, onClick }: { label: string; icon: React.React
 }
 
 // ── Events tab ─────────────────────────────────────────────
-// Lists Meeting + Tour activities (the "calendar" subset of all
-// activities) sorted upcoming-first. The original uses a real
-// /events SSE stream + Google Calendar orphans; this minimal port
-// derives events from the same activities we already have.
-function EventsTab({ activities }: { activities: ActivityRow[] }) {
-  const events = activities
-    .filter((a) => a.t === 'Meeting' || a.t === 'Tour')
-    .sort((a, b) => (a.dt || a.d || '').localeCompare(b.dt || b.d || ''));
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const upcoming = events.filter((e) => e.d && new Date(e.d + 'T00:00:00') >= today);
-  const past     = events.filter((e) => e.d && new Date(e.d + 'T00:00:00') < today).reverse();
-  return (
-    <div style={{ maxWidth: 720 }}>
-      <div style={{ fontSize: 11, fontWeight: 600, color: TXTSUB, textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 8 }}>
-        {upcoming.length} Upcoming · {past.length} Past
-      </div>
-      {events.length === 0 ? (
-        <div style={{ padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center', border: '1px dashed #e2e8f0', borderRadius: 8 }}>
-          No meetings or tours scheduled yet. Use the lightning button on the header to log one.
-        </div>
-      ) : (
-        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
-          {[...upcoming, ...past].map((e, i) => {
-            const isUpcoming = upcoming.includes(e);
-            return (
-              <div key={e.id} style={{
-                display: 'flex', alignItems: 'flex-start', gap: 12,
-                padding: '12px 16px',
-                borderTop: i > 0 ? '1px solid #e8eaef' : 'none',
-                background: isUpcoming ? '#fff' : '#fafbfc',
-              }}>
-                <div style={{
-                  width: 32, height: 32, borderRadius: 6,
-                  background: isUpcoming ? '#eef0ff' : '#f1f5f9',
-                  color: isUpcoming ? '#5a52e0' : TXTSUB,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                }}>
-                  <ActIc type={e.t} size={14} />
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, color: TXTNAME, fontWeight: 600 }}>
-                    {e.t}{e.sub ? <span style={{ color: TXTSUB, fontWeight: 400, marginLeft: 6 }}>· {e.sub}</span> : null}
-                  </div>
-                  {e.subject && <div style={{ fontSize: 12, color: TXT, marginTop: 2 }}>{e.subject}</div>}
-                  {e.l && <div style={{ fontSize: 11, color: TXTSUB, marginTop: 2 }}>📍 {e.l}</div>}
-                  {e.m && <div style={{ fontSize: 11, color: TXTSUB, marginTop: 2 }}>{e.m}</div>}
-                </div>
-                <div style={{ fontSize: 11, color: TXTSUB, whiteSpace: 'nowrap' }}>
-                  {fmtD(e.d)}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ── Campaigns tab ──────────────────────────────────────────
 // Loads drip campaign enrollments from GET /api/contacts/{id}/campaigns
 // (vDotnetApi → .NET API → mailer schema). Columns match what the
