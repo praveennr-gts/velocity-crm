@@ -1,7 +1,3 @@
-// Mock MLS listing data — mirrors data.js LISTING_DATA.
-// When the real ElasticSearch/MLS backend ships, replace LISTING_DATA
-// with a fetch from the listings API; the rest of ListingsTab stays unchanged.
-
 export interface Listing {
   id: string;
   addr: string;
@@ -16,6 +12,12 @@ export interface Listing {
   laIc: string;
   laDt: string;
   laAct: string;
+  // Real listing fields populated from the API (null when using mock data)
+  thumbUrl?: string;
+  photos?: Array<{ key: number; value: string }>;
+  virtualTour?: string;
+  description?: string;
+  idMLS?: string;
 }
 
 export const PFLIO_CFG: Record<string, { c: string; bg: string }> = {

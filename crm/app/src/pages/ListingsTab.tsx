@@ -22,6 +22,73 @@ import {
   PFLIO_CFG, PFLIO_OPTIONS, LST_STAT_CLR, LAIC_TO_TYPE,
   type Listing,
 } from '../lib/listingData';
+import { vDotnetApi } from '../api/client';
+
+// ── MyListing → Listing mapper ────────────────────────────────────────────
+// Converts the unified /api/listings response shape to the internal Listing
+// type used throughout the tab. All rendering stays unchanged.
+function myListingToListing(m: Record<string, unknown>): Listing {
+  const parsePx = (s: unknown) => {
+    if (typeof s === 'number') return s;
+    return parseFloat(String(s ?? '0').replace(/[^0-9.]/g, '')) || 0;
+  };
+  const photos = (m.photos as Array<{ key: number; value: string }> | null) ?? [];
+  return {
+    id:          String(m.idListing ?? ''),
+    addr:        String(m.address ?? m.addrDisplay ?? ''),
+    city:        [m.addrCity, m.addrStateAbbr].filter(Boolean).join(', '),
+    price:       parsePx(m.priceUnformatted),
+    beds:        parsePx(m.bedroom),
+    baths:       parsePx(m.bathsCombined ?? m.bathsFull),
+    sqft:        parsePx(m.sqFeetInteriorDisplay),
+    type:        String(m.decodePropertyType ?? ''),
+    status:      String(m.decodeMarketStatus ?? ''),
+    pflio:       '',
+    laIc:        '',
+    laDt:        String(m.dateAdded ?? m.dateNewSource ?? ''),
+    laAct:       '',
+    thumbUrl:    (m.propertyThumbnail as string | null) ?? photos[0]?.value,
+    photos,
+    virtualTour: m.virtualTour as string | undefined,
+    description: m.commentsLong as string | undefined,
+    idMLS:       m.idMLS as string | undefined,
+  };
+}
+
+// ── useListingsApi ────────────────────────────────────────────────────────
+// Fetches listings from the unified /api/listings endpoint and maps them
+// to the Listing[] shape. Falls back to LISTING_DATA on error so the tab
+// stays functional if the backend is unavailable.
+function useListingsApi(view = 'mine') {
+  const [listings, setListings] = useState<Listing[]>(LISTING_DATA);
+  const [total, setTotal] = useState(LISTING_DATA.length);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    (async () => {
+      try {
+        const res = await vDotnetApi.getListings({ view, from: 0, to: 500 }) as {
+          status?: boolean;
+          data?: { totalListingCount: number; listings: Record<string, unknown>[] };
+        };
+        if (cancelled) return;
+        if (res?.data?.listings?.length) {
+          setListings(res.data.listings.map(myListingToListing));
+          setTotal(res.data.totalListingCount);
+        }
+      } catch {
+        // Keep LISTING_DATA as fallback — tab remains functional offline
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [view]);
+
+  return { listings, total, loading };
+}
 import { type RangeVal, PRICE_RANGE_MAX, SQFT_RANGE_MAX } from './ListingsToolbar';
 import { SuggestListingsPane, EmailMarketingPane, PrintMarketingPane, TourPane } from './ListingMarketingPanes';
 import { ListingChatPanel, ChatBubble, useListingUnreadSet } from './ListingChatPanel';
@@ -238,15 +305,16 @@ function ListingThumbHover({ listing, imgIndex, thumbStyle }: {
     setPos({ left, top }); setOpen(true);
   };
   useEffect(() => () => cancelClose(), []);
+  const thumbSrc = listing.thumbUrl ?? LISTING_IMGS[imgIndex % LISTING_IMGS.length];
   const baseThumb: React.CSSProperties = thumbStyle || { width: 48, height: 34, borderRadius: 4 };
   return (
     <div ref={thumbRef} onMouseEnter={openNow} onMouseLeave={scheduleClose}
       style={{ ...baseThumb, overflow: 'hidden', background: '#e2e8f0', flexShrink: 0, position: 'relative', cursor: 'pointer' }}>
-      <img src={LISTING_IMGS[imgIndex % LISTING_IMGS.length]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+      <img src={thumbSrc} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
       {open && pos && (
         <div onMouseEnter={cancelClose} onMouseLeave={scheduleClose}
           style={{ position: 'fixed', left: pos.left, top: pos.top, width: W, height: H, background: '#0d1628', borderRadius: 6, overflow: 'hidden', boxShadow: '0 18px 40px rgba(0,0,0,.4)', zIndex: 1000 }}>
-          <img src={LISTING_IMGS_LG[(imgIndex + ci) % N]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+          <img src={listing.photos?.[ci]?.value ?? LISTING_IMGS_LG[(imgIndex + ci) % N]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
           <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 22, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 10px', color: '#fff', fontSize: 9, fontWeight: 700, letterSpacing: '.03em' }}>
             <span>{listing.beds}BD/{listing.baths}BR</span>
             <span>{listing.sqft.toLocaleString()} SF</span>
@@ -1150,6 +1218,9 @@ export function ListingsTab({
   const [chatMin, setChatMin] = useState(false);
   const unreadListingSet = useListingUnreadSet(contact.email || '');
 
+  // Fetch live listings — falls back to LISTING_DATA if API unavailable.
+  const { listings: apiListings } = useListingsApi('mine');
+
   const portfolioData = useContactSavedListings(contact);
   const { byListingId: apiByListingId, account: portfolioAccount, reloadListings } = portfolioData;
 
@@ -1197,7 +1268,7 @@ export function ListingsTab({
   // {min,max} range objects ('' = unset); bedsF/bathsF single-select strings
   // where "4+"/"3+" mean ">= N"; typeF a multi-select array.
   const filtered = useMemo(() => {
-    const r = LISTING_DATA.filter((l) => {
+    const r = apiListings.filter((l) => {
       if (priceF) { const min = priceF.min || 0; const max = priceF.max >= PRICE_RANGE_MAX ? Infinity : priceF.max; if (!(l.price >= min && l.price <= max)) return false; }
       if (bedsF) { if (bedsF === '4+' ? !(l.beds >= 4) : l.beds !== parseInt(bedsF, 10)) return false; }
       if (bathsF) { if (bathsF === '3+' ? !(l.baths >= 3) : l.baths !== parseInt(bathsF, 10)) return false; }
@@ -1206,13 +1277,13 @@ export function ListingsTab({
       return true;
     });
     return sortListings(r, sk, sd);
-  }, [priceF, bedsF, bathsF, sqftF, typeF, sk, sd]);
+  }, [apiListings, priceF, bedsF, bathsF, sqftF, typeF, sk, sd]);
 
   useEffect(() => setPage(1), [priceF, bedsF, bathsF, sqftF, typeF]);
 
   const totalPgs = Math.max(1, Math.ceil(filtered.length / LD_PP));
   const pgItems = filtered.slice((page - 1) * LD_PP, page * LD_PP);
-  const selectedListings = useMemo(() => LISTING_DATA.filter((l) => sel.has(l.id)), [sel]);
+  const selectedListings = useMemo(() => apiListings.filter((l) => sel.has(l.id)), [apiListings, sel]);
   const selectedCount = sel.size;
   const togSel = (id: string) => setSel((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const clearSel = () => setSel(new Set());
@@ -1387,6 +1458,8 @@ export function PortfolioTab({ contact, onLogActivity, onQuickAction }: {
   const [chatMin, setChatMin] = useState(false);
   const unreadListingSet = useListingUnreadSet(contact.email || '');
 
+  const { listings: apiListings } = useListingsApi('mine');
+
   const portfolioData = useContactSavedListings(contact);
   const { byListingId: apiByListingId, account: portfolioAccount, reloadListings, savedListings } = portfolioData;
   const messageListing = (l: Listing) => { setChat({ listing: l }); setChatMin(false); };
@@ -1401,18 +1474,17 @@ export function PortfolioTab({ contact, onLogActivity, onQuickAction }: {
   const handlePflioChange = (listing: Listing, uiStatus: string) =>
     persistPflioChange({ listing, uiStatus, apiByListingId, portfolioAccount, setPflioMap, reloadListings, where: 'PortfolioTab' });
 
-  // The Portfolio tab shows the same catalog as the Listings tab (LISTING_DATA),
-  // narrowed to listings that have a portfolio status assigned (effPflio non-empty).
+  // The Portfolio tab shows only listings that have a portfolio status assigned.
   // effPflio precedence: live API row → local optimistic override → mock l.pflio.
   const pflioCounts = useMemo(() => {
     const c: Record<string, number> = {};
-    for (const l of LISTING_DATA) { const ui = effPflio(l); if (ui) c[ui] = (c[ui] || 0) + 1; }
+    for (const l of apiListings) { const ui = effPflio(l); if (ui) c[ui] = (c[ui] || 0) + 1; }
     return c;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiByListingId, pflioMap]);
+  }, [apiListings, apiByListingId, pflioMap]);
 
   const filtered = useMemo(() => {
-    const rows = LISTING_DATA.filter((l) => {
+    const rows = apiListings.filter((l) => {
       const ui = effPflio(l);
       if (!ui) return false;                          // only listings WITH a portfolio status
       if (pflioFilter && ui !== pflioFilter) return false;
@@ -1420,13 +1492,13 @@ export function PortfolioTab({ contact, onLogActivity, onQuickAction }: {
     });
     return sortListings(rows, sk, sd);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiByListingId, pflioMap, pflioFilter, sk, sd]);
+  }, [apiListings, apiByListingId, pflioMap, pflioFilter, sk, sd]);
 
   useEffect(() => setPage(1), [pflioFilter]);
 
   const totalPgs = Math.max(1, Math.ceil(filtered.length / LD_PP));
   const pgItems = filtered.slice((page - 1) * LD_PP, page * LD_PP);
-  const selectedListings = useMemo(() => LISTING_DATA.filter((l) => sel.has(l.id)), [sel]);
+  const selectedListings = useMemo(() => apiListings.filter((l) => sel.has(l.id)), [apiListings, sel]);
   const selectedCount = sel.size;
   const togSel = (id: string) => setSel((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const clearSel = () => setSel(new Set());
