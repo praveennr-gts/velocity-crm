@@ -24,7 +24,7 @@ export function Ic({ name, size, style: s2 }: { name: IcName | string; size?: nu
   const sz = size || 15;
   const base: CSSProperties = { width: sz, height: sz, flexShrink: 0, ...s2 };
   const p = { style: base, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: '2', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
-  const ic = '#818cf8';
+  const ic = 'var(--icon-indigo)';
   const icS: CSSProperties = { ...base, color: ic, ...s2 };
   const I: Record<string, ReactElement> = {
     Users:<svg {...p}><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>,

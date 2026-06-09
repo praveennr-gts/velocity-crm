@@ -202,7 +202,7 @@ export default function WebsiteLeadsSection({
     const dir = hovActive ? (sortDir === 'asc' ? 'desc' : 'asc') : sortDir;
     const arrow = (
       <span className="th-arrow" style={{
-        display: 'inline-flex', color: a ? '#5a52e0' : '#cbd5e1',
+        display: 'inline-flex', color: a ? 'var(--primary)' : '#cbd5e1',
         transform: dir === 'desc' ? 'rotate(180deg)' : '',
         opacity: a ? 1 : 0, transition: 'transform .15s',
       }}><Ic name="ChevronDown" size={11} /></span>
@@ -243,7 +243,7 @@ export default function WebsiteLeadsSection({
         lineHeight: 1, fontStyle: 'italic', userSelect: 'none',
         paddingTop: 2, boxSizing: 'border-box', transition: 'background .15s',
       }}
-        onMouseEnter={(e) => { e.currentTarget.style.background = '#5a52e0'; }}
+        onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; }}
         onMouseLeave={(e) => { e.currentTarget.style.background = '#94a3b8'; }}
       >i</span>
     </Tip>
@@ -305,7 +305,7 @@ export default function WebsiteLeadsSection({
                             width: 30, height: 30, borderRadius: '50%',
                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                             fontSize: 13, fontWeight: 700,
-                            color: active ? '#5a52e0' : TXTSUB,
+                            color: active ? 'var(--primary)' : TXTSUB,
                             flexShrink: 0,
                             border: active ? '1.5px solid #c7d2fe' : '1.5px solid #e2e8f0',
                             background: active ? '#eef0ff' : '#fff',
@@ -316,12 +316,13 @@ export default function WebsiteLeadsSection({
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
                         <span style={{
                           fontSize: 12, fontWeight: 500,
-                          color: active ? '#5a52e0' : TXTNAME,
+                          color: active ? 'var(--primary)' : TXTNAME,
                           whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                           minWidth: 0, transition: 'color .15s',
                         }}>{lead.name}</span>
                         {isMulti && active && (
-                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{
+                            stroke: 'var(--primary)',
                             flexShrink: 0,
                             transform: isOpen ? 'rotate(180deg)' : 'none',
                             transition: 'transform .15s',
@@ -432,7 +433,7 @@ export default function WebsiteLeadsSection({
           color: TXTSUB, borderRadius: '0 0 8px 8px',
           transition: 'color .15s, background .15s',
         }}
-          onMouseEnter={(e) => { e.currentTarget.style.color = '#5a52e0'; e.currentTarget.style.background = '#e6eaf2'; }}
+          onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; e.currentTarget.style.background = '#e6eaf2'; }}
           onMouseLeave={(e) => { e.currentTarget.style.color = TXTSUB; e.currentTarget.style.background = '#eef1f6'; }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
             <polyline points={expanded ? '6 15 12 9 18 15' : '6 9 12 15 18 9'} />

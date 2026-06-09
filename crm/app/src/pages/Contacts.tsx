@@ -821,7 +821,7 @@ export default function Contacts() {
           {label}
           <span className="th-arrow" style={{
             display: 'inline-flex',
-            color: a ? '#5a52e0' : '#cbd5e1',
+            color: a ? 'var(--primary)' : '#cbd5e1',
             transform: a && sortDir === 'desc' ? 'rotate(180deg)' : '',
             opacity: a ? 1 : 0,
           }}><Ic name="ChevronDown" size={11} /></span>
@@ -938,7 +938,7 @@ export default function Contacts() {
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <div className="sw" style={{ flex: 1, minWidth: 0 }}>
             <div className="sb">
-              <Ic name="Search" size={16} style={{ color: '#818cf8' }} />
+              <Ic name="Search" size={16} style={{ color: 'var(--icon-indigo)' }} />
               <input placeholder="Name or Company" value={syncSearch} onChange={(e) => setSyncSearch(e.target.value)} />
               {syncSearch && <span className="fclear" onClick={() => setSyncSearch('')}><Ic name="X" size={14} /></span>}
             </div>
@@ -946,7 +946,7 @@ export default function Contacts() {
           <div className="fdd" ref={syncModeRef}>
             <div className={'ftrig' + (syncModeOpen ? ' open' : '')} onClick={() => setSyncModeOpen(!syncModeOpen)}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
-                <Ic name={(SYNC_MODES.find((m) => m.key === syncMode) || SYNC_MODES[1]).icon} size={(SYNC_MODES.find((m) => m.key === syncMode) || SYNC_MODES[1]).size || 15} style={{ color: '#818cf8' }} />
+                <Ic name={(SYNC_MODES.find((m) => m.key === syncMode) || SYNC_MODES[1]).icon} size={(SYNC_MODES.find((m) => m.key === syncMode) || SYNC_MODES[1]).size || 15} style={{ color: 'var(--icon-indigo)' }} />
                 <span style={{ fontSize: 12, color: TXT, whiteSpace: 'nowrap', fontWeight: 400, overflow: 'hidden', textOverflow: 'ellipsis' }}>{(() => { const m = SYNC_MODES.find((x) => x.key === syncMode) || SYNC_MODES[1]; return <>{m.label}{m.desc && <><span>:&nbsp;</span><span style={{ color: '#94a3b8' }}>{m.desc}</span></>}</>; })()}</span>
               </div>
               <Ic name="ChevronDown" size={13} style={{ color: '#94a3b8', flexShrink: 0 }} />
@@ -956,8 +956,8 @@ export default function Contacts() {
           <div className="fdd">
             <div className="ftrig" onClick={toggleDismissed}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
-                <Ic name="Ban" size={14} style={{ color: showDismissed ? '#f59e0b' : '#818cf8' }} />
-                <span style={{ fontSize: 12, color: showDismissed ? '#f59e0b' : TXT, whiteSpace: 'nowrap', fontWeight: 400 }}>{showDismissed ? 'Hide Dismissed' : 'Show Dismissed'}</span>
+                <Ic name="Ban" size={14} style={{ color: showDismissed ? 'var(--warning)' : 'var(--icon-indigo)' }} />
+                <span style={{ fontSize: 12, color: showDismissed ? 'var(--warning)' : TXT, whiteSpace: 'nowrap', fontWeight: 400 }}>{showDismissed ? 'Hide Dismissed' : 'Show Dismissed'}</span>
               </div>
             </div>
           </div>
@@ -967,11 +967,11 @@ export default function Contacts() {
                 {providerLabel === 'Google'
                   ? <svg width="15" height="15" viewBox="0 0 48 48" style={{ flexShrink: 0 }}><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg>
                   : <svg width="15" height="15" viewBox="0 0 48 48" style={{ flexShrink: 0 }}><rect fill="#F25022" x="1" y="1" width="21" height="21" /><rect fill="#7FBA00" x="26" y="1" width="21" height="21" /><rect fill="#00A4EF" x="1" y="26" width="21" height="21" /><rect fill="#FFB900" x="26" y="26" width="21" height="21" /></svg>}
-                <span style={{ fontSize: 12, color: '#22c55e', whiteSpace: 'nowrap', fontWeight: 400 }}>Connected</span>
+                <span style={{ fontSize: 12, color: 'var(--success)', whiteSpace: 'nowrap', fontWeight: 400 }}>Connected</span>
               </div>
               <Ic name="ChevronDown" size={13} style={{ color: '#94a3b8', flexShrink: 0 }} />
             </div>
-            {provOpen && <div className="fmenu"><div className="fopt" style={{ color: TXT }} onClick={() => setProvOpen(false)}>Switch Provider</div><div className="fopt" style={{ color: '#ef4444' }} onClick={() => setProvOpen(false)}>Disconnect</div></div>}
+            {provOpen && <div className="fmenu"><div className="fopt" style={{ color: TXT }} onClick={() => setProvOpen(false)}>Switch Provider</div><div className="fopt" style={{ color: 'var(--danger)' }} onClick={() => setProvOpen(false)}>Disconnect</div></div>}
           </div>
         </div>
       </div>
@@ -986,7 +986,7 @@ export default function Contacts() {
           return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <span style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8' }}>{titleText}</span>
             <Tip text="Contacts Not Yet Imported or Dismissed · Sorted by Date Last Updated" pos="top" delay={400} portal persistent>
-              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 17, height: 17, borderRadius: '50%', background: '#cbd5e1', color: '#fff', cursor: 'pointer', fontSize: 11, fontWeight: 700, fontFamily: "'Times New Roman', Georgia, serif", lineHeight: 1, fontStyle: 'italic', userSelect: 'none', paddingTop: 1, boxSizing: 'border-box', transition: 'background .15s' }} onMouseEnter={(e) => { e.currentTarget.style.background = '#5a52e0'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#cbd5e1'; }}>i</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 17, height: 17, borderRadius: '50%', background: '#cbd5e1', color: '#fff', cursor: 'pointer', fontSize: 11, fontWeight: 700, fontFamily: "'Times New Roman', Georgia, serif", lineHeight: 1, fontStyle: 'italic', userSelect: 'none', paddingTop: 1, boxSizing: 'border-box', transition: 'background .15s' }} onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#cbd5e1'; }}>i</span>
             </Tip>
           </span>;
         })()}</div>
@@ -1275,7 +1275,7 @@ export default function Contacts() {
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: la ? 'pointer' : 'default' }}
                       onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task'); }}
-                      onMouseEnter={(e) => { if (!la) return; const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = '#5a52e0'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '1'; }}
+                      onMouseEnter={(e) => { if (!la) return; const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = 'var(--primary)'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '1'; }}
                       onMouseLeave={(e) => { const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = TXT; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '.5'; }}>
                       {la
                         ? <div className="la-inner" style={{

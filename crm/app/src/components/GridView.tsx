@@ -185,7 +185,7 @@ export function GridCard(props: GridCardProps) {
       data-card-id={c.id}
       draggable={draggable}
       onDragStart={onCardDragStart}
-      style={isSel ? { outline: '2px solid #5a52e0', outlineOffset: -2 } : undefined}
+      style={isSel ? { outline: '2px solid var(--primary)', outlineOffset: -2 } : undefined}
     >
       <div className="gc-top">
         {!hideAvatar && (
@@ -194,7 +194,7 @@ export function GridCard(props: GridCardProps) {
              style={{ position: 'relative', width: 36, height: 36, flexShrink: 0, cursor: 'pointer' }}>
           <AV name={dispName} size={36} />
           <div className="sel-chk" style={{
-            position: 'absolute', inset: 0, borderRadius: '50%', background: '#5a52e0',
+            position: 'absolute', inset: 0, borderRadius: '50%', background: 'var(--primary)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -291,7 +291,7 @@ export function GridCard(props: GridCardProps) {
         <span
           style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, lineHeight: 1, color: TXT, minWidth: 0, overflow: 'hidden', cursor: la ? 'pointer' : 'default' }}
           onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as QuickActionKey); }}
-          onMouseEnter={(e) => { if (!la) return; e.currentTarget.style.color = '#5a52e0'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.color = '#5a52e0'; }}
+          onMouseEnter={(e) => { if (!la) return; e.currentTarget.style.color = 'var(--primary)'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.color = 'var(--primary)'; }}
           onMouseLeave={(e) => { e.currentTarget.style.color = TXT; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.color = '#b0b8c4'; }}
         >
           <span className="la-ic" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 13, height: 13, flexShrink: 0, color: '#b0b8c4', transition: 'color .15s' }}>

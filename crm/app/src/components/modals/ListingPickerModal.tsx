@@ -6,7 +6,7 @@
 //
 // What's preserved verbatim:
 //  • Dark #0f172a modal, 980px max width, 14px border radius
-//  • Purple #5a52e0 header with Building icon + "PICK A LISTING"
+//  • Purple var(--primary) header with Building icon + "PICK A LISTING"
 //    uppercase title + X close
 //  • Auto-fill grid (minmax 280px) with 18px gap, padding 18
 //  • Listing cards: 300px tall, dark #1c2740, #2d3a55 border,
@@ -88,7 +88,7 @@ export default function ListingPickerModal({ listings, onPick, onClose }: Listin
       }}>
         {/* Header */}
         <div style={{
-          background: '#5a52e0', padding: '14px 20px',
+          background: 'var(--primary)', padding: '14px 20px',
           display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0,
         }}>
           <Ic name="Building" size={18} style={{ color: '#fff' }} />
@@ -119,7 +119,7 @@ export default function ListingPickerModal({ listings, onPick, onClose }: Listin
               transition: 'transform .15s, border-color .15s, box-shadow .15s',
               alignSelf: 'start', minHeight: 300,
             }}
-              onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.borderColor = '#5a52e0'; e.currentTarget.style.boxShadow = '0 10px 24px rgba(0,0,0,.35)'; }}
+              onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.borderColor = 'var(--primary)'; e.currentTarget.style.boxShadow = '0 10px 24px rgba(0,0,0,.35)'; }}
               onMouseLeave={(e) => { e.currentTarget.style.transform = ''; e.currentTarget.style.borderColor = '#2d3a55'; e.currentTarget.style.boxShadow = ''; }}>
               <div style={{ position: 'relative', height: 300, minHeight: 300, overflow: 'hidden', display: 'block' }}>
                 {/* Photo */}
@@ -139,7 +139,7 @@ export default function ListingPickerModal({ listings, onPick, onClose }: Listin
                 <div style={{
                   position: 'absolute', top: 12, right: 12,
                   padding: '6px 12px',
-                  background: 'rgba(255,210,74,.97)',
+                  background: 'rgba(var(--brand-gold-rgb),.97)',
                   color: '#1a2029', borderRadius: 14,
                   fontSize: 12, fontWeight: 800, letterSpacing: '.2px',
                   boxShadow: '0 4px 10px rgba(0,0,0,.4)',

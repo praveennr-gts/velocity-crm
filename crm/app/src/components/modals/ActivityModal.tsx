@@ -1,6 +1,6 @@
 // ActivityModal — verbatim port of crm/js/activity.jsx's ActivityModalShared
 // (Call / Tour / Meeting / Text / Task). Ported feature-complete:
-//   • Dark purple header (#5a52e0) with activity-type icon + label
+//   • Dark purple header (var(--primary)) with activity-type icon + label
 //   • Multi-person header submenu (PplSubmenu) when contact has >1 person
 //   • Per-action tab strip (Connected/Voicemail/Scheduled, etc.)
 //   • Custom calendar grid + 15-min time picker with typed-text parsing
@@ -22,7 +22,7 @@ import { TXT, TXTSUB, TXTNAME } from '../../lib/constants';
 
 const AM_SP = 24;
 const AM_IC_CLR = '#e2e4ec';
-const BC = '#5a52e0';
+const BC = 'var(--primary)';
 
 // ── Types ──────────────────────────────────────────────────
 interface AmPerson { id: string; name?: string; role?: string; email?: string }
@@ -121,7 +121,7 @@ function PplSubmenu({ peopleMenuRef, sortedPeople, selPeople, togglePerson, onSe
             </div>
           );
         })}</div>
-        <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 6px 6px', display: 'flex', alignItems: 'center', padding: '0 12px', height: 36, cursor: 'pointer', fontSize: 11, fontWeight: 600, color: '#94a3b8', transition: 'color .15s', flexShrink: 0 }} onClick={onSelectAll} onMouseEnter={(e) => { e.currentTarget.style.color = '#5a52e0'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#94a3b8'; }}>
+        <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 6px 6px', display: 'flex', alignItems: 'center', padding: '0 12px', height: 36, cursor: 'pointer', fontSize: 11, fontWeight: 600, color: '#94a3b8', transition: 'color .15s', flexShrink: 0 }} onClick={onSelectAll} onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#94a3b8'; }}>
           <div style={{ width: 15, flexShrink: 0, marginRight: 8 }} />{GRP_IC}<span style={{ marginLeft: 8 }}>{allSel ? 'Remove All' : 'Select All'}</span>
         </div>
       </div>
@@ -141,7 +141,7 @@ function InviteeChip({ inv, idx, onRemove, lastRow }: { inv: Invitee; idx: numbe
   const tipText = inv.email || inv.name || '';
   const tipDisabled = ((!isContact) && (!over)) || (!tipText);
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 10px', borderRight: showRight ? '1px solid #d4d4e8' : 'none', borderBottom: showBottom ? '1px solid #d4d4e8' : 'none', minWidth: 0, cursor: 'pointer' }} onClick={onRemove} onMouseEnter={(e) => { const x = e.currentTarget.querySelector<HTMLElement>('.inv-x'); if (x) { x.style.color = '#ef4444'; x.style.opacity = '1'; } }} onMouseLeave={(e) => { const x = e.currentTarget.querySelector<HTMLElement>('.inv-x'); if (x) { x.style.color = '#b0b8c4'; x.style.opacity = '0'; } }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 10px', borderRight: showRight ? '1px solid #d4d4e8' : 'none', borderBottom: showBottom ? '1px solid #d4d4e8' : 'none', minWidth: 0, cursor: 'pointer' }} onClick={onRemove} onMouseEnter={(e) => { const x = e.currentTarget.querySelector<HTMLElement>('.inv-x'); if (x) { x.style.color = 'var(--danger)'; x.style.opacity = '1'; } }} onMouseLeave={(e) => { const x = e.currentTarget.querySelector<HTMLElement>('.inv-x'); if (x) { x.style.color = '#b0b8c4'; x.style.opacity = '0'; } }}>
       <Tip text={tipText} pos="top" delay={500} portal disabled={tipDisabled} wrapStyle={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
         <span ref={nameRef} style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11, fontWeight: 600, color: '#a0a8b8' }}>{inv.name || inv.email}</span>
       </Tip>
@@ -152,7 +152,7 @@ function InviteeChip({ inv, idx, onRemove, lastRow }: { inv: Invitee; idx: numbe
   );
 }
 
-const fileTypeColor = (name: string) => { const ext = (name || '').split('.').pop()!.toLowerCase(); if (ext === 'pdf') return '#ef4444'; if (['doc', 'docx', 'rtf'].includes(ext)) return '#3b82f6'; if (['xls', 'xlsx', 'csv'].includes(ext)) return '#10b981'; if (['ppt', 'pptx'].includes(ext)) return '#f97316'; if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'heic'].includes(ext)) return '#8b5cf6'; return '#b0b8c4'; };
+const fileTypeColor = (name: string) => { const ext = (name || '').split('.').pop()!.toLowerCase(); if (ext === 'pdf') return 'var(--danger)'; if (['doc', 'docx', 'rtf'].includes(ext)) return '#3b82f6'; if (['xls', 'xlsx', 'csv'].includes(ext)) return '#10b981'; if (['ppt', 'pptx'].includes(ext)) return '#f97316'; if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'heic'].includes(ext)) return 'var(--violet)'; return '#b0b8c4'; };
 
 // ── Attachment chip ────────────────────────────────────────
 function AttachmentChip({ att, idx, onRemove, lastRow, fmtBytes }: { att: Attachment; idx: number; onRemove: () => void; lastRow: number; fmtBytes: (n: number) => string }) {
@@ -165,7 +165,7 @@ function AttachmentChip({ att, idx, onRemove, lastRow, fmtBytes }: { att: Attach
   const tipText = att.name + ' — ' + fmtBytes(att.size);
   const iconColor = fileTypeColor(att.name);
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 10px', borderRight: showRight ? '1px solid #d4d4e8' : 'none', borderBottom: showBottom ? '1px solid #d4d4e8' : 'none', minWidth: 0, cursor: 'pointer' }} onClick={onRemove} onMouseEnter={(e) => { const x = e.currentTarget.querySelector<HTMLElement>('.att-x'); if (x) { x.style.color = '#ef4444'; x.style.opacity = '1'; } }} onMouseLeave={(e) => { const x = e.currentTarget.querySelector<HTMLElement>('.att-x'); if (x) { x.style.color = '#b0b8c4'; x.style.opacity = '0'; } }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 10px', borderRight: showRight ? '1px solid #d4d4e8' : 'none', borderBottom: showBottom ? '1px solid #d4d4e8' : 'none', minWidth: 0, cursor: 'pointer' }} onClick={onRemove} onMouseEnter={(e) => { const x = e.currentTarget.querySelector<HTMLElement>('.att-x'); if (x) { x.style.color = 'var(--danger)'; x.style.opacity = '1'; } }} onMouseLeave={(e) => { const x = e.currentTarget.querySelector<HTMLElement>('.att-x'); if (x) { x.style.color = '#b0b8c4'; x.style.opacity = '0'; } }}>
       <svg width="14" height="16" viewBox="0 0 28 32" style={{ flexShrink: 0, display: 'block' }}><path d="M4 1 L18 1 L24 7 L24 31 L4 31 Z" fill="#fff" stroke="#94a3b8" strokeWidth="1.5" strokeLinejoin="round" /><path d="M18 1 L18 7 L24 7" fill="#e8eaef" stroke="#94a3b8" strokeWidth="1.5" strokeLinejoin="round" /><rect x="4" y="19" width="20" height="9" fill={iconColor} /></svg>
       <Tip text={tipText} pos="top" delay={500} portal disabled={!over} wrapStyle={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
         <span ref={nameRef} style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11, fontWeight: 600, color: '#94a3b8' }}>{att.name}</span>
@@ -194,8 +194,8 @@ export default function ActivityModal({
   const togglePerson = (pid: string) => { setSelPeople((prev) => { if (prev.includes(pid)) { if (prev.length <= 1) return prev; return prev.filter((id) => id !== pid); } return [...prev, pid]; }); };
   const displayName = (() => { if (!hasMulti) return contact.name; const first = sortedPeople.find((p) => selPeople.includes(p.id)); if (!first) return contact.name; const extra = selPeople.length - 1; return extra > 0 ? first.name + ' +' + extra : first.name; })();
   const logNames = (() => { if (!hasMulti) return contact.name; return sortedPeople.filter((p) => selPeople.includes(p.id)).map((p) => p.name).join(', ') || contact.name; })();
-  const STAR_IC = <svg width="12" height="12" viewBox="0 0 24 24" fill="#FFD24A" stroke="none" style={{ flexShrink: 0 }}><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>;
-  const CHKSVG2 = <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>;
+  const STAR_IC = <svg width="12" height="12" viewBox="0 0 24 24" stroke="none" style={{ fill: 'var(--brand-gold)', flexShrink: 0 }}><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>;
+  const CHKSVG2 = <svg width="9" height="9" viewBox="0 0 24 24" fill="none" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: 'var(--primary)' }}><polyline points="20 6 9 17 4 12" /></svg>;
   const exTm = (existing && existing.dt && existing.dt.includes('T')) ? existing.dt.split('T')[1].slice(0, 5) : '';
   const nw0 = new Date(); const nowT = String(nw0.getHours()).padStart(2, '0') + ':' + String(nw0.getMinutes()).padStart(2, '0');
   const nowD = new Date().toISOString().slice(0, 10);
@@ -390,7 +390,7 @@ export default function ActivityModal({
                     const busySlots = (() => { const set = new Set<string>(); if (!dt || typeof wConf.__velocityGetConflicts !== 'function') return set; const exId = existing ? existing.id! : null; filtered.forEach((slot) => { const cs = wConf.__velocityGetConflicts!(dt, slot, 15, exId); if (cs.length) set.add(slot); }); return set; })();
                     return (
                       <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: '#fff', border: '1px solid #d4d4e8', borderTop: 'none', borderRadius: '0 0 6px 6px', boxShadow: '0 8px 16px rgba(0,0,0,.08)', zIndex: 1000, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                        <div ref={scrollerRef} className="tp-scroll" style={{ maxHeight: 224, overflowY: 'auto' }}>{filtered.map((h) => { const hr = parseInt(h.split(':')[0]); const mn = h.split(':')[1]; const ap = hr >= 12 ? 'PM' : 'AM'; const h12 = hr === 0 ? 12 : hr > 12 ? hr - 12 : hr; const lb = String(h12).padStart(2, '0') + ':' + mn + ' ' + ap; const busy = busySlots.has(h); return <div key={h} onClick={() => { setTm(h); setTmText(fmtT(h)); setTimeOpen(false); }} style={{ padding: '7px 14px 7px 34px', fontSize: 12, color: busy ? '#b0b8c4' : '#555', cursor: 'pointer', transition: 'background .15s', display: 'flex', alignItems: 'center', position: 'relative' }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>{busy && <span style={{ position: 'absolute', left: 14, top: '50%', marginTop: -3, width: 6, height: 6, marginRight: 8, borderRadius: '50%', background: '#f59e0b', display: 'inline-block' }} />}<span>{lb}</span></div>; })}</div>
+                        <div ref={scrollerRef} className="tp-scroll" style={{ maxHeight: 224, overflowY: 'auto' }}>{filtered.map((h) => { const hr = parseInt(h.split(':')[0]); const mn = h.split(':')[1]; const ap = hr >= 12 ? 'PM' : 'AM'; const h12 = hr === 0 ? 12 : hr > 12 ? hr - 12 : hr; const lb = String(h12).padStart(2, '0') + ':' + mn + ' ' + ap; const busy = busySlots.has(h); return <div key={h} onClick={() => { setTm(h); setTmText(fmtT(h)); setTimeOpen(false); }} style={{ padding: '7px 14px 7px 34px', fontSize: 12, color: busy ? '#b0b8c4' : '#555', cursor: 'pointer', transition: 'background .15s', display: 'flex', alignItems: 'center', position: 'relative' }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>{busy && <span style={{ position: 'absolute', left: 14, top: '50%', marginTop: -3, width: 6, height: 6, marginRight: 8, borderRadius: '50%', background: 'var(--warning)', display: 'inline-block' }} />}<span>{lb}</span></div>; })}</div>
                       </div>
                     );
                   })()}

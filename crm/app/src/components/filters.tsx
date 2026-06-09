@@ -26,7 +26,7 @@ import { FmtMulti } from './cells';
 import { TXT, TXTSUB, TXTNAME, STATUSES, ACTIVE_STATUSES } from '../lib/constants';
 
 const CHKSVG = (
-  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="3">
+  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" strokeWidth="3" style={{ stroke: 'var(--primary)' }}>
     <polyline points="20 6 9 17 4 12" />
   </svg>
 );
@@ -64,7 +64,7 @@ export function StatusFilter({ selected, onChange }: { selected: string[]; onCha
     <div className="fdd" ref={r}>
       <div className={'ftrig' + (o ? ' open' : '')} onClick={() => setO(!o)} onMouseEnter={() => setXHov(true)} onMouseLeave={() => setXHov(false)}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
-          <Ic name="Signal" size={15} style={{ color: '#818cf8' }} />
+          <Ic name="Signal" size={15} style={{ color: 'var(--icon-indigo)' }} />
           {selected.length > 0 ? (
             <span style={{ fontSize: 12, color: TXT, overflow: 'hidden', flex: 1, minWidth: 0 }}>
               {isActiveClients ? 'Active Clients' : <FmtMulti items={selected} />}
@@ -89,7 +89,7 @@ export function StatusFilter({ selected, onChange }: { selected: string[]; onCha
             {/* Quick preset: one click selects the four active stages. */}
             <div className="fopt" onClick={pickActive} style={{ borderBottom: '1px solid #e8eaef' }}>
               <div className="fchk">{isActiveClients && CHKSVG}</div>
-              <Ic name="TabUser" size={12} style={{ color: '#818cf8', flexShrink: 0 }} />
+              <Ic name="TabUser" size={12} style={{ color: 'var(--icon-indigo)', flexShrink: 0 }} />
               <span style={{ color: isActiveClients ? TXTNAME : TXT, fontWeight: isActiveClients ? 600 : 500 }}>Active Clients</span>
             </div>
             {STATUSES_FILTER.map((s) => {
@@ -146,7 +146,7 @@ export function MultiFilter({ label, icon, options, selected, onChange }: {
     <div className="fdd" ref={r}>
       <div className={'ftrig' + (o ? ' open' : '')} onClick={() => setO(!o)} onMouseEnter={() => setXHov(true)} onMouseLeave={() => setXHov(false)}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
-          {icon && <Ic name={icon} size={15} style={{ color: '#818cf8' }} />}
+          {icon && <Ic name={icon} size={15} style={{ color: 'var(--icon-indigo)' }} />}
           {selected.length > 0 ? (
             <span style={{ fontSize: 12, color: TXT, overflow: 'hidden', flex: 1, minWidth: 0 }}>
               <FmtMulti items={selected} />
@@ -193,7 +193,7 @@ export function MultiFilter({ label, icon, options, selected, onChange }: {
 // as a plain filter input (no suggest menu), so callers that only need the
 // search string keep working.
 const STAR_S = (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="#FFD24A" stroke="none" style={{ flexShrink: 0 }}>
+  <svg width="14" height="14" viewBox="0 0 24 24" stroke="none" style={{ fill: 'var(--brand-gold)', flexShrink: 0 }}>
     <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
   </svg>
 );

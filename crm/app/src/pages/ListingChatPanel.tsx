@@ -38,7 +38,7 @@ export function ChatBubble({ contact, listing, onExpand, onClose }: { contact: C
     <div title={(contact?.name || "Contact") + (listing?.addr ? " · " + listing.addr : "")}
       onClick={onExpand}
       style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 14px 8px 8px", background: "#0f1720", color: "#fff", borderRadius: 30, boxShadow: "0 8px 24px rgba(15,23,32,.35)", cursor: "pointer", border: "1px solid #2a3444" }}>
-      <div style={{ width: 32, height: 32, borderRadius: "50%", background: "#5a52e0", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, flexShrink: 0 }}>{initials}</div>
+      <div style={{ width: 32, height: 32, borderRadius: "50%", background: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, flexShrink: 0 }}>{initials}</div>
       <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.2 }}>
         <span style={{ fontSize: 12, fontWeight: 700 }}>{contact?.name || "Chat"}</span>
         <span style={{ fontSize: 10, color: "#94a3b8", maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{listing?.addr || ""}</span>

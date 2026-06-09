@@ -145,7 +145,7 @@ export function ListingMessageCell({ listing, message, onClick }: {
           onClick={(e) => { e.stopPropagation(); onClick?.(listing); }}
           onMouseEnter={() => setHovListing(true)}
           onMouseLeave={() => setHovListing(false)}
-          style={{ color: hovListing ? '#5a52e0' : TXT, cursor: 'pointer', transition: 'color .15s' }}
+          style={{ color: hovListing ? 'var(--primary)' : TXT, cursor: 'pointer', transition: 'color .15s' }}
         >{listing}</span>
       )}
       {listing && message && <span>{' - '}</span>}

@@ -39,7 +39,7 @@ function stableUid(seed){
 function deriveActivityStatus(sub){if(sub==="Scheduled"||sub==="New")return"planned";if(sub==="Cancelled")return"cancelled";return"completed";}
 
 // data.js:176-177 — listing status colors / thumb bg palette
-const LST_STAT_CLR={Listed:"#22c55e",Contract:"#f59e0b",Reduced:"#ef4444",Increased:"#3b82f6",Pending:"#8b5cf6",Sold:"#64748b"};
+const LST_STAT_CLR={Listed:"var(--success)",Contract:"var(--warning)",Reduced:"var(--danger)",Increased:"#3b82f6",Pending:"var(--violet)",Sold:"#64748b"};
 const LST_THUMB_BGCLR=["#c7d2fe","#bbf7d0","#fde68a","#fecaca","#e9d5ff","#bfdbfe","#fed7aa","#d1fae5","#ddd6fe","#fbcfe8"];
 
 // data.js:201-231 — photo pool, mkL(), LISTING_DATA seed, LD_PP

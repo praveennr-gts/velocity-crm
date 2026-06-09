@@ -257,7 +257,7 @@ export default function ActiveClientsSection({
     const dir = hovActive ? (sortDir === 'asc' ? 'desc' : 'asc') : sortDir;
     const arrow = (
       <span className="th-arrow" style={{
-        display: 'inline-flex', color: a ? '#5a52e0' : '#cbd5e1',
+        display: 'inline-flex', color: a ? 'var(--primary)' : '#cbd5e1',
         transform: dir === 'desc' ? 'rotate(180deg)' : '',
         opacity: a ? 1 : 0, transition: 'transform .15s',
       }}><Ic name="ChevronDown" size={11} /></span>
@@ -423,7 +423,7 @@ export default function ActiveClientsSection({
                     cursor: days != null ? 'pointer' : 'default',
                     transition: 'color .15s',
                   }}
-                    onMouseEnter={(e) => { if (days != null) e.currentTarget.style.color = '#5a52e0'; }}
+                    onMouseEnter={(e) => { if (days != null) e.currentTarget.style.color = 'var(--primary)'; }}
                     onMouseLeave={(e) => { if (days != null) e.currentTarget.style.color = daysColor; }}>
                     {(() => {
                       // Unknown (no activity): plain em-dash, no tip/pointer. Any
@@ -539,7 +539,7 @@ export default function ActiveClientsSection({
           color: TXTSUB, borderRadius: '0 0 8px 8px',
           transition: 'color .15s, background .15s',
         }}
-          onMouseEnter={(e) => { e.currentTarget.style.color = '#5a52e0'; e.currentTarget.style.background = '#e6eaf2'; }}
+          onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; e.currentTarget.style.background = '#e6eaf2'; }}
           onMouseLeave={(e) => { e.currentTarget.style.color = TXTSUB; e.currentTarget.style.background = '#eef1f6'; }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
             <polyline points={expanded ? '6 15 12 9 18 15' : '6 9 12 15 18 9'} />

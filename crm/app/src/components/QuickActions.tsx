@@ -68,12 +68,12 @@ export default function QuickActions<T extends { id: string }>({
         <div style={{
           position: 'fixed', ...pos,
           background: '#fff', borderRadius: 10,
-          boxShadow: '0 12px 32px rgba(0,0,0,.15), 0 0 0 1px rgba(90,82,224,.08)',
+          boxShadow: '0 12px 32px rgba(0,0,0,.15), 0 0 0 1px rgba(var(--primary-rgb),.08)',
           filter: 'drop-shadow(0 6px 10px rgba(0,0,0,.18))',
           zIndex: 200, width: 130, overflow: 'hidden',
         }} onClick={(e) => e.stopPropagation()}>
           <div style={{
-            background: '#5a52e0', padding: '10px 14px',
+            background: 'var(--primary)', padding: '10px 14px',
             display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0,
           }}>
             {ACT_IC}

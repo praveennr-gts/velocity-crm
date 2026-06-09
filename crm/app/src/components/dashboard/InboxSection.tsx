@@ -351,7 +351,7 @@ export default function InboxSection({
                 onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 Date
-                <span className="th-arrow" style={{ display: 'inline-flex', color: '#5a52e0', transform: sortDir === 'desc' ? 'rotate(180deg)' : '', transition: 'transform .15s' }}>
+                <span className="th-arrow" style={{ display: 'inline-flex', color: 'var(--primary)', transform: sortDir === 'desc' ? 'rotate(180deg)' : '', transition: 'transform .15s' }}>
                   <Ic name="ChevronDown" size={11} />
                 </span>
               </div>
@@ -476,7 +476,7 @@ export default function InboxSection({
           color: TXTSUB, borderRadius: '0 0 8px 8px',
           transition: 'color .15s, background .15s',
         }}
-          onMouseEnter={(e) => { e.currentTarget.style.color = '#5a52e0'; e.currentTarget.style.background = '#e6eaf2'; }}
+          onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; e.currentTarget.style.background = '#e6eaf2'; }}
           onMouseLeave={(e) => { e.currentTarget.style.color = TXTSUB; e.currentTarget.style.background = '#eef1f6'; }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
             <polyline points={expanded ? '6 15 12 9 18 15' : '6 9 12 15 18 9'} />

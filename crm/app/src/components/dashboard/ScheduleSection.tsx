@@ -273,7 +273,7 @@ export default function ScheduleSection({
                   </span>
                 </td>
                 <td style={{ ...DB_TD, ...(isLast ? tdMidL : {}), whiteSpace: 'nowrap', fontSize: 12 }}>
-                  <span style={{ fontWeight: isToday ? 600 : 400, color: isToday ? '#f59e0b' : TXT }}>{dateLabel}</span>
+                  <span style={{ fontWeight: isToday ? 600 : 400, color: isToday ? 'var(--warning)' : TXT }}>{dateLabel}</span>
                   {fmtSchedTime(a.dt) && <span style={{ color: TXTSUB, marginLeft: 6 }}>{fmtSchedTime(a.dt)}</span>}
                 </td>
                 <td style={{ ...DB_TD, ...(isLast ? tdMidL : {}) }}><OverflowCell text={a.subject || ''} /></td>
@@ -302,7 +302,7 @@ export default function ScheduleSection({
           color: TXTSUB, borderRadius: '0 0 8px 8px',
           transition: 'color .15s, background .15s',
         }}
-          onMouseEnter={(e) => { e.currentTarget.style.color = '#5a52e0'; e.currentTarget.style.background = '#e6eaf2'; }}
+          onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; e.currentTarget.style.background = '#e6eaf2'; }}
           onMouseLeave={(e) => { e.currentTarget.style.color = TXTSUB; e.currentTarget.style.background = '#eef1f6'; }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
             <polyline points={expanded ? '6 15 12 9 18 15' : '6 9 12 15 18 9'} />

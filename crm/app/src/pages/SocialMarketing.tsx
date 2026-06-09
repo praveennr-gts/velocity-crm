@@ -224,14 +224,14 @@ export default function SocialMarketing() {
       {/* ── Hero band ──────────────────────────────────────────── */}
       <div style={{
         borderRadius: 16, padding: '28px 36px 30px',
-        background: 'linear-gradient(135deg, #5a52e0 0%, #8b5cf6 60%, #6366f1 100%)',
+        background: 'linear-gradient(135deg, var(--primary) 0%, var(--violet) 60%, #6366f1 100%)',
         color: '#fff', position: 'relative', overflow: 'hidden',
-        boxShadow: '0 12px 40px rgba(90,82,224,.25)',
+        boxShadow: '0 12px 40px rgba(var(--primary-rgb),.25)',
       }}>
         {/* Soft radial gradients for the "shine" — same as original */}
         <div style={{
           position: 'absolute', inset: 0,
-          backgroundImage: 'radial-gradient(circle at 80% 20%, rgba(255,210,74,.18), transparent 50%), radial-gradient(circle at 10% 90%, rgba(255,255,255,.12), transparent 40%)',
+          backgroundImage: 'radial-gradient(circle at 80% 20%, rgba(var(--brand-gold-rgb),.18), transparent 50%), radial-gradient(circle at 10% 90%, rgba(255,255,255,.12), transparent 40%)',
           pointerEvents: 'none',
         }} />
 
@@ -289,7 +289,7 @@ export default function SocialMarketing() {
           gap: 24, flexWrap: 'wrap',
         }}>
           <button onClick={() => setPickerOpen(true)} style={{
-            background: '#fff', color: '#5a52e0', border: 'none',
+            background: '#fff', color: 'var(--primary)', border: 'none',
             padding: '14px 26px', borderRadius: 10,
             fontSize: 14, fontWeight: 700, cursor: 'pointer',
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
@@ -442,9 +442,9 @@ function PostFilters({ statusFilter, onStatusChange, query, onQueryChange, count
   onOpenReport: () => void;
 }) {
   const TABS: Array<{ key: string; label: string; color: string }> = [
-    { key: 'all',       label: 'All',       color: '#5a52e0' },
+    { key: 'all',       label: 'All',       color: 'var(--primary)' },
     { key: 'draft',     label: 'Drafts',    color: '#64748b' },
-    { key: 'rendering', label: 'Creating',  color: '#f59e0b' },
+    { key: 'rendering', label: 'Creating',  color: 'var(--warning)' },
     { key: 'created',   label: 'Created',   color: '#16a34a' },
     { key: 'scheduled', label: 'Scheduled', color: '#b45309' },
     { key: 'pastdue',   label: 'Past due',  color: '#dc2626' },
@@ -464,17 +464,17 @@ function PostFilters({ statusFilter, onStatusChange, query, onQueryChange, count
               padding: '6px 12px',
               background: active ? '#fff' : 'transparent',
               color: active ? '#0f1720' : '#64748b',
-              border: '1px solid ' + (active ? '#5a52e0' : '#e2e8f0'),
+              border: '1px solid ' + (active ? 'var(--primary)' : '#e2e8f0'),
               borderRadius: 20,
               fontSize: 11.5, fontWeight: active ? 700 : 600,
               cursor: 'pointer', transition: 'all .15s',
               display: 'inline-flex', alignItems: 'center', gap: 6,
-              boxShadow: active ? '0 2px 8px rgba(90,82,224,.15)' : 'none',
+              boxShadow: active ? '0 2px 8px rgba(var(--primary-rgb),.15)' : 'none',
             }}>
               <span style={{ width: 7, height: 7, borderRadius: '50%', background: t.color }} />
               <span>{t.label}</span>
               <span style={{
-                fontSize: 10, color: active ? '#5a52e0' : '#94a3b8',
+                fontSize: 10, color: active ? 'var(--primary)' : '#94a3b8',
                 fontWeight: 700, minWidth: 12, textAlign: 'center',
               }}>{count}</span>
             </button>
@@ -497,7 +497,7 @@ function PostFilters({ statusFilter, onStatusChange, query, onQueryChange, count
               outline: 'none', boxSizing: 'border-box',
               transition: 'border-color .15s, box-shadow .15s',
             }}
-            onFocus={(e) => { e.currentTarget.style.borderColor = '#5a52e0'; e.currentTarget.style.boxShadow = '0 0 0 3px rgba(90,82,224,.12)'; }}
+            onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--primary)'; e.currentTarget.style.boxShadow = '0 0 0 3px rgba(var(--primary-rgb),.12)'; }}
             onBlur={(e) => { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.boxShadow = 'none'; }}
           />
           {query && (
@@ -517,7 +517,7 @@ function PostFilters({ statusFilter, onStatusChange, query, onQueryChange, count
           cursor: 'pointer', whiteSpace: 'nowrap', flex: '0 0 auto',
           transition: 'all .15s',
         }}
-          onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#5a52e0'; e.currentTarget.style.color = '#5a52e0'; }}
+          onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--primary)'; e.currentTarget.style.color = 'var(--primary)'; }}
           onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#d6d9e0'; e.currentTarget.style.color = '#475569'; }}>
           <Ic name="Signal" size={13} /> Performance
         </button>
@@ -534,14 +534,14 @@ function EmptyState({ onNewPost }: { onNewPost: () => void }) {
         width: 64, height: 64, margin: '0 auto 14px', borderRadius: '50%',
         background: 'linear-gradient(135deg, #ede9fe 0%, #c4b5fd 100%)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        color: '#5a52e0', boxShadow: '0 4px 12px rgba(90,82,224,.18)',
+        color: 'var(--primary)', boxShadow: '0 4px 12px rgba(var(--primary-rgb),.18)',
       }}><Ic name="Stars" size={28} /></div>
       <div style={{ fontSize: 14, fontWeight: 600, color: '#0f1720', marginBottom: 4 }}>No posts yet</div>
       <div style={{ fontSize: 12.5, maxWidth: 360, margin: '0 auto 14px' }}>
         Click <b>Create New Post</b> above to turn any listing into an animated social post in under a minute.
       </div>
       <button onClick={onNewPost} style={{
-        padding: '7px 14px', background: '#5a52e0', border: 'none', color: '#fff',
+        padding: '7px 14px', background: 'var(--primary)', border: 'none', color: '#fff',
         borderRadius: 6, fontSize: 11.5, fontWeight: 700, cursor: 'pointer',
       }}>Create New Post</button>
     </div>
@@ -559,7 +559,7 @@ function FilterEmptyState({ onClear }: { onClear: () => void }) {
       <div style={{ fontSize: 12, marginBottom: 12 }}>Try a different status or clear the search.</div>
       <button onClick={onClear} style={{
         padding: '7px 14px', background: '#fff',
-        border: '1px solid #5a52e0', color: '#5a52e0',
+        border: '1px solid var(--primary)', color: 'var(--primary)',
         borderRadius: 6, fontSize: 11.5, fontWeight: 700, cursor: 'pointer',
       }}>Clear filters</button>
     </div>
@@ -581,13 +581,13 @@ function PostCard({ post, onDelete, onOpen }: {
   // (STATUS_TOKENS at line 6204 of the source).
   const STATUS_TOKENS: Record<string, { bg: string; color: string; label: string }> = {
     draft:          { bg: 'rgba(15,23,32,.78)',  color: '#fff',    label: 'Saved Draft' },
-    rendering:      { bg: 'rgba(90,82,224,.95)', color: '#fff',    label: 'Creating' },
+    rendering:      { bg: 'rgba(var(--primary-rgb),.95)', color: '#fff',    label: 'Creating' },
     failed:         { bg: 'rgba(220,38,38,.92)', color: '#fff',    label: 'Create Failed' },
-    created:        { bg: 'rgba(255,210,74,.97)', color: '#1a2029', label: 'Created' },
-    publishing:     { bg: 'rgba(90,82,224,.95)', color: '#fff',    label: 'Posting' },
+    created:        { bg: 'rgba(var(--brand-gold-rgb),.97)', color: '#1a2029', label: 'Created' },
+    publishing:     { bg: 'rgba(var(--primary-rgb),.95)', color: '#fff',    label: 'Posting' },
     publish_failed: { bg: 'rgba(220,38,38,.92)', color: '#fff',    label: 'Post Failed' },
     published:      { bg: '#16a34a',             color: '#fff',    label: 'Posted' },
-    scheduled:      { bg: 'rgba(255,210,74,.97)', color: '#1a2029', label: 'Scheduled' },
+    scheduled:      { bg: 'rgba(var(--brand-gold-rgb),.97)', color: '#1a2029', label: 'Scheduled' },
     pastdue:        { bg: 'rgba(220,38,38,.92)', color: '#fff',    label: 'Past due' },
   };
   // Map post.status from the API (some posts have status="published" /
@@ -648,7 +648,7 @@ function PostCard({ post, onDelete, onOpen }: {
       ? '#16a34a'
       : isFailed
         ? '#dc2626'
-        : '#5a52e0';
+        : 'var(--primary)';
 
   return (
     <div
@@ -656,7 +656,7 @@ function PostCard({ post, onDelete, onOpen }: {
       onMouseLeave={() => setHover(false)}
       style={{
         background: '#1c2740',
-        border: '1px solid ' + (hover ? '#5a52e0' : '#2d3a55'),
+        border: '1px solid ' + (hover ? 'var(--primary)' : '#2d3a55'),
         borderRadius: 10, overflow: 'hidden',
         position: 'relative', cursor: 'default',
         transition: 'border-color .35s, box-shadow .35s',
@@ -718,7 +718,7 @@ function PostCard({ post, onDelete, onOpen }: {
             cursor: 'pointer', color: 'rgba(255,255,255,.8)',
             transition: 'background .15s',
           }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; }}
             onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(0,0,0,.55)'; e.currentTarget.style.color = 'rgba(255,255,255,.8)'; }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7V5z" /></svg>
           </div>
@@ -738,7 +738,7 @@ function PostCard({ post, onDelete, onOpen }: {
               transition: 'background .15s',
               textDecoration: 'none',
             }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; }}
             onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(0,0,0,.55)'; e.currentTarget.style.color = 'rgba(255,255,255,.8)'; }}>
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />

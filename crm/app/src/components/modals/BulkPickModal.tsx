@@ -67,7 +67,7 @@ export default function BulkPickModal({
     color: has ? '#a0a8b8' : '#c0c8d4', cursor: has ? 'pointer' : 'default',
     fontFamily: "'Open Sans',sans-serif", transition: 'all .15s',
   };
-  const overIn = (e: React.MouseEvent<HTMLButtonElement>) => { if (has) { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = '#5a52e0'; } };
+  const overIn = (e: React.MouseEvent<HTMLButtonElement>) => { if (has) { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; } };
   const overOut = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = has ? '#a0a8b8' : '#c0c8d4'; e.currentTarget.style.borderColor = '#d5d9e2'; };
 
   const noun = pluralNoun || title;
@@ -84,7 +84,7 @@ export default function BulkPickModal({
     <>
       <div style={{ position: 'fixed', inset: 0, zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.35)' }}>
         <div style={{ width: multiSelect ? 250 : 200, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-          <div style={{ background: '#5a52e0', padding: '13px 16px', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, WebkitFontSmoothing: 'antialiased' }}>
+          <div style={{ background: 'var(--primary)', padding: '13px 16px', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, WebkitFontSmoothing: 'antialiased' }}>
             {iconName && <Ic name={iconName} size={15} style={{ color: '#fff' }} />}
             <span style={{ fontSize: 12, fontWeight: 700, color: '#fff', letterSpacing: '.3px', textTransform: 'uppercase' }}>{title}</span>
             <div style={{ marginLeft: 'auto', cursor: 'pointer', color: 'rgba(255,255,255,.85)', display: 'flex', borderRadius: 4, padding: 2, transition: 'all .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = '#fff'; e.currentTarget.style.background = 'rgba(255,255,255,.15)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,.85)'; e.currentTarget.style.background = 'transparent'; }} onClick={onClose}><Ic name="X" size={15} /></div>
@@ -96,7 +96,7 @@ export default function BulkPickModal({
                 <div key={o} className="fopt" onClick={() => toggle(o)} style={{ paddingLeft: 16 }}>
                   {multiSelect
                     ? <div className={'fchk' + (on ? ' checked' : '')}>{on && CHK}</div>
-                    : <span style={{ width: 15, height: 15, borderRadius: '50%', border: '1.5px solid #cbd5e1', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{on && <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#5a52e0' }} />}</span>}
+                    : <span style={{ width: 15, height: 15, borderRadius: '50%', border: '1.5px solid #cbd5e1', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{on && <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--primary)' }} />}</span>}
                   {showStatusDot && <SDot status={o} size={12} />}
                   <span style={{ color: on ? TXTNAME : TXT, fontWeight: on ? 600 : 400 }}>{o}</span>
                 </div>

@@ -10,7 +10,7 @@ export default function Toast({ msg, onDone }: { msg: string; onDone: () => void
   }, [onDone]);
   return (
     <div className="toast">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2.5" strokeLinecap="round">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" strokeWidth="2.5" strokeLinecap="round" style={{ stroke: 'var(--success)' }}>
         <polyline points="20 6 9 17 4 12" />
       </svg>
       {msg}
