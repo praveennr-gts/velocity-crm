@@ -91,13 +91,17 @@ public class LegacyListingsController(
         };
 
         // ── ES query by view ──────────────────────────────────────────────────
+        var hierarchy  = ctx.AccountHierarchy ?? "";
+        var agentId    = ctx.IdAgentLegacy    ?? "";
+        var listAlias  = ctx.EsListingsAlias  ?? "";
+
         var result = view switch
         {
-            "company"  => await search.SearchCompanyListingsAsync(ctx.EsUrl, ctx.EsListingsAlias, ctx.AccountHierarchy, p, ct),
-            "sold"     => await search.SearchSoldListingsAsync(ctx.EsUrl, ctx.EsListingsAlias, ctx.AccountHierarchy, p, ct),
-            "mls"      => await search.SearchMlsListingsAsync(ctx.EsUrl, ctx.EsListingsAlias, ctx.AccountHierarchy, p, ct),
-            "shared"   => await search.SearchSharedListingsAsync(ctx.EsUrl, ctx.EsListingsAlias, ctx.IdAgentLegacy, p, ct),
-            _          => await search.SearchAgentListingsAsync(ctx.EsUrl, ctx.EsListingsAlias, ctx.IdAgentLegacy, p, ct),
+            "company"  => await search.SearchCompanyListingsAsync(ctx.EsUrl!, listAlias, hierarchy, p, ct),
+            "sold"     => await search.SearchSoldListingsAsync(ctx.EsUrl!, listAlias, hierarchy, p, ct),
+            "mls"      => await search.SearchMlsListingsAsync(ctx.EsUrl!, listAlias, hierarchy, p, ct),
+            "shared"   => await search.SearchSharedListingsAsync(ctx.EsUrl!, listAlias, agentId, p, ct),
+            _          => await search.SearchAgentListingsAsync(ctx.EsUrl!, listAlias, hierarchy, p, ct),
         };
 
         // ── Map to legacy shape ───────────────────────────────────────────────
