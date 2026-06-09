@@ -20,7 +20,7 @@ const TN_ITEMS = [
   { label: 'Contacts',  path: '/contacts', dropdown: [
     { label: 'List View',      path: '/contacts',               icon: 'List' },
     { label: 'Grid View',      path: '/contacts?view=grid',     icon: 'Grid' },
-    { label: 'Active Clients', path: '/contacts?view=pipeline', icon: 'Signal' },
+    { label: 'Active Clients', path: '/contacts?view=active-clients', icon: 'Signal' },
     { label: 'Sync Contacts',  path: '/contacts?view=sync',     icon: 'Sync', isz: 14 },
     { label: 'Inbox',          path: '/contacts/inbox',         icon: 'Mail' },
     { label: 'Calendar',       path: '/contacts/calendar',      icon: 'Calendar' },
@@ -32,7 +32,7 @@ const TN_ITEMS = [
   ]},
   { label: 'Websites',  path: '/websites' },
   { label: 'Listings',  path: '/listings', dropdown: [
-    { label: 'My Listings', path: '/listings',        icon: 'TabHome', isz: 15 },
+    { label: 'My Listings', path: '/listings',        icon: 'TabHome', isz: 16 },
     { label: 'MLS Search',  path: '/listings/search', icon: 'SearchLine' },
   ]},
   { label: 'Account',   path: '/account', dropdown: [
@@ -98,7 +98,9 @@ export default function TopNav() {
     if (item.label !== 'Contacts') return item.path;
     let v = '';
     try { v = localStorage.getItem('velocity:contactsLastView') || ''; } catch { /* ignore */ }
-    return v && v !== 'list' ? '/contacts?view=' + v : '/contacts';
+    // Only reopen a known browse view; anything else (incl. the legacy
+    // 'pipeline' value from before the active-clients rename) → default list.
+    return (v === 'grid' || v === 'active-clients') ? '/contacts?view=' + v : '/contacts';
   };
 
   const initials = (user?.name || 'TA').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
