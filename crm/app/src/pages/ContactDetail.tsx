@@ -2584,9 +2584,15 @@ function ActionFilterChip({ value, onChange, options }: {
 }
 
 // ── Tasks tab ──────────────────────────────────────────────
-// Loads tasks from /api/tasks?contactId=... (vDotnetApi). Inline
-// "+ Task" form adds via POST; check circle marks complete; tasks
-// stay in the list greyed-out after completion.
+// Full-width table (Subject / Notes / Status / Due Date / Completed),
+// faithful to the legacy crm/js/tabs/tasks-tab.jsx layout + behavior
+// (checkbox toggle, All/To-Do/Done filter, sortable Status/Due, inline
+// add, edit modal, delete), wired to /api/tasks (vDotnetApi) via react-query.
+// NOTE: like legacy, `notes` and a real priority are NOT persisted by the
+// backend (the tasks API stores title/dueAt/completedAt only) — the Notes
+// column + input mirror legacy and are display-only until the backend adds
+// the columns (see docs/api/CONTACT_TABS_BACKEND_NEEDS.md).
+type TaskFilter = 'All' | 'To Do' | 'Done';
 function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: string) => void }) {
   const qc = useQueryClient();
   const { data: tasks = [], isLoading } = useQuery<ApiTask[]>({
@@ -2594,13 +2600,14 @@ function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
     queryFn: () => vDotnetApi.getTasks({ contactId, limit: 200 }),
     enabled: !!contactId,
   });
-  const [adding, setAdding]       = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [newTitle, setNewTitle]   = useState('');
-  const [newDue, setNewDue]       = useState('');
-  const [filter, setFilter]       = useState<'all' | 'todo' | 'done'>('all');
+  const [filter, setFilter]         = useState<TaskFilter>('All');
   const [filterOpen, setFilterOpen] = useState(false);
-  const [hovRow, setHovRow]       = useState<string | null>(null);
+  const [sortKey, setSortKey]       = useState<'due' | 'status'>('due');
+  const [sortDir, setSortDir]       = useState<'asc' | 'desc'>('asc');
+  const [adding, setAdding]         = useState(false);
+  const [newTask, setNewTask]       = useState({ subject: '', notes: '', due: '' });
+  const [editId, setEditId]         = useState<string | null>(null);
+  const [editData, setEditData]     = useState({ subject: '', notes: '', due: '' });
   const filterRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!filterOpen) return;
@@ -2609,129 +2616,170 @@ function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
     return () => document.removeEventListener('mousedown', h);
   }, [filterOpen]);
 
-  const pending  = tasks.filter((t) => !t.completedAt);
-  const finished = tasks.filter((t) => !!t.completedAt);
-  const visible  = filter === 'todo' ? pending : filter === 'done' ? finished : [...pending, ...finished];
+  // Map the API shape to the legacy row model. `notes`/`priority` are not
+  // stored by the backend (always blank / 'normal'), exactly as in legacy.
+  const rows = tasks.map((t) => ({
+    id: t.id,
+    subject: t.title || '',
+    done: t.completedAt != null,
+    due: t.dueAt ? t.dueAt.slice(0, 10) : '',
+    completed: t.completedAt ? t.completedAt.slice(0, 10) : null,
+    notes: (t as { notes?: string }).notes ?? '',
+    priority: 'normal',
+  }));
+  const filtered = rows
+    .filter((t) => (filter === 'All' ? true : filter === 'Done' ? t.done : !t.done))
+    .sort((a, b) => {
+      const d = sortDir === 'asc' ? 1 : -1;
+      if (sortKey === 'due')    return d * ((a.due || '9').localeCompare(b.due || '9'));
+      if (sortKey === 'status') return d * ((a.done ? 1 : 0) - (b.done ? 1 : 0));
+      return 0;
+    });
 
-  const resetForm = () => { setAdding(false); setEditingId(null); setNewTitle(''); setNewDue(''); };
-  const openAdd  = () => { if (adding && !editingId) { resetForm(); return; } setEditingId(null); setNewTitle(''); setNewDue(''); setAdding(true); };
-  const openEdit = (t: ApiTask) => { setEditingId(t.id); setNewTitle(t.title || ''); setNewDue(t.dueAt ? t.dueAt.slice(0, 10) : ''); setAdding(true); };
+  const sort = (k: 'due' | 'status') => { if (sortKey === k) setSortDir((s) => (s === 'asc' ? 'desc' : 'asc')); else { setSortKey(k); setSortDir('asc'); } };
+  const sDot = (t: { done: boolean; priority: string }) => (t.done ? '#94a3b8' : t.priority === 'high' ? '#ef4444' : '#f59e0b');
 
-  const toggleDone = async (t: ApiTask) => {
+  const toggleDone = async (id: string, currentlyDone: boolean) => {
     try {
-      await vDotnetApi.updateTask(t.id, { completedAt: t.completedAt ? null : new Date().toISOString() });
+      await vDotnetApi.updateTask(id, { completedAt: currentlyDone ? null : new Date().toISOString() });
       qc.invalidateQueries({ queryKey: ['tasks', contactId] });
-      onToast(t.completedAt ? 'Task reopened' : 'Task completed');
     } catch (e) { onToast('Update failed: ' + (e instanceof Error ? e.message : '')); }
   };
-
-  const save = async () => {
-    if (!newTitle.trim()) return;
-    const dueAt = newDue ? newDue + 'T00:00:00Z' : null;
+  const del = async (id: string) => {
     try {
-      if (editingId) await vDotnetApi.updateTask(editingId, { title: newTitle.trim(), dueAt });
-      else           await vDotnetApi.createTask({ contactId, title: newTitle.trim(), dueAt });
-      qc.invalidateQueries({ queryKey: ['tasks', contactId] });
-      onToast(editingId ? 'Task updated' : 'Task added');
-      resetForm();
-    } catch (e) { onToast('Save failed: ' + (e instanceof Error ? e.message : '')); }
-  };
-
-  const del = async (t: ApiTask) => {
-    try {
-      await vDotnetApi.deleteTask(t.id);
+      await vDotnetApi.deleteTask(id);
       qc.invalidateQueries({ queryKey: ['tasks', contactId] });
       onToast('Task deleted');
     } catch (e) { onToast('Delete failed: ' + (e instanceof Error ? e.message : '')); }
   };
+  const addTask = async () => {
+    if (!newTask.subject.trim()) return;
+    try {
+      await vDotnetApi.createTask({ contactId, title: newTask.subject.trim(), dueAt: newTask.due ? newTask.due + 'T00:00:00Z' : null });
+      qc.invalidateQueries({ queryKey: ['tasks', contactId] });
+      setNewTask({ subject: '', notes: '', due: '' });
+      setAdding(false);
+      onToast('Task added');
+    } catch (e) { onToast('Add failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const saveEdit = async () => {
+    if (!editId || !editData.subject.trim()) return;
+    try {
+      await vDotnetApi.updateTask(editId, { title: editData.subject.trim(), dueAt: editData.due ? editData.due + 'T00:00:00Z' : null });
+      qc.invalidateQueries({ queryKey: ['tasks', contactId] });
+      setEditId(null);
+      onToast('Task updated');
+    } catch (e) { onToast('Save failed: ' + (e instanceof Error ? e.message : '')); }
+  };
 
-  const fmtDue = (dt: string | null): string => dt ? fmtD(dt.slice(0, 10)) : '';
-  const FILTERS: Array<['all' | 'todo' | 'done', string]> = [['all', 'All'], ['todo', 'To Do'], ['done', 'Done']];
-
-  if (isLoading) return <div style={{ padding: 24, color: TXTSUB, fontSize: 12 }}>Loading tasks…</div>;
+  const TH: React.CSSProperties = { padding: '10px 14px', fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.5px', background: '#eef1f6', borderBottom: '1px solid #e8eaef', whiteSpace: 'nowrap', textAlign: 'left' };
+  const TD: React.CSSProperties = { padding: '10px 14px', fontSize: 13, borderBottom: '1px solid #e8eaef', verticalAlign: 'middle', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+  const SortIc = ({ k }: { k: 'due' | 'status' }) => {
+    const active = sortKey === k;
+    return <span style={{ display: 'inline-flex', marginLeft: 3, color: active ? 'var(--primary)' : '#c0c8d4', verticalAlign: 'middle' }}><Ic name={active && sortDir === 'desc' ? 'ChevronDown' : 'ChevronUp'} size={11} /></span>;
+  };
+  const FILTERS: TaskFilter[] = ['All', 'To Do', 'Done'];
 
   return (
-    <div style={{ maxWidth: 720 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <div style={{ fontSize: 11, fontWeight: 600, color: TXTSUB, textTransform: 'uppercase', letterSpacing: '.4px' }}>
-          {pending.length} Pending · {finished.length} Done
-        </div>
-        <div style={{ flex: 1 }} />
-        {/* Filter dropdown — matches ActionFilterChip styling */}
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+        {/* Filter dropdown (left) */}
         <div ref={filterRef} style={{ position: 'relative' }}>
-          <div onClick={() => setFilterOpen(!filterOpen)} style={{ height: 28, minWidth: 92, padding: '0 26px 0 10px', fontSize: 11, fontWeight: 600, color: TXTSUB, textTransform: 'uppercase', letterSpacing: '.3px', border: '1px solid #d4d4e8', borderRadius: filterOpen ? '6px 6px 0 0' : 6, background: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', position: 'relative', whiteSpace: 'nowrap', boxSizing: 'border-box' }}>
-            <span style={{ flex: 1 }}>{FILTERS.find((f) => f[0] === filter)?.[1]}</span>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)' }}><polyline points="6 9 12 15 18 9" /></svg>
+          <div onClick={() => setFilterOpen(!filterOpen)} style={{ height: 30, minWidth: 96, padding: '0 28px 0 10px', fontSize: 12, color: TXTNAME, border: '1px solid #d4d4e8', borderRadius: filterOpen ? '6px 6px 0 0' : 6, background: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', position: 'relative', whiteSpace: 'nowrap', boxSizing: 'border-box' }}>
+            <span style={{ flex: 1 }}>{filter}</span>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ position: 'absolute', right: 9, top: '50%', transform: 'translateY(-50%)' }}><polyline points="6 9 12 15 18 9" /></svg>
           </div>
           {filterOpen && (
             <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, minWidth: '100%', background: '#fff', border: '1px solid #d4d4e8', borderTop: 'none', borderRadius: '0 0 6px 6px', boxShadow: '0 8px 20px rgba(0,0,0,.1)', zIndex: 10 }}>
-              {FILTERS.map(([v, l]) => (
-                <div key={v} onClick={() => { setFilter(v); setFilterOpen(false); }} style={{ padding: '8px 10px', cursor: 'pointer', fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.3px', color: v === filter ? 'var(--primary)' : TXTSUB }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>{l}</div>
+              {FILTERS.map((f) => (
+                <div key={f} onClick={() => { setFilter(f); setFilterOpen(false); }} style={{ padding: '8px 10px', cursor: 'pointer', fontSize: 12, color: f === filter ? 'var(--primary)' : TXTNAME, fontWeight: f === filter ? 600 : 400 }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>{f}</div>
               ))}
             </div>
           )}
         </div>
-        <button className="tbtn on" style={{ height: 28, padding: '0 10px', fontSize: 11, gap: 4 }} onClick={openAdd}>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"><line x1="12" y1="4" x2="12" y2="20" /><line x1="4" y1="12" x2="20" y2="12" /></svg>
-          Task
+        {/* Add toggle (right) */}
+        <button className="aicon" title="Add Task" onClick={() => setAdding((v) => !v)} style={{ width: 30, height: 30, cursor: 'pointer', background: adding ? 'var(--primary)' : undefined, borderColor: adding ? 'var(--primary)' : undefined, color: adding ? '#fff' : undefined }}>
+          <Ic name="CheckSquare" size={14} />
         </button>
       </div>
+
       {adding && (
-        <div style={{ background: '#fff', border: '1px solid #d4d4e8', borderRadius: 8, padding: '12px 14px', marginBottom: 12, display: 'flex', gap: 8, alignItems: 'center' }}>
-          <input value={newTitle} onChange={(e) => setNewTitle(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') save(); else if (e.key === 'Escape') resetForm(); }}
-            placeholder="Task title…" autoFocus
-            style={{ flex: 1, border: '1px solid #d4d4e8', borderRadius: 5, padding: '6px 10px', fontSize: 13, outline: 'none', color: TXT, fontFamily: "'Open Sans',sans-serif" }} />
-          <input type="date" value={newDue} onChange={(e) => setNewDue(e.target.value)}
-            style={{ border: '1px solid #d4d4e8', borderRadius: 5, padding: '6px 10px', fontSize: 12, outline: 'none', color: TXT, fontFamily: "'Open Sans',sans-serif" }} />
-          <button className="tbtn on" style={{ height: 30, padding: '0 12px', fontSize: 12 }} onClick={save}>{editingId ? 'Update' : 'Add'}</button>
-          <button className="tbtn" style={{ height: 30, padding: '0 10px', fontSize: 12 }} onClick={resetForm}>Cancel</button>
+        <div style={{ marginBottom: 14, background: '#fff', border: '1px solid #d4d4e8', borderRadius: 8, padding: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, marginBottom: 8 }}>
+            <input value={newTask.subject} onChange={(e) => setNewTask((p) => ({ ...p, subject: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter') addTask(); }} placeholder="Subject" autoFocus style={{ padding: '7px 10px', borderRadius: 5, border: '1px solid #d4d4e8', fontSize: 12, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif" }} />
+            <input value={newTask.notes} onChange={(e) => setNewTask((p) => ({ ...p, notes: e.target.value }))} placeholder="Notes" style={{ padding: '7px 10px', borderRadius: 5, border: '1px solid #d4d4e8', fontSize: 12, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif" }} />
+            <input type="date" value={newTask.due} onChange={(e) => setNewTask((p) => ({ ...p, due: e.target.value }))} style={{ padding: '7px 10px', borderRadius: 5, border: '1px solid #d4d4e8', fontSize: 12, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif" }} />
+          </div>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <button className="tbtn" onClick={() => { setAdding(false); setNewTask({ subject: '', notes: '', due: '' }); }} style={{ height: 28, padding: '0 12px', fontSize: 11 }}>Cancel</button>
+            <button className="tbtn on" onClick={addTask} style={{ height: 28, padding: '0 12px', fontSize: 11 }}>Add Task</button>
+          </div>
         </div>
       )}
-      {visible.length === 0 ? (
-        <div style={{ padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center', border: '1px dashed #e2e8f0', borderRadius: 8 }}>
-          {tasks.length === 0 ? 'No tasks yet. Click "+ Task" to add one.' : 'No tasks match this filter.'}
-        </div>
-      ) : (
-        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
-          {visible.map((t, i) => {
-            const done = !!t.completedAt;
-            const hov = hovRow === t.id;
-            return (
-              <div key={t.id} onMouseEnter={() => setHovRow(t.id)} onMouseLeave={() => setHovRow(null)} style={{
-                display: 'flex', alignItems: 'center', gap: 12,
-                padding: '10px 14px 10px 16px',
-                borderTop: i > 0 ? '1px solid #e8eaef' : 'none',
-                background: hov ? '#f8fafc' : (done ? '#fafbfc' : '#fff'),
-              }}>
-                <span onClick={() => toggleDone(t)} title={done ? 'Reopen' : 'Mark done'} style={{
-                  width: 18, height: 18, borderRadius: '50%',
-                  border: '2px solid ' + (done ? '#22c55e' : '#cbd5e1'),
-                  background: done ? '#22c55e' : '#fff',
-                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                  flexShrink: 0, cursor: 'pointer', transition: 'all .15s',
-                }}>
-                  {done && (
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  )}
-                </span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, color: done ? TXTSUB : TXT, fontWeight: 600, textDecoration: done ? 'line-through' : 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {t.title || 'Untitled task'}
-                  </div>
-                  {done
-                    ? <div style={{ fontSize: 10, color: TXTSUB, marginTop: 2 }}>Completed {fmtDue(t.completedAt)}</div>
-                    : (t.dueAt && <div style={{ fontSize: 10, color: TXTSUB, marginTop: 2 }}>Due {fmtDue(t.dueAt)}</div>)}
-                </div>
-                <div style={{ display: 'flex', gap: 4, flexShrink: 0, opacity: hov ? 1 : 0, transition: 'opacity .12s' }}>
-                  <button className="aicon" title="Edit" onClick={() => openEdit(t)} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Edit" size={12} /></button>
-                  <button className="aicon aicon-danger" title="Delete" onClick={() => del(t)} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Trash" size={12} /></button>
-                </div>
-              </div>
-            );
-          })}
+
+      <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+          <colgroup>
+            <col style={{ width: 40 }} /><col style={{ width: '22%' }} /><col /><col style={{ width: 130 }} /><col style={{ width: 120 }} /><col style={{ width: 120 }} /><col style={{ width: 76 }} />
+          </colgroup>
+          <thead><tr>
+            <th style={TH} />
+            <th style={TH}>Subject</th>
+            <th style={TH}>Notes</th>
+            <th style={{ ...TH, cursor: 'pointer' }} onClick={() => sort('status')}>Status<SortIc k="status" /></th>
+            <th style={{ ...TH, cursor: 'pointer' }} onClick={() => sort('due')}>Due Date<SortIc k="due" /></th>
+            <th style={TH}>Completed</th>
+            <th style={TH} />
+          </tr></thead>
+          <tbody>
+            {isLoading && <tr><td colSpan={7} style={{ padding: 32, textAlign: 'center', color: TXTSUB, fontSize: 12 }}>Loading…</td></tr>}
+            {!isLoading && filtered.map((t, i) => {
+              const bg = i % 2 === 0 ? '#fff' : '#f9fafb';
+              return (
+                <tr key={t.id} style={{ background: bg }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f8f9ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = bg; }}>
+                  <td style={{ ...TD, textAlign: 'center', padding: '10px 4px' }}>
+                    <div onClick={() => toggleDone(t.id, t.done)} title={t.done ? 'Reopen' : 'Mark done'} style={{ width: 16, height: 16, borderRadius: 3, border: t.done ? '2px solid #818cf8' : '2px solid #cbd5e1', background: t.done ? '#818cf8' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', margin: '0 auto' }}>
+                      {t.done && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
+                    </div>
+                  </td>
+                  <td style={TD}><span onClick={() => { setEditId(t.id); setEditData({ subject: t.subject, notes: t.notes, due: t.due }); }} style={{ color: 'var(--primary)', fontWeight: 500, cursor: 'pointer' }}>{t.subject || 'Untitled task'}</span></td>
+                  <td style={{ ...TD, color: TXT }}>{t.notes || ''}</td>
+                  <td style={TD}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div style={{ width: 10, height: 10, borderRadius: 2, background: sDot(t), flexShrink: 0 }} />
+                      <span style={{ fontSize: 12, color: t.done ? TXTSUB : TXT }}>{t.done ? 'Done' : 'To Do'}</span>
+                    </div>
+                  </td>
+                  <td style={{ ...TD, fontSize: 12, color: TXT }}>{t.due ? fmtD(t.due) : '—'}</td>
+                  <td style={{ ...TD, fontSize: 12, color: TXTSUB }}>{t.completed ? fmtD(t.completed) : '—'}</td>
+                  <td style={{ ...TD, padding: '10px 10px 10px 4px' }}>
+                    <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
+                      <button className="aicon" title="Edit" onClick={() => { setEditId(t.id); setEditData({ subject: t.subject, notes: t.notes, due: t.due }); }} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Edit" size={11} /></button>
+                      <button className="aicon aicon-danger" title="Delete" onClick={() => del(t.id)} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Trash" size={11} /></button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+            {!isLoading && filtered.length === 0 && <tr><td colSpan={7} style={{ padding: 40, textAlign: 'center', color: TXTSUB, fontSize: 12 }}>No tasks</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      {editId && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setEditId(null)}>
+          <div style={{ background: '#fff', borderRadius: 10, padding: 24, width: 420, boxShadow: '0 16px 48px rgba(0,0,0,.2)' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: TXTNAME, marginBottom: 16 }}>Edit Task</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <input value={editData.subject} onChange={(e) => setEditData((p) => ({ ...p, subject: e.target.value }))} placeholder="Subject" autoFocus style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid #d4d4e8', fontSize: 13, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif" }} />
+              <input value={editData.notes} onChange={(e) => setEditData((p) => ({ ...p, notes: e.target.value }))} placeholder="Notes" style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid #d4d4e8', fontSize: 13, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif" }} />
+              <input type="date" value={editData.due} onChange={(e) => setEditData((p) => ({ ...p, due: e.target.value }))} style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid #d4d4e8', fontSize: 13, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif" }} />
+            </div>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
+              <button className="tbtn" onClick={() => setEditId(null)} style={{ height: 32, padding: '0 14px' }}>Cancel</button>
+              <button className="tbtn on" onClick={saveEdit} style={{ height: 32, padding: '0 16px' }}>Save</button>
+            </div>
+          </div>
         </div>
       )}
     </div>
