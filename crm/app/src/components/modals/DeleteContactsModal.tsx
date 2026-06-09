@@ -66,7 +66,7 @@ export default function DeleteContactsModal({ contactCount, groupCount, onDelete
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 1300, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', background: 'rgba(0,0,0,.35)', paddingTop: 'max(16px, calc(50vh - 180px))' }} onClick={onClose}>
       <div style={{ width: 400, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', overflow: 'visible' }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ background: '#ef4444', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8, borderRadius: '12px 12px 0 0' }}>
+        <div style={{ background: 'var(--danger)', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8, borderRadius: '12px 12px 0 0' }}>
           {icon}
           <span style={{ fontSize: 13, fontWeight: 700, color: '#fff', letterSpacing: '.5px', textTransform: 'uppercase' }}>{title}</span>
           <div style={{ marginLeft: 'auto', cursor: 'pointer', color: 'rgba(255,255,255,.85)', display: 'flex', borderRadius: 4, padding: 2 }} onMouseEnter={(e) => { e.currentTarget.style.color = '#fff'; e.currentTarget.style.background = 'rgba(255,255,255,.15)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,.85)'; e.currentTarget.style.background = 'transparent'; }} onClick={onClose}><Ic name="X" size={15} /></div>
@@ -76,7 +76,7 @@ export default function DeleteContactsModal({ contactCount, groupCount, onDelete
             {tabs.map((t, idx, arr) => {
               const a = tab === t.key;
               return (
-                <div key={t.key} onClick={() => setTab(t.key)} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '12px 8px', cursor: 'pointer', fontSize: 10, fontWeight: a ? 700 : 600, color: a ? '#ef4444' : '#64748b', background: a ? '#fef2f2' : '#eceef2', letterSpacing: '.3px', textTransform: 'uppercase', transition: 'all .15s', borderRight: idx < arr.length - 1 ? '1px solid #b0b8c4' : 'none', gap: 6, lineHeight: 1 }} onMouseEnter={(e) => { if (!a) e.currentTarget.style.background = '#e2e5eb'; }} onMouseLeave={(e) => { if (!a) e.currentTarget.style.background = '#eceef2'; }}>
+                <div key={t.key} onClick={() => setTab(t.key)} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '12px 8px', cursor: 'pointer', fontSize: 10, fontWeight: a ? 700 : 600, color: a ? 'var(--danger)' : '#64748b', background: a ? '#fef2f2' : '#eceef2', letterSpacing: '.3px', textTransform: 'uppercase', transition: 'all .15s', borderRight: idx < arr.length - 1 ? '1px solid #b0b8c4' : 'none', gap: 6, lineHeight: 1 }} onMouseEnter={(e) => { if (!a) e.currentTarget.style.background = '#e2e5eb'; }} onMouseLeave={(e) => { if (!a) e.currentTarget.style.background = '#eceef2'; }}>
                   <Ic name={t.icon} size={13} />{t.label}
                 </div>
               );
@@ -84,13 +84,13 @@ export default function DeleteContactsModal({ contactCount, groupCount, onDelete
           </div>
         )}
         <div style={{ padding: '20px 24px', textAlign: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 12 }}><div style={{ fontSize: 12, fontWeight: 700, color: '#ef4444', letterSpacing: '.3px' }}>{label}</div></div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 12 }}><div style={{ fontSize: 12, fontWeight: 700, color: 'var(--danger)', letterSpacing: '.3px' }}>{label}</div></div>
           <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>{question}</div>
           <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>{note}</div>
         </div>
         <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-          <button style={btn} onMouseEnter={(e) => { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = '#5a52e0'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d5d9e2'; }} onClick={onClose}>No</button>
-          <button style={btn} onMouseEnter={(e) => { e.currentTarget.style.background = '#ef4444'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = '#ef4444'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d5d9e2'; }} onClick={onYes}>Yes</button>
+          <button style={btn} onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d5d9e2'; }} onClick={onClose}>No</button>
+          <button style={btn} onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--danger)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--danger)'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d5d9e2'; }} onClick={onYes}>Yes</button>
         </div>
       </div>
     </div>

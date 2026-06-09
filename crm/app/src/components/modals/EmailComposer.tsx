@@ -4,7 +4,7 @@
 // Triggers from: any QuickActions "Email" pick across the app.
 //
 // What's preserved:
-//  • Purple header (#5a52e0) with "New Email" / "Reply" title
+//  • Purple header (var(--primary)) with "New Email" / "Reply" title
 //    centered on the contact's name, same as the original
 //  • Field rows: To / Cc (toggle) / Subject — same single-line
 //    look, same fl/fi style, .42px min-height row
@@ -145,7 +145,7 @@ export default function EmailComposer({
       }} onClick={(e) => e.stopPropagation()}>
         {/* Header */}
         <div style={{
-          background: '#5a52e0', padding: '16px 18px',
+          background: 'var(--primary)', padding: '16px 18px',
           display: 'flex', alignItems: 'center',
           flexShrink: 0, position: 'relative', WebkitFontSmoothing: 'antialiased',
         }}>
@@ -248,12 +248,12 @@ export default function EmailComposer({
           </div>
           <button onClick={doSend} style={{
             height: 34, padding: '0 22px', borderRadius: 6,
-            border: '1px solid #5a52e0', background: '#5a52e0',
+            border: '1px solid var(--primary)', background: 'var(--primary)',
             fontSize: 12, fontWeight: 700, color: '#fff',
             cursor: 'pointer', letterSpacing: '.4px', textTransform: 'uppercase', transition: 'all .15s',
           }}
             onMouseEnter={(e) => { e.currentTarget.style.background = '#4940c8'; e.currentTarget.style.borderColor = '#4940c8'; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.borderColor = '#5a52e0'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.borderColor = 'var(--primary)'; }}
           >Send</button>
         </div>
       </div>

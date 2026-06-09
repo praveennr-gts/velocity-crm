@@ -71,7 +71,7 @@ export default function Login() {
           value={password} onChange={(e) => setPassword(e.target.value)}
           style={{ padding: '10px 12px', border: '1px solid #d4d4e8', borderRadius: 6, fontSize: 13, outline: 'none' }}
         />
-        {err && <div style={{ fontSize: 12, color: '#ef4444' }}>{err}</div>}
+        {err && <div style={{ fontSize: 12, color: 'var(--danger)' }}>{err}</div>}
         <button type="submit" className="modal-save-btn" disabled={busy} style={{ marginTop: 8 }}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
@@ -90,7 +90,7 @@ export default function Login() {
               type="button" onClick={devLogin}
               style={{
                 height: 36, borderRadius: 6, border: '1px solid #d4d4e8',
-                background: '#fff', fontSize: 13, fontWeight: 600, color: '#5a52e0',
+                background: '#fff', fontSize: 13, fontWeight: 600, color: 'var(--primary)',
                 cursor: 'pointer', fontFamily: "'Open Sans',sans-serif",
                 transition: 'all .15s',
               }}

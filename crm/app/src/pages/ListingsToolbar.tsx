@@ -22,7 +22,7 @@ import { LISTING_TYPE_OPTIONS, LISTING_BED_OPTIONS, LISTING_BATH_OPTIONS } from 
 export type RangeVal = '' | { min: number; max: number };
 
 const CHKSVG = (
-  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
+  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" strokeWidth="3" style={{ stroke: 'var(--primary)' }}><polyline points="20 6 9 17 4 12" /></svg>
 );
 
 // ── Range constants + text/normalize helpers (listings.jsx:36-49) ──────────
@@ -365,7 +365,7 @@ function ListingLocationField({ values, onChange }: { values: string[]; onChange
     filteredItems.forEach(([loc]) => {
       const c = findCoords(loc, parent); if (!c) return;
       const checked = values.includes(loc);
-      const html = '<div style="width:26px;height:26px;border-radius:6px;border:2px solid #5a52e0;background:' + (checked ? '#5a52e0' : '#fff') + ';box-shadow:0 2px 4px rgba(15,23,32,.25);display:flex;align-items:center;justify-content:center;cursor:pointer;">' + (checked ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : '') + '</div>';
+      const html = '<div style="width:26px;height:26px;border-radius:6px;border:2px solid var(--primary);background:' + (checked ? 'var(--primary)' : '#fff') + ';box-shadow:0 2px 4px rgba(15,23,32,.25);display:flex;align-items:center;justify-content:center;cursor:pointer;">' + (checked ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : '') + '</div>';
       const icon = L.divIcon({ className: 'loc-pin', html, iconSize: [26, 26], iconAnchor: [13, 13] });
       const m = L.marker(c, { icon }).addTo(mapRef.current!);
       m.on('click', () => toggleValue(loc));

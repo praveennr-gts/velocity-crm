@@ -38,7 +38,7 @@ export default class ErrorBoundary extends Component<Props, State> {
               width: 48, height: 48, borderRadius: '50%',
               background: '#fef2f2', marginBottom: 16,
             }}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: 'var(--danger)' }}>
                 <circle cx="12" cy="12" r="10"/>
                 <line x1="12" y1="8" x2="12" y2="12"/>
                 <line x1="12" y1="16" x2="12.01" y2="16"/>
@@ -54,7 +54,7 @@ export default class ErrorBoundary extends Component<Props, State> {
               onClick={() => this.setState({ error: null })}
               style={{
                 padding: '8px 20px', borderRadius: 6, border: 'none',
-                background: '#5a52e0', color: '#fff', fontSize: 13,
+                background: 'var(--primary)', color: '#fff', fontSize: 13,
                 fontWeight: 600, cursor: 'pointer',
               }}
             >

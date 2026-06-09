@@ -284,7 +284,7 @@ export default function ContactDetail() {
     return (
       <div style={{ padding: 40, color: TXTSUB, fontSize: 13 }}>
         <h2 style={{ marginBottom: 8, color: TXTNAME }}>Contact not found</h2>
-        <p><a href="#/contacts" onClick={(e) => { e.preventDefault(); nav('/contacts'); }} style={{ color: '#5a52e0', cursor: 'pointer' }}>← Back to Contacts</a></p>
+        <p><a href="#/contacts" onClick={(e) => { e.preventDefault(); nav('/contacts'); }} style={{ color: 'var(--primary)', cursor: 'pointer' }}>← Back to Contacts</a></p>
       </div>
     );
   }
@@ -948,7 +948,7 @@ function TabPlaceholder({ tab }: { tab: string }) {
         <div style={{
           display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
           width: 48, height: 48, borderRadius: '50%',
-          background: '#eef0ff', marginBottom: 16, color: '#5a52e0',
+          background: '#eef0ff', marginBottom: 16, color: 'var(--primary)',
         }}>
           <Ic name={tabDef?.icon || 'HelpCircle'} size={22} />
         </div>
@@ -961,7 +961,7 @@ function TabPlaceholder({ tab }: { tab: string }) {
           letterSpacing: '.5px', fontWeight: 600,
         }}>Ports next</div>
         <div style={{ marginTop: 4, fontSize: 11, color: TXTSUB }}>
-          For full functionality, use the original app at <span style={{ color: '#5a52e0', fontWeight: 600 }}>localhost:8000</span>.
+          For full functionality, use the original app at <span style={{ color: 'var(--primary)', fontWeight: 600 }}>localhost:8000</span>.
         </div>
       </div>
     </div>
@@ -1101,7 +1101,7 @@ function ClickableSocialIcon({ type, onClick }: { type: SocialType; onClick: () 
           padding: 2, borderRadius: 4,
           transition: 'background .12s',
         }}>
-        <SocialIcon type={type} color={hov ? '#5a52e0' : '#b0b8c4'} />
+        <SocialIcon type={type} color={hov ? 'var(--primary)' : '#b0b8c4'} />
       </span>
     </Tip>
   );
@@ -1295,12 +1295,12 @@ function PersonGroupCard({
             <AV name={person.name} size={26} style={{ marginRight: 8 }} color={avatarColor} />
             <span style={{
               ...HDR_LBL,
-              color: personMenuActive ? '#5a52e0' : HDR_LBL.color,
+              color: personMenuActive ? 'var(--primary)' : HDR_LBL.color,
               transition: 'color .15s',
               whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0,
             }}>{(person.name || '').toUpperCase()}</span>
             <Ic name="ChevronDown" size={11} style={{
-              color: '#5a52e0', marginLeft: 4, flexShrink: 0,
+              color: 'var(--primary)', marginLeft: 4, flexShrink: 0,
               opacity: personMenuActive ? 1 : 0,
               transform: personMenuOpen ? 'rotate(180deg)' : 'none',
               transition: 'opacity .15s, transform .15s',
@@ -1331,13 +1331,13 @@ function PersonGroupCard({
                 </div>
                 <div onClick={() => { setPersonMenuOpen(false); onDelete(); }} style={{
                   display: 'flex', alignItems: 'center', gap: 8,
-                  padding: '10px 16px', fontSize: 12, color: '#ef4444', cursor: 'pointer',
+                  padding: '10px 16px', fontSize: 12, color: 'var(--danger)', cursor: 'pointer',
                   transition: 'background .12s',
                 }}
                   onMouseEnter={(e) => { e.currentTarget.style.background = '#fef2f2'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
                   <div style={{ width: 22, display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
-                    <Ic name="Trash" size={13} style={{ color: '#ef4444' }} />
+                    <Ic name="Trash" size={13} style={{ color: 'var(--danger)' }} />
                   </div>
                   <span>{isPrimary ? 'Delete Contact' : 'Delete Person'}</span>
                 </div>
@@ -1365,8 +1365,8 @@ function PersonGroupCard({
                 onMouseEnter={(e) => {
                   const span = e.currentTarget.querySelector('span');
                   const sv = e.currentTarget.querySelector('svg');
-                  if (span) (span as HTMLElement).style.color = '#5a52e0';
-                  if (sv) (sv as SVGElement).style.color = '#5a52e0';
+                  if (span) (span as HTMLElement).style.color = 'var(--primary)';
+                  if (sv) (sv as SVGElement).style.color = 'var(--primary)';
                 }}
                 onMouseLeave={(e) => {
                   if (roleMenuOpen) return;
@@ -1377,11 +1377,11 @@ function PersonGroupCard({
                 }}>
                 <span style={{
                   fontSize: 11, fontWeight: 600,
-                  color: roleMenuOpen ? '#5a52e0' : (role ? '#94a3b8' : '#c0c8d4'),
+                  color: roleMenuOpen ? 'var(--primary)' : (role ? '#94a3b8' : '#c0c8d4'),
                   whiteSpace: 'nowrap', transition: 'color .12s',
                 }}>{role || 'Relationship'}</span>
                 <Ic name="ChevronDown" size={11} style={{
-                  color: roleMenuOpen ? '#5a52e0' : '#94a3b8',
+                  color: roleMenuOpen ? 'var(--primary)' : '#94a3b8',
                   transform: roleMenuOpen ? 'rotate(180deg)' : 'none',
                   transition: 'transform .15s,color .12s', flexShrink: 0,
                 }} />
@@ -1429,7 +1429,7 @@ function PersonGroupCard({
                     <div
                       style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 16px', height: 34, cursor: 'pointer', fontSize: 12, fontWeight: 400, color: '#94a3b8', background: '#f9fafb', boxSizing: 'border-box' }}
                       onClick={(e) => { e.preventDefault(); e.stopPropagation(); setRoleMenuOpen(false); if (onManageRoles) onManageRoles(); }}
-                      onMouseEnter={(e) => { e.currentTarget.style.color = '#5a52e0'; }}
+                      onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; }}
                       onMouseLeave={(e) => { e.currentTarget.style.color = '#94a3b8'; }}>
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" /></svg>
                       <span style={{ fontSize: 12, lineHeight: 1 }}>Manage</span>
@@ -1574,7 +1574,7 @@ function EyeToggle({ active, title, onClick }: { active: boolean; title: string;
             }}
             onMouseEnter={(e) => {
               const sv = e.currentTarget.querySelector('svg');
-              if (sv && !active) (sv as SVGElement).style.color = '#5a52e0';
+              if (sv && !active) (sv as SVGElement).style.color = 'var(--primary)';
             }}
             onMouseLeave={(e) => {
               const sv = e.currentTarget.querySelector('svg');
@@ -1608,7 +1608,7 @@ function SwapArrowBtn({ dir, onClick }: { dir: 'up' | 'down'; onClick: () => voi
           }}
           onMouseEnter={(e) => {
             const sv = e.currentTarget.querySelector('svg');
-            if (sv) (sv as SVGElement).style.color = '#5a52e0';
+            if (sv) (sv as SVGElement).style.color = 'var(--primary)';
           }}
           onMouseLeave={(e) => {
             const sv = e.currentTarget.querySelector('svg');
@@ -1776,7 +1776,7 @@ function CardRow({ bg, label, value, onSave, adornment, placeholder, last, right
       // style in crm/js/detail-page.jsx. Without it, the active row
       // has no visual indicator beyond the text-color change, which
       // reads as too subtle.
-      outline: editing ? '2px solid #5a52e0' : 'none',
+      outline: editing ? '2px solid var(--primary)' : 'none',
       outlineOffset: '-1px',
       // While the FLIP animation is mid-swap, the value cell is
       // translated up to 42px out of its row. We bump z-index so it
@@ -2111,7 +2111,7 @@ function EventsTab({ activities }: { activities: ActivityRow[] }) {
                 <div style={{
                   width: 32, height: 32, borderRadius: 6,
                   background: isUpcoming ? '#eef0ff' : '#f1f5f9',
-                  color: isUpcoming ? '#5a52e0' : TXTSUB,
+                  color: isUpcoming ? 'var(--primary)' : TXTSUB,
                   display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
                 }}>
                   <ActIc type={e.t} size={14} />
@@ -2147,12 +2147,12 @@ function EventsTab({ activities }: { activities: ActivityRow[] }) {
 // ProcessStatus codes (mailer drip_email_queue.status):
 //   0=ReadyToProcess  3=Preparing  2=Processing  10=Sending  1=Sent  -1=Failed
 function dripStatusLabel(dripStatus: number, contactStatus: number): { label: string; color: string } {
-  if (contactStatus === -1)         return { label: 'Failed',    color: '#ef4444' };
-  if (dripStatus === 1)             return { label: 'Sent',      color: '#22c55e' };
+  if (contactStatus === -1)         return { label: 'Failed',    color: 'var(--danger)' };
+  if (dripStatus === 1)             return { label: 'Sent',      color: 'var(--success)' };
   if (dripStatus === -1)            return { label: 'Cancelled', color: '#94a3b8' };
-  if (contactStatus === 1)          return { label: 'Delivered', color: '#22c55e' };
-  if ([10, 2, 3].includes(dripStatus)) return { label: 'Active', color: '#5a52e0' };
-  return                                   { label: 'Pending',   color: '#f59e0b' };
+  if (contactStatus === 1)          return { label: 'Delivered', color: 'var(--success)' };
+  if ([10, 2, 3].includes(dripStatus)) return { label: 'Active', color: 'var(--primary)' };
+  return                                   { label: 'Pending',   color: 'var(--warning)' };
 }
 
 function CampaignsTab({ contactId }: { contactId: string }) {
@@ -2180,7 +2180,7 @@ function CampaignsTab({ contactId }: { contactId: string }) {
   const SortIc = ({ k }: { k: typeof sortKey }) => {
     const active = sortKey === k;
     return (
-      <span style={{ display: 'inline-flex', marginLeft: 3, color: active ? '#5a52e0' : '#c0c8d4', verticalAlign: 'middle' }}>
+      <span style={{ display: 'inline-flex', marginLeft: 3, color: active ? 'var(--primary)' : '#c0c8d4', verticalAlign: 'middle' }}>
         <Ic name="ChevronDown" size={11} style={{ transform: active && sortDir === 'desc' ? 'none' : (active ? 'rotate(180deg)' : 'none') }} />
       </span>
     );
@@ -2222,7 +2222,7 @@ function CampaignsTab({ contactId }: { contactId: string }) {
               const bg = i % 2 === 0 ? '#fff' : '#f9fafb';
               return (
                 <tr key={r.id} style={{ background: bg }}>
-                  <td style={TD}><span style={{ color: '#5a52e0', fontWeight: 500 }}>{r.name}</span></td>
+                  <td style={TD}><span style={{ color: 'var(--primary)', fontWeight: 500 }}>{r.name}</span></td>
                   <td style={{ ...TD, fontSize: 12, color: TXT }}>{fmtD(r.enrolledAt)}</td>
                   <td style={{ ...TD, fontSize: 12, color: TXT, textAlign: 'center' }}>{r.emailsSent}</td>
                   <td style={{ ...TD, fontSize: 12, color: TXT, textAlign: 'center' }}>{r.opens}</td>
@@ -2249,8 +2249,8 @@ function CampaignsTab({ contactId }: { contactId: string }) {
 // use the .NET API stage names (Prospect / Active / Under Contract /
 // Closed Won / Closed Lost) with colour-coded backgrounds.
 const DEAL_STAGE_COLORS: Record<string, string> = {
-  Prospect: '#64748b', Active: '#3b82f6', 'Under Contract': '#5a52e0',
-  'Closed Won': '#22c55e', 'Closed Lost': '#ef4444',
+  Prospect: '#64748b', Active: '#3b82f6', 'Under Contract': 'var(--primary)',
+  'Closed Won': 'var(--success)', 'Closed Lost': 'var(--danger)',
 };
 const DEAL_STAGES = ['Prospect', 'Active', 'Under Contract', 'Closed Won', 'Closed Lost'];
 
@@ -2353,7 +2353,7 @@ function DealsTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
               const stageColor = DEAL_STAGE_COLORS[d.stage] ?? '#64748b';
               return (
                 <tr key={d.id} style={{ background: i % 2 === 0 ? '#fff' : '#f9fafb' }}>
-                  <td style={TD}><span style={{ color: '#5a52e0', fontWeight: 500 }}>{d.title}</span></td>
+                  <td style={TD}><span style={{ color: 'var(--primary)', fontWeight: 500 }}>{d.title}</span></td>
                   <td style={{ ...TD, fontSize: 12, fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{fmtMoney(d.value)}</td>
                   <td style={TD}>
                     <span style={{ display: 'inline-block', padding: '3px 9px', borderRadius: 12, background: stageColor + '20', color: stageColor, fontSize: 11, fontWeight: 600 }}>{d.stage}</span>
@@ -2469,7 +2469,7 @@ function ActivityTab({ activities }: { activities: ActivityRow[] }) {
           {label}
           <span className="th-arrow" style={{
             display: 'inline-flex',
-            color: active ? '#5a52e0' : '#cbd5e1',
+            color: active ? 'var(--primary)' : '#cbd5e1',
             transform: active && sortDir === 'desc' ? 'rotate(180deg)' : '',
             opacity: active ? 1 : 0,
           }}><Ic name="ChevronDown" size={11} /></span>
@@ -2724,8 +2724,8 @@ function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
               }}>
                 <span onClick={() => { if (!done) complete(t); }} style={{
                   width: 18, height: 18, borderRadius: '50%',
-                  border: '2px solid ' + (done ? '#22c55e' : '#cbd5e1'),
-                  background: done ? '#22c55e' : '#fff',
+                  border: '2px solid ' + (done ? 'var(--success)' : '#cbd5e1'),
+                  background: done ? 'var(--success)' : '#fff',
                   display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                   flexShrink: 0, marginTop: 2,
                   cursor: done ? 'default' : 'pointer', transition: 'all .15s',
@@ -2876,7 +2876,7 @@ function TagsTab({ tags, allTags, contactId, onUpdate }: {
           {tags.map((t) => (
             <span key={t} style={{
               display: 'inline-flex', alignItems: 'center', gap: 6,
-              padding: '6px 12px', background: '#eef0ff', color: '#5a52e0',
+              padding: '6px 12px', background: '#eef0ff', color: 'var(--primary)',
               borderRadius: 14, fontSize: 12, fontWeight: 600,
               border: '1px solid #c7d2fe',
             }}>
@@ -2887,10 +2887,10 @@ function TagsTab({ tags, allTags, contactId, onUpdate }: {
                   display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                   width: 16, height: 16, borderRadius: '50%',
                   background: 'transparent', cursor: 'pointer',
-                  color: '#5a52e0', transition: 'background .15s',
+                  color: 'var(--primary)', transition: 'background .15s',
                 }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#5a52e0'; }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--primary)'; }}
               >
                 <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
                   <line x1="18" y1="6" x2="6" y2="18" />

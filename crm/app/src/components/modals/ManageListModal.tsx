@@ -140,14 +140,14 @@ export default function ManageListModal({
   const FULL_H = HEADER_H + FULL_LIST_H + FOOTER_H;
   const FIELD_S: React.CSSProperties = { display: 'flex', alignItems: 'center', height: 32, background: '#fff', borderRadius: 5, overflow: 'hidden', border: '1px solid #d4d4e8', transition: 'border-color .3s' };
   const ICN_S = (active: boolean): React.CSSProperties => ({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: IW, cursor: active ? 'pointer' : 'default', color: active ? '#b0b8c8' : '#d4d4e8', transition: 'color .12s', flexShrink: 0 });
-  const DUP_STYLE: React.CSSProperties = { position: 'relative', background: '#ef4444', borderRadius: 4, padding: '4px 10px', fontSize: 10, fontWeight: 600, color: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,.15)', lineHeight: 1.3 };
-  const DUP_ARR_DN: React.CSSProperties = { position: 'absolute', left: '50%', transform: 'translateX(-50%)', bottom: -5, borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderTop: '5px solid #ef4444' };
+  const DUP_STYLE: React.CSSProperties = { position: 'relative', background: 'var(--danger)', borderRadius: 4, padding: '4px 10px', fontSize: 10, fontWeight: 600, color: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,.15)', lineHeight: 1.3 };
+  const DUP_ARR_DN: React.CSSProperties = { position: 'absolute', left: '50%', transform: 'translateX(-50%)', bottom: -5, borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderTop: '5px solid var(--danger)' };
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.35)', display: 'flex', justifyContent: 'center', zIndex: zIndex || 1000, padding: 24 }} onClick={guardClose}>
       <div ref={cardRef} style={{ borderRadius: 12, width: '100%', maxWidth: 230, boxShadow: '0 20px 60px rgba(0,0,0,.2)', display: 'flex', flexDirection: 'column', background: '#fff', alignSelf: 'flex-start', marginTop: `calc(50vh - ${FULL_H / 2}px)` }} onClick={(e) => e.stopPropagation()}>
         {/* Header */}
-        <div style={{ background: '#5a52e0', padding: '16px 18px', display: 'flex', alignItems: 'center', flexShrink: 0, position: 'relative', borderRadius: '12px 12px 0 0', WebkitFontSmoothing: 'antialiased' }}>
+        <div style={{ background: 'var(--primary)', padding: '16px 18px', display: 'flex', alignItems: 'center', flexShrink: 0, position: 'relative', borderRadius: '12px 12px 0 0', WebkitFontSmoothing: 'antialiased' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Ic name={icon || 'Settings'} size={16} style={{ color: '#fff' }} />
             <span style={{ fontSize: 12, fontWeight: 700, color: '#fff', letterSpacing: '.3px', textTransform: 'uppercase' }}>{title}</span>
@@ -168,9 +168,9 @@ export default function ManageListModal({
                 // Edit-in-place: row keeps its height, the field gets a purple
                 // outline (matching ContactForm's active-row treatment). No
                 // cancel icon — Escape / blur cancels, the check commits.
-                <div style={{ display: 'flex', alignItems: 'center', padding: '10px 18px', gap: IG, background: '#fff', outline: '1px solid #5a52e0', outlineOffset: '-1px', position: 'relative' }}>
+                <div style={{ display: 'flex', alignItems: 'center', padding: '10px 18px', gap: IG, background: '#fff', outline: '1px solid var(--primary)', outlineOffset: '-1px', position: 'relative' }}>
                   <input value={editVal} onChange={(e) => { setEditVal(e.target.value); setDupMsg(null); }} onKeyDown={(e) => { if (e.key === 'Enter') commitEdit(item, editVal); if (e.key === 'Escape') cancelEdit(); }} onBlur={() => { setTimeout(cancelEdit, 150); }} autoFocus style={{ flex: 1, border: 'none', outline: 'none', fontSize: 12, padding: 0, background: 'transparent', color: '#334155', fontFamily: "'Open Sans',sans-serif", minWidth: 0 }} />
-                  {changed && <span style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#b0b8c8', transition: 'color .12s' }} onMouseDown={(e) => e.preventDefault()} onMouseEnter={(e) => { e.currentTarget.style.color = '#5a52e0'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c8'; }} onClick={() => commitEdit(item, editVal)}>{CHKICON}</span>}
+                  {changed && <span style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#b0b8c8', transition: 'color .12s' }} onMouseDown={(e) => e.preventDefault()} onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c8'; }} onClick={() => commitEdit(item, editVal)}>{CHKICON}</span>}
                 </div>
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', padding: '10px 18px', fontSize: 12, color: '#a0a8b8', gap: IG, transition: 'background .15s, opacity .15s', ...(editing ? { opacity: .45, pointerEvents: 'none' } : {}) }}
@@ -187,8 +187,8 @@ export default function ManageListModal({
                     // Edit + delete grouped with a tighter gap so edit sits a
                     // hair closer to delete (the row's IG gap stays for text).
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
-                      <span className="ml-ic" style={{ opacity: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#b0b8c8', transition: 'color .12s, opacity .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = '#5a52e0'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c8'; }} onClick={() => { setEditing(item); setEditVal(item); setDupMsg(null); cancelAdd(); }}>{PENCIL}</span>
-                      <span className="ml-ic" style={{ opacity: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#b0b8c8', transition: 'color .12s, opacity .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = '#ef4444'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c8'; }} onClick={() => { setConfirm(item); setReassignTo(''); }}>{TRASH}</span>
+                      <span className="ml-ic" style={{ opacity: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#b0b8c8', transition: 'color .12s, opacity .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c8'; }} onClick={() => { setEditing(item); setEditVal(item); setDupMsg(null); cancelAdd(); }}>{PENCIL}</span>
+                      <span className="ml-ic" style={{ opacity: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#b0b8c8', transition: 'color .12s, opacity .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--danger)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c8'; }} onClick={() => { setConfirm(item); setReassignTo(''); }}>{TRASH}</span>
                     </span>
                   )}
                 </div>
@@ -203,7 +203,7 @@ export default function ManageListModal({
         <div style={{ borderTop: '1px solid #d4d4e8', padding: LP, background: '#e6e9f0', borderRadius: '0 0 12px 12px', position: 'relative', overflow: 'visible', transition: 'opacity .15s', ...(editing ? { opacity: .45, pointerEvents: 'none' } : {}) }}>
           <div ref={addRef} style={FIELD_S}>
             <input value={nv} onChange={(e) => { setNv(e.target.value); setDupMsg(null); }} placeholder={addFoc ? '' : placeholderText} onFocus={() => { if (!editing) setAddFoc(true); }} onBlur={() => { if (!nv) setAddFoc(false); }} onKeyDown={(e) => { if (e.key === 'Enter') doAdd(); if (e.key === 'Escape') { cancelAdd(); (e.target as HTMLInputElement).blur(); } }} disabled={!!editing} style={{ flex: 1, border: 'none', outline: 'none', fontSize: 12, padding: '0 10px', background: '#fff', color: '#334155', fontFamily: "'Open Sans',sans-serif", minWidth: 0 }} />
-            {nv.trim() && <span style={{ ...ICN_S(true), cursor: 'pointer' }} onMouseEnter={(e) => { e.currentTarget.style.color = '#5a52e0'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c8'; }} onClick={doAdd}>{ADDPLUS}</span>}
+            {nv.trim() && <span style={{ ...ICN_S(true), cursor: 'pointer' }} onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c8'; }} onClick={doAdd}>{ADDPLUS}</span>}
           </div>
         </div>
       </div>

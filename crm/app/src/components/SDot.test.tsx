@@ -11,7 +11,7 @@ describe('SDot', () => {
     const { container } = render(<SDot status="Hot" />);
     const dot = container.querySelector('span');
     expect(dot).not.toBeNull();
-    expect(dot?.style.background).toBe('rgb(239, 68, 68)'); // #ef4444 normalized
+    expect(dot?.style.background).toBe('rgb(239, 68, 68)'); // var(--danger) normalized
   });
 
   it('uses the muted fallback color for an unknown status', () => {

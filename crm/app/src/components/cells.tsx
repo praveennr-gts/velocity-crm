@@ -34,7 +34,7 @@ const ICON_MUTE = '#b0b8c4';
 // Re-declared here (not imported) so this file is self-contained — the
 // originals live as module-scope constants in crm/js/ui.jsx.
 const CHKSVG = (
-  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="3">
+  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" strokeWidth="3" style={{ stroke: 'var(--primary)' }}>
     <polyline points="20 6 9 17 4 12" />
   </svg>
 );
@@ -253,7 +253,7 @@ export function MultiCell({
         display: 'flex', alignItems: 'center', gap: 8, padding: '0 10px',
         height: compact ? 32 : 34, cursor: 'pointer', fontSize: 12, color: TXTSUB,
       }}
-        onMouseEnter={(e) => { e.currentTarget.style.color = '#5a52e0'; }}
+        onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; }}
         onMouseLeave={(e) => { e.currentTarget.style.color = TXTSUB; }}
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setO(false); onManageClick(); }}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
@@ -384,7 +384,7 @@ export function SourceCell({
   const foot = onManageClick ? (
     <div style={footStyle}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 10px', height: compact ? 32 : 34, cursor: 'pointer', fontSize: 12, color: TXTSUB }}
-           onMouseEnter={(e) => { e.currentTarget.style.color = '#5a52e0'; }}
+           onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; }}
            onMouseLeave={(e) => { e.currentTarget.style.color = TXTSUB; }}
            onClick={(e) => { e.preventDefault(); e.stopPropagation(); setO(false); onManageClick(); }}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>

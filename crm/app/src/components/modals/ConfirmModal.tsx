@@ -37,9 +37,9 @@ export default function ConfirmModal({
     return () => document.removeEventListener('keydown', h);
   }, [open, onClose]);
   if (!open) return null;
-  const headerBg = destructive ? '#ef4444' : '#5a52e0';
-  const noHover  = destructive ? '#5a52e0' : '#ef4444';
-  const yesHover = destructive ? '#ef4444' : '#5a52e0';
+  const headerBg = destructive ? 'var(--danger)' : 'var(--primary)';
+  const noHover  = destructive ? 'var(--primary)' : 'var(--danger)';
+  const yesHover = destructive ? 'var(--danger)' : 'var(--primary)';
   return (
     <div style={{
       position: 'fixed', inset: 0, zIndex: zIndex ?? 400,
@@ -77,7 +77,7 @@ export default function ConfirmModal({
           {itemName && (
             <div style={{
               fontSize: 12, fontWeight: 700,
-              color: destructive ? '#ef4444' : '#5a52e0',
+              color: destructive ? 'var(--danger)' : 'var(--primary)',
               letterSpacing: '.3px', marginBottom: 12,
             }}>{itemName}</div>
           )}
