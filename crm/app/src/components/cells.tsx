@@ -270,10 +270,7 @@ export function MultiCell({
         <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen}>
           {icon && <Ic name={icon} size={13} style={{ color: values.length ? (o ? TXTSUB : ICON_MUTE) : PH, flexShrink: 0 }} />}
           {values.length > 0
-            ? <span style={{ flex: 1, display: 'flex', alignItems: 'baseline', minWidth: 0 }}>
-                <span style={{ fontSize: 12, color: TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{values[0]}</span>
-                {values.length > 1 && <span style={{ flexShrink: 0, fontSize: 11, fontWeight: 600, color: '#94a3b8', marginLeft: 4 }}>+{values.length - 1}</span>}
-              </span>
+            ? <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: TXT }}><FmtMulti items={values} /></span>
             : <span style={{ flex: 1, fontSize: 12, color: PH, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{placeholder}</span>}
           <span className="arr" style={{ color: '#94a3b8', flexShrink: 0, display: 'inline-flex' }}><Ic name="ChevronDown" size={12} /></span>
         </div>
