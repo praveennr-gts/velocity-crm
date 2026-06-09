@@ -27,7 +27,7 @@ export default function ListingDetail() {
   if (isError || !listing)
     return (
       <div style={{ padding: 40 }}>
-        <div style={{ color: '#ef4444', marginBottom: 12 }}>Listing not found.</div>
+        <div style={{ color: 'var(--danger)', marginBottom: 12 }}>Listing not found.</div>
         <button className="vbtn" onClick={() => navigate('/listings')}>← Back to Listings</button>
       </div>
     );
@@ -79,7 +79,7 @@ export default function ListingDetail() {
                   onClick={() => setPhoto(i)}
                   style={{
                     width: 100, height: 66, objectFit: 'cover', borderRadius: 6,
-                    cursor: 'pointer', border: i === photo ? '2px solid #5a52e0' : '2px solid transparent',
+                    cursor: 'pointer', border: i === photo ? '2px solid var(--primary)' : '2px solid transparent',
                   }}
                 />
               ))}
@@ -94,7 +94,7 @@ export default function ListingDetail() {
           {[addr?.street, addr?.city, addr?.stateAbbr, addr?.zip].filter(Boolean).join(', ') || id}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <span style={{ fontSize: 24, fontWeight: 800, color: '#5a52e0' }}>{fmtPrice(price?.value)}</span>
+          <span style={{ fontSize: 24, fontWeight: 800, color: 'var(--primary)' }}>{fmtPrice(price?.value)}</span>
           {meta?.marketStatus != null && (
             <span style={{ padding: '3px 10px', borderRadius: 12, background: '#f1f5f9', fontSize: 12, fontWeight: 600, color: TXTSUB }}>
               {String(meta.marketStatus)}
@@ -118,7 +118,7 @@ export default function ListingDetail() {
           </div>
           {media?.virtualTour && (
             <a href={media.virtualTour} target="_blank" rel="noreferrer"
-              style={{ display: 'inline-block', marginTop: 8, fontSize: 13, color: '#5a52e0' }}>
+              style={{ display: 'inline-block', marginTop: 8, fontSize: 13, color: 'var(--primary)' }}>
               Virtual Tour →
             </a>
           )}

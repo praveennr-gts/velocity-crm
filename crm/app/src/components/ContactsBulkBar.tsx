@@ -58,7 +58,7 @@ export default function ContactsBulkBar({
     { key: 'delete', label: 'Delete', icon: 'Trash', sz: 16 },
   ];
   return (
-    <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 1100, padding: '18px 34px', background: '#1A1A1A', borderTop: '2px solid #5a52e0', display: 'flex', alignItems: 'center', gap: 16 }}>
+    <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 1100, padding: '18px 34px', background: '#1A1A1A', borderTop: '2px solid var(--primary)', display: 'flex', alignItems: 'center', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
         <div style={{ minWidth: 24, height: 24, borderRadius: 999, background: 'var(--brand-gold)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 7px', fontSize: 11, fontWeight: 700, color: '#1A1A1A', lineHeight: 1 }}>{count}</div>
         <span style={{ fontSize: 11, fontWeight: 700, color: '#fff', letterSpacing: '.04em', textTransform: 'uppercase' }}>Contacts</span>
@@ -71,9 +71,9 @@ export default function ContactsBulkBar({
               onClick={() => setModal(a.key)}
               style={{ height: 36, minWidth: 132, padding: '0 14px', borderRadius: 5, border: '1px solid #414141', background: '#1A1A1A', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', cursor: 'pointer', transition: 'all .15s' }}
               onMouseEnter={(e) => { e.currentTarget.style.background = '#000'; e.currentTarget.style.color = 'var(--brand-gold)'; const svg = e.currentTarget.querySelector('.bulk-ic svg') as SVGElement | null; if (svg) svg.style.color = 'var(--brand-gold)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = '#1A1A1A'; e.currentTarget.style.color = '#fff'; const svg = e.currentTarget.querySelector('.bulk-ic svg') as SVGElement | null; if (svg) svg.style.color = '#818cf8'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = '#1A1A1A'; e.currentTarget.style.color = '#fff'; const svg = e.currentTarget.querySelector('.bulk-ic svg') as SVGElement | null; if (svg) svg.style.color = 'var(--icon-indigo)'; }}
             >
-              <span className="bulk-ic" style={{ display: 'flex', alignItems: 'center' }}><Ic name={a.icon} size={a.sz} style={{ color: '#818cf8' }} /></span>
+              <span className="bulk-ic" style={{ display: 'flex', alignItems: 'center' }}><Ic name={a.icon} size={a.sz} style={{ color: 'var(--icon-indigo)' }} /></span>
               <span>{a.label}</span>
             </button>
           </div>

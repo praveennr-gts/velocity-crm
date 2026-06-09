@@ -122,7 +122,7 @@ export function CfLinkSearch({
     return (
       <div className="fdd" style={{ flex: 1, minWidth: 0 }}>
         <div className="ftrig" style={{ gap: 8 }}>
-          <Ic name="Search" size={15} style={{ color: '#818cf8', flexShrink: 0 }} />
+          <Ic name="Search" size={15} style={{ color: 'var(--icon-indigo)', flexShrink: 0 }} />
           <span style={{ fontSize: 12, color: TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>{linkContact.name}</span>
           <span className="fclear" onClick={(e) => { e.stopPropagation(); onClear(); }}><Ic name="X" size={14} /></span>
         </div>
@@ -133,7 +133,7 @@ export function CfLinkSearch({
     <div className="fdd" ref={r} style={{ flex: 1, minWidth: 0 }}>
       <div className={'ftrig' + (sh ? ' open' : '')} style={{ cursor: 'text' }} onClick={() => setO(true)}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
-          <Ic name="Search" size={15} style={{ color: '#818cf8' }} />
+          <Ic name="Search" size={15} style={{ color: 'var(--icon-indigo)' }} />
           <input
             value={q}
             onChange={(e) => { setQ(e.target.value); setO(true); }}

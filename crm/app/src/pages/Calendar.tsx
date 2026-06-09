@@ -35,8 +35,8 @@ export default function Calendar() {
   const TYPE_COLORS: Record<string, TypeColor> = {
     Email:   { bg: '#dbeafe', dot: '#3b82f6', text: '#1e40af' }, // blue
     Call:    { bg: '#d1fae5', dot: '#10b981', text: '#065f46' }, // green
-    Tour:    { bg: '#fef3c7', dot: '#f59e0b', text: '#92400e' }, // amber
-    Meeting: { bg: '#ede9fe', dot: '#5a52e0', text: '#4c1d95' }, // brand purple
+    Tour:    { bg: '#fef3c7', dot: 'var(--warning)', text: '#92400e' }, // amber
+    Meeting: { bg: '#ede9fe', dot: 'var(--primary)', text: '#4c1d95' }, // brand purple
     Text:    { bg: '#cffafe', dot: '#06b6d4', text: '#155e75' }, // cyan
     Task:    { bg: '#f1f5f9', dot: '#64748b', text: '#334155' }, // slate
   };
@@ -185,7 +185,7 @@ export default function Calendar() {
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <button
             onClick={toggleAll}
-            style={{ height: 30, padding: '0 12px', borderRadius: 6, border: allOn ? '1px solid #5a52e0' : '1px solid #d4d4e8', background: allOn ? '#5a52e0' : '#fff', color: allOn ? '#fff' : TXTNAME, fontSize: 11.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', transition: 'all .15s' }}
+            style={{ height: 30, padding: '0 12px', borderRadius: 6, border: allOn ? '1px solid var(--primary)' : '1px solid #d4d4e8', background: allOn ? 'var(--primary)' : '#fff', color: allOn ? '#fff' : TXTNAME, fontSize: 11.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', transition: 'all .15s' }}
           >
             {allOn ? 'All' : (allOff ? 'None' : 'Mixed')}
           </button>
@@ -236,8 +236,8 @@ export default function Calendar() {
                       style={{ borderRight: di < 6 ? '1px solid #d5d9e2' : 'none', background: cell.isToday ? '#f5f3ff' : (cell.inMonth ? '#fff' : '#fafbfd'), display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden', position: 'relative' }}
                     >
                       <div style={{ padding: '6px 8px 4px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <span style={{ fontSize: 12, fontWeight: cell.isToday ? 700 : (cell.inMonth ? 600 : 400), color: cell.isToday ? '#5a52e0' : (cell.inMonth ? TXTNAME : '#cbd5e1'), letterSpacing: cell.isToday ? '.3px' : 0 }}>{cell.date.getDate()}</span>
-                        {cell.isToday && <span style={{ fontSize: 8.5, fontWeight: 700, color: '#5a52e0', letterSpacing: '.5px', textTransform: 'uppercase' }}>Today</span>}
+                        <span style={{ fontSize: 12, fontWeight: cell.isToday ? 700 : (cell.inMonth ? 600 : 400), color: cell.isToday ? 'var(--primary)' : (cell.inMonth ? TXTNAME : '#cbd5e1'), letterSpacing: cell.isToday ? '.3px' : 0 }}>{cell.date.getDate()}</span>
+                        {cell.isToday && <span style={{ fontSize: 8.5, fontWeight: 700, color: 'var(--primary)', letterSpacing: '.5px', textTransform: 'uppercase' }}>Today</span>}
                       </div>
                       <div style={{ padding: '0 4px 4px', display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
                         {visible.map((ev, i) => <EventChip key={ev.id || i} ev={ev} />)}

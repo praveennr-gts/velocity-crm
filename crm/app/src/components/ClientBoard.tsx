@@ -299,7 +299,7 @@ export default function ClientBoard(props: ClientBoardProps) {
             <div style={{ padding: 20, textAlign: 'center', fontSize: 11, color: '#c0c8d0' }}>{searching ? 'No matches' : 'No contacts'}</div>
           ) : vis.map(renderCard)}
           {tot > 15 && !open && (
-            <button onClick={() => setExp((p) => ({ ...p, [lane.key]: true }))} style={{ background: 'none', border: 'none', color: '#5a52e0', fontSize: 11, fontWeight: 600, cursor: 'pointer', padding: 8, width: '100%' }}>Show {tot - 15} more</button>
+            <button onClick={() => setExp((p) => ({ ...p, [lane.key]: true }))} style={{ background: 'none', border: 'none', color: 'var(--primary)', fontSize: 11, fontWeight: 600, cursor: 'pointer', padding: 8, width: '100%' }}>Show {tot - 15} more</button>
           )}
         </div>
       </div>

@@ -8,10 +8,10 @@ import { Ic, ActIc } from '../components/Ic';
 
 // Portfolio-status color config — pill / dot colors per saved-listing status.
 export const PFLIO_CFG: Record<string, { c: string; bg?: string }> = {
-  'Interested': { c: '#f59e0b', bg: '#fef3c7' },
-  'Go Tour':    { c: '#22c55e', bg: '#dcfce7' },
+  'Interested': { c: 'var(--warning)', bg: '#fef3c7' },
+  'Go Tour':    { c: 'var(--success)', bg: '#dcfce7' },
   'Suggested':  { c: '#f97316', bg: '#ffedd5' },
-  'Toured':     { c: '#8b5cf6', bg: '#ede9fe' },
+  'Toured':     { c: 'var(--violet)', bg: '#ede9fe' },
   'Contracted': { c: '#3b82f6', bg: '#dbeafe' },
 };
 

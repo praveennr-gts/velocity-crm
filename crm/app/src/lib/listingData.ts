@@ -19,10 +19,10 @@ export interface Listing {
 }
 
 export const PFLIO_CFG: Record<string, { c: string; bg: string }> = {
-  Interested:      { c: '#f59e0b', bg: '#fef3c7' },
-  'Go Tour':       { c: '#22c55e', bg: '#dcfce7' },
+  Interested:      { c: 'var(--warning)', bg: '#fef3c7' },
+  'Go Tour':       { c: 'var(--success)', bg: '#dcfce7' },
   Suggested:       { c: '#f97316', bg: '#ffedd5' },
-  Toured:          { c: '#8b5cf6', bg: '#ede9fe' },
+  Toured:          { c: 'var(--violet)', bg: '#ede9fe' },
   Contracted:      { c: '#3b82f6', bg: '#dbeafe' },
   'Not Interested':{ c: '#94a3b8', bg: '#f1f5f9' },
   Uninterested:    { c: '#94a3b8', bg: '#f1f5f9' },
@@ -46,11 +46,11 @@ export const LAIC_TO_TYPE: Record<string, string> = {
 };
 
 export const LST_STAT_CLR: Record<string, string> = {
-  Listed:   '#22c55e',
-  Contract: '#f59e0b',
-  Reduced:  '#ef4444',
+  Listed:   'var(--success)',
+  Contract: 'var(--warning)',
+  Reduced:  'var(--danger)',
   Increased:'#3b82f6',
-  Pending:  '#8b5cf6',
+  Pending:  'var(--violet)',
   Sold:     '#64748b',
 };
 

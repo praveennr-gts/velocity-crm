@@ -37,7 +37,7 @@ import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_LEADS, SEED_INBOX, isDemoMode, mer
 const IcUser     = <CanonicalIc name="TabUser"  size={14} />;
 const IcMail     = <CanonicalIc name="Mail"     size={14} />;
 const IcCalendar = <CanonicalIc name="Calendar" size={14} />;
-// Globe defaults to the muted #818cf8 (icS) used for field icons elsewhere;
+// Globe defaults to the muted var(--icon-indigo) (icS) used for field icons elsewhere;
 // inside the StatCard's colored strip it must be white like the other pill
 // icons (which use fill/stroke currentColor → the wrapper's #fff). Force white.
 const IcGlobe    = <CanonicalIc name="Globe"    size={14} style={{ color: '#fff' }} />;
@@ -381,17 +381,17 @@ export default function Dashboard() {
           mirror that intent — Active Clients section filter wiring
           + smooth-scroll to inbox/schedule. */}
       <div style={{ display: 'flex', gap: 32 }}>
-        <StatCard icon={IcUser}     color="#22c55e" value={s.newClients}       label="New Clients"
+        <StatCard icon={IcUser}     color="var(--success)" value={s.newClients}       label="New Clients"
           onClick={() => { document.querySelector('[data-section="active-clients"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
-        <StatCard icon={IcUser}     color="#f59e0b" value={s.warm}             label="Warm Clients"
+        <StatCard icon={IcUser}     color="var(--warning)" value={s.warm}             label="Warm Clients"
           onClick={() => { document.querySelector('[data-section="active-clients"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
-        <StatCard icon={IcUser}     color="#ef4444" value={s.hot}              label="Hot Clients"
+        <StatCard icon={IcUser}     color="var(--danger)" value={s.hot}              label="Hot Clients"
           onClick={() => { document.querySelector('[data-section="active-clients"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
         <StatCard icon={IcMail}     color="#06b6d4" value={s.inbox}            label="Unread Inbox"
           onClick={() => { document.querySelector('[data-section="inbox"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
         <StatCard icon={IcCalendar} color="#3b82f6" value={s.scheduledToday}   label="Schedule"
           onClick={() => { document.querySelector('[data-section="schedule"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
-        <StatCard icon={IcGlobe}    color="#5a52e0" value={s.agentWebsite}     label="Agent Website"
+        <StatCard icon={IcGlobe}    color="var(--primary)" value={s.agentWebsite}     label="Agent Website"
           onClick={() => { /* No-op placeholder — matches the original */ }} />
         <StatCard icon={IcHome} iconSize={17} color="#14b8a6" value={s.propertyWebsites} label="Property Website"
           onClick={() => { /* No-op placeholder — matches the original */ }} />

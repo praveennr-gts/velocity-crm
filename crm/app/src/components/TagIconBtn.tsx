@@ -94,14 +94,14 @@ export default function TagIconBtn({ contact, allTags, onUpdate, onAddTag }: Tag
         <div ref={ddRef} style={{
           position: 'fixed', ...pos,
           width: 230, background: '#fff', borderRadius: 10,
-          boxShadow: '0 12px 32px rgba(0,0,0,.15), 0 0 0 1px rgba(90,82,224,.08)',
+          boxShadow: '0 12px 32px rgba(0,0,0,.15), 0 0 0 1px rgba(var(--primary-rgb),.08)',
           filter: 'drop-shadow(0 6px 10px rgba(0,0,0,.18))',
           zIndex: 200, overflow: 'hidden',
           display: 'flex', flexDirection: 'column',
         }} onClick={(e) => e.stopPropagation()}>
           {/* Header */}
           <div style={{
-            background: '#5a52e0', padding: '10px 14px',
+            background: 'var(--primary)', padding: '10px 14px',
             display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0,
           }}>
             {TAG_ICON}
@@ -151,7 +151,7 @@ export default function TagIconBtn({ contact, allTags, onUpdate, onAddTag }: Tag
                   <div style={{
                     width: 14, height: 14, borderRadius: 3,
                     border: on ? '1.5px solid #a5b4fc' : '1.5px solid #cbd5e1',
-                    background: on ? '#5a52e0' : '#fff',
+                    background: on ? 'var(--primary)' : '#fff',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     flexShrink: 0,
                   }}>

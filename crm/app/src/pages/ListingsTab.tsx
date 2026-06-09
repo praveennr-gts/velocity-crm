@@ -302,7 +302,7 @@ function LstFilter({
           display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 10px',
           border: '1px solid ' + (hasValue ? '#a5b4fc' : '#d5d9e2'), borderRadius: 6,
           background: hasValue ? '#eef0ff' : '#fff', cursor: 'pointer', fontSize: 12,
-          color: hasValue ? '#5a52e0' : '#94a3b8', fontWeight: hasValue ? 600 : 400,
+          color: hasValue ? 'var(--primary)' : '#94a3b8', fontWeight: hasValue ? 600 : 400,
           whiteSpace: 'nowrap', userSelect: 'none',
         }}
         onClick={() => setOpen(!open)}>
@@ -333,11 +333,11 @@ function LstFilter({
                   else { onChange(o); setOpen(false); }
                 }}>
                 {variant === 'multiSelect' && (
-                  <div style={{ width: 13, height: 13, border: '1px solid ' + (active ? '#5a52e0' : '#d1d5db'), borderRadius: 3, background: active ? '#5a52e0' : '#fff', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ width: 13, height: 13, border: '1px solid ' + (active ? 'var(--primary)' : '#d1d5db'), borderRadius: 3, background: active ? 'var(--primary)' : '#fff', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     {active && <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round"><polyline points="20 6 9 17 4 12" /></svg>}
                   </div>
                 )}
-                <span style={{ color: active ? '#5a52e0' : TXT, fontWeight: active ? 600 : 400 }}>{o}</span>
+                <span style={{ color: active ? 'var(--primary)' : TXT, fontWeight: active ? 600 : 400 }}>{o}</span>
               </div>
             );
           })}
@@ -412,9 +412,9 @@ function SavedSearchSelect({ value, onChange, searches, onApply, onDelete }: {
   return (
     <div ref={ref} style={{ position: 'relative' }}>
       <div
-        style={{ display: 'flex', alignItems: 'center', gap: 6, height: 30, padding: '0 10px', border: '1px solid #d5d9e2', borderRadius: 6, background: '#fff', cursor: 'pointer', fontSize: 12, color: value ? '#5a52e0' : TXTSUB, userSelect: 'none' }}
+        style={{ display: 'flex', alignItems: 'center', gap: 6, height: 30, padding: '0 10px', border: '1px solid #d5d9e2', borderRadius: 6, background: '#fff', cursor: 'pointer', fontSize: 12, color: value ? 'var(--primary)' : TXTSUB, userSelect: 'none' }}
         onClick={() => setOpen(!open)}>
-        <svg width="12" height="12" viewBox="0 0 24 24" fill={value ? '#5a52e0' : 'none'} stroke={value ? '#5a52e0' : '#94a3b8'} strokeWidth="2" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill={value ? 'var(--primary)' : 'none'} stroke={value ? 'var(--primary)' : '#94a3b8'} strokeWidth="2" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
         {value || 'Saved Searches'}
         <Ic name="ChevronDown" size={11} style={{ color: '#94a3b8' }} />
       </div>
@@ -428,7 +428,7 @@ function SavedSearchSelect({ value, onChange, searches, onApply, onDelete }: {
                 onClick={() => { onChange(s.callString); onApply(s); setOpen(false); }}>
                 {s.callString}
               </span>
-              <span style={{ fontSize: 11, color: '#5a52e0', cursor: 'pointer' }}
+              <span style={{ fontSize: 11, color: 'var(--primary)', cursor: 'pointer' }}
                 onClick={(e) => { e.stopPropagation(); onApply(s); setOpen(false); }}>Apply</span>
               <span style={{ fontSize: 11, color: TXTSUB, cursor: 'pointer' }}
                 onClick={(e) => { e.stopPropagation(); onDelete(s); }}>×</span>
@@ -497,7 +497,7 @@ function LiveSavedSearchesPanel({
   };
 
   const containerS: React.CSSProperties = { background: '#fef9e7', border: '1px solid var(--brand-gold)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 12, color: '#475569' };
-  const titleS: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: '#5a52e0', letterSpacing: .5, textTransform: 'uppercase', marginRight: 8 };
+  const titleS: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: 'var(--primary)', letterSpacing: .5, textTransform: 'uppercase', marginRight: 8 };
 
   if (loading) return <div style={containerS}><span style={titleS}>Saved Searches</span><span style={{ color: '#94a3b8' }}>Loading…</span></div>;
   if (error) return <div style={{ ...containerS, background: '#fef2f2', borderColor: '#fca5a5' }}><span style={titleS}>Saved Searches</span><span style={{ color: '#b91c1c' }}>{error}</span> <span style={{ cursor: 'pointer', textDecoration: 'underline', marginLeft: 8 }} onClick={refresh}>retry</span></div>;
@@ -517,12 +517,12 @@ function LiveSavedSearchesPanel({
         {searches.map((s) => (
           <span key={s.id} style={chipS}>
             <span style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.callString}</span>
-            <span style={{ color: '#5a52e0', cursor: 'pointer' }} onClick={() => !busy && applySearch(s)}>Apply</span>
+            <span style={{ color: 'var(--primary)', cursor: 'pointer' }} onClick={() => !busy && applySearch(s)}>Apply</span>
             <span style={{ color: '#94a3b8', cursor: 'pointer' }} onClick={() => !busy && deleteSearch(s)}>×</span>
           </span>
         ))}
         <span style={{ flex: 1 }} />
-        <span style={{ padding: '4px 10px', background: '#5a52e0', color: '#fff', borderRadius: 14, fontSize: 11, fontWeight: 600, cursor: 'pointer', opacity: busy ? .6 : 1 }} onClick={() => !busy && saveCurrent()}>+ Save Current</span>
+        <span style={{ padding: '4px 10px', background: 'var(--primary)', color: '#fff', borderRadius: 14, fontSize: 11, fontWeight: 600, cursor: 'pointer', opacity: busy ? .6 : 1 }} onClick={() => !busy && saveCurrent()}>+ Save Current</span>
       </div>
     </div>
   );
@@ -536,7 +536,7 @@ function LivePortfolioPanel({ contact, hookData }: {
   const { loading, error, account, savedListings, refresh } = hookData;
   const statusCounts = savedListings.reduce((m: Record<string, number>, l) => { const k = l.status || ''; m[k] = (m[k] || 0) + 1; return m; }, {});
   const containerS: React.CSSProperties = { background: '#fef9e7', border: '1px solid var(--brand-gold)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 12, color: '#475569' };
-  const titleS: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: '#5a52e0', letterSpacing: .5, textTransform: 'uppercase', marginRight: 8 };
+  const titleS: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: 'var(--primary)', letterSpacing: .5, textTransform: 'uppercase', marginRight: 8 };
   const pillS: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', background: '#fff', border: '1px solid #d5d9e2', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#475569', marginRight: 4, marginBottom: 4 };
 
   if (loading) return <div style={containerS}><span style={titleS}>Live Portfolio</span><span style={{ color: '#94a3b8' }}>Loading…</span></div>;
@@ -545,7 +545,7 @@ function LivePortfolioPanel({ contact, hookData }: {
     <div style={containerS}>
       <span style={titleS}>Live Portfolio</span>
       <span>{contact?.email ? <>No Portfolio account found for <b>{contact.email}</b>. They haven&apos;t registered on a Portfolio website yet.</> : <>No email — Portfolio accounts are matched by email.</>}</span>
-      <span style={{ cursor: 'pointer', textDecoration: 'underline', marginLeft: 8, color: '#5a52e0' }} onClick={refresh}>refresh</span>
+      <span style={{ cursor: 'pointer', textDecoration: 'underline', marginLeft: 8, color: 'var(--primary)' }} onClick={refresh}>refresh</span>
     </div>
   );
   return (
@@ -556,7 +556,7 @@ function LivePortfolioPanel({ contact, hookData }: {
         {Object.entries(statusCounts).map(([s, c]) => <span key={s} style={{ ...pillS, background: '#f5f3ff' }}>{s}: {c}</span>)}
         <span style={{ flex: 1 }} />
         <span style={{ fontSize: 10, color: '#94a3b8' }}>user {account.idUser}…</span>
-        <span style={{ cursor: 'pointer', textDecoration: 'underline', marginLeft: 8, color: '#5a52e0', fontSize: 11 }} onClick={refresh}>refresh</span>
+        <span style={{ cursor: 'pointer', textDecoration: 'underline', marginLeft: 8, color: 'var(--primary)', fontSize: 11 }} onClick={refresh}>refresh</span>
       </div>
     </div>
   );
@@ -662,8 +662,8 @@ function ListingDetailOverlay({ listing, imgIdx, onClose, contact, onLogActivity
               <div style={{ position: 'relative' }}>
                 <HActBtn label="Actions" ic={actMenu ? 'X' : 'Activity'} active={actMenu} onClick={() => setActMenu((v) => !v)} />
                 {actMenu && (
-                  <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, background: '#fff', borderRadius: 10, boxShadow: '0 12px 32px rgba(0,0,0,.15), 0 0 0 1px rgba(90,82,224,.08)', filter: 'drop-shadow(0 6px 10px rgba(0,0,0,.18))', zIndex: 200, width: 130, overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
-                    <div style={{ background: '#5a52e0', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                  <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, background: '#fff', borderRadius: 10, boxShadow: '0 12px 32px rgba(0,0,0,.15), 0 0 0 1px rgba(var(--primary-rgb),.08)', filter: 'drop-shadow(0 6px 10px rgba(0,0,0,.18))', zIndex: 200, width: 130, overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
+                    <div style={{ background: 'var(--primary)', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>
                       <span style={{ fontSize: 11, fontWeight: 700, color: '#fff', letterSpacing: '.3px', textTransform: 'uppercase' }}>Actions</span>
                     </div>
@@ -776,7 +776,7 @@ function BulkPaneShell({ title, icon, contact, selectedListings, onRemove, onClo
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', zIndex: 2000, display: 'flex', pointerEvents: 'none' }}>
       <div style={{ width: 'min(680px,100vw)', height: '100%', background: '#f4f6fb', boxShadow: '18px 0 48px rgba(15,23,32,.2)', display: 'flex', flexDirection: 'column', pointerEvents: 'auto' }}>
-        <div style={{ background: '#5a52e0', padding: '0 18px', height: 52, display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+        <div style={{ background: 'var(--primary)', padding: '0 18px', height: 52, display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
           <Ic name={icon} size={14} style={{ color: '#fff' }} />
           <span style={{ fontSize: 13, fontWeight: 700, color: '#fff', textTransform: 'uppercase', letterSpacing: '.3px' }}>{title}</span>
           <span style={{ flex: 1 }} />
@@ -814,7 +814,7 @@ function BulkPaneShell({ title, icon, contact, selectedListings, onRemove, onClo
 function ListingsBulkBar({ count, onClear, onAction }: {
   count: number; onClear: () => void; onAction: (key: string) => void;
 }) {
-  const BB = '#1A1A1A', BBD = '#000', BBB = '#414141', BAC = 'var(--brand-gold)', BIC = '#818cf8';
+  const BB = '#1A1A1A', BBD = '#000', BBB = '#414141', BAC = 'var(--brand-gold)', BIC = 'var(--icon-indigo)';
   const actions: Array<{ key: string; label: string; icon: string; sz: number }> = [
     { key: 'suggest', label: 'Suggest', icon: 'ThumbsUp', sz: 15 },
     { key: 'email', label: 'Email', icon: 'Mail', sz: 15 },
@@ -873,7 +873,7 @@ function SaveSearchModal({
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }} onClick={onClose}>
       <div style={{ background: '#fff', borderRadius: 12, width: '100%', maxWidth: 400, boxShadow: '0 20px 60px rgba(0,0,0,.2)', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ background: '#5a52e0', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ background: 'var(--primary)', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 8 }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="#fff" stroke="#fff" strokeWidth="2" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
           <span style={{ fontSize: 12, fontWeight: 700, color: '#fff', textTransform: 'uppercase', letterSpacing: '.3px' }}>Save Search</span>
           <span style={{ flex: 1 }} />
@@ -884,7 +884,7 @@ function SaveSearchModal({
           <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus placeholder="Untitled Search"
             style={{ width: '100%', height: 36, border: '1px solid #d4d4e8', borderRadius: 6, padding: '0 12px', fontSize: 13, color: '#334155', outline: 'none', fontFamily: "'Open Sans',sans-serif", boxSizing: 'border-box', marginBottom: 16 }} />
           <div onClick={() => setAlert(!alert)} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', padding: '6px 0', fontSize: 13, color: '#334155' }}>
-            <div style={{ width: 16, height: 16, borderRadius: 3, border: '1px solid ' + (alert ? '#5a52e0' : '#d1d5db'), background: alert ? '#5a52e0' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <div style={{ width: 16, height: 16, borderRadius: 3, border: '1px solid ' + (alert ? 'var(--primary)' : '#d1d5db'), background: alert ? 'var(--primary)' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               {alert && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round"><polyline points="20 6 9 17 4 12" /></svg>}
             </div>
             <span>Activate Email Alert</span>
@@ -892,7 +892,7 @@ function SaveSearchModal({
         </div>
         <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', padding: '0 20px', height: 58, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <button disabled={!title.trim() || busy || !account} onClick={save}
-            style={{ height: 32, padding: '0 20px', borderRadius: 6, border: '1px solid #d5d9e2', background: '#fff', fontSize: 11, fontWeight: 600, color: !title.trim() || busy || !account ? '#cbd5e1' : '#5a52e0', cursor: !title.trim() || busy || !account ? 'not-allowed' : 'pointer', textTransform: 'uppercase', letterSpacing: '.04em' }}>
+            style={{ height: 32, padding: '0 20px', borderRadius: 6, border: '1px solid #d5d9e2', background: '#fff', fontSize: 11, fontWeight: 600, color: !title.trim() || busy || !account ? '#cbd5e1' : 'var(--primary)', cursor: !title.trim() || busy || !account ? 'not-allowed' : 'pointer', textTransform: 'uppercase', letterSpacing: '.04em' }}>
             {busy ? 'Saving…' : 'Save'}
           </button>
         </div>
@@ -961,7 +961,7 @@ function ListingRow({
           {onQuickAction && <QuickActions contact={contact} onAction={onQuickAction} />}
           <div className="aicon" title="Message" onClick={(e) => { e.stopPropagation(); onMessage?.(); }} style={{ position: 'relative' }}>
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" /></svg>
-            {unread ? <span style={{ position: 'absolute', top: -3, right: -3, width: 9, height: 9, borderRadius: '50%', background: '#ef4444', border: '1.5px solid #fff' }} /> : null}
+            {unread ? <span style={{ position: 'absolute', top: -3, right: -3, width: 9, height: 9, borderRadius: '50%', background: 'var(--danger)', border: '1.5px solid #fff' }} /> : null}
           </div>
           <div className="aicon" title="View on public site" onClick={(e) => { e.stopPropagation(); onViewPublic ? onViewPublic() : onOpenDetail(); }}>
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
@@ -993,8 +993,8 @@ function MapView({ listings }: { listings: Listing[] }) {
         const lat = 40.7128 + Math.sin(i * 2.37 + 0.5) * 0.11;
         const lng = -73.9352 + Math.cos(i * 1.89 + 1.2) * 0.16;
         const price = l.price >= 1000000 ? (Math.round(l.price / 100000) / 10) + 'M' : Math.round(l.price / 1000) + 'K';
-        const icon = L.divIcon({ className: '', html: `<div style="background:var(--primary,#5a52e0);color:#fff;border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;border:2px solid rgba(255,255,255,.85);box-shadow:0 2px 10px rgba(0,0,0,.28);cursor:pointer">${price}</div>`, iconSize: [36, 36], iconAnchor: [18, 18] });
-        L.marker([lat, lng], { icon }).bindPopup(`<b style="font-size:12px">${l.addr}</b><br/><span style="color:#5a52e0;font-weight:600">$${l.price.toLocaleString()}</span><br/><small>${l.beds}bd · ${l.baths}ba · ${l.sqft.toLocaleString()} sqft</small>`).addTo(map);
+        const icon = L.divIcon({ className: '', html: `<div style="background:var(--primary,var(--primary));color:#fff;border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;border:2px solid rgba(255,255,255,.85);box-shadow:0 2px 10px rgba(0,0,0,.28);cursor:pointer">${price}</div>`, iconSize: [36, 36], iconAnchor: [18, 18] });
+        L.marker([lat, lng], { icon }).bindPopup(`<b style="font-size:12px">${l.addr}</b><br/><span style="color:var(--primary);font-weight:600">$${l.price.toLocaleString()}</span><br/><small>${l.beds}bd · ${l.baths}ba · ${l.sqft.toLocaleString()} sqft</small>`).addTo(map);
       });
       mapRef.current = map;
     }, 80);

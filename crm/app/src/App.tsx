@@ -81,7 +81,7 @@ function Placeholder({ name, description, noLegacy }: { name: string; descriptio
           width: 48, height: 48, borderRadius: '50%',
           background: '#eef0ff', marginBottom: 16,
         }}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: 'var(--primary)' }}>
             <circle cx="12" cy="12" r="10" />
             <polyline points="12 6 12 12 16 14" />
           </svg>
@@ -102,7 +102,7 @@ function Placeholder({ name, description, noLegacy }: { name: string; descriptio
               letterSpacing: '.5px', fontWeight: 600,
             }}>Ports next</div>
             <div style={{ marginTop: 4, fontSize: 11, color: '#94a3b8' }}>
-              For full functionality, use the original app at <span style={{ color: '#5a52e0', fontWeight: 600 }}>localhost:8000</span>.
+              For full functionality, use the original app at <span style={{ color: 'var(--primary)', fontWeight: 600 }}>localhost:8000</span>.
             </div>
           </>
         )}

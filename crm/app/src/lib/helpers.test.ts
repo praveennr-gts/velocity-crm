@@ -10,11 +10,11 @@ import {
 
 describe('sColor', () => {
   it('returns tier color for a known status', () => {
-    expect(sColor('Hot')).toBe('#ef4444');
-    expect(sColor('Warm')).toBe('#f59e0b');
+    expect(sColor('Hot')).toBe('var(--danger)');
+    expect(sColor('Warm')).toBe('var(--warning)');
     expect(sColor('Cold')).toBe('#3b82f6');
-    expect(sColor('New')).toBe('#22c55e');
-    expect(sColor('Closed')).toBe('#8b5cf6');
+    expect(sColor('New')).toBe('var(--success)');
+    expect(sColor('Closed')).toBe('var(--violet)');
   });
   it('falls back to muted gray for unknown / empty', () => {
     expect(sColor('')).toBe('#94a3b8');

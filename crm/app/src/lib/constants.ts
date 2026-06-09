@@ -31,11 +31,11 @@ export const TYPES = ['Buyer', 'Seller', 'Renter', 'Landlord'] as const;
 // has floor=null because Closed contacts retain their pre-close score.
 export interface TierDef { min: number; max: number; floor: number | null; color: string; }
 export const TIERS: Record<string, TierDef> = {
-  Hot:    { min: 75, max: 100, floor: 80,   color: '#ef4444' },
-  Warm:   { min: 26, max: 74,  floor: 50,   color: '#f59e0b' },
+  Hot:    { min: 75, max: 100, floor: 80,   color: 'var(--danger)' },
+  Warm:   { min: 26, max: 74,  floor: 50,   color: 'var(--warning)' },
   Cold:   { min: 0,  max: 25,  floor: 15,   color: '#3b82f6' },
-  New:    { min: 40, max: 60,  floor: 50,   color: '#22c55e' },
-  Closed: { min: 0,  max: 100, floor: null, color: '#8b5cf6' },
+  New:    { min: 40, max: 60,  floor: 50,   color: 'var(--success)' },
+  Closed: { min: 0,  max: 100, floor: null, color: 'var(--violet)' },
 };
 
 // ── Activity types / icons ─────────────────────────────────
