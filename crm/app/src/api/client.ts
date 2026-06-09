@@ -168,6 +168,9 @@ export interface ApiTask {
   dueAt: string | null;
   completedAt: string | null;
   contactId: string | null;
+  // Sent by the Task modal's Message field; persisted only once the backend
+  // adds the column (see docs/api/CONTACT_TABS_BACKEND_NEEDS.md).
+  message?: string | null;
 }
 
 export interface ApiDeal {
@@ -257,9 +260,9 @@ export const vDotnetApi = {
     const raw = await dotnetFetch(`/api/tasks${qs.toString() ? '?' + qs.toString() : ''}`);
     return (Array.isArray(raw) ? raw : []) as ApiTask[];
   },
-  createTask: (data: { contactId?: string | null; title: string; dueAt?: string | null }) =>
+  createTask: (data: { contactId?: string | null; title: string; dueAt?: string | null; completedAt?: string | null; message?: string | null }) =>
     dotnetFetch('/api/tasks', { method: 'POST', body: JSON.stringify(data) }) as Promise<ApiTask>,
-  updateTask: (id: string, patch: { title?: string; dueAt?: string | null; completedAt?: string | null }) =>
+  updateTask: (id: string, patch: { title?: string; dueAt?: string | null; completedAt?: string | null; message?: string | null }) =>
     dotnetFetch(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }) as Promise<ApiTask>,
   deleteTask: (id: string) =>
     dotnetFetch(`/api/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
@@ -284,12 +287,22 @@ export const vDotnetApi = {
     if (params.to   !== undefined) qs.set('to',   String(params.to));
     const raw = await dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes${qs.toString() ? '?' + qs.toString() : ''}`);
     const r = raw as { items?: unknown[]; total?: number };
-    return { items: (r?.items ?? []) as ApiContactNote[], total: r?.total ?? 0 };
+    // The .NET notes API returns the text under `content`; normalize to `body`
+    // (what ApiContactNote / the UI expect) so notes render and can be edited.
+    const items = ((r?.items ?? []) as Array<Record<string, unknown>>).map((n) => ({
+      ...n,
+      body: (n.body ?? n.content ?? '') as string,
+    }));
+    return { items: items as unknown as ApiContactNote[], total: r?.total ?? 0 };
   },
   createNote: (contactId: string, body: string) =>
     dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes`, { method: 'POST', body: JSON.stringify({ body }) }) as Promise<ApiContactNote>,
   deleteNote: (contactId: string, noteId: string) =>
     dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes/${encodeURIComponent(noteId)}`, { method: 'DELETE' }),
+  // Edit an existing note (body-only — the backend stores no subject).
+  // Consumes the existing PUT .../notes/:noteId (Fastify notes.ts + .NET).
+  updateNote: (contactId: string, noteId: string, body: string) =>
+    dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes/${encodeURIComponent(noteId)}`, { method: 'PUT', body: JSON.stringify({ body }) }) as Promise<ApiContactNote>,
 
   getCampaigns: async (contactId: string): Promise<ApiContactCampaign[]> => {
     const raw = await dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/campaigns`);
@@ -635,6 +648,14 @@ export const vApi = {
   getLeadStatusDefs:    () => crmFetch('/leads/status-defs')    as Promise<unknown[]>,
   getLeadTypeDefs:      () => crmFetch('/leads/type-defs')      as Promise<unknown[]>,
   getSources: () => crmFetch('/contacts/lookup/sources') as Promise<Array<{ key: string; name: string }>>,
+  // Tag catalog — distinct tag labels across the org. The existing
+  // /contacts/lookup/tags endpoint returns tag-def objects; map to plain
+  // labels for the Tags tab's "Available" column.
+  getTags: async (): Promise<string[]> => {
+    const raw = await crmFetch('/contacts/lookup/tags');
+    const arr = Array.isArray(raw) ? raw : ((raw as { data?: unknown[]; items?: unknown[] }).data ?? (raw as { items?: unknown[] }).items ?? []);
+    return (arr as Array<{ name?: string; key?: string }>).map((t) => t.name ?? t.key ?? '').filter(Boolean).sort();
+  },
   bulkUpdateStatus: async (contactIds: string[], status: string) => {
     await crmFetch('/contacts/bulk/status', { method: 'POST', body: JSON.stringify({ contactIds, status }) });
   },
