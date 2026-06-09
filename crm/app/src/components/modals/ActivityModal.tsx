@@ -76,7 +76,7 @@ const CFGS: Record<string, ActionCfg> = {
   tour:    { label: 'Tour',    headerIc: <ActIc type="Tour" size={22} style={{ color: AM_IC_CLR }} />,    tabs: [['Scheduled', 'Schedule', 'cal'], ['Toured', 'Toured', 'check']],                                       fields: ['date', 'time', 'message', 'listings'], save: 'SAVE' },
   meeting: { label: 'Meeting', headerIc: <ActIc type="Meeting" size={26} style={{ color: AM_IC_CLR }} />, tabs: [['Scheduled', 'Scheduled', 'cal'], ['Attended', 'Attended', 'check'], ['Cancelled', 'Cancelled', 'nope']], fields: ['date', 'time', 'location', 'duration', 'invitees', 'subject', 'message', 'attachments'], save: 'SAVE' },
   sms:     { label: 'Text',    headerIc: <ActIc type="Text" size={22} style={{ color: AM_IC_CLR }} />,    tabs: [['Sent', 'Sent', 'send'], ['Received', 'Received', 'msg'], ['Scheduled', 'Scheduled', 'cal']],          fields: ['date', 'time', 'subject', 'message'], save: 'SEND' },
-  task:    { label: 'Task',    headerIc: <Ic name="CheckSquare" size={22} style={{ color: AM_IC_CLR }} />, tabs: [['New', 'New Task', 'plus'], ['Completed', 'Completed', 'check']],                                      fields: ['taskname', 'date', 'time', 'subject', 'message'], save: 'SAVE' },
+  task:    { label: 'Task',    headerIc: <Ic name="CheckSquare" size={22} style={{ color: AM_IC_CLR }} />, tabs: [['New', 'New Task', 'plus'], ['Completed', 'Completed', 'check']],                                      fields: ['subject', 'date', 'time', 'message'], save: 'SAVE' },
 };
 
 function deriveActivityStatus(sub: string): 'planned' | 'completed' | 'cancelled' {
@@ -206,7 +206,6 @@ export default function ActivityModal({
   const [ms, setMs] = useState<string>(existing ? (existing.m || '') : (prefillMessage || ''));
   const [ls, setLs] = useState<string>(existing ? (existing.l || '') : '');
   const [subj, setSubj] = useState<string>(existing ? (existing.subject || '') : (prefillSubject || ''));
-  const [taskName, setTaskName] = useState('');
   const [loc, setLoc] = useState<string>(existing ? (existing.location || '') : '');
   const [dur, setDur] = useState<number>(existing ? (existing.duration || 30) : 30);
   const [durOpen, setDurOpen] = useState(false);
@@ -299,7 +298,7 @@ export default function ActivityModal({
 
   const doSave = () => {
     const actType = cfg.label;
-    const msgText = ms.trim() || (taskName.trim() ? taskName.trim() : 'Activity logged');
+    const msgText = ms.trim() || (action === 'task' ? '' : 'Activity logged');
     const pid = hasMulti && selPeople.length === 1 ? selPeople[0] : null;
     const parsedD = parseDateText(dtText);
     const parsedT = parseTimeText(tmText);
@@ -346,7 +345,7 @@ export default function ActivityModal({
         <div style={{ display: 'flex', flexShrink: 0, borderBottom: '1px solid #b0b8c4' }}>{cfg.tabs.map((t, idx) => { const a = tab === t[0]; return <div key={t[0]} onClick={() => setTabSwap(t[0])} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '13px 8px', cursor: 'pointer', fontSize: 9.5, fontWeight: a ? 700 : 600, color: a ? BC : TXTSUB, background: a ? '#ede9fe' : '#eceef2', letterSpacing: '.3px', textTransform: 'uppercase', transition: 'all .15s', borderRight: idx < cfg.tabs.length - 1 ? '1px solid #b0b8c4' : 'none', gap: 6 }} onMouseEnter={(e) => { if (!a) e.currentTarget.style.background = '#e2e5eb'; }} onMouseLeave={(e) => { if (!a) e.currentTarget.style.background = '#eceef2'; }}>{mkIc(t[2])}<span>{t[1]}</span></div>; })}</div>
         {/* Body */}
         <div style={{ flex: '1 1 auto', overflow: 'auto', padding: SP, background: '#fafbfc' }}>
-          {hasF('taskname') && <div style={{ marginBottom: SP }}><label style={L}>Task Name</label><input style={I2} value={taskName} onChange={(e) => setTaskName(e.target.value)} placeholder="Enter task name..." /></div>}
+          {action === 'task' && <div style={{ marginBottom: SP }}><label style={L}>Subject</label><input style={I2} value={subj} onChange={(e) => setSubj(e.target.value)} placeholder="Enter subject..." autoFocus /></div>}
           {(hasF('date') || hasF('time')) && (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: SP, position: 'relative' }}>
               {hasF('date') && (
@@ -444,7 +443,7 @@ export default function ActivityModal({
               )}
             </div>
           )}
-          {hasF('subject') && <div style={{ marginBottom: SP }}><label style={L}>Subject</label><input style={I2} value={subj} onChange={(e) => setSubj(e.target.value)} /></div>}
+          {hasF('subject') && action !== 'task' && <div style={{ marginBottom: SP }}><label style={L}>Subject</label><input style={I2} value={subj} onChange={(e) => setSubj(e.target.value)} /></div>}
           {hasF('message') && <div style={{ marginBottom: (hasF('listings') || showFu || hasF('attachments')) ? SP : 0 }}><label style={L}>Message</label><textarea style={{ ...I2, resize: 'none', minHeight: 90 }} value={ms} onChange={(e) => setMs(e.target.value)} /></div>}
           {hasF('invitees') && (() => {
             const meetingContacts: Invitee[] = hasMulti ? sortedPeople.filter((p) => selPeople.includes(p.id)).map((p) => ({ id: p.id, name: p.name || 'Unnamed', email: p.email || '', source: 'contact' as const })) : [{ id: contact.id, name: contact.name || 'Contact', email: contact.email || '', source: 'contact' as const }];

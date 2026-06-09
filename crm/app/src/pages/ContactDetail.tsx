@@ -36,7 +36,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic, ActIc } from '../components/Ic';
 import PhI from '../components/PhI';
 import Toast from '../components/Toast';
-import ActivityModal from '../components/modals/ActivityModal';
+import ActivityModal, { type ActivityRecord } from '../components/modals/ActivityModal';
 import ManageListModal from '../components/modals/ManageListModal';
 import ManageTypeSourceModals from '../components/modals/ManageTypeSourceModals';
 import ContactForm, { type ContactFormResult } from '../components/modals/ContactForm';
@@ -328,6 +328,16 @@ export default function ContactDetail() {
     try {
       await vApi.createActivity(rec);
       setExtraActs((p) => p.filter((a) => a.id !== rec.id));
+      // A logged Task also becomes a real task so it appears in the Tasks tab.
+      if (rec.t === 'Task' && rec.cid) {
+        vDotnetApi.createTask({
+          contactId: rec.cid,
+          title: rec.subject || rec.m || 'Task',
+          dueAt: rec.dt || (rec.d ? rec.d + 'T00:00:00Z' : null),
+          completedAt: rec.sub === 'Completed' ? new Date().toISOString() : null,
+          message: rec.m || null,
+        }).then(() => queryClient.invalidateQueries({ queryKey: ['tasks', rec.cid] })).catch(() => {});
+      }
       refresh();
     } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
   };
@@ -582,8 +592,8 @@ export default function ContactDetail() {
       )}
 
       {/* Tab body */}
-      <div style={(tab === 'listings' || tab === 'portfolio' || tab === 'events' || tab === 'tags')
-        ? { flex: 1, overflow: 'hidden', padding: 0, display: (tab === 'listings' || tab === 'events' || tab === 'tags') ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
+      <div style={(tab === 'listings' || tab === 'portfolio' || tab === 'events' || tab === 'tags' || tab === 'tasks')
+        ? { flex: 1, overflow: 'hidden', padding: 0, display: (tab === 'listings' || tab === 'events' || tab === 'tags' || tab === 'tasks') ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
         : { flex: 1, overflow: 'auto', padding: '28px 28px' }}>
         {tab === 'contact' && isGroup && (() => {
           // Force-distinct avatar colors within the group so two
@@ -728,7 +738,7 @@ export default function ContactDetail() {
         )}
 
         {tab === 'tasks' && (
-          <TasksTab contactId={c.id} onToast={setToastMsg} />
+          <TasksTab contactId={c.id} contactName={(c as ContactRow).name || 'Contact'} onToast={setToastMsg} />
         )}
 
         {tab === 'tags' && (
@@ -2593,7 +2603,7 @@ function ActionFilterChip({ value, onChange, options }: {
 // column + input mirror legacy and are display-only until the backend adds
 // the columns (see docs/api/CONTACT_TABS_BACKEND_NEEDS.md).
 type TaskFilter = 'All' | 'To Do' | 'Done';
-function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: string) => void }) {
+function TasksTab({ contactId, contactName, onToast }: { contactId: string; contactName: string; onToast: (msg: string) => void }) {
   const qc = useQueryClient();
   const { data: tasks = [], isLoading } = useQuery<ApiTask[]>({
     queryKey: ['tasks', contactId],
@@ -2604,10 +2614,8 @@ function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortKey, setSortKey]       = useState<'due' | 'status'>('due');
   const [sortDir, setSortDir]       = useState<'asc' | 'desc'>('asc');
-  const [adding, setAdding]         = useState(false);
-  const [newTask, setNewTask]       = useState({ subject: '', notes: '', due: '' });
-  const [editId, setEditId]         = useState<string | null>(null);
-  const [editData, setEditData]     = useState({ subject: '', notes: '', due: '' });
+  const [modalOpen, setModalOpen]   = useState(false);
+  const [editTask, setEditTask]     = useState<ApiTask | null>(null);
   const filterRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!filterOpen) return;
@@ -2624,7 +2632,7 @@ function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
     done: t.completedAt != null,
     due: t.dueAt ? t.dueAt.slice(0, 10) : '',
     completed: t.completedAt ? t.completedAt.slice(0, 10) : null,
-    notes: (t as { notes?: string }).notes ?? '',
+    message: (t as { message?: string }).message ?? '',
     priority: 'normal',
   }));
   const filtered = rows
@@ -2652,23 +2660,22 @@ function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
       onToast('Task deleted');
     } catch (e) { onToast('Delete failed: ' + (e instanceof Error ? e.message : '')); }
   };
-  const addTask = async () => {
-    if (!newTask.subject.trim()) return;
+  const openAdd     = () => { setEditTask(null); setModalOpen(true); };
+  const openEditRow = (id: string) => { setEditTask(tasks.find((t) => t.id === id) ?? null); setModalOpen(true); };
+  const closeModal  = () => { setModalOpen(false); setEditTask(null); };
+  // Saved from the shared Actions → Task modal (ActivityModal). Map its record
+  // onto the tasks API: Subject → title, Date+Time → dueAt, status → completedAt,
+  // Message → message (sent; persisted once the backend column lands).
+  const saveFromModal = async (rec: ActivityRecord) => {
+    const title = (rec.subject || '').trim() || (rec.m || '').trim() || 'Task';
+    const dueAt = rec.dt || (rec.d ? rec.d + 'T00:00:00Z' : null);
+    const completedAt = rec.sub === 'Completed' ? (editTask?.completedAt ?? new Date().toISOString()) : null;
+    const payload = { title, dueAt, completedAt, message: (rec.m || '').trim() };
     try {
-      await vDotnetApi.createTask({ contactId, title: newTask.subject.trim(), dueAt: newTask.due ? newTask.due + 'T00:00:00Z' : null });
+      if (editTask) await vDotnetApi.updateTask(editTask.id, payload);
+      else          await vDotnetApi.createTask({ contactId, ...payload });
       qc.invalidateQueries({ queryKey: ['tasks', contactId] });
-      setNewTask({ subject: '', notes: '', due: '' });
-      setAdding(false);
-      onToast('Task added');
-    } catch (e) { onToast('Add failed: ' + (e instanceof Error ? e.message : '')); }
-  };
-  const saveEdit = async () => {
-    if (!editId || !editData.subject.trim()) return;
-    try {
-      await vDotnetApi.updateTask(editId, { title: editData.subject.trim(), dueAt: editData.due ? editData.due + 'T00:00:00Z' : null });
-      qc.invalidateQueries({ queryKey: ['tasks', contactId] });
-      setEditId(null);
-      onToast('Task updated');
+      onToast(editTask ? 'Task updated' : 'Task added');
     } catch (e) { onToast('Save failed: ' + (e instanceof Error ? e.message : '')); }
   };
 
@@ -2681,8 +2688,8 @@ function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
   const FILTERS: TaskFilter[] = ['All', 'To Do', 'Done'];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <div style={{ padding: '20px 28px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
         {/* Filter dropdown (left) */}
         <div ref={filterRef} style={{ position: 'relative' }}>
           <div onClick={() => setFilterOpen(!filterOpen)} style={{ height: 30, minWidth: 96, padding: '0 28px 0 10px', fontSize: 12, color: TXTNAME, border: '1px solid #d4d4e8', borderRadius: filterOpen ? '6px 6px 0 0' : 6, background: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', position: 'relative', whiteSpace: 'nowrap', boxSizing: 'border-box' }}>
@@ -2697,26 +2704,13 @@ function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
             </div>
           )}
         </div>
-        {/* Add toggle (right) */}
-        <button className="aicon" title="Add Task" onClick={() => setAdding((v) => !v)} style={{ width: 30, height: 30, cursor: 'pointer', background: adding ? 'var(--primary)' : undefined, borderColor: adding ? 'var(--primary)' : undefined, color: adding ? '#fff' : undefined }}>
-          <Ic name="CheckSquare" size={14} />
+        {/* Add task (right) — purple, consistent with the Add Contact button */}
+        <button className="vbtn on vbtn-add" title="Add Task" onClick={openAdd} style={{ width: 30, height: 30 }}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
         </button>
       </div>
 
-      {adding && (
-        <div style={{ marginBottom: 14, background: '#fff', border: '1px solid #d4d4e8', borderRadius: 8, padding: 14 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, marginBottom: 8 }}>
-            <input value={newTask.subject} onChange={(e) => setNewTask((p) => ({ ...p, subject: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter') addTask(); }} placeholder="Subject" autoFocus style={{ padding: '7px 10px', borderRadius: 5, border: '1px solid #d4d4e8', fontSize: 12, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif" }} />
-            <input value={newTask.notes} onChange={(e) => setNewTask((p) => ({ ...p, notes: e.target.value }))} placeholder="Notes" style={{ padding: '7px 10px', borderRadius: 5, border: '1px solid #d4d4e8', fontSize: 12, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif" }} />
-            <input type="date" value={newTask.due} onChange={(e) => setNewTask((p) => ({ ...p, due: e.target.value }))} style={{ padding: '7px 10px', borderRadius: 5, border: '1px solid #d4d4e8', fontSize: 12, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif" }} />
-          </div>
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-            <button className="tbtn" onClick={() => { setAdding(false); setNewTask({ subject: '', notes: '', due: '' }); }} style={{ height: 28, padding: '0 12px', fontSize: 11 }}>Cancel</button>
-            <button className="tbtn on" onClick={addTask} style={{ height: 28, padding: '0 12px', fontSize: 11 }}>Add Task</button>
-          </div>
-        </div>
-      )}
-
+      <div style={{ flex: 1, overflow: 'auto', minHeight: 0, padding: '0 28px 28px' }}>
       <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
           <colgroup>
@@ -2725,7 +2719,7 @@ function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
           <thead><tr>
             <th style={TH} />
             <th style={TH}>Subject</th>
-            <th style={TH}>Notes</th>
+            <th style={TH}>Message</th>
             <th style={{ ...TH, cursor: 'pointer' }} onClick={() => sort('status')}>Status<SortIc k="status" /></th>
             <th style={{ ...TH, cursor: 'pointer' }} onClick={() => sort('due')}>Due Date<SortIc k="due" /></th>
             <th style={TH}>Completed</th>
@@ -2742,8 +2736,8 @@ function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
                       {t.done && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
                     </div>
                   </td>
-                  <td style={TD}><span onClick={() => { setEditId(t.id); setEditData({ subject: t.subject, notes: t.notes, due: t.due }); }} style={{ color: 'var(--primary)', fontWeight: 500, cursor: 'pointer' }}>{t.subject || 'Untitled task'}</span></td>
-                  <td style={{ ...TD, color: TXT }}>{t.notes || ''}</td>
+                  <td style={TD}><span onClick={() => openEditRow(t.id)} style={{ color: 'var(--primary)', fontWeight: 500, cursor: 'pointer' }}>{t.subject || 'Untitled task'}</span></td>
+                  <td style={{ ...TD, color: TXT }}>{t.message || ''}</td>
                   <td style={TD}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <div style={{ width: 10, height: 10, borderRadius: 2, background: sDot(t), flexShrink: 0 }} />
@@ -2754,7 +2748,7 @@ function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
                   <td style={{ ...TD, fontSize: 12, color: TXTSUB }}>{t.completed ? fmtD(t.completed) : '—'}</td>
                   <td style={{ ...TD, padding: '10px 10px 10px 4px' }}>
                     <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                      <button className="aicon" title="Edit" onClick={() => { setEditId(t.id); setEditData({ subject: t.subject, notes: t.notes, due: t.due }); }} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Edit" size={11} /></button>
+                      <button className="aicon" title="Edit" onClick={() => openEditRow(t.id)} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Edit" size={11} /></button>
                       <button className="aicon aicon-danger" title="Delete" onClick={() => del(t.id)} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Trash" size={11} /></button>
                     </div>
                   </td>
@@ -2765,22 +2759,24 @@ function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
           </tbody>
         </table>
       </div>
+      </div>
 
-      {editId && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setEditId(null)}>
-          <div style={{ background: '#fff', borderRadius: 10, padding: 24, width: 420, boxShadow: '0 16px 48px rgba(0,0,0,.2)' }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: TXTNAME, marginBottom: 16 }}>Edit Task</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <input value={editData.subject} onChange={(e) => setEditData((p) => ({ ...p, subject: e.target.value }))} placeholder="Subject" autoFocus style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid #d4d4e8', fontSize: 13, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif" }} />
-              <input value={editData.notes} onChange={(e) => setEditData((p) => ({ ...p, notes: e.target.value }))} placeholder="Notes" style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid #d4d4e8', fontSize: 13, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif" }} />
-              <input type="date" value={editData.due} onChange={(e) => setEditData((p) => ({ ...p, due: e.target.value }))} style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid #d4d4e8', fontSize: 13, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif" }} />
-            </div>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
-              <button className="tbtn" onClick={() => setEditId(null)} style={{ height: 32, padding: '0 14px' }}>Cancel</button>
-              <button className="tbtn on" onClick={saveEdit} style={{ height: 32, padding: '0 16px' }}>Save</button>
-            </div>
-          </div>
-        </div>
+      {modalOpen && (
+        <ActivityModal
+          action="task"
+          contact={{ id: contactId, name: contactName }}
+          existing={editTask ? {
+            id: editTask.id,
+            cid: contactId,
+            subject: editTask.title || '',
+            m: (editTask as { message?: string }).message || '',
+            sub: editTask.completedAt ? 'Completed' : 'New',
+            d: editTask.dueAt ? editTask.dueAt.slice(0, 10) : undefined,
+            dt: editTask.dueAt || undefined,
+          } : undefined}
+          onClose={closeModal}
+          onLog={saveFromModal}
+        />
       )}
     </div>
   );

@@ -469,8 +469,10 @@ export default function Contacts() {
         vDotnetApi.createTask({
           contactId: rec.cid,
           title: rec.subject || rec.m || 'Task',
-          dueAt: rec.d ? rec.d + 'T00:00:00Z' : null,
-        }).catch(() => {});
+          dueAt: rec.dt || (rec.d ? rec.d + 'T00:00:00Z' : null),
+          completedAt: rec.sub === 'Completed' ? new Date().toISOString() : null,
+          message: rec.m || null,
+        }).then(() => queryClient.invalidateQueries({ queryKey: ['tasks', rec.cid] })).catch(() => {});
       }
       refresh();
     } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }

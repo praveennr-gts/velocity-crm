@@ -168,6 +168,9 @@ export interface ApiTask {
   dueAt: string | null;
   completedAt: string | null;
   contactId: string | null;
+  // Sent by the Task modal's Message field; persisted only once the backend
+  // adds the column (see docs/api/CONTACT_TABS_BACKEND_NEEDS.md).
+  message?: string | null;
 }
 
 export interface ApiDeal {
@@ -289,9 +292,9 @@ export const vDotnetApi = {
     const raw = await dotnetFetch(`/api/tasks${qs.toString() ? '?' + qs.toString() : ''}`);
     return (Array.isArray(raw) ? raw : []) as ApiTask[];
   },
-  createTask: (data: { contactId?: string | null; title: string; dueAt?: string | null }) =>
+  createTask: (data: { contactId?: string | null; title: string; dueAt?: string | null; completedAt?: string | null; message?: string | null }) =>
     dotnetFetch('/api/tasks', { method: 'POST', body: JSON.stringify(data) }) as Promise<ApiTask>,
-  updateTask: (id: string, patch: { title?: string; dueAt?: string | null; completedAt?: string | null }) =>
+  updateTask: (id: string, patch: { title?: string; dueAt?: string | null; completedAt?: string | null; message?: string | null }) =>
     dotnetFetch(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }) as Promise<ApiTask>,
   deleteTask: (id: string) =>
     dotnetFetch(`/api/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
