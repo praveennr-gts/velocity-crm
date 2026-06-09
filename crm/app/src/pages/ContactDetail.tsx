@@ -45,7 +45,6 @@ import MoveContactModal, { type MoveResult } from '../components/modals/MoveCont
 import DeleteContactModal, { type DeleteResult } from '../components/modals/DeleteContactModal';
 import AV from '../components/AV';
 import Tip from '../components/Tip';
-import TagIconBtn from '../components/TagIconBtn';
 import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES } from '../lib/constants';
 import { fmtD, sColor, groupAvatarColors } from '../lib/helpers';
 import { vApi, vDotnetApi, type ApiTask, type ApiDeal, type ApiContactNote, type ApiContactCampaign } from '../api/client';
@@ -54,6 +53,7 @@ import type { ContactRow, ActivityRow } from '../components/dashboard/ScheduleSe
 import { ListingsTab, PortfolioTab } from './ListingsTab';
 import { ListingsToolbar, type RangeVal } from './ListingsToolbar';
 import EventsTab from '../components/contact/EventsTab';
+import TagsTab from '../components/contact/TagsTab';
 
 const SOURCE_OPTIONS = [
   'Zillow', 'Referral', 'Website', 'LinkedIn',
@@ -582,8 +582,8 @@ export default function ContactDetail() {
       )}
 
       {/* Tab body */}
-      <div style={(tab === 'listings' || tab === 'portfolio' || tab === 'events')
-        ? { flex: 1, overflow: 'hidden', padding: 0, display: (tab === 'listings' || tab === 'events') ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
+      <div style={(tab === 'listings' || tab === 'portfolio' || tab === 'events' || tab === 'tags')
+        ? { flex: 1, overflow: 'hidden', padding: 0, display: (tab === 'listings' || tab === 'events' || tab === 'tags') ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
         : { flex: 1, overflow: 'auto', padding: '28px 28px' }}>
         {tab === 'contact' && isGroup && (() => {
           // Force-distinct avatar colors within the group so two
@@ -734,9 +734,6 @@ export default function ContactDetail() {
         {tab === 'tags' && (
           <TagsTab
             tags={(c as { tags?: string[] }).tags || []}
-            allTags={Array.from(new Set([
-              ...(((c as { tags?: string[] }).tags) || []),
-            ])).sort()}
             contactId={c.id}
             onUpdate={async (id, t) => {
               setOverlay((p) => ({ ...p, tags: t } as Partial<ContactRow>));
@@ -2597,42 +2594,84 @@ function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
     queryFn: () => vDotnetApi.getTasks({ contactId, limit: 200 }),
     enabled: !!contactId,
   });
-  const [adding, setAdding]     = useState(false);
-  const [newTitle, setNewTitle] = useState('');
-  const [newDue, setNewDue]     = useState('');
+  const [adding, setAdding]       = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [newTitle, setNewTitle]   = useState('');
+  const [newDue, setNewDue]       = useState('');
+  const [filter, setFilter]       = useState<'all' | 'todo' | 'done'>('all');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [hovRow, setHovRow]       = useState<string | null>(null);
+  const filterRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!filterOpen) return;
+    const h = (e: MouseEvent) => { if (filterRef.current && !filterRef.current.contains(e.target as Node)) setFilterOpen(false); };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [filterOpen]);
 
   const pending  = tasks.filter((t) => !t.completedAt);
   const finished = tasks.filter((t) => !!t.completedAt);
+  const visible  = filter === 'todo' ? pending : filter === 'done' ? finished : [...pending, ...finished];
 
-  const complete = async (t: ApiTask) => {
+  const resetForm = () => { setAdding(false); setEditingId(null); setNewTitle(''); setNewDue(''); };
+  const openAdd  = () => { if (adding && !editingId) { resetForm(); return; } setEditingId(null); setNewTitle(''); setNewDue(''); setAdding(true); };
+  const openEdit = (t: ApiTask) => { setEditingId(t.id); setNewTitle(t.title || ''); setNewDue(t.dueAt ? t.dueAt.slice(0, 10) : ''); setAdding(true); };
+
+  const toggleDone = async (t: ApiTask) => {
     try {
-      await vDotnetApi.updateTask(t.id, { completedAt: new Date().toISOString() });
+      await vDotnetApi.updateTask(t.id, { completedAt: t.completedAt ? null : new Date().toISOString() });
       qc.invalidateQueries({ queryKey: ['tasks', contactId] });
-      onToast('Task completed');
+      onToast(t.completedAt ? 'Task reopened' : 'Task completed');
     } catch (e) { onToast('Update failed: ' + (e instanceof Error ? e.message : '')); }
   };
 
-  const addTask = async () => {
+  const save = async () => {
     if (!newTitle.trim()) return;
+    const dueAt = newDue ? newDue + 'T00:00:00Z' : null;
     try {
-      await vDotnetApi.createTask({ contactId, title: newTitle, dueAt: newDue ? newDue + 'T00:00:00Z' : null });
+      if (editingId) await vDotnetApi.updateTask(editingId, { title: newTitle.trim(), dueAt });
+      else           await vDotnetApi.createTask({ contactId, title: newTitle.trim(), dueAt });
       qc.invalidateQueries({ queryKey: ['tasks', contactId] });
-      setNewTitle(''); setNewDue(''); setAdding(false);
-      onToast('Task added');
-    } catch (e) { onToast('Add failed: ' + (e instanceof Error ? e.message : '')); }
+      onToast(editingId ? 'Task updated' : 'Task added');
+      resetForm();
+    } catch (e) { onToast('Save failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+
+  const del = async (t: ApiTask) => {
+    try {
+      await vDotnetApi.deleteTask(t.id);
+      qc.invalidateQueries({ queryKey: ['tasks', contactId] });
+      onToast('Task deleted');
+    } catch (e) { onToast('Delete failed: ' + (e instanceof Error ? e.message : '')); }
   };
 
   const fmtDue = (dt: string | null): string => dt ? fmtD(dt.slice(0, 10)) : '';
+  const FILTERS: Array<['all' | 'todo' | 'done', string]> = [['all', 'All'], ['todo', 'To Do'], ['done', 'Done']];
 
   if (isLoading) return <div style={{ padding: 24, color: TXTSUB, fontSize: 12 }}>Loading tasks…</div>;
 
   return (
     <div style={{ maxWidth: 720 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
         <div style={{ fontSize: 11, fontWeight: 600, color: TXTSUB, textTransform: 'uppercase', letterSpacing: '.4px' }}>
           {pending.length} Pending · {finished.length} Done
         </div>
-        <button className="tbtn on" style={{ height: 28, padding: '0 10px', fontSize: 11, gap: 4 }} onClick={() => setAdding(!adding)}>
+        <div style={{ flex: 1 }} />
+        {/* Filter dropdown — matches ActionFilterChip styling */}
+        <div ref={filterRef} style={{ position: 'relative' }}>
+          <div onClick={() => setFilterOpen(!filterOpen)} style={{ height: 28, minWidth: 92, padding: '0 26px 0 10px', fontSize: 11, fontWeight: 600, color: TXTSUB, textTransform: 'uppercase', letterSpacing: '.3px', border: '1px solid #d4d4e8', borderRadius: filterOpen ? '6px 6px 0 0' : 6, background: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', position: 'relative', whiteSpace: 'nowrap', boxSizing: 'border-box' }}>
+            <span style={{ flex: 1 }}>{FILTERS.find((f) => f[0] === filter)?.[1]}</span>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)' }}><polyline points="6 9 12 15 18 9" /></svg>
+          </div>
+          {filterOpen && (
+            <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, minWidth: '100%', background: '#fff', border: '1px solid #d4d4e8', borderTop: 'none', borderRadius: '0 0 6px 6px', boxShadow: '0 8px 20px rgba(0,0,0,.1)', zIndex: 10 }}>
+              {FILTERS.map(([v, l]) => (
+                <div key={v} onClick={() => { setFilter(v); setFilterOpen(false); }} style={{ padding: '8px 10px', cursor: 'pointer', fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.3px', color: v === filter ? 'var(--primary)' : TXTSUB }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>{l}</div>
+              ))}
+            </div>
+          )}
+        </div>
+        <button className="tbtn on" style={{ height: 28, padding: '0 10px', fontSize: 11, gap: 4 }} onClick={openAdd}>
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"><line x1="12" y1="4" x2="12" y2="20" /><line x1="4" y1="12" x2="20" y2="12" /></svg>
           Task
         </button>
@@ -2640,37 +2679,37 @@ function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
       {adding && (
         <div style={{ background: '#fff', border: '1px solid #d4d4e8', borderRadius: 8, padding: '12px 14px', marginBottom: 12, display: 'flex', gap: 8, alignItems: 'center' }}>
           <input value={newTitle} onChange={(e) => setNewTitle(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') addTask(); else if (e.key === 'Escape') setAdding(false); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') save(); else if (e.key === 'Escape') resetForm(); }}
             placeholder="Task title…" autoFocus
             style={{ flex: 1, border: '1px solid #d4d4e8', borderRadius: 5, padding: '6px 10px', fontSize: 13, outline: 'none', color: TXT, fontFamily: "'Open Sans',sans-serif" }} />
           <input type="date" value={newDue} onChange={(e) => setNewDue(e.target.value)}
             style={{ border: '1px solid #d4d4e8', borderRadius: 5, padding: '6px 10px', fontSize: 12, outline: 'none', color: TXT, fontFamily: "'Open Sans',sans-serif" }} />
-          <button className="tbtn on" style={{ height: 30, padding: '0 12px', fontSize: 12 }} onClick={addTask}>Add</button>
-          <button className="tbtn" style={{ height: 30, padding: '0 10px', fontSize: 12 }} onClick={() => setAdding(false)}>Cancel</button>
+          <button className="tbtn on" style={{ height: 30, padding: '0 12px', fontSize: 12 }} onClick={save}>{editingId ? 'Update' : 'Add'}</button>
+          <button className="tbtn" style={{ height: 30, padding: '0 10px', fontSize: 12 }} onClick={resetForm}>Cancel</button>
         </div>
       )}
-      {tasks.length === 0 ? (
+      {visible.length === 0 ? (
         <div style={{ padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center', border: '1px dashed #e2e8f0', borderRadius: 8 }}>
-          No tasks yet. Click "+ Task" to add one.
+          {tasks.length === 0 ? 'No tasks yet. Click "+ Task" to add one.' : 'No tasks match this filter.'}
         </div>
       ) : (
         <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
-          {[...pending, ...finished].map((t, i) => {
+          {visible.map((t, i) => {
             const done = !!t.completedAt;
+            const hov = hovRow === t.id;
             return (
-              <div key={t.id} style={{
-                display: 'flex', alignItems: 'flex-start', gap: 12,
-                padding: '12px 16px',
+              <div key={t.id} onMouseEnter={() => setHovRow(t.id)} onMouseLeave={() => setHovRow(null)} style={{
+                display: 'flex', alignItems: 'center', gap: 12,
+                padding: '10px 14px 10px 16px',
                 borderTop: i > 0 ? '1px solid #e8eaef' : 'none',
-                background: done ? '#fafbfc' : '#fff',
+                background: hov ? '#f8fafc' : (done ? '#fafbfc' : '#fff'),
               }}>
-                <span onClick={() => { if (!done) complete(t); }} style={{
+                <span onClick={() => toggleDone(t)} title={done ? 'Reopen' : 'Mark done'} style={{
                   width: 18, height: 18, borderRadius: '50%',
                   border: '2px solid ' + (done ? '#22c55e' : '#cbd5e1'),
                   background: done ? '#22c55e' : '#fff',
                   display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                  flexShrink: 0, marginTop: 2,
-                  cursor: done ? 'default' : 'pointer', transition: 'all .15s',
+                  flexShrink: 0, cursor: 'pointer', transition: 'all .15s',
                 }}>
                   {done && (
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -2679,10 +2718,16 @@ function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
                   )}
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, color: done ? TXTSUB : TXT, fontWeight: 600, textDecoration: done ? 'line-through' : 'none', marginBottom: 2 }}>
+                  <div style={{ fontSize: 13, color: done ? TXTSUB : TXT, fontWeight: 600, textDecoration: done ? 'line-through' : 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {t.title || 'Untitled task'}
                   </div>
-                  {t.dueAt && <div style={{ fontSize: 10, color: TXTSUB }}>{fmtDue(t.dueAt)}</div>}
+                  {done
+                    ? <div style={{ fontSize: 10, color: TXTSUB, marginTop: 2 }}>Completed {fmtDue(t.completedAt)}</div>
+                    : (t.dueAt && <div style={{ fontSize: 10, color: TXTSUB, marginTop: 2 }}>Due {fmtDue(t.dueAt)}</div>)}
+                </div>
+                <div style={{ display: 'flex', gap: 4, flexShrink: 0, opacity: hov ? 1 : 0, transition: 'opacity .12s' }}>
+                  <button className="aicon" title="Edit" onClick={() => openEdit(t)} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Edit" size={12} /></button>
+                  <button className="aicon aicon-danger" title="Delete" onClick={() => del(t)} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Trash" size={12} /></button>
                 </div>
               </div>
             );
@@ -2705,8 +2750,12 @@ function NotesTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
     enabled: !!contactId,
   });
   const notes: ApiContactNote[] = data?.items ?? [];
-  const [draft, setDraft]   = useState('');
-  const [saving, setSaving] = useState(false);
+  const [draft, setDraft]     = useState('');
+  const [saving, setSaving]   = useState(false);
+  const [search, setSearch]   = useState('');
+  const [sortDesc, setSortDesc] = useState(true);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
 
   const save = async () => {
     if (!draft.trim()) return;
@@ -2719,6 +2768,16 @@ function NotesTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
     } catch (e) {
       onToast('Save failed: ' + (e instanceof Error ? e.message : ''));
     } finally { setSaving(false); }
+  };
+
+  const saveEdit = async (noteId: string) => {
+    if (!editDraft.trim()) return;
+    try {
+      await vDotnetApi.updateNote(contactId, noteId, editDraft.trim());
+      qc.invalidateQueries({ queryKey: ['notes', contactId] });
+      setEditingId(null);
+      onToast('Note updated');
+    } catch (e) { onToast('Save failed: ' + (e instanceof Error ? e.message : '')); }
   };
 
   const del = async (noteId: string) => {
@@ -2738,12 +2797,29 @@ function NotesTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
     return fmtD(iso.slice(0, 10));
   };
 
+  const visible = notes
+    .filter((n) => !search || (n.body || '').toLowerCase().includes(search.toLowerCase()))
+    .slice()
+    .sort((a, b) => {
+      const d = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      return sortDesc ? -d : d;
+    });
+
   if (isLoading) return <div style={{ padding: 24, color: TXTSUB, fontSize: 12 }}>Loading notes…</div>;
 
   return (
     <div style={{ maxWidth: 720 }}>
-      <div style={{ fontSize: 11, fontWeight: 600, color: TXTSUB, textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 8 }}>
-        Contact Notes
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+        <div style={{ fontSize: 11, fontWeight: 600, color: TXTSUB, textTransform: 'uppercase', letterSpacing: '.4px' }}>Contact Notes</div>
+        <div style={{ flex: 1 }} />
+        <div style={{ position: 'relative', width: 180 }}>
+          <Ic name="Search" size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', pointerEvents: 'none' }} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search notes" style={{ paddingLeft: 28, paddingRight: 8, height: 28, borderRadius: 5, border: '1px solid #d4d4e8', fontSize: 12, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif", width: '100%', background: '#fff', boxSizing: 'border-box' }} />
+        </div>
+        <button className="tbtn" style={{ height: 28, padding: '0 10px', fontSize: 11, gap: 5 }} title="Toggle order" onClick={() => setSortDesc((s) => !s)}>
+          {sortDesc ? 'Newest' : 'Oldest'}
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ transform: sortDesc ? 'none' : 'rotate(180deg)' }}><polyline points="6 9 12 15 18 9" /></svg>
+        </button>
       </div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 16, alignItems: 'flex-end' }}>
         <textarea
@@ -2760,87 +2836,42 @@ function NotesTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
           {saving ? '…' : 'Save'}
         </button>
       </div>
-      {notes.length === 0 ? (
+      {visible.length === 0 ? (
         <div style={{ padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center', border: '1px dashed #e2e8f0', borderRadius: 8 }}>
-          No notes yet. Type a note above and click Save.
+          {notes.length === 0 ? 'No notes yet. Type a note above and click Save.' : 'No notes match your search.'}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {notes.map((n) => (
-            <div key={n.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: '12px 14px' }}>
-              <div style={{ fontSize: 13, color: TXT, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{n.body}</div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
-                <span style={{ fontSize: 10, color: TXTSUB }}>{fmtAgo(n.createdAt)}</span>
-                <div className="aicon aicon-danger" title="Delete" onClick={() => del(n.id)} style={{ width: 22, height: 22 }}>
-                  <Ic name="Trash" size={10} />
-                </div>
+          {visible.map((n) => {
+            const editing = editingId === n.id;
+            return (
+              <div key={n.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: '12px 16px' }}>
+                {editing ? (
+                  <>
+                    <textarea value={editDraft} autoFocus onChange={(e) => setEditDraft(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveEdit(n.id); else if (e.key === 'Escape') setEditingId(null); }}
+                      rows={3}
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #d4d4e8', outline: 'none', fontSize: 13, lineHeight: 1.6, color: TXT, fontFamily: "'Open Sans',sans-serif", resize: 'vertical', background: '#fff', boxSizing: 'border-box' }} />
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+                      <button className="tbtn" style={{ height: 28, padding: '0 10px', fontSize: 12 }} onClick={() => setEditingId(null)}>Cancel</button>
+                      <button className="tbtn on" style={{ height: 28, padding: '0 12px', fontSize: 12, opacity: editDraft.trim() ? 1 : .5 }} onClick={() => saveEdit(n.id)} disabled={!editDraft.trim()}>Save</button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div style={{ fontSize: 13, color: TXT, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{n.body}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
+                      <span style={{ fontSize: 10, color: TXTSUB }}>{fmtAgo(n.createdAt)}</span>
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        <button className="aicon" title="Edit" onClick={() => { setEditingId(n.id); setEditDraft(n.body ?? ''); }} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Edit" size={12} /></button>
+                        <button className="aicon aicon-danger" title="Delete" onClick={() => del(n.id)} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Trash" size={12} /></button>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ── Tags tab ───────────────────────────────────────────────
-// Lists the contact's currently-assigned tags as removable chips
-// plus a TagIconBtn to add new ones. Identical persist path to
-// the row-level TagIconBtn elsewhere.
-function TagsTab({ tags, allTags, contactId, onUpdate }: {
-  tags: string[]; allTags: string[]; contactId: string;
-  onUpdate: (id: string, next: string[]) => void;
-}) {
-  const remove = (t: string) => onUpdate(contactId, tags.filter((x) => x !== t));
-  return (
-    <div style={{ maxWidth: 720 }}>
-      <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        marginBottom: 12,
-      }}>
-        <div style={{
-          fontSize: 11, fontWeight: 600, color: TXTSUB,
-          textTransform: 'uppercase', letterSpacing: '.4px',
-        }}>{tags.length} {tags.length === 1 ? 'Tag' : 'Tags'}</div>
-        <TagIconBtn
-          contact={{ id: contactId, tags }}
-          allTags={allTags}
-          onUpdate={onUpdate}
-        />
-      </div>
-      {tags.length === 0 ? (
-        <div style={{
-          padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center',
-          border: '1px dashed #e2e8f0', borderRadius: 8,
-        }}>No tags yet. Use the tag button on the right to add some.</div>
-      ) : (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {tags.map((t) => (
-            <span key={t} style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6,
-              padding: '6px 12px', background: '#eef0ff', color: '#5a52e0',
-              borderRadius: 14, fontSize: 12, fontWeight: 600,
-              border: '1px solid #c7d2fe',
-            }}>
-              {t}
-              <span
-                onClick={() => remove(t)}
-                style={{
-                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                  width: 16, height: 16, borderRadius: '50%',
-                  background: 'transparent', cursor: 'pointer',
-                  color: '#5a52e0', transition: 'background .15s',
-                }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = '#5a52e0'; e.currentTarget.style.color = '#fff'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#5a52e0'; }}
-              >
-                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </span>
-            </span>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
