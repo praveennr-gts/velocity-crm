@@ -1,6 +1,8 @@
-// EventsTab — contact-detail Events tab. Faithful TS rebuild of the legacy
-// crm/js/tabs/events-tab.jsx two-pane month calendar (left = month grid, right
-// = selected-day / search event list). Merges three row sources:
+// EventsTab — contact-detail Events tab. A two-pane month calendar (left =
+// month grid, right = selected-day / search event list) styled to match the
+// rest of the contact-detail tabs (light headers + cards, see ActivityTab).
+// Rebuilt in TS from the legacy crm/js/tabs/events-tab.jsx; merges three row
+// sources:
 //   • this    — this contact's activities (full color)              ← `thisActs`
 //   • other   — every OTHER contact's activities (muted)            ← useContactsData()
 //   • orphan  — Google "orphan" rows (muted + G badge)              ← no live source
@@ -11,10 +13,9 @@
 // row's own contact (so other-contact edits keep the right cid — ActivityModal
 // hardcodes cid: contact.id on save); Delete calls vApi.deleteActivity; the
 // toolbar Sync button pulls the visible month via vApi.getCalendar + refresh.
-import { useState, useMemo, type CSSProperties } from 'react';
+import { useState, useMemo, useRef, useEffect, type CSSProperties } from 'react';
 import { Ic, ActIc } from '../Ic';
 import { TXT, TXTSUB, TXTNAME } from '../../lib/constants';
-import { OverflowCell } from '../dashboard/primitives';
 import ConfirmModal from '../modals/ConfirmModal';
 import ActivityModal, { type ActivityRecord } from '../modals/ActivityModal';
 import { useContactsData } from '../../pages/Contacts';
@@ -50,6 +51,39 @@ interface EventsTabProps {
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 
+const GoogleBadge = () => (
+  <svg width="13" height="13" viewBox="0 0 18 18" style={{ flexShrink: 0 }} aria-label="Google Calendar"><title>Google Calendar</title><path fill="#4285F4" d="M16.51 8H8.98v3h4.3c-.18 1-.74 1.48-1.6 2.04v2.01h2.6a7.8 7.8 0 002.38-5.88c0-.57-.05-.66-.15-1.18z" /><path fill="#34A853" d="M8.98 17c2.16 0 3.97-.72 5.3-1.94l-2.6-2A4.8 4.8 0 018.98 14c-2 0-3.74-1.4-4.34-3.32H1.93v2.07A8 8 0 008.98 17z" /><path fill="#FBBC05" d="M4.64 10.68a4.8 4.8 0 010-3.36V5.25H1.93a8 8 0 000 7.5l2.71-2.07z" /><path fill="#EA4335" d="M8.98 4.72c1.16 0 2.23.4 3.06 1.2l2.3-2.3A8 8 0 008.98 1a8 8 0 00-7.05 4.25l2.71 2.07a4.8 4.8 0 014.34-2.6z" /></svg>
+);
+
+// Toolbar dropdown — matches the app's filter dropdown (ActionFilterChip in
+// ContactDetail): white trigger, #d4d4e8 border, polyline chevron, #f5f3ff
+// item hover. Replaces native <select> so month/year fit the rest of the app.
+function Picker({ label, options, value, onChange, minWidth }: { label: string; options: Array<{ value: number; label: string }>; value: number; onChange: (v: number) => void; minWidth?: number }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [open]);
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <div onClick={() => setOpen(!open)} style={{ height: 30, minWidth: minWidth || 110, padding: '0 28px 0 10px', fontSize: 12, fontWeight: 500, color: TXT, border: '1px solid #d4d4e8', borderRadius: open ? '6px 6px 0 0' : 6, background: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', position: 'relative', whiteSpace: 'nowrap', boxSizing: 'border-box', transition: 'border-color .15s' }} onMouseEnter={(e) => { if (!open) e.currentTarget.style.borderColor = '#a5b4fc'; }} onMouseLeave={(e) => { if (!open) e.currentTarget.style.borderColor = '#d4d4e8'; }}>
+        <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)' }}><polyline points="6 9 12 15 18 9" /></svg>
+      </div>
+      {open && (
+        <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, minWidth: '100%', background: '#fff', border: '1px solid #d4d4e8', borderTop: 'none', borderRadius: '0 0 6px 6px', boxShadow: '0 8px 20px rgba(0,0,0,.1)', zIndex: 20, maxHeight: 240, overflowY: 'auto' }}>
+          {options.map((o) => (
+            <div key={o.value} onClick={() => { onChange(o.value); setOpen(false); }} style={{ padding: '8px 12px', cursor: 'pointer', color: o.value === value ? 'var(--primary)' : TXT, fontWeight: o.value === value ? 600 : 400, fontSize: 12 }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>{o.label}</div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function EventsTab({ contact, thisActs, onToast, onAfterMutate }: EventsTabProps) {
   const today = new Date();
   const [month, setMonth] = useState(today.getMonth());
@@ -59,6 +93,7 @@ export default function EventsTab({ contact, thisActs, onToast, onAfterMutate }:
   const [delTarget, setDelTarget] = useState<EventItem | null>(null);
   const [actEdit, setActEdit] = useState<{ action: ActionKey; existing: Partial<ActivityRecord>; modalContact: ModalContact } | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [hovRow, setHovRow] = useState(-1);
 
   // Cross-contact data — same source-of-truth hook the Contacts/Calendar pages
   // use. Provides the "agent's full schedule" (other contacts) + name lookup.
@@ -144,14 +179,13 @@ export default function EventsTab({ contact, thisActs, onToast, onAfterMutate }:
   const prevDay = () => { if (selDay > 1) setSelDay((d) => d - 1); else prevMonth(); };
   const nextDay = () => { if (selDay < daysInMonth) setSelDay((d) => d + 1); else nextMonth(); };
 
-  // Match dashboard module conventions: dark module header + light column-title bar.
-  const hdrBar: CSSProperties = { background: '#283345', color: 'rgba(255,255,255,.9)', padding: '10px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 600, letterSpacing: '.5px', textTransform: 'uppercase', minHeight: 44, boxSizing: 'border-box' };
-  const colTitleBar: CSSProperties = { background: '#eef1f6', color: TXTSUB, fontSize: 11, fontWeight: 600, letterSpacing: '.5px', textTransform: 'uppercase' };
-  const navBtn: CSSProperties = { background: 'none', border: 'none', color: 'rgba(255,255,255,.6)', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: 4, transition: 'color .15s' };
+  // Light header / card tokens — match the other detail tabs (ActivityTab) so
+  // the Events tab integrates with the rest of the app.
+  const hdrBar: CSSProperties = { background: '#f8fafc', color: TXTNAME, padding: '0 14px', height: 42, display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', borderBottom: '1px solid #e2e8f0', flexShrink: 0, boxSizing: 'border-box' };
+  const navBtn: CSSProperties = { background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: 4, transition: 'color .15s' };
+  const card: CSSProperties = { flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' };
   const selBg = 'var(--primary)';
-
-  const gridCols = _searchLc ? '100px 230px 130px 180px 1fr 70px' : '230px 130px 180px 1fr 70px';
-  const headers = _searchLc ? ['Date', 'Name', 'Type', 'Time', 'Subject', ''] : ['Name', 'Type', 'Time', 'Subject', ''];
+  const navHover = (e: React.MouseEvent<HTMLButtonElement>, on: boolean) => { e.currentTarget.style.color = on ? 'var(--primary)' : '#94a3b8'; };
 
   const actionForType = (t: string): ActionKey => (t === 'Tour' ? 'tour' : t === 'Meeting' ? 'meeting' : t === 'Task' ? 'task' : 'call');
 
@@ -221,40 +255,40 @@ export default function EventsTab({ contact, thisActs, onToast, onAfterMutate }:
     setSyncing(false);
   };
 
+  const inputWrap: CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', height: 30, boxSizing: 'border-box', width: 220 };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      {/* Toolbar — search, month/year selectors, action buttons. */}
+      {/* Toolbar — search, month/year selectors, sync. */}
       <div style={{ padding: '20px 28px', display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', height: 30, boxSizing: 'border-box', width: 180 }}>
+        <div style={inputWrap}>
           <Ic name="Search" size={14} style={{ color: '#94a3b8', flexShrink: 0 }} />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Activity, listing..." style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#1f2937', flex: 1, minWidth: 0, fontFamily: 'inherit' }} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Activity, listing…" style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#1f2937', flex: 1, minWidth: 0, fontFamily: 'inherit' }} />
           {search && <div onClick={() => setSearch('')} style={{ cursor: 'pointer', color: '#94a3b8', display: 'flex', alignItems: 'center', padding: 2 }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg></div>}
         </div>
         <div style={{ flex: 1 }} />
-        <select value={month} onChange={(e) => { setMonth(+e.target.value); setSelDay(1); }} style={{ height: 30, padding: '0 10px', borderRadius: 6, border: '1px solid #d4d4e8', fontSize: 12, color: TXTNAME, background: '#fff', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", boxSizing: 'border-box' }}>{MONTHS.map((m, i) => <option key={i} value={i}>{m}</option>)}</select>
-        <select value={year} onChange={(e) => { setYear(+e.target.value); setSelDay(1); }} style={{ height: 30, padding: '0 10px', borderRadius: 6, border: '1px solid #d4d4e8', fontSize: 12, color: TXTNAME, background: '#fff', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", boxSizing: 'border-box' }}>{[2023, 2024, 2025, 2026, 2027].map((y) => <option key={y} value={y}>{y}</option>)}</select>
-        <div style={{ display: 'flex', gap: 6 }}>{([['Mobile', 'Call'], ['Sync', 'Link'], ['Video', 'Video']] as const).map(([ic, tt]) => (
-          <div key={ic} title={tt === 'Link' ? 'Sync Calendar' : tt} style={{ width: 30, height: 30, borderRadius: 6, background: '#fff', border: '1px solid #d4d4e8', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#6b7280', boxSizing: 'border-box', opacity: tt === 'Link' && syncing ? 0.5 : 1 }} onClick={() => { if (tt === 'Link') doSync(); }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; e.currentTarget.style.color = TXTNAME; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#6b7280'; }}>
-            <Ic name={ic} size={13} />
-          </div>
-        ))}</div>
+        <Picker label={MONTHS[month]} value={month} minWidth={120} options={MONTHS.map((m, i) => ({ value: i, label: m }))} onChange={(v) => { setMonth(v); setSelDay(1); }} />
+        <Picker label={String(year)} value={year} minWidth={82} options={[2023, 2024, 2025, 2026, 2027].map((y) => ({ value: y, label: String(y) }))} onChange={(v) => { setYear(v); setSelDay(1); }} />
+        <button className="vbtn" title="Refresh calendar" onClick={doSync} disabled={syncing} style={{ width: 30, height: 30, opacity: syncing ? 0.5 : 1 }}>
+          <Ic name="Sync" size={14} />
+        </button>
       </div>
 
-      <div style={{ display: 'flex', flex: 1, minHeight: 0, gap: 28, padding: '0 28px 28px 28px' }}>
+      <div style={{ display: 'flex', flex: 1, minHeight: 0, gap: 20, padding: '0 28px 28px 28px' }}>
         {/* Left — month calendar grid */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: '#fff', borderRadius: 8, boxShadow: '0 1px 2px rgba(15,23,32,.04)', overflow: 'hidden' }}>
+        <div style={card}>
           <div style={hdrBar}>
-            <button onClick={prevMonth} style={navBtn} onMouseEnter={(e) => (e.currentTarget.style.color = '#fff')} onMouseLeave={(e) => (e.currentTarget.style.color = 'rgba(255,255,255,.6)')}><Ic name="ChevronLeft" size={16} /></button>
+            <button onClick={prevMonth} style={navBtn} onMouseEnter={(e) => navHover(e, true)} onMouseLeave={(e) => navHover(e, false)}><Ic name="ChevronLeft" size={16} /></button>
             <span>{MONTHS[month].toUpperCase() + ' ' + year}</span>
-            <button onClick={nextMonth} style={navBtn} onMouseEnter={(e) => (e.currentTarget.style.color = '#fff')} onMouseLeave={(e) => (e.currentTarget.style.color = 'rgba(255,255,255,.6)')}><Ic name="ChevronRight" size={16} /></button>
+            <button onClick={nextMonth} style={navBtn} onMouseEnter={(e) => navHover(e, true)} onMouseLeave={(e) => navHover(e, false)}><Ic name="ChevronRight" size={16} /></button>
           </div>
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', borderLeft: '1px solid #d5d9e2', borderRight: '1px solid #d5d9e2', borderBottom: '1px solid #d5d9e2', borderRadius: '0 0 8px 8px', overflow: 'hidden' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', ...colTitleBar, boxShadow: 'inset 0 -1px 0 #d5d9e2' }}>
-              {DAYS.map((d) => <div key={d} style={{ padding: '10px 0', textAlign: 'center' }}>{d}</div>)}
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', background: '#f8fafc', color: TXTSUB, fontSize: 11, fontWeight: 600, letterSpacing: '.5px', textTransform: 'uppercase', boxShadow: 'inset 0 -1px 0 #e2e8f0' }}>
+              {DAYS.map((d) => <div key={d} style={{ padding: '9px 0', textAlign: 'center' }}>{d}</div>)}
             </div>
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
               {calWeeks.map((wk, wi) => (
-                <div key={wi} style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', flex: 1, borderBottom: wi < calWeeks.length - 1 ? '1px solid #d5d9e2' : 'none' }}>
+                <div key={wi} style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', flex: 1, borderBottom: wi < calWeeks.length - 1 ? '1px solid #eef1f6' : 'none' }}>
                   {wk.map((d, di) => {
                     const sel = d === selDay;
                     const todayD = isToday(d);
@@ -263,8 +297,8 @@ export default function EventsTab({ contact, thisActs, onToast, onAfterMutate }:
                     const dateColor = sel ? '#fff' : (todayD ? 'var(--primary)' : TXTNAME);
                     const dateWeight = sel || todayD ? 700 : 400;
                     return (
-                      <div key={di} onClick={() => d && setSelDay(d)} style={{ cursor: d ? 'pointer' : 'default', display: 'flex', padding: 0, borderRight: di < 6 ? '1px solid #d5d9e2' : 'none' }}>
-                        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', background: bg, transition: 'background .15s' }} onMouseEnter={(e) => { if (d && !sel) e.currentTarget.style.background = '#ddd6fe'; }} onMouseLeave={(e) => { if (d && !sel && !has) e.currentTarget.style.background = 'transparent'; else if (d && !sel && has) e.currentTarget.style.background = '#f5f3ff'; }}>
+                      <div key={di} onClick={() => d && setSelDay(d)} style={{ cursor: d ? 'pointer' : 'default', display: 'flex', padding: 0, borderRight: di < 6 ? '1px solid #eef1f6' : 'none' }}>
+                        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', background: bg, transition: 'background .15s' }} onMouseEnter={(e) => { if (d && !sel) e.currentTarget.style.background = '#ede9fe'; }} onMouseLeave={(e) => { if (d && !sel && !has) e.currentTarget.style.background = 'transparent'; else if (d && !sel && has) e.currentTarget.style.background = '#f5f3ff'; }}>
                           {d != null && <span style={{ fontSize: 13, fontWeight: dateWeight, color: dateColor }}>{d}</span>}
                         </div>
                       </div>
@@ -277,50 +311,47 @@ export default function EventsTab({ contact, thisActs, onToast, onAfterMutate }:
         </div>
 
         {/* Right — selected-day / search event list */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, background: '#fff', borderRadius: 8, boxShadow: '0 1px 2px rgba(15,23,32,.04)', overflow: 'hidden' }}>
+        <div style={card}>
           <div style={hdrBar}>
-            {_searchLc ? <span style={{ flex: 1, textAlign: 'center' }}>{'SEARCH RESULTS · ' + dayEvents.length}</span> : <>
-              <button onClick={prevDay} style={navBtn} onMouseEnter={(e) => (e.currentTarget.style.color = '#fff')} onMouseLeave={(e) => (e.currentTarget.style.color = 'rgba(255,255,255,.6)')}><Ic name="ChevronLeft" size={16} /></button>
-              <span>{MONTHS[month].toUpperCase() + ' ' + selDay + ', ' + year}</span>
-              <button onClick={nextDay} style={navBtn} onMouseEnter={(e) => (e.currentTarget.style.color = '#fff')} onMouseLeave={(e) => (e.currentTarget.style.color = 'rgba(255,255,255,.6)')}><Ic name="ChevronRight" size={16} /></button>
+            {_searchLc ? <span style={{ flex: 1, textAlign: 'center' }}>{'Search results · ' + dayEvents.length}</span> : <>
+              <button onClick={prevDay} style={navBtn} onMouseEnter={(e) => navHover(e, true)} onMouseLeave={(e) => navHover(e, false)}><Ic name="ChevronLeft" size={16} /></button>
+              <span>{MONTHS[month] + ' ' + selDay + ', ' + year}</span>
+              <button onClick={nextDay} style={navBtn} onMouseEnter={(e) => navHover(e, true)} onMouseLeave={(e) => navHover(e, false)}><Ic name="ChevronRight" size={16} /></button>
             </>}
           </div>
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, borderLeft: '1px solid #d5d9e2', borderRight: '1px solid #d5d9e2', borderBottom: '1px solid #d5d9e2', borderRadius: '0 0 8px 8px', overflow: 'hidden' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: gridCols, padding: '10px 14px', ...colTitleBar, boxShadow: 'inset 0 -1px 0 #d5d9e2' }}>
-              {headers.map((h, hi) => <span key={hi}>{h}</span>)}
-            </div>
-            <div style={{ flex: 1, overflow: 'auto' }}>
-              {dayEvents.map((ev, i) => {
-                const bg = i % 2 === 0 ? '#fff' : '#f9fafb';
+          <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', minHeight: 0 }}>
+            {dayEvents.length === 0
+              ? <div style={{ padding: 60, textAlign: 'center', color: TXTSUB, fontSize: 12 }}>{_searchLc ? 'No matching events' : 'No events on this day'}</div>
+              : dayEvents.map((ev, i) => {
                 const isThis = ev.source === 'this';
-                const isOther = ev.source === 'other';
                 const isOrphan = ev.source === 'orphan';
-                const txtMain = isThis ? TXTNAME : '#94a3b8';
-                const txtSub = isThis ? TXT : '#a8b1c0';
-                const fw = isThis ? 500 : 400;
-                const nameLabel = isThis ? contact.name : (isOther ? ev.otherContactName : 'Google Calendar');
+                const nameLabel = isThis ? contact.name : (ev.source === 'other' ? ev.otherContactName : 'Google Calendar');
+                const nameColor = isThis ? TXTNAME : '#94a3b8';
+                const hov = hovRow === i;
                 return (
-                  <div key={ev.id + '-' + ev.source} style={{ display: 'grid', gridTemplateColumns: gridCols, padding: '12px 16px', borderBottom: '1px solid #e5e7eb', background: bg, alignItems: 'center', opacity: isThis ? 1 : 0.85 }}>
-                    {_searchLc && <span style={{ fontSize: 12, color: txtSub }}>{ev.date.slice(5)}</span>}
-                    <div onClick={() => openEdit(ev)} style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, cursor: 'pointer' }} onMouseEnter={(e) => { const s = e.currentTarget.querySelector('[data-name]') as HTMLElement | null; if (s) s.style.color = 'var(--primary)'; }} onMouseLeave={(e) => { const s = e.currentTarget.querySelector('[data-name]') as HTMLElement | null; if (s) s.style.color = txtMain; }}>
-                      {(ev.synced || isOrphan) && <svg width="13" height="13" viewBox="0 0 18 18" style={{ flexShrink: 0 }} aria-label="Google Calendar"><title>Google Calendar</title><path fill="#4285F4" d="M16.51 8H8.98v3h4.3c-.18 1-.74 1.48-1.6 2.04v2.01h2.6a7.8 7.8 0 002.38-5.88c0-.57-.05-.66-.15-1.18z" /><path fill="#34A853" d="M8.98 17c2.16 0 3.97-.72 5.3-1.94l-2.6-2A4.8 4.8 0 018.98 14c-2 0-3.74-1.4-4.34-3.32H1.93v2.07A8 8 0 008.98 17z" /><path fill="#FBBC05" d="M4.64 10.68a4.8 4.8 0 010-3.36V5.25H1.93a8 8 0 000 7.5l2.71-2.07z" /><path fill="#EA4335" d="M8.98 4.72c1.16 0 2.23.4 3.06 1.2l2.3-2.3A8 8 0 008.98 1a8 8 0 00-7.05 4.25l2.71 2.07a4.8 4.8 0 014.34-2.6z" /></svg>}
-                      <span data-name style={{ fontSize: 12, fontWeight: fw, color: txtMain, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', transition: 'color .15s' }}>{nameLabel}</span>
+                  <div key={ev.id + '-' + ev.source} onClick={() => openEdit(ev)} onMouseEnter={() => setHovRow(i)} onMouseLeave={() => setHovRow(-1)}
+                    style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px 10px 16px', borderTop: i > 0 ? '1px solid #f1f5f9' : 'none', cursor: 'pointer', background: hov ? '#f8fafc' : '#fff', opacity: isThis ? 1 : 0.92 }}>
+                    <div style={{ width: 32, height: 32, borderRadius: 8, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: isThis ? '#eef0ff' : '#f1f5f9', color: isThis ? 'var(--primary)' : '#94a3b8' }}>
+                      <ActIc type={ev.icon} size={15} />
                     </div>
-                    <div onClick={() => openEdit(ev)} style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, cursor: 'pointer' }} onMouseEnter={(e) => { const s = e.currentTarget.querySelector('[data-type]') as HTMLElement | null; const ic = e.currentTarget.querySelector('[data-typeic]') as HTMLElement | null; if (s) s.style.color = 'var(--primary)'; if (ic) ic.style.color = 'var(--primary)'; }} onMouseLeave={(e) => { const s = e.currentTarget.querySelector('[data-type]') as HTMLElement | null; const ic = e.currentTarget.querySelector('[data-typeic]') as HTMLElement | null; if (s) s.style.color = txtSub; if (ic) ic.style.color = isThis ? TXTSUB : '#b0b8c4'; }}>
-                      <span data-typeic style={{ display: 'inline-flex', alignItems: 'center', color: isThis ? TXTSUB : '#b0b8c4', flexShrink: 0, transition: 'color .15s' }}><ActIc type={ev.icon} size={13} /></span>
-                      <span data-type style={{ fontSize: 12, color: txtSub, transition: 'color .15s' }}>{ev.type}</span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                        {(ev.synced || isOrphan) && <GoogleBadge />}
+                        <span style={{ fontSize: 13, fontWeight: 600, color: nameColor, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nameLabel}</span>
+                        <span style={{ fontSize: 12, color: TXTSUB, whiteSpace: 'nowrap', flexShrink: 0 }}>· {ev.type}</span>
+                      </div>
+                      {ev.subject && <div style={{ fontSize: 12, color: TXTSUB, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>{ev.subject}</div>}
                     </div>
-                    <span style={{ fontSize: 12, color: txtSub }}>{ev.time}</span>
-                    <div style={{ minWidth: 0, overflow: 'hidden', fontSize: 12, color: txtMain, fontWeight: fw }}><OverflowCell text={ev.subject} color={txtMain} /></div>
-                    <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                      <button className="aicon" title={isOrphan ? 'View' : 'Open'} style={{ width: 26, height: 26, cursor: 'pointer' }} onClick={() => openEdit(ev)}><ActIc type={ev.icon} size={13} /></button>
-                      <button className="aicon aicon-danger" title="Delete" style={{ width: 26, height: 26, cursor: 'pointer' }} onClick={() => setDelTarget(ev)}><Ic name="Trash" size={14} /></button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                      <div style={{ textAlign: 'right' }}>
+                        {ev.time && <div style={{ fontSize: 12, color: TXT, whiteSpace: 'nowrap' }}>{ev.time}</div>}
+                        {_searchLc && <div style={{ fontSize: 11, color: TXTSUB, whiteSpace: 'nowrap', marginTop: ev.time ? 2 : 0 }}>{MONTHS[parseInt(ev.date.slice(5, 7), 10) - 1].slice(0, 3) + ' ' + parseInt(ev.date.slice(8, 10), 10)}</div>}
+                      </div>
+                      <button className="aicon aicon-danger" title="Delete" onClick={(e) => { e.stopPropagation(); setDelTarget(ev); }} style={{ width: 26, height: 26, cursor: 'pointer', flexShrink: 0, opacity: hov ? 1 : 0, transition: 'opacity .12s' }}><Ic name="Trash" size={14} /></button>
                     </div>
                   </div>
                 );
               })}
-              {dayEvents.length === 0 && <div style={{ padding: 60, textAlign: 'center', color: TXTSUB, fontSize: 12 }}>{_searchLc ? 'No matching events' : 'No events on this day'}</div>}
-            </div>
           </div>
         </div>
       </div>
