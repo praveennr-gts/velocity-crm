@@ -13,7 +13,10 @@
 
 using Dapper;
 using Microsoft.AspNetCore.Mvc;
+using VelocityCRM.Api.Common;
 using VelocityCRM.Core.Legacy;
+using VelocityCRM.Core.Listings;
+using VelocityCRM.Data.Common;
 using VelocityCRM.Data.Listings;
 
 namespace VelocityCRM.Api.Controllers;
@@ -22,8 +25,8 @@ namespace VelocityCRM.Api.Controllers;
 [Route("api/legacy")]
 public class LegacyListingsController(
     IListingsSearchService search,
-    IConfiguration config,
-    IDbConnectionFactory db) : ControllerBase
+    IConfiguration         config,
+    DbConnectionFactory    db) : ControllerBase
 {
     // ── Auth ─────────────────────────────────────────────────────────────────
 
