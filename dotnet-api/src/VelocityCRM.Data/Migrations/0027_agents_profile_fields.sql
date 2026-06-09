@@ -17,6 +17,6 @@ UPDATE agents
 SET utc_offset_minutes = -240   -- EDT (UTC-4) default; update per environment
 WHERE utc_offset_minutes = 0;
 
-INSERT INTO schema_migrations (version) VALUES ('0027') ON CONFLICT DO NOTHING;
+INSERT INTO schema_migrations (version, description) VALUES ('0027', 'Agent profile fields for legacy listing migration') ON CONFLICT DO NOTHING;
 
 COMMIT;
