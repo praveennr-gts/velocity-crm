@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Velocity CRM — Neutral Inventory (for consolidation)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Open Sans',system-ui,sans-serif;background:#eef1f6;color:#1b2330;padding:44px 40px 72px;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1280px;margin:0 auto}
+  h1{font-size:25px;font-weight:800;letter-spacing:-.2px;margin-bottom:6px}
+  .sub{font-size:14px;color:#5a6577;margin-bottom:14px;line-height:1.55;max-width:900px}
+  .sub b{color:#1b2330}
+  .legend{font-size:12px;color:#6b7688;margin-bottom:30px}
+  .legend b{color:#1b2330}
+  h2{font-size:13px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#46506180;color:#7a8699;margin:34px 0 14px}
+  .row{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px}
+  .card{background:#fff;border:1px solid #e2e6ee;border-radius:12px;overflow:hidden;box-shadow:0 6px 18px rgba(15,23,32,.07)}
+  .chip{height:120px;display:flex;align-items:center;justify-content:center;position:relative}
+  .meta{padding:12px 14px 14px;border-top:1px solid #eef1f6}
+  .hex{font-family:'SF Mono',ui-monospace,Menlo,monospace;font-size:13px;font-weight:700;letter-spacing:.4px;color:#1b2330}
+  .cnt{font-size:11px;color:#8a94a6;margin-top:3px}
+  .cnt b{color:#5a6577}
+  .top{display:inline-block;font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;background:#eef1f6;color:#6b7688;border-radius:999px;padding:2px 7px;margin-left:6px}
+  /* text-gray cards: big glyph on white */
+  .tg .chip{background:#fff}
+  .tg .aa{font-size:46px;font-weight:700}
+  .tg .aa small{font-size:14px;font-weight:600;display:block;text-align:center;margin-top:2px}
+  /* on-dark text cards */
+  .od .chip{background:#0f1720}
+  /* border cards: framed box + a divider line */
+  .bd .chip{background:#fff;flex-direction:column;gap:14px}
+  .bd .box{width:96px;height:46px;border-radius:8px;background:#fafbfc}
+  .bd .line{width:120px;height:0}
+  /* background cards */
+  .bg .chip{}
+  .note{font-size:12px;color:#8a94a6;margin-top:36px;line-height:1.6;border-top:1px solid #dde2ea;padding-top:18px}
+  .ask{background:#fff;border:1px solid #e2e6ee;border-radius:12px;padding:20px 22px;margin-top:26px}
+  .ask h3{font-size:14px;font-weight:800;margin-bottom:10px}
+  .ask ol{margin:0 0 0 18px;font-size:13px;color:#46506b;line-height:1.7}
+  .ask code{font-family:'SF Mono',ui-monospace,Menlo,monospace;font-size:12px;background:#f3f4f7;padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Velocity CRM — Neutral Inventory</h1>
+  <p class="sub">The <b>brand &amp; semantic</b> colors are already tokenized. These are the <b>neutrals</b> still hardcoded — grouped by job, sorted by how often each appears in the codebase. Many are near-duplicates doing the same thing. <b>Goal: collapse each group into a small named ramp</b> we can lock as tokens.</p>
+  <p class="legend">The <b>count</b> under each swatch = how many times that exact hex appears in the app today. High count usually = the "real" value to standardize toward; low count = probably a stray to merge in.</p>
+
+  <h2>Text grays</h2>
+  <div class="row" id="text"></div>
+
+  <h2>Text on dark backgrounds</h2>
+  <div class="row" id="ondark"></div>
+
+  <h2>Borders · dividers · line separators</h2>
+  <div class="row" id="borders"></div>
+
+  <h2>Backgrounds &amp; surfaces</h2>
+  <div class="row" id="backgrounds"></div>
+
+  <div class="ask">
+    <h3>What to mark up</h3>
+    <ol>
+      <li><b>Snap each near-duplicate to a keeper</b> — for every group, tell me which hex each one should collapse into (or give a new value).</li>
+      <li><b>Name the steps</b> — e.g. <code>--text-strong / --text / --text-muted / --text-faint</code>, <code>--border / --border-strong</code>, <code>--divider</code>, <code>--bg-page / --bg-subtle</code>.</li>
+      <li><b>Flag intentional outliers</b> — e.g. should <code>#f5f3ff</code> (purple-tinted surface) stay distinct? Do the on-dark text grays need their own tokens?</li>
+    </ol>
+  </div>
+
+  <p class="note">Once you hand this back, I'll wire the consolidated neutrals in as tokens exactly like the brand colors — giving us a complete, one-line-changeable style guide (brand + semantic + neutrals).</p>
+</div>
+
+<script>
+  var TEXT = [
+    {hex:'#94a3b8', n:285}, {hex:'#64748b', n:96}, {hex:'#334155', n:65},
+    {hex:'#475569', n:26}, {hex:'#1f2937', n:15}
+  ];
+  var ONDARK = [ {hex:'#b0b8c4', n:56}, {hex:'#b0b8c8', n:21} ];
+  var BORDERS = [
+    {hex:'#d5d9e2', n:108}, {hex:'#d4d4e8', n:86}, {hex:'#e2e8f0', n:73},
+    {hex:'#e8eaef', n:55}, {hex:'#cbd5e1', n:55}, {hex:'#e5e7eb', n:52}, {hex:'#d1d5db', n:13}
+  ];
+  var BG = [
+    {hex:'#f5f3ff', n:63, label:'purple-tinted'}, {hex:'#eef1f6', n:57, label:'page bg'},
+    {hex:'#f9fafb', n:40}, {hex:'#f8f9fb', n:25}, {hex:'#f1f5f9', n:15}
+  ];
+
+  function cntHtml(o){
+    var top = (o.n >= 80) ? '<span class="top">most used</span>' : '';
+    var lbl = o.label ? ' · ' + o.label : '';
+    return '<div class="hex">'+o.hex.toUpperCase()+top+'</div><div class="cnt"><b>'+o.n+'</b> uses'+lbl+'</div>';
+  }
+
+  // text grays — glyph in the color on white
+  document.getElementById('text').innerHTML = TEXT.map(function(o){
+    return '<div class="card tg"><div class="chip"><div class="aa" style="color:'+o.hex+'">Aa<small>Sample text</small></div></div><div class="meta">'+cntHtml(o)+'</div></div>';
+  }).join('');
+
+  // on-dark grays — glyph on dark
+  document.getElementById('ondark').innerHTML = ONDARK.map(function(o){
+    return '<div class="card od"><div class="chip"><div class="aa" style="color:'+o.hex+';font-size:46px;font-weight:700">Aa<small style="font-size:14px;font-weight:600;display:block;text-align:center;margin-top:2px">Sample text</small></div></div><div class="meta">'+cntHtml(o)+'</div></div>';
+  }).join('');
+
+  // borders — framed box + divider line in that color
+  document.getElementById('borders').innerHTML = BORDERS.map(function(o){
+    return '<div class="card bd"><div class="chip"><div class="box" style="border:2px solid '+o.hex+'"></div><div class="line" style="border-top:1px solid '+o.hex+'"></div></div><div class="meta">'+cntHtml(o)+'</div></div>';
+  }).join('');
+
+  // backgrounds — filled swatch (inner border so light fills are visible)
+  document.getElementById('backgrounds').innerHTML = BG.map(function(o){
+    return '<div class="card bg"><div class="chip" style="background:'+o.hex+';box-shadow:inset 0 0 0 1px rgba(15,23,32,.06)"></div><div class="meta">'+cntHtml(o)+'</div></div>';
+  }).join('');
+</script>
+</body>
+</html>
