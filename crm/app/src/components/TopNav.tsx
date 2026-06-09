@@ -31,10 +31,6 @@ const TN_ITEMS = [
     { label: 'Email Campaigns',  path: '/marketing/campaigns', icon: 'Mail' },
   ]},
   { label: 'Websites',  path: '/websites' },
-  { label: 'Listings',  path: '/listings', dropdown: [
-    { label: 'My Listings', path: '/listings',        icon: 'TabHome', isz: 16 },
-    { label: 'MLS Search',  path: '/listings/search', icon: 'SearchLine' },
-  ]},
   { label: 'Account',   path: '/account', dropdown: [
     // 'reset-demo' is a sentinel — the click handler intercepts it
     // before nav() runs. Same UX the original at port 8000 uses

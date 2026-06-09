@@ -17,24 +17,24 @@
 namespace VelocityCRM.Core.Legacy;
 
 // ── Outer envelope (matches legacy IViewMyListings) ────────────────────────────
-public class LegacyListingsEnvelope
+public class ListingsEnvelope
 {
     public bool     Status               { get; set; } = true;
     public string?  Message              { get; set; }
-    public LegacyListingsData? Data      { get; set; }
+    public ListingsData? Data      { get; set; }
     public object?  SerializedProperties { get; set; }
 }
 
-public class LegacyListingsData
+public class ListingsData
 {
     public int                      TotalListingCount { get; set; }
-    public IList<LegacyMyListing>   Listings          { get; set; } = [];
+    public IList<MyListing>   Listings          { get; set; } = [];
 }
 
 // ── Main listing row ───────────────────────────────────────────────────────────
 // All numeric / bool values are serialised as strings to match the original
 // ListingES serialisation. Nullable strings serialise to null (not "null").
-public class LegacyMyListing
+public class MyListing
 {
     // ── Identity ────────────────────────────────────────────────────────────
     public string? IdListing           { get; set; }
@@ -129,9 +129,9 @@ public class LegacyMyListing
     // ── Media ────────────────────────────────────────────────────────────────
     public string? PropertyThumbnail    { get; set; }
     public string? PropertyThumbnailEncoded { get; set; }
-    public IList<LegacyPhoto>? Photos   { get; set; }
-    public IList<LegacyPhoto>? PhotosUrlEncoded { get; set; }
-    public IList<LegacyPhoto>? Floorplans { get; set; }
+    public IList<ListingPhoto>? Photos   { get; set; }
+    public IList<ListingPhoto>? PhotosUrlEncoded { get; set; }
+    public IList<ListingPhoto>? Floorplans { get; set; }
     public string? VirtualTour          { get; set; }
     public string? VirtualTour3D        { get; set; }
     public string? VideoTour            { get; set; }
@@ -214,7 +214,7 @@ public class LegacyMyListing
 
 // ── Photo (matches legacy List<KeyValuePair<int, string>>) ────────────────────
 // The legacy API serialised photos as objects with Key (order) and Value (URL).
-public class LegacyPhoto
+public class ListingPhoto
 {
     public int    Key   { get; set; }   // display order / sequence
     public string Value { get; set; } = "";

@@ -1,5 +1,5 @@
 // Maps our internal ListingDocument (from Elasticsearch) to the
-// LegacyMyListing shape expected by crm.react.velocity.
+// MyListing shape expected by crm.react.velocity.
 //
 // Mapping strategy:
 //   - Direct fields: copied verbatim where names align
@@ -12,9 +12,9 @@ using VelocityCRM.Core.Listings;
 
 namespace VelocityCRM.Core.Legacy;
 
-public static class LegacyListingMapper
+public static class ListingMapper
 {
-    public static LegacyMyListing FromListingDocument(ListingDocument doc)
+    public static MyListing FromListingDocument(ListingDocument doc)
     {
         var addr  = doc.Address;
         var feat  = doc.Features;
@@ -41,7 +41,7 @@ public static class LegacyListingMapper
 
         // ── Photos (KeyValuePair pattern) ────────────────────────────────────
         var photos = (media?.Photos ?? [])
-            .Select((url, i) => new LegacyPhoto { Key = i + 1, Value = url })
+            .Select((url, i) => new ListingPhoto { Key = i + 1, Value = url })
             .ToList();
         var thumbnail = media?.Thumbnail ?? photos.FirstOrDefault()?.Value;
 
@@ -68,7 +68,7 @@ public static class LegacyListingMapper
         var propType = feat?.PropertyType
                     ?? feat?.PropertyTypes?.FirstOrDefault();
 
-        return new LegacyMyListing
+        return new MyListing
         {
             // Identity
             IdListing       = doc.Id,
@@ -181,10 +181,10 @@ public static class LegacyListingMapper
 
     /// <summary>
     /// Enrich a mapped listing with agent profile data from the database.
-    /// Call after the initial ES→LegacyMyListing mapping.
+    /// Call after the initial ES→MyListing mapping.
     /// </summary>
     public static void EnrichWithAgentProfile(
-        LegacyMyListing listing,
+        MyListing listing,
         string? agentPhone,
         string? agentProfileImageUrl,
         string? agentTitle)
