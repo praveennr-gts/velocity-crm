@@ -139,7 +139,7 @@ export default function ListingPickerModal({ listings, onPick, onClose }: Listin
                 <div style={{
                   position: 'absolute', top: 12, right: 12,
                   padding: '6px 12px',
-                  background: 'rgba(255,210,74,.97)',
+                  background: 'rgba(var(--brand-gold-rgb),.97)',
                   color: '#1a2029', borderRadius: 14,
                   fontSize: 12, fontWeight: 800, letterSpacing: '.2px',
                   boxShadow: '0 4px 10px rgba(0,0,0,.4)',

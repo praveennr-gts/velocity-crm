@@ -193,7 +193,7 @@ export function MultiFilter({ label, icon, options, selected, onChange }: {
 // as a plain filter input (no suggest menu), so callers that only need the
 // search string keep working.
 const STAR_S = (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="#FFD24A" stroke="none" style={{ flexShrink: 0 }}>
+  <svg width="14" height="14" viewBox="0 0 24 24" stroke="none" style={{ fill: 'var(--brand-gold)', flexShrink: 0 }}>
     <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
   </svg>
 );

@@ -194,7 +194,7 @@ export default function ActivityModal({
   const togglePerson = (pid: string) => { setSelPeople((prev) => { if (prev.includes(pid)) { if (prev.length <= 1) return prev; return prev.filter((id) => id !== pid); } return [...prev, pid]; }); };
   const displayName = (() => { if (!hasMulti) return contact.name; const first = sortedPeople.find((p) => selPeople.includes(p.id)); if (!first) return contact.name; const extra = selPeople.length - 1; return extra > 0 ? first.name + ' +' + extra : first.name; })();
   const logNames = (() => { if (!hasMulti) return contact.name; return sortedPeople.filter((p) => selPeople.includes(p.id)).map((p) => p.name).join(', ') || contact.name; })();
-  const STAR_IC = <svg width="12" height="12" viewBox="0 0 24 24" fill="#FFD24A" stroke="none" style={{ flexShrink: 0 }}><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>;
+  const STAR_IC = <svg width="12" height="12" viewBox="0 0 24 24" stroke="none" style={{ fill: 'var(--brand-gold)', flexShrink: 0 }}><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>;
   const CHKSVG2 = <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>;
   const exTm = (existing && existing.dt && existing.dt.includes('T')) ? existing.dt.split('T')[1].slice(0, 5) : '';
   const nw0 = new Date(); const nowT = String(nw0.getHours()).padStart(2, '0') + ':' + String(nw0.getMinutes()).padStart(2, '0');

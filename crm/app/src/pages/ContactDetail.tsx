@@ -438,7 +438,7 @@ export default function ContactDetail() {
               cursor: 'pointer', color: 'rgba(255,255,255,.5)',
               transition: 'all .15s', flexShrink: 0,
             }}
-              onMouseEnter={(e) => { e.currentTarget.style.background = '#000'; e.currentTarget.style.color = '#FFD24A'; }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = '#000'; e.currentTarget.style.color = 'var(--brand-gold)'; }}
               onMouseLeave={(e) => { e.currentTarget.style.background = '#262626'; e.currentTarget.style.color = 'rgba(255,255,255,.5)'; }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <polyline points="11 17 6 12 11 7" />
@@ -1024,7 +1024,7 @@ const DEFAULT_RELATIONSHIPS = ['Primary', 'Spouse', 'Partner', 'Co-Signer', 'Att
 // the Address card.
 const HC_GRAY = '#94a3b8';
 const STAR_PRIMARY = (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="#FFD24A" stroke="none">
+  <svg width="14" height="14" viewBox="0 0 24 24" stroke="none" style={{ fill: 'var(--brand-gold)' }}>
     <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
   </svg>
 );
@@ -1990,7 +1990,7 @@ function HeroDropdown({
                     flexShrink: 0,
                   }}>
                     {on && (
-                      <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFD24A" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                      <svg width="9" height="9" viewBox="0 0 24 24" fill="none" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: 'var(--brand-gold)' }}>
                         <polyline points="20 6 9 17 4 12" />
                       </svg>
                     )}
@@ -2001,7 +2001,7 @@ function HeroDropdown({
                   : (dc && <span style={{ width: 9, height: 9, borderRadius: 3, background: dc, flexShrink: 0 }} />))}
                 <span style={{
                   fontSize: 11, fontWeight: multi && on ? 600 : 400,
-                  color: multi && on ? '#FFD24A' : (isNone ? 'rgba(255,255,255,.45)' : 'rgba(255,255,255,.75)'),
+                  color: multi && on ? 'var(--brand-gold)' : (isNone ? 'rgba(255,255,255,.45)' : 'rgba(255,255,255,.75)'),
                 }}>{o}</span>
               </div>
             );

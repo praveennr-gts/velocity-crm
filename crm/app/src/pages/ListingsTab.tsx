@@ -496,7 +496,7 @@ function LiveSavedSearchesPanel({
     finally { setBusy(false); }
   };
 
-  const containerS: React.CSSProperties = { background: '#fef9e7', border: '1px solid #FFD24A', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 12, color: '#475569' };
+  const containerS: React.CSSProperties = { background: '#fef9e7', border: '1px solid var(--brand-gold)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 12, color: '#475569' };
   const titleS: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: '#5a52e0', letterSpacing: .5, textTransform: 'uppercase', marginRight: 8 };
 
   if (loading) return <div style={containerS}><span style={titleS}>Saved Searches</span><span style={{ color: '#94a3b8' }}>Loading…</span></div>;
@@ -535,7 +535,7 @@ function LivePortfolioPanel({ contact, hookData }: {
 }) {
   const { loading, error, account, savedListings, refresh } = hookData;
   const statusCounts = savedListings.reduce((m: Record<string, number>, l) => { const k = l.status || ''; m[k] = (m[k] || 0) + 1; return m; }, {});
-  const containerS: React.CSSProperties = { background: '#fef9e7', border: '1px solid #FFD24A', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 12, color: '#475569' };
+  const containerS: React.CSSProperties = { background: '#fef9e7', border: '1px solid var(--brand-gold)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 12, color: '#475569' };
   const titleS: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: '#5a52e0', letterSpacing: .5, textTransform: 'uppercase', marginRight: 8 };
   const pillS: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', background: '#fff', border: '1px solid #d5d9e2', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#475569', marginRight: 4, marginBottom: 4 };
 
@@ -814,7 +814,7 @@ function BulkPaneShell({ title, icon, contact, selectedListings, onRemove, onClo
 function ListingsBulkBar({ count, onClear, onAction }: {
   count: number; onClear: () => void; onAction: (key: string) => void;
 }) {
-  const BB = '#1A1A1A', BBD = '#000', BBB = '#414141', BAC = '#FFD24A', BIC = '#818cf8';
+  const BB = '#1A1A1A', BBD = '#000', BBB = '#414141', BAC = 'var(--brand-gold)', BIC = '#818cf8';
   const actions: Array<{ key: string; label: string; icon: string; sz: number }> = [
     { key: 'suggest', label: 'Suggest', icon: 'ThumbsUp', sz: 15 },
     { key: 'email', label: 'Email', icon: 'Mail', sz: 15 },
