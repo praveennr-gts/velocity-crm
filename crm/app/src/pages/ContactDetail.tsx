@@ -1023,11 +1023,7 @@ const DEFAULT_RELATIONSHIPS = ['Primary', 'Spouse', 'Partner', 'Co-Signer', 'Att
 // for the Connect card; ADDR_ICON_F is the filled location pin for
 // the Address card.
 const HC_GRAY = '#94a3b8';
-const STAR_PRIMARY = (
-  <svg width="14" height="14" viewBox="0 0 24 24" stroke="none" style={{ fill: 'var(--brand-gold)' }}>
-    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-  </svg>
-);
+const STAR_PRIMARY = <Ic name="Star" size={14} style={{ color: 'var(--brand-gold)' }} />;
 const CONNECT_ICON_F = (
   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={HC_GRAY} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
     <circle cx="18" cy="5" r="3.5" fill={HC_GRAY} stroke="none" />
@@ -1990,9 +1986,7 @@ function HeroDropdown({
                     flexShrink: 0,
                   }}>
                     {on && (
-                      <svg width="9" height="9" viewBox="0 0 24 24" fill="none" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: 'var(--brand-gold)' }}>
-                        <polyline points="20 6 9 17 4 12" />
-                      </svg>
+                      <Ic name="Check" size={9} strokeWidth={3} style={{ color: 'var(--brand-gold)' }} />
                     )}
                   </span>
                 )}
@@ -2731,9 +2725,7 @@ function TasksTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
                   cursor: done ? 'default' : 'pointer', transition: 'all .15s',
                 }}>
                   {done && (
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
+                    <Ic name="Check" size={10} strokeWidth={3} style={{ color: '#fff' }} />
                   )}
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>

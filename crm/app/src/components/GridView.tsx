@@ -197,9 +197,7 @@ export function GridCard(props: GridCardProps) {
             position: 'absolute', inset: 0, borderRadius: '50%', background: 'var(--primary)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
+            <Ic name="Check" size={16} strokeWidth={3} style={{ color: '#fff' }} />
           </div>
         </div>
         )}
@@ -207,7 +205,7 @@ export function GridCard(props: GridCardProps) {
           {/* Pipeline gutter (swatch over count) — in-flow so its single Tip
               positions correctly; the text column sits to its right. */}
           {gutterEl}
-          <div style={{ minWidth: 0, ...(pipeline ? { flex: 1 } : {}) }}>
+          <div style={{ minWidth: 0, ...(pipeline ? { flex: 1, position: 'relative' } : {}) }}>
             <div className="gc-name" style={{ display: 'flex', alignItems: 'center', gap: 2, lineHeight: 1.3, ...(pipeline ? { position: 'relative' } : {}) }}>
               <span className="cname-name" onClick={() => onViewContact(c)} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, transition: 'color .12s', cursor: 'pointer' }}>{dispName}</span>
               {isGroup && (
@@ -220,9 +218,6 @@ export function GridCard(props: GridCardProps) {
                   <span className="gt-ic" style={{ display: 'inline-flex', alignItems: 'center', transform: grpOpen ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }}><Ic name="ChevronDown" size={12} /></span>
                 </span>
               )}
-              {/* Pipeline: action cluster on the name row (right), bare Sync-style
-                  icons revealed on hover, overlaid with a fade-mask. */}
-              {pipeline && <div className="gc-actions gc-actions-bare" onClick={stop} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, display: 'flex', alignItems: 'center' }}>{actionBtns}</div>}
             </div>
             {pipeline ? (
               <div className="gc-email" style={{ lineHeight: 1.3, marginTop: 2 }}>
@@ -230,6 +225,23 @@ export function GridCard(props: GridCardProps) {
               </div>
             ) : (
               <div className="gc-email" style={{ lineHeight: 1.3 }}>{dispSub}</div>
+            )}
+            {/* Pipeline action cluster — absolutely positioned over the name+email
+                block, vertically centered between the card top and the divider.
+                Lives here (not inside .gc-name) so the 24px buttons + hover grow
+                aren't clipped by .gc-name's overflow:hidden. The left fade-mask
+                gradient handles long names/emails on hover. */}
+            {pipeline && <div className="gc-actions gc-actions-bare" onClick={stop} style={{ position: 'absolute', left: 'calc(50% - 33px)', top: 0, bottom: 0, display: 'flex', alignItems: 'center' }}>{actionBtns}</div>}
+            {/* Pipeline select check — styled like an action icon (bare grey 14px
+                check), right-aligned on the same icon row. Reveals on card hover;
+                grey ring on its own hover; filled purple + white check when selected. */}
+            {pipeline && (
+              <div className={'gc-selcheck' + (isSel ? ' on' : '')} onClick={(e) => { e.stopPropagation(); togSel && togSel(c.id); }}
+                   style={{ position: 'absolute', right: 0, top: 0, bottom: 0, display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+                <span className="gc-selcheck-btn" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, borderRadius: '50%' }}>
+                  <Ic name="Check" size={14} strokeWidth={3} />
+                </span>
+              </div>
             )}
           </div>
         </div>
@@ -319,7 +331,7 @@ export default function GridView(props: GridViewProps) {
   return (
     <div style={{
       display: 'grid',
-      gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+      gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
       // Right pad is 18 (not 24) so 18 + the 6px scroll-gutter = 24px of
       // visual margin — matching the 24px left pad and the toolbar's Add/Sort
       // buttons, so the rightmost column lines up under the Add button.

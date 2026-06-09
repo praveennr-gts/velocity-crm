@@ -334,7 +334,7 @@ function LstFilter({
                 }}>
                 {variant === 'multiSelect' && (
                   <div style={{ width: 13, height: 13, border: '1px solid ' + (active ? 'var(--primary)' : '#d1d5db'), borderRadius: 3, background: active ? 'var(--primary)' : '#fff', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    {active && <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round"><polyline points="20 6 9 17 4 12" /></svg>}
+                    {active && <Ic name="Check" size={9} strokeWidth={3} style={{ color: '#fff' }} />}
                   </div>
                 )}
                 <span style={{ color: active ? 'var(--primary)' : TXT, fontWeight: active ? 600 : 400 }}>{o}</span>
@@ -885,7 +885,7 @@ function SaveSearchModal({
             style={{ width: '100%', height: 36, border: '1px solid #d4d4e8', borderRadius: 6, padding: '0 12px', fontSize: 13, color: '#334155', outline: 'none', fontFamily: "'Open Sans',sans-serif", boxSizing: 'border-box', marginBottom: 16 }} />
           <div onClick={() => setAlert(!alert)} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', padding: '6px 0', fontSize: 13, color: '#334155' }}>
             <div style={{ width: 16, height: 16, borderRadius: 3, border: '1px solid ' + (alert ? 'var(--primary)' : '#d1d5db'), background: alert ? 'var(--primary)' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              {alert && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round"><polyline points="20 6 9 17 4 12" /></svg>}
+              {alert && <Ic name="Check" size={10} strokeWidth={3} style={{ color: '#fff' }} />}
             </div>
             <span>Activate Email Alert</span>
           </div>
@@ -928,8 +928,8 @@ function ListingRow({
     <tr className={'trow' + (index % 2 ? ' trow-even' : '')}>
       <td style={{ ...ltdBase, padding: '12.5px 0', textAlign: 'center', ...fst }}>
         <div className={'tbl-chk' + (isSel ? ' checked' : '')} onClick={onToggleSel}>
-          {isSel ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
-            : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
+          {isSel ? <Ic name="Check" size={10} strokeWidth={3} style={{ color: '#fff' }} />
+            : <Ic name="Check" className="chk-ghost" size={10} strokeWidth={3} style={{ color: '#94a3b8' }} />}
         </div>
       </td>
       <td style={{ ...ltdBase, padding: '12.5px 8px', ...mid }}>
@@ -1081,7 +1081,7 @@ function FullListingsTable({ listings, sel, onToggleSel, onSelectAll, effPflioFn
       <colgroup><col style={{ width: 40 }} /><col style={{ width: 64 }} /><col style={{ width: 240 }} /><col style={{ width: 120 }} /><col /><col /><col /><col /><col /><col /><col /><col style={{ width: 120 }} /></colgroup>
       <thead><tr>
         <th style={{ ...thBase, padding: '12px 0', textAlign: 'center', cursor: 'pointer', borderRadius: '8px 0 0 0', boxShadow: `inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}, inset 1px 0 0 ${LBC}` }} onClick={onSelectAll}>
-          <div className={'tbl-chk' + (all ? ' checked' : '')}>{all ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg> : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}</div>
+          <div className={'tbl-chk' + (all ? ' checked' : '')}>{all ? <Ic name="Check" size={10} strokeWidth={3} style={{ color: '#fff' }} /> : <Ic name="Check" className="chk-ghost" size={10} strokeWidth={3} style={{ color: '#94a3b8' }} />}</div>
         </th>
         <th style={{ ...thBase, padding: '12px 8px' }} />
         {sortTh('addr', 'Address')}
@@ -1268,8 +1268,8 @@ export function ListingsTab({
                       <tr key={l.id} className={'trow' + (i % 2 ? ' trow-even' : '')}>
                         <td style={{ padding: '10px 0', textAlign: 'center' }}>
                           <div className={'tbl-chk' + (isSel ? ' checked' : '')} onClick={() => togSel(l.id)}>
-                            {isSel ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
-                              : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
+                            {isSel ? <Ic name="Check" size={10} strokeWidth={3} style={{ color: '#fff' }} />
+                              : <Ic name="Check" className="chk-ghost" size={10} strokeWidth={3} style={{ color: '#94a3b8' }} />}
                           </div>
                         </td>
                         <td style={{ padding: '10px 8px' }}><ListingThumbHover listing={l} imgIndex={i} thumbStyle={{ width: 40, height: 30 }} /></td>

@@ -34,9 +34,7 @@ const ICON_MUTE = '#b0b8c4';
 // Re-declared here (not imported) so this file is self-contained — the
 // originals live as module-scope constants in crm/js/ui.jsx.
 const CHKSVG = (
-  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" strokeWidth="3" style={{ stroke: 'var(--primary)' }}>
-    <polyline points="20 6 9 17 4 12" />
-  </svg>
+  <Ic name="Check" size={10} strokeWidth={3} style={{ color: 'var(--primary)' }} />
 );
 
 // ── FmtMulti ───────────────────────────────────────────────

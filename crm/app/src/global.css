@@ -99,7 +99,7 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 /* Lane floor keeps cards readable. Ballooning when only a few real lanes are
    shown is handled by the filler columns (which pad the row out to the board
    width), so the real lanes just flex to ~one per 460px. */
-.kb-pipeline .kb-col{min-width:300px}
+.kb-pipeline .kb-col{min-width:320px}
 /* Empty placeholder columns that pad the board to its full width when there
    are fewer real lanes than fit. They reuse .kb-col-status, so they look just
    like a real column (header bar + colors) but with no text, and are inert. */
@@ -148,19 +148,51 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
    as you slide between them (no dead arrow-gap), while the centered icons keep
    the same visual spacing (28 = old 24 button + 4 gap). The .grid-card prefix
    out-specifies the generic ".grid-card .gc-actions .aicon" sizing below. */
-.grid-card .gc-actions.gc-actions-bare{gap:0;background:linear-gradient(90deg,transparent,#fff 32%);padding-left:24px}
-.grid-card .gc-actions.gc-actions-bare .aicon{width:28px;height:24px;border:none;background:transparent !important;color:#b0b8c4;border-radius:4px}
-.gc-actions.gc-actions-bare .aicon:hover{color:var(--primary) !important}
-.gc-actions.gc-actions-bare .aicon.aicon-danger:hover{color:#dc2626 !important}
+.grid-card .gc-actions.gc-actions-bare{gap:4px;background:linear-gradient(90deg,transparent,#fff 32%);padding-left:24px}
+.grid-card .gc-actions.gc-actions-bare .aicon{width:24px;height:24px;border:none;background:transparent !important;color:#a0a8b8;border-radius:5px}
+/* Tag icon rest colors match the grid footer: lighter grey when no tags, muted
+   purple when the contact has tags. */
+.grid-card .gc-actions.gc-actions-bare .aicon.aicon-tag{color:#c8cdd6}
+.grid-card .gc-actions.gc-actions-bare .aicon.has-tags{color:#7269d3}
+/* Pipeline select check — styled like an action icon (bare grey 14px check),
+   right-aligned on the icon row. Reveals on card hover; grey ring on its own
+   hover; filled purple + white check when selected. */
+.grid-card .gc-selcheck{opacity:0;color:#c8cdd6;transition:opacity .15s,color .12s}
+.grid-card:hover .gc-selcheck,.grid-card .gc-selcheck.on{opacity:1}
+.grid-card .gc-selcheck:hover{color:#a0a8b8}
+.grid-card .gc-selcheck .gc-selcheck-btn{border:1.5px solid transparent;transition:background .12s,border-color .12s,color .12s}
+.grid-card .gc-selcheck:hover .gc-selcheck-btn{border-color:currentColor}
+.grid-card .gc-selcheck.on .gc-selcheck-btn{background:var(--primary) !important;border-color:var(--primary) !important;color:#fff !important}
+/* Card views only: thicken the thin mobile-phone outline (1.8 attr -> 2) so it
+   reads at the same density as the neighboring data icons. List untouched. */
+.grid-card .gc-phone svg{stroke-width:2}
+/* Active Clients row uses the SAME hover treatment as the grid footer:
+   filled purple (red for delete) + white icon + 1px box-shadow grow. */
+.grid-card .gc-actions.gc-actions-bare .aicon:hover{background:var(--primary) !important;border-color:var(--primary) !important;color:#fff !important;box-shadow:0 0 0 1px var(--primary) !important}
+.grid-card .gc-actions.gc-actions-bare .aicon.aicon-danger:hover{background:#dc2626 !important;border-color:#dc2626 !important;color:#fff !important;box-shadow:0 0 0 1px #dc2626 !important}
+/* EXPERIMENT (revertable): grid footer action icons render CLEAN (no border/bg)
+   at rest, but keep the filled purple button + white icon on hover. Scoped to
+   the non-bare grid footer; dashboard/inbox .aicon boxes are untouched. The
+   Active Clients bare row gets the SAME treatment (see the bare rules above).
+   Open menu states (tag/group/quick-action) keep their active purple highlight. */
+.grid-card .gc-actions:not(.gc-actions-bare) .aicon:not(.aicon-tag-open):not(.aicon-grp-open):not(.aicon-x-open){border-color:transparent;background:transparent}
+.grid-card .gc-actions:not(.gc-actions-bare) .aicon:hover{background:var(--primary) !important;border-color:var(--primary) !important;color:#fff !important;box-shadow:0 0 0 1px var(--primary) !important}
+.grid-card .gc-actions:not(.gc-actions-bare) .aicon.aicon-danger:hover{background:#dc2626 !important;border-color:#dc2626 !important;color:#fff !important;box-shadow:0 0 0 1px #dc2626 !important}
+/* Per-glyph size nudges for the clean grid footer (button stays 24x24; edit
+   stays 13). Action + trash +1px; tag +1px shifted down .5px so its TOP stays
+   aligned with edit and the extra pixel lands at the bottom. */
+.grid-card .gc-actions:not(.gc-actions-bare) .aicon-act svg{width:14px !important;height:14px !important}
+.grid-card .gc-actions:not(.gc-actions-bare) .aicon-danger svg{width:14px !important;height:14px !important}
+.grid-card .gc-actions:not(.gc-actions-bare) .aicon-tag svg,.grid-card .gc-actions:not(.gc-actions-bare) .has-tags svg,.grid-card .gc-actions:not(.gc-actions-bare) .aicon-tag-open svg{width:14px !important;height:14px !important;transform:translateY(.5px)}
 /* Uniform glyph size + centering across the four (different) action icons.
    !important overrides the inline width/height the Ic component sets. */
-.gc-actions.gc-actions-bare .aicon svg{width:14px !important;height:14px !important;display:block;vertical-align:middle}
+.gc-actions.gc-actions-bare .aicon svg{width:13px !important;height:13px !important;display:block;vertical-align:middle}
 /* Per-glyph nudges: the tag rides a touch high; the thin-stroke Actions
    bolt and trash read a hair small next to the boxed edit + tag, so each
    gets +1px to balance the cluster optically. */
-.gc-actions.gc-actions-bare .aicon-tag svg,.gc-actions.gc-actions-bare .has-tags svg,.gc-actions.gc-actions-bare .aicon-tag-open svg{transform:translateY(1px)}
-.gc-actions.gc-actions-bare .aicon-act svg{width:15px !important;height:15px !important}
-.gc-actions.gc-actions-bare .aicon-danger svg{width:15px !important;height:15px !important}
+.gc-actions.gc-actions-bare .aicon-tag svg,.gc-actions.gc-actions-bare .has-tags svg,.gc-actions.gc-actions-bare .aicon-tag-open svg{width:14px !important;height:14px !important;transform:translateY(.5px)}
+.gc-actions.gc-actions-bare .aicon-act svg{width:14px !important;height:14px !important}
+.gc-actions.gc-actions-bare .aicon-danger svg{width:14px !important;height:14px !important}
 /* Pipeline Last Action: icon + date turn purple on hover (CSS so it can't be
    wiped by a re-render the way an imperative handler was). */
 .grid-card .gc-la:hover{color:var(--primary) !important}
@@ -203,8 +235,8 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .act-action-zone{cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:2px 0}.act-action-zone:hover .act-action-inner{color:var(--primary)}.act-action-zone:hover .act-action-ic{opacity:1 !important}
 .act-del-btn{opacity:0;transition:opacity .15s}.act-row:hover .act-del-btn{opacity:1}
 .act-msg-zone{cursor:pointer}
-.grid-card{position:relative;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:16px 16px 8px;transition:all .18s;display:flex;flex-direction:column;gap:8px}.grid-card:hover{border-color:#a5b4fc;box-shadow:0 4px 16px rgba(99,102,241,.1)}
-.grid-card .gc-top{display:flex;align-items:center;gap:10px}.grid-card .gc-av{width:38px;height:38px;border-radius:50%;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#94a3b8;border:1.5px solid #e2e8f0;flex-shrink:0}.grid-card .gc-name{font-weight:600;color:#334155;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grid-card .gc-email{font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grid-card .gc-row{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#64748b}.grid-card .gc-tags{display:flex;gap:4px;flex-wrap:wrap}.grid-card .gc-tag{font-size:10px;font-weight:600;padding:2px 7px;border-radius:4px;background:#f1f5f9;color:#64748b}.grid-card .gc-actions{display:flex;align-items:center;gap:4px;flex-shrink:0;opacity:0;transition:opacity .15s}.grid-card:hover .gc-actions:not(.gc-actions-bare){opacity:1}.grid-card .gc-top:hover .gc-actions-bare{opacity:1}.grid-card .gc-actions .aicon{width:24px;height:24px}.grid-card .gc-meta{display:flex;align-items:center;gap:6px;margin-top:2px}.grid-card .gc-meta>*{flex:1;min-width:0}.grid-card .gc-phone{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#64748b}.grid-card .gc-meta .st-cell{padding:7px 9px 7px 0;gap:6px}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover{border-color:transparent;background:transparent}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover *{color:var(--primary) !important}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover .arr{opacity:0}
+.grid-card{position:relative;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:16px 16px 8px;transition:border-color .18s,box-shadow .18s;display:flex;flex-direction:column;gap:8px}.grid-card:hover{border-color:#a5b4fc;box-shadow:0 4px 16px rgba(99,102,241,.1)}
+.grid-card .gc-top{display:flex;align-items:center;gap:10px}.grid-card .gc-av{width:38px;height:38px;border-radius:50%;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#94a3b8;border:1.5px solid #e2e8f0;flex-shrink:0}.grid-card .gc-name{font-weight:600;color:#334155;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grid-card .gc-email{font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grid-card .gc-row{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#64748b}.grid-card .gc-tags{display:flex;gap:4px;flex-wrap:wrap}.grid-card .gc-tag{font-size:10px;font-weight:600;padding:2px 7px;border-radius:4px;background:#f1f5f9;color:#64748b}.grid-card .gc-actions{display:flex;align-items:center;gap:4px;flex-shrink:0;opacity:0;transition:opacity .15s}.grid-card:hover .gc-actions:not(.gc-actions-bare){opacity:1}.grid-card:hover .gc-actions-bare{opacity:1}.grid-card .gc-actions .aicon{width:24px;height:24px}.grid-card .gc-meta{display:flex;align-items:center;gap:6px;margin-top:2px}.grid-card .gc-meta>*{flex:1;min-width:0}.grid-card .gc-phone{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#64748b}.grid-card .gc-meta .st-cell{padding:7px 9px 7px 0;gap:6px}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover{border-color:transparent;background:transparent}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover *{color:var(--primary) !important}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover .arr{opacity:0}
 /* Open dropdown: extend the trigger 10px to the LEFT (into the card padding /
    gap) and add matching left padding so the icon stays put (no shift) but
    gains breathing room, and lines up with the menu rows' checkboxes (which

@@ -22,7 +22,7 @@ import { LISTING_TYPE_OPTIONS, LISTING_BED_OPTIONS, LISTING_BATH_OPTIONS } from 
 export type RangeVal = '' | { min: number; max: number };
 
 const CHKSVG = (
-  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" strokeWidth="3" style={{ stroke: 'var(--primary)' }}><polyline points="20 6 9 17 4 12" /></svg>
+  <Ic name="Check" size={10} strokeWidth={3} style={{ color: 'var(--primary)' }} />
 );
 
 // ── Range constants + text/normalize helpers (listings.jsx:36-49) ──────────
@@ -435,7 +435,7 @@ function ListingLocationField({ values, onChange }: { values: string[]; onChange
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 20, rowGap: 10, flex: 1, overflowY: 'auto', maxHeight: 220, alignContent: 'start' }}>
                   {filteredItems.length ? filteredItems.map(([loc, dist]) => { const checked = values.includes(loc); return (
                     <label key={loc} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 12, color: '#334155' }}>
-                      <div onClick={(e) => { e.preventDefault(); toggleValue(loc); }} style={{ width: 14, height: 14, border: checked ? '1.5px solid var(--primary)' : '1.5px solid #cbd5e1', borderRadius: 2, background: checked ? 'var(--primary)' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{checked && <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}</div>
+                      <div onClick={(e) => { e.preventDefault(); toggleValue(loc); }} style={{ width: 14, height: 14, border: checked ? '1.5px solid var(--primary)' : '1.5px solid #cbd5e1', borderRadius: 2, background: checked ? 'var(--primary)' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{checked && <Ic name="Check" size={9} strokeWidth={3} style={{ color: '#fff' }} />}</div>
                       <span onClick={() => toggleValue(loc)} style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{loc} <span style={{ color: '#94a3b8' }}>({countFor(loc)})</span></span>
                       {panelContext.showDistance && <span style={{ flexShrink: 0, fontSize: 12, color: '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>{dist != null ? dist.toFixed(2) : ''}</span>}
                     </label>

@@ -1048,6 +1048,8 @@ export default function Contacts() {
             statusFilter={pipelineStatusSel}
             onChangeStatusFilter={setStatusFilter}
             activities={activities}
+            sel={sel}
+            togSel={togSel}
             onViewContact={(c) => navigate('/contacts/' + c.id)}
             onViewPerson={(cid, personId) => navigate('/contacts/' + cid, { state: { scrollToPerson: personId } })}
             statuses={STATUSES}
@@ -1127,8 +1129,8 @@ export default function Contacts() {
                 }}>
                 <div className={'tbl-chk' + (allSel ? ' checked' : '')}>
                   {allSel
-                    ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
-                    : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
+                    ? <Ic name="Check" size={10} strokeWidth={3} style={{ color: '#fff' }} />
+                    : <Ic name="Check" className="chk-ghost" size={10} strokeWidth={3} style={{ color: '#94a3b8' }} />}
                 </div>
               </th>
               <SH label="Name" k="name" w={COL_NAME} />
@@ -1169,8 +1171,8 @@ export default function Contacts() {
                     }} onClick={(e) => { e.stopPropagation(); togSel(c.id); }} className="chk-cell">
                       <div className={'tbl-chk' + (sel.has(c.id) ? ' checked' : '')}>
                         {sel.has(c.id)
-                          ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
-                          : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
+                          ? <Ic name="Check" size={10} strokeWidth={3} style={{ color: '#fff' }} />
+                          : <Ic name="Check" className="chk-ghost" size={10} strokeWidth={3} style={{ color: '#94a3b8' }} />}
                       </div>
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: `12.5px ${ROW_PAD}px 12.5px 4px`, position: 'relative' }} className="name-cell">

@@ -182,7 +182,10 @@ export default function ActivityModal({
 }: ActivityModalProps) {
   const SP = AM_SP;
   const Z = zIndex || 1000;
-  const mkIc = (name: IconKey): ReactNode => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{name === 'check' && <polyline points="20 6 9 17 4 12" strokeWidth="2.2" />}{name === 'cal' && <><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></>}{name === 'nope' && <><circle cx="12" cy="12" r="10" /><line x1="4.93" y1="4.93" x2="19.07" y2="19.07" /></>}{name === 'send' && <><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></>}{name === 'msg' && <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />}{name === 'plus' && <><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></>}</svg>;
+  const mkIc = (name: IconKey): ReactNode => {
+    const m: Record<IconKey, string> = { check: 'Check', cal: 'Calendar', nope: 'Ban', send: 'Send', msg: 'MessageSquare', plus: 'Plus' };
+    return <Ic name={m[name]} size={13} strokeWidth={name === 'check' ? 2.2 : 2} />;
+  };
   const cfg = CFGS[action];
   const hasMulti = !!(contact.people && contact.people.length > 1);
   const sortedPeople = useMemo<AmPerson[]>(() => { if (!hasMulti) return []; const pri = contact.people!.filter((p) => p.role === 'Primary'); const rest = contact.people!.filter((p) => p.role !== 'Primary').sort((a, b) => (a.name || '').localeCompare(b.name || '')); return [...pri, ...rest]; }, [contact, hasMulti]);
@@ -194,8 +197,8 @@ export default function ActivityModal({
   const togglePerson = (pid: string) => { setSelPeople((prev) => { if (prev.includes(pid)) { if (prev.length <= 1) return prev; return prev.filter((id) => id !== pid); } return [...prev, pid]; }); };
   const displayName = (() => { if (!hasMulti) return contact.name; const first = sortedPeople.find((p) => selPeople.includes(p.id)); if (!first) return contact.name; const extra = selPeople.length - 1; return extra > 0 ? first.name + ' +' + extra : first.name; })();
   const logNames = (() => { if (!hasMulti) return contact.name; return sortedPeople.filter((p) => selPeople.includes(p.id)).map((p) => p.name).join(', ') || contact.name; })();
-  const STAR_IC = <svg width="12" height="12" viewBox="0 0 24 24" stroke="none" style={{ fill: 'var(--brand-gold)', flexShrink: 0 }}><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>;
-  const CHKSVG2 = <svg width="9" height="9" viewBox="0 0 24 24" fill="none" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: 'var(--primary)' }}><polyline points="20 6 9 17 4 12" /></svg>;
+  const STAR_IC = <Ic name="Star" size={12} style={{ color: 'var(--brand-gold)' }} />;
+  const CHKSVG2 = <Ic name="Check" size={9} strokeWidth={3.5} style={{ color: 'var(--primary)' }} />;
   const exTm = (existing && existing.dt && existing.dt.includes('T')) ? existing.dt.split('T')[1].slice(0, 5) : '';
   const nw0 = new Date(); const nowT = String(nw0.getHours()).padStart(2, '0') + ':' + String(nw0.getMinutes()).padStart(2, '0');
   const nowD = new Date().toISOString().slice(0, 10);
@@ -469,7 +472,7 @@ export default function ActivityModal({
                         return (
                           <div style={{ gridColumn: 'span ' + inputSpan, display: 'flex', alignItems: 'center', gap: 4, padding: '6px 10px', borderRight: inputShowRight ? '1px solid #d4d4e8' : 'none', minWidth: 0, position: 'relative' }}>
                             <input ref={inviteeInputRef} style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', fontSize: 11, color: '#555', background: 'transparent', padding: 0, fontFamily: "'Open Sans',sans-serif" }} value={inviteeInput} placeholder={inviteeFoc ? '' : 'Enter Email'} onFocus={() => setInviteeFoc(true)} onBlur={() => setInviteeFoc(false)} onChange={(e) => setInviteeInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (valid) commit(); } }} />
-                            {valid ? <span onClick={commit} style={{ cursor: 'pointer', display: 'inline-flex', color: '#b0b8c4', flexShrink: 0, transition: 'color .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = BC; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c4'; }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span> : null}
+                            {valid ? <span onClick={commit} style={{ cursor: 'pointer', display: 'inline-flex', color: '#b0b8c4', flexShrink: 0, transition: 'color .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = BC; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c4'; }}><Ic name="Check" size={14} strokeWidth={3} /></span> : null}
                           </div>
                         );
                       })()}

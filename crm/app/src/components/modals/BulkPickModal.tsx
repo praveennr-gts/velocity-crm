@@ -16,7 +16,7 @@ import ConfirmModal from './ConfirmModal';
 import { TXT, TXTNAME } from '../../lib/constants';
 
 const CHK = (
-  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+  <Ic name="Check" size={10} strokeWidth={3.5} style={{ color: '#fff' }} />
 );
 
 export interface BulkPickModalProps {

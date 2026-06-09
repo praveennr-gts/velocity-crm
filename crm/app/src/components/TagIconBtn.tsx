@@ -85,7 +85,7 @@ export default function TagIconBtn({ contact, allTags, onUpdate, onAddTag }: Tag
 
   return (
     <div ref={ref} style={{ position: 'relative', display: 'inline-block' }}>
-      <Tip text={hasTags ? `${cTags.length} ${cTags.length === 1 ? 'Tag' : 'Tags'}` : 'Tags'} pos="top" portal disabled={open}>
+      <Tip text={hasTags ? `${cTags.length} ${cTags.length === 1 ? 'Tag' : 'Tags'}` : 'No Tags'} pos="top" portal disabled={open}>
         <button className={'aicon' + (open ? ' aicon-tag-open' : hasTags ? ' has-tags' : ' aicon-tag')} onClick={doOpen}>
           <TagRowIcon size={13} />
         </button>
@@ -156,9 +156,7 @@ export default function TagIconBtn({ contact, allTags, onUpdate, onAddTag }: Tag
                     flexShrink: 0,
                   }}>
                     {on && (
-                      <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="20 6 9 17 4 12" />
-                      </svg>
+                      <Ic name="Check" size={9} strokeWidth={3} style={{ color: '#fff' }} />
                     )}
                   </div>
                   <span style={{ fontSize: 12, fontWeight: on ? 600 : 400, color: on ? TXTNAME : TXT, flex: 1 }}>{t}</span>
