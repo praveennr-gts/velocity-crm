@@ -38,7 +38,28 @@ export default function App() {
       <Route path="/contacts/:id" element={<Protected><Shell title="Contact" hideToolbar><ContactDetail /></Shell></Protected>} />
       <Route path="/marketing"        element={<Navigate to="/marketing/social" replace />} />
       <Route path="/marketing/social" element={<Protected><Shell title="Social Media"><SocialMarketing /></Shell></Protected>} />
+      <Route path="/company"                element={<Navigate to="/company/listings" replace />} />
+      <Route path="/company/listings"       element={<Protected><Shell title="My Listings"><Placeholder name="My Listings" description="Manage your active and inactive listings — enter new listings, track status, showings, and marketing." /></Shell></Protected>} />
+      <Route path="/company/agents"         element={<Protected><Shell title="Agents"><Placeholder name="Agents" description="Manage agents in your brokerage — profiles, websites, and permissions." /></Shell></Protected>} />
+      <Route path="/company/teams"          element={<Protected><Shell title="Teams"><Placeholder name="Teams" description="Create and manage agent teams within your office." /></Shell></Protected>} />
+      <Route path="/company/offices"        element={<Protected><Shell title="Offices"><Placeholder name="Offices" description="Manage your brokerage office locations and assignments." /></Shell></Protected>} />
+      <Route path="/company/mls"            element={<Protected><Shell title="MLS Integration"><Placeholder name="MLS Integration" description="Connect and configure your MLS feeds for automatic listing syndication." /></Shell></Protected>} />
       <Route path="*"                 element={<Navigate to="/" replace />} />
     </Routes>
+  );
+}
+
+function Placeholder({ name, description }: { name: string; description?: string }) {
+  return (
+    <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 40 }}>
+      <div style={{ maxWidth: 520, textAlign: 'center', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 40, boxShadow: '0 1px 3px rgba(0,0,0,.04)' }}>
+        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 48, height: 48, borderRadius: '50%', background: '#eef0ff', marginBottom: 16 }}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
+        </div>
+        <h2 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 600, color: '#334155' }}>{name}</h2>
+        {description && <p style={{ margin: '0 0 18px', color: '#64748b', fontSize: 13, lineHeight: 1.5 }}>{description}</p>}
+        <div style={{ fontSize: 11, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.5px', fontWeight: 600 }}>Coming soon</div>
+      </div>
+    </div>
   );
 }
