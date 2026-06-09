@@ -231,7 +231,7 @@ export default function SocialMarketing() {
         {/* Soft radial gradients for the "shine" — same as original */}
         <div style={{
           position: 'absolute', inset: 0,
-          backgroundImage: 'radial-gradient(circle at 80% 20%, rgba(244,189,88,.18), transparent 50%), radial-gradient(circle at 10% 90%, rgba(255,255,255,.12), transparent 40%)',
+          backgroundImage: 'radial-gradient(circle at 80% 20%, rgba(255,210,74,.18), transparent 50%), radial-gradient(circle at 10% 90%, rgba(255,255,255,.12), transparent 40%)',
           pointerEvents: 'none',
         }} />
 
@@ -583,11 +583,11 @@ function PostCard({ post, onDelete, onOpen }: {
     draft:          { bg: 'rgba(15,23,32,.78)',  color: '#fff',    label: 'Saved Draft' },
     rendering:      { bg: 'rgba(90,82,224,.95)', color: '#fff',    label: 'Creating' },
     failed:         { bg: 'rgba(220,38,38,.92)', color: '#fff',    label: 'Create Failed' },
-    created:        { bg: 'rgba(244,189,88,.97)', color: '#1a2029', label: 'Created' },
+    created:        { bg: 'rgba(255,210,74,.97)', color: '#1a2029', label: 'Created' },
     publishing:     { bg: 'rgba(90,82,224,.95)', color: '#fff',    label: 'Posting' },
     publish_failed: { bg: 'rgba(220,38,38,.92)', color: '#fff',    label: 'Post Failed' },
     published:      { bg: '#16a34a',             color: '#fff',    label: 'Posted' },
-    scheduled:      { bg: 'rgba(244,189,88,.97)', color: '#1a2029', label: 'Scheduled' },
+    scheduled:      { bg: 'rgba(255,210,74,.97)', color: '#1a2029', label: 'Scheduled' },
     pastdue:        { bg: 'rgba(220,38,38,.92)', color: '#fff',    label: 'Past due' },
   };
   // Map post.status from the API (some posts have status="published" /

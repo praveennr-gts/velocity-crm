@@ -112,7 +112,7 @@ function getLastAction(cid: string, activities: ActivityMap): ActivityRow | null
     })[0] || null;
 }
 
-function useContactsData() {
+export function useContactsData() {
   return useQuery({
     queryKey: ['contacts', 'list'],
     queryFn: async (): Promise<{ contacts: ContactRow[]; activities: ActivityMap }> => {
@@ -201,11 +201,16 @@ export default function Contacts() {
   // omitted from the URL. Setters keep the old useState signatures so call
   // sites are unchanged; filter/search setters also reset page in the same
   // (single) write to avoid a second racy history entry.
-  type ViewKey = 'list' | 'grid' | 'pipeline' | 'sync';
+  type ViewKey = 'list' | 'grid' | 'active-clients' | 'sync';
   const { sp, update } = useUrlState();
-  const VIEW_KEYS: readonly ViewKey[] = ['list', 'grid', 'pipeline', 'sync'];
+  const VIEW_KEYS: readonly ViewKey[] = ['list', 'grid', 'active-clients', 'sync'];
   const view: ViewKey = VIEW_KEYS.includes((sp.get('view') || '') as ViewKey) ? (sp.get('view') as ViewKey) : 'list';
   const setView = (v: ViewKey) => update({ view: v === 'list' ? null : v });
+  // Persist the last-used BROWSE view so the top-nav "Contacts" item reopens it
+  // (List / Grid / Active Clients). Sync Contacts is a separate function, so it's
+  // excluded — clicking "Contacts" never lands in Sync; it returns to the most
+  // recent of the other three. Inbox/Calendar are separate routes too.
+  useEffect(() => { if (view === 'sync') return; try { localStorage.setItem('velocity:contactsLastView', view); } catch { /* ignore */ } }, [view]);
   const search = sp.get('q') || '';
   const setSearch = (v: string) => update({ q: v || null, page: null });
   const SORT_KEYS: readonly SortKey[] = ['name', 'phone', 'status', 'type', 'source', 'lastContact'];
@@ -829,10 +834,10 @@ export default function Contacts() {
   // views leaves the state but renders the same content with a notice.
   const viewSwitch = (
     <div style={{ display: 'flex', gap: 6, width: 130 }}>
-      {(['list', 'grid', 'pipeline', 'sync'] as const).map((v) => (
-        <Tip key={v} text={v === 'list' ? 'List View' : v === 'grid' ? 'Grid View' : v === 'pipeline' ? 'Client Pipeline' : 'Sync Contacts'} pos="top">
+      {(['list', 'grid', 'active-clients', 'sync'] as const).map((v) => (
+        <Tip key={v} text={v === 'list' ? 'List View' : v === 'grid' ? 'Grid View' : v === 'active-clients' ? 'Active Clients' : 'Sync Contacts'} pos="top">
           <button className={'vbtn' + (view === v ? ' on' : '')} onClick={() => setView(v)}>
-            <Ic name={v === 'list' ? 'List' : v === 'grid' ? 'Grid' : v === 'pipeline' ? 'Signal' : 'Sync'} size={v === 'pipeline' ? 15 : 13} />
+            <Ic name={v === 'list' ? 'List' : v === 'grid' ? 'Grid' : v === 'active-clients' ? 'Signal' : 'Sync'} size={v === 'active-clients' ? 15 : 13} />
           </button>
         </Tip>
       ))}
@@ -842,7 +847,7 @@ export default function Contacts() {
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, paddingBottom: view !== 'sync' && sel.size > 0 ? 60 : 0 }}>
       {view !== 'sync' && (<>
-      <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px', flexShrink: 0 }}>
+      <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px 11px', flexShrink: 0 }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <SearchBox
             search={search}
@@ -850,7 +855,7 @@ export default function Contacts() {
             contacts={contacts as unknown as SbContact[]}
             onSelect={handleSearchSelect}
           />
-          <StatusFilter selected={view === 'pipeline' ? pipelineStatusSel : statusFilter} onChange={setStatusFilter} />
+          <StatusFilter selected={view === 'active-clients' ? pipelineStatusSel : statusFilter} onChange={setStatusFilter} />
           <MultiFilter label="Type"   icon="UserType" options={[...TYPES]}   selected={typeFilter}   onChange={setTypeFilter} />
           <MultiFilter label="Tags"   icon="Tag"      options={allTags}      selected={tagsFilter}   onChange={setTagsFilter} />
           <MultiFilter label="Source" icon="Globe"    options={allSources}   selected={sourceFilter} onChange={setSourceFilter} />
@@ -871,10 +876,10 @@ export default function Contacts() {
             // The noun reads "Active Clients" only when the effective status
             // selection IS exactly the Active Clients preset; otherwise
             // "Contacts". Same rule across all three views.
-            const effSel = view === 'pipeline' ? pipelineStatusSel : statusFilter;
+            const effSel = view === 'active-clients' ? pipelineStatusSel : statusFilter;
             const isActivePreset = effSel.length === ACTIVE_STATUSES.length && ACTIVE_STATUSES.every((s) => effSel.includes(s));
             let n: number;
-            if (view === 'pipeline') {
+            if (view === 'active-clients') {
               // Mirror ClientBoard exactly so the title equals the cards shown:
               // the board filters every lane by the search (matchQ) and only
               // renders lanes for the selected statuses (plus the None/Contacts
@@ -907,7 +912,7 @@ export default function Contacts() {
               here drives the shared URL sort (List uses its headers; all three
               stay in sync). Just Name + Last Action — the two that matter for
               working an active board. */}
-          {(view === 'grid' || view === 'pipeline') && (
+          {(view === 'grid' || view === 'active-clients') && (
             <SortMenu
               options={[{ key: 'name', label: 'Name' }, { key: 'lastContact', label: 'Last Action' }]}
               sortKey={sortKey}
@@ -929,7 +934,7 @@ export default function Contacts() {
 
 
       {view === 'sync' && (
-      <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px', flexShrink: 0 }}>
+      <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px 11px', flexShrink: 0 }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <div className="sw" style={{ flex: 1, minWidth: 0 }}>
             <div className="sb">
@@ -1033,7 +1038,7 @@ export default function Contacts() {
         </div>
       )}
 
-      {view === 'pipeline' && (
+      {view === 'active-clients' && (
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <ClientBoard
             contacts={pipelineBase}

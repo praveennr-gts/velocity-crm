@@ -8,6 +8,7 @@ import Listings from './pages/Listings';
 import ListingDetail from './pages/ListingDetail';
 import SocialMarketing from './pages/SocialMarketing';
 import Inbox from './pages/Inbox';
+import Calendar from './pages/Calendar';
 import Login from './pages/Login';
 import { useAuth } from './store/auth';
 import './api/client';   // installs window.vApi etc. on load
@@ -41,11 +42,15 @@ export default function App() {
       {/* Static /contacts/inbox is declared before /contacts/:id; React
           Router v6 ranks the static segment above the dynamic one anyway. */}
       <Route path="/contacts/inbox" element={<Protected><Shell title="Inbox"><Inbox /></Shell></Protected>} />
+      <Route path="/contacts/calendar" element={<Protected><Shell title="Calendar"><Calendar /></Shell></Protected>} />
       <Route path="/contacts/:id" element={<Protected><Shell title="Contact" hideToolbar><ContactDetail /></Shell></Protected>} />
       <Route path="/marketing"        element={<Navigate to="/marketing/social" replace />} />
       <Route path="/marketing/social" element={<Protected><Shell title="Social Media"><SocialMarketing /></Shell></Protected>} />
+      <Route path="/marketing/video" element={<Protected><Shell title="Video Production"><Placeholder name="Video Production" description="Produce listing videos and publish them to YouTube, with automatic embedding on the website listing detail pages." noLegacy /></Shell></Protected>} />
+      <Route path="/marketing/campaigns" element={<Protected><Shell title="Email Campaigns"><Placeholder name="Email Campaigns" description="Email drip sequences and nurture campaigns to your sphere and leads." noLegacy /></Shell></Protected>} />
       <Route path="/websites"         element={<Protected><Shell title="Websites"><Placeholder name="Websites" description="Agent website + property websites. Templates, domains, and live previews." /></Shell></Protected>} />
       <Route path="/listings"    element={<Protected><Shell title="Listings"><Listings /></Shell></Protected>} />
+      <Route path="/listings/search" element={<Protected><Shell title="MLS Search"><Placeholder name="MLS Search" description="Search the full MLS and save searches — beyond your own listings." noLegacy /></Shell></Protected>} />
       <Route path="/listings/:id" element={<Protected><Shell title="Listing" hideToolbar><ListingDetail /></Shell></Protected>} />
       <Route path="/company"          element={<Protected><Shell title="Company"><Placeholder name="Company" description="Brokerage settings, agents, and shared listings." /></Shell></Protected>} />
       <Route path="/account"          element={<Protected><Shell title="Account"><Placeholder name="Account" description="Profile, billing, integrations, and notification preferences." /></Shell></Protected>} />
@@ -59,7 +64,7 @@ export default function App() {
 // alive without bringing in stub UI that could be confused for finished.
 // Shows a clear "ported next" notice + a pointer to the original at
 // port 8000 so the agent can still get work done.
-function Placeholder({ name, description }: { name: string; description?: string }) {
+function Placeholder({ name, description, noLegacy }: { name: string; description?: string; noLegacy?: boolean }) {
   return (
     <div style={{
       flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -85,13 +90,22 @@ function Placeholder({ name, description }: { name: string; description?: string
         {description && (
           <p style={{ margin: '0 0 18px', color: '#64748b', fontSize: 13, lineHeight: 1.5 }}>{description}</p>
         )}
-        <div style={{
-          fontSize: 11, color: '#94a3b8', textTransform: 'uppercase',
-          letterSpacing: '.5px', fontWeight: 600,
-        }}>Ports next</div>
-        <div style={{ marginTop: 4, fontSize: 11, color: '#94a3b8' }}>
-          For full functionality, use the original app at <span style={{ color: '#5a52e0', fontWeight: 600 }}>localhost:8000</span>.
-        </div>
+        {noLegacy ? (
+          <div style={{
+            fontSize: 11, color: '#94a3b8', textTransform: 'uppercase',
+            letterSpacing: '.5px', fontWeight: 600,
+          }}>On the roadmap</div>
+        ) : (
+          <>
+            <div style={{
+              fontSize: 11, color: '#94a3b8', textTransform: 'uppercase',
+              letterSpacing: '.5px', fontWeight: 600,
+            }}>Ports next</div>
+            <div style={{ marginTop: 4, fontSize: 11, color: '#94a3b8' }}>
+              For full functionality, use the original app at <span style={{ color: '#5a52e0', fontWeight: 600 }}>localhost:8000</span>.
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

@@ -2,14 +2,24 @@
 // Uses .ptb from the original global stylesheet (it's already in global.css).
 // The original conditionally renders this on Dashboard/Contacts/Marketing;
 // here every protected route gets one (simpler, matches the design pattern).
+import { useLocation } from 'react-router-dom';
 
 export default function PageToolbar({ title }: { title: string }) {
+  const { pathname, search } = useLocation();
+  // On the Contacts page the title reflects the active view: the pipeline reads
+  // "Active Clients" and the provider sync reads "Sync Contacts"; list/grid keep
+  // the page title ("Contacts").
+  let label = title;
+  if (pathname === '/contacts') {
+    const view = new URLSearchParams(search).get('view');
+    label = view === 'active-clients' ? 'Active Clients' : view === 'sync' ? 'Sync Contacts' : title;
+  }
   const today = new Date().toLocaleDateString('en-US', {
     weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
   });
   return (
     <div className="ptb">
-      <h1>{title.toUpperCase()}</h1>
+      <h1>{label.toUpperCase()}</h1>
       <div style={{ fontSize: 12, color: 'rgba(255,255,255,.55)', letterSpacing: '.4px' }}>{today}</div>
     </div>
   );

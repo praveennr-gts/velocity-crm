@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../store/auth';
 import { vApi } from '../api/client';
+import { Ic } from './Ic';
 
 // Top navigation — uses the EXACT class names from the original
 // (.top-nav, .tn-logo, .tn-center, .tn-wrap, .tn-item, .tn-dd*, .tn-user)
@@ -15,32 +16,37 @@ import { vApi } from '../api/client';
 // Special action keys that don't navigate to a path — they run a
 // handler instead. Keeps dropdowns declarative.
 const TN_ITEMS = [
-  { label: 'Dashboard', path: '/' },
+  { label: 'Home', path: '/' },
   { label: 'Contacts',  path: '/contacts', dropdown: [
-    { label: 'Active Clients', path: '/contacts' },
-    { label: 'Inbox',          path: '/contacts/inbox' },
-    { label: 'Calendar',       path: '/contacts/calendar', comingSoon: true },
+    { label: 'List View',      path: '/contacts',               icon: 'List' },
+    { label: 'Grid View',      path: '/contacts?view=grid',     icon: 'Grid' },
+    { label: 'Active Clients', path: '/contacts?view=active-clients', icon: 'Signal' },
+    { label: 'Sync Contacts',  path: '/contacts?view=sync',     icon: 'Sync', isz: 14 },
+    { label: 'Inbox',          path: '/contacts/inbox',         icon: 'Mail' },
+    { label: 'Calendar',       path: '/contacts/calendar',      icon: 'Calendar' },
   ]},
   { label: 'Marketing', path: '/marketing', dropdown: [
-    { label: 'Social Media', path: '/marketing/social' },
-    { label: 'Campaigns',    path: '/marketing/campaigns', comingSoon: true },
+    { label: 'Social Media',     path: '/marketing/social',    icon: 'Share2Solid' },
+    { label: 'Video Production', path: '/marketing/video',     icon: 'Video' },
+    { label: 'Email Campaigns',  path: '/marketing/campaigns', icon: 'Mail' },
   ]},
   { label: 'Websites',  path: '/websites' },
-  { label: 'Company',   path: '/company', dropdown: [
-    { label: 'Listings', path: '/listings' },
+  { label: 'Listings',  path: '/listings', dropdown: [
+    { label: 'My Listings', path: '/listings',        icon: 'TabHome', isz: 16 },
+    { label: 'MLS Search',  path: '/listings/search', icon: 'SearchLine' },
   ]},
   { label: 'Account',   path: '/account', dropdown: [
     // 'reset-demo' is a sentinel — the click handler intercepts it
     // before nav() runs. Same UX the original at port 8000 uses
     // (Account → Reset Demo Data) so the menu placement matches.
-    { label: 'Reset Demo Data', path: '/account', action: 'reset-demo' as const },
+    { label: 'Reset Demo Data', path: '/account', action: 'reset-demo' as const, icon: 'RotateCcw' },
   ]},
   { label: 'Help',      path: '/help' },
 ];
 
 export default function TopNav() {
   const nav = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const user = useAuth((s) => s.user);
   const logout = useAuth((s) => s.logout);
   const queryClient = useQueryClient();
@@ -85,6 +91,18 @@ export default function TopNav() {
   const isActive = (item: typeof TN_ITEMS[number]) =>
     item.path === '/' ? pathname === '/' : pathname.startsWith(item.path);
 
+  // Clicking the "Contacts" parent reopens the last-used in-page view
+  // (List/Grid/Active Clients/Sync), persisted by the Contacts page. Other
+  // parents just go to their own path.
+  const resolveParentPath = (item: typeof TN_ITEMS[number]) => {
+    if (item.label !== 'Contacts') return item.path;
+    let v = '';
+    try { v = localStorage.getItem('velocity:contactsLastView') || ''; } catch { /* ignore */ }
+    // Only reopen a known browse view; anything else (incl. the legacy
+    // 'pipeline' value from before the active-clients rename) → default list.
+    return (v === 'grid' || v === 'active-clients') ? '/contacts?view=' + v : '/contacts';
+  };
+
   const initials = (user?.name || 'TA').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
 
   return (
@@ -109,9 +127,9 @@ export default function TopNav() {
               onMouseLeave={() => setHovered(null)}
             >
               <div
-                className="tn-item"
+                className={'tn-item' + (showDd ? ' dd-open' : '')}
                 style={active ? { color: '#fff' } : undefined}
-                onClick={() => { nav(it.path); }}
+                onClick={() => { nav(resolveParentPath(it)); }}
               >
                 {it.label}
               </div>
@@ -119,12 +137,12 @@ export default function TopNav() {
                 <div className="tn-dd">
                   {it.dropdown!.map((sub) => {
                     const hasAction = 'action' in sub && sub.action;
-                    const isComingSoon = 'comingSoon' in sub && sub.comingSoon;
+                    const isComingSoon = 'comingSoon' in sub && (sub as { comingSoon?: boolean }).comingSoon === true;
                     const isResetBusy = hasAction && sub.action === 'reset-demo' && resetting;
                     return (
                       <div
                         key={sub.label}
-                        className={'tn-dd-item' + (!hasAction && pathname === sub.path ? ' active' : '')}
+                        className={'tn-dd-item' + (!hasAction && (pathname + search) === sub.path ? ' active' : '')}
                         onClick={() => {
                           if (isComingSoon) return;
                           setHovered(null);
@@ -140,7 +158,8 @@ export default function TopNav() {
                           : undefined
                         }
                       >
-                        {isResetBusy ? 'Resetting…' : sub.label}
+                        {'icon' in sub && sub.icon && <Ic name={(sub as { icon?: string }).icon as string} size={(sub as { isz?: number }).isz ?? 15} />}
+                        <span>{isResetBusy ? 'Resetting…' : sub.label}</span>
                         {isComingSoon && <span style={{ marginLeft: 'auto', fontSize: 9, color: '#94a3b8' }}>soon</span>}
                       </div>
                     );

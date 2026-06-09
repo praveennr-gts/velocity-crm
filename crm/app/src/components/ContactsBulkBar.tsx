@@ -60,7 +60,7 @@ export default function ContactsBulkBar({
   return (
     <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 1100, padding: '18px 34px', background: '#1A1A1A', borderTop: '2px solid #5a52e0', display: 'flex', alignItems: 'center', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-        <div style={{ minWidth: 24, height: 24, borderRadius: 999, background: '#F4BD58', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 7px', fontSize: 11, fontWeight: 700, color: '#1A1A1A', lineHeight: 1 }}>{count}</div>
+        <div style={{ minWidth: 24, height: 24, borderRadius: 999, background: '#FFD24A', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 7px', fontSize: 11, fontWeight: 700, color: '#1A1A1A', lineHeight: 1 }}>{count}</div>
         <span style={{ fontSize: 11, fontWeight: 700, color: '#fff', letterSpacing: '.04em', textTransform: 'uppercase' }}>Contacts</span>
       </div>
       <div style={{ flex: 1, display: 'flex', justifyContent: 'center', gap: 16, flexWrap: 'wrap', position: 'relative' }}>
@@ -70,7 +70,7 @@ export default function ContactsBulkBar({
               type="button"
               onClick={() => setModal(a.key)}
               style={{ height: 36, minWidth: 132, padding: '0 14px', borderRadius: 5, border: '1px solid #414141', background: '#1A1A1A', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', cursor: 'pointer', transition: 'all .15s' }}
-              onMouseEnter={(e) => { e.currentTarget.style.background = '#000'; e.currentTarget.style.color = '#F4BD58'; const svg = e.currentTarget.querySelector('.bulk-ic svg') as SVGElement | null; if (svg) svg.style.color = '#F4BD58'; }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = '#000'; e.currentTarget.style.color = '#FFD24A'; const svg = e.currentTarget.querySelector('.bulk-ic svg') as SVGElement | null; if (svg) svg.style.color = '#FFD24A'; }}
               onMouseLeave={(e) => { e.currentTarget.style.background = '#1A1A1A'; e.currentTarget.style.color = '#fff'; const svg = e.currentTarget.querySelector('.bulk-ic svg') as SVGElement | null; if (svg) svg.style.color = '#818cf8'; }}
             >
               <span className="bulk-ic" style={{ display: 'flex', alignItems: 'center' }}><Ic name={a.icon} size={a.sz} style={{ color: '#818cf8' }} /></span>
@@ -83,7 +83,7 @@ export default function ContactsBulkBar({
         type="button"
         onClick={onClear}
         style={{ width: 36, height: 36, borderRadius: 5, border: '1px solid #414141', background: '#1A1A1A', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0, transition: 'all .15s' }}
-        onMouseEnter={(e) => { e.currentTarget.style.background = '#000'; const svg = e.currentTarget.querySelector('svg'); if (svg) svg.style.color = '#F4BD58'; }}
+        onMouseEnter={(e) => { e.currentTarget.style.background = '#000'; const svg = e.currentTarget.querySelector('svg'); if (svg) svg.style.color = '#FFD24A'; }}
         onMouseLeave={(e) => { e.currentTarget.style.background = '#1A1A1A'; const svg = e.currentTarget.querySelector('svg'); if (svg) svg.style.color = '#fff'; }}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#fff' }}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
