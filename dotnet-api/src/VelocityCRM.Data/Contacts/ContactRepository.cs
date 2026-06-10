@@ -223,13 +223,13 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
             """;
 
         internal const string AddNote = """
-            INSERT INTO contact_notes (id, org_id, contact_id, agent_id, subject, content)
-            VALUES (@Id, @OrgId, @ContactId, @AgentId, @Subject, @Content)
+            INSERT INTO contact_notes (id, org_id, contact_id, agent_id, content)
+            VALUES (@Id, @OrgId, @ContactId, @AgentId, @Content)
             RETURNING *
             """;
 
         internal const string UpdateNote = """
-            UPDATE contact_notes SET subject = @Subject, content = @Content
+            UPDATE contact_notes SET content = @Content
             WHERE id = @Id AND contact_id = @ContactId AND org_id = @OrgId
             RETURNING *
             """;

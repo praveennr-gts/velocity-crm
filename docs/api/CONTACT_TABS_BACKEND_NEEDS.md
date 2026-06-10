@@ -49,19 +49,21 @@ and are being wired on the frontend now:
   Postgres and the updated .NET API is deployed. Until staging is redeployed, the
   Message column there stays blank.
 
-## 2. Note `subject` (title separate from body) — ✅ IMPLEMENTED (this PR, .NET side)
+## 2. Note `subject` (title separate from body) — 🤝 HANDED OFF (spec in docs/PR/27.md; backend implements)
 
 - **Why:** legacy notes had a subject + body; the Notes tab is now the legacy-style
   Date · Subject · Note table and its add/edit modal captures a Subject.
-- **Owning service:** **.NET** owns `contact_notes` (BACKEND_BRIEF §4).
-- **DB:** `dotnet-api/src/VelocityCRM.Data/Migrations/0029_contact_notes_subject.sql` —
-  `ALTER TABLE public.contact_notes ADD COLUMN IF NOT EXISTS subject text;` (idempotent,
-  `BEGIN/COMMIT`, self-registers in `schema_migrations`).
-- **API (.NET):** `subject` accepted by `POST /contacts/:id/notes` and
+- **Owning service:** **.NET** owns `contact_notes` (BACKEND_BRIEF §4) — per process,
+  the migration + .NET changes are implemented by the backend owner (Jeya), not in
+  a frontend PR. Full spec: **`docs/PR/27.md`**.
+- **DB:** `ALTER TABLE public.contact_notes ADD COLUMN IF NOT EXISTS subject text;`
+  (migration number assigned by backend — `0029_*` is already taken on staging).
+- **API (.NET):** accept `subject` on `POST /contacts/:id/notes` and
   `PUT /contacts/:id/notes/:noteId` (`NoteBody` + `ContactNote.Subject` +
   `ContactRepository` AddNote/UpdateNote); returned on every note (`SELECT *`).
-- **Frontend:** `ApiContactNote.subject`; `createNote`/`updateNote` send it; `NotesTab`
-  shows it as the table's Subject column and the modal's top field.
+- **Frontend:** ✅ already wired — `ApiContactNote.subject`; `createNote`/`updateNote`
+  send `{ body, subject }`; `NotesTab` shows the Subject column ("—" until the
+  backend lands; the extra field is ignored harmlessly today).
 - **Remaining (follow-up):** the **Fastify** `notes` routes (`crm/api/src/routes/notes.ts`)
   write the same table but still accept `body` only — add `subject` there for parity
   if/when a Fastify consumer needs it (the crm-app Notes tab talks to .NET only).
