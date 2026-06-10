@@ -153,10 +153,23 @@ public class ListingsController(
             // filter and determine whether MLS indices in the alias are queried.
             var officeIds = await GetBwsOfficeIdsAsync(ctx.IdWebsite);
 
+            // MLS tab: strip bws-listings-* from alias to query only MLS indices.
+            var mlsOnlyAlias = string.Join(",",
+                alias.Split(',')
+                     .Select(a => a.Trim())
+                     .Where(a => !a.StartsWith("bws-listings", StringComparison.OrdinalIgnoreCase)));
+
             result = view switch
             {
-                "sold"     => await search.SearchBwsSoldListingsAsync(ctx.EsUrl, alias, ctx.IdWebsite, officeIds, p, ct),
-                "contract" => await search.SearchBwsContractListingsAsync(ctx.EsUrl, alias, ctx.IdWebsite, officeIds, p, ct),
+                // MLS: all listings from configured MLS feeds, no broker/office filter.
+                "mls"      when !string.IsNullOrEmpty(mlsOnlyAlias)
+                           => await search.SearchBwsMlsListingsAsync(ctx.EsUrl, mlsOnlyAlias, p, ct),
+                "mls"      => new ListingSearchResult(),   // no MLS configured yet
+
+                // Sold / contract: scoped to broker's own listings (bws-listings-* + idClient).
+                "sold"     => await search.SearchBwsSoldListingsAsync(ctx.EsUrl, "bws-listings-*", ctx.IdWebsite, [], p, ct),
+                "contract" => await search.SearchBwsContractListingsAsync(ctx.EsUrl, "bws-listings-*", ctx.IdWebsite, [], p, ct),
+
                 "offline"  => await search.SearchOfflineListingsAsync(ctx.EsUrl, offAlias, hierarchy, p, ct),
                 _          => await search.SearchBwsListingsAsync(ctx.EsUrl, alias, ctx.IdWebsite, officeIds, p, ct),
             };

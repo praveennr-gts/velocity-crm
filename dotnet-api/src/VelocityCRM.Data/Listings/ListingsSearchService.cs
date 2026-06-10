@@ -171,6 +171,17 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
     }
 
+    public Task<ListingSearchResult> SearchBwsMlsListingsAsync(
+        string esUrl, string mlsOnlyAlias,
+        ListingSearchParams p, CancellationToken ct = default)
+    {
+        // All listings from configured MLS feeds — no broker or office restriction.
+        // mlsOnlyAlias is the full alias with bws-listings-* removed, e.g.
+        // "listings-global-mls-701,listings-global-mls-178"
+        var query = BuildQuery(p);
+        return SearchAsync(esUrl, mlsOnlyAlias, query, p.From, p.Size, ct);
+    }
+
     // BWS filter strategy:
     //
     // idClient in global MLS indices (listings-global-mls-*) holds the MLS

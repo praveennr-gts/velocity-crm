@@ -61,6 +61,11 @@ public interface IListingsSearchService
         string esUrl, string alias, int idWebsite, IReadOnlyList<string> officeIds,
         ListingSearchParams p, CancellationToken ct = default);
 
+    /// <summary>BWS broker: all MLS listings from configured MLS feeds — no broker/office filter.</summary>
+    Task<ListingSearchResult> SearchBwsMlsListingsAsync(
+        string esUrl, string mlsOnlyAlias,
+        ListingSearchParams p, CancellationToken ct = default);
+
     /// <summary>Get available search filter options (property types, market statuses).</summary>
     ListingSearchFilters GetSearchFilters();
 }
