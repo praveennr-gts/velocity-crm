@@ -49,19 +49,22 @@ and are being wired on the frontend now:
   Postgres and the updated .NET API is deployed. Until staging is redeployed, the
   Message column there stays blank.
 
-## 2. Note `subject` (title separate from body)
+## 2. Note `subject` (title separate from body) — ✅ IMPLEMENTED (this PR, .NET side)
 
-- **Why:** legacy notes had a subject + body; the new tab stores `body` only
-  (`createNote` posts `{body}`; `ApiContactNote` is `{id, body, createdAt}` —
-  `crm/app/src/api/client.ts:183`).
-- **Owning service:** **.NET** owns `contact_notes` (BACKEND_BRIEF §4); the Fastify
-  `notes` routes read/write the same table, so update **both** create/update paths.
-- **DB:** `ALTER TABLE contact_notes ADD COLUMN IF NOT EXISTS subject text;`
-- **API:** accept `subject` in `POST /contacts/:id/notes` and
-  `PUT /contacts/:id/notes/:noteId` (Fastify `crm/api/src/routes/notes.ts` + .NET
-  `ContactsController.cs:397/405`); return `subject` on the note.
-- **Frontend touch-point:** `ApiContactNote.subject`; a subject input in the note
-  add/edit form; show subject as the card title above the body in `NotesTab`.
+- **Why:** legacy notes had a subject + body; the Notes tab is now the legacy-style
+  Date · Subject · Note table and its add/edit modal captures a Subject.
+- **Owning service:** **.NET** owns `contact_notes` (BACKEND_BRIEF §4).
+- **DB:** `dotnet-api/src/VelocityCRM.Data/Migrations/0029_contact_notes_subject.sql` —
+  `ALTER TABLE public.contact_notes ADD COLUMN IF NOT EXISTS subject text;` (idempotent,
+  `BEGIN/COMMIT`, self-registers in `schema_migrations`).
+- **API (.NET):** `subject` accepted by `POST /contacts/:id/notes` and
+  `PUT /contacts/:id/notes/:noteId` (`NoteBody` + `ContactNote.Subject` +
+  `ContactRepository` AddNote/UpdateNote); returned on every note (`SELECT *`).
+- **Frontend:** `ApiContactNote.subject`; `createNote`/`updateNote` send it; `NotesTab`
+  shows it as the table's Subject column and the modal's top field.
+- **Remaining (follow-up):** the **Fastify** `notes` routes (`crm/api/src/routes/notes.ts`)
+  write the same table but still accept `body` only — add `subject` there for parity
+  if/when a Fastify consumer needs it (the crm-app Notes tab talks to .NET only).
 
 ---
 

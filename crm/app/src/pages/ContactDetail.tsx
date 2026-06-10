@@ -592,8 +592,8 @@ export default function ContactDetail() {
       )}
 
       {/* Tab body */}
-      <div style={(tab === 'listings' || tab === 'portfolio' || tab === 'events' || tab === 'tags' || tab === 'tasks')
-        ? { flex: 1, overflow: 'hidden', padding: 0, display: (tab === 'listings' || tab === 'events' || tab === 'tags' || tab === 'tasks') ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
+      <div style={(tab === 'listings' || tab === 'portfolio' || tab === 'events' || tab === 'tags' || tab === 'tasks' || tab === 'notes')
+        ? { flex: 1, overflow: 'hidden', padding: 0, display: (tab === 'listings' || tab === 'events' || tab === 'tags' || tab === 'tasks' || tab === 'notes') ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
         : { flex: 1, overflow: 'auto', padding: '28px 28px' }}>
         {tab === 'contact' && isGroup && (() => {
           // Force-distinct avatar colors within the group so two
@@ -734,7 +734,7 @@ export default function ContactDetail() {
         {tab === 'activity' && <ActivityTab activities={acts} />}
 
         {tab === 'notes' && (
-          <NotesTab contactId={c.id} onToast={setToastMsg} />
+          <NotesTab contactId={c.id} contactName={(c as ContactRow).name || 'Contact'} onToast={setToastMsg} />
         )}
 
         {tab === 'tasks' && (
@@ -2729,24 +2729,26 @@ function TasksTab({ contactId, contactName, onToast }: { contactId: string; cont
             {isLoading && <tr><td colSpan={7} style={{ padding: 32, textAlign: 'center', color: TXTSUB, fontSize: 12 }}>Loading…</td></tr>}
             {!isLoading && filtered.map((t, i) => {
               const bg = i % 2 === 0 ? '#fff' : '#f9fafb';
+              // Last row: no cell border — the wrapper already draws the bottom edge.
+              const TDR = i === filtered.length - 1 ? { ...TD, borderBottom: 'none' } : TD;
               return (
                 <tr key={t.id} style={{ background: bg }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f8f9ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = bg; }}>
-                  <td style={{ ...TD, textAlign: 'center', padding: '10px 4px' }}>
+                  <td style={{ ...TDR, textAlign: 'center', padding: '10px 4px' }}>
                     <div onClick={() => toggleDone(t.id, t.done)} title={t.done ? 'Reopen' : 'Mark done'} style={{ width: 16, height: 16, borderRadius: 3, border: t.done ? '2px solid #818cf8' : '2px solid #cbd5e1', background: t.done ? '#818cf8' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', margin: '0 auto' }}>
                       {t.done && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
                     </div>
                   </td>
-                  <td style={TD}><span onClick={() => openEditRow(t.id)} style={{ color: 'var(--primary)', fontWeight: 500, cursor: 'pointer' }}>{t.subject || 'Untitled task'}</span></td>
-                  <td style={{ ...TD, color: TXT }}>{t.message || ''}</td>
-                  <td style={TD}>
+                  <td style={TDR}><span onClick={() => openEditRow(t.id)} style={{ color: 'var(--primary)', fontWeight: 500, cursor: 'pointer' }}>{t.subject || 'Untitled task'}</span></td>
+                  <td style={{ ...TDR, color: TXT }}>{t.message || ''}</td>
+                  <td style={TDR}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <div style={{ width: 10, height: 10, borderRadius: 2, background: sDot(t), flexShrink: 0 }} />
                       <span style={{ fontSize: 12, color: t.done ? TXTSUB : TXT }}>{t.done ? 'Done' : 'To Do'}</span>
                     </div>
                   </td>
-                  <td style={{ ...TD, fontSize: 12, color: TXT }}>{t.due ? fmtD(t.due) : '—'}</td>
-                  <td style={{ ...TD, fontSize: 12, color: TXTSUB }}>{t.completed ? fmtD(t.completed) : '—'}</td>
-                  <td style={{ ...TD, padding: '10px 10px 10px 4px' }}>
+                  <td style={{ ...TDR, fontSize: 12, color: TXT }}>{t.due ? fmtD(t.due) : '—'}</td>
+                  <td style={{ ...TDR, fontSize: 12, color: TXTSUB }}>{t.completed ? fmtD(t.completed) : '—'}</td>
+                  <td style={{ ...TDR, padding: '10px 10px 10px 4px' }}>
                     <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
                       <button className="aicon" title="Edit" onClick={() => openEditRow(t.id)} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Edit" size={11} /></button>
                       <button className="aicon aicon-danger" title="Delete" onClick={() => del(t.id)} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Trash" size={11} /></button>
@@ -2783,10 +2785,11 @@ function TasksTab({ contactId, contactName, onToast }: { contactId: string; cont
 }
 
 // ── Notes tab ──────────────────────────────────────────────
-// Loads structured notes from /api/contacts/:id/notes (vDotnetApi).
-// Textarea at top adds a new note on Save (Ctrl+Enter also works).
-// Each note shows body + relative timestamp + delete button.
-function NotesTab({ contactId, onToast }: { contactId: string; onToast: (msg: string) => void }) {
+// Legacy-style table (crm/js/tabs/notes-tab.jsx): Date (sortable) · Subject ·
+// Note · edit/delete, with the toolbar + spacing conventions of the Tasks tab.
+// Add/edit go through the shared Actions modal (ActivityModal, action="note"):
+// Subject → contact_notes.subject (migration 0029), Note → body.
+function NotesTab({ contactId, contactName, onToast }: { contactId: string; contactName: string; onToast: (msg: string) => void }) {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({
     queryKey: ['notes', contactId],
@@ -2794,33 +2797,25 @@ function NotesTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
     enabled: !!contactId,
   });
   const notes: ApiContactNote[] = data?.items ?? [];
-  const [draft, setDraft]     = useState('');
-  const [saving, setSaving]   = useState(false);
-  const [search, setSearch]   = useState('');
+  const [search, setSearch]     = useState('');
   const [sortDesc, setSortDesc] = useState(true);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editNote, setEditNote]   = useState<ApiContactNote | null>(null);
 
-  const save = async () => {
-    if (!draft.trim()) return;
-    setSaving(true);
-    try {
-      await vDotnetApi.createNote(contactId, draft.trim());
-      qc.invalidateQueries({ queryKey: ['notes', contactId] });
-      setDraft('');
-      onToast('Note saved');
-    } catch (e) {
-      onToast('Save failed: ' + (e instanceof Error ? e.message : ''));
-    } finally { setSaving(false); }
-  };
+  const openAdd     = () => { setEditNote(null); setModalOpen(true); };
+  const openEditRow = (n: ApiContactNote) => { setEditNote(n); setModalOpen(true); };
+  const closeModal  = () => { setModalOpen(false); setEditNote(null); };
 
-  const saveEdit = async (noteId: string) => {
-    if (!editDraft.trim()) return;
+  // Saved from the shared Actions → Note modal. Subject → subject, Note → body.
+  const saveFromModal = async (rec: ActivityRecord) => {
+    const subject = (rec.subject || '').trim();
+    const body = (rec.m || '').trim();
+    if (!subject && !body) return;
     try {
-      await vDotnetApi.updateNote(contactId, noteId, editDraft.trim());
+      if (editNote) await vDotnetApi.updateNote(contactId, editNote.id, body, subject || null);
+      else          await vDotnetApi.createNote(contactId, body, subject || null);
       qc.invalidateQueries({ queryKey: ['notes', contactId] });
-      setEditingId(null);
-      onToast('Note updated');
+      onToast(editNote ? 'Note updated' : 'Note saved');
     } catch (e) { onToast('Save failed: ' + (e instanceof Error ? e.message : '')); }
   };
 
@@ -2828,95 +2823,99 @@ function NotesTab({ contactId, onToast }: { contactId: string; onToast: (msg: st
     try {
       await vDotnetApi.deleteNote(contactId, noteId);
       qc.invalidateQueries({ queryKey: ['notes', contactId] });
+      onToast('Note deleted');
     } catch (e) { onToast('Delete failed: ' + (e instanceof Error ? e.message : '')); }
   };
 
-  const fmtAgo = (iso: string): string => {
-    const diff = Date.now() - new Date(iso).getTime();
-    const min = Math.floor(diff / 60000);
-    if (min < 1) return 'just now';
-    if (min < 60) return `${min}m ago`;
-    const hr = Math.floor(min / 60);
-    if (hr < 24) return `${hr}h ago`;
-    return fmtD(iso.slice(0, 10));
-  };
-
   const visible = notes
-    .filter((n) => !search || (n.body || '').toLowerCase().includes(search.toLowerCase()))
+    .filter((n) => !search
+      || (n.body || '').toLowerCase().includes(search.toLowerCase())
+      || (n.subject || '').toLowerCase().includes(search.toLowerCase()))
     .slice()
     .sort((a, b) => {
       const d = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
       return sortDesc ? -d : d;
     });
 
-  if (isLoading) return <div style={{ padding: 24, color: TXTSUB, fontSize: 12 }}>Loading notes…</div>;
+  const TH: React.CSSProperties = { padding: '10px 14px', fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.5px', background: '#eef1f6', borderBottom: '1px solid #e8eaef', whiteSpace: 'nowrap', textAlign: 'left' };
+  const TD: React.CSSProperties = { padding: '10px 14px', fontSize: 13, borderBottom: '1px solid #e8eaef', verticalAlign: 'middle', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+  const inputWrap: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', height: 30, boxSizing: 'border-box', width: 220 };
 
   return (
-    <div style={{ maxWidth: 720 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <div style={{ fontSize: 11, fontWeight: 600, color: TXTSUB, textTransform: 'uppercase', letterSpacing: '.4px' }}>Contact Notes</div>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      {/* Toolbar — matches the Tasks/Tags tabs (20px/28px, 30px controls) */}
+      <div style={{ padding: '20px 28px', display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
+        <div style={inputWrap}>
+          <Ic name="Search" size={13} style={{ color: '#94a3b8', flexShrink: 0 }} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search notes…"
+            style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#1f2937', flex: 1, minWidth: 0, fontFamily: 'inherit' }} />
+          {search && (
+            <div onClick={() => setSearch('')} style={{ cursor: 'pointer', color: '#94a3b8', display: 'flex', alignItems: 'center', padding: 2 }}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+            </div>
+          )}
+        </div>
         <div style={{ flex: 1 }} />
-        <div style={{ position: 'relative', width: 180 }}>
-          <Ic name="Search" size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', pointerEvents: 'none' }} />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search notes" style={{ paddingLeft: 28, paddingRight: 8, height: 28, borderRadius: 5, border: '1px solid #d4d4e8', fontSize: 12, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif", width: '100%', background: '#fff', boxSizing: 'border-box' }} />
-        </div>
-        <button className="tbtn" style={{ height: 28, padding: '0 10px', fontSize: 11, gap: 5 }} title="Toggle order" onClick={() => setSortDesc((s) => !s)}>
-          {sortDesc ? 'Newest' : 'Oldest'}
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ transform: sortDesc ? 'none' : 'rotate(180deg)' }}><polyline points="6 9 12 15 18 9" /></svg>
+        {/* Add note — purple, consistent with the Add Task / Add Contact buttons */}
+        <button className="vbtn on vbtn-add" title="Add Note" onClick={openAdd} style={{ width: 30, height: 30 }}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
         </button>
       </div>
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16, alignItems: 'flex-end' }}>
-        <textarea
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save(); }}
-          placeholder="Add a note… (Ctrl+Enter to save)"
-          rows={3}
-          style={{ flex: 1, padding: '10px 12px', borderRadius: 6, border: '1px solid #d4d4e8', outline: 'none', fontSize: 13, lineHeight: 1.6, color: TXT, fontFamily: "'Open Sans',sans-serif", resize: 'vertical', background: '#fff' }}
+
+      <div style={{ flex: 1, overflow: 'auto', minHeight: 0, padding: '0 28px 28px' }}>
+      <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+          <colgroup>
+            <col style={{ width: 120 }} /><col style={{ width: '24%' }} /><col /><col style={{ width: 76 }} />
+          </colgroup>
+          <thead><tr>
+            <th style={{ ...TH, cursor: 'pointer', userSelect: 'none' }} onClick={() => setSortDesc((s) => !s)}>
+              Date<span style={{ display: 'inline-flex', marginLeft: 3, color: 'var(--primary)', verticalAlign: 'middle' }}><Ic name={sortDesc ? 'ChevronDown' : 'ChevronUp'} size={11} /></span>
+            </th>
+            <th style={TH}>Subject</th>
+            <th style={TH}>Note</th>
+            <th style={TH} />
+          </tr></thead>
+          <tbody>
+            {isLoading && <tr><td colSpan={4} style={{ padding: 32, textAlign: 'center', color: TXTSUB, fontSize: 12 }}>Loading…</td></tr>}
+            {!isLoading && visible.map((n, i) => {
+              const bg = i % 2 === 0 ? '#fff' : '#f9fafb';
+              // Last row: no cell border — the wrapper already draws the bottom edge.
+              const TDR = i === visible.length - 1 ? { ...TD, borderBottom: 'none' } : TD;
+              return (
+                <tr key={n.id} style={{ background: bg }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f8f9ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = bg; }}>
+                  <td style={{ ...TDR, fontSize: 12, color: TXT }}>{fmtD(n.createdAt.slice(0, 10))}</td>
+                  <td style={TDR}><span onClick={() => openEditRow(n)} style={{ color: 'var(--primary)', fontWeight: 500, cursor: 'pointer' }}>{n.subject || '—'}</span></td>
+                  <td style={{ ...TDR, color: TXT }}>{n.body}</td>
+                  <td style={{ ...TDR, padding: '10px 10px 10px 4px' }}>
+                    <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
+                      <button className="aicon" title="Edit" onClick={() => openEditRow(n)} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Edit" size={11} /></button>
+                      <button className="aicon aicon-danger" title="Delete" onClick={() => del(n.id)} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Trash" size={11} /></button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+            {!isLoading && visible.length === 0 && <tr><td colSpan={4} style={{ padding: 40, textAlign: 'center', color: TXTSUB, fontSize: 12 }}>{notes.length === 0 ? 'No notes yet' : 'No notes match your search'}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      </div>
+
+      {modalOpen && (
+        <ActivityModal
+          action="note"
+          contact={{ id: contactId, name: contactName }}
+          existing={editNote ? {
+            id: editNote.id,
+            cid: contactId,
+            subject: editNote.subject || '',
+            m: editNote.body || '',
+            sub: 'New',
+          } : undefined}
+          onClose={closeModal}
+          onLog={saveFromModal}
         />
-        <button className="tbtn on"
-          style={{ height: 34, padding: '0 14px', fontSize: 12, flexShrink: 0, opacity: (!draft.trim() || saving) ? .5 : 1 }}
-          onClick={save} disabled={saving || !draft.trim()}>
-          {saving ? '…' : 'Save'}
-        </button>
-      </div>
-      {visible.length === 0 ? (
-        <div style={{ padding: 24, color: TXTSUB, fontSize: 12, textAlign: 'center', border: '1px dashed #e2e8f0', borderRadius: 8 }}>
-          {notes.length === 0 ? 'No notes yet. Type a note above and click Save.' : 'No notes match your search.'}
-        </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {visible.map((n) => {
-            const editing = editingId === n.id;
-            return (
-              <div key={n.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: '12px 16px' }}>
-                {editing ? (
-                  <>
-                    <textarea value={editDraft} autoFocus onChange={(e) => setEditDraft(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveEdit(n.id); else if (e.key === 'Escape') setEditingId(null); }}
-                      rows={3}
-                      style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #d4d4e8', outline: 'none', fontSize: 13, lineHeight: 1.6, color: TXT, fontFamily: "'Open Sans',sans-serif", resize: 'vertical', background: '#fff', boxSizing: 'border-box' }} />
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
-                      <button className="tbtn" style={{ height: 28, padding: '0 10px', fontSize: 12 }} onClick={() => setEditingId(null)}>Cancel</button>
-                      <button className="tbtn on" style={{ height: 28, padding: '0 12px', fontSize: 12, opacity: editDraft.trim() ? 1 : .5 }} onClick={() => saveEdit(n.id)} disabled={!editDraft.trim()}>Save</button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div style={{ fontSize: 13, color: TXT, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{n.body}</div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
-                      <span style={{ fontSize: 10, color: TXTSUB }}>{fmtAgo(n.createdAt)}</span>
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        <button className="aicon" title="Edit" onClick={() => { setEditingId(n.id); setEditDraft(n.body ?? ''); }} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Edit" size={12} /></button>
-                        <button className="aicon aicon-danger" title="Delete" onClick={() => del(n.id)} style={{ width: 26, height: 26, cursor: 'pointer' }}><Ic name="Trash" size={12} /></button>
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            );
-          })}
-        </div>
       )}
     </div>
   );

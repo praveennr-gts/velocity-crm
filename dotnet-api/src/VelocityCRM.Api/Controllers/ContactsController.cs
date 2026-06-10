@@ -398,7 +398,7 @@ public class ContactsController(IContactService svc, IContactRepository repo, IC
     [ProducesResponseType(typeof(ContactNote), 201)]
     public async Task<IActionResult> AddNote(string id, [FromBody] NoteBody req)
     {
-        var note = new ContactNote { OrgId = OrgId, ContactId = id, AgentId = AgentId, Content = req.Body };
+        var note = new ContactNote { OrgId = OrgId, ContactId = id, AgentId = AgentId, Subject = req.Subject, Content = req.Body };
         return Ok(await svc.AddNoteAsync(note));
     }
 
@@ -407,7 +407,7 @@ public class ContactsController(IContactService svc, IContactRepository repo, IC
     [ProducesResponseType(404)]
     public async Task<IActionResult> UpdateNote(string id, Guid noteId, [FromBody] NoteBody req)
     {
-        var updated = await repo.UpdateNoteAsync(new ContactNote { Id = noteId, OrgId = OrgId, ContactId = id, Content = req.Body });
+        var updated = await repo.UpdateNoteAsync(new ContactNote { Id = noteId, OrgId = OrgId, ContactId = id, Subject = req.Subject, Content = req.Body });
         return updated is null ? NotFound() : Ok(updated);
     }
 

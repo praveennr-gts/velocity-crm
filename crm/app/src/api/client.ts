@@ -185,6 +185,7 @@ export interface ApiDeal {
 
 export interface ApiContactNote {
   id: string;
+  subject?: string | null;
   body: string;
   createdAt: string;
 }
@@ -295,14 +296,14 @@ export const vDotnetApi = {
     }));
     return { items: items as unknown as ApiContactNote[], total: r?.total ?? 0 };
   },
-  createNote: (contactId: string, body: string) =>
-    dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes`, { method: 'POST', body: JSON.stringify({ body }) }) as Promise<ApiContactNote>,
+  createNote: (contactId: string, body: string, subject?: string | null) =>
+    dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes`, { method: 'POST', body: JSON.stringify({ body, subject: subject ?? null }) }) as Promise<ApiContactNote>,
   deleteNote: (contactId: string, noteId: string) =>
     dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes/${encodeURIComponent(noteId)}`, { method: 'DELETE' }),
-  // Edit an existing note (body-only — the backend stores no subject).
-  // Consumes the existing PUT .../notes/:noteId (Fastify notes.ts + .NET).
-  updateNote: (contactId: string, noteId: string, body: string) =>
-    dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes/${encodeURIComponent(noteId)}`, { method: 'PUT', body: JSON.stringify({ body }) }) as Promise<ApiContactNote>,
+  // Edit an existing note. Consumes PUT .../notes/:noteId (.NET); `subject`
+  // is stored since migration 0029 (contact_notes.subject).
+  updateNote: (contactId: string, noteId: string, body: string, subject?: string | null) =>
+    dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes/${encodeURIComponent(noteId)}`, { method: 'PUT', body: JSON.stringify({ body, subject: subject ?? null }) }) as Promise<ApiContactNote>,
 
   getCampaigns: async (contactId: string): Promise<ApiContactCampaign[]> => {
     const raw = await dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/campaigns`);
