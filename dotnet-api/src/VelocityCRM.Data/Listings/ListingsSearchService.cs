@@ -80,7 +80,7 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
     {
         var query = BuildQuery(p,
             new { term = new { account = accountHierarchy } },
-            new { term = new { @meta_marketStatus = "Sold" } }
+            Term("meta.marketStatus", "Sold")
         );
         return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
     }
@@ -92,7 +92,7 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         var rootId = accountHierarchy.Split('/').FirstOrDefault() ?? accountHierarchy;
         var query  = BuildQuery(p,
             new { prefix = new { account = rootId + "/" } },
-            new { term   = new { @meta_dataSourceType = "Local MLS Listings" } }
+            Term("meta.dataSourceType", "Local MLS Listings")
         );
         return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
     }
@@ -101,12 +101,13 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         string esUrl, string alias, string agentLegacyId,
         ListingSearchParams p, CancellationToken ct = default)
     {
+        // meta.idAgentsShared is a nested array — use nested query
         var query = BuildQuery(p, new
         {
             nested = new
             {
                 path  = "meta",
-                query = new { term = new { @meta_idAgentsShared = agentLegacyId } },
+                query = new { term = new Dictionary<string, object> { ["meta.idAgentsShared"] = agentLegacyId } },
             }
         });
         return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
@@ -118,13 +119,7 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
     {
         var query = BuildQuery(p,
             new { term = new { account = accountHierarchy } },
-            new
-            {
-                terms = new
-                {
-                    @meta_marketStatus = new[] { "Under Contract", "Contract Pending" }
-                }
-            }
+            Terms("meta.marketStatus", new[] { "Under Contract", "Contract Pending" })
         );
         return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
     }
@@ -162,7 +157,7 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
     {
         var query = BuildQuery(p,
             BuildBwsFilters(idWebsite, officeIds),
-            new { term = new { meta_marketStatus = "Sold" } });
+            Term("meta.marketStatus", "Sold"));
         return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
     }
 
@@ -172,21 +167,21 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
     {
         var query = BuildQuery(p,
             BuildBwsFilters(idWebsite, officeIds),
-            new { terms = new { meta_marketStatus = new[] { "Under Contract", "Contract Pending" } } });
+            Terms("meta.marketStatus", new[] { "Under Contract", "Contract Pending" }));
         return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
     }
 
-    // ES idClient is an integer array — terms for exact membership.
+    // ES idClient is stored as string array (e.g. ["5265"]) — must match as string.
     // When office IDs are present, add meta.mlsOfficeId filter so only
     // listings from the broker's selected offices are included.
     private static object[] BuildBwsFilters(int idWebsite, IReadOnlyList<string> officeIds)
     {
         var filters = new List<object>
         {
-            new { terms = new { idClient = new[] { idWebsite } } }
+            Terms("idClient", new[] { idWebsite.ToString() })
         };
         if (officeIds.Count > 0)
-            filters.Add(new { terms = new { @meta_mlsOfficeId = officeIds } });
+            filters.Add(Terms("meta.mlsOfficeId", officeIds));
         return filters.ToArray();
     }
 
@@ -243,21 +238,32 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
             must.Add(new { multi_match = new { query = p.Search, fields = new[] { "addresses.*.street", "addresses.*.full", "meta.idMLS" } } });
 
         if (!string.IsNullOrEmpty(p.Status))
-            must.Add(new { term = new { meta_marketStatus = p.Status } });
+            must.Add(Term("meta.marketStatus", p.Status));
 
         if (p.PriceMin.HasValue || p.PriceMax.HasValue)
         {
-            var range = new Dictionary<string, double?>();
+            var range = new Dictionary<string, object?>();
             if (p.PriceMin.HasValue) range["gte"] = p.PriceMin;
             if (p.PriceMax.HasValue) range["lte"] = p.PriceMax;
-            must.Add(new { range = new { @price_value = range } });
+            must.Add(new { range = new Dictionary<string, object> { ["price.value"] = range } });
         }
 
         if (p.Beds.HasValue)
-            must.Add(new { term = new { @features_bedrooms = p.Beds.Value } });
+            must.Add(Term("features.bedrooms", p.Beds.Value));
 
         return new { @bool = new { must } };
     }
+
+    // Helpers — produce correct dot-notation ES field names via Dictionary
+    // (C# anonymous type property names can't contain dots).
+    private static object Term(string field, object value)
+        => new { term = new Dictionary<string, object> { [field] = value } };
+
+    private static object Terms(string field, IEnumerable<object> values)
+        => new { terms = new Dictionary<string, object> { [field] = values } };
+
+    private static object Terms(string field, IEnumerable<string> values)
+        => new { terms = new Dictionary<string, object> { [field] = values } };
 
     // ── ES source → domain model mapping ─────────────────────────────────────
 
