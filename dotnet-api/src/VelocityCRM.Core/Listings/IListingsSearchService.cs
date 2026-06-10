@@ -46,19 +46,19 @@ public interface IListingsSearchService
     // BWS brokers filter by idClient (integer) rather than account hierarchy.
     // The alias may be comma-separated when MLSes are selected.
 
-    /// <summary>BWS broker: exclusive + MLS listings filtered by idClient.</summary>
+    /// <summary>BWS broker: exclusive + MLS listings filtered by idClient + selected offices.</summary>
     Task<ListingSearchResult> SearchBwsListingsAsync(
-        string esUrl, string alias, int idWebsite,
+        string esUrl, string alias, int idWebsite, IReadOnlyList<string> officeIds,
         ListingSearchParams p, CancellationToken ct = default);
 
-    /// <summary>BWS broker: sold listings filtered by idClient.</summary>
+    /// <summary>BWS broker: sold listings filtered by idClient + selected offices.</summary>
     Task<ListingSearchResult> SearchBwsSoldListingsAsync(
-        string esUrl, string alias, int idWebsite,
+        string esUrl, string alias, int idWebsite, IReadOnlyList<string> officeIds,
         ListingSearchParams p, CancellationToken ct = default);
 
-    /// <summary>BWS broker: under-contract listings filtered by idClient.</summary>
+    /// <summary>BWS broker: under-contract listings filtered by idClient + selected offices.</summary>
     Task<ListingSearchResult> SearchBwsContractListingsAsync(
-        string esUrl, string alias, int idWebsite,
+        string esUrl, string alias, int idWebsite, IReadOnlyList<string> officeIds,
         ListingSearchParams p, CancellationToken ct = default);
 
     /// <summary>Get available search filter options (property types, market statuses).</summary>

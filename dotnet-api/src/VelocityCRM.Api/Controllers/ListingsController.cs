@@ -88,6 +88,20 @@ public class ListingsController(
     // BWS brokers have idWebsite >= 5000 (configured in legacy as BWSwebsiteIdStartsFrom).
     private static bool IsBws(AgentEsContext ctx) => ctx.IdWebsite >= 5000;
 
+    // Returns the broker's selected MLS office IDs from broker_mls_offices.
+    // Empty list = no MLS offices selected → only personal/exclusive listings queried.
+    private async Task<IReadOnlyList<string>> GetBwsOfficeIdsAsync(int idWebsite)
+    {
+        using var conn = db.Create();
+        var rows = await conn.QueryAsync<string>(@"
+            SELECT bmo.office_id
+            FROM   broker_mls_offices bmo
+            JOIN   organizations o ON o.id_website = @idWebsite AND o.id = bmo.org_id
+            WHERE  bmo.active = true",
+            new { idWebsite });
+        return rows.ToList();
+    }
+
     // ── GET /api/listings ─────────────────────────────────────────────────────
 
     [HttpGet]
@@ -135,16 +149,16 @@ public class ListingsController(
         ListingSearchResult result;
         if (IsBws(ctx))
         {
-            // BWS broker path — filter by idClient (integer) not account hierarchy.
-            // alias may be comma-separated: "bws-listings-*,listings-global-mls-309,..."
-            // The search service handles multi-alias routing based on whether MLS office
-            // offices are present in the query.
+            // Fetch the broker's selected MLS office IDs — these drive the meta.mlsOfficeId
+            // filter and determine whether MLS indices in the alias are queried.
+            var officeIds = await GetBwsOfficeIdsAsync(ctx.IdWebsite);
+
             result = view switch
             {
-                "sold"     => await search.SearchBwsSoldListingsAsync(ctx.EsUrl, alias, ctx.IdWebsite, p, ct),
-                "contract" => await search.SearchBwsContractListingsAsync(ctx.EsUrl, alias, ctx.IdWebsite, p, ct),
+                "sold"     => await search.SearchBwsSoldListingsAsync(ctx.EsUrl, alias, ctx.IdWebsite, officeIds, p, ct),
+                "contract" => await search.SearchBwsContractListingsAsync(ctx.EsUrl, alias, ctx.IdWebsite, officeIds, p, ct),
                 "offline"  => await search.SearchOfflineListingsAsync(ctx.EsUrl, offAlias, hierarchy, p, ct),
-                _          => await search.SearchBwsListingsAsync(ctx.EsUrl, alias, ctx.IdWebsite, p, ct),
+                _          => await search.SearchBwsListingsAsync(ctx.EsUrl, alias, ctx.IdWebsite, officeIds, p, ct),
             };
         }
         else

@@ -149,36 +149,46 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
     // to show only listings from the broker's selected offices.
 
     public Task<ListingSearchResult> SearchBwsListingsAsync(
-        string esUrl, string alias, int idWebsite,
+        string esUrl, string alias, int idWebsite, IReadOnlyList<string> officeIds,
         ListingSearchParams p, CancellationToken ct = default)
     {
-        var query = BuildQuery(p, BuildIdClientFilter(idWebsite));
+        var query = BuildQuery(p, BuildBwsFilters(idWebsite, officeIds));
         return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
     }
 
     public Task<ListingSearchResult> SearchBwsSoldListingsAsync(
-        string esUrl, string alias, int idWebsite,
+        string esUrl, string alias, int idWebsite, IReadOnlyList<string> officeIds,
         ListingSearchParams p, CancellationToken ct = default)
     {
         var query = BuildQuery(p,
-            BuildIdClientFilter(idWebsite),
+            BuildBwsFilters(idWebsite, officeIds),
             new { term = new { meta_marketStatus = "Sold" } });
         return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
     }
 
     public Task<ListingSearchResult> SearchBwsContractListingsAsync(
-        string esUrl, string alias, int idWebsite,
+        string esUrl, string alias, int idWebsite, IReadOnlyList<string> officeIds,
         ListingSearchParams p, CancellationToken ct = default)
     {
         var query = BuildQuery(p,
-            BuildIdClientFilter(idWebsite),
+            BuildBwsFilters(idWebsite, officeIds),
             new { terms = new { meta_marketStatus = new[] { "Under Contract", "Contract Pending" } } });
         return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
     }
 
-    // ES idClient field is an integer array — use terms query for exact membership.
-    private static object BuildIdClientFilter(int idWebsite)
-        => new { terms = new { idClient = new[] { idWebsite } } };
+    // ES idClient is an integer array — terms for exact membership.
+    // When office IDs are present, add meta.mlsOfficeId filter so only
+    // listings from the broker's selected offices are included.
+    private static object[] BuildBwsFilters(int idWebsite, IReadOnlyList<string> officeIds)
+    {
+        var filters = new List<object>
+        {
+            new { terms = new { idClient = new[] { idWebsite } } }
+        };
+        if (officeIds.Count > 0)
+            filters.Add(new { terms = new { @meta_mlsOfficeId = officeIds } });
+        return filters.ToArray();
+    }
 
     public ListingSearchFilters GetSearchFilters() => new()
     {
