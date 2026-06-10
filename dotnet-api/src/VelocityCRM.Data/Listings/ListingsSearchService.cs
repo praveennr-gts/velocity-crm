@@ -453,10 +453,40 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         public string?       Type           { get; set; }
         public string?       DataSourceType { get; set; }
         public string?       IdProperty     { get; set; }
-        public string?       IdMLS          { get; set; }   // string in real ES, not array
-        public string?       IdWeb          { get; set; }   // string in real ES, not array
-        public List<string>? IdAgentsShared { get; set; }   // array of agent IDs
+        // idMLS and idWeb are strings in some indices, arrays in others (e.g. listings-global-mls-*)
+        [JsonConverter(typeof(StringOrFirstArrayElementConverter))]
+        public string?       IdMLS          { get; set; }
+        [JsonConverter(typeof(StringOrFirstArrayElementConverter))]
+        public string?       IdWeb          { get; set; }
+        public List<string>? IdAgentsShared { get; set; }
         public EsMetaDate?   Date           { get; set; }
+        public string?       MlsOfficeId    { get; set; }
+    }
+
+    // Handles ES fields that are a plain string in some indices but a string[]
+    // in others (e.g. meta.idMLS). Returns the value or the first array element.
+    private sealed class StringOrFirstArrayElementConverter : JsonConverter<string?>
+    {
+        public override string? Read(ref Utf8JsonReader reader, Type t, JsonSerializerOptions o)
+        {
+            if (reader.TokenType == JsonTokenType.String)
+                return reader.GetString();
+
+            if (reader.TokenType == JsonTokenType.StartArray)
+            {
+                string? first = null;
+                while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                    if (reader.TokenType == JsonTokenType.String && first is null)
+                        first = reader.GetString();
+                return first;
+            }
+
+            reader.Skip();
+            return null;
+        }
+
+        public override void Write(Utf8JsonWriter w, string? v, JsonSerializerOptions o)
+            => w.WriteStringValue(v);
     }
 
     private class EsMetaDate
