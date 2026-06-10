@@ -42,6 +42,25 @@ public interface IListingsSearchService
         string esUrl, string alias, string listingId,
         CancellationToken ct = default);
 
+    // ── BWS broker variants (idWebsite >= 5000) ──────────────────────────────
+    // BWS brokers filter by idClient (integer) rather than account hierarchy.
+    // The alias may be comma-separated when MLSes are selected.
+
+    /// <summary>BWS broker: exclusive + MLS listings filtered by idClient.</summary>
+    Task<ListingSearchResult> SearchBwsListingsAsync(
+        string esUrl, string alias, int idWebsite,
+        ListingSearchParams p, CancellationToken ct = default);
+
+    /// <summary>BWS broker: sold listings filtered by idClient.</summary>
+    Task<ListingSearchResult> SearchBwsSoldListingsAsync(
+        string esUrl, string alias, int idWebsite,
+        ListingSearchParams p, CancellationToken ct = default);
+
+    /// <summary>BWS broker: under-contract listings filtered by idClient.</summary>
+    Task<ListingSearchResult> SearchBwsContractListingsAsync(
+        string esUrl, string alias, int idWebsite,
+        ListingSearchParams p, CancellationToken ct = default);
+
     /// <summary>Get available search filter options (property types, market statuses).</summary>
     ListingSearchFilters GetSearchFilters();
 }

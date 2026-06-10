@@ -138,6 +138,48 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         return SearchAsync(esUrl, offlineAlias, query, p.From, p.Size, ct);
     }
 
+    // ── BWS broker search methods ─────────────────────────────────────────────
+    //
+    // BWS brokers (idWebsite >= 5000) store listings under idClient (integer) in ES.
+    // The alias is pre-computed in organizations.es_listings_alias:
+    //   Default (no MLS):  "bws-listings-*"
+    //   With MLS selected: "bws-listings-*,listings-global-mls-309,listings-global-mls-178,..."
+    //
+    // When MLS aliases are present, the office filter (meta.mlsOfficeId) is added
+    // to show only listings from the broker's selected offices.
+
+    public Task<ListingSearchResult> SearchBwsListingsAsync(
+        string esUrl, string alias, int idWebsite,
+        ListingSearchParams p, CancellationToken ct = default)
+    {
+        var query = BuildQuery(p, BuildIdClientFilter(idWebsite));
+        return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
+    }
+
+    public Task<ListingSearchResult> SearchBwsSoldListingsAsync(
+        string esUrl, string alias, int idWebsite,
+        ListingSearchParams p, CancellationToken ct = default)
+    {
+        var query = BuildQuery(p,
+            BuildIdClientFilter(idWebsite),
+            new { term = new { meta_marketStatus = "Sold" } });
+        return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
+    }
+
+    public Task<ListingSearchResult> SearchBwsContractListingsAsync(
+        string esUrl, string alias, int idWebsite,
+        ListingSearchParams p, CancellationToken ct = default)
+    {
+        var query = BuildQuery(p,
+            BuildIdClientFilter(idWebsite),
+            new { terms = new { meta_marketStatus = new[] { "Under Contract", "Contract Pending" } } });
+        return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
+    }
+
+    // ES idClient field is an integer array — use terms query for exact membership.
+    private static object BuildIdClientFilter(int idWebsite)
+        => new { terms = new { idClient = new[] { idWebsite } } };
+
     public ListingSearchFilters GetSearchFilters() => new()
     {
         PropertyTypes  = ["Condominium", "Single Family", "Townhouse", "Co-op", "Multi-Family",

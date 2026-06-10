@@ -72,6 +72,7 @@ public class ListingsController(
             SELECT
                 a.account_hierarchy  AS AccountHierarchy,
                 a.id_agent_legacy    AS IdAgentLegacy,
+                a.id_website         AS IdWebsite,
                 a.phone              AS Phone,
                 a.profile_image_url  AS ProfileImageUrl,
                 a.agent_title        AS AgentTitle,
@@ -83,6 +84,9 @@ public class ListingsController(
             WHERE  a.id = @agentId",
             new { agentId = GetAgentId() });
     }
+
+    // BWS brokers have idWebsite >= 5000 (configured in legacy as BWSwebsiteIdStartsFrom).
+    private static bool IsBws(AgentEsContext ctx) => ctx.IdWebsite >= 5000;
 
     // ── GET /api/listings ─────────────────────────────────────────────────────
 
@@ -128,16 +132,34 @@ public class ListingsController(
         var alias     = ctx.EsListingsAlias  ?? "";
         var offAlias  = ctx.EsOfflineAlias   ?? "";
 
-        var result = view switch
+        ListingSearchResult result;
+        if (IsBws(ctx))
         {
-            "company"  => await search.SearchCompanyListingsAsync(ctx.EsUrl, alias, hierarchy, p, ct),
-            "sold"     => await search.SearchSoldListingsAsync(ctx.EsUrl, alias, hierarchy, p, ct),
-            "mls"      => await search.SearchMlsListingsAsync(ctx.EsUrl, alias, hierarchy, p, ct),
-            "shared"   => await search.SearchSharedListingsAsync(ctx.EsUrl, alias, agentId, p, ct),
-            "contract" => await search.SearchContractListingsAsync(ctx.EsUrl, alias, hierarchy, p, ct),
-            "offline"  => await search.SearchOfflineListingsAsync(ctx.EsUrl, offAlias, hierarchy, p, ct),
-            _          => await search.SearchAgentListingsAsync(ctx.EsUrl, alias, hierarchy, p, ct),
-        };
+            // BWS broker path — filter by idClient (integer) not account hierarchy.
+            // alias may be comma-separated: "bws-listings-*,listings-global-mls-309,..."
+            // The search service handles multi-alias routing based on whether MLS office
+            // offices are present in the query.
+            result = view switch
+            {
+                "sold"     => await search.SearchBwsSoldListingsAsync(ctx.EsUrl, alias, ctx.IdWebsite, p, ct),
+                "contract" => await search.SearchBwsContractListingsAsync(ctx.EsUrl, alias, ctx.IdWebsite, p, ct),
+                "offline"  => await search.SearchOfflineListingsAsync(ctx.EsUrl, offAlias, hierarchy, p, ct),
+                _          => await search.SearchBwsListingsAsync(ctx.EsUrl, alias, ctx.IdWebsite, p, ct),
+            };
+        }
+        else
+        {
+            result = view switch
+            {
+                "company"  => await search.SearchCompanyListingsAsync(ctx.EsUrl, alias, hierarchy, p, ct),
+                "sold"     => await search.SearchSoldListingsAsync(ctx.EsUrl, alias, hierarchy, p, ct),
+                "mls"      => await search.SearchMlsListingsAsync(ctx.EsUrl, alias, hierarchy, p, ct),
+                "shared"   => await search.SearchSharedListingsAsync(ctx.EsUrl, alias, agentId, p, ct),
+                "contract" => await search.SearchContractListingsAsync(ctx.EsUrl, alias, hierarchy, p, ct),
+                "offline"  => await search.SearchOfflineListingsAsync(ctx.EsUrl, offAlias, hierarchy, p, ct),
+                _          => await search.SearchAgentListingsAsync(ctx.EsUrl, alias, hierarchy, p, ct),
+            };
+        }
 
         var listings = result.Items.Select(doc =>
         {
@@ -187,6 +209,7 @@ public class ListingsController(
     {
         public string? AccountHierarchy { get; set; }
         public string? IdAgentLegacy    { get; set; }
+        public int     IdWebsite        { get; set; }
         public string? Phone            { get; set; }
         public string? ProfileImageUrl  { get; set; }
         public string? AgentTitle       { get; set; }
