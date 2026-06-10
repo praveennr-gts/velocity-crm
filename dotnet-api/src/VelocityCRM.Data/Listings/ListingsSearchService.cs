@@ -171,18 +171,24 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
     }
 
-    // ES idClient is stored as string array (e.g. ["5265"]) — must match as string.
-    // When office IDs are present, add meta.mlsOfficeId filter so only
-    // listings from the broker's selected offices are included.
+    // BWS filter strategy:
+    //
+    // idClient in global MLS indices (listings-global-mls-*) holds the MLS
+    // submitter's account ID, NOT the subscribing broker's idWebsite.
+    // So idClient filtering is only meaningful for bws-listings-* (exclusive/
+    // manually entered listings). When offices are selected, the alias already
+    // includes both bws-listings-* AND the MLS indices; meta.mlsOfficeId is
+    // the correct and sufficient filter for the MLS portion.
+    //
+    // Two modes:
+    //  No offices → query bws-listings-* only, filter by idClient
+    //  Offices selected → query all aliases, filter by meta.mlsOfficeId only
     private static object[] BuildBwsFilters(int idWebsite, IReadOnlyList<string> officeIds)
     {
-        var filters = new List<object>
-        {
-            Terms("idClient", new[] { idWebsite.ToString() })
-        };
-        if (officeIds.Count > 0)
-            filters.Add(Terms("meta.mlsOfficeId", officeIds));
-        return filters.ToArray();
+        if (officeIds.Count == 0)
+            return [Terms("idClient", new[] { idWebsite.ToString() })];
+
+        return [Terms("meta.mlsOfficeId", officeIds)];
     }
 
     public ListingSearchFilters GetSearchFilters() => new()
