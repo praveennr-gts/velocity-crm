@@ -66,11 +66,11 @@ public class LocationService(DbConnectionFactory db, IConfiguration config)
 
         return new RegionsByNameWithCountRequest
         {
-            SearchTerm      = keyword,
-            SrLevels        = SrLevel.All,
-            MaxResultsNumber = 50,
-            Offset          = 0,
-            SortType        = DxSortType.NameMatchRankingFirst,
+            SearchTerm       = keyword,
+            SrLevels         = SrLevel.All,
+            MaxResultsNumber = 1500,   // legacy uses 1500 for grouped suggest
+            Offset           = 0,
+            SortType         = DxSortType.NameMatchRankingFirst,
 
             OverrideContext = new OverrideContext
             {
@@ -80,33 +80,9 @@ public class LocationService(DbConnectionFactory db, IConfiguration config)
                 PortNumber     = DefaultPort,
             },
 
-            WithCountRequestData = new WithCountRequestData
-            {
-                IdWebsite = (ushort)effectiveWebsite,
-                Channel   = "sales",
-                ConnectionInfo = new WithCountRequestConnectionInfo
-                {
-                    Host  = esHost,
-                    Index = esIndex,
-                },
-                Client = new WithCountRequestClient
-                {
-                    AccountGroupId  = effectiveAccountGroup,
-                    ServiceClientId = effectiveWebsite,
-                    GlsWLevel       = -1,
-                },
-                Filters = new FiltersWithKeyContainer
-                {
-                    UniqueKey = string.Empty,
-                    FilterGroupsContainers =
-                    [
-                        new FilterGroupsListContainer
-                        {
-                            Groups = [new FilterGroup { Operator = FilterOperator.Or, Filters = [] }]
-                        }
-                    ],
-                },
-            },
+            // WithCountRequestData provides ES context for listing count enrichment.
+            // Using null initially — the DX service returns pure taxonomy without counts.
+            WithCountRequestData = null,
         };
     }
 
