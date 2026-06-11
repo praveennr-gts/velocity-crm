@@ -105,54 +105,61 @@ public class LocationController(
 
             var isBws      = idWebsite >= BwsThreshold;
             var effWebsite = isBws ? GtsWebsiteId : idWebsite;
+            var agentId    = isBws ? "" : await GetAgentLegacyIdAsync();
 
-            // Search ES for up to 20 listings matching the keyword
-            ListingSearchResult result;
-            var p = new ListingSearchParams { From = 0, Size = 20, Search = keyword };
+            var addrParams = new ListingSearchParams { From = 0, Size = 10, Search = keyword };
+            var idParams   = new ListingSearchParams { From = 0, Size = 10 };
 
-            if (isBws)
-                result = await listings.SearchBwsListingsAsync(esCtx.EsUrl, esCtx.EsAlias, effWebsite, [], p, ct);
-            else
-                result = await listings.SearchAgentListingsAsync(esCtx.EsUrl, esCtx.EsAlias,
-                    await GetAgentLegacyIdAsync(), p, ct);
+            // Run address search (multi_match) and ID search (wildcard) in parallel
+            var addrTask = isBws
+                ? listings.SearchBwsListingsAsync(esCtx.EsUrl, esCtx.EsAlias, effWebsite, [], addrParams, ct)
+                : listings.SearchAgentListingsAsync(esCtx.EsUrl, esCtx.EsAlias, agentId, addrParams, ct);
+
+            var idTask = listings.SearchByIdPatternAsync(esCtx.EsUrl, esCtx.EsAlias, keyword, idParams, ct);
+
+            await Task.WhenAll(addrTask, idTask);
 
             var kw = keyword.ToLowerInvariant();
             var addresses  = new List<ListingQuickResult>();
             var listingIds = new List<ListingQuickResult>();
 
-            foreach (var doc in result.Items)
+            // Address group — multi_match results, filtered to those matching in address fields
+            foreach (var doc in addrTask.Result.Items)
             {
-                var addr    = doc.Address?.Street?.ToLowerInvariant() ?? "";
+                var addr     = doc.Address?.Street?.ToLowerInvariant() ?? "";
                 var addrFull = doc.Address?.Full?.ToLowerInvariant() ?? "";
-                var idListing = doc.Id ?? "";
-                var idMLS   = doc.Meta?.MlsId?.ToLowerInvariant() ?? "";
-                var idWeb   = (doc.Meta?.IdWeb.FirstOrDefault() ?? "").ToLowerInvariant();
-
-                var item = new ListingQuickResult
-                {
-                    IdListing      = doc.Id,
-                    IdMLS          = doc.Meta?.MlsId,
-                    Address        = doc.Address?.Street,
-                    AddressDisplay = doc.Address?.Full,
-                    AddrCity       = doc.Address?.City,
-                    AddrStateAbbr  = doc.Address?.StateAbbr,
-                    AddrZip        = doc.Address?.Zip,
-                    AddrCountry    = doc.Address?.Country,
-                    Price          = doc.Price?.Value?.ToString("C0"),
-                    Thumbnail      = doc.Media?.Thumbnail,
-                };
-
                 if (addr.Contains(kw) || addrFull.Contains(kw))
-                    addresses.Add(item);
+                    listingIds.Add(ToQuickResult(doc));
+                else
+                    addresses.Add(ToQuickResult(doc));
+            }
 
-                if (idListing.Contains(kw) || idMLS.Contains(kw) || idWeb.Contains(kw))
-                    listingIds.Add(item);
+            // ListingID group — wildcard results (MLS#, idWeb, id)
+            var seenIds = new HashSet<string>(addresses.Concat(listingIds).Select(r => r.IdListing ?? ""));
+            foreach (var doc in idTask.Result.Items)
+            {
+                if (!seenIds.Add(doc.Id ?? "")) continue; // dedup
+                listingIds.Add(ToQuickResult(doc));
             }
 
             return (addresses, listingIds);
         }
         catch { return ([], []); }
     }
+
+    private static ListingQuickResult ToQuickResult(VelocityCRM.Core.Listings.ListingDocument doc) => new()
+    {
+        IdListing      = doc.Id,
+        IdMLS          = doc.Meta?.MlsId,
+        Address        = doc.Address?.Street,
+        AddressDisplay = doc.Address?.Full,
+        AddrCity       = doc.Address?.City,
+        AddrStateAbbr  = doc.Address?.StateAbbr,
+        AddrZip        = doc.Address?.Zip,
+        AddrCountry    = doc.Address?.Country,
+        Price          = doc.Price?.Value?.ToString("C0"),
+        Thumbnail      = doc.Media?.Thumbnail,
+    };
 
     private async Task<string> GetAgentLegacyIdAsync()
     {

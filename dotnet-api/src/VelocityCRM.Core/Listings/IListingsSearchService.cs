@@ -37,6 +37,11 @@ public interface IListingsSearchService
         string esUrl, string offlineAlias, string accountHierarchy,
         ListingSearchParams p, CancellationToken ct = default);
 
+    /// <summary>Wildcard search on idMLS, idWeb, and document id — for partial ID autocomplete.</summary>
+    Task<ListingSearchResult> SearchByIdPatternAsync(
+        string esUrl, string alias, string pattern,
+        ListingSearchParams p, CancellationToken ct = default);
+
     /// <summary>Get full listing detail by ES document ID.</summary>
     Task<ListingDocument?> GetByIdAsync(
         string esUrl, string alias, string listingId,

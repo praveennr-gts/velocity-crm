@@ -202,6 +202,29 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         return [Terms("meta.mlsOfficeId", officeIds)];
     }
 
+    public Task<ListingSearchResult> SearchByIdPatternAsync(
+        string esUrl, string alias, string pattern,
+        ListingSearchParams p, CancellationToken ct = default)
+    {
+        // Wildcard queries on idMLS, idWeb, and the ES document id field.
+        // pattern should already be lowercased for case-insensitive matching.
+        var wc = $"*{pattern}*";
+        var query = new
+        {
+            @bool = new
+            {
+                should = new object[]
+                {
+                    new { wildcard = new Dictionary<string, object> { ["meta.idMLS"]  = new { value = wc, case_insensitive = true } } },
+                    new { wildcard = new Dictionary<string, object> { ["meta.idWeb"]  = new { value = wc, case_insensitive = true } } },
+                    new { wildcard = new Dictionary<string, object> { ["id"]           = new { value = wc, case_insensitive = true } } },
+                },
+                minimum_should_match = 1,
+            }
+        };
+        return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
+    }
+
     public ListingSearchFilters GetSearchFilters() => new()
     {
         PropertyTypes  = ["Condominium", "Single Family", "Townhouse", "Co-op", "Multi-Family",
