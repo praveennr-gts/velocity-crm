@@ -88,7 +88,7 @@ export const Navbar = () => {
 			});
 	
 			if (responseLogout) {
-				router.push("/Login");
+				router.push("/login");
 			}
 		};
 

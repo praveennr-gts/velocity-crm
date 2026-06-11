@@ -29,7 +29,7 @@ export const UserProfile = () => {
 		});
 
 		if (responseLogout) {
-			router.push("/Login");
+			router.push("/login");
 		}
 	};
 
