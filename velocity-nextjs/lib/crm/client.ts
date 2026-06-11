@@ -1,0 +1,350 @@
+"use client";
+// ─────────────────────────────────────────────────────────────────────
+// CRM API client — adapted from crm/app/src/api/client.ts for Next.js.
+// Uses Zustand crm-auth store (synced from NextAuth via SessionSync).
+// All method names and field mappers preserved unchanged.
+// ─────────────────────────────────────────────────────────────────────
+
+import { getToken, getUser, useAuth } from "@/store/crm-auth";
+
+const IS_DEV = process.env.NODE_ENV === "development";
+const DEV_ORG_ID   = process.env.NEXT_PUBLIC_DEV_ORG_ID   ?? "5c274a55-c486-4427-91f8-10daefce9021";
+const DEV_AGENT_ID = process.env.NEXT_PUBLIC_DEV_AGENT_ID ?? "41b102b3-2799-42af-9661-963dbc5d8108";
+
+declare global {
+  interface Window {
+    VELOCITY_API_BASE?: string;
+    VELOCITY_PORTFOLIO_API_BASE?: string;
+    VELOCITY_DOTNET_API_BASE?: string;
+  }
+}
+
+const CRM_BASE      = () => (typeof window !== "undefined" ? window.VELOCITY_API_BASE          : null) ?? "/api";
+const PORTFOLIO_BASE = () => (typeof window !== "undefined" ? window.VELOCITY_PORTFOLIO_API_BASE : null) ?? "/portfolio-api";
+const DOTNET_BASE   = () => (typeof window !== "undefined" ? window.VELOCITY_DOTNET_API_BASE   : null) ?? "/dotnet-api";
+
+async function crmFetch(path: string, init: RequestInit = {}): Promise<unknown> {
+  const token   = getToken();
+  const user    = getUser();
+  const orgId   = user?.orgId || (IS_DEV ? DEV_ORG_ID   : "");
+  const agentId = user?.id    || (IS_DEV ? DEV_AGENT_ID : "");
+  const headers: Record<string, string> = {};
+  if (init.body !== undefined && init.body !== null) headers["Content-Type"] = "application/json";
+  if (IS_DEV) { headers["X-Dev-Org-Id"] = orgId; headers["X-Dev-Agent-Id"] = agentId; }
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (init.headers) Object.assign(headers, init.headers as Record<string, string>);
+  const res = await fetch(CRM_BASE() + path, { ...init, headers });
+  if (res.status === 401) {
+    let msg = "Unauthorized";
+    try { const body = await res.json() as { message?: string }; if (body?.message) msg = body.message; } catch { /* ignore */ }
+    if (token) { useAuth.getState().logout(); if (typeof window !== "undefined") window.location.href = "/Login"; }
+    throw new Error(msg);
+  }
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`;
+    try { const body = await res.json() as { message?: string }; if (body?.message) msg = body.message; } catch { /* ignore */ }
+    throw new Error(msg);
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+async function portfolioFetch(path: string, init: RequestInit = {}): Promise<unknown> {
+  const user = useAuth.getState().user;
+  if (!user) throw new Error("Portfolio API requires an authenticated user");
+  const res = await fetch(PORTFOLIO_BASE() + path, {
+    ...init,
+    headers: { "Content-Type": "application/json", "X-Portfolio-Auth-Type": "agent", "X-Portfolio-Agent-Id": user.id, ...(init.headers || {}) },
+  });
+  if (!res.ok) throw new Error(`Portfolio HTTP ${res.status}`);
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+async function dotnetFetch(path: string, init: RequestInit = {}): Promise<unknown> {
+  const token   = getToken();
+  const user    = getUser();
+  const orgId   = user?.orgId || (IS_DEV ? DEV_ORG_ID   : "");
+  const agentId = user?.id    || (IS_DEV ? DEV_AGENT_ID : "");
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (IS_DEV) { headers["X-Dev-Org-Id"] = orgId; headers["X-Dev-Agent-Id"] = agentId; }
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (init.headers) Object.assign(headers, init.headers as Record<string, string>);
+  const res = await fetch(DOTNET_BASE() + path, { ...init, headers });
+  if (res.status === 401) {
+    if (token) { useAuth.getState().logout(); if (typeof window !== "undefined") window.location.href = "/Login"; }
+    throw new Error("Unauthorized");
+  }
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`;
+    try { const body = await res.json() as { message?: string }; if (body?.message) msg = body.message; } catch { /* ignore */ }
+    throw new Error(msg);
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+// ── Types ─────────────────────────────────────────────────────────────
+export interface ApiContactPerson { id: string; contactId: string; role?: string; name?: string; email?: string; phone1?: string; phone1Type?: string; phone2?: string; company?: string; title?: string; address?: string; city?: string; state?: string; zip?: string; sortOrder: number; }
+export interface ApiContactRecord { id: string; orgId: string; agentId?: string; displayAs: string; name: string; firstName?: string; lastName?: string; email?: string; phone1?: string; phone1Type?: string; phone2?: string; company?: string; title?: string; address?: string; city?: string; state?: string; zip?: string; status?: string; source?: string; score: number; notes?: string; types: string[]; tagLabels: string[]; groupLabels: string[]; createdAt: string; updatedAt: string; people?: ApiContactPerson[]; emails?: unknown[]; phones?: unknown[]; addresses?: unknown[]; tags?: unknown[]; contactTypes?: unknown[]; }
+export interface ApiContactsPage { items: ApiContactRecord[]; total: number; from: number; to: number; }
+export interface ApiTask { id: string; title: string; dueAt: string | null; completedAt: string | null; contactId: string | null; message?: string | null; }
+export interface ApiDeal { id: string; title: string; value: number | null; stage: string; closeDate: string | null; notes: string | null; contactId: string | null; }
+export interface ApiContactNote { id: string; body: string; createdAt: string; }
+export interface ApiContactCampaign { id: string; dripEmailId: number; name: string; dripStatus: number; contactStatus: number; enrolledAt: string; emailsSent: number; opens: number; clicks: number; }
+
+// ── vDotnetApi ────────────────────────────────────────────────────────
+export const vDotnetApi = {
+  getContacts: async (params: { from?: number; to?: number; search?: string; status?: string } = {}): Promise<ApiContactsPage> => {
+    const qs = new URLSearchParams();
+    if (params.from   != null) qs.set("from",   String(params.from));
+    if (params.to     != null) qs.set("to",     String(params.to));
+    if (params.search)         qs.set("search", params.search);
+    if (params.status)         qs.set("status", params.status);
+    return dotnetFetch(`/api/contacts${qs.toString() ? "?" + qs.toString() : ""}`) as Promise<ApiContactsPage>;
+  },
+  getContact: async (id: string): Promise<ApiContactRecord | null> => {
+    try { return dotnetFetch(`/api/contacts/${encodeURIComponent(id)}`) as Promise<ApiContactRecord>; } catch { return null; }
+  },
+  updateContact: (id: string, patch: Partial<ApiContactRecord>) =>
+    dotnetFetch(`/api/contacts/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  createContact: (data: Partial<ApiContactRecord>) =>
+    dotnetFetch("/api/contacts", { method: "POST", body: JSON.stringify(data) }) as Promise<ApiContactRecord>,
+  deleteContact: (id: string) =>
+    dotnetFetch(`/api/contacts/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  getListings: async (params: { view?: string; from?: number; to?: number; keyword?: string; status?: string; priceMin?: number; priceMax?: number; beds?: number; propertyType?: string; } = {}): Promise<{ status: boolean; data?: { totalListingCount: number; listings: unknown[] } }> => {
+    const qs = new URLSearchParams();
+    if (params.view)         qs.set("view",         params.view);
+    if (params.from != null) qs.set("from",         String(params.from));
+    if (params.to   != null) qs.set("to",           String(params.to));
+    if (params.keyword)      qs.set("keyword",      params.keyword);
+    if (params.status)       qs.set("status",       params.status);
+    if (params.priceMin)     qs.set("priceMin",     String(params.priceMin));
+    if (params.priceMax)     qs.set("priceMax",     String(params.priceMax));
+    if (params.beds)         qs.set("beds",         String(params.beds));
+    if (params.propertyType) qs.set("propertyType", params.propertyType);
+    return dotnetFetch(`/api/listings${qs.toString() ? "?" + qs.toString() : ""}`) as Promise<{ status: boolean; data?: { totalListingCount: number; listings: unknown[] } }>;
+  },
+  getListing: (id: string) => dotnetFetch(`/api/listings/${encodeURIComponent(id)}`),
+  getListingSearchFilters: () => dotnetFetch("/api/listings/search-filters"),
+  getTasks: async (params: { contactId?: string; limit?: number } = {}): Promise<ApiTask[]> => {
+    const qs = new URLSearchParams();
+    if (params.contactId) qs.set("contactId", params.contactId);
+    if (params.limit)     qs.set("limit", String(params.limit));
+    const raw = await dotnetFetch(`/api/tasks${qs.toString() ? "?" + qs.toString() : ""}`);
+    return (Array.isArray(raw) ? raw : []) as ApiTask[];
+  },
+  createTask: (data: { contactId?: string | null; title: string; dueAt?: string | null; completedAt?: string | null; message?: string | null }) =>
+    dotnetFetch("/api/tasks", { method: "POST", body: JSON.stringify(data) }) as Promise<ApiTask>,
+  updateTask: (id: string, patch: { title?: string; dueAt?: string | null; completedAt?: string | null; message?: string | null }) =>
+    dotnetFetch(`/api/tasks/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }) as Promise<ApiTask>,
+  deleteTask: (id: string) => dotnetFetch(`/api/tasks/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  getDeals: async (params: { contactId?: string; limit?: number } = {}): Promise<ApiDeal[]> => {
+    const qs = new URLSearchParams();
+    if (params.contactId) qs.set("contactId", params.contactId);
+    if (params.limit)     qs.set("limit", String(params.limit));
+    const raw = await dotnetFetch(`/api/deals${qs.toString() ? "?" + qs.toString() : ""}`);
+    return (Array.isArray(raw) ? raw : []) as ApiDeal[];
+  },
+  createDeal: (data: { contactId?: string | null; title: string; value?: number | null; stage?: string; closeDate?: string | null; notes?: string | null }) =>
+    dotnetFetch("/api/deals", { method: "POST", body: JSON.stringify(data) }) as Promise<ApiDeal>,
+  updateDeal: (id: string, patch: { title?: string; value?: number | null; stage?: string; closeDate?: string | null; notes?: string | null }) =>
+    dotnetFetch(`/api/deals/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }) as Promise<ApiDeal>,
+  deleteDeal: (id: string) => dotnetFetch(`/api/deals/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  getNotes: async (contactId: string, params: { from?: number; to?: number } = {}): Promise<{ items: ApiContactNote[]; total: number }> => {
+    const qs = new URLSearchParams();
+    if (params.from !== undefined) qs.set("from", String(params.from));
+    if (params.to   !== undefined) qs.set("to",   String(params.to));
+    const raw = await dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes${qs.toString() ? "?" + qs.toString() : ""}`);
+    const r = raw as { items?: unknown[]; total?: number };
+    const items = ((r?.items ?? []) as Array<Record<string, unknown>>).map((n) => ({ ...n, body: (n.body ?? n.content ?? "") as string }));
+    return { items: items as unknown as ApiContactNote[], total: r?.total ?? 0 };
+  },
+  createNote: (contactId: string, body: string) =>
+    dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes`, { method: "POST", body: JSON.stringify({ body }) }) as Promise<ApiContactNote>,
+  deleteNote: (contactId: string, noteId: string) =>
+    dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes/${encodeURIComponent(noteId)}`, { method: "DELETE" }),
+  updateNote: (contactId: string, noteId: string, body: string) =>
+    dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes/${encodeURIComponent(noteId)}`, { method: "PUT", body: JSON.stringify({ body }) }) as Promise<ApiContactNote>,
+  getCampaigns: async (contactId: string): Promise<ApiContactCampaign[]> => {
+    const raw = await dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/campaigns`);
+    return (Array.isArray(raw) ? raw : []) as ApiContactCampaign[];
+  },
+};
+
+// ── Field mappers ─────────────────────────────────────────────────────
+interface ApiContact { displayAs?: string; addedDate?: string; tagLabels?: string[]; groupLabels?: string[]; [k: string]: unknown }
+function contactFromApi(c: ApiContact | null): unknown {
+  if (!c) return c;
+  return { ...c, created: c.addedDate || (c as { created?: string }).created || "", tags: c.tagLabels || (c as { tags?: string[] }).tags || [], groups: c.groupLabels || (c as { groups?: string[] }).groups || [], displayAs: c.displayAs === "company" ? "company" : "individual" };
+}
+interface ApiActivity { contactId?: string; type?: string; subtype?: string; message?: string; location?: string; durationMinutes?: number | null; [k: string]: unknown }
+function activityFromApi(a: ApiActivity | null): unknown {
+  if (!a) return a;
+  return { ...a, cid: a.contactId || (a as { cid?: string }).cid || "", t: a.type || (a as { t?: string }).t || "", sub: a.subtype || (a as { sub?: string }).sub || "", m: a.message || (a as { m?: string }).m || "", l: a.location || (a as { l?: string }).l || "", n: (a as { n?: string }).n || "", duration: a.durationMinutes != null ? a.durationMinutes : (a as { duration?: number | null }).duration ?? null };
+}
+interface ApiLead { receivedAt?: string; [k: string]: unknown }
+function leadFromApi(l: ApiLead | null): unknown {
+  if (!l) return l;
+  return { ...l, date: l.receivedAt ? String(l.receivedAt).slice(0, 10) : ((l as { date?: string }).date || "") };
+}
+function unwrapList(res: unknown): unknown[] {
+  if (Array.isArray(res)) return res;
+  const r = res as { data?: unknown[]; items?: unknown[] };
+  return r?.data || r?.items || [];
+}
+const CONTACT_NULLABLE_FIELDS = ["email", "phone1", "phone2", "addedDate", "lastContact", "birthday"];
+function nullifyEmpty(o: Record<string, unknown>, fields: string[]) { for (const f of fields) if (o[f] === "") o[f] = null; return o; }
+export type ContactToApiInput = Partial<{ id: string; name: string; displayAs: string; status: string; source: string | null; types: string[]; tags: string[]; groups: string[]; email: string | null; phone1: string | null; phone1Type: string; phone2: string | null; phone2Type: string; company: string; title: string; birthday: string; address: string; city: string; state: string; zip: string; country: string; }>;
+function contactToApi(c: ContactToApiInput): Record<string, unknown> {
+  const o: Record<string, unknown> = { ...c };
+  if (o.displayAs === "individual") o.displayAs = "person";
+  if (o.status === "None") o.status = "";
+  if ("tags" in o)   { o.tagLabels   = o.tags;   delete o.tags; }
+  if ("groups" in o) { o.groupLabels = o.groups; delete o.groups; }
+  delete o.created; delete o.people; delete o.id; delete o.orgId; delete o.agentId; delete o.createdAt; delete o.updatedAt; delete o.deletedAt;
+  return nullifyEmpty(o, CONTACT_NULLABLE_FIELDS);
+}
+export type ActivityToApiInput = Partial<{ id: string; cid: string; contactId: string; t: string; type: string; sub: string; subtype: string; m: string; message: string; l: string; location: string; duration: number | null; durationMinutes: number | null; d: string; dt: string; status: string; subject: string; n: string; personId: string | null; }>;
+function activityToApi(a: ActivityToApiInput): Record<string, unknown> {
+  const o: Record<string, unknown> = { ...a };
+  if ("cid" in o) { o.contactId = o.cid; delete o.cid; }
+  if ("t"   in o) { o.type      = o.t;   delete o.t; }
+  if ("sub" in o) { o.subtype   = o.sub; delete o.sub; }
+  if ("m"   in o) { o.message   = o.m;   delete o.m; }
+  if ("l"   in o) { o.location  = o.l;   delete o.l; }
+  if ("duration" in o) { o.durationMinutes = o.duration; delete o.duration; }
+  delete o.n; delete o.id; delete o.orgId; delete o.agentId; delete o.createdAt; delete o.updatedAt; delete o.deletedAt;
+  if (o.d === "") o.d = null;
+  if (o.dt === "") o.dt = null;
+  return o;
+}
+function buildQs(params: Record<string, unknown> | undefined): string {
+  if (!params) return "";
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) { if (v === undefined || v === null) continue; qs.set(k, String(v)); }
+  const s = qs.toString();
+  return s ? "?" + s : "";
+}
+
+// ── vApi ──────────────────────────────────────────────────────────────
+export const vApi = {
+  getActiveAgent: () => { const u = getUser(); if (!u) return null; return { id: u.id, orgId: u.orgId, name: u.name, email: u.email }; },
+  login: (email: string, password: string) => crmFetch("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }) as Promise<{ token: string; user: import("@/store/crm-auth").AuthUser }>,
+  resetDemo: () => crmFetch("/admin/reset-demo", { method: "POST", body: "{}" }) as Promise<{ mode: "reseed" | "reclone"; counts: { contacts: number; activities: number; leads: number; people?: number } }>,
+  getContacts: async (params: { from?: number; to?: number; search?: string; status?: string } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.from !== undefined) qs.set("from", String(params.from));
+    if (params.to !== undefined)   qs.set("to",   String(params.to));
+    if (params.search) qs.set("search", params.search);
+    if (params.status) qs.set("status", params.status);
+    const [rawContacts, rawPeople] = await Promise.all([
+      crmFetch(`/contacts${qs.toString() ? "?" + qs.toString() : ""}`),
+      crmFetch("/people").catch(() => ({ data: [] })),
+    ]);
+    const contactsArr = unwrapList(rawContacts);
+    const peopleArr   = unwrapList(rawPeople);
+    const peopleByContact: Record<string, Array<Record<string, unknown>>> = {};
+    for (const p of peopleArr) { const cid = (p as { contactId?: string }).contactId; if (!cid) continue; (peopleByContact[cid] ||= []).push(p as Record<string, unknown>); }
+    for (const cid of Object.keys(peopleByContact)) { peopleByContact[cid].sort((a, b) => Number((a as { sortOrder?: number }).sortOrder ?? 0) - Number((b as { sortOrder?: number }).sortOrder ?? 0)); }
+    return { items: contactsArr.map((c) => { const mapped = contactFromApi(c as ApiContact) as Record<string, unknown> & { id: string }; const subPeople = peopleByContact[mapped.id]; if (subPeople && subPeople.length > 0) mapped.people = subPeople; return mapped; }), total: (rawContacts as { total?: number })?.total ?? contactsArr.length };
+  },
+  getActivities: async (params: { contactId?: string; limit?: number } = {}) => { const qs = new URLSearchParams(); if (params.contactId) qs.set("contactId", params.contactId); if (params.limit) qs.set("limit", String(params.limit)); const raw = await crmFetch(`/activities${qs.toString() ? "?" + qs.toString() : ""}`); return { data: unwrapList(raw).map((a) => activityFromApi(a as ApiActivity)) }; },
+  getCalendar: async (params: { from?: string; to?: string; contactId?: string; limit?: number } = {}) => { const qs = new URLSearchParams(); if (params.from) qs.set("from", params.from); if (params.to) qs.set("to", params.to); if (params.contactId) qs.set("contactId", params.contactId); qs.set("limit", String(params.limit ?? 500)); const raw = await crmFetch(`/calendar/events?${qs.toString()}`); return { data: unwrapList(raw).map((a) => activityFromApi(a as ApiActivity)) }; },
+  getLeads: async (params: { from?: number; to?: number; search?: string; workflowStatus?: string } = {}) => { const qs = new URLSearchParams(); Object.entries(params).forEach(([k, v]) => { if (v !== undefined) qs.set(k, String(v)); }); const raw = await crmFetch(`/leads${qs.toString() ? "?" + qs.toString() : ""}`); const arr = unwrapList(raw); return { items: arr.map((l) => leadFromApi(l as ApiLead)), total: (raw as { total?: number })?.total ?? arr.length }; },
+  getContact: async (id: string) => { const [rawContact, rawPeople] = await Promise.all([crmFetch(`/contacts/${id}`), crmFetch("/people").catch(() => ({ data: [] }))]); const mapped = contactFromApi(rawContact as ApiContact) as Record<string, unknown> & { id: string }; const peopleArr = unwrapList(rawPeople); const own = peopleArr.filter((p) => (p as { contactId?: string }).contactId === id); own.sort((a, b) => Number((a as { sortOrder?: number }).sortOrder ?? 0) - Number((b as { sortOrder?: number }).sortOrder ?? 0)); if (own.length > 0) mapped.people = own; return mapped; },
+  updatePerson: (id: string, body: Record<string, unknown>) => crmFetch(`/people/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deletePerson: async (id: string) => { await crmFetch(`/people/${encodeURIComponent(id)}`, { method: "DELETE" }); },
+  createContact: async (c: ContactToApiInput) => contactFromApi(await crmFetch("/contacts", { method: "POST", body: JSON.stringify(contactToApi(c)) }) as ApiContact),
+  updateContact: async (id: string, patch: ContactToApiInput) => contactFromApi(await crmFetch(`/contacts/${id}`, { method: "PATCH", body: JSON.stringify(contactToApi(patch)) }) as ApiContact),
+  deleteContact: async (id: string) => { await crmFetch(`/contacts/${id}`, { method: "DELETE" }); },
+  createActivity: async (a: ActivityToApiInput) => activityFromApi(await crmFetch("/activities", { method: "POST", body: JSON.stringify(activityToApi(a)) }) as ApiActivity),
+  updateActivity: async (id: string, patch: ActivityToApiInput) => activityFromApi(await crmFetch(`/activities/${id}`, { method: "PATCH", body: JSON.stringify(activityToApi(patch)) }) as ApiActivity),
+  deleteActivity: async (id: string) => { await crmFetch(`/activities/${id}`, { method: "DELETE" }); },
+  deleteLead: async (id: string) => { await crmFetch(`/leads/${id}`, { method: "DELETE" }); },
+  getContactStatusDefs: () => crmFetch("/contacts/status-defs") as Promise<unknown[]>,
+  getContactTypeDefs:   () => crmFetch("/contacts/type-defs")   as Promise<unknown[]>,
+  getLeadStatusDefs:    () => crmFetch("/leads/status-defs")    as Promise<unknown[]>,
+  getLeadTypeDefs:      () => crmFetch("/leads/type-defs")      as Promise<unknown[]>,
+  getSources: () => crmFetch("/contacts/lookup/sources") as Promise<Array<{ key: string; name: string }>>,
+  getTags: async (): Promise<string[]> => { const raw = await crmFetch("/contacts/lookup/tags"); const arr = Array.isArray(raw) ? raw : ((raw as { data?: unknown[]; items?: unknown[] }).data ?? (raw as { items?: unknown[] }).items ?? []); return (arr as Array<{ name?: string; key?: string }>).map((t) => t.name ?? t.key ?? "").filter(Boolean).sort(); },
+  bulkUpdateStatus: async (contactIds: string[], status: string) => { await crmFetch("/contacts/bulk/status", { method: "POST", body: JSON.stringify({ contactIds, status }) }); },
+};
+
+// ── vSocialApi ────────────────────────────────────────────────────────
+export const vSocialApi = {
+  listPosts: async (params: { limit?: number; offset?: number; status?: string; listingId?: string } = {}) => { const raw = await crmFetch(`/social-posts${buildQs(params as Record<string, unknown>)}`); return { items: unwrapList(raw), total: (raw as { total?: number })?.total ?? 0 }; },
+  getPost: (id: string) => crmFetch(`/social-posts/${encodeURIComponent(id)}`),
+  createPost: (body: Record<string, unknown>) => crmFetch("/social-posts", { method: "POST", body: JSON.stringify(body) }),
+  updatePost: (id: string, body: Record<string, unknown>) => crmFetch(`/social-posts/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deletePost: async (id: string) => { await crmFetch(`/social-posts/${encodeURIComponent(id)}`, { method: "DELETE" }); },
+  renderPost: (id: string, body?: Record<string, unknown>) => crmFetch(`/social-posts/${encodeURIComponent(id)}/render`, body ? { method: "POST", body: JSON.stringify(body) } : { method: "POST" }),
+  getRenderProgress: (id: string) => crmFetch(`/social-posts/${encodeURIComponent(id)}/render-progress`),
+  synthesizeVoice: (id: string) => crmFetch(`/social-posts/${encodeURIComponent(id)}/synthesize-voice`, { method: "POST" }),
+  generateCaption: (id: string, params?: Record<string, unknown>) => crmFetch(`/social-posts/${encodeURIComponent(id)}/generate-caption${buildQs(params)}`, { method: "POST" }),
+  generateNarration: (id: string, params?: Record<string, unknown>) => crmFetch(`/social-posts/${encodeURIComponent(id)}/generate-narration${buildQs(params)}`, { method: "POST" }),
+  generateCaptionStateless: (body: Record<string, unknown>) => crmFetch("/social-marketing/generate-caption", { method: "POST", body: JSON.stringify(body) }),
+  generateNarrationStateless: (body: Record<string, unknown>) => crmFetch("/social-marketing/generate-narration", { method: "POST", body: JSON.stringify(body) }),
+  synthesizeVoiceStateless: (body: Record<string, unknown>) => crmFetch("/social-marketing/synthesize-voice", { method: "POST", body: JSON.stringify(body) }),
+  lintCopy: (body: Record<string, unknown>) => crmFetch("/social-marketing/lint-copy", { method: "POST", body: JSON.stringify(body) }),
+  listMusicTracks: (params?: Record<string, unknown>) => crmFetch(`/social-marketing/music-tracks${buildQs(params)}`),
+  publishPost: (id: string, body?: Record<string, unknown>) => crmFetch(`/social-posts/${encodeURIComponent(id)}/publish`, body ? { method: "POST", body: JSON.stringify(body) } : { method: "POST" }),
+  publishStatus: (id: string) => crmFetch(`/social-posts/${encodeURIComponent(id)}/publish-status`),
+  retryPublish: (id: string, publishRowId: string) => crmFetch(`/social-posts/${encodeURIComponent(id)}/publish/${encodeURIComponent(publishRowId)}/retry`, { method: "POST" }),
+  listAccounts: (params?: Record<string, unknown>) => crmFetch(`/social-accounts${buildQs(params)}`),
+  getAccount: (id: string) => crmFetch(`/social-accounts/${encodeURIComponent(id)}`),
+  upsertAccount: (body: Record<string, unknown>) => crmFetch("/social-accounts", { method: "POST", body: JSON.stringify(body) }),
+  disconnectAccount: async (id: string) => { await crmFetch(`/social-accounts/${encodeURIComponent(id)}`, { method: "DELETE" }); },
+  oauthStartUrl: (platform: string, returnTo?: string): string => { const PROVIDER_FOR: Record<string, string> = { instagram: "meta", facebook: "meta", tiktok: "tiktok" }; const provider = PROVIDER_FOR[platform] || platform; const u = new URL(CRM_BASE() + `/oauth/${encodeURIComponent(provider)}/start`, window.location.origin); if (returnTo) u.searchParams.set("return_to", returnTo); const user = getUser(); if (user?.orgId) u.searchParams.set("org_id", user.orgId); if (user?.id) u.searchParams.set("agent_id", user.id); return u.toString(); },
+  getInsights: (id: string, opts: { platform?: string; window?: string } = {}) => crmFetch(`/social-posts/${encodeURIComponent(id)}/insights${buildQs(opts as Record<string, unknown>)}`),
+  getInsightsLeaderboard: (opts: { window?: string; platform?: string; limit?: number } = {}) => crmFetch(`/social-posts/insights/leaderboard${buildQs(opts as Record<string, unknown>)}`),
+  getInsightsListings: (opts: { window?: string; platform?: string; limit?: number } = {}) => crmFetch(`/social-posts/insights/listings${buildQs(opts as Record<string, unknown>)}`),
+  getInsightsHashtags: (opts: { window?: string; limit?: number; minPosts?: number } = {}) => crmFetch(`/social-posts/insights/hashtags${buildQs(opts as Record<string, unknown>)}`),
+  getInsightsTiming: (opts: { window?: string; platform?: string } = {}) => crmFetch(`/social-posts/insights/timing${buildQs(opts as Record<string, unknown>)}`),
+};
+
+// ── vListingsApi ──────────────────────────────────────────────────────
+export const vListingsApi = {
+  list: async (filters: Record<string, unknown> = {}) => { const raw = await crmFetch(`/listings${buildQs(filters)}`); return { data: unwrapList(raw), total: (raw as { total?: number })?.total ?? 0, page: (raw as { page?: number })?.page, limit: (raw as { limit?: number })?.limit }; },
+  get: (id: string) => crmFetch(`/listings/${encodeURIComponent(id)}`),
+};
+
+// ── vPortfolioApi ─────────────────────────────────────────────────────
+export interface PortfolioUser { idUser: number; idClient: number; idWebsite: number; [k: string]: unknown; }
+export interface SavedEntry { id: number; idUser: number; entryType: "Listing" | "Search"; callString: string; status?: string; criteria?: Record<string, unknown>; [k: string]: unknown; }
+export const vPortfolioApi = {
+  base: PORTFOLIO_BASE,
+  get: (path: string, params?: Record<string, unknown>) => portfolioFetch(path + buildQs(params)),
+  post: (path: string, body?: unknown) => portfolioFetch(path, { method: "POST", body: JSON.stringify(body ?? {}) }),
+  patch: (path: string, body?: unknown) => portfolioFetch(path, { method: "PATCH", body: JSON.stringify(body ?? {}) }),
+  delete: (path: string) => portfolioFetch(path, { method: "DELETE" }),
+  health: () => portfolioFetch("/health"),
+  getPortfolioUserByContact: (contactId: string) => portfolioFetch(`/portfolio-users/by-contact/${contactId}`),
+  listAccountsForAgent: () => portfolioFetch("/accounts/by-agent"),
+  getAccountsByAgent:   () => portfolioFetch("/accounts/by-agent"),
+  getAccountMembers:    (accountId: string) => portfolioFetch(`/accounts/${accountId}/members`),
+  listSavedSearches: (idUser: number, opts?: { includeArchived?: boolean }) => portfolioFetch("/saved-entries" + buildQs({ idUser, entryType: "Search", includeArchived: opts?.includeArchived ? true : undefined })),
+  createSavedSearch: (idUser: number, name: string, criteria: unknown, alertFrequency?: string) => portfolioFetch("/saved-entries", { method: "POST", body: JSON.stringify({ idUser, entryType: "Search", callString: name, criteria, isAlert: (alertFrequency || "off") !== "off", alertType: 0 }) }),
+  updateSavedSearch: (id: number, patch: unknown) => portfolioFetch(`/saved-entries/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  deleteSavedSearch: (id: number) => portfolioFetch(`/saved-entries/${id}`, { method: "DELETE" }),
+  listSavedListings: (idUser: number, status?: string) => portfolioFetch("/saved-entries" + buildQs({ idUser, entryType: "Listing", status })),
+  suggestListing: (idUser: number, listingId: string, notes?: string) => portfolioFetch("/saved-entries", { method: "POST", body: JSON.stringify({ idUser, entryType: "Listing", callString: listingId, status: "Suggested", notes: notes || undefined }) }),
+  setListingStatus: (id: number, status: string) => portfolioFetch(`/saved-entries/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
+  deleteSavedListing: (id: number) => portfolioFetch(`/saved-entries/${id}`, { method: "DELETE" }),
+  listMessages: (idUser: number, listingId?: string) => portfolioFetch("/messages" + buildQs({ idUser, listingId })),
+  sendMessage: (idUser: number, listingId: string | null, body: string) => portfolioFetch("/messages", { method: "POST", body: JSON.stringify({ idUser, listingId, body }) }),
+  markMessageRead: (id: string) => portfolioFetch(`/messages/${id}/read`, { method: "PATCH" }),
+  listNotifications: (unread?: boolean) => portfolioFetch("/notifications" + buildQs({ unread: unread ? true : undefined })),
+  notificationsUnreadCount: () => portfolioFetch("/notifications/unread-count"),
+  markNotificationRead: (id: string) => portfolioFetch(`/notifications/${id}/read`, { method: "PATCH" }),
+  markAllNotificationsRead: () => portfolioFetch("/notifications/mark-all-read", { method: "POST" }),
+};
+
+// Window globals for legacy components
+if (typeof window !== "undefined") {
+  (window as any).vApi = vApi;
+  (window as any).vSocialApi = vSocialApi;
+  (window as any).vListingsApi = vListingsApi;
+  (window as any).vPortfolioApi = vPortfolioApi;
+  (window as any).vDotnetApi = vDotnetApi;
+}

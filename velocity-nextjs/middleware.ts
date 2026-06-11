@@ -1,0 +1,54 @@
+// Middleware — JWT auth guard for all migrated module pages.
+// Uses our Velocity JWT (stored by NextAuth) — no FedAuth dependency.
+
+import { getToken } from "next-auth/jwt";
+import { NextRequest, NextResponse } from "next/server";
+
+const secret = process.env.NEXTAUTH_SECRET;
+
+export async function middleware(req: NextRequest) {
+    const token = await getToken({ req, secret });
+    const { pathname } = req.nextUrl;
+    const callback = encodeURIComponent(pathname + req.nextUrl.search);
+
+    // Allow login page through; redirect authenticated users away from it.
+    if (pathname.startsWith("/Login")) {
+        if (token?.sub) {
+            return NextResponse.redirect(new URL("/dashboard", req.url));
+        }
+        return NextResponse.next();
+    }
+
+    // Require auth for all other pages.
+    if (!token?.sub) {
+        return NextResponse.redirect(
+            new URL(`/Login?callback=${callback}`, req.url),
+        );
+    }
+
+    return NextResponse.next();
+}
+
+export const config = {
+    matcher: [
+        '/',
+        '/dashboard/:path*',
+        '/contacts/:path*',
+        '/marketing/:path*',
+        '/websites/:path*',
+        '/company/:path*',
+        '/agentmanager/:path*',
+        '/officemanager/:path*',
+        '/teamsmanager/:path*',
+        '/mlsintegration/:path*',
+        '/mylistingmanagernew/:path*',
+        '/listings/:path*',
+        '/enterlisting/:path*',
+        '/inactivelistingmanager/:path*',
+        '/mlsdashboard/:path*',
+        '/myaccount/:path*',
+        '/help/:path*',
+        '/supportservice/:path*',
+        '/website/:path*',
+    ],
+};

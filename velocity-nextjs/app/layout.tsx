@@ -1,0 +1,56 @@
+import "@/styles/globals.css";
+import { Metadata, Viewport } from "next";
+import { Providers } from "./providers";
+import { siteConfig } from "@/config/site";
+import TopNav from "@/components/crm/TopNav";
+import { getSession } from "./api/auth/[...nextauth]/options";
+import NotificationsModule from "@/components/notifications-module/render";
+
+export const metadata: Metadata = {
+	title: {
+		default: siteConfig.name,
+		template: `%s - ${siteConfig.name}`
+	},
+	description: siteConfig.description,
+	icons: {
+		icon: "/gabriels_logowhite.png"
+	}
+};
+
+export const viewport: Viewport = {
+	themeColor: [
+		{ media: "(prefers-color-scheme: light)", color: "white" },
+		{ media: "(prefers-color-scheme: dark)", color: "black" }
+	]
+};
+
+export default async function RootLayout({
+	children
+}: {
+  children: React.ReactNode;
+}) {
+	const session = await getSession();
+
+	return (
+		<html lang="en">
+			<head>
+				<link rel="preconnect" href="https://fonts.googleapis.com" />
+				<link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+				<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+			</head>
+			<body className="antialiased">
+				<Providers
+					themeProps={{
+						attribute: "class",
+						defaultTheme: "light"
+					}}
+					authSession={session}
+				>
+					<TopNav />
+					{children}
+					<NotificationsModule />
+				</Providers>
+			</body>
+		</html>
+	);
+}

@@ -60,6 +60,12 @@ crm/renders/
 # Office/Word temp lock files
 ~$*
 
+# ── velocity-nextjs (Next.js new CRM app) build artifacts ────
+velocity-nextjs/.next/
+velocity-nextjs/node_modules/
+velocity-nextjs/.env.local
+velocity-nextjs/.env.*.local
+
 # ── Local demo-photo working folders ─────────────────────────
 # Drag-drop staging area for listing photos (root-level zPhotos)
 # and the served copy that nginx mounts (crm/zPhotos). Currently
