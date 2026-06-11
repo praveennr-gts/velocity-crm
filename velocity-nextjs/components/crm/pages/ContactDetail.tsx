@@ -32,7 +32,8 @@
 // page so the user can navigate back.
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useParams, useNavigate, useLocation } from 'next/navigation';
+import { useParams } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";;
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic, ActIc } from '@/components/crm/Ic';
 import PhI from '@/components/crm/PhI';
@@ -122,8 +123,8 @@ function useContactById(id?: string) {
 
 export default function ContactDetail() {
   const { id } = useParams<{ id: string }>();
-  const nav = useNavigate();
-  const location = useLocation();
+  const router = useRouter();
+  const pathname = usePathname();
   // Scroll-to-person: when the list view's group popup links to a specific
   // person, it navigates with { state: { scrollToPerson } }. We snapshot that
   // id once into a ref (so a later refetch / re-render can't re-trigger it),
@@ -286,7 +287,7 @@ export default function ContactDetail() {
     return (
       <div style={{ padding: 40, color: TXTSUB, fontSize: 13 }}>
         <h2 style={{ marginBottom: 8, color: TXTNAME }}>Contact not found</h2>
-        <p><a href="#/contacts" onClick={(e) => { e.preventDefault(); nav('/contacts'); }} style={{ color: '#5a52e0', cursor: 'pointer' }}>← Back to Contacts</a></p>
+        <p><a href="#/contacts" onClick={(e) => { e.preventDefault(); router.push('/contacts'); }} style={{ color: '#5a52e0', cursor: 'pointer' }}>← Back to Contacts</a></p>
       </div>
     );
   }
@@ -357,7 +358,7 @@ export default function ContactDetail() {
         await vApi.deleteContact(r.contactId);
         queryClient.invalidateQueries({ queryKey: ['dashboard', 'data'] });
         queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
-        setTimeout(() => nav('/contacts', { replace: true }), 600);
+        setTimeout(() => router.push('/contacts', { replace: true }), 600);
       } else if (r.action === 'deletePerson') {
         setToastMsg('Contact removed');
         await vApi.deletePerson(r.personId);
@@ -443,7 +444,7 @@ export default function ContactDetail() {
         <div style={{ display: 'flex', alignItems: 'center', width: '100%' }}>
           {/* Left: back arrow + avatar + name */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
-            <div onClick={() => { if (location.key && location.key !== 'default') nav(-1); else nav('/contacts'); }} style={{
+            <div onClick={() => { if (location.key && location.key !== 'default') router.push(-1); else nav('/contacts'); }} style={{
               width: 28, height: 28, borderRadius: 6,
               background: '#262626', border: '1px solid #454545',
               display: 'flex', alignItems: 'center', justifyContent: 'center',

@@ -3,10 +3,12 @@
 // Uses .ptb from the original global stylesheet (it's already in global.css).
 // The original conditionally renders this on Dashboard/Contacts/Marketing;
 // here every protected route gets one (simpler, matches the design pattern).
-import { useLocation } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 
 export default function PageToolbar({ title }: { title: string }) {
-  const { pathname, search } = useLocation();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const search = searchParams.toString() ? "?" + searchParams.toString() : "";
   // On the Contacts page the title reflects the active view: the pipeline reads
   // "Active Clients" and the provider sync reads "Sync Contacts"; list/grid keep
   // the page title ("Contacts").

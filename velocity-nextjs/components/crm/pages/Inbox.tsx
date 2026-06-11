@@ -11,7 +11,7 @@
 // in localStorage + React state — this wrapper only feeds it data.
 
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'next/navigation';
+import { useRouter } from "next/navigation";
 import { useQuery } from '@tanstack/react-query';
 import { vApi } from '@/lib/crm/client';
 import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_INBOX, isDemoMode, mergeActivityMaps } from '@/lib/crm/seedData';
@@ -80,7 +80,7 @@ function useInboxData() {
 }
 
 export default function Inbox() {
-  const navigate = useNavigate();
+  const router = useRouter();
   const { data } = useInboxData();
   const contacts = data?.contacts ?? [];
   const activities = data?.activities ?? {};
@@ -99,7 +99,7 @@ export default function Inbox() {
       inbox={inbox}
       setInbox={setInbox}
       setActivities={() => {}}
-      onViewContact={(c) => navigate('/contacts/' + c.id)}
+      onViewContact={(c) => router.push('/contacts/' + c.id)}
       onLogActivity={async (rec) => {
         // Persist a logged reply/call best-effort; the modal closes either
         // way. Optimistic in-list updates aren't needed — replies are

@@ -1,6 +1,6 @@
 ﻿"use client";
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'next/navigation';
+import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import StatCard from '@/components/crm/StatCard';
 import { Ic as CanonicalIc } from '@/components/crm/Ic';
@@ -124,7 +124,7 @@ const ACTIVITY_TYPE_TO_KEY: Record<string, ActionKey | undefined> = {
 };
 
 export default function Dashboard() {
-  const navigate = useNavigate();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const { data: dash } = useDashboardData();
   // After any successful mutation, invalidate the data query so the
@@ -425,7 +425,7 @@ export default function Dashboard() {
           contacts={contacts}
           activities={activities}
           types={[...TYPES]}
-          onViewContact={(c) => { navigate('/contacts/' + c.id); }}
+          onViewContact={(c) => { router.push('/contacts/' + c.id); }}
           onEditContact={(c) => setFormModal({ mode: 'edit', contact: c })}
           onDeleteContact={(id) => {
             const c = contacts.find((x) => x.id === id);
@@ -449,7 +449,7 @@ export default function Dashboard() {
           setInbox={setInbox}
           contacts={contacts}
           activities={activities}
-          onViewContact={(c) => { navigate('/contacts/' + c.id); }}
+          onViewContact={(c) => { router.push('/contacts/' + c.id); }}
           onLogActivity={handleActivitySaved}
         />
       </div>
@@ -458,7 +458,7 @@ export default function Dashboard() {
         <ScheduleSection
           contacts={contacts}
           activities={activities}
-          onViewContact={(c) => { navigate('/contacts/' + c.id); }}
+          onViewContact={(c) => { router.push('/contacts/' + c.id); }}
           onLogClick={openLogModal}
         />
       </div>

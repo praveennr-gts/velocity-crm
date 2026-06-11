@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import { useState } from 'react';
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
@@ -11,7 +11,12 @@ import { Ic } from './Ic';
 // (.top-nav, .tn-logo, .tn-center, .tn-wrap, .tn-item, .tn-dd*, .tn-user)
 // defined in global.css. The styling is preserved by construction —
 // same classes + same CSS = same pixels.
+//
+// Routes are React Router routes now; the active state derives from
+// the URL instead of internal state. Visual behavior identical.
 
+// Special action keys that don't navigate to a path — they run a
+// handler instead. Keeps dropdowns declarative.
 const TN_ITEMS = [
   { label: 'Home', path: '/' },
   { label: 'Contacts',  path: '/contacts', dropdown: [
@@ -29,13 +34,16 @@ const TN_ITEMS = [
   ]},
   { label: 'Websites',  path: '/websites' },
   { label: 'Company',   path: '/company', dropdown: [
-    { label: 'My Listings',    path: '/mylistingmanagernew',  icon: 'Home' },
-    { label: 'Agents',         path: '/agentmanager',         icon: 'Users' },
-    { label: 'Teams',          path: '/teamsmanager',         icon: 'Users' },
-    { label: 'Offices',        path: '/officemanager',        icon: 'Building' },
-    { label: 'MLS Integration',path: '/mlsintegration',       icon: 'Globe' },
+    { label: 'My Listings',    path: '/mylistingmanagernew',    icon: 'Home' },
+    { label: 'Agents',         path: '/agentmanager',      icon: 'Users' },
+    { label: 'Teams',          path: '/teamsmanager',       icon: 'Users' },
+    { label: 'Offices',        path: '/officemanager',     icon: 'Building' },
+    { label: 'MLS Integration',path: '/mlsintegration',         icon: 'Globe' },
   ]},
   { label: 'Account',   path: '/myaccount', dropdown: [
+    // 'reset-demo' is a sentinel — the click handler intercepts it
+    // before router.push() runs. Same UX the original at port 8000 uses
+    // (Account → Reset Demo Data) so the menu placement matches.
     { label: 'Reset Demo Data', path: '/myaccount', action: 'reset-demo' as const, icon: 'RotateCcw' },
   ]},
   { label: 'Help',      path: '/help' },
@@ -56,6 +64,12 @@ export default function TopNav() {
   // Guard: hide nav on login page and before session loads
   if (!user || pathname === "/login") return null;
 
+  // Reset demo data — same behavior as port 8000's "Reset Demo Data"
+  // menu item. window.confirm for the destructive warning keeps the
+  // implementation footprint tiny; we can swap to ConfirmModal once
+  // there's a parent that can host it. After success: clear local
+  // overlay caches + invalidate React Query so every page re-fetches
+  // fresh data immediately (no page reload required).
   const handleReset = async () => {
     if (resetting) return;
     const ok = window.confirm(
@@ -65,10 +79,13 @@ export default function TopNav() {
     setResetting(true);
     try {
       const r = await vApi.resetDemo();
+      // Wipe legacy localStorage caches that would otherwise re-push
+      // stale state onto the server (same cleanup port 8000 does).
       try { localStorage.removeItem('syncDismissed'); } catch { /* ignore */ }
       try { localStorage.removeItem('velocity:social-posts'); } catch { /* ignore */ }
       try { localStorage.removeItem('velocity:social-posts-seeded'); } catch { /* ignore */ }
       try { localStorage.removeItem('velocity:inbox-last-opened'); } catch { /* ignore */ }
+      // Invalidate every query so dashboard / contacts / etc all re-fetch.
       await queryClient.invalidateQueries();
       const c = r.counts;
       window.alert(`Reset complete — ${c.contacts} contacts, ${c.activities} activities, ${c.leads} leads`);
@@ -84,10 +101,15 @@ export default function TopNav() {
   const isActive = (item: typeof TN_ITEMS[number]) =>
     item.path === '/' ? pathname === '/dashboard' : pathname.startsWith(item.path);
 
+  // Clicking the "Contacts" parent reopens the last-used in-page view
+  // (List/Grid/Active Clients/Sync), persisted by the Contacts page. Other
+  // parents just go to their own path.
   const resolveParentPath = (item: typeof TN_ITEMS[number]) => {
     if (item.label !== 'Contacts') return item.path;
     let v = '';
     try { v = localStorage.getItem('velocity:contactsLastView') || ''; } catch { /* ignore */ }
+    // Only reopen a known browse view; anything else (incl. the legacy
+    // 'pipeline' value from before the active-clients rename) → default list.
     return (v === 'grid' || v === 'active-clients') ? '/contacts?view=' + v : '/contacts';
   };
 
@@ -96,6 +118,10 @@ export default function TopNav() {
   return (
     <div className="top-nav">
       <div className="tn-logo">
+        {/* Logo PNG — same asset the original app at port 8000 uses
+            (crm/gabriels_logowhite.png copied to crm/app/public/). At
+            height 38 the PNG renders atom + GABRIELS + DIGITAL MARKETING
+            SUITE identical to the original. */}
         <img src="/gabriels_logowhite.png" alt="Gabriels Digital Marketing Suite" style={{ height: 38 }} />
       </div>
 
@@ -157,6 +183,10 @@ export default function TopNav() {
 
       <div className="tn-user-wrap" style={{ position: 'absolute', right: 38, top: '50%', transform: 'translateY(-50%)' }} onMouseEnter={() => setUserOpen(true)} onMouseLeave={() => setUserOpen(false)}>
         <button className="tn-user" style={{ position: 'relative', right: 0, top: 0, transform: 'none' }}>
+          {/* Avatar ring — same SVG circle the original at port 8000 draws
+              around the initials (.tn-user div sizes to the text; the visible
+              48x48 ring is this absolutely-positioned SVG). Without it the
+              avatar was just bare initials with no circle. */}
           <svg width="48" height="48" viewBox="0 0 48 48" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
             <circle cx="24" cy="24" r="23" fill="none" stroke="#fff" strokeOpacity="0.25" strokeWidth="2" vectorEffect="non-scaling-stroke" />
           </svg>

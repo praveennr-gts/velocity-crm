@@ -14,7 +14,7 @@
 // Data comes from the same useContactsData() hook the Contacts page uses, so
 // the source of truth is identical to the rest of the app.
 import { useState, useMemo, type CSSProperties } from 'react';
-import { useNavigate } from 'next/navigation';
+import { useRouter } from "next/navigation";
 import { Ic } from '@/components/crm/Ic';
 import { TXTSUB, TXTNAME } from '@/lib/crm/constants';
 import { useContactsData } from './Contacts';
@@ -24,7 +24,7 @@ type TypeColor = { bg: string; dot: string; text: string };
 type CalEvent = ActivityRow & { contactId: string; contactName: string };
 
 export default function Calendar() {
-  const navigate = useNavigate();
+  const router = useRouter();
   const { data } = useContactsData();
   const contacts: ContactRow[] = data?.contacts ?? [];
   const activities = data?.activities ?? {};
@@ -118,7 +118,7 @@ export default function Calendar() {
     if (typeof w.__velocityOpenConflict === 'function') {
       w.__velocityOpenConflict({ activity: ev, contactName: ev.contactName, orphan: false });
     } else {
-      navigate('/contacts/' + ev.contactId);
+      router.push('/contacts/' + ev.contactId);
     }
   };
 

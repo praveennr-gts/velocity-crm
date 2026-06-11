@@ -41,7 +41,7 @@
 // any of the sync surface elsewhere.
 
 import { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
-import { useNavigate } from 'next/navigation';
+import { useRouter } from "next/navigation";
 import { useUrlState } from '@/lib/crm/useUrlState';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic, ActIc } from '@/components/crm/Ic';
@@ -162,7 +162,7 @@ export function useContactsData() {
 type SortKey = 'name' | 'phone' | 'status' | 'type' | 'source' | 'lastContact';
 
 export default function Contacts() {
-  const navigate = useNavigate();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
   const { data } = useContactsData();
@@ -1004,7 +1004,7 @@ export default function Contacts() {
           <SyncBoard
             contacts={syncKanbanContacts}
             onChangeStatus={chStSync}
-            onClickContact={(c) => navigate('/contacts/' + c.id)}
+            onClickContact={(c) => router.push('/contacts/' + c.id)}
             syncContacts={syncList}
             onDismissSync={disSync}
             onDeleteSync={delSync}
@@ -1051,8 +1051,8 @@ export default function Contacts() {
             statusFilter={pipelineStatusSel}
             onChangeStatusFilter={setStatusFilter}
             activities={activities}
-            onViewContact={(c) => navigate('/contacts/' + c.id)}
-            onViewPerson={(cid, personId) => navigate('/contacts/' + cid, { state: { scrollToPerson: personId } })}
+            onViewContact={(c) => router.push('/contacts/' + c.id)}
+            onViewPerson={(cid, personId) => router.push('/contacts/' + cid, { state: { scrollToPerson: personId } })}
             statuses={STATUSES}
             onChangeStatus={changeStatus}
             typeOptions={typeItems}
@@ -1081,8 +1081,8 @@ export default function Contacts() {
             activities={activities}
             sel={sel}
             togSel={togSel}
-            onViewContact={(c) => navigate('/contacts/' + c.id)}
-            onViewPerson={(cid, personId) => navigate('/contacts/' + cid, { state: { scrollToPerson: personId } })}
+            onViewContact={(c) => router.push('/contacts/' + c.id)}
+            onViewPerson={(cid, personId) => router.push('/contacts/' + cid, { state: { scrollToPerson: personId } })}
             statuses={STATUSES}
             onChangeStatus={changeStatus}
             typeOptions={typeItems}
@@ -1218,7 +1218,7 @@ export default function Contacts() {
                                   <div ref={peopleRef} className="grp-pop" style={{ background: '#fff', border: '1px solid #d4d4e8', borderRadius: '0 0 6px 6px', boxShadow: '0 10px 24px rgba(0,0,0,.18), 3px 4px 12px rgba(0,0,0,.07)', whiteSpace: 'nowrap' }}>
                                     {subPeople.map((p, pi, arr) => (
                                       <div key={p.id} style={{ display: 'flex', alignItems: 'center', padding: '11px 28px 11px 0', cursor: 'pointer', fontSize: 12, transition: 'background .1s', borderBottom: pi < arr.length - 1 ? '1px solid #e8eaef' : 'none', borderRadius: pi === arr.length - 1 ? '0 0 6px 6px' : '' }}
-                                           onClick={(e) => { e.stopPropagation(); setPeopleOpen(null); navigate('/contacts/' + c.id, { state: { scrollToPerson: p.id } }); }}
+                                           onClick={(e) => { e.stopPropagation(); setPeopleOpen(null); router.push('/contacts/' + c.id, { state: { scrollToPerson: p.id } }); }}
                                            onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
                                            onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
                                         <div style={{ width: 88, paddingLeft: 45, paddingRight: 13, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'flex-start', flexShrink: 0 }}>
@@ -1234,7 +1234,7 @@ export default function Contacts() {
                             </div>
                             <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', flex: 1 }}>
                               <div style={{ minWidth: 0, cursor: 'pointer', flex: '0 1 auto', overflow: 'hidden' }}
-                                   onClick={() => navigate('/contacts/' + c.id)}>
+                                   onClick={() => router.push('/contacts/' + c.id)}>
                                 <div className="cname" style={{ display: 'flex', alignItems: 'baseline', gap: 2 }}>
                                   <span className="cname-name" style={{
                                     fontWeight: 600, color: TXTNAME,
