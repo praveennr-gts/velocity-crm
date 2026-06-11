@@ -145,16 +145,33 @@ public class RenoRegionWithCount
     [DataMember] public long        Count  { get; set; }
 }
 
-// Flat response — all fields directly on the concrete type.
-// WCF binary encoding doesn't always traverse DataContract inheritance chains cleanly,
-// so we flatten Result, Diagnostics, and TotalCount onto the single response class.
-[DataContract(Name = "RegionsByNameWithCountResponse",
-    Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized.Regions.ByName.WithCount.Response")]
-public class RegionsByNameWithCountResponse
+// Grandparent — holds Result array + Diagnostics.
+// KnownType attributes are required for WCF binary encoding to identify array element types.
+[DataContract(Name = "ResponseOfArrayOfRenoRegionWithCountDiagnosticsDataUM7Ei9oH",
+    Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized._Common.Response")]
+[KnownType(typeof(ListOfEntitiesResponseOfRenoRegionWithCount))]
+[KnownType(typeof(RegionsByNameWithCountResponse))]
+[KnownType(typeof(RenoRegionWithCount))]
+[KnownType(typeof(RenoRegion))]
+[KnownType(typeof(DiagnosticsData))]
+public class ResponseOfArrayOfRenoRegionWithCount
 {
     [DataMember] public RenoRegionWithCount[]? Result      { get; set; }
     [DataMember] public DiagnosticsData?       Diagnostics { get; set; }
-    [DataMember] public int                    TotalCount  { get; set; }
+}
+
+// Intermediate — exact DataContract name from Reference.cs line 3054. Empty body.
+[DataContract(Name = "ListOfEntitiesResponseOfRenoRegionWithCountDiagnosticsDataUM7Ei9oH",
+    Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized._Common.Response")]
+[KnownType(typeof(RegionsByNameWithCountResponse))]
+public class ListOfEntitiesResponseOfRenoRegionWithCount : ResponseOfArrayOfRenoRegionWithCount { }
+
+// Concrete response — Reference.cs line 3141.
+[DataContract(Name = "RegionsByNameWithCountResponse",
+    Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized.Regions.ByName.WithCount.Response")]
+public class RegionsByNameWithCountResponse : ListOfEntitiesResponseOfRenoRegionWithCount
+{
+    [DataMember] public int TotalCount { get; set; }
 }
 
 // ── Enums ─────────────────────────────────────────────────────────────────
