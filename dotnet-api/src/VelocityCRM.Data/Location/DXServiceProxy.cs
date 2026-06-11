@@ -96,13 +96,13 @@ public class WithCountRequest
     Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized.Regions.ByName.WithCount.Request")]
 public class RegionsByNameWithCountRequest : WithCountRequest
 {
-    [DataMember] public string? SearchTerm             { get; set; }
-    [DataMember] public byte[]? SrLevels               { get; set; }
-    [DataMember] public int     MaxResultsNumber       { get; set; } = 50;
-    [DataMember] public int     Offset                 { get; set; } = 0;
-    [DataMember] public bool    UseSearchTermVariations { get; set; } = false;
-    [DataMember] public DxSortType  SortType           { get; set; } = DxSortType.Default;
-    [DataMember] public LocationSortType LocationSortType { get; set; } = LocationSortType.Default;
+    [DataMember] public string?    SearchTerm             { get; set; }
+    [DataMember] public byte[]?    SrLevels               { get; set; }
+    [DataMember] public int        MaxResultsNumber       { get; set; } = 50;
+    [DataMember] public int        Offset                 { get; set; } = 0;
+    [DataMember] public bool       UseSearchTermVariations { get; set; } = false;
+    [DataMember] public DxSortType SortType               { get; set; } = DxSortType.NameMatchRankingFirst;
+    // Note: NO LocationSortType — not a field on RegionsByNameWithCountRequest
 }
 
 // ── Response types ────────────────────────────────────────────────────────
@@ -165,16 +165,10 @@ public class RegionsByNameWithCountResponse : ListOfEntitiesResponseOfRenoRegion
     Namespace = "http://schemas.datacontract.org/2004/07/Domain.Requests.Sort")]
 public enum DxSortType : int
 {
-    [EnumMember] Default = 0,
-    [EnumMember] Ascending = 1,
-    [EnumMember] Descending = 2,
-}
-
-[DataContract(Name = "LocationSortType",
-    Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized.Regions.ByName.WithCount.Request")]
-public enum LocationSortType : byte
-{
-    [EnumMember] Default = 0,
+    [EnumMember] NameMatchRankingFirst = 0,
+    [EnumMember] ListingsTypeFirst = 1,
+    [EnumMember] ListingsTypeFirstThenCountThenNameMatchRanking = 2,
+    [EnumMember] CountFirstThenNameMatchRanking = 3,
 }
 
 [DataContract(Name = "Operator",

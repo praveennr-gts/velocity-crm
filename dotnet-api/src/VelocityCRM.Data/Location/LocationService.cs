@@ -64,8 +64,7 @@ public class LocationService(DbConnectionFactory db, IConfiguration config)
             SrLevels        = SrLevel.All,
             MaxResultsNumber = 50,
             Offset          = 0,
-            SortType        = DxSortType.Default,
-            LocationSortType = LocationSortType.Default,
+            SortType        = DxSortType.NameMatchRankingFirst,
 
             OverrideContext = new OverrideContext
             {
