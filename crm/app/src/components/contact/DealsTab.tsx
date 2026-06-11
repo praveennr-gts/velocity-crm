@@ -23,7 +23,7 @@ import { useState, useMemo, useRef, useEffect, type CSSProperties } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic } from '../Ic';
 import { TXTSUB } from '../../lib/constants';
-import { LISTING_DATA, type Listing } from '../../lib/listingData';
+// LISTING_DATA removed — listing search now uses vDotnetApi.getListings()
 import { vDotnetApi, type ApiDeal } from '../../api/client';
 
 // ── Form model + API mappers (ported verbatim from deals-tab.jsx) ─────
@@ -164,33 +164,43 @@ function DealModal({ existing, onClose, onSave }: { existing?: DealForm | null; 
     );
   };
 
-  // ── Listing search — autofills address/listing fields from LISTING_DATA ──
+  // ── Listing search — uses vDotnetApi.getListings() (real ES data) ──
   const [lq, setLq] = useState('');
   const [lqFoc, setLqFoc] = useState(false);
+  const [lqSuggestions, setLqSuggestions] = useState<any[]>([]);
   const lqRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => { const h = (e: MouseEvent) => { if (lqRef.current && !lqRef.current.contains(e.target as Node)) setLqFoc(false); }; document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h); }, []);
-  const suggestions = useMemo(() => {
-    const q = lq.trim().toLowerCase();
-    if (!q) return [] as Listing[];
-    return LISTING_DATA.filter((l) => (`${l.addr} ${l.city}`).toLowerCase().includes(q)).slice(0, 6);
+
+  // Debounced fetch from real listings API
+  useEffect(() => {
+    const q = lq.trim();
+    if (!q) { setLqSuggestions([]); return; }
+    const t = setTimeout(async () => {
+      try {
+        const res = await vDotnetApi.getListings({ keyword: q, from: 0, to: 6 }) as any;
+        setLqSuggestions(res?.data?.listings ?? []);
+      } catch { setLqSuggestions([]); }
+    }, 300);
+    return () => clearTimeout(t);
   }, [lq]);
-  const pickListing = (l: Listing) => {
-    const cityParts = (l.city || '').split(',').map((s) => s.trim());
-    const stateZip = (cityParts[1] || '').split(' ').filter(Boolean);
+
+  const pickListing = (l: any) => {
     setForm((p) => ({
       ...p,
-      address: l.addr || p.address,
-      city: cityParts[0] || p.city,
-      state: stateZip[0] || p.state,
-      zip: stateZip[1] || p.zip,
-      listedPrice: l.price ? '$' + l.price.toLocaleString() : p.listedPrice,
-      propertyType: l.type || p.propertyType,
-      beds: l.beds != null ? String(l.beds) : p.beds,
-      baths: l.baths != null ? String(l.baths) : p.baths,
-      sqft: l.sqft != null ? l.sqft.toLocaleString() : p.sqft,
+      address: l.address || l.addressDisplay || p.address,
+      city: l.addrCity || p.city,
+      state: l.addrStateAbbr || p.state,
+      zip: l.addrZip || l.zipCode || p.zip,
+      listedPrice: l.price || p.listedPrice,
+      propertyType: l.decodePropertyType || p.propertyType,
+      beds: l.bedroom != null ? String(l.bedroom) : p.beds,
+      baths: l.bathsFull != null ? String(l.bathsFull) : p.baths,
+      sqft: l.sqFeetInteriorDisplay || p.sqft,
     }));
-    setLq(''); setLqFoc(false);
+    setLq(''); setLqFoc(false); setLqSuggestions([]);
   };
+  // Alias for template compatibility
+  const suggestions = lqSuggestions;
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', zIndex: 1000, padding: 24, paddingTop: 'max(24px, calc(50vh - 360px))' }} onClick={onClose}>
@@ -219,8 +229,8 @@ function DealModal({ existing, onClose, onSave }: { existing?: DealForm | null; 
               <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, background: '#fff', border: '1px solid #d4d4e8', borderRadius: 6, boxShadow: '0 8px 24px rgba(0,0,0,.12)', zIndex: 20, maxHeight: 280, overflow: 'auto' }}>
                 {suggestions.map((l, idx) => (
                   <div key={l.id} onClick={() => pickListing(l)} style={{ padding: '10px 14px', cursor: 'pointer', borderTop: idx ? '1px solid #f1f5f9' : 'none' }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>{l.addr}</div>
-                    <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>{l.city} · {'$' + l.price.toLocaleString()} · {l.beds} bd · {l.baths} ba</div>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>{l.address || l.addressDisplay}</div>
+                    <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>{[l.addrCity, l.addrStateAbbr].filter(Boolean).join(', ')} · {l.price} · {l.bedroom != null ? l.bedroom + ' bd' : ''} · {l.bathsFull != null ? l.bathsFull + ' ba' : ''}</div>
                   </div>
                 ))}
               </div>
