@@ -313,8 +313,10 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
     {
         var must = new List<object>(extra);
 
+        // addresses.street uses keyword_search_analyzer — use .suggest sub-field (standard analyzer)
+        // for partial/tokenized address matching (e.g. "lot 285" matching "LOT 285 MADERIA ST").
         if (!string.IsNullOrEmpty(p.Search))
-            must.Add(new { multi_match = new { query = p.Search, fields = new[] { "addresses.*.street", "addresses.*.full", "meta.idMLS" } } });
+            must.Add(new { multi_match = new { query = p.Search, fields = new[] { "addresses.street.suggest", "addresses.streetDisplay.eng", "meta.idMLS" } } });
 
         if (!string.IsNullOrEmpty(p.Status))
             must.Add(Term("meta.marketStatus", p.Status));
