@@ -32,12 +32,13 @@ The provider files (`config.js`, `gmail.js`, `outlook.js`, `email-provider.js`) 
 
 ### 3a. Token storage & refresh ⚠️ (biggest item)
 - **Today:** GIS gives a **short-lived access token** (~1h) cached in `localStorage` (`gmailToken`/`gmailExpiry`); silent refresh works only while the tab is open. MSAL caches in `localStorage` too.
-- **Problem:** no **refresh token** → no background/offline sync; tokens in `localStorage` are XSS-exposed.
-- **Prod:** server-side **OAuth auth-code flow** → store **refresh tokens server-side** (encrypted), mint short-lived access tokens, never expose long-lived secrets to the browser. This is the prerequisite for everything below.
+- **Problem:** no **refresh token** → an agent who returns after the token expires must re-consent; tokens in `localStorage` are XSS-exposed.
+- **Prod:** server-side **OAuth auth-code flow** → store **refresh tokens server-side** (encrypted), mint short-lived access tokens, never expose long-lived secrets to the browser. This is what makes the **"already connected on return"** experience seamless and keeps secrets out of the browser. (It is NOT needed for background polling — see 3b; we don't poll in the background.)
 
-### 3b. Background / scheduled sync
-- **Today:** pull happens only when the user opens the Sync view or hits "Sync Now."
-- **Prod:** a **server-side worker** (cron/queue) that periodically pulls each connected agent's contacts using stored refresh tokens, so the CRM stays current when no one's looking. Use People API **`syncToken`** for incremental sync (we currently full-pull first 100).
+### 3b. Sync triggers — open + active only (NO background worker) ✅ product decision
+- **Today:** pull on opening the Sync view / "Sync Now," plus an auto-pull on a ~14-min interval **only while the tab is visible**. When the CRM is closed, nothing syncs.
+- **Prod:** **keep this model.** Sync **on CRM open + while the agent is active**, exactly like Outlook (which refreshes only when you open it and while you're using it). **Do NOT** build a cron/queue worker that polls every agent around the clock, and **do NOT** wire push notifications/webhooks — if the agent isn't in the CRM there's no one to show updated contacts to, and the next open will refresh anyway. This avoids large idle overhead/quota across many agents.
+- Use People API **`syncToken`** so each on-open pull is **incremental** (only changes since the last sync) and fast/cheap, rather than full-pulling (we currently full-pull the first 100).
 
 ### 3c. Dismissed blocklist persistence
 - **Today:** dismissed contacts live in **React state only** (lost on reload). The legacy app persisted via `vApi` `/dismissed` (server source of truth).

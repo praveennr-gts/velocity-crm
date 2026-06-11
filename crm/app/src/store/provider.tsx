@@ -9,7 +9,7 @@
 // In this build "connect" is a MOCK (sets local state + flags) — real OAuth
 // is a backend task. Swap connect()/disconnect() for the real flow later.
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import ConnectProviderModal, { type ProviderKey } from '../components/modals/ConnectProviderModal';
 import { useAuth } from './auth';
 
@@ -18,6 +18,10 @@ export interface EmailUser { provider: ProviderKey; username?: string; warning?:
 interface ProviderCtx {
   emailUser: EmailUser | null;
   connecting: boolean;
+  // Brief "syncing" spin on the avatar — fires on a fresh connect and on
+  // login/app-entry while connected (when we also pull contacts), then settles
+  // to the steady dot. NOT on every reload.
+  justConnected: boolean;
   connect: (p: ProviderKey) => void;
   disconnect: () => void;
   openConnect: () => void;
@@ -64,12 +68,34 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   });
   const [open, setOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  // Avatar "syncing" spin. Trigger it on a real connect and on login (token
+  // absent→present) while a provider is connected — both moments where we also
+  // fetch contacts. It auto-clears after the orbit's ~3.3s run, leaving the dot.
+  const [justConnected, setJustConnected] = useState(false);
+  const spinTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const triggerSpin = () => {
+    setJustConnected(true);
+    if (spinTimerRef.current) clearTimeout(spinTimerRef.current);
+    spinTimerRef.current = setTimeout(() => setJustConnected(false), 3300);
+  };
+  // Previous auth-token value, to detect the login transition (absent→present)
+  // vs a plain reload (already present on mount → no spin).
+  const prevTokenRef = useRef(token);
 
   // First-run only: open the modal once if they've never connected, never
   // dismissed the intro, and didn't deliberately disconnect. Also restore the
   // real provider token session for a returning syncer. Gated on auth so it
   // never pops over the login screen.
   useEffect(() => {
+    // Login spin: token went absent→present AND a provider is connected → a
+    // brief orbit as we (re)enter and pull. Tracked before the !token guard so
+    // a logout (present→absent) still updates the baseline. A reload mounts with
+    // the token already present (prevToken === token) → no spin.
+    const prevToken = prevTokenRef.current;
+    prevTokenRef.current = token;
+    if (!prevToken && token && localStorage.getItem(LS_PROVIDER) && !localStorage.getItem(LS_DISCONNECTED)) {
+      triggerSpin();
+    }
     if (!token) return;
     let cancelled = false;
     // Restore the real provider session. When it resolves with an account,
@@ -78,11 +104,22 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     // (the synchronous init above only knew the provider name).
     (async () => {
       try {
-        const acct = await getEP()?.init?.();
-        if (!cancelled && acct && acct.provider && !localStorage.getItem(LS_DISCONNECTED)) {
+        const ep = getEP();
+        const acct = await ep?.init?.();
+        if (cancelled) return;
+        if (acct && acct.provider && !localStorage.getItem(LS_DISCONNECTED)) {
           setEmailUser({ provider: acct.provider as ProviderKey, username: acct.username, warning: acct.warning });
+        } else if (ep && !localStorage.getItem(LS_DISCONNECTED) && localStorage.getItem(LS_PROVIDER)) {
+          // We optimistically showed "connected" from the stored flag, but the
+          // provider session could NOT be restored (token expired overnight and
+          // the Google session has lapsed). There's no half-connected state —
+          // clear it so the avatar dot disappears and the UI reads "Connect to
+          // sync". Reconnecting via the modal re-establishes it; the stale flag
+          // is removed so a false dot doesn't reappear on the next load.
+          setEmailUser(null);
+          try { localStorage.removeItem(LS_PROVIDER); } catch { /* noop */ }
         }
-      } catch { /* libs may still be loading */ }
+      } catch { /* libs may still be loading — leave the optimistic state */ }
     })();
     try {
       const prov = localStorage.getItem(LS_PROVIDER);
@@ -108,6 +145,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(LS_PROVIDER, name);
       localStorage.setItem(LS_INTRO, '1');
       localStorage.removeItem(LS_DISCONNECTED);
+      triggerSpin();   // celebratory "just connected" orbit
     } catch (e) {
       // Login cancelled / failed (e.g. origin not yet authorized). Stay
       // disconnected; the user can retry from the avatar menu or Sync view.
@@ -129,7 +167,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   const openConnect = () => setOpen(true);
 
   return (
-    <Ctx.Provider value={{ emailUser, connecting, connect, disconnect, openConnect }}>
+    <Ctx.Provider value={{ emailUser, connecting, justConnected, connect, disconnect, openConnect }}>
       {children}
       {open && <ConnectProviderModal onClose={() => setOpen(false)} onConnect={connect} />}
     </Ctx.Provider>

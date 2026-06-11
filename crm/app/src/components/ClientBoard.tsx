@@ -63,6 +63,28 @@ export default function ClientBoard(props: ClientBoardProps) {
   const [colAtBottom, setColAtBottom] = useState<Record<string, boolean>>({});
   const checkColAtBottom = (key: string, el: HTMLElement) => { const hasScroll = el.scrollHeight > el.clientHeight + 1; const atB = !hasScroll || (el.scrollTop + el.clientHeight >= el.scrollHeight - 48); setColAtBottom((p) => (p[key] === atB ? p : { ...p, [key]: atB })); };
   useLayoutEffect(() => { document.querySelectorAll<HTMLElement>('.kb-cards[data-col]').forEach((el) => checkColAtBottom(el.dataset.col as string, el)); });
+  // "Show more" expands a column in place — the already-visible cards must NOT
+  // jump. On expand we capture the cards' scroll offset and restore it in a
+  // layout effect after the new cards render, so the new ones simply appear
+  // below. (Columns use proximity scroll-snap, which holds the offset without
+  // force-jumping on the content resize.)
+  const pendingScrollRef = useRef<{ el: HTMLElement; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const pend = pendingScrollRef.current;
+    if (!pend || !pend.el) return;
+    pendingScrollRef.current = null;
+    const el = pend.el;
+    // Pause snap, restore the exact offset (so the new cards just append with no
+    // re-align), and resume snap on the user's NEXT real scroll — skipping the
+    // scroll our own scrollTop set fires (armed after a tick). Net: 0px shift on
+    // "show more", but normal snap-to-align returns the moment they scroll.
+    el.style.scrollSnapType = 'none';
+    el.scrollTop = pend.top;
+    let armed = false;
+    const armT = setTimeout(() => { armed = true; }, 60);
+    const onScroll = () => { if (!armed) return; el.style.scrollSnapType = ''; clearTimeout(armT); el.removeEventListener('scroll', onScroll); };
+    el.addEventListener('scroll', onScroll, { passive: true });
+  }, [exp]);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   // FLIP drop animation — same technique as the Sync Contacts board. Before a
   // drop changes a card's status (which reflows the columns), we snapshot every
@@ -327,10 +349,17 @@ export default function ClientBoard(props: ClientBoardProps) {
         </div>
         {/* Load-more footer pinned at the column bottom (outside .kb-cards),
             blended with the column background, chevron in the lane color, fading
-            in only when scrolled to the bottom — same as the Sync board. */}
-        {tot > KANBAN_COLUMN_LIMIT && !open && (
-          <button onClick={() => setExp((p) => ({ ...p, [lane.key]: true }))} aria-label={'Show ' + (tot - KANBAN_COLUMN_LIMIT) + ' more'} className="kb-loadmore-tab" style={{ background: 'transparent', color: cc, opacity: (colAtBottom[lane.key] ?? true) ? 1 : 0, pointerEvents: (colAtBottom[lane.key] ?? true) ? 'auto' : 'none', transition: 'opacity .25s, background .15s' }} onMouseEnter={(e) => { e.currentTarget.style.background = 'color-mix(in srgb, ' + cc + ' 12%, transparent)'; }} onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}><Ic name="ChevronDown" size={14} /></button>
-        )}
+            in only when scrolled to the bottom — same as the Sync board. The
+            strip is ALWAYS rendered (even when there's nothing more) so every
+            column reserves the same height and their card areas stay aligned;
+            the chevron/hover/click only activate on columns that have more. */}
+        {(() => {
+          const more = tot > KANBAN_COLUMN_LIMIT && !open;
+          const show = more && (colAtBottom[lane.key] ?? true);
+          return (
+            <button onClick={more ? (e) => { const cards = (e.currentTarget as HTMLElement).closest('.kb-col')?.querySelector('.kb-cards') as HTMLElement | null; if (cards) pendingScrollRef.current = { el: cards, top: cards.scrollTop }; setExp((p) => ({ ...p, [lane.key]: true })); } : undefined} aria-label={more ? 'Show ' + (tot - KANBAN_COLUMN_LIMIT) + ' more' : undefined} aria-hidden={!more} tabIndex={more ? 0 : -1} className="kb-loadmore-tab" style={{ background: 'transparent', color: cc, opacity: show ? 1 : 0, pointerEvents: show ? 'auto' : 'none', cursor: more ? 'pointer' : 'default', transition: 'opacity .25s, background .15s' }} onMouseEnter={more ? (e) => { e.currentTarget.style.background = 'color-mix(in srgb, ' + cc + ' 12%, transparent)'; } : undefined} onMouseLeave={more ? (e) => { e.currentTarget.style.background = 'transparent'; } : undefined}><Ic name="ChevronDown" size={14} /></button>
+          );
+        })()}
       </div>
     );
   };

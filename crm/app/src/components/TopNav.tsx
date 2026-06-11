@@ -59,7 +59,7 @@ export default function TopNav() {
   const { pathname, search } = useLocation();
   const user = useAuth((s) => s.user);
   const logout = useAuth((s) => s.logout);
-  const { emailUser, connecting, connect } = useProvider();
+  const { emailUser, connecting, justConnected, connect } = useProvider();
   const queryClient = useQueryClient();
   const [hovered, setHovered] = useState<string | null>(null);
   const [userOpen, setUserOpen] = useState(false);
@@ -71,26 +71,9 @@ export default function TopNav() {
   const userCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openUserMenu = () => { if (userCloseTimer.current) clearTimeout(userCloseTimer.current); setUserOpen(true); };
   const closeUserMenuSoon = () => { if (userCloseTimer.current) clearTimeout(userCloseTimer.current); userCloseTimer.current = setTimeout(() => setUserOpen(false), 160); };
-
-  // Avatar "just connected" spin. The orbit must NOT run merely because a
-  // connection is pending (`connecting` flips true the instant you click Google,
-  // while the Google sign-in popup is still open and nothing's connected yet).
-  // Instead, play it once on a genuine null→connected transition — a brief
-  // confirmation after the provider actually returns, then settle to the dot.
-  // prevConnectedRef seeds from the current state so a returning syncer who's
-  // already connected on mount doesn't spin on every page load.
-  const prevConnectedRef = useRef<boolean>(!!emailUser);
-  const [justConnected, setJustConnected] = useState(false);
-  useEffect(() => {
-    const now = !!emailUser;
-    if (now && !prevConnectedRef.current) {
-      setJustConnected(true);
-      const t = setTimeout(() => setJustConnected(false), 3300); // matches the orbit's 2×1.6s
-      prevConnectedRef.current = now;
-      return () => clearTimeout(t);
-    }
-    prevConnectedRef.current = now;
-  }, [emailUser]);
+  // `justConnected` (the avatar "syncing" orbit) is owned by the provider store
+  // now — it fires on a fresh connect and on login/app-entry while connected
+  // (both moments where we also pull contacts), and NOT on a plain reload.
 
   // Reset demo data — same behavior as port 8000's "Reset Demo Data"
   // menu item. window.confirm for the destructive warning keeps the
@@ -283,7 +266,7 @@ export default function TopNav() {
               </>
             )}
             {emailUser?.warning && (
-              <div className="tn-dd-item" style={{ fontSize: 10, color: '#f59e0b', cursor: 'pointer', lineHeight: 1.4, whiteSpace: 'normal', maxWidth: 220, boxShadow: 'inset 0 -1px 0 0 #4b4f56' }}>
+              <div className="tn-dd-item" style={{ fontSize: 10, color: '#f59e0b', cursor: 'pointer', lineHeight: 1.4, whiteSpace: 'normal', maxWidth: 220, boxShadow: 'inset 0 -1px 0 0 #34373d' }}>
                 {emailUser.warning}
               </div>
             )}

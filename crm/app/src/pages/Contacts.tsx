@@ -579,8 +579,30 @@ export default function Contacts() {
   // last-pulled rail, so a transient/expired-token hiccup doesn't pop an
   // alarming toast when you simply land on the sync view.
   const doSyncContacts = async (manual = false) => {
-    const ep = (window as unknown as { emailProvider?: { fetchContacts?: (o: { pageSize?: number }) => Promise<{ contacts?: SyncContact[] }> } }).emailProvider;
+    const ep = (window as unknown as { emailProvider?: {
+      fetchContacts?: (o: { pageSize?: number }) => Promise<{ contacts?: SyncContact[] }>;
+      isConnected?: () => boolean;
+      init?: () => Promise<unknown> | unknown;
+    } }).emailProvider;
     if (!emailUser || !ep?.fetchContacts) return;
+    // The Google access token expires (~1h) and can lapse overnight (PC asleep).
+    // On load the avatar still reads "connected" (from the persisted flag), but
+    // the provider facade may not have restored its session yet / the cached
+    // token may be dead — pulling then throws "no provider". So before pulling,
+    // ensure the session is live: attempt a SILENT restore (init() →
+    // gmailSilentRefresh, works while the Google session is alive). If it can't
+    // be restored, a manual "Sync Now" opens the reconnect modal instead of
+    // dead-ending on a failure toast; the background auto-pull just bails quietly.
+    try {
+      if (ep.isConnected && !ep.isConnected()) {
+        const restored = ep.init ? await ep.init() : null;
+        if (!restored) { if (manual) openConnect(); return; }
+      }
+    } catch (e) {
+      console.error('[sync] silent reconnect failed', e);
+      if (manual) openConnect();
+      return;
+    }
     try {
       const res = await ep.fetchContacts({ pageSize: 100 });
       const pulled = (res?.contacts || []) as SyncContact[];
