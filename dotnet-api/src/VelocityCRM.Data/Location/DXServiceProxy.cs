@@ -145,32 +145,16 @@ public class RenoRegionWithCount
     [DataMember] public long        Count  { get; set; }
 }
 
-// Grandparent — holds Result and Diagnostics.
-// Exact DataContract name from Reference.cs line 3008.
-[DataContract(Name = "ResponseOfArrayOfRenoRegionWithCountDiagnosticsDataUM7Ei9oH",
-    Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized._Common.Response")]
-[KnownType(typeof(ListOfEntitiesResponseOfRenoRegionWithCount))]
-[KnownType(typeof(RegionsByNameWithCountResponse))]
-public class ResponseOfArrayOfRenoRegionWithCount
+// Flat response — all fields directly on the concrete type.
+// WCF binary encoding doesn't always traverse DataContract inheritance chains cleanly,
+// so we flatten Result, Diagnostics, and TotalCount onto the single response class.
+[DataContract(Name = "RegionsByNameWithCountResponse",
+    Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized.Regions.ByName.WithCount.Response")]
+public class RegionsByNameWithCountResponse
 {
     [DataMember] public RenoRegionWithCount[]? Result      { get; set; }
     [DataMember] public DiagnosticsData?       Diagnostics { get; set; }
-}
-
-// Intermediate — empty body, just bridges the hierarchy.
-// Reference.cs line 3054: ListOfEntitiesResponseOfRenoRegionWithCountDiagnosticsDataUM7Ei9oH
-[DataContract(Name = "ListOfEntitiesResponseOfRenoRegionWithCountDiagnosticsDataUM7Ei9oH",
-    Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized._Common.Response")]
-[KnownType(typeof(RegionsByNameWithCountResponse))]
-public class ListOfEntitiesResponseOfRenoRegionWithCount : ResponseOfArrayOfRenoRegionWithCount { }
-
-// Concrete response type with TotalCount.
-// Reference.cs line 3141.
-[DataContract(Name = "RegionsByNameWithCountResponse",
-    Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized.Regions.ByName.WithCount.Response")]
-public class RegionsByNameWithCountResponse : ListOfEntitiesResponseOfRenoRegionWithCount
-{
-    [DataMember] public int TotalCount { get; set; }
+    [DataMember] public int                    TotalCount  { get; set; }
 }
 
 // ── Enums ─────────────────────────────────────────────────────────────────
