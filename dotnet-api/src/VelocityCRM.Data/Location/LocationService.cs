@@ -45,7 +45,8 @@ public class LocationService(DbConnectionFactory db, IConfiguration config)
         var resultCount = response?.Result?.Length ?? 0;
         var diagSuccess = response?.Diagnostics?.Success;
         var diagReason  = response?.Diagnostics?.UnsuccessfulReason;
-        Console.WriteLine($"[DX] keyword={keyword} resultCount={resultCount} success={diagSuccess} reason={diagReason}");
+        var diagPopulated = response?.Diagnostics?.IsGetterPopulated;
+        Console.WriteLine($"[DX] keyword={keyword} resultCount={resultCount} success={diagSuccess} populated={diagPopulated} reason={diagReason}");
 
         return MapResponse(response);
     }

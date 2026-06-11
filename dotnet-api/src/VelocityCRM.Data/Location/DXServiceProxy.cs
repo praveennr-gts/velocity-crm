@@ -25,10 +25,11 @@ public interface IRenoDxService
     Namespace = "http://schemas.datacontract.org/2004/07/Domain.Requests.Override")]
 public class OverrideContext
 {
-    [DataMember] public ushort IdAccountGroup { get; set; }
-    [DataMember] public byte   IdLanguage     { get; set; }
-    [DataMember] public ushort IdWebsite      { get; set; }
-    [DataMember] public ushort PortNumber     { get; set; }
+    [DataMember] public byte?  FallbackIdLanguage { get; set; }
+    [DataMember] public ushort IdAccountGroup     { get; set; }
+    [DataMember] public byte   IdLanguage         { get; set; }
+    [DataMember] public ushort IdWebsite          { get; set; }
+    [DataMember] public ushort PortNumber         { get; set; }
 }
 
 [DataContract(Name = "WithCountRequestConnectionInfo",
@@ -108,9 +109,10 @@ public class RegionsByNameWithCountRequest : WithCountRequest
 // ── Response types ────────────────────────────────────────────────────────
 
 [DataContract(Name = "DiagnosticsData",
-    Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized._Common.Response")]
+    Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized._Common.Response.Diagnostics")]
 public class DiagnosticsData
 {
+    [DataMember] public bool    IsGetterPopulated  { get; set; }
     [DataMember] public bool    Success            { get; set; }
     [DataMember] public string? UnsuccessfulReason { get; set; }
 }
