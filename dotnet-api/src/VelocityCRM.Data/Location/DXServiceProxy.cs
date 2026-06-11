@@ -121,20 +121,20 @@ public class DiagnosticsData
     Namespace = "http://schemas.datacontract.org/2004/07/Domain.Entities")]
 public class RenoRegion
 {
-    [DataMember] public decimal Id                { get; set; }
-    [DataMember] public string? Name              { get; set; }
-    [DataMember] public double  SRLevel           { get; set; }
-    [DataMember] public string? City              { get; set; }
-    [DataMember] public string? State             { get; set; }
-    [DataMember] public string? StateAbbreviation { get; set; }
-    [DataMember] public string? Country           { get; set; }
+    [DataMember] public decimal Id                  { get; set; }
+    [DataMember] public string? Name                { get; set; }
+    [DataMember] public double  SRLevel             { get; set; }
+    [DataMember] public string? City                { get; set; }
+    [DataMember] public string? State               { get; set; }
+    [DataMember] public string? StateAbbreviation   { get; set; }
+    [DataMember] public string? Country             { get; set; }
     [DataMember] public string? CountryAbbreviation { get; set; }
-    [DataMember] public string? SEOPath           { get; set; }
-    [DataMember] public decimal CityRegionId      { get; set; }
-    [DataMember] public decimal StateRegionId     { get; set; }
-    [DataMember] public decimal CountryRegionId   { get; set; }
-    [DataMember] public decimal Latitude          { get; set; }
-    [DataMember] public decimal Longitude         { get; set; }
+    [DataMember] public string? SEOPath             { get; set; }
+    [DataMember] public decimal CityRegionId        { get; set; }
+    [DataMember] public decimal StateRegionId       { get; set; }
+    [DataMember] public decimal CountryRegionId     { get; set; }
+    [DataMember] public decimal Latitude            { get; set; }
+    [DataMember] public decimal Longitude           { get; set; }
 }
 
 [DataContract(Name = "RenoRegionWithCount",
@@ -145,15 +145,27 @@ public class RenoRegionWithCount
     [DataMember] public long        Count  { get; set; }
 }
 
-[DataContract(Name = "ListOfEntitiesResponseOfRenoRegionWithCountDiagnosticsDataUM7Ei9oH",
+// Grandparent — holds Result and Diagnostics.
+// Exact DataContract name from Reference.cs line 3008.
+[DataContract(Name = "ResponseOfArrayOfRenoRegionWithCountDiagnosticsDataUM7Ei9oH",
     Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized._Common.Response")]
+[KnownType(typeof(ListOfEntitiesResponseOfRenoRegionWithCount))]
 [KnownType(typeof(RegionsByNameWithCountResponse))]
-public class ListOfEntitiesResponseOfRenoRegionWithCount
+public class ResponseOfArrayOfRenoRegionWithCount
 {
     [DataMember] public RenoRegionWithCount[]? Result      { get; set; }
     [DataMember] public DiagnosticsData?       Diagnostics { get; set; }
 }
 
+// Intermediate — empty body, just bridges the hierarchy.
+// Reference.cs line 3054: ListOfEntitiesResponseOfRenoRegionWithCountDiagnosticsDataUM7Ei9oH
+[DataContract(Name = "ListOfEntitiesResponseOfRenoRegionWithCountDiagnosticsDataUM7Ei9oH",
+    Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized._Common.Response")]
+[KnownType(typeof(RegionsByNameWithCountResponse))]
+public class ListOfEntitiesResponseOfRenoRegionWithCount : ResponseOfArrayOfRenoRegionWithCount { }
+
+// Concrete response type with TotalCount.
+// Reference.cs line 3141.
 [DataContract(Name = "RegionsByNameWithCountResponse",
     Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized.Regions.ByName.WithCount.Response")]
 public class RegionsByNameWithCountResponse : ListOfEntitiesResponseOfRenoRegionWithCount
