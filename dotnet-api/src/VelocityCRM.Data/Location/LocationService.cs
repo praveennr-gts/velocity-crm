@@ -81,9 +81,33 @@ public class LocationService(DbConnectionFactory db, IConfiguration config)
                 PortNumber     = DefaultPort,
             },
 
-            // WithCountRequestData provides ES context for listing count enrichment.
-            // Using null initially — the DX service returns pure taxonomy without counts.
-            WithCountRequestData = null,
+            WithCountRequestData = new WithCountRequestData
+            {
+                IdWebsite = (ushort)effectiveWebsite,
+                Channel   = "sales",
+                ConnectionInfo = new WithCountRequestConnectionInfo
+                {
+                    Host  = esHost,
+                    Index = esIndex,
+                },
+                Client = new WithCountRequestClient
+                {
+                    AccountGroupId  = effectiveAccountGroup,
+                    ServiceClientId = effectiveWebsite,
+                    GlsWLevel       = -1,
+                },
+                Filters = new FiltersWithKeyContainer
+                {
+                    UniqueKey = string.Empty,
+                    FilterGroupsContainers =
+                    [
+                        new FilterGroupsListContainer
+                        {
+                            Groups = [new FilterGroup { Operator = FilterOperator.Or, Filters = [] }]
+                        }
+                    ],
+                },
+            },
         };
     }
 
