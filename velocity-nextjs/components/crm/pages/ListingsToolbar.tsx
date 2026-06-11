@@ -19,6 +19,7 @@ import { Ic } from '@/components/crm/Ic';
 import { TXT, TXTNAME } from '@/lib/crm/constants';
 import { useDrop } from '@/lib/crm/useDrop';
 import { LISTING_TYPE_OPTIONS, LISTING_BED_OPTIONS, LISTING_BATH_OPTIONS } from '@/lib/crm/listingData';
+import { vDotnetApi } from '@/lib/crm/client';
 
 export type RangeVal = '' | { min: number; max: number };
 
@@ -284,11 +285,31 @@ const classifyChip = (v: string): ChipCtx => {
 };
 const headerLabel = (chip: string) => { const k = classifyChip(chip); if (k.kind === 'county') return 'Cities In ' + k.name; if (k.kind === 'cityWithNbhd') return k.name + ' Neighborhoods'; if (k.kind === 'cityNoNbhd') return 'Cities Nearby ' + k.name; if (k.kind === 'neighborhood') return k.name + ' In ' + k.parentCity; return chip; };
 
-function ListingLocationField({ values, onChange }: { values: string[]; onChange: (v: string[]) => void }) {
+function ListingLocationField({ values, onChange, onLocationRegionFilter }: { values: string[]; onChange: (v: string[]) => void; onLocationRegionFilter?: (displayName: string, regionFilter: string) => void }) {
   const r = useRef<HTMLDivElement | null>(null);
   const iRef = useRef<HTMLInputElement | null>(null);
   const [o, setO] = useDrop(r);
   const [q, setQ] = useState('');
+  const [apiSuggs, setApiSuggs] = useState<null | {
+    cities: any[]; states: any[]; counties: any[]; neighborhoods: any[];
+    zipcode: any[]; regions: any[]; address: any[]; listingId: any[];
+    agents?: any[] | null;
+  }>(null);
+  const [apiLoading, setApiLoading] = useState(false);
+
+  // Debounced API call when user types 2+ chars
+  useEffect(() => {
+    if (q.trim().length < 2) { setApiSuggs(null); return; }
+    const t = setTimeout(async () => {
+      setApiLoading(true);
+      try {
+        const r = await (vDotnetApi as any).getLocationSuggest(q.trim(), true);
+        setApiSuggs(r as any);
+      } catch { setApiSuggs(null); }
+      finally { setApiLoading(false); }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q]);
   const mapDivRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const [dropPos, setDropPos] = useState<{ top: number; left: number; right: number } | null>(null);
@@ -380,7 +401,7 @@ function ListingLocationField({ values, onChange }: { values: string[]; onChange
 
   return (
     <div ref={r} className="sw" style={{ flex: 2, minWidth: 0, position: 'relative' }}>
-      <div className="sb" onClick={() => { setO(true); iRef.current?.focus(); }} style={{ gap: 8, height: 36, padding: '0 12px', display: 'flex', alignItems: 'center', flexWrap: 'nowrap', overflow: 'hidden' }}>
+      <div className="sb" onClick={() => { iRef.current?.focus(); if (values.length > 0) setO(true); }} style={{ gap: 8, height: 36, padding: '0 12px', display: 'flex', alignItems: 'center', flexWrap: 'nowrap', overflow: 'hidden' }}>
         <div style={{ display: 'flex', alignItems: 'stretch', gap: 0, flexWrap: 'nowrap', flex: 1, minWidth: 0, marginLeft: -12, marginRight: 0, height: 36 }}>
           {visibleChips.map((loc) => (
             <div key={loc} style={{ display: 'flex', alignItems: 'stretch', maxWidth: '100%' }}>
@@ -405,15 +426,15 @@ function ListingLocationField({ values, onChange }: { values: string[]; onChange
               ); })()}
             </div>
           )}
-          <input ref={iRef} value={q} onFocus={() => setO(true)} onChange={(e) => { setQ(e.target.value); setO(true); }} onKeyDown={(e) => { if (e.key === 'Backspace' && !q && values.length) removeValue(values[values.length - 1]); }} placeholder={values.length ? 'Add Location' : 'Enter Location'} style={{ border: 'none', outline: 'none', fontSize: 13, color: '#334155', background: 'transparent', flex: 1, minWidth: 60, width: '100%', fontFamily: "'Open Sans',sans-serif", padding: values.length ? '0 12px' : '0', alignSelf: 'stretch' }} />
+          <input ref={iRef} value={q} onFocus={() => { if (values.length > 0 || q.length > 0) setO(true); }} onChange={(e) => { setQ(e.target.value); setO(e.target.value.length > 0); }} onKeyDown={(e) => { if (e.key === 'Backspace' && !q && values.length) removeValue(values[values.length - 1]); }} placeholder={values.length ? 'Add Location' : 'Enter Location'} style={{ border: 'none', outline: 'none', fontSize: 13, color: '#334155', background: 'transparent', flex: 1, minWidth: 60, width: '100%', fontFamily: "'Open Sans',sans-serif", padding: values.length ? '0 12px' : '0', alignSelf: 'stretch' }} />
         </div>
       </div>
       {o && (
-        <div style={{ position: 'fixed', top: dropPos?.top || 0, left: dropPos?.left || 0, right: dropPos?.right || 0, opacity: dropPos ? 1 : 0, background: '#fff', border: '1px solid #d9deee', borderRadius: 10, boxShadow: '0 16px 32px rgba(15,23,32,.12)', zIndex: 90, overflow: 'hidden', transition: 'right .3s cubic-bezier(.4,0,.2,1)' }}>
-          <div style={{ display: 'flex', minHeight: 300, alignItems: 'stretch' }}>
-            <div style={{ flex: showMap ? '1 1 50%' : '1 1 100%', display: 'flex', flexDirection: 'column', borderRight: showMap ? '1px solid #e2e8f0' : 'none', transition: 'flex-basis .3s cubic-bezier(.4,0,.2,1)' }}>
-              <div style={{ padding: '14px 20px', display: 'flex', flexDirection: 'column', flex: 1 }}>
-                <div style={{ fontSize: 12, color: '#64748b', marginBottom: 12, fontWeight: 600, display: 'flex', alignItems: 'baseline', gap: 6, position: 'relative' }}>
+        <div style={{ position: 'fixed', top: dropPos?.top || 0, left: dropPos?.left || 0, right: dropPos?.right || 0, opacity: dropPos ? 1 : 0, background: '#fff', border: '1px solid #d9deee', borderRadius: 10, boxShadow: '0 16px 32px rgba(15,23,32,.12)', zIndex: 90, overflow: 'hidden', transition: 'right .3s cubic-bezier(.4,0,.2,1)', height: 'fit-content' }}>
+          <div style={{ display: 'flex', minHeight: 0, alignItems: 'flex-start' }}>
+            <div style={{ flex: showMap ? '1 1 50%' : '0 0 auto', minWidth: showMap ? undefined : '100%', display: 'flex', flexDirection: 'column', borderRight: showMap ? '1px solid #e2e8f0' : 'none', transition: 'flex-basis .3s cubic-bezier(.4,0,.2,1)' }}>
+              <div style={{ padding: '14px 20px', display: 'flex', flexDirection: 'column', flex: '0 0 auto' }}>
+                {(values.length > 0 && q.trim().length < 2) && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 12, fontWeight: 600, display: 'flex', alignItems: 'baseline', gap: 6, position: 'relative' }}>
                   {values.length > 1 ? (
                     <div ref={hdrRef} style={{ position: 'relative', display: 'inline-flex', alignItems: 'baseline', gap: 6 }}>
                       <div onClick={() => setHdrOpen((v) => !v)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', userSelect: 'none' }}>
@@ -432,22 +453,72 @@ function ListingLocationField({ values, onChange }: { values: string[]; onChange
                     <>{panelContext.header.prefix && <span>{panelContext.header.prefix}</span>}<span style={{ color: '#334155' }}>{panelContext.header.emphasis}</span>{panelContext.header.suffix && <span>{panelContext.header.suffix}</span>}</>
                   )}
                   {panelContext.showDistance && <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 600, color: '#94a3b8', letterSpacing: '.04em', textTransform: 'uppercase' }}>Miles</span>}
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 20, rowGap: 10, flex: 1, overflowY: 'auto', maxHeight: 220, alignContent: 'start' }}>
-                  {filteredItems.length ? filteredItems.map(([loc, dist]) => { const checked = values.includes(loc); return (
-                    <label key={loc} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 12, color: '#334155' }}>
-                      <div onClick={(e) => { e.preventDefault(); toggleValue(loc); }} style={{ width: 14, height: 14, border: checked ? '1.5px solid var(--primary)' : '1.5px solid #cbd5e1', borderRadius: 2, background: checked ? 'var(--primary)' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{checked && <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}</div>
-                      <span onClick={() => toggleValue(loc)} style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{loc} <span style={{ color: '#94a3b8' }}>({countFor(loc)})</span></span>
-                      {panelContext.showDistance && <span style={{ flexShrink: 0, fontSize: 12, color: '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>{dist != null ? dist.toFixed(2) : ''}</span>}
-                    </label>
-                  ); }) : <div style={{ gridColumn: '1 / -1', fontSize: 12, color: '#94a3b8', padding: '8px 0' }}>No matches</div>}
-                </div>
-              </div>
-              <div style={{ padding: '14px 20px', background: '#e6e9f0', borderTop: '1px solid #d4d4e8', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexShrink: 0 }}>
-                <button type="button" onClick={() => setO(false)} onMouseEnter={(e) => { if (hasNewLocation) { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; } }} onMouseLeave={(e) => { e.currentTarget.style.background = '#f8f9fb'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#b0b8c4'; }} style={{ height: 34, padding: '0 18px', borderRadius: 5, border: '1px solid #b0b8c4', background: '#f8f9fb', fontSize: 11, fontWeight: 600, letterSpacing: '.04em', color: '#a0a8b8', cursor: hasNewLocation ? 'pointer' : 'default', transition: 'all .15s', opacity: hasNewLocation ? 1 : .45, fontFamily: "'Open Sans',sans-serif", textTransform: 'uppercase' }}>SEARCH</button>
+                </div>}
+                {q.trim().length >= 2 ? (
+                  /* API-powered suggestions when typing */
+                  <div style={{ overflowY: 'auto', maxHeight: 360 }}>
+                    {apiLoading && <div style={{ fontSize: 12, color: '#94a3b8', padding: '8px 0' }}>Searching…</div>}
+                    {!apiLoading && apiSuggs && (() => {
+                      const mkGroup = (label: string, items: any[], getLabel: (x: any) => string, isListing = false) => {
+                        if (!items || items.length === 0) return null;
+                        return (
+                          <div key={label} style={{ marginBottom: 10 }}>
+                            <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 4 }}>{label}</div>
+                            {items.slice(0, 8).map((x: any, i: number) => {
+                              const lbl = getLabel(x);
+                              if (isListing) {
+                                // Listings go to detail page — not a chip
+                                const id = x.idListing || x.idMLS || '';
+                                return (
+                                  <a key={i} href={'/listings/' + encodeURIComponent(id)} target="_blank" rel="noreferrer"
+                                    style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0', cursor: 'pointer', fontSize: 12, color: 'var(--primary)', textDecoration: 'none' }}
+                                    onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary-h, #4a43c9)'; }}
+                                    onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--primary)'; }}>
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                                    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lbl}</span>
+                                  </a>
+                                );
+                              }
+                              const checked = values.includes(lbl);
+                              return (
+                                <div key={i} onClick={() => { const rf=(x as any).regionFilter; toggleValue(lbl); if(rf && !checked && onLocationRegionFilter) onLocationRegionFilter(lbl,rf); }} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0', cursor: 'pointer', fontSize: 12, color: '#334155' }}>
+                                  <div style={{ width: 14, height: 14, border: checked ? '1.5px solid var(--primary)' : '1.5px solid #cbd5e1', borderRadius: 2, background: checked ? 'var(--primary)' : '#fff', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{checked && <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div>
+                                  <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lbl}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      };
+                      const s = apiSuggs;
+                      return (
+                        <>
+                          {mkGroup('Cities', s.cities, (x) => x.displayName || x.city || x.name || '')}
+                          {mkGroup('States', s.states, (x) => x.displayName || x.state || x.name || '')}
+                          {mkGroup('Counties', s.counties, (x) => x.displayName || x.name || '')}
+                          {mkGroup('Neighborhoods', s.neighborhoods, (x) => x.displayName || x.name || '')}
+                          {mkGroup('Zip Codes', s.zipcode, (x) => x.displayName || x.name || '')}
+                          {mkGroup('Regions', s.regions, (x) => x.displayName || x.name || '')}
+                          {mkGroup('Addresses', s.address, (x) => (x.address || x.addressDisplay || '') + (x.addrCity ? ', ' + x.addrCity : '') + (x.price ? ' — ' + x.price : ''), true)}
+                          {mkGroup('MLS / Listing IDs', s.listingId, (x) => (x.idMLS || x.idListing || '') + (x.address ? ' — ' + x.address : ''), true)}
+                          {s.agents && s.agents.length > 0 && mkGroup('Agents', s.agents, (x) => x.name || x.id || '')}
+                          {!s.cities.length && !s.states.length && !s.counties.length && !s.neighborhoods.length && !s.zipcode.length && !s.address.length && !s.listingId.length && (
+                            <div style={{ fontSize: 12, color: '#94a3b8', padding: '8px 0' }}>No results for "{q.trim()}"</div>
+                          )}
+                        </>
+                      );
+                    })()}
+                    {!apiLoading && !apiSuggs && <div style={{ fontSize: 12, color: '#94a3b8', padding: '8px 0' }}>Type to search locations, MLS IDs, or agents…</div>}
+                  </div>
+                ) : (
+                  /* No keyword — show search prompt */
+                  <div style={{ fontSize: 12, color: '#94a3b8', padding: '8px 0', fontStyle: 'italic' }}>
+                    Type to search cities, states, zip codes, MLS IDs, or agents…
+                  </div>
+                )}
               </div>
             </div>
-            <div ref={mapDivRef} style={{ flex: showMap ? '1 1 50%' : '0 0 0%', minHeight: 300, background: '#e5e7eb', overflow: 'hidden', transition: 'flex-basis .3s cubic-bezier(.4,0,.2,1)' }} />
+            <div ref={mapDivRef} style={{ flex: showMap ? '1 1 50%' : '0 0 0%', minHeight: 0, background: '#e5e7eb', overflow: 'hidden', transition: 'flex-basis .3s cubic-bezier(.4,0,.2,1)' }} />
           </div>
         </div>
       )}
@@ -460,6 +531,7 @@ function ListingLocationField({ values, onChange }: { values: string[]; onChange
 // ══════════════════════════════════════════════════════════════════════════
 export interface ListingsToolbarProps {
   listingLocations: string[]; setListingLocations: (v: string[]) => void;
+  onLocationRegionFilter?: (displayName: string, regionFilter: string) => void;
   priceF: RangeVal; setPriceF: (v: RangeVal) => void;
   bedsF: string; setBedsF: (v: string) => void;
   bathsF: string; setBathsF: (v: string) => void;
@@ -471,7 +543,7 @@ export interface ListingsToolbarProps {
 
 export function ListingsToolbar(props: ListingsToolbarProps) {
   const {
-    listingLocations, setListingLocations,
+    listingLocations, setListingLocations, onLocationRegionFilter,
     priceF, setPriceF, bedsF, setBedsF, bathsF, setBathsF,
     typeF, setTypeF, sqftF, setSqftF, amenitiesF, setAmenitiesF, acresF, setAcresF,
   } = props;
@@ -511,7 +583,7 @@ export function ListingsToolbar(props: ListingsToolbarProps) {
     <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px', flexShrink: 0 }}>
       <div ref={toolbarRef} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
         <div style={{ flex: `1 1 ${locationMinW}px`, minWidth: locationMinW }}>
-          <ListingLocationField values={listingLocations} onChange={setListingLocations} />
+          <ListingLocationField values={listingLocations} onChange={setListingLocations} onLocationRegionFilter={onLocationRegionFilter} />
         </div>
         {visibleFilters.map((item) => <div key={item.key} style={{ flex: `1 1 ${item.minWidth}px`, minWidth: item.minWidth }}>{item.node}</div>)}
         {!!hiddenFilters.length && <MoreFilters items={hiddenFilters} activeCount={hiddenActiveCount} />}

@@ -70,7 +70,7 @@ export default function MyListingsPage() {
         }).catch(() => {});
     }, []);
 
-    const fetchListings = useCallback(async (v = view, q = search, s = status, pg = page, pF = priceF, bF = bedsF, btF = bathsF, sqF = sqftF, locs = listingLocations, regFilters = regionFilters) => {
+    const fetchListings = useCallback(async (v = view, q = search, s = status, pg = page, pF = priceF, bF = bedsF, btF = bathsF, sqF = sqftF, locs = listingLocations, regFilters = regionFilters, tF = typeF, amF = amenitiesF, acF = acresF) => {
         setLoading(true); setError(null);
         try {
             const from = (pg - 1) * PAGE_SIZE;
@@ -95,8 +95,16 @@ export default function MyListingsPage() {
                 if (pF.max) params.priceMax = pF.max;
             }
             if (sqF && typeof sqF === "object") {
-                // sqft filter — reserved for future ES sqft range filter
+                if ((sqF as any).min) params.sqftMin = (sqF as any).min;
+                if ((sqF as any).max) params.sqftMax = (sqF as any).max;
             }
+            if (acF && typeof acF === "object") {
+                if ((acF as any).min) params.acresMin = (acF as any).min;
+                if ((acF as any).max) params.acresMax = (acF as any).max;
+            }
+            if (btF) params.bathsMin = parseInt(btF);
+            if (tF && tF.length > 0) params.propertyType = tF[0];
+            if (amF && amF.length > 0) params.amenities = amF.join(",");
             const res = await vDotnetApi.getListings(params);
             const d = (res as any)?.data;
             setListings((d?.listings ?? []) as Listing[]);
@@ -106,13 +114,13 @@ export default function MyListingsPage() {
         } finally {
             setLoading(false);
         }
-    }, [view, search, status, page, priceF, bedsF, bathsF, sqftF, listingLocations, regionFilters]);
+    }, [view, search, status, page, priceF, bedsF, bathsF, sqftF, listingLocations, regionFilters, typeF, amenitiesF, acresF]);
 
     useEffect(() => { setPage(1); setSearch(""); setStatus(""); fetchListings(view, "", "", 1); }, [view]);
     useEffect(() => { fetchListings(view, search, status, page); }, [page]);
-    useEffect(() => { setPage(1); fetchListings(view, search, status, 1, priceF, bedsF, bathsF, sqftF); }, [status, priceF, bedsF, bathsF, sqftF]);
+    useEffect(() => { setPage(1); fetchListings(view, search, status, 1, priceF, bedsF, bathsF, sqftF, listingLocations, regionFilters, typeF, amenitiesF, acresF); }, [status, priceF, bedsF, bathsF, sqftF, typeF, amenitiesF, acresF]);
     // Re-fetch when location chips change — use proper region ES filter when available
-    useEffect(() => { setPage(1); fetchListings(view, search, status, 1, priceF, bedsF, bathsF, sqftF, listingLocations, regionFilters); }, [listingLocations, regionFilters]);
+    useEffect(() => { setPage(1); fetchListings(view, search, status, 1, priceF, bedsF, bathsF, sqftF, listingLocations, regionFilters, typeF, amenitiesF, acresF); }, [listingLocations, regionFilters]);
 
     const handleSearch = useCallback(() => { setPage(1); fetchListings(view, search, status, 1); }, [view, search, status]);
 
@@ -248,6 +256,5 @@ export default function MyListingsPage() {
                     </div>
                 )}
             </div>
-        </div>
     );
 }
