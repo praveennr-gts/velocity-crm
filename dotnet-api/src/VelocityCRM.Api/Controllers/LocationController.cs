@@ -1,25 +1,35 @@
+using Dapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using VelocityCRM.Core.Listings;
+using VelocityCRM.Data.Common;
+using VelocityCRM.Data.Listings;
 using VelocityCRM.Data.Location;
 
 namespace VelocityCRM.Api.Controllers;
 
 /// <summary>
 /// Location autocomplete — mirrors StatsHandler.ashx GetFullLocationSuggestGrouped.
-/// Queries the Gabriels DX taxonomy service for region suggestions (city, state,
-/// county, neighborhood, zip, state group) based on a keyword.
+/// Returns: cities, states, counties, neighborhoods, zipcode, regions (DX taxonomy)
+///        + addresses, listingId (ES listing search)
+///        + agents (optional, when includeAgent=true)
 /// </summary>
 [ApiController]
 [Route("api/location")]
 [Authorize]
-public class LocationController(LocationService locationService) : ControllerBase
+public class LocationController(
+    LocationService         locationService,
+    IListingsSearchService  listings,
+    DbConnectionFactory     db,
+    IConfiguration          config) : ControllerBase
 {
+    private const int BwsThreshold = 5000;
+    private const int GtsWebsiteId = 815;
+
     private int GetIdWebsite()
     {
-        var val = User.FindFirst("org_id")?.Value;
-        // org_id claim holds the org UUID; idWebsite comes from id_website claim if present
         var ws = User.FindFirst("id_website")?.Value;
-        return int.TryParse(ws, out var n) ? n : 170; // fallback to default
+        return int.TryParse(ws, out var n) ? n : 170;
     }
 
     private int GetIdAccountGroup()
@@ -28,26 +38,185 @@ public class LocationController(LocationService locationService) : ControllerBas
         return int.TryParse(val, out var n) ? n : 170;
     }
 
+    private Guid GetAgentId()
+    {
+        var sub = User.FindFirst("sub")?.Value
+               ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        return Guid.TryParse(sub, out var g) ? g : Guid.Empty;
+    }
+
     /// <summary>
-    /// Returns grouped location suggestions for the given keyword.
-    /// Response shape: { cities, states, counties, neighborhoods, zipCodes, regions }
-    /// Each group: [{ id, name, srLevel, city, state, stateAbbreviation, country, seoPath, displayName }]
+    /// Grouped location suggestions matching the legacy GetFullLocationSuggestGrouped action.
+    /// Response matches: { cities, states, counties, neighborhoods, zipcode, regions, addresses, listingId, agents? }
     /// </summary>
     [HttpGet("suggest")]
-    [ProducesResponseType(typeof(LocationSuggestResult), 200)]
     public async Task<IActionResult> Suggest(
-        [FromQuery] string keyword,
-        CancellationToken ct = default)
+        [FromQuery] string  keyword,
+        [FromQuery] bool    includeAgent   = false,
+        [FromQuery] string? listingStatus  = null,
+        CancellationToken   ct             = default)
     {
         if (string.IsNullOrWhiteSpace(keyword) || keyword.Length < 2)
-            return Ok(new LocationSuggestResult());
+            return Ok(new FullLocationSuggestResult());
 
-        var result = await locationService.SuggestAsync(
-            keyword.Trim(),
-            GetIdWebsite(),
-            GetIdAccountGroup(),
-            ct);
+        var kw         = keyword.Trim();
+        var idWebsite  = GetIdWebsite();
+        var idAccGroup = GetIdAccountGroup();
 
-        return Ok(result);
+        // 1. DX taxonomy regions (cities, states, etc.)
+        var regions = await locationService.SuggestAsync(kw, idWebsite, idAccGroup, ct);
+
+        // 2. Listings — Address and ListingID groups (mirrors GetFilteredListingsAsync with searchbystreetorid)
+        var (addresses, listingIds) = await GetListingGroupsAsync(kw, idWebsite, ct);
+
+        // 3. Agents (optional)
+        object? agents = null;
+        if (includeAgent)
+            agents = await GetAgentsAsync(kw, idAccGroup, ct);
+
+        return Ok(new FullLocationSuggestResult
+        {
+            Neighborhoods = regions.Neighborhoods,
+            Cities        = regions.Cities,
+            States        = regions.States,
+            Counties      = regions.Counties,
+            Regions       = regions.Regions,
+            Zipcode       = regions.ZipCodes,
+            Address       = addresses,
+            ListingId     = listingIds,
+            Agents        = agents,
+        });
     }
+
+    // ── Listings: Address + ListingID groups ─────────────────────────────
+
+    private async Task<(List<ListingQuickResult> addresses, List<ListingQuickResult> listingIds)>
+        GetListingGroupsAsync(string keyword, int idWebsite, CancellationToken ct)
+    {
+        try
+        {
+            // Resolve ES context for this user's org
+            using var conn = db.Create();
+            var esCtx = await conn.QueryFirstOrDefaultAsync<(string EsUrl, string EsAlias)>(
+                "SELECT es_url AS EsUrl, es_listings_alias AS EsAlias FROM organizations WHERE id_website = @idWebsite",
+                new { idWebsite });
+
+            if (string.IsNullOrEmpty(esCtx.EsUrl)) return ([], []);
+
+            var isBws      = idWebsite >= BwsThreshold;
+            var effWebsite = isBws ? GtsWebsiteId : idWebsite;
+
+            // Search ES for up to 20 listings matching the keyword
+            ListingSearchResult result;
+            var p = new ListingSearchParams { From = 0, Size = 20, Search = keyword };
+
+            if (isBws)
+                result = await listings.SearchBwsListingsAsync(esCtx.EsUrl, esCtx.EsAlias, effWebsite, [], p, ct);
+            else
+                result = await listings.SearchAgentListingsAsync(esCtx.EsUrl, esCtx.EsAlias,
+                    await GetAgentLegacyIdAsync(), p, ct);
+
+            var kw = keyword.ToLowerInvariant();
+            var addresses  = new List<ListingQuickResult>();
+            var listingIds = new List<ListingQuickResult>();
+
+            foreach (var doc in result.Items)
+            {
+                var addr    = doc.Address?.Street?.ToLowerInvariant() ?? "";
+                var addrFull = doc.Address?.Full?.ToLowerInvariant() ?? "";
+                var idListing = doc.Id ?? "";
+                var idMLS   = doc.Meta?.MlsId?.ToLowerInvariant() ?? "";
+                var idWeb   = (doc.Meta?.IdWeb.FirstOrDefault() ?? "").ToLowerInvariant();
+
+                var item = new ListingQuickResult
+                {
+                    IdListing      = doc.Id,
+                    IdMLS          = doc.Meta?.MlsId,
+                    Address        = doc.Address?.Street,
+                    AddressDisplay = doc.Address?.Full,
+                    AddrCity       = doc.Address?.City,
+                    AddrStateAbbr  = doc.Address?.StateAbbr,
+                    AddrZip        = doc.Address?.Zip,
+                    AddrCountry    = doc.Address?.Country,
+                    Price          = doc.Price?.Value?.ToString("C0"),
+                    Thumbnail      = doc.Media?.Thumbnail,
+                };
+
+                if (addr.Contains(kw) || addrFull.Contains(kw))
+                    addresses.Add(item);
+
+                if (idListing.Contains(kw) || idMLS.Contains(kw) || idWeb.Contains(kw))
+                    listingIds.Add(item);
+            }
+
+            return (addresses, listingIds);
+        }
+        catch { return ([], []); }
+    }
+
+    private async Task<string> GetAgentLegacyIdAsync()
+    {
+        using var conn = db.Create();
+        return await conn.QueryFirstOrDefaultAsync<string>(
+            "SELECT id_agent_legacy FROM agents WHERE id = @agentId",
+            new { agentId = GetAgentId() }) ?? "";
+    }
+
+    // ── Agents ────────────────────────────────────────────────────────────
+
+    private async Task<object?> GetAgentsAsync(string keyword, int idAccountGroup, CancellationToken ct)
+    {
+        try
+        {
+            // Search agents in our PostgreSQL by name matching keyword
+            using var conn = db.Create();
+            var kw    = $"%{keyword}%";
+            var hier  = await conn.QueryFirstOrDefaultAsync<string>(
+                "SELECT account_hierarchy FROM agents WHERE id = @agentId", new { agentId = GetAgentId() }) ?? "";
+
+            // Search agents with matching name in same org hierarchy
+            var matched = await conn.QueryAsync<(string Id, string Name)>(
+                @"SELECT id_agent_legacy AS Id, name AS Name FROM agents
+                  WHERE (name ILIKE @kw OR email ILIKE @kw)
+                    AND deleted_at IS NULL
+                    AND id_account_group = @idAccGroup
+                  LIMIT 10",
+                new { kw, idAccGroup = idAccountGroup >= BwsThreshold ? GtsWebsiteId : idAccountGroup });
+
+            var list = matched.Where(a => !string.IsNullOrEmpty(a.Id)).ToList();
+            return list.Count > 0
+                ? list.Select(a => new { Id = a.Id, Name = a.Name }).ToList()
+                : null;
+        }
+        catch { return null; }
+    }
+}
+
+// ── Result DTOs matching legacy LocationSuggestResultGrouping ────────────
+
+public class FullLocationSuggestResult
+{
+    public List<LocationSuggestItem>? Neighborhoods { get; init; } = [];
+    public List<LocationSuggestItem>? Cities        { get; init; } = [];
+    public List<LocationSuggestItem>? States        { get; init; } = [];
+    public List<LocationSuggestItem>? Counties      { get; init; } = [];
+    public List<LocationSuggestItem>? Regions       { get; init; } = [];
+    public List<LocationSuggestItem>? Zipcode       { get; init; } = [];
+    public List<ListingQuickResult>?  Address       { get; init; } = [];
+    public List<ListingQuickResult>?  ListingId     { get; init; } = [];
+    public object?                    Agents        { get; init; }
+}
+
+public class ListingQuickResult
+{
+    public string? IdListing      { get; init; }
+    public string? IdMLS          { get; init; }
+    public string? Address        { get; init; }
+    public string? AddressDisplay { get; init; }
+    public string? AddrCity       { get; init; }
+    public string? AddrStateAbbr  { get; init; }
+    public string? AddrZip        { get; init; }
+    public string? AddrCountry    { get; init; }
+    public string? Price          { get; init; }
+    public string? Thumbnail      { get; init; }
 }
