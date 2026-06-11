@@ -11,8 +11,10 @@ public class Agent
     public int RecordType { get; set; } = 2;   // 2=agent 3=admin/broker 4=virtual
     public bool CrmEnabled { get; set; }
     public bool AuthorizeLoginAs { get; set; }
-    public string? RoleName { get; set; }
-    public int? RoleId { get; set; }
-    public DateTime CreatedAt { get; set; }
-    public DateTime? DeletedAt { get; set; }
+    public string? RoleName      { get; set; }
+    public int?    RoleId        { get; set; }
+    public int?    IdWebsite     { get; set; }   // broker/agent website ID (for DX service context)
+    public int?    IdAccountGroup { get; set; }  // account group (for DX service context)
+    public DateTime  CreatedAt  { get; set; }
+    public DateTime? DeletedAt  { get; set; }
 }

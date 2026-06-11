@@ -175,6 +175,7 @@ builder.Services.AddScoped<ICampaignRepository, CampaignRepository>();
 builder.Services.AddHttpClient<ListingsSearchService>();
 builder.Services.AddScoped<IListingsSearchService, ListingsSearchService>();
 builder.Services.AddScoped<IListingCrmRepository, ListingCrmRepository>();
+builder.Services.AddScoped<VelocityCRM.Data.Location.LocationService>();
 
 builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddSingleton(authOptions);
