@@ -110,7 +110,7 @@ public record AddAddressRequest(
     string  Type      = "Home",
     bool    IsPrimary = false);
 
-public record NoteBody(string Body);
+public record NoteBody(string Body, string? Subject = null);
 
 public record SetTypesRequest(IEnumerable<Guid> TypeIds);
 public record SetAgentsRequest(IEnumerable<Guid> AgentIds);
