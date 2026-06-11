@@ -1,0 +1,96 @@
+export interface IUserDetail {
+	Status:               boolean;
+	Message:              null;
+	Data:                 Data;
+	SerializedProperties: null;
+}
+
+export interface Data {
+	user: User;
+}
+
+export interface User {
+	IdAccount:                        number;
+	IdAccountGroup:                   number;
+	IdUser:                           string;
+	IdAppUser:                        number;
+	IdAppUserContext:                 number;
+	AppUserName:                      string;
+	ProfileImageUrl:                  string;
+	ProfileRoundelImageUrl:           string;
+	RecordType:                       string;
+	Name:                             string;
+	LastName:                         string;
+	FirstName:                        string;
+	Email:                            string;
+	PhotoUrl:                         string;
+	TwitterUrl:                       string;
+	FacebookUrl:                      string;
+	LinkedInUrl:                      string;
+	RealtorProfileUrl:                string;
+	GoogleSyncEnabled:                boolean;
+	ExchangeSyncEnabled:              boolean;
+	ExchangeAutoSyncEnabled:          boolean;
+	ExchangeServerSyncEnabled:        boolean;
+	ExchangeServerEmail:              null;
+	ExchangeServerLogin:              null;
+	ExchangeServerPassword:           null;
+	ExchangeServer:                   null;
+	InstagramUrl:                     string;
+	PrimaryEmail:                     string;
+	PrimaryPhone:                     string;
+	SecondaryPhone:                   string;
+	PrimaryPhoneType:                 number;
+	SecondaryPhoneType:               number;
+	MobilePhone:                      string;
+	Website:                          string;
+	LeadRoutingEnabled:               null;
+	IdWebsite:                        number;
+	TemplateHeaderLogo:               string;
+	TemplateHeaderLogoDark:           string;
+	IdNotificationPreference:         number;
+	AgentDecodeSpokenLanguages:       string;
+	DateFormat:                       string;
+	TimeFormat:                       string;
+	SalesGoal:                        null;
+	RentalsGoal:                      null;
+	SalesCommissionGoal:              null;
+	RentalsCommissionGoal:            null;
+	FollowUpSMS:                      boolean;
+	FollowUpEmail:                    boolean;
+	FollowUpCalendar:                 boolean;
+	IncludeMyListingInDailyQuickLook: boolean;
+	ConfluenceHelpEnabled:            boolean;
+	LowResolutionLimit:               number;
+	AuthorizeLogInAs:                 boolean;
+	ReferenceAgentId:                 null;
+	Year:                             number;
+	PAWIdAgent:                       number;
+	AgentTitle:                       string;
+	AgentLogo:                        string;
+	Bio:                              string;
+	SecondaryEmail:                   string;
+	Video:                            any[];
+	ServiceAreas:                     any[];
+	Testimonials:                     any[];
+	Press:                            any[];
+	YoutubeUrl:                       string;
+	VimeoUrl:                         string;
+	PinterestUrl:                     string;
+	Address1:                         string;
+	Address2:                         string;
+	Country:                          string;
+	State:                            string;
+	City:                             string;
+	Neighborhood:                     string;
+	Zip:                              string;
+	UTCOffsetMinutes:                 number;
+	IsEmailSESVerfied:                boolean;
+	IsAffinityAgent:                  boolean;
+	IsBrokerWebsiteVisited:           boolean;
+	IsDataLinkCompleted:              boolean;
+	DoNotResendVerificationEmail:     boolean;
+	DoNotShowPrimaryServiceAreaModel: boolean;
+	AgentAddress:                     string;
+	BrokerName:                       string;
+}
