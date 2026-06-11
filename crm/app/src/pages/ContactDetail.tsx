@@ -54,6 +54,7 @@ import { ListingsTab, PortfolioTab } from './ListingsTab';
 import { ListingsToolbar, type RangeVal } from './ListingsToolbar';
 import EventsTab from '../components/contact/EventsTab';
 import TagsTab from '../components/contact/TagsTab';
+import DealsTab from '../components/contact/DealsTab';
 
 const SOURCE_OPTIONS = [
   'Zillow', 'Referral', 'Website', 'LinkedIn',
@@ -592,8 +593,8 @@ export default function ContactDetail() {
       )}
 
       {/* Tab body */}
-      <div style={(tab === 'listings' || tab === 'portfolio' || tab === 'events' || tab === 'tags' || tab === 'tasks')
-        ? { flex: 1, overflow: 'hidden', padding: 0, display: (tab === 'listings' || tab === 'events' || tab === 'tags' || tab === 'tasks') ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
+      <div style={(tab === 'listings' || tab === 'portfolio' || tab === 'events' || tab === 'tags' || tab === 'tasks' || tab === 'deals')
+        ? { flex: 1, overflow: 'hidden', padding: 0, display: (tab === 'listings' || tab === 'events' || tab === 'tags' || tab === 'tasks' || tab === 'deals') ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
         : { flex: 1, overflow: 'auto', padding: '28px 28px' }}>
         {tab === 'contact' && isGroup && (() => {
           // Force-distinct avatar colors within the group so two
@@ -2192,143 +2193,6 @@ function CampaignsTab({ contactId }: { contactId: string }) {
   );
 }
 
-// ── Deals tab ──────────────────────────────────────────────
-// Loads deals from /api/deals?contactId=... (vDotnetApi). Inline
-// "+ Deal" form creates via POST; trash icon deletes. Stage pills
-// use the .NET API stage names (Prospect / Active / Under Contract /
-// Closed Won / Closed Lost) with colour-coded backgrounds.
-const DEAL_STAGE_COLORS: Record<string, string> = {
-  Prospect: '#64748b', Active: '#3b82f6', 'Under Contract': '#5a52e0',
-  'Closed Won': '#22c55e', 'Closed Lost': '#ef4444',
-};
-const DEAL_STAGES = ['Prospect', 'Active', 'Under Contract', 'Closed Won', 'Closed Lost'];
-
-function DealsTab({ contactId, onToast }: { contactId: string; onToast: (msg: string) => void }) {
-  const qc = useQueryClient();
-  const { data: deals = [], isLoading } = useQuery<ApiDeal[]>({
-    queryKey: ['deals', contactId],
-    queryFn: () => vDotnetApi.getDeals({ contactId, limit: 200 }),
-    enabled: !!contactId,
-  });
-  const [search, setSearch]     = useState('');
-  const [addOpen, setAddOpen]   = useState(false);
-  const [newTitle, setNewTitle] = useState('');
-  const [newStage, setNewStage] = useState('Prospect');
-  const [newValue, setNewValue] = useState('');
-  const [newClose, setNewClose] = useState('');
-
-  const del = async (id: string) => {
-    try {
-      await vDotnetApi.deleteDeal(id);
-      qc.invalidateQueries({ queryKey: ['deals', contactId] });
-    } catch (e) { onToast('Delete failed: ' + (e instanceof Error ? e.message : '')); }
-  };
-
-  const add = async () => {
-    if (!newTitle.trim()) return;
-    const val = newValue ? parseFloat(newValue.replace(/[^0-9.]/g, '')) : null;
-    try {
-      await vDotnetApi.createDeal({ contactId, title: newTitle, stage: newStage, value: val || null, closeDate: newClose || null });
-      qc.invalidateQueries({ queryKey: ['deals', contactId] });
-      setNewTitle(''); setNewStage('Prospect'); setNewValue(''); setNewClose('');
-      setAddOpen(false);
-      onToast('Deal added');
-    } catch (e) { onToast('Add failed: ' + (e instanceof Error ? e.message : '')); }
-  };
-
-  const fmtMoney = (n: number | null): string => n == null ? '—' : '$' + n.toLocaleString();
-  const fmtClose = (d: string | null): string => {
-    if (!d) return '—';
-    const p = d.split('-');
-    return p.length >= 3 ? p[1] + '-' + p[2] + '-' + p[0].slice(2) : d;
-  };
-
-  const filtered = deals.filter((d) => !search || d.title.toLowerCase().includes(search.toLowerCase()));
-
-  const TH: React.CSSProperties = { padding: '10px 14px', fontSize: 11, fontWeight: 600, color: '#94a3b8', background: '#eef1f6', borderBottom: '1px solid #e8eaef', textTransform: 'uppercase', letterSpacing: '.5px', textAlign: 'left', whiteSpace: 'nowrap' };
-  const TD: React.CSSProperties = { padding: '10px 14px', fontSize: 13, borderBottom: '1px solid #e8eaef', verticalAlign: 'middle' };
-
-  if (isLoading) return <div style={{ padding: 24, color: TXTSUB, fontSize: 12 }}>Loading deals…</div>;
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <div style={{ position: 'relative', minWidth: 200 }}>
-          <Ic name="Search" size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', pointerEvents: 'none' }} />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search deals" style={{ paddingLeft: 28, paddingRight: 8, paddingTop: 7, paddingBottom: 7, borderRadius: 5, border: '1px solid #d1d5db', fontSize: 12, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif", width: '100%', background: '#fff' }} />
-        </div>
-        <div style={{ flex: 1 }} />
-        <button className="tbtn on" style={{ height: 28, padding: '0 10px', fontSize: 11, gap: 4 }} onClick={() => setAddOpen(!addOpen)}>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"><line x1="12" y1="4" x2="12" y2="20" /><line x1="4" y1="12" x2="20" y2="12" /></svg>
-          Deal
-        </button>
-      </div>
-      {addOpen && (
-        <div style={{ background: '#fff', border: '1px solid #d4d4e8', borderRadius: 8, padding: '12px 14px', marginBottom: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <input value={newTitle} onChange={(e) => setNewTitle(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') add(); else if (e.key === 'Escape') setAddOpen(false); }}
-            placeholder="Deal title…" autoFocus
-            style={{ flex: '1 1 200px', border: '1px solid #d4d4e8', borderRadius: 5, padding: '6px 10px', fontSize: 13, outline: 'none', color: TXT, fontFamily: "'Open Sans',sans-serif" }} />
-          <select value={newStage} onChange={(e) => setNewStage(e.target.value)}
-            style={{ border: '1px solid #d4d4e8', borderRadius: 5, padding: '6px 10px', fontSize: 12, outline: 'none', color: TXT, fontFamily: "'Open Sans',sans-serif" }}>
-            {DEAL_STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-          <input value={newValue} onChange={(e) => setNewValue(e.target.value)} placeholder="Value ($)"
-            style={{ width: 110, border: '1px solid #d4d4e8', borderRadius: 5, padding: '6px 10px', fontSize: 12, outline: 'none', color: TXT, fontFamily: "'Open Sans',sans-serif" }} />
-          <input type="date" value={newClose} onChange={(e) => setNewClose(e.target.value)}
-            style={{ border: '1px solid #d4d4e8', borderRadius: 5, padding: '6px 10px', fontSize: 12, outline: 'none', color: TXT, fontFamily: "'Open Sans',sans-serif" }} />
-          <button className="tbtn on" style={{ height: 30, padding: '0 12px', fontSize: 12 }} onClick={add}>Add</button>
-          <button className="tbtn" style={{ height: 30, padding: '0 10px', fontSize: 12 }} onClick={() => setAddOpen(false)}>Cancel</button>
-        </div>
-      )}
-      <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
-          <colgroup>
-            <col />
-            <col style={{ width: '13%' }} />
-            <col style={{ width: '18%' }} />
-            <col style={{ width: '14%' }} />
-            <col style={{ width: 80 }} />
-          </colgroup>
-          <thead><tr>
-            <th style={TH}>Title</th>
-            <th style={TH}>Value</th>
-            <th style={TH}>Stage</th>
-            <th style={TH}>Close Date</th>
-            <th style={TH} />
-          </tr></thead>
-          <tbody>
-            {filtered.map((d, i) => {
-              const stageColor = DEAL_STAGE_COLORS[d.stage] ?? '#64748b';
-              return (
-                <tr key={d.id} style={{ background: i % 2 === 0 ? '#fff' : '#f9fafb' }}>
-                  <td style={TD}><span style={{ color: '#5a52e0', fontWeight: 500 }}>{d.title}</span></td>
-                  <td style={{ ...TD, fontSize: 12, fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{fmtMoney(d.value)}</td>
-                  <td style={TD}>
-                    <span style={{ display: 'inline-block', padding: '3px 9px', borderRadius: 12, background: stageColor + '20', color: stageColor, fontSize: 11, fontWeight: 600 }}>{d.stage}</span>
-                  </td>
-                  <td style={{ ...TD, fontSize: 12, color: TXT }}>{fmtClose(d.closeDate)}</td>
-                  <td style={{ ...TD, padding: '10px 10px 10px 4px' }}>
-                    <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                      <Tip text="Delete" pos="top">
-                        <div className="aicon aicon-danger" onClick={() => del(d.id)} style={{ width: 26, height: 26 }}>
-                          <Ic name="Trash" size={11} />
-                        </div>
-                      </Tip>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-            {filtered.length === 0 && (
-              <tr><td colSpan={5} style={{ padding: 40, textAlign: 'center', color: TXTSUB, fontSize: 12 }}>No deals</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
 
 // ── Activity tab ───────────────────────────────────────────
 // Table-layout port of crm/js/detail-page.jsx's activity tab
