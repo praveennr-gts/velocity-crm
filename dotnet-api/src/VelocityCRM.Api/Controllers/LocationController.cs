@@ -29,13 +29,31 @@ public class LocationController(
     private int GetIdWebsite()
     {
         var ws = User.FindFirst("id_website")?.Value;
-        return int.TryParse(ws, out var n) ? n : 170;
+        return int.TryParse(ws, out var n) ? n : 0; // 0 = resolve from DB below
     }
 
     private int GetIdAccountGroup()
     {
         var val = User.FindFirst("id_account_group")?.Value;
-        return int.TryParse(val, out var n) ? n : 170;
+        return int.TryParse(val, out var n) ? n : 0;
+    }
+
+    private async Task<(int IdWebsite, int IdAccountGroup)> ResolveWebsiteAsync()
+    {
+        var ws  = GetIdWebsite();
+        var acg = GetIdAccountGroup();
+        if (ws != 0 && acg != 0) return (ws, acg);
+
+        // JWT predates id_website claim — look up from agents table via sub claim
+        try
+        {
+            using var conn = db.Create();
+            var row = await conn.QueryFirstOrDefaultAsync<(int IdWebsite, int IdAccountGroup)>(
+                "SELECT COALESCE(id_website,0) AS IdWebsite, COALESCE(id_account_group,0) AS IdAccountGroup FROM agents WHERE id = @agentId",
+                new { agentId = GetAgentId() });
+            return (row.IdWebsite > 0 ? row.IdWebsite : 170, row.IdAccountGroup > 0 ? row.IdAccountGroup : 170);
+        }
+        catch { return (170, 170); }
     }
 
     private Guid GetAgentId()
@@ -59,9 +77,8 @@ public class LocationController(
         if (string.IsNullOrWhiteSpace(keyword) || keyword.Length < 2)
             return Ok(new FullLocationSuggestResult());
 
-        var kw         = keyword.Trim();
-        var idWebsite  = GetIdWebsite();
-        var idAccGroup = GetIdAccountGroup();
+        var kw = keyword.Trim();
+        var (idWebsite, idAccGroup) = await ResolveWebsiteAsync();
 
         // 1. DX taxonomy regions (cities, states, etc.)
         var regions = await locationService.SuggestAsync(kw, idWebsite, idAccGroup, ct);
