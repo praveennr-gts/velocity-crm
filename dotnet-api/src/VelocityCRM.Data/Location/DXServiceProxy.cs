@@ -194,9 +194,14 @@ public enum FilterOperator : int
     [EnumMember] And = 1,
 }
 
-// Region SR level constants (matches legacy RegionLevels enum)
+// Region SR level constants.
+// SRLevel in the RESPONSE (RenoRegion.SRLevel) uses 0-6 double values.
+// SrLevels in the REQUEST byte array uses the actual RegionLevels enum integer values
+// from the legacy DX service (confirmed via debugger): 30=City, 50=State, 70=StateGroup,
+// 80=Neighborhood, 40=Country, 90=County, 60=Zip.
 public static class SrLevel
 {
+    // Response SRLevel double values (for grouping returned regions)
     public const double Country      = 0;
     public const double State        = 1;
     public const double City         = 2;
@@ -205,6 +210,6 @@ public static class SrLevel
     public const double StateGroup   = 5;
     public const double Zip          = 6;
 
-    // All levels as byte array for passing to SrLevels field
-    public static readonly byte[] All = [0, 1, 2, 3, 4, 5, 6];
+    // Request SrLevels byte array — actual RegionLevels enum values expected by DX service
+    public static readonly byte[] All = [30, 50, 70, 80, 40, 90, 60];
 }
