@@ -145,14 +145,12 @@ public class LocationController(
             var listingIds = new List<ListingQuickResult>();
             var seenIds    = new HashSet<string>();
 
-            // Address group — listings where address contains the keyword
+            // Address group — ES already filtered by keyword via multi_match on address fields.
+            // No in-memory re-filtering; ES results are already relevant address matches.
             foreach (var doc in addrTask.Result.Items)
             {
                 if (!seenIds.Add(doc.Id ?? "")) continue;
-                var addr     = doc.Address?.Street?.ToLowerInvariant() ?? "";
-                var addrFull = doc.Address?.Full?.ToLowerInvariant() ?? "";
-                if (addr.Contains(kw) || addrFull.Contains(kw))
-                    addresses.Add(ToQuickResult(doc));
+                addresses.Add(ToQuickResult(doc));
             }
 
             // ListingID group — listings where MLS#/idWeb/id contains the keyword
