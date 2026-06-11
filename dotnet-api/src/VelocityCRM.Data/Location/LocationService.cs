@@ -162,23 +162,23 @@ public class LocationService(DbConnectionFactory db, IConfiguration config)
 
     private IRenoDxService BuildDxClient()
     {
-        var endpoint = config["DxService:Endpoint"]
-            ?? "net.tcp://client.dx-production.gabriels.net/RENO/v8.4.2/DXService.svc";
+        // Use HTTP endpoint + BasicHttpBinding (text SOAP) — more reliable DataContract
+        // deserialization than NetTcpBinding binary encoding for complex inheritance chains.
+        var endpoint = config["DxService:HttpEndpoint"]
+            ?? "http://client.dx-production.gabriels.net/RENO/v8.4.2/DXService.svc";
 
-        var binding = new NetTcpBinding(SecurityMode.None)
+        var binding = new BasicHttpBinding(BasicHttpSecurityMode.None)
         {
-            MaxReceivedMessageSize = 1_065_536,
-            MaxBufferSize          = 1_065_536,
+            MaxReceivedMessageSize = 10_000_000,
             MaxBufferPoolSize      = 524_288,
-            MaxConnections         = 10,
             SendTimeout            = TimeSpan.FromMinutes(1),
             ReceiveTimeout         = TimeSpan.FromMinutes(10),
             OpenTimeout            = TimeSpan.FromMinutes(1),
             CloseTimeout           = TimeSpan.FromMinutes(1),
             ReaderQuotas           =
             {
-                MaxDepth              = 32,
-                MaxStringContentLength = 8192,
+                MaxDepth               = 32,
+                MaxStringContentLength = 2_097_152,
                 MaxArrayLength         = 16384,
                 MaxBytesPerRead        = 4096,
                 MaxNameTableCharCount  = 16384,
