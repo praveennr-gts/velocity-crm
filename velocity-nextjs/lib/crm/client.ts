@@ -37,7 +37,7 @@ async function crmFetch(path: string, init: RequestInit = {}): Promise<unknown> 
   if (res.status === 401) {
     let msg = "Unauthorized";
     try { const body = await res.json() as { message?: string }; if (body?.message) msg = body.message; } catch { /* ignore */ }
-    if (token) { useAuth.getState().logout(); if (typeof window !== "undefined") window.location.href = "/Login"; }
+    if (token) { useAuth.getState().logout(); if (typeof window !== "undefined") window.location.href = "/login"; }
     throw new Error(msg);
   }
   if (!res.ok) {
@@ -72,7 +72,7 @@ async function dotnetFetch(path: string, init: RequestInit = {}): Promise<unknow
   if (init.headers) Object.assign(headers, init.headers as Record<string, string>);
   const res = await fetch(DOTNET_BASE() + path, { ...init, headers });
   if (res.status === 401) {
-    if (token) { useAuth.getState().logout(); if (typeof window !== "undefined") window.location.href = "/Login"; }
+    if (token) { useAuth.getState().logout(); if (typeof window !== "undefined") window.location.href = "/login"; }
     throw new Error("Unauthorized");
   }
   if (!res.ok) {
@@ -112,7 +112,7 @@ export const vDotnetApi = {
     dotnetFetch("/api/contacts", { method: "POST", body: JSON.stringify(data) }) as Promise<ApiContactRecord>,
   deleteContact: (id: string) =>
     dotnetFetch(`/api/contacts/${encodeURIComponent(id)}`, { method: "DELETE" }),
-  getListings: async (params: { view?: string; from?: number; to?: number; keyword?: string; status?: string; priceMin?: number; priceMax?: number; beds?: number; propertyType?: string; } = {}): Promise<{ status: boolean; data?: { totalListingCount: number; listings: unknown[] } }> => {
+  getListings: async (params: { view?: string; from?: number; to?: number; keyword?: string; status?: string; location?: string; priceMin?: number; priceMax?: number; beds?: number; bathsMin?: number; propertyType?: string; sqftMin?: number; sqftMax?: number; acresMin?: number; acresMax?: number; amenities?: string; } = {}): Promise<{ status: boolean; data?: { totalListingCount: number; listings: unknown[] } }> => {
     const qs = new URLSearchParams();
     if (params.view)         qs.set("view",         params.view);
     if (params.from != null) qs.set("from",         String(params.from));
@@ -123,11 +123,20 @@ export const vDotnetApi = {
     if (params.priceMax)     qs.set("priceMax",     String(params.priceMax));
     if (params.beds)         qs.set("beds",         String(params.beds));
     if (params.propertyType) qs.set("propertyType", params.propertyType);
+    if (params.bathsMin)     qs.set("bathsMin",     String(params.bathsMin));
+    if (params.sqftMin)      qs.set("sqftMin",      String(params.sqftMin));
+    if (params.sqftMax)      qs.set("sqftMax",      String(params.sqftMax));
+    if (params.acresMin)     qs.set("acresMin",     String(params.acresMin));
+    if (params.acresMax)     qs.set("acresMax",     String(params.acresMax));
+    if (params.amenities)    qs.set("amenities",    params.amenities);
+    if (params.location)     qs.set("location",     params.location);
     return dotnetFetch(`/api/listings${qs.toString() ? "?" + qs.toString() : ""}`) as Promise<{ status: boolean; data?: { totalListingCount: number; listings: unknown[] } }>;
   },
   getListing: (id: string) => dotnetFetch(`/api/listings/${encodeURIComponent(id)}`),
   getListingSearchFilters: () => dotnetFetch("/api/listings/search-filters"),
-  getTasks: async (params: { contactId?: string; limit?: number } = {}): Promise<ApiTask[]> => {
+﻿  // Location autocomplete — mirrors StatsHandler GetFullLocationSuggestGrouped.
+  getLocationSuggest: (keyword: string, includeAgent = false) =>
+    dotnetFetch(`/api/location/suggest?keyword=${encodeURIComponent(keyword)}&includeAgent=${includeAgent}`),  getTasks: async (params: { contactId?: string; limit?: number } = {}): Promise<ApiTask[]> => {
     const qs = new URLSearchParams();
     if (params.contactId) qs.set("contactId", params.contactId);
     if (params.limit)     qs.set("limit", String(params.limit));
