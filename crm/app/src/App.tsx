@@ -11,6 +11,7 @@ import Inbox from './pages/Inbox';
 import Calendar from './pages/Calendar';
 import Login from './pages/Login';
 import { useAuth } from './store/auth';
+import { ProviderProvider } from './store/provider';
 import './api/client';   // installs window.vApi etc. on load
 
 // Internal routing. The original app handled this with state (top-nav
@@ -35,6 +36,7 @@ function Shell({ children, title, hideToolbar }: { children: React.ReactNode; ti
 
 export default function App() {
   return (
+    <ProviderProvider>
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/"          element={<Protected><Shell title="Dashboard"><Dashboard /></Shell></Protected>} />
@@ -47,7 +49,7 @@ export default function App() {
       <Route path="/marketing"        element={<Navigate to="/marketing/social" replace />} />
       <Route path="/marketing/social" element={<Protected><Shell title="Social Media"><SocialMarketing /></Shell></Protected>} />
       <Route path="/marketing/video" element={<Protected><Shell title="Video Production"><Placeholder name="Video Production" description="Produce listing videos and publish them to YouTube, with automatic embedding on the website listing detail pages." noLegacy /></Shell></Protected>} />
-      <Route path="/marketing/campaigns" element={<Protected><Shell title="Email Campaigns"><Placeholder name="Email Campaigns" description="Email drip sequences and nurture campaigns to your sphere and leads." noLegacy /></Shell></Protected>} />
+      <Route path="/marketing/automation" element={<Protected><Shell title="Automation"><Placeholder name="Automation" description="Automate follow-up activities — trigger tasks, reminders, and outreach based on contact status, timelines, and key events." noLegacy /></Shell></Protected>} />
       <Route path="/websites"         element={<Protected><Shell title="Websites"><Placeholder name="Websites" description="Agent website + property websites. Templates, domains, and live previews." /></Shell></Protected>} />
       <Route path="/listings"    element={<Protected><Shell title="Listings"><Listings /></Shell></Protected>} />
       <Route path="/listings/search" element={<Protected><Shell title="MLS Search"><Placeholder name="MLS Search" description="Search the full MLS and save searches — beyond your own listings." noLegacy /></Shell></Protected>} />
@@ -57,6 +59,7 @@ export default function App() {
       <Route path="/help"             element={<Protected><Shell title="Help"><Placeholder name="Help" description="Documentation, support, and the in-app tour." /></Shell></Protected>} />
       <Route path="*"                 element={<Navigate to="/" replace />} />
     </Routes>
+    </ProviderProvider>
   );
 }
 

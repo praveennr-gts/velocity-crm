@@ -55,6 +55,7 @@ export interface GridViewProps {
   allTags: string[];
   onUpdateTags: (id: string, tags: string[]) => void;
   onAddTag: (t: string) => void;
+  onDeleteTag: (t: string) => void;
   onQuickAction: (c: ContactRow, key: QuickActionKey) => void;
   onEdit: (c: ContactRow) => void;
   onDelete: (c: ContactRow) => void;
@@ -87,7 +88,7 @@ export function GridCard(props: GridCardProps) {
     contact: c, activities, sel, togSel, onViewContact, onViewPerson,
     statuses, onChangeStatus, typeOptions, onUpdateTypes, onManageTypes,
     sourceOptions, onUpdateSource, onManageSource,
-    allTags, onUpdateTags, onAddTag, onQuickAction, onEdit, onDelete,
+    allTags, onUpdateTags, onAddTag, onDeleteTag, onQuickAction, onEdit, onDelete,
     peopleOpen, setPeopleOpen, peopleRef,
     hideAvatar, draggable, onCardDragStart, cardClass, pipeline,
   } = props;
@@ -126,7 +127,7 @@ export function GridCard(props: GridCardProps) {
   const actionBtns = (
     <>
       <QuickActions contact={c} onAction={(ct, key) => onQuickAction(ct, key)} />
-      <TagIconBtn contact={c as { id: string; tags?: string[] }} allTags={allTags} onUpdate={onUpdateTags} onAddTag={onAddTag} />
+      <TagIconBtn contact={c as { id: string; tags?: string[]; name?: string; company?: string }} allTags={allTags} onUpdate={onUpdateTags} onAddTag={onAddTag} onDeleteTag={onDeleteTag} contactName={dispName} />
       <Tip text="Edit" pos="top" portal><button className="aicon" onClick={() => onEdit(c)}><Ic name="Edit" size={13} /></button></Tip>
       <Tip text="Delete" pos="top" portal><button className="aicon aicon-danger" onClick={() => onDelete(c)}><Ic name="Trash" size={13} /></button></Tip>
     </>
@@ -136,13 +137,18 @@ export function GridCard(props: GridCardProps) {
   // + gap (6) + text (11.5px/#64748b) so its icon sits under the phone icon and
   // its date under the phone number.
   const lastActionEl = (
-    <span
-      className={la ? 'gc-la' : undefined}
-      onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as QuickActionKey); }}
-      style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#64748b', overflow: 'hidden', cursor: la ? 'pointer' : 'default', transition: 'color .15s' }}>
-      <span className="la-ic" style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0, color: '#b0b8c4', transition: 'color .15s' }}><ActIc type={la ? la.t : 'Created'} size={13} style={{ color: 'currentColor' }} /></span>
-      <span style={{ flexShrink: 0 }}>{la ? fmtD(la.d) : fmtD(cCreated || cLastContact || '')}</span>
-      <span className="la-sub" style={{ color: TXTSUB, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{la ? (la.sub || la.t) : 'Created'}</span>
+    // Outer span is the flex slot (keeps column alignment); the inner span is
+    // the actual hotspot, sized to its content so the rest of the slot stays
+    // free for drag-and-drop.
+    <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', overflow: 'hidden' }}>
+      <span
+        className={la ? 'gc-la' : undefined}
+        onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as QuickActionKey); }}
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%', fontSize: 11.5, color: '#64748b', overflow: 'hidden', cursor: la ? 'pointer' : 'inherit', transition: 'color .15s', padding: '9px 0', margin: '-9px 0' }}>
+        <span className="la-ic" style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0, color: '#b0b8c4', transition: 'color .15s' }}><ActIc type={la ? la.t : 'Created'} size={13} style={{ color: 'currentColor' }} /></span>
+        <span style={{ flexShrink: 0 }}>{la ? fmtD(la.d) : fmtD(cCreated || cLastContact || '')}</span>
+        <span className="la-sub" style={{ color: TXTSUB, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{la ? (la.sub || la.t) : 'Created'}</span>
+      </span>
     </span>
   );
 
@@ -185,20 +191,19 @@ export function GridCard(props: GridCardProps) {
       data-card-id={c.id}
       draggable={draggable}
       onDragStart={onCardDragStart}
+      // Rest cursor (move) comes from CSS; on press we add .gc-grabbing so the
+      // closed-hand shows (inline cursor would override the press state, and
+      // :active is unreliable on draggable elements).
+      onMouseDown={draggable ? (e) => e.currentTarget.classList.add('gc-grabbing') : undefined}
+      onMouseUp={draggable ? (e) => e.currentTarget.classList.remove('gc-grabbing') : undefined}
+      onMouseLeave={draggable ? (e) => e.currentTarget.classList.remove('gc-grabbing') : undefined}
+      onDragEnd={draggable ? (e) => e.currentTarget.classList.remove('gc-grabbing') : undefined}
       style={isSel ? { outline: '2px solid var(--primary)', outlineOffset: -2 } : undefined}
     >
       <div className="gc-top">
         {!hideAvatar && (
-        <div className={'sel-av' + (isSel ? ' sel-on' : '')}
-             onClick={(e) => { e.stopPropagation(); togSel && togSel(c.id); }}
-             style={{ position: 'relative', width: 36, height: 36, flexShrink: 0, cursor: 'pointer' }}>
+        <div style={{ width: 36, height: 36, flexShrink: 0 }}>
           <AV name={dispName} size={36} />
-          <div className="sel-chk" style={{
-            position: 'absolute', inset: 0, borderRadius: '50%', background: 'var(--primary)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <Ic name="Check" size={16} strokeWidth={3} style={{ color: '#fff' }} />
-          </div>
         </div>
         )}
         <div style={{ flex: 1, minWidth: 0, ...(pipeline ? { display: 'flex', gap: 10, alignItems: 'stretch' } : {}) }}>
@@ -206,6 +211,7 @@ export function GridCard(props: GridCardProps) {
               positions correctly; the text column sits to its right. */}
           {gutterEl}
           <div style={{ minWidth: 0, ...(pipeline ? { flex: 1, position: 'relative' } : {}) }}>
+            <div className="gc-idblock">
             <div className="gc-name" style={{ display: 'flex', alignItems: 'center', gap: 2, lineHeight: 1.3, ...(pipeline ? { position: 'relative' } : {}) }}>
               <span className="cname-name" onClick={() => onViewContact(c)} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, transition: 'color .12s', cursor: 'pointer' }}>{dispName}</span>
               {isGroup && (
@@ -219,19 +225,16 @@ export function GridCard(props: GridCardProps) {
                 </span>
               )}
             </div>
-            {pipeline ? (
-              <div className="gc-email" style={{ lineHeight: 1.3, marginTop: 2 }}>
-                <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dispSub}</span>
-              </div>
-            ) : (
-              <div className="gc-email" style={{ lineHeight: 1.3 }}>{dispSub}</div>
-            )}
+            <div className="gc-email" style={{ lineHeight: 1.3, ...(pipeline ? { marginTop: 2 } : {}) }}>
+              <span onClick={() => dispSub && onViewContact(c)} style={{ display: 'inline-block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'bottom', cursor: dispSub ? 'pointer' : 'inherit' }}>{dispSub}</span>
+            </div>
+            </div>{/* /gc-idblock */}
             {/* Pipeline action cluster — absolutely positioned over the name+email
                 block, vertically centered between the card top and the divider.
                 Lives here (not inside .gc-name) so the 24px buttons + hover grow
                 aren't clipped by .gc-name's overflow:hidden. The left fade-mask
                 gradient handles long names/emails on hover. */}
-            {pipeline && <div className="gc-actions gc-actions-bare" onClick={stop} style={{ position: 'absolute', left: 'calc(50% - 33px)', top: 0, bottom: 0, display: 'flex', alignItems: 'center' }}>{actionBtns}</div>}
+            {pipeline && <div className="gc-actions gc-actions-bare" onClick={stop} style={{ position: 'absolute', left: 'round(calc(50% - 37px), 1px)', top: 0, bottom: 0, display: 'flex', alignItems: 'center' }}>{actionBtns}</div>}
             {/* Pipeline select check — styled like an action icon (bare grey 14px
                 check), right-aligned on the same icon row. Reveals on card hover;
                 grey ring on its own hover; filled purple + white check when selected. */}
@@ -299,7 +302,7 @@ export function GridCard(props: GridCardProps) {
           omits it — Last Action moved into the Status slot, actions to the
           name row. */}
       {!pipeline && (
-      <div className="gc-footer">
+      <div className="gc-footer" style={{ position: 'relative' }}>
         <span
           style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, lineHeight: 1, color: TXT, minWidth: 0, overflow: 'hidden', cursor: la ? 'pointer' : 'default' }}
           onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as QuickActionKey); }}
@@ -319,7 +322,12 @@ export function GridCard(props: GridCardProps) {
                 <span className="la-sub" style={{ color: TXTSUB, lineHeight: 1 }}>Created</span>
               </>}
         </span>
-        <div className="gc-actions" onClick={stop}>{actionBtns}</div>
+        <div className="gc-actions gc-actions-bare" onClick={stop} style={{ position: 'absolute', left: 'round(calc(50% - 25px), 1px)', top: 8, bottom: 0, display: 'flex', alignItems: 'center' }}>{actionBtns}</div>
+        <div className={'gc-selcheck' + (isSel ? ' on' : '')} onClick={(e) => { e.stopPropagation(); togSel && togSel(c.id); }} style={{ position: 'absolute', right: 0, top: 8, bottom: 0, display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+          <span className="gc-selcheck-btn" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, borderRadius: '50%' }}>
+            <Ic name="Check" size={14} strokeWidth={3} />
+          </span>
+        </div>
       </div>
       )}
     </div>

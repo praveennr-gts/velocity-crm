@@ -7,6 +7,17 @@
     <title>Velocity CRM</title>
     <!-- Open Sans — same load as the original app. Identical font metrics. -->
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+    <!-- Email-provider OAuth (real Google/Microsoft sync), ported from port 8000.
+         Libs first, then config (client IDs/scopes), then the providers, then the
+         facade — all attach to window before the React app boots. -->
+    <script src="https://unpkg.com/@azure/msal-browser@2.38.3/lib/msal-browser.js"></script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="https://apis.google.com/js/api.js"></script>
+    <script src="/oauth/config.js"></script>
+    <script src="/oauth/gmail.js"></script>
+    <script src="/oauth/outlook.js"></script>
+    <script src="/oauth/email-provider.js"></script>
   </head>
   <body>
     <div id="root"></div>

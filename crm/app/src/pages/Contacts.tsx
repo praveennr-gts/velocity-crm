@@ -66,6 +66,7 @@ import { TXT, TXTSUB, TXTNAME, STATUSES, ACTIVE_STATUSES, TYPES, COL_PAD, ACT_TY
 import { fmtD, daysSince, snapScore } from '../lib/helpers';
 import { useDrop } from '../lib/useDrop';
 import { vApi, vDotnetApi } from '../api/client';
+import { useProvider } from '../store/provider';
 import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_SYNC_CONTACTS, SEED_DISMISSED_CONTACTS } from '../lib/seedData';
 import type { ContactRow, ActivityMap, ActivityRow } from '../components/dashboard/ScheduleSection';
 
@@ -158,7 +159,7 @@ export function useContactsData() {
   });
 }
 
-type SortKey = 'name' | 'phone' | 'status' | 'type' | 'source' | 'lastContact';
+type SortKey = 'name' | 'status' | 'type' | 'source' | 'lastContact';
 
 export default function Contacts() {
   const navigate = useNavigate();
@@ -213,7 +214,7 @@ export default function Contacts() {
   useEffect(() => { if (view === 'sync') return; try { localStorage.setItem('velocity:contactsLastView', view); } catch { /* ignore */ } }, [view]);
   const search = sp.get('q') || '';
   const setSearch = (v: string) => update({ q: v || null, page: null });
-  const SORT_KEYS: readonly SortKey[] = ['name', 'phone', 'status', 'type', 'source', 'lastContact'];
+  const SORT_KEYS: readonly SortKey[] = ['name', 'status', 'type', 'source', 'lastContact'];
   const sortKey: SortKey = SORT_KEYS.includes((sp.get('sort') || '') as SortKey) ? (sp.get('sort') as SortKey) : 'name';
   const sortDir: 'asc' | 'desc' = sp.get('dir') === 'desc' ? 'desc' : 'asc';
   const page = Math.max(1, parseInt(sp.get('page') || '1', 10) || 1);
@@ -321,6 +322,17 @@ export default function Contacts() {
         status: r.status, types: r.types, source: r.source,
         lastContact: new Date().toISOString().slice(0, 10),
       } as ContactRow, ...p]);
+      // Added from the Sync view → also drop it into the matching kanban column
+      // so the add has visible feedback there. Sync columns are Contacts(General)
+      // / Warm / Hot / Cold / Closed; any other status (New, Inactive, none)
+      // falls back to the Contacts column.
+      if (view === 'sync') {
+        const syncStatus = ['Warm', 'Hot', 'Cold', 'Closed'].includes(r.status || '') ? (r.status as string) : '';
+        setImportedSync((p) => [{
+          id: newId, ...r.person,
+          status: syncStatus, types: r.types, source: r.source, displayAs: r.displayAs,
+        } as unknown as SyncContact, ...p]);
+      }
       setToastMsg('Contact created');
       setFormModal(null);
       try {
@@ -522,8 +534,12 @@ export default function Contacts() {
   // impSync, createDraftImport/commitDraftImport, disSync/restoreSync/delSync,
   // mergeSync, the detailed-import edit-modal flow) but mutate local React state
   // instead of calling the provider API.
-  const emailUser = { provider: 'gmail' };
-  const providerLabel = emailUser.provider === 'gmail' ? 'Google' : 'Microsoft 365';
+  const { emailUser, disconnect, openConnect } = useProvider();
+  const providerLabel = emailUser?.provider === 'microsoft365' ? 'Microsoft 365' : 'Google';
+  // Open the Connect modal when arriving at the Sync view while disconnected
+  // (an explicit "I want to sync" intent). Keyed on the view transition — not
+  // on emailUser — so disconnecting while already here does NOT re-prompt.
+  useEffect(() => { if (view === 'sync' && !emailUser) openConnect(); }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
   const [syncMode, setSyncMode] = useState<string>(() => {
     try { const v = localStorage.getItem('syncMode'); return v && v !== 'bulk' && ['quick', 'fast', 'detailed'].includes(v) ? v : 'quick'; } catch { return 'quick'; }
   });
@@ -536,8 +552,11 @@ export default function Contacts() {
   const [showDismissed, setShowDismissed] = useState(false);
   const toggleDismissed = () => setShowDismissed((v) => !v);
   // Live seed state: the rail + dismissed set + imported (kanban) contacts.
-  const [syncSeed, setSyncSeed] = useState<SyncContact[]>(SEED_SYNC_CONTACTS);
-  const [dismissedSeed, setDismissedSeed] = useState<SyncContact[]>(SEED_DISMISSED_CONTACTS);
+  // When a provider is connected, start empty and let the live pull fill the
+  // rail (never show demo contacts to a connected user). The demo seed is only
+  // for the disconnected/demo experience.
+  const [syncSeed, setSyncSeed] = useState<SyncContact[]>(() => emailUser ? [] : SEED_SYNC_CONTACTS);
+  const [dismissedSeed, setDismissedSeed] = useState<SyncContact[]>(() => emailUser ? [] : SEED_DISMISSED_CONTACTS);
   const [importedSync, setImportedSync] = useState<SyncContact[]>([]);
   const [draftImport, setDraftImport] = useState<SyncContact | null>(null);
   const draftImportRef = useRef<SyncContact | null>(null);
@@ -547,6 +566,56 @@ export default function Contacts() {
   const pendingImportRef = useRef<string | null>(null);
   const [syncEditModal, setSyncEditModal] = useState<SyncContact | null>(null);
   const [syncEditAnchor, setSyncEditAnchor] = useState<number | null>(null);
+
+  // ── Live provider pull ─────────────────────────────────────
+  // When a provider is connected, pull the real contacts (Google People API
+  // via window.emailProvider) into the Synced rail, replacing the demo seed.
+  // Deduped against contacts already in the CRM (by resourceName / email /
+  // phone, walking sub-people too) — mirrors contacts-page.jsx doSyncContacts.
+  const syncPulledRef = useRef(false);
+  useEffect(() => { syncPulledRef.current = false; }, [emailUser]);
+  // `manual` = user clicked "Sync Now" → show success/failure feedback. The
+  // background auto-pull (manual=false) fails SILENTLY: it just keeps the
+  // last-pulled rail, so a transient/expired-token hiccup doesn't pop an
+  // alarming toast when you simply land on the sync view.
+  const doSyncContacts = async (manual = false) => {
+    const ep = (window as unknown as { emailProvider?: { fetchContacts?: (o: { pageSize?: number }) => Promise<{ contacts?: SyncContact[] }> } }).emailProvider;
+    if (!emailUser || !ep?.fetchContacts) return;
+    try {
+      const res = await ep.fetchContacts({ pageSize: 100 });
+      const pulled = (res?.contacts || []) as SyncContact[];
+      const emails = new Set<string>(); const phones = new Set<string>(); const rns = new Set<string>();
+      (contacts as Array<Record<string, unknown>>).forEach((c) => {
+        const em = c.email as string | undefined; if (em) emails.add(em.toLowerCase());
+        const p1 = c.phone1 as string | undefined; if (p1) phones.add(p1);
+        const rn = c.resourceName as string | undefined; if (rn) rns.add(rn);
+        ((c.people as Array<Record<string, unknown>> | undefined) || []).forEach((pp) => {
+          const pe = pp.email as string | undefined; if (pe) emails.add(pe.toLowerCase());
+          const pr = pp.resourceName as string | undefined; if (pr) rns.add(pr);
+        });
+      });
+      const filtered = pulled.filter((p) => {
+        if (p.resourceName && rns.has(p.resourceName)) return false;
+        if (p.email && emails.has(String(p.email).toLowerCase())) return false;
+        if (p.phone1 && phones.has(p.phone1)) return false;
+        return true;
+      });
+      setSyncSeed(filtered);
+      if (manual) setToastMsg('Contacts up to date');
+    } catch (e) {
+      console.error('[sync] provider pull failed', e);
+      if (manual) setToastMsg('Sync failed — try reconnecting your provider');
+    }
+  };
+  // Pull once when arriving at the Sync view while connected (re-armed on
+  // connect/disconnect via syncPulledRef).
+  useEffect(() => {
+    if (view === 'sync' && emailUser && !syncPulledRef.current) {
+      syncPulledRef.current = true;
+      doSyncContacts();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, emailUser]);
 
   const genId = () => (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : ('c_' + Math.random().toString(36).slice(2));
   // buildSyncContact — mirror of contacts-page.jsx line 554. Builds a CRM
@@ -633,10 +702,22 @@ export default function Contacts() {
     seenSyncIdsRef.current.delete(id);
     seenDismissedIdsRef.current.delete(id);
   };
-  // Delete-from-provider (irreversible) — drop from rail + dismissed entirely.
+  // Delete-from-provider (irreversible) — remove from the provider (Google),
+  // then drop from rail + dismissed. Optimistic local removal; on provider
+  // failure we surface a toast (the card is already gone locally, but a re-sync
+  // would bring it back since it still exists upstream).
   const delSync = (id: string) => {
+    const card = syncSeed.find((s) => s.id === id) || dismissedSeed.find((s) => s.id === id);
+    const rn = card && (card.resourceName as string | undefined);
     setSyncSeed((p) => p.filter((s) => s.id !== id));
     setDismissedSeed((p) => p.filter((s) => s.id !== id));
+    if (rn) {
+      const ep = (window as unknown as { emailProvider?: { deleteContact?: (rn: string) => Promise<unknown> } }).emailProvider;
+      ep?.deleteContact?.(rn).catch((e: unknown) => {
+        console.error('[sync] delete from provider failed', e);
+        setToastMsg('Delete from provider failed — it may reappear on next sync');
+      });
+    }
   };
   const delSyncCrm = (id: string) => setImportedSync((p) => p.filter((c) => c.id !== id));
   // Kanban-card delete / transfer-primary (DeleteContactModal result). A
@@ -764,7 +845,6 @@ export default function Contacts() {
       const get = (c: ContactRow): string => {
         switch (sortKey) {
           case 'name': return (c.displayAs === 'company' && c.company ? c.company : c.name || '').toLowerCase();
-          case 'phone': return ((c as { phone1?: string }).phone1 || '').toLowerCase();
           case 'status': return ((c as { status?: string }).status || '').toLowerCase();
           case 'type': return ((c as { types?: string[] }).types || []).join(',').toLowerCase();
           case 'source': return ((c as { source?: string }).source || '').toLowerCase();
@@ -961,6 +1041,7 @@ export default function Contacts() {
               </div>
             </div>
           </div>
+          {emailUser ? (
           <div className="fdd" ref={provRef}>
             <div className={'ftrig' + (provOpen ? ' open' : '')} onClick={() => setProvOpen(!provOpen)}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
@@ -971,8 +1052,18 @@ export default function Contacts() {
               </div>
               <Ic name="ChevronDown" size={13} style={{ color: '#94a3b8', flexShrink: 0 }} />
             </div>
-            {provOpen && <div className="fmenu"><div className="fopt" style={{ color: TXT }} onClick={() => setProvOpen(false)}>Switch Provider</div><div className="fopt" style={{ color: 'var(--danger)' }} onClick={() => setProvOpen(false)}>Disconnect</div></div>}
+            {provOpen && <div className="fmenu"><div className="fopt" style={{ color: TXT }} onClick={() => { setProvOpen(false); openConnect(); }}>Switch Provider</div><div className="fopt" style={{ color: 'var(--danger)' }} onClick={() => { setProvOpen(false); disconnect(); }}>Disconnect</div></div>}
           </div>
+          ) : (
+          <div className="fdd">
+            <div className="ftrig" onClick={openConnect}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
+                <Ic name="Globe" size={14} style={{ color: 'var(--icon-indigo)' }} />
+                <span style={{ fontSize: 12, color: 'var(--primary)', whiteSpace: 'nowrap', fontWeight: 600 }}>Connect</span>
+              </div>
+            </div>
+          </div>
+          )}
         </div>
       </div>
       )}
@@ -991,7 +1082,7 @@ export default function Contacts() {
           </span>;
         })()}</div>
         <div style={{ width: 200, display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-          <Tip text="Sync Now" pos="top"><button className="vbtn" onClick={() => setToastMsg('Contacts Up to Date')}><Ic name="Sync" size={13} /></button></Tip>
+          <Tip text="Sync Now" pos="top"><button className="vbtn" onClick={() => { if (emailUser) doSyncContacts(true); else openConnect(); }}><Ic name="Sync" size={13} /></button></Tip>
           <Tip text="Add Contact" pos="top"><button className="vbtn on vbtn-add" onClick={() => setFormModal({ mode: 'create' })}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg></button></Tip>
         </div>
       </div>
@@ -1063,6 +1154,7 @@ export default function Contacts() {
             allTags={allTags}
             onUpdateTags={updateTagsForContact}
             onAddTag={addTag}
+            onDeleteTag={delTag}
             onQuickAction={onQuickAction}
             onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
             onDelete={(c) => setDelContact(c)}
@@ -1093,6 +1185,7 @@ export default function Contacts() {
             allTags={allTags}
             onUpdateTags={updateTagsForContact}
             onAddTag={addTag}
+            onDeleteTag={delTag}
             onQuickAction={onQuickAction}
             onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
             onDelete={(c) => setDelContact(c)}
@@ -1134,7 +1227,7 @@ export default function Contacts() {
                 </div>
               </th>
               <SH label="Name" k="name" w={COL_NAME} />
-              <SH label="Phone" k="phone" />
+              <th style={{ ...TH, width: COL_REST, paddingLeft: COL_PAD, cursor: 'default', userSelect: 'none' }}><div style={{ display: 'flex', alignItems: 'center' }}>Phone</div></th>
               <SH label="Status" k="status" pl={16} />
               <SH label="Type" k="type" pl={16} />
               <SH label="Source" k="source" pl={16} />
@@ -1310,10 +1403,12 @@ export default function Contacts() {
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
                         <QuickActions contact={c} onAction={onQuickAction} />
                         <TagIconBtn
-                          contact={c as { id: string; tags?: string[] }}
+                          contact={c as { id: string; tags?: string[]; name?: string; company?: string }}
                           allTags={allTags}
                           onUpdate={updateTagsForContact}
                           onAddTag={addTag}
+                          onDeleteTag={delTag}
+                          contactName={dispName}
                         />
                         <Tip text="Edit" pos="top">
                           <button className="aicon" onClick={() => setFormModal({ mode: 'edit', contact: c })}>

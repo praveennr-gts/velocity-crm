@@ -61,6 +61,17 @@ export const DD_WRAP_OPEN: React.CSSProperties = {
 };
 export const TINT = '#f5f6ff';
 
+// Per-column card cap before the "Show N more" footer appears, for the
+// kanban STATUS columns in both ClientBoard (Active Clients) and SyncBoard.
+// Single source of truth so both boards stay in sync. (8000 used 15.)
+export const KANBAN_COLUMN_LIMIT = 10;
+
+// Synced rail (the left "Synced" column of pulled provider contacts) initial
+// display count + "Load More" chunk size — a CLIENT-SIDE cap, independent of
+// the provider fetch batch (pageSize 100). Mirrors 8000's RECENT_PAGE_SIZE.
+// 8000 used 50; set to 10 for footer testing.
+export const SYNC_RAIL_PAGE_SIZE = 10;
+
 // ── Sync board config ──────────────────────────────────────
 export const KB_COLS = ['New', 'Warm', 'Hot', 'Cold', 'Closed'] as const;
 export const KB_SORTS = [

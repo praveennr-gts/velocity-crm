@@ -1,0 +1,66 @@
+# Contact Sync — Backend Handoff (for Jeya)
+
+**Status:** the new app (`crm/app`, :5174) has a **fully working client-side reference** of provider contact sync — real Google login, live contact pull, import/dismiss/merge, and push-back — reusing the exact provider layer from the legacy app (:8000). This doc explains what runs client-side today and **what must move server-side / be hardened for production.**
+
+---
+
+## 1. What's implemented & working (client-side)
+
+| Capability | How | Where |
+|---|---|---|
+| OAuth login (Google) | Google Identity Services token client (popup) | `public/oauth/gmail.js`, `config.js` |
+| OAuth login (Microsoft) | MSAL popup (mail/calendar only — **no contacts**) | `public/oauth/outlook.js` |
+| Provider facade | `window.emailProvider` (connect/disconnect/fetchContacts/…) | `public/oauth/email-provider.js` |
+| Connect modal + open logic | first-run once / silent reconnect / Sync-click | `src/components/modals/ConnectProviderModal.tsx`, `src/store/provider.tsx` |
+| Live contact pull | People API `people/me/connections` → Synced rail | `src/pages/Contacts.tsx` `doSyncContacts()` |
+| Dedupe vs CRM | by resourceName / email / phone (+ sub-people) | `doSyncContacts()` |
+| Import / dismiss / merge / push-back | drag-to-import, create/update to People API | `Contacts.tsx`, `SyncBoard.tsx` |
+
+The provider files (`config.js`, `gmail.js`, `outlook.js`, `email-provider.js`) are **copied verbatim from `crm/js`** into `crm/app/public/oauth/` and loaded via `<script>` in `index.html` alongside GIS / MSAL / gapi. This is intentional for a faithful reference — **rewrite to TS modules for production** if desired.
+
+---
+
+## 2. Console config required (done for dev, repeat for prod)
+
+- **Google Cloud Console** → OAuth client `775400406570-…` → *Authorized JavaScript origins*: add each origin (`http://localhost:5174` added for dev; add the **production domain** for prod). Gmail API + People API must be enabled.
+- **Azure AD** → app `a999d792-…` → Authentication → SPA redirect URI: add origins (only needed if Microsoft mail/calendar is used).
+- Client IDs/scopes live in `public/oauth/config.js` — **move to env-based config per environment** for prod.
+
+---
+
+## 3. Production hardening — the real backend work
+
+### 3a. Token storage & refresh ⚠️ (biggest item)
+- **Today:** GIS gives a **short-lived access token** (~1h) cached in `localStorage` (`gmailToken`/`gmailExpiry`); silent refresh works only while the tab is open. MSAL caches in `localStorage` too.
+- **Problem:** no **refresh token** → no background/offline sync; tokens in `localStorage` are XSS-exposed.
+- **Prod:** server-side **OAuth auth-code flow** → store **refresh tokens server-side** (encrypted), mint short-lived access tokens, never expose long-lived secrets to the browser. This is the prerequisite for everything below.
+
+### 3b. Background / scheduled sync
+- **Today:** pull happens only when the user opens the Sync view or hits "Sync Now."
+- **Prod:** a **server-side worker** (cron/queue) that periodically pulls each connected agent's contacts using stored refresh tokens, so the CRM stays current when no one's looking. Use People API **`syncToken`** for incremental sync (we currently full-pull first 100).
+
+### 3c. Dismissed blocklist persistence
+- **Today:** dismissed contacts live in **React state only** (lost on reload). The legacy app persisted via `vApi` `/dismissed` (server source of truth).
+- **Prod:** wire dismiss/restore to the `/dismissed` API so dismissals survive reload + sync across devices, and the server filters them out of pulls. (See `docs/SYNC_HELP_NOTES.md` for the canonical semantics.)
+
+### 3d. Pagination & scale
+- **Today:** first 100 contacts (`fetchContacts({ pageSize: 100 })`).
+- **Prod:** full pagination via `nextPageToken`, incremental `syncToken`, and 429/quota handling (People API limits).
+
+### 3e. Two-way push & conflict resolution
+- **Today:** create / update / **delete** to Google all work client-side (delete via People API `:deleteContact`, added in `public/oauth/gmail.js` → `gmailDeleteContact`; also add it to the canonical `crm/js/gmail.js` when syncing the provider layer). No conflict resolution.
+- **Prod:** server-side push with conflict rules, and handle the **auth-failure mode** noted in `CLAUDE.md` (`withResourceName: 0` → push silently failing).
+
+### 3f. Microsoft 365 contacts
+- **Not implemented** anywhere (legacy included) — MS is mail/calendar only. To support: add Graph scope `People.Read`/`Contacts.ReadWrite` and map `/me/contacts` in `outlook.js`.
+
+### 3g. Google OAuth verification ⚠️
+- Scopes requested include **restricted/sensitive** ones (`gmail.readonly`, `gmail.send`, `contacts`, `calendar.events`). For production (outside test users), Google requires **OAuth app verification + a CASA security assessment** for restricted scopes. This is a lead-time item — flag early.
+
+---
+
+## 4. How to run the reference
+1. Connect: click the avatar → **Connect to sync**, or open the Sync Contacts view (auto-prompts). Pick **Google** → real Google login.
+2. After login, the **Synced rail fills with your real Google contacts** (deduped against existing CRM contacts).
+3. Drag a card into a status column to import; dismiss/merge as needed; "Sync Now" re-pulls.
+4. Microsoft connects for mail/calendar but **won't populate contacts** (by design).

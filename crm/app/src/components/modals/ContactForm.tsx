@@ -404,7 +404,10 @@ export default function ContactForm({
   const [nameErr, setNameErr] = useState(false);
   useEffect(() => { if (f.name.trim()) setNameErr(false); }, [f.name]);
   const hasErrors = emailErr || socialErr || phone1Err || phone2Err || birthdayErr;
-  const originalsRef = useRef({ status: c?.status || '', types: [...(c?.types || [])], tags: [...(c?.tags || [])], source: c?.source || '', displayAs: c?.displayAs || '' });
+  // displayAs original must match the state's default ('person') — otherwise an
+  // individual contact (stored displayAs '') reads as dirty on open ('' vs
+  // 'person') and pops the discard-confirm even with no edits.
+  const originalsRef = useRef({ status: c?.status || '', types: [...(c?.types || [])], tags: [...(c?.tags || [])], source: c?.source || '', displayAs: c?.displayAs || 'person' });
   const arrEq = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
   const classificationDirty = (() => { const o = originalsRef.current; return o.status !== status || !arrEq(o.types, cTypes) || !arrEq(o.tags, cTags) || o.source !== cSource || (o.displayAs || '') !== (displayAs || ''); })();
   const origCurrent = useMemo<CfPersonFull | null>(() => { if (!isEdit || !c) return null; const peopleArr = c.people && c.people.length > 0 ? c.people : null; if (peopleArr && personId) { const p = peopleArr.find((x) => x.id === personId); if (p) return p; } if (peopleArr) { return peopleArr.find((p) => p.role === 'Primary') || null; } return null; }, [personId, c, isEdit]);
