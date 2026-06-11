@@ -25,15 +25,14 @@ public class LocationService(DbConnectionFactory db, IConfiguration config)
         int     idAccountGroup,
         CancellationToken ct = default)
     {
-        var esCtx = await GetEsContextAsync(idWebsite);
         var client = BuildDxClient();
 
-        var request = BuildRequest(keyword, idWebsite, idAccountGroup, esCtx);
+        var request = BuildRequest(keyword, idWebsite, idAccountGroup);
 
-        RegionsByNameWithCountResponse? response = null;
+        RegionsByNameResponse? response = null;
         try
         {
-            response = await client.GetRegionsByNameWithCountAsync(request);
+            response = await client.GetRegionsByNameAsync(request);
         }
         finally
         {
@@ -41,88 +40,47 @@ public class LocationService(DbConnectionFactory db, IConfiguration config)
                 try { ch.Close(); } catch { ch.Abort(); }
         }
 
-        // Debug: distinguish null vs empty array, and check TotalCount
-        var resultIsNull  = response?.Result == null;
-        var resultCount   = response?.Result?.Length ?? 0;
-        var totalCount    = response?.TotalCount;
-        var diagSuccess   = response?.Diagnostics?.Success;
-        var diagReason    = response?.Diagnostics?.UnsuccessfulReason;
-        var diagPopulated = response?.Diagnostics?.IsGetterPopulated;
-        Console.WriteLine($"[DX] keyword={keyword} resultNull={resultIsNull} resultLen={resultCount} total={totalCount} success={diagSuccess} populated={diagPopulated} reason={diagReason}");
+        Console.WriteLine($"[DX] keyword={keyword} resultNull={response?.Result == null} resultLen={response?.Result?.Length ?? 0} total={response?.TotalCount} success={response?.Diagnostics?.Success}");
 
         return MapResponse(response);
     }
 
     // ── Request builder ───────────────────────────────────────────────────
 
-    private RegionsByNameWithCountRequest BuildRequest(
-        string keyword, int idWebsite, int idAccountGroup,
-        (string EsUrl, string EsAlias) esCtx)
+    private RegionsByNameRequest BuildRequest(string keyword, int idWebsite, int idAccountGroup)
     {
-        // BWS brokers use the GTS website/account ID for DX context
+        // BWS brokers use GTS website/account ID for DX context
         var effectiveWebsite      = idWebsite >= BwsThreshold      ? GtsWebsiteId : idWebsite;
         var effectiveAccountGroup = idAccountGroup >= BwsThreshold ? GtsWebsiteId : idAccountGroup;
 
-        // Parse ES host from URL (strip protocol, port)
-        var esHost  = new Uri(esCtx.EsUrl).Host;
-        var esIndex = esCtx.EsAlias.Split(',')[0].Trim(); // first alias = primary index
-
-        return new RegionsByNameWithCountRequest
+        // Use GetRegionsByNameAsync (suggestWithCount=false path from legacy StatsHandler).
+        // This only needs OverrideContext — no ES connection required.
+        return new RegionsByNameRequest
         {
             SearchTerm       = keyword,
             SrLevels         = SrLevel.All,
-            MaxResultsNumber = 1500,   // legacy uses 1500 for grouped suggest
+            MaxResultsNumber = 1500,
             Offset           = 0,
-            SortType         = DxSortType.NameMatchRankingFirst,
-
-            OverrideContext = new OverrideContext
+            OverrideContext  = new OverrideContext
             {
                 IdWebsite      = (ushort)effectiveWebsite,
                 IdAccountGroup = (ushort)effectiveAccountGroup,
                 IdLanguage     = DefaultLanguage,
                 PortNumber     = DefaultPort,
             },
-
-            WithCountRequestData = new WithCountRequestData
-            {
-                IdWebsite = (ushort)effectiveWebsite,
-                Channel   = "sales",
-                ConnectionInfo = new WithCountRequestConnectionInfo
-                {
-                    Host  = esHost,
-                    Index = esIndex,
-                },
-                Client = new WithCountRequestClient
-                {
-                    AccountGroupId  = effectiveAccountGroup,
-                    ServiceClientId = effectiveWebsite,
-                    GlsWLevel       = -1,
-                },
-                Filters = new FiltersWithKeyContainer
-                {
-                    UniqueKey = string.Empty,
-                    FilterGroupsContainers =
-                    [
-                        new FilterGroupsListContainer
-                        {
-                            Groups = [new FilterGroup { Operator = FilterOperator.Or, Filters = [] }]
-                        }
-                    ],
-                },
-            },
         };
     }
 
     // ── Response mapping ──────────────────────────────────────────────────
 
-    private static LocationSuggestResult MapResponse(RegionsByNameWithCountResponse? response)
+    private static LocationSuggestResult MapResponse(RegionsByNameResponse? response)
     {
         if (response?.Result is not { Length: > 0 })
             return new LocationSuggestResult();
 
         var all = response.Result
-            .Where(r => r.Region is not null)
-            .Select(r => MapRegion(r.Region!))
+            .Where(r => r is not null)
+            .Select(r => MapRegion(r!))
             .ToList();
 
         return new LocationSuggestResult

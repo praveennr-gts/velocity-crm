@@ -13,10 +13,42 @@ namespace VelocityCRM.Data.Location;
 [ServiceContract(ConfigurationName = "Gabriels.CRM.BusinessLayer.DXService.IRenoDxService")]
 public interface IRenoDxService
 {
+    // Used when suggestWithCount=false — no ES connection needed, simpler request.
+    [OperationContract(
+        Action      = "http://tempuri.org/IRenoDxService/GetRegionsByName",
+        ReplyAction = "http://tempuri.org/IRenoDxService/GetRegionsByNameResponse")]
+    Task<RegionsByNameResponse> GetRegionsByNameAsync(RegionsByNameRequest request);
+
+    // Used when suggestWithCount=true — requires WithCountRequestData with ES connection.
     [OperationContract(
         Action      = "http://tempuri.org/IRenoDxService/GetRegionsByNameWithCount",
         ReplyAction = "http://tempuri.org/IRenoDxService/GetRegionsByNameWithCountResponse")]
     Task<RegionsByNameWithCountResponse> GetRegionsByNameWithCountAsync(RegionsByNameWithCountRequest request);
+}
+
+// ── Simpler request (no ES needed) ───────────────────────────────────────
+
+// RegionsByNameRequest extends WithOverrideRequest only — no WithCountRequestData.
+[DataContract(Name = "RegionsByNameRequest",
+    Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized.Regions.ByName.WithoutCount.Request")]
+public class RegionsByNameRequest : WithOverrideRequestBase
+{
+    [DataMember] public string?  SearchTerm             { get; set; }
+    [DataMember] public byte[]?  SrLevels               { get; set; }
+    [DataMember] public int      MaxResultsNumber       { get; set; } = 1500;
+    [DataMember] public int      Offset                 { get; set; } = 0;
+    [DataMember] public bool     UseSearchTermVariations { get; set; } = false;
+}
+
+// WithOverrideRequest base (only OverrideContext, no ES/count data)
+[DataContract(Name = "WithOverrideRequest",
+    Namespace = "http://schemas.datacontract.org/2004/07/Domain.Requests")]
+[KnownType(typeof(RegionsByNameRequest))]
+[KnownType(typeof(WithCountRequest))]
+[KnownType(typeof(RegionsByNameWithCountRequest))]
+public class WithOverrideRequestBase
+{
+    [DataMember] public OverrideContext? OverrideContext { get; set; }
 }
 
 // ── Request types ─────────────────────────────────────────────────────────
@@ -87,9 +119,9 @@ public class WithCountRequestData
 
 [DataContract(Name = "WithCountRequest",
     Namespace = "http://schemas.datacontract.org/2004/07/Domain.Requests")]
-public class WithCountRequest
+[KnownType(typeof(RegionsByNameWithCountRequest))]
+public class WithCountRequest : WithOverrideRequestBase
 {
-    [DataMember] public OverrideContext?    OverrideContext    { get; set; }
     [DataMember] public WithCountRequestData? WithCountRequestData { get; set; }
 }
 
@@ -145,6 +177,34 @@ public class RenoRegionWithCount
     [DataMember] public long        Count  { get; set; }
 }
 
+// ── Without-count response hierarchy (RenoRegion[], not RenoRegionWithCount[]) ──
+
+[DataContract(Name = "ResponseOfArrayOfRenoRegionDiagnosticsDataUM7Ei9oH",
+    Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized._Common.Response")]
+[KnownType(typeof(ListOfEntitiesResponseOfRenoRegion))]
+[KnownType(typeof(RegionsByNameResponse))]
+[KnownType(typeof(RenoRegion))]
+[KnownType(typeof(DiagnosticsData))]
+public class ResponseOfArrayOfRenoRegion
+{
+    [DataMember] public RenoRegion[]?    Result      { get; set; }
+    [DataMember] public DiagnosticsData? Diagnostics { get; set; }
+}
+
+[DataContract(Name = "ListOfEntitiesResponseOfRenoRegionDiagnosticsDataUM7Ei9oH",
+    Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized._Common.Response")]
+[KnownType(typeof(RegionsByNameResponse))]
+public class ListOfEntitiesResponseOfRenoRegion : ResponseOfArrayOfRenoRegion { }
+
+[DataContract(Name = "RegionsByNameResponse",
+    Namespace = "http://schemas.datacontract.org/2004/07/Application.ResponseGetters.Specialized.Regions.ByName.WithoutCount.Response")]
+public class RegionsByNameResponse : ListOfEntitiesResponseOfRenoRegion
+{
+    [DataMember] public int TotalCount { get; set; }
+}
+
+// ── With-count response hierarchy (RenoRegionWithCount[]) ─────────────────
+
 // Grandparent — holds Result array + Diagnostics.
 // KnownType attributes are required for WCF binary encoding to identify array element types.
 [DataContract(Name = "ResponseOfArrayOfRenoRegionWithCountDiagnosticsDataUM7Ei9oH",
@@ -194,22 +254,20 @@ public enum FilterOperator : int
     [EnumMember] And = 1,
 }
 
-// Region SR level constants.
-// SRLevel in the RESPONSE (RenoRegion.SRLevel) uses 0-6 double values.
-// SrLevels in the REQUEST byte array uses the actual RegionLevels enum integer values
-// from the legacy DX service (confirmed via debugger): 30=City, 50=State, 70=StateGroup,
-// 80=Neighborhood, 40=Country, 90=County, 60=Zip.
+// RegionLevels enum values from Gabriels.CRM.Common.Utilities.RegionLevels
+// Used BOTH in request SrLevels byte array AND in response RenoRegion.SRLevel double field.
+// Confirmed from H:\CRM\Legacy\crm.leadmanagement\Gabriels.CRM.Common\Utilities\RegionLevels.cs
 public static class SrLevel
 {
-    // Response SRLevel double values (for grouping returned regions)
-    public const double Country      = 0;
-    public const double State        = 1;
-    public const double City         = 2;
-    public const double Neighborhood = 3;
-    public const double County       = 4;
-    public const double StateGroup   = 5;
-    public const double Zip          = 6;
+    public const double CountryGroup = 20;
+    public const double Country      = 30;
+    public const double StateGroup   = 40;
+    public const double State        = 50;
+    public const double County       = 60;
+    public const double City         = 70;
+    public const double Neighborhood = 80;
+    public const double Zip          = 90;
 
-    // Request SrLevels byte array — actual RegionLevels enum values expected by DX service
+    // All levels for the SrLevels request byte array (excludes CountryGroup)
     public static readonly byte[] All = [30, 50, 70, 80, 40, 90, 60];
 }
