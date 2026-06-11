@@ -113,8 +113,8 @@ function LstFilter({ label, value, options, onChange, variant }: {
               <input className="range-dual" type="range" min={0} max={rangeMax} step={rangeStep} value={draft.max} onChange={(e) => applyDraft({ min: draft.min, max: Math.max(+e.target.value, draft.min) })} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }} />
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <input value={draft.min ? draft.min.toLocaleString() : ''} placeholder={isAcresRange ? 'Minimum' : 'Min'} onChange={(e) => { const cleaned = (e.target.value || '').replace(/[^0-9.]/g, ''); const n = isAcresRange ? parseFloat(cleaned) : parseInt(cleaned, 10); applyDraft({ min: Number.isFinite(n) ? Math.min(n, draft.max) : 0, max: draft.max }); }} style={{ height: 42, border: '1px solid #d5d9e2', borderRadius: 6, padding: '0 14px', fontSize: 13, color: '#334155', outline: 'none', minWidth: 0 }} />
-              <input value={draft.max < rangeMax ? draft.max.toLocaleString() : ''} placeholder={isAcresRange ? 'Maximum' : 'Max'} onChange={(e) => { const cleaned = (e.target.value || '').replace(/[^0-9.]/g, ''); const n = isAcresRange ? parseFloat(cleaned) : parseInt(cleaned, 10); applyDraft({ min: draft.min, max: Number.isFinite(n) ? Math.max(n, draft.min) : rangeMax }); }} style={{ height: 42, border: '1px solid #d5d9e2', borderRadius: 6, padding: '0 14px', fontSize: 13, color: '#334155', outline: 'none', minWidth: 0 }} />
+              <input value={draft.min ? draft.min.toLocaleString() : ''} placeholder={isAcresRange ? 'Minimum' : 'Min'} onChange={(e) => { const cleaned = (e.target.value || '').replace(/[^0-9.]/g, ''); const n = isAcresRange ? parseFloat(cleaned) : parseInt(cleaned, 10); applyDraft({ min: Number.isFinite(n) ? Math.min(n, draft.max) : 0, max: draft.max }); }} style={{ height: 42, border: '1px solid #d4d4e8', borderRadius: 6, padding: '0 14px', fontSize: 13, color: '#334155', outline: 'none', minWidth: 0 }} />
+              <input value={draft.max < rangeMax ? draft.max.toLocaleString() : ''} placeholder={isAcresRange ? 'Maximum' : 'Max'} onChange={(e) => { const cleaned = (e.target.value || '').replace(/[^0-9.]/g, ''); const n = isAcresRange ? parseFloat(cleaned) : parseInt(cleaned, 10); applyDraft({ min: draft.min, max: Number.isFinite(n) ? Math.max(n, draft.min) : rangeMax }); }} style={{ height: 42, border: '1px solid #d4d4e8', borderRadius: 6, padding: '0 14px', fontSize: 13, color: '#334155', outline: 'none', minWidth: 0 }} />
             </div>
           </div>
         </div>
@@ -187,8 +187,8 @@ function RangePanel({ value, onChange, max, step, placeholderMin, placeholderMax
         <input type="range" min={0} max={max} step={step} value={norm.max} onChange={(e) => applyDraft({ min: norm.min, max: Math.max(+e.target.value, norm.min) })} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }} />
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-        <input value={norm.min ? norm.min.toLocaleString() : ''} placeholder={placeholderMin} onChange={(e) => { const n = parseValue(e.target.value); applyDraft({ min: n === null ? 0 : Math.min(n, norm.max), max: norm.max }); }} style={{ height: 42, border: '1px solid #d5d9e2', borderRadius: 6, padding: '0 14px', fontSize: 13, color: '#334155', outline: 'none', minWidth: 0 }} />
-        <input value={norm.max < max ? norm.max.toLocaleString() : ''} placeholder={placeholderMax} onChange={(e) => { const n = parseValue(e.target.value); applyDraft({ min: norm.min, max: n === null ? max : Math.max(n, norm.min) }); }} style={{ height: 42, border: '1px solid #d5d9e2', borderRadius: 6, padding: '0 14px', fontSize: 13, color: '#334155', outline: 'none', minWidth: 0 }} />
+        <input value={norm.min ? norm.min.toLocaleString() : ''} placeholder={placeholderMin} onChange={(e) => { const n = parseValue(e.target.value); applyDraft({ min: n === null ? 0 : Math.min(n, norm.max), max: norm.max }); }} style={{ height: 42, border: '1px solid #d4d4e8', borderRadius: 6, padding: '0 14px', fontSize: 13, color: '#334155', outline: 'none', minWidth: 0 }} />
+        <input value={norm.max < max ? norm.max.toLocaleString() : ''} placeholder={placeholderMax} onChange={(e) => { const n = parseValue(e.target.value); applyDraft({ min: norm.min, max: n === null ? max : Math.max(n, norm.min) }); }} style={{ height: 42, border: '1px solid #d4d4e8', borderRadius: 6, padding: '0 14px', fontSize: 13, color: '#334155', outline: 'none', minWidth: 0 }} />
       </div>
     </div>
   );
@@ -203,7 +203,7 @@ function AmenitiesPanel({ selected, onChange }: { selected: string[]; onChange: 
   const cell = (x?: string) => { if (!x) return <div />; const active = selected.includes(x); return <div className="fopt" style={{ borderBottom: 'none' }} onClick={() => toggle(x)}><div className="fchk" style={{ flexShrink: 0 }}>{active && CHKSVG}</div><span style={{ color: active ? TXTNAME : TXT, fontWeight: active ? 600 : 400 }}>{x}</span></div>; };
   return (
     <div>
-      {rows.map((row, i) => <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', borderBottom: i < rows.length - 1 ? '1px solid #e8eaef' : 'none' }}>{cell(row[0])}{cell(row[1])}</div>)}
+      {rows.map((row, i) => <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', borderBottom: i < rows.length - 1 ? '1px solid #e2e8f0' : 'none' }}>{cell(row[0])}{cell(row[1])}</div>)}
     </div>
   );
 }
@@ -231,7 +231,7 @@ function MoreFilters({ items, activeCount }: { items: FilterItem[]; activeCount:
                   <span style={{ flex: 1, fontSize: 13, color: item.active ? TXTNAME : '#94a3b8', fontWeight: item.active ? 600 : 400 }}>{item.label}</span>
                   <Ic name="ChevronDown" size={15} style={{ color: '#94a3b8', transform: isOpen ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />
                 </button>
-                {isOpen && <div style={{ borderTop: '1px solid #e8eaef' }}>{item.content}</div>}
+                {isOpen && <div style={{ borderTop: '1px solid #e2e8f0' }}>{item.content}</div>}
               </div>
             ); })}
           </div>
@@ -443,10 +443,10 @@ function ListingLocationField({ values, onChange }: { values: string[]; onChange
                 </div>
               </div>
               <div style={{ padding: '14px 20px', background: '#e6e9f0', borderTop: '1px solid #d4d4e8', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexShrink: 0 }}>
-                <button type="button" onClick={() => setO(false)} onMouseEnter={(e) => { if (hasNewLocation) { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; } }} onMouseLeave={(e) => { e.currentTarget.style.background = '#f8f9fb'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#b0b8c4'; }} style={{ height: 34, padding: '0 18px', borderRadius: 5, border: '1px solid #b0b8c4', background: '#f8f9fb', fontSize: 11, fontWeight: 600, letterSpacing: '.04em', color: '#a0a8b8', cursor: hasNewLocation ? 'pointer' : 'default', transition: 'all .15s', opacity: hasNewLocation ? 1 : .45, fontFamily: "'Open Sans',sans-serif", textTransform: 'uppercase' }}>SEARCH</button>
+                <button type="button" onClick={() => setO(false)} onMouseEnter={(e) => { if (hasNewLocation) { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; } }} onMouseLeave={(e) => { e.currentTarget.style.background = '#f9fafb'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#b0b8c4'; }} style={{ height: 34, padding: '0 18px', borderRadius: 5, border: '1px solid #b0b8c4', background: '#f9fafb', fontSize: 11, fontWeight: 600, letterSpacing: '.04em', color: '#a0a8b8', cursor: hasNewLocation ? 'pointer' : 'default', transition: 'all .15s', opacity: hasNewLocation ? 1 : .45, fontFamily: "'Open Sans',sans-serif", textTransform: 'uppercase' }}>SEARCH</button>
               </div>
             </div>
-            <div ref={mapDivRef} style={{ flex: showMap ? '1 1 50%' : '0 0 0%', minHeight: 300, background: '#e5e7eb', overflow: 'hidden', transition: 'flex-basis .3s cubic-bezier(.4,0,.2,1)' }} />
+            <div ref={mapDivRef} style={{ flex: showMap ? '1 1 50%' : '0 0 0%', minHeight: 300, background: '#e2e8f0', overflow: 'hidden', transition: 'flex-basis .3s cubic-bezier(.4,0,.2,1)' }} />
           </div>
         </div>
       )}

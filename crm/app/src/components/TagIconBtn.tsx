@@ -115,7 +115,7 @@ export default function TagIconBtn({ contact, allTags, onUpdate, onAddTag, onDel
               (no placeholder) + a clear X on the right, matching our other
               search fields. (New tags are created via Manage Tags below.) */}
           {showSearch && (
-            <div style={{ padding: '8px 10px', borderBottom: '1px solid #e8eaef' }}>
+            <div style={{ padding: '8px 10px', borderBottom: '1px solid #e2e8f0' }}>
               <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                 <span style={{ position: 'absolute', left: 8, display: 'flex', color: 'var(--icon-indigo)', pointerEvents: 'none' }}><Ic name="Search" size={14} /></span>
                 <input
@@ -183,7 +183,7 @@ export default function TagIconBtn({ contact, allTags, onUpdate, onAddTag, onDel
             onClick={() => { setOpen(false); setManageOpen(true); }}
             style={{
               display: 'flex', alignItems: 'center', gap: GAP, padding: ROW_PAD,
-              cursor: 'pointer', borderTop: '1px solid #e8eaef', color: TXTSUB,
+              cursor: 'pointer', borderTop: '1px solid #e2e8f0', color: TXTSUB,
               background: '#eef1f6', transition: 'color .12s',
             }}
             onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; }}

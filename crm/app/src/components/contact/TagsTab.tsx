@@ -85,7 +85,7 @@ export default function TagsTab({ tags, contactId, onUpdate }: TagsTabProps) {
 
   const card: CSSProperties = { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' };
   // Header bar — same recipe as the app's table headers (Tasks/Deals TH).
-  const hdr: CSSProperties = { background: '#eef1f6', color: '#94a3b8', fontSize: 11, fontWeight: 600, letterSpacing: '.5px', textTransform: 'uppercase', padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #e8eaef', flexShrink: 0 };
+  const hdr: CSSProperties = { background: '#eef1f6', color: '#94a3b8', fontSize: 11, fontWeight: 600, letterSpacing: '.5px', textTransform: 'uppercase', padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #e2e8f0', flexShrink: 0 };
   const row: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px', minHeight: 40, fontSize: 13, borderTop: '1px solid #f1f5f9' };
   // Toolbar search — same recipe as the Events tab toolbar input.
   const inputWrap: CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', height: 30, boxSizing: 'border-box', width: 220 };
@@ -99,7 +99,7 @@ export default function TagsTab({ tags, contactId, onUpdate }: TagsTabProps) {
           <input value={search} onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && canCreate) create(); }}
             placeholder="Search or add a tag…"
-            style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#1f2937', flex: 1, minWidth: 0, fontFamily: 'inherit' }} />
+            style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#334155', flex: 1, minWidth: 0, fontFamily: 'inherit' }} />
           {search && (
             <div onClick={() => setSearch('')} style={{ cursor: 'pointer', color: '#94a3b8', display: 'flex', alignItems: 'center', padding: 2 }}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
@@ -131,7 +131,7 @@ export default function TagsTab({ tags, contactId, onUpdate }: TagsTabProps) {
             )}
             {available.map((t) => (
               <div key={t} onClick={() => assign(t)} style={{ ...row, cursor: 'pointer', color: TXT }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = '#f8fafc'; }} onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
+                onMouseEnter={(e) => { e.currentTarget.style.background = '#f9fafb'; }} onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
                 <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t}</span>
                 <Ic name="Plus" size={13} style={{ color: '#94a3b8', flexShrink: 0 }} />
               </div>

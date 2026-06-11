@@ -85,7 +85,7 @@ export default function QuickActions<T extends { id: string }>({
                 display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px',
                 cursor: 'pointer', fontSize: 12, fontWeight: 400, color: TX_FALLBACK,
                 transition: 'all .15s',
-                borderBottom: idx < QUICK_ACTS.length - 1 ? '1px solid #e8eaef' : 'none',
+                borderBottom: idx < QUICK_ACTS.length - 1 ? '1px solid #e2e8f0' : 'none',
               }}
                 onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; e.currentTarget.style.fontWeight = '600'; }}
                 onMouseLeave={(e) => { e.currentTarget.style.background = ''; e.currentTarget.style.fontWeight = '400'; }}

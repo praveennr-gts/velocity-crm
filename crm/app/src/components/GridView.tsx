@@ -257,7 +257,7 @@ export function GridCard(props: GridCardProps) {
       {isGroup && grpOpen && subPeople.length > 0 && (
         <div ref={peopleRef} onClick={stop} style={{ position: 'absolute', left: 0, right: 0, top: 52, zIndex: 100, background: '#fff', border: '1px solid #d4d4e8', borderRadius: '0 0 10px 10px', boxShadow: '0 12px 28px rgba(0,0,0,.18)', overflow: 'hidden' }}>
           {subPeople.map((p, pi, arr) => (
-            <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 16px', cursor: 'pointer', fontSize: 12, borderBottom: pi < arr.length - 1 ? '1px solid #e8eaef' : 'none' }}
+            <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 16px', cursor: 'pointer', fontSize: 12, borderBottom: pi < arr.length - 1 ? '1px solid #e2e8f0' : 'none' }}
                  onClick={(e) => { e.stopPropagation(); setPeopleOpen(null); (onViewPerson || (() => onViewContact(c)))(c.id, p.id); }}
                  onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
                  onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>

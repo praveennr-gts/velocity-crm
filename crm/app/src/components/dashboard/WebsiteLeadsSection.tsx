@@ -278,12 +278,12 @@ export default function WebsiteLeadsSection({
               }}>No Leads</td></tr>
             ) : visibleRows.map((group, i) => {
               const isLast = i === visibleRows.length - 1 && !hasFooter;
-              const tdFirst  = { boxShadow: `inset 1px 0 0 ${DB_BC}, inset 0 -1px 0 #e5e7eb` };
-              const tdLast   = { boxShadow: `inset -1px 0 0 ${DB_BC}, inset 0 -1px 0 #e5e7eb` };
+              const tdFirst  = { boxShadow: `inset 1px 0 0 ${DB_BC}, inset 0 -1px 0 #e2e8f0` };
+              const tdLast   = { boxShadow: `inset -1px 0 0 ${DB_BC}, inset 0 -1px 0 #e2e8f0` };
               const tdFirstL = { boxShadow: `inset 1px 0 0 ${DB_BC}, inset 0 -1px 0 ${DB_BC}`,  borderRadius: '0 0 0 8px' };
               const tdLastL  = { boxShadow: `inset -1px 0 0 ${DB_BC}, inset 0 -1px 0 ${DB_BC}`, borderRadius: '0 0 8px 0' };
               const tdMidL   = { boxShadow: `inset 0 -1px 0 ${DB_BC}` };
-              const tdMid    = { boxShadow: 'inset 0 -1px 0 #e5e7eb' };
+              const tdMid    = { boxShadow: 'inset 0 -1px 0 #e2e8f0' };
               const lead = group.primary;
               const isMulti = group.members.length > 1;
               const isOpen = expandedGroups.has(group.key);
@@ -391,7 +391,7 @@ export default function WebsiteLeadsSection({
                             const subIsLastInGroup = j === group.older.length - 1;
                             // Every cell carries a bottom inset border so
                             // the separator runs continuously across width.
-                            const bottomLine = `inset 0 -1px 0 ${subIsLastInGroup ? DB_BC : '#e8eaef'}`;
+                            const bottomLine = `inset 0 -1px 0 ${subIsLastInGroup ? DB_BC : '#e2e8f0'}`;
                             const subTdFirst = { boxShadow: `inset 1px 0 0 ${DB_BC}, ${bottomLine}` };
                             const subTdMid   = { boxShadow: bottomLine };
                             const subTdLast  = { boxShadow: `inset -1px 0 0 ${DB_BC}, ${bottomLine}` };
@@ -426,7 +426,7 @@ export default function WebsiteLeadsSection({
       {hasFooter && (
         <button ref={chevronRef} onClick={togglePin} aria-label={expanded ? 'Show less' : 'Show more'} style={{
           width: '100%', background: '#eef1f6', border: 'none',
-          borderTop: '1px solid #e5e7eb', borderBottom: `1px solid ${DB_BC}`,
+          borderTop: '1px solid #e2e8f0', borderBottom: `1px solid ${DB_BC}`,
           boxShadow: `inset 1px 0 0 ${DB_BC}, inset -1px 0 0 ${DB_BC}`,
           padding: '7px 0', cursor: 'pointer',
           display: 'flex', alignItems: 'center', justifyContent: 'center',

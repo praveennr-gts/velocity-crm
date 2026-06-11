@@ -67,18 +67,18 @@ void PreviewDropdown;
 
 // ── Marketing modal shared style tokens (matches Contact Form) ──
 const MK_HC = '#94a3b8';
-const MK_CARD: CSSProperties = { background: '#fff', borderRadius: 10, border: '1px solid #d5d9e2', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,.04)', marginBottom: 18 };
-const MK_CARD_OPEN: CSSProperties = { background: '#fff', borderRadius: 10, border: '1px solid #d5d9e2', boxShadow: '0 1px 3px rgba(0,0,0,.04)', marginBottom: 18 };
-const MK_HDR: CSSProperties = { display: 'flex', alignItems: 'center', padding: '0 16px', background: '#eef1f6', height: 42, boxSizing: 'border-box', borderBottom: '1px solid #d5d9e2', gap: 8 };
+const MK_CARD: CSSProperties = { background: '#fff', borderRadius: 10, border: '1px solid #d4d4e8', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,.04)', marginBottom: 18 };
+const MK_CARD_OPEN: CSSProperties = { background: '#fff', borderRadius: 10, border: '1px solid #d4d4e8', boxShadow: '0 1px 3px rgba(0,0,0,.04)', marginBottom: 18 };
+const MK_HDR: CSSProperties = { display: 'flex', alignItems: 'center', padding: '0 16px', background: '#eef1f6', height: 42, boxSizing: 'border-box', borderBottom: '1px solid #d4d4e8', gap: 8 };
 const MK_HDR_LBL: CSSProperties = { fontSize: 12, fontWeight: 700, color: MK_HC, textTransform: 'uppercase', letterSpacing: '.3px' };
-const MK_INPUT_ROW: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, minHeight: 42, padding: '0 16px', borderBottom: '1px solid #e5e7eb', background: '#fff' };
-const MK_LISTING_ROW = (alt: number | boolean): CSSProperties => ({ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderBottom: '1px solid #e5e7eb', background: alt ? '#f9fafb' : '#fff' });
-const MK_REMOVE_BTN: CSSProperties = { width: 24, height: 24, border: '1px solid #d5d9e2', borderRadius: 6, background: '#fff', color: '#94a3b8', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0, transition: 'all .15s' };
+const MK_INPUT_ROW: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, minHeight: 42, padding: '0 16px', borderBottom: '1px solid #e2e8f0', background: '#fff' };
+const MK_LISTING_ROW = (alt: number | boolean): CSSProperties => ({ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderBottom: '1px solid #e2e8f0', background: alt ? '#f9fafb' : '#fff' });
+const MK_REMOVE_BTN: CSSProperties = { width: 24, height: 24, border: '1px solid #d4d4e8', borderRadius: 6, background: '#fff', color: '#94a3b8', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0, transition: 'all .15s' };
 const mkRemoveBtnHover = (e: React.MouseEvent<HTMLElement>) => { e.currentTarget.style.borderColor = 'var(--primary)'; e.currentTarget.style.color = 'var(--primary)'; e.currentTarget.style.background = '#f5f3ff'; };
-const mkRemoveBtnLeave = (e: React.MouseEvent<HTMLElement>) => { e.currentTarget.style.borderColor = '#d5d9e2'; e.currentTarget.style.color = '#94a3b8'; e.currentTarget.style.background = '#fff'; };
-const MK_SEND_BTN: CSSProperties = { height: 32, padding: '0 14px', fontSize: 11, fontWeight: 600, letterSpacing: '.04em', border: '1px solid #b0b8c4', borderRadius: 5, background: '#f8f9fb', color: '#a0a8b8', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, transition: 'all .15s', textTransform: 'uppercase' };
+const mkRemoveBtnLeave = (e: React.MouseEvent<HTMLElement>) => { e.currentTarget.style.borderColor = '#d4d4e8'; e.currentTarget.style.color = '#94a3b8'; e.currentTarget.style.background = '#fff'; };
+const MK_SEND_BTN: CSSProperties = { height: 32, padding: '0 14px', fontSize: 11, fontWeight: 600, letterSpacing: '.04em', border: '1px solid #b0b8c4', borderRadius: 5, background: '#f9fafb', color: '#a0a8b8', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, transition: 'all .15s', textTransform: 'uppercase' };
 const mkSendBtnHover = (e: React.MouseEvent<HTMLElement>) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; const svg = e.currentTarget.querySelector('svg') as SVGElement | null; if (svg) svg.style.color = '#fff'; };
-const mkSendBtnLeave = (e: React.MouseEvent<HTMLElement>) => { e.currentTarget.style.background = '#f8f9fb'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#b0b8c4'; const svg = e.currentTarget.querySelector('svg') as SVGElement | null; if (svg) svg.style.color = '#a0a8b8'; };
+const mkSendBtnLeave = (e: React.MouseEvent<HTMLElement>) => { e.currentTarget.style.background = '#f9fafb'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#b0b8c4'; const svg = e.currentTarget.querySelector('svg') as SVGElement | null; if (svg) svg.style.color = '#a0a8b8'; };
 
 function MkHeader({ icon, title, onClose }: { icon: string; title: string; onClose: () => void }) {
   return <div style={{ background: 'var(--primary)', padding: '16px 18px', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, WebkitFontSmoothing: 'antialiased' }}>
@@ -181,7 +181,7 @@ export function SuggestListingsPane({ contact, selectedListings, onRemove, onAdd
   void paneRowStyle;
   return <div style={{ position: 'fixed', left: 0, right: 0, top: 0, bottom: 74, zIndex: 2000, display: 'flex', alignItems: 'stretch', justifyContent: 'flex-start', pointerEvents: 'none' }}>
     <div style={{ width: stacked ? '100%' : 'min(1120px,100vw)', height: '100%', background: '#f4f6fb', boxShadow: '18px 0 48px rgba(15,23,32,.2)', display: 'flex', flexDirection: stacked ? 'column' : 'row', pointerEvents: 'auto', overflow: stacked ? 'auto' : 'hidden' }}>
-      <div style={{ width: stacked ? '100%' : 440, maxWidth: stacked ? 'none' : 500, minWidth: stacked ? 0 : 380, display: 'flex', flexDirection: 'column', borderRight: stacked ? 'none' : '1px solid #d5d9e2', background: '#fff' }}>
+      <div style={{ width: stacked ? '100%' : 440, maxWidth: stacked ? 'none' : 500, minWidth: stacked ? 0 : 380, display: 'flex', flexDirection: 'column', borderRight: stacked ? 'none' : '1px solid #d4d4e8', background: '#fff' }}>
         <MkHeader icon="ThumbsUp" title="Suggest Listings" onClose={onClose} />
         <div style={{ padding: '20px 24px 24px', overflow: stacked ? 'visible' : 'auto', flex: stacked ? '0 0 auto' : 1, background: '#fff' }}>
           <div style={MK_CARD}>
@@ -195,8 +195,8 @@ export function SuggestListingsPane({ contact, selectedListings, onRemove, onAdd
                 <Ic name="Search" size={14} style={{ color: MK_HC, flexShrink: 0 }} />
                 <input value={q} onChange={e => setQ(e.target.value)} placeholder="Add Listing By Address" style={{ border: 'none', outline: 'none', background: 'transparent', flex: 1, fontSize: 12, color: '#64748b', fontFamily: "'Open Sans',sans-serif" }} />
               </div>
-              {!!filteredSuggestions.length && <div style={{ position: 'absolute', left: 0, right: 0, top: 42, background: '#fff', border: '1px solid #d5d9e2', borderRadius: 8, boxShadow: '0 12px 28px rgba(15,23,32,.12)', zIndex: 2, overflow: 'hidden' }}>
-                {filteredSuggestions.map((l, idx) => <div key={l.id} onClick={() => { onAdd(l.id); setQ(''); }} style={{ padding: '10px 14px', fontSize: 12, color: '#475569', cursor: 'pointer', borderTop: idx ? '1px solid #eef2f7' : 'none' }} onMouseEnter={e => e.currentTarget.style.background = '#f5f3ff'} onMouseLeave={e => e.currentTarget.style.background = '#fff'}>
+              {!!filteredSuggestions.length && <div style={{ position: 'absolute', left: 0, right: 0, top: 42, background: '#fff', border: '1px solid #d4d4e8', borderRadius: 8, boxShadow: '0 12px 28px rgba(15,23,32,.12)', zIndex: 2, overflow: 'hidden' }}>
+                {filteredSuggestions.map((l, idx) => <div key={l.id} onClick={() => { onAdd(l.id); setQ(''); }} style={{ padding: '10px 14px', fontSize: 12, color: '#64748b', cursor: 'pointer', borderTop: idx ? '1px solid #eef2f7' : 'none' }} onMouseEnter={e => e.currentTarget.style.background = '#f5f3ff'} onMouseLeave={e => e.currentTarget.style.background = '#fff'}>
                   <div style={{ fontWeight: 600, color: '#334155' }}>{l.addr}</div>
                   <div style={{ fontSize: 11, color: '#94a3b8' }}>{l.city}</div>
                 </div>)}
@@ -220,7 +220,7 @@ export function SuggestListingsPane({ contact, selectedListings, onRemove, onAdd
         </div>
       </div>
       <div style={{ flex: 1, minWidth: stacked ? 0 : 520, display: 'flex', flexDirection: 'column', background: '#f7f8fb' }}>
-        <div style={{ height: 51, background: '#eef1f6', display: 'flex', alignItems: 'center', gap: 10, padding: '0 16px', borderBottom: '1px solid #d5d9e2', flexShrink: 0 }}>
+        <div style={{ height: 51, background: '#eef1f6', display: 'flex', alignItems: 'center', gap: 10, padding: '0 16px', borderBottom: '1px solid #d4d4e8', flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
             <Ic name="Mail" size={14} style={{ color: MK_HC }} />
             <span style={MK_HDR_LBL}>Preview</span>
@@ -232,19 +232,19 @@ export function SuggestListingsPane({ contact, selectedListings, onRemove, onAdd
           <div ref={colorBtnRef} style={{ position: 'relative' }}>
             <button type="button" onClick={() => setColorOpen(o => !o)} style={{ height: 36, border: '1px solid ' + (colorOpen ? 'var(--primary)' : '#e2e8f0'), borderRadius: 6, padding: '0 12px', fontSize: 13, color: '#94a3b8', background: '#fff', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 120, justifyContent: 'space-between' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ width: 16, height: 16, borderRadius: 3, background: accentColor, border: '1px solid #d5d9e2', flexShrink: 0 }} />
+                <span style={{ width: 16, height: 16, borderRadius: 3, background: accentColor, border: '1px solid #d4d4e8', flexShrink: 0 }} />
                 <span>Color</span>
               </span>
               <span style={{ color: '#94a3b8', transform: colorOpen ? 'rotate(180deg)' : '', display: 'flex', transition: 'transform .2s' }}><Ic name="ChevronDown" size={15} /></span>
             </button>
             {colorOpen && <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, boxShadow: '0 8px 20px rgba(15,23,32,.12)', zIndex: 30, padding: 12, width: 220 }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 6, marginBottom: 10 }}>
-                {['#0d2845', '#1e3a5f', 'var(--primary)', '#0f766e', '#b45309', '#9f1239', '#1f2937', '#7c3aed', '#0369a1', '#15803d', '#c2410c', '#be123c'].map(c => <button type="button" key={c} onClick={() => setAccentColor(c)} style={{ width: 24, height: 24, borderRadius: 4, background: c, border: accentColor === c ? '2px solid var(--primary)' : '1px solid #d5d9e2', cursor: 'pointer', padding: 0 }} />)}
+                {['#0d2845', '#1e3a5f', 'var(--primary)', '#0f766e', '#b45309', '#9f1239', '#334155', '#7c3aed', '#0369a1', '#15803d', '#c2410c', '#be123c'].map(c => <button type="button" key={c} onClick={() => setAccentColor(c)} style={{ width: 24, height: 24, borderRadius: 4, background: c, border: accentColor === c ? '2px solid var(--primary)' : '1px solid #d4d4e8', cursor: 'pointer', padding: 0 }} />)}
               </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#475569' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#64748b' }}>
                 <span>Custom</span>
-                <input type="color" value={accentColor} onChange={e => setAccentColor(e.target.value)} style={{ width: 36, height: 28, border: '1px solid #d5d9e2', borderRadius: 4, padding: 0, background: '#fff', cursor: 'pointer' }} />
-                <input type="text" value={accentColor} onChange={e => setAccentColor(e.target.value)} style={{ flex: 1, minWidth: 0, height: 28, border: '1px solid #d5d9e2', borderRadius: 4, padding: '0 8px', fontSize: 12, fontFamily: "'Open Sans',sans-serif", color: '#334155', outline: 'none' }} />
+                <input type="color" value={accentColor} onChange={e => setAccentColor(e.target.value)} style={{ width: 36, height: 28, border: '1px solid #d4d4e8', borderRadius: 4, padding: 0, background: '#fff', cursor: 'pointer' }} />
+                <input type="text" value={accentColor} onChange={e => setAccentColor(e.target.value)} style={{ flex: 1, minWidth: 0, height: 28, border: '1px solid #d4d4e8', borderRadius: 4, padding: '0 8px', fontSize: 12, fontFamily: "'Open Sans',sans-serif", color: '#334155', outline: 'none' }} />
               </label>
             </div>}
           </div>
@@ -256,24 +256,24 @@ export function SuggestListingsPane({ contact, selectedListings, onRemove, onAdd
           </div>
         </div>
         <div style={{ flex: stacked ? '0 0 auto' : 1, overflow: stacked ? 'visible' : 'auto', padding: 0, background: '#fff', position: 'relative' }}>
-          {messageOpen && <div style={{ padding: '14px 16px', background: '#eef1f6', borderBottom: '1px solid #d5d9e2', position: 'relative' }}>
-            <textarea value={customMessage} onChange={e => setCustomMessage(e.target.value)} placeholder="Enter Message" style={{ width: '100%', minHeight: 120, padding: '12px 36px 12px 14px', border: '1px solid #d5d9e2', borderRadius: 6, background: '#fff', fontFamily: "'Open Sans',sans-serif", fontSize: 13, color: '#334155', resize: 'vertical', outline: 'none', boxSizing: 'border-box' }} />
+          {messageOpen && <div style={{ padding: '14px 16px', background: '#eef1f6', borderBottom: '1px solid #d4d4e8', position: 'relative' }}>
+            <textarea value={customMessage} onChange={e => setCustomMessage(e.target.value)} placeholder="Enter Message" style={{ width: '100%', minHeight: 120, padding: '12px 36px 12px 14px', border: '1px solid #d4d4e8', borderRadius: 6, background: '#fff', fontFamily: "'Open Sans',sans-serif", fontSize: 13, color: '#334155', resize: 'vertical', outline: 'none', boxSizing: 'border-box' }} />
             <button type="button" onClick={() => setMessageOpen(false)} aria-label="Close" style={{ position: 'absolute', top: 18, right: 24, width: 24, height: 24, border: 'none', background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b' }}>
               <Ic name="X" size={16} />
             </button>
           </div>}
           <div style={{ width: 680, maxWidth: '100%', margin: 0, border: 'none', background: '#fff', boxShadow: 'none' }}>
             {/* Agent header */}
-            <div style={{ display: 'flex', alignItems: 'stretch', borderBottom: '1px solid #e5e7eb', flexWrap: narrow ? 'wrap' : 'nowrap', background: '#fff' }}>
+            <div style={{ display: 'flex', alignItems: 'stretch', borderBottom: '1px solid #e2e8f0', flexWrap: narrow ? 'wrap' : 'nowrap', background: '#fff' }}>
               <div style={{ display: 'flex', alignItems: 'stretch', flexShrink: 0 }}>
                 <div style={{ width: narrow ? 96 : 100, height: narrow ? 120 : 125, overflow: 'hidden', background: '#e2e8f0', flexShrink: 0 }}><img src="https://images.pexels.com/photos/3760263/pexels-photo-3760263.jpeg?auto=compress&cs=tinysrgb&w=240&h=300&fit=crop" alt="Mary Anderson" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /></div>
               </div>
               <div style={{ flex: 1, minWidth: 0, padding: narrow ? '14px 14px' : '18px 22px 18px 28px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: narrow ? 10 : 18, flexWrap: 'wrap' }}>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: narrow ? 17 : 20, fontWeight: 700, color: '#1f2937', lineHeight: 1.15, marginBottom: 3 }}>Mary Anderson</div>
+                  <div style={{ fontSize: narrow ? 17 : 20, fontWeight: 700, color: '#334155', lineHeight: 1.15, marginBottom: 3 }}>Mary Anderson</div>
                   <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>Goldcoast Sotheby's International Realty</div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#475569', marginBottom: 3 }}><Ic name="Phone" size={11} style={{ color: '#6b7280' }} /><span>917-957-7554</span></div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#475569' }}><Ic name="Mobile" size={11} style={{ color: '#6b7280' }} /><span>917-957-7556</span></div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#64748b', marginBottom: 3 }}><Ic name="Phone" size={11} style={{ color: '#6b7280' }} /><span>917-957-7554</span></div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#64748b' }}><Ic name="Mobile" size={11} style={{ color: '#6b7280' }} /><span>917-957-7556</span></div>
                 </div>
                 <div style={{ textAlign: 'right', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
                   <div style={{ fontSize: 26, fontWeight: 400, color: '#1f3a5f', letterSpacing: '.01em', fontFamily: "'Times New Roman',serif", fontStyle: 'italic', lineHeight: 1 }}>Sotheby's</div>
@@ -300,7 +300,7 @@ export function SuggestListingsPane({ contact, selectedListings, onRemove, onAdd
             {/* Status legend (vertical) */}
             <div style={{ padding: narrow ? '16px 22px 6px' : '20px 56px 10px', display: 'flex', justifyContent: 'center' }}>
               <div style={{ width: 240, maxWidth: '100%', display: 'flex', flexDirection: 'column' }}>
-                {([['Suggested', '#f97316', false], ['Interested', 'var(--warning)', true], ['Go Tour', 'var(--success)', false], ['Uninterested', 'var(--danger)', false]] as Array<[string, string, boolean]>).map(([label, color, active], si) => <div key={label} style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', border: active ? '1px solid #93b6da' : '1px solid #e5e7eb', background: active ? '#eaf2fb' : '#fff', marginTop: si ? -1 : 0, zIndex: active ? 1 : 0 }}>
+                {([['Suggested', '#f97316', false], ['Interested', 'var(--warning)', true], ['Go Tour', 'var(--success)', false], ['Uninterested', 'var(--danger)', false]] as Array<[string, string, boolean]>).map(([label, color, active], si) => <div key={label} style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', border: active ? '1px solid #93b6da' : '1px solid #e2e8f0', background: active ? '#eaf2fb' : '#fff', marginTop: si ? -1 : 0, zIndex: active ? 1 : 0 }}>
                   <span style={{ width: 12, height: 12, borderRadius: 3, background: color, flexShrink: 0 }} />
                   <span style={{ fontSize: 12, color: '#374151' }}>{label}</span>
                   {active && <svg width="14" height="18" viewBox="0 0 14 18" style={{ position: 'absolute', right: -6, bottom: -2, fill: '#374151' }} xmlns="http://www.w3.org/2000/svg"><path d="M2 0v14l3.5-3.5L8 16l2-1-2.5-5.5H12L2 0z" /></svg>}
@@ -408,7 +408,7 @@ export function EmailMarketingPane({ contact, selectedListings, onRemove, onAdd,
       <div style={{ border: '1px solid #ccc', borderTop: 'none', overflow: 'hidden' }}>
         <div style={{ background: '#fff', padding: '14px 18px' }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: '#9aa6c0', letterSpacing: '.12em', marginBottom: 8 }}>{neighborhoodOf(l)}</div>
-          <div style={{ fontSize: 16, fontWeight: 600, color: '#1f2937', marginBottom: 1, letterSpacing: '.005em', lineHeight: 1.25, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.addr}</div>
+          <div style={{ fontSize: 16, fontWeight: 600, color: '#334155', marginBottom: 1, letterSpacing: '.005em', lineHeight: 1.25, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.addr}</div>
           <div style={{ fontSize: 12, color: '#4b5563', lineHeight: 1.25 }}>{l.city} 10021</div>
         </div>
         <div style={{ background: '#f0f2f5', padding: '12px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 14 }}>
@@ -418,7 +418,7 @@ export function EmailMarketingPane({ contact, selectedListings, onRemove, onAdd,
           </div>
           <div style={{ textAlign: 'right', flexShrink: 0 }}>
             <div style={{ fontSize: 11, color: '#4b5563', marginBottom: 4 }}>{l.type}</div>
-            <div style={{ fontSize: 16, fontWeight: 600, color: '#1f2937' }}>{psf(l)}<span style={{ fontSize: 11, fontWeight: 400, color: '#6b7280' }}>/SF</span></div>
+            <div style={{ fontSize: 16, fontWeight: 600, color: '#334155' }}>{psf(l)}<span style={{ fontSize: 11, fontWeight: 400, color: '#6b7280' }}>/SF</span></div>
           </div>
         </div>
       </div>
@@ -434,7 +434,7 @@ export function EmailMarketingPane({ contact, selectedListings, onRemove, onAdd,
           <div style={{ textAlign: 'right', flexShrink: 0 }}><div style={{ fontSize: 15, fontWeight: 800, color: accentColor }}>{'$' + l.price.toLocaleString()}</div><div style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>{l.type}</div></div>
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-          {[l.beds + ' Bedrooms', l.baths + ' Full Baths', '2 Partial Baths', l.sqft.toLocaleString() + ' SF'].map((pill, pi) => <div key={pi} style={{ padding: '5px 12px', border: '1px solid #d1d5db', fontSize: 11, color: '#475569', whiteSpace: 'nowrap' }}>{pill}</div>)}
+          {[l.beds + ' Bedrooms', l.baths + ' Full Baths', '2 Partial Baths', l.sqft.toLocaleString() + ' SF'].map((pill, pi) => <div key={pi} style={{ padding: '5px 12px', border: '1px solid #d4d4e8', fontSize: 11, color: '#64748b', whiteSpace: 'nowrap' }}>{pill}</div>)}
         </div>
         <div style={{ fontSize: 11.5, color: '#6b7280', lineHeight: 1.55, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical' }}>{descText}<span style={{ color: accentColor, fontWeight: 600, cursor: 'pointer' }}> More...</span></div>
       </div>
@@ -488,7 +488,7 @@ export function EmailMarketingPane({ contact, selectedListings, onRemove, onAdd,
   const visibleListings = isSingle ? orderedListings.slice(0, 1) : orderedListings;
   return <div style={{ position: 'fixed', left: 0, right: 0, top: 0, bottom: 74, zIndex: 2000, display: 'flex', alignItems: 'stretch', justifyContent: 'flex-start', pointerEvents: 'none' }}>
     <div style={{ width: stacked ? '100%' : 'min(1120px,100vw)', height: '100%', background: '#f4f6fb', boxShadow: '18px 0 48px rgba(15,23,32,.2)', display: 'flex', flexDirection: stacked ? 'column' : 'row', pointerEvents: 'auto', overflow: stacked ? 'auto' : 'hidden' }}>
-      <div style={{ width: stacked ? '100%' : 440, maxWidth: stacked ? 'none' : 500, minWidth: stacked ? 0 : 380, display: 'flex', flexDirection: 'column', borderRight: stacked ? 'none' : '1px solid #d5d9e2', background: '#fff' }}>
+      <div style={{ width: stacked ? '100%' : 440, maxWidth: stacked ? 'none' : 500, minWidth: stacked ? 0 : 380, display: 'flex', flexDirection: 'column', borderRight: stacked ? 'none' : '1px solid #d4d4e8', background: '#fff' }}>
         <MkHeader icon="Mail" title="Email Marketing" onClose={onClose} />
         <div style={{ padding: '20px 24px 24px', overflow: stacked ? 'visible' : 'auto', flex: stacked ? '0 0 auto' : 1, background: '#fff' }}>
           <div style={MK_CARD}>
@@ -498,8 +498,8 @@ export function EmailMarketingPane({ contact, selectedListings, onRemove, onAdd,
           <div style={MK_CARD}>
             <div style={MK_HDR}><Ic name="Copy" size={14} style={{ color: MK_HC }} /><span style={MK_HDR_LBL}>Template</span></div>
             <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', background: '#f9fafb' }}>
-              {EMAIL_TEMPLATES.map((t, ti) => { const sel = template === t.key; const isFirst = ti === 0; const isLast = ti === EMAIL_TEMPLATES.length - 1; const br = isFirst && isLast ? 6 : isFirst ? '6px 6px 0 0' : isLast ? '0 0 6px 6px' : 0; return <div key={t.key} onClick={() => setTemplate(t.key)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', cursor: 'pointer', border: sel ? '1px solid var(--primary)' : '1px solid #e5e7eb', borderRadius: br, background: sel ? '#f5f3ff' : '#fff', transition: 'all .12s', boxShadow: sel ? '0 0 0 1px var(--primary)' : 'none', position: 'relative', marginTop: ti ? -1 : 0, zIndex: sel ? 1 : 0 }} onMouseEnter={e => { if (!sel) { e.currentTarget.style.borderColor = '#c7c2f5'; e.currentTarget.style.background = '#fafaff'; e.currentTarget.style.zIndex = '1'; } }} onMouseLeave={e => { if (!sel) { e.currentTarget.style.borderColor = '#e5e7eb'; e.currentTarget.style.background = '#fff'; e.currentTarget.style.zIndex = '0'; } }}>
-                <div style={{ width: 16, height: 16, borderRadius: '50%', border: sel ? '2px solid var(--primary)' : '2px solid #d1d5db', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, background: '#fff' }}>
+              {EMAIL_TEMPLATES.map((t, ti) => { const sel = template === t.key; const isFirst = ti === 0; const isLast = ti === EMAIL_TEMPLATES.length - 1; const br = isFirst && isLast ? 6 : isFirst ? '6px 6px 0 0' : isLast ? '0 0 6px 6px' : 0; return <div key={t.key} onClick={() => setTemplate(t.key)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', cursor: 'pointer', border: sel ? '1px solid var(--primary)' : '1px solid #e2e8f0', borderRadius: br, background: sel ? '#f5f3ff' : '#fff', transition: 'all .12s', boxShadow: sel ? '0 0 0 1px var(--primary)' : 'none', position: 'relative', marginTop: ti ? -1 : 0, zIndex: sel ? 1 : 0 }} onMouseEnter={e => { if (!sel) { e.currentTarget.style.borderColor = '#c7c2f5'; e.currentTarget.style.background = '#fafaff'; e.currentTarget.style.zIndex = '1'; } }} onMouseLeave={e => { if (!sel) { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.background = '#fff'; e.currentTarget.style.zIndex = '0'; } }}>
+                <div style={{ width: 16, height: 16, borderRadius: '50%', border: sel ? '2px solid var(--primary)' : '2px solid #d4d4e8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, background: '#fff' }}>
                   {sel && <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--primary)' }} />}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -516,8 +516,8 @@ export function EmailMarketingPane({ contact, selectedListings, onRemove, onAdd,
                 <Ic name="Search" size={14} style={{ color: MK_HC, flexShrink: 0 }} />
                 <input value={q} onChange={e => setQ(e.target.value)} placeholder="Add Listing By Address" style={{ border: 'none', outline: 'none', background: 'transparent', flex: 1, fontSize: 12, color: '#64748b', fontFamily: "'Open Sans',sans-serif" }} />
               </div>
-              {!!filteredSuggestions.length && <div style={{ position: 'absolute', left: 0, right: 0, top: 42, background: '#fff', border: '1px solid #d5d9e2', borderRadius: 8, boxShadow: '0 12px 28px rgba(15,23,32,.12)', zIndex: 2, overflow: 'hidden' }}>
-                {filteredSuggestions.map((l, idx) => <div key={l.id} onClick={() => { onAdd(l.id); setQ(''); }} style={{ padding: '10px 14px', fontSize: 12, color: '#475569', cursor: 'pointer', borderTop: idx ? '1px solid #eef2f7' : 'none' }} onMouseEnter={e => e.currentTarget.style.background = '#f5f3ff'} onMouseLeave={e => e.currentTarget.style.background = '#fff'}>
+              {!!filteredSuggestions.length && <div style={{ position: 'absolute', left: 0, right: 0, top: 42, background: '#fff', border: '1px solid #d4d4e8', borderRadius: 8, boxShadow: '0 12px 28px rgba(15,23,32,.12)', zIndex: 2, overflow: 'hidden' }}>
+                {filteredSuggestions.map((l, idx) => <div key={l.id} onClick={() => { onAdd(l.id); setQ(''); }} style={{ padding: '10px 14px', fontSize: 12, color: '#64748b', cursor: 'pointer', borderTop: idx ? '1px solid #eef2f7' : 'none' }} onMouseEnter={e => e.currentTarget.style.background = '#f5f3ff'} onMouseLeave={e => e.currentTarget.style.background = '#fff'}>
                   <div style={{ fontWeight: 600, color: '#334155' }}>{l.addr}</div>
                   <div style={{ fontSize: 11, color: '#94a3b8' }}>{l.city}</div>
                 </div>)}
@@ -541,7 +541,7 @@ export function EmailMarketingPane({ contact, selectedListings, onRemove, onAdd,
         </div>
       </div>
       <div style={{ flex: 1, minWidth: stacked ? 0 : 520, display: 'flex', flexDirection: 'column', background: '#f7f8fb' }}>
-        <div style={{ height: 51, background: '#eef1f6', display: 'flex', alignItems: 'center', gap: 10, padding: '0 16px', borderBottom: '1px solid #d5d9e2', flexShrink: 0 }}>
+        <div style={{ height: 51, background: '#eef1f6', display: 'flex', alignItems: 'center', gap: 10, padding: '0 16px', borderBottom: '1px solid #d4d4e8', flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
             <Ic name="Mail" size={14} style={{ color: MK_HC }} />
             <span style={MK_HDR_LBL}>Preview</span>
@@ -557,19 +557,19 @@ export function EmailMarketingPane({ contact, selectedListings, onRemove, onAdd,
           <div ref={colorBtnRef} style={{ position: 'relative' }}>
             <button type="button" onClick={() => { setColorOpen(o => !o); setTitleOpen(false); setMessageOpen(false); }} style={{ height: 36, border: '1px solid ' + (colorOpen ? 'var(--primary)' : '#e2e8f0'), borderRadius: 6, padding: '0 12px', fontSize: 13, color: '#94a3b8', background: '#fff', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 120, justifyContent: 'space-between' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ width: 16, height: 16, borderRadius: 3, background: accentColor, border: '1px solid #d5d9e2', flexShrink: 0 }} />
+                <span style={{ width: 16, height: 16, borderRadius: 3, background: accentColor, border: '1px solid #d4d4e8', flexShrink: 0 }} />
                 <span>Color</span>
               </span>
               <span style={{ color: '#94a3b8', transform: colorOpen ? 'rotate(180deg)' : '', display: 'flex', transition: 'transform .2s' }}><Ic name="ChevronDown" size={15} /></span>
             </button>
             {colorOpen && <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, boxShadow: '0 8px 20px rgba(15,23,32,.12)', zIndex: 30, padding: 12, width: 220 }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 6, marginBottom: 10 }}>
-                {['#0d2845', '#1e3a5f', 'var(--primary)', '#0f766e', '#b45309', '#9f1239', '#1f2937', '#7c3aed', '#0369a1', '#15803d', '#c2410c', '#be123c'].map(c => <button type="button" key={c} onClick={() => setAccentColor(c)} style={{ width: 24, height: 24, borderRadius: 4, background: c, border: accentColor === c ? '2px solid var(--primary)' : '1px solid #d5d9e2', cursor: 'pointer', padding: 0 }} />)}
+                {['#0d2845', '#1e3a5f', 'var(--primary)', '#0f766e', '#b45309', '#9f1239', '#334155', '#7c3aed', '#0369a1', '#15803d', '#c2410c', '#be123c'].map(c => <button type="button" key={c} onClick={() => setAccentColor(c)} style={{ width: 24, height: 24, borderRadius: 4, background: c, border: accentColor === c ? '2px solid var(--primary)' : '1px solid #d4d4e8', cursor: 'pointer', padding: 0 }} />)}
               </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#475569' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#64748b' }}>
                 <span>Custom</span>
-                <input type="color" value={accentColor} onChange={e => setAccentColor(e.target.value)} style={{ width: 36, height: 28, border: '1px solid #d5d9e2', borderRadius: 4, padding: 0, background: '#fff', cursor: 'pointer' }} />
-                <input type="text" value={accentColor} onChange={e => setAccentColor(e.target.value)} style={{ flex: 1, minWidth: 0, height: 28, border: '1px solid #d5d9e2', borderRadius: 4, padding: '0 8px', fontSize: 12, fontFamily: "'Open Sans',sans-serif", color: '#334155', outline: 'none' }} />
+                <input type="color" value={accentColor} onChange={e => setAccentColor(e.target.value)} style={{ width: 36, height: 28, border: '1px solid #d4d4e8', borderRadius: 4, padding: 0, background: '#fff', cursor: 'pointer' }} />
+                <input type="text" value={accentColor} onChange={e => setAccentColor(e.target.value)} style={{ flex: 1, minWidth: 0, height: 28, border: '1px solid #d4d4e8', borderRadius: 4, padding: '0 8px', fontSize: 12, fontFamily: "'Open Sans',sans-serif", color: '#334155', outline: 'none' }} />
               </label>
             </div>}
           </div>
@@ -581,29 +581,29 @@ export function EmailMarketingPane({ contact, selectedListings, onRemove, onAdd,
           </div>
         </div>
         <div style={{ flex: stacked ? '0 0 auto' : 1, overflow: stacked ? 'visible' : 'auto', padding: 0, background: '#fff', position: 'relative' }}>
-          {titleOpen && <div style={{ padding: '14px 16px', background: '#eef1f6', borderBottom: '1px solid #d5d9e2', position: 'relative' }}>
+          {titleOpen && <div style={{ padding: '14px 16px', background: '#eef1f6', borderBottom: '1px solid #d4d4e8', position: 'relative' }}>
             <input value={titleMode} onChange={e => setTitleMode(e.target.value)} placeholder="Email Title" style={{ width: '100%', padding: '12px 36px 12px 14px', border: '1px solid #d4d4e8', borderRadius: 6, background: '#fff', fontSize: 13, fontFamily: "'Open Sans',sans-serif", color: '#334155', outline: 'none', boxSizing: 'border-box' }} />
             <button type="button" onClick={() => setTitleOpen(false)} aria-label="Close" style={{ position: 'absolute', top: 22, right: 24, width: 24, height: 24, border: 'none', background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8' }}>
               <Ic name="X" size={16} />
             </button>
           </div>}
-          {messageOpen && <div style={{ padding: '14px 16px', background: '#eef1f6', borderBottom: '1px solid #d5d9e2', position: 'relative' }}>
+          {messageOpen && <div style={{ padding: '14px 16px', background: '#eef1f6', borderBottom: '1px solid #d4d4e8', position: 'relative' }}>
             <textarea value={customMessage} onChange={e => setCustomMessage(e.target.value)} placeholder="Enter Message" style={{ width: '100%', minHeight: 120, padding: '12px 36px 12px 14px', border: '1px solid #d4d4e8', borderRadius: 6, background: '#fff', fontSize: 13, fontFamily: "'Open Sans',sans-serif", color: '#334155', outline: 'none', resize: 'vertical', boxSizing: 'border-box' }} />
             <button type="button" onClick={() => setMessageOpen(false)} aria-label="Close" style={{ position: 'absolute', top: 18, right: 24, width: 24, height: 24, border: 'none', background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8' }}>
               <Ic name="X" size={16} />
             </button>
           </div>}
           <div style={{ width: 680, maxWidth: '100%', margin: 0, border: 'none', background: '#fff', boxShadow: 'none' }}>
-            <div style={{ display: 'flex', alignItems: 'stretch', borderBottom: '1px solid #e5e7eb', flexWrap: narrow ? 'wrap' : 'nowrap', background: '#fff' }}>
+            <div style={{ display: 'flex', alignItems: 'stretch', borderBottom: '1px solid #e2e8f0', flexWrap: narrow ? 'wrap' : 'nowrap', background: '#fff' }}>
               <div style={{ display: 'flex', alignItems: 'stretch', flexShrink: 0 }}>
                 <div style={{ width: narrow ? 96 : 100, height: narrow ? 120 : 125, overflow: 'hidden', background: '#e2e8f0', flexShrink: 0 }}><img src="https://images.pexels.com/photos/3760263/pexels-photo-3760263.jpeg?auto=compress&cs=tinysrgb&w=240&h=300&fit=crop" alt="Mary Anderson" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /></div>
               </div>
               <div style={{ flex: 1, minWidth: 0, padding: narrow ? '14px 14px' : '18px 22px 18px 28px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: narrow ? 10 : 18, flexWrap: 'wrap' }}>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: narrow ? 17 : 20, fontWeight: 700, color: '#1f2937', lineHeight: 1.15, marginBottom: 3 }}>Mary Anderson</div>
+                  <div style={{ fontSize: narrow ? 17 : 20, fontWeight: 700, color: '#334155', lineHeight: 1.15, marginBottom: 3 }}>Mary Anderson</div>
                   <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>Goldcoast Sotheby's International Realty</div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#475569', marginBottom: 3 }}><Ic name="Phone" size={11} style={{ color: '#6b7280' }} /><span>917-957-7554</span></div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#475569' }}><Ic name="Mobile" size={11} style={{ color: '#6b7280' }} /><span>917-957-7556</span></div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#64748b', marginBottom: 3 }}><Ic name="Phone" size={11} style={{ color: '#6b7280' }} /><span>917-957-7554</span></div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#64748b' }}><Ic name="Mobile" size={11} style={{ color: '#6b7280' }} /><span>917-957-7556</span></div>
                 </div>
                 <div style={{ textAlign: 'right', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
                   <div style={{ fontSize: 26, fontWeight: 400, color: '#1f3a5f', letterSpacing: '.01em', fontFamily: "'Times New Roman',serif", fontStyle: 'italic', lineHeight: 1 }}>Sotheby's</div>
@@ -784,11 +784,11 @@ export function PrintMarketingPane({ contact, selectedListings, onRemove, onAdd,
   };
   void thumbRow;
   const pillRow1 = (l: Listing) => <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-    {[l.beds + ' Bedrooms', l.baths + ' Full Baths', (l.baths > 1 ? '2 Partial Baths' : ''), l.sqft.toLocaleString() + ' SF'].filter(Boolean).map((p, i) => <div key={i} style={{ padding: '6px 14px', border: '1px solid #d1d5db', fontSize: 11, color: '#475569', whiteSpace: 'nowrap' }}>{p}</div>)}
+    {[l.beds + ' Bedrooms', l.baths + ' Full Baths', (l.baths > 1 ? '2 Partial Baths' : ''), l.sqft.toLocaleString() + ' SF'].filter(Boolean).map((p, i) => <div key={i} style={{ padding: '6px 14px', border: '1px solid #d4d4e8', fontSize: 11, color: '#64748b', whiteSpace: 'nowrap' }}>{p}</div>)}
   </div>;
   void pillRow1;
   const pillRow2 = (l: Listing) => { void l; return <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
-    {['$2,500/SF', '$10,000 Fees', '$30,000 Taxes', '5 Acres'].map((p, i) => <div key={i} style={{ padding: '6px 14px', border: '1px solid #d1d5db', fontSize: 11, color: '#475569', whiteSpace: 'nowrap' }}>{p}</div>)}
+    {['$2,500/SF', '$10,000 Fees', '$30,000 Taxes', '5 Acres'].map((p, i) => <div key={i} style={{ padding: '6px 14px', border: '1px solid #d4d4e8', fontSize: 11, color: '#64748b', whiteSpace: 'nowrap' }}>{p}</div>)}
   </div>; };
   void pillRow2;
   const renderPrintCard = (l: Listing, i: number) => {
@@ -998,7 +998,7 @@ export function PrintMarketingPane({ contact, selectedListings, onRemove, onAdd,
   const isDouble = template === 'cards' || template === 'showcase';
   return <div style={{ position: 'fixed', left: 0, right: 0, top: 0, bottom: 74, zIndex: 2000, display: 'flex', alignItems: 'stretch', justifyContent: 'flex-start', pointerEvents: 'none' }}>
     <div style={{ width: stacked ? '100%' : 'min(1120px,100vw)', height: '100%', background: '#f4f6fb', boxShadow: '18px 0 48px rgba(15,23,32,.2)', display: 'flex', flexDirection: stacked ? 'column' : 'row', pointerEvents: 'auto', overflow: stacked ? 'auto' : 'hidden' }}>
-      <div style={{ width: stacked ? '100%' : 440, maxWidth: stacked ? 'none' : 500, minWidth: stacked ? 0 : 380, display: 'flex', flexDirection: 'column', borderRight: stacked ? 'none' : '1px solid #d5d9e2', background: '#fff' }}>
+      <div style={{ width: stacked ? '100%' : 440, maxWidth: stacked ? 'none' : 500, minWidth: stacked ? 0 : 380, display: 'flex', flexDirection: 'column', borderRight: stacked ? 'none' : '1px solid #d4d4e8', background: '#fff' }}>
         <MkHeader icon="Print" title="Print Marketing" onClose={onClose} />
         <div style={{ padding: '20px 24px 24px', overflow: stacked ? 'visible' : 'auto', flex: stacked ? '0 0 auto' : 1, background: '#fff' }}>
           <div style={MK_CARD}>
@@ -1008,8 +1008,8 @@ export function PrintMarketingPane({ contact, selectedListings, onRemove, onAdd,
           <div style={MK_CARD}>
             <div style={MK_HDR}><Ic name="Copy" size={14} style={{ color: MK_HC }} /><span style={MK_HDR_LBL}>Template</span></div>
             <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', background: '#f9fafb' }}>
-              {PRINT_TEMPLATES.map((t, ti) => { const sel = template === t.key; const isFirst = ti === 0; const isLast = ti === PRINT_TEMPLATES.length - 1; const br = isFirst && isLast ? 6 : isFirst ? '6px 6px 0 0' : isLast ? '0 0 6px 6px' : 0; return <div key={t.key} onClick={() => setTemplate(t.key)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', cursor: 'pointer', border: sel ? '1px solid var(--primary)' : '1px solid #e5e7eb', borderRadius: br, background: sel ? '#f5f3ff' : '#fff', transition: 'all .12s', boxShadow: sel ? '0 0 0 1px var(--primary)' : 'none', position: 'relative', marginTop: ti ? -1 : 0, zIndex: sel ? 1 : 0 }} onMouseEnter={e => { if (!sel) { e.currentTarget.style.borderColor = '#c7c2f5'; e.currentTarget.style.background = '#fafaff'; e.currentTarget.style.zIndex = '1'; } }} onMouseLeave={e => { if (!sel) { e.currentTarget.style.borderColor = '#e5e7eb'; e.currentTarget.style.background = '#fff'; e.currentTarget.style.zIndex = '0'; } }}>
-                <div style={{ width: 16, height: 16, borderRadius: '50%', border: sel ? '2px solid var(--primary)' : '2px solid #d1d5db', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, background: '#fff' }}>
+              {PRINT_TEMPLATES.map((t, ti) => { const sel = template === t.key; const isFirst = ti === 0; const isLast = ti === PRINT_TEMPLATES.length - 1; const br = isFirst && isLast ? 6 : isFirst ? '6px 6px 0 0' : isLast ? '0 0 6px 6px' : 0; return <div key={t.key} onClick={() => setTemplate(t.key)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', cursor: 'pointer', border: sel ? '1px solid var(--primary)' : '1px solid #e2e8f0', borderRadius: br, background: sel ? '#f5f3ff' : '#fff', transition: 'all .12s', boxShadow: sel ? '0 0 0 1px var(--primary)' : 'none', position: 'relative', marginTop: ti ? -1 : 0, zIndex: sel ? 1 : 0 }} onMouseEnter={e => { if (!sel) { e.currentTarget.style.borderColor = '#c7c2f5'; e.currentTarget.style.background = '#fafaff'; e.currentTarget.style.zIndex = '1'; } }} onMouseLeave={e => { if (!sel) { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.background = '#fff'; e.currentTarget.style.zIndex = '0'; } }}>
+                <div style={{ width: 16, height: 16, borderRadius: '50%', border: sel ? '2px solid var(--primary)' : '2px solid #d4d4e8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, background: '#fff' }}>
                   {sel && <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--primary)' }} />}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -1026,8 +1026,8 @@ export function PrintMarketingPane({ contact, selectedListings, onRemove, onAdd,
                 <Ic name="Search" size={14} style={{ color: MK_HC, flexShrink: 0 }} />
                 <input value={q} onChange={e => setQ(e.target.value)} placeholder="Add Listing By Address" style={{ border: 'none', outline: 'none', background: 'transparent', flex: 1, fontSize: 12, color: '#64748b', fontFamily: "'Open Sans',sans-serif" }} />
               </div>
-              {!!filteredSuggestions.length && <div style={{ position: 'absolute', left: 0, right: 0, top: 42, background: '#fff', border: '1px solid #d5d9e2', borderRadius: 8, boxShadow: '0 12px 28px rgba(15,23,32,.12)', zIndex: 2, overflow: 'hidden' }}>
-                {filteredSuggestions.map((l, idx) => <div key={l.id} onClick={() => { onAdd(l.id); setQ(''); }} style={{ padding: '10px 14px', fontSize: 12, color: '#475569', cursor: 'pointer', borderTop: idx ? '1px solid #eef2f7' : 'none' }} onMouseEnter={e => e.currentTarget.style.background = '#f5f3ff'} onMouseLeave={e => e.currentTarget.style.background = '#fff'}>
+              {!!filteredSuggestions.length && <div style={{ position: 'absolute', left: 0, right: 0, top: 42, background: '#fff', border: '1px solid #d4d4e8', borderRadius: 8, boxShadow: '0 12px 28px rgba(15,23,32,.12)', zIndex: 2, overflow: 'hidden' }}>
+                {filteredSuggestions.map((l, idx) => <div key={l.id} onClick={() => { onAdd(l.id); setQ(''); }} style={{ padding: '10px 14px', fontSize: 12, color: '#64748b', cursor: 'pointer', borderTop: idx ? '1px solid #eef2f7' : 'none' }} onMouseEnter={e => e.currentTarget.style.background = '#f5f3ff'} onMouseLeave={e => e.currentTarget.style.background = '#fff'}>
                   <div style={{ fontWeight: 600, color: '#334155' }}>{l.addr}</div>
                   <div style={{ fontSize: 11, color: '#94a3b8' }}>{l.city}</div>
                 </div>)}
@@ -1051,7 +1051,7 @@ export function PrintMarketingPane({ contact, selectedListings, onRemove, onAdd,
         </div>
       </div>
       <div style={{ flex: 1, minWidth: stacked ? 0 : 520, display: 'flex', flexDirection: 'column', background: '#f7f8fb' }}>
-        <div style={{ height: 51, background: '#eef1f6', display: 'flex', alignItems: 'center', gap: 10, padding: '0 16px', borderBottom: '1px solid #d5d9e2', flexShrink: 0 }}>
+        <div style={{ height: 51, background: '#eef1f6', display: 'flex', alignItems: 'center', gap: 10, padding: '0 16px', borderBottom: '1px solid #d4d4e8', flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
             <Ic name="Print" size={14} style={{ color: MK_HC }} />
             <span style={MK_HDR_LBL}>Preview</span>
@@ -1059,25 +1059,25 @@ export function PrintMarketingPane({ contact, selectedListings, onRemove, onAdd,
           <div ref={colorBtnRef} style={{ position: 'relative' }}>
             <button type="button" onClick={() => setColorOpen(o => !o)} style={{ height: 36, border: '1px solid ' + (colorOpen ? 'var(--primary)' : '#e2e8f0'), borderRadius: 6, padding: '0 12px', fontSize: 13, color: '#94a3b8', background: '#fff', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 120, justifyContent: 'space-between' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ width: 16, height: 16, borderRadius: 3, background: accentColor, border: '1px solid #d5d9e2', flexShrink: 0 }} />
+                <span style={{ width: 16, height: 16, borderRadius: 3, background: accentColor, border: '1px solid #d4d4e8', flexShrink: 0 }} />
                 <span>Color</span>
               </span>
               <span style={{ color: '#94a3b8', transform: colorOpen ? 'rotate(180deg)' : '', display: 'flex', transition: 'transform .2s' }}><Ic name="ChevronDown" size={15} /></span>
             </button>
             {colorOpen && <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, boxShadow: '0 8px 20px rgba(15,23,32,.12)', zIndex: 30, padding: 12, width: 220 }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 6, marginBottom: 10 }}>
-                {['#0d2845', '#1e3a5f', 'var(--primary)', '#0f766e', '#b45309', '#9f1239', '#1f2937', '#7c3aed', '#0369a1', '#15803d', '#c2410c', '#be123c'].map(c => <button type="button" key={c} onClick={() => setAccentColor(c)} style={{ width: 24, height: 24, borderRadius: 4, background: c, border: accentColor === c ? '2px solid var(--primary)' : '1px solid #d5d9e2', cursor: 'pointer', padding: 0 }} />)}
+                {['#0d2845', '#1e3a5f', 'var(--primary)', '#0f766e', '#b45309', '#9f1239', '#334155', '#7c3aed', '#0369a1', '#15803d', '#c2410c', '#be123c'].map(c => <button type="button" key={c} onClick={() => setAccentColor(c)} style={{ width: 24, height: 24, borderRadius: 4, background: c, border: accentColor === c ? '2px solid var(--primary)' : '1px solid #d4d4e8', cursor: 'pointer', padding: 0 }} />)}
               </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#475569' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#64748b' }}>
                 <span>Custom</span>
-                <input type="color" value={accentColor} onChange={e => setAccentColor(e.target.value)} style={{ width: 36, height: 28, border: '1px solid #d5d9e2', borderRadius: 4, padding: 0, background: '#fff', cursor: 'pointer' }} />
-                <input type="text" value={accentColor} onChange={e => setAccentColor(e.target.value)} style={{ flex: 1, minWidth: 0, height: 28, border: '1px solid #d5d9e2', borderRadius: 4, padding: '0 8px', fontSize: 12, fontFamily: "'Open Sans',sans-serif", color: '#334155', outline: 'none' }} />
+                <input type="color" value={accentColor} onChange={e => setAccentColor(e.target.value)} style={{ width: 36, height: 28, border: '1px solid #d4d4e8', borderRadius: 4, padding: 0, background: '#fff', cursor: 'pointer' }} />
+                <input type="text" value={accentColor} onChange={e => setAccentColor(e.target.value)} style={{ flex: 1, minWidth: 0, height: 28, border: '1px solid #d4d4e8', borderRadius: 4, padding: '0 8px', fontSize: 12, fontFamily: "'Open Sans',sans-serif", color: '#334155', outline: 'none' }} />
               </label>
             </div>}
           </div>
           <div style={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', position: 'relative' }}>
-            {pdfOverCap && <div style={{ position: 'absolute', top: 'calc(100% + 8px)', right: 0, background: '#1f2937', color: '#fff', padding: '7px 10px', borderRadius: 6, fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap', fontFamily: "'Open Sans',sans-serif", boxShadow: '0 6px 16px rgba(15,23,32,.25)', pointerEvents: 'none', zIndex: 5 }}>
-              <span style={{ position: 'absolute', top: -4, right: 24, width: 8, height: 8, background: '#1f2937', transform: 'rotate(45deg)' }} />
+            {pdfOverCap && <div style={{ position: 'absolute', top: 'calc(100% + 8px)', right: 0, background: '#334155', color: '#fff', padding: '7px 10px', borderRadius: 6, fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap', fontFamily: "'Open Sans',sans-serif", boxShadow: '0 6px 16px rgba(15,23,32,.25)', pointerEvents: 'none', zIndex: 5 }}>
+              <span style={{ position: 'absolute', top: -4, right: 24, width: 8, height: 8, background: '#334155', transform: 'rotate(45deg)' }} />
               Remove {selectedListings.length - pdfCap} listing{selectedListings.length - pdfCap === 1 ? '' : 's'} to download (max {pdfCap})
             </div>}
             <button type="button" onClick={handleDownloadPdf} disabled={pdfDisabled} title={pdfOverCap ? '' : pdfTitle} style={{ ...MK_SEND_BTN, ...(pdfDisabled ? { opacity: .5, cursor: 'not-allowed' } : {}) }} onMouseEnter={e => { if (!pdfDisabled) mkSendBtnHover(e); }} onMouseLeave={e => { if (!pdfDisabled) mkSendBtnLeave(e); }}>
@@ -1267,7 +1267,7 @@ export function TourPane(props: TourPaneProps): React.JSX.Element {
   return <div style={{ position: 'fixed', left: 0, right: 0, top: 0, bottom: 74, zIndex: 2000, display: 'flex', pointerEvents: 'none' }}>
     <div style={{ width: stacked ? '100%' : 'min(1280px,100vw)', height: '100%', background: '#f4f6fb', boxShadow: '18px 0 48px rgba(15,23,32,.2)', display: 'flex', flexDirection: stacked ? 'column' : 'row', pointerEvents: 'auto', overflow: stacked ? 'auto' : 'hidden' }}>
       {/* ── Left rail ── */}
-      <div style={{ width: stacked ? '100%' : 440, maxWidth: stacked ? 'none' : 500, minWidth: stacked ? 0 : 380, display: 'flex', flexDirection: 'column', borderRight: stacked ? 'none' : '1px solid #d5d9e2', background: '#fff' }}>
+      <div style={{ width: stacked ? '100%' : 440, maxWidth: stacked ? 'none' : 500, minWidth: stacked ? 0 : 380, display: 'flex', flexDirection: 'column', borderRight: stacked ? 'none' : '1px solid #d4d4e8', background: '#fff' }}>
         <MkHeader icon="Compass" title="Plan Tour" onClose={onClose} />
         <div style={{ padding: '20px 24px', overflow: stacked ? 'visible' : 'auto', flex: stacked ? '0 0 auto' : 1, background: '#fff', paddingBottom: FOOTER_H + 24 }}>
           <div style={MK_CARD}>
@@ -1277,8 +1277,8 @@ export function TourPane(props: TourPaneProps): React.JSX.Element {
           <div style={MK_CARD}>
             <div style={MK_HDR}><Ic name="Calendar" size={14} style={{ color: MK_HC }} /><span style={MK_HDR_LBL}>When</span></div>
             <div style={{ display: 'flex', gap: 8, padding: '12px 16px', alignItems: 'center' }}>
-              <input type="date" value={tourDate} onChange={e => setTourDate(e.target.value)} style={{ flex: 1, height: 34, padding: '0 10px', border: '1px solid #d5d9e2', borderRadius: 6, fontSize: 13, color: '#334155', fontFamily: "'Open Sans',sans-serif", outline: 'none', background: '#fff' }} />
-              <input type="time" value={tourTime} onChange={e => setTourTime(e.target.value)} style={{ width: 120, height: 34, padding: '0 10px', border: '1px solid #d5d9e2', borderRadius: 6, fontSize: 13, color: '#334155', fontFamily: "'Open Sans',sans-serif", outline: 'none', background: '#fff' }} />
+              <input type="date" value={tourDate} onChange={e => setTourDate(e.target.value)} style={{ flex: 1, height: 34, padding: '0 10px', border: '1px solid #d4d4e8', borderRadius: 6, fontSize: 13, color: '#334155', fontFamily: "'Open Sans',sans-serif", outline: 'none', background: '#fff' }} />
+              <input type="time" value={tourTime} onChange={e => setTourTime(e.target.value)} style={{ width: 120, height: 34, padding: '0 10px', border: '1px solid #d4d4e8', borderRadius: 6, fontSize: 13, color: '#334155', fontFamily: "'Open Sans',sans-serif", outline: 'none', background: '#fff' }} />
             </div>
           </div>
           <div style={MK_CARD_OPEN}>
@@ -1288,8 +1288,8 @@ export function TourPane(props: TourPaneProps): React.JSX.Element {
                 <Ic name="Search" size={14} style={{ color: MK_HC, flexShrink: 0 }} />
                 <input value={q} onChange={e => setQ(e.target.value)} placeholder="Add listing by address" style={{ border: 'none', outline: 'none', background: 'transparent', flex: 1, fontSize: 12, color: '#64748b', fontFamily: "'Open Sans',sans-serif" }} />
               </div>
-              {!!filteredSuggestions.length && <div style={{ position: 'absolute', left: 0, right: 0, top: 42, background: '#fff', border: '1px solid #d5d9e2', borderRadius: 8, boxShadow: '0 12px 28px rgba(15,23,32,.12)', zIndex: 2, overflow: 'hidden' }}>
-                {filteredSuggestions.map((l, idx) => <div key={l.id} onClick={() => { onAdd(l.id); setQ(''); }} style={{ padding: '10px 14px', fontSize: 12, color: '#475569', cursor: 'pointer', borderTop: idx ? '1px solid #eef2f7' : 'none' }} onMouseEnter={e => e.currentTarget.style.background = '#f5f3ff'} onMouseLeave={e => e.currentTarget.style.background = '#fff'}>
+              {!!filteredSuggestions.length && <div style={{ position: 'absolute', left: 0, right: 0, top: 42, background: '#fff', border: '1px solid #d4d4e8', borderRadius: 8, boxShadow: '0 12px 28px rgba(15,23,32,.12)', zIndex: 2, overflow: 'hidden' }}>
+                {filteredSuggestions.map((l, idx) => <div key={l.id} onClick={() => { onAdd(l.id); setQ(''); }} style={{ padding: '10px 14px', fontSize: 12, color: '#64748b', cursor: 'pointer', borderTop: idx ? '1px solid #eef2f7' : 'none' }} onMouseEnter={e => e.currentTarget.style.background = '#f5f3ff'} onMouseLeave={e => e.currentTarget.style.background = '#fff'}>
                   <div style={{ fontWeight: 600, color: '#334155' }}>{l.addr}</div>
                   <div style={{ fontSize: 11, color: '#94a3b8' }}>{l.city}</div>
                 </div>)}
@@ -1310,8 +1310,8 @@ export function TourPane(props: TourPaneProps): React.JSX.Element {
                   <button type="button" title={expanded ? 'Hide note' : (hasNote ? 'Edit note' : 'Add note')} onClick={() => setExpandedStopId(expanded ? null : l.id)} style={{ ...MK_REMOVE_BTN, ...(expanded || hasNote ? { borderColor: 'var(--primary)', color: 'var(--primary)', background: '#f5f3ff' } : {}) }} onMouseEnter={mkRemoveBtnHover} onMouseLeave={e => { if (expanded || hasNote) { e.currentTarget.style.borderColor = 'var(--primary)'; e.currentTarget.style.color = 'var(--primary)'; e.currentTarget.style.background = '#f5f3ff'; } else mkRemoveBtnLeave(e); }}><Ic name="Edit" size={11} /></button>
                   <button type="button" onClick={() => onRemove(l.id)} style={MK_REMOVE_BTN} onMouseEnter={mkRemoveBtnHover} onMouseLeave={mkRemoveBtnLeave}><Ic name="X" size={11} /></button>
                 </div>
-                {expanded && <div style={{ padding: '10px 14px 12px 56px', background: i % 2 ? '#f9fafb' : '#fff', borderBottom: isLast ? 'none' : '1px solid #e5e7eb', ...(isLast ? { borderRadius: '0 0 10px 10px' } : {}) }}>
-                  <textarea value={stopNotes[l.id] || ''} onChange={e => setStopNotes(p => ({ ...p, [l.id]: e.target.value }))} placeholder={'Notes for ' + letter + ' · ' + l.addr} style={{ width: '100%', minHeight: 60, padding: '8px 10px', border: '1px solid #d5d9e2', borderRadius: 6, fontFamily: "'Open Sans',sans-serif", fontSize: 12, color: '#334155', resize: 'vertical', outline: 'none', boxSizing: 'border-box' }} />
+                {expanded && <div style={{ padding: '10px 14px 12px 56px', background: i % 2 ? '#f9fafb' : '#fff', borderBottom: isLast ? 'none' : '1px solid #e2e8f0', ...(isLast ? { borderRadius: '0 0 10px 10px' } : {}) }}>
+                  <textarea value={stopNotes[l.id] || ''} onChange={e => setStopNotes(p => ({ ...p, [l.id]: e.target.value }))} placeholder={'Notes for ' + letter + ' · ' + l.addr} style={{ width: '100%', minHeight: 60, padding: '8px 10px', border: '1px solid #d4d4e8', borderRadius: 6, fontFamily: "'Open Sans',sans-serif", fontSize: 12, color: '#334155', resize: 'vertical', outline: 'none', boxSizing: 'border-box' }} />
                 </div>}
               </Fragment>; })}
               {!orderedListings.length && <div style={{ padding: '18px 16px', fontSize: 12, color: '#94a3b8', textAlign: 'center', borderRadius: '0 0 10px 10px' }}>Select listings to add stops.</div>}
@@ -1320,38 +1320,38 @@ export function TourPane(props: TourPaneProps): React.JSX.Element {
           <div style={MK_CARD}>
             <div style={MK_HDR}><Ic name="Edit" size={14} style={{ color: MK_HC }} /><span style={MK_HDR_LBL}>Notes</span></div>
             <div style={{ padding: '10px 14px' }}>
-              <textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="Optional notes for this tour (parking, meeting point, etc.)" style={{ width: '100%', minHeight: 64, padding: '8px 10px', border: '1px solid #d5d9e2', borderRadius: 6, fontFamily: "'Open Sans',sans-serif", fontSize: 12, color: '#334155', resize: 'vertical', outline: 'none', boxSizing: 'border-box' }} />
+              <textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="Optional notes for this tour (parking, meeting point, etc.)" style={{ width: '100%', minHeight: 64, padding: '8px 10px', border: '1px solid #d4d4e8', borderRadius: 6, fontFamily: "'Open Sans',sans-serif", fontSize: 12, color: '#334155', resize: 'vertical', outline: 'none', boxSizing: 'border-box' }} />
             </div>
           </div>
         </div>
       </div>
       {/* ── Right pane ── */}
       <div style={{ flex: 1, minWidth: stacked ? 0 : 520, display: 'flex', flexDirection: 'column', background: '#f7f8fb' }}>
-        <div style={{ height: 51, background: '#eef1f6', display: 'flex', alignItems: 'center', gap: 10, padding: '0 16px', borderBottom: '1px solid #d5d9e2', flexShrink: 0 }}>
+        <div style={{ height: 51, background: '#eef1f6', display: 'flex', alignItems: 'center', gap: 10, padding: '0 16px', borderBottom: '1px solid #d4d4e8', flexShrink: 0 }}>
           <Ic name="Compass" size={14} style={{ color: MK_HC }} />
           <span style={MK_HDR_LBL}>Route Preview</span>
           <span style={{ flex: 1 }} />
           <span style={{ fontSize: 11, color: '#94a3b8' }}>{orderedListings.length ? fmtDateLong(tourDate) + ' · ' + fmtTime12(tourTime) : 'No stops'}</span>
         </div>
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', paddingBottom: FOOTER_H }}>
-          <div style={{ height: 280, position: 'relative', borderBottom: '1px solid #e5e7eb', background: '#e2e8f0', flexShrink: 0 }}>
+          <div style={{ height: 280, position: 'relative', borderBottom: '1px solid #e2e8f0', background: '#e2e8f0', flexShrink: 0 }}>
             <div ref={mapDivRef} style={{ position: 'absolute', inset: 0 }} />
           </div>
           <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#f7f8fb', padding: '18px 18px 24px' }}>
             <div ref={printAreaRef} className="pm-print-area" style={{ display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
               {/* Cover page */}
-              <div className="pm-print-page" style={{ width: 612, minHeight: 792, background: '#fff', border: '1px solid #d5d9e2', boxShadow: '0 1px 3px rgba(15,23,32,.08)', padding: '42px 44px', boxSizing: 'border-box', fontFamily: "'Open Sans',sans-serif", display: 'flex', flexDirection: 'column' }}>
+              <div className="pm-print-page" style={{ width: 612, minHeight: 792, background: '#fff', border: '1px solid #d4d4e8', boxShadow: '0 1px 3px rgba(15,23,32,.08)', padding: '42px 44px', boxSizing: 'border-box', fontFamily: "'Open Sans',sans-serif", display: 'flex', flexDirection: 'column' }}>
                 <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.18em', color: 'var(--primary)', textTransform: 'uppercase', marginBottom: 8 }}>Property Tour</div>
-                <div style={{ fontSize: 28, fontWeight: 700, color: '#1f2937', lineHeight: 1.2, marginBottom: 8 }}>{contact.name || 'Client'}</div>
-                <div style={{ fontSize: 14, color: '#475569', marginBottom: 24 }}>{fmtDateLong(tourDate)} · {fmtTime12(tourTime)}</div>
-                <div style={{ height: 1, background: '#e5e7eb', marginBottom: 18 }} />
+                <div style={{ fontSize: 28, fontWeight: 700, color: '#334155', lineHeight: 1.2, marginBottom: 8 }}>{contact.name || 'Client'}</div>
+                <div style={{ fontSize: 14, color: '#64748b', marginBottom: 24 }}>{fmtDateLong(tourDate)} · {fmtTime12(tourTime)}</div>
+                <div style={{ height: 1, background: '#e2e8f0', marginBottom: 18 }} />
                 <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.12em', color: '#94a3b8', textTransform: 'uppercase', marginBottom: 10 }}>Itinerary · {orderedListings.length} {orderedListings.length === 1 ? 'stop' : 'stops'}</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {orderedListings.map((l, i) => { const letter = i < 26 ? LETTERS_TP[i] : String(i + 1); return <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0', borderBottom: i < orderedListings.length - 1 ? '1px solid #f1f5f9' : 'none' }}>
                     <div style={{ width: 30, height: 30, borderRadius: '4px 4px 4px 0', background: 'var(--primary)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700, flexShrink: 0 }}>{letter}</div>
                     <div style={{ width: 64, height: 48, borderRadius: 4, overflow: 'hidden', background: '#e2e8f0', flexShrink: 0 }}><img crossOrigin="anonymous" src={getListingImg(l)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /></div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: '#1f2937', lineHeight: 1.25 }}>{l.addr}</div>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: '#334155', lineHeight: 1.25 }}>{l.addr}</div>
                       <div style={{ fontSize: 11, color: '#94a3b8' }}>{l.city}</div>
                     </div>
                     <div style={{ fontSize: 13, fontWeight: 600, color: '#0f1f75', whiteSpace: 'nowrap' }}>{'$' + l.price.toLocaleString()}</div>
@@ -1359,9 +1359,9 @@ export function TourPane(props: TourPaneProps): React.JSX.Element {
                   {!orderedListings.length && <div style={{ padding: '18px 0', fontSize: 12, color: '#94a3b8', textAlign: 'center' }}>No stops yet.</div>}
                 </div>
                 {notes.trim() && <>
-                  <div style={{ height: 1, background: '#e5e7eb', margin: '22px 0 14px' }} />
+                  <div style={{ height: 1, background: '#e2e8f0', margin: '22px 0 14px' }} />
                   <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.12em', color: '#94a3b8', textTransform: 'uppercase', marginBottom: 8 }}>Notes</div>
-                  <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{notes}</div>
+                  <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{notes}</div>
                 </>}
                 <div style={{ flex: 1 }} />
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 10, color: '#94a3b8', marginTop: 24 }}>
@@ -1370,11 +1370,11 @@ export function TourPane(props: TourPaneProps): React.JSX.Element {
                 </div>
               </div>
               {/* Per-listing pages */}
-              {orderedListings.map((l, i) => { const letter = i < 26 ? LETTERS_TP[i] : String(i + 1); const ppsf = Math.round(l.price / Math.max(1, l.sqft)); return <div key={l.id} className="pm-print-page" style={{ width: 612, minHeight: 792, background: '#fff', border: '1px solid #d5d9e2', boxShadow: '0 1px 3px rgba(15,23,32,.08)', padding: '38px 40px', boxSizing: 'border-box', fontFamily: "'Open Sans',sans-serif", display: 'flex', flexDirection: 'column' }}>
+              {orderedListings.map((l, i) => { const letter = i < 26 ? LETTERS_TP[i] : String(i + 1); const ppsf = Math.round(l.price / Math.max(1, l.sqft)); return <div key={l.id} className="pm-print-page" style={{ width: 612, minHeight: 792, background: '#fff', border: '1px solid #d4d4e8', boxShadow: '0 1px 3px rgba(15,23,32,.08)', padding: '38px 40px', boxSizing: 'border-box', fontFamily: "'Open Sans',sans-serif", display: 'flex', flexDirection: 'column' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
                   <div style={{ width: 34, height: 34, borderRadius: '4px 4px 4px 0', background: 'var(--primary)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 700 }}>{letter}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 18, fontWeight: 700, color: '#1f2937', lineHeight: 1.15 }}>{l.addr}</div>
+                    <div style={{ fontSize: 18, fontWeight: 700, color: '#334155', lineHeight: 1.15 }}>{l.addr}</div>
                     <div style={{ fontSize: 12, color: '#94a3b8' }}>{l.city}</div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
@@ -1387,14 +1387,14 @@ export function TourPane(props: TourPaneProps): React.JSX.Element {
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8, marginBottom: 18 }}>
                   {([[l.beds, 'Bedrooms'], [l.baths, 'Bathrooms'], [l.sqft.toLocaleString(), 'Sq Ft'], ['$' + ppsf.toLocaleString(), '$/Sq Ft']] as Array<[React.ReactNode, string]>).map(([v, lbl]) => <div key={lbl} style={{ padding: '10px 12px', background: '#f1f5f9', borderRadius: 4, textAlign: 'center' }}>
-                    <div style={{ fontSize: 14, fontWeight: 700, color: '#1f2937' }}>{v}</div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: '#334155' }}>{v}</div>
                     <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '.06em', textTransform: 'uppercase', marginTop: 2 }}>{lbl}</div>
                   </div>)}
                 </div>
                 <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.12em', color: '#94a3b8', textTransform: 'uppercase', marginBottom: 8 }}>Notes for this stop</div>
                 {stopNotes[l.id] && stopNotes[l.id].trim()
-                  ? <div style={{ flex: 1, border: '1px solid #e5e7eb', borderRadius: 4, minHeight: 90, padding: '10px 12px', fontSize: 12, color: '#334155', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{stopNotes[l.id]}</div>
-                  : <div style={{ flex: 1, border: '1px dashed #e5e7eb', borderRadius: 4, minHeight: 90 }} />}
+                  ? <div style={{ flex: 1, border: '1px solid #e2e8f0', borderRadius: 4, minHeight: 90, padding: '10px 12px', fontSize: 12, color: '#334155', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{stopNotes[l.id]}</div>
+                  : <div style={{ flex: 1, border: '1px dashed #e2e8f0', borderRadius: 4, minHeight: 90 }} />}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 10, color: '#94a3b8', marginTop: 18 }}>
                   <span>{contact.name || 'Client'} · {fmtDateLong(tourDate)}</span>
                   <span>Page {i + 2}</span>
@@ -1405,10 +1405,10 @@ export function TourPane(props: TourPaneProps): React.JSX.Element {
         </div>
       </div>
       {/* ── Footer ── */}
-      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: FOOTER_H, background: '#fff', borderTop: '1px solid #d5d9e2', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10, padding: '0 22px', zIndex: 3 }}>
+      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: FOOTER_H, background: '#fff', borderTop: '1px solid #d4d4e8', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10, padding: '0 22px', zIndex: 3 }}>
         <span style={{ flex: 1, fontSize: 11, color: '#94a3b8', fontFamily: "'Open Sans',sans-serif" }}>{orderedListings.length ? subjectLine() : 'Add at least one stop'}</span>
-        <button type="button" onClick={onClose} style={{ height: 36, padding: '0 16px', border: '1px solid #d5d9e2', borderRadius: 6, background: '#fff', color: '#475569', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", textTransform: 'uppercase', letterSpacing: '.04em' }}>Cancel</button>
-        <button type="button" onClick={handleDownloadPdf} disabled={pdfBusy || !orderedListings.length} title={pdfBusy ? 'Generating PDF…' : (!orderedListings.length ? 'Add at least one listing' : 'Download PDF')} style={{ height: 36, padding: '0 16px', border: '1px solid ' + (pdfBusy || !orderedListings.length ? '#e5e7eb' : 'var(--primary)'), borderRadius: 6, background: '#fff', color: pdfBusy || !orderedListings.length ? '#cbd5e1' : 'var(--primary)', fontSize: 12, fontWeight: 600, cursor: pdfBusy || !orderedListings.length ? 'not-allowed' : 'pointer', fontFamily: "'Open Sans',sans-serif", textTransform: 'uppercase', letterSpacing: '.04em', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <button type="button" onClick={onClose} style={{ height: 36, padding: '0 16px', border: '1px solid #d4d4e8', borderRadius: 6, background: '#fff', color: '#64748b', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", textTransform: 'uppercase', letterSpacing: '.04em' }}>Cancel</button>
+        <button type="button" onClick={handleDownloadPdf} disabled={pdfBusy || !orderedListings.length} title={pdfBusy ? 'Generating PDF…' : (!orderedListings.length ? 'Add at least one listing' : 'Download PDF')} style={{ height: 36, padding: '0 16px', border: '1px solid ' + (pdfBusy || !orderedListings.length ? '#e2e8f0' : 'var(--primary)'), borderRadius: 6, background: '#fff', color: pdfBusy || !orderedListings.length ? '#cbd5e1' : 'var(--primary)', fontSize: 12, fontWeight: 600, cursor: pdfBusy || !orderedListings.length ? 'not-allowed' : 'pointer', fontFamily: "'Open Sans',sans-serif", textTransform: 'uppercase', letterSpacing: '.04em', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <Ic name="Print" size={13} />
           <span>{pdfBusy ? 'Generating…' : 'Download PDF'}</span>
         </button>

@@ -77,7 +77,7 @@ type ActionKey = 'call' | 'tour' | 'meeting' | 'sms' | 'task';
 type GroupPerson = { id: string; name?: string; company?: string; role?: string; phone1?: string; phone1Type?: string };
 
 // ── Style tokens (list-view rhythm — looser than dashboard) ────────
-const BC = '#d5d9e2';
+const BC = '#d4d4e8';
 const ROW_PAD = 14;
 const COL_NAME = '18%';
 const COL_REST = '13.67%';
@@ -95,7 +95,7 @@ const TH: React.CSSProperties = {
 const TD: React.CSSProperties = {
   padding: `12.5px ${COL_PAD}px`,
   fontSize: 13, color: TXT,
-  boxShadow: 'inset 0 -1px 0 #e5e7eb',
+  boxShadow: 'inset 0 -1px 0 #e2e8f0',
 };
 
 const PAGE_SIZE = 20;
@@ -1258,7 +1258,7 @@ export default function Contacts() {
               </div>
               <Ic name="ChevronDown" size={13} style={{ color: '#94a3b8', flexShrink: 0 }} />
             </div>
-            {syncModeOpen && <div className="fmenu" style={{ maxHeight: 'none' }}>{SYNC_MODES.filter((m) => m.key !== syncMode).map((m) => <div key={m.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', cursor: 'pointer', fontSize: 12, borderBottom: '1px solid #e8eaef', transition: 'background .1s' }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }} onClick={() => { setSyncMode(m.key); setSyncModeOpen(false); }}><Ic name={m.icon} size={m.size || 15} style={{ color: '#94a3b8' }} /><div style={{ flex: 1, fontSize: 12, color: TXT, fontWeight: 400, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.label}{m.desc && <><span>:&nbsp;</span><span style={{ color: '#94a3b8', fontWeight: 400 }}>{m.desc}</span></>}</div></div>)}</div>}
+            {syncModeOpen && <div className="fmenu" style={{ maxHeight: 'none' }}>{SYNC_MODES.filter((m) => m.key !== syncMode).map((m) => <div key={m.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', cursor: 'pointer', fontSize: 12, borderBottom: '1px solid #e2e8f0', transition: 'background .1s' }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }} onClick={() => { setSyncMode(m.key); setSyncModeOpen(false); }}><Ic name={m.icon} size={m.size || 15} style={{ color: '#94a3b8' }} /><div style={{ flex: 1, fontSize: 12, color: TXT, fontWeight: 400, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.label}{m.desc && <><span>:&nbsp;</span><span style={{ color: '#94a3b8', fontWeight: 400 }}>{m.desc}</span></>}</div></div>)}</div>}
           </div>
           <div className="fdd">
             <div className="ftrig" onClick={toggleDismissed}>
@@ -1469,8 +1469,8 @@ export default function Contacts() {
               {pg.map((c, i) => {
                 const la = getLastAction(c.id, activities);
                 const isLast = i === pg.length - 1;
-                const tdFirst  = { boxShadow: `inset 1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb` };
-                const tdLast   = { boxShadow: `inset -1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb` };
+                const tdFirst  = { boxShadow: `inset 1px 0 0 ${BC}, inset 0 -1px 0 #e2e8f0` };
+                const tdLast   = { boxShadow: `inset -1px 0 0 ${BC}, inset 0 -1px 0 #e2e8f0` };
                 const tdFirstL = { boxShadow: `inset 1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`,  borderRadius: '0 0 0 8px' };
                 const tdLastL  = { boxShadow: `inset -1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`, borderRadius: '0 0 8px 0' };
                 const tdMidL   = { boxShadow: `inset 0 -1px 0 ${BC}` };
@@ -1536,7 +1536,7 @@ export default function Contacts() {
                                      onMouseLeave={(e) => { const nc = (e.currentTarget as HTMLElement).closest('.name-cell'); if (nc) nc.classList.remove('sub-hov'); }}>
                                   <div ref={peopleRef} className="grp-pop" style={{ background: '#fff', border: '1px solid #d4d4e8', borderRadius: '0 0 6px 6px', boxShadow: '0 10px 24px rgba(0,0,0,.18), 3px 4px 12px rgba(0,0,0,.07)', whiteSpace: 'nowrap' }}>
                                     {subPeople.map((p, pi, arr) => (
-                                      <div key={p.id} style={{ display: 'flex', alignItems: 'center', padding: '11px 28px 11px 0', cursor: 'pointer', fontSize: 12, transition: 'background .1s', borderBottom: pi < arr.length - 1 ? '1px solid #e8eaef' : 'none', borderRadius: pi === arr.length - 1 ? '0 0 6px 6px' : '' }}
+                                      <div key={p.id} style={{ display: 'flex', alignItems: 'center', padding: '11px 28px 11px 0', cursor: 'pointer', fontSize: 12, transition: 'background .1s', borderBottom: pi < arr.length - 1 ? '1px solid #e2e8f0' : 'none', borderRadius: pi === arr.length - 1 ? '0 0 6px 6px' : '' }}
                                            onClick={(e) => { e.stopPropagation(); setPeopleOpen(null); navigate('/contacts/' + c.id, { state: { scrollToPerson: p.id } }); }}
                                            onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
                                            onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>

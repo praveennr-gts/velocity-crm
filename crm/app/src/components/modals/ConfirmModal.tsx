@@ -98,22 +98,22 @@ export default function ConfirmModal({
           <button style={{
             height: 32, width: 72, padding: 0, borderRadius: 6,
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-            border: '1px solid #d5d9e2', background: '#fff',
+            border: '1px solid #d4d4e8', background: '#fff',
             fontSize: 12, fontWeight: 600, color: '#a0a8b8',
             cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s',
           }}
             onMouseEnter={(e) => { e.currentTarget.style.background = noHover; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = noHover; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d5d9e2'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; }}
             onClick={onClose}>No</button>
           <button style={{
             height: 32, width: 72, padding: 0, borderRadius: 6,
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-            border: '1px solid #d5d9e2', background: '#fff',
+            border: '1px solid #d4d4e8', background: '#fff',
             fontSize: 12, fontWeight: 600, color: '#a0a8b8',
             cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s',
           }}
             onMouseEnter={(e) => { e.currentTarget.style.background = yesHover; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = yesHover; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d5d9e2'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; }}
             onClick={onConfirm}>Yes</button>
         </div>
       </div>

@@ -220,7 +220,7 @@ export default function SocialMarketing() {
   }, [listingsData, posts]);
 
   return (
-    <div style={{ flex: 1, padding: '36px 36px 60px', background: '#f8fafc', minHeight: 0, overflow: 'auto' }}>
+    <div style={{ flex: 1, padding: '36px 36px 60px', background: '#f9fafb', minHeight: 0, overflow: 'auto' }}>
       {/* ── Hero band ──────────────────────────────────────────── */}
       <div style={{
         borderRadius: 16, padding: '28px 36px 30px',
@@ -513,12 +513,12 @@ function PostFilters({ statusFilter, onStatusChange, query, onQueryChange, count
           display: 'inline-flex', alignItems: 'center', gap: 7,
           padding: '7px 14px', fontSize: 12, fontWeight: 600,
           letterSpacing: '.02em', border: '1px solid #d6d9e0',
-          borderRadius: 20, background: '#fff', color: '#475569',
+          borderRadius: 20, background: '#fff', color: '#64748b',
           cursor: 'pointer', whiteSpace: 'nowrap', flex: '0 0 auto',
           transition: 'all .15s',
         }}
           onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--primary)'; e.currentTarget.style.color = 'var(--primary)'; }}
-          onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#d6d9e0'; e.currentTarget.style.color = '#475569'; }}>
+          onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#d6d9e0'; e.currentTarget.style.color = '#64748b'; }}>
           <Ic name="Signal" size={13} /> Performance
         </button>
       </div>

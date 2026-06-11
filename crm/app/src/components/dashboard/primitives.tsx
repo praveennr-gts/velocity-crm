@@ -17,7 +17,7 @@ import Tip from '../Tip';
 import { TXT, TXTSUB, COL_PAD } from '../../lib/constants';
 
 // ── Table cell style tokens ────────────────────────────────
-export const DB_BC = '#d5d9e2';
+export const DB_BC = '#d4d4e8';
 export const DB_TH: CSSProperties = {
   textAlign: 'left', padding: `10px ${COL_PAD}px`,
   fontSize: 11, fontWeight: 600, color: TXTSUB,
@@ -31,7 +31,7 @@ export const DB_TH: CSSProperties = {
 export const DB_TD: CSSProperties = {
   padding: `6px ${COL_PAD}px`,
   fontSize: 12, color: TXT,
-  boxShadow: 'inset 0 -1px 0 #e5e7eb',
+  boxShadow: 'inset 0 -1px 0 #e2e8f0',
 };
 export const DB_ROW_H = 46;
 

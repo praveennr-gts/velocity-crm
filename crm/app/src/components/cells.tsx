@@ -177,7 +177,7 @@ export function StatusCell({
                     ? <><span style={{ display: 'inline-block', width: 12, height: 12, flexShrink: 0 }} /><span style={{ color: TXTSUB }}>None</span></>
                     : <><SDot status={s} size={12} /><span style={{ color: s === 'Inactive' ? TXTSUB : TXT }}>{s}</span></>}
                 </div>
-                {idx < arr.length - 1 && <div style={{ height: 1, background: '#e8eaef' }} />}
+                {idx < arr.length - 1 && <div style={{ height: 1, background: '#e2e8f0' }} />}
               </Fragment>
             );
           })}
@@ -243,7 +243,7 @@ export function MultiCell({
   const foot = onManageClick ? (
     <div style={{
       flexShrink: 0,
-      borderTop: '1px solid #e8eaef', background: '#f9fafb',
+      borderTop: '1px solid #e2e8f0', background: '#f9fafb',
       borderRadius: flip ? '6px 6px 0 0' : '0 0 6px 6px',
       overflow: 'hidden',
     }}>
@@ -314,7 +314,7 @@ export function MultiCell({
                     fontWeight: values.includes(x) ? 600 : 400,
                   }}>{x}</span>
                 </div>
-                {idx < options.length - 1 && <div style={{ height: 1, background: '#e8eaef' }} />}
+                {idx < options.length - 1 && <div style={{ height: 1, background: '#e2e8f0' }} />}
               </Fragment>
             ))}
           </div>
@@ -375,7 +375,7 @@ export function SourceCell({
   }, [o, filtered, setO]);
   const footStyle: CSSProperties = {
     flexShrink: 0,
-    borderTop: '1px solid #e8eaef', background: '#f9fafb',
+    borderTop: '1px solid #e2e8f0', background: '#f9fafb',
     borderRadius: flip ? '6px 6px 0 0' : '0 0 6px 6px',
     overflow: 'hidden',
   };
@@ -431,7 +431,7 @@ export function SourceCell({
                        onClick={() => { onUpdate(isNone ? '' : s); setO(false); }}>
                     <span style={{ color: isNone ? TXTSUB : TXT }}>{s}</span>
                   </div>
-                  {idx < filtered.length - 1 && <div style={{ height: 1, background: '#e8eaef' }} />}
+                  {idx < filtered.length - 1 && <div style={{ height: 1, background: '#e2e8f0' }} />}
                 </Fragment>
               );
             })}

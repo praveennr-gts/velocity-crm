@@ -167,7 +167,7 @@ export default function Calendar() {
       <div style={{ padding: '20px 28px', display: 'flex', gap: 12, alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', height: 30, boxSizing: 'border-box', width: 260 }}>
           <Ic name="Search" size={14} style={{ color: '#94a3b8', flexShrink: 0 }} />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contact, location..." style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#1f2937', flex: 1, minWidth: 0, fontFamily: 'inherit' }} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contact, location..." style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#334155', flex: 1, minWidth: 0, fontFamily: 'inherit' }} />
           {search && <div onClick={() => setSearch('')} style={{ cursor: 'pointer', color: '#94a3b8', display: 'flex', alignItems: 'center', padding: 2 }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg></div>}
         </div>
 
@@ -218,14 +218,14 @@ export default function Calendar() {
           </div>
 
           {/* Light day-of-week strip */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', ...colTitleBar, boxShadow: 'inset 0 -1px 0 #d5d9e2', borderLeft: '1px solid #d5d9e2', borderRight: '1px solid #d5d9e2' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', ...colTitleBar, boxShadow: 'inset 0 -1px 0 #d4d4e8', borderLeft: '1px solid #d4d4e8', borderRight: '1px solid #d4d4e8' }}>
             {DAYS.map((d) => <div key={d} style={{ padding: '8px 0', textAlign: 'center' }}>{d}</div>)}
           </div>
 
           {/* 6×7 grid of date cells */}
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', borderLeft: '1px solid #d5d9e2', borderRight: '1px solid #d5d9e2', borderBottom: '1px solid #d5d9e2', borderRadius: '0 0 8px 8px', overflow: 'hidden' }}>
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', borderLeft: '1px solid #d4d4e8', borderRight: '1px solid #d4d4e8', borderBottom: '1px solid #d4d4e8', borderRadius: '0 0 8px 8px', overflow: 'hidden' }}>
             {grid.map((wk, wi) => (
-              <div key={wi} style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', flex: 1, borderBottom: wi < 5 ? '1px solid #d5d9e2' : 'none', minHeight: 0 }}>
+              <div key={wi} style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', flex: 1, borderBottom: wi < 5 ? '1px solid #d4d4e8' : 'none', minHeight: 0 }}>
                 {wk.map((cell, di) => {
                   const evs = eventsByDate[cell.dateStr] || [];
                   const visible = evs.slice(0, MAX_CHIPS_PER_CELL);
@@ -233,7 +233,7 @@ export default function Calendar() {
                   return (
                     <div
                       key={di}
-                      style={{ borderRight: di < 6 ? '1px solid #d5d9e2' : 'none', background: cell.isToday ? '#f5f3ff' : (cell.inMonth ? '#fff' : '#fafbfd'), display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden', position: 'relative' }}
+                      style={{ borderRight: di < 6 ? '1px solid #d4d4e8' : 'none', background: cell.isToday ? '#f5f3ff' : (cell.inMonth ? '#fff' : '#fafbfd'), display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden', position: 'relative' }}
                     >
                       <div style={{ padding: '6px 8px 4px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <span style={{ fontSize: 12, fontWeight: cell.isToday ? 700 : (cell.inMonth ? 600 : 400), color: cell.isToday ? 'var(--primary)' : (cell.inMonth ? TXTNAME : '#cbd5e1'), letterSpacing: cell.isToday ? '.3px' : 0 }}>{cell.date.getDate()}</span>

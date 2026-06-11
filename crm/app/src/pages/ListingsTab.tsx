@@ -247,7 +247,7 @@ function PflioCell({ value, onUpdate }: { value: string; onUpdate: (v: string) =
     <div ref={ref} style={{ position: 'relative', width: SW, ...(open ? DD_WRAP_OPEN : {}) }}>
       <div className={'st-cell' + (open ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen}>
         {isEmpty
-          ? <div style={{ width: 12, height: 12, border: '1.5px solid #d1d5db', borderRadius: 3, background: '#fff', flexShrink: 0 }} />
+          ? <div style={{ width: 12, height: 12, border: '1.5px solid #d4d4e8', borderRadius: 3, background: '#fff', flexShrink: 0 }} />
           : <div style={{ width: 12, height: 12, borderRadius: 3, background: (PFLIO_CFG[value] || { c: '#94a3b8' }).c, flexShrink: 0 }} />}
         {!isEmpty && <span style={{ fontSize: 12, color: TXT, flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>}
         {isEmpty && <span style={{ flex: 1 }} />}
@@ -259,12 +259,12 @@ function PflioCell({ value, onUpdate }: { value: string; onUpdate: (v: string) =
             const isNone = s === 'None';
             const c = isNone ? null : (PFLIO_CFG[s] || { c: '#94a3b8' }).c;
             return (
-              <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 10px', cursor: 'pointer', fontSize: 12, color: TXT, transition: 'background .15s', whiteSpace: 'nowrap', borderBottom: idx < arr.length - 1 ? '1px solid #e8eaef' : 'none' }}
+              <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 10px', cursor: 'pointer', fontSize: 12, color: TXT, transition: 'background .15s', whiteSpace: 'nowrap', borderBottom: idx < arr.length - 1 ? '1px solid #e2e8f0' : 'none' }}
                 onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
                 onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}
                 onClick={() => { onUpdate(isNone ? '' : s); setOpen(false); }}>
                 {isNone
-                  ? <div style={{ width: 12, height: 12, border: '1.5px solid #d1d5db', borderRadius: 3, background: '#fff', flexShrink: 0 }} />
+                  ? <div style={{ width: 12, height: 12, border: '1.5px solid #d4d4e8', borderRadius: 3, background: '#fff', flexShrink: 0 }} />
                   : <div style={{ width: 12, height: 12, borderRadius: 3, background: c as string, flexShrink: 0 }} />}
                 <span>{s}</span>
               </div>
@@ -368,7 +368,7 @@ function LstFilter({
       <div
         style={{
           display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 10px',
-          border: '1px solid ' + (hasValue ? '#a5b4fc' : '#d5d9e2'), borderRadius: 6,
+          border: '1px solid ' + (hasValue ? '#a5b4fc' : '#d4d4e8'), borderRadius: 6,
           background: hasValue ? '#eef0ff' : '#fff', cursor: 'pointer', fontSize: 12,
           color: hasValue ? 'var(--primary)' : '#94a3b8', fontWeight: hasValue ? 600 : 400,
           whiteSpace: 'nowrap', userSelect: 'none',
@@ -386,7 +386,7 @@ function LstFilter({
       {open && (
         <div style={{
           position: 'absolute', top: '100%', left: 0, zIndex: 200, marginTop: 4,
-          background: '#fff', border: '1px solid #d5d9e2', borderRadius: 8,
+          background: '#fff', border: '1px solid #d4d4e8', borderRadius: 8,
           boxShadow: '0 8px 24px rgba(0,0,0,.12)', minWidth: 140, overflow: 'hidden',
         }}>
           {options.map((o) => {
@@ -401,7 +401,7 @@ function LstFilter({
                   else { onChange(o); setOpen(false); }
                 }}>
                 {variant === 'multiSelect' && (
-                  <div style={{ width: 13, height: 13, border: '1px solid ' + (active ? 'var(--primary)' : '#d1d5db'), borderRadius: 3, background: active ? 'var(--primary)' : '#fff', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ width: 13, height: 13, border: '1px solid ' + (active ? 'var(--primary)' : '#d4d4e8'), borderRadius: 3, background: active ? 'var(--primary)' : '#fff', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     {active && <Ic name="Check" size={9} strokeWidth={3} style={{ color: '#fff' }} />}
                   </div>
                 )}
@@ -432,16 +432,16 @@ function PortfolioFilter({ value, counts, onChange }: {
   return (
     <div ref={ref} style={{ position: 'relative', flexShrink: 0 }}>
       <div onClick={() => setOpen(!open)}
-        style={{ display: 'flex', alignItems: 'center', gap: 8, height: 32, padding: '0 10px', border: '1px solid #d5d9e2', borderRadius: 6, background: '#fff', cursor: 'pointer', width: 180, fontSize: 12, color: '#334155' }}>
+        style={{ display: 'flex', alignItems: 'center', gap: 8, height: 32, padding: '0 10px', border: '1px solid #d4d4e8', borderRadius: 6, background: '#fff', cursor: 'pointer', width: 180, fontSize: 12, color: '#334155' }}>
         {value ? <div style={{ width: 12, height: 12, borderRadius: 3, background: (PFLIO_CFG[value] || { c: '#94a3b8' }).c, flexShrink: 0 }} /> : null}
         <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: value ? '#334155' : '#94a3b8' }}>{label} ({value ? (counts[value] || 0) : total})</span>
         {value && <span className="fclear" onClick={(e) => { e.stopPropagation(); onChange(''); }} style={{ display: 'flex', alignItems: 'center', color: '#94a3b8', cursor: 'pointer' }}><Ic name="X" size={14} /></span>}
         <span style={{ color: '#94a3b8', display: 'flex', transform: open ? 'rotate(180deg)' : '', transition: 'transform .15s' }}><Ic name="ChevronDown" size={14} /></span>
       </div>
       {open && (
-        <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, minWidth: 220, background: '#fff', border: '1px solid #d5d9e2', borderRadius: 6, boxShadow: '0 8px 24px rgba(15,23,32,.14)', zIndex: 200, overflow: 'hidden' }}>
+        <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, minWidth: 220, background: '#fff', border: '1px solid #d4d4e8', borderRadius: 6, boxShadow: '0 8px 24px rgba(15,23,32,.14)', zIndex: 200, overflow: 'hidden' }}>
           <div onClick={() => { onChange(''); setOpen(false); }}
-            style={{ padding: '11px 14px', fontSize: 13, color: '#334155', cursor: 'pointer', borderBottom: '1px solid #e8eaef', background: !value ? '#f4f6ff' : '#fff', display: 'flex', alignItems: 'center', gap: 10 }}
+            style={{ padding: '11px 14px', fontSize: 13, color: '#334155', cursor: 'pointer', borderBottom: '1px solid #e2e8f0', background: !value ? '#f4f6ff' : '#fff', display: 'flex', alignItems: 'center', gap: 10 }}
             onMouseEnter={(e) => { if (value) e.currentTarget.style.background = '#f9fafb'; }}
             onMouseLeave={(e) => { if (value) e.currentTarget.style.background = '#fff'; }}>
             <span style={{ flex: 1 }}>All Listings</span>
@@ -449,7 +449,7 @@ function PortfolioFilter({ value, counts, onChange }: {
           </div>
           {PFLIO_OPTIONS.map((k, i) => (
             <div key={k} onClick={() => { onChange(k); setOpen(false); }}
-              style={{ padding: '11px 14px', fontSize: 13, color: '#334155', cursor: 'pointer', borderBottom: i < PFLIO_OPTIONS.length - 1 ? '1px solid #e8eaef' : 'none', background: value === k ? '#f4f6ff' : '#fff', display: 'flex', alignItems: 'center', gap: 10 }}
+              style={{ padding: '11px 14px', fontSize: 13, color: '#334155', cursor: 'pointer', borderBottom: i < PFLIO_OPTIONS.length - 1 ? '1px solid #e2e8f0' : 'none', background: value === k ? '#f4f6ff' : '#fff', display: 'flex', alignItems: 'center', gap: 10 }}
               onMouseEnter={(e) => { if (value !== k) e.currentTarget.style.background = '#f9fafb'; }}
               onMouseLeave={(e) => { if (value !== k) e.currentTarget.style.background = '#fff'; }}>
               <div style={{ width: 12, height: 12, borderRadius: 3, background: (PFLIO_CFG[k] || { c: '#94a3b8' }).c, flexShrink: 0 }} />
@@ -480,14 +480,14 @@ function SavedSearchSelect({ value, onChange, searches, onApply, onDelete }: {
   return (
     <div ref={ref} style={{ position: 'relative' }}>
       <div
-        style={{ display: 'flex', alignItems: 'center', gap: 6, height: 30, padding: '0 10px', border: '1px solid #d5d9e2', borderRadius: 6, background: '#fff', cursor: 'pointer', fontSize: 12, color: value ? 'var(--primary)' : TXTSUB, userSelect: 'none' }}
+        style={{ display: 'flex', alignItems: 'center', gap: 6, height: 30, padding: '0 10px', border: '1px solid #d4d4e8', borderRadius: 6, background: '#fff', cursor: 'pointer', fontSize: 12, color: value ? 'var(--primary)' : TXTSUB, userSelect: 'none' }}
         onClick={() => setOpen(!open)}>
         <svg width="12" height="12" viewBox="0 0 24 24" fill={value ? 'var(--primary)' : 'none'} stroke={value ? 'var(--primary)' : '#94a3b8'} strokeWidth="2" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
         {value || 'Saved Searches'}
         <Ic name="ChevronDown" size={11} style={{ color: '#94a3b8' }} />
       </div>
       {open && (
-        <div style={{ position: 'absolute', top: '100%', right: 0, zIndex: 200, marginTop: 4, background: '#fff', border: '1px solid #d5d9e2', borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,.12)', minWidth: 240, overflow: 'hidden' }}>
+        <div style={{ position: 'absolute', top: '100%', right: 0, zIndex: 200, marginTop: 4, background: '#fff', border: '1px solid #d4d4e8', borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,.12)', minWidth: 240, overflow: 'hidden' }}>
           {searches.length === 0 ? (
             <div style={{ padding: '12px 14px', fontSize: 12, color: TXTSUB }}>No saved searches</div>
           ) : searches.map((s) => (
@@ -564,7 +564,7 @@ function LiveSavedSearchesPanel({
     finally { setBusy(false); }
   };
 
-  const containerS: React.CSSProperties = { background: '#fef9e7', border: '1px solid var(--brand-gold)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 12, color: '#475569' };
+  const containerS: React.CSSProperties = { background: '#fef9e7', border: '1px solid var(--brand-gold)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 12, color: '#64748b' };
   const titleS: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: 'var(--primary)', letterSpacing: .5, textTransform: 'uppercase', marginRight: 8 };
 
   if (loading) return <div style={containerS}><span style={titleS}>Saved Searches</span><span style={{ color: '#94a3b8' }}>Loading…</span></div>;
@@ -576,7 +576,7 @@ function LiveSavedSearchesPanel({
     </div>
   );
 
-  const chipS: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', background: '#fff', border: '1px solid #d5d9e2', borderRadius: 14, fontSize: 11, fontWeight: 600, color: '#475569', marginRight: 6, marginBottom: 4 };
+  const chipS: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', background: '#fff', border: '1px solid #d4d4e8', borderRadius: 14, fontSize: 11, fontWeight: 600, color: '#64748b', marginRight: 6, marginBottom: 4 };
   return (
     <div style={containerS}>
       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
@@ -603,9 +603,9 @@ function LivePortfolioPanel({ contact, hookData }: {
 }) {
   const { loading, error, account, savedListings, refresh } = hookData;
   const statusCounts = savedListings.reduce((m: Record<string, number>, l) => { const k = l.status || ''; m[k] = (m[k] || 0) + 1; return m; }, {});
-  const containerS: React.CSSProperties = { background: '#fef9e7', border: '1px solid var(--brand-gold)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 12, color: '#475569' };
+  const containerS: React.CSSProperties = { background: '#fef9e7', border: '1px solid var(--brand-gold)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 12, color: '#64748b' };
   const titleS: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: 'var(--primary)', letterSpacing: .5, textTransform: 'uppercase', marginRight: 8 };
-  const pillS: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', background: '#fff', border: '1px solid #d5d9e2', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#475569', marginRight: 4, marginBottom: 4 };
+  const pillS: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', background: '#fff', border: '1px solid #d4d4e8', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#64748b', marginRight: 4, marginBottom: 4 };
 
   if (loading) return <div style={containerS}><span style={titleS}>Live Portfolio</span><span style={{ color: '#94a3b8' }}>Loading…</span></div>;
   if (error) return <div style={{ ...containerS, background: '#fef2f2', borderColor: '#fca5a5' }}><span style={titleS}>Live Portfolio</span><span style={{ color: '#b91c1c' }}>{error}</span> <span style={{ cursor: 'pointer', textDecoration: 'underline', marginLeft: 8 }} onClick={refresh}>retry</span></div>;
@@ -668,15 +668,15 @@ function ListingDetailOverlay({ listing, imgIdx, onClose, contact, onLogActivity
   const amenities = ['Terrace', 'Doorman', 'Elevator', 'Terrace', 'Fireplace', 'Tennis Court', 'Tennis Court', 'Gated Entry', 'Garage', 'Central A/C', 'Ocean View', 'Doorman'];
   const agents = ['Nick Antonio', 'Mary Anderson', 'Joe Robertson', 'Sophie Nichols', 'David Chen'];
 
-  const CARD: React.CSSProperties = { background: '#fff', borderRadius: 10, border: '1px solid #d5d9e2', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,.04)' };
-  const HDR_BAR: React.CSSProperties = { display: 'flex', alignItems: 'center', padding: '6px 16px', background: '#eef1f6', minHeight: 42, boxSizing: 'border-box', borderBottom: '1px solid #d5d9e2', borderRadius: '9px 9px 0 0' };
+  const CARD: React.CSSProperties = { background: '#fff', borderRadius: 10, border: '1px solid #d4d4e8', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,.04)' };
+  const HDR_BAR: React.CSSProperties = { display: 'flex', alignItems: 'center', padding: '6px 16px', background: '#eef1f6', minHeight: 42, boxSizing: 'border-box', borderBottom: '1px solid #d4d4e8', borderRadius: '9px 9px 0 0' };
   const HDR_LBL: React.CSSProperties = { fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.5px' };
 
   const SHdr = ({ t, ic }: { t: string; ic?: string }) => (
     <div style={{ ...HDR_BAR, gap: 6 }}>{ic && <Ic name={ic} size={14} style={{ color: '#94a3b8' }} />}<span style={HDR_LBL}>{t}</span></div>
   );
   const Row = ({ label, value, idx, last }: { label: string; value: React.ReactNode; idx: number; last?: boolean }) => (
-    <div style={{ display: 'flex', alignItems: 'center', padding: '0 16px', minHeight: 42, background: idx % 2 ? '#f9fafb' : '#fff', borderBottom: last ? 'none' : '1px solid #e5e7eb' }}>
+    <div style={{ display: 'flex', alignItems: 'center', padding: '0 16px', minHeight: 42, background: idx % 2 ? '#f9fafb' : '#fff', borderBottom: last ? 'none' : '1px solid #e2e8f0' }}>
       <span style={{ fontSize: 10, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.4px', width: 110, flexShrink: 0 }}>{label}</span>
       <span style={{ fontSize: 13, color: '#64748b', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</span>
     </div>
@@ -737,7 +737,7 @@ function ListingDetailOverlay({ listing, imgIdx, onClose, contact, onLogActivity
                     </div>
                     <div>
                       {QUICK_ACTS.map((a, idx) => (
-                        <div key={a.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', cursor: 'pointer', fontSize: 12, fontWeight: 400, color: TXT, transition: 'all .15s', borderBottom: idx < QUICK_ACTS.length - 1 ? '1px solid #e8eaef' : 'none' }}
+                        <div key={a.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', cursor: 'pointer', fontSize: 12, fontWeight: 400, color: TXT, transition: 'all .15s', borderBottom: idx < QUICK_ACTS.length - 1 ? '1px solid #e2e8f0' : 'none' }}
                           onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; e.currentTarget.style.fontWeight = '600'; }}
                           onMouseLeave={(e) => { e.currentTarget.style.background = ''; e.currentTarget.style.fontWeight = '400'; }}
                           onClick={() => { setActMenu(false); if (a.key === 'email') setEmailOpen(true); else setActModal({ action: a.key as 'call' | 'tour' | 'meeting' | 'sms' | 'task' }); }}>
@@ -795,7 +795,7 @@ function ListingDetailOverlay({ listing, imgIdx, onClose, contact, onLogActivity
             <div style={CARD}>
               <SHdr t="Douglas Elliman" ic="Users" />
               {agents.map((a, i) => (
-                <div key={i} style={{ padding: '0 16px', minHeight: 42, display: 'flex', alignItems: 'center', background: i % 2 ? '#f9fafb' : '#fff', borderBottom: i < agents.length - 1 ? '1px solid #e5e7eb' : 'none', fontSize: 13, color: '#64748b' }}>{a}</div>
+                <div key={i} style={{ padding: '0 16px', minHeight: 42, display: 'flex', alignItems: 'center', background: i % 2 ? '#f9fafb' : '#fff', borderBottom: i < agents.length - 1 ? '1px solid #e2e8f0' : 'none', fontSize: 13, color: '#64748b' }}>{a}</div>
               ))}
             </div>
 
@@ -857,7 +857,7 @@ function BulkPaneShell({ title, icon, contact, selectedListings, onRemove, onClo
               Selected Listings ({selectedListings.length})
             </div>
             {selectedListings.map((l, i) => (
-              <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: '1px solid #e5e7eb' }}>
+              <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: '1px solid #e2e8f0' }}>
                 <img src={LISTING_IMGS[i % LISTING_IMGS.length]} alt="" style={{ width: 48, height: 34, objectFit: 'cover', borderRadius: 4 }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 12, fontWeight: 600, color: TXTNAME, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.addr}</div>
@@ -952,7 +952,7 @@ function SaveSearchModal({
           <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus placeholder="Untitled Search"
             style={{ width: '100%', height: 36, border: '1px solid #d4d4e8', borderRadius: 6, padding: '0 12px', fontSize: 13, color: '#334155', outline: 'none', fontFamily: "'Open Sans',sans-serif", boxSizing: 'border-box', marginBottom: 16 }} />
           <div onClick={() => setAlert(!alert)} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', padding: '6px 0', fontSize: 13, color: '#334155' }}>
-            <div style={{ width: 16, height: 16, borderRadius: 3, border: '1px solid ' + (alert ? 'var(--primary)' : '#d1d5db'), background: alert ? 'var(--primary)' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <div style={{ width: 16, height: 16, borderRadius: 3, border: '1px solid ' + (alert ? 'var(--primary)' : '#d4d4e8'), background: alert ? 'var(--primary)' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               {alert && <Ic name="Check" size={10} strokeWidth={3} style={{ color: '#fff' }} />}
             </div>
             <span>Activate Email Alert</span>
@@ -960,7 +960,7 @@ function SaveSearchModal({
         </div>
         <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', padding: '0 20px', height: 58, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <button disabled={!title.trim() || busy || !account} onClick={save}
-            style={{ height: 32, padding: '0 20px', borderRadius: 6, border: '1px solid #d5d9e2', background: '#fff', fontSize: 11, fontWeight: 600, color: !title.trim() || busy || !account ? '#cbd5e1' : 'var(--primary)', cursor: !title.trim() || busy || !account ? 'not-allowed' : 'pointer', textTransform: 'uppercase', letterSpacing: '.04em' }}>
+            style={{ height: 32, padding: '0 20px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', fontSize: 11, fontWeight: 600, color: !title.trim() || busy || !account ? '#cbd5e1' : 'var(--primary)', cursor: !title.trim() || busy || !account ? 'not-allowed' : 'pointer', textTransform: 'uppercase', letterSpacing: '.04em' }}>
             {busy ? 'Saving…' : 'Save'}
           </button>
         </div>
@@ -980,10 +980,10 @@ function ListingRow({
   onQuickAction?: (c: ContactRow, key: QuickActionKey) => void;
   onMessage?: () => void; onViewPublic?: () => void; unread?: boolean;
 }) {
-  const LBC = '#d5d9e2';
-  const ltdBase: React.CSSProperties = { fontSize: 13, color: TXT, boxShadow: 'inset 0 -1px 0 #e5e7eb' };
-  const ltdFirst: React.CSSProperties = { boxShadow: `inset 1px 0 0 ${LBC}, inset 0 -1px 0 #e5e7eb` };
-  const ltdLast: React.CSSProperties = { boxShadow: `inset -1px 0 0 ${LBC}, inset 0 -1px 0 #e5e7eb` };
+  const LBC = '#d4d4e8';
+  const ltdBase: React.CSSProperties = { fontSize: 13, color: TXT, boxShadow: 'inset 0 -1px 0 #e2e8f0' };
+  const ltdFirst: React.CSSProperties = { boxShadow: `inset 1px 0 0 ${LBC}, inset 0 -1px 0 #e2e8f0` };
+  const ltdLast: React.CSSProperties = { boxShadow: `inset -1px 0 0 ${LBC}, inset 0 -1px 0 #e2e8f0` };
   const ltdFirstL: React.CSSProperties = { boxShadow: `inset 1px 0 0 ${LBC}, inset 0 -1px 0 ${LBC}`, borderRadius: '0 0 0 8px' };
   const ltdLastL: React.CSSProperties = { boxShadow: `inset -1px 0 0 ${LBC}, inset 0 -1px 0 ${LBC}`, borderRadius: '0 0 8px 0' };
   const ltdMidL: React.CSSProperties = { boxShadow: `inset 0 -1px 0 ${LBC}` };
@@ -1135,7 +1135,7 @@ function FullListingsTable({ listings, sel, onToggleSel, onSelectAll, effPflioFn
   unreadSet?: Set<string>;
   sortKey?: string; sortDir?: 'asc' | 'desc'; onSort?: (k: string) => void;
 }) {
-  const LBC = '#d5d9e2';
+  const LBC = '#d4d4e8';
   const thBase: React.CSSProperties = { padding: '12px 16px', fontSize: 11, fontWeight: 600, color: TXTSUB, background: '#eef1f6', textAlign: 'left', whiteSpace: 'nowrap', letterSpacing: '.5px', textTransform: 'uppercase', position: 'sticky', top: 0, zIndex: 10, boxShadow: `inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}` };
   const all = listings.length > 0 && listings.every((l) => sel.has(l.id));
   // Sort-arrow (only the active column shows it) — mirrors legacy thArr.
@@ -1528,7 +1528,7 @@ export function PortfolioTab({ contact, onLogActivity, onQuickAction }: {
         <div style={{ display: 'flex', gap: 16, height: 580, overflow: 'hidden' }}>
           <div style={{ flex: '0 0 50%', overflow: 'auto', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8 }}>
             {filtered.map((l, i) => (
-              <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: '1px solid #e5e7eb' }}>
+              <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: '1px solid #e2e8f0' }}>
                 <ListingThumbHover listing={l} imgIndex={i} thumbStyle={{ width: 40, height: 30 }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 12, fontWeight: 600, color: TXTNAME, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.addr}</div>
