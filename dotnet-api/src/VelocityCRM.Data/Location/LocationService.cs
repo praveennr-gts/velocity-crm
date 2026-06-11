@@ -96,16 +96,43 @@ public class LocationService(DbConnectionFactory db, IConfiguration config)
 
     private static LocationSuggestItem MapRegion(RenoRegion r) => new()
     {
-        Id               = r.Id,
-        Name             = r.Name,
-        SrLevel          = r.SRLevel,
-        City             = r.City,
-        State            = r.State,
+        Id                = r.Id,
+        Name              = r.Name,
+        SrLevel           = r.SRLevel,
+        City              = r.City,
+        State             = r.State,
         StateAbbreviation = r.StateAbbreviation,
-        Country          = r.Country,
-        SeoPath          = r.SEOPath,
-        DisplayName      = BuildDisplayName(r),
+        Country           = r.Country,
+        SeoPath           = r.SEOPath,
+        DisplayName       = BuildDisplayName(r),
+        RegionFilter      = BuildRegionFilter(r),
     };
+
+    // Builds "es.field.path:filterValue" — consumed by ListingsSearchService.GetLocationsFilter.
+    // ES addresses.regions.* fields store the full hierarchical path as strings, e.g.:
+    //   addresses.regions.city   = "302/302006/3020060000006"
+    //   addresses.regions.state  = "302/302006"
+    //   addresses.zip            = "10001"
+    private static string? BuildRegionFilter(RenoRegion r)
+    {
+        var id      = (long)r.Id;
+        var country = (long)r.CountryRegionId;
+        var state   = (long)r.StateRegionId;
+        var city    = (long)r.CityRegionId;
+
+        return (int)r.SRLevel switch
+        {
+            30 => $"addresses.regions.country:{id}",
+            50 => $"addresses.regions.state:{country}/{id}",
+            60 => $"addresses.regions.county:{country}/{state}/{id}",
+            70 => $"addresses.regions.city:{country}/{state}/{id}",
+            // Neighborhood: no ES field; fall back to parent city
+            80 when city > 0 => $"addresses.regions.city:{country}/{state}/{city}",
+            // Zip: Name field holds the zip code string
+            90 when !string.IsNullOrEmpty(r.Name) => $"addresses.zip:{r.Name}",
+            _ => null,
+        };
+    }
 
     private static string BuildDisplayName(RenoRegion r)
     {
@@ -173,15 +200,20 @@ public class LocationService(DbConnectionFactory db, IConfiguration config)
 
 public class LocationSuggestItem
 {
-    public decimal Id               { get; init; }
-    public string? Name             { get; init; }
-    public double  SrLevel          { get; init; }
-    public string? City             { get; init; }
-    public string? State            { get; init; }
+    public decimal Id                { get; init; }
+    public string? Name              { get; init; }
+    public double  SrLevel           { get; init; }
+    public string? City              { get; init; }
+    public string? State             { get; init; }
     public string? StateAbbreviation { get; init; }
-    public string? Country          { get; init; }
-    public string? SeoPath          { get; init; }
-    public string? DisplayName      { get; init; }
+    public string? Country           { get; init; }
+    public string? SeoPath           { get; init; }
+    public string? DisplayName       { get; init; }
+    /// <summary>
+    /// Opaque ES filter string in format "es.field.path:filterValue".
+    /// Pass to GET /api/listings?location=... (semicolon-separate multiple).
+    /// </summary>
+    public string? RegionFilter      { get; init; }
 }
 
 public class LocationSuggestResult

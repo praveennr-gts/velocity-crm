@@ -124,6 +124,12 @@ public class ListingSearchParams
     public string? PropertyType { get; set; }
     public string? OrderBy  { get; set; } = "dateAdded";
     public bool    Asc      { get; set; } = false;
+    /// <summary>
+    /// Semicolon-separated location filters. Each entry is "es.field.path:value",
+    /// e.g. "addresses.regions.city:302/302006/3020060000006".
+    /// Multiple values use OR logic (show listings in any selected location).
+    /// </summary>
+    public string? Location { get; set; }
 }
 
 public class ListingSearchResult

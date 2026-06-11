@@ -319,6 +319,31 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         if (!string.IsNullOrEmpty(p.Status))
             must.Add(Term("meta.marketStatus", p.Status));
 
+        // Location filter — semicolon-separated "es.field:value" pairs, OR logic between them.
+        // Mirrors legacy ListingSearchFilterProvider.GetLocationsFilter.
+        if (!string.IsNullOrEmpty(p.Location))
+        {
+            var filters = p.Location
+                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(entry =>
+                {
+                    var sep   = entry.IndexOf(':');
+                    if (sep < 0) return null;
+                    var field = entry[..sep];
+                    var value = entry[(sep + 1)..];
+                    return string.IsNullOrEmpty(field) || string.IsNullOrEmpty(value)
+                        ? null
+                        : (object)Term(field, value);
+                })
+                .Where(f => f is not null)
+                .ToArray();
+
+            if (filters.Length == 1)
+                must.Add(filters[0]!);
+            else if (filters.Length > 1)
+                must.Add(new { @bool = new { should = filters, minimum_should_match = 1 } });
+        }
+
         if (p.PriceMin.HasValue || p.PriceMax.HasValue)
         {
             var range = new Dictionary<string, object?>();
