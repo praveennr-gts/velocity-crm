@@ -41,12 +41,14 @@ public class LocationService(DbConnectionFactory db, IConfiguration config)
                 try { ch.Close(); } catch { ch.Abort(); }
         }
 
-        // Debug: log raw result count
-        var resultCount = response?.Result?.Length ?? 0;
-        var diagSuccess = response?.Diagnostics?.Success;
-        var diagReason  = response?.Diagnostics?.UnsuccessfulReason;
+        // Debug: distinguish null vs empty array, and check TotalCount
+        var resultIsNull  = response?.Result == null;
+        var resultCount   = response?.Result?.Length ?? 0;
+        var totalCount    = response?.TotalCount;
+        var diagSuccess   = response?.Diagnostics?.Success;
+        var diagReason    = response?.Diagnostics?.UnsuccessfulReason;
         var diagPopulated = response?.Diagnostics?.IsGetterPopulated;
-        Console.WriteLine($"[DX] keyword={keyword} resultCount={resultCount} success={diagSuccess} populated={diagPopulated} reason={diagReason}");
+        Console.WriteLine($"[DX] keyword={keyword} resultNull={resultIsNull} resultLen={resultCount} total={totalCount} success={diagSuccess} populated={diagPopulated} reason={diagReason}");
 
         return MapResponse(response);
     }
