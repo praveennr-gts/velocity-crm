@@ -109,13 +109,18 @@ public class LocationService(DbConnectionFactory db, IConfiguration config)
 
     private static string BuildDisplayName(RenoRegion r)
     {
-        var parts = new List<string>();
-        if (!string.IsNullOrEmpty(r.Name))  parts.Add(r.Name);
+        // Use the region's Name from BaseEntity (city/neighborhood name),
+        // or fall back to City field for City-level results.
+        var label = !string.IsNullOrEmpty(r.Name) ? r.Name
+                  : r.SRLevel == SrLevel.City ? r.City
+                  : r.State ?? r.Country ?? "";
+
+        var parts = new List<string> { label ?? "" };
         if (!string.IsNullOrEmpty(r.StateAbbreviation) && r.SRLevel != SrLevel.State)
             parts.Add(r.StateAbbreviation);
         if (!string.IsNullOrEmpty(r.Country) && r.Country != "USA" && r.Country != "United States")
             parts.Add(r.Country);
-        return string.Join(", ", parts);
+        return string.Join(", ", parts.Where(p => !string.IsNullOrEmpty(p)));
     }
 
     // ── WCF client factory ────────────────────────────────────────────────

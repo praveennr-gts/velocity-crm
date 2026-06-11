@@ -149,19 +149,30 @@ public class DiagnosticsData
     [DataMember] public string? UnsuccessfulReason { get; set; }
 }
 
+// BaseEntity — parent of RenoRegion; holds Id, Name, SEOPath.
+[DataContract(Name = "BaseEntity",
+    Namespace = "http://schemas.datacontract.org/2004/07/Domain.Entities.Abstract")]
+[KnownType(typeof(RenoRegion))]
+public class BaseEntity
+{
+    [DataMember] public decimal Id           { get; set; }
+    [DataMember] public string? Name         { get; set; }
+    [DataMember] public string? SEOPath      { get; set; }
+    [DataMember] public int     IdAccountGroup { get; set; }
+    [DataMember] public int     IdLanguage   { get; set; }
+    [DataMember] public int     IdWebsite    { get; set; }
+}
+
 [DataContract(Name = "RenoRegion",
     Namespace = "http://schemas.datacontract.org/2004/07/Domain.Entities")]
-public class RenoRegion
+public class RenoRegion : BaseEntity
 {
-    [DataMember] public decimal Id                  { get; set; }
-    [DataMember] public string? Name                { get; set; }
     [DataMember] public double  SRLevel             { get; set; }
     [DataMember] public string? City                { get; set; }
     [DataMember] public string? State               { get; set; }
     [DataMember] public string? StateAbbreviation   { get; set; }
     [DataMember] public string? Country             { get; set; }
     [DataMember] public string? CountryAbbreviation { get; set; }
-    [DataMember] public string? SEOPath             { get; set; }
     [DataMember] public decimal CityRegionId        { get; set; }
     [DataMember] public decimal StateRegionId       { get; set; }
     [DataMember] public decimal CountryRegionId     { get; set; }
