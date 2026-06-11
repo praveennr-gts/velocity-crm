@@ -11,8 +11,8 @@ export async function middleware(req: NextRequest) {
     const { pathname } = req.nextUrl;
     const callback = encodeURIComponent(pathname + req.nextUrl.search);
 
-    // Allow login page through; redirect authenticated users away from it.
-    if (pathname.startsWith("/Login")) {
+    // Allow login page through (case-insensitive); redirect authenticated users away from it.
+    if (pathname.toLowerCase().startsWith("/login")) {
         if (token?.sub) {
             return NextResponse.redirect(new URL("/dashboard", req.url));
         }
@@ -22,7 +22,7 @@ export async function middleware(req: NextRequest) {
     // Require auth for all other pages.
     if (!token?.sub) {
         return NextResponse.redirect(
-            new URL(`/Login?callback=${callback}`, req.url),
+            new URL(`/login?callback=${callback}`, req.url),
         );
     }
 

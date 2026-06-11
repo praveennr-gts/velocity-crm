@@ -1,0 +1,54 @@
+{
+	"extends": [
+		"next",
+		"next/core-web-vitals",
+		"eslint:recommended"
+	],
+	"globals": {
+		"React": "readonly"
+	},
+	"parser": "@typescript-eslint/parser",
+	"plugins": [
+		"@typescript-eslint"
+	],
+	"env": {
+		"es6": true
+	},
+	"rules": {
+		"no-unused-vars": [1, { "args": "after-used", "varsIgnorePattern": "^_", "argsIgnorePattern": "^_"}],
+		"indent": [ "error", "tab", { "SwitchCase": 1 } ],
+		"eqeqeq": "error",
+		"curly": [ "error", "all" ],
+		"brace-style": [ "error", "stroustrup" ],
+		"quotes": [ "error", "double" ],
+		"no-console": "off",
+		"linebreak-style": "off",
+		"comma-dangle": [ "error", "never" ],
+		"import/no-nodejs-modules": "off",
+		"import/no-commonjs": "off",
+		"import/no-amd": "off",
+		"semi": [ "error", "always" ],
+		"object-curly-newline": [ "error", {
+			"multiline": true,
+			"consistent": true,
+			"minProperties": 2
+		} ],
+		"arrow-parens": [ "error", "as-needed", { "requireForBlockBody": true } ],
+		"arrow-body-style": [ "error", "as-needed", { "requireReturnForObjectLiteral": true } ],
+		"consistent-this": [ "error", "me" ],
+		"prefer-arrow-callback": "off",
+		"object-shorthand": "off",
+		"prefer-rest-params": "off",
+		"eol-last": [ "error", "always" ],
+		"no-undef": 0,
+		"react-hooks/rules-of-hooks": "off"
+	},
+	"overrides": [
+		{
+			"files": ["*.stories.@(ts|tsx|js|jsx|mjs|cjs)"],
+			"rules": {
+				"storybook/hierarchy-separator": "error"
+			}
+		}
+	]
+}
