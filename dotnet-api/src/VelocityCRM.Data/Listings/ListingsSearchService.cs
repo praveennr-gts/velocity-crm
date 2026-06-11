@@ -355,6 +355,39 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         if (p.Beds.HasValue)
             must.Add(Term("features.bedrooms", p.Beds.Value));
 
+        // Bathrooms — features.baths.full (gte)
+        if (p.BathsMin.HasValue)
+            must.Add(new { range = new Dictionary<string, object> { ["features.baths.full"] = new { gte = p.BathsMin.Value } } });
+
+        // Property type — features.propertyType (keyword exact match)
+        if (!string.IsNullOrEmpty(p.PropertyType))
+            must.Add(Term("features.propertyType", p.PropertyType));
+
+        // Interior sqft — size.interior.imperial.value
+        if (p.SqFtMin.HasValue || p.SqFtMax.HasValue)
+        {
+            var r = new Dictionary<string, object?>();
+            if (p.SqFtMin.HasValue) r["gte"] = p.SqFtMin.Value;
+            if (p.SqFtMax.HasValue) r["lte"] = p.SqFtMax.Value;
+            must.Add(new { range = new Dictionary<string, object> { ["size.interior.imperial.value"] = r } });
+        }
+
+        // Lot acres — size.lot.imperial.value
+        if (p.AcresMin.HasValue || p.AcresMax.HasValue)
+        {
+            var r = new Dictionary<string, object?>();
+            if (p.AcresMin.HasValue) r["gte"] = p.AcresMin.Value;
+            if (p.AcresMax.HasValue) r["lte"] = p.AcresMax.Value;
+            must.Add(new { range = new Dictionary<string, object> { ["size.lot.imperial.value"] = r } });
+        }
+
+        // Amenities — features.popularFeatures (keyword array, all selected must match)
+        if (!string.IsNullOrEmpty(p.Amenities))
+        {
+            foreach (var amenity in p.Amenities.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                must.Add(Term("features.popularFeatures", amenity));
+        }
+
         return new { @bool = new { must } };
     }
 

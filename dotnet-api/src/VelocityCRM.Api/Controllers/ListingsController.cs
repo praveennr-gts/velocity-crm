@@ -115,7 +115,13 @@ public class ListingsController(
         [FromQuery] double? priceMin       = null,
         [FromQuery] double? priceMax       = null,
         [FromQuery] int?    beds           = null,
+        [FromQuery] int?    bathsMin       = null,
         [FromQuery] string? propertyType   = null,
+        [FromQuery] double? sqftMin        = null,
+        [FromQuery] double? sqftMax        = null,
+        [FromQuery] double? acresMin       = null,
+        [FromQuery] double? acresMax       = null,
+        [FromQuery] string? amenities      = null,
         [FromQuery] string? orderBy        = null,
         [FromQuery] bool    orderAscending = false,
         CancellationToken   ct             = default)
@@ -140,7 +146,13 @@ public class ListingsController(
             PriceMin     = priceMin,
             PriceMax     = priceMax,
             Beds         = beds,
+            BathsMin     = bathsMin,
             PropertyType = propertyType,
+            SqFtMin      = sqftMin,
+            SqFtMax      = sqftMax,
+            AcresMin     = acresMin,
+            AcresMax     = acresMax,
+            Amenities    = amenities,
         };
 
         var hierarchy = ctx.AccountHierarchy ?? "";
