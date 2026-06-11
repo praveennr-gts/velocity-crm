@@ -37,9 +37,14 @@ public interface IListingsSearchService
         string esUrl, string offlineAlias, string accountHierarchy,
         ListingSearchParams p, CancellationToken ct = default);
 
-    /// <summary>Wildcard search on idMLS, idWeb, and document id — for partial ID autocomplete.</summary>
-    Task<ListingSearchResult> SearchByIdPatternAsync(
-        string esUrl, string alias, string pattern,
+    /// <summary>Agent: wildcard ID search scoped to agent's account hierarchy.</summary>
+    Task<ListingSearchResult> SearchAgentByIdPatternAsync(
+        string esUrl, string alias, string agentLegacyId, string pattern,
+        ListingSearchParams p, CancellationToken ct = default);
+
+    /// <summary>BWS broker: wildcard ID search scoped to broker's idClient.</summary>
+    Task<ListingSearchResult> SearchBwsByIdPatternAsync(
+        string esUrl, string alias, int idWebsite, string pattern,
         ListingSearchParams p, CancellationToken ct = default);
 
     /// <summary>Get full listing detail by ES document ID.</summary>

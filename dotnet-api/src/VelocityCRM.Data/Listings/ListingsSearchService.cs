@@ -202,24 +202,63 @@ public class ListingsSearchService(HttpClient http) : IListingsSearchService
         return [Terms("meta.mlsOfficeId", officeIds)];
     }
 
-    public Task<ListingSearchResult> SearchByIdPatternAsync(
-        string esUrl, string alias, string pattern,
+    public Task<ListingSearchResult> SearchAgentByIdPatternAsync(
+        string esUrl, string alias, string agentLegacyId, string pattern,
         ListingSearchParams p, CancellationToken ct = default)
     {
-        // Wildcard queries on idMLS, idWeb, and the ES document id field.
-        // pattern should already be lowercased for case-insensitive matching.
-        var wc = $"*{pattern}*";
+        var wc    = $"*{pattern}*";
         var query = new
         {
             @bool = new
             {
-                should = new object[]
+                must = new object[]
                 {
-                    new { wildcard = new Dictionary<string, object> { ["meta.idMLS"]  = new { value = wc, case_insensitive = true } } },
-                    new { wildcard = new Dictionary<string, object> { ["meta.idWeb"]  = new { value = wc, case_insensitive = true } } },
-                    new { wildcard = new Dictionary<string, object> { ["id"]           = new { value = wc, case_insensitive = true } } },
-                },
-                minimum_should_match = 1,
+                    new { term = new { account = agentLegacyId } },   // scoped to agent
+                    new
+                    {
+                        @bool = new
+                        {
+                            should = new object[]
+                            {
+                                new { wildcard = new Dictionary<string, object> { ["meta.idMLS"] = new { value = wc, case_insensitive = true } } },
+                                new { wildcard = new Dictionary<string, object> { ["meta.idWeb"] = new { value = wc, case_insensitive = true } } },
+                                new { wildcard = new Dictionary<string, object> { ["id"]          = new { value = wc, case_insensitive = true } } },
+                            },
+                            minimum_should_match = 1,
+                        }
+                    }
+                }
+            }
+        };
+        return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);
+    }
+
+    public Task<ListingSearchResult> SearchBwsByIdPatternAsync(
+        string esUrl, string alias, int idWebsite, string pattern,
+        ListingSearchParams p, CancellationToken ct = default)
+    {
+        var wc    = $"*{pattern}*";
+        var query = new
+        {
+            @bool = new
+            {
+                must = new object[]
+                {
+                    Terms("idClient", new[] { idWebsite.ToString() }),  // scoped to broker
+                    new
+                    {
+                        @bool = new
+                        {
+                            should = new object[]
+                            {
+                                new { wildcard = new Dictionary<string, object> { ["meta.idMLS"] = new { value = wc, case_insensitive = true } } },
+                                new { wildcard = new Dictionary<string, object> { ["meta.idWeb"] = new { value = wc, case_insensitive = true } } },
+                                new { wildcard = new Dictionary<string, object> { ["id"]          = new { value = wc, case_insensitive = true } } },
+                            },
+                            minimum_should_match = 1,
+                        }
+                    }
+                }
             }
         };
         return SearchAsync(esUrl, alias, query, p.From, p.Size, ct);

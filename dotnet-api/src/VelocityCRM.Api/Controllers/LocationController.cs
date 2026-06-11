@@ -110,35 +110,38 @@ public class LocationController(
             var addrParams = new ListingSearchParams { From = 0, Size = 10, Search = keyword };
             var idParams   = new ListingSearchParams { From = 0, Size = 10 };
 
-            // Run address search (multi_match) and ID search (wildcard) in parallel
+            // Both searches scoped to user's account — agent uses account hierarchy,
+            // BWS broker uses idClient filter. This ensures we only show the user's own listings.
             var addrTask = isBws
                 ? listings.SearchBwsListingsAsync(esCtx.EsUrl, esCtx.EsAlias, effWebsite, [], addrParams, ct)
                 : listings.SearchAgentListingsAsync(esCtx.EsUrl, esCtx.EsAlias, agentId, addrParams, ct);
 
-            var idTask = listings.SearchByIdPatternAsync(esCtx.EsUrl, esCtx.EsAlias, keyword, idParams, ct);
+            // ID wildcard search also scoped to user's account
+            var idTask = isBws
+                ? listings.SearchBwsByIdPatternAsync(esCtx.EsUrl, esCtx.EsAlias, effWebsite, keyword, idParams, ct)
+                : listings.SearchAgentByIdPatternAsync(esCtx.EsUrl, esCtx.EsAlias, agentId, keyword, idParams, ct);
 
             await Task.WhenAll(addrTask, idTask);
 
             var kw = keyword.ToLowerInvariant();
             var addresses  = new List<ListingQuickResult>();
             var listingIds = new List<ListingQuickResult>();
+            var seenIds    = new HashSet<string>();
 
-            // Address group — multi_match results, filtered to those matching in address fields
+            // Address group — listings where address contains the keyword
             foreach (var doc in addrTask.Result.Items)
             {
+                if (!seenIds.Add(doc.Id ?? "")) continue;
                 var addr     = doc.Address?.Street?.ToLowerInvariant() ?? "";
                 var addrFull = doc.Address?.Full?.ToLowerInvariant() ?? "";
                 if (addr.Contains(kw) || addrFull.Contains(kw))
-                    listingIds.Add(ToQuickResult(doc));
-                else
                     addresses.Add(ToQuickResult(doc));
             }
 
-            // ListingID group — wildcard results (MLS#, idWeb, id)
-            var seenIds = new HashSet<string>(addresses.Concat(listingIds).Select(r => r.IdListing ?? ""));
+            // ListingID group — listings where MLS#/idWeb/id contains the keyword
             foreach (var doc in idTask.Result.Items)
             {
-                if (!seenIds.Add(doc.Id ?? "")) continue; // dedup
+                if (!seenIds.Add(doc.Id ?? "")) continue; // dedup with address results
                 listingIds.Add(ToQuickResult(doc));
             }
 
