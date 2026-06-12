@@ -348,7 +348,7 @@ export function ListingChatPanel({ listing, contact, account, onClose, onMinimiz
       } catch { /* no listener — harmless */ }
     })}
       onMouseEnter={isDirect ? undefined : (e => {
-        e.currentTarget.style.background = "#f8fafc";
+        e.currentTarget.style.background = "#f9fafb";
         const ch = e.currentTarget.querySelector(".chat-hdr-chev") as HTMLElement | null;
         if (ch) ch.style.opacity = "1";
       })}
@@ -376,7 +376,7 @@ export function ListingChatPanel({ listing, contact, account, onClose, onMinimiz
     </div>
     {!isDirect && <div style={{ background: "#e8eaf6", padding: "8px 16px", display: "flex", alignItems: "center", gap: 8, flexShrink: 0, borderBottom: "1px solid #d8dbe8" }}>
       <span style={{ display: "inline-flex", color: "#64748b" }}><Ic name="ThumbsUp" size={13} /></span>
-      <span style={{ fontSize: 11, fontWeight: 600, color: "#475569", flex: 1 }}>Suggested</span>
+      <span style={{ fontSize: 11, fontWeight: 600, color: "#64748b", flex: 1 }}>Suggested</span>
       <span style={{ fontSize: 11, color: "#94a3b8" }}>{suggestedDate}</span>
     </div>}
     <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", padding: "16px 16px 8px", background: "#fff", display: "flex", flexDirection: "column", gap: 14 }}>
@@ -399,7 +399,7 @@ export function ListingChatPanel({ listing, contact, account, onClose, onMinimiz
         </div>
       )}
     </div>
-    <div style={{ padding: "12px 14px", borderTop: "1px solid #eef1f6", background: "#f8fafc", flexShrink: 0 }}>
+    <div style={{ padding: "12px 14px", borderTop: "1px solid #eef1f6", background: "#f9fafb", flexShrink: 0 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, background: "#fff", border: "1px solid #d4d4e8", borderRadius: 8, padding: "8px 10px" }}>
         <input value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder={account ? (sending ? "Sending…" : "Enter Message") : "Contact has no Portfolio account"} disabled={!account || sending} style={{ flex: 1, border: "none", outline: "none", background: "transparent", fontSize: 13, color: "#334155", fontFamily: "'Open Sans',sans-serif" }} />
         <button onClick={send} disabled={!canSend} style={{ width: 28, height: 28, borderRadius: 6, border: "none", background: canSend ? "var(--primary)" : "#cbd5e1", color: "#fff", cursor: canSend ? "pointer" : "default", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "background .15s" }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12" /><polyline points="13 6 19 12 13 18" /></svg></button>

@@ -103,8 +103,8 @@ function dealFromApi(d: ApiDeal): Omit<DealRow, 'img'> {
 
 // ── Shared card styles (legacy data.js CARD/CARD_HDR/CARD_TITLE/IBOX) ─
 const CARD: CSSProperties = { background: '#fff', borderRadius: 9, border: '1px solid #e2e8f0', overflow: 'hidden' };
-const CARD_HDR: CSSProperties = { padding: '9px 14px', background: '#eef1f6', borderBottom: '1px solid #e8eaef', display: 'flex', alignItems: 'center', gap: 7 };
-const CARD_TITLE: CSSProperties = { fontSize: 10.5, fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '.6px' };
+const CARD_HDR: CSSProperties = { padding: '9px 14px', background: '#eef1f6', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: 7 };
+const CARD_TITLE: CSSProperties = { fontSize: 10.5, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '.6px' };
 const IBOX: CSSProperties = { width: 24, height: 24, borderRadius: 5, background: '#eef0ff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 };
 
 const DEAL_IMGS = [
@@ -118,10 +118,10 @@ function DealModal({ existing, onClose, onSave }: { existing?: DealForm | null; 
   const BC = '#5a52e0';
   const HC = '#94a3b8';
   const W = '#fff', A = '#f9fafb';
-  const CARD_WRAP_M: CSSProperties = { background: '#fff', borderRadius: 10, border: '1px solid #d5d9e2', overflow: 'visible', boxShadow: '0 1px 3px rgba(0,0,0,.04)' };
-  const HDR_BAR_M: CSSProperties = { display: 'flex', alignItems: 'center', padding: '6px 16px', background: '#eef1f6', minHeight: 42, boxSizing: 'border-box', borderBottom: '1px solid #d5d9e2', borderRadius: '9px 9px 0 0', gap: 6 };
+  const CARD_WRAP_M: CSSProperties = { background: '#fff', borderRadius: 10, border: '1px solid #d4d4e8', overflow: 'visible', boxShadow: '0 1px 3px rgba(0,0,0,.04)' };
+  const HDR_BAR_M: CSSProperties = { display: 'flex', alignItems: 'center', padding: '6px 16px', background: '#eef1f6', minHeight: 42, boxSizing: 'border-box', borderBottom: '1px solid #d4d4e8', borderRadius: '9px 9px 0 0', gap: 6 };
   const HDR_LBL_M: CSSProperties = { fontSize: 11, fontWeight: 600, color: HC, textTransform: 'uppercase', letterSpacing: '.5px' };
-  const RW_M = (bg: string, last?: boolean): CSSProperties => ({ background: bg, padding: '0 16px', display: 'flex', alignItems: 'center', minHeight: 42, borderBottom: last ? 'none' : '1px solid #e5e7eb', borderRadius: last ? '0 0 9px 9px' : '0', position: 'relative' });
+  const RW_M = (bg: string, last?: boolean): CSSProperties => ({ background: bg, padding: '0 16px', display: 'flex', alignItems: 'center', minHeight: 42, borderBottom: last ? 'none' : '1px solid #e2e8f0', borderRadius: last ? '0 0 9px 9px' : '0', position: 'relative' });
   const LBL_M: CSSProperties = { fontSize: 10, fontWeight: 600, color: HC, textTransform: 'uppercase', letterSpacing: '.4px', width: 110, flexShrink: 0 };
   const fieldInput: CSSProperties = { flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', fontSize: 13, color: '#64748b', fontFamily: "'Open Sans',sans-serif", padding: 0 };
 
@@ -224,7 +224,7 @@ function DealModal({ existing, onClose, onSave }: { existing?: DealForm | null; 
           <div ref={lqRef} style={{ position: 'relative', flex: 1, minWidth: 0 }}>
             <Ic name="Search" size={13} style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', pointerEvents: 'none' }} />
             <input value={lq} onChange={(e) => setLq(e.target.value)} onFocus={() => setLqFoc(true)} placeholder="Add Listing to Deal"
-              style={{ width: '100%', height: 34, boxSizing: 'border-box', padding: '0 12px 0 32px', borderRadius: 6, border: '1px solid #d5d9e2', fontSize: 12, fontWeight: 500, outline: 'none', color: '#475569', background: '#fff', fontFamily: "'Open Sans',sans-serif" }} />
+              style={{ width: '100%', height: 34, boxSizing: 'border-box', padding: '0 12px 0 32px', borderRadius: 6, border: '1px solid #d4d4e8', fontSize: 12, fontWeight: 500, outline: 'none', color: '#64748b', background: '#fff', fontFamily: "'Open Sans',sans-serif" }} />
             {lqFoc && suggestions.length > 0 && (
               <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, background: '#fff', border: '1px solid #d4d4e8', borderRadius: 6, boxShadow: '0 8px 24px rgba(0,0,0,.12)', zIndex: 20, maxHeight: 280, overflow: 'auto' }}>
                 {suggestions.map((l, idx) => (
@@ -320,9 +320,9 @@ function DealModal({ existing, onClose, onSave }: { existing?: DealForm | null; 
         {/* Footer */}
         <div style={{ borderTop: '1px solid #d4d4e8', padding: '14px 24px', display: 'flex', justifyContent: 'center', background: '#e6e9f0', flexShrink: 0, borderRadius: '0 0 12px 12px' }}>
           <button onClick={() => { onSave(form); onClose(); }}
-            style={{ height: 34, padding: '0 28px', fontSize: 11, fontWeight: 600, letterSpacing: '.04em', border: '1px solid #b0b8c4', borderRadius: 5, background: '#f8f9fb', color: '#a0a8b8', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', transition: 'all .15s', textTransform: 'uppercase' }}
+            style={{ height: 34, padding: '0 28px', fontSize: 11, fontWeight: 600, letterSpacing: '.04em', border: '1px solid #b0b8c4', borderRadius: 5, background: '#f9fafb', color: '#a0a8b8', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', transition: 'all .15s', textTransform: 'uppercase' }}
             onMouseEnter={(e) => { e.currentTarget.style.background = BC; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = BC; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = '#f8f9fb'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#b0b8c4'; }}>
+            onMouseLeave={(e) => { e.currentTarget.style.background = '#f9fafb'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#b0b8c4'; }}>
             Save
           </button>
         </div>
@@ -399,7 +399,7 @@ export default function DealsTab({ contactId, onToast }: { contactId: string; on
         <div style={inputWrap}>
           <Ic name="Search" size={13} style={{ color: '#94a3b8', flexShrink: 0 }} />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Deal Address"
-            style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#1f2937', flex: 1, minWidth: 0, fontFamily: 'inherit' }} />
+            style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#334155', flex: 1, minWidth: 0, fontFamily: 'inherit' }} />
           {search && (
             <div onClick={() => setSearch('')} style={{ cursor: 'pointer', color: '#94a3b8', display: 'flex', alignItems: 'center', padding: 2 }}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>

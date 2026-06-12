@@ -46,7 +46,7 @@ export default function Tip({
   arrowBg, arrowBorder, gap,
 }: TipProps) {
   const _arrowBg = arrowBg || '#fff';
-  const _arrowBorder = arrowBorder || '#d1d5db';
+  const _arrowBorder = arrowBorder || '#d4d4e8';
   const _gap = typeof gap === 'number' ? gap : 8;
   const [show, setShow] = useState(false);
   const enterT = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -126,7 +126,7 @@ export default function Tip({
         : { left: arrowDelta ? `calc(50% ${arrowDelta < 0 ? '-' : '+'} ${Math.abs(arrowDelta)}px)` : '50%', transform: 'translateX(-50%)' };
     return (
       <div style={{
-        position: 'relative', background: '#fff', border: '1px solid #d1d5db',
+        position: 'relative', background: '#fff', border: '1px solid #d4d4e8',
         borderRadius: 4, padding: '5px 10px', fontSize: 11, fontWeight: 400,
         color: '#94a3b8', boxShadow: '0 2px 8px rgba(0,0,0,.08)', lineHeight: 1.3,
         ...(tipStyle || {}),

@@ -117,12 +117,12 @@ function ListingThumbHover({listing,imgIndex,thumbStyle}){
   </div>;
 }
 
-function PflioBadge({val}){if(!val)return<div style={{width:13,height:13,border:"1.5px solid #d1d5db",borderRadius:3,background:"#fff"}}/>;const c=PFLIO_CFG[val]||{c:"#94a3b8"};return<div style={{display:"flex",alignItems:"center",gap:6}}><div style={{width:12,height:12,borderRadius:3,background:c.c,flexShrink:0}}/><span style={{fontSize:12,color:TXT}}>{val}</span></div>;}
+function PflioBadge({val}){if(!val)return<div style={{width:13,height:13,border:"1.5px solid #d4d4e8",borderRadius:3,background:"#fff"}}/>;const c=PFLIO_CFG[val]||{c:"#94a3b8"};return<div style={{display:"flex",alignItems:"center",gap:6}}><div style={{width:12,height:12,borderRadius:3,background:c.c,flexShrink:0}}/><span style={{fontSize:12,color:TXT}}>{val}</span></div>;}
 
 function ListingRowActions({onAction}){
   const r=useRef(null);const[o,setO]=useDrop(r);const[pos,setPos]=useState({});
   const doOpen=e=>{e.stopPropagation();if(!o&&r.current){const rect=r.current.getBoundingClientRect();const flipUp=rect.bottom+260>window.innerHeight;if(flipUp){setPos({bottom:window.innerHeight-rect.top+4,right:window.innerWidth-rect.right});}else{setPos({top:rect.bottom+4,right:window.innerWidth-rect.right});}}setO(!o);};
-  return<div ref={r} style={{display:"inline-block"}}><div className="aicon" title="Actions" onClick={doOpen} style={o?{background:"var(--primary)",borderColor:"var(--primary)",color:"#fff"}:{}}><Ic name="List" size={11}/></div>{o&&<div style={{position:"fixed",...pos,background:"#fff",border:"1px solid #d4d4e8",borderRadius:8,boxShadow:"0 8px 24px rgba(0,0,0,.12)",zIndex:200,width:120,overflow:"hidden"}} onClick={e=>e.stopPropagation()}>{QUICK_ACTS.map((a,idx)=><React.Fragment key={a.key}><div style={{display:"flex",alignItems:"center",gap:8,padding:"7px 10px",cursor:"pointer",fontSize:12,fontWeight:500,color:"#94a3b8",transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#f4f3fb";e.currentTarget.style.color="#5e6a9a";}} onMouseLeave={e=>{e.currentTarget.style.background="";e.currentTarget.style.color="#94a3b8";}} onClick={()=>{setO(false);onAction(a.key);}}>{a.icon()}{a.label}</div>{idx<QUICK_ACTS.length-1&&<div style={{height:1,background:"#e8eaef"}}/>}</React.Fragment>)}</div>}</div>;
+  return<div ref={r} style={{display:"inline-block"}}><div className="aicon" title="Actions" onClick={doOpen} style={o?{background:"var(--primary)",borderColor:"var(--primary)",color:"#fff"}:{}}><Ic name="List" size={11}/></div>{o&&<div style={{position:"fixed",...pos,background:"#fff",border:"1px solid #d4d4e8",borderRadius:8,boxShadow:"0 8px 24px rgba(0,0,0,.12)",zIndex:200,width:120,overflow:"hidden"}} onClick={e=>e.stopPropagation()}>{QUICK_ACTS.map((a,idx)=><React.Fragment key={a.key}><div style={{display:"flex",alignItems:"center",gap:8,padding:"7px 10px",cursor:"pointer",fontSize:12,fontWeight:500,color:"#94a3b8",transition:"all .15s"}} onMouseEnter={e=>{e.currentTarget.style.background="#f4f3fb";e.currentTarget.style.color="#5e6a9a";}} onMouseLeave={e=>{e.currentTarget.style.background="";e.currentTarget.style.color="#94a3b8";}} onClick={()=>{setO(false);onAction(a.key);}}>{a.icon()}{a.label}</div>{idx<QUICK_ACTS.length-1&&<div style={{height:1,background:"#e2e8f0"}}/>}</React.Fragment>)}</div>}</div>;
 }
 
 const PFLIO_OPTIONS=["Suggested","Interested","Go Tour","Toured","Uninterested"];
@@ -134,16 +134,16 @@ function PflioCell({value,onUpdate}){
   const doOpen=e=>{e.stopPropagation();if(!o&&r.current){const rect=r.current.getBoundingClientRect();setFlip(rect.bottom+220>window.innerHeight);}setO(!o);};
   return<div ref={r} style={{position:"relative",width:SW,...(o?DD_WRAP_OPEN:{})}}>
     <div className={"st-cell"+(o?(flip?" st-open-up":" st-open"):"")} onClick={doOpen}>
-      {isEmpty?<div style={{width:12,height:12,border:"1.5px solid #d1d5db",borderRadius:3,background:"#fff",flexShrink:0}}/>:<div style={{width:12,height:12,borderRadius:3,background:(PFLIO_CFG[value]||{c:"#94a3b8"}).c,flexShrink:0}}/>}
+      {isEmpty?<div style={{width:12,height:12,border:"1.5px solid #d4d4e8",borderRadius:3,background:"#fff",flexShrink:0}}/>:<div style={{width:12,height:12,borderRadius:3,background:(PFLIO_CFG[value]||{c:"#94a3b8"}).c,flexShrink:0}}/>}
       {!isEmpty&&<span style={{fontSize:12,color:TXT,flex:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{value}</span>}
       {isEmpty&&<span style={{flex:1}}/>}
       <span className="arr" style={{color:"#94a3b8"}}><Ic name="ChevronDown" size={12}/></span>
     </div>
     {o&&<div style={{position:"absolute",left:0,right:0,background:"#fff",border:"1px solid #d4d4e8",zIndex:50,...(flip?{bottom:"100%",borderBottom:"none",borderRadius:"6px 6px 0 0"}:{top:"100%",borderTop:"none",borderRadius:"0 0 6px 6px"})}} onClick={e=>e.stopPropagation()}>
       {allOpts.filter(s=>{const isNone=s==="None";return!(isNone?isEmpty:value===s);}).map((s,idx,arr)=>{const isNone=s==="None";const c=isNone?null:(PFLIO_CFG[s]||{c:"#94a3b8"}).c;return<React.Fragment key={s}><div style={{display:"flex",alignItems:"center",gap:8,padding:"9px 10px",cursor:"pointer",fontSize:12,color:TXT,transition:"background .15s",whiteSpace:"nowrap"}} onMouseEnter={e=>{e.currentTarget.style.background="#f5f3ff";}} onMouseLeave={e=>{e.currentTarget.style.background="";}} onClick={()=>{onUpdate(isNone?"":s);setO(false);}}>
-        {isNone?<div style={{width:12,height:12,border:"1.5px solid #d1d5db",borderRadius:3,background:"#fff",flexShrink:0}}/>:<div style={{width:12,height:12,borderRadius:3,background:c,flexShrink:0}}/>}
+        {isNone?<div style={{width:12,height:12,border:"1.5px solid #d4d4e8",borderRadius:3,background:"#fff",flexShrink:0}}/>:<div style={{width:12,height:12,borderRadius:3,background:c,flexShrink:0}}/>}
         <span>{s}</span>
-      </div>{idx<arr.length-1&&<div style={{height:1,background:"#e8eaef"}}/>}</React.Fragment>;})}
+      </div>{idx<arr.length-1&&<div style={{height:1,background:"#e2e8f0"}}/>}</React.Fragment>;})}
     </div>}
   </div>;
 }
@@ -184,18 +184,18 @@ function PreviewDropdown({value,options,onChange,minWidth=120,maxFlex=180,label}
 
 // ── Marketing modal shared style tokens (matches Contact Form) ──
 const MK_HC="#94a3b8";
-const MK_CARD={background:"#fff",borderRadius:10,border:"1px solid #d5d9e2",overflow:"hidden",boxShadow:"0 1px 3px rgba(0,0,0,.04)",marginBottom:18};
-const MK_CARD_OPEN={background:"#fff",borderRadius:10,border:"1px solid #d5d9e2",boxShadow:"0 1px 3px rgba(0,0,0,.04)",marginBottom:18};
-const MK_HDR={display:"flex",alignItems:"center",padding:"0 16px",background:"#eef1f6",height:42,boxSizing:"border-box",borderBottom:"1px solid #d5d9e2",gap:8};
+const MK_CARD={background:"#fff",borderRadius:10,border:"1px solid #d4d4e8",overflow:"hidden",boxShadow:"0 1px 3px rgba(0,0,0,.04)",marginBottom:18};
+const MK_CARD_OPEN={background:"#fff",borderRadius:10,border:"1px solid #d4d4e8",boxShadow:"0 1px 3px rgba(0,0,0,.04)",marginBottom:18};
+const MK_HDR={display:"flex",alignItems:"center",padding:"0 16px",background:"#eef1f6",height:42,boxSizing:"border-box",borderBottom:"1px solid #d4d4e8",gap:8};
 const MK_HDR_LBL={fontSize:12,fontWeight:700,color:MK_HC,textTransform:"uppercase",letterSpacing:".3px"};
-const MK_INPUT_ROW={display:"flex",alignItems:"center",gap:8,minHeight:42,padding:"0 16px",borderBottom:"1px solid #e5e7eb",background:"#fff"};
-const MK_LISTING_ROW=(alt)=>({display:"flex",alignItems:"center",gap:12,padding:"10px 14px",borderBottom:"1px solid #e5e7eb",background:alt?"#f9fafb":"#fff"});
-const MK_REMOVE_BTN={width:24,height:24,border:"1px solid #d5d9e2",borderRadius:6,background:"#fff",color:"#94a3b8",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,transition:"all .15s"};
+const MK_INPUT_ROW={display:"flex",alignItems:"center",gap:8,minHeight:42,padding:"0 16px",borderBottom:"1px solid #e2e8f0",background:"#fff"};
+const MK_LISTING_ROW=(alt)=>({display:"flex",alignItems:"center",gap:12,padding:"10px 14px",borderBottom:"1px solid #e2e8f0",background:alt?"#f9fafb":"#fff"});
+const MK_REMOVE_BTN={width:24,height:24,border:"1px solid #d4d4e8",borderRadius:6,background:"#fff",color:"#94a3b8",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,transition:"all .15s"};
 const mkRemoveBtnHover=e=>{e.currentTarget.style.borderColor="#5a52e0";e.currentTarget.style.color="#5a52e0";e.currentTarget.style.background="#f5f3ff";};
-const mkRemoveBtnLeave=e=>{e.currentTarget.style.borderColor="#d5d9e2";e.currentTarget.style.color="#94a3b8";e.currentTarget.style.background="#fff";};
-const MK_SEND_BTN={height:32,padding:"0 14px",fontSize:11,fontWeight:600,letterSpacing:".04em",border:"1px solid #b0b8c4",borderRadius:5,background:"#f8f9fb",color:"#a0a8b8",cursor:"pointer",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:8,transition:"all .15s",textTransform:"uppercase"};
+const mkRemoveBtnLeave=e=>{e.currentTarget.style.borderColor="#d4d4e8";e.currentTarget.style.color="#94a3b8";e.currentTarget.style.background="#fff";};
+const MK_SEND_BTN={height:32,padding:"0 14px",fontSize:11,fontWeight:600,letterSpacing:".04em",border:"1px solid #b0b8c4",borderRadius:5,background:"#f9fafb",color:"#a0a8b8",cursor:"pointer",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:8,transition:"all .15s",textTransform:"uppercase"};
 const mkSendBtnHover=e=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";const svg=e.currentTarget.querySelector("svg");if(svg)svg.style.color="#fff";};
-const mkSendBtnLeave=e=>{e.currentTarget.style.background="#f8f9fb";e.currentTarget.style.color="#a0a8b8";e.currentTarget.style.borderColor="#b0b8c4";const svg=e.currentTarget.querySelector("svg");if(svg)svg.style.color="#a0a8b8";};
+const mkSendBtnLeave=e=>{e.currentTarget.style.background="#f9fafb";e.currentTarget.style.color="#a0a8b8";e.currentTarget.style.borderColor="#b0b8c4";const svg=e.currentTarget.querySelector("svg");if(svg)svg.style.color="#a0a8b8";};
 
 function MkHeader({icon,title,onClose}){
 return<div style={{background:"#5a52e0",padding:"16px 18px",display:"flex",alignItems:"center",gap:8,flexShrink:0,WebkitFontSmoothing:"antialiased"}}>
@@ -292,7 +292,7 @@ const getListingImg=l=>{
 const paneRowStyle={display:"flex",alignItems:"center",gap:12,padding:"10px 12px",borderTop:"1px solid #eceff5",background:"#fff"};
 return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,display:"flex",alignItems:"stretch",justifyContent:"flex-start",pointerEvents:"none"}}>
   <div style={{width:stacked?"100%":"min(1120px,100vw)",height:"100%",background:"#f4f6fb",boxShadow:"18px 0 48px rgba(15,23,32,.2)",display:"flex",flexDirection:stacked?"column":"row",pointerEvents:"auto",overflow:stacked?"auto":"hidden"}}>
-    <div style={{width:stacked?"100%":440,maxWidth:stacked?"none":500,minWidth:stacked?0:380,display:"flex",flexDirection:"column",borderRight:stacked?"none":"1px solid #d5d9e2",background:"#fff"}}>
+    <div style={{width:stacked?"100%":440,maxWidth:stacked?"none":500,minWidth:stacked?0:380,display:"flex",flexDirection:"column",borderRight:stacked?"none":"1px solid #d4d4e8",background:"#fff"}}>
       <MkHeader icon="ThumbsUp" title="Suggest Listings" onClose={onClose}/>
       <div style={{padding:"20px 24px 24px",overflow:stacked?"visible":"auto",flex:stacked?"0 0 auto":1,background:"#fff"}}>
         <div style={MK_CARD}>
@@ -306,8 +306,8 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
               <Ic name="Search" size={14} style={{color:MK_HC,flexShrink:0}}/>
               <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Add Listing By Address" style={{border:"none",outline:"none",background:"transparent",flex:1,fontSize:12,color:"#64748b",fontFamily:"'Open Sans',sans-serif"}}/>
             </div>
-            {!!filteredSuggestions.length&&<div style={{position:"absolute",left:0,right:0,top:42,background:"#fff",border:"1px solid #d5d9e2",borderRadius:8,boxShadow:"0 12px 28px rgba(15,23,32,.12)",zIndex:2,overflow:"hidden"}}>
-              {filteredSuggestions.map((l,idx)=><div key={l.id} onClick={()=>{onAdd(l.id);setQ("");}} style={{padding:"10px 14px",fontSize:12,color:"#475569",cursor:"pointer",borderTop:idx?"1px solid #eef2f7":"none"}} onMouseEnter={e=>e.currentTarget.style.background="#f5f3ff"} onMouseLeave={e=>e.currentTarget.style.background="#fff"}>
+            {!!filteredSuggestions.length&&<div style={{position:"absolute",left:0,right:0,top:42,background:"#fff",border:"1px solid #d4d4e8",borderRadius:8,boxShadow:"0 12px 28px rgba(15,23,32,.12)",zIndex:2,overflow:"hidden"}}>
+              {filteredSuggestions.map((l,idx)=><div key={l.id} onClick={()=>{onAdd(l.id);setQ("");}} style={{padding:"10px 14px",fontSize:12,color:"#64748b",cursor:"pointer",borderTop:idx?"1px solid #eef2f7":"none"}} onMouseEnter={e=>e.currentTarget.style.background="#f5f3ff"} onMouseLeave={e=>e.currentTarget.style.background="#fff"}>
                 <div style={{fontWeight:600,color:"#334155"}}>{l.addr}</div>
                 <div style={{fontSize:11,color:"#94a3b8"}}>{l.city}</div>
               </div>)}
@@ -331,7 +331,7 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
       </div>
     </div>
     <div style={{flex:1,minWidth:stacked?0:520,display:"flex",flexDirection:"column",background:"#f7f8fb"}}>
-      <div style={{height:51,background:"#eef1f6",display:"flex",alignItems:"center",gap:10,padding:"0 16px",borderBottom:"1px solid #d5d9e2",flexShrink:0}}>
+      <div style={{height:51,background:"#eef1f6",display:"flex",alignItems:"center",gap:10,padding:"0 16px",borderBottom:"1px solid #d4d4e8",flexShrink:0}}>
         <div style={{display:"flex",alignItems:"center",gap:8,flex:1,minWidth:0}}>
           <Ic name="Mail" size={14} style={{color:MK_HC}}/>
           <span style={MK_HDR_LBL}>Preview</span>
@@ -343,19 +343,19 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
         <div ref={colorBtnRef} style={{position:"relative"}}>
           <button type="button" onClick={()=>setColorOpen(o=>!o)} style={{height:36,border:"1px solid "+(colorOpen?"#5a52e0":"#e2e8f0"),borderRadius:6,padding:"0 12px",fontSize:13,color:"#94a3b8",background:"#fff",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",display:"inline-flex",alignItems:"center",gap:8,minWidth:120,justifyContent:"space-between"}}>
             <span style={{display:"inline-flex",alignItems:"center",gap:8}}>
-              <span style={{width:16,height:16,borderRadius:3,background:accentColor,border:"1px solid #d5d9e2",flexShrink:0}}/>
+              <span style={{width:16,height:16,borderRadius:3,background:accentColor,border:"1px solid #d4d4e8",flexShrink:0}}/>
               <span>Color</span>
             </span>
             <span style={{color:"#94a3b8",transform:colorOpen?"rotate(180deg)":"",display:"flex",transition:"transform .2s"}}><Ic name="ChevronDown" size={15}/></span>
           </button>
           {colorOpen&&<div style={{position:"absolute",top:"calc(100% + 4px)",right:0,background:"#fff",border:"1px solid #e2e8f0",borderRadius:8,boxShadow:"0 8px 20px rgba(15,23,32,.12)",zIndex:30,padding:12,width:220}}>
             <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:6,marginBottom:10}}>
-              {["#0d2845","#1e3a5f","#5a52e0","#0f766e","#b45309","#9f1239","#1f2937","#7c3aed","#0369a1","#15803d","#c2410c","#be123c"].map(c=><button type="button" key={c} onClick={()=>setAccentColor(c)} style={{width:24,height:24,borderRadius:4,background:c,border:accentColor===c?"2px solid #5a52e0":"1px solid #d5d9e2",cursor:"pointer",padding:0}}/>)}
+              {["#0d2845","#1e3a5f","#5a52e0","#0f766e","#b45309","#9f1239","#334155","#7c3aed","#0369a1","#15803d","#c2410c","#be123c"].map(c=><button type="button" key={c} onClick={()=>setAccentColor(c)} style={{width:24,height:24,borderRadius:4,background:c,border:accentColor===c?"2px solid #5a52e0":"1px solid #d4d4e8",cursor:"pointer",padding:0}}/>)}
             </div>
-            <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#475569"}}>
+            <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#64748b"}}>
               <span>Custom</span>
-              <input type="color" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{width:36,height:28,border:"1px solid #d5d9e2",borderRadius:4,padding:0,background:"#fff",cursor:"pointer"}}/>
-              <input type="text" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{flex:1,minWidth:0,height:28,border:"1px solid #d5d9e2",borderRadius:4,padding:"0 8px",fontSize:12,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none"}}/>
+              <input type="color" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{width:36,height:28,border:"1px solid #d4d4e8",borderRadius:4,padding:0,background:"#fff",cursor:"pointer"}}/>
+              <input type="text" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{flex:1,minWidth:0,height:28,border:"1px solid #d4d4e8",borderRadius:4,padding:"0 8px",fontSize:12,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none"}}/>
             </label>
           </div>}
         </div>
@@ -367,24 +367,24 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
         </div>
       </div>
       <div style={{flex:stacked?"0 0 auto":1,overflow:stacked?"visible":"auto",padding:0,background:"#fff",position:"relative"}}>
-        {messageOpen&&<div style={{padding:"14px 16px",background:"#eef1f6",borderBottom:"1px solid #d5d9e2",position:"relative"}}>
-          <textarea value={customMessage} onChange={e=>setCustomMessage(e.target.value)} placeholder="Enter Message" style={{width:"100%",minHeight:120,padding:"12px 36px 12px 14px",border:"1px solid #d5d9e2",borderRadius:6,background:"#fff",fontFamily:"'Open Sans',sans-serif",fontSize:13,color:"#334155",resize:"vertical",outline:"none",boxSizing:"border-box"}}/>
+        {messageOpen&&<div style={{padding:"14px 16px",background:"#eef1f6",borderBottom:"1px solid #d4d4e8",position:"relative"}}>
+          <textarea value={customMessage} onChange={e=>setCustomMessage(e.target.value)} placeholder="Enter Message" style={{width:"100%",minHeight:120,padding:"12px 36px 12px 14px",border:"1px solid #d4d4e8",borderRadius:6,background:"#fff",fontFamily:"'Open Sans',sans-serif",fontSize:13,color:"#334155",resize:"vertical",outline:"none",boxSizing:"border-box"}}/>
           <button type="button" onClick={()=>setMessageOpen(false)} aria-label="Close" style={{position:"absolute",top:18,right:24,width:24,height:24,border:"none",background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#64748b"}}>
             <Ic name="Close" size={16}/>
           </button>
         </div>}
         <div style={{width:680,maxWidth:"100%",margin:0,border:"none",background:"#fff",boxShadow:"none"}}>
           {/* Agent header */}
-          <div style={{display:"flex",alignItems:"stretch",borderBottom:"1px solid #e5e7eb",flexWrap:narrow?"wrap":"nowrap",background:"#fff"}}>
+          <div style={{display:"flex",alignItems:"stretch",borderBottom:"1px solid #e2e8f0",flexWrap:narrow?"wrap":"nowrap",background:"#fff"}}>
             <div style={{display:"flex",alignItems:"stretch",flexShrink:0}}>
               <div style={{width:narrow?96:100,height:narrow?120:125,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src="https://images.pexels.com/photos/3760263/pexels-photo-3760263.jpeg?auto=compress&cs=tinysrgb&w=240&h=300&fit=crop" alt="Mary Anderson" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
             </div>
             <div style={{flex:1,minWidth:0,padding:narrow?"14px 14px":"18px 22px 18px 28px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:narrow?10:18,flexWrap:"wrap"}}>
               <div style={{minWidth:0}}>
-                <div style={{fontSize:narrow?17:20,fontWeight:700,color:"#1f2937",lineHeight:1.15,marginBottom:3}}>Mary Anderson</div>
+                <div style={{fontSize:narrow?17:20,fontWeight:700,color:"#334155",lineHeight:1.15,marginBottom:3}}>Mary Anderson</div>
                 <div style={{fontSize:12,color:"#6b7280",marginBottom:8}}>Goldcoast Sotheby's International Realty</div>
-                <div style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#475569",marginBottom:3}}><Ic name="Phone" size={11} style={{color:"#6b7280"}}/><span>917-957-7554</span></div>
-                <div style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#475569"}}><Ic name="Mobile" size={11} style={{color:"#6b7280"}}/><span>917-957-7556</span></div>
+                <div style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#64748b",marginBottom:3}}><Ic name="Phone" size={11} style={{color:"#6b7280"}}/><span>917-957-7554</span></div>
+                <div style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#64748b"}}><Ic name="Mobile" size={11} style={{color:"#6b7280"}}/><span>917-957-7556</span></div>
               </div>
               <div style={{textAlign:"right",flexShrink:0,display:"flex",flexDirection:"column",alignItems:"flex-end"}}>
                 <div style={{fontSize:26,fontWeight:400,color:"#1f3a5f",letterSpacing:".01em",fontFamily:"'Times New Roman',serif",fontStyle:"italic",lineHeight:1}}>Sotheby's</div>
@@ -411,7 +411,7 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
           {/* Status legend (vertical) */}
           <div style={{padding:narrow?"16px 22px 6px":"20px 56px 10px",display:"flex",justifyContent:"center"}}>
             <div style={{width:240,maxWidth:"100%",display:"flex",flexDirection:"column"}}>
-              {[["Suggested","#f97316",false],["Interested","#f59e0b",true],["Go Tour","#22c55e",false],["Uninterested","#ef4444",false]].map(([label,color,active],si)=><div key={label} style={{position:"relative",display:"flex",alignItems:"center",gap:10,padding:"10px 14px",border:active?"1px solid #93b6da":"1px solid #e5e7eb",background:active?"#eaf2fb":"#fff",marginTop:si?-1:0,zIndex:active?1:0}}>
+              {[["Suggested","#f97316",false],["Interested","#f59e0b",true],["Go Tour","#22c55e",false],["Uninterested","#ef4444",false]].map(([label,color,active],si)=><div key={label} style={{position:"relative",display:"flex",alignItems:"center",gap:10,padding:"10px 14px",border:active?"1px solid #93b6da":"1px solid #e2e8f0",background:active?"#eaf2fb":"#fff",marginTop:si?-1:0,zIndex:active?1:0}}>
                 <span style={{width:12,height:12,borderRadius:3,background:color,flexShrink:0}}/>
                 <span style={{fontSize:12,color:"#374151"}}>{label}</span>
                 {active&&<svg width="14" height="18" viewBox="0 0 14 18" style={{position:"absolute",right:-6,bottom:-2,fill:"#374151"}} xmlns="http://www.w3.org/2000/svg"><path d="M2 0v14l3.5-3.5L8 16l2-1-2.5-5.5H12L2 0z"/></svg>}
@@ -514,7 +514,7 @@ const renderListingCard=(l,i)=>{
     <div style={{border:"1px solid #ccc",borderTop:"none",overflow:"hidden"}}>
       <div style={{background:"#fff",padding:"14px 18px"}}>
         <div style={{fontSize:11,fontWeight:700,color:"#9aa6c0",letterSpacing:".12em",marginBottom:8}}>{neighborhoodOf(l)}</div>
-        <div style={{fontSize:16,fontWeight:600,color:"#1f2937",marginBottom:1,letterSpacing:".005em",lineHeight:1.25,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{l.addr}</div>
+        <div style={{fontSize:16,fontWeight:600,color:"#334155",marginBottom:1,letterSpacing:".005em",lineHeight:1.25,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{l.addr}</div>
         <div style={{fontSize:12,color:"#4b5563",lineHeight:1.25}}>{l.city} 10021</div>
       </div>
       <div style={{background:"#f0f2f5",padding:"12px 18px",display:"flex",justifyContent:"space-between",alignItems:"flex-end",gap:14}}>
@@ -524,7 +524,7 @@ const renderListingCard=(l,i)=>{
         </div>
         <div style={{textAlign:"right",flexShrink:0}}>
           <div style={{fontSize:11,color:"#4b5563",marginBottom:4}}>{l.type}</div>
-          <div style={{fontSize:16,fontWeight:600,color:"#1f2937"}}>{psf(l)}<span style={{fontSize:11,fontWeight:400,color:"#6b7280"}}>/SF</span></div>
+          <div style={{fontSize:16,fontWeight:600,color:"#334155"}}>{psf(l)}<span style={{fontSize:11,fontWeight:400,color:"#6b7280"}}>/SF</span></div>
         </div>
       </div>
     </div>
@@ -540,7 +540,7 @@ const renderListingCard=(l,i)=>{
         <div style={{textAlign:"right",flexShrink:0}}><div style={{fontSize:15,fontWeight:800,color:accentColor}}>{"$"+l.price.toLocaleString()}</div><div style={{fontSize:11,color:"#6b7280",marginTop:2}}>{l.type}</div></div>
       </div>
       <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}}>
-        {[l.beds+" Bedrooms",l.baths+" Full Baths","2 Partial Baths",l.sqft.toLocaleString()+" SF"].map((pill,pi)=><div key={pi} style={{padding:"5px 12px",border:"1px solid #d1d5db",fontSize:11,color:"#475569",whiteSpace:"nowrap"}}>{pill}</div>)}
+        {[l.beds+" Bedrooms",l.baths+" Full Baths","2 Partial Baths",l.sqft.toLocaleString()+" SF"].map((pill,pi)=><div key={pi} style={{padding:"5px 12px",border:"1px solid #d4d4e8",fontSize:11,color:"#64748b",whiteSpace:"nowrap"}}>{pill}</div>)}
       </div>
       <div style={{fontSize:11.5,color:"#6b7280",lineHeight:1.55,overflow:"hidden",display:"-webkit-box",WebkitLineClamp:4,WebkitBoxOrient:"vertical"}}>{descText}<span style={{color:accentColor,fontWeight:600,cursor:"pointer"}}> More...</span></div>
     </div>
@@ -594,7 +594,7 @@ const isSingle=template==="single";
 const visibleListings=isSingle?orderedListings.slice(0,1):orderedListings;
 return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,display:"flex",alignItems:"stretch",justifyContent:"flex-start",pointerEvents:"none"}}>
   <div style={{width:stacked?"100%":"min(1120px,100vw)",height:"100%",background:"#f4f6fb",boxShadow:"18px 0 48px rgba(15,23,32,.2)",display:"flex",flexDirection:stacked?"column":"row",pointerEvents:"auto",overflow:stacked?"auto":"hidden"}}>
-    <div style={{width:stacked?"100%":440,maxWidth:stacked?"none":500,minWidth:stacked?0:380,display:"flex",flexDirection:"column",borderRight:stacked?"none":"1px solid #d5d9e2",background:"#fff"}}>
+    <div style={{width:stacked?"100%":440,maxWidth:stacked?"none":500,minWidth:stacked?0:380,display:"flex",flexDirection:"column",borderRight:stacked?"none":"1px solid #d4d4e8",background:"#fff"}}>
       <MkHeader icon="Mail" title="Email Marketing" onClose={onClose}/>
       <div style={{padding:"20px 24px 24px",overflow:stacked?"visible":"auto",flex:stacked?"0 0 auto":1,background:"#fff"}}>
         <div style={MK_CARD}>
@@ -604,8 +604,8 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
         <div style={MK_CARD}>
           <div style={MK_HDR}><Ic name="FileText" size={14} style={{color:MK_HC}}/><span style={MK_HDR_LBL}>Template</span></div>
           <div style={{padding:"10px 12px",display:"flex",flexDirection:"column",background:"#f9fafb"}}>
-            {EMAIL_TEMPLATES.map((t,ti)=>{const sel=template===t.key;const isFirst=ti===0;const isLast=ti===EMAIL_TEMPLATES.length-1;const br=isFirst&&isLast?6:isFirst?"6px 6px 0 0":isLast?"0 0 6px 6px":0;return<div key={t.key} onClick={()=>setTemplate(t.key)} style={{display:"flex",alignItems:"center",gap:12,padding:"10px 14px",cursor:"pointer",border:sel?"1px solid #5a52e0":"1px solid #e5e7eb",borderRadius:br,background:sel?"#f5f3ff":"#fff",transition:"all .12s",boxShadow:sel?"0 0 0 1px #5a52e0":"none",position:"relative",marginTop:ti?-1:0,zIndex:sel?1:0}} onMouseEnter={e=>{if(!sel){e.currentTarget.style.borderColor="#c7c2f5";e.currentTarget.style.background="#fafaff";e.currentTarget.style.zIndex=1;}}} onMouseLeave={e=>{if(!sel){e.currentTarget.style.borderColor="#e5e7eb";e.currentTarget.style.background="#fff";e.currentTarget.style.zIndex=0;}}}>
-              <div style={{width:16,height:16,borderRadius:"50%",border:sel?"2px solid #5a52e0":"2px solid #d1d5db",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,background:"#fff"}}>
+            {EMAIL_TEMPLATES.map((t,ti)=>{const sel=template===t.key;const isFirst=ti===0;const isLast=ti===EMAIL_TEMPLATES.length-1;const br=isFirst&&isLast?6:isFirst?"6px 6px 0 0":isLast?"0 0 6px 6px":0;return<div key={t.key} onClick={()=>setTemplate(t.key)} style={{display:"flex",alignItems:"center",gap:12,padding:"10px 14px",cursor:"pointer",border:sel?"1px solid #5a52e0":"1px solid #e2e8f0",borderRadius:br,background:sel?"#f5f3ff":"#fff",transition:"all .12s",boxShadow:sel?"0 0 0 1px #5a52e0":"none",position:"relative",marginTop:ti?-1:0,zIndex:sel?1:0}} onMouseEnter={e=>{if(!sel){e.currentTarget.style.borderColor="#c7c2f5";e.currentTarget.style.background="#fafaff";e.currentTarget.style.zIndex=1;}}} onMouseLeave={e=>{if(!sel){e.currentTarget.style.borderColor="#e2e8f0";e.currentTarget.style.background="#fff";e.currentTarget.style.zIndex=0;}}}>
+              <div style={{width:16,height:16,borderRadius:"50%",border:sel?"2px solid #5a52e0":"2px solid #d4d4e8",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,background:"#fff"}}>
                 {sel&&<div style={{width:8,height:8,borderRadius:"50%",background:"#5a52e0"}}/>}
               </div>
               <div style={{flex:1,minWidth:0}}>
@@ -622,8 +622,8 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
               <Ic name="Search" size={14} style={{color:MK_HC,flexShrink:0}}/>
               <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Add Listing By Address" style={{border:"none",outline:"none",background:"transparent",flex:1,fontSize:12,color:"#64748b",fontFamily:"'Open Sans',sans-serif"}}/>
             </div>
-            {!!filteredSuggestions.length&&<div style={{position:"absolute",left:0,right:0,top:42,background:"#fff",border:"1px solid #d5d9e2",borderRadius:8,boxShadow:"0 12px 28px rgba(15,23,32,.12)",zIndex:2,overflow:"hidden"}}>
-              {filteredSuggestions.map((l,idx)=><div key={l.id} onClick={()=>{onAdd(l.id);setQ("");}} style={{padding:"10px 14px",fontSize:12,color:"#475569",cursor:"pointer",borderTop:idx?"1px solid #eef2f7":"none"}} onMouseEnter={e=>e.currentTarget.style.background="#f5f3ff"} onMouseLeave={e=>e.currentTarget.style.background="#fff"}>
+            {!!filteredSuggestions.length&&<div style={{position:"absolute",left:0,right:0,top:42,background:"#fff",border:"1px solid #d4d4e8",borderRadius:8,boxShadow:"0 12px 28px rgba(15,23,32,.12)",zIndex:2,overflow:"hidden"}}>
+              {filteredSuggestions.map((l,idx)=><div key={l.id} onClick={()=>{onAdd(l.id);setQ("");}} style={{padding:"10px 14px",fontSize:12,color:"#64748b",cursor:"pointer",borderTop:idx?"1px solid #eef2f7":"none"}} onMouseEnter={e=>e.currentTarget.style.background="#f5f3ff"} onMouseLeave={e=>e.currentTarget.style.background="#fff"}>
                 <div style={{fontWeight:600,color:"#334155"}}>{l.addr}</div>
                 <div style={{fontSize:11,color:"#94a3b8"}}>{l.city}</div>
               </div>)}
@@ -647,7 +647,7 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
       </div>
     </div>
     <div style={{flex:1,minWidth:stacked?0:520,display:"flex",flexDirection:"column",background:"#f7f8fb"}}>
-      <div style={{height:51,background:"#eef1f6",display:"flex",alignItems:"center",gap:10,padding:"0 16px",borderBottom:"1px solid #d5d9e2",flexShrink:0}}>
+      <div style={{height:51,background:"#eef1f6",display:"flex",alignItems:"center",gap:10,padding:"0 16px",borderBottom:"1px solid #d4d4e8",flexShrink:0}}>
         <div style={{display:"flex",alignItems:"center",gap:8,flex:1,minWidth:0}}>
           <Ic name="Mail" size={14} style={{color:MK_HC}}/>
           <span style={MK_HDR_LBL}>Preview</span>
@@ -663,19 +663,19 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
         <div ref={colorBtnRef} style={{position:"relative"}}>
           <button type="button" onClick={()=>{setColorOpen(o=>!o);setTitleOpen(false);setMessageOpen(false);}} style={{height:36,border:"1px solid "+(colorOpen?"#5a52e0":"#e2e8f0"),borderRadius:6,padding:"0 12px",fontSize:13,color:"#94a3b8",background:"#fff",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",display:"inline-flex",alignItems:"center",gap:8,minWidth:120,justifyContent:"space-between"}}>
             <span style={{display:"inline-flex",alignItems:"center",gap:8}}>
-              <span style={{width:16,height:16,borderRadius:3,background:accentColor,border:"1px solid #d5d9e2",flexShrink:0}}/>
+              <span style={{width:16,height:16,borderRadius:3,background:accentColor,border:"1px solid #d4d4e8",flexShrink:0}}/>
               <span>Color</span>
             </span>
             <span style={{color:"#94a3b8",transform:colorOpen?"rotate(180deg)":"",display:"flex",transition:"transform .2s"}}><Ic name="ChevronDown" size={15}/></span>
           </button>
           {colorOpen&&<div style={{position:"absolute",top:"calc(100% + 4px)",right:0,background:"#fff",border:"1px solid #e2e8f0",borderRadius:8,boxShadow:"0 8px 20px rgba(15,23,32,.12)",zIndex:30,padding:12,width:220}}>
             <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:6,marginBottom:10}}>
-              {["#0d2845","#1e3a5f","#5a52e0","#0f766e","#b45309","#9f1239","#1f2937","#7c3aed","#0369a1","#15803d","#c2410c","#be123c"].map(c=><button type="button" key={c} onClick={()=>setAccentColor(c)} style={{width:24,height:24,borderRadius:4,background:c,border:accentColor===c?"2px solid #5a52e0":"1px solid #d5d9e2",cursor:"pointer",padding:0}}/>)}
+              {["#0d2845","#1e3a5f","#5a52e0","#0f766e","#b45309","#9f1239","#334155","#7c3aed","#0369a1","#15803d","#c2410c","#be123c"].map(c=><button type="button" key={c} onClick={()=>setAccentColor(c)} style={{width:24,height:24,borderRadius:4,background:c,border:accentColor===c?"2px solid #5a52e0":"1px solid #d4d4e8",cursor:"pointer",padding:0}}/>)}
             </div>
-            <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#475569"}}>
+            <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#64748b"}}>
               <span>Custom</span>
-              <input type="color" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{width:36,height:28,border:"1px solid #d5d9e2",borderRadius:4,padding:0,background:"#fff",cursor:"pointer"}}/>
-              <input type="text" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{flex:1,minWidth:0,height:28,border:"1px solid #d5d9e2",borderRadius:4,padding:"0 8px",fontSize:12,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none"}}/>
+              <input type="color" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{width:36,height:28,border:"1px solid #d4d4e8",borderRadius:4,padding:0,background:"#fff",cursor:"pointer"}}/>
+              <input type="text" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{flex:1,minWidth:0,height:28,border:"1px solid #d4d4e8",borderRadius:4,padding:"0 8px",fontSize:12,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none"}}/>
             </label>
           </div>}
         </div>
@@ -687,29 +687,29 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
         </div>
       </div>
       <div style={{flex:stacked?"0 0 auto":1,overflow:stacked?"visible":"auto",padding:0,background:"#fff",position:"relative"}}>
-        {titleOpen&&<div style={{padding:"14px 16px",background:"#eef1f6",borderBottom:"1px solid #d5d9e2",position:"relative"}}>
+        {titleOpen&&<div style={{padding:"14px 16px",background:"#eef1f6",borderBottom:"1px solid #d4d4e8",position:"relative"}}>
           <input value={titleMode} onChange={e=>setTitleMode(e.target.value)} placeholder="Email Title" style={{width:"100%",padding:"12px 36px 12px 14px",border:"1px solid #d4d4e8",borderRadius:6,background:"#fff",fontSize:13,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none",boxSizing:"border-box"}}/>
           <button type="button" onClick={()=>setTitleOpen(false)} aria-label="Close" style={{position:"absolute",top:22,right:24,width:24,height:24,border:"none",background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#94a3b8"}}>
             <Ic name="Close" size={16}/>
           </button>
         </div>}
-        {messageOpen&&<div style={{padding:"14px 16px",background:"#eef1f6",borderBottom:"1px solid #d5d9e2",position:"relative"}}>
+        {messageOpen&&<div style={{padding:"14px 16px",background:"#eef1f6",borderBottom:"1px solid #d4d4e8",position:"relative"}}>
           <textarea value={customMessage} onChange={e=>setCustomMessage(e.target.value)} placeholder="Enter Message" style={{width:"100%",minHeight:120,padding:"12px 36px 12px 14px",border:"1px solid #d4d4e8",borderRadius:6,background:"#fff",fontSize:13,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none",resize:"vertical",boxSizing:"border-box"}}/>
           <button type="button" onClick={()=>setMessageOpen(false)} aria-label="Close" style={{position:"absolute",top:18,right:24,width:24,height:24,border:"none",background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"#94a3b8"}}>
             <Ic name="Close" size={16}/>
           </button>
         </div>}
         <div style={{width:680,maxWidth:"100%",margin:0,border:"none",background:"#fff",boxShadow:"none"}}>
-          <div style={{display:"flex",alignItems:"stretch",borderBottom:"1px solid #e5e7eb",flexWrap:narrow?"wrap":"nowrap",background:"#fff"}}>
+          <div style={{display:"flex",alignItems:"stretch",borderBottom:"1px solid #e2e8f0",flexWrap:narrow?"wrap":"nowrap",background:"#fff"}}>
             <div style={{display:"flex",alignItems:"stretch",flexShrink:0}}>
               <div style={{width:narrow?96:100,height:narrow?120:125,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img src="https://images.pexels.com/photos/3760263/pexels-photo-3760263.jpeg?auto=compress&cs=tinysrgb&w=240&h=300&fit=crop" alt="Mary Anderson" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
             </div>
             <div style={{flex:1,minWidth:0,padding:narrow?"14px 14px":"18px 22px 18px 28px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:narrow?10:18,flexWrap:"wrap"}}>
               <div style={{minWidth:0}}>
-                <div style={{fontSize:narrow?17:20,fontWeight:700,color:"#1f2937",lineHeight:1.15,marginBottom:3}}>Mary Anderson</div>
+                <div style={{fontSize:narrow?17:20,fontWeight:700,color:"#334155",lineHeight:1.15,marginBottom:3}}>Mary Anderson</div>
                 <div style={{fontSize:12,color:"#6b7280",marginBottom:8}}>Goldcoast Sotheby's International Realty</div>
-                <div style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#475569",marginBottom:3}}><Ic name="Phone" size={11} style={{color:"#6b7280"}}/><span>917-957-7554</span></div>
-                <div style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#475569"}}><Ic name="Mobile" size={11} style={{color:"#6b7280"}}/><span>917-957-7556</span></div>
+                <div style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#64748b",marginBottom:3}}><Ic name="Phone" size={11} style={{color:"#6b7280"}}/><span>917-957-7554</span></div>
+                <div style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#64748b"}}><Ic name="Mobile" size={11} style={{color:"#6b7280"}}/><span>917-957-7556</span></div>
               </div>
               <div style={{textAlign:"right",flexShrink:0,display:"flex",flexDirection:"column",alignItems:"flex-end"}}>
                 <div style={{fontSize:26,fontWeight:400,color:"#1f3a5f",letterSpacing:".01em",fontFamily:"'Times New Roman',serif",fontStyle:"italic",lineHeight:1}}>Sotheby's</div>
@@ -885,10 +885,10 @@ const thumbRow=(l)=>{
   </div>;
 };
 const pillRow1=(l)=><div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-  {[l.beds+" Bedrooms",l.baths+" Full Baths",(l.baths>1?"2 Partial Baths":""),l.sqft.toLocaleString()+" SF"].filter(Boolean).map((p,i)=><div key={i} style={{padding:"6px 14px",border:"1px solid #d1d5db",fontSize:11,color:"#475569",whiteSpace:"nowrap"}}>{p}</div>)}
+  {[l.beds+" Bedrooms",l.baths+" Full Baths",(l.baths>1?"2 Partial Baths":""),l.sqft.toLocaleString()+" SF"].filter(Boolean).map((p,i)=><div key={i} style={{padding:"6px 14px",border:"1px solid #d4d4e8",fontSize:11,color:"#64748b",whiteSpace:"nowrap"}}>{p}</div>)}
 </div>;
 const pillRow2=(l)=><div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:6}}>
-  {["$2,500/SF","$10,000 Fees","$30,000 Taxes","5 Acres"].map((p,i)=><div key={i} style={{padding:"6px 14px",border:"1px solid #d1d5db",fontSize:11,color:"#475569",whiteSpace:"nowrap"}}>{p}</div>)}
+  {["$2,500/SF","$10,000 Fees","$30,000 Taxes","5 Acres"].map((p,i)=><div key={i} style={{padding:"6px 14px",border:"1px solid #d4d4e8",fontSize:11,color:"#64748b",whiteSpace:"nowrap"}}>{p}</div>)}
 </div>;
 const renderPrintCard=(l,i)=>{
   const badge=getBadge(l);
@@ -1093,7 +1093,7 @@ const renderPrintCard=(l,i)=>{
 const isDouble=template==="cards"||template==="showcase";
 return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,display:"flex",alignItems:"stretch",justifyContent:"flex-start",pointerEvents:"none"}}>
   <div style={{width:stacked?"100%":"min(1120px,100vw)",height:"100%",background:"#f4f6fb",boxShadow:"18px 0 48px rgba(15,23,32,.2)",display:"flex",flexDirection:stacked?"column":"row",pointerEvents:"auto",overflow:stacked?"auto":"hidden"}}>
-    <div style={{width:stacked?"100%":440,maxWidth:stacked?"none":500,minWidth:stacked?0:380,display:"flex",flexDirection:"column",borderRight:stacked?"none":"1px solid #d5d9e2",background:"#fff"}}>
+    <div style={{width:stacked?"100%":440,maxWidth:stacked?"none":500,minWidth:stacked?0:380,display:"flex",flexDirection:"column",borderRight:stacked?"none":"1px solid #d4d4e8",background:"#fff"}}>
       <MkHeader icon="Print" title="Print Marketing" onClose={onClose}/>
       <div style={{padding:"20px 24px 24px",overflow:stacked?"visible":"auto",flex:stacked?"0 0 auto":1,background:"#fff"}}>
         <div style={MK_CARD}>
@@ -1103,8 +1103,8 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
         <div style={MK_CARD}>
           <div style={MK_HDR}><Ic name="FileText" size={14} style={{color:MK_HC}}/><span style={MK_HDR_LBL}>Template</span></div>
           <div style={{padding:"10px 12px",display:"flex",flexDirection:"column",background:"#f9fafb"}}>
-            {PRINT_TEMPLATES.map((t,ti)=>{const sel=template===t.key;const isFirst=ti===0;const isLast=ti===PRINT_TEMPLATES.length-1;const br=isFirst&&isLast?6:isFirst?"6px 6px 0 0":isLast?"0 0 6px 6px":0;return<div key={t.key} onClick={()=>setTemplate(t.key)} style={{display:"flex",alignItems:"center",gap:12,padding:"10px 14px",cursor:"pointer",border:sel?"1px solid #5a52e0":"1px solid #e5e7eb",borderRadius:br,background:sel?"#f5f3ff":"#fff",transition:"all .12s",boxShadow:sel?"0 0 0 1px #5a52e0":"none",position:"relative",marginTop:ti?-1:0,zIndex:sel?1:0}} onMouseEnter={e=>{if(!sel){e.currentTarget.style.borderColor="#c7c2f5";e.currentTarget.style.background="#fafaff";e.currentTarget.style.zIndex=1;}}} onMouseLeave={e=>{if(!sel){e.currentTarget.style.borderColor="#e5e7eb";e.currentTarget.style.background="#fff";e.currentTarget.style.zIndex=0;}}}>
-              <div style={{width:16,height:16,borderRadius:"50%",border:sel?"2px solid #5a52e0":"2px solid #d1d5db",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,background:"#fff"}}>
+            {PRINT_TEMPLATES.map((t,ti)=>{const sel=template===t.key;const isFirst=ti===0;const isLast=ti===PRINT_TEMPLATES.length-1;const br=isFirst&&isLast?6:isFirst?"6px 6px 0 0":isLast?"0 0 6px 6px":0;return<div key={t.key} onClick={()=>setTemplate(t.key)} style={{display:"flex",alignItems:"center",gap:12,padding:"10px 14px",cursor:"pointer",border:sel?"1px solid #5a52e0":"1px solid #e2e8f0",borderRadius:br,background:sel?"#f5f3ff":"#fff",transition:"all .12s",boxShadow:sel?"0 0 0 1px #5a52e0":"none",position:"relative",marginTop:ti?-1:0,zIndex:sel?1:0}} onMouseEnter={e=>{if(!sel){e.currentTarget.style.borderColor="#c7c2f5";e.currentTarget.style.background="#fafaff";e.currentTarget.style.zIndex=1;}}} onMouseLeave={e=>{if(!sel){e.currentTarget.style.borderColor="#e2e8f0";e.currentTarget.style.background="#fff";e.currentTarget.style.zIndex=0;}}}>
+              <div style={{width:16,height:16,borderRadius:"50%",border:sel?"2px solid #5a52e0":"2px solid #d4d4e8",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,background:"#fff"}}>
                 {sel&&<div style={{width:8,height:8,borderRadius:"50%",background:"#5a52e0"}}/>}
               </div>
               <div style={{flex:1,minWidth:0}}>
@@ -1121,8 +1121,8 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
               <Ic name="Search" size={14} style={{color:MK_HC,flexShrink:0}}/>
               <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Add Listing By Address" style={{border:"none",outline:"none",background:"transparent",flex:1,fontSize:12,color:"#64748b",fontFamily:"'Open Sans',sans-serif"}}/>
             </div>
-            {!!filteredSuggestions.length&&<div style={{position:"absolute",left:0,right:0,top:42,background:"#fff",border:"1px solid #d5d9e2",borderRadius:8,boxShadow:"0 12px 28px rgba(15,23,32,.12)",zIndex:2,overflow:"hidden"}}>
-              {filteredSuggestions.map((l,idx)=><div key={l.id} onClick={()=>{onAdd(l.id);setQ("");}} style={{padding:"10px 14px",fontSize:12,color:"#475569",cursor:"pointer",borderTop:idx?"1px solid #eef2f7":"none"}} onMouseEnter={e=>e.currentTarget.style.background="#f5f3ff"} onMouseLeave={e=>e.currentTarget.style.background="#fff"}>
+            {!!filteredSuggestions.length&&<div style={{position:"absolute",left:0,right:0,top:42,background:"#fff",border:"1px solid #d4d4e8",borderRadius:8,boxShadow:"0 12px 28px rgba(15,23,32,.12)",zIndex:2,overflow:"hidden"}}>
+              {filteredSuggestions.map((l,idx)=><div key={l.id} onClick={()=>{onAdd(l.id);setQ("");}} style={{padding:"10px 14px",fontSize:12,color:"#64748b",cursor:"pointer",borderTop:idx?"1px solid #eef2f7":"none"}} onMouseEnter={e=>e.currentTarget.style.background="#f5f3ff"} onMouseLeave={e=>e.currentTarget.style.background="#fff"}>
                 <div style={{fontWeight:600,color:"#334155"}}>{l.addr}</div>
                 <div style={{fontSize:11,color:"#94a3b8"}}>{l.city}</div>
               </div>)}
@@ -1146,7 +1146,7 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
       </div>
     </div>
     <div style={{flex:1,minWidth:stacked?0:520,display:"flex",flexDirection:"column",background:"#f7f8fb"}}>
-      <div style={{height:51,background:"#eef1f6",display:"flex",alignItems:"center",gap:10,padding:"0 16px",borderBottom:"1px solid #d5d9e2",flexShrink:0}}>
+      <div style={{height:51,background:"#eef1f6",display:"flex",alignItems:"center",gap:10,padding:"0 16px",borderBottom:"1px solid #d4d4e8",flexShrink:0}}>
         <div style={{display:"flex",alignItems:"center",gap:8,flex:1,minWidth:0}}>
           <Ic name="Print" size={14} style={{color:MK_HC}}/>
           <span style={MK_HDR_LBL}>Preview</span>
@@ -1154,25 +1154,25 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
         <div ref={colorBtnRef} style={{position:"relative"}}>
           <button type="button" onClick={()=>setColorOpen(o=>!o)} style={{height:36,border:"1px solid "+(colorOpen?"#5a52e0":"#e2e8f0"),borderRadius:6,padding:"0 12px",fontSize:13,color:"#94a3b8",background:"#fff",cursor:"pointer",fontFamily:"'Open Sans',sans-serif",display:"inline-flex",alignItems:"center",gap:8,minWidth:120,justifyContent:"space-between"}}>
             <span style={{display:"inline-flex",alignItems:"center",gap:8}}>
-              <span style={{width:16,height:16,borderRadius:3,background:accentColor,border:"1px solid #d5d9e2",flexShrink:0}}/>
+              <span style={{width:16,height:16,borderRadius:3,background:accentColor,border:"1px solid #d4d4e8",flexShrink:0}}/>
               <span>Color</span>
             </span>
             <span style={{color:"#94a3b8",transform:colorOpen?"rotate(180deg)":"",display:"flex",transition:"transform .2s"}}><Ic name="ChevronDown" size={15}/></span>
           </button>
           {colorOpen&&<div style={{position:"absolute",top:"calc(100% + 4px)",right:0,background:"#fff",border:"1px solid #e2e8f0",borderRadius:8,boxShadow:"0 8px 20px rgba(15,23,32,.12)",zIndex:30,padding:12,width:220}}>
             <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:6,marginBottom:10}}>
-              {["#0d2845","#1e3a5f","#5a52e0","#0f766e","#b45309","#9f1239","#1f2937","#7c3aed","#0369a1","#15803d","#c2410c","#be123c"].map(c=><button type="button" key={c} onClick={()=>setAccentColor(c)} style={{width:24,height:24,borderRadius:4,background:c,border:accentColor===c?"2px solid #5a52e0":"1px solid #d5d9e2",cursor:"pointer",padding:0}}/>)}
+              {["#0d2845","#1e3a5f","#5a52e0","#0f766e","#b45309","#9f1239","#334155","#7c3aed","#0369a1","#15803d","#c2410c","#be123c"].map(c=><button type="button" key={c} onClick={()=>setAccentColor(c)} style={{width:24,height:24,borderRadius:4,background:c,border:accentColor===c?"2px solid #5a52e0":"1px solid #d4d4e8",cursor:"pointer",padding:0}}/>)}
             </div>
-            <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#475569"}}>
+            <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#64748b"}}>
               <span>Custom</span>
-              <input type="color" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{width:36,height:28,border:"1px solid #d5d9e2",borderRadius:4,padding:0,background:"#fff",cursor:"pointer"}}/>
-              <input type="text" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{flex:1,minWidth:0,height:28,border:"1px solid #d5d9e2",borderRadius:4,padding:"0 8px",fontSize:12,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none"}}/>
+              <input type="color" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{width:36,height:28,border:"1px solid #d4d4e8",borderRadius:4,padding:0,background:"#fff",cursor:"pointer"}}/>
+              <input type="text" value={accentColor} onChange={e=>setAccentColor(e.target.value)} style={{flex:1,minWidth:0,height:28,border:"1px solid #d4d4e8",borderRadius:4,padding:"0 8px",fontSize:12,fontFamily:"'Open Sans',sans-serif",color:"#334155",outline:"none"}}/>
             </label>
           </div>}
         </div>
         <div style={{flex:1,minWidth:0,display:"flex",justifyContent:"flex-end",alignItems:"center",position:"relative"}}>
-          {pdfOverCap&&<div style={{position:"absolute",top:"calc(100% + 8px)",right:0,background:"#1f2937",color:"#fff",padding:"7px 10px",borderRadius:6,fontSize:12,fontWeight:500,whiteSpace:"nowrap",fontFamily:"'Open Sans',sans-serif",boxShadow:"0 6px 16px rgba(15,23,32,.25)",pointerEvents:"none",zIndex:5}}>
-            <span style={{position:"absolute",top:-4,right:24,width:8,height:8,background:"#1f2937",transform:"rotate(45deg)"}}/>
+          {pdfOverCap&&<div style={{position:"absolute",top:"calc(100% + 8px)",right:0,background:"#334155",color:"#fff",padding:"7px 10px",borderRadius:6,fontSize:12,fontWeight:500,whiteSpace:"nowrap",fontFamily:"'Open Sans',sans-serif",boxShadow:"0 6px 16px rgba(15,23,32,.25)",pointerEvents:"none",zIndex:5}}>
+            <span style={{position:"absolute",top:-4,right:24,width:8,height:8,background:"#334155",transform:"rotate(45deg)"}}/>
             Remove {selectedListings.length-pdfCap} listing{selectedListings.length-pdfCap===1?"":"s"} to download (max {pdfCap})
           </div>}
           <button type="button" onClick={handleDownloadPdf} disabled={pdfDisabled} title={pdfOverCap?"":pdfTitle} style={{...MK_SEND_BTN,...(pdfDisabled?{opacity:.5,cursor:"not-allowed"}:{})}} onMouseEnter={e=>{if(!pdfDisabled)mkSendBtnHover(e);}} onMouseLeave={e=>{if(!pdfDisabled)mkSendBtnLeave(e);}}>
@@ -1230,7 +1230,7 @@ function SavedSearchSelect({value,onChange,realSearches,onApply,onDelete}){
     return g;
   }).filter(g=>g.items.length>0);
   return<div ref={r} style={{position:"relative",flexShrink:0}}>
-    <div onClick={()=>setO(!o)} style={{display:"flex",alignItems:"center",gap:8,height:32,padding:"0 10px",border:"1px solid "+(o?"#a5b4fc":"#d5d9e2"),borderRadius:6,background:"#fff",cursor:"pointer",width:180,fontSize:12,color:"#334155",transition:"border-color .15s, box-shadow .15s",boxShadow:o?"0 0 0 3px rgba(165,180,252,.18)":"none"}}>
+    <div onClick={()=>setO(!o)} style={{display:"flex",alignItems:"center",gap:8,height:32,padding:"0 10px",border:"1px solid "+(o?"#a5b4fc":"#d4d4e8"),borderRadius:6,background:"#fff",cursor:"pointer",width:180,fontSize:12,color:"#334155",transition:"border-color .15s, box-shadow .15s",boxShadow:o?"0 0 0 3px rgba(165,180,252,.18)":"none"}}>
       <span style={{color:value?"#818cf8":"#a5b4fc",display:"flex"}}>{starIc}</span>
       <span style={{flex:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",color:value?"#334155":"#94a3b8"}}>{value||"Saved Search"}</span>
       {value&&<span className="fclear" onClick={e=>{e.stopPropagation();onChange&&onChange("");}} style={{display:"flex",alignItems:"center",color:"#94a3b8",cursor:"pointer"}}><Ic name="X" size={14}/></span>}
@@ -1238,7 +1238,7 @@ function SavedSearchSelect({value,onChange,realSearches,onApply,onDelete}){
     </div>
     {o&&<div style={{position:"absolute",top:"calc(100% + 4px)",right:0,minWidth:260,background:"#fff",border:"1px solid #e2e6ee",borderRadius:8,boxShadow:"0 12px 32px rgba(15,23,32,.10), 0 2px 6px rgba(15,23,32,.04)",zIndex:200,overflow:"hidden"}}>
       {groups.map((g,gi)=><div key={g.key}>
-        <div style={{display:"flex",alignItems:"center",gap:8,padding:"9px 14px",fontSize:10,fontWeight:600,color:"#94a3b8",letterSpacing:".08em",textTransform:"uppercase",background:"#f4f6ff",borderBottom:"1px solid #e8eaef",borderTop:gi>0?"1px solid #e8eaef":"none"}}>
+        <div style={{display:"flex",alignItems:"center",gap:8,padding:"9px 14px",fontSize:10,fontWeight:600,color:"#94a3b8",letterSpacing:".08em",textTransform:"uppercase",background:"#f4f6ff",borderBottom:"1px solid #e2e8f0",borderTop:gi>0?"1px solid #e2e8f0":"none"}}>
           <span style={{color:"#a5b4fc",display:"flex"}}>{g.icon}</span>
           <span>{g.label}</span>
         </div>
@@ -1250,10 +1250,10 @@ function SavedSearchSelect({value,onChange,realSearches,onApply,onDelete}){
           const sel=value===name;
           const hovered=hoverKey===key;
           const isLast=ii===g.items.length-1;
-          return<div key={key} onClick={()=>{if(isReal&&onApply)onApply(item);onChange&&onChange(name);setO(false);}} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 14px 7px 30px",fontSize:13,color:sel?"#5a52e0":"#475569",fontWeight:sel?600:400,cursor:"pointer",background:sel?"#f5f3ff":"#fff",borderBottom:isLast?"none":"1px solid #e8eaef",transition:"background .12s, color .12s"}} onMouseEnter={e=>{setHoverKey(key);if(!sel)e.currentTarget.style.background="#f8f9fb";}} onMouseLeave={e=>{setHoverKey(k=>k===key?null:k);if(!sel)e.currentTarget.style.background="#fff";}}>
+          return<div key={key} onClick={()=>{if(isReal&&onApply)onApply(item);onChange&&onChange(name);setO(false);}} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 14px 7px 30px",fontSize:13,color:sel?"#5a52e0":"#64748b",fontWeight:sel?600:400,cursor:"pointer",background:sel?"#f5f3ff":"#fff",borderBottom:isLast?"none":"1px solid #e2e8f0",transition:"background .12s, color .12s"}} onMouseEnter={e=>{setHoverKey(key);if(!sel)e.currentTarget.style.background="#f9fafb";}} onMouseLeave={e=>{setHoverKey(k=>k===key?null:k);if(!sel)e.currentTarget.style.background="#fff";}}>
             <span style={{flex:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{name}</span>
             {sel&&<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
-            {isReal&&onDelete&&<span title="Delete saved search" onClick={e=>{e.stopPropagation();onDelete(item);}} style={{display:"flex",alignItems:"center",justifyContent:"center",width:18,height:18,borderRadius:4,color:"#94a3b8",cursor:"pointer",opacity:hovered?1:0,transition:"opacity .12s, background .12s"}} onMouseEnter={e=>{e.currentTarget.style.background="#f1f5f9";e.currentTarget.style.color="#475569";}} onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#94a3b8";}}><Ic name="X" size={13}/></span>}
+            {isReal&&onDelete&&<span title="Delete saved search" onClick={e=>{e.stopPropagation();onDelete(item);}} style={{display:"flex",alignItems:"center",justifyContent:"center",width:18,height:18,borderRadius:4,color:"#94a3b8",cursor:"pointer",opacity:hovered?1:0,transition:"opacity .12s, background .12s"}} onMouseEnter={e=>{e.currentTarget.style.background="#f1f5f9";e.currentTarget.style.color="#64748b";}} onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color="#94a3b8";}}><Ic name="X" size={13}/></span>}
           </div>;
         })}
       </div>)}
@@ -1265,18 +1265,18 @@ function PortfolioFilter({value,counts,onChange}){
   const total=PFLIO_OPTIONS.reduce((s,k)=>s+(counts[k]||0),0);
   const label=value||"All Listings";
   return<div ref={r} style={{position:"relative",flexShrink:0}}>
-    <div onClick={()=>setO(!o)} style={{display:"flex",alignItems:"center",gap:8,height:32,padding:"0 10px",border:"1px solid #d5d9e2",borderRadius:6,background:"#fff",cursor:"pointer",width:180,fontSize:12,color:"#334155"}}>
+    <div onClick={()=>setO(!o)} style={{display:"flex",alignItems:"center",gap:8,height:32,padding:"0 10px",border:"1px solid #d4d4e8",borderRadius:6,background:"#fff",cursor:"pointer",width:180,fontSize:12,color:"#334155"}}>
       {value?<div style={{width:12,height:12,borderRadius:3,background:(PFLIO_CFG[value]||{c:"#94a3b8"}).c,flexShrink:0}}/>:null}
       <span style={{flex:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",color:value?"#334155":"#94a3b8"}}>{label} ({value?(counts[value]||0):total})</span>
       {value&&<span className="fclear" onClick={e=>{e.stopPropagation();onChange&&onChange("");}} style={{display:"flex",alignItems:"center",color:"#94a3b8",cursor:"pointer"}}><Ic name="X" size={14}/></span>}
       <span style={{color:"#94a3b8",display:"flex",transform:o?"rotate(180deg)":"",transition:"transform .15s"}}><Ic name="ChevronDown" size={14}/></span>
     </div>
-    {o&&<div style={{position:"absolute",top:"calc(100% + 4px)",right:0,minWidth:220,background:"#fff",border:"1px solid #d5d9e2",borderRadius:6,boxShadow:"0 8px 24px rgba(15,23,32,.14)",zIndex:200,overflow:"hidden"}}>
-      <div onClick={()=>{onChange&&onChange("");setO(false);}} style={{padding:"11px 14px",fontSize:13,color:"#334155",cursor:"pointer",borderBottom:"1px solid #e8eaef",background:!value?"#f4f6ff":"#fff",display:"flex",alignItems:"center",gap:10}} onMouseEnter={e=>{if(value)e.currentTarget.style.background="#f9fafb";}} onMouseLeave={e=>{if(value)e.currentTarget.style.background="#fff";}}>
+    {o&&<div style={{position:"absolute",top:"calc(100% + 4px)",right:0,minWidth:220,background:"#fff",border:"1px solid #d4d4e8",borderRadius:6,boxShadow:"0 8px 24px rgba(15,23,32,.14)",zIndex:200,overflow:"hidden"}}>
+      <div onClick={()=>{onChange&&onChange("");setO(false);}} style={{padding:"11px 14px",fontSize:13,color:"#334155",cursor:"pointer",borderBottom:"1px solid #e2e8f0",background:!value?"#f4f6ff":"#fff",display:"flex",alignItems:"center",gap:10}} onMouseEnter={e=>{if(value)e.currentTarget.style.background="#f9fafb";}} onMouseLeave={e=>{if(value)e.currentTarget.style.background="#fff";}}>
         <span style={{flex:1}}>All Listings</span>
         <span style={{color:"#94a3b8",fontSize:12}}>({total})</span>
       </div>
-      {PFLIO_OPTIONS.map((k,i)=><div key={k} onClick={()=>{onChange&&onChange(k);setO(false);}} style={{padding:"11px 14px",fontSize:13,color:"#334155",cursor:"pointer",borderBottom:i<PFLIO_OPTIONS.length-1?"1px solid #e8eaef":"none",background:value===k?"#f4f6ff":"#fff",display:"flex",alignItems:"center",gap:10}} onMouseEnter={e=>{if(value!==k)e.currentTarget.style.background="#f9fafb";}} onMouseLeave={e=>{if(value!==k)e.currentTarget.style.background="#fff";}}>
+      {PFLIO_OPTIONS.map((k,i)=><div key={k} onClick={()=>{onChange&&onChange(k);setO(false);}} style={{padding:"11px 14px",fontSize:13,color:"#334155",cursor:"pointer",borderBottom:i<PFLIO_OPTIONS.length-1?"1px solid #e2e8f0":"none",background:value===k?"#f4f6ff":"#fff",display:"flex",alignItems:"center",gap:10}} onMouseEnter={e=>{if(value!==k)e.currentTarget.style.background="#f9fafb";}} onMouseLeave={e=>{if(value!==k)e.currentTarget.style.background="#fff";}}>
         <div style={{width:12,height:12,borderRadius:3,background:(PFLIO_CFG[k]||{c:"#94a3b8"}).c,flexShrink:0}}/>
         <span style={{flex:1}}>{k}</span>
         <span style={{color:"#94a3b8",fontSize:12}}>({counts[k]||0})</span>
@@ -1623,7 +1623,7 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
       }catch{}
     })}
     onMouseEnter={isDirect ? undefined : (e=>{
-      e.currentTarget.style.background="#f8fafc";
+      e.currentTarget.style.background="#f9fafb";
       const ch=e.currentTarget.querySelector(".chat-hdr-chev");
       if(ch) ch.style.opacity="1";
     })}
@@ -1651,7 +1651,7 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
     </div>
     {!isDirect && <div style={{background:"#e8eaf6",padding:"8px 16px",display:"flex",alignItems:"center",gap:8,flexShrink:0,borderBottom:"1px solid #d8dbe8"}}>
       <span style={{display:"inline-flex",color:"#64748b"}}><Ic name="ThumbsUp" size={13}/></span>
-      <span style={{fontSize:11,fontWeight:600,color:"#475569",flex:1}}>Suggested</span>
+      <span style={{fontSize:11,fontWeight:600,color:"#64748b",flex:1}}>Suggested</span>
       <span style={{fontSize:11,color:"#94a3b8"}}>{suggestedDate}</span>
     </div>}
     <div ref={scrollRef} style={{flex:1,overflowY:"auto",padding:"16px 16px 8px",background:"#fff",display:"flex",flexDirection:"column",gap:14}}>
@@ -1674,7 +1674,7 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
         </div>
       )}
     </div>
-    <div style={{padding:"12px 14px",borderTop:"1px solid #eef1f6",background:"#f8fafc",flexShrink:0}}>
+    <div style={{padding:"12px 14px",borderTop:"1px solid #eef1f6",background:"#f9fafb",flexShrink:0}}>
       <div style={{display:"flex",alignItems:"center",gap:8,background:"#fff",border:"1px solid #d4d4e8",borderRadius:8,padding:"8px 10px"}}>
         <input value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}} placeholder={account?(sending?"Sending…":"Enter Message"):"Contact has no Portfolio account"} disabled={!account||sending} style={{flex:1,border:"none",outline:"none",background:"transparent",fontSize:13,color:"#334155",fontFamily:"'Open Sans',sans-serif"}}/>
         <button onClick={send} disabled={!canSend} style={{width:28,height:28,borderRadius:6,border:"none",background:canSend?"var(--primary)":"#cbd5e1",color:"#fff",cursor:canSend?"pointer":"default",display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"background .15s"}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg></button>
@@ -1683,7 +1683,7 @@ function ListingChatPanel({listing,contact,account,onClose,onMinimize}){
   </div>;
 }
 
-function LstFilter({icon,label,value,options,onChange,variant}){const r=React.useRef(null);const[o,setO]=useDrop(r);const isPriceRange=variant==="priceRange";const isSqftRange=variant==="sqftRange";const isAcresRange=variant==="acresRange";const isRange=isPriceRange||isSqftRange||isAcresRange;const rangeMax=isPriceRange?PRICE_RANGE_MAX:isSqftRange?SQFT_RANGE_MAX:ACRES_RANGE_MAX;const rangeStep=isPriceRange?PRICE_RANGE_STEP:isSqftRange?SQFT_RANGE_STEP:ACRES_RANGE_STEP;const[draft,setDraft]=useState(isSqftRange?normSqftValue(value):isAcresRange?normAcresValue(value):normPriceValue(value));useEffect(()=>{if(o&&isRange)setDraft(isPriceRange?normPriceValue(value):isSqftRange?normSqftValue(value):normAcresValue(value));},[o,value,variant]);const triggerText=isPriceRange?priceFilterText(value):isSqftRange?sqftFilterText(value):isAcresRange?acresFilterText(value):variant==="multiSelect"?multiFilterText(value):value;const hasValue=variant==="multiSelect"?Array.isArray(value)&&value.length:!!value;const applyDraft=n=>{const next={min:Math.min(n.min,n.max),max:Math.max(n.min,n.max)};setDraft(next);onChange(next.min<=0&&next.max>=rangeMax?"":next);};const toggleMulti=x=>onChange(Array.isArray(value)&&value.includes(x)?value.filter(v=>v!==x):[...(Array.isArray(value)?value:[]),x]);return<div className="fdd" ref={r}><div className={"ftrig"+(o?" open":"")} onClick={()=>setO(!o)} style={o&&isRange?{borderRadius:6,borderBottomColor:"#d4d4e8"}:null}><div style={{display:"flex",alignItems:"center",gap:8,overflow:"hidden",flex:1}}>{triggerText?<span style={{fontSize:12,color:TXTNAME,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{triggerText}</span>:<span style={{color:"#94a3b8",fontSize:13}}>{label}</span>}</div><div style={{display:"flex",alignItems:"center",gap:2}}>{hasValue&&<span className="fclear" onClick={e=>{e.stopPropagation();onChange(variant==="multiSelect"?[]:"");}}><Ic name="X" size={14}/></span>}<span style={{color:"#94a3b8",transition:"transform .2s",transform:o?"rotate(180deg)":"",display:"flex"}}><Ic name="ChevronDown" size={15}/></span></div></div>{o&&isRange?<div className="fmenu" style={{padding:0,overflow:"hidden",width:420,maxWidth:"min(420px,calc(100vw - 48px))",left:isAcresRange?"auto":0,right:isAcresRange?0:"auto",top:"calc(100% + 6px)",borderTop:"1px solid #d4d4e8",borderRadius:10,boxShadow:"0 12px 28px rgba(15,23,32,.14)"}}><div style={{padding:"14px 16px 16px",display:"flex",flexDirection:"column",gap:16}}><div style={{display:"flex",alignItems:"center",justifyContent:isPriceRange?"space-between":"flex-end"}}>{isPriceRange&&<div style={{fontSize:12,color:"#64748b"}}>Currency: <span style={{color:"#0f1f75",fontWeight:600}}>USD</span></div>}<button type="button" onClick={()=>setO(false)} style={{border:"none",background:"transparent",color:"#64748b",cursor:"pointer",padding:0,display:"flex"}}><Ic name="X" size={16}/></button></div><div style={{position:"relative",height:24,display:"flex",alignItems:"center"}}><div style={{position:"absolute",left:9,right:9,top:0,bottom:0,display:"flex",alignItems:"center"}}><div style={{position:"absolute",left:0,right:0,height:8,borderRadius:999,background:"#dbe2f1"}}/><div style={{position:"absolute",left:(draft.min/rangeMax*100)+"%",right:(100-draft.max/rangeMax*100)+"%",height:8,borderRadius:999,background:"#11135d"}}/><div style={{position:"absolute",left:`calc(${draft.min/rangeMax*100}% - 7px)`,width:14,height:14,borderRadius:"50%",background:"#fff",border:"1px solid #cbd5e1",boxShadow:"0 1px 3px rgba(0,0,0,.12)"}}/><div style={{position:"absolute",left:`calc(${draft.max/rangeMax*100}% - 7px)`,width:14,height:14,borderRadius:"50%",background:"#fff",border:"1px solid #cbd5e1",boxShadow:"0 1px 3px rgba(0,0,0,.12)"}}/></div><input className="range-dual" type="range" min="0" max={rangeMax} step={rangeStep} value={draft.min} onChange={e=>applyDraft({min:Math.min(+e.target.value,draft.max),max:draft.max})} style={{position:"absolute",inset:0,opacity:0,cursor:"pointer"}}/><input className="range-dual" type="range" min="0" max={rangeMax} step={rangeStep} value={draft.max} onChange={e=>applyDraft({min:draft.min,max:Math.max(+e.target.value,draft.min)})} style={{position:"absolute",inset:0,opacity:0,cursor:"pointer"}}/></div><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}><input value={draft.min?draft.min.toLocaleString():""} placeholder={isAcresRange?"Minimum":"Min"} onChange={e=>{const cleaned=(e.target.value||"").replace(/[^0-9.]/g,"");const n=isAcresRange?parseFloat(cleaned):parseInt(cleaned,10);applyDraft({min:Number.isFinite(n)?Math.min(n,draft.max):0,max:draft.max});}} style={{height:42,border:"1px solid #d5d9e2",borderRadius:6,padding:"0 14px",fontSize:13,color:"#334155",outline:"none",minWidth:0}}/><input value={draft.max<rangeMax?draft.max.toLocaleString():""} placeholder={isAcresRange?"Maximum":"Max"} onChange={e=>{const cleaned=(e.target.value||"").replace(/[^0-9.]/g,"");const n=isAcresRange?parseFloat(cleaned):parseInt(cleaned,10);applyDraft({min:draft.min,max:Number.isFinite(n)?Math.max(n,draft.min):rangeMax});}} style={{height:42,border:"1px solid #d5d9e2",borderRadius:6,padding:"0 14px",fontSize:13,color:"#334155",outline:"none",minWidth:0}}/></div></div></div>:o&&variant==="multiSelect"?<div className="fmenu"><div className="fmenu-scroll">{options.map(x=>{const active=Array.isArray(value)&&value.includes(x);return<div key={x} className="fopt" onClick={()=>toggleMulti(x)} style={{display:"flex",alignItems:"center",gap:10}}><div className="fchk" style={{flexShrink:0}}>{active&&CHKSVG}</div><span style={{color:active?TXTNAME:TXT,fontWeight:active?600:400}}>{x}</span></div>;})}</div></div>:o&&<div className="fmenu"><div className="fmenu-scroll">{options.map(x=><div key={x} className="fopt" onClick={()=>{onChange(x);setO(false);}}><span style={{color:value===x?TXTNAME:TXT,fontWeight:value===x?600:400}}>{x}</span></div>)}</div></div>}</div>;}
+function LstFilter({icon,label,value,options,onChange,variant}){const r=React.useRef(null);const[o,setO]=useDrop(r);const isPriceRange=variant==="priceRange";const isSqftRange=variant==="sqftRange";const isAcresRange=variant==="acresRange";const isRange=isPriceRange||isSqftRange||isAcresRange;const rangeMax=isPriceRange?PRICE_RANGE_MAX:isSqftRange?SQFT_RANGE_MAX:ACRES_RANGE_MAX;const rangeStep=isPriceRange?PRICE_RANGE_STEP:isSqftRange?SQFT_RANGE_STEP:ACRES_RANGE_STEP;const[draft,setDraft]=useState(isSqftRange?normSqftValue(value):isAcresRange?normAcresValue(value):normPriceValue(value));useEffect(()=>{if(o&&isRange)setDraft(isPriceRange?normPriceValue(value):isSqftRange?normSqftValue(value):normAcresValue(value));},[o,value,variant]);const triggerText=isPriceRange?priceFilterText(value):isSqftRange?sqftFilterText(value):isAcresRange?acresFilterText(value):variant==="multiSelect"?multiFilterText(value):value;const hasValue=variant==="multiSelect"?Array.isArray(value)&&value.length:!!value;const applyDraft=n=>{const next={min:Math.min(n.min,n.max),max:Math.max(n.min,n.max)};setDraft(next);onChange(next.min<=0&&next.max>=rangeMax?"":next);};const toggleMulti=x=>onChange(Array.isArray(value)&&value.includes(x)?value.filter(v=>v!==x):[...(Array.isArray(value)?value:[]),x]);return<div className="fdd" ref={r}><div className={"ftrig"+(o?" open":"")} onClick={()=>setO(!o)} style={o&&isRange?{borderRadius:6,borderBottomColor:"#d4d4e8"}:null}><div style={{display:"flex",alignItems:"center",gap:8,overflow:"hidden",flex:1}}>{triggerText?<span style={{fontSize:12,color:TXTNAME,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{triggerText}</span>:<span style={{color:"#94a3b8",fontSize:13}}>{label}</span>}</div><div style={{display:"flex",alignItems:"center",gap:2}}>{hasValue&&<span className="fclear" onClick={e=>{e.stopPropagation();onChange(variant==="multiSelect"?[]:"");}}><Ic name="X" size={14}/></span>}<span style={{color:"#94a3b8",transition:"transform .2s",transform:o?"rotate(180deg)":"",display:"flex"}}><Ic name="ChevronDown" size={15}/></span></div></div>{o&&isRange?<div className="fmenu" style={{padding:0,overflow:"hidden",width:420,maxWidth:"min(420px,calc(100vw - 48px))",left:isAcresRange?"auto":0,right:isAcresRange?0:"auto",top:"calc(100% + 6px)",borderTop:"1px solid #d4d4e8",borderRadius:10,boxShadow:"0 12px 28px rgba(15,23,32,.14)"}}><div style={{padding:"14px 16px 16px",display:"flex",flexDirection:"column",gap:16}}><div style={{display:"flex",alignItems:"center",justifyContent:isPriceRange?"space-between":"flex-end"}}>{isPriceRange&&<div style={{fontSize:12,color:"#64748b"}}>Currency: <span style={{color:"#0f1f75",fontWeight:600}}>USD</span></div>}<button type="button" onClick={()=>setO(false)} style={{border:"none",background:"transparent",color:"#64748b",cursor:"pointer",padding:0,display:"flex"}}><Ic name="X" size={16}/></button></div><div style={{position:"relative",height:24,display:"flex",alignItems:"center"}}><div style={{position:"absolute",left:9,right:9,top:0,bottom:0,display:"flex",alignItems:"center"}}><div style={{position:"absolute",left:0,right:0,height:8,borderRadius:999,background:"#dbe2f1"}}/><div style={{position:"absolute",left:(draft.min/rangeMax*100)+"%",right:(100-draft.max/rangeMax*100)+"%",height:8,borderRadius:999,background:"#11135d"}}/><div style={{position:"absolute",left:`calc(${draft.min/rangeMax*100}% - 7px)`,width:14,height:14,borderRadius:"50%",background:"#fff",border:"1px solid #cbd5e1",boxShadow:"0 1px 3px rgba(0,0,0,.12)"}}/><div style={{position:"absolute",left:`calc(${draft.max/rangeMax*100}% - 7px)`,width:14,height:14,borderRadius:"50%",background:"#fff",border:"1px solid #cbd5e1",boxShadow:"0 1px 3px rgba(0,0,0,.12)"}}/></div><input className="range-dual" type="range" min="0" max={rangeMax} step={rangeStep} value={draft.min} onChange={e=>applyDraft({min:Math.min(+e.target.value,draft.max),max:draft.max})} style={{position:"absolute",inset:0,opacity:0,cursor:"pointer"}}/><input className="range-dual" type="range" min="0" max={rangeMax} step={rangeStep} value={draft.max} onChange={e=>applyDraft({min:draft.min,max:Math.max(+e.target.value,draft.min)})} style={{position:"absolute",inset:0,opacity:0,cursor:"pointer"}}/></div><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}><input value={draft.min?draft.min.toLocaleString():""} placeholder={isAcresRange?"Minimum":"Min"} onChange={e=>{const cleaned=(e.target.value||"").replace(/[^0-9.]/g,"");const n=isAcresRange?parseFloat(cleaned):parseInt(cleaned,10);applyDraft({min:Number.isFinite(n)?Math.min(n,draft.max):0,max:draft.max});}} style={{height:42,border:"1px solid #d4d4e8",borderRadius:6,padding:"0 14px",fontSize:13,color:"#334155",outline:"none",minWidth:0}}/><input value={draft.max<rangeMax?draft.max.toLocaleString():""} placeholder={isAcresRange?"Maximum":"Max"} onChange={e=>{const cleaned=(e.target.value||"").replace(/[^0-9.]/g,"");const n=isAcresRange?parseFloat(cleaned):parseInt(cleaned,10);applyDraft({min:draft.min,max:Number.isFinite(n)?Math.max(n,draft.min):rangeMax});}} style={{height:42,border:"1px solid #d4d4e8",borderRadius:6,padding:"0 14px",fontSize:13,color:"#334155",outline:"none",minWidth:0}}/></div></div></div>:o&&variant==="multiSelect"?<div className="fmenu"><div className="fmenu-scroll">{options.map(x=>{const active=Array.isArray(value)&&value.includes(x);return<div key={x} className="fopt" onClick={()=>toggleMulti(x)} style={{display:"flex",alignItems:"center",gap:10}}><div className="fchk" style={{flexShrink:0}}>{active&&CHKSVG}</div><span style={{color:active?TXTNAME:TXT,fontWeight:active?600:400}}>{x}</span></div>;})}</div></div>:o&&<div className="fmenu"><div className="fmenu-scroll">{options.map(x=><div key={x} className="fopt" onClick={()=>{onChange(x);setO(false);}}><span style={{color:value===x?TXTNAME:TXT,fontWeight:value===x?600:400}}>{x}</span></div>)}</div></div>}</div>;}
 
 function ListingsTab({contact,sType,setSType,priceF,setPriceF,bedsF,setBedsF,bathsF,setBathsF,sqftF,setSqftF,typeF,setTypeF,onLogActivity}){
 const[page,setPage]=useState(1);const[sk,setSk]=useState("addr");const[sd,setSd]=useState("asc");const[sel,setSel]=useState(new Set());const[vm,setVm]=useState("list");const[mapTab,setMapTab]=useState("location");const[selListing,setSelListing]=useState(null);const[selListingIdx,setSelListingIdx]=useState(0);const[suggestOpen,setSuggestOpen]=useState(false);const[emailOpen,setEmailOpen]=useState(false);const[printOpen,setPrintOpen]=useState(false);const[tourOpen,setTourOpen]=useState(false);const[extraListings,setExtraListings]=useState([]);const[saveOpen,setSaveOpen]=useState(false);const[saveTitle,setSaveTitle]=useState("");const[saveShare,setSaveShare]=useState(false);const[saveAlert,setSaveAlert]=useState(false);const[saveBusy,setSaveBusy]=useState(false);const[savedSearchesVersion,setSavedSearchesVersion]=useState(0);const[pflioMap,setPflioMap]=useState({});const[actModal,setActModal]=useState(null);const[savedSearch,setSavedSearch]=useState("");const[chatListing,setChatListing]=useState(null);
@@ -1851,14 +1851,14 @@ const addSel=id=>setSel(p=>new Set([...p,id]));
 const selectedCount=sel.size;
 const selectedListings=useMemo(()=>LISTING_DATA.filter(l=>sel.has(l.id)),[sel]);
 const fmtP=p=>"$"+p.toLocaleString();
-const LBC="#d5d9e2";
+const LBC="#d4d4e8";
 const thBase={padding:"12px 16px",fontSize:11,fontWeight:600,color:TXTSUB,background:"#eef1f6",textAlign:"left",whiteSpace:"nowrap",letterSpacing:".5px",textTransform:"uppercase",position:"sticky",top:0,zIndex:10,boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}`};
 const thStyle=(col)=>({...thBase,cursor:"pointer",userSelect:"none"});
 const thArr=(col)=>{const a=sk===col;return<span className="th-arrow" style={{display:"inline-flex",color:a?"var(--primary)":"#cbd5e1",transform:a&&sd==="desc"?"rotate(180deg)":"",opacity:a?1:0,transition:"opacity .12s"}}><Ic name="ChevronDown" size={11}/></span>;};
 const thPlain={...thBase};
-const ltdBase={fontSize:13,color:TXT,boxShadow:"inset 0 -1px 0 #e5e7eb"};
-const ltdFirst={boxShadow:`inset 1px 0 0 ${LBC}, inset 0 -1px 0 #e5e7eb`};
-const ltdLast={boxShadow:`inset -1px 0 0 ${LBC}, inset 0 -1px 0 #e5e7eb`};
+const ltdBase={fontSize:13,color:TXT,boxShadow:"inset 0 -1px 0 #e2e8f0"};
+const ltdFirst={boxShadow:`inset 1px 0 0 ${LBC}, inset 0 -1px 0 #e2e8f0`};
+const ltdLast={boxShadow:`inset -1px 0 0 ${LBC}, inset 0 -1px 0 #e2e8f0`};
 const ltdFirstL={boxShadow:`inset 1px 0 0 ${LBC}, inset 0 -1px 0 ${LBC}`,borderRadius:"0 0 0 8px"};
 const ltdLastL={boxShadow:`inset -1px 0 0 ${LBC}, inset 0 -1px 0 ${LBC}`,borderRadius:"0 0 8px 0"};
 const ltdMidL={boxShadow:`inset 0 -1px 0 ${LBC}`};
@@ -2022,7 +2022,7 @@ return<div style={{display:"flex",flexDirection:"column",flex:1,minHeight:0,padd
     </div>
   </div>
   <div style={{borderTop:"1px solid #e2e8f0",background:"#eef1f6",borderRadius:"0 0 12px 12px",padding:"0 20px",height:60,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
-    {(()=>{const dis=!saveTitle.trim()||saveBusy||!portfolioAccount;const onSave=async()=>{if(dis)return;setSaveBusy(true);try{const criteria={price:priceF||"",beds:bedsF||"",baths:bathsF||"",sqft:sqftF||"",types:Array.isArray(typeF)?typeF:[]};await window.vPortfolioApi.createSavedSearch(portfolioAccount.id,saveTitle.trim(),criteria,saveAlert?"daily":"off");setSaveOpen(false);setSaveTitle("");setSaveShare(false);setSaveAlert(false);setSavedSearchesVersion(v=>v+1);}catch(e){window.alert("Save failed: "+(e?.message||e));}finally{setSaveBusy(false);}};return<button disabled={dis} onClick={onSave} style={{height:32,width:96,padding:0,borderRadius:6,border:"1px solid "+(dis?"#eceef3":"#d5d9e2"),background:"#fff",fontSize:11,fontWeight:600,color:dis?"#cbd5e1":"#a0a8b8",cursor:dis?"not-allowed":"pointer",fontFamily:"'Open Sans',sans-serif",transition:"all .15s",letterSpacing:".04em",textTransform:"uppercase",display:"inline-flex",alignItems:"center",justifyContent:"center"}} onMouseEnter={e=>{if(dis)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="#fff";e.currentTarget.style.color=dis?"#cbd5e1":"#a0a8b8";e.currentTarget.style.borderColor=dis?"#eceef3":"#d5d9e2";}}>{saveBusy?"Saving…":"Save"}</button>;})()}
+    {(()=>{const dis=!saveTitle.trim()||saveBusy||!portfolioAccount;const onSave=async()=>{if(dis)return;setSaveBusy(true);try{const criteria={price:priceF||"",beds:bedsF||"",baths:bathsF||"",sqft:sqftF||"",types:Array.isArray(typeF)?typeF:[]};await window.vPortfolioApi.createSavedSearch(portfolioAccount.id,saveTitle.trim(),criteria,saveAlert?"daily":"off");setSaveOpen(false);setSaveTitle("");setSaveShare(false);setSaveAlert(false);setSavedSearchesVersion(v=>v+1);}catch(e){window.alert("Save failed: "+(e?.message||e));}finally{setSaveBusy(false);}};return<button disabled={dis} onClick={onSave} style={{height:32,width:96,padding:0,borderRadius:6,border:"1px solid "+(dis?"#eceef3":"#d4d4e8"),background:"#fff",fontSize:11,fontWeight:600,color:dis?"#cbd5e1":"#a0a8b8",cursor:dis?"not-allowed":"pointer",fontFamily:"'Open Sans',sans-serif",transition:"all .15s",letterSpacing:".04em",textTransform:"uppercase",display:"inline-flex",alignItems:"center",justifyContent:"center"}} onMouseEnter={e=>{if(dis)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";}} onMouseLeave={e=>{e.currentTarget.style.background="#fff";e.currentTarget.style.color=dis?"#cbd5e1":"#a0a8b8";e.currentTarget.style.borderColor=dis?"#eceef3":"#d4d4e8";}}>{saveBusy?"Saving…":"Save"}</button>;})()}
   </div>
 </div></div>}
 {tourOpen&&<TourPane contact={contact} selectedListings={selectedListings} onRemove={id=>setSel(p=>{const n=new Set(p);n.delete(id);return n;})} onAdd={addSel} onClose={()=>setTourOpen(false)} onLogActivity={onLogActivity} apiByListingId={apiByListingId} portfolioAccount={portfolioAccount} setPflioMap={setPflioMap} reloadListings={reloadListings} where="ListingsTab" onSaved={()=>{clearSel();}}/>}
@@ -2226,9 +2226,9 @@ function LivePortfolioPanel({contact, hookOverride}){
   const{loading,error,account,savedListings,refresh}=hookOverride||ownHook;
   // Status counts (matches PFLIO_CFG plus 'Not Interested').
   const statusCounts=savedListings.reduce((m,l)=>{m[l.status]=(m[l.status]||0)+1;return m;},{});
-  const containerS={background:"#fef9e7",border:"1px solid #F4BD58",borderRadius:8,padding:"10px 14px",margin:"0 0 16px 0",fontSize:12,color:"#475569"};
+  const containerS={background:"#fef9e7",border:"1px solid #F4BD58",borderRadius:8,padding:"10px 14px",margin:"0 0 16px 0",fontSize:12,color:"#64748b"};
   const titleS={fontSize:11,fontWeight:700,color:"#5a52e0",letterSpacing:.5,textTransform:"uppercase",marginRight:8};
-  const pillS={display:"inline-flex",alignItems:"center",gap:4,padding:"2px 8px",background:"#fff",border:"1px solid #d5d9e2",borderRadius:10,fontSize:11,fontWeight:600,color:"#475569",margin:"0 4px 4px 0"};
+  const pillS={display:"inline-flex",alignItems:"center",gap:4,padding:"2px 8px",background:"#fff",border:"1px solid #d4d4e8",borderRadius:10,fontSize:11,fontWeight:600,color:"#64748b",margin:"0 4px 4px 0"};
   if(loading)return<div style={containerS}><span style={titleS}>Live Portfolio</span><span style={{color:"#94a3b8"}}>Loading…</span></div>;
   if(error)return<div style={{...containerS,background:"#fef2f2",borderColor:"#fca5a5"}}><span style={titleS}>Live Portfolio</span><span style={{color:"#b91c1c"}}>{error}</span> <span style={{cursor:"pointer",textDecoration:"underline",marginLeft:8}} onClick={refresh}>retry</span></div>;
   if(!account){
@@ -2333,9 +2333,9 @@ function LiveSavedSearchesPanel({contact, filters, setFilters, onSaveCurrent, re
   };
 
   // Styling — matches LivePortfolioPanel for visual coherence.
-  const containerS={background:"#fef9e7",border:"1px solid #F4BD58",borderRadius:8,padding:"10px 14px",margin:"0 0 16px 0",fontSize:12,color:"#475569"};
+  const containerS={background:"#fef9e7",border:"1px solid #F4BD58",borderRadius:8,padding:"10px 14px",margin:"0 0 16px 0",fontSize:12,color:"#64748b"};
   const titleS={fontSize:11,fontWeight:700,color:"#5a52e0",letterSpacing:.5,textTransform:"uppercase",marginRight:8};
-  const chipS={display:"inline-flex",alignItems:"center",gap:6,padding:"4px 10px",background:"#fff",border:"1px solid #d5d9e2",borderRadius:14,fontSize:11,fontWeight:600,color:"#475569",margin:"0 6px 4px 0"};
+  const chipS={display:"inline-flex",alignItems:"center",gap:6,padding:"4px 10px",background:"#fff",border:"1px solid #d4d4e8",borderRadius:14,fontSize:11,fontWeight:600,color:"#64748b",margin:"0 6px 4px 0"};
   const btnS={fontSize:10,fontWeight:600,color:"#5a52e0",cursor:"pointer",padding:"2px 4px"};
   const xS={fontSize:11,color:"#94a3b8",cursor:"pointer",padding:"0 4px"};
 
@@ -2534,7 +2534,7 @@ const FOOTER_H=64;
 return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,display:"flex",pointerEvents:"none"}}>
   <div style={{width:stacked?"100%":"min(1280px,100vw)",height:"100%",background:"#f4f6fb",boxShadow:"18px 0 48px rgba(15,23,32,.2)",display:"flex",flexDirection:stacked?"column":"row",pointerEvents:"auto",overflow:stacked?"auto":"hidden"}}>
     {/* ── Left rail ── */}
-    <div style={{width:stacked?"100%":440,maxWidth:stacked?"none":500,minWidth:stacked?0:380,display:"flex",flexDirection:"column",borderRight:stacked?"none":"1px solid #d5d9e2",background:"#fff"}}>
+    <div style={{width:stacked?"100%":440,maxWidth:stacked?"none":500,minWidth:stacked?0:380,display:"flex",flexDirection:"column",borderRight:stacked?"none":"1px solid #d4d4e8",background:"#fff"}}>
       <MkHeader icon="Compass" title="Plan Tour" onClose={onClose}/>
       <div style={{padding:"20px 24px",overflow:stacked?"visible":"auto",flex:stacked?"0 0 auto":1,background:"#fff",paddingBottom:FOOTER_H+24}}>
         <div style={MK_CARD}>
@@ -2544,8 +2544,8 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
         <div style={MK_CARD}>
           <div style={MK_HDR}><Ic name="Calendar" size={14} style={{color:MK_HC}}/><span style={MK_HDR_LBL}>When</span></div>
           <div style={{display:"flex",gap:8,padding:"12px 16px",alignItems:"center"}}>
-            <input type="date" value={tourDate} onChange={e=>setTourDate(e.target.value)} style={{flex:1,height:34,padding:"0 10px",border:"1px solid #d5d9e2",borderRadius:6,fontSize:13,color:"#334155",fontFamily:"'Open Sans',sans-serif",outline:"none",background:"#fff"}}/>
-            <input type="time" value={tourTime} onChange={e=>setTourTime(e.target.value)} style={{width:120,height:34,padding:"0 10px",border:"1px solid #d5d9e2",borderRadius:6,fontSize:13,color:"#334155",fontFamily:"'Open Sans',sans-serif",outline:"none",background:"#fff"}}/>
+            <input type="date" value={tourDate} onChange={e=>setTourDate(e.target.value)} style={{flex:1,height:34,padding:"0 10px",border:"1px solid #d4d4e8",borderRadius:6,fontSize:13,color:"#334155",fontFamily:"'Open Sans',sans-serif",outline:"none",background:"#fff"}}/>
+            <input type="time" value={tourTime} onChange={e=>setTourTime(e.target.value)} style={{width:120,height:34,padding:"0 10px",border:"1px solid #d4d4e8",borderRadius:6,fontSize:13,color:"#334155",fontFamily:"'Open Sans',sans-serif",outline:"none",background:"#fff"}}/>
           </div>
         </div>
         <div style={MK_CARD_OPEN}>
@@ -2555,8 +2555,8 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
               <Ic name="Search" size={14} style={{color:MK_HC,flexShrink:0}}/>
               <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Add listing by address" style={{border:"none",outline:"none",background:"transparent",flex:1,fontSize:12,color:"#64748b",fontFamily:"'Open Sans',sans-serif"}}/>
             </div>
-            {!!filteredSuggestions.length&&<div style={{position:"absolute",left:0,right:0,top:42,background:"#fff",border:"1px solid #d5d9e2",borderRadius:8,boxShadow:"0 12px 28px rgba(15,23,32,.12)",zIndex:2,overflow:"hidden"}}>
-              {filteredSuggestions.map((l,idx)=><div key={l.id} onClick={()=>{onAdd(l.id);setQ("");}} style={{padding:"10px 14px",fontSize:12,color:"#475569",cursor:"pointer",borderTop:idx?"1px solid #eef2f7":"none"}} onMouseEnter={e=>e.currentTarget.style.background="#f5f3ff"} onMouseLeave={e=>e.currentTarget.style.background="#fff"}>
+            {!!filteredSuggestions.length&&<div style={{position:"absolute",left:0,right:0,top:42,background:"#fff",border:"1px solid #d4d4e8",borderRadius:8,boxShadow:"0 12px 28px rgba(15,23,32,.12)",zIndex:2,overflow:"hidden"}}>
+              {filteredSuggestions.map((l,idx)=><div key={l.id} onClick={()=>{onAdd(l.id);setQ("");}} style={{padding:"10px 14px",fontSize:12,color:"#64748b",cursor:"pointer",borderTop:idx?"1px solid #eef2f7":"none"}} onMouseEnter={e=>e.currentTarget.style.background="#f5f3ff"} onMouseLeave={e=>e.currentTarget.style.background="#fff"}>
                 <div style={{fontWeight:600,color:"#334155"}}>{l.addr}</div>
                 <div style={{fontSize:11,color:"#94a3b8"}}>{l.city}</div>
               </div>)}
@@ -2577,8 +2577,8 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
                 <button type="button" title={expanded?"Hide note":(hasNote?"Edit note":"Add note")} onClick={()=>setExpandedStopId(expanded?null:l.id)} style={{...MK_REMOVE_BTN,...(expanded||hasNote?{borderColor:"#5a52e0",color:"#5a52e0",background:"#f5f3ff"}:{})}} onMouseEnter={mkRemoveBtnHover} onMouseLeave={e=>{if(expanded||hasNote){e.currentTarget.style.borderColor="#5a52e0";e.currentTarget.style.color="#5a52e0";e.currentTarget.style.background="#f5f3ff";}else mkRemoveBtnLeave(e);}}><Ic name="Edit" size={11}/></button>
                 <button type="button" onClick={()=>onRemove(l.id)} style={MK_REMOVE_BTN} onMouseEnter={mkRemoveBtnHover} onMouseLeave={mkRemoveBtnLeave}><Ic name="X" size={11}/></button>
               </div>
-              {expanded&&<div style={{padding:"10px 14px 12px 56px",background:i%2?"#f9fafb":"#fff",borderBottom:isLast?"none":"1px solid #e5e7eb",...(isLast?{borderRadius:"0 0 10px 10px"}:{})}}>
-                <textarea value={stopNotes[l.id]||""} onChange={e=>setStopNotes(p=>({...p,[l.id]:e.target.value}))} placeholder={"Notes for "+letter+" · "+l.addr} style={{width:"100%",minHeight:60,padding:"8px 10px",border:"1px solid #d5d9e2",borderRadius:6,fontFamily:"'Open Sans',sans-serif",fontSize:12,color:"#334155",resize:"vertical",outline:"none",boxSizing:"border-box"}}/>
+              {expanded&&<div style={{padding:"10px 14px 12px 56px",background:i%2?"#f9fafb":"#fff",borderBottom:isLast?"none":"1px solid #e2e8f0",...(isLast?{borderRadius:"0 0 10px 10px"}:{})}}>
+                <textarea value={stopNotes[l.id]||""} onChange={e=>setStopNotes(p=>({...p,[l.id]:e.target.value}))} placeholder={"Notes for "+letter+" · "+l.addr} style={{width:"100%",minHeight:60,padding:"8px 10px",border:"1px solid #d4d4e8",borderRadius:6,fontFamily:"'Open Sans',sans-serif",fontSize:12,color:"#334155",resize:"vertical",outline:"none",boxSizing:"border-box"}}/>
               </div>}
             </React.Fragment>;})}
             {!orderedListings.length&&<div style={{padding:"18px 16px",fontSize:12,color:"#94a3b8",textAlign:"center",borderRadius:"0 0 10px 10px"}}>Select listings to add stops.</div>}
@@ -2587,38 +2587,38 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
         <div style={MK_CARD}>
           <div style={MK_HDR}><Ic name="Edit" size={14} style={{color:MK_HC}}/><span style={MK_HDR_LBL}>Notes</span></div>
           <div style={{padding:"10px 14px"}}>
-            <textarea value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Optional notes for this tour (parking, meeting point, etc.)" style={{width:"100%",minHeight:64,padding:"8px 10px",border:"1px solid #d5d9e2",borderRadius:6,fontFamily:"'Open Sans',sans-serif",fontSize:12,color:"#334155",resize:"vertical",outline:"none",boxSizing:"border-box"}}/>
+            <textarea value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Optional notes for this tour (parking, meeting point, etc.)" style={{width:"100%",minHeight:64,padding:"8px 10px",border:"1px solid #d4d4e8",borderRadius:6,fontFamily:"'Open Sans',sans-serif",fontSize:12,color:"#334155",resize:"vertical",outline:"none",boxSizing:"border-box"}}/>
           </div>
         </div>
       </div>
     </div>
     {/* ── Right pane ── */}
     <div style={{flex:1,minWidth:stacked?0:520,display:"flex",flexDirection:"column",background:"#f7f8fb"}}>
-      <div style={{height:51,background:"#eef1f6",display:"flex",alignItems:"center",gap:10,padding:"0 16px",borderBottom:"1px solid #d5d9e2",flexShrink:0}}>
+      <div style={{height:51,background:"#eef1f6",display:"flex",alignItems:"center",gap:10,padding:"0 16px",borderBottom:"1px solid #d4d4e8",flexShrink:0}}>
         <Ic name="Compass" size={14} style={{color:MK_HC}}/>
         <span style={MK_HDR_LBL}>Route Preview</span>
         <span style={{flex:1}}/>
         <span style={{fontSize:11,color:"#94a3b8"}}>{orderedListings.length?fmtDateLong(tourDate)+" · "+fmtTime12(tourTime):"No stops"}</span>
       </div>
       <div style={{flex:1,minHeight:0,display:"flex",flexDirection:"column",paddingBottom:FOOTER_H}}>
-        <div style={{height:280,position:"relative",borderBottom:"1px solid #e5e7eb",background:"#e2e8f0",flexShrink:0}}>
+        <div style={{height:280,position:"relative",borderBottom:"1px solid #e2e8f0",background:"#e2e8f0",flexShrink:0}}>
           <div ref={mapDivRef} style={{position:"absolute",inset:0}}/>
         </div>
         <div style={{flex:1,minHeight:0,overflow:"auto",background:"#f7f8fb",padding:"18px 18px 24px"}}>
           <div ref={printAreaRef} className="pm-print-area" style={{display:"flex",flexDirection:"column",gap:16,alignItems:"center"}}>
             {/* Cover page */}
-            <div className="pm-print-page" style={{width:612,minHeight:792,background:"#fff",border:"1px solid #d5d9e2",boxShadow:"0 1px 3px rgba(15,23,32,.08)",padding:"42px 44px",boxSizing:"border-box",fontFamily:"'Open Sans',sans-serif",display:"flex",flexDirection:"column"}}>
+            <div className="pm-print-page" style={{width:612,minHeight:792,background:"#fff",border:"1px solid #d4d4e8",boxShadow:"0 1px 3px rgba(15,23,32,.08)",padding:"42px 44px",boxSizing:"border-box",fontFamily:"'Open Sans',sans-serif",display:"flex",flexDirection:"column"}}>
               <div style={{fontSize:11,fontWeight:700,letterSpacing:".18em",color:"#5a52e0",textTransform:"uppercase",marginBottom:8}}>Property Tour</div>
-              <div style={{fontSize:28,fontWeight:700,color:"#1f2937",lineHeight:1.2,marginBottom:8}}>{contact.name||"Client"}</div>
-              <div style={{fontSize:14,color:"#475569",marginBottom:24}}>{fmtDateLong(tourDate)} · {fmtTime12(tourTime)}</div>
-              <div style={{height:1,background:"#e5e7eb",marginBottom:18}}/>
+              <div style={{fontSize:28,fontWeight:700,color:"#334155",lineHeight:1.2,marginBottom:8}}>{contact.name||"Client"}</div>
+              <div style={{fontSize:14,color:"#64748b",marginBottom:24}}>{fmtDateLong(tourDate)} · {fmtTime12(tourTime)}</div>
+              <div style={{height:1,background:"#e2e8f0",marginBottom:18}}/>
               <div style={{fontSize:11,fontWeight:700,letterSpacing:".12em",color:"#94a3b8",textTransform:"uppercase",marginBottom:10}}>Itinerary · {orderedListings.length} {orderedListings.length===1?"stop":"stops"}</div>
               <div style={{display:"flex",flexDirection:"column",gap:10}}>
                 {orderedListings.map((l,i)=>{const letter=i<26?LETTERS_TP[i]:String(i+1);return<div key={l.id} style={{display:"flex",alignItems:"center",gap:12,padding:"8px 0",borderBottom:i<orderedListings.length-1?"1px solid #f1f5f9":"none"}}>
                   <div style={{width:30,height:30,borderRadius:"4px 4px 4px 0",background:"#5a52e0",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:700,flexShrink:0}}>{letter}</div>
                   <div style={{width:64,height:48,borderRadius:4,overflow:"hidden",background:"#e2e8f0",flexShrink:0}}><img crossOrigin="anonymous" src={getListingImg(l)} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
                   <div style={{flex:1,minWidth:0}}>
-                    <div style={{fontSize:13,fontWeight:600,color:"#1f2937",lineHeight:1.25}}>{l.addr}</div>
+                    <div style={{fontSize:13,fontWeight:600,color:"#334155",lineHeight:1.25}}>{l.addr}</div>
                     <div style={{fontSize:11,color:"#94a3b8"}}>{l.city}</div>
                   </div>
                   <div style={{fontSize:13,fontWeight:600,color:"#0f1f75",whiteSpace:"nowrap"}}>{"$"+l.price.toLocaleString()}</div>
@@ -2626,9 +2626,9 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
                 {!orderedListings.length&&<div style={{padding:"18px 0",fontSize:12,color:"#94a3b8",textAlign:"center"}}>No stops yet.</div>}
               </div>
               {notes.trim()&&<>
-                <div style={{height:1,background:"#e5e7eb",margin:"22px 0 14px"}}/>
+                <div style={{height:1,background:"#e2e8f0",margin:"22px 0 14px"}}/>
                 <div style={{fontSize:11,fontWeight:700,letterSpacing:".12em",color:"#94a3b8",textTransform:"uppercase",marginBottom:8}}>Notes</div>
-                <div style={{fontSize:12,color:"#475569",lineHeight:1.5,whiteSpace:"pre-wrap"}}>{notes}</div>
+                <div style={{fontSize:12,color:"#64748b",lineHeight:1.5,whiteSpace:"pre-wrap"}}>{notes}</div>
               </>}
               <div style={{flex:1}}/>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:10,color:"#94a3b8",marginTop:24}}>
@@ -2637,11 +2637,11 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
               </div>
             </div>
             {/* Per-listing pages */}
-            {orderedListings.map((l,i)=>{const letter=i<26?LETTERS_TP[i]:String(i+1);const ppsf=Math.round(l.price/Math.max(1,l.sqft));return<div key={l.id} className="pm-print-page" style={{width:612,minHeight:792,background:"#fff",border:"1px solid #d5d9e2",boxShadow:"0 1px 3px rgba(15,23,32,.08)",padding:"38px 40px",boxSizing:"border-box",fontFamily:"'Open Sans',sans-serif",display:"flex",flexDirection:"column"}}>
+            {orderedListings.map((l,i)=>{const letter=i<26?LETTERS_TP[i]:String(i+1);const ppsf=Math.round(l.price/Math.max(1,l.sqft));return<div key={l.id} className="pm-print-page" style={{width:612,minHeight:792,background:"#fff",border:"1px solid #d4d4e8",boxShadow:"0 1px 3px rgba(15,23,32,.08)",padding:"38px 40px",boxSizing:"border-box",fontFamily:"'Open Sans',sans-serif",display:"flex",flexDirection:"column"}}>
               <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:18}}>
                 <div style={{width:34,height:34,borderRadius:"4px 4px 4px 0",background:"#5a52e0",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:700}}>{letter}</div>
                 <div style={{flex:1,minWidth:0}}>
-                  <div style={{fontSize:18,fontWeight:700,color:"#1f2937",lineHeight:1.15}}>{l.addr}</div>
+                  <div style={{fontSize:18,fontWeight:700,color:"#334155",lineHeight:1.15}}>{l.addr}</div>
                   <div style={{fontSize:12,color:"#94a3b8"}}>{l.city}</div>
                 </div>
                 <div style={{textAlign:"right"}}>
@@ -2654,14 +2654,14 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
               </div>
               <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8,marginBottom:18}}>
                 {[[l.beds,"Bedrooms"],[l.baths,"Bathrooms"],[l.sqft.toLocaleString(),"Sq Ft"],["$"+ppsf.toLocaleString(),"$/Sq Ft"]].map(([v,lbl])=><div key={lbl} style={{padding:"10px 12px",background:"#f1f5f9",borderRadius:4,textAlign:"center"}}>
-                  <div style={{fontSize:14,fontWeight:700,color:"#1f2937"}}>{v}</div>
+                  <div style={{fontSize:14,fontWeight:700,color:"#334155"}}>{v}</div>
                   <div style={{fontSize:10,color:"#94a3b8",letterSpacing:".06em",textTransform:"uppercase",marginTop:2}}>{lbl}</div>
                 </div>)}
               </div>
               <div style={{fontSize:11,fontWeight:700,letterSpacing:".12em",color:"#94a3b8",textTransform:"uppercase",marginBottom:8}}>Notes for this stop</div>
               {stopNotes[l.id]&&stopNotes[l.id].trim()
-                ?<div style={{flex:1,border:"1px solid #e5e7eb",borderRadius:4,minHeight:90,padding:"10px 12px",fontSize:12,color:"#334155",lineHeight:1.5,whiteSpace:"pre-wrap"}}>{stopNotes[l.id]}</div>
-                :<div style={{flex:1,border:"1px dashed #e5e7eb",borderRadius:4,minHeight:90}}/>}
+                ?<div style={{flex:1,border:"1px solid #e2e8f0",borderRadius:4,minHeight:90,padding:"10px 12px",fontSize:12,color:"#334155",lineHeight:1.5,whiteSpace:"pre-wrap"}}>{stopNotes[l.id]}</div>
+                :<div style={{flex:1,border:"1px dashed #e2e8f0",borderRadius:4,minHeight:90}}/>}
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:10,color:"#94a3b8",marginTop:18}}>
                 <span>{contact.name||"Client"} · {fmtDateLong(tourDate)}</span>
                 <span>Page {i+2}</span>
@@ -2672,10 +2672,10 @@ return<div style={{position:"fixed",left:0,right:0,top:0,bottom:74,zIndex:2000,d
       </div>
     </div>
     {/* ── Footer ── */}
-    <div style={{position:"absolute",left:0,right:0,bottom:0,height:FOOTER_H,background:"#fff",borderTop:"1px solid #d5d9e2",display:"flex",alignItems:"center",justifyContent:"flex-end",gap:10,padding:"0 22px",zIndex:3}}>
+    <div style={{position:"absolute",left:0,right:0,bottom:0,height:FOOTER_H,background:"#fff",borderTop:"1px solid #d4d4e8",display:"flex",alignItems:"center",justifyContent:"flex-end",gap:10,padding:"0 22px",zIndex:3}}>
       <span style={{flex:1,fontSize:11,color:"#94a3b8",fontFamily:"'Open Sans',sans-serif"}}>{orderedListings.length?subjectLine():"Add at least one stop"}</span>
-      <button type="button" onClick={onClose} style={{height:36,padding:"0 16px",border:"1px solid #d5d9e2",borderRadius:6,background:"#fff",color:"#475569",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"'Open Sans',sans-serif",textTransform:"uppercase",letterSpacing:".04em"}}>Cancel</button>
-      <button type="button" onClick={handleDownloadPdf} disabled={pdfBusy||!orderedListings.length} title={pdfBusy?"Generating PDF…":(!orderedListings.length?"Add at least one listing":"Download PDF")} style={{height:36,padding:"0 16px",border:"1px solid "+(pdfBusy||!orderedListings.length?"#e5e7eb":"#5a52e0"),borderRadius:6,background:"#fff",color:pdfBusy||!orderedListings.length?"#cbd5e1":"#5a52e0",fontSize:12,fontWeight:600,cursor:pdfBusy||!orderedListings.length?"not-allowed":"pointer",fontFamily:"'Open Sans',sans-serif",textTransform:"uppercase",letterSpacing:".04em",display:"inline-flex",alignItems:"center",gap:6}}>
+      <button type="button" onClick={onClose} style={{height:36,padding:"0 16px",border:"1px solid #d4d4e8",borderRadius:6,background:"#fff",color:"#64748b",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"'Open Sans',sans-serif",textTransform:"uppercase",letterSpacing:".04em"}}>Cancel</button>
+      <button type="button" onClick={handleDownloadPdf} disabled={pdfBusy||!orderedListings.length} title={pdfBusy?"Generating PDF…":(!orderedListings.length?"Add at least one listing":"Download PDF")} style={{height:36,padding:"0 16px",border:"1px solid "+(pdfBusy||!orderedListings.length?"#e2e8f0":"#5a52e0"),borderRadius:6,background:"#fff",color:pdfBusy||!orderedListings.length?"#cbd5e1":"#5a52e0",fontSize:12,fontWeight:600,cursor:pdfBusy||!orderedListings.length?"not-allowed":"pointer",fontFamily:"'Open Sans',sans-serif",textTransform:"uppercase",letterSpacing:".04em",display:"inline-flex",alignItems:"center",gap:6}}>
         <Ic name="Print" size={13}/>
         <span>{pdfBusy?"Generating…":"Download PDF"}</span>
       </button>
@@ -2843,14 +2843,14 @@ const addSel=id=>setSel(p=>new Set([...p,id]));
 const selectedCount=sel.size;
 const selectedListings=useMemo(()=>LISTING_DATA.filter(l=>sel.has(l.id)),[sel]);
 const fmtP=p=>"$"+p.toLocaleString();
-const LBC="#d5d9e2";
+const LBC="#d4d4e8";
 const thBase={padding:"12px 16px",fontSize:11,fontWeight:600,color:TXTSUB,background:"#eef1f6",textAlign:"left",whiteSpace:"nowrap",letterSpacing:".5px",textTransform:"uppercase",position:"sticky",top:0,zIndex:10,boxShadow:`inset 0 1px 0 ${LBC}, inset 0 -1px 0 ${LBC}`};
 const thStyle=(col)=>({...thBase,cursor:"pointer",userSelect:"none"});
 const thArr=(col)=>{const a=sk===col;return<span className="th-arrow" style={{display:"inline-flex",color:a?"var(--primary)":"#cbd5e1",transform:a&&sd==="desc"?"rotate(180deg)":"",opacity:a?1:0,transition:"opacity .12s"}}><Ic name="ChevronDown" size={11}/></span>;};
 const thPlain={...thBase};
-const ltdBase={fontSize:13,color:TXT,boxShadow:"inset 0 -1px 0 #e5e7eb"};
-const ltdFirst={boxShadow:`inset 1px 0 0 ${LBC}, inset 0 -1px 0 #e5e7eb`};
-const ltdLast={boxShadow:`inset -1px 0 0 ${LBC}, inset 0 -1px 0 #e5e7eb`};
+const ltdBase={fontSize:13,color:TXT,boxShadow:"inset 0 -1px 0 #e2e8f0"};
+const ltdFirst={boxShadow:`inset 1px 0 0 ${LBC}, inset 0 -1px 0 #e2e8f0`};
+const ltdLast={boxShadow:`inset -1px 0 0 ${LBC}, inset 0 -1px 0 #e2e8f0`};
 const ltdFirstL={boxShadow:`inset 1px 0 0 ${LBC}, inset 0 -1px 0 ${LBC}`,borderRadius:"0 0 0 8px"};
 const ltdLastL={boxShadow:`inset -1px 0 0 ${LBC}, inset 0 -1px 0 ${LBC}`,borderRadius:"0 0 8px 0"};
 const ltdMidL={boxShadow:`inset 0 -1px 0 ${LBC}`};

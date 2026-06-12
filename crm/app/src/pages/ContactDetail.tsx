@@ -670,7 +670,7 @@ export default function ContactDetail() {
               <div style={HDR_BAR}>
                 <div style={{
                   width: 30, height: 30, borderRadius: '50%',
-                  background: '#fff', border: '1.5px solid #d5d9e2',
+                  background: '#fff', border: '1.5px solid #d4d4e8',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   fontSize: 10, fontWeight: 700, color: '#a0a8b8', marginRight: 8,
                   lineHeight: 1, flexShrink: 0,
@@ -985,14 +985,14 @@ const HDR_LBL: React.CSSProperties = {
 };
 const CARD_WRAP: React.CSSProperties = {
   background: '#fff', borderRadius: 10,
-  border: '1px solid #d5d9e2', overflow: 'hidden',
+  border: '1px solid #d4d4e8', overflow: 'hidden',
   boxShadow: '0 1px 3px rgba(0,0,0,.04)',
 };
 const HDR_BAR: React.CSSProperties = {
   display: 'flex', alignItems: 'center',
   padding: '6px 16px', background: '#eef1f6',
   minHeight: 42, boxSizing: 'border-box',
-  borderBottom: '1px solid #d5d9e2',
+  borderBottom: '1px solid #d4d4e8',
   borderRadius: '9px 9px 0 0',
 };
 
@@ -1317,7 +1317,7 @@ function PersonGroupCard({
             {personMenuOpen && (
               <div onClick={(e) => e.stopPropagation()} style={{
                 position: 'absolute', top: 'calc(100% + 6px)', left: -17,
-                background: '#fff', border: '1px solid #d5d9e2',
+                background: '#fff', border: '1px solid #d4d4e8',
                 borderRadius: '0 0 9px 9px',
                 boxShadow: '0 6px 12px rgba(0,0,0,.08), -2px 2px 6px rgba(0,0,0,.04), 2px 2px 6px rgba(0,0,0,.04)',
                 zIndex: 50, width: 200, overflow: 'hidden',
@@ -1325,7 +1325,7 @@ function PersonGroupCard({
                 <div onClick={() => { setPersonMenuOpen(false); onMove(); }} style={{
                   display: 'flex', alignItems: 'center', gap: 8,
                   padding: '10px 16px', fontSize: 12, color: '#64748b', cursor: 'pointer',
-                  borderBottom: '1px solid #e8eaef', transition: 'background .12s',
+                  borderBottom: '1px solid #e2e8f0', transition: 'background .12s',
                 }}
                   onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
@@ -1405,9 +1405,9 @@ function PersonGroupCard({
                   //          16px padding
                   //   width: 170 fixed (was minWidth:180 which made the
                   //          dropdown spill past the card)
-                  //   separator color #e8eaef (was #f1f5f9 â€” too light)
+                  //   separator color #e2e8f0 (was #f1f5f9 â€” too light)
                   position: 'absolute', top: 'calc(100% + 10px)', right: -17,
-                  background: '#fff', border: '1px solid #d5d9e2',
+                  background: '#fff', border: '1px solid #d4d4e8',
                   borderRadius: '0 0 9px 9px',
                   boxShadow: '0 6px 12px rgba(0,0,0,.08), -2px 2px 6px rgba(0,0,0,.04), 2px 2px 6px rgba(0,0,0,.04)',
                   zIndex: 61, width: 170, overflow: 'hidden',
@@ -1426,7 +1426,7 @@ function PersonGroupCard({
                           {r === 'Primary' && STAR_PRIMARY}{r}
                         </div>
                         {i < otherRoles.length - 1 && (
-                          <div style={{ height: 1, background: '#e8eaef' }} />
+                          <div style={{ height: 1, background: '#e2e8f0' }} />
                         )}
                       </Fragment>
                     ))}
@@ -1434,7 +1434,7 @@ function PersonGroupCard({
                   {/* Manage footer â€” mirrors DdManageFooter (ui.jsx 36):
                       cog glyph + "Manage", opens the Manage Relationships
                       modal. */}
-                  <div style={{ flexShrink: 0, borderTop: '1px solid #e8eaef', background: '#f9fafb', borderRadius: '0 0 9px 9px', overflow: 'hidden' }}>
+                  <div style={{ flexShrink: 0, borderTop: '1px solid #e2e8f0', background: '#f9fafb', borderRadius: '0 0 9px 9px', overflow: 'hidden' }}>
                     <div
                       style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 16px', height: 34, cursor: 'pointer', fontSize: 12, fontWeight: 400, color: '#94a3b8', background: '#f9fafb', boxSizing: 'border-box' }}
                       onClick={(e) => { e.preventDefault(); e.stopPropagation(); setRoleMenuOpen(false); if (onManageRoles) onManageRoles(); }}
@@ -1776,7 +1776,7 @@ function CardRow({ bg, label, value, onSave, adornment, placeholder, last, right
       style={{
       background: active ? '#fff' : bg, padding: '0 16px',
       display: 'flex', alignItems: 'center', minHeight: 42,
-      borderBottom: last ? 'none' : '1px solid #e5e7eb',
+      borderBottom: last ? 'none' : '1px solid #e2e8f0',
       borderRadius: last ? '0 0 9px 9px' : '0',
       cursor: 'pointer',
       transition: 'background .12s',
@@ -2125,8 +2125,8 @@ function CampaignsTab({ contactId }: { contactId: string }) {
       return 0;
     });
 
-  const TH: React.CSSProperties = { padding: '10px 14px', fontSize: 11, fontWeight: 600, color: '#94a3b8', background: '#eef1f6', borderBottom: '1px solid #e8eaef', textTransform: 'uppercase', letterSpacing: '.5px', textAlign: 'left', whiteSpace: 'nowrap' };
-  const TD: React.CSSProperties = { padding: '10px 14px', fontSize: 13, borderBottom: '1px solid #e8eaef', verticalAlign: 'middle', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+  const TH: React.CSSProperties = { padding: '10px 14px', fontSize: 11, fontWeight: 600, color: '#94a3b8', background: '#eef1f6', borderBottom: '1px solid #e2e8f0', textTransform: 'uppercase', letterSpacing: '.5px', textAlign: 'left', whiteSpace: 'nowrap' };
+  const TD: React.CSSProperties = { padding: '10px 14px', fontSize: 13, borderBottom: '1px solid #e2e8f0', verticalAlign: 'middle', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
   const SortIc = ({ k }: { k: typeof sortKey }) => {
     const active = sortKey === k;
     return (
@@ -2141,7 +2141,7 @@ function CampaignsTab({ contactId }: { contactId: string }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
         <div style={{ position: 'relative', minWidth: 200 }}>
           <Ic name="Search" size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', pointerEvents: 'none' }} />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search campaigns" style={{ paddingLeft: 28, paddingRight: 8, paddingTop: 7, paddingBottom: 7, borderRadius: 5, border: '1px solid #d1d5db', fontSize: 12, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif", width: '100%', background: '#fff' }} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search campaigns" style={{ paddingLeft: 28, paddingRight: 8, paddingTop: 7, paddingBottom: 7, borderRadius: 5, border: '1px solid #d4d4e8', fontSize: 12, outline: 'none', color: '#334155', fontFamily: "'Open Sans',sans-serif", width: '100%', background: '#fff' }} />
         </div>
         <div style={{ flex: 1 }} />
       </div>
@@ -2197,7 +2197,7 @@ function CampaignsTab({ contactId }: { contactId: string }) {
 // â”€â”€ Activity tab â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Table-layout port of crm/js/detail-page.jsx's activity tab
 // (line 733). 6 columns: Name / Action / Date / Subject /
-// Message / actions. Same TH/TD style tokens (BC2 #d5d9e2 outer
+// Message / actions. Same TH/TD style tokens (BC2 #d4d4e8 outer
 // border, 12px padding, sticky header, alternating row bg).
 // Search + action-type filter at the top.
 function ActivityTab({ activities }: { activities: ActivityRow[] }) {
@@ -2255,7 +2255,7 @@ function ActivityTab({ activities }: { activities: ActivityRow[] }) {
   const getIni = (n?: string): string =>
     n ? n.split(' ').map((w) => w[0] || '').join('').slice(0, 2).toUpperCase() : '?';
 
-  const BC2 = '#d5d9e2';
+  const BC2 = '#d4d4e8';
   const TH2: React.CSSProperties = {
     textAlign: 'left', padding: '12px 16px',
     fontSize: 11, fontWeight: 600, color: TXTSUB,
@@ -2265,10 +2265,10 @@ function ActivityTab({ activities }: { activities: ActivityRow[] }) {
   };
   const TD2: React.CSSProperties = {
     padding: '10px 16px', fontSize: 13, color: TXT,
-    boxShadow: 'inset 0 -1px 0 #e5e7eb', verticalAlign: 'middle',
+    boxShadow: 'inset 0 -1px 0 #e2e8f0', verticalAlign: 'middle',
   };
-  const tdFirst2 = { boxShadow: `inset 1px 0 0 ${BC2}, inset 0 -1px 0 #e5e7eb` };
-  const tdLast2  = { boxShadow: `inset -1px 0 0 ${BC2}, inset 0 -1px 0 #e5e7eb` };
+  const tdFirst2 = { boxShadow: `inset 1px 0 0 ${BC2}, inset 0 -1px 0 #e2e8f0` };
+  const tdLast2  = { boxShadow: `inset -1px 0 0 ${BC2}, inset 0 -1px 0 #e2e8f0` };
   const tdFirstL2 = { boxShadow: `inset 1px 0 0 ${BC2}, inset 0 -1px 0 ${BC2}`,  borderRadius: '0 0 0 8px' };
   const tdLastL2  = { boxShadow: `inset -1px 0 0 ${BC2}, inset 0 -1px 0 ${BC2}`, borderRadius: '0 0 8px 0' };
   const tdMidL2   = { boxShadow: `inset 0 -1px 0 ${BC2}` };
@@ -2298,7 +2298,7 @@ function ActivityTab({ activities }: { activities: ActivityRow[] }) {
         <div style={{ width: 220, display: 'flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', minHeight: 30, boxSizing: 'border-box' }}>
           <Ic name="Search" size={14} style={{ color: '#94a3b8', flexShrink: 0 }} />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Subject or Message"
-                 style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#1f2937', flex: 1, minWidth: 0 }} />
+                 style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#334155', flex: 1, minWidth: 0 }} />
           {search && (
             <div onClick={() => setSearch('')} style={{ cursor: 'pointer', color: '#94a3b8', display: 'flex', alignItems: 'center', padding: 2 }}>
               <Ic name="X" size={12} />
@@ -2543,8 +2543,8 @@ function TasksTab({ contactId, contactName, onToast }: { contactId: string; cont
     } catch (e) { onToast('Save failed: ' + (e instanceof Error ? e.message : '')); }
   };
 
-  const TH: React.CSSProperties = { padding: '10px 14px', fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.5px', background: '#eef1f6', borderBottom: '1px solid #e8eaef', whiteSpace: 'nowrap', textAlign: 'left' };
-  const TD: React.CSSProperties = { padding: '10px 14px', fontSize: 13, borderBottom: '1px solid #e8eaef', verticalAlign: 'middle', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+  const TH: React.CSSProperties = { padding: '10px 14px', fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.5px', background: '#eef1f6', borderBottom: '1px solid #e2e8f0', whiteSpace: 'nowrap', textAlign: 'left' };
+  const TD: React.CSSProperties = { padding: '10px 14px', fontSize: 13, borderBottom: '1px solid #e2e8f0', verticalAlign: 'middle', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
   const SortIc = ({ k }: { k: 'due' | 'status' }) => {
     const active = sortKey === k;
     return <span style={{ display: 'inline-flex', marginLeft: 3, color: active ? 'var(--primary)' : '#c0c8d4', verticalAlign: 'middle' }}><Ic name={active && sortDir === 'desc' ? 'ChevronDown' : 'ChevronUp'} size={11} /></span>;
@@ -2701,8 +2701,8 @@ function NotesTab({ contactId, contactName, onToast }: { contactId: string; cont
       return sortDesc ? -d : d;
     });
 
-  const TH: React.CSSProperties = { padding: '10px 14px', fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.5px', background: '#eef1f6', borderBottom: '1px solid #e8eaef', whiteSpace: 'nowrap', textAlign: 'left' };
-  const TD: React.CSSProperties = { padding: '10px 14px', fontSize: 13, borderBottom: '1px solid #e8eaef', verticalAlign: 'middle', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+  const TH: React.CSSProperties = { padding: '10px 14px', fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.5px', background: '#eef1f6', borderBottom: '1px solid #e2e8f0', whiteSpace: 'nowrap', textAlign: 'left' };
+  const TD: React.CSSProperties = { padding: '10px 14px', fontSize: 13, borderBottom: '1px solid #e2e8f0', verticalAlign: 'middle', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
   const inputWrap: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', height: 30, boxSizing: 'border-box', width: 220 };
 
   return (
@@ -2712,7 +2712,7 @@ function NotesTab({ contactId, contactName, onToast }: { contactId: string; cont
         <div style={inputWrap}>
           <Ic name="Search" size={13} style={{ color: '#94a3b8', flexShrink: 0 }} />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search notesâ€¦"
-            style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#1f2937', flex: 1, minWidth: 0, fontFamily: 'inherit' }} />
+            style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#334155', flex: 1, minWidth: 0, fontFamily: 'inherit' }} />
           {search && (
             <div onClick={() => setSearch('')} style={{ cursor: 'pointer', color: '#94a3b8', display: 'flex', alignItems: 'center', padding: 2 }}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
@@ -2807,7 +2807,7 @@ function EditableField({ label, value, adornment, onSave }: {
   };
   const cancel = () => { setDraft(value || ''); setEditing(false); };
   return (
-    <div className="dp-frow" style={{ display: 'flex', alignItems: 'center', borderBottom: '1px solid #e8eaef', padding: '10px 0' }}>
+    <div className="dp-frow" style={{ display: 'flex', alignItems: 'center', borderBottom: '1px solid #e2e8f0', padding: '10px 0' }}>
       <div className="dp-flbl" style={{ width: 120, fontSize: 10, fontWeight: 600, color: TXTSUB, textTransform: 'uppercase', letterSpacing: '.4px', flexShrink: 0 }}>{label}</div>
       <div className="dp-fval" style={{ flex: 1, fontSize: 13, color: value ? TXT : '#cbd5e1', display: 'flex', alignItems: 'center', gap: 8, cursor: 'text' }}
            onClick={() => { if (!editing) setEditing(true); }}>

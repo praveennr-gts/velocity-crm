@@ -1907,7 +1907,7 @@ function MusicSelect({value,tracks,onChange,audioMuted,onUnmute}){
                     <Ic name="ChevronDown" size={10} style={{color:"#64748b",transform:expanded?"rotate(0)":"rotate(-90deg)",transition:"transform .15s"}}/>
                     {g.label}
                   </span>
-                  <span style={{fontSize:10,color:"#475569",fontWeight:500}}>{g.tracks.length} {g.tracks.length===1?"Track":"Tracks"}</span>
+                  <span style={{fontSize:10,color:"#64748b",fontWeight:500}}>{g.tracks.length} {g.tracks.length===1?"Track":"Tracks"}</span>
                 </div>
                 {expanded&&g.tracks.map(t=>{
                   const selected=currentTrack&&currentTrack.id===t.id;
@@ -2120,7 +2120,7 @@ function VoiceSelect({value,voices,onChange,audioMuted,onUnmute,onAudition}){
                     <Ic name="ChevronDown" size={10} style={{color:"#64748b",transform:expanded?"rotate(0)":"rotate(-90deg)",transition:"transform .15s"}}/>
                     {g.label}
                   </span>
-                  <span style={{fontSize:10,color:"#475569",fontWeight:500}}>{g.voices.length} {g.voices.length===1?"Voice":"Voices"}</span>
+                  <span style={{fontSize:10,color:"#64748b",fontWeight:500}}>{g.voices.length} {g.voices.length===1?"Voice":"Voices"}</span>
                 </div>
                 {expanded&&g.voices.map(v=>{
                   const selected=value===v.value;
@@ -2797,7 +2797,7 @@ function DatePickerField({value,onChange,minDate}){
                     setText(fmtSocialDateDisplay(cellStr));
                     setOpen(false);
                   }}
-                  style={{margin:"0 auto",width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:isS?700:isT?700:500,color:isPast?"#475569":(isS?"#fff":isT?"#fff":"#cbd5e1"),background:isS?DT_BRAND:"transparent",border:isT&&!isS?"1.5px solid "+DT_BRAND:"1.5px solid transparent",boxSizing:"border-box",borderRadius:4,cursor:isPast?"not-allowed":"pointer",opacity:isPast?.4:1,transition:"background .12s"}}
+                  style={{margin:"0 auto",width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:isS?700:isT?700:500,color:isPast?"#64748b":(isS?"#fff":isT?"#fff":"#cbd5e1"),background:isS?DT_BRAND:"transparent",border:isT&&!isS?"1.5px solid "+DT_BRAND:"1.5px solid transparent",boxSizing:"border-box",borderRadius:4,cursor:isPast?"not-allowed":"pointer",opacity:isPast?.4:1,transition:"background .12s"}}
                   onMouseEnter={e=>{if(isPast||isS)return;e.currentTarget.style.background=DT_POP_HOVER;}}
                   onMouseLeave={e=>{if(isPast||isS)return;e.currentTarget.style.background="transparent";}}
                 >{d}</div>
@@ -5750,7 +5750,7 @@ function PhotoPickerModal({allPhotos,photoState,photoGrades,onTogglePhoto,onClos
             const atCap=includedSet.size>=MAX_POST_PHOTOS;
             const disabled=!sel&&atCap;
             return (
-              <div key={idx} onClick={()=>onTogglePhoto(idx)} style={{position:"relative",aspectRatio:"3 / 2",borderRadius:8,overflow:"hidden",cursor:disabled?"not-allowed":"pointer",border:sel?"2px solid #5a52e0":"2px solid transparent",transition:"border-color .15s, transform .15s, opacity .15s",opacity:disabled?.4:1}} onMouseEnter={e=>{if(disabled)return;e.currentTarget.style.transform="translateY(-2px)";if(!sel)e.currentTarget.style.borderColor="#475569";}} onMouseLeave={e=>{e.currentTarget.style.transform="";if(!sel)e.currentTarget.style.borderColor="transparent";}}>
+              <div key={idx} onClick={()=>onTogglePhoto(idx)} style={{position:"relative",aspectRatio:"3 / 2",borderRadius:8,overflow:"hidden",cursor:disabled?"not-allowed":"pointer",border:sel?"2px solid #5a52e0":"2px solid transparent",transition:"border-color .15s, transform .15s, opacity .15s",opacity:disabled?.4:1}} onMouseEnter={e=>{if(disabled)return;e.currentTarget.style.transform="translateY(-2px)";if(!sel)e.currentTarget.style.borderColor="#64748b";}} onMouseLeave={e=>{e.currentTarget.style.transform="";if(!sel)e.currentTarget.style.borderColor="transparent";}}>
                 <div style={{position:"absolute",inset:0,backgroundImage:`url("${src}")`,backgroundSize:"cover",backgroundPosition:"center"}}/>
                 {/* Selected: gold check mark badge top-right.
                     Unselected: dim overlay so the agent's eye is drawn
@@ -7600,7 +7600,7 @@ function PostCreatedSuccess({post,onClose}){
           letterSpacing:"-.01em",
         }}>{title}</h2>
         <p style={{
-          fontSize:13.5,color:"#475569",
+          fontSize:13.5,color:"#64748b",
           margin:0,lineHeight:1.5,
         }}>{subMsg}</p>
       </div>
@@ -8237,8 +8237,8 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
   // header bar pattern so the post detail panel reads as part of the
   // same UI family. Header bar = soft gray with an uppercase muted
   // label; body = white card with 1px border + subtle shadow.
-  const SC_CARD={background:"#fff",borderRadius:10,border:"1px solid #d5d9e2",overflow:"hidden"};
-  const SC_HDR ={display:"flex",alignItems:"center",justifyContent:"space-between",padding:"6px 16px",background:"#eef1f6",minHeight:42,boxSizing:"border-box",borderBottom:"1px solid #d5d9e2"};
+  const SC_CARD={background:"#fff",borderRadius:10,border:"1px solid #d4d4e8",overflow:"hidden"};
+  const SC_HDR ={display:"flex",alignItems:"center",justifyContent:"space-between",padding:"6px 16px",background:"#eef1f6",minHeight:42,boxSizing:"border-box",borderBottom:"1px solid #d4d4e8"};
   const SC_LBL ={fontSize:11,fontWeight:700,color:"#64748b",textTransform:"uppercase",letterSpacing:".5px"};
   const SC_BODY={padding:"14px 16px"};
   // Two-column zebra row — label left, value right. Matches the
@@ -8347,12 +8347,12 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
               modal width. Column B (flex:1 1 0) then absorbs whatever
               horizontal space remains, so there's NO light-gray gap
               between the black wrapper and the column-A right edge. */}
-          <div ref={detailColARef} style={{flex:"0 0 auto",background:"#f8fafc",display:"flex",alignItems:"center",justifyContent:"flex-start",minWidth:0,maxHeight:"calc(100vh - 130px)"}}>
+          <div ref={detailColARef} style={{flex:"0 0 auto",background:"#f9fafb",display:"flex",alignItems:"center",justifyContent:"flex-start",minWidth:0,maxHeight:"calc(100vh - 130px)"}}>
             {/* Black wrapper hugs the video with exactly 24px padding on
                 all four sides — display:inline-flex so the wrapper sizes
                 itself to (video + 48px) rather than stretching. The
                 marginLeft:20 creates the visible light-gray strip on the
-                LEFT (the column's #f8fafc background shows through the
+                LEFT (the column's #f9fafb background shows through the
                 margin) — 20px to match the 20px right-edge gutter of
                 column B's section cards, so the modal reads symmetric.
                 With the outer column also sized to its content, the
@@ -8489,7 +8489,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
               above/below the wrapper in column A. Card content overflows
               internally and scrolls. Before measurements arrive we fall
               back to flex:"1 1 0" so nothing jumps. */}
-          <div style={detailColAWidth?{flex:"0 0 auto",width:detailColAWidth,maxHeight:detailWrapperHeight?detailWrapperHeight+40:undefined,padding:20,display:"flex",flexDirection:"column",gap:20,minWidth:0,overflow:"auto",background:"#f8fafc"}:{flex:"1 1 0",padding:20,display:"flex",flexDirection:"column",gap:20,minWidth:0,overflow:"auto",background:"#f8fafc"}}>
+          <div style={detailColAWidth?{flex:"0 0 auto",width:detailColAWidth,maxHeight:detailWrapperHeight?detailWrapperHeight+40:undefined,padding:20,display:"flex",flexDirection:"column",gap:20,minWidth:0,overflow:"auto",background:"#f9fafb"}:{flex:"1 1 0",padding:20,display:"flex",flexDirection:"column",gap:20,minWidth:0,overflow:"auto",background:"#f9fafb"}}>
             {/* PUBLISHED — section title (state-aware) on the left.
                 The date/time previously centered here now lives in the
                 modal's purple header bar so the timestamp reads as
@@ -8843,9 +8843,9 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     return (
                       <div style={{borderTop:"1px solid #e2e8f0",marginTop:4,minHeight:STATS_BODY_MIN_H,display:"flex",alignItems:"center",justifyContent:"center"}}>
                         <button onClick={()=>handlePublishPlatforms(queued)} disabled={publishing||!hasVideo}
-                          style={{width:108,height:34,padding:0,fontSize:11,fontWeight:600,letterSpacing:".04em",border:"1px solid #b0b8c4",borderRadius:5,background:"#f8f9fb",color:"#a0a8b8",cursor:publishing?"wait":"pointer",opacity:publishing?.7:1,display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,transition:"all .15s",textTransform:"uppercase"}}
+                          style={{width:108,height:34,padding:0,fontSize:11,fontWeight:600,letterSpacing:".04em",border:"1px solid #b0b8c4",borderRadius:5,background:"#f9fafb",color:"#a0a8b8",cursor:publishing?"wait":"pointer",opacity:publishing?.7:1,display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,transition:"all .15s",textTransform:"uppercase"}}
                           onMouseEnter={e=>{if(publishing)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";}}
-                          onMouseLeave={e=>{e.currentTarget.style.background="#f8f9fb";e.currentTarget.style.color="#a0a8b8";e.currentTarget.style.borderColor="#b0b8c4";}}>
+                          onMouseLeave={e=>{e.currentTarget.style.background="#f9fafb";e.currentTarget.style.color="#a0a8b8";e.currentTarget.style.borderColor="#b0b8c4";}}>
                           {/* Just "POST" — the selected (full-color) tiles +
                               the "Post to {platform}" tooltip the agent saw on
                               selection already make the targets clear, so the
@@ -8932,9 +8932,9 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                   return (
                     <div style={{borderTop:"1px solid #e2e8f0",marginTop:4,minHeight:STATS_BODY_MIN_H,display:"flex",alignItems:"center",justifyContent:"center"}}>
                       <button onClick={()=>handlePublishSinglePlatform(activePl)} disabled={publishing||!hasVideo}
-                        style={{width:160,height:34,padding:0,fontSize:11,fontWeight:600,letterSpacing:".04em",border:"1px solid #b0b8c4",borderRadius:5,background:"#f8f9fb",color:"#a0a8b8",cursor:publishing?"wait":"pointer",opacity:publishing?.7:1,display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,transition:"all .15s",textTransform:"uppercase"}}
+                        style={{width:160,height:34,padding:0,fontSize:11,fontWeight:600,letterSpacing:".04em",border:"1px solid #b0b8c4",borderRadius:5,background:"#f9fafb",color:"#a0a8b8",cursor:publishing?"wait":"pointer",opacity:publishing?.7:1,display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,transition:"all .15s",textTransform:"uppercase"}}
                         onMouseEnter={e=>{if(publishing)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";}}
-                        onMouseLeave={e=>{e.currentTarget.style.background="#f8f9fb";e.currentTarget.style.color="#a0a8b8";e.currentTarget.style.borderColor="#b0b8c4";}}>
+                        onMouseLeave={e=>{e.currentTarget.style.background="#f9fafb";e.currentTarget.style.color="#a0a8b8";e.currentTarget.style.borderColor="#b0b8c4";}}>
                         <Ic name="Send" size={11}/> Post to {platformLabel}
                       </button>
                     </div>
@@ -9098,13 +9098,13 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
             // it doesn't shout from the resting bar but still reads as
             // destructive when the agent reaches for it.
             // Mirrors the Call modal's footer button exactly:
-            // 34px tall, #b0b8c4 border, #f8f9fb bg, #a0a8b8 text,
+            // 34px tall, #b0b8c4 border, #f9fafb bg, #a0a8b8 text,
             // 11px uppercase 600 weight, .04em letter-spacing. Brand
             // indigo on hover. Width is fixed at 120 so all buttons
             // are identical regardless of label length.
-            const footBtn={width:120,height:34,padding:0,fontSize:11,fontWeight:600,letterSpacing:".04em",border:"1px solid #b0b8c4",borderRadius:5,background:"#f8f9fb",color:"#a0a8b8",cursor:"pointer",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,transition:"all .15s",textTransform:"uppercase"};
+            const footBtn={width:120,height:34,padding:0,fontSize:11,fontWeight:600,letterSpacing:".04em",border:"1px solid #b0b8c4",borderRadius:5,background:"#f9fafb",color:"#a0a8b8",cursor:"pointer",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6,transition:"all .15s",textTransform:"uppercase"};
             const onEnter=(e)=>{e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";};
-            const onLeave=(e)=>{e.currentTarget.style.background="#f8f9fb";e.currentTarget.style.color="#a0a8b8";e.currentTarget.style.borderColor="#b0b8c4";};
+            const onLeave=(e)=>{e.currentTarget.style.background="#f9fafb";e.currentTarget.style.color="#a0a8b8";e.currentTarget.style.borderColor="#b0b8c4";};
             const onEnterDanger=(e)=>{e.currentTarget.style.background="#dc2626";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#dc2626";};
             return (
               <>
@@ -9189,7 +9189,7 @@ function PostDetailPanel({post,listings,onClose,onEdit,onDuplicate,onDelete,onRe
                     <button onClick={handlePublishNow} disabled={isBusy}
                       style={{...footBtn,cursor:isBusy?"wait":"pointer",opacity:isBusy?.7:1}}
                       onMouseEnter={e=>{if(isBusy)return;e.currentTarget.style.background="#5a52e0";e.currentTarget.style.color="#fff";e.currentTarget.style.borderColor="#5a52e0";}}
-                      onMouseLeave={e=>{if(isBusy)return;e.currentTarget.style.background="#f8f9fb";e.currentTarget.style.color="#a0a8b8";e.currentTarget.style.borderColor="#b0b8c4";}}>
+                      onMouseLeave={e=>{if(isBusy)return;e.currentTarget.style.background="#f9fafb";e.currentTarget.style.color="#a0a8b8";e.currentTarget.style.borderColor="#b0b8c4";}}>
                       {isBusy?(
                         <span style={{display:"inline-flex",alignItems:"center",gap:6,color:"#5a52e0"}}>
                           <span className="v-spin" style={{width:11,height:11,border:"2px solid #c4b5fd",borderTopColor:"#5a52e0",borderRadius:"50%",display:"inline-block"}}/>
@@ -9373,7 +9373,7 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
         </div>
         {/* Platform tabs */}
         {postedPlatforms.length>1&&(
-          <div style={{display:"flex",gap:0,borderBottom:"1px solid #e5e7eb",background:"#fafafa"}}>
+          <div style={{display:"flex",gap:0,borderBottom:"1px solid #e2e8f0",background:"#fafafa"}}>
             {postedPlatforms.map(pl=>{
               const isActive=pl===activePlatform;
               const plTint=PLATFORM_TINT[pl];
@@ -9390,7 +9390,7 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
           </div>
         )}
         {/* Body */}
-        <div style={{flex:"1 1 auto",overflow:"auto",padding:"22px 24px",background:"#f8fafc"}}>
+        <div style={{flex:"1 1 auto",overflow:"auto",padding:"22px 24px",background:"#f9fafb"}}>
           {loading?(
             <div style={{padding:60,textAlign:"center",color:"#94a3b8",fontSize:13}}>Loading analytics…</div>
           ):error?(
@@ -9398,7 +9398,7 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
           ):kpiSpec.length===0?(
             <div style={{padding:60,textAlign:"center",color:"#94a3b8",fontSize:13,lineHeight:1.6}}>
               <div style={{fontSize:32,marginBottom:8}}>📊</div>
-              <div style={{fontWeight:600,color:"#475569",marginBottom:4}}>Analytics coming soon for this platform</div>
+              <div style={{fontWeight:600,color:"#64748b",marginBottom:4}}>Analytics coming soon for this platform</div>
               <div>TikTok insights are pulled via a separate API that's part of our Tier 2 build.</div>
             </div>
           ):(
@@ -9408,7 +9408,7 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                 {kpiSpec.map(k=>{
                   const v=headlineByMetric.get(k.key);
                   return (
-                    <div key={k.key} style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"14px 16px",boxShadow:"0 1px 2px rgba(15,23,42,.04)"}}>
+                    <div key={k.key} style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:10,padding:"14px 16px",boxShadow:"0 1px 2px rgba(15,23,42,.04)"}}>
                       <div style={{fontSize:11,fontWeight:600,color:"#94a3b8",textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>{k.label}</div>
                       <div style={{fontSize:24,fontWeight:700,color:"#0f172a",lineHeight:1.1}}>{fmtCount(v)}</div>
                       {k.sub&&<div style={{fontSize:10.5,color:"#94a3b8",marginTop:4}}>{k.sub}</div>}
@@ -9418,12 +9418,12 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
               </div>
               {/* Engagement rate + Peak time row */}
               <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
-                <div style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 18px"}}>
+                <div style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:10,padding:"16px 18px"}}>
                   <div style={{fontSize:11,fontWeight:600,color:"#94a3b8",textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>Engagement Rate</div>
                   <div style={{fontSize:28,fontWeight:700,color:tint,lineHeight:1.1}}>{engagementRate==null?"—":engagementRate.toFixed(2)+"%"}</div>
                   <div style={{fontSize:11,color:"#94a3b8",marginTop:6,lineHeight:1.4}}>Engagements ÷ reach. Industry benchmark: 1–3% is solid, 3–6% is strong, &gt;6% is exceptional.</div>
                 </div>
-                <div style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 18px"}}>
+                <div style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:10,padding:"16px 18px"}}>
                   <div style={{fontSize:11,fontWeight:600,color:"#94a3b8",textTransform:"uppercase",letterSpacing:".4px",marginBottom:6}}>Peak Engagement</div>
                   {(()=>{
                     // Find the hour with the most-recent delta peak across
@@ -9448,7 +9448,7 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                 </div>
               </div>
               {/* Time-series chart */}
-              <div style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 18px"}}>
+              <div style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:10,padding:"16px 18px"}}>
                 <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
                   <div style={{fontSize:13,fontWeight:700,color:"#0f172a"}}>Engagement over time</div>
                   <div style={{display:"inline-flex",gap:12,fontSize:11,color:"#64748b"}}>
@@ -9502,7 +9502,7 @@ function AnalyticsModal({post,platforms,statusFor,onClose}){
                       {/* Gridlines */}
                       {yTicks.map((v,i)=>(
                         <g key={i}>
-                          <line x1={PAD.l} y1={sy(v)} x2={W-PAD.r} y2={sy(v)} stroke="#e5e7eb" strokeWidth="1"/>
+                          <line x1={PAD.l} y1={sy(v)} x2={W-PAD.r} y2={sy(v)} stroke="#e2e8f0" strokeWidth="1"/>
                           <text x={PAD.l-6} y={sy(v)+4} fill="#94a3b8" fontSize="10" textAnchor="end" fontFamily="inherit">{fmtCount(v)}</text>
                         </g>
                       ))}
@@ -9946,13 +9946,13 @@ function SocialPerformanceReport({onClose,currentPostId,currentListingId,current
           </div>
         </div>
         {/* Body */}
-        <div style={{flex:"1 1 auto",overflow:"auto",padding:"22px 24px",background:"#f8fafc"}}>
+        <div style={{flex:"1 1 auto",overflow:"auto",padding:"22px 24px",background:"#f9fafb"}}>
           {!allLoaded&&!anyData?(
             <div style={{padding:60,textAlign:"center",color:"#94a3b8",fontSize:13}}>Loading analytics…</div>
           ):allLoaded&&!anyData?(
             <div style={{padding:60,textAlign:"center",color:"#94a3b8",fontSize:13,lineHeight:1.6}}>
               <div style={{fontSize:32,marginBottom:8}}>📊</div>
-              <div style={{fontWeight:600,color:"#475569",marginBottom:4}}>No performance data yet</div>
+              <div style={{fontWeight:600,color:"#64748b",marginBottom:4}}>No performance data yet</div>
               <div>Insights are pulled hourly after a post publishes and accumulate over time. Publish a few posts and check back.</div>
             </div>
           ):(
@@ -9963,7 +9963,7 @@ function SocialPerformanceReport({onClose,currentPostId,currentListingId,current
                 const rows=leaderboard?.leaderboard||[];
                 if(rows.length===0)return null;
                 return (
-                  <div style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 18px"}}>
+                  <div style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:10,padding:"16px 18px"}}>
                     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
                       <div style={{fontSize:13,fontWeight:700,color:"#0f172a"}}>Top performers</div>
                       <div style={{fontSize:10.5,color:"#94a3b8"}}>Your top {rows.length} posts by engagement rate · {window_==="7d"?"last 7 days":window_==="30d"?"last 30 days":window_==="90d"?"last 90 days":"last 24 hours"}</div>
@@ -9974,7 +9974,7 @@ function SocialPerformanceReport({onClose,currentPostId,currentListingId,current
                         const PLAT={instagram:{c:"#e1306c",l:"IG"},facebook:{c:"#1877f2",l:"FB"},tiktok:{c:"#000",l:"TT"}};
                         const pl=PLAT[r.platform]||{c:"#94a3b8",l:r.platform};
                         return (
-                          <div key={r.postId+r.platform} style={{display:"grid",gridTemplateColumns:"auto 36px 1fr auto auto",alignItems:"center",gap:12,padding:"10px 12px",borderRadius:8,background:isCurrent?"rgba(90,82,224,.08)":"#f8fafc",border:isCurrent?"1px solid #c7d2fe":"1px solid transparent",transition:"background .15s"}}>
+                          <div key={r.postId+r.platform} style={{display:"grid",gridTemplateColumns:"auto 36px 1fr auto auto",alignItems:"center",gap:12,padding:"10px 12px",borderRadius:8,background:isCurrent?"rgba(90,82,224,.08)":"#f9fafb",border:isCurrent?"1px solid #c7d2fe":"1px solid transparent",transition:"background .15s"}}>
                             <div style={{fontSize:13,fontWeight:700,color:isCurrent?"#5a52e0":"#64748b",width:18,textAlign:"center"}}>{r.rank}</div>
                             <div style={{width:36,height:36,borderRadius:6,overflow:"hidden",background:"#1c2740",backgroundImage:r.primaryPhoto?`url("${r.primaryPhoto}")`:"none",backgroundSize:"cover",backgroundPosition:"center"}}/>
                             <div style={{minWidth:0,overflow:"hidden"}}>
@@ -10005,7 +10005,7 @@ function SocialPerformanceReport({onClose,currentPostId,currentListingId,current
                 const rows=listingsRanking?.listings||[];
                 if(rows.length===0)return null;
                 return (
-                  <div style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 18px"}}>
+                  <div style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:10,padding:"16px 18px"}}>
                     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
                       <div style={{fontSize:13,fontWeight:700,color:"#0f172a"}}>Top listings</div>
                       <div style={{fontSize:10.5,color:"#94a3b8"}}>By total engagement across all posts for the listing</div>
@@ -10014,7 +10014,7 @@ function SocialPerformanceReport({onClose,currentPostId,currentListingId,current
                       {rows.map((r,i)=>{
                         const isCurrent=currentListingId&&r.listingId===currentListingId;
                         return (
-                          <div key={r.listingId} style={{display:"grid",gridTemplateColumns:"auto 36px 1fr auto auto",alignItems:"center",gap:12,padding:"10px 12px",borderRadius:8,background:isCurrent?"rgba(90,82,224,.08)":"#f8fafc",border:isCurrent?"1px solid #c7d2fe":"1px solid transparent"}}>
+                          <div key={r.listingId} style={{display:"grid",gridTemplateColumns:"auto 36px 1fr auto auto",alignItems:"center",gap:12,padding:"10px 12px",borderRadius:8,background:isCurrent?"rgba(90,82,224,.08)":"#f9fafb",border:isCurrent?"1px solid #c7d2fe":"1px solid transparent"}}>
                             <div style={{fontSize:13,fontWeight:700,color:isCurrent?"#5a52e0":"#64748b",width:18,textAlign:"center"}}>{i+1}</div>
                             <div style={{width:36,height:36,borderRadius:6,overflow:"hidden",background:"#1c2740",backgroundImage:r.primaryPhoto?`url("${r.primaryPhoto}")`:"none",backgroundSize:"cover",backgroundPosition:"center"}}/>
                             <div style={{minWidth:0,overflow:"hidden"}}>
@@ -10047,7 +10047,7 @@ function SocialPerformanceReport({onClose,currentPostId,currentListingId,current
                 const re=/#([a-z0-9_]+)/g;
                 while((m=re.exec(cap))!==null){currentTags.add(m[1]);}
                 return (
-                  <div style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 18px"}}>
+                  <div style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:10,padding:"16px 18px"}}>
                     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
                       <div style={{fontSize:13,fontWeight:700,color:"#0f172a"}}>Top hashtags</div>
                       <div style={{fontSize:10.5,color:"#94a3b8"}}>Hashtags ranked by average reach across the posts that used them</div>
@@ -10056,7 +10056,7 @@ function SocialPerformanceReport({onClose,currentPostId,currentListingId,current
                       {rows.map(r=>{
                         const inCurrent=currentTags.has(r.tag);
                         return (
-                          <div key={r.tag} style={{display:"inline-flex",alignItems:"center",gap:8,padding:"8px 12px",borderRadius:8,background:inCurrent?"rgba(90,82,224,.08)":"#f8fafc",border:inCurrent?"1px solid #c7d2fe":"1px solid #e5e7eb"}}>
+                          <div key={r.tag} style={{display:"inline-flex",alignItems:"center",gap:8,padding:"8px 12px",borderRadius:8,background:inCurrent?"rgba(90,82,224,.08)":"#f9fafb",border:inCurrent?"1px solid #c7d2fe":"1px solid #e2e8f0"}}>
                             <span style={{fontSize:12.5,fontWeight:700,color:inCurrent?"#5a52e0":"#0f172a"}}>#{r.tag}</span>
                             <span style={{fontSize:10.5,color:"#94a3b8"}}>{fmtCount(r.avgReach)} avg reach · {r.avgEngagementRate.toFixed(1)}% rate · {r.postCount} {r.postCount===1?"post":"posts"}</span>
                             {inCurrent&&<span style={{fontSize:9,fontWeight:700,color:"#5a52e0",letterSpacing:".3px",textTransform:"uppercase",padding:"2px 6px",background:"rgba(90,82,224,.12)",borderRadius:4}}>In this post</span>}
@@ -10083,18 +10083,18 @@ function SocialPerformanceReport({onClose,currentPostId,currentListingId,current
                 const peakValue=timingData.peakValue;
                 const fmtHour=(h)=>{const m=h%12;return (m===0?12:m)+(h<12?"a":"p");};
                 const cellColor=(v)=>{
-                  if(v===0)return"#f8fafc";
+                  if(v===0)return"#f9fafb";
                   const t=Math.pow(v/maxV,0.5);
                   const lightness=Math.round(96-t*46);
                   return `hsl(244, 70%, ${lightness}%)`;
                 };
                 return (
-                  <div style={{background:"#fff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 18px"}}>
+                  <div style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:10,padding:"16px 18px"}}>
                     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:6}}>
                       <div style={{fontSize:13,fontWeight:700,color:"#0f172a"}}>When your audience engages</div>
                       <div style={{fontSize:10.5,color:"#94a3b8"}}>Day × hour · darker = more engagement</div>
                     </div>
-                    <div style={{fontSize:11.5,color:"#475569",marginBottom:14,lineHeight:1.5}}>
+                    <div style={{fontSize:11.5,color:"#64748b",marginBottom:14,lineHeight:1.5}}>
                       Peak activity: <span style={{fontWeight:700,color:"#5a52e0"}}>{DAYS[peakDow]} at {fmtHour(peakHour)}</span>{" "}— {fmtCount(peakValue)} engagements happened in that window. Schedule new posts a couple hours before this for your best shot at the wave.
                     </div>
                     <div style={{display:"grid",gridTemplateColumns:"34px repeat(24, 1fr)",gap:2,fontSize:9}}>
@@ -10216,9 +10216,9 @@ function SocialPostFilters({statusFilter,onStatusChange,query,onQueryChange,coun
       </div>
         {onOpenReport&&(
           <button onClick={onOpenReport} title="Open the cross-post performance report"
-            style={{display:"inline-flex",alignItems:"center",gap:7,padding:"7px 14px",fontSize:12,fontWeight:600,letterSpacing:".02em",border:"1px solid #d6d9e0",borderRadius:20,background:"#fff",color:"#475569",cursor:"pointer",whiteSpace:"nowrap",flex:"0 0 auto",transition:"all .15s"}}
+            style={{display:"inline-flex",alignItems:"center",gap:7,padding:"7px 14px",fontSize:12,fontWeight:600,letterSpacing:".02em",border:"1px solid #d6d9e0",borderRadius:20,background:"#fff",color:"#64748b",cursor:"pointer",whiteSpace:"nowrap",flex:"0 0 auto",transition:"all .15s"}}
             onMouseEnter={e=>{e.currentTarget.style.borderColor="#5a52e0";e.currentTarget.style.color="#5a52e0";}}
-            onMouseLeave={e=>{e.currentTarget.style.borderColor="#d6d9e0";e.currentTarget.style.color="#475569";}}>
+            onMouseLeave={e=>{e.currentTarget.style.borderColor="#d6d9e0";e.currentTarget.style.color="#64748b";}}>
             <Ic name="Signal" size={13}/> Performance
           </button>
         )}
@@ -10752,7 +10752,7 @@ function SocialMarketingPage({listings,agent,setToast}){
   },[recent]);
 
   return (
-    <div style={{flex:1,padding:"36px 36px 60px",background:"#f8fafc",minHeight:0,overflow:"auto"}}>
+    <div style={{flex:1,padding:"36px 36px 60px",background:"#f9fafb",minHeight:0,overflow:"auto"}}>
       {/* Hero band — product title, headline, action row */}
       <div style={{borderRadius:16,padding:"28px 36px 30px",background:"linear-gradient(135deg, #5a52e0 0%, #8b5cf6 60%, #6366f1 100%)",color:"#fff",position:"relative",overflow:"hidden",boxShadow:"0 12px 40px rgba(90,82,224,.25)"}}>
         <div style={{position:"absolute",inset:0,backgroundImage:"radial-gradient(circle at 80% 20%, rgba(244,189,88,.18), transparent 50%), radial-gradient(circle at 10% 90%, rgba(255,255,255,.12), transparent 40%)",pointerEvents:"none"}}/>

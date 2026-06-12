@@ -527,9 +527,9 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
   //    bar, TD cell padding, rounded corners on first+last cells of the
   //    header and last row). Kept inline here so the file doesn't need
   //    to depend on contacts-page.jsx internals.
-  const BC="#d5d9e2";
+  const BC="#d4d4e8";
   const TH={textAlign:"left" as const,padding:`12px 14px`,fontSize:11,fontWeight:600,color:TXTSUB,textTransform:"uppercase" as const,letterSpacing:.5,background:"#eef1f6",position:"sticky" as const,top:0,zIndex:10,boxShadow:`inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}`};
-  const TD={padding:`12.5px 14px`,fontSize:13,color:TXT,boxShadow:`inset 0 -1px 0 #e5e7eb`};
+  const TD={padding:`12.5px 14px`,fontSize:13,color:TXT,boxShadow:`inset 0 -1px 0 #e2e8f0`};
   // "All selected" spans the full filtered set (every page), not just the
   // current page — the header checkbox selects/clears all messages.
   const allSel=filtered.length>0&&filtered.every(m=>sel.has(m.id));
@@ -654,8 +654,8 @@ function InboxPage({contacts,activities,inbox,setInbox,onViewContact,setActiviti
           {pg.length===0&&<tr><td colSpan={8} style={{...TD,padding:48,textAlign:"center",color:"#94a3b8",boxShadow:`inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`,borderRadius:"0 0 8px 8px"}}>No messages match the current filter.</td></tr>}
           {pg.map((m,i)=>{
             const isLast=i===pg.length-1;
-            const tdFirst={boxShadow:`inset 1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb`};
-            const tdLast={boxShadow:`inset -1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb`};
+            const tdFirst={boxShadow:`inset 1px 0 0 ${BC}, inset 0 -1px 0 #e2e8f0`};
+            const tdLast={boxShadow:`inset -1px 0 0 ${BC}, inset 0 -1px 0 #e2e8f0`};
             const tdFirstL={boxShadow:`inset 1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`,borderRadius:"0 0 0 8px"};
             const tdLastL={boxShadow:`inset -1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`,borderRadius:"0 0 8px 0"};
             const tdMidL={boxShadow:`inset 0 -1px 0 ${BC}`};

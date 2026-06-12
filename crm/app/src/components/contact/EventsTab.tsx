@@ -181,7 +181,7 @@ export default function EventsTab({ contact, thisActs, onToast, onAfterMutate }:
 
   // Light header / card tokens — match the other detail tabs (ActivityTab) so
   // the Events tab integrates with the rest of the app.
-  const hdrBar: CSSProperties = { background: '#f8fafc', color: TXTNAME, padding: '0 14px', height: 42, display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', borderBottom: '1px solid #e2e8f0', flexShrink: 0, boxSizing: 'border-box' };
+  const hdrBar: CSSProperties = { background: '#f9fafb', color: TXTNAME, padding: '0 14px', height: 42, display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', borderBottom: '1px solid #e2e8f0', flexShrink: 0, boxSizing: 'border-box' };
   const navBtn: CSSProperties = { background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: 4, transition: 'color .15s' };
   const card: CSSProperties = { flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' };
   const selBg = 'var(--primary)';
@@ -263,7 +263,7 @@ export default function EventsTab({ contact, thisActs, onToast, onAfterMutate }:
       <div style={{ padding: '20px 28px', display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
         <div style={inputWrap}>
           <Ic name="Search" size={14} style={{ color: '#94a3b8', flexShrink: 0 }} />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Activity, listing…" style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#1f2937', flex: 1, minWidth: 0, fontFamily: 'inherit' }} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Activity, listing…" style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: '#334155', flex: 1, minWidth: 0, fontFamily: 'inherit' }} />
           {search && <div onClick={() => setSearch('')} style={{ cursor: 'pointer', color: '#94a3b8', display: 'flex', alignItems: 'center', padding: 2 }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg></div>}
         </div>
         <div style={{ flex: 1 }} />
@@ -283,7 +283,7 @@ export default function EventsTab({ contact, thisActs, onToast, onAfterMutate }:
             <button onClick={nextMonth} style={navBtn} onMouseEnter={(e) => navHover(e, true)} onMouseLeave={(e) => navHover(e, false)}><Ic name="ChevronRight" size={16} /></button>
           </div>
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', background: '#f8fafc', color: TXTSUB, fontSize: 11, fontWeight: 600, letterSpacing: '.5px', textTransform: 'uppercase', boxShadow: 'inset 0 -1px 0 #e2e8f0' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', background: '#f9fafb', color: TXTSUB, fontSize: 11, fontWeight: 600, letterSpacing: '.5px', textTransform: 'uppercase', boxShadow: 'inset 0 -1px 0 #e2e8f0' }}>
               {DAYS.map((d) => <div key={d} style={{ padding: '9px 0', textAlign: 'center' }}>{d}</div>)}
             </div>
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
@@ -330,7 +330,7 @@ export default function EventsTab({ contact, thisActs, onToast, onAfterMutate }:
                 const hov = hovRow === i;
                 return (
                   <div key={ev.id + '-' + ev.source} onClick={() => openEdit(ev)} onMouseEnter={() => setHovRow(i)} onMouseLeave={() => setHovRow(-1)}
-                    style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px 10px 16px', borderTop: i > 0 ? '1px solid #f1f5f9' : 'none', cursor: 'pointer', background: hov ? '#f8fafc' : '#fff', opacity: isThis ? 1 : 0.92 }}>
+                    style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px 10px 16px', borderTop: i > 0 ? '1px solid #f1f5f9' : 'none', cursor: 'pointer', background: hov ? '#f9fafb' : '#fff', opacity: isThis ? 1 : 0.92 }}>
                     <div style={{ width: 32, height: 32, borderRadius: 8, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: isThis ? '#eef0ff' : '#f1f5f9', color: isThis ? 'var(--primary)' : '#94a3b8' }}>
                       <ActIc type={ev.icon} size={15} />
                     </div>

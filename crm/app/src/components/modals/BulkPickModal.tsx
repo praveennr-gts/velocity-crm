@@ -62,13 +62,13 @@ export default function BulkPickModal({
   const btnStyle: React.CSSProperties = {
     minWidth: 80, padding: '9px 18px', borderRadius: 6, boxSizing: 'border-box',
     display: 'inline-flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1,
-    border: '1px solid #d5d9e2', background: '#fff', fontSize: 11, fontWeight: 700,
+    border: '1px solid #d4d4e8', background: '#fff', fontSize: 11, fontWeight: 700,
     letterSpacing: '.04em', textTransform: 'uppercase',
     color: has ? '#a0a8b8' : '#c0c8d4', cursor: has ? 'pointer' : 'default',
     fontFamily: "'Open Sans',sans-serif", transition: 'all .15s',
   };
   const overIn = (e: React.MouseEvent<HTMLButtonElement>) => { if (has) { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; } };
-  const overOut = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = has ? '#a0a8b8' : '#c0c8d4'; e.currentTarget.style.borderColor = '#d5d9e2'; };
+  const overOut = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = has ? '#a0a8b8' : '#c0c8d4'; e.currentTarget.style.borderColor = '#d4d4e8'; };
 
   const noun = pluralNoun || title;
   let confirm: { title: string; message: string; onConfirm: () => void } | null = null;

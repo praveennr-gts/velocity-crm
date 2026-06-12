@@ -85,7 +85,7 @@ export function StatusFilter({ selected, onChange }: { selected: string[]; onCha
         <div className="fmenu">
           <div className="fmenu-scroll" ref={scrollRef}>
             {/* Quick preset: one click selects the four active stages. */}
-            <div className="fopt" onClick={pickActive} style={{ borderBottom: '1px solid #e8eaef' }}>
+            <div className="fopt" onClick={pickActive} style={{ borderBottom: '1px solid #e2e8f0' }}>
               <div className="fchk">{isActiveClients && CHKSVG}</div>
               <Ic name="TabUser" size={12} style={{ color: 'var(--icon-indigo)', flexShrink: 0 }} />
               <span style={{ color: isActiveClients ? TXTNAME : TXT, fontWeight: isActiveClients ? 600 : 500 }}>Active Clients</span>

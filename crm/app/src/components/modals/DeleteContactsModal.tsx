@@ -55,7 +55,7 @@ export default function DeleteContactsModal({ contactCount, groupCount, onDelete
 
   const btn: React.CSSProperties = {
     height: 32, width: 72, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-    border: '1px solid #d5d9e2', background: '#fff', fontSize: 12, fontWeight: 600, color: '#a0a8b8',
+    border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#a0a8b8',
     cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s',
   };
   const tabs: Array<{ key: 'contacts' | 'groups'; label: string; icon: 'TabUser' | 'TabGroup' }> = [
@@ -89,8 +89,8 @@ export default function DeleteContactsModal({ contactCount, groupCount, onDelete
           <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>{note}</div>
         </div>
         <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-          <button style={btn} onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d5d9e2'; }} onClick={onClose}>No</button>
-          <button style={btn} onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--danger)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--danger)'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d5d9e2'; }} onClick={onYes}>Yes</button>
+          <button style={btn} onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; }} onClick={onClose}>No</button>
+          <button style={btn} onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--danger)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--danger)'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; }} onClick={onYes}>Yes</button>
         </div>
       </div>
     </div>

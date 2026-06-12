@@ -369,8 +369,8 @@ export default function InboxSection({
               }}>Inbox Empty</td></tr>
             ) : visibleRows.map(({ item, c }, i) => {
               const isLast = i === visibleRows.length - 1 && !hasFooter;
-              const tdFirst  = { boxShadow: `inset 1px 0 0 ${DB_BC}, inset 0 -1px 0 #e5e7eb` };
-              const tdLast   = { boxShadow: `inset -1px 0 0 ${DB_BC}, inset 0 -1px 0 #e5e7eb` };
+              const tdFirst  = { boxShadow: `inset 1px 0 0 ${DB_BC}, inset 0 -1px 0 #e2e8f0` };
+              const tdLast   = { boxShadow: `inset -1px 0 0 ${DB_BC}, inset 0 -1px 0 #e2e8f0` };
               const tdFirstL = { boxShadow: `inset 1px 0 0 ${DB_BC}, inset 0 -1px 0 ${DB_BC}`,  borderRadius: '0 0 0 8px' };
               const tdLastL  = { boxShadow: `inset -1px 0 0 ${DB_BC}, inset 0 -1px 0 ${DB_BC}`, borderRadius: '0 0 8px 0' };
               const tdMidL   = { boxShadow: `inset 0 -1px 0 ${DB_BC}` };
@@ -469,7 +469,7 @@ export default function InboxSection({
       {hasFooter && (
         <button ref={chevronRef} onClick={togglePin} aria-label={expanded ? 'Show less' : 'Show more'} style={{
           width: '100%', background: '#eef1f6', border: 'none',
-          borderTop: '1px solid #e5e7eb', borderBottom: `1px solid ${DB_BC}`,
+          borderTop: '1px solid #e2e8f0', borderBottom: `1px solid ${DB_BC}`,
           boxShadow: `inset 1px 0 0 ${DB_BC}, inset -1px 0 0 ${DB_BC}`,
           padding: '7px 0', cursor: 'pointer',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
