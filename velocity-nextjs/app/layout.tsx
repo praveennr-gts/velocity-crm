@@ -64,6 +64,8 @@ export default async function RootLayout({
 			<Script src="/oauth/config.js" strategy="afterInteractive" />
 			<Script src="/oauth/gmail.js" strategy="afterInteractive" />
 			<Script src="/oauth/outlook.js" strategy="afterInteractive" />
+			<Script src="/oauth/google-calendar.js" strategy="afterInteractive" />
+			<Script src="/oauth/outlook-calendar.js" strategy="afterInteractive" />
 			<Script src="/oauth/email-provider.js" strategy="afterInteractive" />
 			</body>
 		</html>

@@ -67,6 +67,7 @@ import { TXT, TXTSUB, TXTNAME, STATUSES, ACTIVE_STATUSES, TYPES, COL_PAD, ACT_TY
 import { fmtD, daysSince, snapScore } from '@/lib/crm/helpers';
 import { useDrop } from '@/lib/crm/useDrop';
 import { vApi, vDotnetApi } from '@/lib/crm/client';
+import { pushActivityCreate, type CalActivityish } from '@/lib/crm/calendarSync';
 import { useProvider } from '@/store/provider';
 import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_SYNC_CONTACTS, SEED_DISMISSED_CONTACTS } from '@/lib/crm/seedData';
 import type { ContactRow, ActivityMap, ActivityRow } from '@/components/crm/dashboard/ScheduleSection';
@@ -514,8 +515,13 @@ export default function Contacts() {
     setExtraActivities((p) => [rec, ...p]);
     setToastMsg(`${rec.t} ${(rec.sub || '').toLowerCase()} — logged`);
     try {
-      await vApi.createActivity(rec);
+      const created = await vApi.createActivity(rec);
       setExtraActivities((p) => p.filter((a) => a.id !== rec.id));
+      // Best-effort calendar push (planned Call/Tour/Meeting/Task).
+      void pushActivityCreate(
+        { ...rec, id: (created as { id?: string })?.id ?? rec.id } as CalActivityish,
+        contacts.find((cc) => cc.id === rec.cid) ?? null,
+      ).then((note) => { if (note) setToastMsg(note); });
       // When a Task activity is logged from the contacts page, also write it
       // to the .NET tasks table so it appears in the Tasks tab on contact detail.
       if (rec.t === 'Task' && rec.cid) {

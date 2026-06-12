@@ -149,6 +149,57 @@ const emailProvider = {
     throw new Error("No email provider connected");
   },
 
+  // ── Inbox ───────────────────────────────────────────────────
+  // Recent unread inbox items in CRM inbox shape. Gmail-only for now
+  // (Outlook inbox pull not implemented) — returns [] rather than
+  // throwing so callers can merge unconditionally.
+  async fetchRecentInbox(maxResults, opts) {
+    if (this._active === "gmail") return gmailFetchRecentInbox(maxResults, opts);
+    return [];
+  },
+
+  // Mark a provider message read (called when an inbox item is dismissed).
+  // Best-effort: no-op for providers without support.
+  async markRead(messageId) {
+    if (this._active === "gmail") return gmailMarkRead(messageId);
+  },
+
+  // ── Calendar ────────────────────────────────────────────────
+  // Same routed-by-provider pattern as email. The provider modules
+  // (google-calendar.js / outlook-calendar.js) expose matching shapes:
+  // pull → { matched, orphaned, range }, create/update → provider event.
+  async pullCalendarEvents(contacts, opts) {
+    if (this._active === "gmail") return pullGoogleCalendarEvents(contacts, opts);
+    if (this._active === "microsoft365") return outlookPullCalendarEvents(contacts, opts);
+    throw new Error("No email provider connected");
+  },
+
+  async createCalendarEvent(activity, contact) {
+    if (this._active === "gmail") return createCalendarEvent(activity, contact);
+    if (this._active === "microsoft365") return outlookCreateCalendarEvent(activity, contact);
+    throw new Error("No email provider connected");
+  },
+
+  async updateCalendarEvent(eventId, activity, contact) {
+    if (this._active === "gmail") return updateCalendarEvent(eventId, activity, contact);
+    if (this._active === "microsoft365") return outlookUpdateCalendarEvent(eventId, activity, contact);
+    throw new Error("No email provider connected");
+  },
+
+  async deleteCalendarEvent(eventId, sendUpdates) {
+    if (this._active === "gmail") return deleteCalendarEvent(eventId, sendUpdates);
+    if (this._active === "microsoft365") return outlookDeleteCalendarEvent(eventId);
+    throw new Error("No email provider connected");
+  },
+
+  // The provider-native event id field on a CRM activity, so callers can
+  // read/store the right marker without checking the provider themselves.
+  eventIdField() {
+    if (this._active === "gmail") return "googleEventId";
+    if (this._active === "microsoft365") return "outlookEventId";
+    return null;
+  },
+
   // Fetch contacts from connected provider
   async fetchContacts(opts) {
     if (this._active === "gmail") return gmailFetchContacts(opts);

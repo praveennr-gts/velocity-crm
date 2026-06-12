@@ -21,6 +21,8 @@ import ConfirmModal from '../modals/ConfirmModal';
 import ActivityModal, { type ActivityRecord } from '../modals/ActivityModal';
 import { useContactsData } from '@/components/crm/pages/Contacts';
 import { vApi } from '@/lib/crm/client';
+import { pullProviderCalendar, pushActivityUpdate, pushActivityDelete, type CalActivityish } from '@/lib/crm/calendarSync';
+import { providerConnected } from '@/lib/crm/providerClient';
 import type { ActivityRow, ContactRow } from '../dashboard/ScheduleSection';
 
 type SourceKind = 'this' | 'other' | 'orphan';
@@ -38,6 +40,9 @@ interface EventItem {
   synced: boolean;
   source: SourceKind;
   otherContactName: string | null;
+  // Provider linkage (for calendar push on edit/delete).
+  externalId: string | null;
+  sourceSys: string | null;
 }
 
 type ModalContact = { id: string; name: string; email?: string; people?: Array<{ id: string; name?: string; role?: string; email?: string }> };
@@ -141,9 +146,11 @@ export default function EventsTab({ contact, thisActs, onToast, onAfterMutate }:
         time: timeStr,
         subject: a.subject || a.l || '',
         location: a.l || '',
-        synced: !!(a as { googleEventId?: string }).googleEventId,
+        synced: !!((a as { externalId?: string | null }).externalId || (a as { googleEventId?: string }).googleEventId),
         source,
         otherContactName: otherName || null,
+        externalId: (a as { externalId?: string | null }).externalId ?? null,
+        sourceSys: (a as { source?: string | null }).source ?? null,
       };
     };
     const push = (item: EventItem | null) => { if (!item) return; (ev[item.date] ||= []).push(item); };
@@ -221,8 +228,12 @@ export default function EventsTab({ contact, thisActs, onToast, onAfterMutate }:
   const onEditSaved = async (rec: ActivityRecord) => {
     onToast(`${rec.t} updated`);
     try {
-      await vApi.updateActivity(rec.id, rec);
+      const updated = await vApi.updateActivity(rec.id, rec);
       onAfterMutate();
+      // Best-effort calendar push — the updated row carries the provider
+      // linkage (externalId/source), so update/create/remove routes itself.
+      void pushActivityUpdate(updated as CalActivityish, actEdit?.modalContact)
+        .then((note) => { if (note) onToast(note); });
     } catch (e) { onToast('Save failed: ' + (e instanceof Error ? e.message : '')); }
   };
 
@@ -234,24 +245,39 @@ export default function EventsTab({ contact, thisActs, onToast, onAfterMutate }:
       await vApi.deleteActivity(t.id);
       onToast('Event deleted');
       onAfterMutate();
+      // Remove from the provider calendar too (no-op when never pushed).
+      void pushActivityDelete({ id: t.id, externalId: t.externalId, source: t.sourceSys ?? undefined })
+        .then((note) => { if (note) onToast(note); });
     } catch (e) { onToast('Delete failed: ' + (e instanceof Error ? e.message : '')); }
   };
 
-  // Sync — pull the visible month from /calendar/events, then refresh. Note:
-  // absent any Google integration in the new app this is a CRM-side refresh
-  // (the route is a view over the same activities table), not an external
-  // import; __velocityPullCalendar is the future Google hook.
+  // Sync — REAL two-way pull when a provider is connected: import the
+  // provider's calendar (-30/+90 days, matched to contacts) into the
+  // activities table, then refresh the visible month. With no provider
+  // connected it stays the CRM-side refresh it always was.
   const doSync = async () => {
     if (syncing) return;
     setSyncing(true);
-    const w = window as unknown as { __velocityPullCalendar?: () => void };
-    try { w.__velocityPullCalendar?.(); } catch { /* no-op */ }
-    const monthStart = year + '-' + String(month + 1).padStart(2, '0') + '-01';
-    const monthEnd = year + '-' + String(month + 1).padStart(2, '0') + '-' + String(daysInMonth).padStart(2, '0');
     try {
+      let toastMsg = 'Calendar refreshed';
+      if (providerConnected()) {
+        const r = await pullProviderCalendar(otherContacts);
+        if (r.note) {
+          onToast(r.note);
+          setSyncing(false);
+          return;
+        }
+        const parts: string[] = [];
+        if (r.imported) parts.push(`${r.imported} imported`);
+        if (r.updated) parts.push(`${r.updated} updated`);
+        if (r.orphans.length) parts.push(`${r.orphans.length} unmatched skipped`);
+        toastMsg = parts.length ? `Calendar synced — ${parts.join(', ')}` : 'Calendar synced — up to date';
+      }
+      const monthStart = year + '-' + String(month + 1).padStart(2, '0') + '-01';
+      const monthEnd = year + '-' + String(month + 1).padStart(2, '0') + '-' + String(daysInMonth).padStart(2, '0');
       await vApi.getCalendar({ from: monthStart, to: monthEnd });
       onAfterMutate();
-      onToast('Calendar refreshed');
+      onToast(toastMsg);
     } catch (e) { onToast('Sync failed: ' + (e instanceof Error ? e.message : '')); }
     setSyncing(false);
   };

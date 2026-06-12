@@ -16,6 +16,8 @@ import EmailComposer, { type EmailActivityRecord } from '@/components/crm/modals
 import { TYPES } from '@/lib/crm/constants';
 import { vApi } from '@/lib/crm/client';
 import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_LEADS, SEED_INBOX, isDemoMode, mergeActivityMaps } from '@/lib/crm/seedData';
+import { useProviderInbox } from '@/lib/crm/useProviderInbox';
+import { pushActivityCreate, type CalActivityish } from '@/lib/crm/calendarSync';
 
 // Dashboard — all four sections live with full interactivity:
 //  • Stat strip + Active Clients (with inline edit on Status/Type) +
@@ -172,6 +174,20 @@ export default function Dashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dash]);
 
+  // Live provider mail (Gmail unread, polled) merged on top — same
+  // replace-gmail-rows semantics as the original app.jsx bridge.
+  const { liveInbox } = useProviderInbox(dash?.contacts);
+  useEffect(() => {
+    if (!liveInbox.length) return;
+    setInbox((prev) => {
+      const next = prev.filter((p) => (p as { source?: string }).source !== 'gmail');
+      const existingIds = new Set(next.map((p) => p.id));
+      const added = liveInbox.filter((f) => !existingIds.has(f.id)) as unknown as InboxItem[];
+      if (!added.length && next.length === prev.length) return prev;
+      return [...added, ...next];
+    });
+  }, [liveInbox]);
+
   // Apply overlay: contacts get any inline-edit changes from
   // contactsOverlay merged on; activities get extraActivities
   // appended to the per-contact lists; newly-created contacts are
@@ -268,10 +284,15 @@ export default function Dashboard() {
     setExtraActivities((p) => [rec, ...p]);
     setToastMsg(`${rec.t} ${rec.sub.toLowerCase()} — logged`);
     try {
-      await vApi.createActivity(rec);
+      const created = await vApi.createActivity(rec);
       // Clear the local overlay row for this activity once persisted
       // so the next refresh's truth doesn't double up with our copy.
       setExtraActivities((p) => p.filter((a) => a.id !== rec.id));
+      // Best-effort calendar push (planned Call/Tour/Meeting/Task).
+      void pushActivityCreate(
+        { ...rec, id: (created as { id?: string })?.id ?? rec.id } as CalActivityish,
+        contacts.find((cc) => cc.id === rec.cid) ?? null,
+      ).then((note) => { if (note) setToastMsg(note); });
       refresh();
     } catch (e) {
       setToastMsg('Save failed — kept locally. ' + (e instanceof Error ? e.message : ''));

@@ -51,6 +51,8 @@ import { TXT, TXTSUB, TXTNAME, STATUSES, TYPES } from '@/lib/crm/constants';
 import { fmtD, sColor, groupAvatarColors } from '@/lib/crm/helpers';
 import { vApi, vDotnetApi, type ApiTask, type ApiDeal, type ApiContactNote, type ApiContactCampaign } from '@/lib/crm/client';
 import { SEED_CONTACTS, SEED_ACTIVITIES } from '@/lib/crm/seedData';
+import { useSyncedEmails } from '@/lib/crm/useSyncedEmails';
+import { pushActivityCreate, type CalActivityish } from '@/lib/crm/calendarSync';
 import type { ContactRow, ActivityRow } from '@/components/crm/dashboard/ScheduleSection';
 import { ListingsTab, PortfolioTab } from './ListingsTab';
 import { ListingsToolbar, type RangeVal } from './ListingsToolbar';
@@ -280,6 +282,13 @@ export default function ContactDetail() {
   const c = baseC ? ({ ...baseC, ...overlay } as ContactRow) : null;
   const allActs = data?.activities ?? [];
 
+  // Provider correspondence for the Activity tab — fetched (cached) from
+  // the connected mailbox, merged display-only into the timeline below.
+  const { syncedEmails } = useSyncedEmails(
+    c as { id: string; name?: string; email?: string | null; people?: Array<{ name?: string; email?: string | null }> | null } | null,
+    tab === 'activity',
+  );
+
   if (isLoading) {
     return <div style={{ padding: 40, color: TXTSUB, fontSize: 13 }}>Loading…</div>;
   }
@@ -328,8 +337,15 @@ export default function ContactDetail() {
     setExtraActs((p) => [rec, ...p]);
     setToastMsg(`${rec.t} ${(rec.sub || '').toLowerCase()} — logged`);
     try {
-      await vApi.createActivity(rec);
+      const created = await vApi.createActivity(rec);
       setExtraActs((p) => p.filter((a) => a.id !== rec.id));
+      // Best-effort calendar push (planned Call/Tour/Meeting/Task) — the
+      // server id goes along so the provider event id writes back to the
+      // right row. Surfaces a toast only when access is the problem.
+      void pushActivityCreate(
+        { ...rec, id: (created as { id?: string })?.id ?? rec.id } as CalActivityish,
+        c,
+      ).then((note) => { if (note) setToastMsg(note); });
       // A logged Task also becomes a real task so it appears in the Tasks tab.
       if (rec.t === 'Task' && rec.cid) {
         vDotnetApi.createTask({
@@ -408,7 +424,19 @@ export default function ContactDetail() {
     } catch (e) { setToastMsg('Move failed: ' + (e instanceof Error ? e.message : '')); }
   };
 
-  const acts = [...extraActs, ...allActs].sort((a, b) => {
+  // Timeline = persisted activities + provider correspondence. Synced
+  // rows dedup against persisted ones by id AND by externalId — an email
+  // sent through the composer is persisted with the provider msgId, so
+  // it must not show twice when the same message comes back in a fetch.
+  const persistedActs = [...extraActs, ...allActs];
+  const seenActIds = new Set(persistedActs.map((a) => a.id));
+  const seenExternalIds = new Set(
+    persistedActs.map((a) => (a as { externalId?: string | null }).externalId).filter(Boolean) as string[],
+  );
+  const acts = [
+    ...persistedActs,
+    ...syncedEmails.filter((e) => !seenActIds.has(e.id) && !seenExternalIds.has(e.msgId)) as unknown as ActivityRow[],
+  ].sort((a, b) => {
     const ad = a.dt || a.d || '';
     const bd = b.dt || b.d || '';
     return bd.localeCompare(ad);
