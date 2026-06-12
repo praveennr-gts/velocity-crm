@@ -650,10 +650,12 @@ export default function Contacts() {
       return;
     }
     setImportedSync((p) => p.map((c) => (c.id === id ? { ...c, types: type ? [type] : [], source } : c)));
+    vApi.updateContact(id, { types: type ? [type] : [], source }).catch(() => {});
   };
   // Kanban drag between status columns.
   const chStSync = (id: string, status: string) => {
     setImportedSync((p) => p.map((c) => (c.id === id ? { ...c, status, score: snapScore(status || 'General', (c.score as number) || 0) } : c)));
+    vApi.updateContact(id, { status }).catch(() => {});
   };
   // ── Live provider pull ──────────────────────────────────────────────────────
   // Pulls from window.emailProvider (Google People API via the OAuth scripts
@@ -816,11 +818,13 @@ export default function Contacts() {
       const commit = () => {
         setImportedSync((p) => p.filter((c) => c.id !== r.contactId));
         if (ss) { setSyncSeed((p) => (p.find((x) => x.id === ss.id) ? p : [...p, ss])); seenSyncIdsRef.current.delete(ss.id); }
+        vApi.deleteContact(r.contactId).catch(() => {});
       };
       const fb = (window as unknown as { __crmFlyBack?: (cid: string, opts?: { commit?: () => void; syncId?: string }) => void }).__crmFlyBack;
       if (ss && fb) fb(r.contactId, { commit, syncId: ss.id }); else commit();
     } else if (r.action === 'deletePerson') {
       setImportedSync((p) => p.map((c) => (c.id === r.contactId ? { ...c, people: (c.people || []).filter((x) => x.id !== r.personId) } : c)));
+      if (r.personId) vApi.deletePerson(r.personId).catch(() => {});
     } else if (r.action === 'transferPrimary') {
       setImportedSync((p) => p.map((c) => {
         if (c.id !== r.contactId) return c;
@@ -828,6 +832,8 @@ export default function Contacts() {
         const np = people.find((x) => x.id === r.newPrimaryId);
         return { ...c, people, name: np?.name || c.name };
       }));
+      vApi.updatePerson(r.newPrimaryId, { role: 'Primary', sortOrder: 0 }).catch(() => {});
+      if (r.oldPrimaryId) vApi.deletePerson(r.oldPrimaryId).catch(() => {});
     }
   };
   // Simplified local merge — append a dragged rail card onto an imported
@@ -839,11 +845,23 @@ export default function Contacts() {
     setImportedSync((p) => p.map((c) => {
       if (c.id !== crmId) return c;
       const existing = c.people && c.people.length ? c.people : [{ id: c.id + '_p0', name: c.name, role: 'Primary', company: c.company, phone1: c.phone1 }];
-      const newPerson = { id: 'sp_' + sc.id, name: sc.name, role: 'Spouse', company: sc.company, phone1: sc.phone1 || sc.phone, syncId: sc.id };
+      const newPerson = { id: 'sp_' + sc.id, name: sc.name, role: 'Spouse', company: sc.company, phone1: sc.phone1 || sc.phone, syncId: sc.id, resourceName: (sc as { resourceName?: string }).resourceName, syncSource: { ...sc } };
       return { ...c, people: [...existing, newPerson] };
     }));
     setSyncSeed((p) => p.filter((s) => s.id !== syncId));
     seenSyncIdsRef.current.delete(syncId);
+    const sx = sc as Record<string, unknown>;
+    (async () => {
+      try {
+        await vApi.createPerson({
+          contactId: crmId, name: (sx.name as string) ?? null, role: 'Spouse',
+          phone1: ((sx.phone1 as string) || (sx.phone as string)) ?? null,
+          company: sx.company, email: (sx.email as string) ?? null,
+          resourceName: (sx.resourceName as string) ?? null,
+        });
+        refresh();
+      } catch (e) { console.error('[sync] merge persist failed', e); }
+    })();
   };
   // ContactForm onSave for the detailed-import edit modal. A draft commits into
   // the kanban (snapScore on status); an already-imported contact just updates.
