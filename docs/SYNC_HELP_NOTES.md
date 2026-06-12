@@ -64,7 +64,7 @@ A pulled provider contact is treated as "already in Velocity" (hidden from the S
 - ✅ Deleting a contact **from the rail** ("Delete from Provider") removes it **from the provider** (irreversible) and from the rail.
 - ✅ Deleting an **imported** contact in the CRM removes the Velocity copy and **flies its card back to the rail** — the provider record is untouched **unless** you also choose "delete from provider."
 - ✅ **Velocity data is persistent** — a provider error never wipes your CRM contacts.
-- ☑️ **Decided:** a contact **deleted in the provider** (externally) does **not** delete the CRM contact — the CRM contact stays and is **flagged** "removed at provider" on next sync. 🔨 *(flagging to build)*
+- ✅ A contact **deleted in the provider** (externally) does **not** delete the CRM contact — the CRM contact stays and is **flagged** "removed at provider" on the next incremental sync. The flag shows as a red badge on the contact header and is click-to-clear. *(Wired in the Next.js app; awaits a live-Gmail round-trip test.)*
 
 ## 10. Multi-person contacts (households)
 - ✅ A CRM contact can hold **multiple people** (`people[]`, e.g. spouses); each carries its own provider link (resource id), preserved on merge.
@@ -82,10 +82,10 @@ Provider writes are **Gmail only** today.
 4. ✅ **Incremental pulls** — `syncToken` per agent/provider (migration `0017_contact_sync_tokens` + `/sync-tokens` route); on-open pulls fetch only changes since last sync.
 5. ✅ **Server-side Dismissed list** — `/dismissed` route; dismissals persist across reloads/devices (§8).
 6. ✅ **Outbound create / edit / delete** — new CRM contacts push to the provider; field edits push (name/phone/email/company/title — never status/score/tags); deletes honor "also delete from provider" for contacts **and** sub-people; the rail "Delete from Provider" removes the record (§5/§6/§9). *(Wired in the Next.js app; awaits a live-Gmail round-trip test.)*
+7. ✅ **"Removed-at-provider" flag** (§9) — `gmailFetchContacts` now does a real incremental sync: it requests + sends the People API `syncToken` and surfaces deleted connections (`metadata.deleted`). On sync, each deleted resource is matched to its linked CRM contact (own record or a sub-person's) and the contact is flagged via `provider_removed_at` (migration `0018`), not deleted. A red "Removed at provider" badge shows on the contact header (click to clear). *(Wired; awaits a live-Gmail round-trip test — needs the 0018 migration deployed + a contact deleted in Google then re-synced.)*
 
 **Still to build:**
-7. 🔨 **"Removed-at-provider" flag** (§9) — the `syncToken` infrastructure is now in place, so incremental pulls CAN return provider-side deletions. The remaining work is to **act on those deleted entries** (flag the linked CRM contact "removed at provider" rather than deleting it). Not yet wired.
-8. 🔨 **Outlook (Microsoft 365) provider writes** — the provider facade is Gmail-only; Outlook `createContact`/`updateContact`/`deleteContact` aren't implemented, and the MS OAuth config has no Contacts scope.
+8. 🔨 **Outlook (Microsoft 365) provider writes** — the provider facade is Gmail-only; Outlook `createContact`/`updateContact`/`deleteContact` aren't implemented, and the MS OAuth config has no Contacts scope. (Outlook contact deletions therefore aren't surfaced either.)
 
 **Deploy dependency:** Google sign-in (and therefore sync) requires valid HTTPS — `velocity.gabriels.net` is **now confirmed served over HTTPS** (gate cleared). The origin is whitelisted in the Google Console **Authorized JavaScript origins**; the **Contacts write scope** must be granted (a push `403` = scope missing).
 
