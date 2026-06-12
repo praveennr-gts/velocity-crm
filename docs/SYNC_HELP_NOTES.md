@@ -5,6 +5,8 @@ testing checklist: if the app doesn't match an item, that's a bug or a
 to-build. Once it's solid we'll distill a user-facing version into the Connect
 Provider modal ("How Sync Works").
 
+> **Implementation target:** the live app is **`velocity-nextjs/`** (Next.js, deployed at `velocity.gabriels.net`). The Vite app (`crm/app`) was the prototype this was ported from. File references below are the Next.js app.
+
 **Status legend:** ✅ built · 🔨 needs building · ☑️ decided (not yet built)
 
 ## Direction principle
@@ -70,22 +72,24 @@ A pulled provider contact is treated as "already in Velocity" (hidden from the S
 
 ---
 
-## Build status
-**Done (ready to test, Gmail):**
-1. ✅ **Velocity → Provider create** — auto-push new CRM contacts; link saved back (§5).
-2. ✅ **CRM → Provider edit push** — name/phone/email/company; never status/score/tags (§6).
-3. ✅ **Provider → CRM edit pull for imported contacts** — most-recent-wins on sync (§6).
-4. ✅ **Match on secondary phone + sub-people phones** (§3).
-5. ✅ **Merge keeps the provider link** on the merged sub-person (§7).
+## Build status (velocity-nextjs)
+Provider writes are **Gmail only** today.
 
-6. ✅ **Import persistence + per-sub-person sync** (§5/§10) — imports + merges now persist to the CRM DB (fixing the disappear-on-reload bug), carrying the provider link; sub-people persist with their own `resourceName`, edits push, deletes remove the provider record. (CRM persistence verified; provider calls await live Gmail.)
+**Done:**
+1. ✅ **Matching / dedup** — provider resource id, email, phone1, **phone2**, and sub-people (§3).
+2. ✅ **Import persistence** — imports + merges persist to the CRM DB with the provider link (`syncId`/`resourceName`/`syncSource`); sub-people persist with their own `resourceName` (§4/§10).
+3. ✅ **Inbound edit pull** — linked/imported contacts refresh from the provider on sync, **most-recent-wins** (§6).
+4. ✅ **Incremental pulls** — `syncToken` per agent/provider (migration `0017_contact_sync_tokens` + `/sync-tokens` route); on-open pulls fetch only changes since last sync.
+5. ✅ **Server-side Dismissed list** — `/dismissed` route; dismissals persist across reloads/devices (§8).
+6. ✅ **Outbound create / edit / delete** — new CRM contacts push to the provider; field edits push (name/phone/email/company/title — never status/score/tags); deletes honor "also delete from provider" for contacts **and** sub-people; the rail "Delete from Provider" removes the record (§5/§6/§9). *(Wired in the Next.js app; awaits a live-Gmail round-trip test.)*
 
-**Still blocked on infrastructure (NOT done):**
-7. 🔨 **"Removed at provider" flag** (§9) — reliable detection of an externally-deleted provider record needs **incremental sync (People API `syncToken`)**, which reports deletions; a single 100-contact page can't tell "deleted" from "not on this page," so building it now would false-flag contacts. This belongs with the backend sync engine (see `SYNC_BACKEND_HANDOFF.md`).
+**Still to build:**
+7. 🔨 **"Removed-at-provider" flag** (§9) — the `syncToken` infrastructure is now in place, so incremental pulls CAN return provider-side deletions. The remaining work is to **act on those deleted entries** (flag the linked CRM contact "removed at provider" rather than deleting it). Not yet wired.
+8. 🔨 **Outlook (Microsoft 365) provider writes** — the provider facade is Gmail-only; Outlook `createContact`/`updateContact`/`deleteContact` aren't implemented, and the MS OAuth config has no Contacts scope.
 
-**Known remaining display nuance:** after import the contact is safely in the DB (shows in List / Grid / Active Clients), but the **Sync view's status columns** still source from the current session's imports, so they don't re-show imported contacts after a reload. Data is no longer lost; only that one view is session-scoped. Re-sourcing those columns from the DB is a small follow-on.
+**Deploy dependency:** Google sign-in (and therefore sync) requires the app served over **valid HTTPS**. `velocity.gabriels.net` currently shows "Not secure," which blocks the GIS OAuth flow — fix that first. Also: the deploy origin must be in the Google Console **Authorized JavaScript origins** (`https://velocity.gabriels.net` is listed) and the **Contacts write scope** granted (a push `403` = scope missing).
 
-**External dependency:** outbound create/edit (items 1, 2) need the Google OAuth app to have **Contacts write scope**. If a push returns `403`, that's a Google Cloud Console consent change (not a code issue).
+**Display nuance:** after import the contact is in the DB (List / Grid / Active Clients), but the **Sync view's status columns** are session-scoped and won't re-show imports after a reload — small follow-on (data is not lost).
 
 ## Decisions (resolved)
 - ☑️ Outbound push is **automatic**; inbound is **review-then-import** (Direction principle).
