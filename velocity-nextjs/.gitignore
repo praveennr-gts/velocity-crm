@@ -29,6 +29,9 @@ yarn-error.log*
 staging.env
 production.env
 
+# local dev helper (contains personal SSH user)
+dev-tunnel.sh
+
 # vercel
 .vercel
 
