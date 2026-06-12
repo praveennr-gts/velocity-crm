@@ -2,9 +2,40 @@
 
 Current snapshot of project state for AI agent continuity. **If you're picking up a session after a context loss, read this end-to-end first.** Then check `git log --oneline` and `CLAUDE.md`.
 
-Last updated: **May 23, 2026** — Instagram publishing END-TO-END works through the publisher (NOT a throttle — was a Meta-side broken `GET /<creation_id>?fields=status_code` endpoint hiding a localhost cover_url failure). See May 23 section below.
+Last updated: **June 12, 2026** — Next.js dev env on 5174 + PRs #33–#36 (email/calendar sync, OAuth split, removed-at-provider, design parity). See June 12 section below.
 
 ---
+
+## June 12, 2026 — Next.js dev env live; email/calendar sync, removed-at-provider, OAuth split, design parity sweep (PRs #33–#36)
+
+### Local dev environment (THE setup — read before debugging "errors" on 5174)
+- 5174 now runs **velocity-nextjs** (the real deploy app), NOT the Vite prototype (`velocity-app` container stopped; 8000 nginx reference untouched).
+- Node 24 installed on the host; deps via `corepack yarn install` in velocity-nextjs/; run `corepack yarn dev --port 5174` (5174 reuses the Google OAuth origin whitelist).
+- `.env.local` (gitignored) points at **tunneled localhost backends**; `dev-tunnel.sh` (gitignored) holds the SSH tunnel. One command, leave the terminal open:
+  `ssh -N -L 5100:localhost:5100 -L 13000:localhost:3000 -L 13001:localhost:3001 jeyam@172.18.56.46`
+  - 5100 = dev-server .NET auth (login DIES without it), 13000/13001 = dev-server CRM/portfolio APIs (same DB as Alex — 16 contacts). Local Docker keeps 3000/3001 for the 8000 reference.
+- **The recurring red "1 error" dev toast + empty Synced rail + login failures are almost always the VPN (FortiClient over Wi-Fi) or the closed ssh window** — check `Test-NetConnection 172.18.56.46 -Port 22` and ports 5100/13000 first. Offered (pending): SSH key + auto-reconnect loop to end this class of problem.
+- UNRESOLVED at session end: Mike saw the dev error badge once more with the tunnel UP — likely stale badge or expired Google token (1h); awaiting his overlay screenshot to rule out a regression from the parity ports.
+
+### Open PRs awaiting Jeya (review in order; all have docs/PR/<N>.md)
+1. **#33 email/calendar sync port** (mike/email-calendar-sync) — real composer send, live inbox pull + mark-read, contact email timeline, TWO-WAY calendar sync (pull -30/+90d with externalId/etag dedup; push planned Call/Tour/Meeting/Task with loop-safety markers). Follow-up task: gate email UI on config capabilities after merge.
+2. **#34 Google OAuth client split** (mike/google-prod-oauth-split) — hostname-based prod client (suite.gabriels.ai, sensitive-only scopes = FREE verification) vs dev client; `GOOGLE_PROD_CLIENT_ID` placeholder in config.js; docs/GOOGLE_PRODUCTION_CHECKLIST.md is the runbook.
+3. **#35 removed-at-provider flag** (mike/removed-at-provider-flag) — gmailFetchContacts now does REAL People-API syncToken incremental sync surfacing deletions; **migration 0018** (provider_removed_at on contacts+people — Jeya must run on dev DB); red badge on contact header, click-to-clear.
+4. **#36 design parity sweep** (mike/design-parity-sweep — CURRENT CHECKOUT) — see below.
+
+### Design parity sweep (PR #36) — method + status
+- Root cause: velocity-nextjs was ported from a pre-June-10 SNAPSHOT of crm/app; later Vite design work never re-ported. Method: **full-file diff vs crm/app (design source of truth)**, port everything except framework lines ("use client", @/lib/crm imports, next/navigation).
+- DONE at Vite parity: globals.css (card actions, sync-board 240px col floor, footer min-height 33px, pipeline 320px, top-nav z-index), GridView, Ic, TagIconBtn (+ Manage Tags TwoColModal), SyncBoard (fixes Mike's rail first-card + empty-state position: stale 10px spacer), ClientBoard, cells, filters, PhI, QuickActions, Toast, Tip, SDot, AV, SortMenu, ContactsBulkBar, StatCard, ALL 10 modals (ActivityModal gains the 'note' action), contact/TagsTab. tsc: 1038 vs 1044 baseline (−6, zero new).
+- REMAINING (next session, task #28): **DealsTab port** (crm/app/src/components/contact/DealsTab.tsx 466 lines + replace ContactDetail's stub table), **Notes tab redesign** (inside ContactDetail: table + ActivityModal action="note" + subject), EventsTab 15-line drift check (has Next-specific backend wiring — line-level, not wholesale; ALSO will conflict with PR #33's EventsTab changes), TopNav My Listings icon (TabHome isz 16; TopNav has router/avatar specifics — targeted only), Tasks tab last-row border.
+- KANBAN_COLUMN_LIMIT / SYNC_RAIL_PAGE_SIZE added to nextjs constants at test value 10; production wants 15/50 (deferred decision).
+
+### Identity/ownership decisions (parked as launch-week tasks)
+- Google production verification waits for **suite.gabriels.ai** (live next week, Jeya). Then: Cloud Identity Free org on the company domain → NEW production project under the org (existing personal "GTS CRM" project stays dev) → sensitive-only consent screen → free verification (2–6 wks). Walkthrough in this session + GOOGLE_PRODUCTION_CHECKLIST.md.
+- Company email: WorkMail is terminating; Mike leaning M365 (~$4 Exchange Online P1; Business Basic $6 / Standard $12.50 for apps). M365 tenant also becomes the Azure home for the Outlook OAuth app (free publisher verification).
+- Meta app + App-Review approvals currently on Mike's personal Facebook — approvals attach to the App ID and transfer; move into a company Business Portfolio + business verification when social work resumes.
+
+### Permissions QoL
+- `.claude/settings.json` (gitignored) now has prefix-pattern allowlist (read-only bash/PS/MCP) — fixes "always allow" never sticking (settings.local.json had 59KB of exact-command entries).
 
 ## May 23, 2026 — Instagram publishing fix + UI polish for retry/partial states
 
