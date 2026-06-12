@@ -1413,7 +1413,7 @@ export function TourPane(props: TourPaneProps): React.JSX.Element {
           <span>{pdfBusy ? 'Generating…' : 'Download PDF'}</span>
         </button>
         <button type="button" onClick={handleSave} disabled={saving || !orderedListings.length} style={{ height: 36, padding: '0 18px', border: '1px solid ' + (saving || !orderedListings.length ? '#cbd5e1' : 'var(--primary)'), borderRadius: 6, background: saving || !orderedListings.length ? '#cbd5e1' : 'var(--primary)', color: '#fff', fontSize: 12, fontWeight: 700, cursor: saving || !orderedListings.length ? 'not-allowed' : 'pointer', fontFamily: "'Open Sans',sans-serif", textTransform: 'uppercase', letterSpacing: '.04em', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#fff' }}><polyline points="20 6 9 17 4 12" /></svg>
+          <Ic name="Check" size={13} strokeWidth={2.5} style={{ color: '#fff' }} />
           <span>{saving ? 'Saving…' : 'Save Tour'}</span>
         </button>
       </div>

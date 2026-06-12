@@ -12,11 +12,7 @@ import { Ic } from '../Ic';
 import { useDrop } from '../../lib/useDrop';
 import { TXT, TXTNAME, TXTSUB } from '../../lib/constants';
 
-export const CF_STAR = (
-  <svg width="14" height="14" viewBox="0 0 24 24" stroke="none" style={{ fill: 'var(--brand-gold)' }}>
-    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-  </svg>
-);
+export const CF_STAR = <Ic name="Star" size={14} style={{ color: 'var(--brand-gold)' }} />;
 
 export function CfHlText({ text, query }: { text?: string; query?: string }) {
   if (!query || !text) return <span>{text}</span>;

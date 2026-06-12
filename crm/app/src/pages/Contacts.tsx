@@ -66,6 +66,7 @@ import { TXT, TXTSUB, TXTNAME, STATUSES, ACTIVE_STATUSES, TYPES, COL_PAD, ACT_TY
 import { fmtD, daysSince, snapScore } from '../lib/helpers';
 import { useDrop } from '../lib/useDrop';
 import { vApi, vDotnetApi } from '../api/client';
+import { useProvider } from '../store/provider';
 import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_SYNC_CONTACTS, SEED_DISMISSED_CONTACTS } from '../lib/seedData';
 import type { ContactRow, ActivityMap, ActivityRow } from '../components/dashboard/ScheduleSection';
 
@@ -158,7 +159,7 @@ export function useContactsData() {
   });
 }
 
-type SortKey = 'name' | 'phone' | 'status' | 'type' | 'source' | 'lastContact';
+type SortKey = 'name' | 'status' | 'type' | 'source' | 'lastContact';
 
 export default function Contacts() {
   const navigate = useNavigate();
@@ -213,7 +214,7 @@ export default function Contacts() {
   useEffect(() => { if (view === 'sync') return; try { localStorage.setItem('velocity:contactsLastView', view); } catch { /* ignore */ } }, [view]);
   const search = sp.get('q') || '';
   const setSearch = (v: string) => update({ q: v || null, page: null });
-  const SORT_KEYS: readonly SortKey[] = ['name', 'phone', 'status', 'type', 'source', 'lastContact'];
+  const SORT_KEYS: readonly SortKey[] = ['name', 'status', 'type', 'source', 'lastContact'];
   const sortKey: SortKey = SORT_KEYS.includes((sp.get('sort') || '') as SortKey) ? (sp.get('sort') as SortKey) : 'name';
   const sortDir: 'asc' | 'desc' = sp.get('dir') === 'desc' ? 'desc' : 'asc';
   const page = Math.max(1, parseInt(sp.get('page') || '1', 10) || 1);
@@ -301,6 +302,53 @@ export default function Contacts() {
     }
   };
 
+  // Outbound create (spec §5): mirror a brand-new CRM contact into the
+  // connected provider, then persist the provider's resourceName back onto the
+  // CRM contact so future edits/deletes stay linked. Best-effort and async — a
+  // provider hiccup (or missing write scope) never blocks the CRM create; we
+  // just skip the link. Gmail only for now (the Outlook facade has no
+  // contact-write yet). A 403 means the OAuth app lacks Contacts write scope.
+  const pushNewContactToProvider = async (crmId: string, person: Record<string, unknown>) => {
+    if (!emailUser || emailUser.provider !== 'gmail' || !crmId) return;
+    const ep = (window as unknown as { emailProvider?: { createContact?: (o: Record<string, unknown>) => Promise<{ resourceName?: string; id?: string }> } }).emailProvider;
+    if (!ep?.createContact) return;
+    try {
+      const res = await ep.createContact({ ...person });
+      if (res?.resourceName) {
+        await vApi.updateContact(crmId, { resourceName: res.resourceName, syncId: res.id ?? null });
+        refresh();
+      }
+    } catch (e) {
+      const status = (e as { status?: number })?.status;
+      if (status === 403) setToastMsg('Saved — Google sync needs Contacts write access');
+      else console.error('[sync] provider create failed', e);
+    }
+  };
+
+  // Outbound edit (spec §6): push field edits on a LINKED contact (one that
+  // carries a provider resourceName) back to the provider — name / phone /
+  // email / company / title / address / birthday / social. Velocity-internal
+  // fields (status, score, tags, source, types) are NEVER pushed. Best-effort,
+  // gmail only. No resourceName → the contact isn't linked, so nothing to push.
+  // Push a field edit to a specific provider record (by its resourceName).
+  // Shared by the contact-level push and the per-sub-person push (spec §6/§10).
+  const pushEditByResourceName = async (rn: string | undefined, person: Record<string, unknown>) => {
+    if (!rn || !emailUser || emailUser.provider !== 'gmail') return;
+    const ep = (window as unknown as { emailProvider?: { updateContact?: (rn: string, o: Record<string, unknown>) => Promise<unknown> } }).emailProvider;
+    if (!ep?.updateContact) return;
+    try {
+      await ep.updateContact(rn, { ...person });
+    } catch (e) {
+      const status = (e as { status?: number })?.status;
+      if (status === 403) setToastMsg('Saved — Google sync needs Contacts write access');
+      else console.error('[sync] provider edit push failed', e);
+    }
+  };
+  const pushContactEditToProvider = async (crmId: string, person: Record<string, unknown>) => {
+    const linked = (contacts as Array<Record<string, unknown>>).find((c) => c.id === crmId);
+    await pushEditByResourceName(linked?.resourceName as string | undefined, person);
+  };
+
   const handleFormSave = async (r: ContactFormResult) => {
     if (r.action === 'update') {
       setContactsOverlay((p) => ({
@@ -313,6 +361,22 @@ export default function Contacts() {
           ...r.person, status: r.status, types: r.types, source: r.source, displayAs: r.displayAs,
         });
         refresh();
+        // Mirror the primary's field edits out to the linked provider record.
+        pushContactEditToProvider(r.contactId, r.person as unknown as Record<string, unknown>);
+        // Persist + push sub-person edits (spec §6/§10). Each peopleUpdate
+        // targets an existing /people row; if that person is linked to a
+        // provider record, push the field edit to it too. Best-effort per row.
+        if (r.peopleUpdates) {
+          const parentPeople = ((((contacts as Array<Record<string, unknown>>).find((c) => c.id === r.contactId))?.people as Array<Record<string, unknown>>) || []);
+          for (const u of r.peopleUpdates) {
+            try {
+              await vApi.updatePerson(u.personId, { ...u.p });
+              const rn = parentPeople.find((pp) => pp.id === u.personId)?.resourceName as string | undefined;
+              if (rn) await pushEditByResourceName(rn, u.p as unknown as Record<string, unknown>);
+            } catch (e) { console.error('[sync] sub-person edit failed', e); }
+          }
+          refresh();
+        }
       } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
     } else if (r.action === 'create') {
       const newId = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : ('c_' + Math.random().toString(36).slice(2));
@@ -321,15 +385,28 @@ export default function Contacts() {
         status: r.status, types: r.types, source: r.source,
         lastContact: new Date().toISOString().slice(0, 10),
       } as ContactRow, ...p]);
+      // Added from the Sync view → also drop it into the matching kanban column
+      // so the add has visible feedback there. Sync columns are Contacts(General)
+      // / Warm / Hot / Cold / Closed; any other status (New, Inactive, none)
+      // falls back to the Contacts column.
+      if (view === 'sync') {
+        const syncStatus = ['Warm', 'Hot', 'Cold', 'Closed'].includes(r.status || '') ? (r.status as string) : '';
+        setImportedSync((p) => [{
+          id: newId, ...r.person,
+          status: syncStatus, types: r.types, source: r.source, displayAs: r.displayAs,
+        } as unknown as SyncContact, ...p]);
+      }
       setToastMsg('Contact created');
       setFormModal(null);
       try {
-        await vApi.createContact({
+        const created = (await vApi.createContact({
           id: newId, ...r.person,
           status: r.status, types: r.types, source: r.source, displayAs: r.displayAs,
-        });
+        })) as { id?: string } | null;
         setAddedContacts((p) => p.filter((x) => x.id !== newId));
         refresh();
+        // Mirror the new contact out to the connected provider (best-effort).
+        if (created?.id) pushNewContactToProvider(created.id, r.person as unknown as Record<string, unknown>);
       } catch (e) { setToastMsg('Create failed: ' + (e instanceof Error ? e.message : '')); }
     }
   };
@@ -480,16 +557,33 @@ export default function Contacts() {
   // Dispatch the verbatim DeleteContactModal's result (matches the old
   // cells.jsx delete modal): whole-contact delete, sub-person removal, or
   // promote-new-primary-then-delete-old.
+  // Delete a provider record (best-effort, gmail) — used when the user opts to
+  // "also delete from provider" on a contact or a linked sub-person (spec §9).
+  const deleteFromProvider = (rn: string | undefined) => {
+    if (!rn || !emailUser || emailUser.provider !== 'gmail') return;
+    const ep = (window as unknown as { emailProvider?: { deleteContact?: (rn: string) => Promise<unknown> } }).emailProvider;
+    ep?.deleteContact?.(rn).catch((e: unknown) => {
+      console.error('[sync] delete from provider failed', e);
+      setToastMsg('Delete from provider failed — it may reappear on next sync');
+    });
+  };
   const handleDeleteResult = async (r: DeleteResult) => {
     setDelContact(null);
     try {
       if (r.action === 'deleteContact') {
         setDeletedIds((p) => new Set(p).add(r.contactId));
         setToastMsg('Contact Deleted');
+        // Honor "also delete from provider" — look up the contact's link.
+        if (r.alsoDeleteRemote) {
+          const rn = ((contacts as Array<Record<string, unknown>>).find((c) => c.id === r.contactId))?.resourceName as string | undefined;
+          deleteFromProvider(rn);
+        }
         await vApi.deleteContact(r.contactId);
         refresh();
       } else if (r.action === 'deletePerson') {
         setToastMsg('Contact Removed');
+        // Sub-person delete: also remove its provider record when opted in.
+        if (r.alsoDeleteRemote && r.resourceName) deleteFromProvider(r.resourceName);
         await vApi.deletePerson(r.personId);
         refresh();
       } else if (r.action === 'transferPrimary') {
@@ -524,8 +618,12 @@ export default function Contacts() {
   // impSync, createDraftImport/commitDraftImport, disSync/restoreSync/delSync,
   // mergeSync, the detailed-import edit-modal flow) but mutate local React state
   // instead of calling the provider API.
-  const emailUser = { provider: 'gmail' };
-  const providerLabel = emailUser.provider === 'gmail' ? 'Google' : 'Microsoft 365';
+  const { emailUser, disconnect, openConnect } = useProvider();
+  const providerLabel = emailUser?.provider === 'microsoft365' ? 'Microsoft 365' : 'Google';
+  // Open the Connect modal when arriving at the Sync view while disconnected
+  // (an explicit "I want to sync" intent). Keyed on the view transition — not
+  // on emailUser — so disconnecting while already here does NOT re-prompt.
+  useEffect(() => { if (view === 'sync' && !emailUser) openConnect(); }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
   const [syncMode, setSyncMode] = useState<string>(() => {
     try { const v = localStorage.getItem('syncMode'); return v && v !== 'bulk' && ['quick', 'fast', 'detailed'].includes(v) ? v : 'quick'; } catch { return 'quick'; }
   });
@@ -538,8 +636,11 @@ export default function Contacts() {
   const [showDismissed, setShowDismissed] = useState(false);
   const toggleDismissed = () => setShowDismissed((v) => !v);
   // Live seed state: the rail + dismissed set + imported (kanban) contacts.
-  const [syncSeed, setSyncSeed] = useState<SyncContact[]>(SEED_SYNC_CONTACTS);
-  const [dismissedSeed, setDismissedSeed] = useState<SyncContact[]>(SEED_DISMISSED_CONTACTS);
+  // When a provider is connected, start empty and let the live pull fill the
+  // rail (never show demo contacts to a connected user). The demo seed is only
+  // for the disconnected/demo experience.
+  const [syncSeed, setSyncSeed] = useState<SyncContact[]>(() => emailUser ? [] : SEED_SYNC_CONTACTS);
+  const [dismissedSeed, setDismissedSeed] = useState<SyncContact[]>(() => emailUser ? [] : SEED_DISMISSED_CONTACTS);
   const [importedSync, setImportedSync] = useState<SyncContact[]>([]);
   const [draftImport, setDraftImport] = useState<SyncContact | null>(null);
   const draftImportRef = useRef<SyncContact | null>(null);
@@ -549,6 +650,110 @@ export default function Contacts() {
   const pendingImportRef = useRef<string | null>(null);
   const [syncEditModal, setSyncEditModal] = useState<SyncContact | null>(null);
   const [syncEditAnchor, setSyncEditAnchor] = useState<number | null>(null);
+
+  // ── Live provider pull ─────────────────────────────────────
+  // When a provider is connected, pull the real contacts (Google People API
+  // via window.emailProvider) into the Synced rail, replacing the demo seed.
+  // Deduped against contacts already in the CRM (by resourceName / email /
+  // phone, walking sub-people too) — mirrors contacts-page.jsx doSyncContacts.
+  const syncPulledRef = useRef(false);
+  useEffect(() => { syncPulledRef.current = false; }, [emailUser]);
+  // `manual` = user clicked "Sync Now" → show success/failure feedback. The
+  // background auto-pull (manual=false) fails SILENTLY: it just keeps the
+  // last-pulled rail, so a transient/expired-token hiccup doesn't pop an
+  // alarming toast when you simply land on the sync view.
+  const doSyncContacts = async (manual = false) => {
+    const ep = (window as unknown as { emailProvider?: {
+      fetchContacts?: (o: { pageSize?: number }) => Promise<{ contacts?: SyncContact[] }>;
+      isConnected?: () => boolean;
+      init?: () => Promise<unknown> | unknown;
+    } }).emailProvider;
+    if (!emailUser || !ep?.fetchContacts) return;
+    // The Google access token expires (~1h) and can lapse overnight (PC asleep).
+    // On load the avatar still reads "connected" (from the persisted flag), but
+    // the provider facade may not have restored its session yet / the cached
+    // token may be dead — pulling then throws "no provider". So before pulling,
+    // ensure the session is live: attempt a SILENT restore (init() →
+    // gmailSilentRefresh, works while the Google session is alive). If it can't
+    // be restored, a manual "Sync Now" opens the reconnect modal instead of
+    // dead-ending on a failure toast; the background auto-pull just bails quietly.
+    try {
+      if (ep.isConnected && !ep.isConnected()) {
+        const restored = ep.init ? await ep.init() : null;
+        if (!restored) { if (manual) openConnect(); return; }
+      }
+    } catch (e) {
+      console.error('[sync] silent reconnect failed', e);
+      if (manual) openConnect();
+      return;
+    }
+    try {
+      const res = await ep.fetchContacts({ pageSize: 100 });
+      const pulled = (res?.contacts || []) as SyncContact[];
+      const emails = new Set<string>(); const phones = new Set<string>(); const rns = new Set<string>();
+      const addPhone = (v: unknown) => { if (v) phones.add(String(v)); };
+      (contacts as Array<Record<string, unknown>>).forEach((c) => {
+        const em = c.email as string | undefined; if (em) emails.add(em.toLowerCase());
+        addPhone(c.phone1); addPhone(c.phone2);
+        const rn = c.resourceName as string | undefined; if (rn) rns.add(rn);
+        ((c.people as Array<Record<string, unknown>> | undefined) || []).forEach((pp) => {
+          const pe = pp.email as string | undefined; if (pe) emails.add(pe.toLowerCase());
+          addPhone(pp.phone1); addPhone(pp.phone2);
+          const pr = pp.resourceName as string | undefined; if (pr) rns.add(pr);
+        });
+      });
+      const filtered = pulled.filter((p) => {
+        if (p.resourceName && rns.has(p.resourceName)) return false;
+        if (p.email && emails.has(String(p.email).toLowerCase())) return false;
+        if (p.phone1 && phones.has(p.phone1)) return false;
+        const p2 = (p as { phone2?: string }).phone2;
+        if (p2 && phones.has(p2)) return false;
+        return true;
+      });
+      setSyncSeed(filtered);
+      // Provider → CRM edit pull (spec §6): for pulled contacts already LINKED
+      // to a CRM contact (matched by resourceName), refresh the CRM copy's
+      // synced fields from the provider when the provider record is NEWER
+      // (most-recent-wins, compared on the provider's updateTime vs the CRM's
+      // updatedAt). CRM-only fields (status/score/tags/source/types) are never
+      // touched. Best-effort; a failed row is logged and skipped.
+      const crmByRn = new Map<string, Record<string, unknown>>();
+      (contacts as Array<Record<string, unknown>>).forEach((c) => { const r = c.resourceName as string | undefined; if (r) crmByRn.set(r, c); });
+      let pulledEdits = 0;
+      for (const p of pulled) {
+        const rn = p.resourceName as string | undefined;
+        const crm = rn ? crmByRn.get(rn) : undefined;
+        if (!crm) continue;
+        const provTime = (p as { updatedAt?: string }).updatedAt ? new Date((p as { updatedAt?: string }).updatedAt as string).getTime() : 0;
+        const crmTime = (crm.updatedAt as string | undefined) ? new Date(crm.updatedAt as string).getTime() : 0;
+        if (!provTime || provTime <= crmTime) continue;
+        const pp = p as Record<string, unknown>;
+        try {
+          await vApi.updateContact(crm.id as string, {
+            name: pp.name as string, email: (pp.email as string) ?? null,
+            phone1: (pp.phone1 as string) ?? null, phone1Type: pp.phone1Type as string,
+            phone2: (pp.phone2 as string) ?? null, phone2Type: pp.phone2Type as string,
+            company: pp.company as string, title: pp.title as string,
+          });
+          pulledEdits++;
+        } catch (e) { console.error('[sync] pull-edit into CRM failed', e); }
+      }
+      if (pulledEdits) refresh();
+      if (manual) setToastMsg('Contacts up to date');
+    } catch (e) {
+      console.error('[sync] provider pull failed', e);
+      if (manual) setToastMsg('Sync failed — try reconnecting your provider');
+    }
+  };
+  // Pull once when arriving at the Sync view while connected (re-armed on
+  // connect/disconnect via syncPulledRef).
+  useEffect(() => {
+    if (view === 'sync' && emailUser && !syncPulledRef.current) {
+      syncPulledRef.current = true;
+      doSyncContacts();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, emailUser]);
 
   const genId = () => (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : ('c_' + Math.random().toString(36).slice(2));
   // buildSyncContact — mirror of contacts-page.jsx line 554. Builds a CRM
@@ -576,6 +781,41 @@ export default function Contacts() {
     if (tags && tags.length) (nc as { tags?: string[] }).tags = tags;
     return nc;
   };
+  // Persist a freshly-imported synced contact to the CRM database. Imports were
+  // previously kept in local kanban state only, so they vanished on reload;
+  // this writes them through vApi (real Postgres). Carries the provider link
+  // (syncId / resourceName / syncSource) and persists any non-primary
+  // sub-people as /people rows with their own resourceName. Adopts the
+  // server-minted id into the local kanban entry so a later merge / edit /
+  // delete targets the real row. Best-effort + async — never blocks the UI.
+  const persistImportedContact = async (nc: SyncContact) => {
+    const x = nc as Record<string, unknown>;
+    try {
+      const created = (await vApi.createContact({
+        name: x.name as string, company: x.company as string, title: x.title as string,
+        email: (x.email as string) ?? null, phone1: (x.phone1 as string) ?? null, phone1Type: x.phone1Type as string,
+        phone2: (x.phone2 as string) ?? null, phone2Type: x.phone2Type as string,
+        status: x.status as string, types: x.types as string[], source: (x.source as string) ?? null,
+        displayAs: x.displayAs as string, tags: x.tags as string[], groups: x.groups as string[],
+        syncId: (x.syncId as string) ?? null, resourceName: (x.resourceName as string) ?? null, syncSource: x.syncSource,
+      })) as { id?: string } | null;
+      const serverId = created?.id;
+      if (serverId) {
+        setImportedSync((p) => p.map((c) => (c.id === nc.id ? { ...c, id: serverId } : c)));
+        const subs = ((nc as { people?: Array<Record<string, unknown>> }).people || []).filter((p) => p.role !== 'Primary');
+        for (const pp of subs) {
+          try {
+            await vApi.createPerson({
+              contactId: serverId, name: (pp.name as string) ?? null, role: (pp.role as string) || 'Spouse',
+              email: (pp.email as string) ?? null, phone1: (pp.phone1 as string) ?? null, phone1Type: pp.phone1Type,
+              company: pp.company, title: pp.title, resourceName: (pp.resourceName as string) ?? null,
+            });
+          } catch (e) { console.error('[sync] persist sub-person failed', e); }
+        }
+      }
+      refresh();
+    } catch (e) { setToastMsg('Import save failed: ' + (e instanceof Error ? e.message : '')); }
+  };
   // Direct import (fast / bulk modes) — build, push to kanban, drop from rail.
   const impSync = (id: string, status: string, type: string, source: string, groups?: string[], tags?: string[]): SyncContact | null => {
     const sc = syncSeed.find((s) => s.id === id);
@@ -585,6 +825,7 @@ export default function Contacts() {
     setImportedSync((p) => [...p, nc]);
     setSyncSeed((p) => p.filter((s) => s.id !== id));
     seenSyncIdsRef.current.delete(id);
+    persistImportedContact(nc);
     return nc;
   };
   // Draft import (detailed / quick modes) — lives in draftImport until committed.
@@ -604,6 +845,7 @@ export default function Contacts() {
     setImportedSync((p) => [...p, final]);
     setSyncSeed((s) => s.filter((x) => x.id !== prev.syncId));
     seenSyncIdsRef.current.delete(prev.syncId as string);
+    persistImportedContact(final);
     putDraft(null);
   };
   const markPendingImport = (id: string) => { pendingImportRef.current = id; };
@@ -635,10 +877,22 @@ export default function Contacts() {
     seenSyncIdsRef.current.delete(id);
     seenDismissedIdsRef.current.delete(id);
   };
-  // Delete-from-provider (irreversible) — drop from rail + dismissed entirely.
+  // Delete-from-provider (irreversible) — remove from the provider (Google),
+  // then drop from rail + dismissed. Optimistic local removal; on provider
+  // failure we surface a toast (the card is already gone locally, but a re-sync
+  // would bring it back since it still exists upstream).
   const delSync = (id: string) => {
+    const card = syncSeed.find((s) => s.id === id) || dismissedSeed.find((s) => s.id === id);
+    const rn = card && (card.resourceName as string | undefined);
     setSyncSeed((p) => p.filter((s) => s.id !== id));
     setDismissedSeed((p) => p.filter((s) => s.id !== id));
+    if (rn) {
+      const ep = (window as unknown as { emailProvider?: { deleteContact?: (rn: string) => Promise<unknown> } }).emailProvider;
+      ep?.deleteContact?.(rn).catch((e: unknown) => {
+        console.error('[sync] delete from provider failed', e);
+        setToastMsg('Delete from provider failed — it may reappear on next sync');
+      });
+    }
   };
   const delSyncCrm = (id: string) => setImportedSync((p) => p.filter((c) => c.id !== id));
   // Kanban-card delete / transfer-primary (DeleteContactModal result). A
@@ -674,11 +928,30 @@ export default function Contacts() {
     setImportedSync((p) => p.map((c) => {
       if (c.id !== crmId) return c;
       const existing = c.people && c.people.length ? c.people : [{ id: c.id + '_p0', name: c.name, role: 'Primary', company: c.company, phone1: c.phone1 }];
-      const newPerson = { id: 'sp_' + sc.id, name: sc.name, role: 'Spouse', company: sc.company, phone1: sc.phone1 || sc.phone, syncId: sc.id };
+      // Keep the merged person LINKED to its provider record (spec §7 + §10):
+      // carry the resourceName + snapshot so a later edit/delete on this
+      // sub-person can sync to the provider, not just the primary.
+      const newPerson = { id: 'sp_' + sc.id, name: sc.name, role: 'Spouse', company: sc.company, phone1: sc.phone1 || sc.phone, syncId: sc.id, resourceName: (sc as { resourceName?: string }).resourceName, syncSource: { ...sc } };
       return { ...c, people: [...existing, newPerson] };
     }));
     setSyncSeed((p) => p.filter((s) => s.id !== syncId));
     seenSyncIdsRef.current.delete(syncId);
+    // Persist the merged sub-person to the CRM (spec §7/§10). It came FROM the
+    // provider, so it already exists there — we keep the resourceName link and
+    // do NOT create a duplicate provider record. crmId is the persisted
+    // contact's server id (adopted on import); best-effort.
+    const sx = sc as Record<string, unknown>;
+    (async () => {
+      try {
+        await vApi.createPerson({
+          contactId: crmId, name: (sx.name as string) ?? null, role: 'Spouse',
+          phone1: ((sx.phone1 as string) || (sx.phone as string)) ?? null,
+          company: sx.company, email: (sx.email as string) ?? null,
+          resourceName: (sx.resourceName as string) ?? null,
+        });
+        refresh();
+      } catch (e) { console.error('[sync] merge persist failed', e); }
+    })();
   };
   // ContactForm onSave for the detailed-import edit modal. A draft commits into
   // the kanban (snapScore on status); an already-imported contact just updates.
@@ -766,7 +1039,6 @@ export default function Contacts() {
       const get = (c: ContactRow): string => {
         switch (sortKey) {
           case 'name': return (c.displayAs === 'company' && c.company ? c.company : c.name || '').toLowerCase();
-          case 'phone': return ((c as { phone1?: string }).phone1 || '').toLowerCase();
           case 'status': return ((c as { status?: string }).status || '').toLowerCase();
           case 'type': return ((c as { types?: string[] }).types || []).join(',').toLowerCase();
           case 'source': return ((c as { source?: string }).source || '').toLowerCase();
@@ -963,6 +1235,7 @@ export default function Contacts() {
               </div>
             </div>
           </div>
+          {emailUser ? (
           <div className="fdd" ref={provRef}>
             <div className={'ftrig' + (provOpen ? ' open' : '')} onClick={() => setProvOpen(!provOpen)}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
@@ -973,8 +1246,18 @@ export default function Contacts() {
               </div>
               <Ic name="ChevronDown" size={13} style={{ color: '#94a3b8', flexShrink: 0 }} />
             </div>
-            {provOpen && <div className="fmenu"><div className="fopt" style={{ color: TXT }} onClick={() => setProvOpen(false)}>Switch Provider</div><div className="fopt" style={{ color: 'var(--danger)' }} onClick={() => setProvOpen(false)}>Disconnect</div></div>}
+            {provOpen && <div className="fmenu"><div className="fopt" style={{ color: TXT }} onClick={() => { setProvOpen(false); openConnect(); }}>Switch Provider</div><div className="fopt" style={{ color: 'var(--danger)' }} onClick={() => { setProvOpen(false); disconnect(); }}>Disconnect</div></div>}
           </div>
+          ) : (
+          <div className="fdd">
+            <div className="ftrig" onClick={openConnect}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
+                <Ic name="Globe" size={14} style={{ color: 'var(--icon-indigo)' }} />
+                <span style={{ fontSize: 12, color: 'var(--primary)', whiteSpace: 'nowrap', fontWeight: 600 }}>Connect</span>
+              </div>
+            </div>
+          </div>
+          )}
         </div>
       </div>
       )}
@@ -993,7 +1276,7 @@ export default function Contacts() {
           </span>;
         })()}</div>
         <div style={{ width: 200, display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-          <Tip text="Sync Now" pos="top"><button className="vbtn" onClick={() => setToastMsg('Contacts Up to Date')}><Ic name="Sync" size={13} /></button></Tip>
+          <Tip text="Sync Now" pos="top"><button className="vbtn" onClick={() => { if (emailUser) doSyncContacts(true); else openConnect(); }}><Ic name="Sync" size={13} /></button></Tip>
           <Tip text="Add Contact" pos="top"><button className="vbtn on vbtn-add" onClick={() => setFormModal({ mode: 'create' })}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg></button></Tip>
         </div>
       </div>
@@ -1050,6 +1333,8 @@ export default function Contacts() {
             statusFilter={pipelineStatusSel}
             onChangeStatusFilter={setStatusFilter}
             activities={activities}
+            sel={sel}
+            togSel={togSel}
             onViewContact={(c) => navigate('/contacts/' + c.id)}
             onViewPerson={(cid, personId) => navigate('/contacts/' + cid, { state: { scrollToPerson: personId } })}
             statuses={STATUSES}
@@ -1063,6 +1348,7 @@ export default function Contacts() {
             allTags={allTags}
             onUpdateTags={updateTagsForContact}
             onAddTag={addTag}
+            onDeleteTag={delTag}
             onQuickAction={onQuickAction}
             onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
             onDelete={(c) => setDelContact(c)}
@@ -1093,6 +1379,7 @@ export default function Contacts() {
             allTags={allTags}
             onUpdateTags={updateTagsForContact}
             onAddTag={addTag}
+            onDeleteTag={delTag}
             onQuickAction={onQuickAction}
             onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
             onDelete={(c) => setDelContact(c)}
@@ -1129,12 +1416,12 @@ export default function Contacts() {
                 }}>
                 <div className={'tbl-chk' + (allSel ? ' checked' : '')}>
                   {allSel
-                    ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
-                    : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
+                    ? <Ic name="Check" size={10} strokeWidth={3} style={{ color: '#fff' }} />
+                    : <Ic name="Check" className="chk-ghost" size={10} strokeWidth={3} style={{ color: '#94a3b8' }} />}
                 </div>
               </th>
               <SH label="Name" k="name" w={COL_NAME} />
-              <SH label="Phone" k="phone" />
+              <th style={{ ...TH, width: COL_REST, paddingLeft: COL_PAD, cursor: 'default', userSelect: 'none' }}><div style={{ display: 'flex', alignItems: 'center' }}>Phone</div></th>
               <SH label="Status" k="status" pl={16} />
               <SH label="Type" k="type" pl={16} />
               <SH label="Source" k="source" pl={16} />
@@ -1171,8 +1458,8 @@ export default function Contacts() {
                     }} onClick={(e) => { e.stopPropagation(); togSel(c.id); }} className="chk-cell">
                       <div className={'tbl-chk' + (sel.has(c.id) ? ' checked' : '')}>
                         {sel.has(c.id)
-                          ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
-                          : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
+                          ? <Ic name="Check" size={10} strokeWidth={3} style={{ color: '#fff' }} />
+                          : <Ic name="Check" className="chk-ghost" size={10} strokeWidth={3} style={{ color: '#94a3b8' }} />}
                       </div>
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: `12.5px ${ROW_PAD}px 12.5px 4px`, position: 'relative' }} className="name-cell">
@@ -1310,10 +1597,12 @@ export default function Contacts() {
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
                         <QuickActions contact={c} onAction={onQuickAction} />
                         <TagIconBtn
-                          contact={c as { id: string; tags?: string[] }}
+                          contact={c as { id: string; tags?: string[]; name?: string; company?: string }}
                           allTags={allTags}
                           onUpdate={updateTagsForContact}
                           onAddTag={addTag}
+                          onDeleteTag={delTag}
+                          contactName={dispName}
                         />
                         <Tip text="Edit" pos="top">
                           <button className="aicon" onClick={() => setFormModal({ mode: 'edit', contact: c })}>

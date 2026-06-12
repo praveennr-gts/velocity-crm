@@ -26,7 +26,7 @@ import { Ic } from './Ic';
 import { FmtMulti } from './cells';
 import DeleteContactModal, { type DeleteResult } from './modals/DeleteContactModal';
 import { sColor, sortC } from '../lib/helpers';
-import { TYPES } from '../lib/constants';
+import { TYPES, KANBAN_COLUMN_LIMIT, SYNC_RAIL_PAGE_SIZE } from '../lib/constants';
 
 // ── Types ──────────────────────────────────────────────────
 export interface SyncPerson {
@@ -166,6 +166,12 @@ export default function SyncBoard({ contacts, onChangeStatus, onClickContact, sy
   const [editingId, setEditingId] = useState<string | null>(null); const [highlightId, setHighlightId] = useState<string | null>(null);
   const fmtSyncDate = (iso?: string) => { if (!iso) return ''; const d = new Date(iso); const now = new Date(); const sd = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const sn = new Date(now.getFullYear(), now.getMonth(), now.getDate()); const diff = Math.round((sn.getTime() - sd.getTime()) / 86400000); if (diff === 0) return 'Today'; if (diff === 1) return 'Yesterday'; return (d.getMonth() + 1) + '/' + d.getDate() + '/' + String(d.getFullYear()).slice(-2); };
   const importCardsRef = useRef<HTMLDivElement | null>(null); const [atBottom, setAtBottom] = useState(true);
+  // Client-side display cap for the Synced rail (ports 8000's RECENT_PAGE_SIZE).
+  // Show the first `recentLimit`, reveal another page on "Load More". Reset when
+  // the search term or the Synced/Dismissed toggle changes so a new view starts
+  // fresh at the first page.
+  const [recentLimit, setRecentLimit] = useState(SYNC_RAIL_PAGE_SIZE);
+  useEffect(() => { setRecentLimit(SYNC_RAIL_PAGE_SIZE); }, [syncSearch, showDismissed]);
   const [delConfirm, setDelConfirm] = useState<SyncContact | null>(null);
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
   const [groupDelConfirm, setGroupDelConfirm] = useState<SyncContact | null>(null);
@@ -177,8 +183,35 @@ export default function SyncBoard({ contacts, onChangeStatus, onClickContact, sy
   // inconvenience of one extra click is worth the safety net.
   const handleDelClick = (c: SyncContact) => { setDelConfirm(c); };
   const checkAtBottom = () => { const el = importCardsRef.current; if (!el) { setAtBottom(true); return; } const hasScroll = el.scrollHeight > el.clientHeight + 1; if (!hasScroll) { setAtBottom(true); return; } setAtBottom(el.scrollTop + el.clientHeight >= el.scrollHeight - 48); };
-  useLayoutEffect(() => { checkAtBottom(); }, [syncContacts, showDismissed, syncSearch, dismissedContacts]);
+  useLayoutEffect(() => { checkAtBottom(); }, [syncContacts, showDismissed, syncSearch, dismissedContacts, recentLimit]);
   useEffect(() => { const el = importCardsRef.current; if (!el) return; const h = () => checkAtBottom(); el.addEventListener('scroll', h, { passive: true }); return () => el.removeEventListener('scroll', h); }, []);
+  // Per-status-column "at bottom" — each column's Load-More chevron fades in only
+  // when that column is scrolled to its bottom (matches the rail tab). Keyed by
+  // column name via data-col on each .kb-cards; the inline onScroll keeps it live,
+  // this layout effect (re)initialises it whenever column contents change.
+  const [colAtBottom, setColAtBottom] = useState<Record<string, boolean>>({});
+  const checkColAtBottom = (col: string, el: HTMLElement) => { const hasScroll = el.scrollHeight > el.clientHeight + 1; const atB = !hasScroll || (el.scrollTop + el.clientHeight >= el.scrollHeight - 48); setColAtBottom((p) => (p[col] === atB ? p : { ...p, [col]: atB })); };
+  useLayoutEffect(() => { document.querySelectorAll<HTMLElement>('.kb-cards[data-col]').forEach((el) => checkColAtBottom(el.dataset.col as string, el)); }, [contacts, exp, showDismissed, syncContacts.length]);
+  // "Show more" expands a column in place — keep the already-visible cards from
+  // jumping. Capture the scroll offset on expand and restore it after the new
+  // cards render; the new cards appear below. (Proximity snap holds the offset.)
+  const pendingScrollRef = useRef<{ el: HTMLElement; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const pend = pendingScrollRef.current;
+    if (!pend || !pend.el) return;
+    pendingScrollRef.current = null;
+    const el = pend.el;
+    // Pause snap, restore the exact offset (so the new cards just append with no
+    // re-align), and resume snap on the user's NEXT real scroll — skipping the
+    // scroll our own scrollTop set fires (armed after a tick). Net: 0px shift on
+    // "load more", but normal snap-to-align returns the moment they scroll.
+    el.style.scrollSnapType = 'none';
+    el.scrollTop = pend.top;
+    let armed = false;
+    const armT = setTimeout(() => { armed = true; }, 60);
+    const onScroll = () => { if (!armed) return; el.style.scrollSnapType = ''; clearTimeout(armT); el.removeEventListener('scroll', onScroll); };
+    el.addEventListener('scroll', onScroll, { passive: true });
+  }, [exp, recentLimit]);
   const prevModalRef = useRef<SyncContact | null | undefined>(null);
   useEffect(() => {
     const was = prevModalRef.current; prevModalRef.current = editModalContact; if (was && !editModalContact && editingId) {
@@ -373,7 +406,10 @@ export default function SyncBoard({ contacts, onChangeStatus, onClickContact, sy
     });
   };
 
-  return <div className="kb-wrap">
+  return <div className="kb-wrap"
+    onDragEnter={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+    onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+    onDrop={(e) => { e.preventDefault(); }}>
     {/* Bulk Import Modal — simplified: no dropdowns, auto-tag with today's date */}
     {bulkOpen && <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 300 }} onClick={closeBulk}>
       <div style={{ background: '#fff', borderRadius: 12, width: 420, boxShadow: '0 16px 48px rgba(0,0,0,.25)', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
@@ -418,25 +454,31 @@ export default function SyncBoard({ contacts, onChangeStatus, onClickContact, sy
     {/* Normal drag-and-drop columns — always visible */}
     <div className={'kb-col kb-col-import'} style={showDismissed ? { background: '#fffbeb', borderColor: '#fde68a' } : {}}>
       <div className="kb-hdr" style={showDismissed ? { background: '#fef3c7' } : {}}><span style={{ color: showDismissed ? 'var(--warning)' : 'var(--violet)', display: 'inline-flex', alignItems: 'center', lineHeight: 1 }}><Ic name={showDismissed ? 'Ban' : 'Sync'} size={12} /></span><span className="kb-hdr-label" style={{ color: showDismissed ? 'var(--warning)' : 'var(--violet)' }}>{showDismissed ? 'Dismissed' : 'Synced'}</span><span className="kb-hdr-count" style={{ color: showDismissed ? '#d97706' : '#a78bfa', marginLeft: 'auto' }}>{showDismissed ? filteredDismissed.length : filteredSync.length}</span></div>
-      <div style={{ height: 10, flexShrink: 0 }} />
+      {/* No spacer here: .kb-cards already has a 10px top padding, which gives
+          the same single gap the status columns get from their box margin — so
+          the rail's first card / "All Contacts Synced" text lines up with the
+          other columns' text. (A spacer here would double the gap.) */}
       <div className="kb-cards" ref={importCardsRef}>
         {showDismissed ? (filteredDismissed.length === 0 ? <div style={{ minHeight: 83, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 500, color: syncSearch ? '#c4b5fd' : 'var(--warning)', lineHeight: 1.4, margin: '0 10px 6px' }}>{syncSearch ? 'No Matches' : 'No Dismissed Contacts'}</div> : filteredDismissed.map((c) => <div key={c.id} className={'kb-sync-card kb-sync-card-dismissed' + (isFreshDismissedCard(c.id) ? ' kb-sync-fresh' : '')}><div style={{ display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}><div className="kb-card-name" style={{ flex: 1, minWidth: 0, marginBottom: 0, lineHeight: '18px' }}>{c.name}</div>{c.updatedAt && <div style={{ fontSize: 10, color: '#94a3b8', whiteSpace: 'nowrap', flexShrink: 0, lineHeight: 1, position: 'relative', top: -1 }}>{fmtSyncDate(c.updatedAt)}</div>}</div><div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, minWidth: 0, minHeight: 18 }}><div className="kb-card-sub" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: '18px' }}>{c.phone1 || c.phone || ''}</div><button className="kb-sync-restore" onClick={() => onRestoreSync(c.id)}><Ic name="RotateCcw" size={14} /></button></div><div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, minWidth: 0, minHeight: 18 }}><div style={{ flex: 1, minWidth: 0, fontSize: 11, color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: '18px' }}>{c.company || ''}</div><button className="kb-sync-del" onClick={() => handleDelClick(c)}><Ic name="Trash" size={15} /></button></div></div>))
           : (syncLoading && syncContacts.length === 0 ? <div style={{ padding: 20, textAlign: 'center', fontSize: 11, color: '#a78bfa' }}><div style={{ marginBottom: 6 }}>Syncing Contacts...</div><div style={{ width: 20, height: 20, border: '2px solid #c4b5fd', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto' }} /></div>
             : filteredSync.length === 0 ? <div style={{ minHeight: 83, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 500, color: '#a78bfa', lineHeight: 1.4, margin: '0 10px 6px' }}>{syncSearch ? (syncApiSearching ? 'Searching...' : 'No Matches') : 'All Contacts Synced'}</div>
-              : filteredSync.map((c) => <div key={c.id} data-card-id={c.id} className={'kb-sync-card' + (isFreshSyncCard(c.id) ? ' kb-sync-fresh' : '') + (did === c.id ? ' dragging' : '') + ((draftSyncId === c.id || lingerSyncId === c.id) ? ' kb-sync-pending' : '')} draggable onDragStart={(e) => { setDid(c.id); setDfr('sync'); e.dataTransfer.setData('text/plain', c.id); }} onDragEnd={() => { setDid(null); setDfr(null); setOc(null); setHcId(null); }}><div style={{ display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}><div className="kb-card-name" style={{ flex: 1, minWidth: 0, marginBottom: 0, lineHeight: '18px' }}>{c.name}</div>{c.updatedAt && <div style={{ fontSize: 10, color: '#94a3b8', whiteSpace: 'nowrap', flexShrink: 0, lineHeight: 1, position: 'relative', top: -1 }}>{fmtSyncDate(c.updatedAt)}</div>}</div><div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, minWidth: 0, minHeight: 18 }}><div className="kb-card-sub" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: '18px' }}>{c.phone1 || c.phone || ''}</div><button className="kb-sync-dismiss" onClick={() => onDismissSync(c.id)}><Ic name="Ban" size={13} /></button></div><div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, minWidth: 0, minHeight: 18 }}><div style={{ flex: 1, minWidth: 0, fontSize: 11, color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: '18px' }}>{c.company || ''}</div><button className="kb-sync-del" onClick={() => handleDelClick(c)}><Ic name="Trash" size={15} /></button></div></div>))}
+              : filteredSync.slice(0, recentLimit).map((c) => <div key={c.id} data-card-id={c.id} className={'kb-sync-card' + (isFreshSyncCard(c.id) ? ' kb-sync-fresh' : '') + (did === c.id ? ' dragging' : '') + ((draftSyncId === c.id || lingerSyncId === c.id) ? ' kb-sync-pending' : '')} draggable onDragStart={(e) => { setDid(c.id); setDfr('sync'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.id); }} onDragEnd={() => { setDid(null); setDfr(null); setOc(null); setHcId(null); }}><div style={{ display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}><div className="kb-card-name" style={{ flex: 1, minWidth: 0, marginBottom: 0, lineHeight: '18px' }}>{c.name}</div>{c.updatedAt && <div style={{ fontSize: 10, color: '#94a3b8', whiteSpace: 'nowrap', flexShrink: 0, lineHeight: 1, position: 'relative', top: -1 }}>{fmtSyncDate(c.updatedAt)}</div>}</div><div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, minWidth: 0, minHeight: 18 }}><div className="kb-card-sub" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: '18px' }}>{c.phone1 || c.phone || ''}</div><button className="kb-sync-dismiss" onClick={() => onDismissSync(c.id)}><Ic name="Ban" size={13} /></button></div><div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, minWidth: 0, minHeight: 18 }}><div style={{ flex: 1, minWidth: 0, fontSize: 11, color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: '18px' }}>{c.company || ''}</div><button className="kb-sync-del" onClick={() => handleDelClick(c)}><Ic name="Trash" size={15} /></button></div></div>))}
         {!showDismissed && syncLoading && syncContacts.length > 0 && <div style={{ padding: 10, textAlign: 'center' }}><div style={{ width: 16, height: 16, border: '2px solid #c4b5fd', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto' }} /></div>}
-      </div>{!showDismissed && syncNextPage && !syncLoading && <button onClick={onLoadMoreSync} aria-label="Load more" className="kb-loadmore-tab" style={{ opacity: atBottom ? 1 : 0, pointerEvents: atBottom ? 'auto' : 'none', transition: 'opacity .25s' }}><Ic name="ChevronDown" size={14} /></button>}</div>
+      </div>{!showDismissed && (filteredSync.length > recentLimit || syncNextPage) && !syncLoading && <button onClick={() => { const el = importCardsRef.current; if (el) pendingScrollRef.current = { el, top: el.scrollTop }; if (filteredSync.length > recentLimit) setRecentLimit((n) => n + SYNC_RAIL_PAGE_SIZE); else onLoadMoreSync?.(); }} aria-label="Load more" className="kb-loadmore-tab" style={{ opacity: atBottom ? 1 : 0, pointerEvents: atBottom ? 'auto' : 'none', transition: 'opacity .25s' }}><Ic name="ChevronDown" size={14} /></button>}</div>
     {SYNC_COLS.map((col) => {
-      const ac = gc(col); const tot = ac.length; const ie = exp[col]; const vis = ie ? ac : ac.slice(0, 15); const hm = tot > 15 && !ie; const isGen = col === 'General'; const cc = isGen ? '#64748b' : sColor(col);
+      const ac = gc(col); const tot = ac.length; const ie = exp[col]; const vis = ie ? ac : ac.slice(0, KANBAN_COLUMN_LIMIT); const hm = tot > KANBAN_COLUMN_LIMIT && !ie; const isGen = col === 'General'; const cc = isGen ? '#64748b' : sColor(col);
       return <div key={col} className={'kb-col ' + (isGen ? 'kb-col-general' : 'kb-col-status')}>
         <div className="kb-hdr">
           {isGen ? <span style={{ color: '#94a3b8', display: 'inline-flex', alignItems: 'center', lineHeight: 1 }}><Ic name="TabUser" size={15} /></span> : <div className="kb-hdr-dot" style={{ background: cc }} />}
           <span className="kb-hdr-label" style={isGen ? { color: '#64748b' } : {}}>{isGen ? 'Contacts' : col}</span>
           <span className="kb-hdr-count" style={{ marginLeft: 'auto' }}>{tot}</span>
         </div>
-        {!(editingId && ac.find((x) => x.id === editingId)) && <div onDragOver={(e) => { e.preventDefault(); setOc(col); }} onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setOc(null); }} onDrop={(e) => handleDrop(e, col)} style={{ border: '1.5px dashed ' + (oc === col ? cc : '#d4d4e8'), borderRadius: 6, minHeight: 83, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: oc === col ? cc : '#b0b8c8', lineHeight: 1.4, transition: 'all .15s', background: oc === col ? cc + '0a' : 'transparent', margin: '10px 10px 6px', flexShrink: 0 }}>{'Drag & Drop' + (col === 'Closed' ? ' Closed Clients' : col === 'General' ? ' Other Contacts' : ' ' + col + ' Clients')}</div>}
-        <div className="kb-cards" style={editingId && ac.find((x) => x.id === editingId) ? { paddingTop: 10 } : undefined} onDragOver={(e) => { e.preventDefault(); setOc(col); }} onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setOc(null); }} onDrop={(e) => handleDrop(e, col)}>
-          {vis.map((c) => <div key={c.id} data-card-id={c.id} className={'kb-card' + (did === c.id ? ' dragging' : '') + (jd === c.id ? ' just-dropped' : '') + (editingId === c.id ? ' card-editing' : '') + (highlightId === c.id ? ' card-settled' : '') + (hcId === c.id && dfr === 'sync' ? ' merge-target' : '')} style={editingId === c.id ? { ['--kb-col' as string]: cc, ['--kb-col-shadow' as string]: cc + '26', minHeight: 83, boxSizing: 'border-box' } as React.CSSProperties : { ['--kb-col' as string]: cc, ['--kb-col-shadow' as string]: cc + '26' } as React.CSSProperties} draggable onDragStart={(e) => { setDid(c.id); setDfr('crm'); e.dataTransfer.setData('text/plain', c.id); }} onDragEnd={() => { setDid(null); setDfr(null); setOc(null); setHcId(null); }} onDragOver={dfr === 'sync' ? (e) => { e.preventDefault(); e.stopPropagation(); setHcId(c.id); setOc(null); } : undefined} onDragLeave={dfr === 'sync' ? (e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setHcId(null); } : undefined} onDrop={dfr === 'sync' ? (e) => { e.preventDefault(); e.stopPropagation(); setOc(null); setHcId(null); if (did && onMergeSync) { onMergeSync(did, c.id); setDid(null); setDfr(null); } } : undefined}>
+        {!(editingId && ac.find((x) => x.id === editingId)) && <div onDragOver={(e) => { e.preventDefault(); setOc(col); }} onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setOc(null); }} onDrop={(e) => handleDrop(e, col)} style={{ border: '1.5px dashed ' + (oc === col ? cc : '#d4d4e8'), borderRadius: 6, minHeight: 84, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: oc === col ? cc : '#b0b8c8', lineHeight: 1.4, transition: 'all .15s', background: oc === col ? cc + '0a' : 'transparent', margin: '10px 10px 6px', flexShrink: 0 }}>{'Drag & Drop' + (col === 'Closed' ? ' Closed Clients' : col === 'General' ? ' Other Contacts' : ' ' + col + ' Clients')}</div>}
+        {/* When the dashed line is shown, zero the cards' top padding (the line's
+            margin already spaces them) so the first real card aligns with the rail's
+            2nd card. Keep the 10px only when editing (line hidden). */}
+        <div className="kb-cards" data-col={col} onScroll={(e) => checkColAtBottom(col, e.currentTarget)} style={editingId && ac.find((x) => x.id === editingId) ? { paddingTop: 10 } : { paddingTop: 0 }} onDragOver={(e) => { e.preventDefault(); setOc(col); }} onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setOc(null); }} onDrop={(e) => handleDrop(e, col)}>
+          {vis.map((c) => <div key={c.id} data-card-id={c.id} className={'kb-card' + (did === c.id ? ' dragging' : '') + (jd === c.id ? ' just-dropped' : '') + (editingId === c.id ? ' card-editing' : '') + (highlightId === c.id ? ' card-settled' : '') + (hcId === c.id && dfr === 'sync' ? ' merge-target' : '')} style={editingId === c.id ? { ['--kb-col' as string]: cc, ['--kb-col-shadow' as string]: cc + '26', minHeight: 83, boxSizing: 'border-box' } as React.CSSProperties : { ['--kb-col' as string]: cc, ['--kb-col-shadow' as string]: cc + '26' } as React.CSSProperties} draggable onDragStart={(e) => { setDid(c.id); setDfr('crm'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.id); }} onDragEnd={() => { setDid(null); setDfr(null); setOc(null); setHcId(null); }} onDragOver={dfr === 'sync' ? (e) => { e.preventDefault(); e.stopPropagation(); setHcId(c.id); setOc(null); } : undefined} onDragLeave={dfr === 'sync' ? (e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setHcId(null); } : undefined} onDrop={dfr === 'sync' ? (e) => { e.preventDefault(); e.stopPropagation(); setOc(null); setHcId(null); if (did && onMergeSync) { onMergeSync(did, c.id); setDid(null); setDfr(null); } } : undefined}>
             {(() => { const peeps = c.people || []; const isGrp = peeps.length > 1; const extra = isGrp ? peeps.length - 1 : 0; const expanded = expandedCardId === c.id; const others = isGrp ? peeps.filter((p) => p.role !== 'Primary') : []; return <>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>{isGrp && <span className="kb-card-grp" onClick={(e) => { e.stopPropagation(); setExpandedCardId(expanded ? null : c.id); }} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', color: expanded ? 'var(--violet)' : '#94a3b8', cursor: 'pointer', flexShrink: 0, transition: 'color .12s' }}><Ic name="UsersFilled" size={19} /></span>}<div className="kb-card-titleblock" style={{ display: 'flex', alignItems: 'baseline', gap: 4, flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={(e) => { e.stopPropagation(); if (onOpenEditModal) onOpenEditModal(c); }}><div className="kb-card-name" style={{ minWidth: 0, lineHeight: '18px', marginBottom: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.displayAs === 'company' && c.company ? c.company : c.name}</div>{isGrp && <span style={{ fontSize: 11, color: '#94a3b8', flexShrink: 0, fontWeight: 600 }}>+{extra}</span>}</div><button className="kb-card-edit" onClick={(e) => { e.stopPropagation(); if (onOpenEditModal) onOpenEditModal(c); }}><Ic name="Edit" size={13} /></button></div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, minHeight: 18, minWidth: 0 }}><div className="kb-card-sub" style={{ flex: 1, minWidth: 0, lineHeight: '18px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.displayAs === 'company' && c.company ? (c.name || '') : (c.phone1 || '')}</div><button className="kb-card-del" onClick={(e) => { e.stopPropagation(); setGroupDelConfirm(c); }}><Ic name="Trash" size={15} /></button></div>
@@ -444,8 +486,21 @@ export default function SyncBoard({ contacts, onChangeStatus, onClickContact, sy
               {expanded && others.length > 0 && <div className="kb-card-person-list" style={{ borderTop: '1px solid #e5e7eb' }}>{others.map((p) => <div key={p.id} className="kb-card-person" onClick={(e) => { e.stopPropagation(); if (onOpenEditModal) onOpenEditModal({ ...c, personId: p.id }); }} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, lineHeight: '18px' }}><div className="kb-card-person-name" style={{ flex: 1, minWidth: 0, color: '#334155', fontWeight: 600, fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</div>{p.role && p.role !== 'Primary' && <div style={{ color: '#94a3b8', flexShrink: 0, fontSize: 10, fontWeight: 600 }}>{p.role}</div>}</div>)}</div>}
             </>; })()}
           </div>)}
-          {hm && <button onClick={() => setExp((p) => ({ ...p, [col]: true }))} style={{ background: 'none', border: 'none', color: 'var(--primary)', fontSize: 11, fontWeight: 600, cursor: 'pointer', padding: 8, width: '100%' }}>Show {tot - 15} more</button>}
-        </div></div>;
+        </div>
+        {/* Load-more footer pinned at the column BOTTOM (outside .kb-cards, like
+            the col-1 rail tab). Background blends with the column (transparent →
+            shows the column bg, matching how col-1's #f5f3ff equals its bg); only
+            the chevron carries the per-column color. The strip is ALWAYS rendered
+            (even with nothing more) so every status column reserves the same
+            height and their card areas stay aligned; the chevron/hover/click only
+            activate on columns that have more. */}
+        {(() => {
+          const show = hm && (colAtBottom[col] ?? true);
+          return (
+            <button onClick={hm ? (e) => { const cards = (e.currentTarget as HTMLElement).closest('.kb-col')?.querySelector('.kb-cards') as HTMLElement | null; if (cards) pendingScrollRef.current = { el: cards, top: cards.scrollTop }; setExp((p) => ({ ...p, [col]: true })); } : undefined} aria-label={hm ? 'Show ' + (tot - KANBAN_COLUMN_LIMIT) + ' more' : undefined} aria-hidden={!hm} tabIndex={hm ? 0 : -1} className="kb-loadmore-tab" style={{ background: 'transparent', color: cc, opacity: show ? 1 : 0, pointerEvents: show ? 'auto' : 'none', cursor: hm ? 'pointer' : 'default', transition: 'opacity .25s, background .15s' }} onMouseEnter={hm ? (e) => { e.currentTarget.style.background = 'color-mix(in srgb, ' + cc + ' 12%, transparent)'; } : undefined} onMouseLeave={hm ? (e) => { e.currentTarget.style.background = 'transparent'; } : undefined}><Ic name="ChevronDown" size={14} /></button>
+          );
+        })()}
+      </div>;
     })}
     {groupDelConfirm && <DeleteContactModal contact={groupDelConfirm} person={null} onClose={() => setGroupDelConfirm(null)} onConfirm={(r) => { setGroupDelConfirm(null); if (onContactAction) onContactAction(r); else if (r.action === 'deleteContact' && onDeleteCrmContact) onDeleteCrmContact(r.contactId); }} />}
     {delConfirm && (() => {

@@ -34,9 +34,7 @@ const ICON_MUTE = '#b0b8c4';
 // Re-declared here (not imported) so this file is self-contained — the
 // originals live as module-scope constants in crm/js/ui.jsx.
 const CHKSVG = (
-  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" strokeWidth="3" style={{ stroke: 'var(--primary)' }}>
-    <polyline points="20 6 9 17 4 12" />
-  </svg>
+  <Ic name="Check" size={10} strokeWidth={3} style={{ color: 'var(--primary)' }} />
 );
 
 // ── FmtMulti ───────────────────────────────────────────────
@@ -267,7 +265,10 @@ export function MultiCell({
   return (
     <div ref={r} style={{ position: 'relative', ...(compact ? { flex: 1, minWidth: 0 } : { width: width || 130 }), ...(o ? DD_WRAP_OPEN : {}) }}>
       {compact ? (
-        <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen}>
+        // Shrink the clickable cell to its content so only the value (not the
+        // full field width) is a hotspot — the rest of the slot stays free for
+        // drag-and-drop on the pipeline cards.
+        <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen} style={{ display: 'inline-flex', width: 'auto', maxWidth: '100%' }}>
           {icon && <Ic name={icon} size={13} style={{ color: values.length ? (o ? TXTSUB : ICON_MUTE) : PH, flexShrink: 0 }} />}
           {values.length > 0
             ? <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: TXT }}><FmtMulti items={values} /></span>
@@ -395,11 +396,12 @@ export function SourceCell({
   return (
     <div ref={r} style={{ position: 'relative', ...(compact ? { flex: 1, minWidth: 0 } : { width: width || 140 }), ...(o ? DD_WRAP_OPEN : {}) }}>
       {compact ? (
-        <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen}>
+        // Shrink the clickable cell to its content (see MultiCell note above).
+        <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen} style={{ display: 'inline-flex', width: 'auto', maxWidth: '100%' }}>
           {icon && <Ic name={icon} size={12} style={{ color: value ? (o ? TXTSUB : ICON_MUTE) : PH, flexShrink: 0 }} />}
           {value
-            ? <span style={{ flex: 1, fontSize: 12, color: TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
-            : <span style={{ flex: 1, fontSize: 12, color: PH, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{placeholder}</span>}
+            ? <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+            : <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: PH, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{placeholder}</span>}
           <span className="arr" style={{ color: '#94a3b8', flexShrink: 0, display: 'inline-flex' }}><Ic name="ChevronDown" size={12} /></span>
         </div>
       ) : (

@@ -593,13 +593,8 @@ export default function ContactDetail() {
       )}
 
       {/* Tab body */}
-<<<<<<< HEAD
-      <div style={(tab === 'listings' || tab === 'portfolio' || tab === 'events' || tab === 'tags' || tab === 'tasks' || tab === 'notes')
-        ? { flex: 1, overflow: 'hidden', padding: 0, display: (tab === 'listings' || tab === 'events' || tab === 'tags' || tab === 'tasks' || tab === 'notes') ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
-=======
-      <div style={(tab === 'listings' || tab === 'portfolio' || tab === 'events' || tab === 'tags' || tab === 'tasks' || tab === 'deals')
-        ? { flex: 1, overflow: 'hidden', padding: 0, display: (tab === 'listings' || tab === 'events' || tab === 'tags' || tab === 'tasks' || tab === 'deals') ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
->>>>>>> origin/alex/deals-tab-migration
+      <div style={(tab === 'listings' || tab === 'portfolio' || tab === 'events' || tab === 'tags' || tab === 'tasks' || tab === 'notes' || tab === 'deals')
+        ? { flex: 1, overflow: 'hidden', padding: 0, display: (tab === 'listings' || tab === 'events' || tab === 'tags' || tab === 'tasks' || tab === 'notes' || tab === 'deals') ? 'flex' : 'block', flexDirection: 'column', minHeight: 0 }
         : { flex: 1, overflow: 'auto', padding: '28px 28px' }}>
         {tab === 'contact' && isGroup && (() => {
           // Force-distinct avatar colors within the group so two
