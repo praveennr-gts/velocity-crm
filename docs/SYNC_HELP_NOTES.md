@@ -87,7 +87,7 @@ Provider writes are **Gmail only** today.
 7. 🔨 **"Removed-at-provider" flag** (§9) — the `syncToken` infrastructure is now in place, so incremental pulls CAN return provider-side deletions. The remaining work is to **act on those deleted entries** (flag the linked CRM contact "removed at provider" rather than deleting it). Not yet wired.
 8. 🔨 **Outlook (Microsoft 365) provider writes** — the provider facade is Gmail-only; Outlook `createContact`/`updateContact`/`deleteContact` aren't implemented, and the MS OAuth config has no Contacts scope.
 
-**Deploy dependency:** Google sign-in (and therefore sync) requires the app served over **valid HTTPS**. `velocity.gabriels.net` currently shows "Not secure," which blocks the GIS OAuth flow — fix that first. Also: the deploy origin must be in the Google Console **Authorized JavaScript origins** (`https://velocity.gabriels.net` is listed) and the **Contacts write scope** granted (a push `403` = scope missing).
+**Deploy dependency:** Google sign-in (and therefore sync) requires valid HTTPS — `velocity.gabriels.net` is **now confirmed served over HTTPS** (gate cleared). The origin is whitelisted in the Google Console **Authorized JavaScript origins**; the **Contacts write scope** must be granted (a push `403` = scope missing).
 
 **Display nuance:** after import the contact is in the DB (List / Grid / Active Clients), but the **Sync view's status columns** are session-scoped and won't re-show imports after a reload — small follow-on (data is not lost).
 

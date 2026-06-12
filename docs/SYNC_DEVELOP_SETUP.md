@@ -8,7 +8,7 @@ stand it up and verify it.
 
 > **Live app = `velocity-nextjs/`** (Next.js, deployed at `velocity.gabriels.net`). Sync was ported there from the Vite prototype (`crm/app`); the team added incremental `syncToken` pulls (migration `0017` + `/sync-tokens`) and a server-side Dismissed list, and outbound provider writes (create / edit / delete) are now wired (Gmail).
 >
-> **⚠️ #1 deploy blocker — HTTPS.** Google sign-in (GIS) only runs in a **valid HTTPS context**. `velocity.gabriels.net` currently shows "Not secure," so the Connect-Google flow won't even start there. Serve it over real HTTPS with a valid cert — the origin (`https://velocity.gabriels.net`) is already whitelisted in the Google Console. VPN-only access is fine *alongside* HTTPS.
+> **HTTPS — confirmed.** Google sign-in (GIS) requires a valid HTTPS context; `velocity.gabriels.net` is **now served over valid HTTPS** (confirmed), so the Connect-Google flow works there. The origin is whitelisted in the Google Console. Remaining auth gate: the **Contacts write scope** must be granted on the OAuth consent screen (a push `403` = scope missing).
 
 > Deeper references: `SYNC_HELP_NOTES.md` (canonical spec + per-item build
 > status + resolved decisions), `SYNC_BACKEND_HANDOFF.md` (the sync-engine
