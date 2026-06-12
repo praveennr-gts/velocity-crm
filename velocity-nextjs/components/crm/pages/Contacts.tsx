@@ -303,6 +303,41 @@ export default function Contacts() {
     }
   };
 
+  // ── Outbound provider writes (Velocity → provider) ─────────────────────
+  // Mirror CRM contact create/edit/delete out to the connected provider so the
+  // two stay in sync. Best-effort + async — a provider failure never blocks the
+  // CRM op. Gmail only today (the Outlook facade has no contact-write); a 403
+  // means the OAuth app lacks the Contacts write scope.
+  const pushNewContactToProvider = async (crmId: string, person: Record<string, unknown>) => {
+    if (!emailUser || emailUser.provider !== 'gmail' || !crmId) return;
+    const ep = (window as unknown as { emailProvider?: { createContact?: (o: Record<string, unknown>) => Promise<{ resourceName?: string; id?: string }> } }).emailProvider;
+    if (!ep?.createContact) return;
+    try {
+      const res = await ep.createContact({ ...person });
+      if (res?.resourceName) { await vApi.updateContact(crmId, { resourceName: res.resourceName, syncId: res.id ?? null }); refresh(); }
+    } catch (e) {
+      const status = (e as { status?: number })?.status;
+      if (status === 403) setToastMsg('Saved — Google sync needs Contacts write access');
+      else console.error('[sync] provider create failed', e);
+    }
+  };
+  const pushEditByResourceName = async (rn: string | undefined, person: Record<string, unknown>) => {
+    if (!rn || !emailUser || emailUser.provider !== 'gmail') return;
+    const ep = (window as unknown as { emailProvider?: { updateContact?: (rn: string, o: Record<string, unknown>) => Promise<unknown> } }).emailProvider;
+    if (!ep?.updateContact) return;
+    try { await ep.updateContact(rn, { ...person }); }
+    catch (e) { const status = (e as { status?: number })?.status; if (status === 403) setToastMsg('Saved — Google sync needs Contacts write access'); else console.error('[sync] provider edit push failed', e); }
+  };
+  const pushContactEditToProvider = async (crmId: string, person: Record<string, unknown>) => {
+    const linked = (contacts as Array<Record<string, unknown>>).find((c) => c.id === crmId);
+    await pushEditByResourceName(linked?.resourceName as string | undefined, person);
+  };
+  const deleteFromProvider = (rn: string | undefined) => {
+    if (!rn || !emailUser || emailUser.provider !== 'gmail') return;
+    const ep = (window as unknown as { emailProvider?: { deleteContact?: (rn: string) => Promise<unknown> } }).emailProvider;
+    ep?.deleteContact?.(rn).catch((e: unknown) => { console.error('[sync] delete from provider failed', e); setToastMsg('Delete from provider failed — it may reappear on next sync'); });
+  };
+
   const handleFormSave = async (r: ContactFormResult) => {
     if (r.action === 'update') {
       setContactsOverlay((p) => ({
@@ -315,6 +350,20 @@ export default function Contacts() {
           ...r.person, status: r.status, types: r.types, source: r.source, displayAs: r.displayAs,
         });
         refresh();
+        // Mirror the primary's field edits out to the linked provider record.
+        pushContactEditToProvider(r.contactId, r.person as unknown as Record<string, unknown>);
+        // Persist + push sub-person edits (peopleUpdates were previously dropped).
+        if (r.peopleUpdates) {
+          const parentPeople = ((((contacts as Array<Record<string, unknown>>).find((c) => c.id === r.contactId))?.people as Array<Record<string, unknown>>) || []);
+          for (const u of r.peopleUpdates) {
+            try {
+              await vApi.updatePerson(u.personId, { ...u.p });
+              const rn = parentPeople.find((pp) => pp.id === u.personId)?.resourceName as string | undefined;
+              if (rn) await pushEditByResourceName(rn, u.p as unknown as Record<string, unknown>);
+            } catch (e) { console.error('[sync] sub-person edit failed', e); }
+          }
+          refresh();
+        }
       } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
     } else if (r.action === 'create') {
       const newId = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : ('c_' + Math.random().toString(36).slice(2));
@@ -326,12 +375,14 @@ export default function Contacts() {
       setToastMsg('Contact created');
       setFormModal(null);
       try {
-        await vApi.createContact({
+        const created = (await vApi.createContact({
           id: newId, ...r.person,
           status: r.status, types: r.types, source: r.source, displayAs: r.displayAs,
-        });
+        })) as { id?: string } | null;
         setAddedContacts((p) => p.filter((x) => x.id !== newId));
         refresh();
+        // Mirror the new contact out to the connected provider (best-effort).
+        if (created?.id) pushNewContactToProvider(created.id, r.person as unknown as Record<string, unknown>);
       } catch (e) { setToastMsg('Create failed: ' + (e instanceof Error ? e.message : '')); }
     }
   };
@@ -488,10 +539,15 @@ export default function Contacts() {
       if (r.action === 'deleteContact') {
         setDeletedIds((p) => new Set(p).add(r.contactId));
         setToastMsg('Contact Deleted');
+        if (r.alsoDeleteRemote) {
+          const rn = ((contacts as Array<Record<string, unknown>>).find((c) => c.id === r.contactId))?.resourceName as string | undefined;
+          deleteFromProvider(rn);
+        }
         await vApi.deleteContact(r.contactId);
         refresh();
       } else if (r.action === 'deletePerson') {
         setToastMsg('Contact Removed');
+        if (r.alsoDeleteRemote && r.resourceName) deleteFromProvider(r.resourceName);
         await vApi.deletePerson(r.personId);
         refresh();
       } else if (r.action === 'transferPrimary') {
@@ -802,10 +858,13 @@ export default function Contacts() {
     seenSyncIdsRef.current.delete(id);
     seenDismissedIdsRef.current.delete(id);
   };
-  // Delete-from-provider (irreversible) — drop from rail + dismissed entirely.
+  // Delete-from-provider (irreversible) — drop from rail + dismissed AND remove
+  // the record from the provider (this is the action's whole point).
   const delSync = (id: string) => {
+    const card = syncSeed.find((s) => s.id === id) || dismissedSeed.find((s) => s.id === id);
     setSyncSeed((p) => p.filter((s) => s.id !== id));
     setDismissedSeed((p) => p.filter((s) => s.id !== id));
+    deleteFromProvider((card as { resourceName?: string } | undefined)?.resourceName);
   };
   const delSyncCrm = (id: string) => setImportedSync((p) => p.filter((c) => c.id !== id));
   // Kanban-card delete / transfer-primary (DeleteContactModal result). A
@@ -814,6 +873,7 @@ export default function Contacts() {
   const onSyncContactAction = (r: DeleteResult) => {
     if (r.action === 'deleteContact') {
       const victim = importedSync.find((c) => c.id === r.contactId);
+      if (r.alsoDeleteRemote) deleteFromProvider((victim as { resourceName?: string } | undefined)?.resourceName);
       const ss = victim && !r.alsoDeleteRemote ? (victim.syncSource as SyncContact | undefined) : undefined;
       const commit = () => {
         setImportedSync((p) => p.filter((c) => c.id !== r.contactId));
@@ -823,6 +883,7 @@ export default function Contacts() {
       const fb = (window as unknown as { __crmFlyBack?: (cid: string, opts?: { commit?: () => void; syncId?: string }) => void }).__crmFlyBack;
       if (ss && fb) fb(r.contactId, { commit, syncId: ss.id }); else commit();
     } else if (r.action === 'deletePerson') {
+      if (r.alsoDeleteRemote && r.resourceName) deleteFromProvider(r.resourceName);
       setImportedSync((p) => p.map((c) => (c.id === r.contactId ? { ...c, people: (c.people || []).filter((x) => x.id !== r.personId) } : c)));
       if (r.personId) vApi.deletePerson(r.personId).catch(() => {});
     } else if (r.action === 'transferPrimary') {

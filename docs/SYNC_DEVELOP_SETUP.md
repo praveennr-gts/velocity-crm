@@ -6,6 +6,10 @@ provider via `window.emailProvider` (Google People API / MSAL) and persists
 through `vApi` → the Fastify `/contacts` and `/people` routes. Use this doc to
 stand it up and verify it.
 
+> **Live app = `velocity-nextjs/`** (Next.js, deployed at `velocity.gabriels.net`). Sync was ported there from the Vite prototype (`crm/app`); the team added incremental `syncToken` pulls (migration `0017` + `/sync-tokens`) and a server-side Dismissed list, and outbound provider writes (create / edit / delete) are now wired (Gmail).
+>
+> **⚠️ #1 deploy blocker — HTTPS.** Google sign-in (GIS) only runs in a **valid HTTPS context**. `velocity.gabriels.net` currently shows "Not secure," so the Connect-Google flow won't even start there. Serve it over real HTTPS with a valid cert — the origin (`https://velocity.gabriels.net`) is already whitelisted in the Google Console. VPN-only access is fine *alongside* HTTPS.
+
 > Deeper references: `SYNC_HELP_NOTES.md` (canonical spec + per-item build
 > status + resolved decisions), `SYNC_BACKEND_HANDOFF.md` (the sync-engine
 > backend scope), `SYNC_HOWTO.md` (concise user/test outline / modal draft).
