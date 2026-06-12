@@ -16,7 +16,7 @@ export default function ContactsLayout({ children }: { children: React.ReactNode
 	const title     = TITLES[pathname ?? ""] ?? "Contact";
 
 	return (
-		<div style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
+		<div style={{ display: "flex", flexDirection: "column", overflow: "hidden", flex: 1, minHeight: 0 }}>
 			{!isDetail && <PageToolbar title={title} />}
 			<div style={{ flex: 1, overflow: "auto", display: "flex", flexDirection: "column", minHeight: 0 }}>
 				{children}

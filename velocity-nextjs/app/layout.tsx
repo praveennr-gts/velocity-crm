@@ -47,8 +47,12 @@ export default async function RootLayout({
 					}}
 					authSession={session}
 				>
-					<TopNav />
-					{children}
+					<div id="velocity-app">
+						<TopNav />
+						<div id="velocity-content">
+							{children}
+						</div>
+					</div>
 					<NotificationsModule />
 				</Providers>
 			{/* OAuth provider scripts — same load order as the Vite app's index.html.
