@@ -280,6 +280,7 @@ export const vApi = {
   getContact: async (id: string) => { const [rawContact, rawPeople] = await Promise.all([crmFetch(`/contacts/${id}`), crmFetch("/people").catch(() => ({ data: [] }))]); const mapped = contactFromApi(rawContact as ApiContact) as Record<string, unknown> & { id: string }; const peopleArr = unwrapList(rawPeople); const own = peopleArr.filter((p) => (p as { contactId?: string }).contactId === id); own.sort((a, b) => Number((a as { sortOrder?: number }).sortOrder ?? 0) - Number((b as { sortOrder?: number }).sortOrder ?? 0)); if (own.length > 0) mapped.people = own; return mapped; },
   updatePerson: (id: string, body: Record<string, unknown>) => crmFetch(`/people/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }),
   deletePerson: async (id: string) => { await crmFetch(`/people/${encodeURIComponent(id)}`, { method: "DELETE" }); },
+  createPerson: async (body: Record<string, unknown>) => crmFetch("/people", { method: "POST", body: JSON.stringify(body) }),
   createContact: async (c: ContactToApiInput) => contactFromApi(await crmFetch("/contacts", { method: "POST", body: JSON.stringify(contactToApi(c)) }) as ApiContact),
   updateContact: async (id: string, patch: ContactToApiInput) => contactFromApi(await crmFetch(`/contacts/${id}`, { method: "PATCH", body: JSON.stringify(contactToApi(patch)) }) as ApiContact),
   deleteContact: async (id: string) => { await crmFetch(`/contacts/${id}`, { method: "DELETE" }); },

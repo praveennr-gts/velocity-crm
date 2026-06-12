@@ -1016,6 +1016,7 @@ export default function Contacts() {
         setImportedSync((p) => [...p, final]);
         setSyncSeed((s) => s.filter((x) => x.id !== base.syncId));
         seenSyncIdsRef.current.delete(base.syncId as string);
+        persistImportedContact(final);
         putDraft(null);
       } else {
         setImportedSync((p) => p.map((c) => (c.id === r.contactId ? { ...c, ...r.person, status: r.status, types: r.types, source: r.source, displayAs: r.displayAs } : c)));

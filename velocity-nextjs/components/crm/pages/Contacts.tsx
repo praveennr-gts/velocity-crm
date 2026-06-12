@@ -575,6 +575,38 @@ export default function Contacts() {
     if (tags && tags.length) (nc as { tags?: string[] }).tags = tags;
     return nc;
   };
+  // Persist a newly-imported sync contact to the backend. Best-effort + async —
+  // never blocks the UI. Swaps the temp client-side UUID for the server-minted id
+  // so subsequent edits/deletes hit the real row. Also persists sub-persons (group
+  // household members) each with their provider resourceName link.
+  const persistImportedContact = async (nc: SyncContact) => {
+    const x = nc as Record<string, unknown>;
+    try {
+      const created = (await vApi.createContact({
+        name: x.name as string, company: x.company as string, title: x.title as string,
+        email: (x.email as string) ?? null, phone1: (x.phone1 as string) ?? null, phone1Type: x.phone1Type as string,
+        phone2: (x.phone2 as string) ?? null, phone2Type: x.phone2Type as string,
+        status: x.status as string, types: x.types as string[], source: (x.source as string) ?? null,
+        displayAs: x.displayAs as string, tags: x.tags as string[], groups: x.groups as string[],
+        syncId: (x.syncId as string) ?? null, resourceName: (x.resourceName as string) ?? null, syncSource: x.syncSource,
+      })) as { id?: string } | null;
+      const serverId = (created as { id?: string } | null)?.id;
+      if (serverId) {
+        setImportedSync((p) => p.map((c) => (c.id === nc.id ? { ...c, id: serverId } : c)));
+        const subs = ((nc as { people?: Array<Record<string, unknown>> }).people || []).filter((p) => p.role !== 'Primary');
+        for (const pp of subs) {
+          try {
+            await vApi.createPerson({
+              contactId: serverId, name: (pp.name as string) ?? null, role: (pp.role as string) || 'Spouse',
+              email: (pp.email as string) ?? null, phone1: (pp.phone1 as string) ?? null, phone1Type: pp.phone1Type,
+              company: pp.company, title: pp.title, resourceName: (pp.resourceName as string) ?? null,
+            });
+          } catch (e) { console.error('[sync] persist sub-person failed', e); }
+        }
+      }
+      refresh();
+    } catch (e) { setToastMsg('Import save failed: ' + (e instanceof Error ? e.message : '')); }
+  };
   // Direct import (fast / bulk modes) — build, push to kanban, drop from rail.
   const impSync = (id: string, status: string, type: string, source: string, groups?: string[], tags?: string[]): SyncContact | null => {
     const sc = syncSeed.find((s) => s.id === id);
@@ -584,6 +616,7 @@ export default function Contacts() {
     setImportedSync((p) => [...p, nc]);
     setSyncSeed((p) => p.filter((s) => s.id !== id));
     seenSyncIdsRef.current.delete(id);
+    persistImportedContact(nc);
     return nc;
   };
   // Draft import (detailed / quick modes) — lives in draftImport until committed.
@@ -603,6 +636,7 @@ export default function Contacts() {
     setImportedSync((p) => [...p, final]);
     setSyncSeed((s) => s.filter((x) => x.id !== prev.syncId));
     seenSyncIdsRef.current.delete(prev.syncId as string);
+    persistImportedContact(final);
     putDraft(null);
   };
   const markPendingImport = (id: string) => { pendingImportRef.current = id; };
@@ -828,6 +862,7 @@ export default function Contacts() {
         setImportedSync((p) => [...p, final]);
         setSyncSeed((s) => s.filter((x) => x.id !== base.syncId));
         seenSyncIdsRef.current.delete(base.syncId as string);
+        persistImportedContact(final);
         putDraft(null);
       } else {
         setImportedSync((p) => p.map((c) => (c.id === r.contactId ? { ...c, ...r.person, status: r.status, types: r.types, source: r.source, displayAs: r.displayAs } : c)));
