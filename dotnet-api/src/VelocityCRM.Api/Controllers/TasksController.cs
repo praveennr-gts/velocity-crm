@@ -28,6 +28,7 @@ public class TasksController(ITaskRepository repo) : ApiControllerBase
             AgentId     = AgentId,
             ContactId   = req.ContactId,
             Title       = req.Title,
+            Message     = req.Message,
             DueAt       = req.DueAt       is not null ? DateTime.Parse(req.DueAt).ToUniversalTime()       : null,
             CompletedAt = req.CompletedAt is not null ? DateTime.Parse(req.CompletedAt).ToUniversalTime() : null,
         };
@@ -45,6 +46,7 @@ public class TasksController(ITaskRepository repo) : ApiControllerBase
 
         existing.Title       = req.Title       ?? existing.Title;
         existing.ContactId   = req.ContactId   ?? existing.ContactId;
+        existing.Message     = req.Message     ?? existing.Message;
         existing.DueAt       = req.DueAt       is not null ? DateTime.Parse(req.DueAt).ToUniversalTime()       : existing.DueAt;
         existing.CompletedAt = req.CompletedAt is not null ? DateTime.Parse(req.CompletedAt).ToUniversalTime() : existing.CompletedAt;
 

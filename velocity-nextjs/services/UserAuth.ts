@@ -1,0 +1,81 @@
+// Authentication via our Velocity backend (JWT).
+// Supports two flows:
+//   1. Normal login: email + password → POST /api/auth/login
+//   2. Token handoff: username='__token__', password=existingJWT
+//      Used when the user is already logged into the Vite CRM app — reads
+//      their JWT from localStorage and exchanges it for a NextAuth session
+//      without requiring a second login.
+
+export const UserAuth = async (email?: string, password?: string) => {
+    try {
+        if (!email || !password) return { token: null, user: null };
+
+        const endpoint = process.env.VELOCITY_API_ENDPOINT;
+        if (!endpoint) throw new Error("VELOCITY_API_ENDPOINT not configured");
+
+        // Token handoff flow: validate the existing JWT by calling /api/auth/me
+        // (or any authenticated endpoint) instead of /api/auth/login.
+        if (email === "__token__") {
+            const res = await fetch(`${endpoint}/api/auth/me`, {
+                method: "GET",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${password}`,
+                },
+                cache: "no-store",
+            });
+
+            if (!res.ok) return { token: null, user: null };
+
+            const user = await res.json() as {
+                id: string; name: string; email: string; orgId: string; role: string;
+            };
+
+            return { token: password, user };  // reuse existing token
+        }
+
+        // Normal login flow — .NET returns TokenPair { accessToken, refreshToken }
+        const loginRes = await fetch(`${endpoint}/api/auth/login`, {
+            method:  "POST",
+            headers: { "Content-Type": "application/json" },
+            body:    JSON.stringify({ email, password }),
+            cache:   "no-store",
+        });
+
+        if (!loginRes.ok) return { token: null, user: null };
+
+        const tokens = await loginRes.json() as {
+            accessToken: string; refreshToken: string;
+            accessTokenExpiresAt: string; refreshTokenExpiresAt: string;
+        };
+        const accessToken = tokens.accessToken;
+        if (!accessToken) return { token: null, user: null };
+
+        // Fetch user identity from /api/auth/me using the access token.
+        const meRes = await fetch(`${endpoint}/api/auth/me`, {
+            method:  "GET",
+            headers: { "Authorization": `Bearer ${accessToken}` },
+            cache:   "no-store",
+        });
+
+        if (!meRes.ok) return { token: null, user: null };
+
+        const user = await meRes.json() as {
+            id: string; name: string; email: string; orgId: string; role: string;
+        };
+
+        return {
+            token:                accessToken,
+            refreshToken:         tokens.refreshToken,
+            accessTokenExpiresAt: tokens.accessTokenExpiresAt,
+            user,
+        };
+    } catch (error) {
+        console.error("UserAuth error:", error);
+        return { token: null, user: null };
+    }
+};
+
+export const UserSignOut = async (): Promise<{ success: boolean }> => {
+    return { success: true };
+};

@@ -117,13 +117,22 @@ public class ListingSearchParams
     public string? Status   { get; set; }   // market status filter
     public double? PriceMin { get; set; }
     public double? PriceMax { get; set; }
-    public int?    Beds     { get; set; }
-    public int?    Baths    { get; set; }
-    public double? SqFtMin  { get; set; }
-    public double? SqFtMax  { get; set; }
-    public string? PropertyType { get; set; }
-    public string? OrderBy  { get; set; } = "dateAdded";
-    public bool    Asc      { get; set; } = false;
+    public int?    Beds         { get; set; }
+    public int?    BathsMin     { get; set; }   // features.baths.full >=
+    public double? SqFtMin      { get; set; }   // size.interior.imperial.value >=
+    public double? SqFtMax      { get; set; }   // size.interior.imperial.value <=
+    public double? AcresMin     { get; set; }   // size.lot.imperial.value >=
+    public double? AcresMax     { get; set; }   // size.lot.imperial.value <=
+    public string? PropertyType { get; set; }   // features.propertyType exact
+    /// <summary>Comma-separated amenity values matching features.popularFeatures.</summary>
+    public string? Amenities    { get; set; }
+    public string? OrderBy       { get; set; } = "dateAdded";
+    public bool    Asc           { get; set; } = false;
+    /// <summary>
+    /// Semicolon-separated location filters. Each entry is "es.field.path:value".
+    /// Multiple values use OR logic.
+    /// </summary>
+    public string? Location      { get; set; }
 }
 
 public class ListingSearchResult

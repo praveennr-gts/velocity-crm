@@ -15,7 +15,9 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
                 a.id,           a.org_id,       a.external_id,
                 a.first_name,   a.last_name,    a.email,
                 a.record_type,  a.crm_enabled,  a.authorize_login_as,
-                a.role_id,      a.role_name,    a.created_at,   a.deleted_at
+                a.role_id,      a.role_name,
+                a.id_website,   a.id_account_group,
+                a.created_at,   a.deleted_at
             FROM auth.credentials c
             JOIN public.agents a ON a.id = c.agent_id
             """;

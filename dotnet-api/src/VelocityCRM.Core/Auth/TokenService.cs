@@ -26,6 +26,9 @@ public class TokenService(JwtOptions options) : ITokenService
             new(JwtRegisteredClaimNames.GivenName,   agent.FirstName),
             new(JwtRegisteredClaimNames.FamilyName,  agent.LastName),
             new(JwtRegisteredClaimNames.Jti,         Guid.NewGuid().ToString()),
+            // Location service needs idWebsite and idAccountGroup to build DX context
+            new("id_website",       (agent.IdWebsite       ?? 0).ToString()),
+            new("id_account_group", (agent.IdAccountGroup  ?? 0).ToString()),
         };
 
         if (impersonatedBy.HasValue)

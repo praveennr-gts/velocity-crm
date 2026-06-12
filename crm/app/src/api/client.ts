@@ -168,6 +168,9 @@ export interface ApiTask {
   dueAt: string | null;
   completedAt: string | null;
   contactId: string | null;
+  // Sent by the Task modal's Message field; persisted only once the backend
+  // adds the column (see docs/api/CONTACT_TABS_BACKEND_NEEDS.md).
+  message?: string | null;
 }
 
 export interface ApiDeal {
@@ -182,6 +185,7 @@ export interface ApiDeal {
 
 export interface ApiContactNote {
   id: string;
+  subject?: string | null;
   body: string;
   createdAt: string;
 }
@@ -222,15 +226,16 @@ export const vDotnetApi = {
   deleteContact: (id: string) =>
     dotnetFetch(`/api/contacts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
-  // ── Listings (ES-backed via .NET) ─────────────────────────────────────────
+  // ── Listings (unified endpoint — MyListing shape) ────────────────────────
+  // Used by the contact detail Listings tab. Returns IMyListing[] via the
+  // same endpoint that serves crm.react.velocity. Alex updates the tab to
+  // consume the MyListing shape (see docs/requests/alex-listings-tab-update.md).
   getListings: async (params: {
     view?: string; from?: number; to?: number;
     keyword?: string; status?: string;
     priceMin?: number; priceMax?: number;
-    beds?: number; baths?: number;
-    sqftMin?: number; sqftMax?: number;
-    propertyType?: string;
-  } = {}): Promise<{ items: unknown[]; total: number; from: number }> => {
+    beds?: number; propertyType?: string;
+  } = {}): Promise<{ status: boolean; data?: { totalListingCount: number; listings: unknown[] } }> => {
     const qs = new URLSearchParams();
     if (params.view)         qs.set('view',         params.view);
     if (params.from != null) qs.set('from',         String(params.from));
@@ -240,47 +245,14 @@ export const vDotnetApi = {
     if (params.priceMin)     qs.set('priceMin',     String(params.priceMin));
     if (params.priceMax)     qs.set('priceMax',     String(params.priceMax));
     if (params.beds)         qs.set('beds',         String(params.beds));
-    if (params.baths)        qs.set('baths',        String(params.baths));
-    if (params.sqftMin)      qs.set('sqftMin',      String(params.sqftMin));
-    if (params.sqftMax)      qs.set('sqftMax',      String(params.sqftMax));
     if (params.propertyType) qs.set('propertyType', params.propertyType);
     const raw = await dotnetFetch(`/api/listings${qs.toString() ? '?' + qs.toString() : ''}`);
-    return raw as { items: unknown[]; total: number; from: number };
+    return raw as { status: boolean; data?: { totalListingCount: number; listings: unknown[] } };
   },
   getListing: (id: string) =>
     dotnetFetch(`/api/listings/${encodeURIComponent(id)}`),
   getListingSearchFilters: () =>
     dotnetFetch('/api/listings/search-filters'),
-
-  // ── Listing CRM annotations (showings, notes, expenses, instructions) ──────
-  getListingShowings:    (listingId?: string) =>
-    dotnetFetch(`/api/listing-crm/showings${listingId ? '?listingId=' + encodeURIComponent(listingId) : ''}`),
-  createListingShowing:  (data: unknown) =>
-    dotnetFetch('/api/listing-crm/showings', { method: 'POST', body: JSON.stringify(data) }),
-  updateListingShowing:  (id: string, data: unknown) =>
-    dotnetFetch(`/api/listing-crm/showings/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
-  deleteListingShowing:  (id: string) =>
-    dotnetFetch(`/api/listing-crm/showings/${id}`, { method: 'DELETE' }),
-  getListingInstruction: (listingId: string) =>
-    dotnetFetch(`/api/listing-crm/instructions/${encodeURIComponent(listingId)}`),
-  upsertListingInstruction: (listingId: string, data: unknown) =>
-    dotnetFetch(`/api/listing-crm/instructions/${encodeURIComponent(listingId)}`, { method: 'PUT', body: JSON.stringify(data) }),
-  getListingNotes:   (listingId: string) =>
-    dotnetFetch(`/api/listing-crm/notes?listingId=${encodeURIComponent(listingId)}`),
-  createListingNote: (data: unknown) =>
-    dotnetFetch('/api/listing-crm/notes', { method: 'POST', body: JSON.stringify(data) }),
-  updateListingNote: (id: string, data: unknown) =>
-    dotnetFetch(`/api/listing-crm/notes/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
-  deleteListingNote: (id: string) =>
-    dotnetFetch(`/api/listing-crm/notes/${id}`, { method: 'DELETE' }),
-  getListingExpenses:        (listingId: string) =>
-    dotnetFetch(`/api/listing-crm/expenses?listingId=${encodeURIComponent(listingId)}`),
-  createListingExpense:      (data: unknown) =>
-    dotnetFetch('/api/listing-crm/expenses', { method: 'POST', body: JSON.stringify(data) }),
-  deleteListingExpense:      (id: string) =>
-    dotnetFetch(`/api/listing-crm/expenses/${id}`, { method: 'DELETE' }),
-  getListingExpenseCategories: () =>
-    dotnetFetch('/api/listing-crm/expenses/categories'),
 
   getTasks: async (params: { contactId?: string; limit?: number } = {}): Promise<ApiTask[]> => {
     const qs = new URLSearchParams();
@@ -289,9 +261,9 @@ export const vDotnetApi = {
     const raw = await dotnetFetch(`/api/tasks${qs.toString() ? '?' + qs.toString() : ''}`);
     return (Array.isArray(raw) ? raw : []) as ApiTask[];
   },
-  createTask: (data: { contactId?: string | null; title: string; dueAt?: string | null }) =>
+  createTask: (data: { contactId?: string | null; title: string; dueAt?: string | null; completedAt?: string | null; message?: string | null }) =>
     dotnetFetch('/api/tasks', { method: 'POST', body: JSON.stringify(data) }) as Promise<ApiTask>,
-  updateTask: (id: string, patch: { title?: string; dueAt?: string | null; completedAt?: string | null }) =>
+  updateTask: (id: string, patch: { title?: string; dueAt?: string | null; completedAt?: string | null; message?: string | null }) =>
     dotnetFetch(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }) as Promise<ApiTask>,
   deleteTask: (id: string) =>
     dotnetFetch(`/api/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
@@ -316,12 +288,22 @@ export const vDotnetApi = {
     if (params.to   !== undefined) qs.set('to',   String(params.to));
     const raw = await dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes${qs.toString() ? '?' + qs.toString() : ''}`);
     const r = raw as { items?: unknown[]; total?: number };
-    return { items: (r?.items ?? []) as ApiContactNote[], total: r?.total ?? 0 };
+    // The .NET notes API returns the text under `content`; normalize to `body`
+    // (what ApiContactNote / the UI expect) so notes render and can be edited.
+    const items = ((r?.items ?? []) as Array<Record<string, unknown>>).map((n) => ({
+      ...n,
+      body: (n.body ?? n.content ?? '') as string,
+    }));
+    return { items: items as unknown as ApiContactNote[], total: r?.total ?? 0 };
   },
-  createNote: (contactId: string, body: string) =>
-    dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes`, { method: 'POST', body: JSON.stringify({ body }) }) as Promise<ApiContactNote>,
+  createNote: (contactId: string, body: string, subject?: string | null) =>
+    dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes`, { method: 'POST', body: JSON.stringify({ body, subject: subject ?? null }) }) as Promise<ApiContactNote>,
   deleteNote: (contactId: string, noteId: string) =>
     dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes/${encodeURIComponent(noteId)}`, { method: 'DELETE' }),
+  // Edit an existing note. Consumes PUT .../notes/:noteId (.NET); `subject`
+  // is stored since migration 0029 (contact_notes.subject).
+  updateNote: (contactId: string, noteId: string, body: string, subject?: string | null) =>
+    dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/notes/${encodeURIComponent(noteId)}`, { method: 'PUT', body: JSON.stringify({ body, subject: subject ?? null }) }) as Promise<ApiContactNote>,
 
   getCampaigns: async (contactId: string): Promise<ApiContactCampaign[]> => {
     const raw = await dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/campaigns`);
@@ -573,6 +555,19 @@ export const vApi = {
     return { data: unwrapList(raw).map((a) => activityFromApi(a as ApiActivity)) };
   },
 
+  // Calendar — date-range view over activities (GET /calendar/events returns a
+  // raw array, not {data:[]}). Used by the Events tab's Sync button to pull the
+  // agent's events for the visible month. Same per-row mapping as getActivities.
+  getCalendar: async (params: { from?: string; to?: string; contactId?: string; limit?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.from)      qs.set('from', params.from);
+    if (params.to)        qs.set('to', params.to);
+    if (params.contactId) qs.set('contactId', params.contactId);
+    qs.set('limit', String(params.limit ?? 500));
+    const raw = await crmFetch(`/calendar/events?${qs.toString()}`);
+    return { data: unwrapList(raw).map((a) => activityFromApi(a as ApiActivity)) };
+  },
+
   getLeads: async (params: { from?: number; to?: number; search?: string; workflowStatus?: string } = {}) => {
     const qs = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => { if (v !== undefined) qs.set(k, String(v)); });
@@ -667,6 +662,14 @@ export const vApi = {
   getLeadStatusDefs:    () => crmFetch('/leads/status-defs')    as Promise<unknown[]>,
   getLeadTypeDefs:      () => crmFetch('/leads/type-defs')      as Promise<unknown[]>,
   getSources: () => crmFetch('/contacts/lookup/sources') as Promise<Array<{ key: string; name: string }>>,
+  // Tag catalog — distinct tag labels across the org. The existing
+  // /contacts/lookup/tags endpoint returns tag-def objects; map to plain
+  // labels for the Tags tab's "Available" column.
+  getTags: async (): Promise<string[]> => {
+    const raw = await crmFetch('/contacts/lookup/tags');
+    const arr = Array.isArray(raw) ? raw : ((raw as { data?: unknown[]; items?: unknown[] }).data ?? (raw as { items?: unknown[] }).items ?? []);
+    return (arr as Array<{ name?: string; key?: string }>).map((t) => t.name ?? t.key ?? '').filter(Boolean).sort();
+  },
   bulkUpdateStatus: async (contactIds: string[], status: string) => {
     await crmFetch('/contacts/bulk/status', { method: 'POST', body: JSON.stringify({ contactIds, status }) });
   },

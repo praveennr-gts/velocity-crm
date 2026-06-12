@@ -24,8 +24,8 @@ public class TaskRepository(DbConnectionFactory factory) : ITaskRepository
             """;
 
         internal const string Create = """
-            INSERT INTO tasks (id, org_id, agent_id, contact_id, title, due_at, completed_at)
-            VALUES            (@Id, @OrgId, @AgentId, @ContactId, @Title, @DueAt, @CompletedAt)
+            INSERT INTO tasks (id, org_id, agent_id, contact_id, title, message, due_at, completed_at)
+            VALUES            (@Id, @OrgId, @AgentId, @ContactId, @Title, @Message, @DueAt, @CompletedAt)
             RETURNING *
             """;
 
@@ -33,6 +33,7 @@ public class TaskRepository(DbConnectionFactory factory) : ITaskRepository
             UPDATE tasks SET
               contact_id   = @ContactId,
               title        = @Title,
+              message      = @Message,
               due_at       = @DueAt,
               completed_at = @CompletedAt,
               updated_at   = NOW()

@@ -41,9 +41,12 @@ const TN_ITEMS = [
     { label: 'Automation',       path: '/marketing/automation', icon: 'Bolt' },
   ]},
   { label: 'Websites',  path: '/websites' },
-  { label: 'Listings',  path: '/listings', dropdown: [
-    { label: 'My Listings', path: '/listings',        icon: 'TabHome', isz: 16 },
-    { label: 'MLS Search',  path: '/listings/search', icon: 'SearchLine' },
+  { label: 'Company',   path: '/company', dropdown: [
+    { label: 'My Listings',    path: '/company/listings',    icon: 'Home' },
+    { label: 'Agents',         path: '/company/agents',      icon: 'Users' },
+    { label: 'Teams',          path: '/company/teams',       icon: 'Users' },
+    { label: 'Offices',        path: '/company/offices',     icon: 'Building' },
+    { label: 'MLS Integration',path: '/company/mls',         icon: 'Globe' },
   ]},
   { label: 'Account',   path: '/account', dropdown: [
     // 'reset-demo' is a sentinel — the click handler intercepts it

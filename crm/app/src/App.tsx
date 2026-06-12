@@ -4,8 +4,6 @@ import PageToolbar from './components/PageToolbar';
 import Dashboard from './pages/Dashboard';
 import Contacts from './pages/Contacts';
 import ContactDetail from './pages/ContactDetail';
-import Listings from './pages/Listings';
-import ListingDetail from './pages/ListingDetail';
 import SocialMarketing from './pages/SocialMarketing';
 import Inbox from './pages/Inbox';
 import Calendar from './pages/Calendar';
@@ -51,10 +49,12 @@ export default function App() {
       <Route path="/marketing/video" element={<Protected><Shell title="Video Production"><Placeholder name="Video Production" description="Produce listing videos and publish them to YouTube, with automatic embedding on the website listing detail pages." noLegacy /></Shell></Protected>} />
       <Route path="/marketing/automation" element={<Protected><Shell title="Automation"><Placeholder name="Automation" description="Automate follow-up activities — trigger tasks, reminders, and outreach based on contact status, timelines, and key events." noLegacy /></Shell></Protected>} />
       <Route path="/websites"         element={<Protected><Shell title="Websites"><Placeholder name="Websites" description="Agent website + property websites. Templates, domains, and live previews." /></Shell></Protected>} />
-      <Route path="/listings"    element={<Protected><Shell title="Listings"><Listings /></Shell></Protected>} />
-      <Route path="/listings/search" element={<Protected><Shell title="MLS Search"><Placeholder name="MLS Search" description="Search the full MLS and save searches — beyond your own listings." noLegacy /></Shell></Protected>} />
-      <Route path="/listings/:id" element={<Protected><Shell title="Listing" hideToolbar><ListingDetail /></Shell></Protected>} />
-      <Route path="/company"          element={<Protected><Shell title="Company"><Placeholder name="Company" description="Brokerage settings, agents, and shared listings." /></Shell></Protected>} />
+      <Route path="/company"                element={<Navigate to="/company/listings" replace />} />
+      <Route path="/company/listings"       element={<Protected><Shell title="My Listings"><Placeholder name="My Listings" description="Manage your active and inactive listings — enter new listings, track status, showings, and marketing." /></Shell></Protected>} />
+      <Route path="/company/agents"         element={<Protected><Shell title="Agents"><Placeholder name="Agents" description="Manage agents in your brokerage — profiles, websites, and permissions." /></Shell></Protected>} />
+      <Route path="/company/teams"          element={<Protected><Shell title="Teams"><Placeholder name="Teams" description="Create and manage agent teams within your office." /></Shell></Protected>} />
+      <Route path="/company/offices"        element={<Protected><Shell title="Offices"><Placeholder name="Offices" description="Manage your brokerage office locations and assignments." /></Shell></Protected>} />
+      <Route path="/company/mls"            element={<Protected><Shell title="MLS Integration"><Placeholder name="MLS Integration" description="Connect and configure your MLS feeds for automatic listing syndication." /></Shell></Protected>} />
       <Route path="/account"          element={<Protected><Shell title="Account"><Placeholder name="Account" description="Profile, billing, integrations, and notification preferences." /></Shell></Protected>} />
       <Route path="/help"             element={<Protected><Shell title="Help"><Placeholder name="Help" description="Documentation, support, and the in-app tour." /></Shell></Protected>} />
       <Route path="*"                 element={<Navigate to="/" replace />} />

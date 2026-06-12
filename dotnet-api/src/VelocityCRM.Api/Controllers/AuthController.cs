@@ -224,12 +224,21 @@ public class AuthController(IAuthService authService) : ControllerBase
     /// <summary>Return all JWT claims for the authenticated user. Useful for debugging token contents.</summary>
     [HttpGet("me")]
     [Authorize]
-    [ProducesResponseType(typeof(Dictionary<string, string>), 200)]
+    [ProducesResponseType(200)]
     [ProducesResponseType(401)]
     public IActionResult Me()
     {
-        var claims = User.Claims.ToDictionary(c => c.Type, c => c.Value);
-        return Ok(claims);
+        // Returns structured user object for the Next.js app's session sync.
+        var sub   = User.FindFirst("sub")?.Value
+                 ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
+        var orgId = User.FindFirst("org_id")?.Value ?? "";
+        var name  = User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value
+                 ?? User.FindFirst("name")?.Value ?? "";
+        var email = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
+                 ?? User.FindFirst("email")?.Value ?? "";
+        var role  = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value
+                 ?? User.FindFirst("role")?.Value ?? "agent";
+        return Ok(new { id = sub, orgId, name, email, role });
     }
 
     /// <summary>

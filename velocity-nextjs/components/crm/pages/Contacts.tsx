@@ -1,0 +1,1458 @@
+﻿"use client";
+// Contacts page — PORTED from crm/js/contacts-page.jsx (list view only).
+//
+// What's preserved verbatim:
+//  • Column layout (40px checkbox + Name + Phone + Status + Type +
+//    Source + Last Action + actions). COL_NAME 18% / COL_REST 13.67%
+//    byte-identical from data.js.
+//  • TH / TD style tokens (TH 12px padding; TD 12.5px padding) —
+//    list-view rhythm vs the dashboard's denser DB_TH/DB_TD.
+//  • Sortable headers with chevron-arrow state (Name / Phone / Status /
+//    Type / Source / Last Action).
+//  • StatusCell + MultiCell + SourceCell inline editors with the
+//    "None" sentinel pattern and flip-on-overflow dropdowns.
+//  • Last Action cell with ActIc + fmtD(date) + sub label and the
+//    same hover color animation as Active Clients.
+//  • Pagination strip at the bottom (Prev / 1 2 3 4 5 / Next) with
+//    `.pbtn`/`.pbtn.on` classes from global.css.
+//  • View-switcher pill row (List / Grid / Pipeline / Sync) — only
+//    "List" is implemented in this commit; others route here for now.
+//  • Search box (top of list area) — filters by name/email/phone1.
+//  • Top counter "N Contacts" — same position/styling as the original.
+//
+// What's DEFERRED (clearly stubbed):
+//  • Grid view + Pipeline (kanban) view + Sync view — each is its own
+//    multi-hundred-line port (sync-board.jsx alone is huge).
+//  • Multi-person sub-rows under group avatars (the original's
+//    expandable secondary-people inline display).
+//  • PresenceDot / UnreadDot — need vRealtime port.
+//  • QuickActions + TagIconBtn + ContactForm + DeleteContactModal —
+//    the same modals stubbed across the dashboard. Same TODO.
+//  • Bulk-select bar (the dark footer that appears when 1+ rows are
+//    checked). Selection works internally; just no action footer yet.
+//  • Filter row above the table (Status / Type / Source / Group / Tag
+//    filters as separate dropdowns). For now: search-only.
+//  • "Manage" footer on MultiCell/SourceCell (would open ManageListModal).
+//  • Sync orchestration (`doSyncContacts`, dismissed-cache, etc.).
+//
+// IMPORTANT: Sync (Google/Outlook/iPhone) continues to work on the
+// ORIGINAL app at port 8000 — none of that code has been moved or
+// touched. This page is a new view; it does NOT remove or replace
+// any of the sync surface elsewhere.
+
+import { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
+import { useRouter } from "next/navigation";
+import { useUrlState } from '@/lib/crm/useUrlState';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Ic, ActIc } from '@/components/crm/Ic';
+import Tip from '@/components/crm/Tip';
+import AV from '@/components/crm/AV';
+import PhI from '@/components/crm/PhI';
+import Toast from '@/components/crm/Toast';
+import QuickActions from '@/components/crm/QuickActions';
+import TagIconBtn from '@/components/crm/TagIconBtn';
+import ClientBoard from '@/components/crm/ClientBoard';
+import GridView from '@/components/crm/GridView';
+import SortMenu from '@/components/crm/SortMenu';
+import { StatusCell, MultiCell, SourceCell } from '@/components/crm/cells';
+import { StatusFilter, MultiFilter, SearchBox, type SbContact, type SearchResult } from '@/components/crm/filters';
+import ActivityModal from '@/components/crm/modals/ActivityModal';
+import ContactForm, { type ContactFormResult } from '@/components/crm/modals/ContactForm';
+import EmailComposer, { type EmailActivityRecord } from '@/components/crm/modals/EmailComposer';
+import SyncBoard, { SYNC_MODES, type SyncContact } from '@/components/crm/SyncBoard';
+import DeleteContactModal, { type DeleteResult, type DcContact } from '@/components/crm/modals/DeleteContactModal';
+import ContactsBulkBar from '@/components/crm/ContactsBulkBar';
+import ManageTypeSourceModals from '@/components/crm/modals/ManageTypeSourceModals';
+import { TXT, TXTSUB, TXTNAME, STATUSES, ACTIVE_STATUSES, TYPES, COL_PAD, ACT_TYPE_TO_KEY } from '@/lib/crm/constants';
+import { fmtD, daysSince, snapScore } from '@/lib/crm/helpers';
+import { useDrop } from '@/lib/crm/useDrop';
+import { vApi, vDotnetApi } from '@/lib/crm/client';
+import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_SYNC_CONTACTS, SEED_DISMISSED_CONTACTS } from '@/lib/crm/seedData';
+import type { ContactRow, ActivityMap, ActivityRow } from '@/components/crm/dashboard/ScheduleSection';
+
+type ActionKey = 'call' | 'tour' | 'meeting' | 'sms' | 'task';
+
+// Sub-person record inside a multi-person ("group") contact. Mirrors the
+// shape the original at port 8000 walks when rendering the inline group popup.
+type GroupPerson = { id: string; name?: string; company?: string; role?: string; phone1?: string; phone1Type?: string };
+
+// ── Style tokens (list-view rhythm — looser than dashboard) ────────
+const BC = '#d5d9e2';
+const ROW_PAD = 14;
+const COL_NAME = '18%';
+const COL_REST = '13.67%';
+// Type is widened (and the trailing actions column trimmed to compensate, so
+// the table still sums to 100%) so two type selections show before "+N".
+const COL_TYPE = '17.5%';
+const COL_ACT = '9.84%';
+const TH: React.CSSProperties = {
+  textAlign: 'left', padding: `12px ${COL_PAD}px`,
+  fontSize: 11, fontWeight: 600, color: TXTSUB,
+  textTransform: 'uppercase', letterSpacing: .5,
+  background: '#eef1f6', position: 'sticky', top: 0, zIndex: 10,
+  boxShadow: `inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}`,
+};
+const TD: React.CSSProperties = {
+  padding: `12.5px ${COL_PAD}px`,
+  fontSize: 13, color: TXT,
+  boxShadow: 'inset 0 -1px 0 #e5e7eb',
+};
+
+const PAGE_SIZE = 20;
+
+// Helper: most-recent completed activity for a contact. Mirrors
+// crm/js/data.js getLastAction. Returns null when empty.
+function getLastAction(cid: string, activities: ActivityMap): ActivityRow | null {
+  const ca = activities[cid]; if (!ca || !ca.length) return null;
+  return [...ca]
+    .filter((a) => a.status !== 'planned')
+    .sort((a, b) => {
+      const at = a.dt || a.d || '';
+      const bt = b.dt || b.d || '';
+      return bt.localeCompare(at);
+    })[0] || null;
+}
+
+export function useContactsData() {
+  return useQuery({
+    queryKey: ['contacts', 'list'],
+    queryFn: async (): Promise<{ contacts: ContactRow[]; activities: ActivityMap }> => {
+      try {
+        // Load the agent's FULL contact set so client-side sort / filter /
+        // pagination operate on everything, not just the first page. The API
+        // pages by ABSOLUTE offsets: getContacts({ from, to }) returns rows
+        // [from, to), i.e. a page size of (to - from) — so each request must be
+        // a 500-row window (from=offset, to=offset+500), NOT a fixed to=500.
+        // Walk windows until we have them all (typical spheres of <500 take a
+        // single request). MAX_PAGES is a safety ceiling (~20k); beyond that
+        // we'd move to true server-side pagination — which also needs backend
+        // Type/Tags/Source filter support (client-side today).
+        const LIMIT = 500;
+        const MAX_PAGES = 40;
+        const [firstRes, activitiesRes] = await Promise.all([
+          vApi.getContacts({ from: 0, to: LIMIT }),
+          vApi.getActivities({ limit: 1000 }),
+        ]);
+        const total = (firstRes as unknown as { total?: number }).total ?? 0;
+        const contacts = [...(((firstRes as unknown as { items?: ContactRow[] }).items) ?? [])];
+        for (let offset = LIMIT, page = 1; contacts.length < total && page < MAX_PAGES; offset += LIMIT, page++) {
+          const res = await vApi.getContacts({ from: offset, to: offset + LIMIT });
+          const items = ((res as unknown as { items?: ContactRow[] }).items) ?? [];
+          if (!items.length) break;
+          contacts.push(...items);
+        }
+        const flat = (activitiesRes as { data?: Array<Record<string, unknown>> }).data ?? [];
+        const activities: ActivityMap = {};
+        for (const raw of flat) {
+          const a = raw as { cid?: string; contactId?: string } & Record<string, unknown>;
+          const cid = (a.cid || a.contactId) as string | undefined;
+          if (!cid) continue;
+          (activities[cid] ||= []).push(a as never);
+        }
+        // Fallback to seed when API has no contacts (same pattern as Dashboard).
+        if (contacts.length === 0) return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES };
+        return { contacts, activities };
+      } catch {
+        return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES };
+      }
+    },
+  });
+}
+
+type SortKey = 'name' | 'phone' | 'status' | 'type' | 'source' | 'lastContact';
+
+export default function Contacts() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
+  const { data } = useContactsData();
+  const { data: sourceDefs } = useQuery({
+    queryKey: ['contacts', 'sources'],
+    queryFn: () => vApi.getSources(),
+    staleTime: 5 * 60 * 1000,
+    // GET /api/contacts/lookup/sources is a .NET endpoint that isn't built
+    // yet (see docs/api/BACKEND_BRIEF.md — marked ❌). Until it ships we
+    // fall back to SOURCE_OPTIONS below; don't retry the 404 three times
+    // and spam the console — one expected miss is enough.
+    retry: false,
+  });
+  const sourceOptions = sourceDefs?.map(s => s.key) ?? SOURCE_OPTIONS;
+  // Local overlay state — until vApi.updateContact / deleteContact ship.
+  const [contactsOverlay, setContactsOverlay] = useState<Record<string, Partial<ContactRow>>>({});
+  const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
+  const [extraActivities, setExtraActivities] = useState<ActivityRow[]>([]);
+  const [addedContacts, setAddedContacts] = useState<ContactRow[]>([]);
+  const [extraTags, setExtraTags] = useState<string[]>([]);
+  const rawContacts = data?.contacts ?? [];
+  const contacts = [
+    ...addedContacts,
+    ...rawContacts
+      .filter((c) => !deletedIds.has(c.id))
+      .map((c) => (contactsOverlay[c.id] ? { ...c, ...contactsOverlay[c.id] } : c)),
+  ];
+  const activities: ActivityMap = { ...(data?.activities ?? {}) };
+  for (const rec of extraActivities) {
+    (activities[rec.cid] ||= []).unshift(rec);
+  }
+
+  // ── URL-backed list state (PROJECT STANDARD — see useUrlState /
+  // docs/URL_STATE_CONVENTION.md). The URL is the source of truth for
+  // view / search / filters / sort / page, so refresh, shareable links,
+  // deep links, and back/forward all reflect the current view. Defaults are
+  // omitted from the URL. Setters keep the old useState signatures so call
+  // sites are unchanged; filter/search setters also reset page in the same
+  // (single) write to avoid a second racy history entry.
+  type ViewKey = 'list' | 'grid' | 'active-clients' | 'sync';
+  const { sp, update } = useUrlState();
+  const VIEW_KEYS: readonly ViewKey[] = ['list', 'grid', 'active-clients', 'sync'];
+  const view: ViewKey = VIEW_KEYS.includes((sp.get('view') || '') as ViewKey) ? (sp.get('view') as ViewKey) : 'list';
+  const setView = (v: ViewKey) => update({ view: v === 'list' ? null : v });
+  // Persist the last-used BROWSE view so the top-nav "Contacts" item reopens it
+  // (List / Grid / Active Clients). Sync Contacts is a separate function, so it's
+  // excluded — clicking "Contacts" never lands in Sync; it returns to the most
+  // recent of the other three. Inbox/Calendar are separate routes too.
+  useEffect(() => { if (view === 'sync') return; try { localStorage.setItem('velocity:contactsLastView', view); } catch { /* ignore */ } }, [view]);
+  const search = sp.get('q') || '';
+  const setSearch = (v: string) => update({ q: v || null, page: null });
+  const SORT_KEYS: readonly SortKey[] = ['name', 'phone', 'status', 'type', 'source', 'lastContact'];
+  const sortKey: SortKey = SORT_KEYS.includes((sp.get('sort') || '') as SortKey) ? (sp.get('sort') as SortKey) : 'name';
+  const sortDir: 'asc' | 'desc' = sp.get('dir') === 'desc' ? 'desc' : 'asc';
+  const page = Math.max(1, parseInt(sp.get('page') || '1', 10) || 1);
+  const setPage = (p: number) => update({ page: p <= 1 ? null : p });
+  // Filter axes — Status / Type / Tags / Source. Multi-select; comma-joined in
+  // the URL (?status=Hot,Warm). Empty = no filter. Memoized on the raw string
+  // so the arrays keep a stable identity between renders (so `fl` doesn't
+  // recompute every render). 'None' is a sentinel matching empty fields.
+  const statusStr = sp.get('status') || ''; const typeStr = sp.get('type') || '';
+  const tagsStr = sp.get('tags') || '';     const sourceStr = sp.get('source') || '';
+  const statusFilter = useMemo(() => (statusStr ? statusStr.split(',').filter(Boolean) : []), [statusStr]);
+  const typeFilter   = useMemo(() => (typeStr ? typeStr.split(',').filter(Boolean) : []), [typeStr]);
+  const tagsFilter   = useMemo(() => (tagsStr ? tagsStr.split(',').filter(Boolean) : []), [tagsStr]);
+  const sourceFilter = useMemo(() => (sourceStr ? sourceStr.split(',').filter(Boolean) : []), [sourceStr]);
+  const setStatusFilter = (v: string[]) => update({ status: v, page: null });
+  // Client Pipeline defaults to "Active Clients" (the 4 active stages) when no
+  // status is set — shown selected in the field and as the 4 lanes — WITHOUT
+  // writing it to the URL, so List/Grid keep showing all by default. Any
+  // explicit change writes the real param and is then shared across views.
+  const pipelineStatusSel = statusFilter.length ? statusFilter : [...ACTIVE_STATUSES];
+  const setTypeFilter   = (v: string[]) => update({ type: v, page: null });
+  const setTagsFilter   = (v: string[]) => update({ tags: v, page: null });
+  const setSourceFilter = (v: string[]) => update({ source: v, page: null });
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  // Modal state
+  const [actModal, setActModal] = useState<{ contact: ContactRow; action: ActionKey } | null>(null);
+  const [delContact, setDelContact] = useState<ContactRow | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [formModal, setFormModal] = useState<{ mode: 'edit'; contact: ContactRow } | { mode: 'create' } | null>(null);
+  const [emailModal, setEmailModal] = useState<{ contact: ContactRow } | null>(null);
+  // Inline group popup state — PORTED from contacts-page.jsx. `peopleOpen`
+  // holds {cid, mode, personId?}: 'click' mode (user clicked the group avatar)
+  // shows all secondary people; 'search' mode (a search matched a secondary
+  // person) shows only that one person, highlighted. `subNameW` is the measured
+  // width of the sub-name column so the popup aligns under the row's phone cell.
+  const [peopleOpen, setPeopleOpen] = useState<{ cid: string; mode: 'click' | 'search'; personId?: string } | null>(null);
+  const [subNameW, setSubNameW] = useState(120);
+  const peopleRef = useRef<HTMLDivElement | null>(null);
+
+  // Close the inline group popup on any outside click — except when the click
+  // landed on a `.grp-trig` toggle (that toggles its own popup). Adapted from
+  // contacts-page.jsx line 390 (which keyed on `.grp-av`, the old avatar toggle).
+  useEffect(() => {
+    const h = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (peopleRef.current && !peopleRef.current.contains(t)) {
+        const nav = t.closest && t.closest('.grp-trig');
+        if (!nav) setPeopleOpen(null);
+      }
+    };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, []);
+
+  // Measure the sub-name column width so the popup's name column lines up with
+  // the row's Name→Phone span. Mirrors contacts-page.jsx line 391.
+  // useLayoutEffect (not useEffect+rAF): measure synchronously before the
+  // browser paints so the correct name-column width is applied on the same
+  // frame the popup opens. With rAF the popup painted once at the stale width
+  // and then visibly jumped a frame later. The measured row (.trow) is always
+  // present, so the geometry is valid immediately on open.
+  useLayoutEffect(() => {
+    if (!peopleOpen) return;
+    const row = document.querySelector('.trow');
+    if (!row) return;
+    const nameCell = row.querySelector('.name-cell');
+    const phoneCell = row.querySelectorAll('td')[2];
+    if (nameCell && phoneCell) {
+      const phoneTxt = phoneCell.querySelector('span');
+      if (phoneTxt) {
+        const w = (phoneTxt as HTMLElement).getBoundingClientRect().left - (nameCell as HTMLElement).getBoundingClientRect().left - 48;
+        if (w > 50) setSubNameW(Math.round(w));
+      }
+    }
+  }, [peopleOpen]);
+
+  // A search-suggest selection. Set the filter to the matched name; if the match
+  // was a SECONDARY (sub-)person, open the inline group popup focused on that
+  // person so it's immediately visible. Mirrors contacts-page.jsx line 392.
+  const handleSearchSelect = (contact: SbContact, result: SearchResult) => {
+    setSearch(result.matchedName); // setSearch also resets page (single URL write)
+    const ppl = (contact.people || []);
+    if (result && result.matchType === 'secondary' && result.person && ppl.length > 1) {
+      setPeopleOpen({ cid: contact.id, mode: 'search', personId: result.person.id });
+    }
+  };
+
+  const handleFormSave = async (r: ContactFormResult) => {
+    if (r.action === 'update') {
+      setContactsOverlay((p) => ({
+        ...p, [r.contactId]: { ...(p[r.contactId] || {}), ...r.person, status: r.status, types: r.types, source: r.source } as Partial<ContactRow>,
+      }));
+      setToastMsg('Contact saved');
+      setFormModal(null);
+      try {
+        await vApi.updateContact(r.contactId, {
+          ...r.person, status: r.status, types: r.types, source: r.source, displayAs: r.displayAs,
+        });
+        refresh();
+      } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
+    } else if (r.action === 'create') {
+      const newId = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : ('c_' + Math.random().toString(36).slice(2));
+      setAddedContacts((p) => [{
+        id: newId, displayAs: r.displayAs, ...r.person,
+        status: r.status, types: r.types, source: r.source,
+        lastContact: new Date().toISOString().slice(0, 10),
+      } as ContactRow, ...p]);
+      setToastMsg('Contact created');
+      setFormModal(null);
+      try {
+        await vApi.createContact({
+          id: newId, ...r.person,
+          status: r.status, types: r.types, source: r.source, displayAs: r.displayAs,
+        });
+        setAddedContacts((p) => p.filter((x) => x.id !== newId));
+        refresh();
+      } catch (e) { setToastMsg('Create failed: ' + (e instanceof Error ? e.message : '')); }
+    }
+  };
+
+  const changeStatus = async (id: string, next: string) => {
+    setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), status: next } as Partial<ContactRow> }));
+    try { await vApi.updateContact(id, { status: next }); refresh(); } catch (e) { setToastMsg('Status save failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const updateTypes = async (id: string, t: string[]) => {
+    setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), types: t } as Partial<ContactRow> }));
+    try { await vApi.updateContact(id, { types: t }); refresh(); } catch (e) { setToastMsg('Types save failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const updateSource = async (id: string, src: string) => {
+    setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), source: src } as Partial<ContactRow> }));
+    try { await vApi.updateContact(id, { source: src }); refresh(); } catch (e) { setToastMsg('Source save failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  // ── Manage Types / Sources (list-level) ──────────────────────────────
+  // Opened from the inline Type/Source dropdowns' "Manage" footer. Edits the
+  // global option list AND cascades rename/delete across every contact (with
+  // an optional reassign target on delete) — the full :8000 ManageListModal
+  // reassign flow (crm/js/cells.jsx line 373). countAffected in the modal
+  // counts against `contacts`; these handlers do the matching cascade.
+  const [manageField, setManageField] = useState<'types' | 'sources' | null>(null);
+  const [listTypes, setListTypes] = useState<string[]>([...TYPES]);
+  const [listSources, setListSources] = useState<string[]>([]);
+  useEffect(() => { setListSources((prev) => (prev.length ? prev : sourceOptions)); }, [sourceOptions]);
+  // Option lists for the dropdowns + manage modal: the editable base list ∪
+  // any value already present on a contact (so existing data stays selectable),
+  // sorted alphabetically (case-insensitive).
+  const alpha = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
+  const typeItems = useMemo(() => Array.from(new Set([
+    ...listTypes, ...contacts.flatMap((c) => ((c as { types?: string[] }).types) || []),
+  ])).sort(alpha), [listTypes, contacts]);
+  const sourceItems = useMemo(() => Array.from(new Set([
+    ...listSources, ...contacts.map((c) => (c as { source?: string }).source || '').filter(Boolean),
+  ])).sort(alpha), [listSources, contacts]);
+  const addType = (v: string) => setListTypes((p) => (p.includes(v) ? p : [...p, v]));
+  const renameType = (oldV: string, newV: string) => {
+    setListTypes((p) => p.map((t) => (t === oldV ? newV : t)));
+    contacts.forEach((c) => { const ts = ((c as { types?: string[] }).types) || []; if (ts.includes(oldV)) updateTypes(c.id, ts.map((t) => (t === oldV ? newV : t))); });
+  };
+  const deleteType = (v: string, reassignTo?: string) => {
+    setListTypes((p) => p.filter((t) => t !== v));
+    contacts.forEach((c) => { const ts = ((c as { types?: string[] }).types) || []; if (ts.includes(v)) { let next = ts.filter((t) => t !== v); if (reassignTo && !next.includes(reassignTo)) next = [...next, reassignTo]; updateTypes(c.id, next); } });
+  };
+  const addSource = (v: string) => setListSources((p) => (p.includes(v) ? p : [...p, v]));
+  const renameSource = (oldV: string, newV: string) => {
+    setListSources((p) => p.map((s) => (s === oldV ? newV : s)));
+    contacts.forEach((c) => { if (((c as { source?: string }).source) === oldV) updateSource(c.id, newV); });
+  };
+  const deleteSource = (v: string, reassignTo?: string) => {
+    setListSources((p) => p.filter((s) => s !== v));
+    contacts.forEach((c) => { if (((c as { source?: string }).source) === v) updateSource(c.id, reassignTo || ''); });
+  };
+
+  const updateTagsForContact = async (id: string, tags: string[]) => {
+    setContactsOverlay((p) => ({ ...p, [id]: { ...(p[id] || {}), tags } as Partial<ContactRow> }));
+    try { await vApi.updateContact(id, { tags }); refresh(); } catch (e) { setToastMsg('Tags save failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const addTag = (t: string) => { setExtraTags((p) => (p.includes(t) ? p : [...p, t])); };
+  const allTags = Array.from(new Set([
+    ...extraTags,
+    ...contacts.flatMap((c) => ((c as { tags?: string[] }).tags) || []),
+  ])).sort();
+
+  // ── Bulk actions (selection toolbar) ────────────────────────────────
+  // Fan the single-row handlers out across the selected set, persisting
+  // each via vApi then refreshing once. Ported in spirit from
+  // crm/js/contacts-page.jsx bulkSetStatus/Type/ApplyTags/ReplaceTags/Del
+  // (lines 395-416) — adapted to the new app's overlay + vApi layer.
+  const bulkSetStatus = async (s: string) => {
+    const v = s === 'None' ? '' : s;
+    const ids = [...sel];
+    setContactsOverlay((p) => { const n = { ...p }; ids.forEach((id) => { n[id] = { ...(n[id] || {}), status: v } as Partial<ContactRow>; }); return n; });
+    clearSel();
+    try { await Promise.all(ids.map((id) => vApi.updateContact(id, { status: v }))); refresh(); }
+    catch (e) { setToastMsg('Bulk status failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  // Type is multi-value: bulk Append (union) or Replace across the set.
+  const bulkSetTypesList = async (ids: string[], compute: (cur: string[]) => string[]) => {
+    const next: Record<string, string[]> = {};
+    ids.forEach((id) => { const c = contacts.find((x) => x.id === id); const cur = ((c as { types?: string[] })?.types) || []; next[id] = compute(cur); });
+    setContactsOverlay((p) => { const n = { ...p }; ids.forEach((id) => { n[id] = { ...(n[id] || {}), types: next[id] } as Partial<ContactRow>; }); return n; });
+    clearSel();
+    try { await Promise.all(ids.map((id) => vApi.updateContact(id, { types: next[id] }))); refresh(); }
+    catch (e) { setToastMsg('Bulk types failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const bulkApplyTypes = (ts: string[]) => bulkSetTypesList([...sel], (cur) => [...new Set([...cur, ...ts])]);
+  const bulkReplaceTypes = (ts: string[]) => bulkSetTypesList([...sel], () => [...ts]);
+  const bulkSetTagsList = async (ids: string[], compute: (cur: string[]) => string[]) => {
+    const next: Record<string, string[]> = {};
+    ids.forEach((id) => { const c = contacts.find((x) => x.id === id); const cur = ((c as { tags?: string[] })?.tags) || []; next[id] = compute(cur); });
+    setContactsOverlay((p) => { const n = { ...p }; ids.forEach((id) => { n[id] = { ...(n[id] || {}), tags: next[id] } as Partial<ContactRow>; }); return n; });
+    clearSel();
+    try { await Promise.all(ids.map((id) => vApi.updateContact(id, { tags: next[id] }))); refresh(); }
+    catch (e) { setToastMsg('Bulk tags failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const bulkApplyTags = (ts: string[]) => bulkSetTagsList([...sel], (cur) => [...new Set([...cur, ...ts])]);
+  const bulkReplaceTags = (ts: string[]) => bulkSetTagsList([...sel], () => [...ts]);
+  // Bulk delete is split by category (plain contacts vs multi-person
+  // groups) so each is a deliberate, separate confirmation — deleting a
+  // group also removes its people. Each handler removes ONLY its ids from
+  // the selection, so the delete modal re-renders to the remaining
+  // category (or the bar unmounts when the selection empties).
+  const isGroupRow = (c: ContactRow) => (((c as { people?: unknown[] }).people) || []).length > 1;
+  const bulkDelIds = async (ids: string[], noun: string) => {
+    if (!ids.length) return;
+    setDeletedIds((p) => { const n = new Set(p); ids.forEach((id) => n.add(id)); return n; });
+    setSel((p) => { const n = new Set(p); ids.forEach((id) => n.delete(id)); return n; });
+    setToastMsg(ids.length + ' ' + noun + (ids.length !== 1 ? 's' : '') + ' Deleted');
+    try { await Promise.all(ids.map((id) => vApi.deleteContact(id))); refresh(); }
+    catch (e) { setToastMsg('Bulk delete failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const bulkDelContacts = () => bulkDelIds(contacts.filter((c) => sel.has(c.id) && !isGroupRow(c)).map((c) => c.id), 'Contact');
+  const bulkDelGroups = () => bulkDelIds(contacts.filter((c) => sel.has(c.id) && isGroupRow(c)).map((c) => c.id), 'Contact Group');
+  const delTag = async (t: string) => {
+    setExtraTags((p) => p.filter((x) => x !== t));
+    const affected = contacts.filter((c) => (((c as { tags?: string[] }).tags) || []).includes(t));
+    if (!affected.length) return;
+    setContactsOverlay((p) => { const n = { ...p }; affected.forEach((c) => { const cur = ((n[c.id]?.tags as string[] | undefined) ?? ((c as { tags?: string[] }).tags) ?? []); n[c.id] = { ...(n[c.id] || {}), tags: cur.filter((x) => x !== t) } as Partial<ContactRow>; }); return n; });
+    try { await Promise.all(affected.map((c) => vApi.updateContact(c.id, { tags: (((c as { tags?: string[] }).tags) || []).filter((x) => x !== t) }))); refresh(); }
+    catch (e) { setToastMsg('Delete tag failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const onQuickAction = (c: ContactRow, action: 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task') => {
+    if (action === 'email') { setEmailModal({ contact: c }); return; }
+    setActModal({ contact: c, action });
+  };
+  const handleActivitySaved = async (rec: ActivityRow & { cid: string }) => {
+    setExtraActivities((p) => [rec, ...p]);
+    setToastMsg(`${rec.t} ${(rec.sub || '').toLowerCase()} — logged`);
+    try {
+      await vApi.createActivity(rec);
+      setExtraActivities((p) => p.filter((a) => a.id !== rec.id));
+      // When a Task activity is logged from the contacts page, also write it
+      // to the .NET tasks table so it appears in the Tasks tab on contact detail.
+      if (rec.t === 'Task' && rec.cid) {
+        vDotnetApi.createTask({
+          contactId: rec.cid,
+          title: rec.subject || rec.m || 'Task',
+          dueAt: rec.dt || (rec.d ? rec.d + 'T00:00:00Z' : null),
+          completedAt: rec.sub === 'Completed' ? new Date().toISOString() : null,
+          message: rec.m || null,
+        }).then(() => queryClient.invalidateQueries({ queryKey: ['tasks', rec.cid] })).catch(() => {});
+      }
+      refresh();
+    } catch (e) { setToastMsg('Save failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+  // Dispatch the verbatim DeleteContactModal's result (matches the old
+  // cells.jsx delete modal): whole-contact delete, sub-person removal, or
+  // promote-new-primary-then-delete-old.
+  const handleDeleteResult = async (r: DeleteResult) => {
+    setDelContact(null);
+    try {
+      if (r.action === 'deleteContact') {
+        setDeletedIds((p) => new Set(p).add(r.contactId));
+        setToastMsg('Contact Deleted');
+        await vApi.deleteContact(r.contactId);
+        refresh();
+      } else if (r.action === 'deletePerson') {
+        setToastMsg('Contact Removed');
+        await vApi.deletePerson(r.personId);
+        refresh();
+      } else if (r.action === 'transferPrimary') {
+        setToastMsg('Primary Deleted');
+        await vApi.updatePerson(r.newPrimaryId, { role: 'Primary', sortOrder: 0 });
+        if (r.oldPrimaryId) await vApi.deletePerson(r.oldPrimaryId);
+        refresh();
+      }
+    } catch (e) { setToastMsg('Delete failed: ' + (e instanceof Error ? e.message : '')); }
+  };
+
+  const togSort = (k: SortKey) => {
+    // Same column toggles asc<->desc; a new column starts asc. One URL write;
+    // defaults (name / asc) are dropped from the URL.
+    const dir = sortKey === k && sortDir === 'asc' ? 'desc' : 'asc';
+    update({ sort: k === 'name' ? null : k, dir: dir === 'asc' ? null : 'desc' });
+  };
+
+  // Source options for the Source filter — derived from the union of
+  // every contact's source string. Same approach the original takes
+  // (the sources list grows dynamically as new contacts get unique
+  // source values).
+  const allSources = useMemo(() => Array.from(new Set(
+    contacts.map((c) => (c as { source?: string }).source).filter((s): s is string => !!s)
+  )).sort(), [contacts]);
+
+  // ── Sync view orchestration ────────────────────────────────
+  // The new app has no live email provider, so the Sync view runs against
+  // local seed data: a "Synced" rail (provider cards waiting to be imported),
+  // a "Dismissed" set, and the contacts the user imports into the kanban.
+  // All handlers mirror contacts-page.jsx's sync orchestration (buildSyncContact,
+  // impSync, createDraftImport/commitDraftImport, disSync/restoreSync/delSync,
+  // mergeSync, the detailed-import edit-modal flow) but mutate local React state
+  // instead of calling the provider API.
+  const emailUser = { provider: 'gmail' };
+  const providerLabel = emailUser.provider === 'gmail' ? 'Google' : 'Microsoft 365';
+  const [syncMode, setSyncMode] = useState<string>(() => {
+    try { const v = localStorage.getItem('syncMode'); return v && v !== 'bulk' && ['quick', 'fast', 'detailed'].includes(v) ? v : 'quick'; } catch { return 'quick'; }
+  });
+  useEffect(() => { try { if (syncMode !== 'bulk') localStorage.setItem('syncMode', syncMode); } catch { /* ignore */ } }, [syncMode]);
+  const syncModeRef = useRef<HTMLDivElement | null>(null);
+  const [syncModeOpen, setSyncModeOpen] = useDrop(syncModeRef);
+  const provRef = useRef<HTMLDivElement | null>(null);
+  const [provOpen, setProvOpen] = useDrop(provRef);
+  const [syncSearch, setSyncSearch] = useState('');
+  const [showDismissed, setShowDismissed] = useState(false);
+  const toggleDismissed = () => setShowDismissed((v) => !v);
+  // Live seed state: the rail + dismissed set + imported (kanban) contacts.
+  const [syncSeed, setSyncSeed] = useState<SyncContact[]>(SEED_SYNC_CONTACTS);
+  const [dismissedSeed, setDismissedSeed] = useState<SyncContact[]>(SEED_DISMISSED_CONTACTS);
+  const [importedSync, setImportedSync] = useState<SyncContact[]>([]);
+  const [draftImport, setDraftImport] = useState<SyncContact | null>(null);
+  const draftImportRef = useRef<SyncContact | null>(null);
+  const putDraft = (v: SyncContact | null) => { draftImportRef.current = v; setDraftImport(v); };
+  const seenSyncIdsRef = useRef<Set<string>>(new Set());
+  const seenDismissedIdsRef = useRef<Set<string>>(new Set());
+  const pendingImportRef = useRef<string | null>(null);
+  const [syncEditModal, setSyncEditModal] = useState<SyncContact | null>(null);
+  const [syncEditAnchor, setSyncEditAnchor] = useState<number | null>(null);
+
+  const genId = () => (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : ('c_' + Math.random().toString(36).slice(2));
+  // buildSyncContact — mirror of contacts-page.jsx line 554. Builds a CRM
+  // contact from a provider sync record, flagged fromSync + carrying syncId /
+  // syncSource so a later CRM-only delete can re-add the card to the rail.
+  const buildSyncContact = (sc: SyncContact, status: string, type: string, source: string, groups?: string[], tags?: string[]): SyncContact => {
+    const st = status || '';
+    const nc: SyncContact = {
+      ...sc,
+      id: genId(),
+      name: sc.name,
+      company: sc.company,
+      phone1: sc.phone1 || sc.phone,
+      status: st,
+      types: type ? [type] : [],
+      source: source || '',
+      people: sc.people ? sc.people.map((p) => ({ ...p })) : undefined,
+      fromSync: true,
+      syncId: sc.id,
+      syncSource: { ...sc },
+      score: snapScore(st || 'General', (sc.score as number) || 0),
+      lastContact: new Date().toISOString().slice(0, 10),
+    };
+    if (groups && groups.length) (nc as { groups?: string[] }).groups = groups;
+    if (tags && tags.length) (nc as { tags?: string[] }).tags = tags;
+    return nc;
+  };
+  // Direct import (fast / bulk modes) — build, push to kanban, drop from rail.
+  const impSync = (id: string, status: string, type: string, source: string, groups?: string[], tags?: string[]): SyncContact | null => {
+    const sc = syncSeed.find((s) => s.id === id);
+    if (!sc) return null;
+    const nc = buildSyncContact(sc, status, type, source, groups, tags);
+    if (tags) tags.forEach((t) => addTag(t));
+    setImportedSync((p) => [...p, nc]);
+    setSyncSeed((p) => p.filter((s) => s.id !== id));
+    seenSyncIdsRef.current.delete(id);
+    return nc;
+  };
+  // Draft import (detailed / quick modes) — lives in draftImport until committed.
+  const createDraftImport = (id: string, status: string, type: string, source: string): SyncContact | null => {
+    const sc = syncSeed.find((s) => s.id === id);
+    if (!sc) return null;
+    const nc = buildSyncContact(sc, status, type, source);
+    nc._draft = true;
+    putDraft(nc);
+    return nc;
+  };
+  const commitDraftImport = (id: string) => {
+    const prev = draftImportRef.current;
+    if (!prev || prev.id !== id) return;
+    const final: SyncContact = { ...prev };
+    delete final._draft;
+    setImportedSync((p) => [...p, final]);
+    setSyncSeed((s) => s.filter((x) => x.id !== prev.syncId));
+    seenSyncIdsRef.current.delete(prev.syncId as string);
+    putDraft(null);
+  };
+  const markPendingImport = (id: string) => { pendingImportRef.current = id; };
+  const cancelImport = (id?: string) => {
+    if (draftImportRef.current && (!id || draftImportRef.current.id === id)) putDraft(null);
+    pendingImportRef.current = null;
+  };
+  const updateImported = (id: string, type: string, source: string) => {
+    if (draftImportRef.current && draftImportRef.current.id === id) {
+      putDraft({ ...draftImportRef.current, types: type ? [type] : [], source });
+      return;
+    }
+    setImportedSync((p) => p.map((c) => (c.id === id ? { ...c, types: type ? [type] : [], source } : c)));
+  };
+  // Kanban drag between status columns.
+  const chStSync = (id: string, status: string) => {
+    setImportedSync((p) => p.map((c) => (c.id === id ? { ...c, status, score: snapScore(status || 'General', (c.score as number) || 0) } : c)));
+  };
+  const disSync = (id: string) => {
+    const card = syncSeed.find((s) => s.id === id);
+    setSyncSeed((p) => p.filter((s) => s.id !== id));
+    if (card) setDismissedSeed((p) => (p.find((x) => x.id === id) ? p : [...p, card]));
+    seenSyncIdsRef.current.delete(id);
+  };
+  const restoreSync = (id: string) => {
+    const card = dismissedSeed.find((s) => s.id === id);
+    setDismissedSeed((p) => p.filter((s) => s.id !== id));
+    if (card) setSyncSeed((p) => (p.find((x) => x.id === id) ? p : [...p, card]));
+    seenSyncIdsRef.current.delete(id);
+    seenDismissedIdsRef.current.delete(id);
+  };
+  // Delete-from-provider (irreversible) — drop from rail + dismissed entirely.
+  const delSync = (id: string) => {
+    setSyncSeed((p) => p.filter((s) => s.id !== id));
+    setDismissedSeed((p) => p.filter((s) => s.id !== id));
+  };
+  const delSyncCrm = (id: string) => setImportedSync((p) => p.filter((c) => c.id !== id));
+  // Kanban-card delete / transfer-primary (DeleteContactModal result). A
+  // CRM-only delete of a synced contact re-adds its source card to the rail,
+  // animated via the SyncBoard fly-back hook — mirrors contacts-page.jsx `del`.
+  const onSyncContactAction = (r: DeleteResult) => {
+    if (r.action === 'deleteContact') {
+      const victim = importedSync.find((c) => c.id === r.contactId);
+      const ss = victim && !r.alsoDeleteRemote ? (victim.syncSource as SyncContact | undefined) : undefined;
+      const commit = () => {
+        setImportedSync((p) => p.filter((c) => c.id !== r.contactId));
+        if (ss) { setSyncSeed((p) => (p.find((x) => x.id === ss.id) ? p : [...p, ss])); seenSyncIdsRef.current.delete(ss.id); }
+      };
+      const fb = (window as unknown as { __crmFlyBack?: (cid: string, opts?: { commit?: () => void; syncId?: string }) => void }).__crmFlyBack;
+      if (ss && fb) fb(r.contactId, { commit, syncId: ss.id }); else commit();
+    } else if (r.action === 'deletePerson') {
+      setImportedSync((p) => p.map((c) => (c.id === r.contactId ? { ...c, people: (c.people || []).filter((x) => x.id !== r.personId) } : c)));
+    } else if (r.action === 'transferPrimary') {
+      setImportedSync((p) => p.map((c) => {
+        if (c.id !== r.contactId) return c;
+        const people = (c.people || []).map((x) => ({ ...x, role: x.id === r.newPrimaryId ? 'Primary' : (x.role === 'Primary' ? 'Spouse' : x.role) }));
+        const np = people.find((x) => x.id === r.newPrimaryId);
+        return { ...c, people, name: np?.name || c.name };
+      }));
+    }
+  };
+  // Simplified local merge — append a dragged rail card onto an imported
+  // contact as a secondary person (default role Spouse), drop it from the rail.
+  // (The legacy app opened a full MergeModal; not ported to the new app yet.)
+  const mergeSync = (syncId: string, crmId: string) => {
+    const sc = syncSeed.find((s) => s.id === syncId);
+    if (!sc) return;
+    setImportedSync((p) => p.map((c) => {
+      if (c.id !== crmId) return c;
+      const existing = c.people && c.people.length ? c.people : [{ id: c.id + '_p0', name: c.name, role: 'Primary', company: c.company, phone1: c.phone1 }];
+      const newPerson = { id: 'sp_' + sc.id, name: sc.name, role: 'Spouse', company: sc.company, phone1: sc.phone1 || sc.phone, syncId: sc.id };
+      return { ...c, people: [...existing, newPerson] };
+    }));
+    setSyncSeed((p) => p.filter((s) => s.id !== syncId));
+    seenSyncIdsRef.current.delete(syncId);
+  };
+  // ContactForm onSave for the detailed-import edit modal. A draft commits into
+  // the kanban (snapScore on status); an already-imported contact just updates.
+  const syncSave = (r: ContactFormResult) => {
+    if (r.action === 'update') {
+      const base = draftImportRef.current && draftImportRef.current.id === r.contactId ? draftImportRef.current : null;
+      if (base) {
+        const st = r.status || base.status || '';
+        const final: SyncContact = {
+          ...base, ...r.person, status: st, types: r.types, source: r.source, displayAs: r.displayAs,
+          score: snapScore(st || 'General', (base.score as number) || 0),
+        };
+        delete final._draft;
+        r.tags.forEach((t) => addTag(t));
+        if (r.tags.length) (final as { tags?: string[] }).tags = r.tags;
+        setImportedSync((p) => [...p, final]);
+        setSyncSeed((s) => s.filter((x) => x.id !== base.syncId));
+        seenSyncIdsRef.current.delete(base.syncId as string);
+        putDraft(null);
+      } else {
+        setImportedSync((p) => p.map((c) => (c.id === r.contactId ? { ...c, ...r.person, status: r.status, types: r.types, source: r.source, displayAs: r.displayAs } : c)));
+      }
+      setToastMsg('Contact imported');
+    } else if (r.action === 'deleteContact' || r.action === 'deletePerson' || r.action === 'transferPrimary') {
+      onSyncContactAction(r);
+    }
+    setSyncEditModal(null);
+    setSyncEditAnchor(null);
+  };
+  // Cancel/close of the import edit modal. If the contact is still a draft,
+  // trigger the SyncBoard fly-back (the new ContactForm doesn't call
+  // window.__crmFlyBack on cancel the way the legacy contact-form.jsx did).
+  const syncEditClose = () => {
+    const c = syncEditModal;
+    setSyncEditModal(null);
+    setSyncEditAnchor(null);
+    if (c && c._draft) {
+      const fb = (window as unknown as { __crmFlyBack?: (cid: string, opts?: { commit?: () => void; syncId?: string }) => void }).__crmFlyBack;
+      if (fb) fb(c.id, { commit: () => cancelImport(c.id) }); else cancelImport(c.id);
+    }
+  };
+  // Rail (sorted by date last updated, desc) + dismissed (alpha) + the kanban
+  // contacts (imported + the in-flight draft).
+  const syncList = useMemo(() => [...syncSeed].sort((a, b) => {
+    const da = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+    const db = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+    return db - da;
+  }), [syncSeed]);
+  const dismissedContacts = useMemo(() => [...dismissedSeed].sort((a, b) => (a.name || '').localeCompare(b.name || '')), [dismissedSeed]);
+  const syncKanbanContacts = useMemo(() => (draftImport ? [...importedSync, draftImport] : importedSync), [importedSync, draftImport]);
+
+  // Filter + sort. Search across name, email, phone1; plus four
+  // multi-select axes (Status / Type / Tags / Source). 'None' is a
+  // sentinel inside any axis that matches contacts with that field
+  // empty — mirrors the original filter semantics at port 8000.
+  const fl = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const out = contacts.filter((c) => {
+      // Axis filters — Status / Type / Tags / Source. The 'None' option
+      // matches contacts with no value on that axis.
+      const status = (c as { status?: string }).status || '';
+      const source = (c as { source?: string }).source || '';
+      const types  = (c as { types?: string[] }).types  || [];
+      const tags   = (c as { tags?:  string[] }).tags   || [];
+      if (statusFilter.length && !statusFilter.some((s) => (s === 'None' ? !status : s === status))) return false;
+      if (sourceFilter.length && !sourceFilter.some((s) => (s === 'None' ? !source : s === source))) return false;
+      if (typeFilter.length   && !typeFilter.some((t)   => (t === 'None' ? types.length === 0 : types.includes(t)))) return false;
+      if (tagsFilter.length   && !tagsFilter.some((t)   => (t === 'None' ? tags.length  === 0 : tags.includes(t))))  return false;
+      // Search — name / company / email / phone1, plus any sub-person
+      // (group member) name or company (mirrors contacts-page.jsx peopleMatch).
+      if (!q) return true;
+      const name = (c.displayAs === 'company' && c.company ? c.company : c.name) || '';
+      const company = (c as { company?: string }).company || '';
+      const email = (c as { email?: string }).email || '';
+      const phone = (c as { phone1?: string }).phone1 || '';
+      const peopleMatch = (((c as { people?: GroupPerson[] }).people) || []).some((p) =>
+        (p.name || '').toLowerCase().includes(q) || (p.company || '').toLowerCase().includes(q));
+      return name.toLowerCase().includes(q)
+        || company.toLowerCase().includes(q)
+        || email.toLowerCase().includes(q)
+        || phone.toLowerCase().includes(q)
+        || peopleMatch;
+    });
+    out.sort((a, b) => {
+      const get = (c: ContactRow): string => {
+        switch (sortKey) {
+          case 'name': return (c.displayAs === 'company' && c.company ? c.company : c.name || '').toLowerCase();
+          case 'phone': return ((c as { phone1?: string }).phone1 || '').toLowerCase();
+          case 'status': return ((c as { status?: string }).status || '').toLowerCase();
+          case 'type': return ((c as { types?: string[] }).types || []).join(',').toLowerCase();
+          case 'source': return ((c as { source?: string }).source || '').toLowerCase();
+          case 'lastContact': {
+            const la = getLastAction(c.id, activities);
+            return la ? (la.dt || la.d || '') : ((c as { lastContact?: string }).lastContact || '');
+          }
+        }
+      };
+      const cmp = get(a).localeCompare(get(b));
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+    return out;
+  }, [contacts, activities, search, sortKey, sortDir, statusFilter, sourceFilter, typeFilter, tagsFilter]);
+
+  // Pipeline base set — Type/Tags/Source filters apply, but NOT status (the
+  // columns ARE statuses) and NOT search (search drives the pipeline's lens
+  // column). The board needs every status so its lens can surface
+  // Closed/Inactive/Unsorted contacts to pull back in.
+  const pipelineBase = useMemo(() => contacts.filter((c) => {
+    const source = (c as { source?: string }).source || '';
+    const types  = (c as { types?: string[] }).types || [];
+    const tags   = (c as { tags?: string[] }).tags || [];
+    if (sourceFilter.length && !sourceFilter.some((s) => (s === 'None' ? !source : s === source))) return false;
+    if (typeFilter.length   && !typeFilter.some((t)   => (t === 'None' ? types.length === 0 : types.includes(t)))) return false;
+    if (tagsFilter.length   && !tagsFilter.some((t)   => (t === 'None' ? tags.length  === 0 : tags.includes(t))))  return false;
+    return true;
+  }), [contacts, sourceFilter, typeFilter, tagsFilter]);
+
+  // Reset page when filter/sort changes if the current page becomes empty.
+  const pgs = Math.max(1, Math.ceil(fl.length / PAGE_SIZE));
+  const safePage = Math.min(page, pgs);
+  const pg = fl.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  const allSel = pg.length > 0 && pg.every((c) => sel.has(c.id));
+  const togSel = (id: string) => {
+    setSel((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id); else n.add(id);
+      return n;
+    });
+  };
+  const clearSel = () => setSel(new Set());
+
+  // ── Sortable header cell ───────────────────────────────────
+  const SH = ({ label, k, w, pl }: { label: string; k: SortKey; w?: string; pl?: number }) => {
+    const a = sortKey === k;
+    return (
+      <th style={{
+        ...TH, width: w || COL_REST, paddingLeft: pl !== undefined ? pl : COL_PAD,
+        cursor: 'pointer', userSelect: 'none',
+      }} onClick={() => togSort(k)}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          {label}
+          <span className="th-arrow" style={{
+            display: 'inline-flex',
+            color: a ? 'var(--primary)' : '#cbd5e1',
+            transform: a && sortDir === 'desc' ? 'rotate(180deg)' : '',
+            opacity: a ? 1 : 0,
+          }}><Ic name="ChevronDown" size={11} /></span>
+        </div>
+      </th>
+    );
+  };
+
+  // View-switcher pill row — only "list" works for now. Clicking other
+  // views leaves the state but renders the same content with a notice.
+  const viewSwitch = (
+    <div style={{ display: 'flex', gap: 6, width: 130 }}>
+      {(['list', 'grid', 'active-clients', 'sync'] as const).map((v) => (
+        <Tip key={v} text={v === 'list' ? 'List View' : v === 'grid' ? 'Grid View' : v === 'active-clients' ? 'Active Clients' : 'Sync Contacts'} pos="top">
+          <button className={'vbtn' + (view === v ? ' on' : '')} onClick={() => setView(v)}>
+            <Ic name={v === 'list' ? 'List' : v === 'grid' ? 'Grid' : v === 'active-clients' ? 'Signal' : 'Sync'} size={v === 'active-clients' ? 15 : 13} />
+          </button>
+        </Tip>
+      ))}
+    </div>
+  );
+
+  return (
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, paddingBottom: view !== 'sync' && sel.size > 0 ? 60 : 0 }}>
+      {view !== 'sync' && (<>
+      <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px 11px', flexShrink: 0 }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <SearchBox
+            search={search}
+            setSearch={setSearch}
+            contacts={contacts as unknown as SbContact[]}
+            onSelect={handleSearchSelect}
+          />
+          <StatusFilter selected={view === 'active-clients' ? pipelineStatusSel : statusFilter} onChange={setStatusFilter} />
+          <MultiFilter label="Type"   icon="UserType" options={[...TYPES]}   selected={typeFilter}   onChange={setTypeFilter} />
+          <MultiFilter label="Tags"   icon="Tag"      options={allTags}      selected={tagsFilter}   onChange={setTagsFilter} />
+          <MultiFilter label="Source" icon="Globe"    options={allSources}   selected={sourceFilter} onChange={setSourceFilter} />
+        </div>
+      </div>
+
+      {/* View-switcher row — view toggles left, count + Add right.
+          Matches the original below-filter-bar toolbar. */}
+      <div style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+        {viewSwitch}
+        <div style={{ flex: 1, textAlign: 'center' }}>
+          {(() => {
+            // Count title. The number reflects what each view actually shows:
+            //  • List/Grid → fl (status/type/tags/source/search filtered).
+            //  • Pipeline → contacts whose status lands in a visible lane
+            //    (the pipeline defaults to the Active-Clients statuses even
+            //    when no explicit filter is set, so fl's total would be wrong).
+            // The noun reads "Active Clients" only when the effective status
+            // selection IS exactly the Active Clients preset; otherwise
+            // "Contacts". Same rule across all three views.
+            const effSel = view === 'active-clients' ? pipelineStatusSel : statusFilter;
+            const isActivePreset = effSel.length === ACTIVE_STATUSES.length && ACTIVE_STATUSES.every((s) => effSel.includes(s));
+            let n: number;
+            if (view === 'active-clients') {
+              // Mirror ClientBoard exactly so the title equals the cards shown:
+              // the board filters every lane by the search (matchQ) and only
+              // renders lanes for the selected statuses (plus the None/Contacts
+              // lane when None is selected or a search is active).
+              const q = search.trim().toLowerCase();
+              const matchesQ = (c: ContactRow): boolean => {
+                if (!q) return true;
+                const nm = (c.displayAs === 'company' && c.company ? c.company : c.name) || '';
+                const company = (c as { company?: string }).company || '';
+                const email = (c as { email?: string }).email || '';
+                const phone = (c as { phone1?: string }).phone1 || '';
+                const pm = (((c as { people?: GroupPerson[] }).people) || []).some((p) => (p.name || '').toLowerCase().includes(q) || (p.company || '').toLowerCase().includes(q));
+                return nm.toLowerCase().includes(q) || company.toLowerCase().includes(q) || email.toLowerCase().includes(q) || phone.toLowerCase().includes(q) || pm;
+              };
+              n = pipelineBase.filter((c) => {
+                if (!matchesQ(c)) return false;
+                const st = (c as { status?: string }).status || '';
+                if (!st) return pipelineStatusSel.includes('None') || !!q;
+                return pipelineStatusSel.includes(st);
+              }).length;
+            } else {
+              n = fl.length;
+            }
+            const noun = isActivePreset ? 'Active Client' : 'Contact';
+            return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} {noun}{n !== 1 ? 's' : ''}</span>;
+          })()}
+        </div>
+        <div style={{ minWidth: 130, display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
+          {/* Grid + Pipeline have no column headers, so a single sort dropdown
+              here drives the shared URL sort (List uses its headers; all three
+              stay in sync). Just Name + Last Action — the two that matter for
+              working an active board. */}
+          {(view === 'grid' || view === 'active-clients') && (
+            <SortMenu
+              options={[{ key: 'name', label: 'Name' }, { key: 'lastContact', label: 'Last Action' }]}
+              sortKey={sortKey}
+              sortDir={sortDir}
+              onChange={(k, dir) => update({ sort: k === 'name' ? null : k, dir: dir === 'asc' ? null : 'desc' })}
+            />
+          )}
+          <Tip text="Add Contact" pos="top">
+            <button className="vbtn on vbtn-add" onClick={() => setFormModal({ mode: 'create' })}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </button>
+          </Tip>
+        </div>
+      </div>
+      </>)}
+
+
+      {view === 'sync' && (
+      <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px 11px', flexShrink: 0 }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <div className="sw" style={{ flex: 1, minWidth: 0 }}>
+            <div className="sb">
+              <Ic name="Search" size={16} style={{ color: 'var(--icon-indigo)' }} />
+              <input placeholder="Name or Company" value={syncSearch} onChange={(e) => setSyncSearch(e.target.value)} />
+              {syncSearch && <span className="fclear" onClick={() => setSyncSearch('')}><Ic name="X" size={14} /></span>}
+            </div>
+          </div>
+          <div className="fdd" ref={syncModeRef}>
+            <div className={'ftrig' + (syncModeOpen ? ' open' : '')} onClick={() => setSyncModeOpen(!syncModeOpen)}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
+                <Ic name={(SYNC_MODES.find((m) => m.key === syncMode) || SYNC_MODES[1]).icon} size={(SYNC_MODES.find((m) => m.key === syncMode) || SYNC_MODES[1]).size || 15} style={{ color: 'var(--icon-indigo)' }} />
+                <span style={{ fontSize: 12, color: TXT, whiteSpace: 'nowrap', fontWeight: 400, overflow: 'hidden', textOverflow: 'ellipsis' }}>{(() => { const m = SYNC_MODES.find((x) => x.key === syncMode) || SYNC_MODES[1]; return <>{m.label}{m.desc && <><span>:&nbsp;</span><span style={{ color: '#94a3b8' }}>{m.desc}</span></>}</>; })()}</span>
+              </div>
+              <Ic name="ChevronDown" size={13} style={{ color: '#94a3b8', flexShrink: 0 }} />
+            </div>
+            {syncModeOpen && <div className="fmenu" style={{ maxHeight: 'none' }}>{SYNC_MODES.filter((m) => m.key !== syncMode).map((m) => <div key={m.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', cursor: 'pointer', fontSize: 12, borderBottom: '1px solid #e8eaef', transition: 'background .1s' }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }} onClick={() => { setSyncMode(m.key); setSyncModeOpen(false); }}><Ic name={m.icon} size={m.size || 15} style={{ color: '#94a3b8' }} /><div style={{ flex: 1, fontSize: 12, color: TXT, fontWeight: 400, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.label}{m.desc && <><span>:&nbsp;</span><span style={{ color: '#94a3b8', fontWeight: 400 }}>{m.desc}</span></>}</div></div>)}</div>}
+          </div>
+          <div className="fdd">
+            <div className="ftrig" onClick={toggleDismissed}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
+                <Ic name="Ban" size={14} style={{ color: showDismissed ? 'var(--warning)' : 'var(--icon-indigo)' }} />
+                <span style={{ fontSize: 12, color: showDismissed ? 'var(--warning)' : TXT, whiteSpace: 'nowrap', fontWeight: 400 }}>{showDismissed ? 'Hide Dismissed' : 'Show Dismissed'}</span>
+              </div>
+            </div>
+          </div>
+          <div className="fdd" ref={provRef}>
+            <div className={'ftrig' + (provOpen ? ' open' : '')} onClick={() => setProvOpen(!provOpen)}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
+                {providerLabel === 'Google'
+                  ? <svg width="15" height="15" viewBox="0 0 48 48" style={{ flexShrink: 0 }}><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg>
+                  : <svg width="15" height="15" viewBox="0 0 48 48" style={{ flexShrink: 0 }}><rect fill="#F25022" x="1" y="1" width="21" height="21" /><rect fill="#7FBA00" x="26" y="1" width="21" height="21" /><rect fill="#00A4EF" x="1" y="26" width="21" height="21" /><rect fill="#FFB900" x="26" y="26" width="21" height="21" /></svg>}
+                <span style={{ fontSize: 12, color: 'var(--success)', whiteSpace: 'nowrap', fontWeight: 400 }}>Connected</span>
+              </div>
+              <Ic name="ChevronDown" size={13} style={{ color: '#94a3b8', flexShrink: 0 }} />
+            </div>
+            {provOpen && <div className="fmenu"><div className="fopt" style={{ color: TXT }} onClick={() => setProvOpen(false)}>Switch Provider</div><div className="fopt" style={{ color: 'var(--danger)' }} onClick={() => setProvOpen(false)}>Disconnect</div></div>}
+          </div>
+        </div>
+      </div>
+      )}
+      {view === 'sync' && (
+      <div style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+        {viewSwitch}
+        <div style={{ flex: 1, textAlign: 'center' }}>{(() => {
+          if (showDismissed) return <span style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8' }}>{dismissedContacts.length} Dismissed Contact{dismissedContacts.length !== 1 ? 's' : ''}</span>;
+          if (syncList.length === 0) return <span style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8' }}>All Contacts Synced</span>;
+          const titleText = syncList.length + ' Synced ' + providerLabel + ' Contact' + (syncList.length !== 1 ? 's' : '');
+          return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8' }}>{titleText}</span>
+            <Tip text="Contacts Not Yet Imported or Dismissed · Sorted by Date Last Updated" pos="top" delay={400} portal persistent>
+              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 17, height: 17, borderRadius: '50%', background: '#cbd5e1', color: '#fff', cursor: 'pointer', fontSize: 11, fontWeight: 700, fontFamily: "'Times New Roman', Georgia, serif", lineHeight: 1, fontStyle: 'italic', userSelect: 'none', paddingTop: 1, boxSizing: 'border-box', transition: 'background .15s' }} onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#cbd5e1'; }}>i</span>
+            </Tip>
+          </span>;
+        })()}</div>
+        <div style={{ width: 200, display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+          <Tip text="Sync Now" pos="top"><button className="vbtn" onClick={() => setToastMsg('Contacts Up to Date')}><Ic name="Sync" size={13} /></button></Tip>
+          <Tip text="Add Contact" pos="top"><button className="vbtn on vbtn-add" onClick={() => setFormModal({ mode: 'create' })}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg></button></Tip>
+        </div>
+      </div>
+      )}
+      {view === 'sync' && (
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <SyncBoard
+            contacts={syncKanbanContacts}
+            onChangeStatus={chStSync}
+            onClickContact={(c) => router.push('/contacts/' + c.id)}
+            syncContacts={syncList}
+            onDismissSync={disSync}
+            onDeleteSync={delSync}
+            onDeleteCrmContact={delSyncCrm}
+            onContactAction={onSyncContactAction}
+            onImportSync={impSync}
+            onCreateDraftImport={createDraftImport}
+            onCommitDraftImport={commitDraftImport}
+            draftImportId={draftImport ? draftImport.id : null}
+            draftSyncId={draftImport ? (draftImport.syncId as string) : null}
+            onCancelImport={cancelImport}
+            onMarkPendingImport={markPendingImport}
+            onUpdateImported={updateImported}
+            onMergeSync={mergeSync}
+            emailUser={emailUser}
+            seenSyncIdsRef={seenSyncIdsRef}
+            seenDismissedIdsRef={seenDismissedIdsRef}
+            dismissedContacts={dismissedContacts}
+            dismissedCount={dismissedContacts.length}
+            showDismissed={showDismissed}
+            onToggleDismissed={toggleDismissed}
+            onRestoreSync={restoreSync}
+            syncSearch={syncSearch}
+            onSyncSearchChange={setSyncSearch}
+            editModalContact={syncEditModal}
+            onOpenEditModal={(c, anchor) => { if (c) { setSyncEditModal(c); setSyncEditAnchor(anchor ?? null); } }}
+            tags={allTags}
+            sources={allSources}
+            types={[...TYPES]}
+            mode={syncMode}
+            onModeReset={() => setSyncMode('quick')}
+            onAddTag={addTag}
+          />
+        </div>
+      )}
+
+      {view === 'active-clients' && (
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <ClientBoard
+            contacts={pipelineBase}
+            search={search}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            statusFilter={pipelineStatusSel}
+            onChangeStatusFilter={setStatusFilter}
+            activities={activities}
+            onViewContact={(c) => router.push('/contacts/' + c.id)}
+            onViewPerson={(cid, personId) => router.push('/contacts/' + cid, { state: { scrollToPerson: personId } })}
+            statuses={STATUSES}
+            onChangeStatus={changeStatus}
+            typeOptions={typeItems}
+            onUpdateTypes={updateTypes}
+            onManageTypes={() => setManageField('types')}
+            sourceOptions={sourceItems}
+            onUpdateSource={updateSource}
+            onManageSource={() => setManageField('sources')}
+            allTags={allTags}
+            onUpdateTags={updateTagsForContact}
+            onAddTag={addTag}
+            onQuickAction={onQuickAction}
+            onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
+            onDelete={(c) => setDelContact(c)}
+            peopleOpen={peopleOpen}
+            setPeopleOpen={setPeopleOpen}
+            peopleRef={peopleRef}
+          />
+        </div>
+      )}
+
+      {view === 'grid' && (
+        <div className="tbl-scroll" style={{ flex: 1, minHeight: 0 }}>
+          <GridView
+            contacts={fl}
+            activities={activities}
+            sel={sel}
+            togSel={togSel}
+            onViewContact={(c) => router.push('/contacts/' + c.id)}
+            onViewPerson={(cid, personId) => router.push('/contacts/' + cid, { state: { scrollToPerson: personId } })}
+            statuses={STATUSES}
+            onChangeStatus={changeStatus}
+            typeOptions={typeItems}
+            onUpdateTypes={updateTypes}
+            onManageTypes={() => setManageField('types')}
+            sourceOptions={sourceItems}
+            onUpdateSource={updateSource}
+            onManageSource={() => setManageField('sources')}
+            allTags={allTags}
+            onUpdateTags={updateTagsForContact}
+            onAddTag={addTag}
+            onQuickAction={onQuickAction}
+            onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
+            onDelete={(c) => setDelContact(c)}
+            peopleOpen={peopleOpen}
+            setPeopleOpen={setPeopleOpen}
+            peopleRef={peopleRef}
+          />
+        </div>
+      )}
+
+      {view === 'list' && (
+      <div className="tbl-scroll" style={{ flex: 1, minHeight: 0 }}>
+        <div style={{ marginLeft: 24, paddingRight: 16 }}>
+          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' }}>
+            <colgroup>
+              <col style={{ width: 40 }} />
+              <col style={{ width: COL_NAME }} />
+              <col style={{ width: COL_REST }} />
+              <col style={{ width: COL_REST }} />
+              <col style={{ width: COL_TYPE }} />
+              <col style={{ width: COL_REST }} />
+              <col style={{ width: COL_REST }} />
+              <col style={{ width: COL_ACT }} />
+            </colgroup>
+            <thead><tr>
+              <th className="th-first" style={{
+                ...TH, width: 40, padding: '12px 0', textAlign: 'center', cursor: 'pointer',
+                borderRadius: '8px 0 0 0',
+                boxShadow: `inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}, inset 1px 0 0 ${BC}`,
+              }}
+                onClick={() => {
+                  if (allSel) clearSel();
+                  else setSel(new Set([...sel, ...pg.map((c) => c.id)]));
+                }}>
+                <div className={'tbl-chk' + (allSel ? ' checked' : '')}>
+                  {allSel
+                    ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
+                    : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
+                </div>
+              </th>
+              <SH label="Name" k="name" w={COL_NAME} />
+              <SH label="Phone" k="phone" />
+              <SH label="Status" k="status" pl={16} />
+              <SH label="Type" k="type" pl={16} />
+              <SH label="Source" k="source" pl={16} />
+              <SH label="Last Action" k="lastContact" />
+              <th className="th-last" style={{
+                ...TH, width: COL_REST,
+                borderRadius: '0 8px 0 0',
+                boxShadow: `inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}, inset -1px 0 0 ${BC}`,
+              }} />
+            </tr></thead>
+            <tbody>
+              {pg.map((c, i) => {
+                const la = getLastAction(c.id, activities);
+                const isLast = i === pg.length - 1;
+                const tdFirst  = { boxShadow: `inset 1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb` };
+                const tdLast   = { boxShadow: `inset -1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb` };
+                const tdFirstL = { boxShadow: `inset 1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`,  borderRadius: '0 0 0 8px' };
+                const tdLastL  = { boxShadow: `inset -1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`, borderRadius: '0 0 8px 0' };
+                const tdMidL   = { boxShadow: `inset 0 -1px 0 ${BC}` };
+                const dispName = c.displayAs === 'company' && c.company ? c.company : c.name;
+                const cStatus = (c as { status?: string }).status || '';
+                const cPhone1 = (c as { phone1?: string }).phone1;
+                const cPhone1Type = (c as { phone1Type?: string }).phone1Type;
+                const cEmail = (c as { email?: string }).email;
+                const cTypes = ((c as { types?: string[] }).types) || [];
+                const cSource = (c as { source?: string }).source || '';
+                const cLastContact = (c as { lastContact?: string }).lastContact;
+                void daysSince; // (reserved for an upcoming overdue badge)
+                return (
+                  <tr key={c.id} className={'trow' + (i % 2 ? ' trow-even' : '')}>
+                    <td style={{
+                      ...TD, padding: '12.5px 0', textAlign: 'center', width: 40,
+                      ...(isLast ? tdFirstL : tdFirst),
+                    }} onClick={(e) => { e.stopPropagation(); togSel(c.id); }} className="chk-cell">
+                      <div className={'tbl-chk' + (sel.has(c.id) ? ' checked' : '')}>
+                        {sel.has(c.id)
+                          ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
+                          : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
+                      </div>
+                    </td>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: `12.5px ${ROW_PAD}px 12.5px 4px`, position: 'relative' }} className="name-cell">
+                      {(() => {
+                        // Multi-person contact (a "group" — household, business
+                        // partnership, etc.) — c.people has >= 2 entries.
+                        //
+                        // Design (an intentional improvement over the original at
+                        // port 8000, which made the bare avatar the toggle):
+                        //   • The avatar stays the identity-COLORED <AV> so it keeps
+                        //     working with the row's color-coding.
+                        //   • A dedicated trigger sits to the RIGHT of the name —
+                        //     Users glyph + "+N" (count of other members) + chevron.
+                        //     It turns indigo on hover/open; the chevron flips. This
+                        //     reads as interactive far better than a plain avatar.
+                        //   • Clicking it toggles the inline popup of secondary people
+                        //     (mode 'click'). A secondary-person search match opens the
+                        //     same popup focused on that one person (mode 'search').
+                        // The popup itself is unchanged — it still drops below the
+                        // avatar so its name column lines up under the contact name.
+                        const people = ((c as { people?: GroupPerson[] }).people) || [];
+                        const isGroup = people.length > 1;
+                        const extra = isGroup ? people.length - 1 : 0;
+                        const po = peopleOpen && peopleOpen.cid === c.id ? peopleOpen : null;
+                        const open = !!po;
+                        const isClick = !!po && po.mode === 'click';
+                        const isSearch = !!po && po.mode === 'search';
+                        const subPeople = isSearch
+                          ? people.filter((p) => p.id === po?.personId)
+                          : people
+                              .filter((p) => p.role !== 'Primary')
+                              .slice()
+                              .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+                        return (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <div style={{ position: 'relative', flexShrink: 0 }}>
+                              <AV name={dispName} size={34} />
+                              {isGroup && po && subPeople.length > 0 && (
+                                <div style={{ position: 'absolute', top: '100%', left: -44, marginTop: 12, zIndex: 100, overflow: 'hidden', padding: '0 20px 24px 0', transform: 'translateY(-1px)' }}
+                                     onMouseEnter={(e) => { const nc = (e.currentTarget as HTMLElement).closest('.name-cell'); if (nc) nc.classList.add('sub-hov'); }}
+                                     onMouseLeave={(e) => { const nc = (e.currentTarget as HTMLElement).closest('.name-cell'); if (nc) nc.classList.remove('sub-hov'); }}>
+                                  <div ref={peopleRef} className="grp-pop" style={{ background: '#fff', border: '1px solid #d4d4e8', borderRadius: '0 0 6px 6px', boxShadow: '0 10px 24px rgba(0,0,0,.18), 3px 4px 12px rgba(0,0,0,.07)', whiteSpace: 'nowrap' }}>
+                                    {subPeople.map((p, pi, arr) => (
+                                      <div key={p.id} style={{ display: 'flex', alignItems: 'center', padding: '11px 28px 11px 0', cursor: 'pointer', fontSize: 12, transition: 'background .1s', borderBottom: pi < arr.length - 1 ? '1px solid #e8eaef' : 'none', borderRadius: pi === arr.length - 1 ? '0 0 6px 6px' : '' }}
+                                           onClick={(e) => { e.stopPropagation(); setPeopleOpen(null); router.push('/contacts/' + c.id, { state: { scrollToPerson: p.id } }); }}
+                                           onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
+                                           onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
+                                        <div style={{ width: 88, paddingLeft: 45, paddingRight: 13, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'flex-start', flexShrink: 0 }}>
+                                          <AV name={p.name || 'Unnamed'} size={30} />
+                                        </div>
+                                        <span style={{ fontWeight: 600, color: TXTNAME, display: 'inline-block', width: subNameW }}>{p.name || 'Unnamed'}</span>
+                                        <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: TXT }}>{p.phone1 ? <PhI type={p.phone1Type} /> : null}{p.phone1 || ''}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                            <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', flex: 1 }}>
+                              <div style={{ minWidth: 0, cursor: 'pointer', flex: '0 1 auto', overflow: 'hidden' }}
+                                   onClick={() => router.push('/contacts/' + c.id)}>
+                                <div className="cname" style={{ display: 'flex', alignItems: 'baseline', gap: 2 }}>
+                                  <span className="cname-name" style={{
+                                    fontWeight: 600, color: TXTNAME,
+                                    whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                                    flex: '0 1 auto', minWidth: 0,
+                                  }}>{c.displayAs === 'company' && c.company ? c.company : c.name}</span>
+                                  {isGroup && (
+                                    <div
+                                      className={'grp-trig' + (open ? ' is-open' : '')}
+                                      onClick={(e) => { e.stopPropagation(); if (isClick) { setPeopleOpen(null); } else { setPeopleOpen({ cid: c.id, mode: 'click' }); } }}
+                                      style={{ display: 'inline-flex', alignItems: 'center', gap: 1, flexShrink: 0, padding: '1px 5px', borderRadius: 6, cursor: 'pointer', fontSize: 11, fontWeight: 600, lineHeight: 1 }}
+                                    >
+                                      <span className="gt-ct" style={{ fontSize: 11, lineHeight: 1 }}>+{extra}</span>
+                                      <span className="gt-ic" style={{ display: 'inline-flex', alignItems: 'center', transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }}><Ic name="ChevronDown" size={12} /></span>
+                                    </div>
+                                  )}
+                                </div>
+                                <div style={{
+                                  fontSize: 11, color: TXTSUB,
+                                  whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                                }}>{c.displayAs === 'company' && c.company ? c.name : cEmail}</div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </td>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}) }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12 }}>
+                        {cPhone1 ? <PhI type={cPhone1Type} /> : null}{cPhone1}
+                      </span>
+                    </td>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
+                      <StatusCell value={cStatus} options={STATUSES} onUpdate={(v) => changeStatus(c.id, v)} />
+                    </td>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
+                      <MultiCell values={cTypes} options={typeItems} width={165} onUpdate={(v) => updateTypes(c.id, v)} onManageClick={() => setManageField('types')} />
+                    </td>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
+                      <SourceCell value={cSource} options={sourceItems} onUpdate={(v) => updateSource(c.id, v)} onManageClick={() => setManageField('sources')} />
+                    </td>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: la ? 'pointer' : 'default' }}
+                      onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task'); }}
+                      onMouseEnter={(e) => { if (!la) return; const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = 'var(--primary)'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '1'; }}
+                      onMouseLeave={(e) => { const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = TXT; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '.5'; }}>
+                      {la
+                        ? <div className="la-inner" style={{
+                            display: 'flex', alignItems: 'center', gap: 5, color: TXT,
+                            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                            transition: 'color .15s',
+                          }}>
+                            <span className="la-ic" style={{ opacity: .5, display: 'inline-flex', alignItems: 'center', flexShrink: 0, width: 14, height: 14, transition: 'opacity .15s' }}>
+                              <ActIc type={la.t} size={14} style={{ color: 'currentColor' }} />
+                            </span>
+                            <span style={{ fontSize: 12 }}>{fmtD(la.d)}</span>
+                            <span className="la-sub" style={{ fontSize: 12, color: TXTSUB, transition: 'color .15s' }}>{la.sub || la.t}</span>
+                          </div>
+                        : <div className="la-inner" style={{
+                            display: 'flex', alignItems: 'center', gap: 5, color: TXT,
+                            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                          }}>
+                            {/* No logged activity yet → fall back to the contact's
+                                creation as the baseline last action (person icon +
+                                date + "Created"), matching the original's per-contact
+                                "Contact created" activity. */}
+                            <span className="la-ic" style={{ opacity: .5, display: 'inline-flex', alignItems: 'center', flexShrink: 0, width: 14, height: 14 }}>
+                              <ActIc type="Created" size={14} style={{ color: 'currentColor' }} />
+                            </span>
+                            <span style={{ fontSize: 12 }}>{fmtD(((c as { created?: string }).created) || cLastContact || '')}</span>
+                            <span className="la-sub" style={{ fontSize: 12, color: TXTSUB }}>Created</span>
+                          </div>}
+                    </td>
+                    <td style={{ ...TD, padding: `10px ${ROW_PAD}px 10px 6px`, ...(isLast ? tdLastL : tdLast) }}>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
+                        <QuickActions contact={c} onAction={onQuickAction} />
+                        <TagIconBtn
+                          contact={c as { id: string; tags?: string[] }}
+                          allTags={allTags}
+                          onUpdate={updateTagsForContact}
+                          onAddTag={addTag}
+                        />
+                        <Tip text="Edit" pos="top">
+                          <button className="aicon" onClick={() => setFormModal({ mode: 'edit', contact: c })}>
+                            <Ic name="Edit" size={13} />
+                          </button>
+                        </Tip>
+                        <Tip text="Delete" pos="top">
+                          <button className="aicon aicon-danger" onClick={() => setDelContact(c)}>
+                            <Ic name="Trash" size={13} />
+                          </button>
+                        </Tip>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!fl.length && (
+                <tr><td colSpan={8} style={{
+                  ...TD, padding: 40, textAlign: 'center', color: TXTSUB,
+                  boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`,
+                  borderRadius: '0 0 8px 8px',
+                }}>No contacts found</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {pgs > 1 && (
+          <div style={{ display: 'flex', justifyContent: 'center', padding: '24px 0', gap: 4 }}>
+            <button className="pbtn" disabled={safePage === 1} onClick={() => setPage(safePage - 1)}>
+              <Ic name="ChevronLeft" size={15} />
+            </button>
+            {Array.from({ length: Math.min(pgs, 10) }, (_, i) => i + Math.max(1, Math.min(safePage - 4, pgs - 9))).map((p2) => (
+              <button key={p2} className={'pbtn' + (p2 === safePage ? ' on' : '')} onClick={() => setPage(p2)}>{p2}</button>
+            ))}
+            <button className="pbtn" disabled={safePage === pgs} onClick={() => setPage(safePage + 1)}>
+              <Ic name="ChevronRight" size={15} />
+            </button>
+          </div>
+        )}
+      </div>
+      )}
+
+      {/* Modals */}
+      {formModal && (
+        <ContactForm
+          contact={formModal.mode === 'edit' ? formModal.contact : null}
+          onClose={() => setFormModal(null)}
+          onSave={handleFormSave}
+        />
+      )}
+      {/* Detailed-import edit modal — positioned at the drop anchor so it opens
+          over the card slot the user dropped onto. Save commits the draft into
+          the kanban; Cancel flies the card back to the synced rail. */}
+      {syncEditModal && (
+        <ContactForm
+          contact={syncEditModal as unknown as ContactRow}
+          personId={syncEditModal.personId}
+          anchorTop={syncEditAnchor ?? undefined}
+          onClose={syncEditClose}
+          onSave={syncSave}
+        />
+      )}
+      {emailModal && (
+        <EmailComposer
+          contact={emailModal.contact as { id: string; name: string; email?: string }}
+          onClose={() => setEmailModal(null)}
+          onLog={async (rec: EmailActivityRecord) => {
+            setExtraActivities((p) => [rec as unknown as ActivityRow, ...p]);
+            setToastMsg('Email sent — logged');
+            try {
+              await vApi.createActivity(rec as unknown as ActivityRow);
+              setExtraActivities((p) => p.filter((a) => a.id !== rec.id));
+              refresh();
+            } catch (e) { setToastMsg('Email save failed: ' + (e instanceof Error ? e.message : '')); }
+          }}
+        />
+      )}
+      {actModal && (
+        <ActivityModal
+          contact={actModal.contact as { id: string; name: string }}
+          action={actModal.action}
+          onClose={() => setActModal(null)}
+          onLog={handleActivitySaved}
+        />
+      )}
+      {delContact && (
+        <DeleteContactModal
+          contact={delContact as unknown as DcContact}
+          person={null}
+          onClose={() => setDelContact(null)}
+          onConfirm={handleDeleteResult}
+        />
+      )}
+      {view !== 'sync' && sel.size > 0 && (
+        <ContactsBulkBar
+          count={sel.size}
+          onClear={clearSel}
+          onStatus={bulkSetStatus}
+          onBulkApplyTypes={bulkApplyTypes}
+          onBulkReplaceTypes={bulkReplaceTypes}
+          onDeleteContacts={bulkDelContacts}
+          onDeleteGroups={bulkDelGroups}
+          contactCount={contacts.filter((c) => sel.has(c.id) && !isGroupRow(c)).length}
+          groupCount={contacts.filter((c) => sel.has(c.id) && isGroupRow(c)).length}
+          statuses={STATUSES}
+          types={TYPES}
+          tags={allTags}
+          onAddTag={addTag}
+          onDeleteTag={delTag}
+          onBulkApplyTags={bulkApplyTags}
+          onBulkReplaceTags={bulkReplaceTags}
+        />
+      )}
+      {/* Manage Types / Sources — opened from the inline cells' "Manage"
+          footer. Deleting an in-use entry opens the reassign step. */}
+      <ManageTypeSourceModals
+        open={manageField}
+        onClose={() => setManageField(null)}
+        types={typeItems}
+        sources={sourceItems}
+        contacts={contacts as unknown as { types?: string[]; source?: string | null }[]}
+        onAddType={addType}
+        onRenameType={renameType}
+        onDeleteType={deleteType}
+        onAddSource={addSource}
+        onRenameSource={renameSource}
+        onDeleteSource={deleteSource}
+      />
+      {/* Toast self-positions bottom-right via the `.toast` class. */}
+      {toastMsg && <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />}
+    </div>
+  );
+}
+
+// Source options — small fixed list ported from the original's IS
+// array in crm/js/data.js. Source list will be data-driven once the
+// backend exposes a /sources endpoint.
+const SOURCE_OPTIONS = [
+  'Zillow', 'Referral', 'Website', 'LinkedIn',
+  'Open House', 'Realtor.com', 'Social Media', 'Cold Call',
+];
