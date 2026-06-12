@@ -74,7 +74,7 @@ export default function TopNav() {
   const closeUserMenuSoon = () => { if (userCloseTimer.current) clearTimeout(userCloseTimer.current); userCloseTimer.current = setTimeout(() => setUserOpen(false), 160); };
 
   // Provider connection state — from the shared ProviderProvider context.
-  const { emailUser, justConnected, connecting, connect, disconnect, openConnect } = useProvider();
+  const { emailUser, justConnected, connecting, connect, openConnect } = useProvider();
 
   // Guard: hide nav on login page and before session loads
   if (!user || pathname === "/login") return null;
@@ -219,12 +219,11 @@ export default function TopNav() {
                     {connHover && emailUser.username ? emailUser.username : 'Connected'}
                   </span>
                 </div>
-                <div className="tn-dd-item" style={{ color: 'var(--danger)', fontSize: 12 }} onClick={() => { disconnect(); setUserOpen(false); }}>Disconnect</div>
               </>
             ) : (
               <>
                 <div className="tn-dd-item" onClick={() => { setUserOpen(false); connect('gmail'); }} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {connecting ? <span style={{ fontSize: 11, color: '#94a3b8' }}>Connecting…</span> : <>{GMAIL_IC}<span>Connect Google</span></>}
+                  {connecting ? <span style={{ fontSize: 11, color: '#94a3b8' }}>Connecting…</span> : <>{GMAIL_IC}<span>Google</span></>}
                 </div>
                 <div className="tn-dd-item" onClick={() => { setUserOpen(false); connect('microsoft365'); }} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   {M365_IC}<span>Microsoft 365</span>
@@ -233,7 +232,7 @@ export default function TopNav() {
             )}
             <div className="tn-dd-item" style={{ cursor: 'default', opacity: 0.6, fontSize: 11 }}>{user?.email || 'Signed in'}</div>
             <div className="tn-dd-item" onClick={() => { logout(); signOut({ callbackUrl: '/login' }); }}>
-              <Ic name="LogOut" size={15} /><span>Sign out</span>
+              <Ic name="LogOut" size={15} /><span>Logout</span>
             </div>
           </div>
         )}
