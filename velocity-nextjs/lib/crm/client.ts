@@ -204,7 +204,7 @@ function unwrapList(res: unknown): unknown[] {
 }
 const CONTACT_NULLABLE_FIELDS = ["email", "phone1", "phone2", "addedDate", "lastContact", "birthday"];
 function nullifyEmpty(o: Record<string, unknown>, fields: string[]) { for (const f of fields) if (o[f] === "") o[f] = null; return o; }
-export type ContactToApiInput = Partial<{ id: string; name: string; displayAs: string; status: string; source: string | null; types: string[]; tags: string[]; groups: string[]; email: string | null; phone1: string | null; phone1Type: string; phone2: string | null; phone2Type: string; company: string; title: string; birthday: string; address: string; city: string; state: string; zip: string; country: string; }>;
+export type ContactToApiInput = Partial<{ id: string; name: string; displayAs: string; status: string; source: string | null; types: string[]; tags: string[]; groups: string[]; email: string | null; phone1: string | null; phone1Type: string; phone2: string | null; phone2Type: string; company: string; title: string; birthday: string; address: string; city: string; state: string; zip: string; country: string; resourceName: string | null; syncId: string | null; syncSource: unknown; }>;
 function contactToApi(c: ContactToApiInput): Record<string, unknown> {
   const o: Record<string, unknown> = { ...c };
   if (o.displayAs === "individual") o.displayAs = "person";
