@@ -9,6 +9,9 @@ dotnet-api/src/**/appsettings.Staging.json
 dotnet-api/src/**/appsettings.Production.json
 *.pem
 *.key
+*.pfx
+*.p12
+docs/ssl_cert/
 
 # ── Node / build artifacts ───────────────────────────────────
 node_modules/
