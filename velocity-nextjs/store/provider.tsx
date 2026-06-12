@@ -1,0 +1,143 @@
+"use client";
+// Provider (email/contacts sync) connection state + the Connect modal host.
+//
+// Open behavior (product spec):
+//   • Returning syncer (provider stored, not deliberately disconnected) →
+//     silently reconnect on load, NO modal (best experience for daily users).
+//   • First run (never connected, intro not yet shown) → open modal ONCE.
+//   • Deliberately disconnected → no auto-prompt; the avatar pill + a
+//     Sync-Contacts click are the re-entry points.
+//
+// Ported verbatim from crm/app/src/store/provider.tsx (Mike, PR #29).
+// Only import paths changed for the Next.js app.
+
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import ConnectProviderModal, { type ProviderKey } from '@/components/crm/ConnectProviderModal';
+import { useAuth } from '@/store/crm-auth';
+
+export interface EmailUser { provider: ProviderKey; username?: string; warning?: string; }
+
+interface ProviderCtx {
+  emailUser: EmailUser | null;
+  connecting: boolean;
+  justConnected: boolean;
+  connect: (p: ProviderKey) => void;
+  disconnect: () => void;
+  openConnect: () => void;
+}
+
+const Ctx = createContext<ProviderCtx | null>(null);
+
+export function useProvider(): ProviderCtx {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useProvider must be used within <ProviderProvider>');
+  return v;
+}
+
+const LS_PROVIDER    = 'velocity:syncProvider';
+const LS_INTRO       = 'velocity:syncIntroShown';
+const LS_DISCONNECTED = 'velocity:syncDisconnected';
+
+interface ProviderAccount { name?: string; username?: string; provider?: string; warning?: string }
+interface EmailProviderApi {
+  connect: (name: string) => Promise<ProviderAccount | null | undefined>;
+  disconnect: () => void | Promise<unknown>;
+  isConnected?: () => boolean;
+  getProviderName?: () => string | null;
+  init?: () => Promise<ProviderAccount | null | undefined> | void;
+}
+const getEP = (): EmailProviderApi | undefined =>
+  (window as unknown as { emailProvider?: EmailProviderApi }).emailProvider;
+
+export function ProviderProvider({ children }: { children: ReactNode }) {
+  const token = useAuth((s) => s.token);
+
+  const [emailUser, setEmailUser] = useState<EmailUser | null>(() => {
+    try {
+      const prov = localStorage.getItem(LS_PROVIDER);
+      const disc = localStorage.getItem(LS_DISCONNECTED);
+      if (prov && !disc) return { provider: prov as ProviderKey };
+    } catch { /* noop */ }
+    return null;
+  });
+  const [open, setOpen] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [justConnected, setJustConnected] = useState(false);
+  const spinTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const triggerSpin = () => {
+    setJustConnected(true);
+    if (spinTimerRef.current) clearTimeout(spinTimerRef.current);
+    spinTimerRef.current = setTimeout(() => setJustConnected(false), 3300);
+  };
+  const prevTokenRef = useRef(token);
+
+  useEffect(() => {
+    const prevToken = prevTokenRef.current;
+    prevTokenRef.current = token;
+    if (!prevToken && token && localStorage.getItem(LS_PROVIDER) && !localStorage.getItem(LS_DISCONNECTED)) {
+      triggerSpin();
+    }
+    if (!token) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const ep = getEP();
+        const acct = await ep?.init?.();
+        if (cancelled) return;
+        if (acct && acct.provider && !localStorage.getItem(LS_DISCONNECTED)) {
+          setEmailUser({ provider: acct.provider as ProviderKey, username: acct.username, warning: acct.warning });
+        } else if (ep && !localStorage.getItem(LS_DISCONNECTED) && localStorage.getItem(LS_PROVIDER)) {
+          // Provider session couldn't be restored — clear the stale flag.
+          setEmailUser(null);
+          try { localStorage.removeItem(LS_PROVIDER); } catch { /* noop */ }
+        }
+      } catch { /* libs may still be loading — leave the optimistic state */ }
+    })();
+    try {
+      const prov = localStorage.getItem(LS_PROVIDER);
+      const disc = localStorage.getItem(LS_DISCONNECTED);
+      const intro = localStorage.getItem(LS_INTRO);
+      if (!prov && !disc && !intro) {
+        setOpen(true);
+        localStorage.setItem(LS_INTRO, '1');
+      }
+    } catch { /* noop */ }
+    return () => { cancelled = true; };
+  }, [token]);
+
+  const connect = async (p: ProviderKey) => {
+    const ep = getEP();
+    setConnecting(true);
+    try {
+      const acct = ep?.connect ? await ep.connect(p) : null;
+      const name = (ep?.getProviderName?.() as ProviderKey) || p;
+      setEmailUser({ provider: name, username: acct?.username, warning: acct?.warning });
+      localStorage.setItem(LS_PROVIDER, name);
+      localStorage.setItem(LS_INTRO, '1');
+      localStorage.removeItem(LS_DISCONNECTED);
+      triggerSpin();
+    } catch (e) {
+      console.error('[Provider] connect failed', e);
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const disconnect = () => {
+    try { getEP()?.disconnect?.(); } catch { /* noop */ }
+    setEmailUser(null);
+    try {
+      localStorage.removeItem(LS_PROVIDER);
+      localStorage.setItem(LS_DISCONNECTED, '1');
+    } catch { /* noop */ }
+  };
+
+  const openConnect = () => setOpen(true);
+
+  return (
+    <Ctx.Provider value={{ emailUser, connecting, justConnected, connect, disconnect, openConnect }}>
+      {children}
+      {open && <ConnectProviderModal onClose={() => setOpen(false)} onConnect={connect} />}
+    </Ctx.Provider>
+  );
+}

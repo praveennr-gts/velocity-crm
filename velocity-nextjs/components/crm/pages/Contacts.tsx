@@ -67,6 +67,7 @@ import { TXT, TXTSUB, TXTNAME, STATUSES, ACTIVE_STATUSES, TYPES, COL_PAD, ACT_TY
 import { fmtD, daysSince, snapScore } from '@/lib/crm/helpers';
 import { useDrop } from '@/lib/crm/useDrop';
 import { vApi, vDotnetApi } from '@/lib/crm/client';
+import { useProvider } from '@/store/provider';
 import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_SYNC_CONTACTS, SEED_DISMISSED_CONTACTS } from '@/lib/crm/seedData';
 import type { ContactRow, ActivityMap, ActivityRow } from '@/components/crm/dashboard/ScheduleSection';
 
@@ -518,35 +519,12 @@ export default function Contacts() {
   )).sort(), [contacts]);
 
   // ── Sync view orchestration ────────────────────────────────
-  // Provider connection state — reactive useState so connect/disconnect update
-  // the UI immediately. Persisted via localStorage (shared key with the Vite app
-  // so both apps reflect the same connection on this origin).
-  const [emailUser, setEmailUser] = useState<{ provider: string } | null>(() => {
-    try {
-      const prov = localStorage.getItem('velocity:syncProvider');
-      const disc = localStorage.getItem('velocity:syncDisconnected');
-      if (prov && !disc) return { provider: prov };
-    } catch { /* ignore */ }
-    return null;
-  });
-  const connectProvider = (prov: string) => {
-    try {
-      localStorage.setItem('velocity:syncProvider', prov);
-      localStorage.removeItem('velocity:syncDisconnected');
-    } catch { /* ignore */ }
-    setEmailUser({ provider: prov });
-    setSyncSeed([]); // start empty — live pull would go here
-  };
-  const disconnectProvider = () => {
-    try {
-      localStorage.removeItem('velocity:syncProvider');
-      localStorage.setItem('velocity:syncDisconnected', '1');
-    } catch { /* ignore */ }
-    setEmailUser(null);
-    setSyncSeed(SEED_SYNC_CONTACTS); // back to demo seed
-    setProvOpen(false);
-  };
+  // Provider state from the shared ProviderProvider context (same instance as
+  // TopNav). This is the single source of truth for connection status.
+  const { emailUser, disconnect, openConnect, connect } = useProvider();
   const providerLabel = emailUser?.provider === 'microsoft365' ? 'Microsoft 365' : 'Google';
+  // Open the Connect modal when arriving at the Sync view while disconnected.
+  useEffect(() => { if (view === 'sync' && !emailUser) openConnect(); }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
   const [syncMode, setSyncMode] = useState<string>(() => {
     try { const v = localStorage.getItem('syncMode'); return v && v !== 'bulk' && ['quick', 'fast', 'detailed'].includes(v) ? v : 'quick'; } catch { return 'quick'; }
   });
@@ -558,10 +536,9 @@ export default function Contacts() {
   const [syncSearch, setSyncSearch] = useState('');
   const [showDismissed, setShowDismissed] = useState(false);
   const toggleDismissed = () => setShowDismissed((v) => !v);
-  // Live seed state: show demo seed when not connected; empty when connected
-  // (a live pull would fill it, but Next.js sync is demo-only for now).
+  // Start empty when connected (live pull fills the rail); show demo seed when not connected.
   const [syncSeed, setSyncSeed] = useState<SyncContact[]>(() => emailUser ? [] : SEED_SYNC_CONTACTS);
-  const [dismissedSeed, setDismissedSeed] = useState<SyncContact[]>(SEED_DISMISSED_CONTACTS);
+  const [dismissedSeed, setDismissedSeed] = useState<SyncContact[]>(() => emailUser ? [] : SEED_DISMISSED_CONTACTS);
   const [importedSync, setImportedSync] = useState<SyncContact[]>([]);
   const [draftImport, setDraftImport] = useState<SyncContact | null>(null);
   const draftImportRef = useRef<SyncContact | null>(null);
@@ -644,16 +621,149 @@ export default function Contacts() {
   const chStSync = (id: string, status: string) => {
     setImportedSync((p) => p.map((c) => (c.id === id ? { ...c, status, score: snapScore(status || 'General', (c.score as number) || 0) } : c)));
   };
+  // ── Live provider pull ──────────────────────────────────────────────────────
+  // Pulls from window.emailProvider (Google People API via the OAuth scripts
+  // loaded in layout.tsx). Mirrors the Vite app's doSyncContacts exactly.
+  const syncPulledRef = useRef(false);
+  useEffect(() => { syncPulledRef.current = false; }, [emailUser]);
+
+  const doSyncContacts = async (manual = false) => {
+    const ep = (window as unknown as { emailProvider?: {
+      fetchContacts?: (o: { pageSize?: number }) => Promise<{ contacts?: SyncContact[] }>;
+      isConnected?: () => boolean;
+      init?: () => Promise<unknown> | unknown;
+    } }).emailProvider;
+    if (!emailUser || !ep?.fetchContacts) return;
+    try {
+      if (ep.isConnected && !ep.isConnected()) {
+        const restored = ep.init ? await ep.init() : null;
+        if (!restored) { if (manual) openConnect(); return; }
+      }
+    } catch (e) {
+      console.error('[sync] silent reconnect failed', e);
+      if (manual) openConnect();
+      return;
+    }
+    try {
+      // Load stored syncToken for incremental pull (only changes since last sync).
+      const providerKey = (emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail') as string;
+      let storedSyncToken: string | undefined;
+      try {
+        const tokenRes = await vApi.getSyncToken(providerKey);
+        storedSyncToken = tokenRes?.data?.syncToken ?? undefined;
+      } catch { /* best-effort — fall back to full pull */ }
+
+      const res = await (ep as unknown as { fetchContacts: (o: { pageSize?: number; syncToken?: string }) => Promise<{ contacts?: SyncContact[]; syncToken?: string }> })
+        .fetchContacts({ pageSize: 100, ...(storedSyncToken ? { syncToken: storedSyncToken } : {}) });
+      const pulled = (res?.contacts || []) as SyncContact[];
+
+      // Persist the new syncToken for next pull.
+      if (res?.syncToken) {
+        vApi.putSyncToken(providerKey, res.syncToken).catch(() => {});
+      }
+      const emails = new Set<string>(); const phones = new Set<string>(); const rns = new Set<string>();
+      const addPhone = (v: unknown) => { if (v) phones.add(String(v)); };
+      (contacts as Array<Record<string, unknown>>).forEach((c) => {
+        const em = c.email as string | undefined; if (em) emails.add(em.toLowerCase());
+        addPhone(c.phone1); addPhone(c.phone2);
+        const rn = c.resourceName as string | undefined; if (rn) rns.add(rn);
+        ((c.people as Array<Record<string, unknown>> | undefined) || []).forEach((pp) => {
+          const pe = pp.email as string | undefined; if (pe) emails.add(pe.toLowerCase());
+          addPhone(pp.phone1); addPhone(pp.phone2);
+          const pr = pp.resourceName as string | undefined; if (pr) rns.add(pr);
+        });
+      });
+      const filtered = pulled.filter((p) => {
+        if (p.resourceName && rns.has(p.resourceName)) return false;
+        if (p.email && emails.has(String(p.email).toLowerCase())) return false;
+        if (p.phone1 && phones.has(p.phone1)) return false;
+        const p2 = (p as { phone2?: string }).phone2;
+        if (p2 && phones.has(p2)) return false;
+        return true;
+      });
+      // Load server-side dismissed list and separate dismissed from rail.
+      const providerKey = (emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail') as string;
+      let serverDismissedIds = new Set<string>();
+      try {
+        const dismissedRes = await vApi.getDismissed(providerKey);
+        serverDismissedIds = new Set((dismissedRes?.data || []).map((d) => d.providerId));
+      } catch { /* best-effort */ }
+      const notDismissed = filtered.filter((p) => !serverDismissedIds.has(p.resourceName || p.id));
+      const serverDismissed = filtered.filter((p) => serverDismissedIds.has(p.resourceName || p.id));
+      setSyncSeed(notDismissed);
+      if (serverDismissed.length > 0) {
+        setDismissedSeed(serverDismissed);
+        serverDismissed.forEach((c) => seenDismissedIdsRef.current.add(c.id));
+      }
+      // Provider → CRM edit pull (most-recent-wins on linked contacts).
+      const crmByRn = new Map<string, Record<string, unknown>>();
+      (contacts as Array<Record<string, unknown>>).forEach((c) => { const r = c.resourceName as string | undefined; if (r) crmByRn.set(r, c); });
+      let pulledEdits = 0;
+      for (const p of pulled) {
+        const rn = p.resourceName as string | undefined;
+        const crm = rn ? crmByRn.get(rn) : undefined;
+        if (!crm) continue;
+        const provTime = (p as { updatedAt?: string }).updatedAt ? new Date((p as { updatedAt?: string }).updatedAt as string).getTime() : 0;
+        const crmTime = (crm.updatedAt as string | undefined) ? new Date(crm.updatedAt as string).getTime() : 0;
+        if (!provTime || provTime <= crmTime) continue;
+        const pp = p as Record<string, unknown>;
+        try {
+          await vApi.updateContact(crm.id as string, {
+            name: pp.name as string, email: (pp.email as string) ?? null,
+            phone1: (pp.phone1 as string) ?? null, phone1Type: pp.phone1Type as string,
+            phone2: (pp.phone2 as string) ?? null, phone2Type: pp.phone2Type as string,
+            company: pp.company as string, title: pp.title as string,
+          });
+          pulledEdits++;
+        } catch (e) { console.error('[sync] pull-edit into CRM failed', e); }
+      }
+      if (pulledEdits) refresh();
+      if (manual) setToastMsg('Contacts up to date');
+    } catch (e) {
+      console.error('[sync] provider pull failed', e);
+      if (manual) setToastMsg('Sync failed — try reconnecting your provider');
+    }
+  };
+
+  // Auto-pull once when arriving at Sync view while connected.
+  useEffect(() => {
+    if (view === 'sync' && emailUser && !syncPulledRef.current) {
+      syncPulledRef.current = true;
+      doSyncContacts();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, emailUser]);
+
+  // Auto-refresh every ~14 min while the Sync tab is visible.
+  useEffect(() => {
+    if (view !== 'sync' || !emailUser) return;
+    const id = setInterval(() => doSyncContacts(), 14 * 60 * 1000);
+    return () => clearInterval(id);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, emailUser]);
+
   const disSync = (id: string) => {
     const card = syncSeed.find((s) => s.id === id);
     setSyncSeed((p) => p.filter((s) => s.id !== id));
-    if (card) setDismissedSeed((p) => (p.find((x) => x.id === id) ? p : [...p, card]));
+    if (card) {
+      setDismissedSeed((p) => (p.find((x) => x.id === id) ? p : [...p, card]));
+      if (emailUser) {
+        const providerKey = emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail';
+        vApi.addDismissed(providerKey, card.resourceName || card.id).catch(() => {});
+      }
+    }
     seenSyncIdsRef.current.delete(id);
   };
   const restoreSync = (id: string) => {
     const card = dismissedSeed.find((s) => s.id === id);
     setDismissedSeed((p) => p.filter((s) => s.id !== id));
-    if (card) setSyncSeed((p) => (p.find((x) => x.id === id) ? p : [...p, card]));
+    if (card) {
+      setSyncSeed((p) => (p.find((x) => x.id === id) ? p : [...p, card]));
+      if (emailUser) {
+        const providerKey = emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail';
+        vApi.removeDismissed(providerKey, card.resourceName || card.id).catch(() => {});
+      }
+    }
     seenSyncIdsRef.current.delete(id);
     seenDismissedIdsRef.current.delete(id);
   };
@@ -1005,17 +1115,17 @@ export default function Contacts() {
               <div className="fmenu">
                 {emailUser ? (
                   <>
-                    <div className="fopt" style={{ color: TXT }} onClick={() => { disconnectProvider(); connectProvider('gmail'); }}>Switch to Google</div>
-                    <div className="fopt" style={{ color: TXT }} onClick={() => { disconnectProvider(); connectProvider('microsoft365'); }}>Switch to Microsoft 365</div>
-                    <div className="fopt" style={{ color: 'var(--danger)' }} onClick={disconnectProvider}>Disconnect</div>
+                    <div className="fopt" style={{ color: TXT }} onClick={() => { disconnect(); connect('gmail'); }}>Switch to Google</div>
+                    <div className="fopt" style={{ color: TXT }} onClick={() => { disconnect(); connect('microsoft365'); }}>Switch to Microsoft 365</div>
+                    <div className="fopt" style={{ color: 'var(--danger)' }} onClick={() => { disconnect(); setProvOpen(false); }}>Disconnect</div>
                   </>
                 ) : (
                   <>
-                    <div className="fopt" style={{ color: TXT, display: 'flex', alignItems: 'center', gap: 8 }} onClick={() => { connectProvider('gmail'); setProvOpen(false); }}>
+                    <div className="fopt" style={{ color: TXT, display: 'flex', alignItems: 'center', gap: 8 }} onClick={() => { connect('gmail'); setProvOpen(false); }}>
                       <svg width="13" height="13" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
                       Connect Google
                     </div>
-                    <div className="fopt" style={{ color: TXT, display: 'flex', alignItems: 'center', gap: 8 }} onClick={() => { connectProvider('microsoft365'); setProvOpen(false); }}>
+                    <div className="fopt" style={{ color: TXT, display: 'flex', alignItems: 'center', gap: 8 }} onClick={() => { connect('microsoft365'); setProvOpen(false); }}>
                       <svg width="13" height="13" viewBox="0 0 48 48"><rect fill="#F25022" x="1" y="1" width="21" height="21"/><rect fill="#7FBA00" x="26" y="1" width="21" height="21"/><rect fill="#00A4EF" x="1" y="26" width="21" height="21"/><rect fill="#FFB900" x="26" y="26" width="21" height="21"/></svg>
                       Connect Microsoft 365
                     </div>
@@ -1042,7 +1152,7 @@ export default function Contacts() {
           </span>;
         })()}</div>
         <div style={{ width: 200, display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-          <Tip text="Sync Now" pos="top"><button className="vbtn" onClick={() => setToastMsg('Contacts Up to Date')}><Ic name="Sync" size={13} /></button></Tip>
+          <Tip text="Sync Now" pos="top"><button className="vbtn" onClick={() => doSyncContacts(true)}><Ic name="Sync" size={13} /></button></Tip>
           <Tip text="Add Contact" pos="top"><button className="vbtn on vbtn-add" onClick={() => setFormModal({ mode: 'create' })}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg></button></Tip>
         </div>
       </div>

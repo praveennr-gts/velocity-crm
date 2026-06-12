@@ -290,3 +290,9 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .howit-panel{overflow:hidden;transition:max-height .35s ease, opacity .25s ease, margin-top .35s ease, margin-bottom .35s ease, padding-top .35s ease, padding-bottom .35s ease, border-width .35s ease}
 .howit-panel.closed{max-height:0;opacity:0;margin-top:0!important;margin-bottom:0!important;padding-top:0!important;padding-bottom:0!important;border-top-width:0;border-bottom-width:0}
 .howit-panel.open{max-height:400px;opacity:1}
+
+.tn-user-pulse-gold{animation:tn-user-text-gold 1.2s ease-in-out 1,tn-user-glow-gold 1.2s ease-in-out 1;border-radius:50%}
+.tn-user-pulse-gold svg circle{animation:tn-user-stroke-gold 1.2s ease-in-out 1}
+@keyframes tn-user-text-gold{0%,100%{color:inherit}50%{color:#f4bd58}}
+@keyframes tn-user-stroke-gold{0%,100%{stroke:#fff;stroke-opacity:.25}50%{stroke:#f4bd58;stroke-opacity:1}}
+@keyframes tn-user-glow-gold{0%,100%{box-shadow:0 0 0 0 rgba(244,189,88,0)}50%{box-shadow:0 0 18px 6px rgba(244,189,88,.55),0 0 36px 10px rgba(244,189,88,.18)}}

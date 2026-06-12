@@ -10,6 +10,7 @@ import { SessionProvider, useSession } from "next-auth/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import SessionSync from "@/components/crm/SessionSync";
 import StoreProvider from "@/store/StoreProvider";
+import { ProviderProvider } from "@/store/provider";
 import { useAppStore } from "@/store/hooks";
 import { setUser, clearUser } from "@/store/slices/UserState";
 import { setUserContext, clearUserContext } from "@/store/slices/UserContextState";
@@ -33,12 +34,14 @@ export function Providers({ children, themeProps, authSession }: ProvidersProps)
 			<StoreProvider>
 				<QueryClientProvider client={queryClient}>
 					<UserProvider>
-						<SessionSync />
-						<NextUIProvider navigate={router.push}>
-							<NextThemesProvider {...themeProps}>
-								{children}
-							</NextThemesProvider>
-						</NextUIProvider>
+						<ProviderProvider>
+							<SessionSync />
+							<NextUIProvider navigate={router.push}>
+								<NextThemesProvider {...themeProps}>
+									{children}
+								</NextThemesProvider>
+							</NextUIProvider>
+						</ProviderProvider>
 					</UserProvider>
 				</QueryClientProvider>
 			</StoreProvider>

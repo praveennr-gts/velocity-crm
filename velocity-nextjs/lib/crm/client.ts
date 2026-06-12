@@ -241,6 +241,22 @@ export const vApi = {
   getActiveAgent: () => { const u = getUser(); if (!u) return null; return { id: u.id, orgId: u.orgId, name: u.name, email: u.email }; },
   login: (email: string, password: string) => crmFetch("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }) as Promise<{ token: string; user: import("@/store/crm-auth").AuthUser }>,
   resetDemo: () => crmFetch("/admin/reset-demo", { method: "POST", body: "{}" }) as Promise<{ mode: "reseed" | "reclone"; counts: { contacts: number; activities: number; leads: number; people?: number } }>,
+
+  // ── Dismissed provider contacts ──────────────────────────────────────────
+  getDismissed: (provider: string) =>
+    crmFetch(`/dismissed?provider=${encodeURIComponent(provider)}`) as Promise<{ data: { provider: string; providerId: string }[] }>,
+  addDismissed: (provider: string, providerId: string) =>
+    crmFetch("/dismissed", { method: "POST", body: JSON.stringify({ provider, providerId }) }) as Promise<{ ok: boolean }>,
+  bulkDismissed: (provider: string, providerIds: string[]) =>
+    crmFetch("/dismissed/bulk", { method: "POST", body: JSON.stringify({ provider, providerIds }) }) as Promise<{ ok: boolean; inserted: number }>,
+  removeDismissed: (provider: string, providerId: string) =>
+    crmFetch("/dismissed", { method: "DELETE", body: JSON.stringify({ provider, providerId }) }) as Promise<null>,
+
+  // ── Contact sync tokens ──────────────────────────────────────────────────
+  getSyncToken: (provider: string) =>
+    crmFetch(`/sync-token?provider=${encodeURIComponent(provider)}`) as Promise<{ data: { syncToken: string | null; syncedAt: string | null } | null }>,
+  putSyncToken: (provider: string, syncToken: string) =>
+    crmFetch("/sync-token", { method: "PUT", body: JSON.stringify({ provider, syncToken, syncedAt: new Date().toISOString() }) }) as Promise<{ ok: boolean }>,
   getContacts: async (params: { from?: number; to?: number; search?: string; status?: string } = {}) => {
     const qs = new URLSearchParams();
     if (params.from !== undefined) qs.set("from", String(params.from));

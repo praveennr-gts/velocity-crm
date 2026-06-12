@@ -688,8 +688,22 @@ export default function Contacts() {
       return;
     }
     try {
-      const res = await ep.fetchContacts({ pageSize: 100 });
+      // Load stored syncToken for incremental pull (only changes since last sync).
+      const providerKey = (emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail') as string;
+      let storedSyncToken: string | undefined;
+      try {
+        const tokenRes = await vApi.getSyncToken(providerKey);
+        storedSyncToken = tokenRes?.data?.syncToken ?? undefined;
+      } catch { /* best-effort — fall back to full pull */ }
+
+      const res = await (ep as unknown as { fetchContacts: (o: { pageSize?: number; syncToken?: string }) => Promise<{ contacts?: SyncContact[]; syncToken?: string }> })
+        .fetchContacts({ pageSize: 100, ...(storedSyncToken ? { syncToken: storedSyncToken } : {}) });
       const pulled = (res?.contacts || []) as SyncContact[];
+
+      // Persist the new syncToken for next pull.
+      if (res?.syncToken) {
+        vApi.putSyncToken(providerKey, res.syncToken).catch(() => {});
+      }
       const emails = new Set<string>(); const phones = new Set<string>(); const rns = new Set<string>();
       const addPhone = (v: unknown) => { if (v) phones.add(String(v)); };
       (contacts as Array<Record<string, unknown>>).forEach((c) => {

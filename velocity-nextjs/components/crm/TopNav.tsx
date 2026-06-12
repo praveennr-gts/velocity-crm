@@ -1,9 +1,10 @@
 ﻿"use client";
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/store/crm-auth';
+import { useProvider } from '@/store/provider';
 import { vApi } from '@/lib/crm/client';
 import { Ic } from './Ic';
 
@@ -72,29 +73,8 @@ export default function TopNav() {
   const openUserMenu = () => { if (userCloseTimer.current) clearTimeout(userCloseTimer.current); setUserOpen(true); };
   const closeUserMenuSoon = () => { if (userCloseTimer.current) clearTimeout(userCloseTimer.current); userCloseTimer.current = setTimeout(() => setUserOpen(false), 160); };
 
-  // Provider connection state — read from localStorage (same key as the Vite
-  // app so both apps reflect the same connection on this origin).
-  const [emailUser, setEmailUser] = useState<{ provider: string; username?: string } | null>(() => {
-    if (typeof window === 'undefined') return null;
-    try {
-      const prov = localStorage.getItem('velocity:syncProvider');
-      const disc = localStorage.getItem('velocity:syncDisconnected');
-      if (prov && !disc) return { provider: prov };
-    } catch { /* ignore */ }
-    return null;
-  });
-  // Keep in sync if another tab connects/disconnects (storage event).
-  useEffect(() => {
-    const handler = () => {
-      try {
-        const prov = localStorage.getItem('velocity:syncProvider');
-        const disc = localStorage.getItem('velocity:syncDisconnected');
-        setEmailUser(prov && !disc ? { provider: prov } : null);
-      } catch { /* ignore */ }
-    };
-    window.addEventListener('storage', handler);
-    return () => window.removeEventListener('storage', handler);
-  }, []);
+  // Provider connection state — from the shared ProviderProvider context.
+  const { emailUser, justConnected, connecting, connect, disconnect, openConnect } = useProvider();
 
   // Guard: hide nav on login page and before session loads
   if (!user || pathname === "/login") return null;
@@ -222,8 +202,8 @@ export default function TopNav() {
             <circle cx="24" cy="24" r="23" fill="none" stroke="#fff" strokeOpacity="0.25" strokeWidth="2" vectorEffect="non-scaling-stroke" />
           </svg>
           {initials}
-          {/* Gold dot when a provider is connected */}
-          {emailUser && <span className="tn-user-dot" />}
+          {justConnected && <span className="tn-user-orbit" />}
+          {emailUser && !justConnected && <span className="tn-user-dot" style={emailUser.warning ? { background: '#f59e0b', borderColor: '#000', boxShadow: '0 0 6px rgba(245,158,11,.7)' } : undefined} />}
         </button>
         {userOpen && <div aria-hidden style={{ position: 'absolute', right: -38, top: 0, bottom: 0, width: 210, cursor: 'pointer' }} />}
         {userOpen && (
@@ -231,34 +211,22 @@ export default function TopNav() {
             {emailUser ? (
               <>
                 <div className="tn-dd-item" onMouseEnter={() => setConnHover(true)} onMouseLeave={() => setConnHover(false)}
-                  style={{ color: '#F4BD58', cursor: 'default', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  style={{ color: emailUser.warning ? '#f59e0b' : '#F4BD58', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
                     {emailUser.provider === 'gmail' ? GMAIL_IC : M365_IC}
                   </span>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, ...(connHover && emailUser.username ? { fontSize: 11, fontWeight: 400, color: emailUser.warning ? '#f59e0b' : '#fff' } : {}) }}>
                     {connHover && emailUser.username ? emailUser.username : 'Connected'}
                   </span>
                 </div>
-                <div className="tn-dd-item" style={{ color: 'var(--danger)', fontSize: 12 }} onClick={() => {
-                  try { localStorage.removeItem('velocity:syncProvider'); localStorage.setItem('velocity:syncDisconnected', '1'); } catch { /* ignore */ }
-                  setEmailUser(null);
-                  setUserOpen(false);
-                }}>Disconnect</div>
+                <div className="tn-dd-item" style={{ color: 'var(--danger)', fontSize: 12 }} onClick={() => { disconnect(); setUserOpen(false); }}>Disconnect</div>
               </>
             ) : (
               <>
-                <div className="tn-dd-item" onClick={() => {
-                  try { localStorage.setItem('velocity:syncProvider', 'gmail'); localStorage.removeItem('velocity:syncDisconnected'); } catch { /* ignore */ }
-                  setEmailUser({ provider: 'gmail' });
-                  setUserOpen(false);
-                }} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {GMAIL_IC}<span>Connect Google</span>
+                <div className="tn-dd-item" onClick={() => { setUserOpen(false); connect('gmail'); }} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {connecting ? <span style={{ fontSize: 11, color: '#94a3b8' }}>Connecting…</span> : <>{GMAIL_IC}<span>Connect Google</span></>}
                 </div>
-                <div className="tn-dd-item" onClick={() => {
-                  try { localStorage.setItem('velocity:syncProvider', 'microsoft365'); localStorage.removeItem('velocity:syncDisconnected'); } catch { /* ignore */ }
-                  setEmailUser({ provider: 'microsoft365' });
-                  setUserOpen(false);
-                }} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div className="tn-dd-item" onClick={() => { setUserOpen(false); connect('microsoft365'); }} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   {M365_IC}<span>Microsoft 365</span>
                 </div>
               </>

@@ -163,6 +163,17 @@ export const dismissedProviderContacts = pgTable('dismissed_provider_contacts', 
   dismissedAt:  timestamp('dismissed_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const contactSyncTokens = pgTable('contact_sync_tokens', {
+  id:         uuid('id').primaryKey().defaultRandom(),
+  orgId:      uuid('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+  agentId:    uuid('agent_id').notNull().references(() => agents.id, { onDelete: 'cascade' }),
+  provider:   text('provider').notNull(),
+  syncToken:  text('sync_token'),
+  syncedAt:   timestamp('synced_at', { withTimezone: true }),
+  createdAt:  timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt:  timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const auditEvents = pgTable('audit_events', {
   id:           uuid('id').primaryKey().defaultRandom(),
   orgId:        uuid('org_id').notNull(),

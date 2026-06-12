@@ -1,5 +1,6 @@
 import "@/styles/globals.css";
 import { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Providers } from "./providers";
 import { siteConfig } from "@/config/site";
 import TopNav from "@/components/crm/TopNav";
@@ -50,6 +51,16 @@ export default async function RootLayout({
 					{children}
 					<NotificationsModule />
 				</Providers>
+			{/* OAuth provider scripts — same load order as the Vite app's index.html.
+			    afterInteractive = loaded after page hydration, before user interaction.
+			    MSAL and GIS must load before the oauth/* scripts that depend on them. */}
+			<Script src="https://unpkg.com/@azure/msal-browser@2.38.3/lib/msal-browser.js" strategy="afterInteractive" />
+			<Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" />
+			<Script src="https://apis.google.com/js/api.js" strategy="afterInteractive" />
+			<Script src="/oauth/config.js" strategy="afterInteractive" />
+			<Script src="/oauth/gmail.js" strategy="afterInteractive" />
+			<Script src="/oauth/outlook.js" strategy="afterInteractive" />
+			<Script src="/oauth/email-provider.js" strategy="afterInteractive" />
 			</body>
 		</html>
 	);

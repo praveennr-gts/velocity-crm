@@ -513,6 +513,16 @@ export const vApi = {
   removeDismissed: (provider: string, providerId: string) =>
     crmFetch('/dismissed', { method: 'DELETE', body: JSON.stringify({ provider, providerId }) }) as Promise<null>,
 
+  // ── Contact sync tokens ──────────────────────────────────────────────────
+  // People API syncToken storage — enables incremental pulls after first sync.
+  getSyncToken: (provider: string) =>
+    crmFetch(`/sync-token?provider=${encodeURIComponent(provider)}`) as Promise<{
+      data: { syncToken: string | null; syncedAt: string | null } | null;
+    }>,
+
+  putSyncToken: (provider: string, syncToken: string) =>
+    crmFetch('/sync-token', { method: 'PUT', body: JSON.stringify({ provider, syncToken, syncedAt: new Date().toISOString() }) }) as Promise<{ ok: boolean }>,
+
   // Reset demo data — wipes the agent's data and rebuilds from canonical
   // seed (server dispatches on agent type, see api/src/routes/admin.ts).
   // Returns { mode: 'reseed' | 'reclone', counts: {contacts, activities,
