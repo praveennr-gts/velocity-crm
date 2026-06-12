@@ -230,7 +230,6 @@ export default function TopNav() {
                 </div>
               </>
             )}
-            <div className="tn-dd-item" style={{ cursor: 'default', opacity: 0.6, fontSize: 11 }}>{user?.email || 'Signed in'}</div>
             <div className="tn-dd-item" onClick={() => { logout(); signOut({ callbackUrl: '/login' }); }}>
               <Ic name="LogOut" size={15} /><span>Logout</span>
             </div>
