@@ -682,7 +682,6 @@ export default function Contacts() {
         return true;
       });
       // Load server-side dismissed list and separate dismissed from rail.
-      const providerKey = (emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail') as string;
       let serverDismissedIds = new Set<string>();
       try {
         const dismissedRes = await vApi.getDismissed(providerKey);
