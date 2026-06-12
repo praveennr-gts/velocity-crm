@@ -710,7 +710,25 @@ export default function Contacts() {
         if (p2 && phones.has(p2)) return false;
         return true;
       });
-      setSyncSeed(filtered);
+
+      // Load server-side dismissed list and split the rail accordingly.
+      // Best-effort — a failure falls back to empty dismissed set (no data loss,
+      // the provider contacts are still in the rail).
+      const providerKey = (emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail') as string;
+      let serverDismissedIds = new Set<string>();
+      try {
+        const dismissedRes = await vApi.getDismissed(providerKey);
+        serverDismissedIds = new Set((dismissedRes?.data || []).map((d) => d.providerId));
+      } catch { /* best-effort */ }
+
+      const notDismissed = filtered.filter((p) => !serverDismissedIds.has(p.resourceName || p.id));
+      const serverDismissed = filtered.filter((p) => serverDismissedIds.has(p.resourceName || p.id));
+
+      setSyncSeed(notDismissed);
+      if (serverDismissed.length > 0) {
+        setDismissedSeed(serverDismissed);
+        serverDismissed.forEach((c) => seenDismissedIdsRef.current.add(c.id));
+      }
       // Provider → CRM edit pull (spec §6): for pulled contacts already LINKED
       // to a CRM contact (matched by resourceName), refresh the CRM copy's
       // synced fields from the provider when the provider record is NEWER
@@ -867,13 +885,28 @@ export default function Contacts() {
   const disSync = (id: string) => {
     const card = syncSeed.find((s) => s.id === id);
     setSyncSeed((p) => p.filter((s) => s.id !== id));
-    if (card) setDismissedSeed((p) => (p.find((x) => x.id === id) ? p : [...p, card]));
+    if (card) {
+      setDismissedSeed((p) => (p.find((x) => x.id === id) ? p : [...p, card]));
+      // Persist to server (best-effort — a network failure keeps the local state
+      // correct; the card stays dismissed this session and re-syncs next pull).
+      if (emailUser) {
+        const providerKey = emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail';
+        vApi.addDismissed(providerKey, card.resourceName || card.id).catch(() => {});
+      }
+    }
     seenSyncIdsRef.current.delete(id);
   };
   const restoreSync = (id: string) => {
     const card = dismissedSeed.find((s) => s.id === id);
     setDismissedSeed((p) => p.filter((s) => s.id !== id));
-    if (card) setSyncSeed((p) => (p.find((x) => x.id === id) ? p : [...p, card]));
+    if (card) {
+      setSyncSeed((p) => (p.find((x) => x.id === id) ? p : [...p, card]));
+      // Remove from server blocklist (best-effort).
+      if (emailUser) {
+        const providerKey = emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail';
+        vApi.removeDismissed(providerKey, card.resourceName || card.id).catch(() => {});
+      }
+    }
     seenSyncIdsRef.current.delete(id);
     seenDismissedIdsRef.current.delete(id);
   };

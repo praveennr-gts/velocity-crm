@@ -493,6 +493,26 @@ export const vApi = {
       token: string; user: import('../store/auth').AuthUser;
     }>,
 
+  // ── Dismissed provider contacts ─────────────────────────────────────────
+  // Server-side blocklist: provider contacts the agent has dismissed from the
+  // Sync rail. Survives reload and syncs across devices.
+  //
+  // providerId = resourceName (Google People API) or equivalent stable ID.
+  // provider   = 'gmail' | 'microsoft365'
+  getDismissed: (provider: string) =>
+    crmFetch(`/dismissed?provider=${encodeURIComponent(provider)}`) as Promise<{
+      data: { provider: string; providerId: string }[];
+    }>,
+
+  addDismissed: (provider: string, providerId: string) =>
+    crmFetch('/dismissed', { method: 'POST', body: JSON.stringify({ provider, providerId }) }) as Promise<{ ok: boolean }>,
+
+  bulkDismissed: (provider: string, providerIds: string[]) =>
+    crmFetch('/dismissed/bulk', { method: 'POST', body: JSON.stringify({ provider, providerIds }) }) as Promise<{ ok: boolean; inserted: number }>,
+
+  removeDismissed: (provider: string, providerId: string) =>
+    crmFetch('/dismissed', { method: 'DELETE', body: JSON.stringify({ provider, providerId }) }) as Promise<null>,
+
   // Reset demo data — wipes the agent's data and rebuilds from canonical
   // seed (server dispatches on agent type, see api/src/routes/admin.ts).
   // Returns { mode: 'reseed' | 'reclone', counts: {contacts, activities,
