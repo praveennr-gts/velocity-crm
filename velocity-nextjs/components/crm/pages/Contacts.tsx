@@ -518,21 +518,34 @@ export default function Contacts() {
   )).sort(), [contacts]);
 
   // ── Sync view orchestration ────────────────────────────────
-  // Provider connection state — read from localStorage (shared key with the
-  // Vite app so both apps stay in sync on the same origin). A new user with
-  // no prior connection sees null → demo seed mode. A returning user who
-  // connected via the Vite app sees their provider restored automatically.
-  // Live OAuth pull is Vite-only for now; the Next.js sync view runs against
-  // seed data in demo mode and against an empty rail when connected.
-  const emailUser = (() => {
-    if (typeof window === 'undefined') return null;
+  // Provider connection state — reactive useState so connect/disconnect update
+  // the UI immediately. Persisted via localStorage (shared key with the Vite app
+  // so both apps reflect the same connection on this origin).
+  const [emailUser, setEmailUser] = useState<{ provider: string } | null>(() => {
     try {
       const prov = localStorage.getItem('velocity:syncProvider');
       const disc = localStorage.getItem('velocity:syncDisconnected');
       if (prov && !disc) return { provider: prov };
     } catch { /* ignore */ }
     return null;
-  })();
+  });
+  const connectProvider = (prov: string) => {
+    try {
+      localStorage.setItem('velocity:syncProvider', prov);
+      localStorage.removeItem('velocity:syncDisconnected');
+    } catch { /* ignore */ }
+    setEmailUser({ provider: prov });
+    setSyncSeed([]); // start empty — live pull would go here
+  };
+  const disconnectProvider = () => {
+    try {
+      localStorage.removeItem('velocity:syncProvider');
+      localStorage.setItem('velocity:syncDisconnected', '1');
+    } catch { /* ignore */ }
+    setEmailUser(null);
+    setSyncSeed(SEED_SYNC_CONTACTS); // back to demo seed
+    setProvOpen(false);
+  };
   const providerLabel = emailUser?.provider === 'microsoft365' ? 'Microsoft 365' : 'Google';
   const [syncMode, setSyncMode] = useState<string>(() => {
     try { const v = localStorage.getItem('syncMode'); return v && v !== 'bulk' && ['quick', 'fast', 'detailed'].includes(v) ? v : 'quick'; } catch { return 'quick'; }
@@ -975,14 +988,41 @@ export default function Contacts() {
           <div className="fdd" ref={provRef}>
             <div className={'ftrig' + (provOpen ? ' open' : '')} onClick={() => setProvOpen(!provOpen)}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
-                {providerLabel === 'Google'
-                  ? <svg width="15" height="15" viewBox="0 0 48 48" style={{ flexShrink: 0 }}><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg>
-                  : <svg width="15" height="15" viewBox="0 0 48 48" style={{ flexShrink: 0 }}><rect fill="#F25022" x="1" y="1" width="21" height="21" /><rect fill="#7FBA00" x="26" y="1" width="21" height="21" /><rect fill="#00A4EF" x="1" y="26" width="21" height="21" /><rect fill="#FFB900" x="26" y="26" width="21" height="21" /></svg>}
-                <span style={{ fontSize: 12, color: 'var(--success)', whiteSpace: 'nowrap', fontWeight: 400 }}>Connected</span>
+                {emailUser ? (
+                  <>
+                    {emailUser.provider === 'microsoft365'
+                      ? <svg width="15" height="15" viewBox="0 0 48 48" style={{ flexShrink: 0 }}><rect fill="#F25022" x="1" y="1" width="21" height="21" /><rect fill="#7FBA00" x="26" y="1" width="21" height="21" /><rect fill="#00A4EF" x="1" y="26" width="21" height="21" /><rect fill="#FFB900" x="26" y="26" width="21" height="21" /></svg>
+                      : <svg width="15" height="15" viewBox="0 0 48 48" style={{ flexShrink: 0 }}><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg>}
+                    <span style={{ fontSize: 12, color: 'var(--success)', whiteSpace: 'nowrap', fontWeight: 400 }}>Connected</span>
+                  </>
+                ) : (
+                  <span style={{ fontSize: 12, color: '#94a3b8', whiteSpace: 'nowrap', fontWeight: 400 }}>Not Connected</span>
+                )}
               </div>
               <Ic name="ChevronDown" size={13} style={{ color: '#94a3b8', flexShrink: 0 }} />
             </div>
-            {provOpen && <div className="fmenu"><div className="fopt" style={{ color: TXT }} onClick={() => setProvOpen(false)}>Switch Provider</div><div className="fopt" style={{ color: 'var(--danger)' }} onClick={() => setProvOpen(false)}>Disconnect</div></div>}
+            {provOpen && (
+              <div className="fmenu">
+                {emailUser ? (
+                  <>
+                    <div className="fopt" style={{ color: TXT }} onClick={() => { disconnectProvider(); connectProvider('gmail'); }}>Switch to Google</div>
+                    <div className="fopt" style={{ color: TXT }} onClick={() => { disconnectProvider(); connectProvider('microsoft365'); }}>Switch to Microsoft 365</div>
+                    <div className="fopt" style={{ color: 'var(--danger)' }} onClick={disconnectProvider}>Disconnect</div>
+                  </>
+                ) : (
+                  <>
+                    <div className="fopt" style={{ color: TXT, display: 'flex', alignItems: 'center', gap: 8 }} onClick={() => { connectProvider('gmail'); setProvOpen(false); }}>
+                      <svg width="13" height="13" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+                      Connect Google
+                    </div>
+                    <div className="fopt" style={{ color: TXT, display: 'flex', alignItems: 'center', gap: 8 }} onClick={() => { connectProvider('microsoft365'); setProvOpen(false); }}>
+                      <svg width="13" height="13" viewBox="0 0 48 48"><rect fill="#F25022" x="1" y="1" width="21" height="21"/><rect fill="#7FBA00" x="26" y="1" width="21" height="21"/><rect fill="#00A4EF" x="1" y="26" width="21" height="21"/><rect fill="#FFB900" x="26" y="26" width="21" height="21"/></svg>
+                      Connect Microsoft 365
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

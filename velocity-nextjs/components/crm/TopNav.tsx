@@ -229,20 +229,39 @@ export default function TopNav() {
         {userOpen && (
           <div className="tn-dd" style={{ right: -14, left: 'auto', minWidth: 0, width: 160 }}>
             {emailUser ? (
-              <div className="tn-dd-item" onMouseEnter={() => setConnHover(true)} onMouseLeave={() => setConnHover(false)}
-                style={{ color: '#F4BD58', cursor: 'default', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
-                  {emailUser.provider === 'gmail' ? GMAIL_IC : M365_IC}
-                </span>
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
-                  {connHover && emailUser.username ? emailUser.username : 'Connected'}
-                </span>
-              </div>
+              <>
+                <div className="tn-dd-item" onMouseEnter={() => setConnHover(true)} onMouseLeave={() => setConnHover(false)}
+                  style={{ color: '#F4BD58', cursor: 'default', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
+                    {emailUser.provider === 'gmail' ? GMAIL_IC : M365_IC}
+                  </span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                    {connHover && emailUser.username ? emailUser.username : 'Connected'}
+                  </span>
+                </div>
+                <div className="tn-dd-item" style={{ color: 'var(--danger)', fontSize: 12 }} onClick={() => {
+                  try { localStorage.removeItem('velocity:syncProvider'); localStorage.setItem('velocity:syncDisconnected', '1'); } catch { /* ignore */ }
+                  setEmailUser(null);
+                  setUserOpen(false);
+                }}>Disconnect</div>
+              </>
             ) : (
-              <div className="tn-dd-item" onClick={() => { router.push('/contacts?view=sync'); setUserOpen(false); }}
-                style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {GMAIL_IC}<span>Connect Google</span>
-              </div>
+              <>
+                <div className="tn-dd-item" onClick={() => {
+                  try { localStorage.setItem('velocity:syncProvider', 'gmail'); localStorage.removeItem('velocity:syncDisconnected'); } catch { /* ignore */ }
+                  setEmailUser({ provider: 'gmail' });
+                  setUserOpen(false);
+                }} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {GMAIL_IC}<span>Connect Google</span>
+                </div>
+                <div className="tn-dd-item" onClick={() => {
+                  try { localStorage.setItem('velocity:syncProvider', 'microsoft365'); localStorage.removeItem('velocity:syncDisconnected'); } catch { /* ignore */ }
+                  setEmailUser({ provider: 'microsoft365' });
+                  setUserOpen(false);
+                }} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {M365_IC}<span>Microsoft 365</span>
+                </div>
+              </>
             )}
             <div className="tn-dd-item" style={{ cursor: 'default', opacity: 0.6, fontSize: 11 }}>{user?.email || 'Signed in'}</div>
             <div className="tn-dd-item" onClick={() => { logout(); signOut({ callbackUrl: '/login' }); }}>
