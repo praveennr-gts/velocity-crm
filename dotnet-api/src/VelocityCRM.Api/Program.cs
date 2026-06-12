@@ -231,12 +231,12 @@ class DateOnlyHandler : SqlMapper.TypeHandler<DateOnly>
     public override void SetValue(System.Data.IDbDataParameter p, DateOnly v)
         => p.Value = v.ToDateTime(TimeOnly.MinValue);
     public override DateOnly Parse(object v)
-        => DateOnly.FromDateTime(Convert.ToDateTime(v));
+        => v is DateOnly d ? d : DateOnly.FromDateTime(Convert.ToDateTime(v));
 }
 class NullableDateOnlyHandler : SqlMapper.TypeHandler<DateOnly?>
 {
     public override void SetValue(System.Data.IDbDataParameter p, DateOnly? v)
         => p.Value = v.HasValue ? v.Value.ToDateTime(TimeOnly.MinValue) : DBNull.Value;
     public override DateOnly? Parse(object v)
-        => v == null || v == DBNull.Value ? null : DateOnly.FromDateTime(Convert.ToDateTime(v));
+        => v == null || v == DBNull.Value ? null : v is DateOnly nd ? nd : DateOnly.FromDateTime(Convert.ToDateTime(v));
 }

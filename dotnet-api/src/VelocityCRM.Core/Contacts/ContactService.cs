@@ -96,7 +96,7 @@ public class ContactService(IContactRepository contacts, ILeadRepository leads) 
                 ContactId        = contactGuid,
                 AgentId          = note.AgentId,
                 ActivityTypeCode = 30,   // NoteAdded
-                Comments         = note.Content
+                Comments         = note.Body
             });
             await leads.TouchDateLastActiveAsync(note.OrgId, lead.Id);
         }

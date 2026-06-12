@@ -1,4 +1,4 @@
-namespace VelocityCRM.Core.Contacts;
+﻿namespace VelocityCRM.Core.Contacts;
 
 public class ContactNote
 {
@@ -7,7 +7,7 @@ public class ContactNote
     public string   ContactId { get; set; } = "";
     public Guid?    AgentId   { get; set; }
     public string?  Subject   { get; set; }           // DB column: subject (nullable, added 0031)
-    public string   Content   { get; set; } = "";   // DB column: content
+    public string   Body      { get; set; } = "";   // DB column: body
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
