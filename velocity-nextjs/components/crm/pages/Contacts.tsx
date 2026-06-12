@@ -518,15 +518,22 @@ export default function Contacts() {
   )).sort(), [contacts]);
 
   // ── Sync view orchestration ────────────────────────────────
-  // The new app has no live email provider, so the Sync view runs against
-  // local seed data: a "Synced" rail (provider cards waiting to be imported),
-  // a "Dismissed" set, and the contacts the user imports into the kanban.
-  // All handlers mirror contacts-page.jsx's sync orchestration (buildSyncContact,
-  // impSync, createDraftImport/commitDraftImport, disSync/restoreSync/delSync,
-  // mergeSync, the detailed-import edit-modal flow) but mutate local React state
-  // instead of calling the provider API.
-  const emailUser = { provider: 'gmail' };
-  const providerLabel = emailUser.provider === 'gmail' ? 'Google' : 'Microsoft 365';
+  // Provider connection state — read from localStorage (shared key with the
+  // Vite app so both apps stay in sync on the same origin). A new user with
+  // no prior connection sees null → demo seed mode. A returning user who
+  // connected via the Vite app sees their provider restored automatically.
+  // Live OAuth pull is Vite-only for now; the Next.js sync view runs against
+  // seed data in demo mode and against an empty rail when connected.
+  const emailUser = (() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const prov = localStorage.getItem('velocity:syncProvider');
+      const disc = localStorage.getItem('velocity:syncDisconnected');
+      if (prov && !disc) return { provider: prov };
+    } catch { /* ignore */ }
+    return null;
+  })();
+  const providerLabel = emailUser?.provider === 'microsoft365' ? 'Microsoft 365' : 'Google';
   const [syncMode, setSyncMode] = useState<string>(() => {
     try { const v = localStorage.getItem('syncMode'); return v && v !== 'bulk' && ['quick', 'fast', 'detailed'].includes(v) ? v : 'quick'; } catch { return 'quick'; }
   });
@@ -538,8 +545,9 @@ export default function Contacts() {
   const [syncSearch, setSyncSearch] = useState('');
   const [showDismissed, setShowDismissed] = useState(false);
   const toggleDismissed = () => setShowDismissed((v) => !v);
-  // Live seed state: the rail + dismissed set + imported (kanban) contacts.
-  const [syncSeed, setSyncSeed] = useState<SyncContact[]>(SEED_SYNC_CONTACTS);
+  // Live seed state: show demo seed when not connected; empty when connected
+  // (a live pull would fill it, but Next.js sync is demo-only for now).
+  const [syncSeed, setSyncSeed] = useState<SyncContact[]>(() => emailUser ? [] : SEED_SYNC_CONTACTS);
   const [dismissedSeed, setDismissedSeed] = useState<SyncContact[]>(SEED_DISMISSED_CONTACTS);
   const [importedSync, setImportedSync] = useState<SyncContact[]>([]);
   const [draftImport, setDraftImport] = useState<SyncContact | null>(null);
