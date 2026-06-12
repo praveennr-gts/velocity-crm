@@ -728,7 +728,6 @@ export default function Contacts() {
       // Load server-side dismissed list and split the rail accordingly.
       // Best-effort — a failure falls back to empty dismissed set (no data loss,
       // the provider contacts are still in the rail).
-      const providerKey = (emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail') as string;
       let serverDismissedIds = new Set<string>();
       try {
         const dismissedRes = await vApi.getDismissed(providerKey);
