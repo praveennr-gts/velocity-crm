@@ -1,8 +1,9 @@
-﻿"use client";
+"use client";
 // Toast — transient success notification. Ported verbatim from
 // crm/js/ui.jsx. Auto-dismisses at 2.5s; uses the original `.toast` class
 // from global.css for its slide-in animation + positioning.
 import { useEffect } from 'react';
+import { Ic } from './Ic';
 
 export default function Toast({ msg, onDone }: { msg: string; onDone: () => void }) {
   useEffect(() => {
@@ -11,9 +12,7 @@ export default function Toast({ msg, onDone }: { msg: string; onDone: () => void
   }, [onDone]);
   return (
     <div className="toast">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" strokeWidth="2.5" strokeLinecap="round" style={{ stroke: 'var(--success)' }}>
-        <polyline points="20 6 9 17 4 12" />
-      </svg>
+      <Ic name="Check" size={16} strokeWidth={2.5} style={{ color: 'var(--success)' }} />
       {msg}
     </div>
   );
