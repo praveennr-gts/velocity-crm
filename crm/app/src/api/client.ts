@@ -423,6 +423,13 @@ export type ContactToApiInput = Partial<{
   state: string;
   zip: string;
   country: string;
+  // Provider-sync linkage — persisted so outbound create/edit can attach the
+  // provider's record id and keep the CRM ↔ provider records linked for future
+  // edit/delete sync (spec §5/§6). Pass-through: contactToApi spreads these and
+  // the /contacts route validates + stores sync_id / resource_name / sync_source.
+  resourceName: string | null;
+  syncId: string | null;
+  syncSource: unknown;
 }>;
 function contactToApi(c: ContactToApiInput): Record<string, unknown> {
   // Frontend uses 'individual' / 'company'; backend enum is 'person' / 'company'.
@@ -600,7 +607,13 @@ export const vApi = {
   // these. updatePerson is used to move a person to a different
   // contact (set contactId), promote to Primary (set role), or
   // edit fields inline. deletePerson removes a sub-person without
-  // touching the parent contact.
+  // touching the parent contact. createPerson adds a sub-person to an
+  // existing contact (body MUST include contactId); used by sync import
+  // + merge to persist household members with their provider link.
+  createPerson: async (body: Record<string, unknown>) => {
+    const raw = await crmFetch('/people', { method: 'POST', body: JSON.stringify(body) });
+    return raw;
+  },
   updatePerson: async (id: string, body: Record<string, unknown>) => {
     const raw = await crmFetch(`/people/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) });
     return raw;
