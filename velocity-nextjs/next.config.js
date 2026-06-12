@@ -25,9 +25,19 @@ const nextConfig = {
             afterFiles.push({ source: '/portfolio-api/:path*', destination: `${portfolioBase}/:path*` });
         }
         if (crmBase) {
-            // Fastify routes are mounted at root (nginx strips /api prefix when proxying).
-            // Rewrite /api/contacts → http://...:3000/contacts, etc.
-            afterFiles.push({ source: '/api/:path*', destination: `${crmBase}/:path*` });
+            // Enumerate Fastify routes explicitly — a catch-all /api/:path* would intercept
+            // /api/auth/* (NextAuth) and forward it to Fastify, causing 401 "Missing Bearer token".
+            // Nginx strips the /api prefix when proxying, so /api/contacts → Fastify /contacts.
+            const fastifyRoutes = [
+                'contacts', 'people', 'sync', 'sync-token', 'dismissed',
+                'events', 'listings', 'activities', 'leads', 'notes',
+                'social-posts', 'social-accounts', 'deals', 'tasks',
+                'calendar', 'agents', 'admin', 'health',
+            ];
+            for (const route of fastifyRoutes) {
+                afterFiles.push({ source: `/api/${route}`, destination: `${crmBase}/${route}` });
+                afterFiles.push({ source: `/api/${route}/:path*`, destination: `${crmBase}/${route}/:path*` });
+            }
         }
         return { afterFiles };
     },
