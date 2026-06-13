@@ -80,7 +80,7 @@ export default function TopNav() {
     // The overlay animates in via CSS (.vel-logout-* classes); after it has
     // played, hand off to signOut() which redirects to /login (covered the
     // whole time). setTimeout — not rAF — so it still fires if the tab blurs.
-    const t = setTimeout(() => { signOut({ callbackUrl: '/login' }); }, 700);
+    const t = setTimeout(() => { signOut({ callbackUrl: '/login' }); }, 1300);
     return () => clearTimeout(t);
   }, [signingOut]);
   const userCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -266,7 +266,13 @@ export default function TopNav() {
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18,
           }}
         >
-          <img className="vel-logout-logo" src="/gabriels_logowhite.png" alt="" style={{ height: 48 }} />
+          <div className="vel-logout-stage">
+            <div className="vel-logout-atomwrap">
+              <img src="/gabriels_logowhite.png" alt="" style={{ height: 64, display: 'block' }} />
+              {/* electrons orbiting the atom — see .vel-logout-orbit in globals.css */}
+              <span className="vel-logout-orbit" />
+            </div>
+          </div>
           <div className="vel-logout-caption" style={{ color: '#94a3b8', fontSize: 13, fontWeight: 500, letterSpacing: '.02em' }}>
             Signing you out…
           </div>
