@@ -74,6 +74,10 @@ const ContactBody = z.object({
   // URL shape per provider.
   social:       z.string().max(500).nullish(),
   socialType:   z.string().max(40).nullish(),
+  // "Removed at provider" flag (§9, migration 0018). ISO datetime string, or
+  // null to clear. The incremental sync sets it when the provider record was
+  // deleted; the CRM row is kept, not deleted.
+  providerRemovedAt: z.string().datetime().nullish(),
 });
 
 // Allow client-provided id on create so the frontend's optimistic UI keeps
@@ -479,6 +483,12 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
     const [updated] = await db.update(schema.contacts)
       .set({
         ...body,
+        // body carries providerRemovedAt as an ISO string (or null); the
+        // column is a timestamp, so coerce. Only override when present so a
+        // patch that doesn't touch the flag leaves it unchanged.
+        ...(body.providerRemovedAt !== undefined
+          ? { providerRemovedAt: body.providerRemovedAt ? new Date(body.providerRemovedAt) : null }
+          : {}),
         updatedAt: new Date(),
       })
       .where(and(

@@ -751,13 +751,37 @@ export default function Contacts() {
         storedSyncToken = tokenRes?.data?.syncToken ?? undefined;
       } catch { /* best-effort — fall back to full pull */ }
 
-      const res = await (ep as unknown as { fetchContacts: (o: { pageSize?: number; syncToken?: string }) => Promise<{ contacts?: SyncContact[]; syncToken?: string }> })
+      const res = await (ep as unknown as { fetchContacts: (o: { pageSize?: number; syncToken?: string }) => Promise<{ contacts?: SyncContact[]; deleted?: string[]; syncToken?: string }> })
         .fetchContacts({ pageSize: 100, ...(storedSyncToken ? { syncToken: storedSyncToken } : {}) });
       const pulled = (res?.contacts || []) as SyncContact[];
 
       // Persist the new syncToken for next pull.
       if (res?.syncToken) {
         vApi.putSyncToken(providerKey, res.syncToken).catch(() => {});
+      }
+
+      // Removed-at-provider (§9): an incremental pull returns provider-side
+      // deletions as resourceNames. We FLAG the linked CRM contact rather than
+      // deleting it — flag on the parent contact whether the deleted record is
+      // its own provider record or one of its sub-people's. Only fires when a
+      // syncToken was in play (a full sync has no deletions to report).
+      const deletedRns = new Set<string>((res?.deleted || []) as string[]);
+      if (storedSyncToken && deletedRns.size) {
+        let flagged = 0;
+        for (const c of (contacts as Array<Record<string, unknown>>)) {
+          if (c.providerRemovedAt) continue; // already flagged
+          const ownRn = c.resourceName as string | undefined;
+          const subHit = ((c.people as Array<Record<string, unknown>> | undefined) || [])
+            .some((pp) => { const r = pp.resourceName as string | undefined; return !!r && deletedRns.has(r); });
+          if ((ownRn && deletedRns.has(ownRn)) || subHit) {
+            try { await vApi.updateContact(c.id as string, { providerRemovedAt: new Date().toISOString() }); flagged++; }
+            catch (e) { console.error('[sync] flag removed-at-provider failed', e); }
+          }
+        }
+        if (flagged) {
+          refresh();
+          if (manual) setToastMsg(`${flagged} contact${flagged > 1 ? 's' : ''} flagged "removed at provider"`);
+        }
       }
       const emails = new Set<string>(); const phones = new Set<string>(); const rns = new Set<string>();
       const addPhone = (v: unknown) => { if (v) phones.add(String(v)); };
