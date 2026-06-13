@@ -818,11 +818,17 @@ export default function Contacts() {
         if (p2 && phones.has(p2)) return false;
         return true;
       });
-      // Load server-side dismissed list and separate dismissed from rail.
+      // Separate dismissed from rail. Scalable: ask the backend only about
+      // THIS page's provider IDs (index-backed ANY() lookup) instead of
+      // pulling the agent's entire dismissal list — per-pull work stays
+      // bounded by the page size regardless of how large the blocklist grows.
       let serverDismissedIds = new Set<string>();
       try {
-        const dismissedRes = await vApi.getDismissed(providerKey);
-        serverDismissedIds = new Set((dismissedRes?.data || []).map((d) => d.providerId));
+        const pageIds = filtered.map((p) => p.resourceName || p.id);
+        if (pageIds.length) {
+          const checkRes = await vApi.checkDismissed(providerKey, pageIds);
+          serverDismissedIds = new Set(checkRes?.dismissed || []);
+        }
       } catch { /* best-effort */ }
       const notDismissed = filtered.filter((p) => !serverDismissedIds.has(p.resourceName || p.id));
       const serverDismissed = filtered.filter((p) => serverDismissedIds.has(p.resourceName || p.id));

@@ -263,6 +263,12 @@ export const vApi = {
   // ── Dismissed provider contacts ──────────────────────────────────────────
   getDismissed: (provider: string) =>
     crmFetch(`/dismissed?provider=${encodeURIComponent(provider)}`) as Promise<{ data: { provider: string; providerId: string }[] }>,
+  // Scalable per-sync filter: send only the current page's provider IDs, get
+  // back the dismissed subset (index-backed ANY() lookup). Bounded by page
+  // size — never pulls the agent's full dismissal history. Preferred over
+  // getDismissed for the sync orchestration.
+  checkDismissed: (provider: string, providerIds: string[]) =>
+    crmFetch("/dismissed/check", { method: "POST", body: JSON.stringify({ provider, providerIds }) }) as Promise<{ dismissed: string[] }>,
   addDismissed: (provider: string, providerId: string) =>
     crmFetch("/dismissed", { method: "POST", body: JSON.stringify({ provider, providerId }) }) as Promise<{ ok: boolean }>,
   bulkDismissed: (provider: string, providerIds: string[]) =>
