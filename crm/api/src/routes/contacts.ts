@@ -540,7 +540,13 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
     )).limit(1);
     if (before.length === 0) return reply.notFound('Contact not found');
     const [updated] = await db.update(schema.contacts)
-      .set({ ...body, updatedAt: new Date() })
+      .set({
+        ...body,
+        ...(body.providerRemovedAt !== undefined
+          ? { providerRemovedAt: body.providerRemovedAt ? new Date(body.providerRemovedAt) : null }
+          : {}),
+        updatedAt: new Date(),
+      })
       .where(and(eq(schema.contacts.id, id), eq(schema.contacts.orgId, orgId), eq(schema.contacts.agentId, agentId)))
       .returning();
     await recordAudit({ request: req, action: 'update', entityType: 'contact', entityId: id, before: before[0], after: updated });
