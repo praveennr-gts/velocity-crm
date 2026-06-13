@@ -539,12 +539,11 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
       eq(schema.contacts.agentId, agentId), isNull(schema.contacts.deletedAt),
     )).limit(1);
     if (before.length === 0) return reply.notFound('Contact not found');
+    const { providerRemovedAt: pra, ...bodyRest } = body;
     const [updated] = await db.update(schema.contacts)
       .set({
-        ...body,
-        ...(body.providerRemovedAt !== undefined
-          ? { providerRemovedAt: body.providerRemovedAt ? new Date(body.providerRemovedAt) : null }
-          : {}),
+        ...bodyRest,
+        ...(pra !== undefined ? { providerRemovedAt: pra ? new Date(pra) : null } : {}),
         updatedAt: new Date(),
       })
       .where(and(eq(schema.contacts.id, id), eq(schema.contacts.orgId, orgId), eq(schema.contacts.agentId, agentId)))
