@@ -15,6 +15,8 @@ import { useRouter } from "next/navigation";
 import { useQuery } from '@tanstack/react-query';
 import { vApi } from '@/lib/crm/client';
 import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_INBOX, isDemoMode, mergeActivityMaps } from '@/lib/crm/seedData';
+import { useProviderInbox } from '@/lib/crm/useProviderInbox';
+import { useProvider } from '@/store/provider';
 import { InboxPage } from '@/components/crm/legacy/inbox-page';
 import type { Contact, ActivityRow, InboxItem } from '@/components/crm/legacy/inbox-page';
 
@@ -81,6 +83,7 @@ function useInboxData() {
 
 export default function Inbox() {
   const router = useRouter();
+  const { emailUser } = useProvider();
   const { data } = useInboxData();
   const contacts = data?.contacts ?? [];
   const activities = data?.activities ?? {};
@@ -91,6 +94,21 @@ export default function Inbox() {
     if (data && data.inbox.length > 0 && inbox.length === 0) setInbox(data.inbox);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
+
+  // Live provider mail (Gmail unread, polled) merged on top — same
+  // replace-gmail-rows semantics as the original app.jsx (lines 950-959):
+  // re-apply the latest filtered pull each cycle, leave seed/lead rows be.
+  const { liveInbox } = useProviderInbox(contacts);
+  useEffect(() => {
+    if (!liveInbox.length) return;
+    setInbox((prev) => {
+      const next = prev.filter((p) => (p as { source?: string }).source !== 'gmail');
+      const existingIds = new Set(next.map((p) => p.id));
+      const added = liveInbox.filter((f) => !existingIds.has(f.id)) as unknown as InboxItem[];
+      if (!added.length && next.length === prev.length) return prev;
+      return [...added, ...next];
+    });
+  }, [liveInbox]);
 
   return (
     <InboxPage
@@ -106,7 +124,7 @@ export default function Inbox() {
         // outbound and don't appear in the inbound inbox list.
         try { await vApi.createActivity(rec as never); } catch { /* best-effort */ }
       }}
-      emailUser={false}
+      emailUser={emailUser}
     />
   );
 }

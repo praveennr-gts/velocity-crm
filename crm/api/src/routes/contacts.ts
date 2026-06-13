@@ -74,6 +74,10 @@ const ContactBody = z.object({
   // URL shape per provider.
   social:       z.string().max(500).nullish(),
   socialType:   z.string().max(40).nullish(),
+  // "Removed at provider" flag (§9, migration 0018). ISO datetime string, or
+  // null to clear. The incremental sync sets it when the provider record was
+  // deleted; the CRM row is kept, not deleted.
+  providerRemovedAt: z.string().datetime().nullish(),
 });
 
 // Allow client-provided id on create so the frontend's optimistic UI keeps
@@ -476,9 +480,11 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
 
     if (before.length === 0) return reply.notFound('Contact not found');
 
+    const { providerRemovedAt: praEs, ...bodyRestEs } = body;
     const [updated] = await db.update(schema.contacts)
       .set({
-        ...body,
+        ...bodyRestEs,
+        ...(praEs !== undefined ? { providerRemovedAt: praEs ? new Date(praEs) : null } : {}),
         updatedAt: new Date(),
       })
       .where(and(
@@ -529,8 +535,13 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
       eq(schema.contacts.agentId, agentId), isNull(schema.contacts.deletedAt),
     )).limit(1);
     if (before.length === 0) return reply.notFound('Contact not found');
+    const { providerRemovedAt: pra, ...bodyRest } = body;
     const [updated] = await db.update(schema.contacts)
-      .set({ ...body, updatedAt: new Date() })
+      .set({
+        ...bodyRest,
+        ...(pra !== undefined ? { providerRemovedAt: pra ? new Date(pra) : null } : {}),
+        updatedAt: new Date(),
+      })
       .where(and(eq(schema.contacts.id, id), eq(schema.contacts.orgId, orgId), eq(schema.contacts.agentId, agentId)))
       .returning();
     await recordAudit({ request: req, action: 'update', entityType: 'contact', entityId: id, before: before[0], after: updated });

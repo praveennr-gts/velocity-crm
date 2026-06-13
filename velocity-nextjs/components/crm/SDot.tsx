@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 // SDot — status dot. Ported verbatim from crm/js/contacts-page.jsx's
 // inline definition. Renders a small colored circle that signals
 // New/Warm/Hot/Cold/Closed. Used in list rows, the kanban column

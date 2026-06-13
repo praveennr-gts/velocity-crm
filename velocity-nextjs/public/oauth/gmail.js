@@ -588,19 +588,38 @@ function _gmailMapPersonToContact(person) {
   };
 }
 
-async function gmailFetchContacts({ pageSize = 100, pageToken = null } = {}) {
-  if (!gmailAccessToken) return { contacts: [], nextPageToken: null };
-  // Inner attempt — wrapped with withGoogleAuthRetry so a single 401 from an
-  // expired token triggers a silent refresh + one retry. If the refresh fails
-  // (e.g. user revoked access on Google's side), the original 401 surfaces
-  // and the outer catch returns an empty result so callers don't crash.
-  const attempt = async () => {
+// Pull the user's Google connections.
+//
+// Incremental sync via syncToken (§9): pass the syncToken returned by a prior
+// pull to get ONLY the connections changed since then — including DELETED ones,
+// which Google returns as a person with metadata.deleted === true. We always
+// request a fresh nextSyncToken so the next pull can be incremental too.
+//
+// People API contract notes:
+//   • requestSyncToken is incompatible with sortOrder, so we don't sort here
+//     (callers order the rail themselves).
+//   • nextSyncToken is only present on the LAST page of a sync, so we paginate
+//     internally (capped) to obtain it plus the full delta. If we hit the cap
+//     before the last page, we return no token → the next pull is a full sync.
+//   • An expired/invalid syncToken yields HTTP 400 (EXPIRED_SYNC_TOKEN); we
+//     recover by re-running as a full sync.
+//
+// Returns: { contacts, deleted: string[] (resourceNames), syncToken, nextPageToken, totalPeople }
+async function gmailFetchContacts({ pageSize = 100, pageToken = null, syncToken = null } = {}) {
+  if (!gmailAccessToken) return { contacts: [], deleted: [], syncToken: null, nextPageToken: null };
+  const PERSON_FIELDS = "names,phoneNumbers,emailAddresses,organizations,addresses,birthdays,urls,metadata";
+  const MAX_PAGES = 25; // ~2500 changes per pull — far beyond any incremental delta
+
+  // One page fetch, wrapped with withGoogleAuthRetry so a single 401 triggers a
+  // silent token refresh + one retry.
+  const fetchPage = (pToken, sToken) => withGoogleAuthRetry(async () => {
     const params = new URLSearchParams({
-      personFields: "names,phoneNumbers,emailAddresses,organizations,addresses,birthdays,urls,metadata",
+      personFields: PERSON_FIELDS,
       pageSize: String(Math.min(pageSize, 100)),
-      sortOrder: "LAST_MODIFIED_DESCENDING"
+      requestSyncToken: "true"
     });
-    if (pageToken) params.set("pageToken", pageToken);
+    if (sToken) params.set("syncToken", sToken);
+    if (pToken) params.set("pageToken", pToken);
     const resp = await fetch(
       GMAIL_PEOPLE_BASE + "/people/me/connections?" + params.toString(),
       { headers: { Authorization: "Bearer " + gmailAccessToken } }
@@ -612,19 +631,60 @@ async function gmailFetchContacts({ pageSize = 100, pageToken = null } = {}) {
       throw e;
     }
     return resp.json();
+  });
+
+  // Walk every page of one sync, splitting live vs. deleted connections and
+  // capturing the final nextSyncToken.
+  const collectAll = async (sToken) => {
+    const contacts = [];
+    const deleted = [];
+    let pToken = pageToken;
+    let nextSyncToken = null;
+    let pages = 0;
+    do {
+      const data = await fetchPage(pToken, sToken);
+      for (const person of (data.connections || [])) {
+        if (person.metadata && person.metadata.deleted) {
+          if (person.resourceName) deleted.push(person.resourceName);
+        } else {
+          const mapped = _gmailMapPersonToContact(person);
+          if (mapped) contacts.push(mapped);
+        }
+      }
+      if (data.nextSyncToken) nextSyncToken = data.nextSyncToken;
+      pToken = data.nextPageToken || null;
+      pages++;
+    } while (pToken && pages < MAX_PAGES);
+    return { contacts, deleted, nextSyncToken, truncated: !!pToken };
   };
+
   try {
-    const data = await withGoogleAuthRetry(attempt);
-    const connections = data.connections || [];
-    const contacts = connections.map(_gmailMapPersonToContact).filter(Boolean);
+    let result;
+    try {
+      result = await collectAll(syncToken);
+    } catch (e) {
+      // Expired/invalid syncToken → full re-sync (Google: 400 FAILED_PRECONDITION).
+      if (syncToken && (e.status === 400 || /sync.?token|expired/i.test(e.message || ""))) {
+        console.warn("[Google Contacts] syncToken expired — running a full re-sync");
+        result = await collectAll(null);
+      } else {
+        throw e;
+      }
+    }
+    if (result.truncated) {
+      // Didn't reach the last page, so no token was issued — next pull is full.
+      console.warn("[Google Contacts] page cap hit; deferring remaining changes to next sync");
+    }
     return {
-      contacts,
-      nextPageToken: data.nextPageToken || null,
-      totalPeople: data.totalPeople || contacts.length
+      contacts: result.contacts,
+      deleted: result.deleted,
+      syncToken: result.nextSyncToken,
+      nextPageToken: null,
+      totalPeople: result.contacts.length
     };
   } catch (e) {
     console.error("[Google Contacts] Error:", e);
-    return { contacts: [], nextPageToken: null };
+    return { contacts: [], deleted: [], syncToken: null, nextPageToken: null };
   }
 }
 

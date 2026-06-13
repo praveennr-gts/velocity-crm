@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 // BulkPickModal — bulk Status / Type changes on the contacts list view.
 //
 // Two modes, same lightweight single-column picker:
@@ -12,12 +12,12 @@
 // the Status / Type filter dropdowns.
 import { useEffect, useState } from 'react';
 import { Ic, type IcName } from '../Ic';
-import SDot from '@/components/crm/SDot';
+import SDot from '../SDot';
 import ConfirmModal from './ConfirmModal';
 import { TXT, TXTNAME } from '@/lib/crm/constants';
 
 const CHK = (
-  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+  <Ic name="Check" size={10} strokeWidth={3.5} style={{ color: '#fff' }} />
 );
 
 export interface BulkPickModalProps {
@@ -63,13 +63,13 @@ export default function BulkPickModal({
   const btnStyle: React.CSSProperties = {
     minWidth: 80, padding: '9px 18px', borderRadius: 6, boxSizing: 'border-box',
     display: 'inline-flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1,
-    border: '1px solid #d5d9e2', background: '#fff', fontSize: 11, fontWeight: 700,
+    border: '1px solid #d4d4e8', background: '#fff', fontSize: 11, fontWeight: 700,
     letterSpacing: '.04em', textTransform: 'uppercase',
     color: has ? '#a0a8b8' : '#c0c8d4', cursor: has ? 'pointer' : 'default',
     fontFamily: "'Open Sans',sans-serif", transition: 'all .15s',
   };
   const overIn = (e: React.MouseEvent<HTMLButtonElement>) => { if (has) { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; } };
-  const overOut = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = has ? '#a0a8b8' : '#c0c8d4'; e.currentTarget.style.borderColor = '#d5d9e2'; };
+  const overOut = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = has ? '#a0a8b8' : '#c0c8d4'; e.currentTarget.style.borderColor = '#d4d4e8'; };
 
   const noun = pluralNoun || title;
   let confirm: { title: string; message: string; onConfirm: () => void } | null = null;

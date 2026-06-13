@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 // SortMenu — compact sort control for the Grid + Client Pipeline toolbars.
 // Those views have no column headers of their own (unlike List), so this
 // dropdown is how the user picks the sort. It drives the SAME URL-backed

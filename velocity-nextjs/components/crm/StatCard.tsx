@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { useState, ReactNode } from 'react';
 
 // StatCard — PORTED VERBATIM from crm/js/dashboard-page.jsx's StatCard.

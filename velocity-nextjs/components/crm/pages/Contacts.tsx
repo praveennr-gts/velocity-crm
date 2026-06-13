@@ -67,6 +67,7 @@ import { TXT, TXTSUB, TXTNAME, STATUSES, ACTIVE_STATUSES, TYPES, COL_PAD, ACT_TY
 import { fmtD, daysSince, snapScore } from '@/lib/crm/helpers';
 import { useDrop } from '@/lib/crm/useDrop';
 import { vApi, vDotnetApi } from '@/lib/crm/client';
+import { pushActivityCreate, type CalActivityish } from '@/lib/crm/calendarSync';
 import { useProvider } from '@/store/provider';
 import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_SYNC_CONTACTS, SEED_DISMISSED_CONTACTS } from '@/lib/crm/seedData';
 import type { ContactRow, ActivityMap, ActivityRow } from '@/components/crm/dashboard/ScheduleSection';
@@ -514,8 +515,13 @@ export default function Contacts() {
     setExtraActivities((p) => [rec, ...p]);
     setToastMsg(`${rec.t} ${(rec.sub || '').toLowerCase()} — logged`);
     try {
-      await vApi.createActivity(rec);
+      const created = await vApi.createActivity(rec);
       setExtraActivities((p) => p.filter((a) => a.id !== rec.id));
+      // Best-effort calendar push (planned Call/Tour/Meeting/Task).
+      void pushActivityCreate(
+        { ...rec, id: (created as { id?: string })?.id ?? rec.id } as CalActivityish,
+        contacts.find((cc) => cc.id === rec.cid) ?? null,
+      ).then((note) => { if (note) setToastMsg(note); });
       // When a Task activity is logged from the contacts page, also write it
       // to the .NET tasks table so it appears in the Tasks tab on contact detail.
       if (rec.t === 'Task' && rec.cid) {
@@ -745,13 +751,37 @@ export default function Contacts() {
         storedSyncToken = tokenRes?.data?.syncToken ?? undefined;
       } catch { /* best-effort — fall back to full pull */ }
 
-      const res = await (ep as unknown as { fetchContacts: (o: { pageSize?: number; syncToken?: string }) => Promise<{ contacts?: SyncContact[]; syncToken?: string }> })
+      const res = await (ep as unknown as { fetchContacts: (o: { pageSize?: number; syncToken?: string }) => Promise<{ contacts?: SyncContact[]; deleted?: string[]; syncToken?: string }> })
         .fetchContacts({ pageSize: 100, ...(storedSyncToken ? { syncToken: storedSyncToken } : {}) });
       const pulled = (res?.contacts || []) as SyncContact[];
 
       // Persist the new syncToken for next pull.
       if (res?.syncToken) {
         vApi.putSyncToken(providerKey, res.syncToken).catch(() => {});
+      }
+
+      // Removed-at-provider (§9): an incremental pull returns provider-side
+      // deletions as resourceNames. We FLAG the linked CRM contact rather than
+      // deleting it — flag on the parent contact whether the deleted record is
+      // its own provider record or one of its sub-people's. Only fires when a
+      // syncToken was in play (a full sync has no deletions to report).
+      const deletedRns = new Set<string>((res?.deleted || []) as string[]);
+      if (storedSyncToken && deletedRns.size) {
+        let flagged = 0;
+        for (const c of (contacts as Array<Record<string, unknown>>)) {
+          if (c.providerRemovedAt) continue; // already flagged
+          const ownRn = c.resourceName as string | undefined;
+          const subHit = ((c.people as Array<Record<string, unknown>> | undefined) || [])
+            .some((pp) => { const r = pp.resourceName as string | undefined; return !!r && deletedRns.has(r); });
+          if ((ownRn && deletedRns.has(ownRn)) || subHit) {
+            try { await vApi.updateContact(c.id as string, { providerRemovedAt: new Date().toISOString() }); flagged++; }
+            catch (e) { console.error('[sync] flag removed-at-provider failed', e); }
+          }
+        }
+        if (flagged) {
+          refresh();
+          if (manual) setToastMsg(`${flagged} contact${flagged > 1 ? 's' : ''} flagged "removed at provider"`);
+        }
       }
       const emails = new Set<string>(); const phones = new Set<string>(); const rns = new Set<string>();
       const addPhone = (v: unknown) => { if (v) phones.add(String(v)); };
@@ -1335,6 +1365,7 @@ export default function Contacts() {
             allTags={allTags}
             onUpdateTags={updateTagsForContact}
             onAddTag={addTag}
+            onDeleteTag={delTag}
             onQuickAction={onQuickAction}
             onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
             onDelete={(c) => setDelContact(c)}
@@ -1365,6 +1396,7 @@ export default function Contacts() {
             allTags={allTags}
             onUpdateTags={updateTagsForContact}
             onAddTag={addTag}
+            onDeleteTag={delTag}
             onQuickAction={onQuickAction}
             onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
             onDelete={(c) => setDelContact(c)}

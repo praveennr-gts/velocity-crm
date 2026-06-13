@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 // ContactsBulkBar — the dark fixed footer that appears when 1+ contacts
 // are selected in the list view. The bar layout is ported verbatim from
 // crm/js/contacts-page.jsx (ContactsBulkBar, line 1185): count badge +

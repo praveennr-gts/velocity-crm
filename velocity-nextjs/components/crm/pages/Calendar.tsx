@@ -13,21 +13,53 @@
 //
 // Data comes from the same useContactsData() hook the Contacts page uses, so
 // the source of truth is identical to the rest of the app.
-import { useState, useMemo, type CSSProperties } from 'react';
+//
+// Provider sync: on mount (throttled to one pull per 5 minutes across
+// navigations) the connected Google/Outlook calendar is imported into the
+// activities table via pullProviderCalendar, then the shared query refreshes
+// — so this view shows real provider events matched to contacts.
+import { useEffect, useState, useMemo, type CSSProperties } from 'react';
 import { useRouter } from "next/navigation";
+import { useQueryClient } from '@tanstack/react-query';
 import { Ic } from '@/components/crm/Ic';
 import { TXTSUB, TXTNAME } from '@/lib/crm/constants';
+import { pullProviderCalendar } from '@/lib/crm/calendarSync';
+import { providerConnected } from '@/lib/crm/providerClient';
 import { useContactsData } from './Contacts';
 import type { ActivityRow, ContactRow } from '@/components/crm/dashboard/ScheduleSection';
 
 type TypeColor = { bg: string; dot: string; text: string };
 type CalEvent = ActivityRow & { contactId: string; contactName: string };
 
+const CAL_PULL_TS_KEY = 'velocity:calendar-last-pull';
+const CAL_PULL_MIN_GAP_MS = 5 * 60 * 1000;
+
 export default function Calendar() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { data } = useContactsData();
   const contacts: ContactRow[] = data?.contacts ?? [];
   const activities = data?.activities ?? {};
+
+  // Import the provider calendar once contacts are loaded (they drive the
+  // attendee-email matching), at most once per CAL_PULL_MIN_GAP_MS.
+  const contactsLoaded = contacts.length > 0;
+  useEffect(() => {
+    if (!contactsLoaded || !providerConnected()) return;
+    let last = 0;
+    try { last = parseInt(localStorage.getItem(CAL_PULL_TS_KEY) || '0', 10) || 0; } catch { /* noop */ }
+    if (Date.now() - last < CAL_PULL_MIN_GAP_MS) return;
+    try { localStorage.setItem(CAL_PULL_TS_KEY, String(Date.now())); } catch { /* noop */ }
+    let cancelled = false;
+    void pullProviderCalendar(contacts).then((r) => {
+      if (cancelled) return;
+      if (r.imported || r.updated) {
+        void queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
+      }
+    });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contactsLoaded]);
 
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

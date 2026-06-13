@@ -236,9 +236,13 @@ public class AuthController(IAuthService authService) : ControllerBase
                  ?? User.FindFirst("name")?.Value ?? "";
         var email = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
                  ?? User.FindFirst("email")?.Value ?? "";
-        var role  = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value
-                 ?? User.FindFirst("role")?.Value ?? "agent";
-        return Ok(new { id = sub, orgId, name, email, role });
+        var role           = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value
+                          ?? User.FindFirst("role")?.Value ?? "agent";
+        var idWebsiteRaw      = User.FindFirst("id_website")?.Value;
+        var idAccountGroupRaw = User.FindFirst("id_account_group")?.Value;
+        int? idWebsite      = idWebsiteRaw      != null ? int.Parse(idWebsiteRaw)      : null;
+        int? idAccountGroup = idAccountGroupRaw != null ? int.Parse(idAccountGroupRaw) : null;
+        return Ok(new { id = sub, orgId, name, email, role, idWebsite, idAccountGroup });
     }
 
     /// <summary>

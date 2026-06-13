@@ -65,6 +65,8 @@ const options: NextAuthOptions = {
                     token:                result.token,
                     orgId:                result.user.orgId,
                     role:                 result.user.role,
+                    idWebsite:            result.user.idWebsite,
+                    idAccountGroup:       result.user.idAccountGroup,
                     refreshToken:         (result as any).refreshToken ?? "",
                     accessTokenExpiresAt: (result as any).accessTokenExpiresAt ?? "",
                 };
@@ -88,6 +90,8 @@ const options: NextAuthOptions = {
                     : 0;
                 token.orgId               = (user as any).orgId;
                 token.role                = (user as any).role;
+                token.idWebsite           = (user as any).idWebsite;
+                token.idAccountGroup      = (user as any).idAccountGroup;
                 return token;
             }
 
@@ -122,11 +126,13 @@ const options: NextAuthOptions = {
         },
 
         async session({ session, token }) {
-            (session.user as any).id     = token.sub;
-            (session.user as any).token  = token.accessToken;
-            (session.user as any).orgId  = token.orgId;
-            (session.user as any).role   = token.role;
-            (session as any).error       = (token as any).error;
+            (session.user as any).id             = token.sub;
+            (session.user as any).token          = token.accessToken;
+            (session.user as any).orgId          = token.orgId;
+            (session.user as any).role           = token.role;
+            (session.user as any).idWebsite      = token.idWebsite;
+            (session.user as any).idAccountGroup = token.idAccountGroup;
+            (session as any).error               = (token as any).error;
             return session;
         },
     },

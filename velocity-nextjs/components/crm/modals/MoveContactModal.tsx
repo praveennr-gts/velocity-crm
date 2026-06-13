@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 // MoveContactModal — verbatim port of crm/js/contact-form.jsx
 // MoveContactModal (lines 268-326). Renders the New Contact / Join
 // Contact flow for moving a person out of a group. Auto-collapses to a
@@ -132,7 +132,7 @@ export default function MoveContactModal({ contact, person, contacts, onClose, o
           })()}
         </div>
         <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <button disabled={!canConfirm} style={{ height: 32, width: 96, padding: 0, borderRadius: 6, border: '1px solid ' + (canConfirm ? '#d5d9e2' : '#eceef3'), background: '#fff', fontSize: 11, fontWeight: 600, color: canConfirm ? '#a0a8b8' : '#cbd5e1', cursor: canConfirm ? 'pointer' : 'not-allowed', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s', letterSpacing: '.04em', textTransform: 'uppercase', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} onMouseEnter={(e) => { if (!canConfirm) return; e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = canConfirm ? '#a0a8b8' : '#cbd5e1'; e.currentTarget.style.borderColor = canConfirm ? '#d5d9e2' : '#eceef3'; }} onClick={handleConfirm}>{isDissolve ? 'Move' : (moveMode === 'standalone' ? 'Move' : 'Join')}</button>
+          <button disabled={!canConfirm} style={{ height: 32, width: 96, padding: 0, borderRadius: 6, border: '1px solid ' + (canConfirm ? '#d4d4e8' : '#eceef3'), background: '#fff', fontSize: 11, fontWeight: 600, color: canConfirm ? '#a0a8b8' : '#cbd5e1', cursor: canConfirm ? 'pointer' : 'not-allowed', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s', letterSpacing: '.04em', textTransform: 'uppercase', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} onMouseEnter={(e) => { if (!canConfirm) return; e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = canConfirm ? '#a0a8b8' : '#cbd5e1'; e.currentTarget.style.borderColor = canConfirm ? '#d4d4e8' : '#eceef3'; }} onClick={handleConfirm}>{isDissolve ? 'Move' : (moveMode === 'standalone' ? 'Move' : 'Join')}</button>
         </div>
       </div>
     </div>

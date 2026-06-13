@@ -94,9 +94,9 @@ const UserProvider = ({ children }: { children: React.ReactNode }) => {
 		// Populate minimal userDetail from session claims.
 		store.dispatch(setUserDetail({
 			user: {
-				Name:      u.name  ?? "",
-				Email:     u.email ?? "",
-				IdWebsite: 529,
+				Name:      u.name      ?? "",
+				Email:     u.email     ?? "",
+				IdWebsite: u.idWebsite ?? 529,
 			},
 		} as any));
 

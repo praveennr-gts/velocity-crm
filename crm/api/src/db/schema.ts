@@ -77,6 +77,9 @@ export const contacts = pgTable('contacts', {
   syncSource:   jsonb('sync_source'),
   social:       text('social'),
   socialType:   text('social_type'),
+  // Set when an incremental sync observed this contact's provider record was
+  // deleted. The CRM row is kept and flagged, not deleted (§9). See 0018.
+  providerRemovedAt: timestamp('provider_removed_at', { withTimezone: true }),
   createdAt:    createdAt(),
   updatedAt:    updatedAt(),
   deletedAt:    deletedAt(),
@@ -104,6 +107,8 @@ export const people = pgTable('people', {
   social:       text('social'),
   socialType:   text('social_type'),
   resourceName: text('resource_name'),
+  // Provider-side deletion marker for this sub-person (§9). See 0018.
+  providerRemovedAt: timestamp('provider_removed_at', { withTimezone: true }),
   sortOrder:    integer('sort_order').notNull().default(0),
   createdAt:    createdAt(),
   updatedAt:    updatedAt(),

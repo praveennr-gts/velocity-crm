@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 // ClientBoard — the Client Pipeline: the agent's ACTIVE book of business.
 //
 // Columns are driven by the shared Status filter:
@@ -20,7 +20,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Ic } from './Ic';
 import { GridCard, type GridViewProps } from './GridView';
-import { ACTIVE_STATUSES } from '@/lib/crm/constants';
+import { ACTIVE_STATUSES, KANBAN_COLUMN_LIMIT } from '@/lib/crm/constants';
 import { sColor } from '@/lib/crm/helpers';
 import type { ContactRow } from './dashboard/ScheduleSection';
 
@@ -56,6 +56,36 @@ export default function ClientBoard(props: ClientBoardProps) {
   const [oc,  setOc]  = useState<string | null>(null);   // lane under cursor
   const [jd,  setJd]  = useState<string | null>(null);   // just-dropped (flash)
   const [exp, setExp] = useState<Record<string, boolean>>({});
+  // Per-column "at bottom": each lane's Load-More chevron fades in only when that
+  // column is scrolled to its bottom — matches the Sync board / col-1 rail tab.
+  // Keyed by lane via data-col on each .kb-cards; the inline onScroll keeps it
+  // live, this layout effect (re)initialises on every render (guarded, no-op
+  // unless the value changed).
+  const [colAtBottom, setColAtBottom] = useState<Record<string, boolean>>({});
+  const checkColAtBottom = (key: string, el: HTMLElement) => { const hasScroll = el.scrollHeight > el.clientHeight + 1; const atB = !hasScroll || (el.scrollTop + el.clientHeight >= el.scrollHeight - 48); setColAtBottom((p) => (p[key] === atB ? p : { ...p, [key]: atB })); };
+  useLayoutEffect(() => { document.querySelectorAll<HTMLElement>('.kb-cards[data-col]').forEach((el) => checkColAtBottom(el.dataset.col as string, el)); });
+  // "Show more" expands a column in place — the already-visible cards must NOT
+  // jump. On expand we capture the cards' scroll offset and restore it in a
+  // layout effect after the new cards render, so the new ones simply appear
+  // below. (Columns use proximity scroll-snap, which holds the offset without
+  // force-jumping on the content resize.)
+  const pendingScrollRef = useRef<{ el: HTMLElement; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const pend = pendingScrollRef.current;
+    if (!pend || !pend.el) return;
+    pendingScrollRef.current = null;
+    const el = pend.el;
+    // Pause snap, restore the exact offset (so the new cards just append with no
+    // re-align), and resume snap on the user's NEXT real scroll — skipping the
+    // scroll our own scrollTop set fires (armed after a tick). Net: 0px shift on
+    // "show more", but normal snap-to-align returns the moment they scroll.
+    el.style.scrollSnapType = 'none';
+    el.scrollTop = pend.top;
+    let armed = false;
+    const armT = setTimeout(() => { armed = true; }, 60);
+    const onScroll = () => { if (!armed) return; el.style.scrollSnapType = ''; clearTimeout(armT); el.removeEventListener('scroll', onScroll); };
+    el.addEventListener('scroll', onScroll, { passive: true });
+  }, [exp]);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   // FLIP drop animation — same technique as the Sync Contacts board. Before a
   // drop changes a card's status (which reflows the columns), we snapshot every
@@ -132,6 +162,12 @@ export default function ClientBoard(props: ClientBoardProps) {
       const id = c.dataset.cardId as string;
       const old = prev[id];
       if (!old) return;
+      // Skip the just-dropped card: it should appear where it was dropped (with
+      // its flash), NOT fly in from its origin column. FLIP inverts each card to
+      // its OLD spot first, so animating this one makes it flash back into the
+      // source lane and slide across — reads as a wrong-direction move. The
+      // other cards still FLIP to open/close the gap.
+      if (jd && id === jd) return;
       const nw = c.getBoundingClientRect();
       const dx = old.left - nw.left;
       const dy = old.top - nw.top;
@@ -243,6 +279,9 @@ export default function ClientBoard(props: ClientBoardProps) {
       draggable
       onCardDragStart={(e) => {
         e.dataTransfer.setData('text/plain', c.id);
+        // Declare this a MOVE so the cursor shows the plain move/grab feedback
+        // instead of the browser's copy/no-drop "+box" badge.
+        e.dataTransfer.effectAllowed = 'move';
         // Native drag image = compositor-smooth (like Sync, no JS to starve).
         // Chrome fades native drag images wider than ~300px and our cards are
         // ~440px, so we snapshot a clone capped at Sync's 280px width: narrow =>
@@ -277,32 +316,51 @@ export default function ClientBoard(props: ClientBoardProps) {
   const renderReal = (lane: Lane) => {
     const isContacts = lane.kind === 'contacts';
     const st = lane.status || '';
-    const cc = isContacts ? '#94a3b8' : sColor(st);
+    // Only the active pipeline stages (New/Warm/Hot/Cold) get their status
+    // color; the non-active "holding" columns (Contacts, Closed, Inactive)
+    // share one neutral treatment so the active stages stand out.
+    const isActiveStage = !isContacts && ACTIVE.includes(st);
+    const cc = isActiveStage ? sColor(st) : '#94a3b8';
     const full = surface(groups[lane.key] || []);
     const tot = (groups[lane.key] || []).length;
     const open = exp[lane.key];
-    const vis = open ? full : full.slice(0, 15);
+    const vis = open ? full : full.slice(0, KANBAN_COLUMN_LIMIT);
     return (
-      <div key={lane.key} className="kb-col kb-col-status">
-        <div className="kb-hdr">
+      <div key={lane.key} className={'kb-col ' + (isActiveStage ? 'kb-col-status' : 'kb-col-general')}>
+        {/* Drop indicator sits centered in the gap below the header — anchored
+            to the header (which never scrolls) and painted above the scroll
+            area, so it stays visible at any scroll position. */}
+        <div className="kb-hdr" style={{ position: 'relative' }}>
           {isContacts
             ? <span style={{ color: '#94a3b8', display: 'flex' }}><Ic name="TabUser" size={13} /></span>
             : <div className="kb-hdr-dot" style={{ background: cc }} />}
-          <span className="kb-hdr-label" style={isContacts ? { color: '#64748b' } : undefined}>{isContacts ? 'Contacts' : st}</span>
+          <span className="kb-hdr-label" style={!isActiveStage ? { color: '#64748b' } : undefined}>{isContacts ? 'Contacts' : st}</span>
           <span className="kb-hdr-count" style={{ marginLeft: 'auto' }}>{tot}</span>
+          {oc === lane.key && <div style={{ position: 'absolute', left: 10, right: 10, top: '100%', marginTop: '3.5px', height: 3, borderRadius: 2, background: cc, zIndex: 5, pointerEvents: 'none' }} />}
         </div>
         <div className="kb-cards"
-             onDragOver={(e) => { e.preventDefault(); setOc(lane.key); }}
+             data-col={lane.key}
+             onScroll={(e) => checkColAtBottom(lane.key, e.currentTarget)}
+             onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOc(lane.key); }}
              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOc(null); }}
              onDrop={(e) => dropTo(isContacts ? 'None' : st, e)}>
-          <div className={'kb-drop-line' + (oc === lane.key ? ' visible' : '')} style={{ background: cc }} />
           {vis.length === 0 && !did ? (
             <div style={{ padding: 20, textAlign: 'center', fontSize: 11, color: '#c0c8d0' }}>{searching ? 'No matches' : 'No contacts'}</div>
           ) : vis.map(renderCard)}
-          {tot > 15 && !open && (
-            <button onClick={() => setExp((p) => ({ ...p, [lane.key]: true }))} style={{ background: 'none', border: 'none', color: 'var(--primary)', fontSize: 11, fontWeight: 600, cursor: 'pointer', padding: 8, width: '100%' }}>Show {tot - 15} more</button>
-          )}
         </div>
+        {/* Load-more footer pinned at the column bottom (outside .kb-cards),
+            blended with the column background, chevron in the lane color, fading
+            in only when scrolled to the bottom — same as the Sync board. The
+            strip is ALWAYS rendered (even when there's nothing more) so every
+            column reserves the same height and their card areas stay aligned;
+            the chevron/hover/click only activate on columns that have more. */}
+        {(() => {
+          const more = tot > KANBAN_COLUMN_LIMIT && !open;
+          const show = more && (colAtBottom[lane.key] ?? true);
+          return (
+            <button onClick={more ? (e) => { const cards = (e.currentTarget as HTMLElement).closest('.kb-col')?.querySelector('.kb-cards') as HTMLElement | null; if (cards) pendingScrollRef.current = { el: cards, top: cards.scrollTop }; setExp((p) => ({ ...p, [lane.key]: true })); } : undefined} aria-label={more ? 'Show ' + (tot - KANBAN_COLUMN_LIMIT) + ' more' : undefined} aria-hidden={!more} tabIndex={more ? 0 : -1} className="kb-loadmore-tab" style={{ background: 'transparent', color: cc, opacity: show ? 1 : 0, pointerEvents: show ? 'auto' : 'none', cursor: more ? 'pointer' : 'default', transition: 'opacity .25s, background .15s' }} onMouseEnter={more ? (e) => { e.currentTarget.style.background = 'color-mix(in srgb, ' + cc + ' 12%, transparent)'; } : undefined} onMouseLeave={more ? (e) => { e.currentTarget.style.background = 'transparent'; } : undefined}><Ic name="ChevronDown" size={14} /></button>
+          );
+        })()}
       </div>
     );
   };
@@ -316,7 +374,7 @@ export default function ClientBoard(props: ClientBoardProps) {
       <div key={st} className={'kb-col kb-col-ghost' + (oc === st ? ' kb-ghost-over' : '')}
            title={`Show ${st}`}
            onClick={() => reveal(st)}
-           onDragOver={(e) => { e.preventDefault(); setOc(st); }}
+           onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOc(st); }}
            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOc(null); }}
            onDrop={(e) => dropGhost(st, e)}>
         <div className="kb-hdr">
@@ -339,7 +397,14 @@ export default function ClientBoard(props: ClientBoardProps) {
   const fillers = Math.max(0, fillCount - lanes.length);
 
   return (
-    <div ref={wrapRef} className="kb-wrap kb-pipeline">
+    <div ref={wrapRef} className="kb-wrap kb-pipeline"
+         // Make the whole board (incl. the gaps between columns) a valid MOVE
+         // target while dragging a card, so the cursor never flips to the 🚫
+         // cancel/"+box" badge between lanes. Real drops are still handled by
+         // each column; a drop in a gap is a harmless no-op (card stays).
+         onDragEnter={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+         onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+         onDrop={(e) => { e.preventDefault(); }}>
       {lanes.map((lane) => (lane.kind === 'ghost' ? renderGhost(lane) : renderReal(lane)))}
       {Array.from({ length: fillers }).map((_, i) => (
         <div key={'filler-' + i} className="kb-col kb-col-filler" aria-hidden="true">
