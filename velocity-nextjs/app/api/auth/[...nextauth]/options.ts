@@ -11,18 +11,35 @@ import { UserAuth } from "@/services/UserAuth";
 const SESSION_MAX_AGE = 7 * 24 * 60 * 60; // 7 days
 const REFRESH_BUFFER  = 5 * 60;            // refresh when <5 min left
 
-async function refreshAccessToken(refreshToken: string) {
+interface RefreshData { accessToken: string; refreshToken: string; accessTokenExpiresAt: string; }
+type RefreshResult =
+    | { ok: true; data: RefreshData }
+    | { ok: false; transient: boolean };
+
+// Returns ok+data on success. On failure, `transient` distinguishes a
+// recoverable backend hiccup (fetch threw / 5xx / 429 — e.g. the dev SSH
+// tunnel or VPN blipped) from a genuine rejection (4xx — the refresh token is
+// actually invalid). Transient failures must NOT drop the session, or a momentary
+// network blip logs the user out and unmounts the auth-gated UI (the whole nav
+// header). The bare `fetch` here previously threw on a network error, which
+// surfaced as a NextAuth JWT_SESSION_ERROR and killed the session.
+async function refreshAccessToken(refreshToken: string): Promise<RefreshResult> {
     const endpoint = process.env.VELOCITY_API_ENDPOINT;
-    const res = await fetch(`${endpoint}/api/auth/refresh`, {
-        method:  "POST",
-        headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ refreshToken }),
-        cache:   "no-store",
-    });
-    if (!res.ok) return null;
-    return res.json() as Promise<{
-        accessToken: string; refreshToken: string; accessTokenExpiresAt: string;
-    }>;
+    try {
+        const res = await fetch(`${endpoint}/api/auth/refresh`, {
+            method:  "POST",
+            headers: { "Content-Type": "application/json" },
+            body:    JSON.stringify({ refreshToken }),
+            cache:   "no-store",
+        });
+        if (res.ok) return { ok: true, data: (await res.json()) as RefreshData };
+        // 5xx / 429 = backend temporarily unhappy → transient. 4xx (esp. 401) =
+        // the refresh token is rejected → terminal, force re-login.
+        return { ok: false, transient: res.status >= 500 || res.status === 429 };
+    } catch {
+        // fetch threw → backend unreachable (tunnel/VPN blip). Recoverable.
+        return { ok: false, transient: true };
+    }
 }
 
 const options: NextAuthOptions = {
@@ -80,18 +97,27 @@ const options: NextAuthOptions = {
             if (expiry - now > REFRESH_BUFFER) return token;
 
             const refreshed = await refreshAccessToken(token.refreshToken as string);
-            if (!refreshed) {
-                // Refresh failed — force re-login by dropping tokens.
+            if (!refreshed.ok) {
+                if (refreshed.transient) {
+                    // Backend momentarily unreachable (tunnel/VPN blip). Keep the
+                    // current session and retry on the next callback — do NOT force
+                    // logout, which would unmount the auth-gated UI on a transient
+                    // error. The access token may be briefly stale; the API client's
+                    // own 401 handler covers the rare case it's actually expired.
+                    return token;
+                }
+                // Genuine rejection — refresh token invalid/expired. Force re-login.
                 return { ...token, accessToken: null, error: "RefreshTokenExpired" };
             }
 
             return {
                 ...token,
-                accessToken:       refreshed.accessToken,
-                refreshToken:      refreshed.refreshToken,
+                accessToken:       refreshed.data.accessToken,
+                refreshToken:      refreshed.data.refreshToken,
                 accessTokenExpiry: Math.floor(
-                    new Date(refreshed.accessTokenExpiresAt).getTime() / 1000
+                    new Date(refreshed.data.accessTokenExpiresAt).getTime() / 1000
                 ),
+                error:             undefined,
             };
         },
 
