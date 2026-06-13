@@ -346,20 +346,26 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
    redirect — it simply lands on the end frame when next painted. */
 @keyframes velLogoutOverlayIn{from{opacity:0}to{opacity:1}}
 @keyframes velLogoutCaptionIn{from{opacity:0}to{opacity:1}}
-/* Electrons orbiting the atom, then the whole mark enlarges + fades just before
-   signOut navigates ("enlarge before closing"). The dark overlay underneath
-   stays opaque the whole time, so the zoom-out never reveals the app behind. */
-@keyframes velLogoutOrbit{to{transform:translate(-50%,-50%) rotate(360deg)}}
-@keyframes velLogoutEnlarge{from{transform:scale(1);opacity:1}to{transform:scale(1.6);opacity:0}}
+/* Atom comes alive: each of the three orbital rings is an independent SVG group
+   that precesses at its own speed/direction in its own brand color, so the mark
+   feels like a living atom. Then the whole stage (atom + wordmark) enlarges and
+   fades just before signOut navigates. The dark overlay underneath stays opaque
+   throughout, so the zoom-out never reveals the app behind it. */
+@keyframes velRingA{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes velRingB{from{transform:rotate(60deg)}to{transform:rotate(420deg)}}
+@keyframes velRingC{from{transform:rotate(120deg)}to{transform:rotate(480deg)}}
+@keyframes velNucPulse{0%,100%{opacity:.8;transform:scale(.92)}50%{opacity:1;transform:scale(1.08)}}
+@keyframes velLogoutEnlarge{from{transform:scale(1);opacity:1}to{transform:scale(2.2);opacity:0}}
 .vel-logout-overlay{animation:velLogoutOverlayIn .4s ease forwards}
 .vel-logout-caption{opacity:0;animation:velLogoutCaptionIn .5s ease .15s forwards}
-.vel-logout-atomwrap{position:relative;display:inline-block}
-.vel-logout-stage{animation:velLogoutEnlarge .5s cubic-bezier(.5,0,.75,0) .95s forwards}
-/* Orbit ring centered on the atom (left side of the wordmark PNG). `left` is a
-   percentage of the logo width — nudge it if the ring isn't dead-centered on
-   the atom. Two electrons (brand cyan + indigo) sit 180° apart and spin. */
-.vel-logout-orbit{position:absolute;top:50%;left:10.5%;width:86px;height:86px;transform:translate(-50%,-50%);pointer-events:none;animation:velLogoutOrbit 1.4s linear infinite}
-.vel-logout-orbit::before{content:"";position:absolute;top:50%;left:50%;width:9px;height:9px;border-radius:50%;background:#7fd8ff;transform:translate(-50%,-50%) translateY(-43px);box-shadow:0 0 12px rgba(127,216,255,.95),0 0 5px rgba(255,255,255,.9)}
-.vel-logout-orbit::after{content:"";position:absolute;top:50%;left:50%;width:7px;height:7px;border-radius:50%;background:#5a52e0;transform:translate(-50%,-50%) translateY(43px);box-shadow:0 0 10px rgba(90,82,224,.9)}
+.vel-logout-stage{display:flex;flex-direction:column;align-items:center;gap:22px;animation:velLogoutEnlarge .55s cubic-bezier(.5,0,.75,0) 1s forwards}
+/* Each ring group rotates around the shared atom centre (transform-box:fill-box
+   makes transform-origin:center resolve to the ring's own centre, which is the
+   atom centre). Different durations + one reversed = lively precession. */
+.vel-atom .vr{transform-box:fill-box;transform-origin:center}
+.vel-atom .vr1{animation:velRingA 2.6s linear infinite}
+.vel-atom .vr2{animation:velRingB 3.4s linear infinite}
+.vel-atom .vr3{animation:velRingC 2.1s linear infinite reverse}
+.vel-atom .vnuc{transform-box:fill-box;transform-origin:center;animation:velNucPulse 2s ease-in-out infinite}
 @keyframes velLoginReveal{from{opacity:1}to{opacity:0}}
 .vel-login-reveal{animation:velLoginReveal .55s ease forwards}

@@ -267,10 +267,18 @@ export default function TopNav() {
           }}
         >
           <div className="vel-logout-stage">
-            <div className="vel-logout-atomwrap">
-              <img src="/gabriels_logowhite.png" alt="" style={{ height: 64, display: 'block' }} />
-              {/* electrons orbiting the atom — see .vel-logout-orbit in globals.css */}
-              <span className="vel-logout-orbit" />
+            {/* Brand atom rebuilt as SVG so each ring lives independently —
+                three orbital ellipses, each its own brand colour + spin
+                (see .vel-atom rules in globals.css). Tweak rx/ry for ring
+                shape and the stroke colours to taste. */}
+            <svg className="vel-atom" width="120" height="120" viewBox="0 0 120 120" fill="none">
+              <g className="vr vr1"><ellipse cx="60" cy="60" rx="52" ry="20" stroke="#5ad1f0" strokeWidth="5" /></g>
+              <g className="vr vr2"><ellipse cx="60" cy="60" rx="52" ry="20" stroke="#2f9fe0" strokeWidth="5" /></g>
+              <g className="vr vr3"><ellipse cx="60" cy="60" rx="52" ry="20" stroke="#2767b8" strokeWidth="5" /></g>
+              <circle className="vnuc" cx="60" cy="60" r="7" fill="#bfefff" />
+            </svg>
+            <div style={{ color: '#cbd5e1', fontSize: 17, fontWeight: 600, letterSpacing: '.2em', paddingLeft: '.2em' }}>
+              DIGITAL MARKETING SUITE
             </div>
           </div>
           <div className="vel-logout-caption" style={{ color: '#94a3b8', fontSize: 13, fontWeight: 500, letterSpacing: '.02em' }}>
