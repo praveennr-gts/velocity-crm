@@ -339,3 +339,16 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 @keyframes tn-user-text-gold{0%,100%{color:inherit}50%{color:#f4bd58}}
 @keyframes tn-user-stroke-gold{0%,100%{stroke:#fff;stroke-opacity:.25}50%{stroke:#f4bd58;stroke-opacity:1}}
 @keyframes tn-user-glow-gold{0%,100%{box-shadow:0 0 0 0 rgba(244,189,88,0)}50%{box-shadow:0 0 18px 6px rgba(244,189,88,.55),0 0 36px 10px rgba(244,189,88,.18)}}
+
+/* Logout transition — branded cross-dissolve with a gentle logo zoom, and the
+   receiving fade on /login. Pure CSS (no rAF/JS state) with animation-fill-mode
+   forwards so it can't get stuck mid-state if the tab is backgrounded during the
+   redirect — it simply lands on the end frame when next painted. */
+@keyframes velLogoutOverlayIn{from{opacity:0}to{opacity:1}}
+@keyframes velLogoutLogoIn{from{opacity:0;transform:scale(1)}to{opacity:1;transform:scale(1.12)}}
+@keyframes velLogoutCaptionIn{from{opacity:0}to{opacity:1}}
+.vel-logout-overlay{animation:velLogoutOverlayIn .4s ease forwards}
+.vel-logout-logo{animation:velLogoutLogoIn .6s cubic-bezier(.2,.7,.2,1) forwards}
+.vel-logout-caption{opacity:0;animation:velLogoutCaptionIn .5s ease .1s forwards}
+@keyframes velLoginReveal{from{opacity:1}to{opacity:0}}
+.vel-login-reveal{animation:velLoginReveal .55s ease forwards}

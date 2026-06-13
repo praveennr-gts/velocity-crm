@@ -1,5 +1,5 @@
 ﻿"use client";
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useQueryClient } from '@tanstack/react-query';
@@ -63,12 +63,26 @@ export default function TopNav() {
   const _searchParams = useSearchParams();
   const search = _searchParams.toString() ? "?" + _searchParams.toString() : "";
   const user = useAuth((s) => s.user);
-  const logout = useAuth((s) => s.logout);
   const queryClient = useQueryClient();
   const [hovered, setHovered] = useState<string | null>(null);
   const [userOpen, setUserOpen] = useState(false);
   const [connHover, setConnHover] = useState(false);
   const [resetting, setResetting] = useState(false);
+  // Logout transition: a branded overlay cross-dissolves in (logo zoom) and
+  // covers the screen while we sign out, so the header never visibly drops
+  // before /login appears. We deliberately do NOT clear the auth store eagerly
+  // — that nulls `user`, which makes this component return null (line ~80) and
+  // unmounts the overlay mid-transition (the flash). signOut() redirects to
+  // /login; SessionSync clears the store on the fresh load.
+  const [signingOut, setSigningOut] = useState(false);
+  useEffect(() => {
+    if (!signingOut) return;
+    // The overlay animates in via CSS (.vel-logout-* classes); after it has
+    // played, hand off to signOut() which redirects to /login (covered the
+    // whole time). setTimeout — not rAF — so it still fires if the tab blurs.
+    const t = setTimeout(() => { signOut({ callbackUrl: '/login' }); }, 700);
+    return () => clearTimeout(t);
+  }, [signingOut]);
   const userCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openUserMenu = () => { if (userCloseTimer.current) clearTimeout(userCloseTimer.current); setUserOpen(true); };
   const closeUserMenuSoon = () => { if (userCloseTimer.current) clearTimeout(userCloseTimer.current); userCloseTimer.current = setTimeout(() => setUserOpen(false), 160); };
@@ -131,6 +145,7 @@ export default function TopNav() {
   const initials = (user?.name || 'TA').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
 
   return (
+    <>
     <div className="top-nav">
       <div className="tn-logo">
         {/* Logo PNG — same asset the original app at port 8000 uses
@@ -230,12 +245,33 @@ export default function TopNav() {
                 </div>
               </>
             )}
-            <div className="tn-dd-item" onClick={() => { logout(); signOut({ callbackUrl: '/login' }); }}>
+            <div className="tn-dd-item" onClick={() => { setUserOpen(false); setSigningOut(true); }}>
               <Ic name="LogOut" size={15} /><span>Logout</span>
             </div>
           </div>
         )}
       </div>
     </div>
+
+      {/* Logout transition — branded cross-dissolve with a gentle logo zoom.
+          Covers the screen until signOut() navigates to /login, which starts
+          covered in the same #0f1720 and fades away (see app/login/page.tsx),
+          so the two halves read as one continuous dissolve. */}
+      {signingOut && (
+        <div
+          aria-hidden
+          className="vel-logout-overlay"
+          style={{
+            position: 'fixed', inset: 0, zIndex: 5000, background: '#0f1720',
+            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18,
+          }}
+        >
+          <img className="vel-logout-logo" src="/gabriels_logowhite.png" alt="" style={{ height: 48 }} />
+          <div className="vel-logout-caption" style={{ color: '#94a3b8', fontSize: 13, fontWeight: 500, letterSpacing: '.02em' }}>
+            Signing you out…
+          </div>
+        </div>
+      )}
+    </>
   );
 }
