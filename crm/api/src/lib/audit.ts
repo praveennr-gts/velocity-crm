@@ -20,7 +20,9 @@ export type AuditEntityType =
   | 'contact' | 'activity' | 'lead' | 'attachment' | 'person' | 'sync' | 'session'
   | 'contact_note' | 'task' | 'deal'
   // Social Marketing entity types (migration 0009).
-  | 'social_post' | 'social_account';
+  | 'social_post' | 'social_account'
+  // Server-side provider OAuth token store (migration 0019).
+  | 'provider_oauth_token';
 
 export interface AuditInput {
   request: FastifyRequest;

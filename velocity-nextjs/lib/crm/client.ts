@@ -49,6 +49,24 @@ async function crmFetch(path: string, init: RequestInit = {}): Promise<unknown> 
   return res.json();
 }
 
+// Same base URL + dev-header / JWT auth as crmFetch, but WITHOUT the
+// "401 → logout + redirect to /login" behavior. The Google server-side OAuth
+// endpoints return 401 to mean "no Google connection for this agent" (the UI
+// should prompt Connect) — that is NOT a CRM session failure, so it must not
+// tear down the user's login. Returns the raw Response; callers decide.
+async function crmFetchRaw(path: string, init: RequestInit = {}): Promise<Response> {
+  const token   = getToken();
+  const user    = getUser();
+  const orgId   = user?.orgId || (IS_DEV ? DEV_ORG_ID   : "");
+  const agentId = user?.id    || (IS_DEV ? DEV_AGENT_ID : "");
+  const headers: Record<string, string> = {};
+  if (init.body !== undefined && init.body !== null) headers["Content-Type"] = "application/json";
+  if (IS_DEV) { headers["X-Dev-Org-Id"] = orgId; headers["X-Dev-Agent-Id"] = agentId; }
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (init.headers) Object.assign(headers, init.headers as Record<string, string>);
+  return fetch(CRM_BASE() + path, { ...init, headers });
+}
+
 async function portfolioFetch(path: string, init: RequestInit = {}): Promise<unknown> {
   const user = useAuth.getState().user;
   if (!user) throw new Error("Portfolio API requires an authenticated user");
@@ -295,6 +313,44 @@ export const vApi = {
   getSources: () => crmFetch("/contacts/lookup/sources") as Promise<Array<{ key: string; name: string }>>,
   getTags: async (): Promise<string[]> => { const raw = await crmFetch("/contacts/lookup/tags"); const arr = Array.isArray(raw) ? raw : ((raw as { data?: unknown[]; items?: unknown[] }).data ?? (raw as { items?: unknown[] }).items ?? []); return (arr as Array<{ name?: string; key?: string }>).map((t) => t.name ?? t.key ?? "").filter(Boolean).sort(); },
   bulkUpdateStatus: async (contactIds: string[], status: string) => { await crmFetch("/contacts/bulk/status", { method: "POST", body: JSON.stringify({ contactIds, status }) }); },
+
+  // ── Google server-side OAuth (durable reconnect) ──────────────────
+  // Used by public/oauth/google-serverflow.js via the window bridge set up in
+  // store/provider.tsx. These intentionally use crmFetchRaw (no logout on 401)
+  // because a 401 from /oauth/google/token means "not connected to Google",
+  // not "CRM session expired". Gated behind VELOCITY_CONFIG.google.serverFlow.
+
+  // POST the auth code from GIS initCodeClient; backend stores the encrypted
+  // refresh token server-side and returns { connected, email } — never tokens.
+  googleExchange: async (code: string, redirectUri?: string): Promise<{ connected: boolean; email: string | null }> => {
+    const res = await crmFetchRaw("/oauth/google/exchange", {
+      method: "POST",
+      body: JSON.stringify({ code, ...(redirectUri ? { redirectUri } : {}) }),
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try { const b = await res.json() as { message?: string }; if (b?.message) msg = b.message; } catch { /* ignore */ }
+      throw new Error(msg);
+    }
+    return res.json() as Promise<{ connected: boolean; email: string | null }>;
+  },
+  // GET a valid access token (backend refreshes server-side near expiry).
+  // Returns null when there is no stored connection (401) so callers prompt
+  // Connect instead of erroring.
+  googleGetToken: async (): Promise<{ accessToken: string; expiresAt: string | null } | null> => {
+    const res = await crmFetchRaw("/oauth/google/token", { method: "GET" });
+    if (res.status === 401) return null;
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try { const b = await res.json() as { message?: string }; if (b?.message) msg = b.message; } catch { /* ignore */ }
+      throw new Error(msg);
+    }
+    return res.json() as Promise<{ accessToken: string; expiresAt: string | null }>;
+  },
+  // Revoke at Google + delete the stored row. Best-effort.
+  googleDisconnect: async (): Promise<void> => {
+    try { await crmFetchRaw("/oauth/google/token", { method: "DELETE" }); } catch { /* best-effort */ }
+  },
 };
 
 // ── vSocialApi ────────────────────────────────────────────────────────

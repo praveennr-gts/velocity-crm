@@ -61,7 +61,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
-import { encryptToken, encryptTokenOrNull } from '../lib/oauth-tokens.js';
+import { encryptToken, encryptTokenOrNull, decryptToken } from '../lib/oauth-tokens.js';
 import { issueState, consumeState } from '../lib/oauth-state.js';
 
 const META_GRAPH_VERSION = 'v21.0';
@@ -685,6 +685,255 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
     reply.type('text/html').send(html);
     return;
   });
+
+  // ═══ Google (server-side authorization-code + offline) ══════════════════
+  // Durable provider reconnect. Unlike Meta/TikTok above (full-page browser
+  // redirect → /start + /callback), Google uses the GIS popup *code* client
+  // in the browser (initCodeClient, access_type=offline, prompt=consent) and
+  // POSTs the resulting auth code here. These three endpoints are plain XHR
+  // from the authenticated CRM, so req.scope (org/agent) is populated by the
+  // normal auth middleware — no state token needed (the dev-header / JWT auth
+  // is the CSRF boundary, same as every other CRUD route).
+  //
+  //   POST   /oauth/google/exchange { code, redirectUri }
+  //          code → tokens; encrypt+store the refresh token; return {connected,email}
+  //   GET    /oauth/google/token
+  //          → { accessToken, expiresAt }; server-side refresh when near expiry
+  //   DELETE /oauth/google/token
+  //          revoke at Google + delete the row
+  //
+  // The refresh token never leaves the backend. The browser only ever sees a
+  // short-lived access token from GET /oauth/google/token. Crypto + key
+  // (OAUTH_TOKEN_KEY) are shared with social_accounts via lib/oauth-tokens.ts.
+
+  const GoogleExchangeBody = z.object({
+    code:        z.string().min(1).max(4096),
+    // initCodeClient popup ('ux_mode: popup') exchanges against the special
+    // redirect_uri "postmessage". Full-page ('ux_mode: redirect') sends the
+    // real redirect URI. Default to "postmessage" since the frontend uses the
+    // popup flow; accept an override for the redirect variant.
+    redirectUri: z.string().min(1).max(2048).optional(),
+  });
+
+  f.post('/oauth/google/exchange', { schema: { body: GoogleExchangeBody } }, async (req, reply) => {
+    if (!process.env.GOOGLE_OAUTH_CLIENT_ID || !process.env.GOOGLE_OAUTH_CLIENT_SECRET) {
+      return reply.serviceUnavailable(
+        'Google server-side OAuth is not configured. Set GOOGLE_OAUTH_CLIENT_ID + ' +
+        'GOOGLE_OAUTH_CLIENT_SECRET (and OAUTH_TOKEN_KEY) in the API environment.',
+      );
+    }
+    const { orgId, agentId } = req.scope;
+    const redirectUri = req.body.redirectUri
+      ?? process.env.GOOGLE_OAUTH_REDIRECT_URI
+      ?? 'postmessage';
+
+    // Exchange the auth code for tokens (server-to-server, with the secret).
+    let tokens: GoogleTokenResponse;
+    try {
+      tokens = await googleTokenRequest({
+        grant_type:    'authorization_code',
+        code:          req.body.code,
+        redirect_uri:  redirectUri,
+        client_id:     process.env.GOOGLE_OAUTH_CLIENT_ID,
+        client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET,
+      });
+    } catch (err: unknown) {
+      req.log.error({ err }, 'google code exchange failed');
+      const msg = err instanceof Error ? err.message : 'unknown';
+      return reply.badRequest(`Google token exchange failed: ${msg}`);
+    }
+
+    if (!tokens.access_token) {
+      return reply.badGateway('Google token exchange returned no access token.');
+    }
+
+    // Refresh token only arrives on the FIRST consent (or with prompt=consent).
+    // If Google didn't return one this time, fall back to the one already
+    // stored for this agent — don't wipe a good refresh token with NULL.
+    const existing = await db.select()
+      .from(schema.providerOauthTokens)
+      .where(and(
+        eq(schema.providerOauthTokens.agentId, agentId),
+        eq(schema.providerOauthTokens.provider, 'google'),
+      ))
+      .limit(1);
+
+    const refreshTokenEnc = tokens.refresh_token
+      ? encryptToken(tokens.refresh_token)
+      : (existing[0]?.refreshTokenEnc ?? null);
+
+    if (!refreshTokenEnc) {
+      // No new refresh token AND none stored — the code flow must re-run with
+      // prompt=consent so Google issues one. Tell the frontend to reconnect.
+      return reply.badRequest(
+        'Google did not return a refresh token and none is stored. Reconnect with ' +
+        'consent (prompt=consent) so a durable refresh token can be issued.',
+      );
+    }
+
+    const email = decodeIdTokenEmail(tokens.id_token) ?? existing[0]?.email ?? null;
+    const accessExpiresAt = tokens.expires_in
+      ? new Date(Date.now() + tokens.expires_in * 1000)
+      : null;
+
+    await db.insert(schema.providerOauthTokens).values({
+      orgId,
+      agentId,
+      provider:        'google',
+      refreshTokenEnc,
+      accessToken:     tokens.access_token,
+      accessExpiresAt,
+      scope:           tokens.scope ?? null,
+      email,
+    }).onConflictDoUpdate({
+      target: [schema.providerOauthTokens.agentId, schema.providerOauthTokens.provider],
+      set: {
+        refreshTokenEnc,
+        accessToken:     tokens.access_token,
+        accessExpiresAt,
+        scope:           tokens.scope ?? null,
+        email,
+        updatedAt:       new Date(),
+      },
+    });
+
+    await recordAudit({
+      request: req,
+      action: existing.length > 0 ? 'reconnect' : 'connect',
+      entityType: 'provider_oauth_token',
+      entityId: agentId,
+      after: { provider: 'google', email },
+      orgId,
+      agentId,
+    });
+
+    return reply.send({ connected: true, email });
+  });
+
+  // ─── Get a valid access token (refresh server-side if near expiry) ───────
+  f.get('/oauth/google/token', async (req, reply) => {
+    if (!process.env.GOOGLE_OAUTH_CLIENT_ID || !process.env.GOOGLE_OAUTH_CLIENT_SECRET) {
+      return reply.serviceUnavailable('Google server-side OAuth is not configured.');
+    }
+    const { agentId } = req.scope;
+
+    const rows = await db.select()
+      .from(schema.providerOauthTokens)
+      .where(and(
+        eq(schema.providerOauthTokens.agentId, agentId),
+        eq(schema.providerOauthTokens.provider, 'google'),
+      ))
+      .limit(1);
+    const row = rows[0];
+    if (!row) {
+      // No stored token → the frontend should prompt the user to connect.
+      return reply.unauthorized('No Google connection for this agent. Connect first.');
+    }
+
+    // Cached access token still good for >60s? Return it as-is.
+    const SKEW_MS = 60_000;
+    if (row.accessToken && row.accessExpiresAt &&
+        row.accessExpiresAt.getTime() - Date.now() > SKEW_MS) {
+      return reply.send({ accessToken: row.accessToken, expiresAt: row.accessExpiresAt.toISOString() });
+    }
+
+    // Otherwise mint a fresh one from the stored refresh token.
+    let refreshToken: string;
+    try {
+      refreshToken = decryptToken(row.refreshTokenEnc);
+    } catch (err: unknown) {
+      req.log.error({ err }, 'google refresh-token decrypt failed');
+      return reply.internalServerError('Stored Google token could not be read.');
+    }
+
+    let tokens: GoogleTokenResponse;
+    try {
+      tokens = await googleTokenRequest({
+        grant_type:    'refresh_token',
+        refresh_token: refreshToken,
+        client_id:     process.env.GOOGLE_OAUTH_CLIENT_ID,
+        client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET,
+      });
+    } catch (err: unknown) {
+      req.log.error({ err }, 'google token refresh failed');
+      const msg = err instanceof Error ? err.message : 'unknown';
+      // invalid_grant = the refresh token was revoked / expired at Google.
+      // Delete the dead row so the frontend re-prompts connect instead of
+      // retrying a token that will never work again.
+      if (/invalid_grant/i.test(msg)) {
+        await db.delete(schema.providerOauthTokens)
+          .where(eq(schema.providerOauthTokens.id, row.id));
+        return reply.unauthorized('Google connection expired. Please reconnect.');
+      }
+      return reply.badGateway(`Google token refresh failed: ${msg}`);
+    }
+
+    if (!tokens.access_token) {
+      return reply.badGateway('Google refresh returned no access token.');
+    }
+
+    const accessExpiresAt = tokens.expires_in
+      ? new Date(Date.now() + tokens.expires_in * 1000)
+      : null;
+    // A refresh response may rotate the refresh token; persist it if so.
+    const newRefreshEnc = tokens.refresh_token ? encryptToken(tokens.refresh_token) : null;
+
+    await db.update(schema.providerOauthTokens).set({
+      accessToken:     tokens.access_token,
+      accessExpiresAt,
+      ...(newRefreshEnc ? { refreshTokenEnc: newRefreshEnc } : {}),
+      ...(tokens.scope ? { scope: tokens.scope } : {}),
+      updatedAt:       new Date(),
+    }).where(eq(schema.providerOauthTokens.id, row.id));
+
+    return reply.send({
+      accessToken: tokens.access_token,
+      expiresAt:   accessExpiresAt ? accessExpiresAt.toISOString() : null,
+    });
+  });
+
+  // ─── Disconnect: revoke at Google + delete the row ───────────────────────
+  f.delete('/oauth/google/token', async (req, reply) => {
+    const { agentId } = req.scope;
+    const rows = await db.select()
+      .from(schema.providerOauthTokens)
+      .where(and(
+        eq(schema.providerOauthTokens.agentId, agentId),
+        eq(schema.providerOauthTokens.provider, 'google'),
+      ))
+      .limit(1);
+    const row = rows[0];
+    if (!row) return reply.send({ ok: true }); // already gone — idempotent
+
+    // Best-effort revoke at Google. Revoking the refresh token invalidates
+    // the whole grant. Don't fail the disconnect if the revoke call errors —
+    // the local row deletion below is what actually severs CRM access.
+    try {
+      const refreshToken = decryptToken(row.refreshTokenEnc);
+      await fetch('https://oauth2.googleapis.com/revoke', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body:    new URLSearchParams({ token: refreshToken }).toString(),
+      });
+    } catch (err: unknown) {
+      req.log.warn({ err }, 'google token revoke failed (deleting row anyway)');
+    }
+
+    await db.delete(schema.providerOauthTokens)
+      .where(eq(schema.providerOauthTokens.id, row.id));
+
+    await recordAudit({
+      request: req,
+      action: 'disconnect',
+      entityType: 'provider_oauth_token',
+      entityId: agentId,
+      before: { provider: 'google', email: row.email },
+      orgId: req.scope.orgId,
+      agentId,
+    });
+
+    return reply.send({ ok: true });
+  });
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────
@@ -983,4 +1232,65 @@ async function fetchMetaPagesWithIg(userAccessToken: string): Promise<MetaPage[]
     });
   }
   return out;
+}
+
+// ── Google OAuth helpers ───────────────────────────────────────────────────
+
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+
+/** Shape of Google's /token response (success or error). */
+interface GoogleTokenResponse {
+  access_token?:  string;
+  refresh_token?: string;
+  expires_in?:    number;
+  scope?:         string;
+  token_type?:    string;
+  id_token?:      string;
+  error?:             string;
+  error_description?: string;
+}
+
+/**
+ * POST to Google's token endpoint (form-urlencoded). Used for both the
+ * authorization_code exchange and refresh_token grants — the caller supplies
+ * the grant-specific params. Throws on a Google error or non-2xx so the route
+ * can map it to a 4xx/5xx; the refresh path inspects the message for
+ * `invalid_grant` (revoked/expired refresh token) to prune the dead row.
+ */
+async function googleTokenRequest(
+  params: Record<string, string>,
+): Promise<GoogleTokenResponse> {
+  const res = await fetch(GOOGLE_TOKEN_URL, {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body:    new URLSearchParams(params).toString(),
+  });
+  const body = (await res.json().catch(() => ({}))) as GoogleTokenResponse;
+  if (body.error) {
+    throw new Error(`${body.error}${body.error_description ? `: ${body.error_description}` : ''}`);
+  }
+  if (!res.ok) {
+    throw new Error(`Google token endpoint returned HTTP ${res.status}`);
+  }
+  return body;
+}
+
+/**
+ * Pull the `email` claim out of a Google id_token (a JWT) without verifying
+ * the signature — the token came straight from Google's token endpoint over
+ * TLS in the same request, so it's trusted by transport. Used only for a
+ * display/dedup label; never for an authorization decision. Returns null if
+ * the token is absent or unparseable.
+ */
+function decodeIdTokenEmail(idToken: string | undefined): string | null {
+  if (!idToken) return null;
+  const parts = idToken.split('.');
+  if (parts.length < 2) return null;
+  try {
+    const json = Buffer.from(parts[1]!, 'base64url').toString('utf8');
+    const claims = JSON.parse(json) as { email?: string };
+    return typeof claims.email === 'string' ? claims.email : null;
+  } catch {
+    return null;
+  }
 }

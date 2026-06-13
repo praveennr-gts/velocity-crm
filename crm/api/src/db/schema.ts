@@ -179,6 +179,25 @@ export const contactSyncTokens = pgTable('contact_sync_tokens', {
   updatedAt:  timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Server-side OAuth refresh-token store (authorization-code + offline flow).
+// One row per (agent, provider). refreshTokenEnc is AES-256-GCM ciphertext
+// (lib/oauth-tokens.ts) and is never returned to the browser — see
+// routes/oauth.ts (/oauth/google/exchange|token). Mirrors
+// db/migrations/0019_provider_oauth_tokens.sql.
+export const providerOauthTokens = pgTable('provider_oauth_tokens', {
+  id:              uuid('id').primaryKey().defaultRandom(),
+  orgId:           uuid('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+  agentId:         uuid('agent_id').notNull().references(() => agents.id, { onDelete: 'cascade' }),
+  provider:        text('provider').notNull(),
+  refreshTokenEnc: text('refresh_token_enc').notNull(),
+  accessToken:     text('access_token'),
+  accessExpiresAt: timestamp('access_expires_at', { withTimezone: true }),
+  scope:           text('scope'),
+  email:           text('email'),
+  createdAt:       timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt:       timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const auditEvents = pgTable('audit_events', {
   id:           uuid('id').primaryKey().defaultRandom(),
   orgId:        uuid('org_id').notNull(),
@@ -399,3 +418,5 @@ export type SocialPost = typeof socialPosts.$inferSelect;
 export type NewSocialPost = typeof socialPosts.$inferInsert;
 export type SocialPostPublish = typeof socialPostPublishes.$inferSelect;
 export type NewSocialPostPublish = typeof socialPostPublishes.$inferInsert;
+export type ProviderOauthToken = typeof providerOauthTokens.$inferSelect;
+export type NewProviderOauthToken = typeof providerOauthTokens.$inferInsert;

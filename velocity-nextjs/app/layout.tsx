@@ -66,6 +66,7 @@ export default async function RootLayout({
 			<Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" />
 			<Script src="https://apis.google.com/js/api.js" strategy="afterInteractive" />
 			<Script src="/oauth/config.js" strategy="afterInteractive" />
+			<Script src="/oauth/google-serverflow.js" strategy="afterInteractive" />
 			<Script src="/oauth/gmail.js" strategy="afterInteractive" />
 			<Script src="/oauth/outlook.js" strategy="afterInteractive" />
 			<Script src="/oauth/google-calendar.js" strategy="afterInteractive" />

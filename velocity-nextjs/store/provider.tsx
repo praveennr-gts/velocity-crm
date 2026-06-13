@@ -14,6 +14,22 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import ConnectProviderModal, { type ProviderKey } from '@/components/crm/ConnectProviderModal';
 import { useAuth } from '@/store/crm-auth';
+import { vApi } from '@/lib/crm/client';
+
+// Bridge consumed by public/oauth/google-serverflow.js (a plain script outside
+// the Next module graph). It needs authenticated access to the CRM API; vApi
+// already encapsulates the base URL + dev-header / JWT auth, so we expose just
+// the three Google OAuth calls on window. Only active when the server flow is
+// enabled (VELOCITY_CONFIG.google.serverFlow); inert otherwise.
+declare global {
+  interface Window {
+    __velocityGoogleOAuth?: {
+      exchange: (code: string, redirectUri?: string) => Promise<{ connected: boolean; email: string | null }>;
+      getToken: () => Promise<{ accessToken: string; expiresAt: string | null } | null>;
+      disconnect: () => Promise<void>;
+    };
+  }
+}
 
 export interface EmailUser { provider: ProviderKey; username?: string; warning?: string; }
 
@@ -66,6 +82,12 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   const [emailUser, setEmailUser] = useState<EmailUser | null>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    // Install the Google OAuth bridge for the public server-flow script.
+    window.__velocityGoogleOAuth = {
+      exchange: (code, redirectUri) => vApi.googleExchange(code, redirectUri),
+      getToken: () => vApi.googleGetToken(),
+      disconnect: () => vApi.googleDisconnect(),
+    };
     try {
       const prov = localStorage.getItem(LS_PROVIDER);
       const disc = localStorage.getItem(LS_DISCONNECTED);
