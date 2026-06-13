@@ -24,14 +24,19 @@
 //  • Attachments grid (upload + remove)
 //  • Signature insertion (the AGENT_SIG buildSigHtml flow)
 //  • Reply-mode collapsible "Original Message" preview
-//  • Real emailProvider.sendEmail (gmail/outlook bridge) — for
-//    now Send just logs the activity locally
 //  • Multi-person submenu in the header (when a contact has
 //    multiple people, the user picks which one(s) to email)
+//
+// Send is REAL when a provider is connected: emailProvider.sendEmail
+// (Gmail/Outlook) delivers the message, then the Email activity is
+// logged with the provider message id (externalId) + source. With no
+// provider connected, Send falls back to logging the activity only
+// (the original local-log behavior).
 
 import { useEffect, useState } from 'react';
 import { Ic } from '../Ic';
 import { TXTSUB } from '@/lib/crm/constants';
+import { getEmailProvider, providerConnected, providerSource } from '@/lib/crm/providerClient';
 
 export interface EmailActivityRecord {
   id: string;
@@ -46,7 +51,12 @@ export interface EmailActivityRecord {
   l: '';
   subject: string;
   m: string;
-  invitees?: string[];   // future use — Cc'd recipients
+  // Cc'd recipients — API invitee shape ({email, name?, source?}); the
+  // activities route rejects bare strings.
+  invitees?: Array<{ email: string; name?: string; source?: string }>;
+  externalId?: string;   // provider message id when actually sent
+  source?: 'gmail' | 'outlook';
+  direction?: 'outbound';
 }
 
 export interface EmailComposerProps {
@@ -87,6 +97,8 @@ export default function EmailComposer({
   const [cc, setCc]             = useState('');
   const [subject, setSubject]   = useState(replySubject || '');
   const [body, setBody]         = useState('');
+  const [sending, setSending]   = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
@@ -94,7 +106,8 @@ export default function EmailComposer({
     return () => document.removeEventListener('keydown', h);
   }, [onClose]);
 
-  const doSend = () => {
+  const doSend = async () => {
+    if (sending) return;
     const now = new Date();
     const d  = now.toISOString().slice(0, 10);
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -112,7 +125,41 @@ export default function EmailComposer({
       subject: subject.trim(),
       m: body.trim().slice(0, 200) || 'Email sent',
     };
-    if (cc.trim()) rec.invitees = cc.split(',').map((s) => s.trim()).filter(Boolean);
+    if (cc.trim()) {
+      rec.invitees = cc.split(',').map((s) => s.trim()).filter(Boolean)
+        .filter((e) => /\S+@\S+\.\S+/.test(e))
+        .map((email) => ({ email, source: 'cc' }));
+      if (!rec.invitees.length) delete rec.invitees;
+    }
+
+    // Real send through the connected provider. Failure keeps the modal
+    // open with the error — we never log a "Sent" activity for an email
+    // that didn't go out.
+    if (providerConnected()) {
+      if (!to.trim()) { setSendError('Add a recipient first.'); return; }
+      setSending(true);
+      setSendError(null);
+      try {
+        const res = await getEmailProvider()?.sendEmail?.({
+          to: to.trim(),
+          cc: cc.trim() || undefined,
+          subject: subject.trim(),
+          body,
+        });
+        const msgId = (res as { id?: string } | undefined)?.id;
+        if (msgId) rec.externalId = msgId;
+        const src = providerSource();
+        if (src) rec.source = src;
+        rec.direction = 'outbound';
+      } catch (e) {
+        setSending(false);
+        const msg = e instanceof Error ? e.message : String(e);
+        setSendError(/403|insufficient|scope/i.test(msg)
+          ? 'Your connected account needs email send access — reconnect to grant it.'
+          : 'Send failed: ' + msg);
+        return;
+      }
+    }
     onLog(rec);
     onClose();
   };
@@ -244,18 +291,21 @@ export default function EmailComposer({
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           flexShrink: 0,
         }}>
-          <div style={{ fontSize: 11, color: TXTSUB, fontStyle: 'italic' }}>
-            Rich text + attachments port next; for now Send logs an Email activity.
+          <div style={{ fontSize: 11, color: sendError ? '#dc2626' : TXTSUB, fontStyle: sendError ? 'normal' : 'italic', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', paddingRight: 12 }}>
+            {sendError || (providerConnected()
+              ? 'Sends from your connected account and logs an Email activity.'
+              : 'No email account connected — Send logs an Email activity only.')}
           </div>
-          <button onClick={doSend} style={{
+          <button onClick={doSend} disabled={sending} style={{
             height: 34, padding: '0 22px', borderRadius: 6,
             border: '1px solid var(--primary)', background: 'var(--primary)',
             fontSize: 12, fontWeight: 700, color: '#fff',
-            cursor: 'pointer', letterSpacing: '.4px', textTransform: 'uppercase', transition: 'all .15s',
+            cursor: sending ? 'default' : 'pointer', opacity: sending ? 0.7 : 1,
+            letterSpacing: '.4px', textTransform: 'uppercase', transition: 'all .15s', flexShrink: 0,
           }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = '#4940c8'; e.currentTarget.style.borderColor = '#4940c8'; }}
+            onMouseEnter={(e) => { if (!sending) { e.currentTarget.style.background = '#4940c8'; e.currentTarget.style.borderColor = '#4940c8'; } }}
             onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.borderColor = 'var(--primary)'; }}
-          >Send</button>
+          >{sending ? 'Sending…' : 'Send'}</button>
         </div>
       </div>
     </div>

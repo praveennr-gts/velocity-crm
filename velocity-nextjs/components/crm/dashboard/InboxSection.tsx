@@ -51,6 +51,7 @@ import { splitInboxDateTime } from '@/lib/crm/helpers';
 import { DB_TH, DB_TD, DB_BC, ModuleCard, OverflowCell } from './primitives';
 import type { ContactRow, ActivityRow, ActivityMap } from './ScheduleSection';
 import EmailComposer, { type EmailActivityRecord } from '../modals/EmailComposer';
+import { getEmailProvider } from '@/lib/crm/providerClient';
 import ActivityModal, { type ActivityRecord } from '../modals/ActivityModal';
 
 // ── Types ──────────────────────────────────────────────────
@@ -246,8 +247,9 @@ export default function InboxSection({
           localStorage.setItem('velocity:gmail-inbox-dismissed', JSON.stringify(arr));
         }
       } catch { /* ignore quota / parse */ }
+      // Mark read at the provider so the unread state clears in Gmail too.
+      try { void getEmailProvider()?.markRead?.(victim.msgId); } catch { /* best-effort */ }
       // TODO once vRealtime is ported: window.vRealtime.markRead(...)
-      // TODO once gmail bridge is ported: window.gmailMarkRead(...)
     }
     // Mark the message read in the shared store (same key the Inbox page
     // uses) → it leaves the unread queue here AND reads as read there.
