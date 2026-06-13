@@ -480,15 +480,11 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
 
     if (before.length === 0) return reply.notFound('Contact not found');
 
+    const { providerRemovedAt: praEs, ...bodyRestEs } = body;
     const [updated] = await db.update(schema.contacts)
       .set({
-        ...body,
-        // body carries providerRemovedAt as an ISO string (or null); the
-        // column is a timestamp, so coerce. Only override when present so a
-        // patch that doesn't touch the flag leaves it unchanged.
-        ...(body.providerRemovedAt !== undefined
-          ? { providerRemovedAt: body.providerRemovedAt ? new Date(body.providerRemovedAt) : null }
-          : {}),
+        ...bodyRestEs,
+        ...(praEs !== undefined ? { providerRemovedAt: praEs ? new Date(praEs) : null } : {}),
         updatedAt: new Date(),
       })
       .where(and(
