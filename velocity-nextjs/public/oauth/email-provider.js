@@ -86,10 +86,15 @@ const emailProvider = {
       this._user = { name: acct.name, username: acct.email, provider: "gmail" };
       localStorage.setItem("emailProvider", "gmail");
 
-      // Validate Gmail mailbox
-      const validation = await gmailValidateMailbox();
-      if (!validation.valid) {
-        this._user.warning = "Could not access Gmail inbox.";
+      // Validate Gmail mailbox — only when the active OAuth client has
+      // the gmail.readonly scope. The production (sensitive-only) client
+      // doesn't, and the call would 403 (see config.js capabilities).
+      const caps = (window.VELOCITY_CONFIG || {}).google?.capabilities;
+      if (!caps || caps.emailRead) {
+        const validation = await gmailValidateMailbox();
+        if (!validation.valid) {
+          this._user.warning = "Could not access Gmail inbox.";
+        }
       }
       return this._user;
     }
