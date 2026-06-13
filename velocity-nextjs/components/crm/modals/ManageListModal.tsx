@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 // ManageListModal — add / rename / delete entries in a small editable
 // list (contact Types, Sources, Tags, Groups). Ported verbatim from
 // crm/js/cells.jsx (ReassignDropdown line 353, ManageListModal line 373).
@@ -25,7 +25,7 @@ const TRASH = (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3" /></svg>
 );
 const CHKICON = (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+  <Ic name="Check" size={14} strokeWidth={3} />
 );
 const LOCK = (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 17a2 2 0 002-2 2 2 0 00-2-2 2 2 0 00-2 2 2 2 0 002 2m6-9a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V10a2 2 0 012-2h1V6a5 5 0 015-5 5 5 0 015 5v2h1m-6-5a3 3 0 00-3 3v2h6V6a3 3 0 00-3-3z" /></svg>
@@ -54,7 +54,7 @@ function ReassignDropdown({ value, onChange, options, singLabel }: { value: stri
           {filtered.map((item, idx, arr) => (
             <div key={item.v}>
               <div style={{ display: 'flex', alignItems: 'center', height: RH, padding: '0 ' + LP + 'px', fontSize: 12, color: '#a0a8b8', cursor: 'pointer', transition: 'background .15s' }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = ''; }} onClick={() => { onChange(item.v); setO(false); }}>{item.label}</div>
-              {idx < arr.length - 1 && <div style={{ height: 1, background: '#e8eaef' }} />}
+              {idx < arr.length - 1 && <div style={{ height: 1, background: '#e2e8f0' }} />}
             </div>
           ))}
         </div>
@@ -140,7 +140,7 @@ export default function ManageListModal({
   const HEADER_H = 49; const FOOTER_H = 52; const FULL_LIST_H = MAX_VIS * ROW_H;
   const FULL_H = HEADER_H + FULL_LIST_H + FOOTER_H;
   const FIELD_S: React.CSSProperties = { display: 'flex', alignItems: 'center', height: 32, background: '#fff', borderRadius: 5, overflow: 'hidden', border: '1px solid #d4d4e8', transition: 'border-color .3s' };
-  const ICN_S = (active: boolean): React.CSSProperties => ({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: IW, cursor: active ? 'pointer' : 'default', color: active ? '#b0b8c8' : '#d4d4e8', transition: 'color .12s', flexShrink: 0 });
+  const ICN_S = (active: boolean): React.CSSProperties => ({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: IW, cursor: active ? 'pointer' : 'default', color: active ? '#b0b8c4' : '#d4d4e8', transition: 'color .12s', flexShrink: 0 });
   const DUP_STYLE: React.CSSProperties = { position: 'relative', background: 'var(--danger)', borderRadius: 4, padding: '4px 10px', fontSize: 10, fontWeight: 600, color: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,.15)', lineHeight: 1.3 };
   const DUP_ARR_DN: React.CSSProperties = { position: 'absolute', left: '50%', transform: 'translateX(-50%)', bottom: -5, borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderTop: '5px solid var(--danger)' };
 
@@ -171,7 +171,7 @@ export default function ManageListModal({
                 // cancel icon — Escape / blur cancels, the check commits.
                 <div style={{ display: 'flex', alignItems: 'center', padding: '10px 18px', gap: IG, background: '#fff', outline: '1px solid var(--primary)', outlineOffset: '-1px', position: 'relative' }}>
                   <input value={editVal} onChange={(e) => { setEditVal(e.target.value); setDupMsg(null); }} onKeyDown={(e) => { if (e.key === 'Enter') commitEdit(item, editVal); if (e.key === 'Escape') cancelEdit(); }} onBlur={() => { setTimeout(cancelEdit, 150); }} autoFocus style={{ flex: 1, border: 'none', outline: 'none', fontSize: 12, padding: 0, background: 'transparent', color: '#334155', fontFamily: "'Open Sans',sans-serif", minWidth: 0 }} />
-                  {changed && <span style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#b0b8c8', transition: 'color .12s' }} onMouseDown={(e) => e.preventDefault()} onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c8'; }} onClick={() => commitEdit(item, editVal)}>{CHKICON}</span>}
+                  {changed && <span style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#b0b8c4', transition: 'color .12s' }} onMouseDown={(e) => e.preventDefault()} onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c4'; }} onClick={() => commitEdit(item, editVal)}>{CHKICON}</span>}
                 </div>
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', padding: '10px 18px', fontSize: 12, color: '#a0a8b8', gap: IG, transition: 'background .15s, opacity .15s', ...(editing ? { opacity: .45, pointerEvents: 'none' } : {}) }}
@@ -188,13 +188,13 @@ export default function ManageListModal({
                     // Edit + delete grouped with a tighter gap so edit sits a
                     // hair closer to delete (the row's IG gap stays for text).
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
-                      <span className="ml-ic" style={{ opacity: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#b0b8c8', transition: 'color .12s, opacity .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c8'; }} onClick={() => { setEditing(item); setEditVal(item); setDupMsg(null); cancelAdd(); }}>{PENCIL}</span>
-                      <span className="ml-ic" style={{ opacity: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#b0b8c8', transition: 'color .12s, opacity .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--danger)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c8'; }} onClick={() => { setConfirm(item); setReassignTo(''); }}>{TRASH}</span>
+                      <span className="ml-ic" style={{ opacity: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#b0b8c4', transition: 'color .12s, opacity .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c4'; }} onClick={() => { setEditing(item); setEditVal(item); setDupMsg(null); cancelAdd(); }}>{PENCIL}</span>
+                      <span className="ml-ic" style={{ opacity: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#b0b8c4', transition: 'color .12s, opacity .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--danger)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c4'; }} onClick={() => { setConfirm(item); setReassignTo(''); }}>{TRASH}</span>
                     </span>
                   )}
                 </div>
               )}
-              {idx < items.length - 1 && <div style={{ height: 1, background: '#e8eaef' }} />}
+              {idx < items.length - 1 && <div style={{ height: 1, background: '#e2e8f0' }} />}
             </div>
             );
           })}
@@ -204,7 +204,7 @@ export default function ManageListModal({
         <div style={{ borderTop: '1px solid #d4d4e8', padding: LP, background: '#e6e9f0', borderRadius: '0 0 12px 12px', position: 'relative', overflow: 'visible', transition: 'opacity .15s', ...(editing ? { opacity: .45, pointerEvents: 'none' } : {}) }}>
           <div ref={addRef} style={FIELD_S}>
             <input value={nv} onChange={(e) => { setNv(e.target.value); setDupMsg(null); }} placeholder={addFoc ? '' : placeholderText} onFocus={() => { if (!editing) setAddFoc(true); }} onBlur={() => { if (!nv) setAddFoc(false); }} onKeyDown={(e) => { if (e.key === 'Enter') doAdd(); if (e.key === 'Escape') { cancelAdd(); (e.target as HTMLInputElement).blur(); } }} disabled={!!editing} style={{ flex: 1, border: 'none', outline: 'none', fontSize: 12, padding: '0 10px', background: '#fff', color: '#334155', fontFamily: "'Open Sans',sans-serif", minWidth: 0 }} />
-            {nv.trim() && <span style={{ ...ICN_S(true), cursor: 'pointer' }} onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c8'; }} onClick={doAdd}>{ADDPLUS}</span>}
+            {nv.trim() && <span style={{ ...ICN_S(true), cursor: 'pointer' }} onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--primary)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c4'; }} onClick={doAdd}>{ADDPLUS}</span>}
           </div>
         </div>
       </div>

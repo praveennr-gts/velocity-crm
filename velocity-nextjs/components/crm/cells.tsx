@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 // Inline editable cell components — ported verbatim from crm/js/cells.jsx
 // and crm/js/ui.jsx. These are used everywhere there's a contact list:
 // dashboard's Active Clients, the Contacts list/grid/kanban, and the
@@ -35,9 +35,7 @@ const ICON_MUTE = '#b0b8c4';
 // Re-declared here (not imported) so this file is self-contained — the
 // originals live as module-scope constants in crm/js/ui.jsx.
 const CHKSVG = (
-  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" strokeWidth="3" style={{ stroke: 'var(--primary)' }}>
-    <polyline points="20 6 9 17 4 12" />
-  </svg>
+  <Ic name="Check" size={10} strokeWidth={3} style={{ color: 'var(--primary)' }} />
 );
 
 // ── FmtMulti ───────────────────────────────────────────────
@@ -180,7 +178,7 @@ export function StatusCell({
                     ? <><span style={{ display: 'inline-block', width: 12, height: 12, flexShrink: 0 }} /><span style={{ color: TXTSUB }}>None</span></>
                     : <><SDot status={s} size={12} /><span style={{ color: s === 'Inactive' ? TXTSUB : TXT }}>{s}</span></>}
                 </div>
-                {idx < arr.length - 1 && <div style={{ height: 1, background: '#e8eaef' }} />}
+                {idx < arr.length - 1 && <div style={{ height: 1, background: '#e2e8f0' }} />}
               </Fragment>
             );
           })}
@@ -246,7 +244,7 @@ export function MultiCell({
   const foot = onManageClick ? (
     <div style={{
       flexShrink: 0,
-      borderTop: '1px solid #e8eaef', background: '#f9fafb',
+      borderTop: '1px solid #e2e8f0', background: '#f9fafb',
       borderRadius: flip ? '6px 6px 0 0' : '0 0 6px 6px',
       overflow: 'hidden',
     }}>
@@ -268,7 +266,10 @@ export function MultiCell({
   return (
     <div ref={r} style={{ position: 'relative', ...(compact ? { flex: 1, minWidth: 0 } : { width: width || 130 }), ...(o ? DD_WRAP_OPEN : {}) }}>
       {compact ? (
-        <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen}>
+        // Shrink the clickable cell to its content so only the value (not the
+        // full field width) is a hotspot — the rest of the slot stays free for
+        // drag-and-drop on the pipeline cards.
+        <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen} style={{ display: 'inline-flex', width: 'auto', maxWidth: '100%' }}>
           {icon && <Ic name={icon} size={13} style={{ color: values.length ? (o ? TXTSUB : ICON_MUTE) : PH, flexShrink: 0 }} />}
           {values.length > 0
             ? <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: TXT }}><FmtMulti items={values} /></span>
@@ -314,7 +315,7 @@ export function MultiCell({
                     fontWeight: values.includes(x) ? 600 : 400,
                   }}>{x}</span>
                 </div>
-                {idx < options.length - 1 && <div style={{ height: 1, background: '#e8eaef' }} />}
+                {idx < options.length - 1 && <div style={{ height: 1, background: '#e2e8f0' }} />}
               </Fragment>
             ))}
           </div>
@@ -375,7 +376,7 @@ export function SourceCell({
   }, [o, filtered, setO]);
   const footStyle: CSSProperties = {
     flexShrink: 0,
-    borderTop: '1px solid #e8eaef', background: '#f9fafb',
+    borderTop: '1px solid #e2e8f0', background: '#f9fafb',
     borderRadius: flip ? '6px 6px 0 0' : '0 0 6px 6px',
     overflow: 'hidden',
   };
@@ -396,11 +397,12 @@ export function SourceCell({
   return (
     <div ref={r} style={{ position: 'relative', ...(compact ? { flex: 1, minWidth: 0 } : { width: width || 140 }), ...(o ? DD_WRAP_OPEN : {}) }}>
       {compact ? (
-        <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen}>
+        // Shrink the clickable cell to its content (see MultiCell note above).
+        <div className={'st-cell' + (o ? (flip ? ' st-open-up' : ' st-open') : '')} onClick={doOpen} style={{ display: 'inline-flex', width: 'auto', maxWidth: '100%' }}>
           {icon && <Ic name={icon} size={12} style={{ color: value ? (o ? TXTSUB : ICON_MUTE) : PH, flexShrink: 0 }} />}
           {value
-            ? <span style={{ flex: 1, fontSize: 12, color: TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
-            : <span style={{ flex: 1, fontSize: 12, color: PH, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{placeholder}</span>}
+            ? <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+            : <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: PH, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{placeholder}</span>}
           <span className="arr" style={{ color: '#94a3b8', flexShrink: 0, display: 'inline-flex' }}><Ic name="ChevronDown" size={12} /></span>
         </div>
       ) : (
@@ -430,7 +432,7 @@ export function SourceCell({
                        onClick={() => { onUpdate(isNone ? '' : s); setO(false); }}>
                     <span style={{ color: isNone ? TXTSUB : TXT }}>{s}</span>
                   </div>
-                  {idx < filtered.length - 1 && <div style={{ height: 1, background: '#e8eaef' }} />}
+                  {idx < filtered.length - 1 && <div style={{ height: 1, background: '#e2e8f0' }} />}
                 </Fragment>
               );
             })}

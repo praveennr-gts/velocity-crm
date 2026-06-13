@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 // Ic — ported verbatim from crm/js/icons.jsx. Same SVG path definitions
 // byte-for-byte; only changes are TS types + ES export instead of
 // global-scope window assignment. Components can `import { Ic } from
@@ -19,18 +19,22 @@ export type IcName =
   | 'MinusCircle' | 'Ban' | 'TwoWay' | 'Link' | 'TabUser' | 'TabList'
   | 'TabSearch' | 'TabHome' | 'TabCalendar' | 'TabCheck' | 'TabGroup' | 'TabTag'
   | 'TabNote' | 'TabCampaign' | 'TabDeals' | 'Funnel' | 'Share2' | 'Copy'
-  | 'Download' | 'Play' | 'Bookmark' | 'CheckCircle' | 'Share2Solid' | 'SearchLine';
+  | 'Download' | 'Play' | 'Bookmark' | 'CheckCircle' | 'Share2Solid' | 'SearchLine'
+  | 'Star' | 'Check' | 'PhoneSolid' | 'MessageSquare'
+  | 'MapPin' | 'Image';
 
-export function Ic({ name, size, style: s2 }: { name: IcName | string; size?: number; style?: CSSProperties }): ReactElement | null {
+export function Ic({ name, size, style: s2, strokeWidth, className }: { name: IcName | string; size?: number; style?: CSSProperties; strokeWidth?: number; className?: string }): ReactElement | null {
   const sz = size || 15;
   const base: CSSProperties = { width: sz, height: sz, flexShrink: 0, ...s2 };
-  const p = { style: base, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: '2', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  const p = { className, style: base, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: String(strokeWidth ?? 2), strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   const ic = 'var(--icon-indigo)';
   const icS: CSSProperties = { ...base, color: ic, ...s2 };
   const I: Record<string, ReactElement> = {
     Users:<svg {...p}><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>,
     UsersFilled:<svg style={base} viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M16 11c1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 3-1.34 3-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>,
     Building:<svg {...p}><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/></svg>,
+    MapPin:<svg {...p}><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>,
+    Image:<svg {...p}><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>,
     DollarSign:<svg {...p}><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>,
     CheckSquare:<svg {...p}><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>,
     Search:<svg {...p} style={icS}><circle cx="10.5" cy="10.5" r="7"/><line x1="21" y1="21" x2="15.5" y2="15.5"/></svg>,
@@ -41,6 +45,8 @@ export function Ic({ name, size, style: s2 }: { name: IcName | string; size?: nu
     Sparkles:<svg {...p}><path d="M12 3l1.9 5.8a2 2 0 001.3 1.3L21 12l-5.8 1.9a2 2 0 00-1.3 1.3L12 21l-1.9-5.8a2 2 0 00-1.3-1.3L3 12l5.8-1.9a2 2 0 001.3-1.3z"/></svg>,
     ShieldCheck:<svg {...p}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>,
     Stars:<svg style={base} viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M9 4L11.45 8.55L16 11L11.45 13.45L9 18L6.55 13.45L2 11L6.55 8.55Z"/><path d="M18 3L19.35 5.65L22 7L19.35 8.35L18 11L16.65 8.35L14 7L16.65 5.65Z"/><path d="M18.5 14L19.5 16L21.5 17L19.5 18L18.5 20L17.5 18L15.5 17L17.5 16Z"/></svg>,
+    Star:<svg style={base} viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>,
+    Check:<svg {...p}><polyline points="20 6 9 17 4 12"/></svg>,
     Bolt:<svg {...p}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>,
     Timer:<svg {...p}><circle cx="12" cy="13" r="10"/><path d="M12 7v6l3.5 2.2M9 2h6"/></svg>,
     Database:<svg {...p}><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>,
@@ -112,6 +118,8 @@ export function Ic({ name, size, style: s2 }: { name: IcName | string; size?: nu
     Play:<svg style={base} viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8 5v14l11-7z"/></svg>,
     Bookmark:<svg {...p}><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>,
     CheckCircle:<svg {...p}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>,
+    PhoneSolid:<svg style={base} viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M6.62 10.79c1.44 2.83 3.76 5.15 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>,
+    MessageSquare:<svg {...p}><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>,
   };
   return I[name] || null;
 }

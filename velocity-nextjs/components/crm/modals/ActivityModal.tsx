@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 // ActivityModal — verbatim port of crm/js/activity.jsx's ActivityModalShared
 // (Call / Tour / Meeting / Text / Task). Ported feature-complete:
 //   • Dark purple header (var(--primary)) with activity-type icon + label
@@ -52,7 +52,7 @@ export interface ActivityRecord {
 
 export interface ActivityModalProps {
   contact: { id: string; name: string; email?: string; people?: AmPerson[] };
-  action: 'call' | 'tour' | 'meeting' | 'sms' | 'task';
+  action: 'call' | 'tour' | 'meeting' | 'sms' | 'task' | 'note';
   existing?: Partial<ActivityRecord> | null;
   defaultTab?: string;
   prefillSubject?: string;
@@ -66,7 +66,7 @@ export interface ActivityModalProps {
 
 type IconKey = 'check' | 'cal' | 'nope' | 'send' | 'msg' | 'plus';
 interface ActionCfg {
-  label: 'Call' | 'Tour' | 'Meeting' | 'Text' | 'Task';
+  label: 'Call' | 'Tour' | 'Meeting' | 'Text' | 'Task' | 'Note';
   headerIc: ReactNode;
   tabs: Array<[string, string, IconKey]>;
   fields: string[];
@@ -78,6 +78,7 @@ const CFGS: Record<string, ActionCfg> = {
   meeting: { label: 'Meeting', headerIc: <ActIc type="Meeting" size={26} style={{ color: AM_IC_CLR }} />, tabs: [['Scheduled', 'Scheduled', 'cal'], ['Attended', 'Attended', 'check'], ['Cancelled', 'Cancelled', 'nope']], fields: ['date', 'time', 'location', 'duration', 'invitees', 'subject', 'message', 'attachments'], save: 'SAVE' },
   sms:     { label: 'Text',    headerIc: <ActIc type="Text" size={22} style={{ color: AM_IC_CLR }} />,    tabs: [['Sent', 'Sent', 'send'], ['Received', 'Received', 'msg'], ['Scheduled', 'Scheduled', 'cal']],          fields: ['date', 'time', 'subject', 'message'], save: 'SEND' },
   task:    { label: 'Task',    headerIc: <Ic name="CheckSquare" size={22} style={{ color: AM_IC_CLR }} />, tabs: [['New', 'New Task', 'plus'], ['Completed', 'Completed', 'check']],                                      fields: ['subject', 'date', 'time', 'message'], save: 'SAVE' },
+  note:    { label: 'Note',    headerIc: <Ic name="TabNote" size={20} style={{ color: AM_IC_CLR }} />,     tabs: [['New', 'New Note', 'plus']],                                                                           fields: ['subject', 'message'], save: 'SAVE' },
 };
 
 function deriveActivityStatus(sub: string): 'planned' | 'completed' | 'cancelled' {
@@ -115,7 +116,7 @@ function PplSubmenu({ peopleMenuRef, sortedPeople, selPeople, togglePerson, onSe
           const checked = selPeople.includes(p.id);
           const isPri = p.role === 'Primary';
           return (
-            <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px', height: 36, cursor: 'pointer', fontSize: 12, transition: 'background .1s', borderBottom: pi < arr.length - 1 ? '1px solid #e8eaef' : 'none' }} onClick={() => togglePerson(p.id)} onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
+            <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px', height: 36, cursor: 'pointer', fontSize: 12, transition: 'background .1s', borderBottom: pi < arr.length - 1 ? '1px solid #e2e8f0' : 'none' }} onClick={() => togglePerson(p.id)} onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
               <div style={{ width: 15, height: 15, borderRadius: 3, border: '1.5px solid #cbd5e1', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, background: '#fff' }}>{checked && CHKSVG2}</div>
               {isPri ? STAR_IC : <Ic name="Link" size={12} style={{ color: '#b0b8c4' }} />}
               <span style={{ color: checked ? TXTNAME : TXT, fontWeight: checked ? 600 : 400 }}>{p.name || 'Unnamed'}</span>
@@ -167,7 +168,7 @@ function AttachmentChip({ att, idx, onRemove, lastRow, fmtBytes }: { att: Attach
   const iconColor = fileTypeColor(att.name);
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 10px', borderRight: showRight ? '1px solid #d4d4e8' : 'none', borderBottom: showBottom ? '1px solid #d4d4e8' : 'none', minWidth: 0, cursor: 'pointer' }} onClick={onRemove} onMouseEnter={(e) => { const x = e.currentTarget.querySelector<HTMLElement>('.att-x'); if (x) { x.style.color = 'var(--danger)'; x.style.opacity = '1'; } }} onMouseLeave={(e) => { const x = e.currentTarget.querySelector<HTMLElement>('.att-x'); if (x) { x.style.color = '#b0b8c4'; x.style.opacity = '0'; } }}>
-      <svg width="14" height="16" viewBox="0 0 28 32" style={{ flexShrink: 0, display: 'block' }}><path d="M4 1 L18 1 L24 7 L24 31 L4 31 Z" fill="#fff" stroke="#94a3b8" strokeWidth="1.5" strokeLinejoin="round" /><path d="M18 1 L18 7 L24 7" fill="#e8eaef" stroke="#94a3b8" strokeWidth="1.5" strokeLinejoin="round" /><rect x="4" y="19" width="20" height="9" fill={iconColor} /></svg>
+      <svg width="14" height="16" viewBox="0 0 28 32" style={{ flexShrink: 0, display: 'block' }}><path d="M4 1 L18 1 L24 7 L24 31 L4 31 Z" fill="#fff" stroke="#94a3b8" strokeWidth="1.5" strokeLinejoin="round" /><path d="M18 1 L18 7 L24 7" fill="#e2e8f0" stroke="#94a3b8" strokeWidth="1.5" strokeLinejoin="round" /><rect x="4" y="19" width="20" height="9" fill={iconColor} /></svg>
       <Tip text={tipText} pos="top" delay={500} portal disabled={!over} wrapStyle={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
         <span ref={nameRef} style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11, fontWeight: 600, color: '#94a3b8' }}>{att.name}</span>
       </Tip>
@@ -183,7 +184,10 @@ export default function ActivityModal({
 }: ActivityModalProps) {
   const SP = AM_SP;
   const Z = zIndex || 1000;
-  const mkIc = (name: IconKey): ReactNode => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{name === 'check' && <polyline points="20 6 9 17 4 12" strokeWidth="2.2" />}{name === 'cal' && <><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></>}{name === 'nope' && <><circle cx="12" cy="12" r="10" /><line x1="4.93" y1="4.93" x2="19.07" y2="19.07" /></>}{name === 'send' && <><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></>}{name === 'msg' && <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />}{name === 'plus' && <><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></>}</svg>;
+  const mkIc = (name: IconKey): ReactNode => {
+    const m: Record<IconKey, string> = { check: 'Check', cal: 'Calendar', nope: 'Ban', send: 'Send', msg: 'MessageSquare', plus: 'Plus' };
+    return <Ic name={m[name]} size={13} strokeWidth={name === 'check' ? 2.2 : 2} />;
+  };
   const cfg = CFGS[action];
   const hasMulti = !!(contact.people && contact.people.length > 1);
   const sortedPeople = useMemo<AmPerson[]>(() => { if (!hasMulti) return []; const pri = contact.people!.filter((p) => p.role === 'Primary'); const rest = contact.people!.filter((p) => p.role !== 'Primary').sort((a, b) => (a.name || '').localeCompare(b.name || '')); return [...pri, ...rest]; }, [contact, hasMulti]);
@@ -195,8 +199,8 @@ export default function ActivityModal({
   const togglePerson = (pid: string) => { setSelPeople((prev) => { if (prev.includes(pid)) { if (prev.length <= 1) return prev; return prev.filter((id) => id !== pid); } return [...prev, pid]; }); };
   const displayName = (() => { if (!hasMulti) return contact.name; const first = sortedPeople.find((p) => selPeople.includes(p.id)); if (!first) return contact.name; const extra = selPeople.length - 1; return extra > 0 ? first.name + ' +' + extra : first.name; })();
   const logNames = (() => { if (!hasMulti) return contact.name; return sortedPeople.filter((p) => selPeople.includes(p.id)).map((p) => p.name).join(', ') || contact.name; })();
-  const STAR_IC = <svg width="12" height="12" viewBox="0 0 24 24" stroke="none" style={{ fill: 'var(--brand-gold)', flexShrink: 0 }}><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>;
-  const CHKSVG2 = <svg width="9" height="9" viewBox="0 0 24 24" fill="none" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: 'var(--primary)' }}><polyline points="20 6 9 17 4 12" /></svg>;
+  const STAR_IC = <Ic name="Star" size={12} style={{ color: 'var(--brand-gold)' }} />;
+  const CHKSVG2 = <Ic name="Check" size={9} strokeWidth={3.5} style={{ color: 'var(--primary)' }} />;
   const exTm = (existing && existing.dt && existing.dt.includes('T')) ? existing.dt.split('T')[1].slice(0, 5) : '';
   const nw0 = new Date(); const nowT = String(nw0.getHours()).padStart(2, '0') + ':' + String(nw0.getMinutes()).padStart(2, '0');
   const nowD = new Date().toISOString().slice(0, 10);
@@ -299,7 +303,7 @@ export default function ActivityModal({
 
   const doSave = () => {
     const actType = cfg.label;
-    const msgText = ms.trim() || (action === 'task' ? '' : 'Activity logged');
+    const msgText = ms.trim() || ((action === 'task' || action === 'note') ? '' : 'Activity logged');
     const pid = hasMulti && selPeople.length === 1 ? selPeople[0] : null;
     const parsedD = parseDateText(dtText);
     const parsedT = parseTimeText(tmText);
@@ -342,11 +346,11 @@ export default function ActivityModal({
           )}
           <div style={{ marginLeft: 'auto', cursor: 'pointer', color: 'rgba(255,255,255,.85)', display: 'flex', borderRadius: 4, padding: 2, transition: 'all .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = '#fff'; e.currentTarget.style.background = 'rgba(255,255,255,.15)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,.85)'; e.currentTarget.style.background = 'transparent'; }} onClick={onClose}><Ic name="X" size={15} /></div>
         </div>
-        {/* Tab strip */}
-        <div style={{ display: 'flex', flexShrink: 0, borderBottom: '1px solid #b0b8c4' }}>{cfg.tabs.map((t, idx) => { const a = tab === t[0]; return <div key={t[0]} onClick={() => setTabSwap(t[0])} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '13px 8px', cursor: 'pointer', fontSize: 9.5, fontWeight: a ? 700 : 600, color: a ? BC : TXTSUB, background: a ? '#ede9fe' : '#eceef2', letterSpacing: '.3px', textTransform: 'uppercase', transition: 'all .15s', borderRight: idx < cfg.tabs.length - 1 ? '1px solid #b0b8c4' : 'none', gap: 6 }} onMouseEnter={(e) => { if (!a) e.currentTarget.style.background = '#e2e5eb'; }} onMouseLeave={(e) => { if (!a) e.currentTarget.style.background = '#eceef2'; }}>{mkIc(t[2])}<span>{t[1]}</span></div>; })}</div>
+        {/* Tab strip — hidden when the action has a single tab (e.g. Note) */}
+        {cfg.tabs.length > 1 && <div style={{ display: 'flex', flexShrink: 0, borderBottom: '1px solid #b0b8c4' }}>{cfg.tabs.map((t, idx) => { const a = tab === t[0]; return <div key={t[0]} onClick={() => setTabSwap(t[0])} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '13px 8px', cursor: 'pointer', fontSize: 9.5, fontWeight: a ? 700 : 600, color: a ? BC : TXTSUB, background: a ? '#ede9fe' : '#eceef2', letterSpacing: '.3px', textTransform: 'uppercase', transition: 'all .15s', borderRight: idx < cfg.tabs.length - 1 ? '1px solid #b0b8c4' : 'none', gap: 6 }} onMouseEnter={(e) => { if (!a) e.currentTarget.style.background = '#e2e5eb'; }} onMouseLeave={(e) => { if (!a) e.currentTarget.style.background = '#eceef2'; }}>{mkIc(t[2])}<span>{t[1]}</span></div>; })}</div>}
         {/* Body */}
-        <div style={{ flex: '1 1 auto', overflow: 'auto', padding: SP, background: '#fafbfc' }}>
-          {action === 'task' && <div style={{ marginBottom: SP }}><label style={L}>Subject</label><input style={I2} value={subj} onChange={(e) => setSubj(e.target.value)} placeholder="Enter subject..." autoFocus /></div>}
+        <div style={{ flex: '1 1 auto', overflow: 'auto', padding: SP, background: '#f9fafb' }}>
+          {(action === 'task' || action === 'note') && <div style={{ marginBottom: SP }}><label style={L}>Subject</label><input style={I2} value={subj} onChange={(e) => setSubj(e.target.value)} placeholder="Enter subject..." autoFocus /></div>}
           {(hasF('date') || hasF('time')) && (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: SP, position: 'relative' }}>
               {hasF('date') && (
@@ -439,13 +443,13 @@ export default function ActivityModal({
                     <span style={{ color: '#555', flex: 1 }}>{fmtDur(dur)}</span>
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ position: 'absolute', right: 10, opacity: (durHover || durOpen) ? 1 : 0, transform: durOpen ? 'rotate(180deg)' : 'none', transition: 'opacity .15s, transform .15s', pointerEvents: 'none' }}><polyline points="6 9 12 15 18 9" /></svg>
                   </div>
-                  {durOpen && (() => { const filtered = DUR_OPTS.filter((m) => m !== dur); return <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: '#fff', border: '1px solid #d4d4e8', borderTop: 'none', borderRadius: '0 0 6px 6px', boxShadow: '0 8px 16px rgba(0,0,0,.08)', zIndex: 1000, overflow: 'hidden' }}>{filtered.map((m, idx) => <div key={m}><div onClick={() => { setDur(m); setDurOpen(false); }} style={{ padding: '9px 14px 9px 34px', fontSize: 12, color: '#555', cursor: 'pointer', transition: 'background .15s', display: 'flex', alignItems: 'center' }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>{fmtDur(m)}</div>{idx < filtered.length - 1 && <div style={{ height: 1, background: '#e8eaef' }} />}</div>)}</div>; })()}
+                  {durOpen && (() => { const filtered = DUR_OPTS.filter((m) => m !== dur); return <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: '#fff', border: '1px solid #d4d4e8', borderTop: 'none', borderRadius: '0 0 6px 6px', boxShadow: '0 8px 16px rgba(0,0,0,.08)', zIndex: 1000, overflow: 'hidden' }}>{filtered.map((m, idx) => <div key={m}><div onClick={() => { setDur(m); setDurOpen(false); }} style={{ padding: '9px 14px 9px 34px', fontSize: 12, color: '#555', cursor: 'pointer', transition: 'background .15s', display: 'flex', alignItems: 'center' }} onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }} onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>{fmtDur(m)}</div>{idx < filtered.length - 1 && <div style={{ height: 1, background: '#e2e8f0' }} />}</div>)}</div>; })()}
                 </div>
               )}
             </div>
           )}
-          {hasF('subject') && action !== 'task' && <div style={{ marginBottom: SP }}><label style={L}>Subject</label><input style={I2} value={subj} onChange={(e) => setSubj(e.target.value)} /></div>}
-          {hasF('message') && <div style={{ marginBottom: (hasF('listings') || showFu || hasF('attachments')) ? SP : 0 }}><label style={L}>Message</label><textarea style={{ ...I2, resize: 'none', minHeight: 90 }} value={ms} onChange={(e) => setMs(e.target.value)} /></div>}
+          {hasF('subject') && action !== 'task' && action !== 'note' && <div style={{ marginBottom: SP }}><label style={L}>Subject</label><input style={I2} value={subj} onChange={(e) => setSubj(e.target.value)} /></div>}
+          {hasF('message') && <div style={{ marginBottom: (hasF('listings') || showFu || hasF('attachments')) ? SP : 0 }}><label style={L}>{action === 'note' ? 'Note' : 'Message'}</label><textarea style={{ ...I2, resize: 'none', minHeight: 90 }} value={ms} onChange={(e) => setMs(e.target.value)} /></div>}
           {hasF('invitees') && (() => {
             const meetingContacts: Invitee[] = hasMulti ? sortedPeople.filter((p) => selPeople.includes(p.id)).map((p) => ({ id: p.id, name: p.name || 'Unnamed', email: p.email || '', source: 'contact' as const })) : [{ id: contact.id, name: contact.name || 'Contact', email: contact.email || '', source: 'contact' as const }];
             const addMeetingContacts = () => { setInvitees((prev) => { const next = [...prev]; meetingContacts.forEach((mc) => { if (mc.email && !next.some((x) => (x.email || '').toLowerCase() === mc.email!.toLowerCase())) { next.push(mc); } else if (!mc.email && !next.some((x) => x.id === mc.id)) { next.push(mc); } }); return next; }); };
@@ -469,7 +473,7 @@ export default function ActivityModal({
                         return (
                           <div style={{ gridColumn: 'span ' + inputSpan, display: 'flex', alignItems: 'center', gap: 4, padding: '6px 10px', borderRight: inputShowRight ? '1px solid #d4d4e8' : 'none', minWidth: 0, position: 'relative' }}>
                             <input ref={inviteeInputRef} style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', fontSize: 11, color: '#555', background: 'transparent', padding: 0, fontFamily: "'Open Sans',sans-serif" }} value={inviteeInput} placeholder={inviteeFoc ? '' : 'Enter Email'} onFocus={() => setInviteeFoc(true)} onBlur={() => setInviteeFoc(false)} onChange={(e) => setInviteeInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (valid) commit(); } }} />
-                            {valid ? <span onClick={commit} style={{ cursor: 'pointer', display: 'inline-flex', color: '#b0b8c4', flexShrink: 0, transition: 'color .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = BC; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c4'; }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span> : null}
+                            {valid ? <span onClick={commit} style={{ cursor: 'pointer', display: 'inline-flex', color: '#b0b8c4', flexShrink: 0, transition: 'color .15s' }} onMouseEnter={(e) => { e.currentTarget.style.color = BC; }} onMouseLeave={(e) => { e.currentTarget.style.color = '#b0b8c4'; }}><Ic name="Check" size={14} strokeWidth={3} /></span> : null}
                           </div>
                         );
                       })()}
@@ -479,7 +483,7 @@ export default function ActivityModal({
               </div>
             );
           })()}
-          {hasF('invitees') && hasF('attachments') && invitees.length === 0 && <div style={{ height: 1, background: '#e8eaef', marginTop: 12, marginBottom: 12 }} />}
+          {hasF('invitees') && hasF('attachments') && invitees.length === 0 && <div style={{ height: 1, background: '#e2e8f0', marginTop: 12, marginBottom: 12 }} />}
           {hasF('attachments') && (() => {
             const N = attachments.length; const lastRow = Math.floor(Math.max(0, N - 1) / 3);
             return (
@@ -503,7 +507,7 @@ export default function ActivityModal({
           {hasF('listings') && <div style={{ marginBottom: 8 }}><label style={L}>Related Listings</label><div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#fff', border: '1px solid #d4d4e8', borderRadius: 6, padding: '0 12px' }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="10.5" cy="10.5" r="7" /><line x1="21" y1="21" x2="15.5" y2="15.5" /></svg><input style={{ flex: 1, border: 'none', outline: 'none', fontSize: 13, padding: '9px 0', color: '#555', background: 'transparent' }} placeholder={lsFoc ? '' : 'Address or ID'} value={ls} onChange={(e) => setLs(e.target.value)} onFocus={() => setLsFoc(true)} onBlur={() => setLsFoc(false)} /></div></div>}
         </div>
         {/* Footer */}
-        <div style={{ borderTop: '1px solid #d4d4e8', padding: '14px 24px', display: 'flex', justifyContent: 'center', background: '#e6e9f0', flexShrink: 0, borderRadius: '0 0 12px 12px', isolation: 'isolate' }}><button onClick={doSave} style={{ height: 34, padding: '0 28px', fontSize: 11, fontWeight: 600, letterSpacing: '.04em', border: '1px solid #b0b8c4', borderRadius: 5, background: '#f8f9fb', color: '#a0a8b8', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', transition: 'all .15s', textTransform: 'uppercase' }} onMouseEnter={(e) => { e.currentTarget.style.background = BC; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = BC; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#f8f9fb'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#b0b8c4'; }}>{cfg.save}</button></div>
+        <div style={{ borderTop: '1px solid #d4d4e8', padding: '14px 24px', display: 'flex', justifyContent: 'center', background: '#e6e9f0', flexShrink: 0, borderRadius: '0 0 12px 12px', isolation: 'isolate' }}><button onClick={doSave} style={{ height: 34, padding: '0 28px', fontSize: 11, fontWeight: 600, letterSpacing: '.04em', border: '1px solid #b0b8c4', borderRadius: 5, background: '#f9fafb', color: '#a0a8b8', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', transition: 'all .15s', textTransform: 'uppercase' }} onMouseEnter={(e) => { e.currentTarget.style.background = BC; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = BC; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#f9fafb'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#b0b8c4'; }}>{cfg.save}</button></div>
       </div>
     </div>
   );

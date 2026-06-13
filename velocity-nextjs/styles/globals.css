@@ -45,7 +45,7 @@ input::placeholder,.sb input::placeholder,.multicell-input::placeholder{color:#c
 .tbtn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:30px;padding:0 12px;border-radius:5px;border:1px solid #d9dde5;background:#f9fafb;cursor:pointer;color:#64748b;font-size:12px;font-weight:600;transition:all .15s}.tbtn:hover{border-color:#e2d6b4;color:var(--brand-gold);background:#fdf8ef}.tbtn.on{background:var(--primary);border-color:var(--primary);color:#fff}
 .vbtn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:5px;border:1px solid #dde1e8;background:#f9fafb;color:#a0a8b8;cursor:pointer;transition:all .15s;flex-shrink:0}.vbtn:hover{background:#eef0ff;border-color:#a5b4fc;color:var(--primary)}.vbtn.on{background:var(--primary);border-color:var(--primary);color:#fff}.vbtn.vbtn-add:hover{background:#7c75f0;border-color:#7c75f0;color:#fff}
 .pbtn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:5px;border:1px solid #dde1e8;background:#f9fafb;cursor:pointer;color:#a0a8b8;font-size:11px;font-weight:600;transition:all .15s;flex-shrink:0}.pbtn:hover{background:#fdf8ef;border-color:#e2d6b4;color:var(--brand-gold)}.pbtn.on{background:var(--primary);border-color:var(--primary);color:#fff}.pbtn:disabled{opacity:.3;cursor:default}
-.top-nav{background:#000;display:flex;align-items:center;padding:0 32px;height:85px;flex-shrink:0;position:relative}
+.top-nav{background:#000;display:flex;align-items:center;padding:0 32px;height:85px;flex-shrink:0;position:relative;z-index:500}
 .tn-logo{position:absolute;left:32px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:10px}.tn-logo-icon{flex-shrink:0}.tn-logo-name{font-size:20px;font-weight:300;color:#fff;letter-spacing:3px;text-transform:uppercase}.tn-logo-sub{font-size:8.5px;font-weight:600;color:#8899aa;letter-spacing:1.8px;text-transform:uppercase}
 .tn-center{display:flex;align-items:center;margin:0 auto}.tn-wrap{position:relative}.tn-item{height:36px;padding:0 18px;display:inline-flex;align-items:center;font-size:11.5px;font-weight:600;color:#9aa6b8;letter-spacing:1px;text-transform:uppercase;cursor:pointer;transition:background .15s,color .15s}.tn-item:hover{background:rgba(255,255,255,.12);color:#fff}.tn-item.dd-open{background:linear-gradient(rgba(255,255,255,.12),rgba(255,255,255,.12)),#000;color:#fff;box-shadow:0 -1px 0 0 #34373d,-1px 0 0 0 #34373d,1px 0 0 0 #34373d;border-radius:0;position:relative;z-index:201}
 .tn-dd{position:absolute;top:100%;left:-1px;background:#000;border:1px solid #34373d;border-radius:0 0 6px 6px;box-shadow:0 16px 40px rgba(0,0,0,.55);z-index:200;width:max-content;overflow:hidden}.tn-dd-item{display:flex;align-items:center;gap:8px;height:37px;padding:0 24px 0 18px;font-size:12px;font-weight:500;color:#b0b8c4;cursor:pointer;transition:background .12s,color .12s;box-shadow:inset 0 -1px 0 0 #34373d}.tn-dd-item:last-child{box-shadow:none}.tn-dd-item:hover{background:rgba(255,255,255,.12);color:#fff}.tn-dd-item:hover svg{color:var(--brand-gold)}.tn-dd-item.active{color:var(--brand-gold);font-weight:600}.tn-dd-item.active:hover{background:transparent;color:var(--brand-gold)}
@@ -70,7 +70,7 @@ input::placeholder,.sb input::placeholder,.multicell-input::placeholder{color:#c
 .sw{position:relative;flex:1;min-width:0}.sb{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:6px;border:1px solid #d4d4e8;background:#fff;min-height:36px;transition:all .15s}.sb:hover,.sb:focus-within{border-color:#a5b4fc}.sb.sopen{border-bottom-left-radius:0;border-bottom-right-radius:0;border-color:#a5b4fc;border-bottom-color:#e2e8f0}.sb input{border:none;outline:none;background:transparent;font-size:13px;flex:1;min-width:0;color:#334155}
 .smenu{position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #a5b4fc;border-top:none;border-radius:0 0 6px 6px;box-shadow:0 8px 20px rgba(0,0,0,.1);z-index:100;max-height:260px;overflow:auto}.sitem{display:flex;align-items:center;gap:8px;padding:6px 12px;cursor:pointer;font-size:12px;transition:background .1s;border-bottom:1px solid #e2e8f0}.sitem:last-child{border-bottom:none}.sitem:hover{background:#f5f3ff}
 .trow td{padding:8px 14px;height:52px;box-sizing:border-box}.trow-even{background:#f9fafb}
-.nav{background:#fff}.name-cell{cursor:pointer}.cname-name:hover{color:var(--primary) !important}.name-cell.sub-hov:hover .cname{color:inherit !important}.name-cell.sub-hov:hover .nav{background:inherit}.name-cell:hover .nav{background:#f5f3ff;opacity:1}.grp-av:hover{background:#eef0ff !important;border-color:#c7d2fe !important;color:var(--primary) !important}.sel-av .sel-chk{opacity:0;transition:opacity .15s}.sel-av:hover .sel-chk,.sel-av.sel-on .sel-chk{opacity:1}.sel-av:hover .nav,.sel-av.sel-on .nav{opacity:0}.grp-trig .gt-ic{color:#b0b8c4;transition:color .15s}.grp-trig .gt-ct{color:#94a3b8;transition:color .15s}.grp-trig:hover .gt-ic,.grp-trig:hover .gt-ct,.grp-trig.is-open .gt-ic,.grp-trig.is-open .gt-ct{color:var(--primary)}@keyframes grpReveal{from{transform:translateY(-100%)}to{transform:translateY(0)}}.grp-pop{animation:grpReveal .28s cubic-bezier(.16,.84,.44,1)}
+.nav{background:#fff}.name-cell{cursor:pointer}.cname-name:hover{color:var(--primary) !important}.grid-card .gc-idblock{display:inline-block;max-width:100%;vertical-align:top}.grid-card .gc-idblock:hover .cname-name{color:var(--primary) !important}.grid-card[draggable="true"] .gc-phone{cursor:move}.grid-card.gc-grabbing,.grid-card.gc-grabbing .gc-phone{cursor:grabbing !important}.name-cell.sub-hov:hover .cname{color:inherit !important}.name-cell.sub-hov:hover .nav{background:inherit}.name-cell:hover .nav{background:#f5f3ff;opacity:1}.grp-av:hover{background:#eef0ff !important;border-color:#c7d2fe !important;color:var(--primary) !important}.sel-av .sel-chk{opacity:0;transition:opacity .15s}.sel-av:hover .sel-chk,.sel-av.sel-on .sel-chk{opacity:1}.sel-av:hover .nav,.sel-av.sel-on .nav{opacity:0}.grp-trig .gt-ic{color:#b0b8c4;transition:color .15s}.grp-trig .gt-ct{color:#94a3b8;transition:color .15s}.grp-trig:hover .gt-ic,.grp-trig:hover .gt-ct,.grp-trig.is-open .gt-ic,.grp-trig.is-open .gt-ct{color:var(--primary)}@keyframes grpReveal{from{transform:translateY(-100%)}to{transform:translateY(0)}}.grp-pop{animation:grpReveal .28s cubic-bezier(.16,.84,.44,1)}
 .tcard{border:1px solid #d4d4e8;border-radius:8px;overflow:hidden;flex-shrink:0}
 .tbl-scroll{overflow:auto}
 .tcm-list::-webkit-scrollbar{width:5px;background:transparent}.tcm-list::-webkit-scrollbar-track{background:transparent}.tcm-list::-webkit-scrollbar-thumb{background:rgba(0,0,0,.08);border-radius:3px}.tcm-list::-webkit-scrollbar-thumb:hover{background:rgba(0,0,0,.15)}
@@ -116,7 +116,10 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 /* Lane floor keeps cards readable. Ballooning when only a few real lanes are
    shown is handled by the filler columns (which pad the row out to the board
    width), so the real lanes just flex to ~one per 460px. */
-.kb-pipeline .kb-col{min-width:300px}
+.kb-pipeline .kb-col{min-width:320px}
+/* Sync board (kb-wrap, not pipeline): hold a readable column width and let
+   .kb-wrap's overflow-x scroll horizontally instead of crushing the cards. */
+.kb-wrap:not(.kb-pipeline) .kb-col{min-width:240px}
 /* Empty placeholder columns that pad the board to its full width when there
    are fewer real lanes than fit. They reuse .kb-col-status, so they look just
    like a real column (header bar + colors) but with no text, and are inert. */
@@ -150,7 +153,7 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
    user-select:none matches the Sync board's .kb-card: without it Chrome draws a
    translucent native drag image for a selectable-text element; with it the drag
    image is a solid snapshot of the card (incl. its purple :hover border). */
-.grid-card[draggable="true"]{cursor:grab;user-select:none;-webkit-user-select:none}
+.grid-card[draggable="true"]{cursor:move;user-select:none;-webkit-user-select:none}
 .grid-card[draggable="true"]:active{cursor:grabbing}
 /* Snap each card to the top so none sits half-hidden under the header — but
    keep the snap point 10px down (matching padding-top) so the gap above the
@@ -164,19 +167,58 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
    as you slide between them (no dead arrow-gap), while the centered icons keep
    the same visual spacing (28 = old 24 button + 4 gap). The .grid-card prefix
    out-specifies the generic ".grid-card .gc-actions .aicon" sizing below. */
-.grid-card .gc-actions.gc-actions-bare{gap:0;background:linear-gradient(90deg,transparent,#fff 32%);padding-left:24px}
-.grid-card .gc-actions.gc-actions-bare .aicon{width:28px;height:24px;border:none;background:transparent !important;color:#b0b8c4;border-radius:4px}
-.gc-actions.gc-actions-bare .aicon:hover{background:var(--primary) !important;border-color:var(--primary) !important;color:#fff !important;box-shadow:0 0 0 1px var(--primary) !important}
-.gc-actions.gc-actions-bare .aicon.aicon-danger:hover{background:#dc2626 !important;border-color:#dc2626 !important;color:#fff !important;box-shadow:0 0 0 1px #dc2626 !important}
+.grid-card .gc-actions.gc-actions-bare{gap:4px;background:linear-gradient(90deg,transparent,#fff 32%);padding-left:24px}
+.grid-card .gc-actions.gc-actions-bare .aicon{width:24px;height:24px;border:none;background:transparent !important;color:#a0a8b8;border-radius:5px}
+/* Tag icon rest colors match the grid footer: lighter grey when no tags, muted
+   purple when the contact has tags. */
+.grid-card .gc-actions.gc-actions-bare .aicon.aicon-tag{color:#c8cdd6}
+.grid-card .gc-actions.gc-actions-bare .aicon.has-tags{color:#a0a8b8}
+/* Keep the action cluster visible while one of its menus is open (tag/group/
+   quick-action) so the dropdown doesn't vanish when the cursor leaves the card
+   and the hover-reveal would otherwise hide it. */
+.grid-card .gc-actions.gc-actions-bare:focus-within{opacity:1 !important}
+.grid-card .gc-actions.gc-actions-bare:has(.aicon-tag-open){opacity:1 !important}
+.grid-card .gc-actions.gc-actions-bare:has(.aicon-grp-open){opacity:1 !important}
+.grid-card .gc-actions.gc-actions-bare:has(.aicon-x-open){opacity:1 !important}
+/* Pipeline select check — styled like an action icon (bare grey 14px check),
+   right-aligned on the icon row. Reveals on card hover; grey ring on its own
+   hover; filled purple + white check when selected. */
+.grid-card .gc-selcheck{opacity:0;color:#c8cdd6;transition:opacity .15s,color .12s}
+.grid-card:hover .gc-selcheck,.grid-card .gc-selcheck.on{opacity:1}
+.grid-card .gc-selcheck:hover{color:#a0a8b8}
+.grid-card .gc-selcheck .gc-selcheck-btn{border:1.5px solid transparent;transition:background .12s,border-color .12s,color .12s}
+.grid-card .gc-selcheck:hover .gc-selcheck-btn{border-color:currentColor}
+.grid-card .gc-selcheck.on .gc-selcheck-btn{background:var(--primary) !important;border-color:var(--primary) !important;color:#fff !important}
+/* Card views only: thicken the thin mobile-phone outline (1.8 attr -> 2) so it
+   reads at the same density as the neighboring data icons. List untouched. */
+.grid-card .gc-phone svg{stroke-width:2}
+/* Active Clients row uses the SAME hover treatment as the grid footer:
+   filled purple (red for delete) + white icon + 1px box-shadow grow. */
+.grid-card .gc-actions.gc-actions-bare .aicon:hover{background:var(--primary) !important;border-color:var(--primary) !important;color:#fff !important;box-shadow:0 0 0 1px var(--primary) !important}
+.grid-card .gc-actions.gc-actions-bare .aicon.aicon-danger:hover{background:#dc2626 !important;border-color:#dc2626 !important;color:#fff !important;box-shadow:0 0 0 1px #dc2626 !important}
+/* EXPERIMENT (revertable): grid footer action icons render CLEAN (no border/bg)
+   at rest, but keep the filled purple button + white icon on hover. Scoped to
+   the non-bare grid footer; dashboard/inbox .aicon boxes are untouched. The
+   Active Clients bare row gets the SAME treatment (see the bare rules above).
+   Open menu states (tag/group/quick-action) keep their active purple highlight. */
+.grid-card .gc-actions:not(.gc-actions-bare) .aicon:not(.aicon-tag-open):not(.aicon-grp-open):not(.aicon-x-open){border-color:transparent;background:transparent}
+.grid-card .gc-actions:not(.gc-actions-bare) .aicon:hover{background:var(--primary) !important;border-color:var(--primary) !important;color:#fff !important;box-shadow:0 0 0 1px var(--primary) !important}
+.grid-card .gc-actions:not(.gc-actions-bare) .aicon.aicon-danger:hover{background:#dc2626 !important;border-color:#dc2626 !important;color:#fff !important;box-shadow:0 0 0 1px #dc2626 !important}
+/* Per-glyph size nudges for the clean grid footer (button stays 24x24; edit
+   stays 13). Action + trash +1px; tag +1px shifted down .5px so its TOP stays
+   aligned with edit and the extra pixel lands at the bottom. */
+.grid-card .gc-actions:not(.gc-actions-bare) .aicon-act svg{width:14px !important;height:14px !important}
+.grid-card .gc-actions:not(.gc-actions-bare) .aicon-danger svg{width:14px !important;height:14px !important}
+.grid-card .gc-actions:not(.gc-actions-bare) .aicon-tag svg,.grid-card .gc-actions:not(.gc-actions-bare) .has-tags svg,.grid-card .gc-actions:not(.gc-actions-bare) .aicon-tag-open svg{width:14px !important;height:14px !important;transform:translateY(.5px)}
 /* Uniform glyph size + centering across the four (different) action icons.
    !important overrides the inline width/height the Ic component sets. */
-.gc-actions.gc-actions-bare .aicon svg{width:14px !important;height:14px !important;display:block;vertical-align:middle}
+.gc-actions.gc-actions-bare .aicon svg{width:13px !important;height:13px !important;display:block;vertical-align:middle}
 /* Per-glyph nudges: the tag rides a touch high; the thin-stroke Actions
    bolt and trash read a hair small next to the boxed edit + tag, so each
    gets +1px to balance the cluster optically. */
-.gc-actions.gc-actions-bare .aicon-tag svg,.gc-actions.gc-actions-bare .has-tags svg,.gc-actions.gc-actions-bare .aicon-tag-open svg{transform:translateY(1px)}
-.gc-actions.gc-actions-bare .aicon-act svg{width:15px !important;height:15px !important}
-.gc-actions.gc-actions-bare .aicon-danger svg{width:15px !important;height:15px !important}
+.gc-actions.gc-actions-bare .aicon-tag svg,.gc-actions.gc-actions-bare .has-tags svg,.gc-actions.gc-actions-bare .aicon-tag-open svg{width:14px !important;height:14px !important;transform:translateY(.5px)}
+.gc-actions.gc-actions-bare .aicon-act svg{width:14px !important;height:14px !important}
+.gc-actions.gc-actions-bare .aicon-danger svg{width:14px !important;height:14px !important}
 /* Pipeline Last Action: icon + date turn purple on hover (CSS so it can't be
    wiped by a re-render the way an imperative handler was). */
 .grid-card .gc-la:hover{color:var(--primary) !important}
@@ -220,12 +262,12 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .act-del-btn{opacity:0;transition:opacity .15s}.act-row:hover .act-del-btn{opacity:1}
 .act-msg-zone{cursor:pointer}
 .grid-card{position:relative;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:16px 16px 8px;transition:border-color .18s,box-shadow .18s;display:flex;flex-direction:column;gap:8px}.grid-card:hover{border-color:#a5b4fc;box-shadow:0 4px 16px rgba(99,102,241,.1)}
-.grid-card .gc-top{display:flex;align-items:center;gap:10px}.grid-card .gc-av{width:38px;height:38px;border-radius:50%;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#94a3b8;border:1.5px solid #e2e8f0;flex-shrink:0}.grid-card .gc-name{font-weight:600;color:#334155;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grid-card .gc-email{font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grid-card .gc-row{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#64748b}.grid-card .gc-tags{display:flex;gap:4px;flex-wrap:wrap}.grid-card .gc-tag{font-size:10px;font-weight:600;padding:2px 7px;border-radius:4px;background:#f1f5f9;color:#64748b}.grid-card .gc-actions{display:flex;align-items:center;gap:4px;flex-shrink:0;opacity:0;transition:opacity .15s}.grid-card:hover .gc-actions:not(.gc-actions-bare){opacity:1}.grid-card:hover .gc-actions-bare{opacity:1}.grid-card .gc-actions .aicon{width:24px;height:24px}.grid-card .gc-meta{display:flex;align-items:center;gap:6px;margin-top:2px}.grid-card .gc-meta>*{flex:1;min-width:0}.grid-card .gc-phone{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#64748b}.grid-card .gc-meta .st-cell{padding:7px 9px 7px 0;gap:6px}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover{border-color:transparent;background:transparent}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover *{color:var(--primary) !important}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover .arr{opacity:0}
+.grid-card .gc-top{display:flex;align-items:center;gap:10px}.grid-card .gc-av{width:38px;height:38px;border-radius:50%;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#94a3b8;border:1.5px solid #e2e8f0;flex-shrink:0}.grid-card .gc-name{font-weight:600;color:#334155;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grid-card .gc-email{font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grid-card .gc-row{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#64748b}.grid-card .gc-tags{display:flex;gap:4px;flex-wrap:wrap}.grid-card .gc-tag{font-size:10px;font-weight:600;padding:2px 7px;border-radius:4px;background:#f1f5f9;color:#64748b}.grid-card .gc-actions{display:flex;align-items:center;gap:4px;flex-shrink:0;opacity:0;transition:opacity .15s}.grid-card:hover .gc-actions:not(.gc-actions-bare){opacity:1}.grid-card:hover .gc-actions-bare{opacity:1}.grid-card .gc-actions .aicon{width:24px;height:24px}.grid-card .gc-meta{display:flex;align-items:center;gap:6px;margin-top:2px}.grid-card .gc-meta>*{flex:1;min-width:0}.grid-card .gc-phone{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#64748b;cursor:default}.grid-card .gc-meta .st-cell{padding:7px 9px 7px 0;gap:6px}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover{border-color:transparent;background:transparent}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover *{color:var(--primary) !important}.grid-card .gc-meta .st-cell:not(.st-open):not(.st-open-up):hover .arr{opacity:0}
 /* Open dropdown: extend the trigger 10px to the LEFT (into the card padding /
    gap) and add matching left padding so the icon stays put (no shift) but
    gains breathing room, and lines up with the menu rows' checkboxes (which
    also have 10px left padding). The menu is shifted left:-10 to match. */
-.grid-card .gc-meta .st-cell.st-open,.grid-card .gc-meta .st-cell.st-open-up{padding-left:10px;margin-left:-10px;width:calc(100% + 10px)}.grid-card .gc-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:-1px;padding-top:8px;border-top:1px solid #edf0f4}
+.grid-card .gc-meta .st-cell.st-open,.grid-card .gc-meta .st-cell.st-open-up{padding-left:10px;margin-left:-10px;width:calc(100% + 10px)}.grid-card .gc-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:-1px;padding-top:8px;border-top:1px solid #edf0f4;min-height:33px}
 .note-card{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;position:relative;transition:all .15s}.note-card:hover{border-color:#c7d2fe;box-shadow:0 2px 8px rgba(0,0,0,.05)}.note-card .note-date{font-size:10px;color:#94a3b8;margin-bottom:4px}.note-card .note-text{font-size:12.5px;color:#334155;line-height:1.5;white-space:pre-wrap}.note-card .note-actions{position:absolute;top:8px;right:8px;display:flex;gap:4px;opacity:0;transition:opacity .15s}.note-card:hover .note-actions{opacity:1}
 .tp-scroll::-webkit-scrollbar{width:7px}.tp-scroll::-webkit-scrollbar-track{background:#f0f0f0}.tp-scroll::-webkit-scrollbar-thumb{background:#ccc;border-radius:3px;border:2px solid #f0f0f0;border-top:none;border-bottom:none;min-height:20px}.tp-scroll::-webkit-scrollbar-thumb:hover{background:#aaa}
 .toast{position:fixed;bottom:24px;right:24px;background:#1e293b;color:#fff;padding:12px 20px;border-radius:8px;font-size:12px;font-weight:600;display:flex;align-items:center;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:2000;animation:toastIn .3s ease-out}

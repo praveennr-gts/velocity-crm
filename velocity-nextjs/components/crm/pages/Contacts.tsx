@@ -1335,6 +1335,7 @@ export default function Contacts() {
             allTags={allTags}
             onUpdateTags={updateTagsForContact}
             onAddTag={addTag}
+            onDeleteTag={delTag}
             onQuickAction={onQuickAction}
             onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
             onDelete={(c) => setDelContact(c)}
@@ -1365,6 +1366,7 @@ export default function Contacts() {
             allTags={allTags}
             onUpdateTags={updateTagsForContact}
             onAddTag={addTag}
+            onDeleteTag={delTag}
             onQuickAction={onQuickAction}
             onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
             onDelete={(c) => setDelContact(c)}

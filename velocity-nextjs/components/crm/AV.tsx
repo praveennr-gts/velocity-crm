@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 // AV — avatar circle with initials. Ported verbatim from velocity_crm.html.
 // Used in list/grid views, detail panel headers, and inbox sender rows.
 // Deterministic color per name (so "Sarah Mitchell" always renders mauve,
