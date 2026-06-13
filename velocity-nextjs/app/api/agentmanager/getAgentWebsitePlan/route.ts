@@ -1,8 +1,6 @@
-﻿import { NextResponse } from "next/server";
-// Stubbed — legacy backend removed. Replace with our .NET API when module is migrated.
+import { NextResponse } from "next/server";
+
+// getAgentWebsitePlan is skipped for now — agent website features deferred.
 export async function POST() {
-	return NextResponse.json({ success: true, data: null });
-}
-export async function GET() {
-	return NextResponse.json({ success: true, data: null });
+	return NextResponse.json({ success: false, error: "Not implemented" }, { status: 501 });
 }

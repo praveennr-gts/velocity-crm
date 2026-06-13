@@ -1,8 +1,6 @@
-﻿import { NextResponse } from "next/server";
-// Stubbed — legacy backend removed. Replace with our .NET API when module is migrated.
+import { NextResponse } from "next/server";
+
+// loginAsAgent is skipped for now — button shown in UI but no action wired.
 export async function POST() {
-	return NextResponse.json({ success: true, data: null });
-}
-export async function GET() {
-	return NextResponse.json({ success: true, data: null });
+	return NextResponse.json({ success: false, error: "Not implemented" }, { status: 501 });
 }
