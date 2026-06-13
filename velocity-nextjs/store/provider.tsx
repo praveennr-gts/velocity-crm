@@ -19,6 +19,11 @@ export interface EmailUser { provider: ProviderKey; username?: string; warning?:
 
 interface ProviderCtx {
   emailUser: EmailUser | null;
+  // False until the post-mount localStorage restore has run. Consumers that
+  // act on "not connected" (e.g. auto-opening the Connect modal) must wait for
+  // this — emailUser starts null for SSR safety, so checking it before `ready`
+  // would wrongly read a connected user as disconnected.
+  ready: boolean;
   connecting: boolean;
   justConnected: boolean;
   connect: (p: ProviderKey) => void;
@@ -52,14 +57,22 @@ const getEP = (): EmailProviderApi | undefined =>
 export function ProviderProvider({ children }: { children: ReactNode }) {
   const token = useAuth((s) => s.token);
 
-  const [emailUser, setEmailUser] = useState<EmailUser | null>(() => {
+  // SSR-safe: start null so server and first client render agree. The
+  // optimistic "already connected" value is read from localStorage AFTER mount
+  // (below) — reading it in the initializer made the server (null → not
+  // connected) differ from the client (connected), hydration-mismatching the
+  // provider chrome (the connected pill's <svg>) and forcing a full client
+  // re-render of the whole app.
+  const [emailUser, setEmailUser] = useState<EmailUser | null>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
     try {
       const prov = localStorage.getItem(LS_PROVIDER);
       const disc = localStorage.getItem(LS_DISCONNECTED);
-      if (prov && !disc) return { provider: prov as ProviderKey };
+      if (prov && !disc) setEmailUser((cur) => cur ?? { provider: prov as ProviderKey });
     } catch { /* noop */ }
-    return null;
-  });
+    setReady(true);
+  }, []);
   const [open, setOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [justConnected, setJustConnected] = useState(false);
@@ -135,7 +148,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   const openConnect = () => setOpen(true);
 
   return (
-    <Ctx.Provider value={{ emailUser, connecting, justConnected, connect, disconnect, openConnect }}>
+    <Ctx.Provider value={{ emailUser, ready, connecting, justConnected, connect, disconnect, openConnect }}>
       {children}
       {open && <ConnectProviderModal onClose={() => setOpen(false)} onConnect={connect} />}
     </Ctx.Provider>

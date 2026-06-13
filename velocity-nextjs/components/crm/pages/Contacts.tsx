@@ -583,14 +583,29 @@ export default function Contacts() {
   // ── Sync view orchestration ────────────────────────────────
   // Provider state from the shared ProviderProvider context (same instance as
   // TopNav). This is the single source of truth for connection status.
-  const { emailUser, disconnect, openConnect, connect } = useProvider();
+  const { emailUser, ready: providerReady, disconnect, openConnect, connect } = useProvider();
   const providerLabel = emailUser?.provider === 'microsoft365' ? 'Microsoft 365' : 'Google';
   // Open the Connect modal when arriving at the Sync view while disconnected.
-  useEffect(() => { if (view === 'sync' && !emailUser) openConnect(); }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [syncMode, setSyncMode] = useState<string>(() => {
-    try { const v = localStorage.getItem('syncMode'); return v && v !== 'bulk' && ['quick', 'fast', 'detailed'].includes(v) ? v : 'quick'; } catch { return 'quick'; }
-  });
-  useEffect(() => { try { if (syncMode !== 'bulk') localStorage.setItem('syncMode', syncMode); } catch { /* ignore */ } }, [syncMode]);
+  // Wait for the provider's connection state to settle (providerReady) before
+  // judging "not connected" — emailUser starts null for SSR safety, so without
+  // this gate the modal pops on first render even when you're connected.
+  useEffect(() => { if (view === 'sync' && providerReady && !emailUser) openConnect(); }, [view, providerReady, emailUser]); // eslint-disable-line react-hooks/exhaustive-deps
+  // SSR-safe default; the persisted mode is read AFTER mount (below), not in
+  // the initializer. Reading localStorage during render makes the server output
+  // ('quick') differ from the client (the stored mode), which hydration-
+  // mismatches the "Instant" control's icon and forces a full client re-render.
+  const [syncMode, setSyncMode] = useState<string>('quick');
+  const syncModeHydrated = useRef(false);
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem('syncMode');
+      if (v && v !== 'bulk' && ['quick', 'fast', 'detailed'].includes(v)) setSyncMode(v);
+    } catch { /* ignore */ }
+    syncModeHydrated.current = true;
+  }, []);
+  // Persist — but skip the first run so we don't overwrite the stored value with
+  // the default before the read-effect above has applied it.
+  useEffect(() => { if (!syncModeHydrated.current) return; try { if (syncMode !== 'bulk') localStorage.setItem('syncMode', syncMode); } catch { /* ignore */ } }, [syncMode]);
   const syncModeRef = useRef<HTMLDivElement | null>(null);
   const [syncModeOpen, setSyncModeOpen] = useDrop(syncModeRef);
   const provRef = useRef<HTMLDivElement | null>(null);

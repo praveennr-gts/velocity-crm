@@ -32,8 +32,12 @@ export default async function RootLayout({
 }) {
 	const session = await getSession();
 
+	// suppressHydrationWarning on <html>: next-themes applies the theme
+	// class/style to <html> on the client, which legitimately differs from the
+	// server — the documented way to silence the benign "Extra attributes from
+	// the server: class,style" warning.
 	return (
-		<html lang="en">
+		<html lang="en" suppressHydrationWarning>
 			<head>
 				<link rel="preconnect" href="https://fonts.googleapis.com" />
 				<link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
