@@ -94,8 +94,12 @@ CREATE TRIGGER app_user_contexts_set_updated_at
     BEFORE UPDATE ON public.app_user_contexts
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- ── 7. Create app_user_context_roles ─────────────────────────────────────────
+-- ── 7. Update app_user_context_roles (already exists from migration 0025) ────
+--    Rename user_context_id → app_user_context_id.
 
+ALTER TABLE public.app_user_context_roles RENAME COLUMN user_context_id TO app_user_context_id;
+
+-- Table already exists — CREATE TABLE IF NOT EXISTS is a no-op, kept for reference.
 CREATE TABLE IF NOT EXISTS public.app_user_context_roles (
     app_user_context_id UUID        NOT NULL REFERENCES public.app_user_contexts(id) ON DELETE CASCADE,
     role_id             INTEGER     NOT NULL REFERENCES public.roles(id) ON DELETE CASCADE,
