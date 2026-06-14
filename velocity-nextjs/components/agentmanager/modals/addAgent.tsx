@@ -306,29 +306,26 @@ const AddAgentModal = forwardRef<AddAgentModalRefHandle, ModalProps>(({onAgentUp
 
 			if (!response) {
 				store.dispatch(pushNotification({
-					title: "Image Error",
-					message: "Unsupported Image Type is used.",
+					title: "Unsupported File Type",
+					message: "Please upload a JPEG, PNG, GIF, BMP, SVG, or WebP image.",
 					type: "danger"
 				}));
 			}
 			else if (response.success) {
-				setAgentData((prevValues: any)  => {
-					return {
-						...prevValues,
-						[stateKey]: response.data[0].Url
-					};
-				});
-
+				setAgentData((prevValues: any) => ({
+					...prevValues,
+					[stateKey]: response.data[0].Url
+				}));
 				store.dispatch(pushNotification({
-					title: response.title,
-					message: response.text,
+					title: response.title || "Upload Successful",
+					message: response.text || "Image uploaded successfully.",
 					type: "success"
 				}));
 			}
 			else {
 				store.dispatch(pushNotification({
-					title: response.title,
-					message: response.text,
+					title: "Upload Failed",
+					message: response.error || response.text || "An error occurred. Please try again or contact support.",
 					type: "danger"
 				}));
 			}
