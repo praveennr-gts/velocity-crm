@@ -15,6 +15,8 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import ConnectProviderModal, { type ProviderKey } from '@/components/crm/ConnectProviderModal';
 import { useAuth } from '@/store/crm-auth';
 import { vApi } from '@/lib/crm/client';
+import { useQueryClient } from '@tanstack/react-query';
+import { runContactSync } from '@/lib/crm/contactSync';
 
 // Bridge consumed by public/oauth/google-serverflow.js (a plain script outside
 // the Next module graph). It needs authenticated access to the CRM API; vApi
@@ -72,6 +74,19 @@ const getEP = (): EmailProviderApi | undefined =>
 
 export function ProviderProvider({ children }: { children: ReactNode }) {
   const token = useAuth((s) => s.token);
+  const queryClient = useQueryClient();
+  // Kick the app-wide background contact sync when a provider connection is
+  // confirmed live (on connect OR on restore) — so CRM contacts reconcile to
+  // the provider regardless of which page the agent is on (Outlook-style),
+  // instead of only when they open the Sync view. The lib coalesces with any
+  // Sync-view run (so no double-create) and is Gmail-only today; refresh the
+  // contacts cache if anything changed.
+  const kickContactSync = (provider?: string) => {
+    const key = provider === 'microsoft365' ? 'microsoft365' : 'gmail';
+    runContactSync({ providerKey: key })
+      .then((r) => { if (r && (r.pulledEdits || r.linked || r.pushed)) queryClient.invalidateQueries({ queryKey: ['contacts'] }); })
+      .catch((e) => console.error('[provider] on-connect contact sync failed', e));
+  };
 
   // SSR-safe: start null so server and first client render agree. The
   // optimistic "already connected" value is read from localStorage AFTER mount
@@ -121,6 +136,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         if (acct && acct.provider && !localStorage.getItem(LS_DISCONNECTED)) {
           setEmailUser({ provider: acct.provider as ProviderKey, username: acct.username, warning: acct.warning });
+          kickContactSync(acct.provider); // restore confirmed live → background sync
         } else if (ep && !localStorage.getItem(LS_DISCONNECTED) && localStorage.getItem(LS_PROVIDER)) {
           // Provider session couldn't be restored — clear the stale flag.
           setEmailUser(null);
@@ -151,6 +167,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(LS_INTRO, '1');
       localStorage.removeItem(LS_DISCONNECTED);
       triggerSpin();
+      kickContactSync(name); // fresh connect → background sync, any page
     } catch (e) {
       console.error('[Provider] connect failed', e);
     } finally {

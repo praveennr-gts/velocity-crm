@@ -68,6 +68,7 @@ import { fmtD, daysSince, snapScore } from '@/lib/crm/helpers';
 import { useDrop } from '@/lib/crm/useDrop';
 import { vApi, vDotnetApi } from '@/lib/crm/client';
 import { pushActivityCreate, type CalActivityish } from '@/lib/crm/calendarSync';
+import { runContactSync } from '@/lib/crm/contactSync';
 import { useProvider } from '@/store/provider';
 import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_SYNC_CONTACTS, SEED_DISMISSED_CONTACTS, isDemoMode } from '@/lib/crm/seedData';
 import type { ContactRow, ActivityMap, ActivityRow } from '@/components/crm/dashboard/ScheduleSection';
@@ -769,193 +770,66 @@ export default function Contacts() {
   useEffect(() => { syncPulledRef.current = false; }, [emailUser]);
 
   const doSyncContacts = async (manual = false) => {
-    const ep = (window as unknown as { emailProvider?: {
-      fetchContacts?: (o: { pageSize?: number }) => Promise<{ contacts?: SyncContact[] }>;
-      isConnected?: () => boolean;
-      init?: () => Promise<unknown> | unknown;
-    } }).emailProvider;
-    if (!emailUser || !ep?.fetchContacts) return;
+    if (!emailUser) return;
+    const providerKey = (emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail') as string;
+    // Background data sync (pull + edit-pull + CRM→provider reconcile) lives in
+    // lib/crm/contactSync so the SAME path runs app-wide on connect (provider.tsx).
+    // The lib self-fetches the REAL CRM set (never the seed fallback) and
+    // coalesces concurrent runs, so the on-connect run and this one can't
+    // double-create. We use the returned `pulled` for the review column below.
+    let result;
     try {
-      if (ep.isConnected && !ep.isConnected()) {
-        const restored = ep.init ? await ep.init() : null;
-        if (!restored) { if (manual) openConnect(); return; }
-      }
+      result = await runContactSync({ providerKey });
     } catch (e) {
-      console.error('[sync] silent reconnect failed', e);
-      if (manual) openConnect();
+      console.error('[sync] provider sync failed', e);
+      if (manual) setToastMsg('Sync failed — try reconnecting your provider');
       return;
     }
+    if (!result) { if (manual) openConnect(); return; }
+    const { pulled, pulledEdits, linked, pushed, scopeBlocked } = result;
+    if (pulledEdits || linked || pushed) refresh();
+
+    // ── Review column (UI only): provider contacts not yet in the CRM. ──
+    const emails = new Set<string>(); const phones = new Set<string>(); const rns = new Set<string>();
+    const addPhone = (v: unknown) => { if (v) phones.add(String(v)); };
+    (contacts as Array<Record<string, unknown>>).forEach((c) => {
+      const em = c.email as string | undefined; if (em) emails.add(em.toLowerCase());
+      addPhone(c.phone1); addPhone(c.phone2);
+      const rn = c.resourceName as string | undefined; if (rn) rns.add(rn);
+      ((c.people as Array<Record<string, unknown>> | undefined) || []).forEach((pp) => {
+        const pe = pp.email as string | undefined; if (pe) emails.add(pe.toLowerCase());
+        addPhone(pp.phone1); addPhone(pp.phone2);
+        const pr = pp.resourceName as string | undefined; if (pr) rns.add(pr);
+      });
+    });
+    const filtered = (pulled as unknown as SyncContact[]).filter((p) => {
+      if (p.resourceName && rns.has(p.resourceName)) return false;
+      if (p.email && emails.has(String(p.email).toLowerCase())) return false;
+      if (p.phone1 && phones.has(p.phone1)) return false;
+      const p2 = (p as { phone2?: string }).phone2;
+      if (p2 && phones.has(p2)) return false;
+      return true;
+    });
+    // Scalable dismissed split — bounded index-backed ANY() lookup on this page's IDs.
+    let serverDismissedIds = new Set<string>();
     try {
-      // Load stored syncToken for incremental pull (only changes since last sync).
-      const providerKey = (emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail') as string;
-      let storedSyncToken: string | undefined;
-      try {
-        const tokenRes = await vApi.getSyncToken(providerKey);
-        storedSyncToken = tokenRes?.data?.syncToken ?? undefined;
-      } catch { /* best-effort — fall back to full pull */ }
-
-      // FULL pull (no syncToken): the Synced *review* column must show ALL
-      // provider contacts not yet in the CRM. An incremental (syncToken) pull
-      // returns only what changed at the provider, so after the first sync it
-      // came back with 0 and the setSyncSeed() below WIPED the un-imported cards
-      // on the next pull / reconnect (the bug: connecting made contacts vanish).
-      // A full pull keeps the column complete; the People API call paginates
-      // internally (bounded ~2500). syncToken is still read + stored below for
-      // future incremental use, but the review column never relies on it.
-      const res = await (ep as unknown as { fetchContacts: (o: { pageSize?: number; syncToken?: string }) => Promise<{ contacts?: SyncContact[]; deleted?: string[]; syncToken?: string }> })
-        .fetchContacts({ pageSize: 100 });
-      const pulled = (res?.contacts || []) as SyncContact[];
-
-      // Persist the new syncToken for next pull.
-      if (res?.syncToken) {
-        vApi.putSyncToken(providerKey, res.syncToken).catch(() => {});
+      const pageIds = filtered.map((p) => p.resourceName || p.id);
+      if (pageIds.length) {
+        const checkRes = await vApi.checkDismissed(providerKey, pageIds);
+        serverDismissedIds = new Set(checkRes?.dismissed || []);
       }
-
-      // Removed-at-provider (§9): an incremental pull returns provider-side
-      // deletions as resourceNames. We FLAG the linked CRM contact rather than
-      // deleting it — flag on the parent contact whether the deleted record is
-      // its own provider record or one of its sub-people's. Only fires when a
-      // syncToken was in play (a full sync has no deletions to report).
-      const deletedRns = new Set<string>((res?.deleted || []) as string[]);
-      if (storedSyncToken && deletedRns.size) {
-        let flagged = 0;
-        for (const c of (contacts as Array<Record<string, unknown>>)) {
-          if (c.providerRemovedAt) continue; // already flagged
-          const ownRn = c.resourceName as string | undefined;
-          const subHit = ((c.people as Array<Record<string, unknown>> | undefined) || [])
-            .some((pp) => { const r = pp.resourceName as string | undefined; return !!r && deletedRns.has(r); });
-          if ((ownRn && deletedRns.has(ownRn)) || subHit) {
-            try { await vApi.updateContact(c.id as string, { providerRemovedAt: new Date().toISOString() }); flagged++; }
-            catch (e) { console.error('[sync] flag removed-at-provider failed', e); }
-          }
-        }
-        if (flagged) {
-          refresh();
-          if (manual) setToastMsg(`${flagged} contact${flagged > 1 ? 's' : ''} flagged "removed at provider"`);
-        }
-      }
-      const emails = new Set<string>(); const phones = new Set<string>(); const rns = new Set<string>();
-      const addPhone = (v: unknown) => { if (v) phones.add(String(v)); };
-      (contacts as Array<Record<string, unknown>>).forEach((c) => {
-        const em = c.email as string | undefined; if (em) emails.add(em.toLowerCase());
-        addPhone(c.phone1); addPhone(c.phone2);
-        const rn = c.resourceName as string | undefined; if (rn) rns.add(rn);
-        ((c.people as Array<Record<string, unknown>> | undefined) || []).forEach((pp) => {
-          const pe = pp.email as string | undefined; if (pe) emails.add(pe.toLowerCase());
-          addPhone(pp.phone1); addPhone(pp.phone2);
-          const pr = pp.resourceName as string | undefined; if (pr) rns.add(pr);
-        });
-      });
-      const filtered = pulled.filter((p) => {
-        if (p.resourceName && rns.has(p.resourceName)) return false;
-        if (p.email && emails.has(String(p.email).toLowerCase())) return false;
-        if (p.phone1 && phones.has(p.phone1)) return false;
-        const p2 = (p as { phone2?: string }).phone2;
-        if (p2 && phones.has(p2)) return false;
-        return true;
-      });
-      // Separate dismissed from rail. Scalable: ask the backend only about
-      // THIS page's provider IDs (index-backed ANY() lookup) instead of
-      // pulling the agent's entire dismissal list — per-pull work stays
-      // bounded by the page size regardless of how large the blocklist grows.
-      let serverDismissedIds = new Set<string>();
-      try {
-        const pageIds = filtered.map((p) => p.resourceName || p.id);
-        if (pageIds.length) {
-          const checkRes = await vApi.checkDismissed(providerKey, pageIds);
-          serverDismissedIds = new Set(checkRes?.dismissed || []);
-        }
-      } catch { /* best-effort */ }
-      const notDismissed = filtered.filter((p) => !serverDismissedIds.has(p.resourceName || p.id));
-      const serverDismissed = filtered.filter((p) => serverDismissedIds.has(p.resourceName || p.id));
-      setSyncSeed(notDismissed);
-      if (serverDismissed.length > 0) {
-        setDismissedSeed(serverDismissed);
-        serverDismissed.forEach((c) => seenDismissedIdsRef.current.add(c.id));
-      }
-      // Provider → CRM edit pull (most-recent-wins on linked contacts).
-      const crmByRn = new Map<string, Record<string, unknown>>();
-      (contacts as Array<Record<string, unknown>>).forEach((c) => { const r = c.resourceName as string | undefined; if (r) crmByRn.set(r, c); });
-      let pulledEdits = 0;
-      for (const p of pulled) {
-        const rn = p.resourceName as string | undefined;
-        const crm = rn ? crmByRn.get(rn) : undefined;
-        if (!crm) continue;
-        const provTime = (p as { updatedAt?: string }).updatedAt ? new Date((p as { updatedAt?: string }).updatedAt as string).getTime() : 0;
-        const crmTime = (crm.updatedAt as string | undefined) ? new Date(crm.updatedAt as string).getTime() : 0;
-        if (!provTime || provTime <= crmTime) continue;
-        const pp = p as Record<string, unknown>;
-        try {
-          await vApi.updateContact(crm.id as string, {
-            name: pp.name as string, email: (pp.email as string) ?? null,
-            phone1: (pp.phone1 as string) ?? null, phone1Type: pp.phone1Type as string,
-            phone2: (pp.phone2 as string) ?? null, phone2Type: pp.phone2Type as string,
-            company: pp.company as string, title: pp.title as string,
-          });
-          pulledEdits++;
-        } catch (e) { console.error('[sync] pull-edit into CRM failed', e); }
-      }
-      if (pulledEdits) refresh();
-
-      // ── CRM → Google reconcile (push parity) ──────────────────────────────
-      // Agents expect every CRM contact to also exist in their Google. For each
-      // UNLINKED CRM contact, match it against the full Google pull: LINK an
-      // existing match (CRM-side write only — no duplicate) or CREATE the
-      // genuinely-missing one in Google + link it back. Automatic (connecting
-      // authorizes it, like other CRMs), idempotent (only unlinked contacts, so
-      // a no-op once everything's linked), deduped (never create when an
-      // email/phone already matches). Gmail only; a 403 = client lacks the
-      // Contacts-write scope → stop creating and tell the user.
-      let linkedN = 0, pushedN = 0, scopeBlocked = false;
-      try {
-        const epc = ep as unknown as { createContact?: (o: Record<string, unknown>) => Promise<{ resourceName?: string; id?: string }> };
-        if (emailUser.provider === 'gmail' && epc.createContact) {
-          const gByEmail = new Map<string, string>();
-          const gByPhone = new Map<string, string>();
-          pulled.forEach((p) => {
-            const prn = (p as { resourceName?: string }).resourceName; if (!prn) return;
-            const em = p.email as string | undefined; if (em) gByEmail.set(em.toLowerCase(), prn);
-            if (p.phone1) gByPhone.set(String(p.phone1), prn);
-            const p2 = (p as { phone2?: string }).phone2; if (p2) gByPhone.set(String(p2), prn);
-          });
-          const unlinked = (contacts as Array<Record<string, unknown>>).filter((c) => !c.resourceName);
-          for (const c of unlinked) {
-            const em = (c.email as string | undefined)?.toLowerCase();
-            const ph = c.phone1 ? String(c.phone1) : undefined;
-            const matchRn = (em && gByEmail.get(em)) || (ph && gByPhone.get(ph)) || null;
-            if (matchRn) {
-              try { await vApi.updateContact(c.id as string, { resourceName: matchRn }); linkedN++; }
-              catch (e) { console.error('[sync] link-existing failed', e); }
-              continue;
-            }
-            if (scopeBlocked) continue; // creating needs a write scope we don't have
-            try {
-              const created = await epc.createContact({
-                name: c.name, email: (c.email as string) ?? null,
-                phone1: (c.phone1 as string) ?? null, phone1Type: c.phone1Type,
-                phone2: (c.phone2 as string) ?? null, phone2Type: c.phone2Type,
-                company: c.company, title: c.title,
-              });
-              if (created?.resourceName) {
-                await vApi.updateContact(c.id as string, { resourceName: created.resourceName, syncId: created.id ?? null });
-                pushedN++;
-              }
-            } catch (e) {
-              if ((e as { status?: number })?.status === 403) scopeBlocked = true;
-              else console.error('[sync] push-to-Google failed', e);
-            }
-          }
-          if (linkedN || pushedN) refresh();
-        }
-      } catch (e) { console.error('[sync] CRM→Google reconcile failed', e); }
-
-      if (scopeBlocked && manual) setToastMsg('Google sync needs Contacts write access');
-      else if (pushedN || linkedN) setToastMsg(`Synced ${pushedN + linkedN} contact${pushedN + linkedN !== 1 ? 's' : ''} to Google`);
-      else if (manual) setToastMsg('Contacts up to date');
-    } catch (e) {
-      console.error('[sync] provider pull failed', e);
-      if (manual) setToastMsg('Sync failed — try reconnecting your provider');
+    } catch { /* best-effort */ }
+    const notDismissed = filtered.filter((p) => !serverDismissedIds.has(p.resourceName || p.id));
+    const serverDismissed = filtered.filter((p) => serverDismissedIds.has(p.resourceName || p.id));
+    setSyncSeed(notDismissed);
+    if (serverDismissed.length > 0) {
+      setDismissedSeed(serverDismissed);
+      serverDismissed.forEach((c) => seenDismissedIdsRef.current.add(c.id));
     }
+
+    if (scopeBlocked && manual) setToastMsg('Google sync needs Contacts write access');
+    else if (pushed || linked) setToastMsg(`Synced ${pushed + linked} contact${pushed + linked !== 1 ? 's' : ''} to Google`);
+    else if (manual) setToastMsg('Contacts up to date');
   };
 
   // Auto-pull once when arriving at Sync view while connected.
