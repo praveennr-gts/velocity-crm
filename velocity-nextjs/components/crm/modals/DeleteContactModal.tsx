@@ -13,6 +13,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Ic } from '../Ic';
+import Tip from '../Tip';
 import { TXT, TXTSUB, TXTNAME } from '@/lib/crm/constants';
 
 export interface DcPerson {
@@ -130,11 +131,27 @@ export default function DeleteContactModal({ contact, person, onClose, onConfirm
             );
           })()}
           {showRemoteOpt && (
-            <div style={{ marginTop: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, cursor: 'pointer', userSelect: 'none' }} onClick={toggleAlsoDelRemote}>
-              <div style={{ width: 16, height: 16, borderRadius: 3, border: '1.5px solid #cbd5e1', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                {alsoDelRemote && <Ic name="Check" size={10} strokeWidth={3.5} style={{ color: 'var(--danger)' }} />}
+            <div style={{ marginTop: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+              {/* Unchecked default is intentional: deleting from the agent's real
+                  provider account must be a deliberate opt-in. Unchecked = the
+                  contact is Dismissed (recoverable). Amber border + the info tip
+                  make the consequence clear without making delete-from-provider
+                  the default. */}
+              <div onClick={toggleAlsoDelRemote} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', userSelect: 'none' }}>
+                <div style={{ width: 16, height: 16, borderRadius: 3, border: '1.5px solid ' + (alsoDelRemote ? 'var(--danger)' : '#f59e0b'), background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  {alsoDelRemote && <Ic name="Check" size={10} strokeWidth={3.5} style={{ color: 'var(--danger)' }} />}
+                </div>
+                <span style={{ fontSize: 12, color: '#64748b', fontWeight: 500 }}>Also Delete in {providerName}</span>
               </div>
-              <span style={{ fontSize: 12, color: '#64748b', fontWeight: 500 }}>Also Delete in {providerName}</span>
+              <Tip
+                pos="top"
+                tipStyle={{ maxWidth: 280, textAlign: 'left', lineHeight: 1.5, whiteSpace: 'normal' }}
+                text={`Check this to remove the contact from both the CRM and ${providerName}. If you leave it unchecked, the contact is Dismissed — hidden from the CRM's Synced Contacts but kept in ${providerName} (you can restore it anytime from Dismissed).`}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', color: '#f59e0b', cursor: 'help', flexShrink: 0 }}>
+                  <Ic name="Info" size={15} />
+                </span>
+              </Tip>
             </div>
           )}
         </div>
