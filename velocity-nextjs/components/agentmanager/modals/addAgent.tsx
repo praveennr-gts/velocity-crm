@@ -268,7 +268,7 @@ const AddAgentModal = forwardRef<AddAgentModalRefHandle, ModalProps>(({onAgentUp
 		} = target;
 
 		if (target instanceof HTMLInputElement && target.type === "file") {
-			handleUploadImage(name);
+			handleUploadImage(target);
 		}
 		else if (target instanceof HTMLInputElement && target.type === "checkbox") {
 			setAgentData((prevValues: any) => {
@@ -295,13 +295,11 @@ const AddAgentModal = forwardRef<AddAgentModalRefHandle, ModalProps>(({onAgentUp
 		});
 	};
 
-	const handleUploadImage = async (imageId: any) => {
+	const handleUploadImage = async (fileInput: HTMLInputElement) => {
 		const supportedImageFileTypes = [ "image/jpeg", "image/gif", "image/png", "image/bmp", "image/svg+xml" ];
-		const fileInput = document.getElementById(imageId) as HTMLInputElement;
+		const stateKey = fileInput.name || fileInput.id;
 		const files = fileInput.files;
-		if (!files) {
-			return;
-		}
+		if (!files || files.length === 0) return;
 
 		try {
 			const response = await addFiles(Array.from(files), supportedImageFileTypes);
@@ -317,7 +315,7 @@ const AddAgentModal = forwardRef<AddAgentModalRefHandle, ModalProps>(({onAgentUp
 				setAgentData((prevValues: any)  => {
 					return {
 						...prevValues,
-						[imageId]: response.data[0].Url
+						[stateKey]: response.data[0].Url
 					};
 				});
 
