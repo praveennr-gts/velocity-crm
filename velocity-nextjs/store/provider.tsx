@@ -137,7 +137,6 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         if (acct && acct.provider && !localStorage.getItem(LS_DISCONNECTED)) {
           setEmailUser({ provider: acct.provider as ProviderKey, username: acct.username, warning: acct.warning });
-          kickContactSync(acct.provider); // restore confirmed live → background sync
         } else if (ep && !localStorage.getItem(LS_DISCONNECTED) && localStorage.getItem(LS_PROVIDER)) {
           // Provider session couldn't be restored — clear the stale flag.
           setEmailUser(null);
@@ -157,6 +156,17 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true; };
   }, [token]);
 
+  // Single reliable on-connect trigger: whenever a provider becomes connected
+  // (fresh connect OR optimistic restore on load), kick the app-wide background
+  // sync. runContactSync waits for the provider script to load, so firing on the
+  // optimistic emailUser (before window.emailProvider exists) is fine. Keyed on
+  // the provider string so it runs once per connect, any page.
+  useEffect(() => {
+    if (!emailUser?.provider) return;
+    kickContactSync(emailUser.provider);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emailUser?.provider]);
+
   const connect = async (p: ProviderKey) => {
     const ep = getEP();
     setConnecting(true);
@@ -168,7 +178,6 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(LS_INTRO, '1');
       localStorage.removeItem(LS_DISCONNECTED);
       triggerSpin();
-      kickContactSync(name); // fresh connect → background sync, any page
     } catch (e) {
       console.error('[Provider] connect failed', e);
     } finally {

@@ -55,7 +55,10 @@ export default function DeleteContactModal({ contact, person, onClose, onConfirm
   const [newPrimaryId, setNewPrimaryId] = useState<string | null>(initialOthers.length === 1 ? initialOthers[0].id : null);
   const [primaryMenuOpen, setPrimaryMenuOpen] = useState(false);
   const primaryMenuRef = useRef<HTMLDivElement | null>(null);
-  const [alsoDelRemote, setAlsoDelRemote] = useState<boolean>(() => { try { return localStorage.getItem('alsoDelRemote') === '1'; } catch { return false; } });
+  // Default CHECKED (then persists the last choice): deleting in the CRM usually
+  // means deleting in the provider too, and forcing a re-check each time is
+  // friction + error-prone. A user who unchecks it keeps it unchecked next time.
+  const [alsoDelRemote, setAlsoDelRemote] = useState<boolean>(() => { try { const v = localStorage.getItem('alsoDelRemote'); return v === null ? true : v === '1'; } catch { return true; } });
   const toggleAlsoDelRemote = () => { setAlsoDelRemote((v) => { const n = !v; try { localStorage.setItem('alsoDelRemote', n ? '1' : '0'); } catch { /* ignore */ } return n; }); };
   const ep = (typeof window !== 'undefined' ? (window as unknown as { emailProvider?: { providerLabel?: () => string } }).emailProvider : undefined);
   const providerName = (ep && ep.providerLabel && ep.providerLabel()) || 'Google';
@@ -132,26 +135,26 @@ export default function DeleteContactModal({ contact, person, onClose, onConfirm
           })()}
           {showRemoteOpt && (
             <div style={{ marginTop: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-              {/* Unchecked default is intentional: deleting from the agent's real
-                  provider account must be a deliberate opt-in. Unchecked = the
-                  contact is Dismissed (recoverable). Amber border + the info tip
-                  make the consequence clear without making delete-from-provider
-                  the default. */}
+              {/* Checked (default) = standard checkbox, no nag. UNCHECKED = amber
+                  border + an info tip warning the contact will only be Dismissed
+                  (kept in the provider). */}
               <div onClick={toggleAlsoDelRemote} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', userSelect: 'none' }}>
-                <div style={{ width: 16, height: 16, borderRadius: 3, border: '1.5px solid ' + (alsoDelRemote ? 'var(--danger)' : '#f59e0b'), background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <div style={{ width: 16, height: 16, borderRadius: 3, border: '1.5px solid ' + (alsoDelRemote ? '#cbd5e1' : '#f59e0b'), background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   {alsoDelRemote && <Ic name="Check" size={10} strokeWidth={3.5} style={{ color: 'var(--danger)' }} />}
                 </div>
                 <span style={{ fontSize: 12, color: '#64748b', fontWeight: 500 }}>Also Delete in {providerName}</span>
               </div>
-              <Tip
-                pos="top"
-                tipStyle={{ maxWidth: 280, textAlign: 'left', lineHeight: 1.5, whiteSpace: 'normal' }}
-                text={`Check this to remove the contact from both the CRM and ${providerName}. If you leave it unchecked, the contact is Dismissed — hidden from the CRM's Synced Contacts but kept in ${providerName} (you can restore it anytime from Dismissed).`}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', color: '#f59e0b', cursor: 'help', flexShrink: 0 }}>
-                  <Ic name="Info" size={15} />
-                </span>
-              </Tip>
+              {!alsoDelRemote && (
+                <Tip
+                  pos="top" portal persistent
+                  tipStyle={{ maxWidth: 300, width: 'max-content', textAlign: 'left', lineHeight: 1.5, whiteSpace: 'normal' }}
+                  text={`Leave this unchecked and the contact is only Dismissed — hidden from the CRM's Synced Contacts but kept in ${providerName} (restore it anytime from Dismissed). Check it to remove the contact from both the CRM and ${providerName}.`}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', color: '#f59e0b', cursor: 'pointer' }}>
+                    <Ic name="Info" size={13} />
+                  </span>
+                </Tip>
+              )}
             </div>
           )}
         </div>

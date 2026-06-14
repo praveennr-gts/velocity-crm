@@ -52,6 +52,20 @@ function emitSync(detail: Record<string, unknown>): void {
   try { window.dispatchEvent(new CustomEvent(CONTACT_SYNC_EVENT, { detail })); } catch { /* SSR / no window */ }
 }
 
+// window.emailProvider is loaded by an afterInteractive <Script>, so on a fresh
+// page load it may not exist yet when the on-connect sync fires. Poll for it
+// (up to ~6s) instead of giving up immediately — this is why the status pill
+// didn't appear on refresh.
+async function waitForProvider(timeoutMs = 6000): Promise<ProviderApi | null> {
+  const start = Date.now();
+  for (;;) {
+    const ep = (window as unknown as { emailProvider?: ProviderApi }).emailProvider;
+    if (ep?.fetchContacts) return ep;
+    if (Date.now() - start > timeoutMs) return null;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+}
+
 async function fetchAllCrmContacts(): Promise<AnyContact[]> {
   const out: AnyContact[] = [];
   try {
@@ -89,7 +103,7 @@ async function doRun(opts: { providerKey: string }): Promise<ContactSyncResult |
   // Contact sync is Gmail-only today.
   if (providerKey !== 'gmail') return null;
 
-  const ep = (window as unknown as { emailProvider?: ProviderApi }).emailProvider;
+  const ep = await waitForProvider();
   if (!ep?.fetchContacts) return null;
   try {
     if (ep.isConnected && !ep.isConnected()) {
