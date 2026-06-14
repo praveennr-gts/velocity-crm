@@ -12,30 +12,45 @@ type View = { kind: 'syncing' | 'done' | 'warn' | 'error'; msg: string };
 
 export default function SyncStatusToast() {
   const [view, setView] = useState<View | null>(null);
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startAt = useRef(0);
+
+  // Cached syncs finish in a few ms, so "Syncing…" → result was too fast to
+  // read. Hold "Syncing Contacts…" for a minimum, then show the result long
+  // enough to read. Title Case throughout.
+  const MIN_SYNCING_MS = 900;
+  const RESULT_MS = 3500;
+  const ERROR_MS = 5000;
 
   useEffect(() => {
+    const clear = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
     const onSync = (e: Event) => {
       const d = ((e as CustomEvent<Detail>).detail || {}) as Detail;
-      if (hideTimer.current) clearTimeout(hideTimer.current);
+      clear();
       if (d.phase === 'start') {
-        setView({ kind: 'syncing', msg: 'Syncing contacts…' }); // holds until done/error
+        startAt.current = Date.now();
+        setView({ kind: 'syncing', msg: 'Syncing Contacts…' });
         return;
       }
+      let result: View;
       if (d.phase === 'error') {
-        setView({ kind: 'error', msg: 'Sync failed — try reconnecting' });
-        hideTimer.current = setTimeout(() => setView(null), 4500);
-        return;
+        result = { kind: 'error', msg: 'Sync Failed — Try Reconnecting' };
+      } else {
+        const moved = (d.pushed || 0) + (d.linked || 0);
+        if (d.scopeBlocked) result = { kind: 'warn', msg: 'Google Sync Needs Contacts Access' };
+        else if (moved > 0) result = { kind: 'done', msg: `Synced ${moved} Contact${moved !== 1 ? 's' : ''} to Google` };
+        else if ((d.pulledEdits || 0) > 0) result = { kind: 'done', msg: 'Contacts Updated' };
+        else result = { kind: 'done', msg: 'Contacts Up to Date' };
       }
-      const moved = (d.pushed || 0) + (d.linked || 0);
-      if (d.scopeBlocked) setView({ kind: 'warn', msg: 'Google sync needs Contacts access' });
-      else if (moved > 0) setView({ kind: 'done', msg: `Synced ${moved} contact${moved !== 1 ? 's' : ''} to Google` });
-      else if ((d.pulledEdits || 0) > 0) setView({ kind: 'done', msg: 'Contacts updated' });
-      else setView({ kind: 'done', msg: 'Contacts up to date' });
-      hideTimer.current = setTimeout(() => setView(null), 3000);
+      // Ensure "Syncing…" was visible for at least MIN_SYNCING_MS before the result.
+      const wait = Math.max(0, MIN_SYNCING_MS - (Date.now() - startAt.current));
+      timer.current = setTimeout(() => {
+        setView(result);
+        timer.current = setTimeout(() => setView(null), result.kind === 'error' ? ERROR_MS : RESULT_MS);
+      }, wait);
     };
     window.addEventListener(CONTACT_SYNC_EVENT, onSync);
-    return () => { window.removeEventListener(CONTACT_SYNC_EVENT, onSync); if (hideTimer.current) clearTimeout(hideTimer.current); };
+    return () => { window.removeEventListener(CONTACT_SYNC_EVENT, onSync); clear(); };
   }, []);
 
   if (!view) return null;
