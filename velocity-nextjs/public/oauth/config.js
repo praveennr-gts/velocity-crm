@@ -68,6 +68,21 @@
       scopes: googleScopes,
       userInfoEndpoint: "https://www.googleapis.com/oauth2/v2/userinfo",
       peopleApiBase: "https://people.googleapis.com/v1",
+      // ── Durable reconnect (server-side OAuth) ──────────────────────
+      // When TRUE, gmail.js uses the authorization-code flow (GIS
+      // initCodeClient) and sources its access token from the backend
+      // (/oauth/google/token), which holds an encrypted refresh token and
+      // mints fresh tokens server-side — so the connection survives
+      // logout/login and gaps > 1 hr without a re-consent click.
+      // When FALSE (default), the legacy GIS *token* flow is used unchanged.
+      //
+      // Prerequisites before flipping ON (see docs/GOOGLE_OAUTH_SERVER_SIDE.md):
+      //   1. A Google *Web* OAuth client WITH a client secret (the popup/
+      //      "postmessage" code flow needs a confidential client).
+      //   2. Backend env set + migration 0019 run + route enabled (Jeya):
+      //      GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, OAUTH_TOKEN_KEY.
+      // Leave FALSE until both exist.
+      serverFlow: false,
       // What the ACTIVE client is allowed to do — UI gates email features
       // on these so a sensitive-only production client never fires
       // Gmail-API calls that would 403.

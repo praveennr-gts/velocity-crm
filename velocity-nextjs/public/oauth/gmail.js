@@ -20,6 +20,8 @@ let gisInited = false;
 // Resolves to the new access_token on success, null on failure (which
 // falls back to the existing reconnect flow).
 function gmailRefreshTokenSilent() {
+  // Server flow: re-fetch from the backend (which refreshes server-side).
+  if (gmailServerFlowOn()) return gmailServerApplyToken().catch(() => null);
   return new Promise((resolve) => {
     if (!gmailTokenClient) return resolve(null);
     let settled = false;
@@ -101,8 +103,77 @@ function ensureGapi() {
   });
 }
 
+// ── Server-side OAuth bridge (durable reconnect) ───────────────────
+// When VELOCITY_CONFIG.google.serverFlow is ON, the access token comes from
+// the backend (which holds an encrypted refresh token and mints fresh tokens
+// server-side) instead of the GIS token client. These helpers adapt that into
+// the same module-scoped gmailAccessToken / gmailAccount this file already
+// uses, so every downstream API call (send/fetch/contacts/calendar) works
+// unchanged. When the flag is OFF, none of this runs.
+function gmailServerFlowOn() {
+  return !!(window.googleServerFlow && window.googleServerFlow.enabled && window.googleServerFlow.enabled());
+}
+
+// Pull a fresh access token from the backend and apply it locally. Throws if
+// there is no stored connection (so callers can fall back to the modal).
+async function gmailServerApplyToken() {
+  const tok = await window.googleServerFlow.getToken();
+  if (!tok || !tok.accessToken) throw new Error("No Google connection on the backend");
+  gmailAccessToken = tok.accessToken;
+  try { if (typeof gapi !== "undefined" && gapi.client) gapi.client.setToken({ access_token: tok.accessToken }); } catch (e) {}
+  try {
+    // Cache for UI fast-path only; the backend is the source of truth and
+    // refreshes on the next getToken() call near expiry.
+    localStorage.setItem("gmailToken", tok.accessToken);
+    if (tok.expiresAt) localStorage.setItem("gmailExpiry", String(new Date(tok.expiresAt).getTime()));
+  } catch (e) {}
+  try { window.dispatchEvent(new CustomEvent("velocity:google-token-refreshed")); } catch (e) {}
+  return tok.accessToken;
+}
+
+// Resolve the connected account label. Uses the userinfo endpoint (the
+// userinfo.email scope is always granted, incl. the sensitive-only prod client
+// that lacks Gmail scope), falling back to any cached label.
+async function gmailServerFetchAccount() {
+  try {
+    const info = await fetch(GMAIL_USERINFO_ENDPOINT, {
+      headers: { Authorization: "Bearer " + gmailAccessToken }
+    }).then(r => r.ok ? r.json() : null);
+    if (info && info.email) {
+      gmailAccount = { name: info.name || info.email, email: info.email };
+      try { localStorage.setItem("gmailAccount", JSON.stringify(gmailAccount)); } catch (e) {}
+    }
+  } catch (e) { /* label is best-effort */ }
+  return gmailAccount;
+}
+
+// Connect via the server-side code flow (replaces the GIS token popup).
+async function gmailServerSignIn() {
+  await ensureGapi();
+  const res = await window.googleServerFlow.connect(); // { email } — throws on cancel
+  await gmailServerApplyToken();
+  if (res && res.email) gmailAccount = { name: res.email, email: res.email };
+  await gmailServerFetchAccount(); // upgrade display name from userinfo
+  try { localStorage.setItem("gmailEverAuthorized", "1"); } catch (e) {}
+  try { window.dispatchEvent(new CustomEvent("velocity:google-signed-in", { detail: gmailAccount })); } catch (e) {}
+  return gmailAccount;
+}
+
+// Restore on load: ask the backend for a token; null if not connected.
+async function gmailServerRestore() {
+  try { await ensureGapi(); } catch (e) {}
+  try {
+    await gmailServerApplyToken();
+  } catch (e) { return null; }
+  const cachedAcct = localStorage.getItem("gmailAccount");
+  if (cachedAcct) { try { gmailAccount = JSON.parse(cachedAcct); } catch (e) {} }
+  if (!gmailAccount) await gmailServerFetchAccount();
+  return gmailAccount;
+}
+
 // Initialize Gmail — try to restore session
 async function initGmail() {
+  if (gmailServerFlowOn()) return gmailServerRestore();
   try {
     await ensureGapi();
     // Cached token + account survive browser close (localStorage). Access
@@ -147,6 +218,10 @@ async function initGmail() {
 // existing Google session. Returns the gmailAccount on success, null on
 // failure (e.g., user signed out of Google, or never authorized this app).
 async function gmailSilentRefresh() {
+  if (gmailServerFlowOn()) {
+    try { await gmailServerApplyToken(); return gmailAccount || await gmailServerFetchAccount(); }
+    catch (e) { return null; }
+  }
   if (!GMAIL_CLIENT_ID) return null;
   try { await ensureGapi(); } catch (e) { return null; }
   if (typeof google === "undefined" || !google.accounts?.oauth2) return null;
@@ -189,6 +264,11 @@ async function gmailSilentRefresh() {
 // Sign in via Google Identity Services popup
 function gmailSignIn() {
   return new Promise(async (resolve, reject) => {
+    // Server flow: code-client popup → backend exchange (durable refresh token).
+    if (gmailServerFlowOn()) {
+      try { return resolve(await gmailServerSignIn()); }
+      catch (e) { return reject(e); }
+    }
     if (!GMAIL_CLIENT_ID) return reject(new Error("Gmail Client ID not configured. Set GMAIL_CLIENT_ID in gmail.js"));
     try {
       await ensureGapi();
@@ -276,6 +356,10 @@ function gmailSignIn() {
 // Google account settings (myaccount.google.com → Security → Third-party
 // access). That's the standard place users expect to revoke OAuth grants.
 function gmailSignOut() {
+  // Server flow: also revoke + delete the stored refresh token on the backend.
+  // Best-effort and fire-and-forget — local teardown below is what severs the
+  // session in this tab regardless.
+  if (gmailServerFlowOn()) { try { window.googleServerFlow.disconnect(); } catch (e) {} }
   gmailAccessToken = null;
   gmailAccount = null;
   if (typeof gapi !== "undefined" && gapi.client) gapi.client.setToken(null);

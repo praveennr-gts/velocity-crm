@@ -99,6 +99,10 @@ export default function LoginPage() {
 					</div>
 				</form>
 			</div>
+			{/* Cross-dissolve receiver: covered in brand dark on first paint, fades
+			    away on mount via a pure-CSS animation (continues the logout overlay).
+			    CSS forwards-fill means it lands revealed even if the tab was hidden. */}
+			<div aria-hidden className="vel-login-reveal" style={{ position: "fixed", inset: 0, zIndex: 60, background: "#0f1720", pointerEvents: "none" }} />
 		</>
 	);
 }

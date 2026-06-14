@@ -111,7 +111,19 @@ export async function registerAuth(fastify: FastifyInstance): Promise<void> {
     // bakes them into the state token; the /callback handler reads them
     // back from state. State token is signed + single-use so this is
     // safe even without preHandler auth.
-    if (req.url.startsWith('/oauth/')) return;
+    //
+    // Only the browser-nav redirect endpoints (.../start, .../callback)
+    // bypass auth. The Google server-side flow exposes XHR endpoints
+    // (/oauth/google/exchange, /oauth/google/token) called from the
+    // authenticated CRM — those MUST be scoped, so don't blanket-bypass
+    // everything under /oauth/.
+    {
+      const oauthPath = req.url.split('?')[0] ?? '';
+      if (oauthPath.startsWith('/oauth/') &&
+          (oauthPath.endsWith('/start') || oauthPath.endsWith('/callback'))) {
+        return;
+      }
+    }
 
     // Allow routes to opt out of auth (e.g. POST /auth/login).
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

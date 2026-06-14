@@ -16,7 +16,7 @@
 import type { FastifyInstance } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
 
@@ -39,6 +39,14 @@ const BulkBody = z.object({
 const RemoveBody = z.object({
   provider:   z.enum(PROVIDERS),
   providerId: z.string().min(1).max(500),
+});
+
+// Bounded membership test. Cap matches the provider page size ceiling (the
+// sync pull is paginated to ~100), with generous headroom — a request never
+// carries an agent's whole dismissal history, only the current page's IDs.
+const CheckBody = z.object({
+  provider:    z.enum(PROVIDERS),
+  providerIds: z.array(z.string().min(1).max(500)).max(2000),
 });
 
 export async function dismissedRoutes(fastify: FastifyInstance): Promise<void> {
@@ -65,6 +73,30 @@ export async function dismissedRoutes(fastify: FastifyInstance): Promise<void> {
       .from(schema.dismissedProviderContacts)
       .where(where);
     return { data: rows };
+  });
+
+  // ─── Check (bounded membership test) ────────────────────────────────────
+  // The scalable hot path for the per-sync filter: the client sends only the
+  // current pull page's provider IDs (~100) and gets back the subset that are
+  // dismissed. The lookup is an index-backed `provider_id = ANY($ids)` against
+  // the unique (agent_id, provider, provider_id) key, so per-request work is
+  // bounded by the page size — never by the agent's lifetime dismissal count.
+  // Prefer this over GET /dismissed (whole-list) for the sync filter.
+  f.post('/dismissed/check', { schema: { body: CheckBody } }, async (req) => {
+    const { orgId, agentId } = req.scope;
+    const { provider, providerIds } = req.body;
+    if (providerIds.length === 0) return { dismissed: [] };
+    const uniqueIds = [...new Set(providerIds)];
+    const rows = await db
+      .select({ providerId: schema.dismissedProviderContacts.providerId })
+      .from(schema.dismissedProviderContacts)
+      .where(and(
+        eq(schema.dismissedProviderContacts.orgId, orgId),
+        eq(schema.dismissedProviderContacts.agentId, agentId),
+        eq(schema.dismissedProviderContacts.provider, provider),
+        inArray(schema.dismissedProviderContacts.providerId, uniqueIds),
+      ));
+    return { dismissed: rows.map((r) => r.providerId) };
   });
 
   // ─── Add one (idempotent) ───────────────────────────────────────────────
