@@ -5,7 +5,17 @@ export async function POST(req: NextRequest) {
 	try {
 		const formData = await req.formData();
 		const session  = await getSession();
-		const idAppUser: number | undefined = (session?.user as any)?.idAppUser;
+		const u = session?.user as any;
+		// Temporary debug — remove after upload 401 is resolved
+		console.log("[uploadPublicMulti] session state:", JSON.stringify({
+			hasSession: !!session,
+			idAppUser:  u?.idAppUser,
+			idAppUserType: typeof u?.idAppUser,
+			sub:        u?.id,
+			email:      u?.email,
+			hasToken:   !!u?.token,
+		}));
+		const idAppUser: number | undefined = u?.idAppUser;
 
 		if (!idAppUser) {
 			return NextResponse.json(
