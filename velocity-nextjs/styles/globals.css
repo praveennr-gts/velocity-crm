@@ -346,26 +346,18 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
    redirect — it simply lands on the end frame when next painted. */
 @keyframes velLogoutOverlayIn{from{opacity:0}to{opacity:1}}
 @keyframes velLogoutCaptionIn{from{opacity:0}to{opacity:1}}
-/* Atom comes alive: each of the three orbital rings is an independent SVG group
-   that precesses at its own speed/direction in its own brand color, so the mark
-   feels like a living atom. Then the whole stage (atom + wordmark) enlarges and
-   fades just before signOut navigates. The dark overlay underneath stays opaque
-   throughout, so the zoom-out never reveals the app behind it. */
-@keyframes velRingA{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
-@keyframes velRingB{from{transform:rotate(60deg)}to{transform:rotate(420deg)}}
-@keyframes velRingC{from{transform:rotate(120deg)}to{transform:rotate(480deg)}}
-@keyframes velNucPulse{0%,100%{opacity:.8;transform:scale(.92)}50%{opacity:1;transform:scale(1.08)}}
+/* Atom rings stay fixed in the brand position — nothing rotates or moves. The
+   life comes from the light→dark color FLOWING through the static rings: the
+   stroke gradient sweeps (animated in the SVG via animateTransform), so the
+   brighter band travels along the rings while the mark itself holds still.
+   Then the whole stage (atom + wordmark) enlarges and fades just before signOut
+   navigates; the dark overlay underneath stays opaque so the zoom never reveals
+   the app behind it. */
+@keyframes velNucPulse{0%,100%{opacity:.8}50%{opacity:1}}
 @keyframes velLogoutEnlarge{from{transform:scale(1);opacity:1}to{transform:scale(2.2);opacity:0}}
 .vel-logout-overlay{animation:velLogoutOverlayIn .4s ease forwards}
 .vel-logout-caption{opacity:0;animation:velLogoutCaptionIn .5s ease .15s forwards}
 .vel-logout-stage{display:flex;flex-direction:column;align-items:center;gap:22px;animation:velLogoutEnlarge .55s cubic-bezier(.5,0,.75,0) 1s forwards}
-/* Each ring group rotates around the shared atom centre (transform-box:fill-box
-   makes transform-origin:center resolve to the ring's own centre, which is the
-   atom centre). Different durations + one reversed = lively precession. */
-.vel-atom .vr{transform-box:fill-box;transform-origin:center}
-.vel-atom .vr1{animation:velRingA 2.6s linear infinite}
-.vel-atom .vr2{animation:velRingB 3.4s linear infinite}
-.vel-atom .vr3{animation:velRingC 2.1s linear infinite reverse}
-.vel-atom .vnuc{transform-box:fill-box;transform-origin:center;animation:velNucPulse 2s ease-in-out infinite}
+.vel-atom .vnuc{transform-box:fill-box;transform-origin:center;animation:velNucPulse 2.2s ease-in-out infinite}
 @keyframes velLoginReveal{from{opacity:1}to{opacity:0}}
 .vel-login-reveal{animation:velLoginReveal .55s ease forwards}

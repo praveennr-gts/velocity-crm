@@ -267,15 +267,26 @@ export default function TopNav() {
           }}
         >
           <div className="vel-logout-stage">
-            {/* Brand atom rebuilt as SVG so each ring lives independently —
-                three orbital ellipses, each its own brand colour + spin
-                (see .vel-atom rules in globals.css). Tweak rx/ry for ring
-                shape and the stroke colours to taste. */}
-            <svg className="vel-atom" width="120" height="120" viewBox="0 0 120 120" fill="none">
-              <g className="vr vr1"><ellipse cx="60" cy="60" rx="52" ry="20" stroke="#5ad1f0" strokeWidth="5" /></g>
-              <g className="vr vr2"><ellipse cx="60" cy="60" rx="52" ry="20" stroke="#2f9fe0" strokeWidth="5" /></g>
-              <g className="vr vr3"><ellipse cx="60" cy="60" rx="52" ry="20" stroke="#2767b8" strokeWidth="5" /></g>
-              <circle className="vnuc" cx="60" cy="60" r="7" fill="#bfefff" />
+            {/* Brand atom as SVG. The three rings stay FIXED in the brand
+                position (static transforms) — nothing rotates. The motion is
+                the light→dark color flowing through them: one shared stroke
+                gradient whose direction sweeps (animateTransform), so the
+                bright band travels along the static rings.
+                Tweak: ring angles = the three rotate() transforms; ring shape =
+                rx/ry; colors = the <stop> values; flow speed = gradient dur. */}
+            <svg className="vel-atom" width="132" height="132" viewBox="0 0 120 120" fill="none">
+              <defs>
+                <linearGradient id="velRingGrad" gradientUnits="userSpaceOnUse" x1="10" y1="42" x2="110" y2="78">
+                  <stop offset="0" stopColor="#8fe6ff" />
+                  <stop offset="0.5" stopColor="#33a4e6" />
+                  <stop offset="1" stopColor="#1d4f91" />
+                  <animateTransform attributeName="gradientTransform" type="rotate" from="0 60 60" to="360 60 60" dur="4.5s" repeatCount="indefinite" />
+                </linearGradient>
+              </defs>
+              <g transform="rotate(0 60 60)"><ellipse cx="60" cy="60" rx="52" ry="19" stroke="url(#velRingGrad)" strokeWidth="6" /></g>
+              <g transform="rotate(60 60 60)"><ellipse cx="60" cy="60" rx="52" ry="19" stroke="url(#velRingGrad)" strokeWidth="6" /></g>
+              <g transform="rotate(120 60 60)"><ellipse cx="60" cy="60" rx="52" ry="19" stroke="url(#velRingGrad)" strokeWidth="6" /></g>
+              <circle className="vnuc" cx="60" cy="60" r="6.5" fill="#bfefff" />
             </svg>
             <div style={{ color: '#cbd5e1', fontSize: 17, fontWeight: 600, letterSpacing: '.2em', paddingLeft: '.2em' }}>
               DIGITAL MARKETING SUITE
