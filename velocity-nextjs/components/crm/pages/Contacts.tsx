@@ -69,7 +69,7 @@ import { useDrop } from '@/lib/crm/useDrop';
 import { vApi, vDotnetApi } from '@/lib/crm/client';
 import { pushActivityCreate, type CalActivityish } from '@/lib/crm/calendarSync';
 import { useProvider } from '@/store/provider';
-import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_SYNC_CONTACTS, SEED_DISMISSED_CONTACTS } from '@/lib/crm/seedData';
+import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_SYNC_CONTACTS, SEED_DISMISSED_CONTACTS, isDemoMode } from '@/lib/crm/seedData';
 import type { ContactRow, ActivityMap, ActivityRow } from '@/components/crm/dashboard/ScheduleSection';
 
 type ActionKey = 'call' | 'tour' | 'meeting' | 'sms' | 'task';
@@ -622,9 +622,19 @@ export default function Contacts() {
   const [syncSearch, setSyncSearch] = useState('');
   const [showDismissed, setShowDismissed] = useState(false);
   const toggleDismissed = () => setShowDismissed((v) => !v);
-  // Start empty when connected (live pull fills the rail); show demo seed when not connected.
-  const [syncSeed, setSyncSeed] = useState<SyncContact[]>(() => emailUser ? [] : SEED_SYNC_CONTACTS);
-  const [dismissedSeed, setDismissedSeed] = useState<SyncContact[]>(() => emailUser ? [] : SEED_DISMISSED_CONTACTS);
+  // SSR-safe: start empty (reading isDemoMode()/window in a useState initializer
+  // would hydration-mismatch). When connected, the live full pull fills the rail.
+  // Demo placeholder contacts are applied post-mount below and ONLY in demo mode
+  // (?demo=1) — so a real disconnected user sees an empty board + the Connect
+  // prompt, not fake cards that vanish on connect.
+  const [syncSeed, setSyncSeed] = useState<SyncContact[]>([]);
+  const [dismissedSeed, setDismissedSeed] = useState<SyncContact[]>([]);
+  useEffect(() => {
+    if (!emailUser && isDemoMode()) {
+      setSyncSeed((p) => (p.length ? p : SEED_SYNC_CONTACTS));
+      setDismissedSeed((p) => (p.length ? p : SEED_DISMISSED_CONTACTS));
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [importedSync, setImportedSync] = useState<SyncContact[]>([]);
   const [draftImport, setDraftImport] = useState<SyncContact | null>(null);
   const draftImportRef = useRef<SyncContact | null>(null);
