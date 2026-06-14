@@ -90,11 +90,16 @@ export async function addFiles(files: File[], allowedTypes: string[]): Promise<a
 		postMessageToParent = "false";
 	let formData = new FormData();
 
+	console.log("[addFiles] called with", files.length, "files, types:", files.map(f => f.type));
+
 	for (let i = 0; i < files.length; i++) {
 		const file = files[i],
 			invalidFiles = files.filter(file => !allowedTypes.includes(file.type));
 
+		console.log("[addFiles] file[" + i + "] name:", file.name, "type:", file.type, "invalid:", invalidFiles.length > 0);
+
 		if (invalidFiles.length > 0) {
+			console.log("[addFiles] MIME type rejected — returning false");
 			return false;
 		}
 
@@ -106,6 +111,7 @@ export async function addFiles(files: File[], allowedTypes: string[]): Promise<a
 	formData.append("IdParentFile", IdParentFile);
 	formData.append("postMessageToParent", postMessageToParent);
 
+	console.log("[addFiles] calling fetch /api/helpers/uploadPublicMulti");
 	try {
 		const response = await fetch(
 			"/api/helpers/uploadPublicMulti",
@@ -114,11 +120,12 @@ export async function addFiles(files: File[], allowedTypes: string[]): Promise<a
 				body: formData
 			});
 
+		console.log("[addFiles] fetch response status:", response.status);
 		const responseData = await response.json();
 		return responseData;
 	}
 	catch (error) {
-		console.error("Error uploading image", error);
+		console.error("[addFiles] fetch error:", error);
 	}
 }
 
