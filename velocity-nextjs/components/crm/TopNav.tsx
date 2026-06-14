@@ -80,7 +80,7 @@ export default function TopNav() {
     // The overlay animates in via CSS (.vel-logout-* classes); after it has
     // played, hand off to signOut() which redirects to /login (covered the
     // whole time). setTimeout — not rAF — so it still fires if the tab blurs.
-    const t = setTimeout(() => { signOut({ callbackUrl: '/login' }); }, 1300);
+    const t = setTimeout(() => { signOut({ callbackUrl: '/login' }); }, 1150);
     return () => clearTimeout(t);
   }, [signingOut]);
   const userCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -266,31 +266,12 @@ export default function TopNav() {
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18,
           }}
         >
+          {/* Clean + reliable: the real brand logo (no recreated SVG), gentle
+              fade-in → brief hold → scale-up-and-fade, covering the header
+              flash and dissolving into /login. Single keyframe in globals.css
+              (.vel-logout-stage / velLogoutLife). */}
           <div className="vel-logout-stage">
-            {/* Brand atom as SVG. The three rings stay FIXED in the brand
-                position (static transforms) — nothing rotates. The motion is
-                the light→dark color flowing through them: one shared stroke
-                gradient whose direction sweeps (animateTransform), so the
-                bright band travels along the static rings.
-                Tweak: ring angles = the three rotate() transforms; ring shape =
-                rx/ry; colors = the <stop> values; flow speed = gradient dur. */}
-            <svg className="vel-atom" width="132" height="132" viewBox="0 0 120 120" fill="none">
-              <defs>
-                <linearGradient id="velRingGrad" gradientUnits="userSpaceOnUse" x1="10" y1="42" x2="110" y2="78">
-                  <stop offset="0" stopColor="#8fe6ff" />
-                  <stop offset="0.5" stopColor="#33a4e6" />
-                  <stop offset="1" stopColor="#1d4f91" />
-                  <animateTransform attributeName="gradientTransform" type="rotate" from="0 60 60" to="360 60 60" dur="4.5s" repeatCount="indefinite" />
-                </linearGradient>
-              </defs>
-              <g transform="rotate(0 60 60)"><ellipse cx="60" cy="60" rx="52" ry="19" stroke="url(#velRingGrad)" strokeWidth="6" /></g>
-              <g transform="rotate(60 60 60)"><ellipse cx="60" cy="60" rx="52" ry="19" stroke="url(#velRingGrad)" strokeWidth="6" /></g>
-              <g transform="rotate(120 60 60)"><ellipse cx="60" cy="60" rx="52" ry="19" stroke="url(#velRingGrad)" strokeWidth="6" /></g>
-              <circle className="vnuc" cx="60" cy="60" r="6.5" fill="#bfefff" />
-            </svg>
-            <div style={{ color: '#cbd5e1', fontSize: 17, fontWeight: 600, letterSpacing: '.2em', paddingLeft: '.2em' }}>
-              DIGITAL MARKETING SUITE
-            </div>
+            <img src="/gabriels_logowhite.png" alt="" style={{ height: 60, display: 'block' }} />
           </div>
           <div className="vel-logout-caption" style={{ color: '#94a3b8', fontSize: 13, fontWeight: 500, letterSpacing: '.02em' }}>
             Signing you out…
