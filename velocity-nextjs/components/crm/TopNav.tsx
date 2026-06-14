@@ -266,15 +266,15 @@ export default function TopNav() {
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18,
           }}
         >
-          {/* Clean + reliable: the real brand logo (no recreated SVG), gentle
-              fade-in → brief hold → scale-up-and-fade, covering the header
-              flash and dissolving into /login. Single keyframe in globals.css
-              (.vel-logout-stage / velLogoutLife). */}
-          <div className="vel-logout-stage">
-            <img src="/gabriels_logowhite.png" alt="" style={{ height: 60, display: 'block' }} />
-          </div>
-          <div className="vel-logout-caption" style={{ color: '#94a3b8', fontSize: 13, fontWeight: 500, letterSpacing: '.02em' }}>
-            Signing you out…
+          {/* Just the atom mark, no text — it's a quick sign-out. The brand PNG
+              bakes in the "DIGITAL MARKETING SUITE" wordmark, so we crop to the
+              atom: a pixel scan showed the atom spans the left 1.5–22.7% of the
+              image and the wordmark starts at 26.3%, so this 24%-wide
+              overflow-hidden window shows the atom alone (no text bleed, no clip).
+              Width is ~24% of the rendered image width (height 100 → ~482px wide
+              → 116px). Gentle fade/scale/enlarge via .vel-logout-stage. */}
+          <div className="vel-logout-stage" style={{ width: 116, height: 100, overflow: 'hidden' }}>
+            <img src="/gabriels_logowhite.png" alt="" style={{ height: 100, display: 'block' }} />
           </div>
         </div>
       )}
