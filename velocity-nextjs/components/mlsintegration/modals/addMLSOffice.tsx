@@ -538,7 +538,7 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 				isKeyboardDismissDisabled={true}
 				isOpen={isAddMlsOfficeModalOpen}
 				onOpenChange={setAddMlsOfficeModalOpen}
-				className="fixed top-0 rounded w-[1200px] max-w-[1200px] sm:my-[40px]" // my-0 sm:my-[40px]"
+				className="rounded w-[1200px] max-w-[1200px]"
 				classNames={{
 					closeButton: "hidden"
 				}}

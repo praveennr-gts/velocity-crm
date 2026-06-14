@@ -40,7 +40,7 @@ export default function TableView ({
 	isMlsCoOrdinator: boolean}
 ) {
 
-	const [isLoading, setIsLoading] = useState(true);
+	const [isLoading, setIsLoading] = useState(false);
 	const [mlsOfficeData, setMlsOfficeData] = useState<MlsOffice[]>([]);
 	const [lastUpdatedBy, setLastUpdatedBy] = useState<LastUpdatedInfo>();
 	const [idWebsite, setIdWebsite] = useState<any>(curIdWebsite);

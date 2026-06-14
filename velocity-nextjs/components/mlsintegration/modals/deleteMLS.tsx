@@ -130,7 +130,7 @@ export default function DeleteMLSModal ({
 				isKeyboardDismissDisabled={true}
 				isOpen={isDeleteMLSModalOpen}
 				onOpenChange={setDeleteMLSModalOpen}
-				className="absolute top-0 rounded w-[340px] max-w-[340px]"
+				className="rounded w-[340px] max-w-[340px]"
 				classNames={{
 					closeButton:"text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75"
 				}}

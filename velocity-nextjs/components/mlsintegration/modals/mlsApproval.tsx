@@ -286,7 +286,7 @@ const MlsApprovalModal = forwardRef<MlsApprovalModalRefHandle, ModalProps>(({
 				isOpen={isApprovalModal}
 				onOpenChange={setIsApprovalModal}
 				onClose={handleClearValues}
-				className="absolute top-[30px] rounded w-[325px] max-w-[325px] my-0 sm:my-0"
+				className="rounded w-[325px] max-w-[325px]"
 				classNames={{
 					closeButton:"text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75"
 				}}
