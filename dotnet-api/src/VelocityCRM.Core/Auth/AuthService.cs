@@ -199,7 +199,10 @@ public class AuthService(
     private async Task<TokenPair> IssueTokenPairAsync(AppUser appUser,
         string? ipAddress, string? userAgent, Guid? impersonatedBy = null)
     {
-        var accessToken   = tokenService.GenerateAccessToken(appUser, impersonatedBy: impersonatedBy);
+        var accessToken   = tokenService.GenerateAccessToken(
+            appUser,
+            idAppUserContext: appUser.IdAppUserContext,
+            impersonatedBy:   impersonatedBy);
         var rawRefresh    = tokenService.GenerateOpaqueToken();
         var refreshHash   = tokenService.HashToken(rawRefresh);
         var refreshExpiry = DateTime.UtcNow.Add(options.RefreshTokenLifetime);

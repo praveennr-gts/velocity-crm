@@ -8,6 +8,20 @@ import { getServerSession, type NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { UserAuth } from "@/services/UserAuth";
 
+// Parse the payload of a Velocity-issued JWT without verifying the signature.
+// Used only to read identity claims from freshly-issued access tokens in the
+// refresh path — the .NET API already validated the token before issuing it.
+function parseJwtPayload(token: string): Record<string, string> {
+    try {
+        const payload = token.split(".")[1];
+        if (!payload) return {};
+        const json = Buffer.from(payload, "base64url").toString("utf-8");
+        return JSON.parse(json) as Record<string, string>;
+    } catch {
+        return {};
+    }
+}
+
 const SESSION_MAX_AGE = 7 * 24 * 60 * 60; // 7 days
 const REFRESH_BUFFER  = 5 * 60;            // refresh when <5 min left
 
@@ -126,6 +140,12 @@ const options: NextAuthOptions = {
                 return { ...token, accessToken: null, error: "RefreshTokenExpired" };
             }
 
+            // Parse the new access token so identity claims (idAppUser, etc.) stay
+            // in sync with the DB — important after data migrations or account updates.
+            const claims = parseJwtPayload(refreshed.data.accessToken);
+            const toInt  = (v: string | undefined, fallback: number | unknown) =>
+                v != null ? (parseInt(v, 10) || 0) || (fallback ?? 0) : fallback;
+
             return {
                 ...token,
                 accessToken:       refreshed.data.accessToken,
@@ -133,7 +153,16 @@ const options: NextAuthOptions = {
                 accessTokenExpiry: Math.floor(
                     new Date(refreshed.data.accessTokenExpiresAt).getTime() / 1000
                 ),
-                error:             undefined,
+                error:                undefined,
+                orgId:              claims.org_id             ?? token.orgId,
+                idAppUser:          toInt(claims.id_app_user,          token.idAppUser),
+                idWebsite:          toInt(claims.id_website,           token.idWebsite),
+                idAccountGroup:     toInt(claims.id_account_group,     token.idAccountGroup),
+                idAccount:          toInt(claims.id_account,           token.idAccount),
+                idAppUserContext:   toInt(claims.id_app_user_context,  token.idAppUserContext),
+                authenticationToken: claims.authentication_token ?? token.authenticationToken,
+                idAgent:             claims.id_agent             ?? token.idAgent,
+                accountHierarchy:    claims.account_hierarchy    ?? token.accountHierarchy,
             };
         },
 

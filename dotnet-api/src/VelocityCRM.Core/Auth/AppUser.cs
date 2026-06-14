@@ -20,6 +20,7 @@ public class AppUser
     public int?    IdAccount           { get; set; }
     public string? IdAgent             { get; set; }  // IdAgent string key — affinity/DX lookup
     public string? AccountHierarchy    { get; set; }
+    public int?    IdAppUserContext    { get; set; }  // from app_user_contexts (default context)
     public DateTime  CreatedAt         { get; set; }
     public DateTime? DeletedAt         { get; set; }
 }

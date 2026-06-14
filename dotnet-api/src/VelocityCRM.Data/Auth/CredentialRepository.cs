@@ -19,9 +19,13 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
                 a.id_website,   a.id_account_group, a.id_account,
                 a.id_agent,     a.account_hierarchy,
                 a.id_app_user,  a.authentication_token,
-                a.created_at,   a.deleted_at
+                a.created_at,   a.deleted_at,
+                ctx.id_app_user_context
             FROM auth.credentials c
             JOIN public.app_user a ON a.id = c.app_user_id
+            LEFT JOIN public.app_users u   ON u.id   = c.user_id
+            LEFT JOIN public.app_user_contexts ctx
+                   ON ctx.app_user_id = u.id AND ctx.is_default = true
             """;
 
         internal static string FindByEmail   => $"{SelectJoin} WHERE lower(c.email) = lower(@Email) AND a.deleted_at IS NULL";
