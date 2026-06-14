@@ -268,7 +268,6 @@ const AddAgentModal = forwardRef<AddAgentModalRefHandle, ModalProps>(({onAgentUp
 		} = target;
 
 		if (target instanceof HTMLInputElement && target.type === "file") {
-			console.log("[upload] handleInputChange fired for file input:", name, "files:", target.files?.length);
 			handleUploadImage(target);
 		}
 		else if (target instanceof HTMLInputElement && target.type === "checkbox") {
@@ -297,19 +296,13 @@ const AddAgentModal = forwardRef<AddAgentModalRefHandle, ModalProps>(({onAgentUp
 	};
 
 	const handleUploadImage = async (fileInput: HTMLInputElement) => {
-		const supportedImageFileTypes = [ "image/jpeg", "image/gif", "image/png", "image/bmp", "image/svg+xml" ];
+		const supportedImageFileTypes = [ "image/jpeg", "image/gif", "image/png", "image/bmp", "image/svg+xml", "image/webp" ];
 		const stateKey = fileInput.name || fileInput.id;
 		const files = fileInput.files;
-		console.log("[upload] handleUploadImage — stateKey:", stateKey, "files:", files?.length, "file[0].type:", files?.[0]?.type);
-		if (!files || files.length === 0) {
-			console.log("[upload] no files — aborting");
-			return;
-		}
+		if (!files || files.length === 0) return;
 
 		try {
-			console.log("[upload] calling addFiles...");
 			const response = await addFiles(Array.from(files), supportedImageFileTypes);
-			console.log("[upload] addFiles returned:", response);
 
 			if (!response) {
 				store.dispatch(pushNotification({
