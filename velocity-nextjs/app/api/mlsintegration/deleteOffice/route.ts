@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 
+async function parseBody(res: Response): Promise<unknown> {
+	const text = await res.text();
+	try { return JSON.parse(text); } catch { return text; }
+}
+
 async function handleDeleteOffice(req: NextRequest) {
 	try {
 		const requestBody = await req.json();
@@ -20,16 +25,14 @@ async function handleDeleteOffice(req: NextRequest) {
 			},
 		);
 
-		if (responseBE.ok) {
-			const responseData = await responseBE.json();
-			return NextResponse.json({ success: true, data: responseData });
-		}
+		const body = await parseBody(responseBE);
+		if (responseBE.ok) return NextResponse.json({ success: true, data: body });
 
-		const errorResponse = await responseBE.json();
-		return NextResponse.json({ success: false, error: errorResponse }, { status: responseBE.status });
+		console.log("API MlsIntegration DeleteOffice — admin API", responseBE.status, ":", body);
+		return NextResponse.json({ success: false, error: body }, { status: responseBE.status });
 	} catch (error) {
 		console.log("API MlsIntegration DeleteOffice error:", error);
-		return NextResponse.json({ success: false, error: error }, { status: 500 });
+		return NextResponse.json({ success: false, error: String(error) }, { status: 500 });
 	}
 }
 
