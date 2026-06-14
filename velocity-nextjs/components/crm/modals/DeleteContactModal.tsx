@@ -152,7 +152,6 @@ export default function DeleteContactModal({ contact, person, onClose, onConfirm
                   <div style={{ position: 'absolute', left: '100%', top: '50%', transform: 'translateY(-50%)', marginLeft: 8 }}>
                     <Tip
                       pos="top" portal persistent
-                      tipStyle={{ maxWidth: 300, width: 'max-content', textAlign: 'left', lineHeight: 1.5, whiteSpace: 'normal' }}
                       text={`Leave this unchecked and the contact is only Dismissed — hidden from the CRM's Synced Contacts but kept in ${providerName} (restore it anytime from Dismissed). Check it to remove the contact from both the CRM and ${providerName}.`}
                     >
                       {/* Same "i" badge as the Sync-title info icon, in amber. */}
