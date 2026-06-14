@@ -13,4 +13,11 @@ public interface IAuthService
     Task RedeemInviteAsync(string rawToken, string newPassword);
     Task<(string Token, DateTime ExpiresAt)> CreateImpersonateTokenAsync(Guid adminId, Guid targetId);
     Task<TokenPair> RedeemImpersonateTokenAsync(string rawToken, string? ipAddress, string? userAgent);
+
+    /// <summary>
+    /// Exchange a valid access token for a fresh token pair that reflects current DB values.
+    /// The caller is already authenticated via [Authorize] — this just re-reads the user and re-issues.
+    /// Used by the legacy Vite-app token handoff to avoid serving stale claims from old JWTs.
+    /// </summary>
+    Task<TokenPair> ReissueAsync(Guid appUserId, string? ipAddress, string? userAgent);
 }

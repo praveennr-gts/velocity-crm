@@ -13,11 +13,13 @@ export const UserAuth = async (email?: string, password?: string) => {
         const endpoint = process.env.VELOCITY_API_ENDPOINT;
         if (!endpoint) throw new Error("VELOCITY_API_ENDPOINT not configured");
 
-        // Token handoff flow: validate the existing JWT by calling /api/auth/me
-        // (or any authenticated endpoint) instead of /api/auth/login.
+        // Token handoff flow: an existing Velocity JWT is passed as the password.
+        // We call POST /api/auth/reissue to exchange it for a fresh token pair that
+        // reflects current DB values (e.g. id_app_user populated after a migration).
+        // Reusing the old token is wrong — it carries stale claims forever.
         if (email === "__token__") {
-            const res = await fetch(`${endpoint}/api/auth/me`, {
-                method: "GET",
+            const reissueRes = await fetch(`${endpoint}/api/auth/reissue`, {
+                method: "POST",
                 headers: {
                     "Content-Type": "application/json",
                     "Authorization": `Bearer ${password}`,
@@ -25,16 +27,36 @@ export const UserAuth = async (email?: string, password?: string) => {
                 cache: "no-store",
             });
 
-            if (!res.ok) return { token: null, user: null };
+            if (!reissueRes.ok) return { token: null, user: null };
 
-            const user = await res.json() as {
+            const tokens = await reissueRes.json() as {
+                accessToken: string; refreshToken: string;
+                accessTokenExpiresAt: string; refreshTokenExpiresAt: string;
+            };
+            const accessToken = tokens.accessToken;
+            if (!accessToken) return { token: null, user: null };
+
+            const meRes = await fetch(`${endpoint}/api/auth/me`, {
+                method:  "GET",
+                headers: { "Authorization": `Bearer ${accessToken}` },
+                cache:   "no-store",
+            });
+
+            if (!meRes.ok) return { token: null, user: null };
+
+            const user = await meRes.json() as {
                 id: string; name: string; email: string; orgId: string; role: string;
                 idWebsite?: number; idAccountGroup?: number; idAccount?: number;
                 idAppUser?: number; authenticationToken?: string; idAppUserContext?: number;
                 idAgent?: string; accountHierarchy?: string;
             };
 
-            return { token: password, user };  // reuse existing token
+            return {
+                token:                accessToken,
+                refreshToken:         tokens.refreshToken,
+                accessTokenExpiresAt: tokens.accessTokenExpiresAt,
+                user,
+            };
         }
 
         // Normal login flow — .NET returns TokenPair { accessToken, refreshToken }

@@ -221,6 +221,35 @@ public class AuthController(IAuthService authService) : ControllerBase
         }
     }
 
+    /// <summary>
+    /// Exchange a valid access token for a fresh token pair that reflects current DB values.
+    /// Use this when an existing token may carry stale claims (e.g. after a data migration).
+    /// The caller must present a valid Bearer token — no request body needed.
+    /// </summary>
+    [HttpPost("reissue")]
+    [Authorize]
+    [ProducesResponseType(typeof(TokenPair), 200)]
+    [ProducesResponseType(401)]
+    public async Task<IActionResult> Reissue()
+    {
+        var appUserId = Guid.Parse(
+            User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.FindFirstValue("sub")
+            ?? throw new InvalidOperationException("sub claim missing"));
+
+        try
+        {
+            var ip     = HttpContext.Connection.RemoteIpAddress?.ToString();
+            var ua     = Request.Headers.UserAgent.ToString();
+            var tokens = await authService.ReissueAsync(appUserId, ip, ua);
+            return Ok(tokens);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { error = ex.Message });
+        }
+    }
+
     /// <summary>Return all JWT claims for the authenticated user. Useful for debugging token contents.</summary>
     [HttpGet("me")]
     [Authorize]

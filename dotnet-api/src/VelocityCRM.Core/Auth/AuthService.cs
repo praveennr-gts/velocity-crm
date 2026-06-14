@@ -196,6 +196,19 @@ public class AuthService(
             impersonatedBy: stored.Value.CreatedBy);
     }
 
+    public async Task<TokenPair> ReissueAsync(Guid appUserId, string? ipAddress, string? userAgent)
+    {
+        var (credential, appUser) = await credentialRepo.FindByAppUserIdAsync(appUserId);
+
+        if (credential is null || appUser is null || !credential.Active || appUser.DeletedAt.HasValue)
+            throw new UnauthorizedAccessException("Account is inactive.");
+
+        if (!appUser.CrmEnabled)
+            throw new UnauthorizedAccessException("CRM access is not enabled for this account.");
+
+        return await IssueTokenPairAsync(appUser, ipAddress, userAgent);
+    }
+
     private async Task<TokenPair> IssueTokenPairAsync(AppUser appUser,
         string? ipAddress, string? userAgent, Guid? impersonatedBy = null)
     {
