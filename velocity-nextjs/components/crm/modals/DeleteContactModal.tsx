@@ -150,9 +150,9 @@ export default function DeleteContactModal({ contact, person, onClose, onConfirm
                   tipStyle={{ maxWidth: 300, width: 'max-content', textAlign: 'left', lineHeight: 1.5, whiteSpace: 'normal' }}
                   text={`Leave this unchecked and the contact is only Dismissed — hidden from the CRM's Synced Contacts but kept in ${providerName} (restore it anytime from Dismissed). Check it to remove the contact from both the CRM and ${providerName}.`}
                 >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', color: '#f59e0b', cursor: 'pointer' }}>
-                    <Ic name="Info" size={13} />
-                  </span>
+                  {/* Same "i" badge as the Sync-title info icon, in amber (matches
+                      the filled-circle serif-i, not the feather Info glyph). */}
+                  <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 17, height: 17, borderRadius: '50%', background: '#f59e0b', color: '#fff', cursor: 'pointer', fontSize: 11, fontWeight: 700, fontFamily: "'Times New Roman', Georgia, serif", lineHeight: 1, fontStyle: 'italic', userSelect: 'none', paddingTop: 1, boxSizing: 'border-box', transition: 'background .15s' }} onMouseEnter={(e) => { e.currentTarget.style.background = '#d97706'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#f59e0b'; }}>i</span>
                 </Tip>
               )}
             </div>
