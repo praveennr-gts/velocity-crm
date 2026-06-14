@@ -65,7 +65,7 @@ export default function TableView ({
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [selectedMlsId]);
 
-	const getMlsOfficesData = async (idWebsite: any, column: any, sortOrder: any) => {
+	const getMlsOfficesData = async (idWebsite: any, column: any, sortOrder: any, autoOpen = true) => {
 		if (selectedMlsId) {
 			const requestPayload = {
 				idWebsite: parseInt(idWebsite),
@@ -96,7 +96,8 @@ export default function TableView ({
 					lastUpdatedInfo = getMlsOfficesData?.lastUpdatedInfo || null,
 					officesList = getMlsOfficesData?.mlsOffices || [];
 
-				if (getMlsOfficesData?.totalCount === 0 && !isMlsCoOrdinator) {
+				// Only auto-open on the initial MLS selection load, not after save/delete refreshes.
+				if (autoOpen && getMlsOfficesData?.totalCount === 0 && !isMlsCoOrdinator) {
 					addMlsOfficeRef.current?.open(selectedMlsId);
 				}
 
@@ -286,7 +287,7 @@ export default function TableView ({
 			<AddMlsOfficeModal
 				ref={addMlsOfficeRef}
 				idWebsite={idWebsite}
-				isOfficeAdded={() => getMlsOfficesData(idWebsite, "officeId", "desc")}
+				isOfficeAdded={() => getMlsOfficesData(idWebsite, "officeId", "desc", false)}
 			/>
 
 			<DeleteOfficeModal
