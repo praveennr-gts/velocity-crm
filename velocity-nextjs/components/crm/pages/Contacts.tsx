@@ -775,8 +775,16 @@ export default function Contacts() {
         storedSyncToken = tokenRes?.data?.syncToken ?? undefined;
       } catch { /* best-effort — fall back to full pull */ }
 
+      // FULL pull (no syncToken): the Synced *review* column must show ALL
+      // provider contacts not yet in the CRM. An incremental (syncToken) pull
+      // returns only what changed at the provider, so after the first sync it
+      // came back with 0 and the setSyncSeed() below WIPED the un-imported cards
+      // on the next pull / reconnect (the bug: connecting made contacts vanish).
+      // A full pull keeps the column complete; the People API call paginates
+      // internally (bounded ~2500). syncToken is still read + stored below for
+      // future incremental use, but the review column never relies on it.
       const res = await (ep as unknown as { fetchContacts: (o: { pageSize?: number; syncToken?: string }) => Promise<{ contacts?: SyncContact[]; deleted?: string[]; syncToken?: string }> })
-        .fetchContacts({ pageSize: 100, ...(storedSyncToken ? { syncToken: storedSyncToken } : {}) });
+        .fetchContacts({ pageSize: 100 });
       const pulled = (res?.contacts || []) as SyncContact[];
 
       // Persist the new syncToken for next pull.
