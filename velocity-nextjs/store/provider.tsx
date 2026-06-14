@@ -13,6 +13,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import ConnectProviderModal, { type ProviderKey } from '@/components/crm/ConnectProviderModal';
+import SyncStatusToast from '@/components/crm/SyncStatusToast';
 import { useAuth } from '@/store/crm-auth';
 import { vApi } from '@/lib/crm/client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -190,6 +191,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={{ emailUser, ready, connecting, justConnected, connect, disconnect, openConnect }}>
       {children}
       {open && <ConnectProviderModal onClose={() => setOpen(false)} onConnect={connect} />}
+      <SyncStatusToast />
     </Ctx.Provider>
   );
 }

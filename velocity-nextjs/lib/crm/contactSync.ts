@@ -44,6 +44,14 @@ interface ProviderApi {
 // run is in flight receives the same result.
 let inFlight: Promise<ContactSyncResult | null> | null = null;
 
+// Emit sync lifecycle so a global status pill (SyncStatusToast) can show
+// "Syncing contacts…" → result on ANY page, regardless of what triggered the
+// sync. Fired only once an actual sync is committed (provider connected).
+export const CONTACT_SYNC_EVENT = 'velocity:contact-sync';
+function emitSync(detail: Record<string, unknown>): void {
+  try { window.dispatchEvent(new CustomEvent(CONTACT_SYNC_EVENT, { detail })); } catch { /* SSR / no window */ }
+}
+
 async function fetchAllCrmContacts(): Promise<AnyContact[]> {
   const out: AnyContact[] = [];
   try {
@@ -90,6 +98,9 @@ async function doRun(opts: { providerKey: string }): Promise<ContactSyncResult |
     }
   } catch { return null; }
 
+  // Committed to an actual sync now → announce it to the global status pill.
+  emitSync({ phase: 'start' });
+
   // syncToken — read + store (full pull regardless; token kept for future use
   // and for §9 deletion deltas if present).
   let storedSyncToken: string | undefined;
@@ -97,7 +108,7 @@ async function doRun(opts: { providerKey: string }): Promise<ContactSyncResult |
 
   let res: { contacts?: AnyContact[]; deleted?: string[]; syncToken?: string };
   try { res = await ep.fetchContacts({ pageSize: 100 }); }
-  catch (e) { console.error('[contactSync] pull failed', e); return null; }
+  catch (e) { console.error('[contactSync] pull failed', e); emitSync({ phase: 'error' }); return null; }
   const pulled = (res?.contacts || []) as AnyContact[];
   if (res?.syncToken) vApi.putSyncToken(providerKey, res.syncToken).catch(() => {});
 
@@ -181,5 +192,6 @@ async function doRun(opts: { providerKey: string }): Promise<ContactSyncResult |
     }
   }
 
+  emitSync({ phase: 'done', linked, pushed, pulledEdits, scopeBlocked });
   return { pulled, pulledEdits, linked, pushed, scopeBlocked };
 }

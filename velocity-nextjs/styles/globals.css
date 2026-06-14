@@ -353,5 +353,8 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .vel-logout-overlay{animation:velLogoutOverlayIn .35s ease forwards}
 .vel-logout-caption{opacity:0;animation:velLogoutCaptionIn .5s ease .2s forwards}
 .vel-logout-stage{transform-origin:center;animation:velLogoutGrowFade 1.1s ease-in forwards}
+/* Global sync-status pill (SyncStatusToast) */
+@keyframes velSpin{to{transform:rotate(360deg)}}
+@keyframes velSyncToastIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 @keyframes velLoginReveal{from{opacity:1}to{opacity:0}}
 .vel-login-reveal{animation:velLoginReveal .55s ease forwards}

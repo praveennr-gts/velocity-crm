@@ -786,7 +786,7 @@ export default function Contacts() {
       return;
     }
     if (!result) { if (manual) openConnect(); return; }
-    const { pulled, pulledEdits, linked, pushed, scopeBlocked } = result;
+    const { pulled, pulledEdits, linked, pushed } = result;
     if (pulledEdits || linked || pushed) refresh();
 
     // ── Review column (UI only): provider contacts not yet in the CRM. ──
@@ -826,10 +826,8 @@ export default function Contacts() {
       setDismissedSeed(serverDismissed);
       serverDismissed.forEach((c) => seenDismissedIdsRef.current.add(c.id));
     }
-
-    if (scopeBlocked && manual) setToastMsg('Google sync needs Contacts write access');
-    else if (pushed || linked) setToastMsg(`Synced ${pushed + linked} contact${pushed + linked !== 1 ? 's' : ''} to Google`);
-    else if (manual) setToastMsg('Contacts up to date');
+    // Sync status (syncing / synced / error) is shown globally by
+    // SyncStatusToast, driven by contactSync events — no page-local toast here.
   };
 
   // Auto-pull once when arriving at Sync view while connected.
