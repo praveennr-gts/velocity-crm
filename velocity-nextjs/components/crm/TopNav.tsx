@@ -274,7 +274,11 @@ export default function TopNav() {
               Width is ~24% of the rendered image width (height 100 → ~482px wide
               → 116px). Gentle fade/scale/enlarge via .vel-logout-stage. */}
           <div className="vel-logout-stage" style={{ width: 116, height: 100, overflow: 'hidden' }}>
-            <img src="/gabriels_logowhite.png" alt="" style={{ height: 100, display: 'block' }} />
+            {/* maxWidth:'none' is required: a global `img{max-width:100%}` reset
+                otherwise squishes the whole logo into the 116px box (showing the
+                text). With natural width (~482px), overflow:hidden crops to the
+                atom. */}
+            <img src="/gabriels_logowhite.png" alt="" style={{ height: 100, width: 'auto', maxWidth: 'none', display: 'block' }} />
           </div>
         </div>
       )}
