@@ -67,6 +67,12 @@ const options: NextAuthOptions = {
                     role:                 result.user.role,
                     idWebsite:            result.user.idWebsite,
                     idAccountGroup:       result.user.idAccountGroup,
+                    idAccount:            result.user.idAccount,
+                    idAppUser:            result.user.idAppUser,
+                    authenticationToken:  result.user.authenticationToken,
+                    idAppUserContext:     result.user.idAppUserContext,
+                    idAgent:              result.user.idAgent,
+                    accountHierarchy:     result.user.accountHierarchy,
                     refreshToken:         (result as any).refreshToken ?? "",
                     accessTokenExpiresAt: (result as any).accessTokenExpiresAt ?? "",
                 };
@@ -92,6 +98,12 @@ const options: NextAuthOptions = {
                 token.role                = (user as any).role;
                 token.idWebsite           = (user as any).idWebsite;
                 token.idAccountGroup      = (user as any).idAccountGroup;
+                token.idAccount           = (user as any).idAccount;
+                token.idAppUser           = (user as any).idAppUser;
+                token.authenticationToken = (user as any).authenticationToken;
+                token.idAppUserContext    = (user as any).idAppUserContext;
+                token.idAgent             = (user as any).idAgent;
+                token.accountHierarchy    = (user as any).accountHierarchy;
                 return token;
             }
 
@@ -126,13 +138,19 @@ const options: NextAuthOptions = {
         },
 
         async session({ session, token }) {
-            (session.user as any).id             = token.sub;
-            (session.user as any).token          = token.accessToken;
-            (session.user as any).orgId          = token.orgId;
-            (session.user as any).role           = token.role;
-            (session.user as any).idWebsite      = token.idWebsite;
-            (session.user as any).idAccountGroup = token.idAccountGroup;
-            (session as any).error               = (token as any).error;
+            (session.user as any).id                  = token.sub;
+            (session.user as any).token               = token.accessToken;
+            (session.user as any).orgId               = token.orgId;
+            (session.user as any).role                = token.role;
+            (session.user as any).idWebsite           = token.idWebsite;
+            (session.user as any).idAccountGroup      = token.idAccountGroup;
+            (session.user as any).idAccount           = token.idAccount;
+            (session.user as any).idAppUser           = token.idAppUser;
+            (session.user as any).authenticationToken = token.authenticationToken;
+            (session.user as any).idAppUserContext    = token.idAppUserContext;
+            (session.user as any).idAgent             = token.idAgent;
+            (session.user as any).accountHierarchy    = token.accountHierarchy;
+            (session as any).error                    = (token as any).error;
             return session;
         },
     },

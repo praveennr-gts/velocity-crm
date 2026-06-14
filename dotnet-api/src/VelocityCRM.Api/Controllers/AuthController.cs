@@ -238,11 +238,25 @@ public class AuthController(IAuthService authService) : ControllerBase
                  ?? User.FindFirst("email")?.Value ?? "";
         var role           = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value
                           ?? User.FindFirst("role")?.Value ?? "agent";
-        var idWebsiteRaw      = User.FindFirst("id_website")?.Value;
-        var idAccountGroupRaw = User.FindFirst("id_account_group")?.Value;
-        int? idWebsite      = idWebsiteRaw      != null ? int.Parse(idWebsiteRaw)      : null;
-        int? idAccountGroup = idAccountGroupRaw != null ? int.Parse(idAccountGroupRaw) : null;
-        return Ok(new { id = sub, orgId, name, email, role, idWebsite, idAccountGroup });
+        var idWebsiteRaw          = User.FindFirst("id_website")?.Value;
+        var idAccountGroupRaw     = User.FindFirst("id_account_group")?.Value;
+        var idAppUserRaw          = User.FindFirst("id_app_user")?.Value;
+        var authenticationToken   = User.FindFirst("authentication_token")?.Value ?? "";
+        var idAppUserContextRaw   = User.FindFirst("id_app_user_context")?.Value;
+        var idAccountRaw          = User.FindFirst("id_account")?.Value;
+        var idAgent               = User.FindFirst("id_agent")?.Value ?? "";
+        var accountHierarchy      = User.FindFirst("account_hierarchy")?.Value ?? "";
+        int? idWebsite            = idWebsiteRaw        != null ? int.Parse(idWebsiteRaw)        : null;
+        int? idAccountGroup       = idAccountGroupRaw   != null ? int.Parse(idAccountGroupRaw)   : null;
+        int? idAppUser            = idAppUserRaw        != null ? int.Parse(idAppUserRaw)        : null;
+        int? idAppUserContext      = idAppUserContextRaw != null ? int.Parse(idAppUserContextRaw) : null;
+        int? idAccount            = idAccountRaw        != null ? int.Parse(idAccountRaw)        : null;
+        return Ok(new {
+            id = sub, orgId, name, email, role,
+            idWebsite, idAccountGroup, idAccount,
+            idAppUser, authenticationToken, idAppUserContext,
+            idAgent, accountHierarchy,
+        });
     }
 
     /// <summary>

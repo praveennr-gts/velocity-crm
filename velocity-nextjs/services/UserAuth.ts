@@ -29,7 +29,9 @@ export const UserAuth = async (email?: string, password?: string) => {
 
             const user = await res.json() as {
                 id: string; name: string; email: string; orgId: string; role: string;
-                idWebsite?: number; idAccountGroup?: number;
+                idWebsite?: number; idAccountGroup?: number; idAccount?: number;
+                idAppUser?: number; authenticationToken?: string; idAppUserContext?: number;
+                idAgent?: string; accountHierarchy?: string;
             };
 
             return { token: password, user };  // reuse existing token
@@ -63,7 +65,9 @@ export const UserAuth = async (email?: string, password?: string) => {
 
         const user = await meRes.json() as {
             id: string; name: string; email: string; orgId: string; role: string;
-            idWebsite?: number; idAccountGroup?: number;
+            idWebsite?: number; idAccountGroup?: number; idAccount?: number;
+            idAppUser?: number; authenticationToken?: string; idAppUserContext?: number;
+            idAgent?: string; accountHierarchy?: string;
         };
 
         return {
