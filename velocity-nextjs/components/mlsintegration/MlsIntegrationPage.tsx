@@ -37,6 +37,8 @@ export default function MlsIntegrationPage() {
 			.catch(() => setMlsStatusList(EMPTY_STATUS));
 	}, [idWebsite]);
 
+	if (!idWebsite) return null;
+
 	return (
 		<MlsIntegrationRender
 			getIdWebsite={idWebsite}
