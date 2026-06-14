@@ -896,7 +896,62 @@ export default function Contacts() {
         } catch (e) { console.error('[sync] pull-edit into CRM failed', e); }
       }
       if (pulledEdits) refresh();
-      if (manual) setToastMsg('Contacts up to date');
+
+      // ── CRM → Google reconcile (push parity) ──────────────────────────────
+      // Agents expect every CRM contact to also exist in their Google. For each
+      // UNLINKED CRM contact, match it against the full Google pull: LINK an
+      // existing match (CRM-side write only — no duplicate) or CREATE the
+      // genuinely-missing one in Google + link it back. Automatic (connecting
+      // authorizes it, like other CRMs), idempotent (only unlinked contacts, so
+      // a no-op once everything's linked), deduped (never create when an
+      // email/phone already matches). Gmail only; a 403 = client lacks the
+      // Contacts-write scope → stop creating and tell the user.
+      let linkedN = 0, pushedN = 0, scopeBlocked = false;
+      try {
+        const epc = ep as unknown as { createContact?: (o: Record<string, unknown>) => Promise<{ resourceName?: string; id?: string }> };
+        if (emailUser.provider === 'gmail' && epc.createContact) {
+          const gByEmail = new Map<string, string>();
+          const gByPhone = new Map<string, string>();
+          pulled.forEach((p) => {
+            const prn = (p as { resourceName?: string }).resourceName; if (!prn) return;
+            const em = p.email as string | undefined; if (em) gByEmail.set(em.toLowerCase(), prn);
+            if (p.phone1) gByPhone.set(String(p.phone1), prn);
+            const p2 = (p as { phone2?: string }).phone2; if (p2) gByPhone.set(String(p2), prn);
+          });
+          const unlinked = (contacts as Array<Record<string, unknown>>).filter((c) => !c.resourceName);
+          for (const c of unlinked) {
+            const em = (c.email as string | undefined)?.toLowerCase();
+            const ph = c.phone1 ? String(c.phone1) : undefined;
+            const matchRn = (em && gByEmail.get(em)) || (ph && gByPhone.get(ph)) || null;
+            if (matchRn) {
+              try { await vApi.updateContact(c.id as string, { resourceName: matchRn }); linkedN++; }
+              catch (e) { console.error('[sync] link-existing failed', e); }
+              continue;
+            }
+            if (scopeBlocked) continue; // creating needs a write scope we don't have
+            try {
+              const created = await epc.createContact({
+                name: c.name, email: (c.email as string) ?? null,
+                phone1: (c.phone1 as string) ?? null, phone1Type: c.phone1Type,
+                phone2: (c.phone2 as string) ?? null, phone2Type: c.phone2Type,
+                company: c.company, title: c.title,
+              });
+              if (created?.resourceName) {
+                await vApi.updateContact(c.id as string, { resourceName: created.resourceName, syncId: created.id ?? null });
+                pushedN++;
+              }
+            } catch (e) {
+              if ((e as { status?: number })?.status === 403) scopeBlocked = true;
+              else console.error('[sync] push-to-Google failed', e);
+            }
+          }
+          if (linkedN || pushedN) refresh();
+        }
+      } catch (e) { console.error('[sync] CRM→Google reconcile failed', e); }
+
+      if (scopeBlocked && manual) setToastMsg('Google sync needs Contacts write access');
+      else if (pushedN || linkedN) setToastMsg(`Synced ${pushedN + linkedN} contact${pushedN + linkedN !== 1 ? 's' : ''} to Google`);
+      else if (manual) setToastMsg('Contacts up to date');
     } catch (e) {
       console.error('[sync] provider pull failed', e);
       if (manual) setToastMsg('Sync failed — try reconnecting your provider');
