@@ -9,6 +9,9 @@ export async function POST(req: NextRequest) {
 			{
 				method: "POST",
 				body: formData,
+				headers: {
+					"X-API-Key": process.env.VELOCITY_API_KEY ?? "",
+				},
 			},
 		);
 
@@ -25,10 +28,11 @@ export async function POST(req: NextRequest) {
 			});
 		}
 
-		const errorMessage = await responseBE.text();
-		return NextResponse.json({ success: false, error: errorMessage }, { status: 500 });
+		const errorText = await responseBE.text();
+		console.error("Helpers/uploadPublicMulti — backend error:", responseBE.status, errorText);
+		return NextResponse.json({ success: false, error: errorText }, { status: responseBE.status });
 	} catch (error) {
-		console.log("Helpers/uploadPublicMulti error: ", error);
-		return NextResponse.json({ success: false, error: error }, { status: 500 });
+		console.error("Helpers/uploadPublicMulti error:", error);
+		return NextResponse.json({ success: false, error: String(error) }, { status: 500 });
 	}
 }
