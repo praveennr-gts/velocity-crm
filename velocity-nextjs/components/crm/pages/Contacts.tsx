@@ -629,12 +629,21 @@ export default function Contacts() {
   // prompt, not fake cards that vanish on connect.
   const [syncSeed, setSyncSeed] = useState<SyncContact[]>([]);
   const [dismissedSeed, setDismissedSeed] = useState<SyncContact[]>([]);
+  // React to connect/disconnect (and run once post-mount, SSR-safe):
+  //  • connected → leave the rail to the live full pull (doSyncContacts).
+  //  • disconnected + demo mode → show demo placeholder cards (sales/screens).
+  //  • disconnected + real → CLEAR — provider-sourced cards must not linger
+  //    after disconnect (was the bug: the 56 stayed visible when disconnected).
   useEffect(() => {
-    if (!emailUser && isDemoMode()) {
+    if (emailUser) return;
+    if (isDemoMode()) {
       setSyncSeed((p) => (p.length ? p : SEED_SYNC_CONTACTS));
       setDismissedSeed((p) => (p.length ? p : SEED_DISMISSED_CONTACTS));
+    } else {
+      setSyncSeed([]);
+      setDismissedSeed([]);
     }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [emailUser]);
   const [importedSync, setImportedSync] = useState<SyncContact[]>([]);
   const [draftImport, setDraftImport] = useState<SyncContact | null>(null);
   const draftImportRef = useRef<SyncContact | null>(null);
