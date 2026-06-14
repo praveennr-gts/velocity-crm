@@ -816,6 +816,43 @@ async function gmailSearchContacts(query) {
   }
 }
 
+// Fetch specific contacts by their People API resourceNames. Used by the
+// Dismissed view to show contacts the incremental sync pull won't re-return
+// (e.g. a CRM-deleted-but-still-at-Google contact that's on the blocklist).
+// Uses people:batchGet (max 200 resourceNames per request), chunked.
+// Returns { contacts: Contact[] } in the same shape as gmailFetchContacts.
+async function gmailGetContactsByResourceNames(resourceNames = []) {
+  if (!gmailAccessToken || !resourceNames.length) return { contacts: [] };
+  const PERSON_FIELDS = "names,phoneNumbers,emailAddresses,organizations,addresses,birthdays,urls,metadata";
+  // Only People API resourceNames are batchGet-able; ignore any non-"people/" ids.
+  const valid = resourceNames.filter((rn) => typeof rn === "string" && rn.indexOf("people/") === 0);
+  const out = [];
+  try {
+    for (let i = 0; i < valid.length; i += 200) {
+      const chunk = valid.slice(i, i + 200);
+      const params = new URLSearchParams({ personFields: PERSON_FIELDS });
+      chunk.forEach((rn) => params.append("resourceNames", rn));
+      const data = await withGoogleAuthRetry(async () => {
+        const r = await fetch(
+          GMAIL_PEOPLE_BASE + "/people:batchGet?" + params.toString(),
+          { headers: { Authorization: "Bearer " + gmailAccessToken } }
+        );
+        if (!r.ok) { const e = new Error("batchGet failed"); e.status = r.status; throw e; }
+        return r.json();
+      });
+      for (const item of (data.responses || [])) {
+        // Entries Google can't return (deleted at provider, no access) have no
+        // person — skip them silently.
+        if (item.person) { const m = _gmailMapPersonToContact(item.person); if (m) out.push(m); }
+      }
+    }
+    return { contacts: out };
+  } catch (e) {
+    console.error("[Google Contacts batchGet] Error:", e);
+    return { contacts: out };
+  }
+}
+
 // Create a contact in Google Contacts via People API
 async function gmailCreateContact({ name, email, phone1, phone1Type, phone2, phone2Type, company, title, address, city, state, zip, country, birthday, social, socialType }) {
   if (!gmailAccessToken) throw new Error("Not authenticated with Gmail");

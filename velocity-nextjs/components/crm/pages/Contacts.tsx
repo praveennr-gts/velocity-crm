@@ -545,9 +545,18 @@ export default function Contacts() {
       if (r.action === 'deleteContact') {
         setDeletedIds((p) => new Set(p).add(r.contactId));
         setToastMsg('Contact Deleted');
+        const rn = ((contacts as Array<Record<string, unknown>>).find((c) => c.id === r.contactId))?.resourceName as string | undefined;
         if (r.alsoDeleteRemote) {
-          const rn = ((contacts as Array<Record<string, unknown>>).find((c) => c.id === r.contactId))?.resourceName as string | undefined;
+          // "Also delete from Google" → remove it at the provider too; gone in
+          // both places, not recoverable.
           deleteFromProvider(rn);
+        } else if (rn && emailUser) {
+          // CRM-only delete of a synced contact → blocklist it so it stays out
+          // of the Synced column and is recoverable from the Dismissed view
+          // (Model B). It still lives at the provider; Restore re-pulls it by
+          // resourceName.
+          const providerKey = emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail';
+          vApi.addDismissed(providerKey, rn).catch(() => {});
         }
         await vApi.deleteContact(r.contactId);
         refresh();
@@ -883,6 +892,32 @@ export default function Contacts() {
     return () => clearInterval(id);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, emailUser]);
+
+  // Show Dismissed → load the agent's full blocklist and resolve each entry to
+  // its provider contact by resourceName. The incremental sync pull won't
+  // re-return these (no change at the provider), so without this a dismissed —
+  // or CRM-deleted-but-still-at-provider (Model B) — contact would never appear
+  // in the Dismissed view. Authoritative: replaces the seed with the fetched
+  // set when opened. Gmail-only (batchGet); best-effort.
+  useEffect(() => {
+    if (view !== 'sync' || !showDismissed || !emailUser) return;
+    let cancelled = false;
+    (async () => {
+      const providerKey = emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail';
+      try {
+        const res = await vApi.getDismissed(providerKey);
+        const ids = ((res?.data || []) as Array<{ providerId: string }>)
+          .map((d) => d.providerId)
+          .filter((x) => typeof x === 'string' && x.startsWith('people/'));
+        if (!ids.length) { if (!cancelled) setDismissedSeed([]); return; }
+        const ep = (window as unknown as { emailProvider?: { getContactsByResourceNames?: (rns: string[]) => Promise<{ contacts?: SyncContact[] }> } }).emailProvider;
+        const out = await ep?.getContactsByResourceNames?.(ids);
+        if (!cancelled && out?.contacts) setDismissedSeed(out.contacts as SyncContact[]);
+      } catch { /* best-effort — keep whatever's shown */ }
+    })();
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, showDismissed, emailUser]);
 
   const disSync = (id: string) => {
     const card = syncSeed.find((s) => s.id === id);
