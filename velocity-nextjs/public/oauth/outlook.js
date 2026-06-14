@@ -64,7 +64,14 @@ async function outlookSignOut() {
   msalAccount = null;
 }
 
-// Get access token silently (or via popup if needed)
+// Get an access token SILENTLY. This must never pop interactive UI: it's
+// called by background work (session restore on app open, auto calendar pull,
+// inbox poll), and an interactive fallback here threw an unsolicited Microsoft
+// "grant calendar access" consent dialog at the user on app open / logout.
+// If the silent token can't be obtained (e.g. expired overnight, or consent
+// was reset), return null and let the caller surface a "reconnect" affordance.
+// Interactive consent happens ONLY via outlookSignIn() (the explicit Connect
+// button), which calls loginPopup with a real user gesture.
 async function getOutlookToken() {
   const inst = getOutlookMsal();
   if (!inst || !msalAccount) return null;
@@ -72,14 +79,10 @@ async function getOutlookToken() {
     const resp = await inst.acquireTokenSilent({ scopes: OUTLOOK_SCOPES, account: msalAccount });
     return resp.accessToken;
   } catch (err) {
-    // Silent token failed — try popup
-    try {
-      const resp = await inst.acquireTokenPopup({ scopes: OUTLOOK_SCOPES, account: msalAccount });
-      return resp.accessToken;
-    } catch (err2) {
-      console.error("Token acquisition failed:", err2);
-      return null;
-    }
+    // Do NOT fall back to acquireTokenPopup — that pops consent without a user
+    // gesture. Caller treats null as "not connected / reconnect needed".
+    console.warn("Outlook silent token failed; reconnect needed:", (err && err.errorCode) || err);
+    return null;
   }
 }
 
