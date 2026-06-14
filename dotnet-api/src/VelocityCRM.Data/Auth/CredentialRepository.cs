@@ -10,52 +10,54 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
     {
         private const string SelectJoin = """
             SELECT
-                c.id,           c.agent_id,     c.email,        c.password_hash,
-                c.email_verified, c.active,     c.created_at,   c.updated_at,
-                a.id,           a.org_id,       a.external_id,
-                a.first_name,   a.last_name,    a.email,
-                a.record_type,  a.crm_enabled,  a.authorize_login_as,
+                c.id,           c.app_user_id,  c.email,        c.password_hash,
+                c.email_verified, c.active,      c.created_at,   c.updated_at,
+                a.id,           a.org_id,        a.external_id,
+                a.first_name,   a.last_name,     a.email,
+                a.record_type,  a.crm_enabled,   a.authorize_login_as,
                 a.role_id,      a.role_name,
-                a.id_website,   a.id_account_group,
+                a.id_website,   a.id_account_group, a.id_account,
+                a.id_agent,     a.account_hierarchy,
+                a.id_app_user,  a.authentication_token,
                 a.created_at,   a.deleted_at
             FROM auth.credentials c
-            JOIN public.agents a ON a.id = c.agent_id
+            JOIN public.app_user a ON a.id = c.app_user_id
             """;
 
         internal static string FindByEmail   => $"{SelectJoin} WHERE lower(c.email) = lower(@Email) AND a.deleted_at IS NULL";
-        internal static string FindByAgentId => $"{SelectJoin} WHERE c.agent_id = @AgentId AND a.deleted_at IS NULL";
+        internal static string FindByAppUserId => $"{SelectJoin} WHERE c.app_user_id = @AppUserId AND a.deleted_at IS NULL";
 
         internal const string Create = """
-            INSERT INTO auth.credentials (agent_id, email, password_hash)
-            VALUES (@AgentId, @Email, @PasswordHash)
-            ON CONFLICT (agent_id) DO NOTHING
+            INSERT INTO auth.credentials (app_user_id, email, password_hash)
+            VALUES (@AppUserId, @Email, @PasswordHash)
+            ON CONFLICT (app_user_id) DO NOTHING
             """;
 
         internal const string UpdatePasswordHash = """
             UPDATE auth.credentials
                SET password_hash = @Hash, updated_at = now()
-             WHERE agent_id = @AgentId
+             WHERE app_user_id = @AppUserId
             """;
 
         internal const string Activate = """
             UPDATE auth.credentials
                SET password_hash = @Hash, active = true, email_verified = true, updated_at = now()
-             WHERE agent_id = @AgentId
+             WHERE app_user_id = @AppUserId
             """;
 
         internal const string SetActive = """
             UPDATE auth.credentials
                SET active = @Active, updated_at = now()
-             WHERE agent_id = @AgentId
+             WHERE app_user_id = @AppUserId
             """;
     }
 
-    public async Task<(Credential? Credential, Agent? Agent)> FindByEmailAsync(string email)
+    public async Task<(Credential? Credential, AppUser? AppUser)> FindByEmailAsync(string email)
     {
         using var conn = db.Create();
-        var result = await conn.QueryAsync<Credential, Agent, (Credential, Agent)>(
+        var result = await conn.QueryAsync<Credential, AppUser, (Credential, AppUser)>(
             Sql.FindByEmail,
-            (cred, agent) => (cred, agent),
+            (cred, appUser) => (cred, appUser),
             new { Email = email },
             splitOn: "id");
 
@@ -63,44 +65,44 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
         return row == default ? (null, null) : (row.Item1, row.Item2);
     }
 
-    public async Task<(Credential? Credential, Agent? Agent)> FindByAgentIdAsync(Guid agentId)
+    public async Task<(Credential? Credential, AppUser? AppUser)> FindByAppUserIdAsync(Guid appUserId)
     {
         using var conn = db.Create();
-        var result = await conn.QueryAsync<Credential, Agent, (Credential, Agent)>(
-            Sql.FindByAgentId,
-            (cred, agent) => (cred, agent),
-            new { AgentId = agentId },
+        var result = await conn.QueryAsync<Credential, AppUser, (Credential, AppUser)>(
+            Sql.FindByAppUserId,
+            (cred, appUser) => (cred, appUser),
+            new { AppUserId = appUserId },
             splitOn: "id");
 
         var row = result.FirstOrDefault();
         return row == default ? (null, null) : (row.Item1, row.Item2);
     }
 
-    public async Task CreateAsync(Guid agentId, string email, string passwordHash)
+    public async Task CreateAsync(Guid appUserId, string email, string passwordHash)
     {
         using var conn = db.Create();
         await conn.ExecuteAsync(Sql.Create,
-            new { AgentId = agentId, Email = email, PasswordHash = passwordHash });
+            new { AppUserId = appUserId, Email = email, PasswordHash = passwordHash });
     }
 
-    public async Task UpdatePasswordHashAsync(Guid agentId, string newPasswordHash)
+    public async Task UpdatePasswordHashAsync(Guid appUserId, string newPasswordHash)
     {
         using var conn = db.Create();
         await conn.ExecuteAsync(Sql.UpdatePasswordHash,
-            new { AgentId = agentId, Hash = newPasswordHash });
+            new { AppUserId = appUserId, Hash = newPasswordHash });
     }
 
-    public async Task ActivateAsync(Guid agentId, string passwordHash)
+    public async Task ActivateAsync(Guid appUserId, string passwordHash)
     {
         using var conn = db.Create();
         await conn.ExecuteAsync(Sql.Activate,
-            new { AgentId = agentId, Hash = passwordHash });
+            new { AppUserId = appUserId, Hash = passwordHash });
     }
 
-    public async Task SetActiveAsync(Guid agentId, bool active)
+    public async Task SetActiveAsync(Guid appUserId, bool active)
     {
         using var conn = db.Create();
         await conn.ExecuteAsync(Sql.SetActive,
-            new { AgentId = agentId, Active = active });
+            new { AppUserId = appUserId, Active = active });
     }
 }
