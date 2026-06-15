@@ -284,7 +284,7 @@ export default function TopNav() {
                   <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
                     {emailUser.provider === 'gmail' ? GMAIL_IC : M365_IC}
                   </span>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, ...(connHover && emailUser.username ? { fontSize: 11, fontWeight: 400, color: emailUser.warning ? '#f59e0b' : '#fff' } : {}) }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, ...(connHover && emailUser.username ? { fontSize: 11, fontWeight: 400, color: emailUser.warning ? '#f59e0b' : '#F4BD58' } : {}) }}>
                     {connHover && emailUser.username ? emailUser.username : 'Connected'}
                   </span>
                 </div>
