@@ -28,7 +28,8 @@ type Seg = { icon: SegIcon; n: number; label: string };
 type View = { kind: 'syncing' | 'done' | 'warn' | 'error'; msg?: string; lead?: string; segments?: Seg[] };
 
 const LABELS: Record<SyncSource, string> = { contacts: 'Contacts', calendar: 'Calendar', email: 'Email' };
-const ORDER: SyncSource[] = ['contacts', 'calendar', 'email'];
+// Match the product's Contacts-menu order: Contacts → Inbox (email) → Calendar.
+const ORDER: SyncSource[] = ['contacts', 'email', 'calendar'];
 
 // Gold accent for the per-item icons — deliberately a different tone from the
 // amber warning state (#f59e0b) so a success toast never reads as a warning.
@@ -149,8 +150,8 @@ export default function SyncStatusToast() {
         const newMail = em?.newCount || 0;
         const segs: Seg[] = [];
         if (moved > 0) segs.push({ icon: 'user', n: moved, label: `Contact${moved !== 1 ? 's' : ''}` });
-        if (events > 0) segs.push({ icon: 'calendar', n: events, label: `Event${events !== 1 ? 's' : ''}` });
         if (newMail > 0) segs.push({ icon: 'mail', n: newMail, label: `Email${newMail !== 1 ? 's' : ''}` });
+        if (events > 0) segs.push({ icon: 'calendar', n: events, label: `Event${events !== 1 ? 's' : ''}` });
         if (segs.length) result = { kind: 'done', lead: 'Synced', segments: segs };
         else if (cEdits > 0) result = { kind: 'done', msg: 'Contacts Updated' };
         else result = { kind: 'done', msg: 'Everything Up to Date' };
