@@ -88,7 +88,7 @@ export default function TopNav() {
   const closeUserMenuSoon = () => { if (userCloseTimer.current) clearTimeout(userCloseTimer.current); userCloseTimer.current = setTimeout(() => setUserOpen(false), 160); };
 
   // Provider connection state — from the shared ProviderProvider context.
-  const { emailUser, justConnected, connecting, connect, openConnect } = useProvider();
+  const { emailUser, justConnected, connecting, connect, openConnect, syncNow } = useProvider();
 
   // Guard: hide nav on login page and before session loads
   if (!user || pathname === "/login") return null;
@@ -287,6 +287,9 @@ export default function TopNav() {
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, ...(connHover && emailUser.username ? { fontSize: 11, fontWeight: 400, color: emailUser.warning ? '#f59e0b' : '#fff' } : {}) }}>
                     {connHover && emailUser.username ? emailUser.username : 'Connected'}
                   </span>
+                </div>
+                <div className="tn-dd-item" onClick={() => { setUserOpen(false); syncNow(); }} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Ic name="Sync" size={14} /><span>Sync Now</span>
                 </div>
               </>
             ) : (

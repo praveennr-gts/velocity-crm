@@ -49,6 +49,9 @@ interface ProviderCtx {
   connect: (p: ProviderKey) => void;
   disconnect: () => void;
   openConnect: () => void;
+  // Manual, immediate (loud) sync of all sources — used by the avatar menu's
+  // "Sync Now". No-op when no provider is connected.
+  syncNow: () => void;
 }
 
 const Ctx = createContext<ProviderCtx | null>(null);
@@ -241,8 +244,12 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
 
   const openConnect = () => setOpen(true);
 
+  // Manual "Sync Now" (avatar menu) — runs a loud, immediate full sync so the
+  // toast always shows the outcome (unlike the quiet background polls).
+  const syncNow = () => { if (emailUser?.provider) kickContactSync(emailUser.provider); };
+
   return (
-    <Ctx.Provider value={{ emailUser, ready, connecting, justConnected, connect, disconnect, openConnect }}>
+    <Ctx.Provider value={{ emailUser, ready, connecting, justConnected, connect, disconnect, openConnect, syncNow }}>
       {children}
       {open && <ConnectProviderModal onClose={() => setOpen(false)} onConnect={connect} />}
       <SyncStatusToast />
