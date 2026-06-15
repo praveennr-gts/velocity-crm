@@ -89,6 +89,7 @@ INSERT INTO public.app_user_contexts (
     is_default,
     is_active,
     record_type,
+    id_account_group,
     created_at,
     updated_at
 ) VALUES (
@@ -98,6 +99,7 @@ INSERT INTO public.app_user_contexts (
     true,
     true,
     1,
+    0,
     now(),
     now()
 )
