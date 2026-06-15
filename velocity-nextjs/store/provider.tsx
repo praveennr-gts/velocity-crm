@@ -144,7 +144,17 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const ep = getEP();
+        // window.emailProvider is injected by an afterInteractive <Script>, so
+        // on a fresh load getEP() can still be undefined when this effect first
+        // runs. Poll for it (up to ~6s) so the session actually restores —
+        // otherwise the avatar is stuck on the optimistic "Connected" with no
+        // account (no email on hover, and a stale pill when truly disconnected).
+        let ep = getEP();
+        for (let i = 0; !ep && i < 40; i++) {
+          await new Promise((r) => setTimeout(r, 150));
+          if (cancelled) return;
+          ep = getEP();
+        }
         const acct = await ep?.init?.();
         if (cancelled) return;
         if (acct && acct.provider && !localStorage.getItem(LS_DISCONNECTED)) {
