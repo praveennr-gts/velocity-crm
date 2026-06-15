@@ -18,7 +18,8 @@ import { useAuth } from '@/store/crm-auth';
 import { vApi } from '@/lib/crm/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { runAllProviderSync, runCalendarSync, runEmailSync } from '@/lib/crm/providerSync';
-import { runContactSync } from '@/lib/crm/contactSync';
+import { runContactSync, getContactPushOptIn, setContactPushOptIn } from '@/lib/crm/contactSync';
+import ContactPushOptInModal from '@/components/crm/ContactPushOptInModal';
 
 // Bridge consumed by public/oauth/google-serverflow.js (a plain script outside
 // the Next module graph). It needs authenticated access to the CRM API; vApi
@@ -86,7 +87,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   // instead of only when they open the Sync view. The lib coalesces with any
   // Sync-view run (so no double-create) and is Gmail-only today; refresh the
   // contacts cache if anything changed.
-  const kickContactSync = (provider?: string) => {
+  const kickContactSync = (provider?: string, explicit = false) => {
     const key = provider === 'microsoft365' ? 'microsoft365' : 'gmail';
     runAllProviderSync({ providerKey: key })
       .then(({ contacts, calendar }) => {
@@ -96,6 +97,13 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
         if (calendar && (calendar.imported || calendar.updated)) {
           queryClient.invalidateQueries({ queryKey: ['activities'] });
           queryClient.invalidateQueries({ queryKey: ['calendar'] });
+        }
+        // First-time (or re-offered) consent to push CRM contacts INTO the
+        // provider. Automatic syncs prompt only when the user has never been
+        // asked; an explicit Sync Now re-offers even after a prior "Not now".
+        if (contacts && contacts.pendingPush > 0) {
+          const optIn = getContactPushOptIn();
+          if (optIn === null || explicit) setPushPrompt({ count: contacts.pendingPush });
         }
       })
       .catch((e) => console.error('[provider] on-connect provider sync failed', e));
@@ -109,6 +117,8 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   // re-render of the whole app.
   const [emailUser, setEmailUser] = useState<EmailUser | null>(null);
   const [ready, setReady] = useState(false);
+  // First-time "push my CRM contacts to the provider?" prompt (count to push).
+  const [pushPrompt, setPushPrompt] = useState<{ count: number } | null>(null);
   useEffect(() => {
     // Install the Google OAuth bridge for the public server-flow script.
     window.__velocityGoogleOAuth = {
@@ -256,12 +266,20 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
 
   // Manual "Sync Now" (avatar menu) — runs a loud, immediate full sync so the
   // toast always shows the outcome (unlike the quiet background polls).
-  const syncNow = () => { if (emailUser?.provider) kickContactSync(emailUser.provider); };
+  const syncNow = () => { if (emailUser?.provider) kickContactSync(emailUser.provider, true); };
 
   return (
     <Ctx.Provider value={{ emailUser, ready, connecting, justConnected, connect, disconnect, openConnect, syncNow }}>
       {children}
       {open && <ConnectProviderModal onClose={() => setOpen(false)} onConnect={connect} />}
+      {pushPrompt && emailUser && (
+        <ContactPushOptInModal
+          count={pushPrompt.count}
+          providerLabel={emailUser.provider === 'microsoft365' ? 'Microsoft 365' : 'Google'}
+          onConfirm={() => { setContactPushOptIn('yes'); setPushPrompt(null); kickContactSync(emailUser.provider); }}
+          onDecline={() => { setContactPushOptIn('no'); setPushPrompt(null); }}
+        />
+      )}
       <SyncStatusToast />
     </Ctx.Provider>
   );

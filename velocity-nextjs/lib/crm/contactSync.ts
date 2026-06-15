@@ -30,6 +30,19 @@ export interface ContactSyncResult {
   linked: number;         // unlinked CRM contacts linked to an existing provider contact
   pushed: number;         // unlinked CRM contacts created in the provider
   scopeBlocked: boolean;  // provider create blocked (403 — client lacks Contacts-write)
+  pendingPush: number;    // CRM contacts that WOULD be created but were skipped pending opt-in
+}
+
+// One-time opt-in to push CRM contacts INTO the user's provider account. Until
+// they say yes, we never create contacts in their Google (the outbound CREATE
+// is skipped); pulling provider → CRM stays one-way and unaffected.
+const PUSH_OPTIN_KEY = 'velocity:contactPushOptIn';
+export function getContactPushOptIn(): 'yes' | 'no' | null {
+  try { const v = localStorage.getItem(PUSH_OPTIN_KEY); return v === 'yes' || v === 'no' ? v : null; }
+  catch { return null; }
+}
+export function setContactPushOptIn(v: 'yes' | 'no'): void {
+  try { localStorage.setItem(PUSH_OPTIN_KEY, v); } catch { /* noop */ }
 }
 
 interface ProviderApi {
@@ -184,8 +197,9 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   }
 
   // CRM → provider reconcile (parity): link existing matches, create the rest.
-  let linked = 0, pushed = 0, scopeBlocked = false;
+  let linked = 0, pushed = 0, scopeBlocked = false, pendingPush = 0;
   if (ep.createContact) {
+    const pushOptIn = getContactPushOptIn();
     const gByEmail = new Map<string, string>();
     const gByPhone = new Map<string, string>();
     pulled.forEach((p) => {
@@ -228,6 +242,10 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
         catch (e) { console.error('[contactSync] link-existing failed', e); }
         continue;
       }
+      // Creating a NEW contact in the user's provider account needs their
+      // one-time opt-in. Until then, count it (so the UI can prompt) but never
+      // write to their Google. Linking existing matches above is unaffected.
+      if (pushOptIn !== 'yes') { pendingPush++; continue; }
       if (scopeBlocked) continue; // creating needs a write scope we don't have
       try {
         const created = await ep.createContact({
@@ -260,5 +278,5 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   }
 
   emitSync({ phase: 'done', source: 'contacts', linked, pushed, pulledEdits, scopeBlocked, quiet });
-  return { pulled, pulledEdits, linked, pushed, scopeBlocked };
+  return { pulled, pulledEdits, linked, pushed, scopeBlocked, pendingPush };
 }
