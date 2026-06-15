@@ -93,6 +93,59 @@ export default function TopNav() {
   // Guard: hide nav on login page and before session loads
   if (!user || pathname === "/login") return null;
 
+  // Coordinator view — stripped-down nav with only MLS Integration + user menu
+  if (user.roleName === "mls-coordinator") {
+    return (
+      <>
+      <div className="top-nav">
+        <div className="tn-logo">
+          <img src="/gabriels_logowhite.png" alt="Gabriels Digital Marketing Suite" style={{ height: 38 }} />
+        </div>
+        <div className="tn-center">
+          <div className="tn-wrap">
+            <div
+              className={"tn-item" + (pathname === "/mlsintegration" ? " dd-open" : "")}
+              style={pathname === "/mlsintegration" ? { color: "#fff" } : undefined}
+              onClick={() => router.push("/mlsintegration")}
+            >
+              MLS Integration
+            </div>
+          </div>
+        </div>
+        <div className="tn-user-wrap" style={{ position: "absolute", right: 38, top: 0, bottom: 0, width: 48, display: "flex", alignItems: "center" }} onMouseEnter={openUserMenu} onMouseLeave={closeUserMenuSoon}>
+          <button className="tn-user" style={{ position: "relative", right: 0, top: 0, transform: "none" }}>
+            <svg width="48" height="48" viewBox="0 0 48 48" style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+              <circle cx="24" cy="24" r="23" fill="none" stroke="#fff" strokeOpacity="0.25" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+            </svg>
+            {initials}
+          </button>
+          {userOpen && (
+            <div className="tn-dd" style={{ right: -14, left: "auto", minWidth: 0, width: 160 }}>
+              <div className="tn-dd-item" onClick={() => { setUserOpen(false); setSigningOut(true); }}>
+                <Ic name="LogOut" size={15} /><span>Logout</span>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+      {signingOut && (
+        <div aria-hidden className="vel-logout-overlay" style={{ position: "fixed", inset: 0, zIndex: 5000, background: "#0f1720", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18 }}>
+          <div className="vel-logout-stage">
+            <svg className="vel-atom" width="120" height="120" viewBox="0 0 120 120" fill="none">
+              <g className="vr vr1"><ellipse cx="60" cy="60" rx="52" ry="20" stroke="#5ad1f0" strokeWidth="5" /></g>
+              <g className="vr vr2"><ellipse cx="60" cy="60" rx="52" ry="20" stroke="#2f9fe0" strokeWidth="5" /></g>
+              <g className="vr vr3"><ellipse cx="60" cy="60" rx="52" ry="20" stroke="#2767b8" strokeWidth="5" /></g>
+              <circle className="vnuc" cx="60" cy="60" r="7" fill="#bfefff" />
+            </svg>
+            <div style={{ color: "#cbd5e1", fontSize: 17, fontWeight: 600, letterSpacing: ".2em", paddingLeft: ".2em" }}>DIGITAL MARKETING SUITE</div>
+          </div>
+          <div className="vel-logout-caption" style={{ color: "#94a3b8", fontSize: 13, fontWeight: 500, letterSpacing: ".02em" }}>Signing you out…</div>
+        </div>
+      )}
+      </>
+    );
+  }
+
   // Reset demo data — same behavior as port 8000's "Reset Demo Data"
   // menu item. window.confirm for the destructive warning keeps the
   // implementation footprint tiny; we can swap to ConfirmModal once

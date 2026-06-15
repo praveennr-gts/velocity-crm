@@ -93,4 +93,5 @@ export interface User {
 	DoNotShowPrimaryServiceAreaModel: boolean;
 	AgentAddress:                     string;
 	BrokerName:                       string;
+	RoleName?:                        string | null;
 }

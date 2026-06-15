@@ -40,6 +40,7 @@ public class TokenService(JwtOptions options) : ITokenService
         if (appUser.IdWebsite      is > 0) claims.Add(new Claim("id_website",       appUser.IdWebsite.Value.ToString()));
         if (appUser.IdAccountGroup is > 0) claims.Add(new Claim("id_account_group", appUser.IdAccountGroup.Value.ToString()));
         if (appUser.IdAccount      is > 0) claims.Add(new Claim("id_account",       appUser.IdAccount.Value.ToString()));
+        if (!string.IsNullOrEmpty(appUser.RoleName)) claims.Add(new Claim("role_name", appUser.RoleName));
 
         if (impersonatedBy.HasValue)
             claims.Add(new Claim("impersonated_by", impersonatedBy.Value.ToString()));

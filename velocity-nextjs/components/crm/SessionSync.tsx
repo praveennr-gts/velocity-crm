@@ -16,11 +16,12 @@ export default function SessionSync() {
 		if (status === "authenticated" && (session?.user as any)?.token) {
 			const u = session.user as any;
 			login(u.token, {
-				id:    u.id ?? "",
-				name:  u.name ?? "",
-				email: u.email ?? "",
-				orgId: u.orgId ?? "",
-				role:  u.role ?? "",
+				id:       u.id       ?? "",
+				name:     u.name     ?? "",
+				email:    u.email    ?? "",
+				orgId:    u.orgId    ?? "",
+				role:     u.role     ?? "",
+				roleName: u.roleName ?? undefined,
 			});
 		} else if (status === "unauthenticated") {
 			logout();

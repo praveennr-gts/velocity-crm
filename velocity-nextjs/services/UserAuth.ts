@@ -46,6 +46,7 @@ export const UserAuth = async (email?: string, password?: string) => {
 
             const user = await meRes.json() as {
                 id: string; name: string; email: string; orgId: string; role: string;
+                roleName?: string;
                 idWebsite?: number; idAccountGroup?: number; idAccount?: number;
                 idAppUser?: number; authenticationToken?: string; idAppUserContext?: number;
                 idAgent?: string; accountHierarchy?: string;
@@ -87,6 +88,7 @@ export const UserAuth = async (email?: string, password?: string) => {
 
         const user = await meRes.json() as {
             id: string; name: string; email: string; orgId: string; role: string;
+            roleName?: string;
             idWebsite?: number; idAccountGroup?: number; idAccount?: number;
             idAppUser?: number; authenticationToken?: string; idAppUserContext?: number;
             idAgent?: string; accountHierarchy?: string;

@@ -87,6 +87,7 @@ const options: NextAuthOptions = {
                     idAppUserContext:     result.user.idAppUserContext,
                     idAgent:              result.user.idAgent,
                     accountHierarchy:     result.user.accountHierarchy,
+                    roleName:             result.user.roleName,
                     refreshToken:         (result as any).refreshToken ?? "",
                     accessTokenExpiresAt: (result as any).accessTokenExpiresAt ?? "",
                 };
@@ -118,6 +119,7 @@ const options: NextAuthOptions = {
                 token.idAppUserContext    = (user as any).idAppUserContext;
                 token.idAgent             = (user as any).idAgent;
                 token.accountHierarchy    = (user as any).accountHierarchy;
+                token.roleName            = (user as any).roleName;
                 return token;
             }
 
@@ -163,6 +165,7 @@ const options: NextAuthOptions = {
                 authenticationToken: claims.authentication_token ?? token.authenticationToken,
                 idAgent:             claims.id_agent             ?? token.idAgent,
                 accountHierarchy:    claims.account_hierarchy    ?? token.accountHierarchy,
+                roleName:            claims.role_name            ?? token.roleName,
             };
         },
 
@@ -179,6 +182,7 @@ const options: NextAuthOptions = {
             (session.user as any).idAppUserContext    = token.idAppUserContext;
             (session.user as any).idAgent             = token.idAgent;
             (session.user as any).accountHierarchy    = token.accountHierarchy;
+            (session.user as any).roleName            = token.roleName;
             (session as any).error                    = (token as any).error;
             return session;
         },
