@@ -1,122 +1,139 @@
 "use client";
-// MLS Integration — Velocity CRM design system.
-// Displays connected MLS feeds, approval status, and connection management.
-// Admin API: /api/MLS/* via our Next.js proxy routes.
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useAppSelector } from "@/store/hooks";
-import {
-	VButton, VCard, VCardHeader, VTable, VTableRow,
-	VBadge, VModal, VInput, VSpinner, VPageHeader,
-} from "@/components/ui";
+import { useAuth } from "@/store/crm-auth";
+import MlsIntegrationRender from "./render";
+import { IMyMLSList } from "@/interfaces/components/MlsIntegration/IGetMLSByWebsiteId";
+import { IGetMlsStatusList } from "@/interfaces/components/MlsIntegration/IGetMlsStatusList";
 
-interface MlsEntry {
-	IdMls?: string;
-	MlsName?: string;
-	MlsUrl?: string;
-	Status?: string;
-	ApprovalStatus?: string;
-	LastSyncDate?: string;
-	TotalListings?: number;
-}
+const EMPTY_MLS    = [] as unknown as IMyMLSList;
+const EMPTY_STATUS = [] as unknown as IGetMlsStatusList;
 
-const STATUS_VARIANT: Record<string, any> = {
-	Active:   "success",
-	Approved: "success",
-	Pending:  "warning",
-	Inactive: "default",
-	Rejected: "danger",
-};
+type OrgOption = { idWebsite: number; name: string };
 
 export default function MlsIntegrationPage() {
-	const idWebsite = useAppSelector((s: any) => s.userDetail?.user?.IdWebsite ?? 529);
+	const userDetail = useAppSelector((s: any) => s.userDetail);
+	const roleName   = useAuth((s) => s.user?.roleName);
+	const idWebsite  = userDetail?.user?.IdWebsite;
+	const isCoord    = roleName === "mls-coordinator";
 
-	const [feeds, setFeeds]       = useState<MlsEntry[]>([]);
-	const [loading, setLoading]   = useState(false);
-	const [addOpen, setAddOpen]   = useState(false);
-	const [saving, setSaving]     = useState(false);
-	const [form, setForm]         = useState({ mlsName: "", mlsUrl: "", mlsUsername: "", mlsPassword: "" });
+	const [mlsData,       setMlsData]       = useState<IMyMLSList>(EMPTY_MLS);
+	const [mlsStatusList, setMlsStatusList] = useState<IGetMlsStatusList>(EMPTY_STATUS);
 
-	const fetchFeeds = async () => {
-		setLoading(true);
-		try {
-			const res = await fetch("/api/mlsintegration/getMlsByWebsiteId", {
-				method: "POST", headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ IdWebsite: idWebsite }),
-			});
-			const d = await res.json();
-			setFeeds(d?.Data?.mlsList ?? d?.data?.mlsList ?? []);
-		} catch (e) { console.error(e); } finally { setLoading(false); }
+	// Coordinator-only: org autocomplete state
+	const [searchText,      setSearchText]      = useState("");
+	const [searchResults,   setSearchResults]   = useState<OrgOption[]>([]);
+	const [showDropdown,    setShowDropdown]     = useState(false);
+	const [selectedWebsite, setSelectedWebsite] = useState<number | null>(null);
+	const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	const activeWebsite = isCoord ? selectedWebsite : idWebsite;
+
+	useEffect(() => {
+		if (!activeWebsite) return;
+
+		fetch("/api/mlsintegration/getMlsByWebsiteId", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ idWebsite: activeWebsite }),
+		})
+			.then((r) => r.json())
+			.then((result) => {
+				const raw = result?.data;
+				setMlsData(Array.isArray(raw) ? raw : (raw?.mlsData ?? raw ?? []));
+			})
+			.catch(() => setMlsData(EMPTY_MLS));
+
+		fetch("/api/mlsintegration/getMlsStatusList")
+			.then((r) => r.json())
+			.then((result) => setMlsStatusList(result?.data ?? EMPTY_STATUS))
+			.catch(() => setMlsStatusList(EMPTY_STATUS));
+	}, [activeWebsite]);
+
+	const handleSearch = (q: string) => {
+		setSearchText(q);
+		if (debounceRef.current) clearTimeout(debounceRef.current);
+		if (!q.trim()) {
+			setSearchResults([]);
+			setShowDropdown(false);
+			return;
+		}
+		debounceRef.current = setTimeout(async () => {
+			try {
+				const res  = await fetch(`/api/mlsintegration/getBrokerWebsites?q=${encodeURIComponent(q)}`);
+				const json = await res.json();
+				const orgs: OrgOption[] = json.data ?? [];
+				setSearchResults(orgs);
+				setShowDropdown(orgs.length > 0);
+			} catch {
+				setSearchResults([]);
+				setShowDropdown(false);
+			}
+		}, 300);
 	};
 
-	useEffect(() => { fetchFeeds(); }, [idWebsite]);
-
-	const handleAdd = async () => {
-		setSaving(true);
-		try {
-			await fetch("/api/mlsintegration/createMLS", {
-				method: "POST", headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ IdWebsite: idWebsite, dataToSend: form }),
-			});
-			setAddOpen(false);
-			setForm({ mlsName: "", mlsUrl: "", mlsUsername: "", mlsPassword: "" });
-			fetchFeeds();
-		} finally { setSaving(false); }
+	const selectOrg = (org: OrgOption) => {
+		setSearchText(org.name);
+		setSelectedWebsite(org.idWebsite);
+		setShowDropdown(false);
+		setMlsData(EMPTY_MLS);
+		setMlsStatusList(EMPTY_STATUS);
 	};
 
-	const handleDelete = async (mls: MlsEntry) => {
-		if (!confirm(`Remove ${mls.MlsName}?`)) return;
-		await fetch("/api/mlsintegration/deleteMLSFromDB", {
-			method: "POST", headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ IdWebsite: idWebsite, IdMls: mls.IdMls }),
-		});
-		fetchFeeds();
-	};
-
-	const f = (key: keyof typeof form, label: string, type = "text") => (
-		<VInput key={key} label={label} type={type} value={form[key]} onChange={(e) => setForm((p) => ({ ...p, [key]: e.target.value }))} />
-	);
+	if (!isCoord && !idWebsite) return null;
 
 	return (
-		<div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "auto", padding: 24, gap: 20 }}>
-			<VPageHeader title="MLS Integration" actions={
-				<VButton variant="primary" size="sm" onClick={() => setAddOpen(true)}>+ Connect MLS Feed</VButton>
-			} />
-
-			<VCard>
-				<VCardHeader title={`Connected Feeds (${feeds.length})`} />
-				{loading ? (
-					<div style={{ display: "flex", justifyContent: "center", padding: 48 }}><VSpinner size={28} /></div>
-				) : feeds.length === 0 ? (
-					<div style={{ padding: 48, textAlign: "center", color: "#94a3b8", fontSize: 13 }}>
-						No MLS feeds connected yet. Click &ldquo;Connect MLS Feed&rdquo; to get started.
+		<>
+			{isCoord && (
+				<div style={{ padding: "16px 24px 0" }}>
+					<label style={{ display: "block", fontSize: 13, color: "#94a3b8", marginBottom: 6 }}>
+						Select Client
+					</label>
+					<div style={{ position: "relative", maxWidth: 420 }}>
+						<input
+							type="text"
+							value={searchText}
+							onChange={(e) => handleSearch(e.target.value)}
+							onFocus={() => { if (searchResults.length) setShowDropdown(true); }}
+							onBlur={() => { setTimeout(() => setShowDropdown(false), 200); }}
+							placeholder="Search by client name…"
+							style={{
+								width: "100%", padding: "8px 12px", background: "#1e2a38",
+								border: "1px solid #334155", borderRadius: 6,
+								color: "#e2e8f0", fontSize: 14, outline: "none", boxSizing: "border-box",
+							}}
+						/>
+						{showDropdown && (
+							<div style={{
+								position: "absolute", zIndex: 100, top: "calc(100% + 4px)", left: 0, right: 0,
+								background: "#1e2a38", border: "1px solid #334155",
+								borderRadius: 6, boxShadow: "0 4px 12px rgba(0,0,0,.4)",
+								maxHeight: 240, overflowY: "auto",
+							}}>
+								{searchResults.map((org) => (
+									<div
+										key={org.idWebsite}
+										onMouseDown={() => selectOrg(org)}
+										style={{ padding: "9px 14px", fontSize: 14, color: "#e2e8f0", cursor: "pointer" }}
+										onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "#273345"; }}
+										onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = ""; }}
+									>
+										{org.name}
+									</div>
+								))}
+							</div>
+						)}
 					</div>
-				) : (
-					<VTable headers={["MLS Name", "URL", "Status", "Approval", "Last Sync", "Listings", "Actions"]}>
-						{feeds.map((mls, i) => (
-							<VTableRow key={mls.IdMls ?? i} index={i} cells={[
-								<span style={{ fontSize: 13, fontWeight: 600, color: "#1e293b" }}>{mls.MlsName ?? "—"}</span>,
-								<span style={{ fontSize: 11, color: "#64748b", maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{mls.MlsUrl ?? "—"}</span>,
-								<VBadge variant={STATUS_VARIANT[mls.Status ?? ""] ?? "default"}>{mls.Status ?? "—"}</VBadge>,
-								<VBadge variant={STATUS_VARIANT[mls.ApprovalStatus ?? ""] ?? "default"}>{mls.ApprovalStatus ?? "—"}</VBadge>,
-								<span style={{ fontSize: 11, color: "#64748b" }}>{mls.LastSyncDate ? new Date(mls.LastSyncDate).toLocaleDateString() : "—"}</span>,
-								<span style={{ fontSize: 12 }}>{mls.TotalListings?.toLocaleString() ?? "—"}</span>,
-								<VButton size="sm" variant="danger" onClick={() => handleDelete(mls)}>Remove</VButton>,
-							]} />
-						))}
-					</VTable>
-				)}
-			</VCard>
-
-			<VModal open={addOpen} onClose={() => setAddOpen(false)} title="Connect MLS Feed" maxWidth={480}
-				footer={<><VButton onClick={() => setAddOpen(false)}>Cancel</VButton><VButton variant="primary" loading={saving} onClick={handleAdd}>Connect</VButton></>}>
-				<div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-					{f("mlsName", "MLS Name")}
-					{f("mlsUrl", "MLS URL", "url")}
-					{f("mlsUsername", "Username")}
-					{f("mlsPassword", "Password", "password")}
 				</div>
-			</VModal>
-		</div>
+			)}
+			{activeWebsite && (
+				<MlsIntegrationRender
+					getIdWebsite={activeWebsite}
+					getMlsData={mlsData}
+					getMlsStatusList={mlsStatusList}
+				/>
+			)}
+		</>
 	);
 }

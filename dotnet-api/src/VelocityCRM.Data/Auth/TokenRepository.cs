@@ -11,12 +11,12 @@ public class TokenRepository(DbConnectionFactory db) : ITokenRepository
         // ── Refresh tokens ────────────────────────────────────────────────────────
         internal const string StoreRefresh = """
             INSERT INTO auth.refresh_tokens
-                (agent_id, org_id, token_hash, expires_at, ip_address, user_agent)
-            VALUES (@AgentId, @OrgId, @TokenHash, @ExpiresAt, @IpAddress, @UserAgent)
+                (app_user_id, org_id, token_hash, expires_at, ip_address, user_agent)
+            VALUES (@AppUserId, @OrgId, @TokenHash, @ExpiresAt, @IpAddress, @UserAgent)
             """;
 
         internal const string ValidateRefresh = """
-            SELECT agent_id, org_id
+            SELECT app_user_id, org_id
               FROM auth.refresh_tokens
              WHERE token_hash = @TokenHash
                AND revoked_at IS NULL
@@ -30,17 +30,17 @@ public class TokenRepository(DbConnectionFactory db) : ITokenRepository
 
         internal const string RevokeAllRefresh = """
             UPDATE auth.refresh_tokens SET revoked_at = now()
-             WHERE agent_id = @AgentId AND revoked_at IS NULL
+             WHERE app_user_id = @AppUserId AND revoked_at IS NULL
             """;
 
         // ── Password reset tokens ─────────────────────────────────────────────────
         internal const string StorePasswordReset = """
-            INSERT INTO auth.password_reset_tokens (agent_id, token_hash, expires_at)
-            VALUES (@AgentId, @TokenHash, @ExpiresAt)
+            INSERT INTO auth.password_reset_tokens (app_user_id, token_hash, expires_at)
+            VALUES (@AppUserId, @TokenHash, @ExpiresAt)
             """;
 
         internal const string ValidatePasswordReset = """
-            SELECT agent_id
+            SELECT app_user_id
               FROM auth.password_reset_tokens
              WHERE token_hash = @TokenHash
                AND used_at IS NULL
@@ -54,12 +54,12 @@ public class TokenRepository(DbConnectionFactory db) : ITokenRepository
 
         // ── Invite tokens ─────────────────────────────────────────────────────────
         internal const string StoreInvite = """
-            INSERT INTO auth.invite_tokens (agent_id, token_hash, expires_at)
-            VALUES (@AgentId, @TokenHash, @ExpiresAt)
+            INSERT INTO auth.invite_tokens (app_user_id, token_hash, expires_at)
+            VALUES (@AppUserId, @TokenHash, @ExpiresAt)
             """;
 
         internal const string ValidateInvite = """
-            SELECT agent_id
+            SELECT app_user_id
               FROM auth.invite_tokens
              WHERE token_hash = @TokenHash
                AND used_at IS NULL
@@ -74,12 +74,12 @@ public class TokenRepository(DbConnectionFactory db) : ITokenRepository
         // ── Impersonation tokens ──────────────────────────────────────────────────
         internal const string StoreImpersonate = """
             INSERT INTO auth.impersonate_tokens
-                (target_agent_id, created_by, token_hash, expires_at)
-            VALUES (@TargetAgentId, @CreatedBy, @TokenHash, @ExpiresAt)
+                (target_app_user_id, created_by_app_user_id, token_hash, expires_at)
+            VALUES (@TargetAppUserId, @CreatedBy, @TokenHash, @ExpiresAt)
             """;
 
         internal const string ValidateImpersonate = """
-            SELECT target_agent_id, created_by
+            SELECT target_app_user_id, created_by_app_user_id
               FROM auth.impersonate_tokens
              WHERE token_hash = @TokenHash
                AND used_at IS NULL
@@ -94,16 +94,16 @@ public class TokenRepository(DbConnectionFactory db) : ITokenRepository
 
     // ── Refresh tokens ────────────────────────────────────────────────────────────
 
-    public async Task StoreRefreshTokenAsync(Guid agentId, Guid orgId, string tokenHash,
+    public async Task StoreRefreshTokenAsync(Guid appUserId, Guid orgId, string tokenHash,
         DateTime expiresAt, string? ipAddress, string? userAgent)
     {
         using var conn = db.Create();
         await conn.ExecuteAsync(Sql.StoreRefresh,
-            new { AgentId = agentId, OrgId = orgId, TokenHash = tokenHash,
+            new { AppUserId = appUserId, OrgId = orgId, TokenHash = tokenHash,
                   ExpiresAt = expiresAt, IpAddress = ipAddress, UserAgent = userAgent });
     }
 
-    public async Task<(Guid AgentId, Guid OrgId)?> ValidateRefreshTokenAsync(string tokenHash)
+    public async Task<(Guid AppUserId, Guid OrgId)?> ValidateRefreshTokenAsync(string tokenHash)
     {
         using var conn = db.Create();
         return await conn.QuerySingleOrDefaultAsync<(Guid, Guid)?>(Sql.ValidateRefresh,
@@ -116,19 +116,19 @@ public class TokenRepository(DbConnectionFactory db) : ITokenRepository
         await conn.ExecuteAsync(Sql.RevokeRefresh, new { TokenHash = tokenHash });
     }
 
-    public async Task RevokeAllRefreshTokensAsync(Guid agentId)
+    public async Task RevokeAllRefreshTokensAsync(Guid appUserId)
     {
         using var conn = db.Create();
-        await conn.ExecuteAsync(Sql.RevokeAllRefresh, new { AgentId = agentId });
+        await conn.ExecuteAsync(Sql.RevokeAllRefresh, new { AppUserId = appUserId });
     }
 
     // ── Password reset tokens ─────────────────────────────────────────────────────
 
-    public async Task StorePasswordResetTokenAsync(Guid agentId, string tokenHash, DateTime expiresAt)
+    public async Task StorePasswordResetTokenAsync(Guid appUserId, string tokenHash, DateTime expiresAt)
     {
         using var conn = db.Create();
         await conn.ExecuteAsync(Sql.StorePasswordReset,
-            new { AgentId = agentId, TokenHash = tokenHash, ExpiresAt = expiresAt });
+            new { AppUserId = appUserId, TokenHash = tokenHash, ExpiresAt = expiresAt });
     }
 
     public async Task<Guid?> ValidatePasswordResetTokenAsync(string tokenHash)
@@ -146,11 +146,11 @@ public class TokenRepository(DbConnectionFactory db) : ITokenRepository
 
     // ── Invite tokens ─────────────────────────────────────────────────────────────
 
-    public async Task StoreInviteTokenAsync(Guid agentId, string tokenHash, DateTime expiresAt)
+    public async Task StoreInviteTokenAsync(Guid appUserId, string tokenHash, DateTime expiresAt)
     {
         using var conn = db.Create();
         await conn.ExecuteAsync(Sql.StoreInvite,
-            new { AgentId = agentId, TokenHash = tokenHash, ExpiresAt = expiresAt });
+            new { AppUserId = appUserId, TokenHash = tokenHash, ExpiresAt = expiresAt });
     }
 
     public async Task<Guid?> ValidateInviteTokenAsync(string tokenHash)
@@ -168,16 +168,16 @@ public class TokenRepository(DbConnectionFactory db) : ITokenRepository
 
     // ── Impersonation tokens ──────────────────────────────────────────────────────
 
-    public async Task StoreImpersonateTokenAsync(Guid targetAgentId, Guid createdBy,
+    public async Task StoreImpersonateTokenAsync(Guid targetAppUserId, Guid createdBy,
         string tokenHash, DateTime expiresAt)
     {
         using var conn = db.Create();
         await conn.ExecuteAsync(Sql.StoreImpersonate,
-            new { TargetAgentId = targetAgentId, CreatedBy = createdBy,
+            new { TargetAppUserId = targetAppUserId, CreatedBy = createdBy,
                   TokenHash = tokenHash, ExpiresAt = expiresAt });
     }
 
-    public async Task<(Guid TargetAgentId, Guid CreatedBy)?> ValidateImpersonateTokenAsync(string tokenHash)
+    public async Task<(Guid TargetAppUserId, Guid CreatedBy)?> ValidateImpersonateTokenAsync(string tokenHash)
     {
         using var conn = db.Create();
         return await conn.QuerySingleOrDefaultAsync<(Guid, Guid)?>(Sql.ValidateImpersonate,

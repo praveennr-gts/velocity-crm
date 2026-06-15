@@ -10,26 +10,37 @@ public class TokenService(JwtOptions options) : ITokenService
 {
     private static readonly JwtSecurityTokenHandler Handler = new();
 
-    public string GenerateAccessToken(Agent agent, Guid? impersonatedBy = null)
+    public string GenerateAccessToken(AppUser appUser, int? idAppUserContext = null, Guid? impersonatedBy = null)
     {
         var key   = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Secret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
         var claims = new List<Claim>
         {
-            new(JwtRegisteredClaimNames.Sub,        agent.Id.ToString()),
-            new("org_id",                            agent.OrgId.ToString()),
-            new("record_type",                       agent.RecordType.ToString()),
-            new("crm_enabled",                       agent.CrmEnabled.ToString().ToLower()),
-            new("authorize_login_as",                agent.AuthorizeLoginAs.ToString().ToLower()),
-            new(JwtRegisteredClaimNames.Email,       agent.Email),
-            new(JwtRegisteredClaimNames.GivenName,   agent.FirstName),
-            new(JwtRegisteredClaimNames.FamilyName,  agent.LastName),
+            new(JwtRegisteredClaimNames.Sub,        appUser.Id.ToString()),
+            new("org_id",                            appUser.OrgId.ToString()),
+            new("record_type",                       appUser.RecordType.ToString()),
+            new("crm_enabled",                       appUser.CrmEnabled.ToString().ToLower()),
+            new("authorize_login_as",                appUser.AuthorizeLoginAs.ToString().ToLower()),
+            new(JwtRegisteredClaimNames.Email,       appUser.Email),
+            new(JwtRegisteredClaimNames.GivenName,   appUser.FirstName),
+            new(JwtRegisteredClaimNames.FamilyName,  appUser.LastName),
             new(JwtRegisteredClaimNames.Jti,         Guid.NewGuid().ToString()),
-            // Location service needs idWebsite and idAccountGroup to build DX context
-            new("id_website",       (agent.IdWebsite       ?? 0).ToString()),
-            new("id_account_group", (agent.IdAccountGroup  ?? 0).ToString()),
+            // Legacy interop — passed directly to admin API, DX service, microservices
+            new("id_app_user",            (appUser.IdAppUser           ?? 0).ToString()),
+            new("authentication_token",    appUser.AuthenticationToken.ToString()),
+            new("id_app_user_context",    (idAppUserContext             ?? 0).ToString()),
+            new("id_agent",                appUser.IdAgent              ?? ""),
+            new("account_hierarchy",       appUser.AccountHierarchy     ?? ""),
         };
+
+        // Nullable site-identity claims: omit entirely when null/zero so the
+        // frontend's ?? fallbacks work correctly (0 from a null DB column would
+        // otherwise propagate and override those fallbacks).
+        if (appUser.IdWebsite      is > 0) claims.Add(new Claim("id_website",       appUser.IdWebsite.Value.ToString()));
+        if (appUser.IdAccountGroup is > 0) claims.Add(new Claim("id_account_group", appUser.IdAccountGroup.Value.ToString()));
+        if (appUser.IdAccount      is > 0) claims.Add(new Claim("id_account",       appUser.IdAccount.Value.ToString()));
+        if (!string.IsNullOrEmpty(appUser.RoleName)) claims.Add(new Claim("role_name", appUser.RoleName));
 
         if (impersonatedBy.HasValue)
             claims.Add(new Claim("impersonated_by", impersonatedBy.Value.ToString()));

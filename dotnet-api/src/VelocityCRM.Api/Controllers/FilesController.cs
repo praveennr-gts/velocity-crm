@@ -1,52 +1,65 @@
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace VelocityCRM.Api.Controllers;
 
-/// <summary>File upload proxy — forwards multipart uploads to the AWS S3 service.</summary>
+/// <summary>File upload — saves files to configured storage and returns their public URL.</summary>
 [ApiController]
 [Route("api/files")]
 [Produces("application/json")]
-public class FilesController(IHttpClientFactory httpClientFactory, IConfiguration configuration) : ControllerBase
+public class FilesController(IConfiguration configuration) : ControllerBase
 {
-    /// <summary>
-    /// Proxy a public multi-file upload to the legacy AWS service.
-    /// Accepts multipart/form-data (same fields the frontend sends via addFiles()).
-    /// </summary>
     [HttpPost("upload-public")]
-    [Authorize]
+    [DisableRequestSizeLimit]
+    [RequestFormLimits(MultipartBodyLengthLimit = 20 * 1024 * 1024)]
     [ProducesResponseType(200)]
+    [ProducesResponseType(400)]
     [ProducesResponseType(401)]
     [ProducesResponseType(500)]
     public async Task<IActionResult> UploadPublic()
     {
-        var uploadUrl = configuration["LegacyApi:AwsUploadUrl"]
-            ?? throw new InvalidOperationException("LegacyApi:AwsUploadUrl is required");
-
-        var client = httpClientFactory.CreateClient();
-
-        // Forward the multipart form body as-is to the legacy AWS service proxy.
-        var content = new MultipartFormDataContent();
-        foreach (var file in Request.Form.Files)
+        // Service-key auth: Next.js passes VELOCITY_API_KEY; we check it against LegacyApi:ServiceKey.
+        var expectedKey = configuration["LegacyApi:ServiceKey"];
+        if (!string.IsNullOrEmpty(expectedKey) && expectedKey != "REPLACE_ME_WITH_RANDOM_SECRET")
         {
-            var stream = file.OpenReadStream();
-            var fileContent = new StreamContent(stream);
-            fileContent.Headers.ContentType =
-                new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType);
-            content.Add(fileContent, file.Name, file.FileName);
-        }
-        foreach (var field in Request.Form)
-        {
-            foreach (var val in field.Value)
-                content.Add(new StringContent(val ?? ""), field.Key);
+            Request.Headers.TryGetValue("X-API-Key", out var receivedKey);
+            if (receivedKey != expectedKey)
+                return Unauthorized(new { error = "Invalid API key" });
         }
 
-        var response = await client.PostAsync(uploadUrl, content);
-        var body = await response.Content.ReadAsStringAsync();
+        if (!Request.HasFormContentType || Request.Form.Files.Count == 0)
+            return BadRequest(new { error = "No file uploaded" });
 
-        if (response.IsSuccessStatusCode)
-            return Content(body, "application/json");
+        var basePath = configuration["FileStorage:PublicBasePath"]
+            ?? Path.Combine(Path.GetTempPath(), "velocity-uploads");
+        var baseUrl = configuration["FileStorage:PublicBaseUrl"]
+            ?? "https://velocity.gabriels.net/uploads";
 
-        return StatusCode((int)response.StatusCode, new { error = body });
+        Directory.CreateDirectory(basePath);
+
+        var file = Request.Form.Files[0];
+        var ext  = Path.GetExtension(file.FileName).ToLowerInvariant();
+        var name = $"{Guid.NewGuid()}{ext}";
+        var dest = Path.Combine(basePath, name);
+
+        try
+        {
+            await using var fs = System.IO.File.Create(dest);
+            await file.CopyToAsync(fs);
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = $"Failed to save file: {ex.Message}" });
+        }
+
+        var url = $"{baseUrl.TrimEnd('/')}/{name}";
+        return Ok(new
+        {
+            data        = new[] { new { Url = url } },
+            title       = "Upload Successful",
+            text        = "File uploaded successfully",
+            refresh     = false,
+            status      = true,
+            IdParentFile = (object?)null,
+        });
     }
 }

@@ -467,12 +467,29 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 				}
 				else {
 					setLoaderIcon(false);
-					console.error("Failed to link offices");
+					setParamsToAPI([]);
+					setFindOfficeData([]);
+					setSelectedOfficesList([]);
+					setAddMlsOfficeModalOpen(false);
+					store.dispatch(pushNotification({
+						title: "MLS Integration",
+						message: "Failed to link offices. Please try again or contact support.",
+						type: "danger"
+					}));
 				}
 			}
 			catch (error) {
 				setLoaderIcon(false);
+				setParamsToAPI([]);
+				setFindOfficeData([]);
+				setSelectedOfficesList([]);
+				setAddMlsOfficeModalOpen(false);
 				console.error("Error linking offices", error);
+				store.dispatch(pushNotification({
+					title: "MLS Integration",
+					message: "Failed to link offices. Please try again.",
+					type: "danger"
+				}));
 			}
 		}
 	};
@@ -538,7 +555,7 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 				isKeyboardDismissDisabled={true}
 				isOpen={isAddMlsOfficeModalOpen}
 				onOpenChange={setAddMlsOfficeModalOpen}
-				className="fixed top-0 rounded w-[1200px] max-w-[1200px] sm:my-[40px]" // my-0 sm:my-[40px]"
+				className="rounded w-[1200px] max-w-[1200px]"
 				classNames={{
 					closeButton: "hidden"
 				}}

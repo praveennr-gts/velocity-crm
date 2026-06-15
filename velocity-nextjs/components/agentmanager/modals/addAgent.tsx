@@ -264,11 +264,11 @@ const AddAgentModal = forwardRef<AddAgentModalRefHandle, ModalProps>(({onAgentUp
 	const handleInputChange = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
 		const target = e.target;
 		const {
-			name, value 
+			name, value
 		} = target;
 
 		if (target instanceof HTMLInputElement && target.type === "file") {
-			handleUploadImage(name);
+			handleUploadImage(target);
 		}
 		else if (target instanceof HTMLInputElement && target.type === "checkbox") {
 			setAgentData((prevValues: any) => {
@@ -295,42 +295,37 @@ const AddAgentModal = forwardRef<AddAgentModalRefHandle, ModalProps>(({onAgentUp
 		});
 	};
 
-	const handleUploadImage = async (imageId: any) => {
-		const supportedImageFileTypes = [ "image/jpeg", "image/gif", "image/png", "image/bmp", "image/svg+xml" ];
-		const fileInput = document.getElementById(imageId) as HTMLInputElement;
+	const handleUploadImage = async (fileInput: HTMLInputElement) => {
+		const supportedImageFileTypes = [ "image/jpeg", "image/gif", "image/png", "image/bmp", "image/svg+xml", "image/webp" ];
+		const stateKey = fileInput.name || fileInput.id;
 		const files = fileInput.files;
-		if (!files) {
-			return;
-		}
+		if (!files || files.length === 0) return;
 
 		try {
 			const response = await addFiles(Array.from(files), supportedImageFileTypes);
 
 			if (!response) {
 				store.dispatch(pushNotification({
-					title: "Image Error",
-					message: "Unsupported Image Type is used.",
+					title: "Unsupported File Type",
+					message: "Please upload a JPEG, PNG, GIF, BMP, SVG, or WebP image.",
 					type: "danger"
 				}));
 			}
 			else if (response.success) {
-				setAgentData((prevValues: any)  => {
-					return {
-						...prevValues,
-						[imageId]: response.data[0].Url
-					};
-				});
-
+				setAgentData((prevValues: any) => ({
+					...prevValues,
+					[stateKey]: response.data[0].Url
+				}));
 				store.dispatch(pushNotification({
-					title: response.title,
-					message: response.text,
+					title: response.title || "Upload Successful",
+					message: response.text || "Image uploaded successfully.",
 					type: "success"
 				}));
 			}
 			else {
 				store.dispatch(pushNotification({
-					title: response.title,
-					message: response.text,
+					title: "Upload Failed",
+					message: response.error || response.text || "An error occurred. Please try again or contact support.",
 					type: "danger"
 				}));
 			}

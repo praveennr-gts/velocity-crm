@@ -390,7 +390,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 				isOpen={isAddMLSOpen}
 				onOpenChange={setIsAddMLSModal}
 				onClose={() => setIsAddMLSModal(false)}
-				className="absolute top-0 rounded w-[595px] max-w-[595px] overflow-y-visible"
+				className="rounded w-[595px] max-w-[595px] overflow-y-visible"
 				classNames={{
 					closeButton:"text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75"
 				}}
@@ -530,7 +530,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 					isKeyboardDismissDisabled={true}
 					isOpen={isAddNewMLSOpen}
 					onOpenChange={setIsAddNewMLSModal}
-					className="absolute top-0 rounded w-[722px] max-w-[722px] overflow-y-visible"
+					className="rounded w-[722px] max-w-[722px] overflow-y-visible"
 					classNames={{
 						closeButton:"text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75"
 					}}

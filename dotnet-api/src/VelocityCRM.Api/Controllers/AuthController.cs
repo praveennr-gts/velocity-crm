@@ -221,6 +221,35 @@ public class AuthController(IAuthService authService) : ControllerBase
         }
     }
 
+    /// <summary>
+    /// Exchange a valid access token for a fresh token pair that reflects current DB values.
+    /// Use this when an existing token may carry stale claims (e.g. after a data migration).
+    /// The caller must present a valid Bearer token — no request body needed.
+    /// </summary>
+    [HttpPost("reissue")]
+    [Authorize]
+    [ProducesResponseType(typeof(TokenPair), 200)]
+    [ProducesResponseType(401)]
+    public async Task<IActionResult> Reissue()
+    {
+        var appUserId = Guid.Parse(
+            User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.FindFirstValue("sub")
+            ?? throw new InvalidOperationException("sub claim missing"));
+
+        try
+        {
+            var ip     = HttpContext.Connection.RemoteIpAddress?.ToString();
+            var ua     = Request.Headers.UserAgent.ToString();
+            var tokens = await authService.ReissueAsync(appUserId, ip, ua);
+            return Ok(tokens);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { error = ex.Message });
+        }
+    }
+
     /// <summary>Return all JWT claims for the authenticated user. Useful for debugging token contents.</summary>
     [HttpGet("me")]
     [Authorize]
@@ -238,11 +267,26 @@ public class AuthController(IAuthService authService) : ControllerBase
                  ?? User.FindFirst("email")?.Value ?? "";
         var role           = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value
                           ?? User.FindFirst("role")?.Value ?? "agent";
-        var idWebsiteRaw      = User.FindFirst("id_website")?.Value;
-        var idAccountGroupRaw = User.FindFirst("id_account_group")?.Value;
-        int? idWebsite      = idWebsiteRaw      != null ? int.Parse(idWebsiteRaw)      : null;
-        int? idAccountGroup = idAccountGroupRaw != null ? int.Parse(idAccountGroupRaw) : null;
-        return Ok(new { id = sub, orgId, name, email, role, idWebsite, idAccountGroup });
+        var idWebsiteRaw          = User.FindFirst("id_website")?.Value;
+        var idAccountGroupRaw     = User.FindFirst("id_account_group")?.Value;
+        var idAppUserRaw          = User.FindFirst("id_app_user")?.Value;
+        var authenticationToken   = User.FindFirst("authentication_token")?.Value ?? "";
+        var idAppUserContextRaw   = User.FindFirst("id_app_user_context")?.Value;
+        var idAccountRaw          = User.FindFirst("id_account")?.Value;
+        var idAgent               = User.FindFirst("id_agent")?.Value ?? "";
+        var accountHierarchy      = User.FindFirst("account_hierarchy")?.Value ?? "";
+        var roleName              = User.FindFirst("role_name")?.Value;
+        int? idWebsite            = idWebsiteRaw        != null ? int.Parse(idWebsiteRaw)        : null;
+        int? idAccountGroup       = idAccountGroupRaw   != null ? int.Parse(idAccountGroupRaw)   : null;
+        int? idAppUser            = idAppUserRaw        != null ? int.Parse(idAppUserRaw)        : null;
+        int? idAppUserContext      = idAppUserContextRaw != null ? int.Parse(idAppUserContextRaw) : null;
+        int? idAccount            = idAccountRaw        != null ? int.Parse(idAccountRaw)        : null;
+        return Ok(new {
+            id = sub, orgId, name, email, role, roleName,
+            idWebsite, idAccountGroup, idAccount,
+            idAppUser, authenticationToken, idAppUserContext,
+            idAgent, accountHierarchy,
+        });
     }
 
     /// <summary>

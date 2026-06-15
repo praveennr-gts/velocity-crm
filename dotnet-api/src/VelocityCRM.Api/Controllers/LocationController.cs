@@ -49,7 +49,7 @@ public class LocationController(
         {
             using var conn = db.Create();
             var row = await conn.QueryFirstOrDefaultAsync<(int IdWebsite, int IdAccountGroup)>(
-                "SELECT COALESCE(id_website,0) AS IdWebsite, COALESCE(id_account_group,0) AS IdAccountGroup FROM agents WHERE id = @agentId",
+                "SELECT COALESCE(id_website,0) AS IdWebsite, COALESCE(id_account_group,0) AS IdAccountGroup FROM app_user WHERE id = @agentId",
                 new { agentId = GetAgentId() });
             return (row.IdWebsite > 0 ? row.IdWebsite : 170, row.IdAccountGroup > 0 ? row.IdAccountGroup : 170);
         }
@@ -183,7 +183,7 @@ public class LocationController(
     {
         using var conn = db.Create();
         return await conn.QueryFirstOrDefaultAsync<string>(
-            "SELECT id_agent_legacy FROM agents WHERE id = @agentId",
+            "SELECT id_agent FROM app_user WHERE id = @agentId",
             new { agentId = GetAgentId() }) ?? "";
     }
 
@@ -197,11 +197,11 @@ public class LocationController(
             using var conn = db.Create();
             var kw    = $"%{keyword}%";
             var hier  = await conn.QueryFirstOrDefaultAsync<string>(
-                "SELECT account_hierarchy FROM agents WHERE id = @agentId", new { agentId = GetAgentId() }) ?? "";
+                "SELECT account_hierarchy FROM app_user WHERE id = @agentId", new { agentId = GetAgentId() }) ?? "";
 
-            // Search agents with matching name in same org hierarchy
+            // Search users with matching name in same org hierarchy
             var matched = await conn.QueryAsync<(string Id, string Name)>(
-                @"SELECT id_agent_legacy AS Id, name AS Name FROM agents
+                @"SELECT id_agent AS Id, name AS Name FROM app_user
                   WHERE (name ILIKE @kw OR email ILIKE @kw)
                     AND deleted_at IS NULL
                     AND id_account_group = @idAccGroup

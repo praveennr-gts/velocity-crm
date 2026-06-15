@@ -10,18 +10,18 @@ public class AuthService(
     public async Task<TokenPair> LoginAsync(string email, string password,
         string? ipAddress, string? userAgent)
     {
-        var (credential, agent) = await credentialRepo.FindByEmailAsync(email);
+        var (credential, appUser) = await credentialRepo.FindByEmailAsync(email);
 
-        if (credential is null || agent is null || !credential.Active || agent.DeletedAt.HasValue)
+        if (credential is null || appUser is null || !credential.Active || appUser.DeletedAt.HasValue)
             throw new UnauthorizedAccessException("Invalid credentials.");
 
         if (!BCrypt.Net.BCrypt.EnhancedVerify(password, credential.PasswordHash))
             throw new UnauthorizedAccessException("Invalid credentials.");
 
-        if (!agent.CrmEnabled)
+        if (!appUser.CrmEnabled)
             throw new UnauthorizedAccessException("CRM access is not enabled for this account.");
 
-        return await IssueTokenPairAsync(agent, ipAddress, userAgent);
+        return await IssueTokenPairAsync(appUser, ipAddress, userAgent);
     }
 
     public async Task<TokenPair> RefreshAsync(string refreshToken,
@@ -35,15 +35,15 @@ public class AuthService(
 
         await tokenRepo.RevokeRefreshTokenAsync(tokenHash);
 
-        var (credential, agent) = await credentialRepo.FindByAgentIdAsync(stored.Value.AgentId);
+        var (credential, appUser) = await credentialRepo.FindByAppUserIdAsync(stored.Value.AppUserId);
 
-        if (credential is null || agent is null || !credential.Active || agent.DeletedAt.HasValue)
+        if (credential is null || appUser is null || !credential.Active || appUser.DeletedAt.HasValue)
             throw new UnauthorizedAccessException("Account is inactive.");
 
-        if (!agent.CrmEnabled)
+        if (!appUser.CrmEnabled)
             throw new UnauthorizedAccessException("CRM access is not enabled for this account.");
 
-        return await IssueTokenPairAsync(agent, ipAddress, userAgent);
+        return await IssueTokenPairAsync(appUser, ipAddress, userAgent);
     }
 
     public async Task LogoutAsync(string refreshToken)
@@ -52,12 +52,12 @@ public class AuthService(
         await tokenRepo.RevokeRefreshTokenAsync(tokenHash);
     }
 
-    public async Task LogoutAllAsync(Guid agentId)
-        => await tokenRepo.RevokeAllRefreshTokensAsync(agentId);
+    public async Task LogoutAllAsync(Guid appUserId)
+        => await tokenRepo.RevokeAllRefreshTokensAsync(appUserId);
 
-    public async Task ChangePasswordAsync(Guid agentId, string currentPassword, string newPassword)
+    public async Task ChangePasswordAsync(Guid appUserId, string currentPassword, string newPassword)
     {
-        var (credential, _) = await credentialRepo.FindByAgentIdAsync(agentId);
+        var (credential, _) = await credentialRepo.FindByAppUserIdAsync(appUserId);
 
         if (credential is null)
             throw new UnauthorizedAccessException("Account not found.");
@@ -66,50 +66,50 @@ public class AuthService(
             throw new UnauthorizedAccessException("Current password is incorrect.");
 
         var newHash = BCrypt.Net.BCrypt.EnhancedHashPassword(newPassword, 12);
-        await credentialRepo.UpdatePasswordHashAsync(agentId, newHash);
-        await tokenRepo.RevokeAllRefreshTokensAsync(agentId);
+        await credentialRepo.UpdatePasswordHashAsync(appUserId, newHash);
+        await tokenRepo.RevokeAllRefreshTokensAsync(appUserId);
     }
 
     public async Task ForgotPasswordAsync(string email)
     {
-        var (credential, agent) = await credentialRepo.FindByEmailAsync(email);
+        var (credential, appUser) = await credentialRepo.FindByEmailAsync(email);
 
         // Silent return — never reveal whether an email exists
-        if (credential is null || agent is null || !credential.Active || agent.DeletedAt.HasValue)
+        if (credential is null || appUser is null || !credential.Active || appUser.DeletedAt.HasValue)
             return;
 
         var rawToken  = tokenService.GenerateOpaqueToken();
         var tokenHash = tokenService.HashToken(rawToken);
         var expiresAt = DateTime.UtcNow.Add(options.PasswordResetTokenLifetime);
 
-        await tokenRepo.StorePasswordResetTokenAsync(agent.Id, tokenHash, expiresAt);
+        await tokenRepo.StorePasswordResetTokenAsync(appUser.Id, tokenHash, expiresAt);
 
         var resetLink = $"{options.AppBaseUrl}/reset-password?token={rawToken}";
         await emailService.SendPasswordResetAsync(
             credential.Email,
-            $"{agent.FirstName} {agent.LastName}".Trim(),
+            $"{appUser.FirstName} {appUser.LastName}".Trim(),
             resetLink);
     }
 
     public async Task ResetPasswordAsync(string rawToken, string newPassword)
     {
-        var tokenHash = tokenService.HashToken(rawToken);
-        var agentId   = await tokenRepo.ValidatePasswordResetTokenAsync(tokenHash);
+        var tokenHash  = tokenService.HashToken(rawToken);
+        var appUserId  = await tokenRepo.ValidatePasswordResetTokenAsync(tokenHash);
 
-        if (agentId is null)
+        if (appUserId is null)
             throw new UnauthorizedAccessException("Reset token is invalid or expired.");
 
         await tokenRepo.MarkPasswordResetTokenUsedAsync(tokenHash);
 
         var newHash = BCrypt.Net.BCrypt.EnhancedHashPassword(newPassword, 12);
-        await credentialRepo.UpdatePasswordHashAsync(agentId.Value, newHash);
-        await tokenRepo.RevokeAllRefreshTokensAsync(agentId.Value);
+        await credentialRepo.UpdatePasswordHashAsync(appUserId.Value, newHash);
+        await tokenRepo.RevokeAllRefreshTokensAsync(appUserId.Value);
     }
 
     public async Task<(string InviteLink, DateTime ExpiresAt)> InviteAgentAsync(
-        Guid adminAgentId, Guid targetAgentId)
+        Guid adminId, Guid targetId)
     {
-        var (_, admin) = await credentialRepo.FindByAgentIdAsync(adminAgentId);
+        var (_, admin) = await credentialRepo.FindByAppUserIdAsync(adminId);
 
         if (admin is null || admin.DeletedAt.HasValue)
             throw new UnauthorizedAccessException("Admin account not found.");
@@ -117,16 +117,16 @@ public class AuthService(
         if (admin.RecordType < 3)
             throw new UnauthorizedAccessException("Only admin accounts can send invites.");
 
-        var (_, target) = await credentialRepo.FindByAgentIdAsync(targetAgentId);
+        var (_, target) = await credentialRepo.FindByAppUserIdAsync(targetId);
 
         if (target is null || target.DeletedAt.HasValue)
-            throw new KeyNotFoundException("Agent not found.");
+            throw new KeyNotFoundException("User not found.");
 
         var rawToken  = tokenService.GenerateOpaqueToken();
         var tokenHash = tokenService.HashToken(rawToken);
         var expiresAt = DateTime.UtcNow.Add(options.InviteTokenLifetime);
 
-        await tokenRepo.StoreInviteTokenAsync(targetAgentId, tokenHash, expiresAt);
+        await tokenRepo.StoreInviteTokenAsync(targetId, tokenHash, expiresAt);
 
         var inviteLink = $"{options.AppBaseUrl}/set-password?token={rawToken}";
         await emailService.SendInviteAsync(
@@ -140,31 +140,31 @@ public class AuthService(
 
     public async Task RedeemInviteAsync(string rawToken, string newPassword)
     {
-        var tokenHash = tokenService.HashToken(rawToken);
-        var agentId   = await tokenRepo.ValidateInviteTokenAsync(tokenHash);
+        var tokenHash  = tokenService.HashToken(rawToken);
+        var appUserId  = await tokenRepo.ValidateInviteTokenAsync(tokenHash);
 
-        if (agentId is null)
+        if (appUserId is null)
             throw new UnauthorizedAccessException("Invite token is invalid or expired.");
 
         await tokenRepo.MarkInviteTokenUsedAsync(tokenHash);
 
         var newHash = BCrypt.Net.BCrypt.EnhancedHashPassword(newPassword, 12);
-        await credentialRepo.ActivateAsync(agentId.Value, newHash);
+        await credentialRepo.ActivateAsync(appUserId.Value, newHash);
     }
 
     public async Task<(string Token, DateTime ExpiresAt)> CreateImpersonateTokenAsync(
-        Guid adminAgentId, Guid targetAgentId)
+        Guid adminId, Guid targetId)
     {
-        var (_, admin) = await credentialRepo.FindByAgentIdAsync(adminAgentId);
+        var (_, admin) = await credentialRepo.FindByAppUserIdAsync(adminId);
         if (admin is null || admin.DeletedAt.HasValue)
             throw new UnauthorizedAccessException("Admin account not found.");
 
         if (admin.RecordType < 3)
             throw new UnauthorizedAccessException("Only admin accounts can create impersonation tokens.");
 
-        var (_, target) = await credentialRepo.FindByAgentIdAsync(targetAgentId);
+        var (_, target) = await credentialRepo.FindByAppUserIdAsync(targetId);
         if (target is null || target.DeletedAt.HasValue)
-            throw new KeyNotFoundException("Target agent not found.");
+            throw new KeyNotFoundException("Target user not found.");
 
         if (!target.AuthorizeLoginAs)
             throw new UnauthorizedAccessException("This account does not permit impersonation.");
@@ -173,7 +173,7 @@ public class AuthService(
         var tokenHash = tokenService.HashToken(rawToken);
         var expiresAt = DateTime.UtcNow.Add(options.ImpersonateTokenLifetime);
 
-        await tokenRepo.StoreImpersonateTokenAsync(targetAgentId, adminAgentId, tokenHash, expiresAt);
+        await tokenRepo.StoreImpersonateTokenAsync(targetId, adminId, tokenHash, expiresAt);
         return (rawToken, expiresAt);
     }
 
@@ -188,7 +188,7 @@ public class AuthService(
 
         await tokenRepo.MarkImpersonateTokenUsedAsync(tokenHash);
 
-        var (_, target) = await credentialRepo.FindByAgentIdAsync(stored.Value.TargetAgentId);
+        var (_, target) = await credentialRepo.FindByAppUserIdAsync(stored.Value.TargetAppUserId);
         if (target is null || target.DeletedAt.HasValue)
             throw new UnauthorizedAccessException("Target account is inactive.");
 
@@ -196,16 +196,32 @@ public class AuthService(
             impersonatedBy: stored.Value.CreatedBy);
     }
 
-    private async Task<TokenPair> IssueTokenPairAsync(Agent agent,
+    public async Task<TokenPair> ReissueAsync(Guid appUserId, string? ipAddress, string? userAgent)
+    {
+        var (credential, appUser) = await credentialRepo.FindByAppUserIdAsync(appUserId);
+
+        if (credential is null || appUser is null || !credential.Active || appUser.DeletedAt.HasValue)
+            throw new UnauthorizedAccessException("Account is inactive.");
+
+        if (!appUser.CrmEnabled)
+            throw new UnauthorizedAccessException("CRM access is not enabled for this account.");
+
+        return await IssueTokenPairAsync(appUser, ipAddress, userAgent);
+    }
+
+    private async Task<TokenPair> IssueTokenPairAsync(AppUser appUser,
         string? ipAddress, string? userAgent, Guid? impersonatedBy = null)
     {
-        var accessToken   = tokenService.GenerateAccessToken(agent, impersonatedBy);
+        var accessToken   = tokenService.GenerateAccessToken(
+            appUser,
+            idAppUserContext: appUser.IdAppUserContext,
+            impersonatedBy:   impersonatedBy);
         var rawRefresh    = tokenService.GenerateOpaqueToken();
         var refreshHash   = tokenService.HashToken(rawRefresh);
         var refreshExpiry = DateTime.UtcNow.Add(options.RefreshTokenLifetime);
 
         await tokenRepo.StoreRefreshTokenAsync(
-            agent.Id, agent.OrgId, refreshHash, refreshExpiry, ipAddress, userAgent);
+            appUser.Id, appUser.OrgId, refreshHash, refreshExpiry, ipAddress, userAgent);
 
         return new TokenPair
         {

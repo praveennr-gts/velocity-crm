@@ -41,13 +41,22 @@ export default function MlsIntegrationRender ({
 			const curIdWebsite = sessionStorage.getItem("idWebsite");
 			setCurIdWebsite(curIdWebsite);
 		}
+	// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
 
-		// Mandatory skip this step for mls staff when clicked from MLS Dashboard page.
-		if (!isMlsCoOrdinator) {
+	// Keep curIdWebsite in sync if prop changes after mount (Redux async load).
+	useEffect(() => {
+		if (getIdWebsite) setCurIdWebsite(getIdWebsite);
+	}, [getIdWebsite]);
+
+	// Set default MLS selection once data arrives (async fetch in parent).
+	// Guarded so a subsequent data refresh doesn't override the user's selection.
+	useEffect(() => {
+		if (!isMlsCoOrdinator && !selectedMlsId) {
 			getDefaultMlsData(getMlsData);
 		}
 	// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
+	}, [getMlsData]);
 
 	const getDefaultMlsData = (getMlsData: any) => {
 		if (getMlsData.length > 0) {
