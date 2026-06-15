@@ -193,33 +193,56 @@ async function doRun(opts: { providerKey: string }): Promise<ContactSyncResult |
       const k1 = normPhone(p.phone1); if (k1) gByPhone.set(k1, prn);
       const k2 = normPhone(p.phone2); if (k2) gByPhone.set(k2, prn);
     });
-    const unlinked = crmContacts.filter((c) => !c.resourceName);
-    for (const c of unlinked) {
-      const em = (c.email as string | undefined)?.toLowerCase();
-      const cp1 = normPhone(c.phone1);
-      const cp2 = normPhone(c.phone2);
+    // Flatten top-level contacts AND their sub-people (e.g. spouses in one
+    // household card) into a single list of linkable units, so each sub-person
+    // becomes its own linked/created Google contact during the connect sweep —
+    // not just the primary. Previously sub-people only reached Google when
+    // edited in the form, so existing households were skipped on connect.
+    type Linkable = {
+      kind: 'contact' | 'person'; id: string; resourceName?: string;
+      name?: unknown; email?: unknown;
+      phone1?: unknown; phone1Type?: unknown; phone2?: unknown; phone2Type?: unknown;
+      company?: unknown; title?: unknown;
+    };
+    const linkables: Linkable[] = [];
+    for (const c of crmContacts) {
+      linkables.push({ kind: 'contact', id: c.id as string, resourceName: c.resourceName as string | undefined, name: c.name, email: c.email, phone1: c.phone1, phone1Type: c.phone1Type, phone2: c.phone2, phone2Type: c.phone2Type, company: c.company, title: c.title });
+      for (const p of ((c.people as AnyContact[] | undefined) || [])) {
+        linkables.push({ kind: 'person', id: p.id as string, resourceName: p.resourceName as string | undefined, name: p.name, email: p.email, phone1: p.phone1, phone1Type: p.phone1Type, phone2: p.phone2, phone2Type: p.phone2Type, company: p.company, title: p.title });
+      }
+    }
+    // Persist the provider link back onto the right record (sub-people use the
+    // /people endpoint, not /contacts).
+    const writeLink = (u: Linkable, fields: Record<string, unknown>) =>
+      u.kind === 'person' ? vApi.updatePerson(u.id, fields) : vApi.updateContact(u.id, fields);
+
+    const unlinked = linkables.filter((u) => u.id && !u.resourceName);
+    for (const u of unlinked) {
+      const em = (u.email as string | undefined)?.toLowerCase();
+      const cp1 = normPhone(u.phone1);
+      const cp2 = normPhone(u.phone2);
       const matchRn = (em && gByEmail.get(em)) || (cp1 && gByPhone.get(cp1)) || (cp2 && gByPhone.get(cp2)) || null;
       if (matchRn) {
-        try { await vApi.updateContact(c.id as string, { resourceName: matchRn }); linked++; }
+        try { await writeLink(u, { resourceName: matchRn }); linked++; }
         catch (e) { console.error('[contactSync] link-existing failed', e); }
         continue;
       }
       if (scopeBlocked) continue; // creating needs a write scope we don't have
       try {
         const created = await ep.createContact({
-          name: c.name, email: (c.email as string) ?? null,
-          phone1: (c.phone1 as string) ?? null, phone1Type: c.phone1Type,
-          phone2: (c.phone2 as string) ?? null, phone2Type: c.phone2Type,
-          company: c.company, title: c.title,
+          name: u.name, email: (u.email as string) ?? null,
+          phone1: (u.phone1 as string) ?? null, phone1Type: u.phone1Type,
+          phone2: (u.phone2 as string) ?? null, phone2Type: u.phone2Type,
+          company: u.company, title: u.title,
         });
         if (created?.resourceName) {
-          // Link-back is critical: if it fails, this CRM contact stays unlinked
-          // and the NEXT sync re-creates it → DUPLICATE Google contact. Retry a
-          // few times before giving up, and log loudly if it never lands.
+          // Link-back is critical: if it fails, this record stays unlinked and
+          // the NEXT sync re-creates it → DUPLICATE Google contact. Retry a few
+          // times before giving up, and log loudly if it never lands.
           let linkedBack = false;
           for (let attempt = 0; attempt < 3 && !linkedBack; attempt++) {
             try {
-              await vApi.updateContact(c.id as string, { resourceName: created.resourceName, syncId: created.id ?? null });
+              await writeLink(u, { resourceName: created.resourceName, syncId: created.id ?? null });
               linkedBack = true;
             } catch (e) {
               if (attempt < 2) await new Promise((r) => setTimeout(r, 300));

@@ -11,6 +11,7 @@
 import { emitSync, fetchAllCrmContacts, runContactSync } from '@/lib/crm/contactSync';
 import { pullProviderCalendar } from '@/lib/crm/calendarSync';
 import { getEmailProvider } from '@/lib/crm/providerClient';
+import { readDismissed } from '@/lib/crm/useProviderInbox';
 
 // window.emailProvider is injected by an afterInteractive <Script>, so on a
 // fresh load it may not exist yet when the on-connect sync fires. Poll for it
@@ -50,8 +51,13 @@ export async function runCalendarSync(): Promise<CalendarSyncResult | null> {
 
 export interface EmailSyncResult { newCount: number }
 
+type RawInboxItem = { contactEmail?: string; msgId?: string };
+
 // Pull recent unread inbox so it's warm everywhere (Dashboard/Inbox) and the
 // pill can report new mail. Read-only — email isn't persisted as CRM records.
+// The count is filtered the SAME way the Inbox view filters (only mail from a
+// CRM contact, excluding dismissed) so "N New Emails" matches what the user
+// will actually see in the Inbox — not every message in the mailbox.
 export async function runEmailSync(): Promise<EmailSyncResult | null> {
   const ep = await waitForEmailProvider();
   const fetchRecentInbox = (ep as { fetchRecentInbox?: (n: number) => Promise<unknown> })?.fetchRecentInbox;
@@ -59,7 +65,19 @@ export async function runEmailSync(): Promise<EmailSyncResult | null> {
   emitSync({ phase: 'start', source: 'email' });
   try {
     const got = await fetchRecentInbox(20);
-    const newCount = Array.isArray(got) ? got.length : 0;
+    const items = (Array.isArray(got) ? got : []) as RawInboxItem[];
+    // Build the set of CRM contact emails (top-level + sub-people), mirroring
+    // useProviderInbox's filter.
+    const crmEmails = new Set<string>();
+    (await fetchAllCrmContacts()).forEach((c) => {
+      const e = c.email as string | undefined; if (e) crmEmails.add(e.toLowerCase());
+      ((c.people as Array<{ email?: string }> | undefined) || []).forEach((p) => { if (p.email) crmEmails.add(p.email.toLowerCase()); });
+    });
+    const dismissed = readDismissed();
+    const newCount = items.filter((i) => {
+      const em = (i.contactEmail || '').toLowerCase();
+      return !!em && crmEmails.has(em) && !(i.msgId && dismissed.has(i.msgId));
+    }).length;
     emitSync({ phase: 'done', source: 'email', newCount });
     return { newCount };
   } catch (e) {
