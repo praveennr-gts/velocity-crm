@@ -43,7 +43,7 @@ const NotificationsModule = ({ options }: { options?: { dismissSeconds?: number 
 	};
 
 	return (
-		<div className="notifications-module-wrapper fixed top-5 right-5 z-50 flex flex-col gap-4">
+		<div className="notifications-module-wrapper fixed top-5 right-5 z-[600] flex flex-col gap-4">
 			<AnimatePresence>
 				{notificationsState.map(item => (
 					<motion.div
