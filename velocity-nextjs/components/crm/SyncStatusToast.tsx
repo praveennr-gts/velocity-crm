@@ -8,6 +8,7 @@
 // app-wide, by ProviderProvider. Outlook-style "updating" affordance.
 import { useEffect, useRef, useState } from 'react';
 import { CONTACT_SYNC_EVENT, type SyncSource } from '@/lib/crm/contactSync';
+import { useAuth } from '@/store/crm-auth';
 
 type Detail = {
   phase: 'start' | 'done' | 'error';
@@ -31,6 +32,7 @@ function joinAnd(parts: string[]): string {
 }
 
 export default function SyncStatusToast() {
+  const user = useAuth((s) => s.user);
   const [view, setView] = useState<View | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startAt = useRef(0);
@@ -39,6 +41,10 @@ export default function SyncStatusToast() {
   // derived `view`.
   const active = useRef<Set<SyncSource>>(new Set());
   const results = useRef<Partial<Record<SyncSource, Detail>>>({});
+  // The first sync of a session is the on-connect / on-refresh "initial load" —
+  // hold it noticeably longer so the user actually registers "we just synced".
+  // Subsequent syncs (manual refresh, auto-pull) are briefer. Reset on logout.
+  const firstBatch = useRef(true);
 
   // Cached syncs finish in a few ms, so "Syncing…" → result was too fast to
   // read. Hold the syncing state for a minimum, then show the result long
@@ -46,6 +52,20 @@ export default function SyncStatusToast() {
   const MIN_SYNCING_MS = 900;
   const RESULT_MS = 3500;
   const ERROR_MS = 5000;
+  // Initial-load durations — the first toast after login/refresh lingers.
+  const INITIAL_MIN_SYNCING_MS = 1400;
+  const INITIAL_RESULT_MS = 7000;
+
+  // Clear everything on logout so a stale result toast never bleeds onto the
+  // login screen, and the next login's first sync is treated as "initial".
+  useEffect(() => {
+    if (user) return;
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    active.current.clear();
+    results.current = {};
+    firstBatch.current = true;
+    setView(null);
+  }, [user]);
 
   useEffect(() => {
     const clear = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
@@ -95,18 +115,26 @@ export default function SyncStatusToast() {
         else if (cEdits > 0) result = { kind: 'done', msg: 'Contacts Updated' };
         else result = { kind: 'done', msg: 'Everything Up to Date' };
       }
-      // Ensure the syncing state was visible for at least MIN_SYNCING_MS first.
-      const wait = Math.max(0, MIN_SYNCING_MS - (Date.now() - startAt.current));
+      // The initial (on-connect/refresh) sync lingers longer than later ones.
+      const isInitial = firstBatch.current;
+      firstBatch.current = false;
+      const minSync = isInitial ? INITIAL_MIN_SYNCING_MS : MIN_SYNCING_MS;
+      const resultMs = result.kind === 'error' ? ERROR_MS : (isInitial ? INITIAL_RESULT_MS : RESULT_MS);
+      // Ensure the syncing state was visible for at least the minimum first.
+      const wait = Math.max(0, minSync - (Date.now() - startAt.current));
       timer.current = setTimeout(() => {
         setView(result);
-        timer.current = setTimeout(() => setView(null), result.kind === 'error' ? ERROR_MS : RESULT_MS);
+        timer.current = setTimeout(() => setView(null), resultMs);
       }, wait);
     };
     window.addEventListener(CONTACT_SYNC_EVENT, onSync);
     return () => { window.removeEventListener(CONTACT_SYNC_EVENT, onSync); clear(); };
   }, []);
 
-  if (!view) return null;
+  // Never render unless logged in — keeps the pill off the login screen even
+  // though the listener stays mounted app-wide (so it catches the on-connect
+  // sync the moment the user lands back in the app).
+  if (!view || !user) return null;
   const accent = view.kind === 'error' ? '#ef4444' : view.kind === 'warn' ? '#f59e0b' : '#5a52e0';
   return (
     <div
