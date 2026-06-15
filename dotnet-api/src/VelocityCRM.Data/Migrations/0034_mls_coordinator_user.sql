@@ -10,7 +10,7 @@ BEGIN;
 -- admin accounts such as the mls-coordinator.
 INSERT INTO public.organizations (id, name, external_id, created_at, updated_at)
 VALUES (
-    'a0000000-adm0-0000-0000-000000000001',
+    'a0000000-0000-0000-0000-000000000001',
     'Gabriels Global Admin',
     'global-admin',
     now(),
@@ -38,12 +38,12 @@ INSERT INTO public.app_user (
     created_at,
     updated_at
 ) VALUES (
-    'm1s00000-c00d-0000-0000-000000000001',
+    'b0000000-0000-0000-0000-000000000001',
     'mlscoordinator@gabriels.net',
     'MLS Coordinator',
     'MLS',
     'Coordinator',
-    'a0000000-adm0-0000-0000-000000000001',
+    'a0000000-0000-0000-0000-000000000001',
     'mls-coordinator',
     100,
     1,
@@ -69,7 +69,7 @@ INSERT INTO auth.credentials (
     updated_at
 ) VALUES (
     gen_random_uuid(),
-    'm1s00000-c00d-0000-0000-000000000001',
+    'b0000000-0000-0000-0000-000000000001',
     'mlscoordinator@gabriels.net',
     '$2b$12$s0/sZjMV/iq31SYBP1/QteMWnj49E0dnPoomOEFkFMJdyeW4KKNJe',
     true,
@@ -92,8 +92,8 @@ INSERT INTO public.app_user_contexts (
     created_at,
     updated_at
 ) VALUES (
-    'c000000c-00d0-0000-0000-000000000001',
-    'm1s00000-c00d-0000-0000-000000000001',
+    'c0000000-0000-0000-0000-000000000001',
+    'b0000000-0000-0000-0000-000000000001',
     'MLS Coordinator',
     true,
     true,
