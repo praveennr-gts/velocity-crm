@@ -96,7 +96,7 @@ const UserProvider = ({ children }: { children: React.ReactNode }) => {
 			user: {
 				Name:      u.name      ?? "",
 				Email:     u.email     ?? "",
-				IdWebsite: u.idWebsite ?? 529,
+				IdWebsite: u.idWebsite ?? null,
 			},
 		} as any));
 
