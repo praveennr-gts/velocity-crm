@@ -164,16 +164,24 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true; };
   }, [token]);
 
-  // Single reliable on-connect trigger: whenever a provider becomes connected
-  // (fresh connect OR optimistic restore on load), kick the app-wide background
-  // sync. runContactSync waits for the provider script to load, so firing on the
-  // optimistic emailUser (before window.emailProvider exists) is fine. Keyed on
-  // the provider string so it runs once per connect, any page.
+  // On-connect trigger: kick the app-wide background sync whenever a provider
+  // is connected (fresh connect OR optimistic restore) AND we have an auth
+  // session. Keyed on `token` as well as the provider string so a fresh LOGIN
+  // re-fires even when the provider is unchanged from the persisted/optimistic
+  // value — without the token dep the sync only ran on a full page load, never
+  // on a client-side login (the pill wouldn't reappear after re-login). The ref
+  // dedupes per connected provider so a periodic access-token refresh doesn't
+  // re-trigger; logout (token cleared) resets it so the next login fires again.
+  const kickedProviderRef = useRef<string>('');
   useEffect(() => {
-    if (!emailUser?.provider) return;
-    kickContactSync(emailUser.provider);
+    if (!token) { kickedProviderRef.current = ''; return; }
+    const provider = emailUser?.provider;
+    if (!provider) return;
+    if (kickedProviderRef.current === provider) return;
+    kickedProviderRef.current = provider;
+    kickContactSync(provider);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [emailUser?.provider]);
+  }, [emailUser?.provider, token]);
 
   const connect = async (p: ProviderKey) => {
     const ep = getEP();

@@ -200,8 +200,20 @@ async function doRun(opts: { providerKey: string }): Promise<ContactSyncResult |
           company: c.company, title: c.title,
         });
         if (created?.resourceName) {
-          await vApi.updateContact(c.id as string, { resourceName: created.resourceName, syncId: created.id ?? null });
-          pushed++;
+          // Link-back is critical: if it fails, this CRM contact stays unlinked
+          // and the NEXT sync re-creates it → DUPLICATE Google contact. Retry a
+          // few times before giving up, and log loudly if it never lands.
+          let linkedBack = false;
+          for (let attempt = 0; attempt < 3 && !linkedBack; attempt++) {
+            try {
+              await vApi.updateContact(c.id as string, { resourceName: created.resourceName, syncId: created.id ?? null });
+              linkedBack = true;
+            } catch (e) {
+              if (attempt < 2) await new Promise((r) => setTimeout(r, 300));
+              else console.error('[contactSync] CRITICAL: created Google contact but could not link it back — duplicate risk on next sync', created.resourceName, e);
+            }
+          }
+          if (linkedBack) pushed++;
         }
       } catch (e) {
         if ((e as { status?: number })?.status === 403) scopeBlocked = true;
