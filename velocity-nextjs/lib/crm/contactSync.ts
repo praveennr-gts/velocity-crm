@@ -87,6 +87,18 @@ export async function fetchAllCrmContacts(): Promise<AnyContact[]> {
   return out;
 }
 
+// Normalize a phone number for MATCHING ONLY — never stored or displayed. The
+// CRM keeps the user's original formatting; this just produces a comparison key
+// so "(415) 555-0172", "415-555-0172", and "+1 4155550172" all match the same
+// Google contact instead of creating a duplicate. Strips to digits and uses the
+// last 10 (drops a leading country code); ignores fragments too short to trust.
+function normPhone(v: unknown): string | null {
+  if (!v) return null;
+  const digits = String(v).replace(/\D/g, '');
+  if (digits.length < 7) return null;
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
 /**
  * Run the background sync. `providerKey` is 'gmail' | 'microsoft365' (only
  * 'gmail' does contact sync today; others resolve to null). Always fetches the
@@ -178,14 +190,15 @@ async function doRun(opts: { providerKey: string }): Promise<ContactSyncResult |
     pulled.forEach((p) => {
       const prn = p.resourceName as string | undefined; if (!prn) return;
       const em = p.email as string | undefined; if (em) gByEmail.set(em.toLowerCase(), prn);
-      if (p.phone1) gByPhone.set(String(p.phone1), prn);
-      const p2 = p.phone2 as string | undefined; if (p2) gByPhone.set(String(p2), prn);
+      const k1 = normPhone(p.phone1); if (k1) gByPhone.set(k1, prn);
+      const k2 = normPhone(p.phone2); if (k2) gByPhone.set(k2, prn);
     });
     const unlinked = crmContacts.filter((c) => !c.resourceName);
     for (const c of unlinked) {
       const em = (c.email as string | undefined)?.toLowerCase();
-      const ph = c.phone1 ? String(c.phone1) : undefined;
-      const matchRn = (em && gByEmail.get(em)) || (ph && gByPhone.get(ph)) || null;
+      const cp1 = normPhone(c.phone1);
+      const cp2 = normPhone(c.phone2);
+      const matchRn = (em && gByEmail.get(em)) || (cp1 && gByPhone.get(cp1)) || (cp2 && gByPhone.get(cp2)) || null;
       if (matchRn) {
         try { await vApi.updateContact(c.id as string, { resourceName: matchRn }); linked++; }
         catch (e) { console.error('[contactSync] link-existing failed', e); }
