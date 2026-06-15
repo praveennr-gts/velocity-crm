@@ -69,6 +69,29 @@ function ExclaIcon() {
   );
 }
 
+// Gold sync glyph (the product Sync icon) shown while syncing — gold ties it to
+// the sync/connected identity and the gold per-item result icons.
+function SyncGlyph() {
+  return (
+    <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke={GOLD} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21.5 2v6h-6" /><path d="M2.5 22v-6h6" /><path d="M2 11.5a10 10 0 0118.8-4.3L21.5 8" /><path d="M22 12.5a10 10 0 01-18.8 4.2L2.5 16" />
+    </svg>
+  );
+}
+
+// Three purple "working" dots — same motion as the Social Media loader
+// (vBusyDot keyframe). Purple is the toast accent (matches the result badge).
+function Dots() {
+  const base = { width: 6, height: 6, borderRadius: '50%', background: '#5a52e0', display: 'inline-block', animation: 'vBusyDot 1.2s ease-in-out infinite' } as const;
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginLeft: 1 }} aria-hidden="true">
+      <span style={base} />
+      <span style={{ ...base, animationDelay: '.16s' }} />
+      <span style={{ ...base, animationDelay: '.32s' }} />
+    </span>
+  );
+}
+
 // "Contacts" · "Contacts & Calendar" · "Contacts, Calendar & Email"
 function joinAnd(parts: string[]): string {
   if (parts.length <= 1) return parts[0] || '';
@@ -97,8 +120,8 @@ export default function SyncStatusToast() {
   // read. Hold the syncing state for a minimum, then show the result long
   // enough to read. Title Case throughout.
   const MIN_SYNCING_MS = 900;
-  const RESULT_MS = 3500;
-  const ERROR_MS = 5000;
+  const RESULT_MS = 5000;
+  const ERROR_MS = 6000;
   // Initial-load durations — the first toast after login/refresh lingers.
   const INITIAL_MIN_SYNCING_MS = 1400;
   const INITIAL_RESULT_MS = 7000;
@@ -198,36 +221,48 @@ export default function SyncStatusToast() {
   if (!view || !user) return null;
   const accent = view.kind === 'error' ? '#ef4444' : view.kind === 'warn' ? '#f59e0b' : '#5a52e0';
   return (
+    // Outer wrapper is center-anchored near the bottom-right (its center pinned
+    // ~210px from the right edge via translateX(-50%)), so the pill grows evenly
+    // both directions as content changes — no single edge "jumps". The inner
+    // pill keeps the translateY enter animation (separate transform).
+    <div style={{ position: 'fixed', left: 'calc(100% - 210px)', bottom: 20, transform: 'translateX(-50%)', zIndex: 6000 }}>
     <div
       role="status"
       aria-live="polite"
       style={{
-        position: 'fixed', right: 20, bottom: 20, zIndex: 6000, display: 'flex', alignItems: 'center', gap: 9,
+        display: 'flex', alignItems: 'center', gap: 9,
         background: '#0f1720', color: '#e2e8f0', borderRadius: 10, padding: '10px 14px',
         boxShadow: '0 8px 30px rgba(0,0,0,.35)', fontSize: 12.5, fontWeight: 500,
-        fontFamily: "'Open Sans',sans-serif", maxWidth: 380, animation: 'velSyncToastIn .25s ease',
+        fontFamily: "'Open Sans',sans-serif", maxWidth: 420, whiteSpace: 'nowrap', animation: 'velSyncToastIn .25s ease',
       }}
     >
+      {/* Fixed 16px icon slot — the gold sync glyph and the result badge sit in
+          the same box, so swapping them never nudges the text sideways. */}
+      <span style={{ width: 16, height: 16, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+        {view.kind === 'syncing'
+          ? <SyncGlyph />
+          : <span style={{ width: 16, height: 16, borderRadius: '50%', background: accent, color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{view.kind === 'done' ? <span style={{ fontSize: 10, fontWeight: 800 }}>✓</span> : <ExclaIcon />}</span>}
+      </span>
       {view.kind === 'syncing'
-        ? <span style={{ width: 14, height: 14, borderRadius: '50%', border: '2px solid rgba(255,255,255,.25)', borderTopColor: accent, display: 'inline-block', animation: 'velSpin .7s linear infinite', flexShrink: 0 }} />
-        : <span style={{ width: 16, height: 16, borderRadius: '50%', background: accent, color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{view.kind === 'done' ? <span style={{ fontSize: 10, fontWeight: 800 }}>✓</span> : <ExclaIcon />}</span>}
-      {view.segments
-        ? (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
-            {view.lead && <span>{view.lead}</span>}
-            {view.segments.map((s, i) => (
-              <span key={s.icon} style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
-                {i > 0 && <span style={{ color: '#56657a', fontWeight: 400 }}>|</span>}
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <GoldIcon icon={s.icon} />
-                  <span style={{ fontWeight: 600, color: '#f1f5f9' }}>{s.n}</span>
-                  <span style={{ fontWeight: 400, color: '#b6c2d2' }}>{s.label}</span>
+        ? <><span>Syncing</span><Dots /></>
+        : view.segments
+          ? (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+              {view.lead && <span>{view.lead}</span>}
+              {view.segments.map((s, i) => (
+                <span key={s.icon} style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                  {i > 0 && <span style={{ color: '#56657a', fontWeight: 400 }}>|</span>}
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <GoldIcon icon={s.icon} />
+                    <span style={{ fontWeight: 600, color: '#f1f5f9' }}>{s.n}</span>
+                    <span style={{ fontWeight: 400, color: '#b6c2d2' }}>{s.label}</span>
+                  </span>
                 </span>
-              </span>
-            ))}
-          </span>
-        )
-        : <span>{view.msg}</span>}
+              ))}
+            </span>
+          )
+          : <span>{view.msg}</span>}
+    </div>
     </div>
   );
 }
