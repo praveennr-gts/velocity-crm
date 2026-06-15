@@ -30,12 +30,16 @@ public class TokenService(JwtOptions options) : ITokenService
             new("id_app_user",            (appUser.IdAppUser           ?? 0).ToString()),
             new("authentication_token",    appUser.AuthenticationToken.ToString()),
             new("id_app_user_context",    (idAppUserContext             ?? 0).ToString()),
-            new("id_website",             (appUser.IdWebsite            ?? 0).ToString()),
-            new("id_account_group",       (appUser.IdAccountGroup       ?? 0).ToString()),
-            new("id_account",             (appUser.IdAccount            ?? 0).ToString()),
             new("id_agent",                appUser.IdAgent              ?? ""),
             new("account_hierarchy",       appUser.AccountHierarchy     ?? ""),
         };
+
+        // Nullable site-identity claims: omit entirely when null/zero so the
+        // frontend's ?? fallbacks work correctly (0 from a null DB column would
+        // otherwise propagate and override those fallbacks).
+        if (appUser.IdWebsite      is > 0) claims.Add(new Claim("id_website",       appUser.IdWebsite.Value.ToString()));
+        if (appUser.IdAccountGroup is > 0) claims.Add(new Claim("id_account_group", appUser.IdAccountGroup.Value.ToString()));
+        if (appUser.IdAccount      is > 0) claims.Add(new Claim("id_account",       appUser.IdAccount.Value.ToString()));
 
         if (impersonatedBy.HasValue)
             claims.Add(new Claim("impersonated_by", impersonatedBy.Value.ToString()));
