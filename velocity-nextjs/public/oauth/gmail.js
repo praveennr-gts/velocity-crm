@@ -194,6 +194,10 @@ async function initGmail() {
       // browser, reopen, instantly connected" work within the 1-hour token
       // window. After expiry we try silent re-auth, then fall back to modal.
       if (cachedExpiry > Date.now() + 60_000) {
+        // If the cached label lacks the email (e.g. connected on a client
+        // without Gmail scope), resolve it via the always-granted userinfo
+        // endpoint so the avatar menu can show the address on restore.
+        if (!gmailAccount || !gmailAccount.email) { try { await gmailServerFetchAccount(); } catch (e) { /* best-effort */ } }
         return gmailAccount;
       }
       // Token expired (or close to it) — try silent re-auth.
