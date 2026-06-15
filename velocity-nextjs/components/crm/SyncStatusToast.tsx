@@ -1,22 +1,47 @@
 "use client";
-// Global sync-status pill (bottom-right). Listens for the contact-sync
-// lifecycle events emitted by lib/crm/contactSync and shows "Syncing contacts…"
-// while a sync runs, then a brief result — on ANY page, regardless of what
-// triggered the sync (on-connect, restore, or the Sync view's refresh). Mounted
-// once, app-wide, by ProviderProvider. Outlook-style "updating" affordance.
+// Global sync-status pill (bottom-right). Listens for the provider-sync
+// lifecycle events emitted by lib/crm/contactSync + lib/crm/providerSync and
+// AGGREGATES across sources (contacts / calendar / email): while any source is
+// running it shows "Syncing Contacts, Calendar & Email…"; once they all finish
+// it shows one combined result — on ANY page, regardless of what triggered the
+// sync (on-connect, restore, or the Sync view's refresh). Mounted once,
+// app-wide, by ProviderProvider. Outlook-style "updating" affordance.
 import { useEffect, useRef, useState } from 'react';
-import { CONTACT_SYNC_EVENT } from '@/lib/crm/contactSync';
+import { CONTACT_SYNC_EVENT, type SyncSource } from '@/lib/crm/contactSync';
 
-type Detail = { phase: 'start' | 'done' | 'error'; linked?: number; pushed?: number; pulledEdits?: number; scopeBlocked?: boolean };
+type Detail = {
+  phase: 'start' | 'done' | 'error';
+  source?: SyncSource;
+  // contacts
+  linked?: number; pushed?: number; pulledEdits?: number; scopeBlocked?: boolean;
+  // calendar
+  imported?: number; updated?: number;
+  // email
+  newCount?: number;
+};
 type View = { kind: 'syncing' | 'done' | 'warn' | 'error'; msg: string };
+
+const LABELS: Record<SyncSource, string> = { contacts: 'Contacts', calendar: 'Calendar', email: 'Email' };
+const ORDER: SyncSource[] = ['contacts', 'calendar', 'email'];
+
+// "Contacts" · "Contacts & Calendar" · "Contacts, Calendar & Email"
+function joinAnd(parts: string[]): string {
+  if (parts.length <= 1) return parts[0] || '';
+  return parts.slice(0, -1).join(', ') + ' & ' + parts[parts.length - 1];
+}
 
 export default function SyncStatusToast() {
   const [view, setView] = useState<View | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startAt = useRef(0);
+  // Which sources are mid-sync, and the result detail of each that has finished.
+  // Refs (not state) because events fire imperatively and we only render the
+  // derived `view`.
+  const active = useRef<Set<SyncSource>>(new Set());
+  const results = useRef<Partial<Record<SyncSource, Detail>>>({});
 
   // Cached syncs finish in a few ms, so "Syncing…" → result was too fast to
-  // read. Hold "Syncing Contacts…" for a minimum, then show the result long
+  // read. Hold the syncing state for a minimum, then show the result long
   // enough to read. Title Case throughout.
   const MIN_SYNCING_MS = 900;
   const RESULT_MS = 3500;
@@ -24,25 +49,53 @@ export default function SyncStatusToast() {
 
   useEffect(() => {
     const clear = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
+    const syncingMsg = () => {
+      const labels = ORDER.filter((s) => active.current.has(s)).map((s) => LABELS[s]);
+      return `Syncing ${joinAnd(labels)}…`;
+    };
     const onSync = (e: Event) => {
       const d = ((e as CustomEvent<Detail>).detail || {}) as Detail;
+      const src = (d.source || 'contacts') as SyncSource;
       clear();
       if (d.phase === 'start') {
-        startAt.current = Date.now();
-        setView({ kind: 'syncing', msg: 'Syncing Contacts…' });
+        // First source of a new batch → reset accumulators + the min-duration clock.
+        if (active.current.size === 0) { startAt.current = Date.now(); results.current = {}; }
+        active.current.add(src);
+        setView({ kind: 'syncing', msg: syncingMsg() });
         return;
       }
+      // done | error for one source
+      results.current[src] = d;
+      active.current.delete(src);
+      if (active.current.size > 0) {
+        // Others still running — keep the spinner, narrowed to what's left.
+        setView({ kind: 'syncing', msg: syncingMsg() });
+        return;
+      }
+      // Batch complete → compose ONE combined result from every source's detail.
+      const r = results.current;
+      const sources = Object.keys(r) as SyncSource[];
+      const c = r.contacts, cal = r.calendar, em = r.email;
+      const allErrored = sources.length > 0 && sources.every((s) => r[s]?.phase === 'error');
       let result: View;
-      if (d.phase === 'error') {
+      if (c?.scopeBlocked) {
+        result = { kind: 'warn', msg: 'Google Sync Needs Contacts Access' };
+      } else if (allErrored) {
         result = { kind: 'error', msg: 'Sync Failed — Try Reconnecting' };
       } else {
-        const moved = (d.pushed || 0) + (d.linked || 0);
-        if (d.scopeBlocked) result = { kind: 'warn', msg: 'Google Sync Needs Contacts Access' };
-        else if (moved > 0) result = { kind: 'done', msg: `Synced ${moved} Contact${moved !== 1 ? 's' : ''} to Google` };
-        else if ((d.pulledEdits || 0) > 0) result = { kind: 'done', msg: 'Contacts Updated' };
-        else result = { kind: 'done', msg: 'Contacts Up to Date' };
+        const moved = (c?.pushed || 0) + (c?.linked || 0);
+        const cEdits = c?.pulledEdits || 0;
+        const events = (cal?.imported || 0) + (cal?.updated || 0);
+        const newMail = em?.newCount || 0;
+        const parts: string[] = [];
+        if (moved > 0) parts.push(`${moved} Contact${moved !== 1 ? 's' : ''}`);
+        if (events > 0) parts.push(`${events} Event${events !== 1 ? 's' : ''}`);
+        if (newMail > 0) parts.push(`${newMail} New Email${newMail !== 1 ? 's' : ''}`);
+        if (parts.length) result = { kind: 'done', msg: `Synced ${joinAnd(parts)}` };
+        else if (cEdits > 0) result = { kind: 'done', msg: 'Contacts Updated' };
+        else result = { kind: 'done', msg: 'Everything Up to Date' };
       }
-      // Ensure "Syncing…" was visible for at least MIN_SYNCING_MS before the result.
+      // Ensure the syncing state was visible for at least MIN_SYNCING_MS first.
       const wait = Math.max(0, MIN_SYNCING_MS - (Date.now() - startAt.current));
       timer.current = setTimeout(() => {
         setView(result);

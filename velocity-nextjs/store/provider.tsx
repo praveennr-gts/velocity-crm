@@ -17,7 +17,7 @@ import SyncStatusToast from '@/components/crm/SyncStatusToast';
 import { useAuth } from '@/store/crm-auth';
 import { vApi } from '@/lib/crm/client';
 import { useQueryClient } from '@tanstack/react-query';
-import { runContactSync } from '@/lib/crm/contactSync';
+import { runAllProviderSync } from '@/lib/crm/providerSync';
 
 // Bridge consumed by public/oauth/google-serverflow.js (a plain script outside
 // the Next module graph). It needs authenticated access to the CRM API; vApi
@@ -84,9 +84,17 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   // contacts cache if anything changed.
   const kickContactSync = (provider?: string) => {
     const key = provider === 'microsoft365' ? 'microsoft365' : 'gmail';
-    runContactSync({ providerKey: key })
-      .then((r) => { if (r && (r.pulledEdits || r.linked || r.pushed)) queryClient.invalidateQueries({ queryKey: ['contacts'] }); })
-      .catch((e) => console.error('[provider] on-connect contact sync failed', e));
+    runAllProviderSync({ providerKey: key })
+      .then(({ contacts, calendar }) => {
+        if (contacts && (contacts.pulledEdits || contacts.linked || contacts.pushed)) {
+          queryClient.invalidateQueries({ queryKey: ['contacts'] });
+        }
+        if (calendar && (calendar.imported || calendar.updated)) {
+          queryClient.invalidateQueries({ queryKey: ['activities'] });
+          queryClient.invalidateQueries({ queryKey: ['calendar'] });
+        }
+      })
+      .catch((e) => console.error('[provider] on-connect provider sync failed', e));
   };
 
   // SSR-safe: start null so server and first client render agree. The
