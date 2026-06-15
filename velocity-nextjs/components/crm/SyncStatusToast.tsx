@@ -20,10 +20,50 @@ type Detail = {
   // email
   newCount?: number;
 };
-type View = { kind: 'syncing' | 'done' | 'warn' | 'error'; msg: string };
+// A finished sync renders either a plain message (e.g. "Everything Up to
+// Date") or, when counts exist, a "Synced" lead-in followed by per-source
+// segments: <icon> <count> <label>, divided by a thin rule.
+type SegIcon = 'user' | 'calendar' | 'mail';
+type Seg = { icon: SegIcon; n: number; label: string };
+type View = { kind: 'syncing' | 'done' | 'warn' | 'error'; msg?: string; lead?: string; segments?: Seg[] };
 
 const LABELS: Record<SyncSource, string> = { contacts: 'Contacts', calendar: 'Calendar', email: 'Email' };
 const ORDER: SyncSource[] = ['contacts', 'calendar', 'email'];
+
+// Gold accent for the per-item icons — deliberately a different tone from the
+// amber warning state (#f59e0b) so a success toast never reads as a warning.
+const GOLD = '#e8b84b';
+
+// Product icons rendered in gold: contacts uses the filled TabUser (the solid,
+// closed-bottom user), calendar + mail use the product's outline Calendar/Mail.
+function GoldIcon({ icon }: { icon: SegIcon }) {
+  const common = { fill: 'none', stroke: GOLD, strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  if (icon === 'user') return (
+    <svg width={14} height={14} viewBox="0 0 24 24" fill={GOLD} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z" />
+    </svg>
+  );
+  if (icon === 'calendar') return (
+    <svg width={14} height={14} viewBox="0 0 24 24" {...common} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
+    </svg>
+  );
+  return (
+    <svg width={14} height={14} viewBox="0 0 24 24" {...common} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <rect x="2" y="4" width="20" height="16" rx="2" /><polyline points="22,6 12,13 2,6" />
+    </svg>
+  );
+}
+
+// Drawn "!" with a clear gap between stem and dot — at 10px the font glyph
+// merged into something that read like a lowercase "l".
+function ExclaIcon() {
+  return (
+    <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="7.2" y="3.6" width="1.6" height="5" rx="0.8" fill="#fff" /><circle cx="8" cy="11.4" r="1.1" fill="#fff" />
+    </svg>
+  );
+}
 
 // "Contacts" · "Contacts & Calendar" · "Contacts, Calendar & Email"
 function joinAnd(parts: string[]): string {
@@ -107,11 +147,11 @@ export default function SyncStatusToast() {
         const cEdits = c?.pulledEdits || 0;
         const events = (cal?.imported || 0) + (cal?.updated || 0);
         const newMail = em?.newCount || 0;
-        const parts: string[] = [];
-        if (moved > 0) parts.push(`${moved} Contact${moved !== 1 ? 's' : ''}`);
-        if (events > 0) parts.push(`${events} Event${events !== 1 ? 's' : ''}`);
-        if (newMail > 0) parts.push(`${newMail} New Email${newMail !== 1 ? 's' : ''}`);
-        if (parts.length) result = { kind: 'done', msg: `Synced ${joinAnd(parts)}` };
+        const segs: Seg[] = [];
+        if (moved > 0) segs.push({ icon: 'user', n: moved, label: `Contact${moved !== 1 ? 's' : ''}` });
+        if (events > 0) segs.push({ icon: 'calendar', n: events, label: `Event${events !== 1 ? 's' : ''}` });
+        if (newMail > 0) segs.push({ icon: 'mail', n: newMail, label: `Email${newMail !== 1 ? 's' : ''}` });
+        if (segs.length) result = { kind: 'done', lead: 'Synced', segments: segs };
         else if (cEdits > 0) result = { kind: 'done', msg: 'Contacts Updated' };
         else result = { kind: 'done', msg: 'Everything Up to Date' };
       }
@@ -141,16 +181,32 @@ export default function SyncStatusToast() {
       role="status"
       aria-live="polite"
       style={{
-        position: 'fixed', right: 20, bottom: 20, zIndex: 6000, display: 'flex', alignItems: 'center', gap: 10,
+        position: 'fixed', right: 20, bottom: 20, zIndex: 6000, display: 'flex', alignItems: 'center', gap: 9,
         background: '#0f1720', color: '#e2e8f0', borderRadius: 10, padding: '10px 14px',
-        boxShadow: '0 8px 30px rgba(0,0,0,.35)', fontSize: 12.5, fontWeight: 600,
-        fontFamily: "'Open Sans',sans-serif", maxWidth: 340, animation: 'velSyncToastIn .25s ease',
+        boxShadow: '0 8px 30px rgba(0,0,0,.35)', fontSize: 12.5, fontWeight: 500,
+        fontFamily: "'Open Sans',sans-serif", maxWidth: 380, animation: 'velSyncToastIn .25s ease',
       }}
     >
       {view.kind === 'syncing'
         ? <span style={{ width: 14, height: 14, borderRadius: '50%', border: '2px solid rgba(255,255,255,.25)', borderTopColor: accent, display: 'inline-block', animation: 'velSpin .7s linear infinite', flexShrink: 0 }} />
-        : <span style={{ width: 16, height: 16, borderRadius: '50%', background: accent, color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 800, flexShrink: 0 }}>{view.kind === 'done' ? '✓' : '!'}</span>}
-      <span>{view.msg}</span>
+        : <span style={{ width: 16, height: 16, borderRadius: '50%', background: accent, color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{view.kind === 'done' ? <span style={{ fontSize: 10, fontWeight: 800 }}>✓</span> : <ExclaIcon />}</span>}
+      {view.segments
+        ? (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+            {view.lead && <span>{view.lead}</span>}
+            {view.segments.map((s, i) => (
+              <span key={s.icon} style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                {i > 0 && <span style={{ color: '#56657a', fontWeight: 400 }}>|</span>}
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <GoldIcon icon={s.icon} />
+                  <span style={{ fontWeight: 600, color: '#f1f5f9' }}>{s.n}</span>
+                  <span style={{ fontWeight: 400, color: '#b6c2d2' }}>{s.label}</span>
+                </span>
+              </span>
+            ))}
+          </span>
+        )
+        : <span>{view.msg}</span>}
     </div>
   );
 }
