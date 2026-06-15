@@ -108,14 +108,15 @@ function normPhone(v: unknown): string | null {
  * be a serious bug. Returns null when the provider isn't available / connected
  * (caller may prompt connect).
  */
-export function runContactSync(opts: { providerKey: string }): Promise<ContactSyncResult | null> {
+export function runContactSync(opts: { providerKey: string; background?: boolean }): Promise<ContactSyncResult | null> {
   if (inFlight) return inFlight;
   inFlight = doRun(opts).finally(() => { inFlight = null; });
   return inFlight;
 }
 
-async function doRun(opts: { providerKey: string }): Promise<ContactSyncResult | null> {
+async function doRun(opts: { providerKey: string; background?: boolean }): Promise<ContactSyncResult | null> {
   const { providerKey } = opts;
+  const quiet = !!opts.background;
   // Contact sync is Gmail-only today.
   if (providerKey !== 'gmail') return null;
 
@@ -129,7 +130,7 @@ async function doRun(opts: { providerKey: string }): Promise<ContactSyncResult |
   } catch { return null; }
 
   // Committed to an actual sync now → announce it to the global status pill.
-  emitSync({ phase: 'start', source: 'contacts' });
+  emitSync({ phase: 'start', source: 'contacts', quiet });
 
   // syncToken — read + store (full pull regardless; token kept for future use
   // and for §9 deletion deltas if present).
@@ -138,7 +139,7 @@ async function doRun(opts: { providerKey: string }): Promise<ContactSyncResult |
 
   let res: { contacts?: AnyContact[]; deleted?: string[]; syncToken?: string };
   try { res = await ep.fetchContacts({ pageSize: 100 }); }
-  catch (e) { console.error('[contactSync] pull failed', e); emitSync({ phase: 'error', source: 'contacts' }); return null; }
+  catch (e) { console.error('[contactSync] pull failed', e); emitSync({ phase: 'error', source: 'contacts', quiet }); return null; }
   const pulled = (res?.contacts || []) as AnyContact[];
   if (res?.syncToken) vApi.putSyncToken(providerKey, res.syncToken).catch(() => {});
 
@@ -258,6 +259,6 @@ async function doRun(opts: { providerKey: string }): Promise<ContactSyncResult |
     }
   }
 
-  emitSync({ phase: 'done', source: 'contacts', linked, pushed, pulledEdits, scopeBlocked });
+  emitSync({ phase: 'done', source: 'contacts', linked, pushed, pulledEdits, scopeBlocked, quiet });
   return { pulled, pulledEdits, linked, pushed, scopeBlocked };
 }

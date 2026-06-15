@@ -17,7 +17,8 @@ import SyncStatusToast from '@/components/crm/SyncStatusToast';
 import { useAuth } from '@/store/crm-auth';
 import { vApi } from '@/lib/crm/client';
 import { useQueryClient } from '@tanstack/react-query';
-import { runAllProviderSync } from '@/lib/crm/providerSync';
+import { runAllProviderSync, runCalendarSync, runEmailSync } from '@/lib/crm/providerSync';
+import { runContactSync } from '@/lib/crm/contactSync';
 
 // Bridge consumed by public/oauth/google-serverflow.js (a plain script outside
 // the Next module graph). It needs authenticated access to the CRM API; vApi
@@ -180,6 +181,34 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     if (kickedProviderRef.current === provider) return;
     kickedProviderRef.current = provider;
     kickContactSync(provider);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emailUser?.provider, token]);
+
+  // Background refresh scheduler — keeps data current while connected, with a
+  // per-source cadence tuned to cost: email is cheap + time-sensitive (90s),
+  // calendar moderate (5 min), contacts heaviest/full-pull (10 min). Ticks are
+  // skipped while the tab is hidden (no wasted polling / quota in the
+  // background) and coalesced (the runners no-op if one is already in flight).
+  // These runs are QUIET in the pill — a toast only appears if something
+  // actually changed or errored. Returning to the tab refreshes email at once.
+  useEffect(() => {
+    if (!token || !emailUser?.provider) return;
+    const key = emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail';
+    const tickEmail = () => { if (typeof document !== 'undefined' && document.hidden) return; runEmailSync(true).catch(() => {}); };
+    const tickCalendar = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      runCalendarSync(true).then((r) => { if (r && (r.imported || r.updated)) { queryClient.invalidateQueries({ queryKey: ['activities'] }); queryClient.invalidateQueries({ queryKey: ['calendar'] }); } }).catch(() => {});
+    };
+    const tickContacts = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      runContactSync({ providerKey: key, background: true }).then((r) => { if (r && (r.pulledEdits || r.linked || r.pushed)) queryClient.invalidateQueries({ queryKey: ['contacts'] }); }).catch(() => {});
+    };
+    const eId = setInterval(tickEmail, 90 * 1000);
+    const cId = setInterval(tickCalendar, 5 * 60 * 1000);
+    const kId = setInterval(tickContacts, 10 * 60 * 1000);
+    const onVis = () => { if (!document.hidden) tickEmail(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { clearInterval(eId); clearInterval(cId); clearInterval(kId); document.removeEventListener('visibilitychange', onVis); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [emailUser?.provider, token]);
 

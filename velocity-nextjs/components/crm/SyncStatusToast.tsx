@@ -13,6 +13,9 @@ import { useAuth } from '@/store/crm-auth';
 type Detail = {
   phase: 'start' | 'done' | 'error';
   source?: SyncSource;
+  // background (periodic) syncs are quiet: no spinner, and a result toast only
+  // when something actually changed or errored — never "Everything Up to Date".
+  quiet?: boolean;
   // contacts
   linked?: number; pushed?: number; pulledEdits?: number; scopeBlocked?: boolean;
   // calendar
@@ -86,6 +89,9 @@ export default function SyncStatusToast() {
   // hold it noticeably longer so the user actually registers "we just synced".
   // Subsequent syncs (manual refresh, auto-pull) are briefer. Reset on logout.
   const firstBatch = useRef(true);
+  // Whether the current batch is a quiet background poll (vs a loud on-connect/
+  // login/manual sync). Any loud source in the batch makes the whole batch loud.
+  const batchQuiet = useRef(false);
 
   // Cached syncs finish in a few ms, so "Syncing…" → result was too fast to
   // read. Hold the syncing state for a minimum, then show the result long
@@ -117,12 +123,14 @@ export default function SyncStatusToast() {
     const onSync = (e: Event) => {
       const d = ((e as CustomEvent<Detail>).detail || {}) as Detail;
       const src = (d.source || 'contacts') as SyncSource;
-      clear();
       if (d.phase === 'start') {
         // First source of a new batch → reset accumulators + the min-duration clock.
-        if (active.current.size === 0) { startAt.current = Date.now(); results.current = {}; }
+        if (active.current.size === 0) { startAt.current = Date.now(); results.current = {}; batchQuiet.current = !!d.quiet; }
+        else if (!d.quiet) batchQuiet.current = false; // any loud source → loud batch
         active.current.add(src);
-        setView({ kind: 'syncing', msg: syncingMsg() });
+        // Quiet background polls show no spinner and must not disturb a toast
+        // that may currently be on screen.
+        if (!batchQuiet.current) { clear(); setView({ kind: 'syncing', msg: syncingMsg() }); }
         return;
       }
       // done | error for one source
@@ -130,7 +138,7 @@ export default function SyncStatusToast() {
       active.current.delete(src);
       if (active.current.size > 0) {
         // Others still running — keep the spinner, narrowed to what's left.
-        setView({ kind: 'syncing', msg: syncingMsg() });
+        if (!batchQuiet.current) { clear(); setView({ kind: 'syncing', msg: syncingMsg() }); }
         return;
       }
       // Batch complete → compose ONE combined result from every source's detail.
@@ -156,12 +164,24 @@ export default function SyncStatusToast() {
         else if (cEdits > 0) result = { kind: 'done', msg: 'Contacts Updated' };
         else result = { kind: 'done', msg: 'Everything Up to Date' };
       }
-      // The initial (on-connect/refresh) sync lingers longer than later ones.
+      // Quiet background poll: only surface a result if something actually
+      // changed or errored — never the "Everything Up to Date" no-op — and show
+      // it immediately (we never displayed a spinner to honour a minimum for).
+      if (batchQuiet.current) {
+        const nothingHappened = result.kind === 'done' && !result.segments && result.msg === 'Everything Up to Date';
+        if (nothingHappened) return; // stay silent; leave any current toast alone
+        clear();
+        setView(result);
+        timer.current = setTimeout(() => setView(null), result.kind === 'error' ? ERROR_MS : RESULT_MS);
+        return;
+      }
+      // Loud sync (on-connect / login / manual). The initial one lingers longer.
       const isInitial = firstBatch.current;
       firstBatch.current = false;
       const minSync = isInitial ? INITIAL_MIN_SYNCING_MS : MIN_SYNCING_MS;
       const resultMs = result.kind === 'error' ? ERROR_MS : (isInitial ? INITIAL_RESULT_MS : RESULT_MS);
       // Ensure the syncing state was visible for at least the minimum first.
+      clear();
       const wait = Math.max(0, minSync - (Date.now() - startAt.current));
       timer.current = setTimeout(() => {
         setView(result);
