@@ -681,7 +681,7 @@ const AddAgentModal = forwardRef<AddAgentModalRefHandle, ModalProps>(({onAgentUp
 				isOpen={isAgentModal}
 				onOpenChange={setIsAgentModal}
 				onClose={handleAgentModalClose}
-				className="absolute top-[30px] rounded w-[722px] max-w-[722px] my-0 sm:my-0"
+				className="rounded w-[722px] max-w-[722px]"
 				classNames={{
 					closeButton:"text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75"
 				}}
