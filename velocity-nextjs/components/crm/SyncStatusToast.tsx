@@ -98,7 +98,10 @@ function joinAnd(parts: string[]): string {
   return parts.slice(0, -1).join(', ') + ' & ' + parts[parts.length - 1];
 }
 
-export default function SyncStatusToast() {
+// `justConnected` is the provider's avatar-spin window (SPIN_MS) right after a
+// connect / login / refresh. Passed as a prop (not via useProvider) to avoid a
+// circular import with the provider store that mounts this component.
+export default function SyncStatusToast({ justConnected = false }: { justConnected?: boolean }) {
   const user = useAuth((s) => s.user);
   const [view, setView] = useState<View | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -218,7 +221,13 @@ export default function SyncStatusToast() {
   // Never render unless logged in — keeps the pill off the login screen even
   // though the listener stays mounted app-wide (so it catches the on-connect
   // sync the moment the user lands back in the app).
-  if (!view || !user) return null;
+  //
+  // Also suppress the pill WHILE the avatar is spinning (justConnected). On a
+  // connect/login/refresh the avatar spins for SPIN_MS to signal "syncing"; the
+  // pill must not overlap it. The listener/state machine keeps running underneath
+  // (timers, accumulators) — we just don't paint. When the spin ends this
+  // re-renders and shows whatever the sync is at (still syncing, or its result).
+  if (!view || !user || justConnected) return null;
   const accent = view.kind === 'error' ? '#ef4444' : view.kind === 'warn' ? '#f59e0b' : '#5a52e0';
   return (
     // Outer wrapper is center-anchored near the bottom-right (its center pinned

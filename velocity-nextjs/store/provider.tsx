@@ -332,7 +332,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
           onClose={() => setPushPrompt(null)}
         />
       )}
-      <SyncStatusToast />
+      <SyncStatusToast justConnected={justConnected} />
     </Ctx.Provider>
   );
 }
