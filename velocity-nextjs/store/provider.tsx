@@ -74,6 +74,10 @@ export function useProvider(): ProviderCtx {
 const LS_PROVIDER    = 'velocity:syncProvider';
 const LS_INTRO       = 'velocity:syncIntroShown';
 const LS_DISCONNECTED = 'velocity:syncDisconnected';
+// Avatar "connecting" orbit duration. The on-connect sync waits this long so the
+// spin finishes (and the connected dot settles) before the sync toast appears —
+// the two don't display at the same time.
+const SPIN_MS = 3300;
 
 interface ProviderAccount { name?: string; username?: string; provider?: string; warning?: string }
 interface EmailProviderApi {
@@ -152,7 +156,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   const triggerSpin = () => {
     setJustConnected(true);
     if (spinTimerRef.current) clearTimeout(spinTimerRef.current);
-    spinTimerRef.current = setTimeout(() => setJustConnected(false), 3300);
+    spinTimerRef.current = setTimeout(() => setJustConnected(false), SPIN_MS);
   };
   const prevTokenRef = useRef(token);
 
@@ -220,7 +224,10 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     // value within one mount); a full-reload login has the token already set at
     // mount, so this guarantees the spin still plays on every connect/restore.
     triggerSpin();
-    kickContactSync(provider);
+    // Hold the sync (and its toast) until the spin finishes + the connected dot
+    // settles, so the two don't display at the same time. Fire-and-forget: the
+    // per-provider ref guard means this is scheduled at most once per login.
+    setTimeout(() => kickContactSync(provider), SPIN_MS);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [emailUser?.provider, token]);
 
