@@ -38,7 +38,7 @@ export default function ContactPushOptInModal({ count, providerLabel, onYes, onN
           <div style={{ marginLeft: 'auto', cursor: 'pointer', color: 'rgba(255,255,255,.85)', display: 'flex', borderRadius: 4, padding: 2 }} onMouseEnter={(e) => { e.currentTarget.style.color = '#fff'; e.currentTarget.style.background = 'rgba(255,255,255,.15)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,.85)'; e.currentTarget.style.background = 'transparent'; }} onClick={onClose}><Ic name="X" size={15} /></div>
         </div>
         <div style={{ padding: '20px 24px', textAlign: 'center' }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--primary)', letterSpacing: '.3px', marginBottom: 12 }}>{n} in CRM not in {providerLabel}</div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--primary)', letterSpacing: '.3px', marginBottom: 12 }}>{n} in CRM Not in {providerLabel}</div>
           <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>
             Proceed Creating these New Contacts in {providerLabel}?
           </div>
