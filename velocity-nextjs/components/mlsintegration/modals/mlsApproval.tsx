@@ -117,9 +117,9 @@ const MlsApprovalModal = forwardRef<MlsApprovalModalRefHandle, ModalProps>(({
 	}, [getMlsRecord]);
 
 	useEffect(() => {
-		mlsStatusColorCodes();
+		if (getMlsStatusList?.length) mlsStatusColorCodes();
 	// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
+	}, [getMlsStatusList]);
 
 	const handleUploadImage = async () => {
 		const supportedImageFileTypes = [ "image/jpeg", "image/gif", "image/png", "image/bmp", "image/svg+xml" ],

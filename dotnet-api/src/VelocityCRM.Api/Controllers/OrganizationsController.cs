@@ -27,7 +27,7 @@ public class OrganizationsController(DbConnectionFactory db) : ControllerBase
         using var conn = db.Create();
         var results = await conn.QueryAsync(
             """
-            SELECT id_website AS idWebsite, name
+            SELECT id_website AS "idWebsite", name
             FROM   public.organizations
             WHERE  id_website IS NOT NULL
               AND  (@Q IS NULL OR name ILIKE '%' || @Q || '%')

@@ -101,7 +101,7 @@ INSERT INTO auth.credentials (
     'b0000000-0000-0000-0000-000000000001',
     'b0000000-0000-0000-0000-000000000001',
     'mlscoordinator@gabriels.net',
-    '$2b$12$s0/sZjMV/iq31SYBP1/QteMWnj49E0dnPoomOEFkFMJdyeW4KKNJe',
+    '$2b$12$0vcV1YZBEimrcbfyL9zUF.80jFUh2oLx1YuW0UtkZ72A8hgEoRWWu',
     true,
     true,
     now(),

@@ -76,7 +76,8 @@ export default function TableView ({
 			fetchData(idWebsite, "mlsstaff");
 		}
 		else if (isMlsCoOrdinator) {
-			fetchData(idWebsite, "mlsstaff");
+			if (idWebsite) fetchData(idWebsite, "mlsstaff");
+			else setIsLoading(false);
 		}
 		else {
 			fetchData(idWebsite);
@@ -730,7 +731,7 @@ export default function TableView ({
 						<span className="text-xs text-[#707070]">Loading...</span>
 					</>}					
 					items={rows}
-					emptyContent={<div className="text-[11px] text-[#58585a]">No records found.</div>}
+					emptyContent={<div className="text-[11px] text-[#58585a]">{isMlsCoOrdinator && !idWebsite ? "Search for a client above to load MLS records." : "No records found."}</div>}
 				>
 					{item => (
 						<TableRow key={item.Key}

@@ -7,6 +7,7 @@ import {
 import {
 	useAppSelector
 } from "@/store/hooks";
+import { useAuth } from "@/store/crm-auth";
 
 import { Data as IContextData } from "@/interfaces/global/IUserContext";
 import { IMyMLSList } from "@/interfaces/components/MlsIntegration/IGetMLSByWebsiteId";
@@ -28,13 +29,14 @@ export default function MlsIntegrationRender ({
 }) {
 
 	const userContextState = useAppSelector(state => state.userContext) as IContextData;
+	const roleName = useAuth((s) => s.user?.roleName);
 
 	const [curIdWebsite, setCurIdWebsite] = useState<any>(getIdWebsite);
 	const [selectedMlsId, setSelectedMlsId] = useState("");
 	const [selectedMlsName, setSelectedMlsName] = useState("");
 
 	const checkUserPermission = ((permissionKey: string): boolean => permissionKey === "" ? true : isUserAuthorized(userContextState, permissionKey));
-	const isMlsCoOrdinator = checkUserPermission("manage-mls-action-button");
+	const isMlsCoOrdinator = checkUserPermission("manage-mls-action-button") || roleName === "mls-coordinator";
 
 	useEffect(() => {
 		if (sessionStorage.getItem("idWebsite") !== null) {
