@@ -43,7 +43,7 @@ export default function ContactPushOptInModal({ count, providerLabel, onYes, onN
             Proceed Creating these New Contacts in {providerLabel}?
           </div>
           <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>
-            Click Yes to automatically create new contacts, activating two-way sync. If you select No, you can reactivate on the Sync Contacts page.
+            Click Yes to create these in {providerLabel} and keep new CRM contacts added there going forward. Click No to keep them in the CRM only — re-enable anytime on the Sync Contacts page.
           </div>
         </div>
         <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
