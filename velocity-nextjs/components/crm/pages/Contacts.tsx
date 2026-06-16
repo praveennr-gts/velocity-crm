@@ -1267,21 +1267,21 @@ export default function Contacts() {
               </div>
             </div>
           </div>
-          {/* Auto-Create New Contacts consent toggle — ALWAYS shown on the Sync
-              view (never disappears) and always clickable: it sets the consent
-              preference, which persists and is applied the next time Google is
-              connected. Turning ON opens the consent modal (re-consent each
-              enable; only its Yes flips it on); turning OFF is direct. */}
+          {/* Auto Create New Contacts consent control — ALWAYS shown on the Sync
+              view. Matches the "Show Dismissed" pattern: icon + ": Active /
+              Inactive" state (no switch). Filled user + indigo when Active;
+              outline user + amber when Inactive. Clicking toggles — turning ON
+              opens the consent modal (only its Yes flips it on); OFF is direct.
+              Sets the preference even when disconnected; applied on next connect. */}
           <div className="fdd">
-            <div className="ftrig" onClick={() => { if (contactSyncOn) { setContactSyncOn(false); } else { const pending = (contacts as Array<{ resourceName?: string }>).filter((c) => !c.resourceName).length; promptContactSync(pending); } }} style={{ cursor: 'pointer' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
-                <Ic name="TabUser" size={14} style={{ color: contactSyncOn ? 'var(--icon-indigo)' : '#94a3b8' }} />
-                <span style={{ fontSize: 12, color: TXT, whiteSpace: 'nowrap', fontWeight: 400 }}>Auto-Create New Contacts</span>
-                <span aria-hidden style={{ width: 28, height: 15, borderRadius: 8, background: contactSyncOn ? 'var(--primary)' : '#cbd5e1', position: 'relative', flexShrink: 0, transition: 'background .15s', marginLeft: 2 }}>
-                  <span style={{ position: 'absolute', top: 2, left: contactSyncOn ? 15 : 2, width: 11, height: 11, borderRadius: '50%', background: '#fff', transition: 'left .15s' }} />
-                </span>
+            <Tip text="When Active, new contacts you add in the CRM are automatically created in your connected provider. Click to change." pos="bottom" delay={350}>
+              <div className="ftrig" onClick={() => { if (contactSyncOn) { setContactSyncOn(false); } else { const pending = (contacts as Array<{ resourceName?: string }>).filter((c) => !c.resourceName).length; promptContactSync(pending); } }} style={{ cursor: 'pointer' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
+                  <Ic name={contactSyncOn ? 'TabUser' : 'UserType'} size={15} style={{ color: contactSyncOn ? 'var(--primary)' : '#f59e0b' }} />
+                  <span style={{ fontSize: 12, color: TXT, whiteSpace: 'nowrap', fontWeight: 400 }}>Auto Create New Contacts: <span style={{ color: contactSyncOn ? 'var(--primary)' : '#f59e0b', fontWeight: 600 }}>{contactSyncOn ? 'Active' : 'Inactive'}</span></span>
+                </div>
               </div>
-            </div>
+            </Tip>
           </div>
           <div className="fdd" ref={provRef}>
             <div className={'ftrig' + (provOpen ? ' open' : '')} onClick={() => setProvOpen(!provOpen)}>
