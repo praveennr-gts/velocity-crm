@@ -88,7 +88,7 @@ export default function TopNav() {
   const closeUserMenuSoon = () => { if (userCloseTimer.current) clearTimeout(userCloseTimer.current); userCloseTimer.current = setTimeout(() => setUserOpen(false), 160); };
 
   // Provider connection state — from the shared ProviderProvider context.
-  const { emailUser, justConnected, connecting, connect, openConnect, syncNow, contactSyncOn, setContactSyncOn } = useProvider();
+  const { emailUser, justConnected, connecting, connect, openConnect, syncNow } = useProvider();
 
   // Guard: hide nav on login page and before session loads
   if (!user || pathname === "/login") return null;
@@ -276,7 +276,7 @@ export default function TopNav() {
         </button>
         {userOpen && <div aria-hidden style={{ position: 'absolute', right: -38, top: 0, bottom: 0, width: 210, cursor: 'pointer' }} />}
         {userOpen && (
-          <div className="tn-dd" style={{ right: -14, left: 'auto', minWidth: 0, width: 196 }}>
+          <div className="tn-dd" style={{ right: -14, left: 'auto', minWidth: 0, width: 160 }}>
             {emailUser ? (
               <>
                 <div className="tn-dd-item" onMouseEnter={() => setConnHover(true)} onMouseLeave={() => setConnHover(false)}
@@ -291,14 +291,6 @@ export default function TopNav() {
                 <div className="tn-dd-item" onClick={() => { setUserOpen(false); syncNow(); }} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Ic name="Sync" size={14} /><span>Sync Now</span>
                 </div>
-                {emailUser.provider === 'gmail' && (
-                  <div className="tn-dd-item" onClick={(e) => { e.stopPropagation(); setContactSyncOn(!contactSyncOn); }} style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between' }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Ic name="Users" size={14} /><span>Sync to Google</span></span>
-                    <span aria-hidden style={{ width: 28, height: 15, borderRadius: 8, background: contactSyncOn ? 'var(--primary)' : '#475569', position: 'relative', flexShrink: 0, transition: 'background .15s' }}>
-                      <span style={{ position: 'absolute', top: 2, left: contactSyncOn ? 15 : 2, width: 11, height: 11, borderRadius: '50%', background: '#fff', transition: 'left .15s' }} />
-                    </span>
-                  </div>
-                )}
               </>
             ) : (
               <>
