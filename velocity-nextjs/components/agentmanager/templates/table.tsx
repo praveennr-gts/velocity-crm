@@ -101,6 +101,12 @@ export default function AgentManagerTableView ({
 	}, [currentPage, sortDescriptor]);
 
 	useEffect(() => {
+		setAgentsData(getAgentsData?.searchAgents || []);
+		setAgentsCount(getAgentsData?.totalCount ?? 0);
+	// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [getAgentsData]);
+
+	useEffect(() => {
 		if (isFirstRun.current) {
 			isFirstRun.current = false;
 			return;
