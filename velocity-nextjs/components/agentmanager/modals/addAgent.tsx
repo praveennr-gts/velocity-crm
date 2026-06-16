@@ -681,11 +681,10 @@ const AddAgentModal = forwardRef<AddAgentModalRefHandle, ModalProps>(({onAgentUp
 				isOpen={isAgentModal}
 				onOpenChange={setIsAgentModal}
 				onClose={handleAgentModalClose}
-				scrollBehavior="inside"
-				placement="center"
-				className="rounded w-[722px] max-w-[722px] max-h-[90vh]"
+				className="rounded w-[722px] max-w-[722px]"
 				classNames={{
-					closeButton:"text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75"
+					closeButton:"text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75",
+					wrapper: "items-start justify-center overflow-y-auto py-6"
 				}}
 			>
 				<ModalContent>
@@ -702,8 +701,8 @@ const AddAgentModal = forwardRef<AddAgentModalRefHandle, ModalProps>(({onAgentUp
 									</>
 								</ModalHeader>
 								
-								<ModalBody className="bg-[#f9f9f9] px-0 py-0 pb-[4px] min-h-0">
-									<div className="flex w-full flex-col min-h-0">
+								<ModalBody className="bg-[#f9f9f9] px-0 py-0 pb-[4px]">
+									<div className="flex w-full flex-col">
 										<Tabs
 											selectedKey={activeTab}
 											onSelectionChange={key => setActiveTab(key as string)}
