@@ -166,7 +166,16 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     if (!prevToken && token && localStorage.getItem(LS_PROVIDER) && !localStorage.getItem(LS_DISCONNECTED)) {
       triggerSpin();
     }
-    if (!token) return;
+    if (!token) {
+      // Login session genuinely lost (was logged in, now not — e.g. logout or
+      // an unauthenticated session). Disconnect the provider IN MEMORY so the
+      // UI and pushes match reality: no login → no dot → no push (the dot never
+      // lies). LS_PROVIDER is kept so the connection silently restores on the
+      // next login (ep.init re-reads the still-valid provider session); we do
+      // NOT set LS_DISCONNECTED — that's reserved for an explicit user disconnect.
+      if (prevToken) setEmailUser(null);
+      return;
+    }
     let cancelled = false;
     (async () => {
       try {
