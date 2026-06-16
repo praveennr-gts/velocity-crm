@@ -215,6 +215,11 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     if (!provider) return;
     if (kickedProviderRef.current === provider) return;
     kickedProviderRef.current = provider;
+    // Spin the avatar at the "we're connecting you" moment, THEN sync. The
+    // token-effect spin above only fires for a client-side login (token null →
+    // value within one mount); a full-reload login has the token already set at
+    // mount, so this guarantees the spin still plays on every connect/restore.
+    triggerSpin();
     kickContactSync(provider);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [emailUser?.provider, token]);
