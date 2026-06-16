@@ -1277,7 +1277,7 @@ export default function Contacts() {
               opens the consent modal (only its Yes flips it on); OFF is direct.
               Sets the preference even when disconnected; applied on next connect. */}
           <div className="fdd">
-            <Tip text="When Active, new contacts you add in the CRM are automatically created in your connected provider. Click to change." pos="top" delay={350} persistent portal wrapStyle={{ display: 'block', width: '100%' }} tipStyle={{ maxWidth: 300 }}>
+            <Tip text={contactSyncOn ? `Deactivate Auto Creating New Contacts in ${providerLabel}` : `Activate Auto Creating New Contacts in ${providerLabel}`} pos="top" delay={350} persistent portal wrapStyle={{ display: 'block', width: '100%' }} tipStyle={{ maxWidth: 300 }}>
               <div className="ftrig" onClick={() => { if (contactSyncOn) { setContactSyncOn(false); } else { const pending = (contacts as Array<{ resourceName?: string }>).filter((c) => !c.resourceName).length; promptContactSync(pending); } }} style={{ cursor: 'pointer' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
                   <Ic name={contactSyncOn ? 'TabUser' : 'UserType'} size={15} style={{ color: contactSyncOn ? 'var(--primary)' : '#f59e0b' }} />
