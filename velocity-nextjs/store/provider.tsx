@@ -77,7 +77,7 @@ const LS_DISCONNECTED = 'velocity:syncDisconnected';
 // Avatar "connecting" orbit duration. The on-connect sync waits this long so the
 // spin finishes (and the connected dot settles) before the sync toast appears —
 // the two don't display at the same time.
-const SPIN_MS = 3300;
+export const SPIN_MS = 3300;
 
 interface ProviderAccount { name?: string; username?: string; provider?: string; warning?: string }
 interface EmailProviderApi {

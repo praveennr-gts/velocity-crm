@@ -69,7 +69,7 @@ import { useDrop } from '@/lib/crm/useDrop';
 import { vApi, vDotnetApi } from '@/lib/crm/client';
 import { pushActivityCreate, type CalActivityish } from '@/lib/crm/calendarSync';
 import { runContactSync, getContactPushOptIn } from '@/lib/crm/contactSync';
-import { useProvider } from '@/store/provider';
+import { useProvider, SPIN_MS } from '@/store/provider';
 import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_SYNC_CONTACTS, SEED_DISMISSED_CONTACTS, isDemoMode } from '@/lib/crm/seedData';
 import type { ContactRow, ActivityMap, ActivityRow } from '@/components/crm/dashboard/ScheduleSection';
 
@@ -604,7 +604,7 @@ export default function Contacts() {
   // ── Sync view orchestration ────────────────────────────────
   // Provider state from the shared ProviderProvider context (same instance as
   // TopNav). This is the single source of truth for connection status.
-  const { emailUser, ready: providerReady, disconnect, openConnect, connect, promptContactSync, contactSyncOn, setContactSyncOn } = useProvider();
+  const { emailUser, ready: providerReady, disconnect, openConnect, connect, promptContactSync, contactSyncOn, setContactSyncOn, justConnected } = useProvider();
   const providerLabel = emailUser?.provider === 'microsoft365' ? 'Microsoft 365' : 'Google';
   // Open the Connect modal when arriving at the Sync view while disconnected.
   // Wait for the provider's connection state to settle (providerReady) before
@@ -841,12 +841,20 @@ export default function Contacts() {
     // SyncStatusToast, driven by contactSync events — no page-local toast here.
   };
 
-  // Auto-pull once when arriving at Sync view while connected.
+  // Auto-pull once when arriving at Sync view while connected. On a FRESH
+  // connect (avatar still spinning) hold the pull until the spin finishes, so
+  // its toast doesn't overlap the spin — and so it coalesces with the delayed
+  // global on-connect sync. When merely navigating to the Sync view (already
+  // connected, not spinning), pull immediately.
   useEffect(() => {
     if (view === 'sync' && emailUser && !syncPulledRef.current) {
       syncPulledRef.current = true;
+      if (justConnected) { const t = setTimeout(() => doSyncContacts(), SPIN_MS); return () => clearTimeout(t); }
       doSyncContacts();
     }
+  // justConnected intentionally NOT a dep — read once when the pull is armed
+  // (on connect/arrival); adding it would let the spin-end re-run clear the
+  // scheduled pull before it fires.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, emailUser]);
 
