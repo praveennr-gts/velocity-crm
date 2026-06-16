@@ -19,6 +19,7 @@ export default function ContactPushOptInModal({ count, providerLabel, onYes, onN
   onClose: () => void;
 }) {
   const n = count === 1 ? '1 Contact' : `${count} Contacts`;
+  const some = count > 0; // false when enabling with nothing pending (future-only)
   const btn = {
     height: 32, width: 72, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center',
     justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12,
@@ -38,12 +39,12 @@ export default function ContactPushOptInModal({ count, providerLabel, onYes, onN
           <div style={{ marginLeft: 'auto', cursor: 'pointer', color: 'rgba(255,255,255,.85)', display: 'flex', borderRadius: 4, padding: 2 }} onMouseEnter={(e) => { e.currentTarget.style.color = '#fff'; e.currentTarget.style.background = 'rgba(255,255,255,.15)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,.85)'; e.currentTarget.style.background = 'transparent'; }} onClick={onClose}><Ic name="X" size={15} /></div>
         </div>
         <div style={{ padding: '20px 24px', textAlign: 'center' }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--primary)', letterSpacing: '.3px', marginBottom: 12 }}>{n} in CRM Not in {providerLabel}</div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--primary)', letterSpacing: '.3px', marginBottom: 12 }}>{some ? `${n} in CRM Not in ${providerLabel}` : `Sync Contacts to ${providerLabel}`}</div>
           <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>
-            Proceed Creating these New Contacts in {providerLabel}?
+            {some ? `Proceed Creating these New Contacts in ${providerLabel}?` : `Create new contacts in ${providerLabel} as you add them?`}
           </div>
           <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>
-            Click Yes to create these in {providerLabel} and keep new CRM contacts added there going forward. Click No to keep them in the CRM only — re-enable anytime on the Sync Contacts page.
+            {some ? `Click Yes to create these in ${providerLabel} and keep new CRM contacts added there going forward.` : `Click Yes to automatically add new CRM contacts to ${providerLabel} as you create them.`}{' '}Click No to keep them in the CRM only — re-enable anytime on the Sync Contacts page.
           </div>
         </div>
         <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>

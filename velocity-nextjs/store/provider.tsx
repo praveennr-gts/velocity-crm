@@ -99,7 +99,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   // instead of only when they open the Sync view. The lib coalesces with any
   // Sync-view run (so no double-create) and is Gmail-only today; refresh the
   // contacts cache if anything changed.
-  const kickContactSync = (provider?: string, explicit = false) => {
+  const kickContactSync = (provider?: string) => {
     const key = provider === 'microsoft365' ? 'microsoft365' : 'gmail';
     runAllProviderSync({ providerKey: key })
       .then(({ contacts, calendar }) => {
@@ -110,12 +110,12 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
           queryClient.invalidateQueries({ queryKey: ['activities'] });
           queryClient.invalidateQueries({ queryKey: ['calendar'] });
         }
-        // First-time (or re-offered) consent to push CRM contacts INTO the
-        // provider. Automatic syncs prompt only when the user has never been
-        // asked; an explicit Sync Now re-offers even after a prior "Not now".
-        if (contacts && contacts.pendingPush > 0) {
-          const optIn = getContactPushOptIn();
-          if (optIn === null || explicit) setPushPrompt({ count: contacts.pendingPush });
+        // First-time consent prompt: only when the user has NEVER decided
+        // (optIn null) and there's something to push. A prior "No" is respected
+        // here (no nag) — re-enabling is done deliberately via the Sync Contacts
+        // toggle, which always re-opens this modal.
+        if (contacts && contacts.pendingPush > 0 && getContactPushOptIn() === null) {
+          setPushPrompt({ count: contacts.pendingPush });
         }
       })
       .catch((e) => console.error('[provider] on-connect provider sync failed', e));
@@ -303,7 +303,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
 
   // Manual "Sync Now" (avatar menu) — runs a loud, immediate full sync so the
   // toast always shows the outcome (unlike the quiet background polls).
-  const syncNow = () => { if (emailUser?.provider) kickContactSync(emailUser.provider, true); };
+  const syncNow = () => { if (emailUser?.provider) kickContactSync(emailUser.provider); };
 
   // The single source of truth for contact-push consent. Turning it ON pushes
   // any pending contacts immediately; OFF stops all pushing (instant + bulk).
@@ -314,8 +314,10 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     setPushPrompt(null);
     if (on && emailUser?.provider) kickContactSync(emailUser.provider);
   };
-  // Surface the consent modal (only meaningful while undecided — callers check).
-  const promptContactSync = (count: number) => setPushPrompt({ count: Math.max(1, count) });
+  // Open the consent modal. Used to (re)turn-on pushing — the toggle routes
+  // through here so enabling ALWAYS asks for consent (count may be 0 = enabling
+  // for future adds). Only the modal's Yes actually flips consent on + pushes.
+  const promptContactSync = (count: number) => setPushPrompt({ count: Math.max(0, count) });
 
   return (
     <Ctx.Provider value={{ emailUser, ready, connecting, justConnected, connect, disconnect, openConnect, syncNow, contactSyncOn, setContactSyncOn, promptContactSync }}>

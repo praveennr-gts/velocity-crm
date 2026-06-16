@@ -1261,9 +1261,11 @@ export default function Contacts() {
           </div>
           {emailUser?.provider === 'gmail' && (
             <div className="fdd">
-              {/* Consent toggle: push CRM contacts TO Google. The single source
-                  of truth shared with the avatar menu + the consent modal. */}
-              <div className="ftrig" onClick={() => setContactSyncOn(!contactSyncOn)} style={{ cursor: 'pointer' }}>
+              {/* Consent toggle: push CRM contacts TO Google. Turning it ON
+                  always opens the consent modal (re-consent every time it's
+                  enabled — even after a prior No); only the modal's Yes flips it
+                  on. Turning it OFF is direct (no confirm needed). */}
+              <div className="ftrig" onClick={() => { if (contactSyncOn) { setContactSyncOn(false); } else { const pending = (contacts as Array<{ resourceName?: string }>).filter((c) => !c.resourceName).length; promptContactSync(pending); } }} style={{ cursor: 'pointer' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
                   <Ic name="Users" size={14} style={{ color: contactSyncOn ? 'var(--icon-indigo)' : '#94a3b8' }} />
                   <span style={{ fontSize: 12, color: TXT, whiteSpace: 'nowrap', fontWeight: 400 }}>Sync to Google</span>
