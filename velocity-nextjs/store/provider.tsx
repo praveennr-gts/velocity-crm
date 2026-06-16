@@ -225,7 +225,11 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!token) { kickedProviderRef.current = ''; return; }
     const provider = emailUser?.provider;
-    if (!provider) return;
+    // Disconnected → reset the dedupe so a RECONNECT (within the same login)
+    // re-kicks the sync. Without this, disconnect→reconnect was blocked by the
+    // stale "gmail" guard, so the on-connect sync (and the consent modal) never
+    // fired again.
+    if (!provider) { kickedProviderRef.current = ''; return; }
     if (kickedProviderRef.current === provider) return;
     kickedProviderRef.current = provider;
     // Spin the avatar at the "we're connecting you" moment, THEN sync. The
