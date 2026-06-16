@@ -1267,8 +1267,8 @@ export default function Contacts() {
                   on. Turning it OFF is direct (no confirm needed). */}
               <div className="ftrig" onClick={() => { if (contactSyncOn) { setContactSyncOn(false); } else { const pending = (contacts as Array<{ resourceName?: string }>).filter((c) => !c.resourceName).length; promptContactSync(pending); } }} style={{ cursor: 'pointer' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
-                  <Ic name="Users" size={14} style={{ color: contactSyncOn ? 'var(--icon-indigo)' : '#94a3b8' }} />
-                  <span style={{ fontSize: 12, color: TXT, whiteSpace: 'nowrap', fontWeight: 400 }}>Sync to Google</span>
+                  <Ic name="TabUser" size={14} style={{ color: contactSyncOn ? 'var(--icon-indigo)' : '#94a3b8' }} />
+                  <span style={{ fontSize: 12, color: TXT, whiteSpace: 'nowrap', fontWeight: 400 }}>Auto-Create New Contacts</span>
                   <span aria-hidden style={{ width: 28, height: 15, borderRadius: 8, background: contactSyncOn ? 'var(--primary)' : '#cbd5e1', position: 'relative', flexShrink: 0, transition: 'background .15s', marginLeft: 2 }}>
                     <span style={{ position: 'absolute', top: 2, left: contactSyncOn ? 15 : 2, width: 11, height: 11, borderRadius: '50%', background: '#fff', transition: 'left .15s' }} />
                   </span>
