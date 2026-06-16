@@ -13,8 +13,8 @@ async function proxyToOrganizations(token: string, q: string) {
     if (!res.ok) return NextResponse.json({ error: "Upstream error" }, { status: res.status });
     const raw = await res.json();
     // Normalise to the shape mlstable.tsx expects: { Data: { Websites: [{IdWebsite, ClientName}] } }
-    const orgs: Array<{ idWebsite: number; name: string }> = Array.isArray(raw) ? raw : (raw.data ?? []);
-    const websites = orgs.map((o) => ({ IdWebsite: o.idWebsite, ClientName: o.name }));
+    const orgs: Array<any> = Array.isArray(raw) ? raw : (raw.data ?? []);
+    const websites = orgs.map((o) => ({ IdWebsite: o.idWebsite ?? o.idwebsite ?? o.id_website, ClientName: o.name ?? o.Name }));
     return NextResponse.json({ success: true, data: { Data: { Websites: websites } } });
 }
 
