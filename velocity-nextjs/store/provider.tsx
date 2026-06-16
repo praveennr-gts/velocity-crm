@@ -96,6 +96,12 @@ const getEP = (): EmailProviderApi | undefined =>
 export function ProviderProvider({ children }: { children: ReactNode }) {
   const token = useAuth((s) => s.token);
   const queryClient = useQueryClient();
+  // Live mirror of emailUser, read at kick FIRE time (the on-connect sync is
+  // scheduled ~SPIN_MS in the future against the optimistic provider; by the
+  // time it fires the real restore may have failed and disconnected us).
+  const emailUserRef = useRef<EmailUser | null>(null);
+  // Pending on-connect sync timer, so a failed restore can cancel it.
+  const kickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Kick the app-wide background contact sync when a provider connection is
   // confirmed live (on connect OR on restore) — so CRM contacts reconcile to
   // the provider regardless of which page the agent is on (Outlook-style),
@@ -103,6 +109,10 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   // Sync-view run (so no double-create) and is Gmail-only today; refresh the
   // contacts cache if anything changed.
   const kickContactSync = (provider?: string) => {
+    // Never sync (or toast) when there's no live connection — guards the
+    // optimistically-scheduled on-connect kick against a restore that failed
+    // between scheduling and firing.
+    if (!emailUserRef.current?.provider) return;
     const key = provider === 'microsoft365' ? 'microsoft365' : 'gmail';
     runAllProviderSync({ providerKey: key })
       .then(({ contacts, calendar }) => {
@@ -167,6 +177,11 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     if (spinTimerRef.current) clearTimeout(spinTimerRef.current);
     spinTimerRef.current = setTimeout(() => setJustConnected(false), SPIN_MS);
   };
+  // Abort an in-flight spin — used when an optimistic restore fails, so the
+  // avatar doesn't keep spinning (and no result toast follows) for a connection
+  // that isn't there.
+  const stopSpin = () => { if (spinTimerRef.current) { clearTimeout(spinTimerRef.current); spinTimerRef.current = null; } setJustConnected(false); };
+  emailUserRef.current = emailUser;
   const prevTokenRef = useRef(token);
 
   useEffect(() => {
@@ -236,13 +251,22 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   // re-trigger; logout (token cleared) resets it so the next login fires again.
   const kickedProviderRef = useRef<string>('');
   useEffect(() => {
-    if (!token) { kickedProviderRef.current = ''; return; }
+    if (!token) { kickedProviderRef.current = ''; if (kickTimerRef.current) { clearTimeout(kickTimerRef.current); kickTimerRef.current = null; } return; }
     const provider = emailUser?.provider;
     // Disconnected → reset the dedupe so a RECONNECT (within the same login)
     // re-kicks the sync. Without this, disconnect→reconnect was blocked by the
     // stale "gmail" guard, so the on-connect sync (and the consent modal) never
-    // fired again.
-    if (!provider) { kickedProviderRef.current = ''; return; }
+    // fired again. ALSO: the optimistic-restore-failed case — we spun + scheduled
+    // a sync against the persisted provider, then ep.init() came back empty and
+    // nulled emailUser. Cancel the pending kick and stop the spin so we don't
+    // show a spin + result toast for a connection that never came up (the
+    // Connect modal opens instead, once the spin is cleared).
+    if (!provider) {
+      kickedProviderRef.current = '';
+      if (kickTimerRef.current) { clearTimeout(kickTimerRef.current); kickTimerRef.current = null; }
+      stopSpin();
+      return;
+    }
     if (kickedProviderRef.current === provider) return;
     kickedProviderRef.current = provider;
     // Spin the avatar at the "we're connecting you" moment, THEN sync. The
@@ -251,9 +275,10 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     // mount, so this guarantees the spin still plays on every connect/restore.
     triggerSpin();
     // Hold the sync (and its toast) until the spin finishes + the connected dot
-    // settles, so the two don't display at the same time. Fire-and-forget: the
-    // per-provider ref guard means this is scheduled at most once per login.
-    setTimeout(() => kickContactSync(provider), SPIN_MS);
+    // settles, so the two don't display at the same time. Stored so a failed
+    // restore (above) can cancel it; kickContactSync also re-checks the live
+    // connection at fire time as a backstop.
+    kickTimerRef.current = setTimeout(() => kickContactSync(provider), SPIN_MS);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [emailUser?.provider, token]);
 
@@ -315,8 +340,10 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   const openConnect = () => setOpen(true);
 
   // Manual "Sync Now" (avatar menu) — runs a loud, immediate full sync so the
-  // toast always shows the outcome (unlike the quiet background polls).
-  const syncNow = () => { if (emailUser?.provider) kickContactSync(emailUser.provider); };
+  // toast always shows the outcome (unlike the quiet background polls). When no
+  // provider is connected, there's nothing to sync — open the Connect modal so
+  // the click has an obvious result instead of silently doing nothing.
+  const syncNow = () => { if (emailUser?.provider) kickContactSync(emailUser.provider); else openConnect(); };
 
   // The single source of truth for contact-push consent. Turning it ON pushes
   // any pending contacts immediately; OFF stops all pushing (instant + bulk).

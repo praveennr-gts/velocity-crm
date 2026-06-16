@@ -784,7 +784,10 @@ export default function Contacts() {
   useEffect(() => { syncPulledRef.current = false; }, [emailUser]);
 
   const doSyncContacts = async (manual = false) => {
-    if (!emailUser) return;
+    // Not connected: a manual click (the toolbar "Sync Now") should open the
+    // Connect modal so the action has an obvious result; background/auto calls
+    // just bail.
+    if (!emailUser) { if (manual) openConnect(); return; }
     const providerKey = (emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail') as string;
     // Background data sync (pull + edit-pull + CRM→provider reconcile) lives in
     // lib/crm/contactSync so the SAME path runs app-wide on connect (provider.tsx).
