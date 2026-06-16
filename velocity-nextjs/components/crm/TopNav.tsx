@@ -93,6 +93,8 @@ export default function TopNav() {
   // Guard: hide nav on login page and before session loads
   if (!user || pathname === "/login") return null;
 
+  const initials = (user?.name || 'TA').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
+
   // Coordinator view — stripped-down nav with only MLS Integration + user menu
   if (user.roleName === "mls-coordinator") {
     return (
@@ -194,8 +196,6 @@ export default function TopNav() {
     // 'pipeline' value from before the active-clients rename) → default list.
     return (v === 'grid' || v === 'active-clients') ? '/contacts?view=' + v : '/contacts';
   };
-
-  const initials = (user?.name || 'TA').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
 
   return (
     <>
