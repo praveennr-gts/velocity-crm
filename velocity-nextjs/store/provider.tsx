@@ -336,10 +336,14 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={{ emailUser, ready, restoreSettled, connecting, justConnected, connect, disconnect, openConnect, syncNow, contactSyncOn, setContactSyncOn, promptContactSync }}>
       {children}
       {open && <ConnectProviderModal onClose={() => setOpen(false)} onConnect={connect} />}
-      {pushPrompt && emailUser && (
+      {pushPrompt && (
+        // Shown even when DISCONNECTED — the Sync Contacts toggle is always
+        // clickable so the user can set the auto-create preference ahead of
+        // connecting (it's applied on the next connect). Label defaults to
+        // Google when no provider is connected, matching Contacts.tsx.
         <ContactPushOptInModal
           count={pushPrompt.count}
-          providerLabel={emailUser.provider === 'microsoft365' ? 'Microsoft 365' : 'Google'}
+          providerLabel={emailUser?.provider === 'microsoft365' ? 'Microsoft 365' : 'Google'}
           onYes={() => setContactSyncOn(true)}
           onNo={() => setContactSyncOn(false)}
           onClose={() => setPushPrompt(null)}
