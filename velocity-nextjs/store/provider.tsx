@@ -325,8 +325,9 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
         <ContactPushOptInModal
           count={pushPrompt.count}
           providerLabel={emailUser.provider === 'microsoft365' ? 'Microsoft 365' : 'Google'}
-          onConfirm={() => setContactSyncOn(true)}
-          onDecline={() => setContactSyncOn(false)}
+          onYes={() => setContactSyncOn(true)}
+          onNo={() => setContactSyncOn(false)}
+          onClose={() => setPushPrompt(null)}
         />
       )}
       <SyncStatusToast />
