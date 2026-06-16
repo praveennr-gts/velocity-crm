@@ -14,9 +14,17 @@ export async function middleware(req: NextRequest) {
     // Allow login page through (case-insensitive); redirect authenticated users away from it.
     if (pathname.toLowerCase().startsWith("/login")) {
         if (token?.sub) {
-            return NextResponse.redirect(new URL("/dashboard", req.url));
+            const dest = (token as any).roleName === "mls-coordinator"
+                ? "/mlsintegration"
+                : "/dashboard";
+            return NextResponse.redirect(new URL(dest, req.url));
         }
         return NextResponse.next();
+    }
+
+    // Coordinator must stay within /mlsintegration.
+    if ((token as any)?.roleName === "mls-coordinator" && !pathname.startsWith("/mlsintegration")) {
+        return NextResponse.redirect(new URL("/mlsintegration", req.url));
     }
 
     // Require auth for all other pages.
