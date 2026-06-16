@@ -604,13 +604,16 @@ export default function Contacts() {
   // ── Sync view orchestration ────────────────────────────────
   // Provider state from the shared ProviderProvider context (same instance as
   // TopNav). This is the single source of truth for connection status.
-  const { emailUser, ready: providerReady, disconnect, openConnect, connect, promptContactSync, contactSyncOn, setContactSyncOn, justConnected } = useProvider();
+  const { emailUser, restoreSettled, disconnect, openConnect, connect, promptContactSync, contactSyncOn, setContactSyncOn, justConnected } = useProvider();
   const providerLabel = emailUser?.provider === 'microsoft365' ? 'Microsoft 365' : 'Google';
-  // Open the Connect modal when arriving at the Sync view while disconnected.
-  // Wait for the provider's connection state to settle (providerReady) before
-  // judging "not connected" — emailUser starts null for SSR safety, so without
-  // this gate the modal pops on first render even when you're connected.
-  useEffect(() => { if (view === 'sync' && providerReady && !emailUser) openConnect(); }, [view, providerReady, emailUser]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Open the Connect modal when arriving at the Sync view while disconnected —
+  // but ONLY once the async provider-restore has SETTLED (restoreSettled) and
+  // we're not mid-connect (justConnected spin). On refresh a valid server
+  // session reconnects silently a beat after mount; gating on `ready` alone
+  // popped the modal at mount with the spin + sync running behind it. Now: if
+  // auto-connect succeeds the modal never shows; if it genuinely fails, the
+  // modal opens once the attempt is over.
+  useEffect(() => { if (view === 'sync' && restoreSettled && !emailUser && !justConnected) openConnect(); }, [view, restoreSettled, emailUser, justConnected]); // eslint-disable-line react-hooks/exhaustive-deps
   // SSR-safe default; the persisted mode is read AFTER mount (below), not in
   // the initializer. Reading localStorage during render makes the server output
   // ('quick') differ from the client (the stored mode), which hydration-

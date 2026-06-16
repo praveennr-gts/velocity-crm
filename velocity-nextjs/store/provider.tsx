@@ -45,6 +45,9 @@ interface ProviderCtx {
   // this — emailUser starts null for SSR safety, so checking it before `ready`
   // would wrongly read a connected user as disconnected.
   ready: boolean;
+  // True once the async provider-restore has settled. Consumers that auto-open
+  // the Connect modal on "not connected" must wait for this, not just `ready`.
+  restoreSettled: boolean;
   connecting: boolean;
   justConnected: boolean;
   connect: (p: ProviderKey) => void;
@@ -129,6 +132,12 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   // re-render of the whole app.
   const [emailUser, setEmailUser] = useState<EmailUser | null>(null);
   const [ready, setReady] = useState(false);
+  // True once the async provider-restore has actually finished (succeeded or
+  // failed). `ready` only marks the synchronous mount read; the real connection
+  // is resolved later by the token effect's ep.init(). The Connect modal must
+  // wait for THIS — otherwise on refresh it pops open at mount while a valid
+  // server session is still silently reconnecting (spin + toast behind it).
+  const [restoreSettled, setRestoreSettled] = useState(false);
   // First-time "push my CRM contacts to the provider?" prompt (count to push).
   const [pushPrompt, setPushPrompt] = useState<{ count: number } | null>(null);
   // Mirror of the persisted contact-push consent ('yes'|'no'|null) so the
@@ -174,6 +183,9 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
       // next login (ep.init re-reads the still-valid provider session); we do
       // NOT set LS_DISCONNECTED — that's reserved for an explicit user disconnect.
       if (prevToken) setEmailUser(null);
+      // No session → no restore has settled for it. Re-arm so the next login
+      // awaits its own ep.init() before the Connect modal can decide.
+      setRestoreSettled(false);
       return;
     }
     let cancelled = false;
@@ -200,6 +212,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
           try { localStorage.removeItem(LS_PROVIDER); } catch { /* noop */ }
         }
       } catch { /* libs may still be loading — leave the optimistic state */ }
+      finally { if (!cancelled) setRestoreSettled(true); }
     })();
     try {
       const prov = localStorage.getItem(LS_PROVIDER);
@@ -320,7 +333,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   const promptContactSync = (count: number) => setPushPrompt({ count: Math.max(0, count) });
 
   return (
-    <Ctx.Provider value={{ emailUser, ready, connecting, justConnected, connect, disconnect, openConnect, syncNow, contactSyncOn, setContactSyncOn, promptContactSync }}>
+    <Ctx.Provider value={{ emailUser, ready, restoreSettled, connecting, justConnected, connect, disconnect, openConnect, syncNow, contactSyncOn, setContactSyncOn, promptContactSync }}>
       {children}
       {open && <ConnectProviderModal onClose={() => setOpen(false)} onConnect={connect} />}
       {pushPrompt && emailUser && (
