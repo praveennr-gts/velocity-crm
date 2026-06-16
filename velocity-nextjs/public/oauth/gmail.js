@@ -48,7 +48,8 @@ function gmailRefreshTokenSilent() {
       resolve(resp.access_token);
     };
     try {
-      gmailTokenClient.requestAccessToken({ prompt: "" });
+      // Silent (hidden-iframe) refresh — no popup. See gmailSilentRefresh.
+      gmailTokenClient.requestAccessToken({ prompt: "none" });
     } catch (e) {
       if (!settled) { settled = true; clearTimeout(safety); resolve(null); }
     }
@@ -257,10 +258,12 @@ async function gmailSilentRefresh() {
         },
         error_callback: () => { if (!settled) { settled = true; clearTimeout(safety); resolve(null); } }
       });
-      // prompt:"" tells GIS to attempt a silent token grant. If the user
-      // hasn't previously authorized OR is signed out of Google, the call
-      // returns an error and we resolve null without showing UI.
-      client.requestAccessToken({ prompt: "" });
+      // prompt:"none" forces a SILENT token grant via a hidden iframe — no
+      // popup. If the user hasn't authorized or is signed out of Google, GIS
+      // fires error_callback and we resolve null (no UI flash); the app then
+      // falls back to an explicit, user-initiated reconnect. ("" would let GIS
+      // pop the account chooser — the modal that flashed on login.)
+      client.requestAccessToken({ prompt: "none" });
     } catch (e) { if (!settled) { settled = true; clearTimeout(safety); resolve(null); } }
   });
 }
