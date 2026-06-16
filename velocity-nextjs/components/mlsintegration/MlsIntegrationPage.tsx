@@ -19,6 +19,14 @@ export default function MlsIntegrationPage() {
 	const [mlsData,       setMlsData]       = useState<IMyMLSList>(EMPTY_MLS);
 	const [mlsStatusList, setMlsStatusList] = useState<IGetMlsStatusList>(EMPTY_STATUS);
 
+	// Status list is global — fetch it for all roles on mount.
+	useEffect(() => {
+		fetch("/api/mlsintegration/getMlsStatusList")
+			.then((r) => r.json())
+			.then((result) => setMlsStatusList(result?.data ?? EMPTY_STATUS))
+			.catch(() => setMlsStatusList(EMPTY_STATUS));
+	}, []);
+
 	// For regular users, pre-fetch MLS data once idWebsite is known.
 	// For coordinators, mlstable handles its own fetching after client selection.
 	useEffect(() => {
@@ -35,11 +43,6 @@ export default function MlsIntegrationPage() {
 				setMlsData(Array.isArray(raw) ? raw : (raw?.mlsData ?? raw ?? []));
 			})
 			.catch(() => setMlsData(EMPTY_MLS));
-
-		fetch("/api/mlsintegration/getMlsStatusList")
-			.then((r) => r.json())
-			.then((result) => setMlsStatusList(result?.data ?? EMPTY_STATUS))
-			.catch(() => setMlsStatusList(EMPTY_STATUS));
 	}, [idWebsite, isCoord]);
 
 	// Regular users without a website — nothing to show

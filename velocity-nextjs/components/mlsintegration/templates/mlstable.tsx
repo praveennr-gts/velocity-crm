@@ -77,6 +77,7 @@ export default function TableView ({
 		}
 		else if (isMlsCoOrdinator) {
 			if (idWebsite) fetchData(idWebsite, "mlsstaff");
+			else setIsLoading(false);
 		}
 		else {
 			fetchData(idWebsite);
