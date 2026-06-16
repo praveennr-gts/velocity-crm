@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useAppSelector } from "@/store/hooks";
 import { useAuth } from "@/store/crm-auth";
 import MlsIntegrationRender from "./render";
@@ -21,14 +21,31 @@ export default function MlsIntegrationPage() {
 	const [mlsData,       setMlsData]       = useState<IMyMLSList>(EMPTY_MLS);
 	const [mlsStatusList, setMlsStatusList] = useState<IGetMlsStatusList>(EMPTY_STATUS);
 
-	// Coordinator-only: org autocomplete state
-	const [searchText,      setSearchText]      = useState("");
-	const [searchResults,   setSearchResults]   = useState<OrgOption[]>([]);
-	const [showDropdown,    setShowDropdown]     = useState(false);
-	const [selectedWebsite, setSelectedWebsite] = useState<number | null>(null);
-	const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	// Coordinator-only state
+	const [allOrgs,         setAllOrgs]         = useState<OrgOption[]>([]);
+	const [orgsLoading,     setOrgsLoading]     = useState(false);
+	const [searchText,      setSearchText]       = useState("");
+	const [selectedWebsite, setSelectedWebsite]  = useState<number | null>(null);
+	const [selectedName,    setSelectedName]     = useState<string>("");
 
 	const activeWebsite = isCoord ? selectedWebsite : idWebsite;
+
+	// Load all broker websites on mount for coordinator
+	useEffect(() => {
+		if (!isCoord) return;
+		setOrgsLoading(true);
+		fetch("/api/mlsintegration/getBrokerWebsites")
+			.then((r) => r.json())
+			.then((json) => setAllOrgs(json.data ?? []))
+			.catch(() => setAllOrgs([]))
+			.finally(() => setOrgsLoading(false));
+	}, [isCoord]);
+
+	// Filter client-side as user types
+	const filteredOrgs = allOrgs.filter((o) =>
+		!searchText.trim() ||
+		o.name.toLowerCase().includes(searchText.trim().toLowerCase())
+	);
 
 	useEffect(() => {
 		if (!activeWebsite) return;
@@ -51,32 +68,17 @@ export default function MlsIntegrationPage() {
 			.catch(() => setMlsStatusList(EMPTY_STATUS));
 	}, [activeWebsite]);
 
-	const handleSearch = (q: string) => {
-		setSearchText(q);
-		if (debounceRef.current) clearTimeout(debounceRef.current);
-		if (!q.trim()) {
-			setSearchResults([]);
-			setShowDropdown(false);
-			return;
-		}
-		debounceRef.current = setTimeout(async () => {
-			try {
-				const res  = await fetch(`/api/mlsintegration/getBrokerWebsites?q=${encodeURIComponent(q)}`);
-				const json = await res.json();
-				const orgs: OrgOption[] = json.data ?? [];
-				setSearchResults(orgs);
-				setShowDropdown(orgs.length > 0);
-			} catch {
-				setSearchResults([]);
-				setShowDropdown(false);
-			}
-		}, 300);
+	const selectOrg = (org: OrgOption) => {
+		setSelectedWebsite(org.idWebsite);
+		setSelectedName(org.name);
+		setMlsData(EMPTY_MLS);
+		setMlsStatusList(EMPTY_STATUS);
 	};
 
-	const selectOrg = (org: OrgOption) => {
-		setSearchText(org.name);
-		setSelectedWebsite(org.idWebsite);
-		setShowDropdown(false);
+	const clearSelection = () => {
+		setSelectedWebsite(null);
+		setSelectedName("");
+		setSearchText("");
 		setMlsData(EMPTY_MLS);
 		setMlsStatusList(EMPTY_STATUS);
 	};
@@ -87,44 +89,69 @@ export default function MlsIntegrationPage() {
 		<>
 			{isCoord && (
 				<div style={{ padding: "16px 24px 0" }}>
-					<label style={{ display: "block", fontSize: 13, color: "#94a3b8", marginBottom: 6 }}>
-						Select Client
-					</label>
-					<div style={{ position: "relative", maxWidth: 420 }}>
-						<input
-							type="text"
-							value={searchText}
-							onChange={(e) => handleSearch(e.target.value)}
-							onFocus={() => { if (searchResults.length) setShowDropdown(true); }}
-							onBlur={() => { setTimeout(() => setShowDropdown(false), 200); }}
-							placeholder="Search by client name…"
-							style={{
-								width: "100%", padding: "8px 12px", background: "#1e2a38",
-								border: "1px solid #334155", borderRadius: 6,
-								color: "#e2e8f0", fontSize: 14, outline: "none", boxSizing: "border-box",
-							}}
-						/>
-						{showDropdown && (
+					{selectedWebsite ? (
+						// Selected state — show client name + change button
+						<div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
+							<span style={{ fontSize: 13, color: "#94a3b8" }}>Client:</span>
+							<span style={{ fontSize: 14, fontWeight: 600, color: "#e2e8f0" }}>{selectedName}</span>
+							<button
+								onClick={clearSelection}
+								style={{
+									padding: "3px 10px", fontSize: 12, background: "transparent",
+									border: "1px solid #475569", borderRadius: 4, color: "#94a3b8",
+									cursor: "pointer",
+								}}
+							>
+								Change
+							</button>
+						</div>
+					) : (
+						// Selector — search box + always-visible list
+						<div style={{ maxWidth: 480 }}>
+							<label style={{ display: "block", fontSize: 13, color: "#94a3b8", marginBottom: 6 }}>
+								Select Client
+							</label>
+							<input
+								type="text"
+								value={searchText}
+								onChange={(e) => setSearchText(e.target.value)}
+								placeholder="Filter by client name…"
+								style={{
+									width: "100%", padding: "8px 12px", background: "#1e2a38",
+									border: "1px solid #334155", borderRadius: 6,
+									color: "#e2e8f0", fontSize: 14, outline: "none", boxSizing: "border-box",
+									marginBottom: 6,
+								}}
+							/>
 							<div style={{
-								position: "absolute", zIndex: 100, top: "calc(100% + 4px)", left: 0, right: 0,
-								background: "#1e2a38", border: "1px solid #334155",
-								borderRadius: 6, boxShadow: "0 4px 12px rgba(0,0,0,.4)",
-								maxHeight: 240, overflowY: "auto",
+								background: "#1e2a38", border: "1px solid #334155", borderRadius: 6,
+								maxHeight: 280, overflowY: "auto",
 							}}>
-								{searchResults.map((org) => (
+								{orgsLoading && (
+									<div style={{ padding: "12px 14px", fontSize: 13, color: "#64748b" }}>
+										Loading…
+									</div>
+								)}
+								{!orgsLoading && filteredOrgs.length === 0 && (
+									<div style={{ padding: "12px 14px", fontSize: 13, color: "#64748b" }}>
+										No clients found
+									</div>
+								)}
+								{filteredOrgs.map((org) => (
 									<div
 										key={org.idWebsite}
-										onMouseDown={() => selectOrg(org)}
-										style={{ padding: "9px 14px", fontSize: 14, color: "#e2e8f0", cursor: "pointer" }}
+										onClick={() => selectOrg(org)}
+										style={{ padding: "9px 14px", fontSize: 14, color: "#e2e8f0", cursor: "pointer", borderBottom: "1px solid #273345" }}
 										onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "#273345"; }}
 										onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = ""; }}
 									>
-										{org.name}
+										<span style={{ fontWeight: 500 }}>{org.name}</span>
+										<span style={{ marginLeft: 10, fontSize: 12, color: "#64748b" }}>#{org.idWebsite}</span>
 									</div>
 								))}
 							</div>
-						)}
-					</div>
+						</div>
+					)}
 				</div>
 			)}
 			{activeWebsite && (
