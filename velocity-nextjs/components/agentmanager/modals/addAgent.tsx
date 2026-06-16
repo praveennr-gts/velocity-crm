@@ -683,10 +683,9 @@ const AddAgentModal = forwardRef<AddAgentModalRefHandle, ModalProps>(({onAgentUp
 				onClose={handleAgentModalClose}
 				scrollBehavior="inside"
 				placement="center"
-				className="rounded w-[722px] max-w-[722px]"
+				className="rounded w-[722px] max-w-[722px] max-h-[calc(100dvh-2rem)]"
 				classNames={{
-					closeButton:"text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75",
-					body: "max-h-[80vh] overflow-y-auto"
+					closeButton:"text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75"
 				}}
 			>
 				<ModalContent>
