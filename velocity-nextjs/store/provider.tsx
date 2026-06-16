@@ -53,6 +53,14 @@ interface ProviderCtx {
   // Manual, immediate (loud) sync of all sources — used by the avatar menu's
   // "Sync Now". No-op when no provider is connected.
   syncNow: () => void;
+  // Whether CRM contacts push TO the provider (the user's one-time consent).
+  // Surfaced as the avatar-menu + Sync-view toggle; the single source of truth
+  // that gates every push (instant save + bulk reconcile).
+  contactSyncOn: boolean;
+  setContactSyncOn: (on: boolean) => void;
+  // Show the first-time consent modal (used when a connected, undecided user
+  // adds a contact, so they're asked at the moment there's something to push).
+  promptContactSync: (count: number) => void;
 }
 
 const Ctx = createContext<ProviderCtx | null>(null);
@@ -119,6 +127,9 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   // First-time "push my CRM contacts to the provider?" prompt (count to push).
   const [pushPrompt, setPushPrompt] = useState<{ count: number } | null>(null);
+  // Mirror of the persisted contact-push consent ('yes'|'no'|null) so the
+  // toggles re-render. Initialised from localStorage after mount.
+  const [pushOptIn, setPushOptInState] = useState<'yes' | 'no' | null>(null);
   useEffect(() => {
     // Install the Google OAuth bridge for the public server-flow script.
     window.__velocityGoogleOAuth = {
@@ -131,6 +142,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
       const disc = localStorage.getItem(LS_DISCONNECTED);
       if (prov && !disc) setEmailUser((cur) => cur ?? { provider: prov as ProviderKey });
     } catch { /* noop */ }
+    setPushOptInState(getContactPushOptIn());
     setReady(true);
   }, []);
   const [open, setOpen] = useState(false);
@@ -268,16 +280,28 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   // toast always shows the outcome (unlike the quiet background polls).
   const syncNow = () => { if (emailUser?.provider) kickContactSync(emailUser.provider, true); };
 
+  // The single source of truth for contact-push consent. Turning it ON pushes
+  // any pending contacts immediately; OFF stops all pushing (instant + bulk).
+  const contactSyncOn = pushOptIn === 'yes';
+  const setContactSyncOn = (on: boolean) => {
+    setContactPushOptIn(on ? 'yes' : 'no');
+    setPushOptInState(on ? 'yes' : 'no');
+    setPushPrompt(null);
+    if (on && emailUser?.provider) kickContactSync(emailUser.provider);
+  };
+  // Surface the consent modal (only meaningful while undecided — callers check).
+  const promptContactSync = (count: number) => setPushPrompt({ count: Math.max(1, count) });
+
   return (
-    <Ctx.Provider value={{ emailUser, ready, connecting, justConnected, connect, disconnect, openConnect, syncNow }}>
+    <Ctx.Provider value={{ emailUser, ready, connecting, justConnected, connect, disconnect, openConnect, syncNow, contactSyncOn, setContactSyncOn, promptContactSync }}>
       {children}
       {open && <ConnectProviderModal onClose={() => setOpen(false)} onConnect={connect} />}
       {pushPrompt && emailUser && (
         <ContactPushOptInModal
           count={pushPrompt.count}
           providerLabel={emailUser.provider === 'microsoft365' ? 'Microsoft 365' : 'Google'}
-          onConfirm={() => { setContactPushOptIn('yes'); setPushPrompt(null); kickContactSync(emailUser.provider); }}
-          onDecline={() => { setContactPushOptIn('no'); setPushPrompt(null); }}
+          onConfirm={() => setContactSyncOn(true)}
+          onDecline={() => setContactSyncOn(false)}
         />
       )}
       <SyncStatusToast />

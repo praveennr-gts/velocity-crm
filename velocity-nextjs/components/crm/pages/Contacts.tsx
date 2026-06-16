@@ -68,7 +68,7 @@ import { fmtD, daysSince, snapScore } from '@/lib/crm/helpers';
 import { useDrop } from '@/lib/crm/useDrop';
 import { vApi, vDotnetApi } from '@/lib/crm/client';
 import { pushActivityCreate, type CalActivityish } from '@/lib/crm/calendarSync';
-import { runContactSync } from '@/lib/crm/contactSync';
+import { runContactSync, getContactPushOptIn } from '@/lib/crm/contactSync';
 import { useProvider } from '@/store/provider';
 import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_SYNC_CONTACTS, SEED_DISMISSED_CONTACTS, isDemoMode } from '@/lib/crm/seedData';
 import type { ContactRow, ActivityMap, ActivityRow } from '@/components/crm/dashboard/ScheduleSection';
@@ -312,6 +312,17 @@ export default function Contacts() {
   // means the OAuth app lacks the Contacts write scope.
   const pushNewContactToProvider = async (crmId: string, person: Record<string, unknown>) => {
     if (!emailUser || emailUser.provider !== 'gmail' || !crmId) return;
+    // Creating a contact in the user's Google needs their consent. Until they
+    // opt in we never push silently — prompt the first time (undecided), and
+    // respect a prior "Not now". Once on, this pushes instantly as before.
+    const optIn = getContactPushOptIn();
+    if (optIn !== 'yes') {
+      if (optIn === null) {
+        const pending = (contacts as Array<{ resourceName?: string }>).filter((c) => !c.resourceName).length;
+        promptContactSync(Math.max(1, pending));
+      }
+      return;
+    }
     const ep = (window as unknown as { emailProvider?: { createContact?: (o: Record<string, unknown>) => Promise<{ resourceName?: string; id?: string }> } }).emailProvider;
     if (!ep?.createContact) return;
     try {
@@ -593,7 +604,7 @@ export default function Contacts() {
   // ── Sync view orchestration ────────────────────────────────
   // Provider state from the shared ProviderProvider context (same instance as
   // TopNav). This is the single source of truth for connection status.
-  const { emailUser, ready: providerReady, disconnect, openConnect, connect } = useProvider();
+  const { emailUser, ready: providerReady, disconnect, openConnect, connect, promptContactSync, contactSyncOn, setContactSyncOn } = useProvider();
   const providerLabel = emailUser?.provider === 'microsoft365' ? 'Microsoft 365' : 'Google';
   // Open the Connect modal when arriving at the Sync view while disconnected.
   // Wait for the provider's connection state to settle (providerReady) before
@@ -1248,6 +1259,21 @@ export default function Contacts() {
               </div>
             </div>
           </div>
+          {emailUser?.provider === 'gmail' && (
+            <div className="fdd">
+              {/* Consent toggle: push CRM contacts TO Google. The single source
+                  of truth shared with the avatar menu + the consent modal. */}
+              <div className="ftrig" onClick={() => setContactSyncOn(!contactSyncOn)} style={{ cursor: 'pointer' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
+                  <Ic name="Users" size={14} style={{ color: contactSyncOn ? 'var(--icon-indigo)' : '#94a3b8' }} />
+                  <span style={{ fontSize: 12, color: TXT, whiteSpace: 'nowrap', fontWeight: 400 }}>Sync to Google</span>
+                  <span aria-hidden style={{ width: 28, height: 15, borderRadius: 8, background: contactSyncOn ? 'var(--primary)' : '#cbd5e1', position: 'relative', flexShrink: 0, transition: 'background .15s', marginLeft: 2 }}>
+                    <span style={{ position: 'absolute', top: 2, left: contactSyncOn ? 15 : 2, width: 11, height: 11, borderRadius: '50%', background: '#fff', transition: 'left .15s' }} />
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
           <div className="fdd" ref={provRef}>
             <div className={'ftrig' + (provOpen ? ' open' : '')} onClick={() => setProvOpen(!provOpen)}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
