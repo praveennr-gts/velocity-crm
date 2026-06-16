@@ -27,7 +27,7 @@ export default function AgentManagerPage() {
 				SortOrder:   "asc",
 				PageNumber:  1,
 				PageSize:    10,
-				ShowAll:     false,
+				ShowAll:     "All Agents",
 			}),
 		})
 			.then((r) => r.json())
