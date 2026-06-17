@@ -220,16 +220,38 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   // empty), so the reconcile can never push demo/seed contacts to the provider.
   const crmContacts = await fetchAllCrmContacts();
 
-  // §9 removed-at-provider — only when a syncToken delta actually reports
-  // deletions (a full pull reports none).
+  // §9 removed-at-provider. Two detection paths, both NON-DESTRUCTIVE — we only
+  // set `providerRemovedAt` (surfaced as a clearable badge in ContactDetail) and
+  // never auto-delete the CRM contact; the agent decides:
+  //   (a) syncToken delta — the provider explicitly reports deleted resourceNames.
+  //   (b) full pull — a LINKED contact whose resourceName (its own or any of its
+  //       sub-people's) is ABSENT from a COMPLETE pull was deleted at the provider.
+  // Path (b) is only trustworthy when the pull was NOT truncated (a capped pull
+  // would false-flag records on un-fetched pages) and NOT incremental (an
+  // incremental `pulled` carries only changes, so absence means "unchanged").
+  // The flag self-heals: if the record reappears in a later full pull, we clear it.
   const deletedRns = new Set<string>((res?.deleted || []) as string[]);
-  if (storedSyncToken && deletedRns.size) {
+  const fullPull = !storedSyncToken && !truncated;
+  const pulledRns = new Set<string>();
+  if (fullPull) pulled.forEach((p) => { const r = p.resourceName as string | undefined; if (r) pulledRns.add(r); });
+  const rnDeleted = (rn?: string): boolean => {
+    if (!rn) return false;
+    if (storedSyncToken && deletedRns.size) return deletedRns.has(rn);
+    if (fullPull) return !pulledRns.has(rn);
+    return false;
+  };
+  if ((storedSyncToken && deletedRns.size) || fullPull) {
     for (const c of crmContacts) {
-      if (c.providerRemovedAt) continue;
-      const ownRn = c.resourceName as string | undefined;
-      const subHit = ((c.people as AnyContact[] | undefined) || []).some((pp) => { const r = pp.resourceName as string | undefined; return !!r && deletedRns.has(r); });
-      if ((ownRn && deletedRns.has(ownRn)) || subHit) {
-        try { await vApi.updateContact(c.id as string, { providerRemovedAt: new Date().toISOString() }); } catch (e) { console.error('[contactSync] removed-flag failed', e); }
+      const rns: string[] = [];
+      const ownRn = c.resourceName as string | undefined; if (ownRn) rns.push(ownRn);
+      for (const pp of ((c.people as AnyContact[] | undefined) || [])) { const r = pp.resourceName as string | undefined; if (r) rns.push(r); }
+      if (!rns.length) continue; // never linked → not a provider-delete candidate
+      const gone = rns.some((r) => rnDeleted(r));
+      if (gone && !c.providerRemovedAt) {
+        try { await vApi.updateContact(c.id as string, { providerRemovedAt: new Date().toISOString() }); } catch (e) { console.error('[contactSync] removed-flag set failed', e); }
+      } else if (!gone && c.providerRemovedAt && fullPull) {
+        // Re-appeared in a complete pull → clear the stale flag (self-heal).
+        try { await vApi.updateContact(c.id as string, { providerRemovedAt: null }); } catch (e) { console.error('[contactSync] removed-flag clear failed', e); }
       }
     }
   }
