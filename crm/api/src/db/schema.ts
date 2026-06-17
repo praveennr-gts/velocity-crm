@@ -198,12 +198,13 @@ export const providerOauthTokens = pgTable('provider_oauth_tokens', {
   updatedAt:       timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-// Per-agent sync preferences — durable server-side replacement for localStorage.
-// One row per agent (upserted on preference change). Mirrors 0020_agent_sync_prefs.sql.
-export const agentSyncPrefs = pgTable('agent_sync_prefs', {
+// Per-user sync preferences — durable server-side replacement for localStorage.
+// One row per user (upserted on preference change). Both agents and brokers are
+// rows in app_user, so user_id references app_user(id). Mirrors 0020+0021 migrations.
+export const userSyncPrefs = pgTable('user_sync_prefs', {
   id:                 uuid('id').primaryKey().defaultRandom(),
   orgId:              uuid('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
-  agentId:            uuid('agent_id').notNull(),
+  userId:             uuid('user_id').notNull(),
   contactPushOptIn:   boolean('contact_push_opt_in'),  // null = undecided | true = yes | false = no
   createdAt:          timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt:          timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
