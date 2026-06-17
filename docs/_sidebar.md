@@ -16,6 +16,7 @@
   - [Frontend](architecture/teams/frontend.md)
 
 - **Architecture — Design**
+  - [BWS Onboarding](architecture/bws-onboarding.md)
   - [Contact Sync Proposal](architecture/contact-sync-proposal.md)
   - [Listings Module Spec](architecture/listings-module-spec.md)
   - [Migration Decisions](architecture/migration-decisions.md)
@@ -87,6 +88,7 @@
   - [PR #36](PR/36.md)
   - [PR #37](PR/37.md)
   - [PR #38](PR/38.md)
+  - [PR #40](PR/40.md)
 
 - **Sync Notes**
   - [Backend Handoff](SYNC_BACKEND_HANDOFF.md)
