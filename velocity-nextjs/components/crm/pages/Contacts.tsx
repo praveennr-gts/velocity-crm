@@ -396,6 +396,25 @@ export default function Contacts() {
         refresh();
         // Mirror the new contact out to the connected provider (best-effort).
         if (created?.id) pushNewContactToProvider(created.id, r.person as unknown as Record<string, unknown>);
+        // Added FROM the Sync view → also surface it on the board (in its status
+        // lane / Contacts) using the real server id, so a contact you add shows
+        // up alongside the cards you're importing — not only in List/Grid. The
+        // board reads `importedSync`; the row is already persisted above, so we
+        // just push it for display (no extra create).
+        if (view === 'sync' && created?.id) {
+          const st = r.status || '';
+          if (r.tags?.length) r.tags.forEach((t) => addTag(t));
+          const boardContact = {
+            id: created.id, ...r.person, status: st, types: r.types, source: r.source,
+            displayAs: r.displayAs, score: snapScore(st || 'General', 0),
+            // fromSync gates which contacts the board's status columns render
+            // (SyncBoard filters `contacts.filter(c => c.fromSync)`); without it
+            // the new contact is filtered out. lastContact drives the column sort.
+            fromSync: true, lastContact: new Date().toISOString().slice(0, 10),
+            ...(r.tags?.length ? { tags: r.tags } : {}),
+          } as unknown as SyncContact;
+          setImportedSync((p) => [...p, boardContact]);
+        }
       } catch (e) { setToastMsg('Create failed: ' + (e instanceof Error ? e.message : '')); }
     }
   };

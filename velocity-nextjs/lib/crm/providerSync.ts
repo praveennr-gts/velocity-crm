@@ -9,7 +9,7 @@
 // A runner that can't run on the connected provider stays silent (no pill line)
 // rather than flashing "Syncing…" then nothing.
 import { emitSync, fetchAllCrmContacts, runContactSync } from '@/lib/crm/contactSync';
-import { pullProviderCalendar } from '@/lib/crm/calendarSync';
+import { pullProviderCalendar, reconcileCalendarPush, flushPendingCalDeletes } from '@/lib/crm/calendarSync';
 import { getEmailProvider } from '@/lib/crm/providerClient';
 import { readDismissed } from '@/lib/crm/useProviderInbox';
 
@@ -44,9 +44,20 @@ export async function runCalendarSync(background = false): Promise<CalendarSyncR
   emitSync({ phase: 'start', source: 'calendar', quiet: background });
   try {
     const contacts = await fetchAllCrmContacts();
+    // Flush deletes that didn't reach the provider (deleted while disconnected /
+    // failed) BEFORE the pull, so the pull can't re-import an event we're removing.
+    try { await flushPendingCalDeletes(); } catch (e) { console.error('[providerSync] calendar delete flush failed', e); }
     const res = await pullProviderCalendar(contacts);
     const imported = res.imported || 0;
-    const updated = res.updated || 0;
+    let updated = res.updated || 0;
+    // Self-heal CRM → provider: push any pushable activity that never reached
+    // the provider (created/edited while disconnected, or a failed push) so
+    // calendar two-way sync converges instead of silently diverging. Runs after
+    // the pull (provider wins on provider-side changes; this catches the rest).
+    try {
+      const rec = await reconcileCalendarPush(contacts as Array<{ id?: string; name?: string; email?: string | null }>);
+      updated += rec.pushed; // count pushes toward the calendar "events" tally
+    } catch (e) { console.error('[providerSync] calendar push reconcile failed', e); }
     emitSync({ phase: 'done', source: 'calendar', imported, updated, quiet: background });
     return { imported, updated };
   } catch (e) {

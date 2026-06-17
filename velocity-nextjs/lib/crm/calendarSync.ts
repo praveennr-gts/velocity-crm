@@ -33,6 +33,47 @@ const SCHEDULABLE = new Set(['Call', 'Tour', 'Meeting', 'Task']);
 const PULL_BACK_DAYS = 30;
 const PULL_FWD_DAYS = 90;
 
+// Linked calendar events whose CRM-side change didn't reach the provider —
+// edited while DISCONNECTED, or a push that FAILED — are recorded here so the
+// push reconcile knows exactly which to re-push. This is a reliable dirty-
+// signal that avoids fragile field-diffing: the provider exposes only an opaque
+// etag (no comparable last-modified time), so a field compare could ping-pong
+// real calendar events. localStorage so it survives reloads (like the dismissed
+// blocklist). Cleared the moment a push succeeds.
+const CAL_PENDING_KEY = 'velocity:calPendingPush';
+function readPendingCalPush(): Set<string> {
+  try { const v = JSON.parse(localStorage.getItem(CAL_PENDING_KEY) || '[]'); return new Set(Array.isArray(v) ? (v as string[]) : []); }
+  catch { return new Set(); }
+}
+function writePendingCalPush(s: Set<string>): void {
+  try { localStorage.setItem(CAL_PENDING_KEY, JSON.stringify(Array.from(s))); } catch { /* noop */ }
+}
+function markPendingCalPush(id?: string | null): void { if (!id) return; const s = readPendingCalPush(); if (!s.has(id)) { s.add(id); writePendingCalPush(s); } }
+function clearPendingCalPush(id?: string | null): void { if (!id) return; const s = readPendingCalPush(); if (s.delete(id)) writePendingCalPush(s); }
+
+// Provider events whose DELETE didn't reach the provider — the synced activity
+// was deleted in the CRM while disconnected (so there's no activity left to
+// reconcile), or the delete failed. Keyed by the provider event id (+ source,
+// since the activity that knew them is gone). Flushed BEFORE the next pull so a
+// to-be-deleted event can't be re-imported.
+interface PendingCalDelete { id: string; source: string | null }
+const CAL_PENDING_DELETE_KEY = 'velocity:calPendingDelete';
+function readPendingCalDeletes(): PendingCalDelete[] {
+  try { const v = JSON.parse(localStorage.getItem(CAL_PENDING_DELETE_KEY) || '[]'); return Array.isArray(v) ? (v as PendingCalDelete[]) : []; }
+  catch { return []; }
+}
+function writePendingCalDeletes(list: PendingCalDelete[]): void {
+  try { localStorage.setItem(CAL_PENDING_DELETE_KEY, JSON.stringify(list)); } catch { /* noop */ }
+}
+function markPendingCalDelete(id?: string | null, source?: string | null): void {
+  if (!id) return; const list = readPendingCalDeletes();
+  if (!list.some((d) => d.id === id)) { list.push({ id, source: source ?? null }); writePendingCalDeletes(list); }
+}
+function clearPendingCalDelete(id?: string | null): void {
+  if (!id) return; const list = readPendingCalDeletes(); const next = list.filter((d) => d.id !== id);
+  if (next.length !== list.length) writePendingCalDeletes(next);
+}
+
 export interface CalPullResult {
   imported: number;
   updated: number;
@@ -141,11 +182,15 @@ export async function pullProviderCalendar(contacts: unknown[]): Promise<CalPull
   const byExternal = new Map(existing.filter((a) => a.externalId).map((a) => [a.externalId as string, a]));
 
   const src = providerSource();
+  // Events we're about to delete at the provider (delete pending / failed) must
+  // not be re-imported — skip them here as a safety net for flushPendingCalDeletes.
+  const pendingDeleteIds = new Set(readPendingCalDeletes().map((d) => d.id));
   let imported = 0;
   let updated = 0;
   for (const ev of pulled.matched) {
     const xid = provEventId(ev);
     if (!xid || !ev.cid || !ev.d) continue;
+    if (pendingDeleteIds.has(xid)) continue; // being deleted at the provider — don't re-import
     const found = byExternal.get(xid);
     try {
       if (!found) {
@@ -182,13 +227,23 @@ export async function pushActivityCreate(
     const xid = (ev?.id as string) || undefined;
     const etag = (ev?.etag as string) || (ev?.['@odata.etag'] as string) || undefined;
     if (xid && activity.id) {
-      try {
-        await vApi.updateActivity(activity.id, {
-          externalId: xid,
-          externalEtag: etag ?? null,
-          ...(providerSource() ? { source: providerSource() as string } : {}),
-        });
-      } catch { /* marker write-back is best-effort */ }
+      // The externalId write-back is CRITICAL: if it fails the activity stays
+      // unlinked, and the push reconcile would re-create it next sync →
+      // DUPLICATE provider event. Retry a few times before giving up (mirrors
+      // the contact link-back), and log loudly if it never lands.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          await vApi.updateActivity(activity.id, {
+            externalId: xid,
+            externalEtag: etag ?? null,
+            ...(providerSource() ? { source: providerSource() as string } : {}),
+          });
+          break;
+        } catch (e) {
+          if (attempt < 2) await new Promise((r) => setTimeout(r, 300));
+          else console.error('[calendarSync] CRITICAL: created provider event but could not link it back — duplicate risk on next sync', xid, e);
+        }
+      }
     }
     return null;
   } catch (e) {
@@ -200,7 +255,9 @@ export async function pushActivityUpdate(
   activity: CalActivityish,
   contact?: { id?: string; name?: string; email?: string | null } | null,
 ): Promise<string | null> {
-  if (!providerConnected()) return null;
+  // Disconnected: a linked event edited offline can't push now — mark it so the
+  // reconcile re-pushes it on reconnect.
+  if (!providerConnected()) { if (activity.externalId) markPendingCalPush(activity.id); return null; }
   const ep = getEmailProvider();
   // Linked to a different provider than the one connected → leave it be.
   const src = providerSource();
@@ -221,25 +278,118 @@ export async function pushActivityUpdate(
     if (etag && activity.id) {
       try { await vApi.updateActivity(activity.id, { externalEtag: etag }); } catch { /* best-effort */ }
     }
+    clearPendingCalPush(activity.id); // change reached the provider → no longer pending
     return null;
   } catch (e) {
+    markPendingCalPush(activity.id); // push failed → retry on the next reconcile
     return calendarErrNote(e);
   }
 }
 
 export async function pushActivityDelete(activity: CalActivityish): Promise<string | null> {
-  if (!providerConnected() || !activity.externalId) return null;
+  if (!activity.externalId) return null;
   const src = providerSource();
   if (activity.source && src && activity.source !== src) return null;
+  // Disconnected: can't delete now, and the activity is about to be gone from
+  // the CRM — record the provider event id so the next sync deletes it (before
+  // the pull, so it isn't re-imported).
+  if (!providerConnected()) { markPendingCalDelete(activity.externalId, activity.source ?? src); return null; }
   const ep = getEmailProvider();
   if (!ep?.deleteCalendarEvent) return null;
   try {
     await ep.deleteCalendarEvent(activity.externalId);
+    clearPendingCalDelete(activity.externalId);
     return null;
   } catch (e) {
     // 404/410 = already gone at the provider — that's success for delete.
     const msg = e instanceof Error ? e.message : '';
-    if (/404|410|not.?found|deleted/i.test(msg)) return null;
+    if (/404|410|not.?found|deleted/i.test(msg)) { clearPendingCalDelete(activity.externalId); return null; }
+    markPendingCalDelete(activity.externalId, activity.source ?? src); // failed → retry on the next sync
     return calendarErrNote(e);
   }
+}
+
+// Flush deletes that never reached the provider (deleted while disconnected, or
+// a failed delete). Called BEFORE the pull in runCalendarSync so a to-be-
+// deleted event can't be re-imported. Cleared on success (404/410 = already
+// gone = success). Entries for a provider other than the one connected are left
+// for when that provider reconnects.
+export async function flushPendingCalDeletes(): Promise<{ deleted: number; note?: string }> {
+  const list = readPendingCalDeletes();
+  if (!list.length || !providerConnected()) return { deleted: 0 };
+  const ep = getEmailProvider();
+  if (!ep?.deleteCalendarEvent) return { deleted: 0 };
+  const src = providerSource();
+  let deleted = 0;
+  let note: string | undefined;
+  for (const d of list) {
+    if (d.source && src && d.source !== src) continue; // different provider connected
+    try {
+      await ep.deleteCalendarEvent(d.id);
+      clearPendingCalDelete(d.id);
+      deleted++;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '';
+      if (/404|410|not.?found|deleted/i.test(msg)) { clearPendingCalDelete(d.id); deleted++; }
+      else { const n = calendarErrNote(e); if (n) note = n; }
+    }
+  }
+  return { deleted, note };
+}
+
+// ── PUSH RECONCILE (CRM → provider self-heal) ──────────────────────────
+// Mirrors the contact reconcile so calendar two-way sync self-heals instead of
+// silently diverging. Push-on-save only fires while connected; a planned,
+// schedulable activity created (or whose push failed) WHILE DISCONNECTED never
+// reaches the provider, and the pull is one-way (provider → CRM), so without
+// this it stays CRM-only forever. Here we (re-)create any pushable activity
+// that has no provider link yet, on connect AND on the periodic poll.
+//
+// Idempotent: only acts on activities with NO externalId, and the create
+// write-back is retried (above), so a repeated run can't duplicate. Bounded to
+// the same −30/+90 day window as the pull. Edits to ALREADY-LINKED events made
+// while disconnected are a separate, narrower case (push-on-save covers edits
+// while connected) and are not handled here yet.
+export async function reconcileCalendarPush(
+  contacts: Array<{ id?: string; name?: string; email?: string | null }>,
+): Promise<{ pushed: number; note?: string }> {
+  if (!providerConnected()) return { pushed: 0 };
+  const ep = getEmailProvider();
+  if (!ep?.createCalendarEvent) return { pushed: 0 };
+
+  let acts: CalActivityish[];
+  try {
+    const res = await vApi.getActivities({
+      from: isoDateNDaysFromNow(-PULL_BACK_DAYS),
+      to: isoDateNDaysFromNow(PULL_FWD_DAYS),
+      limit: 10000,
+    }) as { data?: CalActivityish[] };
+    acts = res.data ?? [];
+  } catch {
+    return { pushed: 0 };
+  }
+
+  const byId = new Map(contacts.filter((c) => c.id).map((c) => [c.id as string, c]));
+  const pending = readPendingCalPush();
+  let pushed = 0;
+  let note: string | undefined;
+  for (const a of acts) {
+    if (!a.id) continue;
+    const contact = a.cid ? byId.get(a.cid) : undefined;
+    if (!a.externalId) {
+      // Never reached the provider (created/failed while disconnected) → create.
+      // Needs a date to schedule and must be a calendar-eligible type.
+      if (!pushable(a) || !(a.dt || a.d)) continue;
+      const n = await pushActivityCreate(a, contact ?? null);
+      if (n) note = n; else pushed++;
+    } else if (pending.has(a.id)) {
+      // Already linked but edited offline / push failed → re-push. pushActivity-
+      // Update routes to update / delete (if no longer planned) and clears the
+      // pending marker on success. The pull ran first, so any provider-side
+      // change already won; this catches the remaining CRM-side change.
+      const n = await pushActivityUpdate(a, contact ?? null);
+      if (n) note = n; else pushed++;
+    }
+  }
+  return { pushed, note };
 }

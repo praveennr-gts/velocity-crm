@@ -10,6 +10,7 @@
 //   • X     → dismiss WITHOUT deciding → re-prompts next time (nothing saved).
 // Clicking the backdrop does nothing — the user must choose Yes / No / X.
 import { Ic } from '@/components/crm/Ic';
+import { usePathname, useSearchParams } from 'next/navigation';
 
 export default function ContactPushOptInModal({ count, providerLabel, onYes, onNo, onClose }: {
   count: number;
@@ -20,6 +21,12 @@ export default function ContactPushOptInModal({ count, providerLabel, onYes, onN
 }) {
   const n = count === 1 ? '1 Contact' : `${count} Contacts`;
   const some = count > 0; // false when enabling with nothing pending (future-only)
+  // The "you can activate on Sync Contacts page" hint only helps when the modal
+  // pops up SOMEWHERE ELSE (e.g. connecting from the Dashboard). On the Sync
+  // Contacts view itself — where the Auto-Create toggle is right there — it's
+  // redundant, so hide it there.
+  const pathname = usePathname();
+  const onSyncContactsPage = pathname === '/contacts' && useSearchParams().get('view') === 'sync';
   const btn = {
     height: 32, width: 72, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center',
     justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12,
@@ -43,9 +50,11 @@ export default function ContactPushOptInModal({ count, providerLabel, onYes, onN
           <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>
             Activate Auto Creating New Contacts in {providerLabel}?
           </div>
-          <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>
-            If you select No, you can activate on Sync Contacts page.
-          </div>
+          {!onSyncContactsPage && (
+            <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>
+              If you select No, you can activate on Sync Contacts page.
+            </div>
+          )}
         </div>
         <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
           <button style={btn} onMouseEnter={toPrimary} onMouseLeave={fromPrimary} onClick={onNo}>No</button>

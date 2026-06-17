@@ -17,7 +17,7 @@ type Detail = {
   // when something actually changed or errored — never "Everything Up to Date".
   quiet?: boolean;
   // contacts
-  linked?: number; pushed?: number; pulledEdits?: number; scopeBlocked?: boolean;
+  linked?: number; pushed?: number; pulledEdits?: number; pushedEdits?: number; scopeBlocked?: boolean; pushAuthFailed?: boolean; truncated?: boolean;
   // calendar
   imported?: number; updated?: number;
   // email
@@ -28,7 +28,7 @@ type Detail = {
 // segments: <icon> <count> <label>, divided by a thin rule.
 type SegIcon = 'user' | 'calendar' | 'mail';
 type Seg = { icon: SegIcon; n: number; label: string };
-type View = { kind: 'syncing' | 'done' | 'warn' | 'error'; msg?: string; lead?: string; segments?: Seg[] };
+type View = { kind: 'syncing' | 'done' | 'warn' | 'error'; msg?: string; lead?: string; segments?: Seg[]; note?: string };
 
 const LABELS: Record<SyncSource, string> = { contacts: 'Contacts', calendar: 'Calendar', email: 'Email' };
 // Match the product's Contacts-menu order: Contacts → Inbox (email) → Calendar.
@@ -175,11 +175,16 @@ export default function SyncStatusToast({ justConnected = false }: { justConnect
       let result: View;
       if (c?.scopeBlocked) {
         result = { kind: 'warn', msg: 'Google Sync Needs Contacts Access' };
+      } else if (c?.pushAuthFailed) {
+        // Contacts pulled fine but the CRM→provider push failed auth — the
+        // contacts are safe in the CRM but didn't reach the provider. Surface it
+        // loudly rather than the old silent failure.
+        result = { kind: 'warn', msg: "Contacts Couldn't Reach Google — Reconnect" };
       } else if (allErrored) {
         result = { kind: 'error', msg: 'Sync Failed — Try Reconnecting' };
       } else {
         const moved = (c?.pushed || 0) + (c?.linked || 0);
-        const cEdits = c?.pulledEdits || 0;
+        const cEdits = (c?.pulledEdits || 0) + (c?.pushedEdits || 0);
         const events = (cal?.imported || 0) + (cal?.updated || 0);
         const newMail = em?.newCount || 0;
         const segs: Seg[] = [];
@@ -189,12 +194,20 @@ export default function SyncStatusToast({ justConnected = false }: { justConnect
         if (segs.length) result = { kind: 'done', lead: 'Synced', segments: segs };
         else if (cEdits > 0) result = { kind: 'done', msg: 'Contacts Updated' };
         else result = { kind: 'done', msg: 'Everything Up to Date' };
+        // Amber notes alongside the wins, so non-fatal issues aren't silent:
+        //  • PARTIAL failure — some sources errored while others succeeded.
+        //  • TRUNCATED — the contact pull hit the page cap; more sync next pass.
+        const notes: string[] = [];
+        const errored = sources.filter((s) => r[s]?.phase === 'error');
+        if (errored.length) notes.push(`${joinAnd(errored.map((s) => LABELS[s]))} Didn't Sync`);
+        if (c?.truncated) notes.push('More Contacts Sync Next Pass');
+        if (notes.length) result.note = notes.join(' · ');
       }
       // Quiet background poll: only surface a result if something actually
       // changed or errored — never the "Everything Up to Date" no-op — and show
       // it immediately (we never displayed a spinner to honour a minimum for).
       if (batchQuiet.current) {
-        const nothingHappened = result.kind === 'done' && !result.segments && result.msg === 'Everything Up to Date';
+        const nothingHappened = result.kind === 'done' && !result.segments && !result.note && result.msg === 'Everything Up to Date';
         if (nothingHappened) return; // stay silent; leave any current toast alone
         clear();
         setView(result);
@@ -242,7 +255,7 @@ export default function SyncStatusToast({ justConnected = false }: { justConnect
         display: 'flex', alignItems: 'center', gap: 9,
         background: '#0f1720', color: '#e2e8f0', borderRadius: 10, padding: '10px 14px',
         boxShadow: '0 8px 30px rgba(0,0,0,.35)', fontSize: 12.5, fontWeight: 500,
-        fontFamily: "'Open Sans',sans-serif", maxWidth: 420, whiteSpace: 'nowrap', animation: 'velSyncToastIn .25s ease',
+        fontFamily: "'Open Sans',sans-serif", maxWidth: 540, whiteSpace: 'nowrap', animation: 'velSyncToastIn .25s ease',
       }}
     >
       {/* Fixed 16px icon slot — the gold sync glyph and the result badge sit in
@@ -254,23 +267,36 @@ export default function SyncStatusToast({ justConnected = false }: { justConnect
       </span>
       {view.kind === 'syncing'
         ? <><span>Syncing</span><Dots /></>
-        : view.segments
-          ? (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
-              {view.lead && <span>{view.lead}</span>}
-              {view.segments.map((s, i) => (
-                <span key={s.icon} style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
-                  {i > 0 && <span style={{ color: '#56657a', fontWeight: 400 }}>|</span>}
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                    <GoldIcon icon={s.icon} />
-                    <span style={{ fontWeight: 600, color: '#f1f5f9' }}>{s.n}</span>
-                    <span style={{ fontWeight: 400, color: '#b6c2d2' }}>{s.label}</span>
-                  </span>
+        : (
+          <>
+            {view.segments
+              ? (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                  {view.lead && <span>{view.lead}</span>}
+                  {view.segments.map((s, i) => (
+                    <span key={s.icon} style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                      {i > 0 && <span style={{ color: '#56657a', fontWeight: 400 }}>|</span>}
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                        <GoldIcon icon={s.icon} />
+                        <span style={{ fontWeight: 600, color: '#f1f5f9' }}>{s.n}</span>
+                        <span style={{ fontWeight: 400, color: '#b6c2d2' }}>{s.label}</span>
+                      </span>
+                    </span>
+                  ))}
                 </span>
-              ))}
-            </span>
-          )
-          : <span>{view.msg}</span>}
+              )
+              : <span>{view.msg}</span>}
+            {/* Amber partial-failure note — names the source(s) that didn't sync
+                while others succeeded, so a partial failure is never silent. */}
+            {view.note && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: '#f59e0b', fontWeight: 500 }}>
+                <span style={{ color: '#56657a', fontWeight: 400 }}>|</span>
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#f59e0b', display: 'inline-block', flexShrink: 0 }} />
+                {view.note}
+              </span>
+            )}
+          </>
+        )}
     </div>
     </div>
   );

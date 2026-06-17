@@ -27,9 +27,12 @@ type AnyContact = Record<string, unknown>;
 export interface ContactSyncResult {
   pulled: AnyContact[];   // full provider pull (Sync view builds its column from this)
   pulledEdits: number;    // provider → CRM edits applied
+  pushedEdits: number;    // CRM → provider edits applied (two-way LWW reconcile)
   linked: number;         // unlinked CRM contacts linked to an existing provider contact
   pushed: number;         // unlinked CRM contacts created in the provider
   scopeBlocked: boolean;  // provider create blocked (403 — client lacks Contacts-write)
+  pushAuthFailed: boolean; // provider create failed auth (401 / not authenticated) — pushes silently weren't reaching the provider
+  truncated: boolean;     // provider pull hit the page cap — more contacts will sync on the next pass
   pendingPush: number;    // CRM contacts that WOULD be created but were skipped pending opt-in
 }
 
@@ -46,8 +49,9 @@ export function setContactPushOptIn(v: 'yes' | 'no'): void {
 }
 
 interface ProviderApi {
-  fetchContacts?: (o: { pageSize?: number }) => Promise<{ contacts?: AnyContact[]; deleted?: string[]; syncToken?: string }>;
+  fetchContacts?: (o: { pageSize?: number }) => Promise<{ contacts?: AnyContact[]; deleted?: string[]; syncToken?: string; truncated?: boolean }>;
   createContact?: (o: Record<string, unknown>) => Promise<{ resourceName?: string; id?: string }>;
+  updateContact?: (resourceName: string, o: Record<string, unknown>) => Promise<unknown>;
   isConnected?: () => boolean;
   init?: () => Promise<unknown> | unknown;
 }
@@ -112,6 +116,30 @@ function normPhone(v: unknown): string | null {
   return digits.length >= 10 ? digits.slice(-10) : digits;
 }
 
+// Are the SYNCED fields of a CRM contact and a provider contact effectively the
+// same? Used to gate the two-way edit reconcile so we never push/pull when the
+// data already matches — critically, phones are compared NORMALIZED (digits
+// only), so "(415) 555-0172" vs "+1 415-555-0172" don't read as a diff and
+// cause an endless push↔pull ping-pong. Text fields are trimmed; email is
+// case-insensitive.
+function syncedFieldsEqual(crm: AnyContact, prov: AnyContact): boolean {
+  const s = (v: unknown) => (v == null ? '' : String(v).trim());
+  return (
+    s(crm.name) === s(prov.name) &&
+    s(crm.email).toLowerCase() === s(prov.email).toLowerCase() &&
+    s(crm.company) === s(prov.company) &&
+    s(crm.title) === s(prov.title) &&
+    normPhone(crm.phone1) === normPhone(prov.phone1) &&
+    normPhone(crm.phone2) === normPhone(prov.phone2) &&
+    // Phone TYPE is part of the push/pull payload, so a type-only change
+    // (mobile → work) must sync too (Jeya, PR #39). Compared only when a number
+    // is actually present — a type label on a phone-less contact is meaningless
+    // and could differ by stored default, which would ping-pong.
+    (!normPhone(crm.phone1) || s(crm.phone1Type) === s(prov.phone1Type)) &&
+    (!normPhone(crm.phone2) || s(crm.phone2Type) === s(prov.phone2Type))
+  );
+}
+
 /**
  * Run the background sync. `providerKey` is 'gmail' | 'microsoft365' (only
  * 'gmail' does contact sync today; others resolve to null). Always fetches the
@@ -150,10 +178,11 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   let storedSyncToken: string | undefined;
   try { const t = await vApi.getSyncToken(providerKey); storedSyncToken = t?.data?.syncToken ?? undefined; } catch { /* full pull */ }
 
-  let res: { contacts?: AnyContact[]; deleted?: string[]; syncToken?: string };
+  let res: { contacts?: AnyContact[]; deleted?: string[]; syncToken?: string; truncated?: boolean };
   try { res = await ep.fetchContacts({ pageSize: 100 }); }
   catch (e) { console.error('[contactSync] pull failed', e); emitSync({ phase: 'error', source: 'contacts', quiet }); return null; }
   const pulled = (res?.contacts || []) as AnyContact[];
+  const truncated = !!res?.truncated; // pull hit the page cap — more will sync next pass
   if (res?.syncToken) vApi.putSyncToken(providerKey, res.syncToken).catch(() => {});
 
   // Always the REAL CRM set (vApi.getContacts returns [] — never seed — when
@@ -174,26 +203,58 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
     }
   }
 
-  // Provider → CRM edit pull (most-recent-wins on linked contacts).
+  // Two-way edit reconcile on LINKED contacts — last-write-wins by updatedAt,
+  // in BOTH directions:
+  //   • provider newer → pull the change into the CRM.
+  //   • CRM newer      → push the change to the provider. This is what makes a
+  //     CRM edit that didn't reach the provider (offline, or a push that
+  //     auth-failed) self-heal on the next sync, instead of silently diverging.
+  // Editing an already-linked contact is two-way by design and NOT gated by the
+  // create opt-in. We only act when the synced fields actually DIFFER (phone-
+  // normalized), so identical-but-reformatted data never ping-pongs.
   const crmByRn = new Map<string, AnyContact>();
   crmContacts.forEach((c) => { const r = c.resourceName as string | undefined; if (r) crmByRn.set(r, c); });
-  let pulledEdits = 0;
+  let pulledEdits = 0, pushedEdits = 0, pushAuthFailed = false;
   for (const p of pulled) {
     const rn = p.resourceName as string | undefined;
     const crm = rn ? crmByRn.get(rn) : undefined;
     if (!crm) continue;
+    if (syncedFieldsEqual(crm, p)) continue; // already in sync — nothing to do
     const provTime = p.updatedAt ? new Date(p.updatedAt as string).getTime() : 0;
     const crmTime = crm.updatedAt ? new Date(crm.updatedAt as string).getTime() : 0;
-    if (!provTime || provTime <= crmTime) continue;
-    try {
-      await vApi.updateContact(crm.id as string, {
-        name: p.name as string, email: (p.email as string) ?? null,
-        phone1: (p.phone1 as string) ?? null, phone1Type: p.phone1Type as string,
-        phone2: (p.phone2 as string) ?? null, phone2Type: p.phone2Type as string,
-        company: p.company as string, title: p.title as string,
-      });
-      pulledEdits++;
-    } catch (e) { console.error('[contactSync] edit-pull failed', e); }
+    if (provTime > crmTime) {
+      // Provider wins → pull into CRM.
+      try {
+        await vApi.updateContact(crm.id as string, {
+          name: p.name as string, email: (p.email as string) ?? null,
+          phone1: (p.phone1 as string) ?? null, phone1Type: p.phone1Type as string,
+          phone2: (p.phone2 as string) ?? null, phone2Type: p.phone2Type as string,
+          company: p.company as string, title: p.title as string,
+        });
+        pulledEdits++;
+      } catch (e) { console.error('[contactSync] edit-pull failed', e); }
+    } else if (ep.updateContact && rn && !pushAuthFailed) {
+      // CRM wins (newer, or equal-but-different → CRM is the tiebreak) → push to
+      // the provider. Skip once an auth failure is seen (every push will fail).
+      try {
+        await ep.updateContact(rn, {
+          name: crm.name as string, email: (crm.email as string) ?? null,
+          phone1: (crm.phone1 as string) ?? null, phone1Type: crm.phone1Type as string,
+          phone2: (crm.phone2 as string) ?? null, phone2Type: crm.phone2Type as string,
+          company: crm.company as string, title: crm.title as string,
+        });
+        pushedEdits++;
+      } catch (e) {
+        const status = (e as { status?: number })?.status;
+        const msg = String((e as { message?: string })?.message || '');
+        if (status === 401 || /not authenticated|unauthenticated|invalid[_ ]?grant|invalid credentials/i.test(msg)) {
+          pushAuthFailed = true;
+          console.error('[contactSync] edit-push auth failure — CRM edit did not reach the provider; reconnect needed', e);
+        } else {
+          console.error('[contactSync] edit-push failed', e);
+        }
+      }
+    }
   }
 
   // CRM → provider reconcile (parity): link existing matches, create the rest.
@@ -282,12 +343,26 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
           if (linkedBack) pushed++;
         }
       } catch (e) {
-        if ((e as { status?: number })?.status === 403) scopeBlocked = true;
-        else console.error('[contactSync] push-to-provider failed', e);
+        const status = (e as { status?: number })?.status;
+        const msg = String((e as { message?: string })?.message || '');
+        if (status === 403) {
+          scopeBlocked = true;
+        } else if (status === 401 || /not authenticated|unauthenticated|invalid[_ ]?grant|invalid credentials/i.test(msg)) {
+          // The provider rejected the push for AUTH reasons — the token's gone /
+          // not authenticated (the "withResourceName: 0" silent-failure mode in
+          // CLAUDE.md). Every remaining push will fail the same way, so stop and
+          // surface it: the contacts stay safe in the CRM but aren't reaching the
+          // provider, and the user needs to reconnect.
+          pushAuthFailed = true;
+          console.error('[contactSync] push-to-provider auth failure — contacts persisted in CRM but did NOT reach the provider; reconnect needed', e);
+          break;
+        } else {
+          console.error('[contactSync] push-to-provider failed', e);
+        }
       }
     }
   }
 
-  emitSync({ phase: 'done', source: 'contacts', linked, pushed, pulledEdits, scopeBlocked, quiet });
-  return { pulled, pulledEdits, linked, pushed, scopeBlocked, pendingPush };
+  emitSync({ phase: 'done', source: 'contacts', linked, pushed, pulledEdits, pushedEdits, scopeBlocked, pushAuthFailed, truncated, quiet });
+  return { pulled, pulledEdits, pushedEdits, linked, pushed, scopeBlocked, pushAuthFailed, truncated, pendingPush };
 }
