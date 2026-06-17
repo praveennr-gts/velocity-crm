@@ -47,9 +47,10 @@ The provider files (`config.js`, `gmail.js`, `outlook.js`, `email-provider.js`) 
 - **Status (2026-06-17):** `gmailFetchContacts` (`public/oauth/gmail.js`) **walks every page** internally (`do…while (nextPageToken && pages < MAX_PAGES)`, `MAX_PAGES = 25` ≈ 2,500 changes/pull) and supports incremental `syncToken` (expired token → automatic full re-sync). If the page cap is hit it sets `truncated` and logs a warning, deferring the rest to the next pull. The `pageSize: 100` in `contactSync` is just the per-request size (People API max), not a 100-contact cap.
 - **Still to harden:** 429 / quota backoff + retry (People API rate limits); surfacing the `truncated` case to the user (today it's a console warning only).
 
-### 3e. Two-way push & conflict resolution
-- **Today:** create / update / **delete** to Google all work client-side (delete via People API `:deleteContact`, added in `public/oauth/gmail.js` → `gmailDeleteContact`; also add it to the canonical `crm/js/gmail.js` when syncing the provider layer). No conflict resolution.
-- **Prod:** server-side push with conflict rules, and handle the **auth-failure mode** noted in `CLAUDE.md` (`withResourceName: 0` → push silently failing).
+### 3e. Two-way push & conflict resolution — ✅ DONE (last-write-wins)
+- **Status (2026-06-17):** create / update / delete to Google all work client-side, and the sync now does **bidirectional conflict resolution** on linked contacts (`lib/crm/contactSync.ts`): **last-write-wins by `updatedAt`** in both directions — provider-newer pulls into the CRM, CRM-newer pushes to the provider (so an edit that didn't reach Google — offline, or a push that auth-failed — self-heals on the next sync). A **phone-normalized field-equality gate** ensures we only act when the data actually differs, so reformatting can't cause a push↔pull ping-pong.
+- The **auth-failure mode** (`withResourceName: 0`) is now **surfaced + auto-recovered**: a push 401 sets `pushAuthFailed`, the status toast warns, and `store/provider.tsx` attempts one silent reconnect → re-sync, escalating to the Connect modal only if that fails. Transient 429/503s get exponential-backoff retry (`gmailFetchRetry`).
+- **Remaining for server-side:** field-level merge (vs whole-record LWW) is out of scope by design; LWW is the production policy. When the provider layer is shared back to `crm/js/gmail.js`, carry over `gmailFetchRetry` + `gmailDeleteContact`.
 
 ### 3f. Microsoft 365 contacts
 - **Not implemented** anywhere (legacy included) — MS is mail/calendar only. To support: add Graph scope `People.Read`/`Contacts.ReadWrite` and map `/me/contacts` in `outlook.js`.
