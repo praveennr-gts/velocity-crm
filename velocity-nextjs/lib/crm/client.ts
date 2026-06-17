@@ -276,6 +276,14 @@ export const vApi = {
   removeDismissed: (provider: string, providerId: string) =>
     crmFetch("/dismissed", { method: "DELETE", body: JSON.stringify({ provider, providerId }) }) as Promise<null>,
 
+  // ── Agent sync preferences ───────────────────────────────────────────────
+  // Durable server-side replacement for localStorage-only sync preferences.
+  // contactPushOptIn: null = never decided | true = opted in | false = opted out
+  getSyncPrefs: () =>
+    crmFetch('/sync-prefs') as Promise<{ contactPushOptIn: boolean | null }>,
+  setSyncPrefs: (prefs: { contactPushOptIn?: boolean | null }) =>
+    crmFetch('/sync-prefs', { method: 'PUT', body: JSON.stringify(prefs) }) as Promise<{ ok: boolean }>,
+
   // ── Contact sync tokens ──────────────────────────────────────────────────
   getSyncToken: (provider: string) =>
     crmFetch(`/sync-token?provider=${encodeURIComponent(provider)}`) as Promise<{ data: { syncToken: string | null; syncedAt: string | null } | null }>,

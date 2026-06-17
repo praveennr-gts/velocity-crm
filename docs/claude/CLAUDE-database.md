@@ -22,9 +22,43 @@ You are authorised to create or modify files in these locations only:
 dotnet-api/src/VelocityCRM.Data/Migrations/     ← SQL migration files
 dotnet-api/src/VelocityCRM.Data/[Feature]/      ← Repository implementations (.cs)
 dotnet-api/src/VelocityCRM.Core/[Feature]/      ← Entity models + repository interfaces (.cs)
+docs/schema/                                     ← Schema documentation and review proposals
 ```
 
 You may also read any file in the codebase to understand context. Reading is never restricted.
+
+---
+
+## Schema Documentation
+
+The `docs/schema/` folder is the written record of the current database schema. It is the first place to look before writing any migration that changes table structure (new table, new column, dropped column, type change, altered constraint).
+
+### Reading schema docs
+
+At the start of any schema-related task, read the relevant file in `docs/schema/<module>/<table>.md`. It gives you the current columns, constraints, indexes, and known gaps without requiring you to introspect the live database.
+
+If a table is not yet documented in `docs/schema/`, fall back to `docs/architecture/teams/database.md`, then verify against the live staging database and add what you learn to `docs/schema/`.
+
+### Proposing a structural change
+
+For any change that alters table structure, the proposal must be reviewed before a numbered migration is written:
+
+1. **Branch:** `git checkout -b db/schema-<module>` (e.g. `db/schema-user`)
+2. **Edit the MD file** — fill in the `## Proposed Changes` section of the relevant `docs/schema/<module>/<table>.md`
+3. **Optional:** add a proposed SQL file in `docs/schema/migrations/<module>/` for discussion (e.g. `001_add_user_status.sql`) — this is reviewed here, not run by the migration runner
+4. **Open a PR** targeting `develop` and notify Jeya
+5. **Do not write a numbered migration file** until the schema PR is approved
+
+### Implementing an approved change
+
+Once the schema proposal is approved:
+
+1. Create a branch: `feature/db/<description>`
+2. Write the numbered migration in `dotnet-api/src/VelocityCRM.Data/Migrations/NNNN_*.sql` following all conventions in Section 3 of `docs/architecture/teams/database.md`
+3. Update the `docs/schema/<module>/<table>.md` to reflect the new current state — clear the `## Proposed Changes` section and update the column/constraint tables
+4. Open a second PR for the implementation
+
+This two-step process keeps structural decisions visible and reviewed before they become irreversible migrations.
 
 ---
 

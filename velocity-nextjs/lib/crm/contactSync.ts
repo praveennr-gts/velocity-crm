@@ -199,7 +199,18 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   // CRM → provider reconcile (parity): link existing matches, create the rest.
   let linked = 0, pushed = 0, scopeBlocked = false, pendingPush = 0;
   if (ep.createContact) {
-    const pushOptIn = getContactPushOptIn();
+    // Prefer the server-side preference (survives device changes). Fall back
+    // to localStorage so the opt-in still works if the API call fails or the
+    // agent is not yet logged in to the CRM backend.
+    let pushOptIn = getContactPushOptIn();
+    try {
+      const serverPrefs = await vApi.getSyncPrefs();
+      if (serverPrefs.contactPushOptIn !== null && serverPrefs.contactPushOptIn !== undefined) {
+        pushOptIn = serverPrefs.contactPushOptIn ? 'yes' : 'no';
+        // Keep localStorage in sync so the UI reflects the server value instantly.
+        setContactPushOptIn(pushOptIn);
+      }
+    } catch { /* best-effort — localStorage fallback is already set above */ }
     const gByEmail = new Map<string, string>();
     const gByPhone = new Map<string, string>();
     pulled.forEach((p) => {

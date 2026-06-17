@@ -1,0 +1,140 @@
+# auth.* Tables — Credentials and Session Management
+
+**Schema:** `auth` (owned exclusively by the .NET API — Fastify does not write here)
+
+These tables manage login credentials, active sessions, and all token-based flows (password reset, invite, impersonation).
+
+---
+
+## auth.credentials
+
+Stores hashed login credentials. One row per Velocity user — one-to-one with `public.app_user`.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | UUID | NOT NULL | `gen_random_uuid()` | PK |
+| `agent_id` | UUID | NOT NULL | — | FK → `public.app_user.id` |
+| `email` | TEXT | NOT NULL | — | Login email (denormalized from `app_user.email`) |
+| `password_hash` | TEXT | NOT NULL | — | bcrypt `$2b$12$` (work factor 12) — never returned via API |
+| `email_verified` | BOOLEAN | NOT NULL | `false` | |
+| `active` | BOOLEAN | NOT NULL | `true` | |
+| `created_at` | TIMESTAMPTZ | NOT NULL | `now()` | |
+| `updated_at` | TIMESTAMPTZ | NOT NULL | `now()` | |
+
+**Constraints:**
+
+| Name | Type | Definition |
+|---|---|---|
+| `uq_credentials_email` | UNIQUE | `lower(email)` |
+| *(unverified)* | FOREIGN KEY | `agent_id → public.app_user(id)` — needs DB verification |
+
+**Known gaps:**
+
+- `email` is denormalized from `app_user.email`. If a user's email is updated in `app_user`, `credentials.email` is not automatically updated unless there is a trigger or explicit update in the application. This should be verified. → [CLM-19659](https://workflow.gabriels.net/browse/CLM-19659)
+- No `set_updated_at` trigger confirmed. Verify on staging. → [CLM-19635](https://workflow.gabriels.net/browse/CLM-19635)
+- No MFA columns (`totp_secret`, `mfa_enabled`). → [CLM-19659](https://workflow.gabriels.net/browse/CLM-19659)
+
+---
+
+## auth.refresh_tokens
+
+Active session tokens. One row per active session per device/client.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | UUID | NOT NULL | `gen_random_uuid()` | PK |
+| `agent_id` | UUID | NOT NULL | — | FK → `public.app_user.id` |
+| `org_id` | UUID | NOT NULL | — | Session org context |
+| `token_hash` | TEXT | NOT NULL | — | SHA-256 hex of the opaque token (raw token is never stored) |
+| `expires_at` | TIMESTAMPTZ | NOT NULL | — | |
+| `revoked_at` | TIMESTAMPTZ | NULL | — | NULL = still valid |
+| `ip_address` | TEXT | NULL | — | |
+| `user_agent` | TEXT | NULL | — | |
+| `created_at` | TIMESTAMPTZ | NOT NULL | `now()` | |
+
+**Constraints & Indexes:**
+
+| Name | Type | Definition |
+|---|---|---|
+| `uq_refresh_token_hash` | UNIQUE | `token_hash` |
+| `idx_refresh_tokens_active` | PARTIAL INDEX | `(agent_id) WHERE revoked_at IS NULL` |
+
+**Known gaps:**
+
+- No `id_app_user_context` column — sessions don't record which context was active when the token was issued. Required for proper multi-context support (switching orgs without re-login). → [CLM-19652](https://workflow.gabriels.net/browse/CLM-19652)
+- No cleanup mechanism documented for expired/revoked rows. Table will grow unbounded. → [CLM-19659](https://workflow.gabriels.net/browse/CLM-19659)
+
+---
+
+## auth.password_reset_tokens
+
+Short-lived tokens for password reset flows. Hash-only storage — raw token is emailed to the user and never persisted.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | UUID | NOT NULL | `gen_random_uuid()` | PK |
+| `agent_id` | UUID | NOT NULL | — | FK → `public.app_user.id` |
+| `token_hash` | TEXT | NOT NULL | UNIQUE | SHA-256 hex |
+| `expires_at` | TIMESTAMPTZ | NOT NULL | — | |
+| `used_at` | TIMESTAMPTZ | NULL | — | NULL = not yet used |
+| `created_at` | TIMESTAMPTZ | NOT NULL | `now()` | |
+
+**Known gaps:** No documented cleanup job for expired rows. Minor.
+
+---
+
+## auth.invite_tokens
+
+Pending user invitations. 7-day TTL.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | UUID | NOT NULL | `gen_random_uuid()` | PK |
+| `target_app_user_id` | UUID | NOT NULL | — | FK → `public.app_user.id` |
+| `token_hash` | TEXT | NOT NULL | UNIQUE | SHA-256 hex |
+| `expires_at` | TIMESTAMPTZ | NOT NULL | — | 7-day TTL |
+| `used_at` | TIMESTAMPTZ | NULL | — | NULL = pending |
+| `created_at` | TIMESTAMPTZ | NOT NULL | `now()` | |
+
+**Known gaps:**
+
+- No `invited_by_app_user_id UUID` — no record of who sent the invite. Needed for audit trail. → [CLM-19655](https://workflow.gabriels.net/browse/CLM-19655)
+- No `org_id` — invite is not scoped to an org. A user could accept an invite intended for a different org context. → [CLM-19655](https://workflow.gabriels.net/browse/CLM-19655)
+- No `role_id` — the intended role is not captured at invite time. Accepting the invite cannot auto-assign the right role. → [CLM-19638](https://workflow.gabriels.net/browse/CLM-19638)
+- No `email` column — the invited email address is not captured. If `target_app_user_id` is wrong, there is no secondary check. → [CLM-19655](https://workflow.gabriels.net/browse/CLM-19655)
+
+---
+
+## auth.impersonate_tokens
+
+Admin impersonation sessions. 24-hour TTL.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | UUID | NOT NULL | `gen_random_uuid()` | PK |
+| `target_app_user_id` | UUID | NOT NULL | — | FK → `public.app_user.id` — who is being impersonated |
+| `created_by_app_user_id` | UUID | NOT NULL | — | FK → `public.app_user.id` — admin who initiated |
+| `token_hash` | TEXT | NOT NULL | UNIQUE | SHA-256 hex |
+| `expires_at` | TIMESTAMPTZ | NOT NULL | — | 24-hour TTL |
+| `used_at` | TIMESTAMPTZ | NULL | — | NULL = not yet used |
+| `created_at` | TIMESTAMPTZ | NOT NULL | `now()` | |
+
+**Known gaps:**
+
+- No `reason` or `audit_note` field — impersonation is not audited with a stated reason. Compliance risk for regulated environments. → [CLM-19669](https://workflow.gabriels.net/browse/CLM-19669)
+
+---
+
+## Proposed Changes
+
+*DB team: fill this section in on your review branch (`db/schema-user`). Expected proposals: `auth.invite_tokens` additions (`invited_by`, `org_id`, `role_id`), `auth.refresh_tokens` context column, MFA columns on `auth.credentials`.*
+
+---
+
+## Open Questions
+
+1. Should `auth.credentials.email` be kept in sync with `public.app_user.email` via a DB trigger, or should it be removed (and joined when needed)?
+2. Should refresh tokens record the active `id_app_user_context` to support context-aware session restoration?
+3. Should invite tokens be org-scoped? What happens when a user is invited to multiple orgs?
+4. Is MFA (TOTP) in scope for the near term? If so, `auth.credentials` needs `totp_secret TEXT` and `mfa_enabled BOOLEAN`.
+5. Should there be a cleanup/purge policy for expired tokens (cron job, pg_cron extension, or application-level)?

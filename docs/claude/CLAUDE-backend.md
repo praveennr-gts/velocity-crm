@@ -171,7 +171,8 @@ Configuration is in `appsettings.Development.json` — never edit `appsettings.P
 
 ## Adding a New .NET Endpoint — Quick Reference
 
-1. **Check the repository interface exists** (`VelocityCRM.Core/[Feature]/IXxxRepository.cs`). If the database developer hasn't created it yet, coordinate with them first — you cannot write a controller that calls a non-existent interface.
+1. **Check the schema documentation first** — read `docs/schema/<module>/<table>.md` to understand the current column names, types, and constraints before writing SQL or DTOs. If the table is not yet documented there, check `docs/architecture/teams/database.md`.
+2. **Check the repository interface exists** (`VelocityCRM.Core/[Feature]/IXxxRepository.cs`). If the database developer hasn't created it yet, coordinate with them first — you cannot write a controller that calls a non-existent interface.
 2. **Add the controller action** in `VelocityCRM.Api/Controllers/[Feature]Controller.cs`
 3. **Inject the repository** via constructor (DI is configured in `Program.cs`)
 4. **Extract org_id from JWT claims** — never accept it from the request body
@@ -206,7 +207,7 @@ See `docs/architecture/teams/backend.md` Section 5 for the complete auth flow an
 ## When You Are Uncertain
 
 If a task requires:
-- A new database table or column (coordinate with the database developer first)
+- A new database table or column — coordinate with the database developer first; check `docs/schema/` for current state and `docs/schema/<module>/` for any proposed changes under review
 - Changes to the frontend proxy routes or React components (raise with the frontend developer)
 - Infrastructure changes (nginx config, deployment pipeline) — raise with Jeya
 - A decision about whether something belongs in .NET or Fastify that isn't clear from the architecture doc

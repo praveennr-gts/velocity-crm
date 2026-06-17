@@ -165,7 +165,16 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
       const disc = localStorage.getItem(LS_DISCONNECTED);
       if (prov && !disc) setEmailUser((cur) => cur ?? { provider: prov as ProviderKey });
     } catch { /* noop */ }
+    // Seed from localStorage immediately (no flash), then reconcile with the
+    // server value so the preference survives device changes.
     setPushOptInState(getContactPushOptIn());
+    vApi.getSyncPrefs().then((prefs) => {
+      if (prefs.contactPushOptIn !== null && prefs.contactPushOptIn !== undefined) {
+        const v: 'yes' | 'no' = prefs.contactPushOptIn ? 'yes' : 'no';
+        setContactPushOptIn(v);
+        setPushOptInState(v);
+      }
+    }).catch(() => { /* backend unreachable — localStorage value stays */ });
     setReady(true);
   }, []);
   const [open, setOpen] = useState(false);
@@ -352,6 +361,9 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     setContactPushOptIn(on ? 'yes' : 'no');
     setPushOptInState(on ? 'yes' : 'no');
     setPushPrompt(null);
+    // Persist to backend so the preference survives device changes. Fire-and-
+    // forget — localStorage is already updated above so the UI is immediate.
+    vApi.setSyncPrefs({ contactPushOptIn: on }).catch(() => {});
     if (on && emailUser?.provider) kickContactSync(emailUser.provider);
   };
   // Open the consent modal. Used to (re)turn-on pushing — the toggle routes

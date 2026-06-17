@@ -1,5 +1,14 @@
 - [Home](/)
 
+- **Schema — DB Review**
+  - [Overview](schema/README.md)
+  - **User & Account**
+    - [Module Overview](schema/user/README.md)
+    - [app_user](schema/user/app_user.md)
+    - [app_users + app_user_contexts](schema/user/app_user_contexts.md)
+    - [auth tables](schema/user/auth_tables.md)
+    - [roles (gap)](schema/user/roles.md)
+
 - **Architecture — Team Docs**
   - [Database](architecture/teams/database.md)
   - [Backend](architecture/teams/backend.md)
