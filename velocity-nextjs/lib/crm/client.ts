@@ -19,6 +19,21 @@ declare global {
   }
 }
 
+// A queued/sent email in the server-side outbox (SendGrid send). Shape per
+// docs/EMAIL_SEND_OUTBOX.md — the backend route is not built yet.
+export interface OutboxEmail {
+  id: string;
+  to: string;
+  cc?: string | null;
+  subject: string;
+  status: "queued" | "sending" | "sent" | "failed";
+  attempts?: number;
+  lastError?: string | null;
+  contactId?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 const CRM_BASE      = () => (typeof window !== "undefined" ? window.VELOCITY_API_BASE          : null) ?? "/api";
 const PORTFOLIO_BASE = () => (typeof window !== "undefined" ? window.VELOCITY_PORTFOLIO_API_BASE : null) ?? "/portfolio-api";
 const DOTNET_BASE   = () => (typeof window !== "undefined" ? window.VELOCITY_DOTNET_API_BASE   : null) ?? "/dotnet-api";
@@ -283,6 +298,20 @@ export const vApi = {
     crmFetch('/sync-prefs') as Promise<{ contactPushOptIn: boolean | null }>,
   setSyncPrefs: (prefs: { contactPushOptIn?: boolean | null }) =>
     crmFetch('/sync-prefs', { method: 'PUT', body: JSON.stringify(prefs) }) as Promise<{ ok: boolean }>,
+
+  // ── Email send + offline outbox (server-side via SendGrid) ───────────────
+  // Contract per docs/EMAIL_SEND_OUTBOX.md. BACKEND NOT BUILT YET — these 404
+  // until Jeya adds POST /email/send + the /email/outbox routes. Sending is
+  // server-side (SendGrid); it depends on the CRM backend, NOT the Gmail OAuth
+  // connection. `send` enqueues and returns the outbox id + initial status.
+  sendEmail: (msg: { to: string; cc?: string; subject: string; body: string; contactId?: string }) =>
+    crmFetch('/email/send', { method: 'POST', body: JSON.stringify(msg) }) as Promise<{ id: string; status: 'queued' | 'sent' }>,
+  getOutbox: () =>
+    crmFetch('/email/outbox') as Promise<{ data: OutboxEmail[] }>,
+  retryOutbox: (id: string) =>
+    crmFetch(`/email/outbox/${encodeURIComponent(id)}/retry`, { method: 'POST' }) as Promise<{ ok: boolean }>,
+  cancelOutbox: (id: string) =>
+    crmFetch(`/email/outbox/${encodeURIComponent(id)}`, { method: 'DELETE' }) as Promise<null>,
 
   // ── Contact sync tokens ──────────────────────────────────────────────────
   getSyncToken: (provider: string) =>
