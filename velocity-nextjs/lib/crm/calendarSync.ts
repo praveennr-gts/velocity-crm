@@ -182,13 +182,23 @@ export async function pushActivityCreate(
     const xid = (ev?.id as string) || undefined;
     const etag = (ev?.etag as string) || (ev?.['@odata.etag'] as string) || undefined;
     if (xid && activity.id) {
-      try {
-        await vApi.updateActivity(activity.id, {
-          externalId: xid,
-          externalEtag: etag ?? null,
-          ...(providerSource() ? { source: providerSource() as string } : {}),
-        });
-      } catch { /* marker write-back is best-effort */ }
+      // The externalId write-back is CRITICAL: if it fails the activity stays
+      // unlinked, and the push reconcile would re-create it next sync →
+      // DUPLICATE provider event. Retry a few times before giving up (mirrors
+      // the contact link-back), and log loudly if it never lands.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          await vApi.updateActivity(activity.id, {
+            externalId: xid,
+            externalEtag: etag ?? null,
+            ...(providerSource() ? { source: providerSource() as string } : {}),
+          });
+          break;
+        } catch (e) {
+          if (attempt < 2) await new Promise((r) => setTimeout(r, 300));
+          else console.error('[calendarSync] CRITICAL: created provider event but could not link it back — duplicate risk on next sync', xid, e);
+        }
+      }
     }
     return null;
   } catch (e) {
@@ -242,4 +252,49 @@ export async function pushActivityDelete(activity: CalActivityish): Promise<stri
     if (/404|410|not.?found|deleted/i.test(msg)) return null;
     return calendarErrNote(e);
   }
+}
+
+// ── PUSH RECONCILE (CRM → provider self-heal) ──────────────────────────
+// Mirrors the contact reconcile so calendar two-way sync self-heals instead of
+// silently diverging. Push-on-save only fires while connected; a planned,
+// schedulable activity created (or whose push failed) WHILE DISCONNECTED never
+// reaches the provider, and the pull is one-way (provider → CRM), so without
+// this it stays CRM-only forever. Here we (re-)create any pushable activity
+// that has no provider link yet, on connect AND on the periodic poll.
+//
+// Idempotent: only acts on activities with NO externalId, and the create
+// write-back is retried (above), so a repeated run can't duplicate. Bounded to
+// the same −30/+90 day window as the pull. Edits to ALREADY-LINKED events made
+// while disconnected are a separate, narrower case (push-on-save covers edits
+// while connected) and are not handled here yet.
+export async function reconcileCalendarPush(
+  contacts: Array<{ id?: string; name?: string; email?: string | null }>,
+): Promise<{ pushed: number; note?: string }> {
+  if (!providerConnected()) return { pushed: 0 };
+  const ep = getEmailProvider();
+  if (!ep?.createCalendarEvent) return { pushed: 0 };
+
+  let acts: CalActivityish[];
+  try {
+    const res = await vApi.getActivities({
+      from: isoDateNDaysFromNow(-PULL_BACK_DAYS),
+      to: isoDateNDaysFromNow(PULL_FWD_DAYS),
+      limit: 10000,
+    }) as { data?: CalActivityish[] };
+    acts = res.data ?? [];
+  } catch {
+    return { pushed: 0 };
+  }
+
+  const byId = new Map(contacts.filter((c) => c.id).map((c) => [c.id as string, c]));
+  let pushed = 0;
+  let note: string | undefined;
+  for (const a of acts) {
+    // Already on the provider, not calendar-eligible, or no date to schedule → skip.
+    if (a.externalId || !pushable(a) || !(a.dt || a.d)) continue;
+    const contact = a.cid ? byId.get(a.cid) : undefined;
+    const n = await pushActivityCreate(a, contact ?? null); // returns a note on error, null on success
+    if (n) note = n; else pushed++;
+  }
+  return { pushed, note };
 }
