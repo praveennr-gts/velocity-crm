@@ -60,6 +60,9 @@ The provider files (`config.js`, `gmail.js`, `outlook.js`, `email-provider.js`) 
 ### 3g. Google OAuth verification ⚠️
 - Scopes requested include **restricted/sensitive** ones (`gmail.readonly`, `gmail.send`, `contacts`, `calendar.events`). For production (outside test users), Google requires **OAuth app verification + a CASA security assessment** for restricted scopes. This is a lead-time item — flag early.
 
+### 3h. Email SENDING via SendGrid + offline outbox → see `docs/EMAIL_SEND_OUTBOX.md`
+- Production email send goes **server-side via SendGrid** (not the Gmail stand-in the composer uses today), with a best-practice **offline outbox** (queue → send → retry). Backend tasks (SendGrid integration, `POST /email/send`, `email_outbox` table + retry worker, sender-domain verification, delivery/bounce webhooks) are specced in **`docs/EMAIL_SEND_OUTBOX.md`**. Sending depends on the CRM backend, NOT the Gmail OAuth connection.
+
 ---
 
 ## 4. How to run the reference
