@@ -219,6 +219,14 @@ const emailProvider = {
     return { contacts: [] };
   },
 
+  // Fetch specific contacts by provider resourceName. Used by the Dismissed
+  // view to show blocklisted contacts the incremental sync pull won't return
+  // (e.g. a CRM-deleted contact that still lives at the provider). Gmail-only.
+  async getContactsByResourceNames(resourceNames) {
+    if (this._active === "gmail") return gmailGetContactsByResourceNames(resourceNames);
+    return { contacts: [] };
+  },
+
   // Create a contact in the connected provider
   async createContact(opts) {
     if (this._active === "gmail") return gmailCreateContact(opts);

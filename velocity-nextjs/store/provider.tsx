@@ -13,8 +13,13 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import ConnectProviderModal, { type ProviderKey } from '@/components/crm/ConnectProviderModal';
+import SyncStatusToast from '@/components/crm/SyncStatusToast';
 import { useAuth } from '@/store/crm-auth';
 import { vApi } from '@/lib/crm/client';
+import { useQueryClient } from '@tanstack/react-query';
+import { runAllProviderSync, runCalendarSync, runEmailSync } from '@/lib/crm/providerSync';
+import { runContactSync, getContactPushOptIn, setContactPushOptIn } from '@/lib/crm/contactSync';
+import ContactPushOptInModal from '@/components/crm/ContactPushOptInModal';
 
 // Bridge consumed by public/oauth/google-serverflow.js (a plain script outside
 // the Next module graph). It needs authenticated access to the CRM API; vApi
@@ -40,11 +45,25 @@ interface ProviderCtx {
   // this — emailUser starts null for SSR safety, so checking it before `ready`
   // would wrongly read a connected user as disconnected.
   ready: boolean;
+  // True once the async provider-restore has settled. Consumers that auto-open
+  // the Connect modal on "not connected" must wait for this, not just `ready`.
+  restoreSettled: boolean;
   connecting: boolean;
   justConnected: boolean;
   connect: (p: ProviderKey) => void;
   disconnect: () => void;
   openConnect: () => void;
+  // Manual, immediate (loud) sync of all sources — used by the avatar menu's
+  // "Sync Now". No-op when no provider is connected.
+  syncNow: () => void;
+  // Whether CRM contacts push TO the provider (the user's one-time consent).
+  // Surfaced as the avatar-menu + Sync-view toggle; the single source of truth
+  // that gates every push (instant save + bulk reconcile).
+  contactSyncOn: boolean;
+  setContactSyncOn: (on: boolean) => void;
+  // Show the first-time consent modal (used when a connected, undecided user
+  // adds a contact, so they're asked at the moment there's something to push).
+  promptContactSync: (count: number) => void;
 }
 
 const Ctx = createContext<ProviderCtx | null>(null);
@@ -58,6 +77,10 @@ export function useProvider(): ProviderCtx {
 const LS_PROVIDER    = 'velocity:syncProvider';
 const LS_INTRO       = 'velocity:syncIntroShown';
 const LS_DISCONNECTED = 'velocity:syncDisconnected';
+// Avatar "connecting" orbit duration. The on-connect sync waits this long so the
+// spin finishes (and the connected dot settles) before the sync toast appears —
+// the two don't display at the same time.
+export const SPIN_MS = 3300;
 
 interface ProviderAccount { name?: string; username?: string; provider?: string; warning?: string }
 interface EmailProviderApi {
@@ -72,6 +95,44 @@ const getEP = (): EmailProviderApi | undefined =>
 
 export function ProviderProvider({ children }: { children: ReactNode }) {
   const token = useAuth((s) => s.token);
+  const queryClient = useQueryClient();
+  // Live mirror of emailUser, read at kick FIRE time (the on-connect sync is
+  // scheduled ~SPIN_MS in the future against the optimistic provider; by the
+  // time it fires the real restore may have failed and disconnected us).
+  const emailUserRef = useRef<EmailUser | null>(null);
+  // Pending on-connect sync timer, so a failed restore can cancel it.
+  const kickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Kick the app-wide background contact sync when a provider connection is
+  // confirmed live (on connect OR on restore) — so CRM contacts reconcile to
+  // the provider regardless of which page the agent is on (Outlook-style),
+  // instead of only when they open the Sync view. The lib coalesces with any
+  // Sync-view run (so no double-create) and is Gmail-only today; refresh the
+  // contacts cache if anything changed.
+  const kickContactSync = (provider?: string) => {
+    // Never sync (or toast) when there's no live connection — guards the
+    // optimistically-scheduled on-connect kick against a restore that failed
+    // between scheduling and firing.
+    if (!emailUserRef.current?.provider) return;
+    const key = provider === 'microsoft365' ? 'microsoft365' : 'gmail';
+    runAllProviderSync({ providerKey: key })
+      .then(({ contacts, calendar }) => {
+        if (contacts && (contacts.pulledEdits || contacts.linked || contacts.pushed)) {
+          queryClient.invalidateQueries({ queryKey: ['contacts'] });
+        }
+        if (calendar && (calendar.imported || calendar.updated)) {
+          queryClient.invalidateQueries({ queryKey: ['activities'] });
+          queryClient.invalidateQueries({ queryKey: ['calendar'] });
+        }
+        // First-time consent prompt: only when the user has NEVER decided
+        // (optIn null) and there's something to push. A prior "No" is respected
+        // here (no nag) — re-enabling is done deliberately via the Sync Contacts
+        // toggle, which always re-opens this modal.
+        if (contacts && contacts.pendingPush > 0 && getContactPushOptIn() === null) {
+          setPushPrompt({ count: contacts.pendingPush });
+        }
+      })
+      .catch((e) => console.error('[provider] on-connect provider sync failed', e));
+  };
 
   // SSR-safe: start null so server and first client render agree. The
   // optimistic "already connected" value is read from localStorage AFTER mount
@@ -81,6 +142,17 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   // re-render of the whole app.
   const [emailUser, setEmailUser] = useState<EmailUser | null>(null);
   const [ready, setReady] = useState(false);
+  // True once the async provider-restore has actually finished (succeeded or
+  // failed). `ready` only marks the synchronous mount read; the real connection
+  // is resolved later by the token effect's ep.init(). The Connect modal must
+  // wait for THIS — otherwise on refresh it pops open at mount while a valid
+  // server session is still silently reconnecting (spin + toast behind it).
+  const [restoreSettled, setRestoreSettled] = useState(false);
+  // First-time "push my CRM contacts to the provider?" prompt (count to push).
+  const [pushPrompt, setPushPrompt] = useState<{ count: number } | null>(null);
+  // Mirror of the persisted contact-push consent ('yes'|'no'|null) so the
+  // toggles re-render. Initialised from localStorage after mount.
+  const [pushOptIn, setPushOptInState] = useState<'yes' | 'no' | null>(null);
   useEffect(() => {
     // Install the Google OAuth bridge for the public server-flow script.
     window.__velocityGoogleOAuth = {
@@ -93,6 +165,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
       const disc = localStorage.getItem(LS_DISCONNECTED);
       if (prov && !disc) setEmailUser((cur) => cur ?? { provider: prov as ProviderKey });
     } catch { /* noop */ }
+    setPushOptInState(getContactPushOptIn());
     setReady(true);
   }, []);
   const [open, setOpen] = useState(false);
@@ -102,8 +175,13 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   const triggerSpin = () => {
     setJustConnected(true);
     if (spinTimerRef.current) clearTimeout(spinTimerRef.current);
-    spinTimerRef.current = setTimeout(() => setJustConnected(false), 3300);
+    spinTimerRef.current = setTimeout(() => setJustConnected(false), SPIN_MS);
   };
+  // Abort an in-flight spin — used when an optimistic restore fails, so the
+  // avatar doesn't keep spinning (and no result toast follows) for a connection
+  // that isn't there.
+  const stopSpin = () => { if (spinTimerRef.current) { clearTimeout(spinTimerRef.current); spinTimerRef.current = null; } setJustConnected(false); };
+  emailUserRef.current = emailUser;
   const prevTokenRef = useRef(token);
 
   useEffect(() => {
@@ -112,11 +190,33 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     if (!prevToken && token && localStorage.getItem(LS_PROVIDER) && !localStorage.getItem(LS_DISCONNECTED)) {
       triggerSpin();
     }
-    if (!token) return;
+    if (!token) {
+      // Login session genuinely lost (was logged in, now not — e.g. logout or
+      // an unauthenticated session). Disconnect the provider IN MEMORY so the
+      // UI and pushes match reality: no login → no dot → no push (the dot never
+      // lies). LS_PROVIDER is kept so the connection silently restores on the
+      // next login (ep.init re-reads the still-valid provider session); we do
+      // NOT set LS_DISCONNECTED — that's reserved for an explicit user disconnect.
+      if (prevToken) setEmailUser(null);
+      // No session → no restore has settled for it. Re-arm so the next login
+      // awaits its own ep.init() before the Connect modal can decide.
+      setRestoreSettled(false);
+      return;
+    }
     let cancelled = false;
     (async () => {
       try {
-        const ep = getEP();
+        // window.emailProvider is injected by an afterInteractive <Script>, so
+        // on a fresh load getEP() can still be undefined when this effect first
+        // runs. Poll for it (up to ~6s) so the session actually restores —
+        // otherwise the avatar is stuck on the optimistic "Connected" with no
+        // account (no email on hover, and a stale pill when truly disconnected).
+        let ep = getEP();
+        for (let i = 0; !ep && i < 40; i++) {
+          await new Promise((r) => setTimeout(r, 150));
+          if (cancelled) return;
+          ep = getEP();
+        }
         const acct = await ep?.init?.();
         if (cancelled) return;
         if (acct && acct.provider && !localStorage.getItem(LS_DISCONNECTED)) {
@@ -127,6 +227,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
           try { localStorage.removeItem(LS_PROVIDER); } catch { /* noop */ }
         }
       } catch { /* libs may still be loading — leave the optimistic state */ }
+      finally { if (!cancelled) setRestoreSettled(true); }
     })();
     try {
       const prov = localStorage.getItem(LS_PROVIDER);
@@ -139,6 +240,75 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     } catch { /* noop */ }
     return () => { cancelled = true; };
   }, [token]);
+
+  // On-connect trigger: kick the app-wide background sync whenever a provider
+  // is connected (fresh connect OR optimistic restore) AND we have an auth
+  // session. Keyed on `token` as well as the provider string so a fresh LOGIN
+  // re-fires even when the provider is unchanged from the persisted/optimistic
+  // value — without the token dep the sync only ran on a full page load, never
+  // on a client-side login (the pill wouldn't reappear after re-login). The ref
+  // dedupes per connected provider so a periodic access-token refresh doesn't
+  // re-trigger; logout (token cleared) resets it so the next login fires again.
+  const kickedProviderRef = useRef<string>('');
+  useEffect(() => {
+    if (!token) { kickedProviderRef.current = ''; if (kickTimerRef.current) { clearTimeout(kickTimerRef.current); kickTimerRef.current = null; } return; }
+    const provider = emailUser?.provider;
+    // Disconnected → reset the dedupe so a RECONNECT (within the same login)
+    // re-kicks the sync. Without this, disconnect→reconnect was blocked by the
+    // stale "gmail" guard, so the on-connect sync (and the consent modal) never
+    // fired again. ALSO: the optimistic-restore-failed case — we spun + scheduled
+    // a sync against the persisted provider, then ep.init() came back empty and
+    // nulled emailUser. Cancel the pending kick and stop the spin so we don't
+    // show a spin + result toast for a connection that never came up (the
+    // Connect modal opens instead, once the spin is cleared).
+    if (!provider) {
+      kickedProviderRef.current = '';
+      if (kickTimerRef.current) { clearTimeout(kickTimerRef.current); kickTimerRef.current = null; }
+      stopSpin();
+      return;
+    }
+    if (kickedProviderRef.current === provider) return;
+    kickedProviderRef.current = provider;
+    // Spin the avatar at the "we're connecting you" moment, THEN sync. The
+    // token-effect spin above only fires for a client-side login (token null →
+    // value within one mount); a full-reload login has the token already set at
+    // mount, so this guarantees the spin still plays on every connect/restore.
+    triggerSpin();
+    // Hold the sync (and its toast) until the spin finishes + the connected dot
+    // settles, so the two don't display at the same time. Stored so a failed
+    // restore (above) can cancel it; kickContactSync also re-checks the live
+    // connection at fire time as a backstop.
+    kickTimerRef.current = setTimeout(() => kickContactSync(provider), SPIN_MS);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emailUser?.provider, token]);
+
+  // Background refresh scheduler — keeps data current while connected, with a
+  // per-source cadence tuned to cost: email is cheap + time-sensitive (90s),
+  // calendar moderate (5 min), contacts heaviest/full-pull (10 min). Ticks are
+  // skipped while the tab is hidden (no wasted polling / quota in the
+  // background) and coalesced (the runners no-op if one is already in flight).
+  // These runs are QUIET in the pill — a toast only appears if something
+  // actually changed or errored. Returning to the tab refreshes email at once.
+  useEffect(() => {
+    if (!token || !emailUser?.provider) return;
+    const key = emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail';
+    const tickEmail = () => { if (typeof document !== 'undefined' && document.hidden) return; runEmailSync(true).catch(() => {}); };
+    const tickCalendar = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      runCalendarSync(true).then((r) => { if (r && (r.imported || r.updated)) { queryClient.invalidateQueries({ queryKey: ['activities'] }); queryClient.invalidateQueries({ queryKey: ['calendar'] }); } }).catch(() => {});
+    };
+    const tickContacts = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      runContactSync({ providerKey: key, background: true }).then((r) => { if (r && (r.pulledEdits || r.linked || r.pushed)) queryClient.invalidateQueries({ queryKey: ['contacts'] }); }).catch(() => {});
+    };
+    const eId = setInterval(tickEmail, 90 * 1000);
+    const cId = setInterval(tickCalendar, 5 * 60 * 1000);
+    const kId = setInterval(tickContacts, 10 * 60 * 1000);
+    const onVis = () => { if (!document.hidden) tickEmail(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { clearInterval(eId); clearInterval(cId); clearInterval(kId); document.removeEventListener('visibilitychange', onVis); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emailUser?.provider, token]);
 
   const connect = async (p: ProviderKey) => {
     const ep = getEP();
@@ -169,10 +339,44 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
 
   const openConnect = () => setOpen(true);
 
+  // Manual "Sync Now" (avatar menu) — runs a loud, immediate full sync so the
+  // toast always shows the outcome (unlike the quiet background polls). When no
+  // provider is connected, there's nothing to sync — open the Connect modal so
+  // the click has an obvious result instead of silently doing nothing.
+  const syncNow = () => { if (emailUser?.provider) kickContactSync(emailUser.provider); else openConnect(); };
+
+  // The single source of truth for contact-push consent. Turning it ON pushes
+  // any pending contacts immediately; OFF stops all pushing (instant + bulk).
+  const contactSyncOn = pushOptIn === 'yes';
+  const setContactSyncOn = (on: boolean) => {
+    setContactPushOptIn(on ? 'yes' : 'no');
+    setPushOptInState(on ? 'yes' : 'no');
+    setPushPrompt(null);
+    if (on && emailUser?.provider) kickContactSync(emailUser.provider);
+  };
+  // Open the consent modal. Used to (re)turn-on pushing — the toggle routes
+  // through here so enabling ALWAYS asks for consent (count may be 0 = enabling
+  // for future adds). Only the modal's Yes actually flips consent on + pushes.
+  const promptContactSync = (count: number) => setPushPrompt({ count: Math.max(0, count) });
+
   return (
-    <Ctx.Provider value={{ emailUser, ready, connecting, justConnected, connect, disconnect, openConnect }}>
+    <Ctx.Provider value={{ emailUser, ready, restoreSettled, connecting, justConnected, connect, disconnect, openConnect, syncNow, contactSyncOn, setContactSyncOn, promptContactSync }}>
       {children}
       {open && <ConnectProviderModal onClose={() => setOpen(false)} onConnect={connect} />}
+      {pushPrompt && (
+        // Shown even when DISCONNECTED — the Sync Contacts toggle is always
+        // clickable so the user can set the auto-create preference ahead of
+        // connecting (it's applied on the next connect). Label defaults to
+        // Google when no provider is connected, matching Contacts.tsx.
+        <ContactPushOptInModal
+          count={pushPrompt.count}
+          providerLabel={emailUser?.provider === 'microsoft365' ? 'Microsoft 365' : 'Google'}
+          onYes={() => setContactSyncOn(true)}
+          onNo={() => setContactSyncOn(false)}
+          onClose={() => setPushPrompt(null)}
+        />
+      )}
+      <SyncStatusToast justConnected={justConnected} />
     </Ctx.Provider>
   );
 }

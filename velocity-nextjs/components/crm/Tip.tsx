@@ -49,6 +49,10 @@ export default function Tip({
   const _arrowBg = arrowBg || '#fff';
   const _arrowBorder = arrowBorder || '#d4d4e8';
   const _gap = typeof gap === 'number' ? gap : 8;
+  // Consistent tip sizing: a longer (sentence-length) tip reads a hair larger
+  // and wraps inside a wider box with BALANCED lines (no widow word alone on the
+  // last line); short tips stay compact + single-line. Explicit tipStyle wins.
+  const longText = typeof text === 'string' && text.length > 48;
   const [show, setShow] = useState(false);
   const enterT = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hideT  = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -125,11 +129,15 @@ export default function Tip({
       : align === 'left'
         ? { left: arrowOffset != null ? arrowOffset : 6 }
         : { left: arrowDelta ? `calc(50% ${arrowDelta < 0 ? '-' : '+'} ${Math.abs(arrowDelta)}px)` : '50%', transform: 'translateX(-50%)' };
+    const longStyle: CSSProperties = longText
+      ? ({ fontSize: 12, lineHeight: 1.5, maxWidth: 320, whiteSpace: 'normal', textWrap: 'balance', textAlign: 'left' } as CSSProperties)
+      : {};
     return (
       <div style={{
         position: 'relative', background: '#fff', border: '1px solid #d4d4e8',
-        borderRadius: 4, padding: '5px 10px', fontSize: 11, fontWeight: 400,
+        borderRadius: 4, padding: longText ? '7px 12px' : '5px 10px', fontSize: 11, fontWeight: 400,
         color: '#94a3b8', boxShadow: '0 2px 8px rgba(0,0,0,.08)', lineHeight: 1.3,
+        ...longStyle,
         ...(tipStyle || {}),
       }}>
         {text}
@@ -159,17 +167,17 @@ export default function Tip({
           position: 'absolute',
           ...(above ? { bottom: '100%', marginBottom: _gap } : { top: '100%', marginTop: _gap }),
           ...hPos,
-          whiteSpace: 'nowrap', pointerEvents: 'none', zIndex: 9999,
+          whiteSpace: (tipStyle && tipStyle.whiteSpace) ? tipStyle.whiteSpace : (longText ? 'normal' : 'nowrap'), pointerEvents: 'none', zIndex: 9999,
         }}>{renderTip()}</div>
       )}
       {show && portal && portalPos && (() => {
         // Clamp the centered position so a wide tip near the right/left
         // edge doesn't render off-screen. Assumes tipStyle.maxWidth (or
         // 240 fallback); 8px viewport padding on each side.
-        const tipMaxW = measuredW ?? ((tipStyle && (tipStyle.maxWidth as number)) || 240);
+        const tipMaxW = measuredW ?? ((tipStyle && (tipStyle.maxWidth as number)) || (longText ? 320 : 240));
         const halfW = (tipMaxW as number) / 2 + 8;
         const clampedX = Math.max(halfW, Math.min(portalPos.centerX, window.innerWidth - halfW));
-        const wrapWS = (tipStyle && tipStyle.whiteSpace) ? tipStyle.whiteSpace : 'nowrap';
+        const wrapWS = (tipStyle && tipStyle.whiteSpace) ? tipStyle.whiteSpace : (longText ? 'normal' : 'nowrap');
         // If a centered tip got clamped sideways, shift the arrow back toward
         // the real anchor so the pointer stays over it. Keep the arrow inside
         // the tip body (>=12px from each edge so it clears the rounded corner).

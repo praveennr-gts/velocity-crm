@@ -25,7 +25,7 @@ interface ContactEmailish {
   people?: Array<{ email?: string | null }> | null;
 }
 
-function readDismissed(): Set<string> {
+export function readDismissed(): Set<string> {
   try { return new Set(JSON.parse(localStorage.getItem(DISMISSED_KEY) || '[]') as string[]); }
   catch { return new Set(); }
 }

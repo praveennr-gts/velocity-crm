@@ -48,7 +48,8 @@ function gmailRefreshTokenSilent() {
       resolve(resp.access_token);
     };
     try {
-      gmailTokenClient.requestAccessToken({ prompt: "" });
+      // Silent (hidden-iframe) refresh — no popup. See gmailSilentRefresh.
+      gmailTokenClient.requestAccessToken({ prompt: "none" });
     } catch (e) {
       if (!settled) { settled = true; clearTimeout(safety); resolve(null); }
     }
@@ -194,6 +195,10 @@ async function initGmail() {
       // browser, reopen, instantly connected" work within the 1-hour token
       // window. After expiry we try silent re-auth, then fall back to modal.
       if (cachedExpiry > Date.now() + 60_000) {
+        // If the cached label lacks the email (e.g. connected on a client
+        // without Gmail scope), resolve it via the always-granted userinfo
+        // endpoint so the avatar menu can show the address on restore.
+        if (!gmailAccount || !gmailAccount.email) { try { await gmailServerFetchAccount(); } catch (e) { /* best-effort */ } }
         return gmailAccount;
       }
       // Token expired (or close to it) — try silent re-auth.
@@ -253,10 +258,12 @@ async function gmailSilentRefresh() {
         },
         error_callback: () => { if (!settled) { settled = true; clearTimeout(safety); resolve(null); } }
       });
-      // prompt:"" tells GIS to attempt a silent token grant. If the user
-      // hasn't previously authorized OR is signed out of Google, the call
-      // returns an error and we resolve null without showing UI.
-      client.requestAccessToken({ prompt: "" });
+      // prompt:"none" forces a SILENT token grant via a hidden iframe — no
+      // popup. If the user hasn't authorized or is signed out of Google, GIS
+      // fires error_callback and we resolve null (no UI flash); the app then
+      // falls back to an explicit, user-initiated reconnect. ("" would let GIS
+      // pop the account chooser — the modal that flashed on login.)
+      client.requestAccessToken({ prompt: "none" });
     } catch (e) { if (!settled) { settled = true; clearTimeout(safety); resolve(null); } }
   });
 }
@@ -813,6 +820,43 @@ async function gmailSearchContacts(query) {
   } catch (e) {
     console.error("[Google Contacts Search] Error:", e);
     return { contacts: [] };
+  }
+}
+
+// Fetch specific contacts by their People API resourceNames. Used by the
+// Dismissed view to show contacts the incremental sync pull won't re-return
+// (e.g. a CRM-deleted-but-still-at-Google contact that's on the blocklist).
+// Uses people:batchGet (max 200 resourceNames per request), chunked.
+// Returns { contacts: Contact[] } in the same shape as gmailFetchContacts.
+async function gmailGetContactsByResourceNames(resourceNames = []) {
+  if (!gmailAccessToken || !resourceNames.length) return { contacts: [] };
+  const PERSON_FIELDS = "names,phoneNumbers,emailAddresses,organizations,addresses,birthdays,urls,metadata";
+  // Only People API resourceNames are batchGet-able; ignore any non-"people/" ids.
+  const valid = resourceNames.filter((rn) => typeof rn === "string" && rn.indexOf("people/") === 0);
+  const out = [];
+  try {
+    for (let i = 0; i < valid.length; i += 200) {
+      const chunk = valid.slice(i, i + 200);
+      const params = new URLSearchParams({ personFields: PERSON_FIELDS });
+      chunk.forEach((rn) => params.append("resourceNames", rn));
+      const data = await withGoogleAuthRetry(async () => {
+        const r = await fetch(
+          GMAIL_PEOPLE_BASE + "/people:batchGet?" + params.toString(),
+          { headers: { Authorization: "Bearer " + gmailAccessToken } }
+        );
+        if (!r.ok) { const e = new Error("batchGet failed"); e.status = r.status; throw e; }
+        return r.json();
+      });
+      for (const item of (data.responses || [])) {
+        // Entries Google can't return (deleted at provider, no access) have no
+        // person — skip them silently.
+        if (item.person) { const m = _gmailMapPersonToContact(item.person); if (m) out.push(m); }
+      }
+    }
+    return { contacts: out };
+  } catch (e) {
+    console.error("[Google Contacts batchGet] Error:", e);
+    return { contacts: out };
   }
 }
 

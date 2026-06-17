@@ -1,7 +1,7 @@
 ﻿"use client";
 import { useState, useRef, useEffect } from 'react';
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { signOut } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/store/crm-auth';
 import { useProvider } from '@/store/provider';
@@ -62,7 +62,17 @@ export default function TopNav() {
   const pathname = usePathname();
   const _searchParams = useSearchParams();
   const search = _searchParams.toString() ? "?" + _searchParams.toString() : "";
-  const user = useAuth((s) => s.user);
+  const storeUser = useAuth((s) => s.user);
+  // Fall back to the NextAuth session for identity. The session is seeded
+  // server-side (SessionProvider session={authSession}), so it's present during
+  // SSR and the first client paint — whereas the persisted Zustand store is
+  // empty until localStorage rehydrates after hydration. Gating the header on
+  // the store alone briefly hid it on refresh (the flash). With the session
+  // fallback the header renders immediately and upgrades to the richer store
+  // user once it rehydrates.
+  const { data: session } = useSession();
+  const su = session?.user as { name?: string; roleName?: string } | undefined;
+  const user = storeUser ?? (su ? { name: su.name || '', roleName: su.roleName } : null);
   const queryClient = useQueryClient();
   const [hovered, setHovered] = useState<string | null>(null);
   const [userOpen, setUserOpen] = useState(false);
@@ -80,7 +90,7 @@ export default function TopNav() {
     // The overlay animates in via CSS (.vel-logout-* classes); after it has
     // played, hand off to signOut() which redirects to /login (covered the
     // whole time). setTimeout — not rAF — so it still fires if the tab blurs.
-    const t = setTimeout(() => { signOut({ callbackUrl: '/login' }); }, 1300);
+    const t = setTimeout(() => { signOut({ callbackUrl: '/login' }); }, 1150);
     return () => clearTimeout(t);
   }, [signingOut]);
   const userCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -88,11 +98,12 @@ export default function TopNav() {
   const closeUserMenuSoon = () => { if (userCloseTimer.current) clearTimeout(userCloseTimer.current); userCloseTimer.current = setTimeout(() => setUserOpen(false), 160); };
 
   // Provider connection state — from the shared ProviderProvider context.
-  const { emailUser, justConnected, connecting, connect, openConnect } = useProvider();
+  const { emailUser, justConnected, connecting, connect, openConnect, syncNow } = useProvider();
 
   // Guard: hide nav on login page and before session loads
   if (!user || pathname === "/login") return null;
 
+  // Declared here (before the coordinator early-return below, which uses it).
   const initials = (user?.name || 'TA').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
 
   // Coordinator view — stripped-down nav with only MLS Integration + user menu
@@ -283,9 +294,12 @@ export default function TopNav() {
                   <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
                     {emailUser.provider === 'gmail' ? GMAIL_IC : M365_IC}
                   </span>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, ...(connHover && emailUser.username ? { fontSize: 11, fontWeight: 400, color: emailUser.warning ? '#f59e0b' : '#fff' } : {}) }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, ...(connHover && emailUser.username ? { fontSize: 11, fontWeight: 400, color: emailUser.warning ? '#f59e0b' : '#F4BD58' } : {}) }}>
                     {connHover && emailUser.username ? emailUser.username : 'Connected'}
                   </span>
+                </div>
+                <div className="tn-dd-item" onClick={() => { setUserOpen(false); syncNow(); }} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Ic name="Sync" size={14} /><span>Sync Now</span>
                 </div>
               </>
             ) : (
@@ -319,23 +333,19 @@ export default function TopNav() {
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18,
           }}
         >
-          <div className="vel-logout-stage">
-            {/* Brand atom rebuilt as SVG so each ring lives independently —
-                three orbital ellipses, each its own brand colour + spin
-                (see .vel-atom rules in globals.css). Tweak rx/ry for ring
-                shape and the stroke colours to taste. */}
-            <svg className="vel-atom" width="120" height="120" viewBox="0 0 120 120" fill="none">
-              <g className="vr vr1"><ellipse cx="60" cy="60" rx="52" ry="20" stroke="#5ad1f0" strokeWidth="5" /></g>
-              <g className="vr vr2"><ellipse cx="60" cy="60" rx="52" ry="20" stroke="#2f9fe0" strokeWidth="5" /></g>
-              <g className="vr vr3"><ellipse cx="60" cy="60" rx="52" ry="20" stroke="#2767b8" strokeWidth="5" /></g>
-              <circle className="vnuc" cx="60" cy="60" r="7" fill="#bfefff" />
-            </svg>
-            <div style={{ color: '#cbd5e1', fontSize: 17, fontWeight: 600, letterSpacing: '.2em', paddingLeft: '.2em' }}>
-              DIGITAL MARKETING SUITE
-            </div>
-          </div>
-          <div className="vel-logout-caption" style={{ color: '#94a3b8', fontSize: 13, fontWeight: 500, letterSpacing: '.02em' }}>
-            Signing you out…
+          {/* Just the atom mark, no text — it's a quick sign-out. The brand PNG
+              bakes in the "DIGITAL MARKETING SUITE" wordmark, so we crop to the
+              atom: a pixel scan showed the atom spans the left 1.5–22.7% of the
+              image and the wordmark starts at 26.3%, so this 24%-wide
+              overflow-hidden window shows the atom alone (no text bleed, no clip).
+              Width is ~24% of the rendered image width (height 100 → ~482px wide
+              → 116px). Gentle fade/scale/enlarge via .vel-logout-stage. */}
+          <div className="vel-logout-stage" style={{ width: 116, height: 100, overflow: 'hidden' }}>
+            {/* maxWidth:'none' is required: a global `img{max-width:100%}` reset
+                otherwise squishes the whole logo into the 116px box (showing the
+                text). With natural width (~482px), overflow:hidden crops to the
+                atom. */}
+            <img src="/gabriels_logowhite.png" alt="" style={{ height: 100, width: 'auto', maxWidth: 'none', display: 'block' }} />
           </div>
         </div>
       )}

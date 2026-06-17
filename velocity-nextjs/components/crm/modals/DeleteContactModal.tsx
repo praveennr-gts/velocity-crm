@@ -13,6 +13,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Ic } from '../Ic';
+import Tip from '../Tip';
 import { TXT, TXTSUB, TXTNAME } from '@/lib/crm/constants';
 
 export interface DcPerson {
@@ -54,7 +55,10 @@ export default function DeleteContactModal({ contact, person, onClose, onConfirm
   const [newPrimaryId, setNewPrimaryId] = useState<string | null>(initialOthers.length === 1 ? initialOthers[0].id : null);
   const [primaryMenuOpen, setPrimaryMenuOpen] = useState(false);
   const primaryMenuRef = useRef<HTMLDivElement | null>(null);
-  const [alsoDelRemote, setAlsoDelRemote] = useState<boolean>(() => { try { return localStorage.getItem('alsoDelRemote') === '1'; } catch { return false; } });
+  // Default CHECKED (then persists the last choice): deleting in the CRM usually
+  // means deleting in the provider too, and forcing a re-check each time is
+  // friction + error-prone. A user who unchecks it keeps it unchecked next time.
+  const [alsoDelRemote, setAlsoDelRemote] = useState<boolean>(() => { try { const v = localStorage.getItem('alsoDelRemote'); return v === null ? true : v === '1'; } catch { return true; } });
   const toggleAlsoDelRemote = () => { setAlsoDelRemote((v) => { const n = !v; try { localStorage.setItem('alsoDelRemote', n ? '1' : '0'); } catch { /* ignore */ } return n; }); };
   const ep = (typeof window !== 'undefined' ? (window as unknown as { emailProvider?: { providerLabel?: () => string } }).emailProvider : undefined);
   const providerName = (ep && ep.providerLabel && ep.providerLabel()) || 'Google';
@@ -130,11 +134,32 @@ export default function DeleteContactModal({ contact, person, onClose, onConfirm
             );
           })()}
           {showRemoteOpt && (
-            <div style={{ marginTop: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, cursor: 'pointer', userSelect: 'none' }} onClick={toggleAlsoDelRemote}>
-              <div style={{ width: 16, height: 16, borderRadius: 3, border: '1.5px solid #cbd5e1', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                {alsoDelRemote && <Ic name="Check" size={10} strokeWidth={3.5} style={{ color: 'var(--danger)' }} />}
+            <div style={{ marginTop: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+              {/* Checked (default) = standard checkbox, no nag. UNCHECKED = amber
+                  border + an info tip warning the contact will only be Dismissed
+                  (kept in the provider). */}
+              {/* Relative group keeps box+label centered & fixed; the info badge
+                  is positioned ABSOLUTELY to its right so showing/hiding it on
+                  toggle never shifts the box/label. */}
+              <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+                <div onClick={toggleAlsoDelRemote} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', userSelect: 'none' }}>
+                  <div style={{ width: 16, height: 16, borderRadius: 3, border: '1.5px solid ' + (alsoDelRemote ? '#cbd5e1' : '#f59e0b'), background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {alsoDelRemote && <Ic name="Check" size={10} strokeWidth={3.5} style={{ color: 'var(--danger)' }} />}
+                  </div>
+                  <span style={{ fontSize: 12, color: '#64748b', fontWeight: 500 }}>Also Delete in {providerName}</span>
+                </div>
+                {!alsoDelRemote && (
+                  <div style={{ position: 'absolute', left: '100%', top: '50%', transform: 'translateY(-50%)', marginLeft: 8 }}>
+                    <Tip
+                      pos="top" portal persistent
+                      text={`Leave this unchecked and the contact is only Dismissed — hidden from the CRM's Synced Contacts but kept in ${providerName} (restore it anytime from Dismissed). Check it to remove the contact from both the CRM and ${providerName}.`}
+                    >
+                      {/* Same "i" badge as the Sync-title info icon, in amber. */}
+                      <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 17, height: 17, borderRadius: '50%', background: '#f59e0b', color: '#fff', cursor: 'pointer', fontSize: 11, fontWeight: 700, fontFamily: "'Times New Roman', Georgia, serif", lineHeight: 1, fontStyle: 'italic', userSelect: 'none', paddingTop: 1, boxSizing: 'border-box', transition: 'background .15s' }} onMouseEnter={(e) => { e.currentTarget.style.background = '#d97706'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#f59e0b'; }}>i</span>
+                    </Tip>
+                  </div>
+                )}
               </div>
-              <span style={{ fontSize: 12, color: '#64748b', fontWeight: 500 }}>Also Delete in {providerName}</span>
             </div>
           )}
         </div>

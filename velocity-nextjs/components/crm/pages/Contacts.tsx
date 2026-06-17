@@ -68,8 +68,9 @@ import { fmtD, daysSince, snapScore } from '@/lib/crm/helpers';
 import { useDrop } from '@/lib/crm/useDrop';
 import { vApi, vDotnetApi } from '@/lib/crm/client';
 import { pushActivityCreate, type CalActivityish } from '@/lib/crm/calendarSync';
-import { useProvider } from '@/store/provider';
-import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_SYNC_CONTACTS, SEED_DISMISSED_CONTACTS } from '@/lib/crm/seedData';
+import { runContactSync, getContactPushOptIn } from '@/lib/crm/contactSync';
+import { useProvider, SPIN_MS } from '@/store/provider';
+import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_SYNC_CONTACTS, SEED_DISMISSED_CONTACTS, isDemoMode } from '@/lib/crm/seedData';
 import type { ContactRow, ActivityMap, ActivityRow } from '@/components/crm/dashboard/ScheduleSection';
 
 type ActionKey = 'call' | 'tour' | 'meeting' | 'sms' | 'task';
@@ -311,6 +312,17 @@ export default function Contacts() {
   // means the OAuth app lacks the Contacts write scope.
   const pushNewContactToProvider = async (crmId: string, person: Record<string, unknown>) => {
     if (!emailUser || emailUser.provider !== 'gmail' || !crmId) return;
+    // Creating a contact in the user's Google needs their consent. Until they
+    // opt in we never push silently — prompt the first time (undecided), and
+    // respect a prior "Not now". Once on, this pushes instantly as before.
+    const optIn = getContactPushOptIn();
+    if (optIn !== 'yes') {
+      if (optIn === null) {
+        const pending = (contacts as Array<{ resourceName?: string }>).filter((c) => !c.resourceName).length;
+        promptContactSync(Math.max(1, pending));
+      }
+      return;
+    }
     const ep = (window as unknown as { emailProvider?: { createContact?: (o: Record<string, unknown>) => Promise<{ resourceName?: string; id?: string }> } }).emailProvider;
     if (!ep?.createContact) return;
     try {
@@ -545,9 +557,18 @@ export default function Contacts() {
       if (r.action === 'deleteContact') {
         setDeletedIds((p) => new Set(p).add(r.contactId));
         setToastMsg('Contact Deleted');
+        const rn = ((contacts as Array<Record<string, unknown>>).find((c) => c.id === r.contactId))?.resourceName as string | undefined;
         if (r.alsoDeleteRemote) {
-          const rn = ((contacts as Array<Record<string, unknown>>).find((c) => c.id === r.contactId))?.resourceName as string | undefined;
+          // "Also delete from Google" → remove it at the provider too; gone in
+          // both places, not recoverable.
           deleteFromProvider(rn);
+        } else if (rn && emailUser) {
+          // CRM-only delete of a synced contact → blocklist it so it stays out
+          // of the Synced column and is recoverable from the Dismissed view
+          // (Model B). It still lives at the provider; Restore re-pulls it by
+          // resourceName.
+          const providerKey = emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail';
+          vApi.addDismissed(providerKey, rn).catch(() => {});
         }
         await vApi.deleteContact(r.contactId);
         refresh();
@@ -583,13 +604,16 @@ export default function Contacts() {
   // ── Sync view orchestration ────────────────────────────────
   // Provider state from the shared ProviderProvider context (same instance as
   // TopNav). This is the single source of truth for connection status.
-  const { emailUser, ready: providerReady, disconnect, openConnect, connect } = useProvider();
+  const { emailUser, restoreSettled, disconnect, openConnect, connect, promptContactSync, contactSyncOn, setContactSyncOn, justConnected } = useProvider();
   const providerLabel = emailUser?.provider === 'microsoft365' ? 'Microsoft 365' : 'Google';
-  // Open the Connect modal when arriving at the Sync view while disconnected.
-  // Wait for the provider's connection state to settle (providerReady) before
-  // judging "not connected" — emailUser starts null for SSR safety, so without
-  // this gate the modal pops on first render even when you're connected.
-  useEffect(() => { if (view === 'sync' && providerReady && !emailUser) openConnect(); }, [view, providerReady, emailUser]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Open the Connect modal when arriving at the Sync view while disconnected —
+  // but ONLY once the async provider-restore has SETTLED (restoreSettled) and
+  // we're not mid-connect (justConnected spin). On refresh a valid server
+  // session reconnects silently a beat after mount; gating on `ready` alone
+  // popped the modal at mount with the spin + sync running behind it. Now: if
+  // auto-connect succeeds the modal never shows; if it genuinely fails, the
+  // modal opens once the attempt is over.
+  useEffect(() => { if (view === 'sync' && restoreSettled && !emailUser && !justConnected) openConnect(); }, [view, restoreSettled, emailUser, justConnected]); // eslint-disable-line react-hooks/exhaustive-deps
   // SSR-safe default; the persisted mode is read AFTER mount (below), not in
   // the initializer. Reading localStorage during render makes the server output
   // ('quick') differ from the client (the stored mode), which hydration-
@@ -613,9 +637,28 @@ export default function Contacts() {
   const [syncSearch, setSyncSearch] = useState('');
   const [showDismissed, setShowDismissed] = useState(false);
   const toggleDismissed = () => setShowDismissed((v) => !v);
-  // Start empty when connected (live pull fills the rail); show demo seed when not connected.
-  const [syncSeed, setSyncSeed] = useState<SyncContact[]>(() => emailUser ? [] : SEED_SYNC_CONTACTS);
-  const [dismissedSeed, setDismissedSeed] = useState<SyncContact[]>(() => emailUser ? [] : SEED_DISMISSED_CONTACTS);
+  // SSR-safe: start empty (reading isDemoMode()/window in a useState initializer
+  // would hydration-mismatch). When connected, the live full pull fills the rail.
+  // Demo placeholder contacts are applied post-mount below and ONLY in demo mode
+  // (?demo=1) — so a real disconnected user sees an empty board + the Connect
+  // prompt, not fake cards that vanish on connect.
+  const [syncSeed, setSyncSeed] = useState<SyncContact[]>([]);
+  const [dismissedSeed, setDismissedSeed] = useState<SyncContact[]>([]);
+  // React to connect/disconnect (and run once post-mount, SSR-safe):
+  //  • connected → leave the rail to the live full pull (doSyncContacts).
+  //  • disconnected + demo mode → show demo placeholder cards (sales/screens).
+  //  • disconnected + real → CLEAR — provider-sourced cards must not linger
+  //    after disconnect (was the bug: the 56 stayed visible when disconnected).
+  useEffect(() => {
+    if (emailUser) return;
+    if (isDemoMode()) {
+      setSyncSeed((p) => (p.length ? p : SEED_SYNC_CONTACTS));
+      setDismissedSeed((p) => (p.length ? p : SEED_DISMISSED_CONTACTS));
+    } else {
+      setSyncSeed([]);
+      setDismissedSeed([]);
+    }
+  }, [emailUser]);
   const [importedSync, setImportedSync] = useState<SyncContact[]>([]);
   const [draftImport, setDraftImport] = useState<SyncContact | null>(null);
   const draftImportRef = useRef<SyncContact | null>(null);
@@ -741,138 +784,83 @@ export default function Contacts() {
   useEffect(() => { syncPulledRef.current = false; }, [emailUser]);
 
   const doSyncContacts = async (manual = false) => {
-    const ep = (window as unknown as { emailProvider?: {
-      fetchContacts?: (o: { pageSize?: number }) => Promise<{ contacts?: SyncContact[] }>;
-      isConnected?: () => boolean;
-      init?: () => Promise<unknown> | unknown;
-    } }).emailProvider;
-    if (!emailUser || !ep?.fetchContacts) return;
+    // Not connected: a manual click (the toolbar "Sync Now") should open the
+    // Connect modal so the action has an obvious result; background/auto calls
+    // just bail.
+    if (!emailUser) { if (manual) openConnect(); return; }
+    const providerKey = (emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail') as string;
+    // Background data sync (pull + edit-pull + CRM→provider reconcile) lives in
+    // lib/crm/contactSync so the SAME path runs app-wide on connect (provider.tsx).
+    // The lib self-fetches the REAL CRM set (never the seed fallback) and
+    // coalesces concurrent runs, so the on-connect run and this one can't
+    // double-create. We use the returned `pulled` for the review column below.
+    let result;
     try {
-      if (ep.isConnected && !ep.isConnected()) {
-        const restored = ep.init ? await ep.init() : null;
-        if (!restored) { if (manual) openConnect(); return; }
-      }
+      result = await runContactSync({ providerKey });
     } catch (e) {
-      console.error('[sync] silent reconnect failed', e);
-      if (manual) openConnect();
+      console.error('[sync] provider sync failed', e);
+      if (manual) setToastMsg('Sync failed — try reconnecting your provider');
       return;
     }
+    if (!result) { if (manual) openConnect(); return; }
+    const { pulled, pulledEdits, linked, pushed } = result;
+    if (pulledEdits || linked || pushed) refresh();
+
+    // ── Review column (UI only): provider contacts not yet in the CRM. ──
+    const emails = new Set<string>(); const phones = new Set<string>(); const rns = new Set<string>();
+    const addPhone = (v: unknown) => { if (v) phones.add(String(v)); };
+    (contacts as Array<Record<string, unknown>>).forEach((c) => {
+      const em = c.email as string | undefined; if (em) emails.add(em.toLowerCase());
+      addPhone(c.phone1); addPhone(c.phone2);
+      const rn = c.resourceName as string | undefined; if (rn) rns.add(rn);
+      ((c.people as Array<Record<string, unknown>> | undefined) || []).forEach((pp) => {
+        const pe = pp.email as string | undefined; if (pe) emails.add(pe.toLowerCase());
+        addPhone(pp.phone1); addPhone(pp.phone2);
+        const pr = pp.resourceName as string | undefined; if (pr) rns.add(pr);
+      });
+    });
+    const filtered = (pulled as unknown as SyncContact[]).filter((p) => {
+      if (p.resourceName && rns.has(p.resourceName)) return false;
+      if (p.email && emails.has(String(p.email).toLowerCase())) return false;
+      if (p.phone1 && phones.has(p.phone1)) return false;
+      const p2 = (p as { phone2?: string }).phone2;
+      if (p2 && phones.has(p2)) return false;
+      return true;
+    });
+    // Scalable dismissed split — bounded index-backed ANY() lookup on this page's IDs.
+    let serverDismissedIds = new Set<string>();
     try {
-      // Load stored syncToken for incremental pull (only changes since last sync).
-      const providerKey = (emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail') as string;
-      let storedSyncToken: string | undefined;
-      try {
-        const tokenRes = await vApi.getSyncToken(providerKey);
-        storedSyncToken = tokenRes?.data?.syncToken ?? undefined;
-      } catch { /* best-effort — fall back to full pull */ }
-
-      const res = await (ep as unknown as { fetchContacts: (o: { pageSize?: number; syncToken?: string }) => Promise<{ contacts?: SyncContact[]; deleted?: string[]; syncToken?: string }> })
-        .fetchContacts({ pageSize: 100, ...(storedSyncToken ? { syncToken: storedSyncToken } : {}) });
-      const pulled = (res?.contacts || []) as SyncContact[];
-
-      // Persist the new syncToken for next pull.
-      if (res?.syncToken) {
-        vApi.putSyncToken(providerKey, res.syncToken).catch(() => {});
+      const pageIds = filtered.map((p) => p.resourceName || p.id);
+      if (pageIds.length) {
+        const checkRes = await vApi.checkDismissed(providerKey, pageIds);
+        serverDismissedIds = new Set(checkRes?.dismissed || []);
       }
-
-      // Removed-at-provider (§9): an incremental pull returns provider-side
-      // deletions as resourceNames. We FLAG the linked CRM contact rather than
-      // deleting it — flag on the parent contact whether the deleted record is
-      // its own provider record or one of its sub-people's. Only fires when a
-      // syncToken was in play (a full sync has no deletions to report).
-      const deletedRns = new Set<string>((res?.deleted || []) as string[]);
-      if (storedSyncToken && deletedRns.size) {
-        let flagged = 0;
-        for (const c of (contacts as Array<Record<string, unknown>>)) {
-          if (c.providerRemovedAt) continue; // already flagged
-          const ownRn = c.resourceName as string | undefined;
-          const subHit = ((c.people as Array<Record<string, unknown>> | undefined) || [])
-            .some((pp) => { const r = pp.resourceName as string | undefined; return !!r && deletedRns.has(r); });
-          if ((ownRn && deletedRns.has(ownRn)) || subHit) {
-            try { await vApi.updateContact(c.id as string, { providerRemovedAt: new Date().toISOString() }); flagged++; }
-            catch (e) { console.error('[sync] flag removed-at-provider failed', e); }
-          }
-        }
-        if (flagged) {
-          refresh();
-          if (manual) setToastMsg(`${flagged} contact${flagged > 1 ? 's' : ''} flagged "removed at provider"`);
-        }
-      }
-      const emails = new Set<string>(); const phones = new Set<string>(); const rns = new Set<string>();
-      const addPhone = (v: unknown) => { if (v) phones.add(String(v)); };
-      (contacts as Array<Record<string, unknown>>).forEach((c) => {
-        const em = c.email as string | undefined; if (em) emails.add(em.toLowerCase());
-        addPhone(c.phone1); addPhone(c.phone2);
-        const rn = c.resourceName as string | undefined; if (rn) rns.add(rn);
-        ((c.people as Array<Record<string, unknown>> | undefined) || []).forEach((pp) => {
-          const pe = pp.email as string | undefined; if (pe) emails.add(pe.toLowerCase());
-          addPhone(pp.phone1); addPhone(pp.phone2);
-          const pr = pp.resourceName as string | undefined; if (pr) rns.add(pr);
-        });
-      });
-      const filtered = pulled.filter((p) => {
-        if (p.resourceName && rns.has(p.resourceName)) return false;
-        if (p.email && emails.has(String(p.email).toLowerCase())) return false;
-        if (p.phone1 && phones.has(p.phone1)) return false;
-        const p2 = (p as { phone2?: string }).phone2;
-        if (p2 && phones.has(p2)) return false;
-        return true;
-      });
-      // Separate dismissed from rail. Scalable: ask the backend only about
-      // THIS page's provider IDs (index-backed ANY() lookup) instead of
-      // pulling the agent's entire dismissal list — per-pull work stays
-      // bounded by the page size regardless of how large the blocklist grows.
-      let serverDismissedIds = new Set<string>();
-      try {
-        const pageIds = filtered.map((p) => p.resourceName || p.id);
-        if (pageIds.length) {
-          const checkRes = await vApi.checkDismissed(providerKey, pageIds);
-          serverDismissedIds = new Set(checkRes?.dismissed || []);
-        }
-      } catch { /* best-effort */ }
-      const notDismissed = filtered.filter((p) => !serverDismissedIds.has(p.resourceName || p.id));
-      const serverDismissed = filtered.filter((p) => serverDismissedIds.has(p.resourceName || p.id));
-      setSyncSeed(notDismissed);
-      if (serverDismissed.length > 0) {
-        setDismissedSeed(serverDismissed);
-        serverDismissed.forEach((c) => seenDismissedIdsRef.current.add(c.id));
-      }
-      // Provider → CRM edit pull (most-recent-wins on linked contacts).
-      const crmByRn = new Map<string, Record<string, unknown>>();
-      (contacts as Array<Record<string, unknown>>).forEach((c) => { const r = c.resourceName as string | undefined; if (r) crmByRn.set(r, c); });
-      let pulledEdits = 0;
-      for (const p of pulled) {
-        const rn = p.resourceName as string | undefined;
-        const crm = rn ? crmByRn.get(rn) : undefined;
-        if (!crm) continue;
-        const provTime = (p as { updatedAt?: string }).updatedAt ? new Date((p as { updatedAt?: string }).updatedAt as string).getTime() : 0;
-        const crmTime = (crm.updatedAt as string | undefined) ? new Date(crm.updatedAt as string).getTime() : 0;
-        if (!provTime || provTime <= crmTime) continue;
-        const pp = p as Record<string, unknown>;
-        try {
-          await vApi.updateContact(crm.id as string, {
-            name: pp.name as string, email: (pp.email as string) ?? null,
-            phone1: (pp.phone1 as string) ?? null, phone1Type: pp.phone1Type as string,
-            phone2: (pp.phone2 as string) ?? null, phone2Type: pp.phone2Type as string,
-            company: pp.company as string, title: pp.title as string,
-          });
-          pulledEdits++;
-        } catch (e) { console.error('[sync] pull-edit into CRM failed', e); }
-      }
-      if (pulledEdits) refresh();
-      if (manual) setToastMsg('Contacts up to date');
-    } catch (e) {
-      console.error('[sync] provider pull failed', e);
-      if (manual) setToastMsg('Sync failed — try reconnecting your provider');
+    } catch { /* best-effort */ }
+    const notDismissed = filtered.filter((p) => !serverDismissedIds.has(p.resourceName || p.id));
+    const serverDismissed = filtered.filter((p) => serverDismissedIds.has(p.resourceName || p.id));
+    setSyncSeed(notDismissed);
+    if (serverDismissed.length > 0) {
+      setDismissedSeed(serverDismissed);
+      serverDismissed.forEach((c) => seenDismissedIdsRef.current.add(c.id));
     }
+    // Sync status (syncing / synced / error) is shown globally by
+    // SyncStatusToast, driven by contactSync events — no page-local toast here.
   };
 
-  // Auto-pull once when arriving at Sync view while connected.
+  // Auto-pull once when arriving at Sync view while connected. On a FRESH
+  // connect (avatar still spinning) hold the pull until the spin finishes, so
+  // its toast doesn't overlap the spin — and so it coalesces with the delayed
+  // global on-connect sync. When merely navigating to the Sync view (already
+  // connected, not spinning), pull immediately.
   useEffect(() => {
     if (view === 'sync' && emailUser && !syncPulledRef.current) {
       syncPulledRef.current = true;
+      if (justConnected) { const t = setTimeout(() => doSyncContacts(), SPIN_MS); return () => clearTimeout(t); }
       doSyncContacts();
     }
+  // justConnected intentionally NOT a dep — read once when the pull is armed
+  // (on connect/arrival); adding it would let the spin-end re-run clear the
+  // scheduled pull before it fires.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, emailUser]);
 
@@ -883,6 +871,32 @@ export default function Contacts() {
     return () => clearInterval(id);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, emailUser]);
+
+  // Show Dismissed → load the agent's full blocklist and resolve each entry to
+  // its provider contact by resourceName. The incremental sync pull won't
+  // re-return these (no change at the provider), so without this a dismissed —
+  // or CRM-deleted-but-still-at-provider (Model B) — contact would never appear
+  // in the Dismissed view. Authoritative: replaces the seed with the fetched
+  // set when opened. Gmail-only (batchGet); best-effort.
+  useEffect(() => {
+    if (view !== 'sync' || !showDismissed || !emailUser) return;
+    let cancelled = false;
+    (async () => {
+      const providerKey = emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail';
+      try {
+        const res = await vApi.getDismissed(providerKey);
+        const ids = ((res?.data || []) as Array<{ providerId: string }>)
+          .map((d) => d.providerId)
+          .filter((x) => typeof x === 'string' && x.startsWith('people/'));
+        if (!ids.length) { if (!cancelled) setDismissedSeed([]); return; }
+        const ep = (window as unknown as { emailProvider?: { getContactsByResourceNames?: (rns: string[]) => Promise<{ contacts?: SyncContact[] }> } }).emailProvider;
+        const out = await ep?.getContactsByResourceNames?.(ids);
+        if (!cancelled && out?.contacts) setDismissedSeed(out.contacts as SyncContact[]);
+      } catch { /* best-effort — keep whatever's shown */ }
+    })();
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, showDismissed, emailUser]);
 
   const disSync = (id: string) => {
     const card = syncSeed.find((s) => s.id === id);
@@ -1258,6 +1272,22 @@ export default function Contacts() {
                 <span style={{ fontSize: 12, color: showDismissed ? 'var(--warning)' : TXT, whiteSpace: 'nowrap', fontWeight: 400 }}>{showDismissed ? 'Hide Dismissed' : 'Show Dismissed'}</span>
               </div>
             </div>
+          </div>
+          {/* Auto Create New Contacts consent control — ALWAYS shown on the Sync
+              view. Matches the "Show Dismissed" pattern: icon + ": Active /
+              Inactive" state (no switch). Filled user + indigo when Active;
+              outline user + amber when Inactive. Clicking toggles — turning ON
+              opens the consent modal (only its Yes flips it on); OFF is direct.
+              Sets the preference even when disconnected; applied on next connect. */}
+          <div className="fdd">
+            <Tip text={contactSyncOn ? `Deactivate Auto Creating New Contacts in ${providerLabel}` : `Activate Auto Creating New Contacts in ${providerLabel}`} pos="top" delay={350} persistent portal wrapStyle={{ display: 'block', width: '100%' }} tipStyle={{ maxWidth: 300 }}>
+              <div className="ftrig" onClick={() => { if (contactSyncOn) { setContactSyncOn(false); } else { const pending = (contacts as Array<{ resourceName?: string }>).filter((c) => !c.resourceName).length; promptContactSync(pending); } }} style={{ cursor: 'pointer' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
+                  <Ic name={contactSyncOn ? 'TabUser' : 'UserType'} size={15} style={{ color: contactSyncOn ? 'var(--primary)' : '#f59e0b' }} />
+                  <span style={{ fontSize: 12, color: TXT, whiteSpace: 'nowrap', fontWeight: 400 }}>Auto Create New Contacts: <span style={{ color: contactSyncOn ? 'var(--primary)' : '#f59e0b', fontWeight: 600 }}>{contactSyncOn ? 'Active' : 'Inactive'}</span></span>
+                </div>
+              </div>
+            </Tip>
           </div>
           <div className="fdd" ref={provRef}>
             <div className={'ftrig' + (provOpen ? ' open' : '')} onClick={() => setProvOpen(!provOpen)}>

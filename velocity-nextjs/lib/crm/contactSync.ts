@@ -1,0 +1,282 @@
+"use client";
+// ─────────────────────────────────────────────────────────────────────
+// Background contact sync — the provider⇄CRM data work, with NO UI.
+//
+// Runnable from anywhere so "connect → contacts sync, regardless of page"
+// works like Outlook: it's called both by a global on-connect effect
+// (store/provider.tsx) and by the Sync Contacts view (which additionally
+// renders the review column from the returned `pulled`).
+//
+// Does, in order:
+//   1. Full pull of provider contacts (review column needs ALL, not a delta).
+//   2. §9 removed-at-provider flagging (only when a syncToken delta reports it).
+//   3. Provider → CRM edit pull (most-recent-wins on linked contacts).
+//   4. CRM → provider reconcile (parity): every UNLINKED CRM contact either
+//      LINKS to an existing provider match (by email/phone — no duplicate) or
+//      is CREATED in the provider + linked back. Idempotent + deduped.
+//
+// Gmail only today (the Outlook facade has no contact methods). An in-flight
+// lock coalesces concurrent callers so the on-connect run and a Sync-view run
+// can't both create the same unlinked contact (which would duplicate it in the
+// agent's real Google).
+// ─────────────────────────────────────────────────────────────────────
+import { vApi } from './client';
+
+type AnyContact = Record<string, unknown>;
+
+export interface ContactSyncResult {
+  pulled: AnyContact[];   // full provider pull (Sync view builds its column from this)
+  pulledEdits: number;    // provider → CRM edits applied
+  linked: number;         // unlinked CRM contacts linked to an existing provider contact
+  pushed: number;         // unlinked CRM contacts created in the provider
+  scopeBlocked: boolean;  // provider create blocked (403 — client lacks Contacts-write)
+  pendingPush: number;    // CRM contacts that WOULD be created but were skipped pending opt-in
+}
+
+// One-time opt-in to push CRM contacts INTO the user's provider account. Until
+// they say yes, we never create contacts in their Google (the outbound CREATE
+// is skipped); pulling provider → CRM stays one-way and unaffected.
+const PUSH_OPTIN_KEY = 'velocity:contactPushOptIn';
+export function getContactPushOptIn(): 'yes' | 'no' | null {
+  try { const v = localStorage.getItem(PUSH_OPTIN_KEY); return v === 'yes' || v === 'no' ? v : null; }
+  catch { return null; }
+}
+export function setContactPushOptIn(v: 'yes' | 'no'): void {
+  try { localStorage.setItem(PUSH_OPTIN_KEY, v); } catch { /* noop */ }
+}
+
+interface ProviderApi {
+  fetchContacts?: (o: { pageSize?: number }) => Promise<{ contacts?: AnyContact[]; deleted?: string[]; syncToken?: string }>;
+  createContact?: (o: Record<string, unknown>) => Promise<{ resourceName?: string; id?: string }>;
+  isConnected?: () => boolean;
+  init?: () => Promise<unknown> | unknown;
+}
+
+// Coalesce concurrent runs — the on-connect effect and the Sync-view pull must
+// not race (double-create → duplicate Google contact). A second caller while a
+// run is in flight receives the same result.
+let inFlight: Promise<ContactSyncResult | null> | null = null;
+
+// Emit sync lifecycle so a global status pill (SyncStatusToast) can show
+// "Syncing contacts…" → result on ANY page, regardless of what triggered the
+// sync. Fired only once an actual sync is committed (provider connected).
+// One event for ALL provider syncs (contacts / calendar / email). Each emit
+// carries a `source` so the pill can aggregate "Syncing Contacts, Calendar &
+// Email…" → a combined result. (Name kept for back-compat with existing import.)
+export const CONTACT_SYNC_EVENT = 'velocity:contact-sync';
+export type SyncSource = 'contacts' | 'calendar' | 'email';
+export function emitSync(detail: Record<string, unknown>): void {
+  try { window.dispatchEvent(new CustomEvent(CONTACT_SYNC_EVENT, { detail })); } catch { /* SSR / no window */ }
+}
+
+// window.emailProvider is loaded by an afterInteractive <Script>, so on a fresh
+// page load it may not exist yet when the on-connect sync fires. Poll for it
+// (up to ~6s) instead of giving up immediately — this is why the status pill
+// didn't appear on refresh.
+export async function waitForProvider(timeoutMs = 6000): Promise<ProviderApi | null> {
+  const start = Date.now();
+  for (;;) {
+    const ep = (window as unknown as { emailProvider?: ProviderApi }).emailProvider;
+    if (ep?.fetchContacts) return ep;
+    if (Date.now() - start > timeoutMs) return null;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+}
+
+export async function fetchAllCrmContacts(): Promise<AnyContact[]> {
+  const out: AnyContact[] = [];
+  try {
+    const LIMIT = 500, MAX = 40;
+    const first = await vApi.getContacts({ from: 0, to: LIMIT });
+    const total = (first as { total?: number }).total ?? 0;
+    out.push(...(((first as { items?: AnyContact[] }).items) ?? []));
+    for (let off = LIMIT, p = 1; out.length < total && p < MAX; off += LIMIT, p++) {
+      const r = await vApi.getContacts({ from: off, to: off + LIMIT });
+      const items = ((r as { items?: AnyContact[] }).items) ?? [];
+      if (!items.length) break;
+      out.push(...items);
+    }
+  } catch { /* best-effort */ }
+  return out;
+}
+
+// Normalize a phone number for MATCHING ONLY — never stored or displayed. The
+// CRM keeps the user's original formatting; this just produces a comparison key
+// so "(415) 555-0172", "415-555-0172", and "+1 4155550172" all match the same
+// Google contact instead of creating a duplicate. Strips to digits and uses the
+// last 10 (drops a leading country code); ignores fragments too short to trust.
+function normPhone(v: unknown): string | null {
+  if (!v) return null;
+  const digits = String(v).replace(/\D/g, '');
+  if (digits.length < 7) return null;
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
+/**
+ * Run the background sync. `providerKey` is 'gmail' | 'microsoft365' (only
+ * 'gmail' does contact sync today; others resolve to null). Always fetches the
+ * REAL CRM contacts itself (vApi.getContacts) — it deliberately does NOT accept
+ * an in-memory list, because the page's list can be the SEED/demo fallback when
+ * the CRM is empty, and pushing demo contacts into the agent's real Google would
+ * be a serious bug. Returns null when the provider isn't available / connected
+ * (caller may prompt connect).
+ */
+export function runContactSync(opts: { providerKey: string; background?: boolean }): Promise<ContactSyncResult | null> {
+  if (inFlight) return inFlight;
+  inFlight = doRun(opts).finally(() => { inFlight = null; });
+  return inFlight;
+}
+
+async function doRun(opts: { providerKey: string; background?: boolean }): Promise<ContactSyncResult | null> {
+  const { providerKey } = opts;
+  const quiet = !!opts.background;
+  // Contact sync is Gmail-only today.
+  if (providerKey !== 'gmail') return null;
+
+  const ep = await waitForProvider();
+  if (!ep?.fetchContacts) return null;
+  try {
+    if (ep.isConnected && !ep.isConnected()) {
+      const restored = ep.init ? await ep.init() : null;
+      if (!restored) return null;
+    }
+  } catch { return null; }
+
+  // Committed to an actual sync now → announce it to the global status pill.
+  emitSync({ phase: 'start', source: 'contacts', quiet });
+
+  // syncToken — read + store (full pull regardless; token kept for future use
+  // and for §9 deletion deltas if present).
+  let storedSyncToken: string | undefined;
+  try { const t = await vApi.getSyncToken(providerKey); storedSyncToken = t?.data?.syncToken ?? undefined; } catch { /* full pull */ }
+
+  let res: { contacts?: AnyContact[]; deleted?: string[]; syncToken?: string };
+  try { res = await ep.fetchContacts({ pageSize: 100 }); }
+  catch (e) { console.error('[contactSync] pull failed', e); emitSync({ phase: 'error', source: 'contacts', quiet }); return null; }
+  const pulled = (res?.contacts || []) as AnyContact[];
+  if (res?.syncToken) vApi.putSyncToken(providerKey, res.syncToken).catch(() => {});
+
+  // Always the REAL CRM set (vApi.getContacts returns [] — never seed — when
+  // empty), so the reconcile can never push demo/seed contacts to the provider.
+  const crmContacts = await fetchAllCrmContacts();
+
+  // §9 removed-at-provider — only when a syncToken delta actually reports
+  // deletions (a full pull reports none).
+  const deletedRns = new Set<string>((res?.deleted || []) as string[]);
+  if (storedSyncToken && deletedRns.size) {
+    for (const c of crmContacts) {
+      if (c.providerRemovedAt) continue;
+      const ownRn = c.resourceName as string | undefined;
+      const subHit = ((c.people as AnyContact[] | undefined) || []).some((pp) => { const r = pp.resourceName as string | undefined; return !!r && deletedRns.has(r); });
+      if ((ownRn && deletedRns.has(ownRn)) || subHit) {
+        try { await vApi.updateContact(c.id as string, { providerRemovedAt: new Date().toISOString() }); } catch (e) { console.error('[contactSync] removed-flag failed', e); }
+      }
+    }
+  }
+
+  // Provider → CRM edit pull (most-recent-wins on linked contacts).
+  const crmByRn = new Map<string, AnyContact>();
+  crmContacts.forEach((c) => { const r = c.resourceName as string | undefined; if (r) crmByRn.set(r, c); });
+  let pulledEdits = 0;
+  for (const p of pulled) {
+    const rn = p.resourceName as string | undefined;
+    const crm = rn ? crmByRn.get(rn) : undefined;
+    if (!crm) continue;
+    const provTime = p.updatedAt ? new Date(p.updatedAt as string).getTime() : 0;
+    const crmTime = crm.updatedAt ? new Date(crm.updatedAt as string).getTime() : 0;
+    if (!provTime || provTime <= crmTime) continue;
+    try {
+      await vApi.updateContact(crm.id as string, {
+        name: p.name as string, email: (p.email as string) ?? null,
+        phone1: (p.phone1 as string) ?? null, phone1Type: p.phone1Type as string,
+        phone2: (p.phone2 as string) ?? null, phone2Type: p.phone2Type as string,
+        company: p.company as string, title: p.title as string,
+      });
+      pulledEdits++;
+    } catch (e) { console.error('[contactSync] edit-pull failed', e); }
+  }
+
+  // CRM → provider reconcile (parity): link existing matches, create the rest.
+  let linked = 0, pushed = 0, scopeBlocked = false, pendingPush = 0;
+  if (ep.createContact) {
+    const pushOptIn = getContactPushOptIn();
+    const gByEmail = new Map<string, string>();
+    const gByPhone = new Map<string, string>();
+    pulled.forEach((p) => {
+      const prn = p.resourceName as string | undefined; if (!prn) return;
+      const em = p.email as string | undefined; if (em) gByEmail.set(em.toLowerCase(), prn);
+      const k1 = normPhone(p.phone1); if (k1) gByPhone.set(k1, prn);
+      const k2 = normPhone(p.phone2); if (k2) gByPhone.set(k2, prn);
+    });
+    // Flatten top-level contacts AND their sub-people (e.g. spouses in one
+    // household card) into a single list of linkable units, so each sub-person
+    // becomes its own linked/created Google contact during the connect sweep —
+    // not just the primary. Previously sub-people only reached Google when
+    // edited in the form, so existing households were skipped on connect.
+    type Linkable = {
+      kind: 'contact' | 'person'; id: string; resourceName?: string;
+      name?: unknown; email?: unknown;
+      phone1?: unknown; phone1Type?: unknown; phone2?: unknown; phone2Type?: unknown;
+      company?: unknown; title?: unknown;
+    };
+    const linkables: Linkable[] = [];
+    for (const c of crmContacts) {
+      linkables.push({ kind: 'contact', id: c.id as string, resourceName: c.resourceName as string | undefined, name: c.name, email: c.email, phone1: c.phone1, phone1Type: c.phone1Type, phone2: c.phone2, phone2Type: c.phone2Type, company: c.company, title: c.title });
+      for (const p of ((c.people as AnyContact[] | undefined) || [])) {
+        linkables.push({ kind: 'person', id: p.id as string, resourceName: p.resourceName as string | undefined, name: p.name, email: p.email, phone1: p.phone1, phone1Type: p.phone1Type, phone2: p.phone2, phone2Type: p.phone2Type, company: p.company, title: p.title });
+      }
+    }
+    // Persist the provider link back onto the right record (sub-people use the
+    // /people endpoint, not /contacts).
+    const writeLink = (u: Linkable, fields: Record<string, unknown>) =>
+      u.kind === 'person' ? vApi.updatePerson(u.id, fields) : vApi.updateContact(u.id, fields);
+
+    const unlinked = linkables.filter((u) => u.id && !u.resourceName);
+    for (const u of unlinked) {
+      const em = (u.email as string | undefined)?.toLowerCase();
+      const cp1 = normPhone(u.phone1);
+      const cp2 = normPhone(u.phone2);
+      const matchRn = (em && gByEmail.get(em)) || (cp1 && gByPhone.get(cp1)) || (cp2 && gByPhone.get(cp2)) || null;
+      if (matchRn) {
+        try { await writeLink(u, { resourceName: matchRn }); linked++; }
+        catch (e) { console.error('[contactSync] link-existing failed', e); }
+        continue;
+      }
+      // Creating a NEW contact in the user's provider account needs their
+      // one-time opt-in. Until then, count it (so the UI can prompt) but never
+      // write to their Google. Linking existing matches above is unaffected.
+      if (pushOptIn !== 'yes') { pendingPush++; continue; }
+      if (scopeBlocked) continue; // creating needs a write scope we don't have
+      try {
+        const created = await ep.createContact({
+          name: u.name, email: (u.email as string) ?? null,
+          phone1: (u.phone1 as string) ?? null, phone1Type: u.phone1Type,
+          phone2: (u.phone2 as string) ?? null, phone2Type: u.phone2Type,
+          company: u.company, title: u.title,
+        });
+        if (created?.resourceName) {
+          // Link-back is critical: if it fails, this record stays unlinked and
+          // the NEXT sync re-creates it → DUPLICATE Google contact. Retry a few
+          // times before giving up, and log loudly if it never lands.
+          let linkedBack = false;
+          for (let attempt = 0; attempt < 3 && !linkedBack; attempt++) {
+            try {
+              await writeLink(u, { resourceName: created.resourceName, syncId: created.id ?? null });
+              linkedBack = true;
+            } catch (e) {
+              if (attempt < 2) await new Promise((r) => setTimeout(r, 300));
+              else console.error('[contactSync] CRITICAL: created Google contact but could not link it back — duplicate risk on next sync', created.resourceName, e);
+            }
+          }
+          if (linkedBack) pushed++;
+        }
+      } catch (e) {
+        if ((e as { status?: number })?.status === 403) scopeBlocked = true;
+        else console.error('[contactSync] push-to-provider failed', e);
+      }
+    }
+  }
+
+  emitSync({ phase: 'done', source: 'contacts', linked, pushed, pulledEdits, scopeBlocked, quiet });
+  return { pulled, pulledEdits, linked, pushed, scopeBlocked, pendingPush };
+}

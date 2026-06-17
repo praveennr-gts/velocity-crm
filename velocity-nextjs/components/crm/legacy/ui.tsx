@@ -7,6 +7,7 @@ import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import ReactDOM from 'react-dom';
 import { Ic } from '@/components/crm/Ic';
 import { TXTSUB } from '@/lib/crm/constants';
+import { toTitleCase } from '@/components/crm/Toast';
 
 // ── JSX constants used across cells/filters ────────────────
 const PLUSSVG=<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>;
@@ -82,7 +83,7 @@ function Tip({text,children,pos,disabled,align,delay,persistent,wrapStyle,portal
 }
 
 // ── Toast notification ──────────────────────────────────────
-function Toast({msg,onDone}){useEffect(()=>{const t=setTimeout(onDone,2500);return()=>clearTimeout(t);},[]);return<div className="toast"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2.5" strokeLinecap="round"><polyline points="20 6 9 17 4 12"/></svg>{msg}</div>;}
+function Toast({msg,onDone}){useEffect(()=>{const t=setTimeout(onDone,2500);return()=>clearTimeout(t);},[]);return<div className="toast"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2.5" strokeLinecap="round"><polyline points="20 6 9 17 4 12"/></svg>{toTitleCase(msg)}</div>;}
 
 // ── Navigation triangle arrow ───────────────────────────────
 function Tri({dir,disabled,size,opacity,onClick}){const sz=size||22;const baseOp=disabled?.10:(opacity||.25);const[hov,setHov]=useState(false);return<span style={{display:"inline-flex",alignItems:"center",justifyContent:"center",opacity:hov&&!disabled?.55:baseOp,cursor:disabled?"default":"pointer",transition:"opacity .15s"}} onClick={onClick} onMouseEnter={()=>!disabled&&setHov(true)} onMouseLeave={()=>setHov(false)}><svg width={sz} height={sz} viewBox="0 0 24 24" fill="white" stroke="none"><polygon points={dir==="left"?"17,3 7,12 17,21":"7,3 17,12 7,21"}/></svg></span>;}
