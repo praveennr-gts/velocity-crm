@@ -30,6 +30,9 @@
   --violet:#8b5cf6;--violet-rgb:139,92,246;
   /* Semantic status */
   --danger:#ef4444;--success:#22c55e;--warning:#f59e0b;
+  /* Brand dark surface — shared by the login brand panel and the
+     login/logout cross-dissolve overlays (kept in sync with TopNav). */
+  --brand-dark:#0f1720;
 }
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:'Open Sans',sans-serif;background:#fff;color:#1e293b;font-size:13px;overflow:hidden;height:100vh}
@@ -358,3 +361,13 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 @keyframes velSyncToastIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 @keyframes velLoginReveal{from{opacity:1}to{opacity:0}}
 .vel-login-reveal{animation:velLoginReveal .55s ease forwards}
+/* Respect reduced-motion: skip the cross-dissolve animations, but land each
+   element on ITS OWN end frame so nothing is left mid-state. The login reveal
+   and the logout stage end revealed (opacity:0); the logout overlay/caption
+   end opaque (opacity:1) so they don't expose the app mid sign-out. */
+@media (prefers-reduced-motion: reduce){
+  .vel-login-reveal{animation:none;opacity:0}
+  .vel-logout-overlay{animation:none;opacity:1}
+  .vel-logout-caption{animation:none;opacity:1}
+  .vel-logout-stage{animation:none;opacity:0}
+}
