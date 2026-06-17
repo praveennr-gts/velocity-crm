@@ -407,6 +407,10 @@ export default function Contacts() {
           const boardContact = {
             id: created.id, ...r.person, status: st, types: r.types, source: r.source,
             displayAs: r.displayAs, score: snapScore(st || 'General', 0),
+            // fromSync gates which contacts the board's status columns render
+            // (SyncBoard filters `contacts.filter(c => c.fromSync)`); without it
+            // the new contact is filtered out. lastContact drives the column sort.
+            fromSync: true, lastContact: new Date().toISOString().slice(0, 10),
             ...(r.tags?.length ? { tags: r.tags } : {}),
           } as unknown as SyncContact;
           setImportedSync((p) => [...p, boardContact]);
