@@ -42,6 +42,9 @@ export default async function RootLayout({
 				<link rel="preconnect" href="https://fonts.googleapis.com" />
 				<link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
 				<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+				{/* Preload the brand wordmark — it's the LCP image on /login and the
+				    TopNav logo on every authenticated page, so early fetch helps both. */}
+				<link rel="preload" as="image" href="/gabriels_logowhite.png" />
 			</head>
 			<body className="antialiased">
 				<Providers

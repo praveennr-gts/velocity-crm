@@ -189,7 +189,7 @@ const options: NextAuthOptions = {
     },
 
     pages: {
-        signIn: "/Login",
+        signIn: "/login",
     },
 };
 
