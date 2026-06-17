@@ -243,20 +243,35 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   // Editing an already-linked contact is two-way by design and NOT gated by the
   // create opt-in. We only act when the synced fields actually DIFFER (phone-
   // normalized), so identical-but-reformatted data never ping-pongs.
-  const crmByRn = new Map<string, AnyContact>();
-  crmContacts.forEach((c) => { const r = c.resourceName as string | undefined; if (r) crmByRn.set(r, c); });
+  // Map provider resourceName → the CRM record it's linked to. Sub-people each
+  // get their OWN Google contact (own resourceName), so they must be in this map
+  // too — otherwise a spouse's provider-side edit would never reconcile. `kind`
+  // picks the right updater (contacts vs /people) on the pull side; the push side
+  // is provider-agnostic (ep.updateContact takes the resourceName directly).
+  type RnTarget = { obj: AnyContact; kind: 'contact' | 'person'; id: string };
+  const crmByRn = new Map<string, RnTarget>();
+  crmContacts.forEach((c) => {
+    const r = c.resourceName as string | undefined;
+    if (r) crmByRn.set(r, { obj: c, kind: 'contact', id: c.id as string });
+    for (const pp of ((c.people as AnyContact[] | undefined) || [])) {
+      const pr = pp.resourceName as string | undefined;
+      if (pr) crmByRn.set(pr, { obj: pp, kind: 'person', id: pp.id as string });
+    }
+  });
   let pulledEdits = 0, pushedEdits = 0, pushAuthFailed = false;
   for (const p of pulled) {
     const rn = p.resourceName as string | undefined;
-    const crm = rn ? crmByRn.get(rn) : undefined;
-    if (!crm) continue;
+    const tgt = rn ? crmByRn.get(rn) : undefined;
+    if (!tgt) continue;
+    const crm = tgt.obj;
     if (syncedFieldsEqual(crm, p)) continue; // already in sync — nothing to do
     const provTime = p.updatedAt ? new Date(p.updatedAt as string).getTime() : 0;
     const crmTime = crm.updatedAt ? new Date(crm.updatedAt as string).getTime() : 0;
     if (provTime > crmTime) {
-      // Provider wins → pull into CRM.
+      // Provider wins → pull into CRM (right record: contact or sub-person).
       try {
-        await vApi.updateContact(crm.id as string, syncFields(p));
+        if (tgt.kind === 'person') await vApi.updatePerson(tgt.id, syncFields(p));
+        else await vApi.updateContact(tgt.id, syncFields(p));
         pulledEdits++;
       } catch (e) { console.error('[contactSync] edit-pull failed', e); }
     } else if (ep.updateContact && rn && !pushAuthFailed) {
