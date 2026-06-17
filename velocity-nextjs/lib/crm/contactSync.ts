@@ -30,6 +30,7 @@ export interface ContactSyncResult {
   linked: number;         // unlinked CRM contacts linked to an existing provider contact
   pushed: number;         // unlinked CRM contacts created in the provider
   scopeBlocked: boolean;  // provider create blocked (403 — client lacks Contacts-write)
+  pushAuthFailed: boolean; // provider create failed auth (401 / not authenticated) — pushes silently weren't reaching the provider
   pendingPush: number;    // CRM contacts that WOULD be created but were skipped pending opt-in
 }
 
@@ -197,7 +198,7 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   }
 
   // CRM → provider reconcile (parity): link existing matches, create the rest.
-  let linked = 0, pushed = 0, scopeBlocked = false, pendingPush = 0;
+  let linked = 0, pushed = 0, scopeBlocked = false, pushAuthFailed = false, pendingPush = 0;
   if (ep.createContact) {
     // Prefer the server-side preference (survives device changes). Fall back
     // to localStorage so the opt-in still works if the API call fails or the
@@ -282,12 +283,26 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
           if (linkedBack) pushed++;
         }
       } catch (e) {
-        if ((e as { status?: number })?.status === 403) scopeBlocked = true;
-        else console.error('[contactSync] push-to-provider failed', e);
+        const status = (e as { status?: number })?.status;
+        const msg = String((e as { message?: string })?.message || '');
+        if (status === 403) {
+          scopeBlocked = true;
+        } else if (status === 401 || /not authenticated|unauthenticated|invalid[_ ]?grant|invalid credentials/i.test(msg)) {
+          // The provider rejected the push for AUTH reasons — the token's gone /
+          // not authenticated (the "withResourceName: 0" silent-failure mode in
+          // CLAUDE.md). Every remaining push will fail the same way, so stop and
+          // surface it: the contacts stay safe in the CRM but aren't reaching the
+          // provider, and the user needs to reconnect.
+          pushAuthFailed = true;
+          console.error('[contactSync] push-to-provider auth failure — contacts persisted in CRM but did NOT reach the provider; reconnect needed', e);
+          break;
+        } else {
+          console.error('[contactSync] push-to-provider failed', e);
+        }
       }
     }
   }
 
-  emitSync({ phase: 'done', source: 'contacts', linked, pushed, pulledEdits, scopeBlocked, quiet });
-  return { pulled, pulledEdits, linked, pushed, scopeBlocked, pendingPush };
+  emitSync({ phase: 'done', source: 'contacts', linked, pushed, pulledEdits, scopeBlocked, pushAuthFailed, quiet });
+  return { pulled, pulledEdits, linked, pushed, scopeBlocked, pushAuthFailed, pendingPush };
 }
