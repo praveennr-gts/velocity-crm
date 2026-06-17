@@ -100,6 +100,10 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   // scheduled ~SPIN_MS in the future against the optimistic provider; by the
   // time it fires the real restore may have failed and disconnected us).
   const emailUserRef = useRef<EmailUser | null>(null);
+  // One-shot latch for the auth-failure recovery (silent reconnect → retry).
+  // Set when we attempt a recovery; reset by a healthy sync. Caps recovery at a
+  // single retry so a persistently-dead token can't loop on connect/sync.
+  const authRetriedRef = useRef(false);
   // Kick the app-wide background contact sync when a provider connection is
   // confirmed live (on connect OR on restore) — so CRM contacts reconcile to
   // the provider regardless of which page the agent is on (Outlook-style),
@@ -113,7 +117,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     if (!emailUserRef.current?.provider) return;
     const key = provider === 'microsoft365' ? 'microsoft365' : 'gmail';
     runAllProviderSync({ providerKey: key })
-      .then(({ contacts, calendar }) => {
+      .then(async ({ contacts, calendar }) => {
         if (contacts && (contacts.pulledEdits || contacts.linked || contacts.pushed)) {
           queryClient.invalidateQueries({ queryKey: ['contacts'] });
         }
@@ -127,6 +131,25 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
         // toggle, which always re-opens this modal.
         if (contacts && contacts.pendingPush > 0 && getContactPushOptIn() === null) {
           setPushPrompt({ count: contacts.pendingPush });
+        }
+        // Auth-failure recovery. The CRM→provider push couldn't authenticate
+        // (token likely expired). Best practice: try ONE silent reconnect before
+        // making the user act — an expired access token can often be re-minted
+        // silently. The status toast already showed the failure (SyncStatusToast
+        // surfaces pushAuthFailed). If the silent reconnect recovers, re-run the
+        // sync — its success toast supersedes the warning and the user never had
+        // to do anything. If it genuinely fails, reflect DISCONNECTED (the dot
+        // never lies) and open the Connect modal so they can re-auth. The latch
+        // caps this at one retry so a dead token can't loop.
+        if (contacts?.pushAuthFailed) {
+          if (authRetriedRef.current) { authRetriedRef.current = false; setEmailUser(null); openConnect(); return; }
+          authRetriedRef.current = true;
+          let recovered = false;
+          try { const ep = getEP(); const acct = ep?.init ? await ep.init() : null; recovered = !!(acct && (acct as ProviderAccount).provider); } catch { recovered = false; }
+          if (recovered) kickContactSync(provider); // retry once; healthy run resets the latch
+          else { authRetriedRef.current = false; setEmailUser(null); openConnect(); }
+        } else {
+          authRetriedRef.current = false; // healthy sync → clear the retry latch
         }
       })
       .catch((e) => console.error('[provider] on-connect provider sync failed', e));
