@@ -17,7 +17,7 @@ type Detail = {
   // when something actually changed or errored — never "Everything Up to Date".
   quiet?: boolean;
   // contacts
-  linked?: number; pushed?: number; pulledEdits?: number; scopeBlocked?: boolean; pushAuthFailed?: boolean;
+  linked?: number; pushed?: number; pulledEdits?: number; scopeBlocked?: boolean; pushAuthFailed?: boolean; truncated?: boolean;
   // calendar
   imported?: number; updated?: number;
   // email
@@ -194,10 +194,14 @@ export default function SyncStatusToast({ justConnected = false }: { justConnect
         if (segs.length) result = { kind: 'done', lead: 'Synced', segments: segs };
         else if (cEdits > 0) result = { kind: 'done', msg: 'Contacts Updated' };
         else result = { kind: 'done', msg: 'Everything Up to Date' };
-        // PARTIAL failure: some sources errored while others succeeded. Don't show
-        // only the wins silently — append an amber note naming what didn't sync.
+        // Amber notes alongside the wins, so non-fatal issues aren't silent:
+        //  • PARTIAL failure — some sources errored while others succeeded.
+        //  • TRUNCATED — the contact pull hit the page cap; more sync next pass.
+        const notes: string[] = [];
         const errored = sources.filter((s) => r[s]?.phase === 'error');
-        if (errored.length) result.note = `${joinAnd(errored.map((s) => LABELS[s]))} Didn't Sync`;
+        if (errored.length) notes.push(`${joinAnd(errored.map((s) => LABELS[s]))} Didn't Sync`);
+        if (c?.truncated) notes.push('More Contacts Sync Next Pass');
+        if (notes.length) result.note = notes.join(' · ');
       }
       // Quiet background poll: only surface a result if something actually
       // changed or errored — never the "Everything Up to Date" no-op — and show

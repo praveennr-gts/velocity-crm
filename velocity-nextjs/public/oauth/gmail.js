@@ -696,6 +696,25 @@ function _gmailMapPersonToContact(person) {
 //     recover by re-running as a full sync.
 //
 // Returns: { contacts, deleted: string[] (resourceNames), syncToken, nextPageToken, totalPeople }
+// Exponential-backoff retry for transient Google API errors — 429 (rate limit)
+// and 503 (unavailable). Respects a Retry-After header when present; otherwise
+// backs off 0.5s → 1s → 2s (+ jitter). Any other status (401/403/400/404…) and
+// the final attempt return the Response immediately for the caller to inspect /
+// throw, so existing error handling is unchanged. Composes INSIDE
+// withGoogleAuthRetry (which handles 401 → silent refresh): auth-retry outside,
+// rate-limit-retry inside. Drop-in for `fetch(url, options)`; returns a Response.
+async function gmailFetchRetry(url, options, retries = 3) {
+  for (let attempt = 0; ; attempt++) {
+    const resp = await fetch(url, options);
+    if ((resp.status !== 429 && resp.status !== 503) || attempt >= retries) return resp;
+    const ra = parseInt((resp.headers && resp.headers.get("retry-after")) || "", 10);
+    const waitMs = Number.isFinite(ra)
+      ? Math.min(ra * 1000, 30000)
+      : Math.min(2000, 500 * Math.pow(2, attempt)) + Math.floor(Math.random() * 250);
+    await new Promise((r) => setTimeout(r, waitMs));
+  }
+}
+
 async function gmailFetchContacts({ pageSize = 100, pageToken = null, syncToken = null } = {}) {
   if (!gmailAccessToken) return { contacts: [], deleted: [], syncToken: null, nextPageToken: null };
   const PERSON_FIELDS = "names,phoneNumbers,emailAddresses,organizations,addresses,birthdays,urls,metadata";
@@ -711,7 +730,7 @@ async function gmailFetchContacts({ pageSize = 100, pageToken = null, syncToken 
     });
     if (sToken) params.set("syncToken", sToken);
     if (pToken) params.set("pageToken", pToken);
-    const resp = await fetch(
+    const resp = await gmailFetchRetry(
       GMAIL_PEOPLE_BASE + "/people/me/connections?" + params.toString(),
       { headers: { Authorization: "Bearer " + gmailAccessToken } }
     );
@@ -771,7 +790,8 @@ async function gmailFetchContacts({ pageSize = 100, pageToken = null, syncToken 
       deleted: result.deleted,
       syncToken: result.nextSyncToken,
       nextPageToken: null,
-      totalPeople: result.contacts.length
+      totalPeople: result.contacts.length,
+      truncated: !!result.truncated
     };
   } catch (e) {
     console.error("[Google Contacts] Error:", e);
@@ -840,7 +860,7 @@ async function gmailGetContactsByResourceNames(resourceNames = []) {
       const params = new URLSearchParams({ personFields: PERSON_FIELDS });
       chunk.forEach((rn) => params.append("resourceNames", rn));
       const data = await withGoogleAuthRetry(async () => {
-        const r = await fetch(
+        const r = await gmailFetchRetry(
           GMAIL_PEOPLE_BASE + "/people:batchGet?" + params.toString(),
           { headers: { Authorization: "Bearer " + gmailAccessToken } }
         );
@@ -890,7 +910,7 @@ async function gmailCreateContact({ name, email, phone1, phone1Type, phone2, pho
   // a silent refresh + one retry instead of a hard failure that surfaces to
   // the auto-push wrapper.
   const person = await withGoogleAuthRetry(async () => {
-    const resp = await fetch(GMAIL_PEOPLE_BASE + "/people:createContact", {
+    const resp = await gmailFetchRetry(GMAIL_PEOPLE_BASE + "/people:createContact", {
       method: "POST",
       headers: {
         Authorization: "Bearer " + gmailAccessToken,
@@ -921,7 +941,7 @@ async function gmailUpdateContact(resourceName, { name, email, phone1, phone1Typ
   // Both the GET and the PATCH below are wrapped with withGoogleAuthRetry so
   // an expired token triggers a silent refresh instead of failing the push.
   const current = await withGoogleAuthRetry(async () => {
-    const getResp = await fetch(
+    const getResp = await gmailFetchRetry(
       GMAIL_PEOPLE_BASE + "/" + resourceName + "?personFields=names,phoneNumbers,emailAddresses,organizations,addresses,birthdays,urls,metadata",
       { headers: { Authorization: "Bearer " + gmailAccessToken } }
     );
@@ -963,7 +983,7 @@ async function gmailUpdateContact(resourceName, { name, email, phone1, phone1Typ
   else body.urls = [];
   const updateFields = "names,emailAddresses,phoneNumbers,organizations,addresses,birthdays,urls";
   return withGoogleAuthRetry(async () => {
-    const resp = await fetch(
+    const resp = await gmailFetchRetry(
       GMAIL_PEOPLE_BASE + "/" + resourceName + ":updateContact?updatePersonFields=" + updateFields,
       {
         method: "PATCH",
@@ -989,7 +1009,7 @@ async function gmailUpdateContact(resourceName, { name, email, phone1, phone1Typ
 async function gmailDeleteContact(resourceName) {
   if (!gmailAccessToken) throw new Error("Not authenticated with Gmail");
   return withGoogleAuthRetry(async () => {
-    const resp = await fetch(
+    const resp = await gmailFetchRetry(
       GMAIL_PEOPLE_BASE + "/" + resourceName + ":deleteContact",
       { method: "DELETE", headers: { Authorization: "Bearer " + gmailAccessToken } }
     );

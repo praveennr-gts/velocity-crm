@@ -31,6 +31,7 @@ export interface ContactSyncResult {
   pushed: number;         // unlinked CRM contacts created in the provider
   scopeBlocked: boolean;  // provider create blocked (403 — client lacks Contacts-write)
   pushAuthFailed: boolean; // provider create failed auth (401 / not authenticated) — pushes silently weren't reaching the provider
+  truncated: boolean;     // provider pull hit the page cap — more contacts will sync on the next pass
   pendingPush: number;    // CRM contacts that WOULD be created but were skipped pending opt-in
 }
 
@@ -47,7 +48,7 @@ export function setContactPushOptIn(v: 'yes' | 'no'): void {
 }
 
 interface ProviderApi {
-  fetchContacts?: (o: { pageSize?: number }) => Promise<{ contacts?: AnyContact[]; deleted?: string[]; syncToken?: string }>;
+  fetchContacts?: (o: { pageSize?: number }) => Promise<{ contacts?: AnyContact[]; deleted?: string[]; syncToken?: string; truncated?: boolean }>;
   createContact?: (o: Record<string, unknown>) => Promise<{ resourceName?: string; id?: string }>;
   isConnected?: () => boolean;
   init?: () => Promise<unknown> | unknown;
@@ -151,10 +152,11 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   let storedSyncToken: string | undefined;
   try { const t = await vApi.getSyncToken(providerKey); storedSyncToken = t?.data?.syncToken ?? undefined; } catch { /* full pull */ }
 
-  let res: { contacts?: AnyContact[]; deleted?: string[]; syncToken?: string };
+  let res: { contacts?: AnyContact[]; deleted?: string[]; syncToken?: string; truncated?: boolean };
   try { res = await ep.fetchContacts({ pageSize: 100 }); }
   catch (e) { console.error('[contactSync] pull failed', e); emitSync({ phase: 'error', source: 'contacts', quiet }); return null; }
   const pulled = (res?.contacts || []) as AnyContact[];
+  const truncated = !!res?.truncated; // pull hit the page cap — more will sync next pass
   if (res?.syncToken) vApi.putSyncToken(providerKey, res.syncToken).catch(() => {});
 
   // Always the REAL CRM set (vApi.getContacts returns [] — never seed — when
@@ -303,6 +305,6 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
     }
   }
 
-  emitSync({ phase: 'done', source: 'contacts', linked, pushed, pulledEdits, scopeBlocked, pushAuthFailed, quiet });
-  return { pulled, pulledEdits, linked, pushed, scopeBlocked, pushAuthFailed, pendingPush };
+  emitSync({ phase: 'done', source: 'contacts', linked, pushed, pulledEdits, scopeBlocked, pushAuthFailed, truncated, quiet });
+  return { pulled, pulledEdits, linked, pushed, scopeBlocked, pushAuthFailed, truncated, pendingPush };
 }
