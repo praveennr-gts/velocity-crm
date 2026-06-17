@@ -1,7 +1,7 @@
 ﻿"use client";
 import { useState, useRef, useEffect } from 'react';
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { signOut } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/store/crm-auth';
 import { useProvider } from '@/store/provider';
@@ -62,7 +62,17 @@ export default function TopNav() {
   const pathname = usePathname();
   const _searchParams = useSearchParams();
   const search = _searchParams.toString() ? "?" + _searchParams.toString() : "";
-  const user = useAuth((s) => s.user);
+  const storeUser = useAuth((s) => s.user);
+  // Fall back to the NextAuth session for identity. The session is seeded
+  // server-side (SessionProvider session={authSession}), so it's present during
+  // SSR and the first client paint — whereas the persisted Zustand store is
+  // empty until localStorage rehydrates after hydration. Gating the header on
+  // the store alone briefly hid it on refresh (the flash). With the session
+  // fallback the header renders immediately and upgrades to the richer store
+  // user once it rehydrates.
+  const { data: session } = useSession();
+  const su = session?.user as { name?: string; roleName?: string } | undefined;
+  const user = storeUser ?? (su ? { name: su.name || '', roleName: su.roleName } : null);
   const queryClient = useQueryClient();
   const [hovered, setHovered] = useState<string | null>(null);
   const [userOpen, setUserOpen] = useState(false);
