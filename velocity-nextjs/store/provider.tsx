@@ -13,6 +13,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import ConnectProviderModal, { type ProviderKey } from '@/components/crm/ConnectProviderModal';
+import ConnectingOverlay from '@/components/crm/ConnectingOverlay';
 import SyncStatusToast from '@/components/crm/SyncStatusToast';
 import { useAuth } from '@/store/crm-auth';
 import { vApi } from '@/lib/crm/client';
@@ -170,6 +171,9 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   }, []);
   const [open, setOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  // Which provider the in-flight connect() is for — drives the ConnectingOverlay
+  // label while the OAuth popup is open. Null when not connecting.
+  const [connectingProvider, setConnectingProvider] = useState<ProviderKey | null>(null);
   const [justConnected, setJustConnected] = useState(false);
   const spinTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triggerSpin = () => {
@@ -312,6 +316,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
 
   const connect = async (p: ProviderKey) => {
     const ep = getEP();
+    setConnectingProvider(p);
     setConnecting(true);
     try {
       const acct = ep?.connect ? await ep.connect(p) : null;
@@ -325,6 +330,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
       console.error('[Provider] connect failed', e);
     } finally {
       setConnecting(false);
+      setConnectingProvider(null);
     }
   };
 
@@ -363,6 +369,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={{ emailUser, ready, restoreSettled, connecting, justConnected, connect, disconnect, openConnect, syncNow, contactSyncOn, setContactSyncOn, promptContactSync }}>
       {children}
       {open && <ConnectProviderModal onClose={() => setOpen(false)} onConnect={connect} />}
+      {connecting && <ConnectingOverlay provider={connectingProvider ?? 'gmail'} />}
       {pushPrompt && (
         // Shown even when DISCONNECTED — the Sync Contacts toggle is always
         // clickable so the user can set the auto-create preference ahead of
