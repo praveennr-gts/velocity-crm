@@ -17,7 +17,7 @@ type Detail = {
   // when something actually changed or errored — never "Everything Up to Date".
   quiet?: boolean;
   // contacts
-  linked?: number; pushed?: number; pulledEdits?: number; scopeBlocked?: boolean; pushAuthFailed?: boolean; truncated?: boolean;
+  linked?: number; pushed?: number; pulledEdits?: number; pushedEdits?: number; scopeBlocked?: boolean; pushAuthFailed?: boolean; truncated?: boolean;
   // calendar
   imported?: number; updated?: number;
   // email
@@ -184,7 +184,7 @@ export default function SyncStatusToast({ justConnected = false }: { justConnect
         result = { kind: 'error', msg: 'Sync Failed — Try Reconnecting' };
       } else {
         const moved = (c?.pushed || 0) + (c?.linked || 0);
-        const cEdits = c?.pulledEdits || 0;
+        const cEdits = (c?.pulledEdits || 0) + (c?.pushedEdits || 0);
         const events = (cal?.imported || 0) + (cal?.updated || 0);
         const newMail = em?.newCount || 0;
         const segs: Seg[] = [];
