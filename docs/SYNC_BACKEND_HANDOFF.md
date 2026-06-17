@@ -40,13 +40,12 @@ The provider files (`config.js`, `gmail.js`, `outlook.js`, `email-provider.js`) 
 - **Prod:** **keep this model.** Sync **on CRM open + while the agent is active**, exactly like Outlook (which refreshes only when you open it and while you're using it). **Do NOT** build a cron/queue worker that polls every agent around the clock, and **do NOT** wire push notifications/webhooks — if the agent isn't in the CRM there's no one to show updated contacts to, and the next open will refresh anyway. This avoids large idle overhead/quota across many agents.
 - Use People API **`syncToken`** so each on-open pull is **incremental** (only changes since the last sync) and fast/cheap, rather than full-pulling (we currently full-pull the first 100).
 
-### 3c. Dismissed blocklist persistence
-- **Today:** dismissed contacts live in **React state only** (lost on reload). The legacy app persisted via `vApi` `/dismissed` (server source of truth).
-- **Prod:** wire dismiss/restore to the `/dismissed` API so dismissals survive reload + sync across devices, and the server filters them out of pulls. (See `docs/SYNC_HELP_NOTES.md` for the canonical semantics.)
+### 3c. Dismissed blocklist persistence — ✅ DONE (server-backed)
+- **Status (2026-06-17):** the Next.js app persists the dismissed blocklist **server-side** via the `/dismissed` API — `vApi.getDismissed` / `checkDismissed` (bounded index-backed ANY() lookup on the current page's ids) / `addDismissed` / `bulkDismissed` / `removeDismissed` (`lib/crm/client.ts`). A CRM-only delete of a synced contact calls `addDismissed`; the Sync-view split calls `checkDismissed`; "Show Dismissed" calls `getDismissed` and resolves each entry by `resourceName`. So dismissals **survive reload + sync across devices**, and there IS a backing table. (Earlier "React state only" note was the pre-server reference state.) See `docs/SYNC_HELP_NOTES.md` for the canonical semantics.
 
-### 3d. Pagination & scale
-- **Today:** first 100 contacts (`fetchContacts({ pageSize: 100 })`).
-- **Prod:** full pagination via `nextPageToken`, incremental `syncToken`, and 429/quota handling (People API limits).
+### 3d. Pagination & scale — ✅ pagination DONE; quota backoff remains
+- **Status (2026-06-17):** `gmailFetchContacts` (`public/oauth/gmail.js`) **walks every page** internally (`do…while (nextPageToken && pages < MAX_PAGES)`, `MAX_PAGES = 25` ≈ 2,500 changes/pull) and supports incremental `syncToken` (expired token → automatic full re-sync). If the page cap is hit it sets `truncated` and logs a warning, deferring the rest to the next pull. The `pageSize: 100` in `contactSync` is just the per-request size (People API max), not a 100-contact cap.
+- **Still to harden:** 429 / quota backoff + retry (People API rate limits); surfacing the `truncated` case to the user (today it's a console warning only).
 
 ### 3e. Two-way push & conflict resolution
 - **Today:** create / update / **delete** to Google all work client-side (delete via People API `:deleteContact`, added in `public/oauth/gmail.js` → `gmailDeleteContact`; also add it to the canonical `crm/js/gmail.js` when syncing the provider layer). No conflict resolution.
