@@ -51,6 +51,29 @@ function writePendingCalPush(s: Set<string>): void {
 function markPendingCalPush(id?: string | null): void { if (!id) return; const s = readPendingCalPush(); if (!s.has(id)) { s.add(id); writePendingCalPush(s); } }
 function clearPendingCalPush(id?: string | null): void { if (!id) return; const s = readPendingCalPush(); if (s.delete(id)) writePendingCalPush(s); }
 
+// Provider events whose DELETE didn't reach the provider — the synced activity
+// was deleted in the CRM while disconnected (so there's no activity left to
+// reconcile), or the delete failed. Keyed by the provider event id (+ source,
+// since the activity that knew them is gone). Flushed BEFORE the next pull so a
+// to-be-deleted event can't be re-imported.
+interface PendingCalDelete { id: string; source: string | null }
+const CAL_PENDING_DELETE_KEY = 'velocity:calPendingDelete';
+function readPendingCalDeletes(): PendingCalDelete[] {
+  try { const v = JSON.parse(localStorage.getItem(CAL_PENDING_DELETE_KEY) || '[]'); return Array.isArray(v) ? (v as PendingCalDelete[]) : []; }
+  catch { return []; }
+}
+function writePendingCalDeletes(list: PendingCalDelete[]): void {
+  try { localStorage.setItem(CAL_PENDING_DELETE_KEY, JSON.stringify(list)); } catch { /* noop */ }
+}
+function markPendingCalDelete(id?: string | null, source?: string | null): void {
+  if (!id) return; const list = readPendingCalDeletes();
+  if (!list.some((d) => d.id === id)) { list.push({ id, source: source ?? null }); writePendingCalDeletes(list); }
+}
+function clearPendingCalDelete(id?: string | null): void {
+  if (!id) return; const list = readPendingCalDeletes(); const next = list.filter((d) => d.id !== id);
+  if (next.length !== list.length) writePendingCalDeletes(next);
+}
+
 export interface CalPullResult {
   imported: number;
   updated: number;
@@ -159,11 +182,15 @@ export async function pullProviderCalendar(contacts: unknown[]): Promise<CalPull
   const byExternal = new Map(existing.filter((a) => a.externalId).map((a) => [a.externalId as string, a]));
 
   const src = providerSource();
+  // Events we're about to delete at the provider (delete pending / failed) must
+  // not be re-imported — skip them here as a safety net for flushPendingCalDeletes.
+  const pendingDeleteIds = new Set(readPendingCalDeletes().map((d) => d.id));
   let imported = 0;
   let updated = 0;
   for (const ev of pulled.matched) {
     const xid = provEventId(ev);
     if (!xid || !ev.cid || !ev.d) continue;
+    if (pendingDeleteIds.has(xid)) continue; // being deleted at the provider — don't re-import
     const found = byExternal.get(xid);
     try {
       if (!found) {
@@ -260,20 +287,54 @@ export async function pushActivityUpdate(
 }
 
 export async function pushActivityDelete(activity: CalActivityish): Promise<string | null> {
-  if (!providerConnected() || !activity.externalId) return null;
+  if (!activity.externalId) return null;
   const src = providerSource();
   if (activity.source && src && activity.source !== src) return null;
+  // Disconnected: can't delete now, and the activity is about to be gone from
+  // the CRM — record the provider event id so the next sync deletes it (before
+  // the pull, so it isn't re-imported).
+  if (!providerConnected()) { markPendingCalDelete(activity.externalId, activity.source ?? src); return null; }
   const ep = getEmailProvider();
   if (!ep?.deleteCalendarEvent) return null;
   try {
     await ep.deleteCalendarEvent(activity.externalId);
+    clearPendingCalDelete(activity.externalId);
     return null;
   } catch (e) {
     // 404/410 = already gone at the provider — that's success for delete.
     const msg = e instanceof Error ? e.message : '';
-    if (/404|410|not.?found|deleted/i.test(msg)) return null;
+    if (/404|410|not.?found|deleted/i.test(msg)) { clearPendingCalDelete(activity.externalId); return null; }
+    markPendingCalDelete(activity.externalId, activity.source ?? src); // failed → retry on the next sync
     return calendarErrNote(e);
   }
+}
+
+// Flush deletes that never reached the provider (deleted while disconnected, or
+// a failed delete). Called BEFORE the pull in runCalendarSync so a to-be-
+// deleted event can't be re-imported. Cleared on success (404/410 = already
+// gone = success). Entries for a provider other than the one connected are left
+// for when that provider reconnects.
+export async function flushPendingCalDeletes(): Promise<{ deleted: number; note?: string }> {
+  const list = readPendingCalDeletes();
+  if (!list.length || !providerConnected()) return { deleted: 0 };
+  const ep = getEmailProvider();
+  if (!ep?.deleteCalendarEvent) return { deleted: 0 };
+  const src = providerSource();
+  let deleted = 0;
+  let note: string | undefined;
+  for (const d of list) {
+    if (d.source && src && d.source !== src) continue; // different provider connected
+    try {
+      await ep.deleteCalendarEvent(d.id);
+      clearPendingCalDelete(d.id);
+      deleted++;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '';
+      if (/404|410|not.?found|deleted/i.test(msg)) { clearPendingCalDelete(d.id); deleted++; }
+      else { const n = calendarErrNote(e); if (n) note = n; }
+    }
+  }
+  return { deleted, note };
 }
 
 // ── PUSH RECONCILE (CRM → provider self-heal) ──────────────────────────

@@ -9,7 +9,7 @@
 // A runner that can't run on the connected provider stays silent (no pill line)
 // rather than flashing "Syncing…" then nothing.
 import { emitSync, fetchAllCrmContacts, runContactSync } from '@/lib/crm/contactSync';
-import { pullProviderCalendar, reconcileCalendarPush } from '@/lib/crm/calendarSync';
+import { pullProviderCalendar, reconcileCalendarPush, flushPendingCalDeletes } from '@/lib/crm/calendarSync';
 import { getEmailProvider } from '@/lib/crm/providerClient';
 import { readDismissed } from '@/lib/crm/useProviderInbox';
 
@@ -44,6 +44,9 @@ export async function runCalendarSync(background = false): Promise<CalendarSyncR
   emitSync({ phase: 'start', source: 'calendar', quiet: background });
   try {
     const contacts = await fetchAllCrmContacts();
+    // Flush deletes that didn't reach the provider (deleted while disconnected /
+    // failed) BEFORE the pull, so the pull can't re-import an event we're removing.
+    try { await flushPendingCalDeletes(); } catch (e) { console.error('[providerSync] calendar delete flush failed', e); }
     const res = await pullProviderCalendar(contacts);
     const imported = res.imported || 0;
     let updated = res.updated || 0;
