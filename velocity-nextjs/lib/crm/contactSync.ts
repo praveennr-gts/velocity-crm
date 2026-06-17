@@ -124,9 +124,11 @@ function normPhone(v: unknown): string | null {
 // case-insensitive.
 function syncedFieldsEqual(crm: AnyContact, prov: AnyContact): boolean {
   const s = (v: unknown) => (v == null ? '' : String(v).trim());
+  const sl = (v: unknown) => s(v).toLowerCase();              // text, case-insensitive
+  const url = (v: unknown) => sl(v).replace(/\/+$/, '');      // ignore trailing slash on URLs
   return (
     s(crm.name) === s(prov.name) &&
-    s(crm.email).toLowerCase() === s(prov.email).toLowerCase() &&
+    sl(crm.email) === sl(prov.email) &&
     s(crm.company) === s(prov.company) &&
     s(crm.title) === s(prov.title) &&
     normPhone(crm.phone1) === normPhone(prov.phone1) &&
@@ -136,8 +138,37 @@ function syncedFieldsEqual(crm: AnyContact, prov: AnyContact): boolean {
     // is actually present — a type label on a phone-less contact is meaningless
     // and could differ by stored default, which would ping-pong.
     (!normPhone(crm.phone1) || s(crm.phone1Type) === s(prov.phone1Type)) &&
-    (!normPhone(crm.phone2) || s(crm.phone2Type) === s(prov.phone2Type))
+    (!normPhone(crm.phone2) || s(crm.phone2Type) === s(prov.phone2Type)) &&
+    // Address (structured), birthday (YYYY-MM-DD), and social URL + its type
+    // round-trip through the provider, so they sync two-way too. Compared
+    // case-insensitively (and URL trailing-slash-insensitively) so faithful
+    // round-trips don't read as a change.
+    sl(crm.address) === sl(prov.address) &&
+    sl(crm.city) === sl(prov.city) &&
+    sl(crm.state) === sl(prov.state) &&
+    s(crm.zip) === s(prov.zip) &&
+    sl(crm.country) === sl(prov.country) &&
+    s(crm.birthday) === s(prov.birthday) &&
+    url(crm.social) === url(prov.social) &&
+    (!s(crm.social) || sl(crm.socialType) === sl(prov.socialType))
   );
+}
+
+// The full set of fields that sync two-way, read off any contact-shaped object
+// (CRM contact, provider-pulled contact, or a Linkable). Both sides use the
+// same field names, so one mapper serves pull, push, and create.
+function syncFields(c: AnyContact): Record<string, unknown> {
+  return {
+    name: (c.name as string) ?? null,
+    email: (c.email as string) ?? null,
+    phone1: (c.phone1 as string) ?? null, phone1Type: c.phone1Type,
+    phone2: (c.phone2 as string) ?? null, phone2Type: c.phone2Type,
+    company: (c.company as string) ?? null, title: (c.title as string) ?? null,
+    address: (c.address as string) ?? null, city: (c.city as string) ?? null,
+    state: (c.state as string) ?? null, zip: (c.zip as string) ?? null, country: (c.country as string) ?? null,
+    birthday: (c.birthday as string) ?? null,
+    social: (c.social as string) ?? null, socialType: c.socialType,
+  };
 }
 
 /**
@@ -225,24 +256,14 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
     if (provTime > crmTime) {
       // Provider wins → pull into CRM.
       try {
-        await vApi.updateContact(crm.id as string, {
-          name: p.name as string, email: (p.email as string) ?? null,
-          phone1: (p.phone1 as string) ?? null, phone1Type: p.phone1Type as string,
-          phone2: (p.phone2 as string) ?? null, phone2Type: p.phone2Type as string,
-          company: p.company as string, title: p.title as string,
-        });
+        await vApi.updateContact(crm.id as string, syncFields(p));
         pulledEdits++;
       } catch (e) { console.error('[contactSync] edit-pull failed', e); }
     } else if (ep.updateContact && rn && !pushAuthFailed) {
       // CRM wins (newer, or equal-but-different → CRM is the tiebreak) → push to
       // the provider. Skip once an auth failure is seen (every push will fail).
       try {
-        await ep.updateContact(rn, {
-          name: crm.name as string, email: (crm.email as string) ?? null,
-          phone1: (crm.phone1 as string) ?? null, phone1Type: crm.phone1Type as string,
-          phone2: (crm.phone2 as string) ?? null, phone2Type: crm.phone2Type as string,
-          company: crm.company as string, title: crm.title as string,
-        });
+        await ep.updateContact(rn, syncFields(crm));
         pushedEdits++;
       } catch (e) {
         const status = (e as { status?: number })?.status;
@@ -285,17 +306,14 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
     // becomes its own linked/created Google contact during the connect sweep —
     // not just the primary. Previously sub-people only reached Google when
     // edited in the form, so existing households were skipped on connect.
-    type Linkable = {
-      kind: 'contact' | 'person'; id: string; resourceName?: string;
-      name?: unknown; email?: unknown;
-      phone1?: unknown; phone1Type?: unknown; phone2?: unknown; phone2Type?: unknown;
-      company?: unknown; title?: unknown;
-    };
+    // Carries the full synced-field set (via syncFields) so a newly-created
+    // provider contact gets address / birthday / social too, not just the core.
+    type Linkable = { kind: 'contact' | 'person'; id: string; resourceName?: string } & Record<string, unknown>;
     const linkables: Linkable[] = [];
     for (const c of crmContacts) {
-      linkables.push({ kind: 'contact', id: c.id as string, resourceName: c.resourceName as string | undefined, name: c.name, email: c.email, phone1: c.phone1, phone1Type: c.phone1Type, phone2: c.phone2, phone2Type: c.phone2Type, company: c.company, title: c.title });
+      linkables.push({ kind: 'contact', id: c.id as string, resourceName: c.resourceName as string | undefined, ...syncFields(c) });
       for (const p of ((c.people as AnyContact[] | undefined) || [])) {
-        linkables.push({ kind: 'person', id: p.id as string, resourceName: p.resourceName as string | undefined, name: p.name, email: p.email, phone1: p.phone1, phone1Type: p.phone1Type, phone2: p.phone2, phone2Type: p.phone2Type, company: p.company, title: p.title });
+        linkables.push({ kind: 'person', id: p.id as string, resourceName: p.resourceName as string | undefined, ...syncFields(p) });
       }
     }
     // Persist the provider link back onto the right record (sub-people use the
@@ -320,12 +338,7 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
       if (pushOptIn !== 'yes') { pendingPush++; continue; }
       if (scopeBlocked) continue; // creating needs a write scope we don't have
       try {
-        const created = await ep.createContact({
-          name: u.name, email: (u.email as string) ?? null,
-          phone1: (u.phone1 as string) ?? null, phone1Type: u.phone1Type,
-          phone2: (u.phone2 as string) ?? null, phone2Type: u.phone2Type,
-          company: u.company, title: u.title,
-        });
+        const created = await ep.createContact(syncFields(u));
         if (created?.resourceName) {
           // Link-back is critical: if it fails, this record stays unlinked and
           // the NEXT sync re-creates it → DUPLICATE Google contact. Retry a few
