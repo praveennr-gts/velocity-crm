@@ -13,7 +13,7 @@
 CREATE TABLE IF NOT EXISTS public.agent_sync_prefs (
   id                   UUID        NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
   org_id               UUID        NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
-  agent_id             UUID        NOT NULL REFERENCES public.agents(id)        ON DELETE CASCADE,
+  agent_id             UUID        NOT NULL REFERENCES public.app_user(id)      ON DELETE CASCADE,
   contact_push_opt_in  BOOLEAN,    -- null = undecided | true = opted in | false = opted out
   created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -27,9 +27,6 @@ CREATE INDEX IF NOT EXISTS idx_agent_sync_prefs_org_id
 CREATE TRIGGER agent_sync_prefs_set_updated_at
   BEFORE UPDATE ON public.agent_sync_prefs
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
-COMMENT ON TABLE  public.agent_sync_prefs                          IS 'Per-agent sync preferences (contact push opt-in, extensible). Durable replacement for localStorage-only storage.';
-COMMENT ON COLUMN public.agent_sync_prefs.contact_push_opt_in      IS 'null = never decided (show consent); true = push CRM contacts to provider; false = pull only.';
 
 INSERT INTO public.schema_migrations (version, applied_at, description)
 VALUES (

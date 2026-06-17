@@ -203,7 +203,7 @@ export const providerOauthTokens = pgTable('provider_oauth_tokens', {
 export const agentSyncPrefs = pgTable('agent_sync_prefs', {
   id:                 uuid('id').primaryKey().defaultRandom(),
   orgId:              uuid('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
-  agentId:            uuid('agent_id').notNull().references(() => agents.id,      { onDelete: 'cascade' }),
+  agentId:            uuid('agent_id').notNull(),
   contactPushOptIn:   boolean('contact_push_opt_in'),  // null = undecided | true = yes | false = no
   createdAt:          timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt:          timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
