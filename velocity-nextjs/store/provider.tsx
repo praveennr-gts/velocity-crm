@@ -100,8 +100,6 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   // scheduled ~SPIN_MS in the future against the optimistic provider; by the
   // time it fires the real restore may have failed and disconnected us).
   const emailUserRef = useRef<EmailUser | null>(null);
-  // Pending on-connect sync timer, so a failed restore can cancel it.
-  const kickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Kick the app-wide background contact sync when a provider connection is
   // confirmed live (on connect OR on restore) — so CRM contacts reconcile to
   // the provider regardless of which page the agent is on (Outlook-style),
@@ -260,36 +258,29 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   // re-trigger; logout (token cleared) resets it so the next login fires again.
   const kickedProviderRef = useRef<string>('');
   useEffect(() => {
-    if (!token) { kickedProviderRef.current = ''; if (kickTimerRef.current) { clearTimeout(kickTimerRef.current); kickTimerRef.current = null; } return; }
+    if (!token) { kickedProviderRef.current = ''; return; }
     const provider = emailUser?.provider;
     // Disconnected → reset the dedupe so a RECONNECT (within the same login)
     // re-kicks the sync. Without this, disconnect→reconnect was blocked by the
     // stale "gmail" guard, so the on-connect sync (and the consent modal) never
-    // fired again. ALSO: the optimistic-restore-failed case — we spun + scheduled
-    // a sync against the persisted provider, then ep.init() came back empty and
-    // nulled emailUser. Cancel the pending kick and stop the spin so we don't
-    // show a spin + result toast for a connection that never came up (the
-    // Connect modal opens instead, once the spin is cleared).
-    if (!provider) {
-      kickedProviderRef.current = '';
-      if (kickTimerRef.current) { clearTimeout(kickTimerRef.current); kickTimerRef.current = null; }
-      stopSpin();
-      return;
-    }
+    // fired again. ALSO covers the restore-FAILED case: ep.init() came back
+    // empty and nulled emailUser → stop the connecting spin so we don't leave it
+    // spinning for a connection that isn't there (the Connect modal opens).
+    if (!provider) { kickedProviderRef.current = ''; stopSpin(); return; }
     if (kickedProviderRef.current === provider) return;
-    kickedProviderRef.current = provider;
-    // Spin the avatar at the "we're connecting you" moment, THEN sync. The
-    // token-effect spin above only fires for a client-side login (token null →
-    // value within one mount); a full-reload login has the token already set at
-    // mount, so this guarantees the spin still plays on every connect/restore.
+    // Spin immediately to signal "connecting" — but do NOT kick the sync until
+    // the restore is CONFIRMED settled. Firing on an optimistic timer (the old
+    // behavior) meant a SLOW restore-fail (network timeout) could fire a stray
+    // spin + result/error toast a beat before the failure registered. By gating
+    // on restoreSettled, a failed restore nulls `provider` above (→ no kick),
+    // and only a confirmed-live connection ever syncs. The avatar spins through
+    // the wait; the toast is suppressed while spinning, so there's no overlap.
     triggerSpin();
-    // Hold the sync (and its toast) until the spin finishes + the connected dot
-    // settles, so the two don't display at the same time. Stored so a failed
-    // restore (above) can cancel it; kickContactSync also re-checks the live
-    // connection at fire time as a backstop.
-    kickTimerRef.current = setTimeout(() => kickContactSync(provider), SPIN_MS);
+    if (!restoreSettled) return; // still resolving — re-runs when it settles
+    kickedProviderRef.current = provider;
+    kickContactSync(provider);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [emailUser?.provider, token]);
+  }, [emailUser?.provider, token, restoreSettled]);
 
   // Background refresh scheduler — keeps data current while connected, with a
   // per-source cadence tuned to cost: email is cheap + time-sensitive (90s),
