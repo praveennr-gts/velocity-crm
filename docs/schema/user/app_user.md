@@ -53,8 +53,14 @@ The `.NET Core API` owns all reads and writes to this table. Row count: ~3–10 
 | `auth.refresh_tokens` | `agent_id → this.id` | ← session tokens point here |
 | `auth.invite_tokens` | `target_app_user_id → this.id` | ← pending invites point here |
 | `auth.impersonate_tokens` | `target_app_user_id → this.id` | ← impersonation tokens point here |
-| `public.app_users` | `this.id_app_user ~ app_users.id_app_user` | Integer match — no UUID FK |
+| `public.user_sync_prefs` | `user_id → this.id` | ← sync preferences (agents and brokers) |
+| `public.contacts` | `agent_id → this.id` | ← CRM contacts owned by this user |
+| `public.activities` | `agent_id → this.id` | ← CRM activities owned by this user |
+| `public.leads` | `agent_id → this.id` | ← CRM leads owned by this user |
+| `public.app_users` | `this.id_app_user ~ app_users.external_id` | Integer match — no UUID FK |
 | `public.organizations` | `this.org_id → organizations.id` | Tenant scope |
+
+> **All CRM data keys off `app_user`.** There is no separate `public.agents` table — agents and brokers are both `app_user` rows distinguished by `record_type`. Every CRM table that was previously described as having `agent_id → agents(id)` now has `agent_id → app_user(id)` (migration `0032_appuser_restructure`).
 
 ---
 

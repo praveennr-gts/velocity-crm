@@ -7,6 +7,7 @@
     - [app_user](schema/user/app_user.md)
     - [app_users + app_user_contexts](schema/user/app_user_contexts.md)
     - [auth tables](schema/user/auth_tables.md)
+    - [user_sync_prefs](schema/user/user_sync_prefs.md)
     - [roles (gap)](schema/user/roles.md)
 
 - **Architecture — Team Docs**
@@ -85,6 +86,7 @@
   - [PR #35](PR/35.md)
   - [PR #36](PR/36.md)
   - [PR #37](PR/37.md)
+  - [PR #38](PR/38.md)
 
 - **Sync Notes**
   - [Backend Handoff](SYNC_BACKEND_HANDOFF.md)

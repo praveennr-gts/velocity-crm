@@ -9,10 +9,13 @@ This module covers user identity, authentication, multi-context support, and aut
 
 | File | Table(s) | Purpose |
 |---|---|---|
-| [app_user.md](app_user.md) | `public.app_user` | Auth entity — one row per Velocity login (~3–10 per org) |
+| [app_user.md](app_user.md) | `public.app_user` | Auth entity — one row per Velocity login (agents and brokers alike) |
 | [app_user_contexts.md](app_user_contexts.md) | `public.app_users`, `public.app_user_contexts` | Legacy profile mirror + context rows (~43k rows each) |
 | [auth_tables.md](auth_tables.md) | `auth.credentials`, `auth.refresh_tokens`, `auth.password_reset_tokens`, `auth.invite_tokens`, `auth.impersonate_tokens` | Credentials and session management |
+| [user_sync_prefs.md](user_sync_prefs.md) | `public.user_sync_prefs` | Per-user sync preferences (contact push opt-in); agents and brokers both |
 | [roles.md](roles.md) | *(gap — no roles/permissions tables exist yet)* | Role definitions and assignments |
+
+> **Architecture note — no separate `agents` table:** The platform was reorganised so that all user types (agents, brokers, admins) are rows in `public.app_user`, distinguished by `record_type` (`2 = agent`, `3 = broker/admin`). There is no separate `public.agents` table. All CRM data tables (`contacts`, `activities`, `leads`, etc.) carry `agent_id UUID REFERENCES app_user(id)` — this column identifies the owning user regardless of whether they are an agent or broker.
 
 ## Identity Domain — Entity Relationships (text)
 
@@ -21,13 +24,17 @@ auth.credentials ──── agent_id (UUID FK) ──────────�
 auth.refresh_tokens ── agent_id (UUID FK) ──────────────────────┤
 auth.invite_tokens ─── target_app_user_id (UUID FK) ────────────┤
 auth.impersonate_tokens ─ target_app_user_id (UUID FK) ─────────┤
+public.user_sync_prefs ── user_id (UUID FK) ────────────────────┤
+public.contacts ───────── agent_id (UUID FK) ───────────────────┤  ← agents AND brokers
+public.activities ─────── agent_id (UUID FK) ───────────────────┤
+public.leads ─────────── agent_id (UUID FK) ────────────────────┤
                                                                  ↓
-                                                    public.app_user   (auth entity)
-                                                    ─────────────────────────────
+                                                    public.app_user   (auth entity — agents & brokers)
+                                                    ─────────────────────────────────────────────────
                                                     id              UUID  PK
                                                     org_id          UUID
                                                     email           TEXT
-                                                    record_type     INTEGER (2=agent, 3=admin)
+                                                    record_type     INTEGER (2=agent, 3=broker/admin)
                                                     id_app_user     INTEGER ──────────────┐
                                                     id_app_user_context INTEGER ───────────┼──┐
                                                                                            │  │
@@ -40,8 +47,8 @@ auth.impersonate_tokens ─ target_app_user_id (UUID FK) ───────�
                                                                                               │
                                               integer match (no UUID FK)                      │
                                                                                               ↓
-                                                    public.app_user_contexts  (legacy)
-                                                    ─────────────────────────────
+                                                    public.app_user_contexts  (legacy context)
+                                                    ─────────────────────────────────────────
                                                     external_id TEXT ──CAST──► id_app_user_context
                                                     id_account_group, id_account, id_agent, ...
 ```
