@@ -130,7 +130,13 @@ function syncedFieldsEqual(crm: AnyContact, prov: AnyContact): boolean {
     s(crm.company) === s(prov.company) &&
     s(crm.title) === s(prov.title) &&
     normPhone(crm.phone1) === normPhone(prov.phone1) &&
-    normPhone(crm.phone2) === normPhone(prov.phone2)
+    normPhone(crm.phone2) === normPhone(prov.phone2) &&
+    // Phone TYPE is part of the push/pull payload, so a type-only change
+    // (mobile → work) must sync too (Jeya, PR #39). Compared only when a number
+    // is actually present — a type label on a phone-less contact is meaningless
+    // and could differ by stored default, which would ping-pong.
+    (!normPhone(crm.phone1) || s(crm.phone1Type) === s(prov.phone1Type)) &&
+    (!normPhone(crm.phone2) || s(crm.phone2Type) === s(prov.phone2Type))
   );
 }
 
