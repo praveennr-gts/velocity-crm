@@ -66,7 +66,7 @@ import DeleteContactModal, { type DeleteResult, type DcContact } from '@/compone
 import ContactsBulkBar from '@/components/crm/ContactsBulkBar';
 import ManageTypeSourceModals from '@/components/crm/modals/ManageTypeSourceModals';
 import { TXT, TXTSUB, TXTNAME, STATUSES, ACTIVE_STATUSES, TYPES, COL_PAD, ACT_TYPE_TO_KEY } from '@/lib/crm/constants';
-import { fmtD, daysSince, snapScore } from '@/lib/crm/helpers';
+import { fmtD, daysSince, snapScore, sColor } from '@/lib/crm/helpers';
 import { useDrop } from '@/lib/crm/useDrop';
 import { vApi, vDotnetApi } from '@/lib/crm/client';
 import { pushActivityCreate, type CalActivityish } from '@/lib/crm/calendarSync';
@@ -1682,8 +1682,8 @@ export default function Contacts() {
                               )}
                             </div>
                             <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', flex: 1 }}>
-                              <div style={{ minWidth: 0, cursor: 'pointer', flex: '0 1 auto', overflow: 'hidden' }}
-                                   onClick={() => router.push('/contacts/' + c.id)}>
+                              <div style={{ minWidth: 0, cursor: binMode ? 'default' : 'pointer', flex: '0 1 auto', overflow: 'hidden' }}
+                                   onClick={binMode ? undefined : () => router.push('/contacts/' + c.id)}>
                                 <div className="cname" style={{ display: 'flex', alignItems: 'baseline', gap: 2 }}>
                                   <span className="cname-name" style={{
                                     fontWeight: 600, color: TXTNAME,
@@ -1717,13 +1717,19 @@ export default function Contacts() {
                       </span>
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
-                      <StatusCell value={cStatus} options={STATUSES} onUpdate={(v) => changeStatus(c.id, v)} />
+                      {binMode
+                        ? (cStatus ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, paddingLeft: 12 }}><span style={{ width: 8, height: 8, borderRadius: 2, background: sColor(cStatus), flexShrink: 0 }} />{cStatus}</span> : <span style={{ paddingLeft: 12, color: '#cbd5e1' }}>—</span>)
+                        : <StatusCell value={cStatus} options={STATUSES} onUpdate={(v) => changeStatus(c.id, v)} />}
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
-                      <MultiCell values={cTypes} options={typeItems} width={165} onUpdate={(v) => updateTypes(c.id, v)} onManageClick={() => setManageField('types')} />
+                      {binMode
+                        ? <span style={{ fontSize: 12, paddingLeft: 4, color: cTypes.length ? TXT : '#cbd5e1', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cTypes.length ? cTypes.join(', ') : '—'}</span>
+                        : <MultiCell values={cTypes} options={typeItems} width={165} onUpdate={(v) => updateTypes(c.id, v)} onManageClick={() => setManageField('types')} />}
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
-                      <SourceCell value={cSource} options={sourceItems} onUpdate={(v) => updateSource(c.id, v)} onManageClick={() => setManageField('sources')} />
+                      {binMode
+                        ? <span style={{ fontSize: 12, paddingLeft: 4, color: cSource ? TXT : '#cbd5e1', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cSource || '—'}</span>
+                        : <SourceCell value={cSource} options={sourceItems} onUpdate={(v) => updateSource(c.id, v)} onManageClick={() => setManageField('sources')} />}
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: la ? 'pointer' : 'default' }}
                       onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task'); }}
@@ -1731,7 +1737,7 @@ export default function Contacts() {
                       onMouseLeave={(e) => { const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = TXT; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '.5'; }}>
                       {binMode ? (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            <span style={{ opacity: .5, display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}><Ic name="Trash" size={13} /></span>
+                            <span style={{ opacity: .5, display: 'inline-flex', alignItems: 'center', flexShrink: 0, width: 14, height: 14 }}><Ic name="Trash" size={14} /></span>
                             <span style={{ fontSize: 12 }}>{fmtD(((c as { deletedAt?: string | null }).deletedAt || '').slice(0, 10))}</span>
                             <span style={{ fontSize: 12, color: TXTSUB }}>{(c as { deletedSource?: string }).deletedSource === 'provider' ? 'Deleted in Google' : 'Deleted'}</span>
                           </div>
