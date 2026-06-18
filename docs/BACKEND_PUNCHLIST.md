@@ -24,6 +24,14 @@ Soft-delete already works (`DELETE /contacts/:id` sets `deleted_at`; lists filte
   NULL`), cascade people/notes. Idempotent.
 - **Cron**: daily job hard-deleting rows with `deleted_at` older than **30 days**
   (window = config constant); log count purged.
+- **Sub-people in the bin (restore re-attaches to the group).** Deleting a group
+  member soft-deletes a `people` row (`people.deleted_at`). The bin should list
+  those too: `GET /contacts/trash` returns soft-deleted **people** as well, each
+  with its `parentId` + parent name (the UI shows "from <Group>" and routes
+  Restore/Delete by kind). Add `POST /people/:id/restore` (clear `deleted_at` →
+  re-attaches to the still-present parent contact) and
+  `DELETE /people/:id/permanent`. If the parent contact is itself gone/purged,
+  restore should fail gracefully.
 - **Log Delete & Restore as activities (server-side).** On soft-delete write a
   `Deleted` activity; on restore write a `Restored` activity (both server-side so
   they persist + can't double-log). This makes the contact's **Last Action** read

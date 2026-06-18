@@ -105,6 +105,21 @@ contact deleted **in the provider** (Google) is treated like any other delete:
   delta (§3b). Whoever runs that (client passing the stored token to People API, or
   a server job) flips the soft-delete + `deleted_source='provider'`.
 
+## Sub-people (group members) in the bin
+
+Deleting one member of a multi-person/group contact soft-deletes a `people` row
+(the parent contact and other members stay). Those deleted members are recoverable
+too, in the same bin:
+- `GET /contacts/trash` returns soft-deleted **people** alongside contacts, each
+  carrying `parentId` + parent name. The UI shows them as a normal row labelled
+  "from <Group>" and a `kind: 'person'` marker.
+- `POST /people/:id/restore` — clears `people.deleted_at`, re-attaching to the
+  (still-present) parent contact. Fails gracefully if the parent was purged.
+- `DELETE /people/:id/permanent` — hard-delete the person.
+- Frontend already routes Restore/Delete by kind (person → person endpoints,
+  contact → contact endpoints) and records sub-person deletes into the local
+  preview so the flow is testable now.
+
 ## Open / future
 - Optional **read-only detail preview** for a binned contact (banner "Restore to
   edit", actions disabled) — deferred; row info is enough to decide for v1.

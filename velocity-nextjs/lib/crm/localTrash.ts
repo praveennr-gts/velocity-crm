@@ -15,6 +15,11 @@ export type LocalTrashItem = {
   // 'provider' once we unify Google-deletes into the bin (shows the Google icon on
   // Restore). Preview only ever records CRM-side deletes, so 'crm'.
   deletedSource?: 'crm' | 'provider';
+  // 'person' = a deleted sub-person (household/group member); Restore re-attaches
+  // it to parentName/parentId. Default 'contact'.
+  kind?: 'contact' | 'person';
+  parentId?: string;
+  parentName?: string;
   deletedAt: string;
 };
 
@@ -42,6 +47,14 @@ export function recordLocalTrash(c: Contactish | null | undefined, deletedAt: st
     phone1: c.phone1, status: c.status, types: c.types, source: c.source,
     deletedSource: 'crm', deletedAt,
   });
+  write(items);
+}
+
+// A deleted sub-person — recorded with its parent so Restore can re-attach it.
+export function recordLocalTrashPerson(p: { id: string; name?: string; email?: string; phone1?: string } | null | undefined, parent: { id?: string; name?: string }, deletedAt: string) {
+  if (!p?.id) return;
+  const items = getLocalTrash().filter((x) => x.id !== p.id);
+  items.unshift({ id: p.id, name: p.name, email: p.email, phone1: p.phone1, deletedSource: 'crm', kind: 'person', parentId: parent.id, parentName: parent.name, deletedAt });
   write(items);
 }
 

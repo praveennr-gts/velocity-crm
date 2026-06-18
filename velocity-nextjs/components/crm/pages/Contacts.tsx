@@ -51,7 +51,7 @@ import PhI from '@/components/crm/PhI';
 import Toast from '@/components/crm/Toast';
 import QuickActions from '@/components/crm/QuickActions';
 import ProviderGlyph, { providerName } from '@/components/crm/ProviderGlyph';
-import { recordLocalTrash, getLocalTrash, removeLocalTrash } from '@/lib/crm/localTrash';
+import { recordLocalTrash, recordLocalTrashPerson, getLocalTrash, removeLocalTrash } from '@/lib/crm/localTrash';
 import TagIconBtn from '@/components/crm/TagIconBtn';
 import ClientBoard from '@/components/crm/ClientBoard';
 import GridView from '@/components/crm/GridView';
@@ -638,6 +638,11 @@ export default function Contacts() {
         refresh();
       } else if (r.action === 'deletePerson') {
         setToastMsg('Contact Removed');
+        // PREVIEW: record the deleted sub-person (with its parent group) so it
+        // shows in the bin and Restore can re-attach it.
+        const parent = (contacts as Array<Record<string, unknown>>).find((c) => c.id === r.contactId);
+        const person = (((parent?.people as Array<Record<string, unknown>>) || []).find((p) => p.id === r.personId));
+        if (person) { recordLocalTrashPerson(person as { id: string; name?: string; email?: string; phone1?: string }, { id: r.contactId, name: parent?.name as string }, new Date().toISOString()); bumpBinCount(); }
         if (r.alsoDeleteRemote && r.resourceName) deleteFromProvider(r.resourceName);
         await vApi.deletePerson(r.personId);
         refresh();
@@ -1195,12 +1200,15 @@ export default function Contacts() {
   const restoreFromBin = (ids: string[]) => {
     if (!ids.length) return;
     if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); bumpBinCount(); setSel(new Set()); setToastMsg('Preview only — real Restore needs the backend (contact stays deleted)'); return; }
-    Promise.allSettled(ids.map((id) => vApi.restoreContact(id))).then(() => { setSel(new Set()); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); refresh(); setToastMsg(ids.length + ' restored'); });
+    // Route by kind: a sub-person re-attaches via restorePerson; a contact via restoreContact.
+    const isPerson = (id: string) => (binRows.find((r) => r.id === id) as { kind?: string } | undefined)?.kind === 'person';
+    Promise.allSettled(ids.map((id) => (isPerson(id) ? vApi.restorePerson(id) : vApi.restoreContact(id)))).then(() => { setSel(new Set()); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); refresh(); setToastMsg(ids.length + ' restored'); });
   };
   const purgeFromBin = (ids: string[]) => {
     if (!ids.length) return;
     if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); bumpBinCount(); setSel(new Set()); setPurgeConfirm(null); setToastMsg('Preview only — real Delete needs the backend'); return; }
-    Promise.allSettled(ids.map((id) => vApi.permanentDeleteContact(id))).then(() => { setSel(new Set()); setPurgeConfirm(null); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); setToastMsg(ids.length + ' deleted forever'); });
+    const isPerson = (id: string) => (binRows.find((r) => r.id === id) as { kind?: string } | undefined)?.kind === 'person';
+    Promise.allSettled(ids.map((id) => (isPerson(id) ? vApi.permanentDeletePerson(id) : vApi.permanentDeleteContact(id)))).then(() => { setSel(new Set()); setPurgeConfirm(null); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); setToastMsg(ids.length + ' deleted forever'); });
   };
   // Dev/preview hooks (real provider-delete detection is backend-gated). In the
   // browser console: __seedGoogleDeleted() adds Google-deleted contacts to the bin;
@@ -1756,7 +1764,9 @@ export default function Contacts() {
                                 <div style={{
                                   fontSize: 11, color: TXTSUB,
                                   whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                                }}>{c.displayAs === 'company' && c.company ? c.name : cEmail}</div>
+                                }}>{binMode && (c as { kind?: string }).kind === 'person'
+                                    ? <>{cEmail || 'Member'}{(c as { parentName?: string }).parentName ? <span style={{ color: '#94a3b8' }}> · from {(c as { parentName?: string }).parentName}</span> : null}</>
+                                    : (c.displayAs === 'company' && c.company ? c.name : cEmail)}</div>
                               </div>
                             </div>
                           </div>

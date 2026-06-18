@@ -369,6 +369,10 @@ export const vApi = {
   },
   restoreContact: async (id: string) => crmFetch(`/contacts/${encodeURIComponent(id)}/restore`, { method: "POST" }),
   permanentDeleteContact: async (id: string) => { await crmFetch(`/contacts/${encodeURIComponent(id)}/permanent`, { method: "DELETE" }); },
+  // Sub-person (group member) restore/purge — restore re-attaches to the parent
+  // contact (clears people.deleted_at). See docs/RECYCLE_BIN.md.
+  restorePerson: async (id: string) => crmFetch(`/people/${encodeURIComponent(id)}/restore`, { method: "POST" }),
+  permanentDeletePerson: async (id: string) => { await crmFetch(`/people/${encodeURIComponent(id)}/permanent`, { method: "DELETE" }); },
   createActivity: async (a: ActivityToApiInput) => activityFromApi(await crmFetch("/activities", { method: "POST", body: JSON.stringify(activityToApi(a)) }) as ApiActivity),
   updateActivity: async (id: string, patch: ActivityToApiInput) => activityFromApi(await crmFetch(`/activities/${id}`, { method: "PATCH", body: JSON.stringify(activityToApi(patch)) }) as ApiActivity),
   deleteActivity: async (id: string) => { await crmFetch(`/activities/${id}`, { method: "DELETE" }); },
