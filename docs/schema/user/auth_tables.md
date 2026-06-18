@@ -125,6 +125,47 @@ Admin impersonation sessions. 24-hour TTL.
 
 ---
 
+---
+
+## auth.email_verification_tokens
+
+One-time tokens for the BWS self-registration email verification flow. Added in migration `0025_email_verification_tokens`.
+
+Only `registered` org users go through this flow. `direct` client users are pre-verified through the onboarding process and never have tokens created.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | UUID | NOT NULL | `gen_random_uuid()` | PK |
+| `user_id` | UUID | NOT NULL | — | FK → `public.app_user(id) ON DELETE CASCADE` |
+| `token` | TEXT | NOT NULL | — | UNIQUE — securely generated random string (application produces; e.g. 32-byte hex). Never re-used. |
+| `expires_at` | TIMESTAMPTZ | NOT NULL | — | Recommended TTL: 24 hours from creation |
+| `used_at` | TIMESTAMPTZ | NULL | — | NULL = not yet consumed. NOT NULL = already used — cannot reuse. |
+| `created_at` | TIMESTAMPTZ | NOT NULL | `now()` | |
+
+**Constraints & Indexes:**
+
+| Name | Type | Definition |
+|---|---|---|
+| `email_verification_tokens_pkey` | PRIMARY KEY | `id` |
+| `fk_email_verification_tokens_user` | FOREIGN KEY | `user_id → public.app_user(id) ON DELETE CASCADE` |
+| `uq_email_verification_tokens_token` | UNIQUE | `token` |
+| `idx_email_verification_tokens_user_id` | INDEX | `user_id` |
+| `idx_email_verification_tokens_active` | PARTIAL INDEX | `token WHERE used_at IS NULL` — fast lookup for valid tokens only |
+
+**Verification flow:**
+
+1. User registers → `app_user.status = 'pending_verification'`, token row created, email sent
+2. User clicks link → token looked up by `token` (partial index on active tokens)
+3. Token validated: `used_at IS NULL` AND `expires_at > now()`
+4. On success: `token.used_at = now()`, `credentials.email_verified = true`, `app_user.email_verified_at = now()`, `app_user.status = 'active'`
+
+**Known gaps:**
+
+- No cleanup job for expired unused tokens. Table will grow over time. A pg_cron or application-level purge on `expires_at < now() AND used_at IS NULL` is recommended. No ticket yet.
+- No `re_send_count` — no rate-limiting at the DB level for token re-sends. Should be enforced at the application level.
+
+---
+
 ## Proposed Changes
 
 *DB team: fill this section in on your review branch (`db/schema-user`). Expected proposals: `auth.invite_tokens` additions (`invited_by`, `org_id`, `role_id`), `auth.refresh_tokens` context column, MFA columns on `auth.credentials`.*

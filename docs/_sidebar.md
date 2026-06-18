@@ -2,12 +2,15 @@
 
 - **Schema — DB Review**
   - [Overview](schema/README.md)
+  - **Tenant**
+    - [organizations](schema/organizations.md)
   - **User & Account**
     - [Module Overview](schema/user/README.md)
     - [app_user](schema/user/app_user.md)
     - [app_users + app_user_contexts](schema/user/app_user_contexts.md)
     - [auth tables](schema/user/auth_tables.md)
     - [user_sync_prefs](schema/user/user_sync_prefs.md)
+    - [user_mls_subscriptions](schema/user/user_mls_subscriptions.md)
     - [roles (gap)](schema/user/roles.md)
 
 - **Architecture — Team Docs**
