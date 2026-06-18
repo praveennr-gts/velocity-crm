@@ -13,6 +13,15 @@
     - [user_mls_subscriptions](schema/user/user_mls_subscriptions.md)
     - [roles (gap)](schema/user/roles.md)
 
+- **Microservices**
+  - **Mailer**
+    - [Overview](microservices/mailer/README.md)
+    - [Architecture & Data Flows](microservices/mailer/architecture.md)
+    - [Database Schema](microservices/mailer/schema.md)
+    - [HTTP Routes](microservices/mailer/routes.md)
+    - [Queue Workers & Jobs](microservices/mailer/queues.md)
+    - [Configuration](microservices/mailer/config.md)
+
 - **Architecture — Team Docs**
   - [Database](architecture/teams/database.md)
   - [Backend](architecture/teams/backend.md)
