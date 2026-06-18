@@ -30,6 +30,12 @@ Soft-delete already works (`DELETE /contacts/:id` sets `deleted_at`; lists filte
   "Deleted" / "Restored" natively and shows the Deleted→Restored history in the
   Activity tab once restored. (The bin currently *derives* "Deleted {date}" from
   `deleted_at` for display; this makes it a real activity.)
+- **Recover already-deleted test contacts.** During frontend testing some real
+  contacts were soft-deleted (e.g. "DDDD") and can't be restored client-side (no
+  endpoint yet). Once `restore` is live they can be recovered through the UI — or
+  clear their `deleted_at` directly now if Mike wants them back sooner. To find
+  them: `SELECT id, name, deleted_at FROM contacts WHERE deleted_at IS NOT NULL`
+  (org/agent-scoped).
 - Spec: **`docs/RECYCLE_BIN.md`**
 
 ## 2. Provider-side delete detection (incremental syncToken)  ·  MEDIUM
