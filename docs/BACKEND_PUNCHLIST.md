@@ -24,6 +24,12 @@ Soft-delete already works (`DELETE /contacts/:id` sets `deleted_at`; lists filte
   NULL`), cascade people/notes. Idempotent.
 - **Cron**: daily job hard-deleting rows with `deleted_at` older than **30 days**
   (window = config constant); log count purged.
+- **Log Delete & Restore as activities (server-side).** On soft-delete write a
+  `Deleted` activity; on restore write a `Restored` activity (both server-side so
+  they persist + can't double-log). This makes the contact's **Last Action** read
+  "Deleted" / "Restored" natively and shows the Deleted→Restored history in the
+  Activity tab once restored. (The bin currently *derives* "Deleted {date}" from
+  `deleted_at` for display; this makes it a real activity.)
 - Spec: **`docs/RECYCLE_BIN.md`**
 
 ## 2. Provider-side delete detection (incremental syncToken)  ·  MEDIUM
