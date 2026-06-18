@@ -8,5 +8,5 @@ public record SendEmailRequest(
     [Required, MinLength(1)]  string Subject,
     [Required, MinLength(1)]  string BodyHtml,
     string? BodyText,
-    string  Transport = "smtp"
+    string  Transport = "sendgrid"
 );

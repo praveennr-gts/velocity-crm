@@ -22,6 +22,7 @@ import { startMailQueueWorker }         from './queues/mailQueue.js';
 import { startSmsQueueWorker }          from './queues/smsQueue.js';
 import { startNotificationQueueWorker } from './queues/notificationQueue.js';
 import { startDripEmailWorker }         from './queues/dripEmailQueue.js';
+import { startEmailOutboxWorker }       from './queues/emailOutboxQueue.js';
 import { startScheduledJobs }           from './scheduler.js';
 
 const app = express();
@@ -67,6 +68,7 @@ async function start(): Promise<void> {
   startSmsQueueWorker();
   startNotificationQueueWorker();
   startDripEmailWorker();
+  startEmailOutboxWorker();
   startScheduledJobs();
 }
 
