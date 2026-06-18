@@ -53,6 +53,16 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
                SET active = @Active, updated_at = now()
              WHERE app_user_id = @AppUserId
             """;
+
+        internal const string WireUserId = """
+            UPDATE auth.credentials c
+               SET user_id    = u.id,
+                   updated_at = now()
+              FROM public.app_users u
+             WHERE c.app_user_id = @AppUserId
+               AND lower(u.email) = lower(c.email)
+               AND c.user_id IS NULL
+            """;
     }
 
     public async Task<(Credential? Credential, AppUser? AppUser)> FindByEmailAsync(string email)
@@ -107,5 +117,11 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
         using var conn = db.Create();
         await conn.ExecuteAsync(Sql.SetActive,
             new { AppUserId = appUserId, Active = active });
+    }
+
+    public async Task WireUserIdAsync(Guid appUserId)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync(Sql.WireUserId, new { AppUserId = appUserId });
     }
 }

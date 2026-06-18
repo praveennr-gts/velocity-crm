@@ -127,7 +127,11 @@ public class AuthService(
         var tokenHash = tokenService.HashToken(rawToken);
         var expiresAt = DateTime.UtcNow.Add(options.InviteTokenLifetime);
 
-        await tokenRepo.StoreInviteTokenAsync(targetId, tokenHash, expiresAt);
+        await tokenRepo.StoreInviteTokenAsync(targetId, tokenHash, expiresAt,
+            invitedBy: adminId,
+            orgId:     admin.OrgId,
+            role:      target.Role,
+            email:     target.Email);
 
         var inviteLink = $"{options.AppBaseUrl}/set-password?token={rawToken}";
         await emailService.SendInviteAsync(
@@ -151,6 +155,7 @@ public class AuthService(
 
         var newHash = BCrypt.Net.BCrypt.EnhancedHashPassword(newPassword, 12);
         await credentialRepo.ActivateAsync(appUserId.Value, newHash);
+        await credentialRepo.WireUserIdAsync(appUserId.Value);
     }
 
     public async Task<(string Token, DateTime ExpiresAt)> CreateImpersonateTokenAsync(

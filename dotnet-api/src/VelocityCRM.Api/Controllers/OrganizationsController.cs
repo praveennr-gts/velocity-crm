@@ -5,13 +5,14 @@
 using Dapper;
 using Microsoft.AspNetCore.Mvc;
 using VelocityCRM.Api.Common;
+using VelocityCRM.Core.Auth;
 using VelocityCRM.Data.Common;
 
 namespace VelocityCRM.Api.Controllers;
 
 [ApiController]
 [Route("api/organizations")]
-public class OrganizationsController(DbConnectionFactory db) : ApiControllerBase
+public class OrganizationsController(DbConnectionFactory db, IPlatformStaffRepository platformStaff) : ApiControllerBase
 {
     // GET /api/organizations?q=anne
     // Returns all organisations that have a website (id_website IS NOT NULL),
@@ -21,6 +22,15 @@ public class OrganizationsController(DbConnectionFactory db) : ApiControllerBase
     {
         if (!IsMlsCoordinator)
             return Forbid();
+
+        var staff = await platformStaff.FindByAppUserIdAsync(AgentId);
+        if (staff is not null)
+            await platformStaff.LogAccessAsync(
+                staffId:     staff.Id,
+                targetOrgId: null,
+                action:      "organizations.search",
+                reason:      q is not null ? $"q={q}" : null,
+                ipAddress:   HttpContext.Connection.RemoteIpAddress?.ToString());
 
         using var conn = db.Create();
         var results = await conn.QueryAsync(

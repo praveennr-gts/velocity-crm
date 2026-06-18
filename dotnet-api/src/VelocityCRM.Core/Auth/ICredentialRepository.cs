@@ -8,4 +8,5 @@ public interface ICredentialRepository
     Task UpdatePasswordHashAsync(Guid appUserId, string newPasswordHash);
     Task ActivateAsync(Guid appUserId, string passwordHash);
     Task SetActiveAsync(Guid appUserId, bool active);
+    Task WireUserIdAsync(Guid appUserId);
 }
