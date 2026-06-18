@@ -4,7 +4,7 @@
 > and publish rendered MP4s end-to-end. Designed so platforms 2-4
 > (LinkedIn, TikTok, future) are 1-file additions.
 
-**Status:** in progress on branch `add-social-publishing`.
+**Status:** branch `add-social-publishing` open, not yet merged into `develop`. Development paused — not in active sprint.
 
 ---
 

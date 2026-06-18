@@ -30,7 +30,9 @@ stand it up and verify it.
 - Microsoft 365: inbound (read/import) only. Outbound write is **not** wired.
 
 **Backend + database**
-- Bring up the stack from `crm/`: `docker compose up -d` (Postgres, Redis, API,
+- > **Note:** `crm/` (Vite prototype, `:5174`) is the legacy setup. The live app
+  > is `velocity-nextjs/` on the Linux server — use the deploy script, not docker compose.
+- Bring up the legacy stack from `crm/`: `docker compose up -d` (Postgres, Redis, API,
   portfolio-api). The Vite frontend container is `velocity-app` (`:5174`).
 - The sync link columns — `sync_id`, `resource_name`, `sync_source` on
   `contacts`, and `resource_name` on `people` — exist since migration `0001`.

@@ -1,6 +1,12 @@
 # Contact Sync Architecture Proposal
 ## Google Contacts + Microsoft 365 — Production-Grade Design
 
+> **ARCHIVED — target design only.**
+> The current implementation is browser-orchestrated (not server-side). For what
+> is actually built and shipped, read `SYNC_HELP_NOTES.md` (canonical spec + build
+> status) and `SYNC_BACKEND_HANDOFF.md` (backend scope). This doc describes where
+> the sync engine should eventually go — it is not a description of today's code.
+
 > Feed this document to your Claude before working on any sync-related code.
 > It describes the target architecture, the gap from the current implementation,
 > and the migration path. The goal is to match the standard set by Salesforce,

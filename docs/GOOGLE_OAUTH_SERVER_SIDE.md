@@ -126,11 +126,14 @@ Steps 1–2 are done. Steps 3–4 ride the production-verification track.
 
 ---
 
-## Implementation status (built — flag OFF)
+## Implementation status (built — flag OFF, pending production deploy)
 
 All code below is committed on PR #37 (`mike/auth-session-resilience`). It is
 **inert** until `VELOCITY_CONFIG.google.serverFlow` is flipped to `true` AND the
 backend env is set; the legacy GIS token flow runs unchanged in the meantime.
+
+Steps 3–4 from the build order above (production Web client + Jeya deploy) are
+**not yet done** as of 2026-06-18. Flag remains OFF in `public/oauth/config.js`.
 
 **Backend (`crm/api`):**
 - `db/migrations/0019_provider_oauth_tokens.sql` — the token table (one row per
