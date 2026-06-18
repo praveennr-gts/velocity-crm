@@ -1,30 +1,44 @@
 "use client";
-// RecycleBin — soft-deleted contacts (deleted_at set), recoverable for 30 days
-// then auto-purged server-side. Deliberately INERT: a binned contact shows only
-// identifying info + Restore / Delete-forever — no editing, no quick actions, not
-// clickable into the editable detail (restore first to act on it). Self-contained
-// so it doesn't thread "bin mode" through the main list/grid rendering.
+// RecycleBin — soft-deleted contacts (CRM-deleted AND, once unified, contacts
+// deleted in the provider), recoverable for 30 days then auto-purged server-side.
+// Rendered as a LIST-style table to match the contacts list (same columns, read-
+// only) — a triage view, not a browsing one, so no Grid variant. Rows are inert
+// (no inline editing, not clickable into detail). Per-row action = Restore only
+// (Google glyph when the contact was deleted in the provider); Delete-forever is a
+// bulk/secondary action behind a confirm. New "Auto Delete" column shows the purge
+// date.
 //
-// Backend contract: vApi.getTrash / restoreContact / permanentDeleteContact —
-// see docs/RECYCLE_BIN.md. Until those endpoints exist the query 404s and we
-// render the empty state (retry:false), so this lights up with no rewiring.
+// Data source = vApi.getTrash (GET /contacts/trash). Until the backend ships that
+// (docs/RECYCLE_BIN.md), a local PREVIEW (lib/crm/localTrash) shows your recent
+// CRM deletes behind a banner so the UI is testable; real data always wins.
 import { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { vApi } from '@/lib/crm/client';
 import { getLocalTrash, removeLocalTrash } from '@/lib/crm/localTrash';
+import { sColor } from '@/lib/crm/helpers';
 import AV from '@/components/crm/AV';
+import ProviderGlyph from '@/components/crm/ProviderGlyph';
 
-type TrashRow = { id: string; name?: string; email?: string; company?: string; displayAs?: string; deletedAt?: string | null };
+type TrashRow = {
+  id: string; name?: string; email?: string; company?: string; displayAs?: string;
+  phone1?: string; status?: string; types?: string[]; source?: string;
+  deletedSource?: 'crm' | 'provider'; deletedAt?: string | null;
+};
 
-// "Deleted today" / "Deleted 3 days ago" + the purge countdown.
-function deletedLabel(deletedAt?: string | null): string {
-  if (!deletedAt) return 'Deleted';
-  const then = new Date(deletedAt).getTime();
-  if (Number.isNaN(then)) return 'Deleted';
-  const days = Math.floor((Date.now() - then) / 86400000);
-  if (days <= 0) return 'Deleted today';
-  if (days === 1) return 'Deleted yesterday';
-  return `Deleted ${days} days ago`;
+const RETENTION_DAYS = 30;
+const TXT = '#1e293b', SUB = '#64748b', BC = '#d5d9e2';
+const TH: React.CSSProperties = { textAlign: 'left', padding: '11px 14px', fontSize: 11, fontWeight: 600, color: SUB, textTransform: 'uppercase', letterSpacing: '.5px', background: '#eef1f6', position: 'sticky', top: 0, zIndex: 10, boxShadow: `inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}`, whiteSpace: 'nowrap' };
+const TD: React.CSSProperties = { padding: '11px 14px', fontSize: 13, color: TXT, boxShadow: 'inset 0 -1px 0 #e5e7eb', verticalAlign: 'middle' };
+
+// Deleted date + retention → purge date + a soft "in N days" hint.
+function autoDelete(deletedAt?: string | null): { date: string; hint: string } {
+  if (!deletedAt) return { date: '—', hint: '' };
+  const base = new Date(deletedAt).getTime();
+  if (Number.isNaN(base)) return { date: '—', hint: '' };
+  const purge = base + RETENTION_DAYS * 86400000;
+  const date = new Date(purge).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const days = Math.ceil((purge - Date.now()) / 86400000);
+  return { date, hint: days <= 0 ? 'soon' : `in ${days} day${days !== 1 ? 's' : ''}` };
 }
 
 const ICON = {
@@ -41,12 +55,11 @@ export default function RecycleBin({ onExit }: { onExit: () => void }) {
     retry: false,
   });
   const backendRows = (data?.items ?? []) as TrashRow[];
-  // PREVIEW fallback: until GET /contacts/trash exists, show locally-tracked
-  // deletes so the bin is testable. Real backend data always wins when present.
   const [localRows, setLocalRows] = useState<TrashRow[]>([]);
   useEffect(() => { setLocalRows(getLocalTrash() as TrashRow[]); }, []);
   const preview = backendRows.length === 0;
   const rows = preview ? localRows : backendRows;
+
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<{ ids: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,17 +68,14 @@ export default function RecycleBin({ onExit }: { onExit: () => void }) {
   const refresh = () => qc.invalidateQueries({ queryKey: ['contacts', 'trash'] });
   const clearSel = () => setSel(new Set());
   const togSel = (id: string) => setSel((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const allSel = rows.length > 0 && rows.every((c) => sel.has(c.id));
 
   const doRestore = (ids: string[]) => {
     if (!ids.length || busy) return;
     if (preview) { removeLocalTrash(ids); setLocalRows(getLocalTrash() as TrashRow[]); clearSel(); setNote('Preview — Restore is simulated until the backend is deployed.'); return; }
     setBusy(true);
     Promise.allSettled(ids.map((id) => vApi.restoreContact(id)))
-      .then(() => {
-        clearSel(); refresh();
-        // Restored contacts re-enter the live list and re-join sync.
-        qc.invalidateQueries({ queryKey: ['contacts', 'list'] });
-      })
+      .then(() => { clearSel(); refresh(); qc.invalidateQueries({ queryKey: ['contacts', 'list'] }); })
       .finally(() => setBusy(false));
   };
   const doPurge = (ids: string[]) => {
@@ -78,24 +88,18 @@ export default function RecycleBin({ onExit }: { onExit: () => void }) {
   };
 
   const dispName = (c: TrashRow) => (c.displayAs === 'company' && c.company ? c.company : c.name) || 'Unnamed';
-  const allSel = rows.length > 0 && rows.every((c) => sel.has(c.id));
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, fontFamily: "'Open Sans',sans-serif" }}>
       {/* Header */}
       <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 12 }}>
         <button onClick={onExit} className="vbtn" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} title="Back to Contacts">{ICON.back}</button>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ color: '#64748b', display: 'inline-flex' }}>{ICON.trash}</span>
-          <span style={{ fontSize: 15, fontWeight: 700, color: '#0f172a' }}>Recycle Bin</span>
-          <span style={{ fontSize: 12.5, color: '#94a3b8', fontWeight: 500 }}>{rows.length} contact{rows.length !== 1 ? 's' : ''}</span>
-        </div>
-        <span style={{ marginLeft: 'auto', fontSize: 12, color: '#94a3b8' }}>Deleted contacts are kept 30 days, then permanently removed.</span>
+        <span style={{ color: SUB, display: 'inline-flex' }}>{ICON.trash}</span>
+        <span style={{ fontSize: 15, fontWeight: 700, color: '#0f172a' }}>Recycle Bin</span>
+        <span style={{ fontSize: 12.5, color: '#94a3b8', fontWeight: 500 }}>{rows.length} contact{rows.length !== 1 ? 's' : ''}</span>
+        <span style={{ marginLeft: 'auto', fontSize: 12, color: '#94a3b8' }}>Deleted contacts are kept {RETENTION_DAYS} days, then permanently removed.</span>
       </div>
 
-      {/* Preview banner — the bin's real data source (GET /contacts/trash) isn't
-          deployed yet, so we show locally-tracked deletes and simulate the actions
-          so the UI can be tested. Disappears once the backend returns real data. */}
       {preview && (
         <div style={{ background: '#fffbeb', borderBottom: '1px solid #fde68a', color: '#92400e', padding: '8px 24px', fontSize: 12, lineHeight: 1.4, flexShrink: 0 }}>
           <strong>Preview</strong> — showing locally-tracked deletes so you can test the layout. Restore &amp; Delete&nbsp;forever are simulated here; they go live once the backend is deployed.
@@ -108,42 +112,65 @@ export default function RecycleBin({ onExit }: { onExit: () => void }) {
         </div>
       )}
 
-      {/* Body */}
-      <div className="tbl-scroll" style={{ flex: 1, minHeight: 0, padding: '0 24px' }}>
+      {/* Table */}
+      <div className="tbl-scroll" style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
         {rows.length === 0 ? (
           <div style={{ padding: 56, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>
             <div style={{ display: 'inline-flex', marginBottom: 10, color: '#cbd5e1', transform: 'scale(1.8)' }}>{ICON.trash}</div>
             <div>Your Recycle Bin is empty.</div>
-            <div style={{ fontSize: 12, marginTop: 4 }}>Deleted contacts appear here and can be restored for 30 days.</div>
+            <div style={{ fontSize: 12, marginTop: 4 }}>Deleted contacts appear here and can be restored for {RETENTION_DAYS} days.</div>
           </div>
         ) : (
-          <div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 6px', fontSize: 12, color: '#64748b', cursor: 'pointer' }}>
-              <input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.map((c) => c.id)))} />
-              Select all
-            </label>
-            {rows.map((c) => {
-              const checked = sel.has(c.id);
-              return (
-                <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 6px', borderTop: '1px solid #eef1f6' }}>
-                  <input type="checkbox" checked={checked} onChange={() => togSel(c.id)} />
-                  <AV name={dispName(c)} size={34} />
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dispName(c)}</div>
-                    <div style={{ fontSize: 12, color: '#94a3b8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.email || '—'}{c.email && c.deletedAt ? ' · ' : ''}{deletedLabel(c.deletedAt)}</div>
-                  </div>
-                  <button onClick={() => doRestore([c.id])} disabled={busy} title="Restore"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid #d4d4e8', background: '#fff', borderRadius: 6, padding: '5px 11px', fontSize: 12, fontWeight: 600, color: 'var(--primary)', cursor: busy ? 'default' : 'pointer' }}>
-                    {ICON.restore} Restore
-                  </button>
-                  <button onClick={() => setConfirm({ ids: [c.id] })} disabled={busy} title="Delete forever"
-                    style={{ display: 'inline-flex', alignItems: 'center', border: '1px solid #f0c8c8', background: '#fff', borderRadius: 6, padding: '5px 9px', color: '#dc2626', cursor: busy ? 'default' : 'pointer' }}>
-                    {ICON.trash}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' }}>
+            <thead>
+              <tr>
+                <th style={{ ...TH, width: 44, paddingRight: 0 }}>
+                  <input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.map((c) => c.id)))} />
+                </th>
+                <th style={{ ...TH, width: '24%' }}>Name</th>
+                <th style={{ ...TH, width: '13%' }}>Phone</th>
+                <th style={{ ...TH, width: '12%' }}>Status</th>
+                <th style={{ ...TH, width: '15%' }}>Type</th>
+                <th style={{ ...TH, width: '12%' }}>Source</th>
+                <th style={{ ...TH, width: '14%' }}>Auto Delete</th>
+                <th style={{ ...TH, width: '11%', textAlign: 'right' }}>Restore</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((c) => {
+                const ad = autoDelete(c.deletedAt);
+                const isProvider = c.deletedSource === 'provider';
+                return (
+                  <tr key={c.id}>
+                    <td style={{ ...TD, paddingRight: 0 }}><input type="checkbox" checked={sel.has(c.id)} onChange={() => togSel(c.id)} /></td>
+                    <td style={TD}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                        <AV name={dispName(c)} size={32} />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, color: TXT, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dispName(c)}</div>
+                          {c.email && <div style={{ fontSize: 12, color: '#94a3b8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.email}</div>}
+                        </div>
+                      </div>
+                    </td>
+                    <td style={{ ...TD, color: c.phone1 ? TXT : '#cbd5e1', whiteSpace: 'nowrap' }}>{c.phone1 || '—'}</td>
+                    <td style={TD}>{c.status ? (<span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span style={{ width: 8, height: 8, borderRadius: 2, background: sColor(c.status), flexShrink: 0 }} />{c.status}</span>) : <span style={{ color: '#cbd5e1' }}>—</span>}</td>
+                    <td style={{ ...TD, color: (c.types && c.types.length) ? TXT : '#cbd5e1', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{(c.types && c.types.length) ? c.types.join(', ') : '—'}</td>
+                    <td style={{ ...TD, color: c.source ? TXT : '#cbd5e1', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.source || '—'}</td>
+                    <td style={TD}>
+                      <span style={{ color: TXT }}>{ad.date}</span>
+                      {ad.hint && <span style={{ color: '#94a3b8', fontSize: 11.5, marginLeft: 6 }}>{ad.hint}</span>}
+                    </td>
+                    <td style={{ ...TD, textAlign: 'right' }}>
+                      <button onClick={() => doRestore([c.id])} disabled={busy} title={isProvider ? 'Restore (was deleted in Google)' : 'Restore'}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid #d4d4e8', background: '#fff', borderRadius: 6, padding: '5px 11px', fontSize: 12, fontWeight: 600, color: 'var(--primary)', cursor: busy ? 'default' : 'pointer' }}>
+                        {isProvider ? <ProviderGlyph provider="gmail" size={13} /> : ICON.restore} Restore
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         )}
       </div>
 
@@ -168,7 +195,7 @@ export default function RecycleBin({ onExit }: { onExit: () => void }) {
       {/* Delete-forever confirm — irreversible, so always confirm. */}
       {confirm && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,32,.45)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => !busy && setConfirm(null)}>
-          <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 12, padding: '22px 24px', width: 380, maxWidth: '90vw', boxShadow: '0 20px 60px rgba(0,0,0,.3)', fontFamily: "'Open Sans',sans-serif" }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 12, padding: '22px 24px', width: 380, maxWidth: '90vw', boxShadow: '0 20px 60px rgba(0,0,0,.3)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 10 }}>
               <span style={{ color: '#dc2626', display: 'inline-flex' }}>{ICON.trash}</span>
               <span style={{ fontSize: 16, fontWeight: 700, color: '#0f172a' }}>Delete forever?</span>

@@ -7,10 +7,15 @@
 // so they appear in the bin; the bin shows a "preview" banner and its Restore /
 // Delete-forever actions are simulated (they just update this local list).
 //
-// DELETE THIS MODULE once GET /contacts/trash is live — the bin will use real
-// server data and the preview path falls away.
+// DELETE THIS MODULE once GET /contacts/trash is live — the bin uses real server
+// data and the preview path falls away.
 export type LocalTrashItem = {
-  id: string; name?: string; email?: string; company?: string; displayAs?: string; deletedAt: string;
+  id: string; name?: string; email?: string; company?: string; displayAs?: string;
+  phone1?: string; status?: string; types?: string[]; source?: string;
+  // 'provider' once we unify Google-deletes into the bin (shows the Google icon on
+  // Restore). Preview only ever records CRM-side deletes, so 'crm'.
+  deletedSource?: 'crm' | 'provider';
+  deletedAt: string;
 };
 
 const KEY = 'velocity:trashPreview';
@@ -24,10 +29,19 @@ function write(items: LocalTrashItem[]) {
   try { localStorage.setItem(KEY, JSON.stringify(items.slice(0, 200))); } catch { /* ignore quota */ }
 }
 
-export function recordLocalTrash(c: { id: string; name?: string; email?: string; company?: string; displayAs?: string } | null | undefined, deletedAt: string) {
+type Contactish = {
+  id: string; name?: string; email?: string; company?: string; displayAs?: string;
+  phone1?: string; status?: string; types?: string[]; source?: string;
+} & Record<string, unknown>;
+
+export function recordLocalTrash(c: Contactish | null | undefined, deletedAt: string) {
   if (!c?.id) return;
   const items = getLocalTrash().filter((x) => x.id !== c.id);
-  items.unshift({ id: c.id, name: c.name, email: c.email, company: c.company, displayAs: c.displayAs, deletedAt });
+  items.unshift({
+    id: c.id, name: c.name, email: c.email, company: c.company, displayAs: c.displayAs,
+    phone1: c.phone1, status: c.status, types: c.types, source: c.source,
+    deletedSource: 'crm', deletedAt,
+  });
   write(items);
 }
 

@@ -595,8 +595,8 @@ export default function Contacts() {
         setDeletedIds((p) => new Set(p).add(r.contactId));
         setToastMsg('Contact Deleted');
         const dc = (contacts as Array<Record<string, unknown>>).find((c) => c.id === r.contactId);
-        // PREVIEW: record locally so it shows in the Recycle Bin pre-backend.
-        if (dc) recordLocalTrash({ id: r.contactId, name: dc.name as string, email: dc.email as string, company: dc.company as string, displayAs: dc.displayAs as string }, new Date().toISOString());
+        // PREVIEW: record locally (full row) so it shows in the Recycle Bin pre-backend.
+        if (dc) recordLocalTrash({ ...(dc as Record<string, unknown>), id: r.contactId } as { id: string } & Record<string, unknown>, new Date().toISOString());
         const rn = dc?.resourceName as string | undefined;
         if (r.alsoDeleteRemote) {
           // "Also delete from Google" → remove it at the provider too; gone in
