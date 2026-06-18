@@ -1783,13 +1783,16 @@ export default function Contacts() {
                       onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task'); }}
                       onMouseEnter={(e) => { if (!la) return; const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = 'var(--primary)'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '1'; }}
                       onMouseLeave={(e) => { const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = TXT; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '.5'; }}>
-                      {binMode ? (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            <span style={{ opacity: .5, display: 'inline-flex', alignItems: 'center', flexShrink: 0, width: 14, height: 14 }}><Ic name="Trash" size={14} /></span>
-                            <span style={{ fontSize: 12 }}>{fmtD(((c as { deletedAt?: string | null }).deletedAt || '').slice(0, 10))}</span>
-                            <span style={{ fontSize: 12, color: TXTSUB }}>{(c as { deletedSource?: string }).deletedSource === 'provider' ? 'Deleted in Google' : 'Deleted'}</span>
-                          </div>
-                        ) : (la
+                      {binMode ? (() => {
+                          const isProvider = (c as { deletedSource?: string }).deletedSource === 'provider';
+                          return (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={isProvider ? 'Deleted in Google' : 'Deleted'}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0, width: 14, height: 14, ...(isProvider ? {} : { opacity: .5 }) }}>{isProvider ? <ProviderGlyph provider="gmail" size={13} /> : <Ic name="Trash" size={14} />}</span>
+                              <span style={{ fontSize: 12 }}>{fmtD(((c as { deletedAt?: string | null }).deletedAt || '').slice(0, 10))}</span>
+                              <span style={{ fontSize: 12, color: TXTSUB }}>Deleted</span>
+                            </div>
+                          );
+                        })() : (la
                         ? <div className="la-inner" style={{
                             display: 'flex', alignItems: 'center', gap: 5, color: TXT,
                             whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
