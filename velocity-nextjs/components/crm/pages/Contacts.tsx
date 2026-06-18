@@ -1198,6 +1198,24 @@ export default function Contacts() {
     if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); bumpBinCount(); setSel(new Set()); setPurgeConfirm(null); setToastMsg('Preview only — real Delete needs the backend'); return; }
     Promise.allSettled(ids.map((id) => vApi.permanentDeleteContact(id))).then(() => { setSel(new Set()); setPurgeConfirm(null); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); setToastMsg(ids.length + ' deleted forever'); });
   };
+  // Dev/preview hooks (real provider-delete detection is backend-gated). In the
+  // browser console: __seedGoogleDeleted() adds Google-deleted contacts to the bin;
+  // __showGoogleDelModal() shows the "N deleted in Google" modal. Lets us finalize
+  // both designs before the backend lands. Remove with the localTrash preview.
+  useEffect(() => {
+    const w = window as unknown as { __seedGoogleDeleted?: (n?: number) => string; __showGoogleDelModal?: (n?: number) => string };
+    w.__seedGoogleDeleted = (n = 1) => {
+      const NAMES: [string, string][] = [['Jordan Maxwell', 'jordan.maxwell@gmail.com'], ['Priya Nair', 'priya.nair@gmail.com'], ['Marcus Lee', 'marcus.lee@gmail.com']];
+      const k = 'velocity:trashPreview';
+      let t: unknown[]; try { t = JSON.parse(localStorage.getItem(k) || '[]'); } catch { t = []; }
+      for (let i = 0; i < n; i++) { const [name, email] = NAMES[i % NAMES.length]; t.unshift({ id: 'gdel_' + Date.now() + '_' + i, name, email, phone1: '(415) 555-0' + (100 + i), status: 'Warm', types: ['Buyer'], source: 'Google', deletedSource: 'provider', deletedAt: new Date().toISOString() }); }
+      localStorage.setItem(k, JSON.stringify(t));
+      bumpBinCount(); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] });
+      return `${n} Google-deleted preview contact(s) added — open the Recycle Bin`;
+    };
+    w.__showGoogleDelModal = (n = 3) => { setGoogleDelCount(n); return `Showing the "deleted in Google" modal for ${n}`; };
+    return () => { delete w.__seedGoogleDeleted; delete w.__showGoogleDelModal; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Reset page when filter/sort changes if the current page becomes empty.
   const pgs = Math.max(1, Math.ceil(fl.length / PAGE_SIZE));
@@ -1338,7 +1356,7 @@ export default function Contacts() {
             const amberFillHover = { background: '#d3901f', borderColor: '#d3901f', color: '#fff' };
             // Rest state: view-button look but amber — light amber shade bg + a
             // translucent amber border/icon. Fills solid amber on hover/open.
-            const amberRest = { background: '#FAEEDA', borderColor: 'rgba(186,117,23,.45)', color: 'rgba(186,117,23,.85)' };
+            const amberRest = { background: '#FCF6E8', borderColor: 'rgba(186,117,23,.4)', color: 'rgba(186,117,23,.85)' };
             const greyRest = { background: '#fff', borderColor: '#dde1e8', color: '#cbd5e1', cursor: 'default' };
             return (
               <Tip text={tip} pos="top">
