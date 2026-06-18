@@ -4,9 +4,8 @@ After=network.target postgresql.service
 
 [Service]
 Type=simple
-User=ubuntu
-WorkingDirectory=/opt/velocity-mailer
-ExecStartPre=/usr/bin/node dist/db/migrate.js
+User=jeyam
+WorkingDirectory=/home/jeyam/velocity-crm-src/Microservices/Mailer
 ExecStart=/usr/bin/node dist/server.js
 EnvironmentFile=/etc/velocity-mailer.env
 Restart=always
