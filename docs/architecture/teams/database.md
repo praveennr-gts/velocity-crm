@@ -276,7 +276,8 @@ org_id               UUID NOT NULL
 email                TEXT NOT NULL
 first_name           VARCHAR(100) NOT NULL DEFAULT ''
 last_name            VARCHAR(100) NOT NULL DEFAULT ''
-record_type          INTEGER NOT NULL DEFAULT 2   -- 2=agent, 3=admin/broker
+role                 TEXT NOT NULL DEFAULT 'agent'   -- owner|admin|manager|agent (migration 0027)
+record_type          INTEGER DEFAULT 2               -- DEPRECATED — kept for legacy microservice interop
 crm_enabled          BOOLEAN NOT NULL DEFAULT true
 authorize_login_as   BOOLEAN NOT NULL DEFAULT false
 authentication_token UUID NOT NULL DEFAULT gen_random_uuid()
@@ -293,9 +294,14 @@ account_hierarchy    TEXT         -- slash-separated ancestor IDs
 deleted_at           TIMESTAMPTZ
 created_at           TIMESTAMPTZ NOT NULL DEFAULT now()
 updated_at           TIMESTAMPTZ NOT NULL DEFAULT now()
+
+CONSTRAINT chk_app_user_role CHECK (role IN ('owner', 'admin', 'manager', 'agent'))
+INDEX idx_app_user_org_role (org_id, role)
 ```
 
 **Important:** `id_website`, `id_account_group`, etc. are sourced from the legacy system via the `external_id` column on `app_users`. They are NOT derived from the UUID. These legacy integers flow into the JWT and are consumed by legacy microservices.
+
+**Role column:** `role` is the authoritative permission field as of migration 0027. The `record_type` integer is deprecated — still emitted in the JWT for legacy microservice compatibility, but all new authorization checks in the .NET API read `role`. See [roles.md](../../schema/user/roles.md) for the backfill mapping and authorization policy details.
 
 #### `public.app_users` — Legacy Profile Mirror (~43 000 rows)
 This is a **migrated snapshot** of the legacy platform's user profiles. One row per person who ever existed in the legacy system. It is a read-heavy reference table; the Velocity platform does not create rows here from user actions.
@@ -342,6 +348,40 @@ Linkage for legacy IDs:
 app_users.external_id       → app_user.id_app_user (CAST to integer)
 app_user_contexts.external_id → app_user.id_app_user_context
 ```
+
+#### `public.teams` — Optional Sub-Org Grouping (migration 0027)
+
+Optional team/office grouping within an org. Solo agents and small orgs do not need teams. Relevant for multi-office brokerages where a manager leads a sub-group.
+
+```sql
+id          UUID PRIMARY KEY DEFAULT gen_random_uuid()
+org_id      UUID NOT NULL REFERENCES public.organizations(id)
+name        TEXT NOT NULL
+created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+
+CONSTRAINT uq_teams_org_name UNIQUE (org_id, name)
+INDEX idx_teams_org_id (org_id)
+TRIGGER set_teams_updated_at → set_updated_at()
+```
+
+#### `public.team_members` — Team Membership Junction (migration 0027)
+
+User ↔ team membership. A user may belong to multiple teams. The `is_lead` flag grants manager-level data visibility over the team without org-wide admin rights.
+
+```sql
+id          UUID PRIMARY KEY DEFAULT gen_random_uuid()
+team_id     UUID NOT NULL REFERENCES public.teams(id)    ON DELETE CASCADE
+user_id     UUID NOT NULL REFERENCES public.app_user(id) ON DELETE CASCADE
+is_lead     BOOLEAN NOT NULL DEFAULT false
+created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+
+CONSTRAINT uq_team_members_team_user UNIQUE (team_id, user_id)
+INDEX idx_team_members_team_id (team_id)
+INDEX idx_team_members_user_id (user_id)
+```
+
+Deleting a team cascades to remove all its memberships automatically.
 
 ---
 

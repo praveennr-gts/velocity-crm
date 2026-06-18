@@ -75,7 +75,7 @@ crm/api/
 
 ### 3.2 Controllers
 
-All controllers inherit `ApiControllerBase`, which extracts `OrgId` and `AgentId` from JWT claims and provides the `Paged<T>()` helper for paginated responses.
+All controllers inherit `ApiControllerBase`, which extracts `OrgId`, `AgentId`, and `Role` from JWT claims and provides the `Paged<T>()` helper for paginated responses.
 
 | Controller | Route prefix | Endpoints |
 |---|---|---|
@@ -86,6 +86,8 @@ All controllers inherit `ApiControllerBase`, which extracts `OrgId` and `AgentId
 | `DealsController` | `/api/deals` | CRUD |
 | `TasksController` | `/api/tasks` | CRUD |
 | `CampaignsController` | `/api/contacts/{id}/campaigns` | List campaigns by contact |
+| `TeamsController` | `/api/teams` | List, get, create, rename, delete teams; get/add/remove members; set team lead; GET /mine (current user's teams) |
+| `EmailOutboxController` | `/api/email-outbox` | Queue email (POST /), list pending (GET /pending), get by ID (GET /{id}) |
 | `ListingsController` | `/api/listings` | Search (Elasticsearch), filters, get by ID |
 | `ListingCrmController` | `/api/listing-crm` | Showings, instructions, notes, expenses |
 | `EnterListingsController` | `/api/enter-listings` | Manually-entered inactive listings |
@@ -165,10 +167,11 @@ The `.NET API` issues **HS256 JWT** access tokens. All API calls (except anonymo
 |---|---|---|
 | `sub` | UUID string | `app_user.id` |
 | `org_id` | UUID string | `app_user.org_id` |
+| `role` | string | `app_user.role` — `owner\|admin\|manager\|agent`. Mapped to `ClaimTypes.Role` so `[Authorize(Roles="owner")]` works natively. |
 | `email` | string | `app_user.email` |
 | `given_name` | string | `app_user.first_name` |
 | `family_name` | string | `app_user.last_name` |
-| `record_type` | integer | 2 = agent, 3 = admin/broker |
+| `record_type` | integer | **DEPRECATED** — `2=agent, 3=admin/broker`. Still emitted for legacy microservice compatibility. Read `role` instead. |
 | `crm_enabled` | boolean | whether CRM access is enabled |
 | `authorize_login_as` | boolean | whether admins can impersonate |
 | `jti` | UUID | unique per token |
@@ -184,7 +187,33 @@ The `.NET API` issues **HS256 JWT** access tokens. All API calls (except anonymo
 
 **Nullable integer claims** (`id_website`, `id_account_group`, `id_account`) are **omitted from the token entirely** when their database value is null or zero. This prevents `0` from propagating into frontend fallback logic.
 
-### 4.2 Token Lifetimes
+### 4.2 Authorization Policies
+
+The `role` claim is mapped to `ClaimTypes.Role` in the JWT validation setup (`RoleClaimType = "role"`), so standard ASP.NET role attributes work natively. Two named policies are registered in `Program.cs`:
+
+| Policy | Roles allowed | Usage |
+|---|---|---|
+| `RequireAdmin` | `owner`, `admin` | User management: invites, impersonation, team CRUD |
+| `RequireManager` | `owner`, `admin`, `manager` | Elevated data visibility across assigned teams |
+| *(none)* | `owner`, `admin`, `manager`, `agent` | `[Authorize]` — any authenticated user |
+
+```csharp
+// Exact role check
+[Authorize(Roles = "owner")]
+
+// Owner or admin
+[Authorize(Policy = "RequireAdmin")]
+
+// Owner, admin, or manager
+[Authorize(Policy = "RequireManager")]
+
+// Any authenticated user
+[Authorize]
+```
+
+Authorization is **additive**: `owner` satisfies all checks. `admin` satisfies `RequireAdmin` and `RequireManager`. `manager` satisfies only `RequireManager`.
+
+### 4.3 Token Lifetimes
 
 | Token | Default TTL | Configurable |
 |---|---|---|
@@ -243,7 +272,7 @@ POST /api/auth/reset-password  { token, newPassword }
 
 #### Invite Flow
 ```
-POST /api/auth/invite  { targetAgentId }   [admin only, record_type >= 3]
+POST /api/auth/invite  { targetAgentId }   [RequireAdmin — owner or admin only]
   → generate opaque invite token, hash+store in auth.invite_tokens
   → send invite email with /set-password?token=<raw>
 
@@ -255,7 +284,7 @@ POST /api/auth/invite/redeem  { token, password }
 
 #### Impersonation
 ```
-POST /api/auth/impersonate  { targetAgentId }   [admin only]
+POST /api/auth/impersonate  { targetAgentId }   [RequireAdmin — owner or admin only]
   → generate single-use impersonate token
   → store in auth.impersonate_tokens with created_by
 

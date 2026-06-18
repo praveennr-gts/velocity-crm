@@ -21,9 +21,10 @@
 | `profile_image_url` | TEXT | NULL | — | Avatar URL |
 | `agent_title` | TEXT | NULL | — | Professional title (e.g. "Senior Agent") |
 | `website_url` | TEXT | NULL | — | Personal/brokerage website |
-| `record_type` | INTEGER | NULL | `2` | `2 = agent`, `3 = broker/admin`. Opaque legacy integer. |
-| `role_id` | INTEGER | NULL | — | Placeholder for future formal roles system |
-| `role_name` | TEXT | NULL | — | Placeholder for future formal roles system |
+| `role` | TEXT | NOT NULL | `'agent'` | **New role system** — `owner` \| `admin` \| `manager` \| `agent`. Replaces `record_type` for all permission logic. See [roles.md](roles.md). |
+| `record_type` | INTEGER | NULL | `2` | **DEPRECATED** — `2 = agent`, `3 = broker/admin`. Kept for legacy microservice interop only. Do not read in new code; read `role` instead. Will be dropped in a future migration. |
+| `role_id` | INTEGER | NULL | — | Legacy FK placeholder — not used in the new role system |
+| `role_name` | TEXT | NULL | — | Legacy string identifier — `'mls-coordinator'` for that special nav role |
 | `crm_enabled` | BOOLEAN | NOT NULL | `true` | Whether the user has CRM access |
 | `authorize_login_as` | BOOLEAN | NOT NULL | `false` | Permits admin impersonation |
 | `is_team_leader` | BOOLEAN | NOT NULL | `false` | Whether this user leads a team |
@@ -62,6 +63,8 @@
 | `idx_agents_id_website` | PARTIAL INDEX | `id_website WHERE id_website IS NOT NULL` | Live |
 | `idx_app_user_id_agent` | PARTIAL INDEX | `id_agent WHERE id_agent IS NOT NULL` | Live |
 | `chk_app_user_status` | CHECK | `status IN ('active', 'pending_verification', 'suspended', 'invited')` | Live — added migration 0023 |
+| `chk_app_user_role` | CHECK | `role IN ('owner', 'admin', 'manager', 'agent')` | Live — added migration 0027 |
+| `idx_app_user_org_role` | INDEX | `(org_id, role)` | Live — added migration 0027 |
 | `agents_set_updated_at` | TRIGGER | `BEFORE UPDATE` — calls `set_updated_at()` | Live (name carries old prefix — cosmetic only) |
 
 > **Note on legacy constraint names:** PK is `agents_pkey`, trigger is `agents_set_updated_at` — these carry the old `agents` table prefix from before the `app_user` rename. No functional impact. A housekeeping migration can rename if desired.
@@ -81,13 +84,14 @@
 | `auth.email_verification_tokens` | `email_verification_tokens.user_id → this.id` | ← BWS email verification tokens |
 | `public.user_sync_prefs` | `user_sync_prefs.user_id → this.id` | ← sync preferences |
 | `public.user_mls_subscriptions` | `user_mls_subscriptions.user_id → this.id` | ← MLS subscriptions (BWS users) |
+| `public.team_members` | `team_members.user_id → this.id` | ← team memberships for this user |
 | `public.contacts` | `contacts.agent_id → this.id` | ← CRM contacts owned by this user |
 | `public.activities` | `activities.agent_id → this.id` | ← CRM activities owned by this user |
 | `public.leads` | `leads.agent_id → this.id` | ← CRM leads owned by this user |
 | `public.app_users` | `this.id_app_user ~ app_users.external_id` | Integer match — no UUID FK |
 | `public.organizations` | `this.org_id → organizations.id` | Tenant scope |
 
-> **All CRM data keys off `app_user`.** There is no separate `public.agents` table — agents and brokers are both `app_user` rows distinguished by `record_type` (migration `0032_appuser_restructure`).
+> **All CRM data keys off `app_user`.** There is no separate `public.agents` table — agents and brokers are both `app_user` rows distinguished by `role` (migration `0027_roles_and_teams`). The legacy `record_type` integer is deprecated.
 
 ---
 
@@ -106,9 +110,11 @@ The `email_verified_at` gate only applies when `organizations.client_type = 'reg
 
 ## Known Gaps
 
-- **`record_type` is an opaque integer** — `2=agent, 3=broker/admin` are known only by reading code. No FK to a type definition table. No CHECK constraint. `role_id` and `role_name` columns exist as placeholders but have no formal system behind them yet. → [CLM-19644](https://workflow.gabriels.net/browse/CLM-19644)
+- ~~**`record_type` is an opaque integer**~~ — ✅ **Resolved (migration 0027).** `app_user.role` TEXT column (`owner|admin|manager|agent`) is now the authoritative role field. `record_type` is deprecated.
 
-- **No formal roles/permissions system** — permissions derive from `record_type` alone. Cannot express partial permissions or custom roles. → [CLM-19638](https://workflow.gabriels.net/browse/CLM-19638)
+- ~~**No formal roles/permissions system**~~ — ✅ **Resolved (migration 0027).** `role` column + `teams`/`team_members` tables implement the new role system. → [CLM-19638](https://workflow.gabriels.net/browse/CLM-19638)
+
+- **Granular permission keys not yet wired** — page/nav gating still reads `record_type` in the legacy frontend. Mike needs to update permission checks to read the `role` JWT claim. → [CLM-19664](https://workflow.gabriels.net/browse/CLM-19664)
 
 - **No `app_user_contexts` UUID FK** — contexts are linked only via integer `id_app_user_context`. No UUID foreign key exists. → [CLM-19652](https://workflow.gabriels.net/browse/CLM-19652)
 
@@ -128,8 +134,7 @@ The `email_verified_at` gate only applies when `organizations.client_type = 'reg
 
 ## Open Questions
 
-1. Should `record_type` be replaced by `role_id UUID FK` or converted to a named enum? Coordinate with [CLM-19638](https://workflow.gabriels.net/browse/CLM-19638).
-2. Is `role_id INTEGER` (current placeholder) intended to reference a future `roles` table? Should it be UUID?
-3. Which is authoritative for display — `name` or `first_name` + `last_name`? Should `name` be deprecated?
-4. Should `uq_agents_org_email` (case-sensitive) be dropped now that `uq_app_user_org_lower_email` (case-insensitive) is in place?
-5. Do legacy integer columns need a sync job, or is the value at creation time acceptable?
+1. ~~Should `record_type` be replaced?~~ — ✅ Resolved: `role` TEXT column is the replacement. `record_type` will be dropped once legacy microservices no longer read it from the JWT.
+2. Which is authoritative for display — `name` or `first_name` + `last_name`? Should `name` be deprecated?
+3. Should `uq_agents_org_email` (case-sensitive) be dropped now that `uq_app_user_org_lower_email` (case-insensitive) is in place?
+4. Do legacy integer columns (`id_website`, `id_account_group`, etc.) need a sync job, or is the value at creation time acceptable?
