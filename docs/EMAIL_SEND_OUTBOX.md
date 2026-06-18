@@ -1,6 +1,6 @@
 # Email Send & Outbox — Full Spec
 
-**Status:** Decisions finalised — ready for implementation  
+**Status:** Backend complete — frontend wiring pending (Mike)  
 **Related:** [SYNC_BACKEND_HANDOFF.md](SYNC_BACKEND_HANDOFF.md) §3h · [Mailer Microservice](../Microservices/Mailer/) · [user-account-structure.md](architecture/user-account-structure.md)
 
 ---
@@ -147,7 +147,7 @@ Creates an outbox row and returns immediately. Sending is async.
 }
 ```
 
-`transport` is optional — defaults to `'smtp'` (platform default config).  
+`transport` is optional — defaults to `'sendgrid'`.  
 `replyTo` is set automatically to `agent.email` from the JWT.  
 `fromAddress` is always `crm@suite.gabriels.ai` — not overridable by the client.
 
@@ -310,21 +310,21 @@ Default platform SMTP config: set via `mailer.smtp_configs` row with `is_default
 ## Implementation Checklist
 
 ### DB
-- [ ] Migration `0026_email_outbox.sql` — create `public.email_outbox` table
+- [x] Migration `0026_email_outbox.sql` — create `public.email_outbox` table
 - [ ] Insert default SMTP config row in `mailer.smtp_configs` (platform credentials)
 
 ### Mailer Microservice
-- [ ] Add `@sendgrid/mail` dependency
-- [ ] `src/lib/sendgrid.ts` — thin SendGrid send wrapper (captures `sg_message_id` from response)
-- [ ] `src/queues/emailOutboxQueue.ts` — new worker (transport routing, retry logic, backoff)
-- [ ] Update `src/routes/notifications.ts` — extend `sendgrid-notifications` webhook to update `email_outbox` + log activity
-- [ ] Update `src/scheduler.ts` — register new queue worker
-- [ ] Configure env vars on server
+- [x] Add `@sendgrid/mail` dependency
+- [x] `src/lib/sendgrid.ts` — thin SendGrid send wrapper (captures `sg_message_id` from response)
+- [x] `src/queues/emailOutboxQueue.ts` — new worker (transport routing, retry logic, backoff)
+- [x] Update `src/routes/notifications.ts` — extend `sendgrid-notifications` webhook to update `email_outbox` + log activity
+- [x] Worker wired into `src/server.ts` and `src/worker.ts` (WORKER_TYPE=outbox|all)
+- [ ] Configure env vars on server (SENDGRID_API_KEY, SENDGRID_FROM_EMAIL, etc.)
 
 ### .NET API
-- [ ] `EmailOutboxController.cs` — `POST /api/email/send`, `GET /api/email/outbox`, `DELETE /api/email/outbox/:id`
-- [ ] `EmailOutboxService.cs` — business logic (validate, enqueue, cancel)
-- [ ] DB model + Dapper queries for `public.email_outbox`
+- [x] `EmailOutboxController.cs` — `POST /api/email/send`, `GET /api/email/outbox`, `DELETE /api/email/outbox/:id`
+- [x] `src/VelocityCRM.Core/Email/EmailOutbox.cs` — model + `IEmailOutboxRepository`
+- [x] `src/VelocityCRM.Data/Email/EmailOutboxRepository.cs` — Dapper implementation
 
 ### DNS / SendGrid Setup
 - [ ] Domain Authentication for `suite.gabriels.ai` in SendGrid dashboard
