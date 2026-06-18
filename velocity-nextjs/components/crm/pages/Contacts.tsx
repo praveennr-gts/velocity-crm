@@ -1791,7 +1791,7 @@ export default function Contacts() {
                           const isProvider = (c as { deletedSource?: string }).deletedSource === 'provider';
                           return (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={isProvider ? 'Deleted in Google' : 'Deleted'}>
-                              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, width: 14, height: 14, ...(isProvider ? {} : { opacity: .5 }) }}>{isProvider ? <ProviderGlyph provider="gmail" size={14} /> : <Ic name="Trash" size={15} />}</span>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, width: 14, height: 14, marginTop: isProvider ? -1 : -2, ...(isProvider ? {} : { opacity: .5 }) }}>{isProvider ? <ProviderGlyph provider="gmail" size={14} /> : <Ic name="Trash" size={15} />}</span>
                               <span style={{ fontSize: 12 }}>{fmtD(((c as { deletedAt?: string | null }).deletedAt || '').slice(0, 10))}</span>
                               <span style={{ fontSize: 12, color: TXTSUB }}>Deleted</span>
                             </div>
