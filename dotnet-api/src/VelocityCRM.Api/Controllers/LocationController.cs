@@ -20,8 +20,7 @@ namespace VelocityCRM.Api.Controllers;
 public class LocationController(
     LocationService         locationService,
     IListingsSearchService  listings,
-    DbConnectionFactory     db,
-    IConfiguration          config) : ControllerBase
+    DbConnectionFactory     db) : ControllerBase
 {
     private const int BwsThreshold = 5000;
     private const int GtsWebsiteId = 815;
@@ -44,7 +43,7 @@ public class LocationController(
         var acg = GetIdAccountGroup();
         if (ws != 0 && acg != 0) return (ws, acg);
 
-        // JWT predates id_website claim — look up from agents table via sub claim
+        // JWT predates id_website claim — look up from app_user via sub claim
         try
         {
             using var conn = db.Create();
@@ -54,6 +53,36 @@ public class LocationController(
             return (row.IdWebsite > 0 ? row.IdWebsite : 170, row.IdAccountGroup > 0 ? row.IdAccountGroup : 170);
         }
         catch { return (170, 170); }
+    }
+
+    // Resolve the ES cluster config for a BWS subscription user.
+    // Returns (EsUrl, comma-separated MLS alias) or null if no active subscriptions.
+    private async Task<(string EsUrl, string MlsAlias)?> ResolveSubscriptionEsContextAsync()
+    {
+        var agentId = GetAgentId();
+        if (agentId == Guid.Empty) return null;
+
+        using var conn = db.Create();
+
+        var mlsIds = (await conn.QueryAsync<string>(@"
+            SELECT mls_id
+            FROM   public.user_mls_subscriptions
+            WHERE  user_id = @AgentId AND status = 'active'
+            ORDER  BY is_primary DESC, created_at ASC",
+            new { AgentId = agentId })).ToList();
+
+        if (mlsIds.Count == 0) return null;
+
+        var esConfig = await conn.QueryFirstOrDefaultAsync<(string EsUrl, string)>(@"
+            SELECT es_url AS EsUrl, '' AS Dummy
+            FROM   public.organizations
+            WHERE  id_website = 815
+            LIMIT  1");
+
+        if (string.IsNullOrEmpty(esConfig.EsUrl)) return null;
+
+        var alias = string.Join(",", mlsIds.Select(m => $"listings-global-mls-{m}"));
+        return (esConfig.EsUrl, alias);
     }
 
     private Guid GetAgentId()
@@ -112,7 +141,30 @@ public class LocationController(
     {
         try
         {
-            // Resolve ES context for this user's org
+            var addrParams = new ListingSearchParams { From = 0, Size = 10, Search = keyword };
+            var idParams   = new ListingSearchParams { From = 0, Size = 10 };
+
+            // ── Subscription path: new BWS users with no legacy id_website ──────
+            // id_website == 0 means the user has no legacy site identity.
+            // Check user_mls_subscriptions for their actual ES context.
+            if (idWebsite == 0)
+            {
+                var subEsCtx = await ResolveSubscriptionEsContextAsync();
+                if (subEsCtx is null) return ([], []);
+
+                var (subEsUrl, subAlias) = subEsCtx.Value;
+
+                // Subscription users: use agent-scoped search (keyword match in address fields).
+                // ID search is unscoped — subscription users browse the full MLS.
+                var addrTask = listings.SearchBwsMlsListingsAsync(subEsUrl, subAlias, addrParams, ct);
+                var idTask   = listings.SearchBwsMlsListingsAsync(subEsUrl, subAlias,
+                                    new ListingSearchParams { From = 0, Size = 10, Search = keyword }, ct);
+
+                await Task.WhenAll(addrTask, idTask);
+                return BuildListingGroups(addrTask.Result, idTask.Result, keyword);
+            }
+
+            // ── Legacy path: resolve ES config via id_website ────────────────────
             using var conn = db.Create();
             var esCtx = await conn.QueryFirstOrDefaultAsync<(string EsUrl, string EsAlias)>(
                 "SELECT es_url AS EsUrl, es_listings_alias AS EsAlias FROM organizations WHERE id_website = @idWebsite",
@@ -124,39 +176,39 @@ public class LocationController(
             var effWebsite = isBws ? GtsWebsiteId : idWebsite;
             var agentId    = isBws ? "" : await GetAgentLegacyIdAsync();
 
-            var addrParams = new ListingSearchParams { From = 0, Size = 10, Search = keyword };
-            var idParams   = new ListingSearchParams { From = 0, Size = 10 };
-
-            // Both searches scoped to user's account — agent uses account hierarchy,
-            // BWS broker uses idClient filter. This ensures we only show the user's own listings.
-            var addrTask = isBws
+            var legacyAddrTask = isBws
                 ? listings.SearchBwsListingsAsync(esCtx.EsUrl, esCtx.EsAlias, effWebsite, [], addrParams, ct)
                 : listings.SearchAgentListingsAsync(esCtx.EsUrl, esCtx.EsAlias, agentId, addrParams, ct);
 
-            // ID wildcard search also scoped to user's account
-            var idTask = isBws
+            var legacyIdTask = isBws
                 ? listings.SearchBwsByIdPatternAsync(esCtx.EsUrl, esCtx.EsAlias, effWebsite, keyword, idParams, ct)
                 : listings.SearchAgentByIdPatternAsync(esCtx.EsUrl, esCtx.EsAlias, agentId, keyword, idParams, ct);
 
-            await Task.WhenAll(addrTask, idTask);
+            await Task.WhenAll(legacyAddrTask, legacyIdTask);
+            return BuildListingGroups(legacyAddrTask.Result, legacyIdTask.Result, keyword);
+        }
+        catch { return ([], []); }
+    }
 
-            var kw = keyword.ToLowerInvariant();
+    private static (List<ListingQuickResult> addresses, List<ListingQuickResult> listingIds)
+        BuildListingGroups(ListingSearchResult addrResult, ListingSearchResult idResult, string keyword)
+    {
+        try
+        {
+            var kw         = keyword.ToLowerInvariant();
             var addresses  = new List<ListingQuickResult>();
             var listingIds = new List<ListingQuickResult>();
             var seenIds    = new HashSet<string>();
 
-            // Address group — ES already filtered by keyword via multi_match on address fields.
-            // No in-memory re-filtering; ES results are already relevant address matches.
-            foreach (var doc in addrTask.Result.Items)
+            foreach (var doc in addrResult.Items)
             {
                 if (!seenIds.Add(doc.Id ?? "")) continue;
                 addresses.Add(ToQuickResult(doc));
             }
 
-            // ListingID group — listings where MLS#/idWeb/id contains the keyword
-            foreach (var doc in idTask.Result.Items)
+            foreach (var doc in idResult.Items)
             {
-                if (!seenIds.Add(doc.Id ?? "")) continue; // dedup with address results
+                if (!seenIds.Add(doc.Id ?? "")) continue;
                 listingIds.Add(ToQuickResult(doc));
             }
 
