@@ -60,6 +60,14 @@ The provider files (`config.js`, `gmail.js`, `outlook.js`, `email-provider.js`) 
 ### 3g. Google OAuth verification ⚠️
 - Scopes requested include **restricted/sensitive** ones (`gmail.readonly`, `gmail.send`, `contacts`, `calendar.events`). For production (outside test users), Google requires **OAuth app verification + a CASA security assessment** for restricted scopes. This is a lead-time item — flag early.
 
+### 3h. Email sending — SendGrid outbox ⚠️
+- **Gmail OAuth is for pulling only.** SendGrid is the sole sending path — `gmail.send` scope is not used.
+- Agent-sent emails are queued in `public.email_outbox` (CRM schema, .NET API owned) and processed by the mailer microservice worker.
+- `From: Velocity CRM <crm@suite.gabriels.ai>`, `Reply-To: {agent.email}`. SPF/DKIM/DMARC setup required on `suite.gabriels.ai` before go-live.
+- Sent emails appear in the **CRM outbox UI only** — not in the agent's Gmail Sent folder. UI must communicate this clearly.
+- Activity is logged on **confirmed delivery** (SendGrid webhook `delivered` event), not at enqueue time.
+- Full spec: [EMAIL_SEND_OUTBOX.md](EMAIL_SEND_OUTBOX.md)
+
 ---
 
 ## 4. How to run the reference

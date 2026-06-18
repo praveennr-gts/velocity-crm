@@ -1,0 +1,19 @@
+[Unit]
+Description=Velocity Mailer Microservice
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/velocity-mailer
+ExecStartPre=/usr/bin/node dist/db/migrate.js
+ExecStart=/usr/bin/node dist/server.js
+EnvironmentFile=/etc/velocity-mailer.env
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=velocity-mailer
+
+[Install]
+WantedBy=multi-user.target
