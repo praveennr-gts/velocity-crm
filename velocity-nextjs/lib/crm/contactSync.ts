@@ -34,7 +34,8 @@ export interface ContactSyncResult {
   pushAuthFailed: boolean; // provider create failed auth (401 / not authenticated) — pushes silently weren't reaching the provider
   truncated: boolean;     // provider pull hit the page cap — more contacts will sync on the next pass
   pendingPush: number;    // CRM contacts that WOULD be created but were skipped pending opt-in
-  providerRemoved: number; // contacts whose providerRemovedAt flag was set/cleared this run (§9)
+  providerRemoved: number; // contacts NEWLY flagged providerRemovedAt this run (§9) — toast "Deleted" count
+  providerRemovedCleared: number; // flags CLEARED this run (self-heal / false-positive retraction) — refresh only
 }
 
 // One-time opt-in to push CRM contacts INTO the user's provider account. Until
@@ -225,41 +226,41 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   // empty), so the reconcile can never push demo/seed contacts to the provider.
   const crmContacts = await fetchAllCrmContacts();
 
-  // §9 removed-at-provider. Two detection paths, both NON-DESTRUCTIVE — we only
-  // set `providerRemovedAt` (surfaced as a clearable badge in ContactDetail) and
-  // never auto-delete the CRM contact; the agent decides:
-  //   (a) syncToken delta — the provider explicitly reports deleted resourceNames.
-  //   (b) full pull — a LINKED contact whose resourceName (its own or any of its
-  //       sub-people's) is ABSENT from a COMPLETE pull was deleted at the provider.
-  // Path (b) is only trustworthy when the pull was NOT truncated (a capped pull
-  // would false-flag records on un-fetched pages) and NOT incremental (an
-  // incremental `pulled` carries only changes, so absence means "unchanged").
-  // The flag self-heals: if the record reappears in a later full pull, we clear it.
+  // §9 removed-at-provider — NON-DESTRUCTIVE (sets `providerRemovedAt`, surfaced
+  // as a clearable badge/button; never auto-deletes — the agent decides).
+  //
+  // SET only when the provider EXPLICITLY reports a delete via the syncToken delta
+  // (Google returns the contact with metadata.deleted === true → `deletedRns`).
+  // We do NOT infer deletes from absence in a full pull: `people/me/connections`
+  // does not return every linked contact (notably Google "Other contacts"), so an
+  // absence check flags legitimately-present contacts en masse — a serious false
+  // positive. The explicit delta requires the incremental sync path (see
+  // SYNC_BACKEND_HANDOFF 3b); until that's wired, no new flags are set here.
+  //
+  // On a complete (non-truncated) full pull we still CLEAR the flag for any
+  // contact that IS present — the normal self-heal, which also auto-retracts the
+  // earlier absence-based false positives. `providerRemoved` counts only SETs (the
+  // toast's "Deleted" count); clears are counted separately for refresh only.
   const deletedRns = new Set<string>((res?.deleted || []) as string[]);
-  // Full pull ⇒ absence ⇒ deleted-at-provider, trustworthy only when the pull
-  // wasn't truncated (a capped pull would false-flag records on un-fetched pages).
-  const fullPull = !pulledIncrementally && !truncated;
+  const explicitDeletes = pulledIncrementally && deletedRns.size > 0;
+  const completePull = !pulledIncrementally && !truncated;
   const pulledRns = new Set<string>();
-  if (fullPull) pulled.forEach((p) => { const r = p.resourceName as string | undefined; if (r) pulledRns.add(r); });
-  const rnDeleted = (rn?: string): boolean => {
-    if (!rn) return false;
-    if (pulledIncrementally && deletedRns.size) return deletedRns.has(rn);
-    if (fullPull) return !pulledRns.has(rn);
-    return false;
-  };
-  let providerRemoved = 0;
-  if ((pulledIncrementally && deletedRns.size) || fullPull) {
+  if (completePull) pulled.forEach((p) => { const r = p.resourceName as string | undefined; if (r) pulledRns.add(r); });
+  let providerRemoved = 0, providerRemovedCleared = 0;
+  if (explicitDeletes || completePull) {
     for (const c of crmContacts) {
       const rns: string[] = [];
       const ownRn = c.resourceName as string | undefined; if (ownRn) rns.push(ownRn);
       for (const pp of ((c.people as AnyContact[] | undefined) || [])) { const r = pp.resourceName as string | undefined; if (r) rns.push(r); }
       if (!rns.length) continue; // never linked → not a provider-delete candidate
-      const gone = rns.some((r) => rnDeleted(r));
-      if (gone && !c.providerRemovedAt) {
+      const explicitlyGone = explicitDeletes && rns.some((r) => deletedRns.has(r));
+      const present = completePull && rns.some((r) => pulledRns.has(r));
+      if (explicitlyGone && !c.providerRemovedAt) {
         try { await vApi.updateContact(c.id as string, { providerRemovedAt: new Date().toISOString() }); providerRemoved++; } catch (e) { console.error('[contactSync] removed-flag set failed', e); }
-      } else if (!gone && c.providerRemovedAt && fullPull) {
-        // Re-appeared in a complete pull → clear the stale flag (self-heal).
-        try { await vApi.updateContact(c.id as string, { providerRemovedAt: null }); providerRemoved++; } catch (e) { console.error('[contactSync] removed-flag clear failed', e); }
+      } else if (c.providerRemovedAt && present) {
+        // Present in a complete pull → not deleted. Clears self-heal cases AND the
+        // earlier absence-based false positives.
+        try { await vApi.updateContact(c.id as string, { providerRemovedAt: null }); providerRemovedCleared++; } catch (e) { console.error('[contactSync] removed-flag clear failed', e); }
       }
     }
   }
@@ -422,5 +423,5 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   }
 
   emitSync({ phase: 'done', source: 'contacts', linked, pushed, pulledEdits, pushedEdits, providerRemoved, scopeBlocked, pushAuthFailed, truncated, quiet });
-  return { pulled, pulledEdits, pushedEdits, linked, pushed, scopeBlocked, pushAuthFailed, truncated, pendingPush, providerRemoved };
+  return { pulled, pulledEdits, pushedEdits, linked, pushed, scopeBlocked, pushAuthFailed, truncated, pendingPush, providerRemoved, providerRemovedCleared };
 }

@@ -836,11 +836,12 @@ export default function Contacts() {
       return;
     }
     if (!result) { if (manual) openConnect(); return; }
-    const { pulled, pulledEdits, linked, pushed, providerRemoved } = result;
+    const { pulled, pulledEdits, linked, pushed, providerRemoved, providerRemovedCleared } = result;
     // Refresh the list on any write the sync made — including provider-delete
-    // flags (providerRemoved), so the amber "Deleted in <provider>" button
-    // appears without a manual reload after a background/auto sync detects them.
-    if (pulledEdits || linked || pushed || providerRemoved) refresh();
+    // flags set (providerRemoved) OR cleared (providerRemovedCleared, e.g. retracting
+    // false positives), so the amber "Deleted in <provider>" button/count stays correct
+    // without a manual reload.
+    if (pulledEdits || linked || pushed || providerRemoved || providerRemovedCleared) refresh();
 
     // ── Review column (UI only): provider contacts not yet in the CRM. ──
     const emails = new Set<string>(); const phones = new Set<string>(); const rns = new Set<string>();

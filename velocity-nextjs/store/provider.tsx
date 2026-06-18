@@ -330,7 +330,7 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     };
     const tickContacts = () => {
       if (typeof document !== 'undefined' && document.hidden) return;
-      runContactSync({ providerKey: key, background: true }).then((r) => { if (r && (r.pulledEdits || r.linked || r.pushed || r.providerRemoved)) queryClient.invalidateQueries({ queryKey: ['contacts'] }); }).catch(() => {});
+      runContactSync({ providerKey: key, background: true }).then((r) => { if (r && (r.pulledEdits || r.linked || r.pushed || r.providerRemoved || r.providerRemovedCleared)) queryClient.invalidateQueries({ queryKey: ['contacts'] }); }).catch(() => {});
     };
     const eId = setInterval(tickEmail, 90 * 1000);
     const cId = setInterval(tickCalendar, 5 * 60 * 1000);
