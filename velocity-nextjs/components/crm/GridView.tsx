@@ -21,6 +21,7 @@ import AV from './AV';
 import Tip from './Tip';
 import QuickActions from './QuickActions';
 import TagIconBtn from './TagIconBtn';
+import ProviderGlyph from './ProviderGlyph';
 import { StatusCell, MultiCell, SourceCell } from './cells';
 import { TXT, TXTSUB, TXTNAME, ACT_TYPE_TO_KEY, ACTIVE_THRESHOLDS } from '@/lib/crm/constants';
 import { fmtD, daysSince, sColor } from '@/lib/crm/helpers';
@@ -60,6 +61,11 @@ export interface GridViewProps {
   onQuickAction: (c: ContactRow, key: QuickActionKey) => void;
   onEdit: (c: ContactRow) => void;
   onDelete: (c: ContactRow) => void;
+  // "Deleted in provider" lens — when showKeep, each card gets a leading Keep
+  // button (clears the providerRemovedAt flag). keepProvider picks the glyph.
+  showKeep?: boolean;
+  onKeep?: (c: ContactRow) => void;
+  keepProvider?: string | null;
   // Shared group-popover state (same mechanism as List view) so a search
   // selection for a sub-person opens the right card's popover.
   peopleOpen: PeopleOpen;
@@ -90,6 +96,7 @@ export function GridCard(props: GridCardProps) {
     statuses, onChangeStatus, typeOptions, onUpdateTypes, onManageTypes,
     sourceOptions, onUpdateSource, onManageSource,
     allTags, onUpdateTags, onAddTag, onDeleteTag, onQuickAction, onEdit, onDelete,
+    showKeep, onKeep, keepProvider,
     peopleOpen, setPeopleOpen, peopleRef,
     hideAvatar, draggable, onCardDragStart, cardClass, pipeline,
   } = props;
@@ -127,6 +134,13 @@ export function GridCard(props: GridCardProps) {
   // renders the SAME four as compact bare (Sync-style) icons on the name row.
   const actionBtns = (
     <>
+      {showKeep && onKeep && !pipeline && (
+        <Tip text="Keep contact" pos="top" portal>
+          <button className="aicon" onClick={() => onKeep(c)} style={{ borderColor: '#BA7517' }}>
+            <ProviderGlyph provider={keepProvider} size={13} />
+          </button>
+        </Tip>
+      )}
       <QuickActions contact={c} onAction={(ct, key) => onQuickAction(ct, key)} />
       <TagIconBtn contact={c as { id: string; tags?: string[]; name?: string; company?: string }} allTags={allTags} onUpdate={onUpdateTags} onAddTag={onAddTag} onDeleteTag={onDeleteTag} contactName={dispName} />
       <Tip text="Edit" pos="top" portal><button className="aicon" onClick={() => onEdit(c)}><Ic name="Edit" size={13} /></button></Tip>

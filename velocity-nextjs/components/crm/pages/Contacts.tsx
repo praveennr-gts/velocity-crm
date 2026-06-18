@@ -50,6 +50,7 @@ import AV from '@/components/crm/AV';
 import PhI from '@/components/crm/PhI';
 import Toast from '@/components/crm/Toast';
 import QuickActions from '@/components/crm/QuickActions';
+import ProviderGlyph, { providerName } from '@/components/crm/ProviderGlyph';
 import TagIconBtn from '@/components/crm/TagIconBtn';
 import ClientBoard from '@/components/crm/ClientBoard';
 import GridView from '@/components/crm/GridView';
@@ -209,7 +210,14 @@ export default function Contacts() {
   const { sp, update } = useUrlState();
   const VIEW_KEYS: readonly ViewKey[] = ['list', 'grid', 'active-clients', 'sync'];
   const view: ViewKey = VIEW_KEYS.includes((sp.get('view') || '') as ViewKey) ? (sp.get('view') as ViewKey) : 'list';
-  const setView = (v: ViewKey) => update({ view: v === 'list' ? null : v });
+  const setView = (v: ViewKey) => update({ view: v === 'list' ? null : v, removed: null });
+  // "Deleted in provider" focus mode — a filter lens over List/Grid (NOT a 5th
+  // layout). When on, the list shows only contacts flagged providerRemovedAt
+  // (deleted in the connected provider but kept in the CRM). Only meaningful in
+  // List/Grid, so entering from pipeline/sync drops to List.
+  const removedMode = sp.get('removed') === '1' && (view === 'list' || view === 'grid');
+  const enterRemoved = () => update({ removed: '1', ...((view === 'list' || view === 'grid') ? {} : { view: null }) });
+  const exitRemoved = () => update({ removed: null });
   // Persist the last-used BROWSE view so the top-nav "Contacts" item reopens it
   // (List / Grid / Active Clients). Sync Contacts is a separate function, so it's
   // excluded — clicking "Contacts" never lands in Sync; it returns to the most
@@ -1066,6 +1074,9 @@ export default function Contacts() {
   const fl = useMemo(() => {
     const q = search.trim().toLowerCase();
     const out = contacts.filter((c) => {
+      // "Deleted in provider" lens — show only contacts deleted at the provider
+      // but kept in the CRM. Axis/search filters below still narrow further.
+      if (removedMode && !(c as { providerRemovedAt?: string | null }).providerRemovedAt) return false;
       // Axis filters — Status / Type / Tags / Source. The 'None' option
       // matches contacts with no value on that axis.
       const status = (c as { status?: string }).status || '';
@@ -1109,7 +1120,7 @@ export default function Contacts() {
       return sortDir === 'asc' ? cmp : -cmp;
     });
     return out;
-  }, [contacts, activities, search, sortKey, sortDir, statusFilter, sourceFilter, typeFilter, tagsFilter]);
+  }, [contacts, activities, search, sortKey, sortDir, statusFilter, sourceFilter, typeFilter, tagsFilter, removedMode]);
 
   // Pipeline base set — Type/Tags/Source filters apply, but NOT status (the
   // columns ARE statuses) and NOT search (search drives the pipeline's lens
@@ -1124,6 +1135,31 @@ export default function Contacts() {
     if (tagsFilter.length   && !tagsFilter.some((t)   => (t === 'None' ? tags.length  === 0 : tags.includes(t))))  return false;
     return true;
   }), [contacts, sourceFilter, typeFilter, tagsFilter]);
+
+  // ── "Deleted in provider" lens ────────────────────────────────────────────
+  // Contacts deleted at the connected provider but kept in the CRM (flagged by
+  // contactSync's §9 detection). Drives the amber toolbar button + focus mode.
+  const removedProviderKey = emailUser?.provider;
+  const removedCount = useMemo(
+    () => contacts.filter((c) => (c as { providerRemovedAt?: string | null }).providerRemovedAt).length,
+    [contacts],
+  );
+  // "Keep" = acknowledge the provider-side delete and keep the CRM contact:
+  // clear the flag so it drops out of the lens (the contact itself is untouched).
+  const keepContact = (c: ContactRow) => {
+    vApi.updateContact(c.id, { providerRemovedAt: null })
+      .then(() => { refresh(); setToastMsg('Kept in CRM'); })
+      .catch((e) => setToastMsg('Keep failed: ' + (e instanceof Error ? e.message : '')));
+  };
+  const bulkKeep = () => {
+    const ids = contacts.filter((c) => sel.has(c.id) && (c as { providerRemovedAt?: string | null }).providerRemovedAt).map((c) => c.id);
+    if (!ids.length) return;
+    Promise.allSettled(ids.map((id) => vApi.updateContact(id, { providerRemovedAt: null })))
+      .then(() => { clearSel(); refresh(); setToastMsg(ids.length + ' kept in CRM'); });
+  };
+  // Auto-exit the lens when nothing is left flagged (last one kept/deleted) so
+  // the user is never stranded on an empty filtered page.
+  useEffect(() => { if (removedMode && removedCount === 0) exitRemoved(); }, [removedMode, removedCount]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Reset page when filter/sort changes if the current page becomes empty.
   const pgs = Math.max(1, Math.ceil(fl.length / PAGE_SIZE));
@@ -1235,6 +1271,9 @@ export default function Contacts() {
               n = fl.length;
             }
             const noun = isActivePreset ? 'Active Client' : 'Contact';
+            if (removedMode) {
+              return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} Contact{n !== 1 ? 's' : ''} Deleted in {providerName(removedProviderKey)}</span>;
+            }
             return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} {noun}{n !== 1 ? 's' : ''}</span>;
           })()}
         </div>
@@ -1250,6 +1289,17 @@ export default function Contacts() {
               sortDir={sortDir}
               onChange={(k, dir) => update({ sort: k === 'name' ? null : k, dir: dir === 'asc' ? null : 'desc' })}
             />
+          )}
+          {removedCount > 0 && (
+            <Tip text={`${removedCount} Deleted in ${providerName(removedProviderKey)}`} pos="top">
+              <button
+                className="vbtn"
+                onClick={() => (removedMode ? exitRemoved() : enterRemoved())}
+                style={{ borderColor: '#BA7517', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', ...(removedMode ? { background: '#FAEEDA' } : {}) }}
+              >
+                <ProviderGlyph provider={removedProviderKey} size={14} />
+              </button>
+            </Tip>
           )}
           <Tip text="Add Contact" pos="top">
             <button className="vbtn on vbtn-add" onClick={() => setFormModal({ mode: 'create' })}>
@@ -1470,6 +1520,9 @@ export default function Contacts() {
             onQuickAction={onQuickAction}
             onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
             onDelete={(c) => setDelContact(c)}
+            showKeep={removedMode}
+            onKeep={keepContact}
+            keepProvider={removedProviderKey}
             peopleOpen={peopleOpen}
             setPeopleOpen={setPeopleOpen}
             peopleRef={peopleRef}
@@ -1682,6 +1735,13 @@ export default function Contacts() {
                     </td>
                     <td style={{ ...TD, padding: `10px ${ROW_PAD}px 10px 6px`, ...(isLast ? tdLastL : tdLast) }}>
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
+                        {removedMode && (
+                          <Tip text="Keep contact" pos="top">
+                            <button className="aicon" onClick={() => keepContact(c)} style={{ borderColor: '#BA7517' }}>
+                              <ProviderGlyph provider={removedProviderKey} size={13} />
+                            </button>
+                          </Tip>
+                        )}
                         <QuickActions contact={c} onAction={onQuickAction} />
                         <TagIconBtn
                           contact={c as { id: string; tags?: string[] }}
@@ -1799,6 +1859,8 @@ export default function Contacts() {
           onDeleteTag={delTag}
           onBulkApplyTags={bulkApplyTags}
           onBulkReplaceTags={bulkReplaceTags}
+          onKeep={removedMode ? bulkKeep : undefined}
+          keepProvider={removedProviderKey}
         />
       )}
       {/* Manage Types / Sources — opened from the inline cells' "Manage"

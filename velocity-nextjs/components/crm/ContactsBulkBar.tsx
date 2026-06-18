@@ -14,6 +14,7 @@
 //   • Delete        → ConfirmModal (destructive)
 import { useState } from 'react';
 import { Ic, type IcName } from './Ic';
+import ProviderGlyph from './ProviderGlyph';
 import BulkPickModal from './modals/BulkPickModal';
 import DeleteContactsModal from './modals/DeleteContactsModal';
 import TwoColModal from './modals/TwoColModal';
@@ -35,6 +36,10 @@ export interface ContactsBulkBarProps {
   onBulkReplaceTags: (ts: string[]) => void;
   onBulkApplyTypes: (ts: string[]) => void;
   onBulkReplaceTypes: (ts: string[]) => void;
+  // "Deleted in provider" lens only — bulk "Keep" clears the providerRemovedAt
+  // flag on the selection. Omitted (button hidden) outside the lens.
+  onKeep?: () => void;
+  keepProvider?: string | null;
 }
 
 type BulkModal = 'status' | 'type' | 'tag' | 'delete' | null;
@@ -46,6 +51,7 @@ export default function ContactsBulkBar({
   onAddTag, onDeleteTag, onBulkApplyTags, onBulkReplaceTags,
   onBulkApplyTypes, onBulkReplaceTypes,
   contactCount, groupCount, onDeleteContacts, onDeleteGroups,
+  onKeep, keepProvider,
 }: ContactsBulkBarProps) {
   const [modal, setModal] = useState<BulkModal>(null);
   const TAG_ICON = (
@@ -65,6 +71,18 @@ export default function ContactsBulkBar({
         <span style={{ fontSize: 11, fontWeight: 700, color: '#fff', letterSpacing: '.04em', textTransform: 'uppercase' }}>Contacts</span>
       </div>
       <div style={{ flex: 1, display: 'flex', justifyContent: 'center', gap: 16, flexWrap: 'wrap', position: 'relative' }}>
+        {onKeep && (
+          <button
+            type="button"
+            onClick={onKeep}
+            style={{ height: 36, minWidth: 132, padding: '0 14px', borderRadius: 5, border: '1px solid #BA7517', background: '#1A1A1A', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', cursor: 'pointer', transition: 'all .15s' }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = '#000'; e.currentTarget.style.color = 'var(--brand-gold)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = '#1A1A1A'; e.currentTarget.style.color = '#fff'; }}
+          >
+            <ProviderGlyph provider={keepProvider} size={15} />
+            <span>Keep</span>
+          </button>
+        )}
         {actions.map((a) => (
           <div key={a.key} style={{ position: 'relative' }}>
             <button
