@@ -1190,12 +1190,12 @@ export default function Contacts() {
   // the backend they hit restore / permanent-delete and re-join sync on restore.
   const restoreFromBin = (ids: string[]) => {
     if (!ids.length) return;
-    if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); bumpBinCount(); setSel(new Set()); setToastMsg(ids.length + ' restored'); return; }
+    if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); bumpBinCount(); setSel(new Set()); setToastMsg('Preview only — real Restore needs the backend (contact stays deleted)'); return; }
     Promise.allSettled(ids.map((id) => vApi.restoreContact(id))).then(() => { setSel(new Set()); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); refresh(); setToastMsg(ids.length + ' restored'); });
   };
   const purgeFromBin = (ids: string[]) => {
     if (!ids.length) return;
-    if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); bumpBinCount(); setSel(new Set()); setPurgeConfirm(null); setToastMsg(ids.length + ' deleted forever'); return; }
+    if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); bumpBinCount(); setSel(new Set()); setPurgeConfirm(null); setToastMsg('Preview only — real Delete needs the backend'); return; }
     Promise.allSettled(ids.map((id) => vApi.permanentDeleteContact(id))).then(() => { setSel(new Set()); setPurgeConfirm(null); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); setToastMsg(ids.length + ' deleted forever'); });
   };
 
