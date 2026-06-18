@@ -8,9 +8,10 @@
 // Backend contract: vApi.getTrash / restoreContact / permanentDeleteContact —
 // see docs/RECYCLE_BIN.md. Until those endpoints exist the query 404s and we
 // render the empty state (retry:false), so this lights up with no rewiring.
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { vApi } from '@/lib/crm/client';
+import { getLocalTrash, removeLocalTrash } from '@/lib/crm/localTrash';
 import AV from '@/components/crm/AV';
 
 type TrashRow = { id: string; name?: string; email?: string; company?: string; displayAs?: string; deletedAt?: string | null };
@@ -39,10 +40,17 @@ export default function RecycleBin({ onExit }: { onExit: () => void }) {
     queryFn: () => vApi.getTrash() as Promise<{ items: TrashRow[]; total: number }>,
     retry: false,
   });
-  const rows = (data?.items ?? []) as TrashRow[];
+  const backendRows = (data?.items ?? []) as TrashRow[];
+  // PREVIEW fallback: until GET /contacts/trash exists, show locally-tracked
+  // deletes so the bin is testable. Real backend data always wins when present.
+  const [localRows, setLocalRows] = useState<TrashRow[]>([]);
+  useEffect(() => { setLocalRows(getLocalTrash() as TrashRow[]); }, []);
+  const preview = backendRows.length === 0;
+  const rows = preview ? localRows : backendRows;
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<{ ids: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['contacts', 'trash'] });
   const clearSel = () => setSel(new Set());
@@ -50,6 +58,7 @@ export default function RecycleBin({ onExit }: { onExit: () => void }) {
 
   const doRestore = (ids: string[]) => {
     if (!ids.length || busy) return;
+    if (preview) { removeLocalTrash(ids); setLocalRows(getLocalTrash() as TrashRow[]); clearSel(); setNote('Preview — Restore is simulated until the backend is deployed.'); return; }
     setBusy(true);
     Promise.allSettled(ids.map((id) => vApi.restoreContact(id)))
       .then(() => {
@@ -61,6 +70,7 @@ export default function RecycleBin({ onExit }: { onExit: () => void }) {
   };
   const doPurge = (ids: string[]) => {
     if (!ids.length || busy) return;
+    if (preview) { removeLocalTrash(ids); setLocalRows(getLocalTrash() as TrashRow[]); clearSel(); setConfirm(null); setNote('Preview — Delete forever is simulated until the backend is deployed.'); return; }
     setBusy(true);
     Promise.allSettled(ids.map((id) => vApi.permanentDeleteContact(id)))
       .then(() => { clearSel(); setConfirm(null); refresh(); })
@@ -82,6 +92,21 @@ export default function RecycleBin({ onExit }: { onExit: () => void }) {
         </div>
         <span style={{ marginLeft: 'auto', fontSize: 12, color: '#94a3b8' }}>Deleted contacts are kept 30 days, then permanently removed.</span>
       </div>
+
+      {/* Preview banner — the bin's real data source (GET /contacts/trash) isn't
+          deployed yet, so we show locally-tracked deletes and simulate the actions
+          so the UI can be tested. Disappears once the backend returns real data. */}
+      {preview && (
+        <div style={{ background: '#fffbeb', borderBottom: '1px solid #fde68a', color: '#92400e', padding: '8px 24px', fontSize: 12, lineHeight: 1.4, flexShrink: 0 }}>
+          <strong>Preview</strong> — showing locally-tracked deletes so you can test the layout. Restore &amp; Delete&nbsp;forever are simulated here; they go live once the backend is deployed.
+        </div>
+      )}
+      {note && (
+        <div style={{ background: '#eef0ff', borderBottom: '1px solid #d4d4e8', color: '#5a52e0', padding: '7px 24px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+          <span>{note}</span>
+          <button onClick={() => setNote(null)} style={{ marginLeft: 'auto', border: 'none', background: 'transparent', color: '#5a52e0', cursor: 'pointer', fontWeight: 700 }}>✕</button>
+        </div>
+      )}
 
       {/* Body */}
       <div className="tbl-scroll" style={{ flex: 1, minHeight: 0, padding: '0 24px' }}>

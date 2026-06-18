@@ -52,6 +52,7 @@ import Toast from '@/components/crm/Toast';
 import QuickActions from '@/components/crm/QuickActions';
 import ProviderGlyph, { providerName } from '@/components/crm/ProviderGlyph';
 import RecycleBin from '@/components/crm/RecycleBin';
+import { recordLocalTrash } from '@/lib/crm/localTrash';
 import TagIconBtn from '@/components/crm/TagIconBtn';
 import ClientBoard from '@/components/crm/ClientBoard';
 import GridView from '@/components/crm/GridView';
@@ -536,6 +537,9 @@ export default function Contacts() {
   const isGroupRow = (c: ContactRow) => (((c as { people?: unknown[] }).people) || []).length > 1;
   const bulkDelIds = async (ids: string[], noun: string) => {
     if (!ids.length) return;
+    // PREVIEW: record locally so the Recycle Bin can show them before the backend
+    // /contacts/trash endpoint exists (see lib/crm/localTrash).
+    { const now = new Date().toISOString(); ids.forEach((id) => { const c = contacts.find((x) => x.id === id) as { id: string; name?: string; email?: string; company?: string; displayAs?: string } | undefined; if (c) recordLocalTrash(c, now); }); }
     setDeletedIds((p) => { const n = new Set(p); ids.forEach((id) => n.add(id)); return n; });
     setSel((p) => { const n = new Set(p); ids.forEach((id) => n.delete(id)); return n; });
     setToastMsg(ids.length + ' ' + noun + (ids.length !== 1 ? 's' : '') + ' Deleted');
@@ -590,7 +594,10 @@ export default function Contacts() {
       if (r.action === 'deleteContact') {
         setDeletedIds((p) => new Set(p).add(r.contactId));
         setToastMsg('Contact Deleted');
-        const rn = ((contacts as Array<Record<string, unknown>>).find((c) => c.id === r.contactId))?.resourceName as string | undefined;
+        const dc = (contacts as Array<Record<string, unknown>>).find((c) => c.id === r.contactId);
+        // PREVIEW: record locally so it shows in the Recycle Bin pre-backend.
+        if (dc) recordLocalTrash({ id: r.contactId, name: dc.name as string, email: dc.email as string, company: dc.company as string, displayAs: dc.displayAs as string }, new Date().toISOString());
+        const rn = dc?.resourceName as string | undefined;
         if (r.alsoDeleteRemote) {
           // "Also delete from Google" → remove it at the provider too; gone in
           // both places, not recoverable.
