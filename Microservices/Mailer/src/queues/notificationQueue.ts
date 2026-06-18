@@ -129,7 +129,7 @@ interface NotificationEmailRow {
 async function buildNotificationData(
   rec: NotificationEmailRow
 ): Promise<Record<string, unknown>> {
-  const base = { ...rec, ...(rec.notification_data ?? {}) };
+  const base: Record<string, unknown> = { ...rec, ...(rec.notification_data ?? {}) };
   const t = rec.id_notification_type;
 
   if (
@@ -212,7 +212,7 @@ async function getContactedListings(idLead: number) {
      WHERE id_lead = $1`,
     [idLead]
   );
-  const processed = rows.map((r) => ({
+  const processed = rows.map((r): Record<string, unknown> => ({
     ...r,
     date_created: r.date_created
       ? new Date(r.date_created as string).toLocaleString('en-US')
@@ -233,7 +233,7 @@ async function getSavedListings(idUser: number | null) {
      WHERE id_user = $1 AND entry_type = 'Listing'`,
     [idUser]
   );
-  const processed = rows.map((r) => ({
+  const processed = rows.map((r): Record<string, unknown> => ({
     ...r,
     date_created: r.date_created
       ? new Date(r.date_created as string).toLocaleString('en-US')
