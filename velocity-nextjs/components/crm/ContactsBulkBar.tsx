@@ -14,7 +14,6 @@
 //   • Delete        → ConfirmModal (destructive)
 import { useState } from 'react';
 import { Ic, type IcName } from './Ic';
-import ProviderGlyph from './ProviderGlyph';
 import BulkPickModal from './modals/BulkPickModal';
 import DeleteContactsModal from './modals/DeleteContactsModal';
 import TwoColModal from './modals/TwoColModal';
@@ -36,10 +35,12 @@ export interface ContactsBulkBarProps {
   onBulkReplaceTags: (ts: string[]) => void;
   onBulkApplyTypes: (ts: string[]) => void;
   onBulkReplaceTypes: (ts: string[]) => void;
-  // "Deleted in provider" lens only — bulk "Keep" clears the providerRemovedAt
-  // flag on the selection. Omitted (button hidden) outside the lens.
-  onKeep?: () => void;
-  keepProvider?: string | null;
+  // Recycle Bin mode — replaces Status/Type/Tags/Delete with Restore + Delete,
+  // reusing the exact bar + button styling. Restore recovers; Delete permanently
+  // removes (Contacts shows the confirm).
+  binMode?: boolean;
+  onRestore?: () => void;
+  onPurge?: () => void;
 }
 
 type BulkModal = 'status' | 'type' | 'tag' | 'delete' | null;
@@ -51,7 +52,7 @@ export default function ContactsBulkBar({
   onAddTag, onDeleteTag, onBulkApplyTags, onBulkReplaceTags,
   onBulkApplyTypes, onBulkReplaceTypes,
   contactCount, groupCount, onDeleteContacts, onDeleteGroups,
-  onKeep, keepProvider,
+  binMode, onRestore, onPurge,
 }: ContactsBulkBarProps) {
   const [modal, setModal] = useState<BulkModal>(null);
   const TAG_ICON = (
@@ -71,19 +72,20 @@ export default function ContactsBulkBar({
         <span style={{ fontSize: 11, fontWeight: 700, color: '#fff', letterSpacing: '.04em', textTransform: 'uppercase' }}>Contacts</span>
       </div>
       <div style={{ flex: 1, display: 'flex', justifyContent: 'center', gap: 16, flexWrap: 'wrap', position: 'relative' }}>
-        {onKeep && (
-          <button
-            type="button"
-            onClick={onKeep}
-            style={{ height: 36, minWidth: 132, padding: '0 14px', borderRadius: 5, border: '1px solid #BA7517', background: '#1A1A1A', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', cursor: 'pointer', transition: 'all .15s' }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = '#000'; e.currentTarget.style.color = 'var(--brand-gold)'; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = '#1A1A1A'; e.currentTarget.style.color = '#fff'; }}
-          >
-            <ProviderGlyph provider={keepProvider} size={15} />
-            <span>Keep</span>
-          </button>
-        )}
-        {actions.map((a) => (
+        {binMode ? [{ key: 'restore', label: 'Restore', icon: 'RotateCcw' as IcName, sz: 15, onClick: onRestore }, { key: 'bindelete', label: 'Delete', icon: 'Trash' as IcName, sz: 16, onClick: onPurge }].map((a) => (
+          <div key={a.key} style={{ position: 'relative' }}>
+            <button
+              type="button"
+              onClick={a.onClick}
+              style={{ height: 36, minWidth: 132, padding: '0 14px', borderRadius: 5, border: '1px solid #414141', background: '#1A1A1A', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', cursor: 'pointer', transition: 'all .15s' }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = '#000'; e.currentTarget.style.color = 'var(--brand-gold)'; const svg = e.currentTarget.querySelector('.bulk-ic svg') as SVGElement | null; if (svg) svg.style.color = 'var(--brand-gold)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = '#1A1A1A'; e.currentTarget.style.color = '#fff'; const svg = e.currentTarget.querySelector('.bulk-ic svg') as SVGElement | null; if (svg) svg.style.color = 'var(--icon-indigo)'; }}
+            >
+              <span className="bulk-ic" style={{ display: 'flex', alignItems: 'center' }}><Ic name={a.icon} size={a.sz} style={{ color: 'var(--icon-indigo)' }} /></span>
+              <span>{a.label}</span>
+            </button>
+          </div>
+        )) : actions.map((a) => (
           <div key={a.key} style={{ position: 'relative' }}>
             <button
               type="button"

@@ -1333,7 +1333,9 @@ export default function Contacts() {
             const disabled = !binMode && binCount === 0;
             const tip = binMode ? 'Close Recycle Bin' : binCount > 0 ? `${binCount} Deleted Contact${binCount !== 1 ? 's' : ''}` : 'No Deleted Contacts';
             const amberFill = { background: '#BA7517', borderColor: '#BA7517', color: '#fff' };
-            const amberRest = { background: '#fff', borderColor: '#BA7517', color: '#BA7517' };
+            // Rest state: view-button look but amber — light amber shade bg + a
+            // translucent amber border/icon. Fills solid amber on hover/open.
+            const amberRest = { background: '#FAEEDA', borderColor: 'rgba(186,117,23,.45)', color: 'rgba(186,117,23,.85)' };
             const greyRest = { background: '#fff', borderColor: '#dde1e8', color: '#cbd5e1', cursor: 'default' };
             return (
               <Tip text={tip} pos="top">
@@ -1650,7 +1652,7 @@ export default function Contacts() {
                           : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
                       </div>
                     </td>
-                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: `12.5px ${ROW_PAD}px 12.5px 4px`, position: 'relative' }} className="name-cell">
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: `12.5px ${ROW_PAD}px 12.5px 4px`, position: 'relative' }} className={binMode ? undefined : 'name-cell'}>
                       {(() => {
                         // Multi-person contact (a "group" — household, business
                         // partnership, etc.) — c.people has >= 2 entries.
@@ -1710,7 +1712,7 @@ export default function Contacts() {
                               <div style={{ minWidth: 0, cursor: binMode ? 'default' : 'pointer', flex: '0 1 auto', overflow: 'hidden' }}
                                    onClick={binMode ? undefined : () => router.push('/contacts/' + c.id)}>
                                 <div className="cname" style={{ display: 'flex', alignItems: 'baseline', gap: 2 }}>
-                                  <span className="cname-name" style={{
+                                  <span className={binMode ? undefined : 'cname-name'} style={{
                                     fontWeight: 600, color: TXTNAME,
                                     whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                                     flex: '0 1 auto', minWidth: 0,
@@ -1909,23 +1911,7 @@ export default function Contacts() {
           onConfirm={handleDeleteResult}
         />
       )}
-      {/* Bin mode: a focused bulk bar (Restore / Delete forever) instead of the
-          normal Status/Type/Tags/Delete actions, which don't apply to deletes. */}
-      {binMode && sel.size > 0 && (
-        <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 1100, background: '#1A1A1A', borderTop: '2px solid var(--primary)', padding: '14px 34px', display: 'flex', alignItems: 'center', gap: 16 }}>
-          <span style={{ fontSize: 11, fontWeight: 700, color: '#fff', letterSpacing: '.04em', textTransform: 'uppercase' }}>{sel.size} Selected</span>
-          <div style={{ flex: 1, display: 'flex', justifyContent: 'center', gap: 12 }}>
-            <button onClick={() => restoreFromBin(Array.from(sel))} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 36, padding: '0 16px', borderRadius: 5, border: '1px solid #414141', background: '#1A1A1A', color: '#fff', fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', cursor: 'pointer' }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7v6h6" /><path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" /></svg> Restore
-            </button>
-            <button onClick={() => setPurgeConfirm(Array.from(sel))} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 36, padding: '0 16px', borderRadius: 5, border: '1px solid #5b2424', background: '#1A1A1A', color: '#f87171', fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', cursor: 'pointer' }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /></svg> Delete forever
-            </button>
-          </div>
-          <button onClick={clearSel} style={{ width: 36, height: 36, borderRadius: 5, border: '1px solid #414141', background: '#1A1A1A', color: '#fff', cursor: 'pointer' }}>✕</button>
-        </div>
-      )}
-      {view !== 'sync' && !binMode && sel.size > 0 && (
+      {view !== 'sync' && sel.size > 0 && (
         <ContactsBulkBar
           count={sel.size}
           onClear={clearSel}
@@ -1943,6 +1929,9 @@ export default function Contacts() {
           onDeleteTag={delTag}
           onBulkApplyTags={bulkApplyTags}
           onBulkReplaceTags={bulkReplaceTags}
+          binMode={binMode}
+          onRestore={() => restoreFromBin(Array.from(sel))}
+          onPurge={() => setPurgeConfirm(Array.from(sel))}
         />
       )}
       {/* Manage Types / Sources — opened from the inline cells' "Manage"
