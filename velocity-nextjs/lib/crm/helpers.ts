@@ -61,12 +61,12 @@ export const getInitials = (name?: string | null): string => {
 
 // ── Avatar color (deterministic from name) ─────────────────
 // Spreads contacts across a stable palette by hashing the name. Same
-// contact → same color across reloads / sessions. Palette matches the
-// pastels used by AV in velocity_crm.html so list-view and detail-view
-// avatars stay visually consistent.
+// contact → same color across reloads / sessions. Light pastel tier
+// (Tailwind ~200) paired with white initials (AV.tsx) for the soft look —
+// deliberately lighter than the earlier saturated set, which read heavy.
 const AV_COLORS = [
-  '#a5b4fc', '#fca5a5', '#fcd34d', '#86efac', '#67e8f9',
-  '#c4b5fd', '#fda4af', '#fdba74', '#bef264', '#5eead4',
+  '#c7d2fe', '#fca5a5', '#fde68a', '#bbf7d0', '#a5f3fc',
+  '#ddd6fe', '#fbcfe8', '#fed7aa', '#d9f99d', '#99f6e4',
 ];
 export const avatarColor = (name?: string | null): string => {
   const s = String(name || '');
