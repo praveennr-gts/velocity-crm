@@ -37,6 +37,17 @@ export const config = {
     internalToken: process.env['CRM_INTERNAL_TOKEN'] ?? '',
   },
 
+  sendgrid: {
+    apiKey:    process.env['SENDGRID_API_KEY'] ?? '',
+    fromEmail: process.env['SENDGRID_FROM_EMAIL'] ?? 'crm@suite.gabriels.ai',
+    fromName:  process.env['SENDGRID_FROM_NAME'] ?? 'Velocity CRM',
+  },
+
+  emailOutbox: {
+    pollMs:    num('EMAIL_OUTBOX_POLL_MS', 5_000),
+    batchSize: num('EMAIL_OUTBOX_BATCH',   10),
+  },
+
   urlShortener: process.env['URL_SHORTENER_ENDPOINT'] ?? '',
   logLevel:     process.env['LOG_LEVEL'] ?? 'info',
 } as const;

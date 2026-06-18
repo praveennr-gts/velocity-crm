@@ -11,6 +11,8 @@ import { processMessageQueue } from './queues/messageQueue.js';
 import { processLeadRouting, processAEProjectRouting, processLeadCompliance } from './routes/leadRouting.js';
 import { processTestimonials } from './jobs/testimonials.js';
 import { processFollowUpNotifications } from './jobs/followUp.js';
+import { drainEmailOutboxQueue } from './queues/emailOutboxQueue.js';
+import { config } from './config.js';
 import { childLogger } from './logger.js';
 
 const log = childLogger('scheduler');
@@ -75,7 +77,12 @@ export function startScheduledJobs(): void {
     {
       name: 'ProcessFollowUpNotifications',
       fn: processFollowUpNotifications,
-      intervalMs: 30 * 60_000, // every 30 min
+      intervalMs: 30 * 60_000,
+    },
+    {
+      name: 'ProcessEmailOutbox',
+      fn: drainEmailOutboxQueue,
+      intervalMs: config.emailOutbox.pollMs,
     },
   ];
 

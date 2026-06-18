@@ -124,7 +124,47 @@ notificationsRouter.post('/sendgrid-notifications', async (req: Request, res: Re
            WHERE to_address = $1`,
           [event.email]
         );
+        // Update email_outbox if this message belongs to an agent-sent email
+        const baseId = event.sg_message_id?.split('.')[0] ?? null;
+        if (baseId) {
+          await pool.query(
+            `UPDATE public.email_outbox
+             SET status = $1, error_message = $2, updated_at = now()
+             WHERE sg_message_id = $3 AND status = 'sending'`,
+            [event.event === 'bounce' ? 'bounced' : 'failed', `SendGrid ${event.event}`, baseId]
+          );
+        }
         log.info({ email: event.email, event: event.event }, 'SendGrid bounce logged');
+      }
+
+      if (event.event === 'delivered') {
+        const baseId = event.sg_message_id?.split('.')[0] ?? null;
+        if (baseId) {
+          const { rows } = await pool.query<{
+            id: string; org_id: string; agent_id: string;
+            contact_id: string | null; subject: string; activity_logged: boolean;
+          }>(
+            `UPDATE public.email_outbox
+             SET status = 'sent', sent_at = now(), updated_at = now()
+             WHERE sg_message_id = $1 AND status = 'sending'
+             RETURNING id, org_id, agent_id, contact_id, subject, activity_logged`,
+            [baseId]
+          );
+          const outbox = rows[0];
+          if (outbox && !outbox.activity_logged) {
+            await pool.query(`
+              INSERT INTO public.activities
+                (id, org_id, agent_id, contact_id, type, status, d, dt, subject, direction, source)
+              VALUES
+                (gen_random_uuid(), $1, $2, $3, 'Email', 'completed', now()::date, now(), $4, 'outbound', 'crm')
+            `, [outbox.org_id, outbox.agent_id, outbox.contact_id, outbox.subject]);
+            await pool.query(
+              `UPDATE public.email_outbox SET activity_logged = true WHERE id = $1`,
+              [outbox.id]
+            );
+            log.info({ outboxId: outbox.id }, 'SendGrid: email delivered, activity logged');
+          }
+        }
       }
 
       if (event.event === 'spamreport' || event.event === 'unsubscribe') {
