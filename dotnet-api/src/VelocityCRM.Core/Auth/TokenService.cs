@@ -20,7 +20,6 @@ public class TokenService(JwtOptions options) : ITokenService
             new(JwtRegisteredClaimNames.Sub,        appUser.Id.ToString()),
             new("org_id",                            appUser.OrgId.ToString()),
             new("role",                              appUser.Role),
-            new("record_type",                       appUser.RecordType.ToString()),
             new("crm_enabled",                       appUser.CrmEnabled.ToString().ToLower()),
             new("authorize_login_as",                appUser.AuthorizeLoginAs.ToString().ToLower()),
             new(JwtRegisteredClaimNames.Email,       appUser.Email),
@@ -41,7 +40,6 @@ public class TokenService(JwtOptions options) : ITokenService
         if (appUser.IdWebsite      is > 0) claims.Add(new Claim("id_website",       appUser.IdWebsite.Value.ToString()));
         if (appUser.IdAccountGroup is > 0) claims.Add(new Claim("id_account_group", appUser.IdAccountGroup.Value.ToString()));
         if (appUser.IdAccount      is > 0) claims.Add(new Claim("id_account",       appUser.IdAccount.Value.ToString()));
-        if (!string.IsNullOrEmpty(appUser.RoleName)) claims.Add(new Claim("role_name", appUser.RoleName));
 
         // Platform staff claims — omitted entirely for regular org users.
         // Only Gabriels staff members have a platform.staff row.

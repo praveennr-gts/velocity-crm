@@ -12,10 +12,9 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
             SELECT
                 c.id,           c.app_user_id,  c.email,        c.password_hash,
                 c.email_verified, c.active,      c.created_at,   c.updated_at,
-                a.id,           a.org_id,        a.external_id,
+                a.id,           a.org_id,
                 a.first_name,   a.last_name,     a.email,
-                a.role,         a.record_type,  a.crm_enabled,   a.authorize_login_as,
-                a.role_id,      a.role_name,
+                a.role,         a.crm_enabled,   a.authorize_login_as,
                 a.id_website,   a.id_account_group, a.id_account,
                 a.id_agent,     a.account_hierarchy,
                 a.id_app_user,  a.authentication_token,
