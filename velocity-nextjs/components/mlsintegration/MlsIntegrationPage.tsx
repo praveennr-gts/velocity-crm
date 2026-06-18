@@ -12,9 +12,9 @@ const EMPTY_STATUS = [] as unknown as IGetMlsStatusList;
 
 export default function MlsIntegrationPage() {
 	const userDetail = useAppSelector((s: any) => s.userDetail);
-	const roleName   = useAuth((s) => s.user?.roleName);
-	const idWebsite  = userDetail?.user?.IdWebsite;
-	const isCoord    = roleName === "mls-coordinator";
+	const platformRole = useAuth((s) => s.user?.platformRole);
+	const idWebsite    = userDetail?.user?.IdWebsite;
+	const isCoord      = platformRole === "mls_coordinator";
 
 	const [mlsData,       setMlsData]       = useState<IMyMLSList>(EMPTY_MLS);
 	const [mlsStatusList, setMlsStatusList] = useState<IGetMlsStatusList>(EMPTY_STATUS);

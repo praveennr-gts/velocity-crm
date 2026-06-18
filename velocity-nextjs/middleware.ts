@@ -14,7 +14,7 @@ export async function middleware(req: NextRequest) {
     // Allow login page through (case-insensitive); redirect authenticated users away from it.
     if (pathname.toLowerCase().startsWith("/login")) {
         if (token?.sub) {
-            const dest = (token as any).roleName === "mls-coordinator"
+            const dest = (token as any).platformRole === "mls_coordinator"
                 ? "/mlsintegration"
                 : "/dashboard";
             return NextResponse.redirect(new URL(dest, req.url));
@@ -23,7 +23,7 @@ export async function middleware(req: NextRequest) {
     }
 
     // Coordinator must stay within /mlsintegration.
-    if ((token as any)?.roleName === "mls-coordinator" && !pathname.startsWith("/mlsintegration")) {
+    if ((token as any)?.platformRole === "mls_coordinator" && !pathname.startsWith("/mlsintegration")) {
         return NextResponse.redirect(new URL("/mlsintegration", req.url));
     }
 

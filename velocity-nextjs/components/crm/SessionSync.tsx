@@ -22,8 +22,8 @@ export default function SessionSync() {
 				name:     u.name     ?? "",
 				email:    u.email    ?? "",
 				orgId:    u.orgId    ?? "",
-				role:     u.role     ?? "",
-				roleName: u.roleName ?? undefined,
+				role:         u.role         ?? "",
+				platformRole: u.platformRole ?? undefined,
 			});
 		} else if (status === "unauthenticated" && pathname === "/login") {
 			// Only clear the (persisted) store when we're actually on /login — i.e.
