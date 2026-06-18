@@ -183,73 +183,117 @@ Every Fastify route reads `req.scope` from the JWT:
 
 ---
 
-## 5. Roles & Permissions — Current State
+## 5. Roles & Permissions
 
-### record_type (primary differentiation)
+### Role column (`app_user.role`)
 
-| Value | Role | Capabilities |
-|---|---|---|
-| `2` | Agent | Manages own contacts, listings, activities, social posts |
-| `3` | Broker / Admin | All agent capabilities + user management, office/team management, full org data access |
+**Migration 0027** introduced the formal role system. Every `app_user` row has a `role` TEXT column:
 
-This is currently the only hard role split in the application. There is no formal permissions table.
+| Role | Who | Backend capabilities |
+|------|-----|---------------------|
+| `owner` | Org creator / primary broker | Full org access + user management + invite + impersonate |
+| `admin` | Designated admin (e.g. office manager appointed by owner) | Same as owner except cannot delete org |
+| `manager` | Team lead with elevated visibility | All contacts/leads within their team(s); cannot manage users |
+| `agent` | Standard user | Own contacts, listings, activities, social posts only |
+
+**Backfill from `record_type`:**
+- `record_type = 3` (broker/admin) → `role = 'owner'`
+- `record_type = 1` (mls-coordinator) → `role = 'admin'`
+- `record_type = 2` (agent) / `record_type = 4` (virtual) → `role = 'agent'`
+
+`record_type` is preserved for legacy microservice interop but is **deprecated** — all new code reads `role`. It will be dropped in a future migration once the legacy mailer/microservices are updated.
+
+### JWT claim
+
+`role` is now a first-class JWT claim alongside `sub`, `org_id`, etc.:
+
+```json
+{ "sub": "...", "org_id": "...", "role": "owner", "record_type": "3", ... }
+```
+
+ASP.NET JWT validation maps `role` → `ClaimTypes.Role` so `[Authorize(Roles = "owner,admin")]` works natively.
+
+### .NET API authorization policies
+
+| Policy | Allowed roles |
+|--------|--------------|
+| `[Authorize(Roles = "owner")]` | owner only |
+| `[Authorize(Policy = "RequireAdmin")]` | owner, admin |
+| `[Authorize(Policy = "RequireManager")]` | owner, admin, manager |
+| `[Authorize]` (base) | all authenticated users |
+
+### Teams (`public.teams` + `public.team_members`)
+
+Optional sub-org grouping for multi-office brokerages. Solo agents and small teams don't need this.
+
+- Each org can have 0..N teams (offices, branches, etc.)
+- A user can belong to multiple teams
+- `is_lead = true` grants manager-level data visibility within that team
+
+**Teams API endpoints** (`/api/teams`):
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/api/teams` | any | List org teams |
+| POST | `/api/teams` | RequireAdmin | Create team |
+| GET | `/api/teams/{id}` | any | Team + members |
+| PATCH | `/api/teams/{id}` | RequireAdmin | Rename team |
+| DELETE | `/api/teams/{id}` | RequireAdmin | Delete team |
+| GET | `/api/teams/{id}/members` | any | List members |
+| POST | `/api/teams/{id}/members` | RequireAdmin | Add member |
+| DELETE | `/api/teams/{id}/members/{userId}` | RequireAdmin | Remove member |
+| PATCH | `/api/teams/{id}/members/{userId}/lead` | RequireAdmin | Set/unset team lead |
+| GET | `/api/teams/mine` | any | Teams current user belongs to |
 
 ### mls-coordinator (special nav role)
 
-A user with `role_name = 'mls-coordinator'` sees a **stripped-down navigation** — only the MLS Integration page is shown. All other nav items are hidden. This is the only role-name-based nav gate currently implemented.
+A user with `role_name = 'mls-coordinator'` (legacy string field; `role = 'admin'` in new system) sees a stripped-down navigation — only the MLS Integration page is shown. This gate is enforced in the frontend via the `role_name` claim.
 
-### Permission Key System (frontend)
+### Permission key system (frontend)
 
-Nav items and page sections carry a `permissionKey` string, evaluated via:
-
-```ts
-isUserAuthorized(userContext, permissionKey)
-// Checks userContext.CurrentContext.Roles[].Permissions against the key
-// Empty string = available to all authenticated users
-```
-
-Permissions come from the user's active context roles (`app_user_contexts` → roles → permissions array). However, the **formal roles/permissions tables do not yet exist** in the Velocity DB — this is a known gap.
+Nav items carry a `permissionKey` string evaluated via `isUserAuthorized(userContext, permissionKey)`. Currently this checks the user's active context roles array from the legacy admin API. The formal permission keys table (mapping keys to roles) is the **next gap** — see Section 7.
 
 ---
 
-## 6. Page Access Map (Current State)
+## 6. Page Access Map
 
-| Page / Route | All authenticated | Agent only | Broker/Admin | mls-coordinator | Notes |
-|---|---|---|---|---|---|
-| `/dashboard` | ✅ | — | — | ❌ | |
-| `/contacts` | ✅ | — | — | ❌ | |
-| `/contacts/inbox` | ✅ | — | — | ❌ | |
-| `/contacts/calendar` | ✅ | — | — | ❌ | |
-| `/listings` | ✅ | — | — | ❌ | |
-| `/mylistingmanagernew` | ✅ | — | — | ❌ | |
-| `/enterlisting` | ✅ | — | — | ❌ | |
-| `/inactivelistingmanager` | ✅ | — | — | ❌ | |
-| `/marketing/social` | ✅ | — | — | ❌ | |
-| `/agentmanager` | — | — | ✅ | ❌ | Broker/Admin only |
-| `/officemanager` | — | — | ✅ | ❌ | Broker/Admin only |
-| `/teamsmanager` | — | — | ✅ | ❌ | Broker/Admin only |
-| `/mlsintegration` | — | — | — | ✅ | All users, but primary purpose for BWS users and mls-coordinator |
-| `/mlsdashboard` | ✅ | — | — | ❌ | |
-| `/myaccount` | ✅ | — | — | ✅ | |
-| `/website` | ✅ | — | — | ❌ | |
-| `/supportservice` | ✅ | — | — | ❌ | |
-| `/help` | ✅ | — | — | ✅ | |
+Access rules by new role. `owner` always satisfies `admin`; `admin` always satisfies `manager`.
 
-> **Note:** The table above reflects current code behavior. Many of these access rules are implicit (not formally enforced by a DB-backed permission system). The formal roles/permissions system is a pending gap — see Section 7 below.
+| Page / Route | agent | manager | admin | owner | mls-coordinator | Notes |
+|---|---|---|---|---|---|---|
+| `/dashboard` | ✅ | ✅ | ✅ | ✅ | ❌ | |
+| `/contacts` | ✅ | ✅ | ✅ | ✅ | ❌ | manager sees team contacts |
+| `/contacts/inbox` | ✅ | ✅ | ✅ | ✅ | ❌ | |
+| `/contacts/calendar` | ✅ | ✅ | ✅ | ✅ | ❌ | |
+| `/listings` | ✅ | ✅ | ✅ | ✅ | ❌ | |
+| `/mylistingmanagernew` | ✅ | ✅ | ✅ | ✅ | ❌ | |
+| `/enterlisting` | ✅ | ✅ | ✅ | ✅ | ❌ | |
+| `/inactivelistingmanager` | ✅ | ✅ | ✅ | ✅ | ❌ | |
+| `/marketing/social` | ✅ | ✅ | ✅ | ✅ | ❌ | |
+| `/agentmanager` | ❌ | ❌ | ✅ | ✅ | ❌ | RequireAdmin |
+| `/officemanager` | ❌ | ❌ | ✅ | ✅ | ❌ | RequireAdmin |
+| `/teamsmanager` | ❌ | ❌ | ✅ | ✅ | ❌ | RequireAdmin |
+| `/mlsintegration` | ✅ | ✅ | ✅ | ✅ | ✅ | All + mls-coordinator |
+| `/mlsdashboard` | ✅ | ✅ | ✅ | ✅ | ❌ | |
+| `/myaccount` | ✅ | ✅ | ✅ | ✅ | ✅ | |
+| `/website` | ✅ | ✅ | ✅ | ✅ | ❌ | |
+| `/supportservice` | ✅ | ✅ | ✅ | ✅ | ❌ | |
+| `/help` | ✅ | ✅ | ✅ | ✅ | ✅ | |
+
+> Access rules above are the target state. Frontend enforcement is currently via the permission key system (legacy). Migrating page gates from `record_type` checks to `role` claims is a frontend task for Mike.
 
 ### Header Navigation Groups
 
 ```
-TopNav (all authenticated users):
+TopNav (agent / manager / admin / owner):
 ├─ Contacts ──────────────────── List · Grid · Active Clients · Sync · Inbox · Calendar
 ├─ Marketing ─────────────────── Social Media · Video Production · Email Campaigns
 ├─ Websites
-├─ Company ───────────────────── My Listings · Agents* · Teams* · Offices* · MLS Integration
+├─ Company ───────────────────── My Listings · Agents† · Teams† · Offices† · MLS Integration
 ├─ Account ───────────────────── My Account · Admin Users · Payment · Terms · Log Out
 └─ Help ──────────────────────── Support Services · Tooltips · Help Guide · Feedback
 
-* Hidden for Agent (record_type = 2); visible for Broker/Admin (record_type = 3)
-  [Note: this restriction is currently enforced via permission keys, not directly via record_type]
+† Requires role = admin or owner (currently enforced via permission keys)
 
 TopNav (mls-coordinator only):
 └─ MLS Integration
@@ -258,55 +302,47 @@ TopNav (mls-coordinator only):
 
 ---
 
-## 7. Roles & Permissions — Proposed (Gap)
+## 7. Remaining Gaps
 
-The current `record_type` + permission key approach is not extensible. The formal system should include:
+### Permission key → role mapping (frontend)
 
-### Proposed DB additions
+The frontend currently checks the legacy `isUserAuthorized(userContext, permissionKey)` using the admin API's roles/permissions array. This needs to be updated to read the `role` JWT claim directly. Until that's done, page-level access still depends on the old system.
 
-```sql
--- Role definitions per org
-CREATE TABLE public.roles (
-  id          UUID  PRIMARY KEY DEFAULT gen_random_uuid(),
-  org_id      UUID  NOT NULL REFERENCES organizations(id),
-  name        TEXT  NOT NULL,           -- 'agent' | 'broker' | 'admin' | 'mls-coordinator' | custom
-  permissions TEXT[] NOT NULL DEFAULT '{}',
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CONSTRAINT uq_roles_org_name UNIQUE (org_id, name)
-);
+**Target:** Mike updates nav guards to read `session.user.role` instead of `session.user.currentContext.roles[].permissions`.
 
--- User ↔ Role assignment
-CREATE TABLE public.user_roles (
-  id        UUID  PRIMARY KEY DEFAULT gen_random_uuid(),
-  org_id    UUID  NOT NULL REFERENCES organizations(id),
-  user_id   UUID  NOT NULL REFERENCES app_user(id),
-  role_id   UUID  NOT NULL REFERENCES roles(id),
-  assigned_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CONSTRAINT uq_user_roles UNIQUE (user_id, role_id)
-);
-```
+### Granular permission keys (future)
 
-### Proposed permission keys
+The four roles (`owner`, `admin`, `manager`, `agent`) cover most use cases. If fine-grained permission control is needed in the future (e.g. an agent who can manage listings but not contacts), a permission key table can be layered on:
 
-| Key | Scope | Description |
-|---|---|---|
-| `contacts:read` | — | View contacts |
-| `contacts:write` | — | Create/edit contacts |
-| `listings:read` | — | View listings |
-| `listings:write` | — | Enter/edit listings |
-| `agents:manage` | Broker/Admin | View and manage agents |
-| `offices:manage` | Broker/Admin | View and manage offices |
-| `teams:manage` | Broker/Admin | View and manage teams |
-| `social:post` | — | Publish social posts |
-| `mls:manage` | — | Add/remove MLS subscriptions |
-| `users:invite` | Broker/Admin | Invite new users to the org |
-| `users:suspend` | Admin | Suspend/reinstate users |
+| Key | Min role | Description |
+|-----|----------|-------------|
+| `contacts:read` | agent | View contacts |
+| `contacts:write` | agent | Create/edit contacts |
+| `listings:write` | agent | Enter/edit listings |
+| `agents:manage` | admin | Manage org users |
+| `teams:manage` | admin | Manage teams |
+| `users:invite` | admin | Send invite emails |
+| `users:suspend` | owner | Suspend/reinstate users |
+| `mls:manage` | agent | Add/remove MLS subscriptions |
+
+This is not currently needed — the role column is sufficient for all current page gates.
+
+### Direct client → BWS migration
+
+All existing direct clients must eventually be migrated to the BWS registration model:
+1. Create `organizations` row (client_type = 'registered')
+2. Map agents via global ES lookup (by email or legacy IdAgent)
+3. Create `user_mls_subscriptions` rows
+4. Migrate CRM records (contacts, leads, activities) to new `org_id`
+5. Map `account_hierarchy` types → roles; map offices → teams
+6. Send password-reset emails to activate users in the new system
+
+See [BWS Onboarding Architecture](bws-onboarding.md) for the full data model.
 
 ### Jira
 
-- [CLM-19638](https://workflow.gabriels.net/browse/CLM-19638) — Roles/permissions formal system
-- [CLM-19664](https://workflow.gabriels.net/browse/CLM-19664) — Route/permission mapping table
+- [CLM-19638](https://workflow.gabriels.net/browse/CLM-19638) — Roles/permissions formal system *(migration 0027 — done)*
+- [CLM-19664](https://workflow.gabriels.net/browse/CLM-19664) — Route/permission mapping table *(frontend task for Mike)*
 
 ---
 
