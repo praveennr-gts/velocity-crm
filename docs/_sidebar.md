@@ -29,7 +29,7 @@
 
 - **Architecture — Design**
   - [User Account Structure](architecture/user-account-structure.md)
-  - [Email Send & Outbox](EMAIL_SEND_OUTBOX.md)
+  - [Email Send & Outbox](team/mike-email-send-outbox.md)
   - [BWS Onboarding](architecture/bws-onboarding.md)
   - [Contact Sync Proposal](architecture/contact-sync-proposal.md)
   - [Listings Module Spec](architecture/listings-module-spec.md)
