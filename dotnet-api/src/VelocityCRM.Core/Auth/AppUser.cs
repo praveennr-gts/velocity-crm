@@ -10,7 +10,8 @@ public class AppUser
     public string  FirstName           { get; set; } = "";
     public string  LastName            { get; set; } = "";
     public string  Email               { get; set; } = "";
-    public int     RecordType          { get; set; } = 2;   // 2=agent  3=admin/broker
+    public string  Role                 { get; set; } = "agent"; // owner|admin|manager|agent
+    public int     RecordType          { get; set; } = 2;   // DEPRECATED — use Role; kept for legacy interop
     public bool    CrmEnabled          { get; set; }
     public bool    AuthorizeLoginAs    { get; set; }
     public string? RoleName            { get; set; }

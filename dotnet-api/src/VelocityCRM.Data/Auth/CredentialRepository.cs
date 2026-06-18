@@ -14,7 +14,7 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
                 c.email_verified, c.active,      c.created_at,   c.updated_at,
                 a.id,           a.org_id,        a.external_id,
                 a.first_name,   a.last_name,     a.email,
-                a.record_type,  a.crm_enabled,   a.authorize_login_as,
+                a.role,         a.record_type,  a.crm_enabled,   a.authorize_login_as,
                 a.role_id,      a.role_name,
                 a.id_website,   a.id_account_group, a.id_account,
                 a.id_agent,     a.account_hierarchy,

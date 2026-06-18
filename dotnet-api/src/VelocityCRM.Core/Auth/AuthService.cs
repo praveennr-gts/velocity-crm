@@ -114,7 +114,7 @@ public class AuthService(
         if (admin is null || admin.DeletedAt.HasValue)
             throw new UnauthorizedAccessException("Admin account not found.");
 
-        if (admin.RecordType < 3)
+        if (admin.Role is not ("owner" or "admin"))
             throw new UnauthorizedAccessException("Only admin accounts can send invites.");
 
         var (_, target) = await credentialRepo.FindByAppUserIdAsync(targetId);
@@ -159,7 +159,7 @@ public class AuthService(
         if (admin is null || admin.DeletedAt.HasValue)
             throw new UnauthorizedAccessException("Admin account not found.");
 
-        if (admin.RecordType < 3)
+        if (admin.Role is not ("owner" or "admin"))
             throw new UnauthorizedAccessException("Only admin accounts can create impersonation tokens.");
 
         var (_, target) = await credentialRepo.FindByAppUserIdAsync(targetId);

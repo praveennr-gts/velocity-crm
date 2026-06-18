@@ -11,6 +11,7 @@ using VelocityCRM.Data.Listings;
 using VelocityCRM.Core.Campaigns;
 using VelocityCRM.Core.Contacts;
 using VelocityCRM.Core.Email;
+using VelocityCRM.Core.Teams;
 using VelocityCRM.Core.Deals;
 using VelocityCRM.Core.Leads;
 using VelocityCRM.Core.Tasks;
@@ -20,6 +21,7 @@ using VelocityCRM.Data.Campaigns;
 using VelocityCRM.Data.Common;
 using VelocityCRM.Data.Email;
 using VelocityCRM.Data.Contacts;
+using VelocityCRM.Data.Teams;
 using VelocityCRM.Data.Deals;
 using VelocityCRM.Data.Leads;
 using VelocityCRM.Data.Migrations;
@@ -156,11 +158,17 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidAudience            = jwtOptions.Audience,
             IssuerSigningKey         = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(jwtOptions.Secret)),
-            ClockSkew                = TimeSpan.FromSeconds(30)
+            ClockSkew                = TimeSpan.FromSeconds(30),
+            RoleClaimType            = "role"
         };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    // Additive: owner satisfies admin check; owner+admin satisfy manager check.
+    options.AddPolicy("RequireAdmin",   p => p.RequireRole("owner", "admin"));
+    options.AddPolicy("RequireManager", p => p.RequireRole("owner", "admin", "manager"));
+});
 
 builder.Services.AddSingleton(new DbConnectionFactory(connectionString));
 builder.Services.AddScoped<ICredentialRepository, CredentialRepository>();
@@ -175,6 +183,7 @@ builder.Services.AddScoped<ITaskRepository, TaskRepository>();
 builder.Services.AddScoped<IDealRepository, DealRepository>();
 builder.Services.AddScoped<ICampaignRepository, CampaignRepository>();
 builder.Services.AddScoped<IEmailOutboxRepository, EmailOutboxRepository>();
+builder.Services.AddScoped<ITeamRepository, TeamRepository>();
 builder.Services.AddHttpClient<ListingsSearchService>();
 builder.Services.AddScoped<IListingsSearchService, ListingsSearchService>();
 builder.Services.AddScoped<IListingCrmRepository, ListingCrmRepository>();

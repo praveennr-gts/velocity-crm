@@ -10,8 +10,9 @@ namespace VelocityCRM.Api.Common;
 [Produces("application/json")]
 public abstract class ApiControllerBase : ControllerBase
 {
-    protected Guid OrgId   => Guid.Parse(User.FindFirstValue("org_id")!);
-    protected Guid AgentId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
+    protected Guid   OrgId   => Guid.Parse(User.FindFirstValue("org_id")!);
+    protected Guid   AgentId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
+    protected string Role    => User.FindFirstValue(ClaimTypes.Role) ?? "agent";
 
     protected static PagedResult<T> Paged<T>(IEnumerable<T> items, int total, int from, int to)
         => new(items, total, from, to);
