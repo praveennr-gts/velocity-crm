@@ -315,14 +315,22 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!token || !emailUser?.provider) return;
     const key = emailUser.provider === 'microsoft365' ? 'microsoft365' : 'gmail';
-    const tickEmail = () => { if (typeof document !== 'undefined' && document.hidden) return; runEmailSync(true).catch(() => {}); };
+    const tickEmail = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      // Refresh the open Inbox (and any view reading ['inbox']) when the poll
+      // actually pulls new mail — otherwise the 90s tick warmed the cache but no
+      // mounted view re-rendered, so new email never appeared until a manual
+      // reload. (The contact-detail Activity timeline self-refreshes via
+      // useSyncedEmails, so it's already covered.)
+      runEmailSync(true).then((r) => { if (r && r.newCount) queryClient.invalidateQueries({ queryKey: ['inbox'] }); }).catch(() => {});
+    };
     const tickCalendar = () => {
       if (typeof document !== 'undefined' && document.hidden) return;
       runCalendarSync(true).then((r) => { if (r && (r.imported || r.updated)) { queryClient.invalidateQueries({ queryKey: ['activities'] }); queryClient.invalidateQueries({ queryKey: ['calendar'] }); } }).catch(() => {});
     };
     const tickContacts = () => {
       if (typeof document !== 'undefined' && document.hidden) return;
-      runContactSync({ providerKey: key, background: true }).then((r) => { if (r && (r.pulledEdits || r.linked || r.pushed)) queryClient.invalidateQueries({ queryKey: ['contacts'] }); }).catch(() => {});
+      runContactSync({ providerKey: key, background: true }).then((r) => { if (r && (r.pulledEdits || r.linked || r.pushed || r.providerRemoved)) queryClient.invalidateQueries({ queryKey: ['contacts'] }); }).catch(() => {});
     };
     const eId = setInterval(tickEmail, 90 * 1000);
     const cId = setInterval(tickCalendar, 5 * 60 * 1000);

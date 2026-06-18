@@ -34,6 +34,7 @@ export interface ContactSyncResult {
   pushAuthFailed: boolean; // provider create failed auth (401 / not authenticated) — pushes silently weren't reaching the provider
   truncated: boolean;     // provider pull hit the page cap — more contacts will sync on the next pass
   pendingPush: number;    // CRM contacts that WOULD be created but were skipped pending opt-in
+  providerRemoved: number; // contacts whose providerRemovedAt flag was set/cleared this run (§9)
 }
 
 // One-time opt-in to push CRM contacts INTO the user's provider account. Until
@@ -246,6 +247,7 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
     if (fullPull) return !pulledRns.has(rn);
     return false;
   };
+  let providerRemoved = 0;
   if ((pulledIncrementally && deletedRns.size) || fullPull) {
     for (const c of crmContacts) {
       const rns: string[] = [];
@@ -254,10 +256,10 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
       if (!rns.length) continue; // never linked → not a provider-delete candidate
       const gone = rns.some((r) => rnDeleted(r));
       if (gone && !c.providerRemovedAt) {
-        try { await vApi.updateContact(c.id as string, { providerRemovedAt: new Date().toISOString() }); } catch (e) { console.error('[contactSync] removed-flag set failed', e); }
+        try { await vApi.updateContact(c.id as string, { providerRemovedAt: new Date().toISOString() }); providerRemoved++; } catch (e) { console.error('[contactSync] removed-flag set failed', e); }
       } else if (!gone && c.providerRemovedAt && fullPull) {
         // Re-appeared in a complete pull → clear the stale flag (self-heal).
-        try { await vApi.updateContact(c.id as string, { providerRemovedAt: null }); } catch (e) { console.error('[contactSync] removed-flag clear failed', e); }
+        try { await vApi.updateContact(c.id as string, { providerRemovedAt: null }); providerRemoved++; } catch (e) { console.error('[contactSync] removed-flag clear failed', e); }
       }
     }
   }
@@ -420,5 +422,5 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   }
 
   emitSync({ phase: 'done', source: 'contacts', linked, pushed, pulledEdits, pushedEdits, scopeBlocked, pushAuthFailed, truncated, quiet });
-  return { pulled, pulledEdits, pushedEdits, linked, pushed, scopeBlocked, pushAuthFailed, truncated, pendingPush };
+  return { pulled, pulledEdits, pushedEdits, linked, pushed, scopeBlocked, pushAuthFailed, truncated, pendingPush, providerRemoved };
 }

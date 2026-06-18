@@ -830,8 +830,11 @@ export default function Contacts() {
       return;
     }
     if (!result) { if (manual) openConnect(); return; }
-    const { pulled, pulledEdits, linked, pushed } = result;
-    if (pulledEdits || linked || pushed) refresh();
+    const { pulled, pulledEdits, linked, pushed, providerRemoved } = result;
+    // Refresh the list on any write the sync made — including provider-delete
+    // flags (providerRemoved), so the amber "Deleted in <provider>" button
+    // appears without a manual reload after a background/auto sync detects them.
+    if (pulledEdits || linked || pushed || providerRemoved) refresh();
 
     // ── Review column (UI only): provider contacts not yet in the CRM. ──
     const emails = new Set<string>(); const phones = new Set<string>(); const rns = new Set<string>();
@@ -891,10 +894,13 @@ export default function Contacts() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, emailUser]);
 
-  // Auto-refresh every ~14 min while the Sync tab is visible.
+  // Auto-refresh every 10 min while the Sync view is open — matches the global
+  // background contacts cadence (store/provider.tsx) and the documented "every
+  // 10 minutes". This page-level tick additionally rebuilds the Sync view's
+  // Review column (the global tick only syncs data), so it stays for that view.
   useEffect(() => {
     if (view !== 'sync' || !emailUser) return;
-    const id = setInterval(() => doSyncContacts(), 14 * 60 * 1000);
+    const id = setInterval(() => doSyncContacts(), 10 * 60 * 1000);
     return () => clearInterval(id);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, emailUser]);
