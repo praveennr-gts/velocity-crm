@@ -104,19 +104,7 @@ const TD: React.CSSProperties = {
 };
 
 const PAGE_SIZE = 20;
-const TRASH_RETENTION_DAYS = 30;
-
-// Recycle Bin "Auto Delete" cell: deleted date + retention → purge date + an
-// "in N days" hint. Falls back to a dash when there's no deletedAt.
-function autoDeleteLabel(deletedAt?: string | null): { date: string; hint: string } {
-  if (!deletedAt) return { date: '—', hint: '' };
-  const base = new Date(deletedAt).getTime();
-  if (Number.isNaN(base)) return { date: '—', hint: '' };
-  const purge = base + TRASH_RETENTION_DAYS * 86400000;
-  const date = new Date(purge).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-  const days = Math.ceil((purge - Date.now()) / 86400000);
-  return { date, hint: days <= 0 ? 'soon' : `in ${days} day${days !== 1 ? 's' : ''}` };
-}
+const TRASH_RETENTION_DAYS = 30; // Recycle Bin retention before auto-purge (see docs/RECYCLE_BIN.md)
 
 // Helper: most-recent completed activity for a contact. Mirrors
 // crm/js/data.js getLastAction. Returns null when empty.
@@ -1575,6 +1563,7 @@ export default function Contacts() {
               <col style={{ width: COL_TYPE }} />
               <col style={{ width: COL_REST }} />
               <col style={{ width: COL_REST }} />
+              {binMode && <col style={{ width: COL_REST }} />}
               <col style={{ width: COL_ACT }} />
             </colgroup>
             <thead><tr>
@@ -1598,7 +1587,8 @@ export default function Contacts() {
               <SH label="Status" k="status" pl={16} />
               <SH label="Type" k="type" pl={16} />
               <SH label="Source" k="source" pl={16} />
-              <SH label={binMode ? 'Auto Delete' : 'Last Action'} k="lastContact" />
+              <SH label="Last Action" k="lastContact" />
+              {binMode && <th style={{ ...TH, width: COL_REST, paddingLeft: 16 }}>Auto Delete</th>}
               <th className="th-last" style={{
                 ...TH, width: COL_REST,
                 borderRadius: '0 8px 0 0',
@@ -1739,7 +1729,13 @@ export default function Contacts() {
                       onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task'); }}
                       onMouseEnter={(e) => { if (!la) return; const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = 'var(--primary)'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '1'; }}
                       onMouseLeave={(e) => { const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = TXT; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '.5'; }}>
-                      {binMode ? (() => { const ad = autoDeleteLabel((c as { deletedAt?: string | null }).deletedAt); return (<div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ fontSize: 12, color: TXT }}>{ad.date}</span>{ad.hint && <span style={{ fontSize: 11.5, color: TXTSUB }}>{ad.hint}</span>}</div>); })() : (la
+                      {binMode ? (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            <span style={{ opacity: .5, display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}><Ic name="Trash" size={13} /></span>
+                            <span style={{ fontSize: 12 }}>{fmtD(((c as { deletedAt?: string | null }).deletedAt || '').slice(0, 10))}</span>
+                            <span style={{ fontSize: 12, color: TXTSUB }}>{(c as { deletedSource?: string }).deletedSource === 'provider' ? 'Deleted in Google' : 'Deleted'}</span>
+                          </div>
+                        ) : (la
                         ? <div className="la-inner" style={{
                             display: 'flex', alignItems: 'center', gap: 5, color: TXT,
                             whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
@@ -1766,6 +1762,11 @@ export default function Contacts() {
                             <span className="la-sub" style={{ fontSize: 12, color: TXTSUB }}>Created</span>
                           </div>)}
                     </td>
+                    {binMode && (
+                      <td style={{ ...TD, ...(isLast ? tdMidL : {}) }}>
+                        {(() => { const dl = (c as { deletedAt?: string | null }).deletedAt; const base = dl ? new Date(dl).getTime() : NaN; if (Number.isNaN(base)) return <span style={{ color: '#cbd5e1' }}>—</span>; const days = Math.max(0, Math.ceil((base + TRASH_RETENTION_DAYS * 86400000 - Date.now()) / 86400000)); return <span style={{ fontSize: 12 }}>{days} Day{days !== 1 ? 's' : ''}</span>; })()}
+                      </td>
+                    )}
                     <td style={{ ...TD, padding: `10px ${ROW_PAD}px 10px 6px`, ...(isLast ? tdLastL : tdLast) }}>
                       {binMode ? (
                         <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
@@ -1801,7 +1802,7 @@ export default function Contacts() {
                 );
               })}
               {!fl.length && (
-                <tr><td colSpan={8} style={{
+                <tr><td colSpan={binMode ? 9 : 8} style={{
                   ...TD, padding: 40, textAlign: 'center', color: TXTSUB,
                   boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`,
                   borderRadius: '0 0 8px 8px',
