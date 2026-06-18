@@ -5,6 +5,7 @@ public class AuthService(
     ITokenRepository tokenRepo,
     ITokenService tokenService,
     IEmailService emailService,
+    IPlatformStaffRepository platformStaffRepo,
     AuthOptions options) : IAuthService
 {
     public async Task<TokenPair> LoginAsync(string email, string password,
@@ -212,10 +213,12 @@ public class AuthService(
     private async Task<TokenPair> IssueTokenPairAsync(AppUser appUser,
         string? ipAddress, string? userAgent, Guid? impersonatedBy = null)
     {
+        var platformStaff = await platformStaffRepo.FindByAppUserIdAsync(appUser.Id);
         var accessToken   = tokenService.GenerateAccessToken(
             appUser,
             idAppUserContext: appUser.IdAppUserContext,
-            impersonatedBy:   impersonatedBy);
+            platformStaff:   platformStaff,
+            impersonatedBy:  impersonatedBy);
         var rawRefresh    = tokenService.GenerateOpaqueToken();
         var refreshHash   = tokenService.HashToken(rawRefresh);
         var refreshExpiry = DateTime.UtcNow.Add(options.RefreshTokenLifetime);
