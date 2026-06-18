@@ -204,11 +204,15 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   // Committed to an actual sync now → announce it to the global status pill.
   emitSync({ phase: 'start', source: 'contacts', quiet });
 
-  // syncToken — read + store (full pull regardless; token kept for future use
-  // and for §9 deletion deltas if present).
-  let storedSyncToken: string | undefined;
-  try { const t = await vApi.getSyncToken(providerKey); storedSyncToken = t?.data?.syncToken ?? undefined; } catch { /* full pull */ }
-
+  // We deliberately do a FULL pull — we do NOT pass the stored syncToken back to
+  // fetchContacts (incremental is a future backend item; see SYNC_BACKEND_HANDOFF
+  // 3b). This is load-bearing for §9 below: because the pull is complete, a linked
+  // contact MISSING from it ⇒ deleted at the provider. We still capture+store the
+  // fresh token for the backend's future use, but a stored token does NOT mean we
+  // pulled incrementally — gating §9 on its mere presence is what previously made
+  // provider-side deletes undetectable after the first sync. If this ever DOES go
+  // incremental, set pulledIncrementally=true so §9 uses the explicit delete delta.
+  const pulledIncrementally = false;
   let res: { contacts?: AnyContact[]; deleted?: string[]; syncToken?: string; truncated?: boolean };
   try { res = await ep.fetchContacts({ pageSize: 100 }); }
   catch (e) { console.error('[contactSync] pull failed', e); emitSync({ phase: 'error', source: 'contacts', quiet }); return null; }
@@ -231,16 +235,18 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   // incremental `pulled` carries only changes, so absence means "unchanged").
   // The flag self-heals: if the record reappears in a later full pull, we clear it.
   const deletedRns = new Set<string>((res?.deleted || []) as string[]);
-  const fullPull = !storedSyncToken && !truncated;
+  // Full pull ⇒ absence ⇒ deleted-at-provider, trustworthy only when the pull
+  // wasn't truncated (a capped pull would false-flag records on un-fetched pages).
+  const fullPull = !pulledIncrementally && !truncated;
   const pulledRns = new Set<string>();
   if (fullPull) pulled.forEach((p) => { const r = p.resourceName as string | undefined; if (r) pulledRns.add(r); });
   const rnDeleted = (rn?: string): boolean => {
     if (!rn) return false;
-    if (storedSyncToken && deletedRns.size) return deletedRns.has(rn);
+    if (pulledIncrementally && deletedRns.size) return deletedRns.has(rn);
     if (fullPull) return !pulledRns.has(rn);
     return false;
   };
-  if ((storedSyncToken && deletedRns.size) || fullPull) {
+  if ((pulledIncrementally && deletedRns.size) || fullPull) {
     for (const c of crmContacts) {
       const rns: string[] = [];
       const ownRn = c.resourceName as string | undefined; if (ownRn) rns.push(ownRn);
