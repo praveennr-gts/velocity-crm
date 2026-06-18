@@ -255,11 +255,15 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
       if (!rns.length) continue; // never linked → not a provider-delete candidate
       const explicitlyGone = explicitDeletes && rns.some((r) => deletedRns.has(r));
       const present = completePull && rns.some((r) => pulledRns.has(r));
+      // When we have NO explicit-delete signal (incremental not wired yet), no
+      // existing flag can be trusted — they could only have come from the old
+      // absence-based logic — so clear ALL of them on a complete pull. Once the
+      // explicit delta IS available, clear only flags whose contact reappeared
+      // (true self-heal) and leave genuine explicit-deletes flagged.
+      const shouldClear = c.providerRemovedAt && (present || (completePull && !pulledIncrementally));
       if (explicitlyGone && !c.providerRemovedAt) {
         try { await vApi.updateContact(c.id as string, { providerRemovedAt: new Date().toISOString() }); providerRemoved++; } catch (e) { console.error('[contactSync] removed-flag set failed', e); }
-      } else if (c.providerRemovedAt && present) {
-        // Present in a complete pull → not deleted. Clears self-heal cases AND the
-        // earlier absence-based false positives.
+      } else if (shouldClear) {
         try { await vApi.updateContact(c.id as string, { providerRemovedAt: null }); providerRemovedCleared++; } catch (e) { console.error('[contactSync] removed-flag clear failed', e); }
       }
     }
