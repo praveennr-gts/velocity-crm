@@ -27,7 +27,8 @@ export function htmlToPlainText(html: string): string {
  * Links with track-click="false" are excluded.
  */
 export function injectClickTracking(html: string): string {
-  const $ = cheerio.load(html, { decodeEntities: false });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const $ = cheerio.load(html, { decodeEntities: false } as any);
 
   $('a').each((_i, el) => {
     const a = $(el);
