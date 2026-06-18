@@ -50,8 +50,8 @@ import AV from '@/components/crm/AV';
 import PhI from '@/components/crm/PhI';
 import Toast from '@/components/crm/Toast';
 import QuickActions from '@/components/crm/QuickActions';
-import ProviderGlyph, { providerName } from '@/components/crm/ProviderGlyph';
 import RecycleBin from '@/components/crm/RecycleBin';
+import ProviderGlyph, { providerName } from '@/components/crm/ProviderGlyph';
 import { recordLocalTrash } from '@/lib/crm/localTrash';
 import TagIconBtn from '@/components/crm/TagIconBtn';
 import ClientBoard from '@/components/crm/ClientBoard';
@@ -212,14 +212,7 @@ export default function Contacts() {
   const { sp, update } = useUrlState();
   const VIEW_KEYS: readonly ViewKey[] = ['list', 'grid', 'active-clients', 'sync'];
   const view: ViewKey = VIEW_KEYS.includes((sp.get('view') || '') as ViewKey) ? (sp.get('view') as ViewKey) : 'list';
-  const setView = (v: ViewKey) => update({ view: v === 'list' ? null : v, removed: null, bin: null });
-  // "Deleted in provider" focus mode — a filter lens over List/Grid (NOT a 5th
-  // layout). When on, the list shows only contacts flagged providerRemovedAt
-  // (deleted in the connected provider but kept in the CRM). Only meaningful in
-  // List/Grid, so entering from pipeline/sync drops to List.
-  const removedMode = sp.get('removed') === '1' && (view === 'list' || view === 'grid');
-  const enterRemoved = () => update({ removed: '1', bin: null, ...((view === 'list' || view === 'grid') ? {} : { view: null }) });
-  const exitRemoved = () => update({ removed: null });
+  const setView = (v: ViewKey) => update({ view: v === 'list' ? null : v, bin: null });
   // Recycle Bin — soft-deleted contacts (own data source, inert). Full takeover
   // of the page body via an early return below; toggled by the toolbar bin button.
   const binMode = sp.get('bin') === '1';
@@ -844,11 +837,12 @@ export default function Contacts() {
     }
     if (!result) { if (manual) openConnect(); return; }
     const { pulled, pulledEdits, linked, pushed, providerRemoved, providerRemovedCleared } = result;
-    // Refresh the list on any write the sync made — including provider-delete
-    // flags set (providerRemoved) OR cleared (providerRemovedCleared, e.g. retracting
-    // false positives), so the amber "Deleted in <provider>" button/count stays correct
-    // without a manual reload.
+    // Refresh the list on any write the sync made — incl. provider-delete moves to
+    // the bin (providerRemoved) or flag retractions (providerRemovedCleared).
     if (pulledEdits || linked || pushed || providerRemoved || providerRemovedCleared) refresh();
+    // Unified model: contacts deleted in the provider are moved to the Recycle Bin
+    // server-side; inform the agent once and point them there.
+    if (providerRemoved > 0) setGoogleDelCount(providerRemoved);
 
     // ── Review column (UI only): provider contacts not yet in the CRM. ──
     const emails = new Set<string>(); const phones = new Set<string>(); const rns = new Set<string>();
@@ -1094,9 +1088,6 @@ export default function Contacts() {
   const fl = useMemo(() => {
     const q = search.trim().toLowerCase();
     const out = contacts.filter((c) => {
-      // "Deleted in provider" lens — show only contacts deleted at the provider
-      // but kept in the CRM. Axis/search filters below still narrow further.
-      if (removedMode && !(c as { providerRemovedAt?: string | null }).providerRemovedAt) return false;
       // Axis filters — Status / Type / Tags / Source. The 'None' option
       // matches contacts with no value on that axis.
       const status = (c as { status?: string }).status || '';
@@ -1140,7 +1131,7 @@ export default function Contacts() {
       return sortDir === 'asc' ? cmp : -cmp;
     });
     return out;
-  }, [contacts, activities, search, sortKey, sortDir, statusFilter, sourceFilter, typeFilter, tagsFilter, removedMode]);
+  }, [contacts, activities, search, sortKey, sortDir, statusFilter, sourceFilter, typeFilter, tagsFilter]);
 
   // Pipeline base set — Type/Tags/Source filters apply, but NOT status (the
   // columns ARE statuses) and NOT search (search drives the pipeline's lens
@@ -1159,27 +1150,12 @@ export default function Contacts() {
   // ── "Deleted in provider" lens ────────────────────────────────────────────
   // Contacts deleted at the connected provider but kept in the CRM (flagged by
   // contactSync's §9 detection). Drives the amber toolbar button + focus mode.
-  const removedProviderKey = emailUser?.provider;
-  const removedCount = useMemo(
-    () => contacts.filter((c) => (c as { providerRemovedAt?: string | null }).providerRemovedAt).length,
-    [contacts],
-  );
-  // "Keep" = acknowledge the provider-side delete and keep the CRM contact:
-  // clear the flag so it drops out of the lens (the contact itself is untouched).
-  const keepContact = (c: ContactRow) => {
-    vApi.updateContact(c.id, { providerRemovedAt: null })
-      .then(() => { refresh(); setToastMsg('Kept in CRM'); })
-      .catch((e) => setToastMsg('Keep failed: ' + (e instanceof Error ? e.message : '')));
-  };
-  const bulkKeep = () => {
-    const ids = contacts.filter((c) => sel.has(c.id) && (c as { providerRemovedAt?: string | null }).providerRemovedAt).map((c) => c.id);
-    if (!ids.length) return;
-    Promise.allSettled(ids.map((id) => vApi.updateContact(id, { providerRemovedAt: null })))
-      .then(() => { clearSel(); refresh(); setToastMsg(ids.length + ' kept in CRM'); });
-  };
-  // Auto-exit the lens when nothing is left flagged (last one kept/deleted) so
-  // the user is never stranded on an empty filtered page.
-  useEffect(() => { if (removedMode && removedCount === 0) exitRemoved(); }, [removedMode, removedCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Unified model: a contact deleted in the provider is moved to the Recycle Bin
+  // (server-side soft-delete + deletedSource='provider'); we just inform the agent
+  // with a modal and point them to the bin. `googleDelCount` is set from a sync's
+  // providerRemoved count (see doSyncContacts). Dormant until the incremental
+  // delete delta is wired (docs/RECYCLE_BIN.md "UNIFIED model").
+  const [googleDelCount, setGoogleDelCount] = useState<number | null>(null);
 
   // Reset page when filter/sort changes if the current page becomes empty.
   const pgs = Math.max(1, Math.ceil(fl.length / PAGE_SIZE));
@@ -1301,9 +1277,6 @@ export default function Contacts() {
               n = fl.length;
             }
             const noun = isActivePreset ? 'Active Client' : 'Contact';
-            if (removedMode) {
-              return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} Contact{n !== 1 ? 's' : ''} Deleted in {providerName(removedProviderKey)}</span>;
-            }
             return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} {noun}{n !== 1 ? 's' : ''}</span>;
           })()}
         </div>
@@ -1325,17 +1298,6 @@ export default function Contacts() {
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
             </button>
           </Tip>
-          {removedCount > 0 && (
-            <Tip text={`${removedCount} Deleted in ${providerName(removedProviderKey)}`} pos="top">
-              <button
-                className="vbtn"
-                onClick={() => (removedMode ? exitRemoved() : enterRemoved())}
-                style={{ borderColor: '#BA7517', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', ...(removedMode ? { background: '#FAEEDA' } : {}) }}
-              >
-                <ProviderGlyph provider={removedProviderKey} size={14} />
-              </button>
-            </Tip>
-          )}
           <Tip text="Add Contact" pos="top">
             <button className="vbtn on vbtn-add" onClick={() => setFormModal({ mode: 'create' })}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -1555,9 +1517,6 @@ export default function Contacts() {
             onQuickAction={onQuickAction}
             onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
             onDelete={(c) => setDelContact(c)}
-            showKeep={removedMode}
-            onKeep={keepContact}
-            keepProvider={removedProviderKey}
             peopleOpen={peopleOpen}
             setPeopleOpen={setPeopleOpen}
             peopleRef={peopleRef}
@@ -1770,13 +1729,6 @@ export default function Contacts() {
                     </td>
                     <td style={{ ...TD, padding: `10px ${ROW_PAD}px 10px 6px`, ...(isLast ? tdLastL : tdLast) }}>
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
-                        {removedMode && (
-                          <Tip text="Keep contact" pos="top">
-                            <button className="aicon" onClick={() => keepContact(c)} style={{ borderColor: '#BA7517' }}>
-                              <ProviderGlyph provider={removedProviderKey} size={13} />
-                            </button>
-                          </Tip>
-                        )}
                         <QuickActions contact={c} onAction={onQuickAction} />
                         <TagIconBtn
                           contact={c as { id: string; tags?: string[] }}
@@ -1894,8 +1846,6 @@ export default function Contacts() {
           onDeleteTag={delTag}
           onBulkApplyTags={bulkApplyTags}
           onBulkReplaceTags={bulkReplaceTags}
-          onKeep={removedMode ? bulkKeep : undefined}
-          keepProvider={removedProviderKey}
         />
       )}
       {/* Manage Types / Sources — opened from the inline cells' "Manage"
@@ -1915,6 +1865,27 @@ export default function Contacts() {
       />
       {/* Toast self-positions bottom-right via the `.toast` class. */}
       {toastMsg && <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />}
+
+      {/* Unified delete model: when a sync detects contacts deleted in the provider,
+          they've been moved to the Recycle Bin server-side — tell the agent once and
+          offer a jump to the bin to review/restore. */}
+      {googleDelCount && googleDelCount > 0 && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,32,.45)', zIndex: 2100, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setGoogleDelCount(null)}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 12, padding: '22px 24px', width: 400, maxWidth: '90vw', boxShadow: '0 20px 60px rgba(0,0,0,.3)', fontFamily: "'Open Sans',sans-serif" }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 10 }}>
+              <span style={{ width: 22, height: 22, display: 'inline-flex' }}><ProviderGlyph provider={emailUser?.provider} size={22} /></span>
+              <span style={{ fontSize: 16, fontWeight: 700, color: '#0f172a' }}>{googleDelCount} contact{googleDelCount !== 1 ? 's' : ''} deleted in {providerName(emailUser?.provider)}</span>
+            </div>
+            <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.5, marginBottom: 18 }}>
+              {googleDelCount === 1 ? 'It was' : 'They were'} moved to your Recycle Bin. You can restore {googleDelCount === 1 ? 'it' : 'them'} within 30 days, or {googleDelCount === 1 ? 'let it' : 'let them'} auto-delete.
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button onClick={() => setGoogleDelCount(null)} style={{ border: '1px solid #d4d4e8', background: '#fff', borderRadius: 6, padding: '8px 16px', fontSize: 13, fontWeight: 600, color: '#475569', cursor: 'pointer' }}>Dismiss</button>
+              <button onClick={() => { setGoogleDelCount(null); enterBin(); }} style={{ border: 'none', background: 'var(--primary)', borderRadius: 6, padding: '8px 16px', fontSize: 13, fontWeight: 700, color: '#fff', cursor: 'pointer' }}>View Recycle Bin</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

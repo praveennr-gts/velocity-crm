@@ -75,6 +75,36 @@ it's easy to change. Log how many were purged.
   avatar / name / email / "Deleted N days ago" and are NOT clickable into edit.
 - Excludes nothing new from sync (already excluded via `isNull(deleted_at)`).
 
+## UNIFIED model (decided 2026-06-18) — provider-deletes go to the bin too
+
+Product decision: there is **one** "deleted contacts" place — the Recycle Bin. A
+contact deleted **in the provider** (Google) is treated like any other delete:
+
+- When sync detects a provider-side delete (via the **explicit syncToken delta** —
+  Google returns the contact with `metadata.deleted === true`; see
+  `SYNC_BACKEND_HANDOFF.md` §3b), **soft-delete that CRM contact** (set `deleted_at`)
+  with **`deleted_source = 'provider'`** and add it to the **dismissed** blocklist
+  (so it can't immediately re-import). It then appears in the bin like any delete.
+- This replaces the old "keep it live with a `providerRemovedAt` badge + a separate
+  'Deleted in Google' view" model — that whole surface is retired in the frontend.
+- The frontend shows a **modal on sync** — "N contacts were deleted in Google —
+  View in Recycle Bin" — driven by the count of provider-deletes the sync reports.
+
+### What this means for the endpoints
+- **`GET /contacts/trash`** must return, per row: the column data the table shows
+  (`name, email, phone1, status, types, source`), **`deletedAt`**, and
+  **`deletedSource`** (`'crm' | 'provider'`). The UI shows the **Google glyph on
+  Restore** when `deletedSource === 'provider'`, and computes the **Auto Delete**
+  date as `deletedAt + 30 days`.
+- **`POST /contacts/:id/restore`** — for a `provider`-sourced row, also remove it
+  from the **dismissed** blocklist (by `resourceName`) so it rejoins sync. (For a
+  `crm` row, same as before.)
+- **Schema:** add `contacts.deleted_source text` (null/'crm'/'provider'); set it on
+  the soft-delete. Sub-people inherit via their parent.
+- **Detection ownership:** the provider-delete signal is the incremental syncToken
+  delta (§3b). Whoever runs that (client passing the stored token to People API, or
+  a server job) flips the soft-delete + `deleted_source='provider'`.
+
 ## Open / future
 - Optional **read-only detail preview** for a binned contact (banner "Restore to
   edit", actions disabled) — deferred; row info is enough to decide for v1.
