@@ -237,6 +237,14 @@ export default function Contacts() {
     const backend = (trashQ.data?.items ?? []) as ContactRow[];
     return backend.length ? backend : previewTrash;
   }, [binMode, trashQ.data, previewTrash]);
+  // Count for the toolbar bin button's state (disabled-when-empty vs amber). In
+  // bin mode it's the live rows; otherwise the local PREVIEW count (the backend
+  // trash count gets wired here once GET /contacts/trash exists). `bumpBinCount`
+  // is called after delete/restore/purge so the button reflects changes live.
+  const [previewBinCount, setPreviewBinCount] = useState(0);
+  const bumpBinCount = () => setPreviewBinCount(getLocalTrash().length);
+  useEffect(() => { setPreviewBinCount(getLocalTrash().length); }, [view, binMode]);
+  const binCount = binMode ? binRows.length : previewBinCount;
   // Persist the last-used BROWSE view so the top-nav "Contacts" item reopens it
   // (List / Grid / Active Clients). Sync Contacts is a separate function, so it's
   // excluded — clicking "Contacts" never lands in Sync; it returns to the most
@@ -551,7 +559,7 @@ export default function Contacts() {
     if (!ids.length) return;
     // PREVIEW: record locally so the Recycle Bin can show them before the backend
     // /contacts/trash endpoint exists (see lib/crm/localTrash).
-    { const now = new Date().toISOString(); ids.forEach((id) => { const c = contacts.find((x) => x.id === id) as { id: string; name?: string; email?: string; company?: string; displayAs?: string } | undefined; if (c) recordLocalTrash(c, now); }); }
+    { const now = new Date().toISOString(); ids.forEach((id) => { const c = contacts.find((x) => x.id === id) as { id: string; name?: string; email?: string; company?: string; displayAs?: string } | undefined; if (c) recordLocalTrash(c, now); }); bumpBinCount(); }
     setDeletedIds((p) => { const n = new Set(p); ids.forEach((id) => n.add(id)); return n; });
     setSel((p) => { const n = new Set(p); ids.forEach((id) => n.delete(id)); return n; });
     setToastMsg(ids.length + ' ' + noun + (ids.length !== 1 ? 's' : '') + ' Deleted');
@@ -608,7 +616,7 @@ export default function Contacts() {
         setToastMsg('Contact Deleted');
         const dc = (contacts as Array<Record<string, unknown>>).find((c) => c.id === r.contactId);
         // PREVIEW: record locally (full row) so it shows in the Recycle Bin pre-backend.
-        if (dc) recordLocalTrash({ ...(dc as Record<string, unknown>), id: r.contactId } as { id: string } & Record<string, unknown>, new Date().toISOString());
+        if (dc) { recordLocalTrash({ ...(dc as Record<string, unknown>), id: r.contactId } as { id: string } & Record<string, unknown>, new Date().toISOString()); bumpBinCount(); }
         const rn = dc?.resourceName as string | undefined;
         if (r.alsoDeleteRemote) {
           // "Also delete from Google" → remove it at the provider too; gone in
@@ -1182,12 +1190,12 @@ export default function Contacts() {
   // the backend they hit restore / permanent-delete and re-join sync on restore.
   const restoreFromBin = (ids: string[]) => {
     if (!ids.length) return;
-    if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); setSel(new Set()); setToastMsg(ids.length + ' restored'); return; }
+    if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); bumpBinCount(); setSel(new Set()); setToastMsg(ids.length + ' restored'); return; }
     Promise.allSettled(ids.map((id) => vApi.restoreContact(id))).then(() => { setSel(new Set()); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); refresh(); setToastMsg(ids.length + ' restored'); });
   };
   const purgeFromBin = (ids: string[]) => {
     if (!ids.length) return;
-    if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); setSel(new Set()); setPurgeConfirm(null); setToastMsg(ids.length + ' deleted forever'); return; }
+    if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); bumpBinCount(); setSel(new Set()); setPurgeConfirm(null); setToastMsg(ids.length + ' deleted forever'); return; }
     Promise.allSettled(ids.map((id) => vApi.permanentDeleteContact(id))).then(() => { setSel(new Set()); setPurgeConfirm(null); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); setToastMsg(ids.length + ' deleted forever'); });
   };
 
@@ -1318,13 +1326,30 @@ export default function Contacts() {
               onChange={(k, dir) => update({ sort: k === 'name' ? null : k, dir: dir === 'asc' ? null : 'desc' })}
             />
           )}
-          {(view === 'list' || binMode) && (
-            <Tip text={binMode ? 'Close Recycle Bin' : 'Recycle Bin'} pos="top">
-              <button className={'vbtn vbtn-add' + (binMode ? ' on' : '')} onClick={() => (binMode ? exitBin() : enterBin())} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
-              </button>
-            </Tip>
-          )}
+          {(view === 'list' || binMode) && (() => {
+            // Empty (no deletes) → disabled grey + "No Deleted Contacts". Has items
+            // or open → amber (fills amber on hover/open), tip "N Deleted Contacts" /
+            // "Close Recycle Bin". Amber distinguishes it from the purple Add button.
+            const disabled = !binMode && binCount === 0;
+            const tip = binMode ? 'Close Recycle Bin' : binCount > 0 ? `${binCount} Deleted Contact${binCount !== 1 ? 's' : ''}` : 'No Deleted Contacts';
+            const amberFill = { background: '#BA7517', borderColor: '#BA7517', color: '#fff' };
+            const amberRest = { background: '#fff', borderColor: '#BA7517', color: '#BA7517' };
+            const greyRest = { background: '#fff', borderColor: '#dde1e8', color: '#cbd5e1', cursor: 'default' };
+            return (
+              <Tip text={tip} pos="top">
+                <button
+                  className="vbtn"
+                  disabled={disabled}
+                  onClick={() => { if (disabled) return; if (binMode) exitBin(); else enterBin(); }}
+                  style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', ...(disabled ? greyRest : binMode ? amberFill : amberRest) }}
+                  onMouseEnter={(e) => { if (!disabled) Object.assign(e.currentTarget.style, amberFill); }}
+                  onMouseLeave={(e) => { if (!disabled) Object.assign(e.currentTarget.style, binMode ? amberFill : amberRest); }}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
+                </button>
+              </Tip>
+            );
+          })()}
           <Tip text="Add Contact" pos="top">
             <button className="vbtn on vbtn-add" onClick={() => setFormModal({ mode: 'create' })}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
