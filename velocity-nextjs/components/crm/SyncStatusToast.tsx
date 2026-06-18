@@ -183,16 +183,21 @@ export default function SyncStatusToast({ justConnected = false }: { justConnect
       } else if (allErrored) {
         result = { kind: 'error', msg: 'Sync Failed — Try Reconnecting' };
       } else {
+        // A contact "counts" toward the toast whether it was newly linked/created
+        // (moved) OR an existing link had field edits reconciled (cEdits) — both
+        // are real sync activity, so both get the icon+count segment. Folding them
+        // means an edits-only sync no longer falls back to a countless plain
+        // "Contacts Updated" string (it now reads "Synced N Contacts" like the rest).
         const moved = (c?.pushed || 0) + (c?.linked || 0);
         const cEdits = (c?.pulledEdits || 0) + (c?.pushedEdits || 0);
+        const contactsTouched = moved + cEdits;
         const events = (cal?.imported || 0) + (cal?.updated || 0);
         const newMail = em?.newCount || 0;
         const segs: Seg[] = [];
-        if (moved > 0) segs.push({ icon: 'user', n: moved, label: `Contact${moved !== 1 ? 's' : ''}` });
+        if (contactsTouched > 0) segs.push({ icon: 'user', n: contactsTouched, label: `Contact${contactsTouched !== 1 ? 's' : ''}` });
         if (newMail > 0) segs.push({ icon: 'mail', n: newMail, label: `Email${newMail !== 1 ? 's' : ''}` });
         if (events > 0) segs.push({ icon: 'calendar', n: events, label: `Event${events !== 1 ? 's' : ''}` });
         if (segs.length) result = { kind: 'done', lead: 'Synced', segments: segs };
-        else if (cEdits > 0) result = { kind: 'done', msg: 'Contacts Updated' };
         else result = { kind: 'done', msg: 'Everything Up to Date' };
         // Amber notes alongside the wins, so non-fatal issues aren't silent:
         //  • PARTIAL failure — some sources errored while others succeeded.
