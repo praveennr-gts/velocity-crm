@@ -245,6 +245,10 @@ export default function Contacts() {
   const bumpBinCount = () => setPreviewBinCount(getLocalTrash().length);
   useEffect(() => { setPreviewBinCount(getLocalTrash().length); }, [view, binMode]);
   const binCount = binMode ? binRows.length : previewBinCount;
+  // Selections don't carry across the bin boundary — a results selection isn't
+  // valid in the bin (and vice versa), so clear it on enter/leave to drop the
+  // bulk toolbar.
+  useEffect(() => { setSel(new Set()); }, [binMode]);
   // Persist the last-used BROWSE view so the top-nav "Contacts" item reopens it
   // (List / Grid / Active Clients). Sync Contacts is a separate function, so it's
   // excluded — clicking "Contacts" never lands in Sync; it returns to the most
@@ -1787,7 +1791,7 @@ export default function Contacts() {
                           const isProvider = (c as { deletedSource?: string }).deletedSource === 'provider';
                           return (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={isProvider ? 'Deleted in Google' : 'Deleted'}>
-                              <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0, width: 14, height: 14, ...(isProvider ? {} : { opacity: .5 }) }}>{isProvider ? <ProviderGlyph provider="gmail" size={13} /> : <Ic name="Trash" size={14} />}</span>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, ...(isProvider ? {} : { opacity: .5 }) }}>{isProvider ? <ProviderGlyph provider="gmail" size={13} /> : <Ic name="Trash" size={15} />}</span>
                               <span style={{ fontSize: 12 }}>{fmtD(((c as { deletedAt?: string | null }).deletedAt || '').slice(0, 10))}</span>
                               <span style={{ fontSize: 12, color: TXTSUB }}>Deleted</span>
                             </div>
