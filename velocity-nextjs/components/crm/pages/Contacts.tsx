@@ -1330,11 +1330,13 @@ export default function Contacts() {
               onChange={(k, dir) => update({ sort: k === 'name' ? null : k, dir: dir === 'asc' ? null : 'desc' })}
             />
           )}
-          <Tip text="Recycle Bin" pos="top">
-            <button className={'vbtn' + (binMode ? ' on' : '')} onClick={() => (binMode ? exitBin() : enterBin())} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
-            </button>
-          </Tip>
+          {(view === 'list' || binMode) && (
+            <Tip text={binMode ? 'Close Recycle Bin' : 'Recycle Bin'} pos="top">
+              <button className={'vbtn vbtn-add' + (binMode ? ' on' : '')} onClick={() => (binMode ? exitBin() : enterBin())} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
+              </button>
+            </Tip>
+          )}
           <Tip text="Add Contact" pos="top">
             <button className="vbtn on vbtn-add" onClick={() => setFormModal({ mode: 'create' })}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -1766,19 +1768,12 @@ export default function Contacts() {
                     </td>
                     <td style={{ ...TD, padding: `10px ${ROW_PAD}px 10px 6px`, ...(isLast ? tdLastL : tdLast) }}>
                       {binMode ? (
-                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                          <button
-                            onClick={() => restoreFromBin([c.id])}
-                            title={(c as { deletedSource?: string }).deletedSource === 'provider' ? 'Restore (deleted in Google)' : 'Restore'}
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid var(--primary)', background: '#fff', color: 'var(--primary)', borderRadius: 6, padding: '5px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer', transition: 'all .15s' }}
-                            onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; }}
-                            onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = 'var(--primary)'; }}
-                          >
-                            {(c as { deletedSource?: string }).deletedSource === 'provider'
-                              ? <ProviderGlyph provider="gmail" size={13} />
-                              : <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7v6h6" /><path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" /></svg>}
-                            Restore
-                          </button>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
+                          <Tip text="Restore" pos="top">
+                            <button className="aicon" onClick={() => restoreFromBin([c.id])}>
+                              <Ic name="RotateCcw" size={13} />
+                            </button>
+                          </Tip>
                         </div>
                       ) : (
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
