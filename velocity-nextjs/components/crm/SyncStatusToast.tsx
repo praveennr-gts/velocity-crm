@@ -29,9 +29,8 @@ type Detail = {
 type SegIcon = 'user' | 'calendar' | 'mail';
 // `deleted` (contacts only) co-locates a provider-side delete count INSIDE the
 // contacts segment in amber, so it's unmistakably about contacts — e.g.
-// "5 Contacts · 1 Deleted in Google" (or just "1 Contact Deleted in Google"
-// when nothing else changed). Contact sync is Gmail-only, so the provider is
-// always Google today.
+// "5 Contacts · 1 Deleted"; when nothing else changed it stands alone with the
+// noun so it still reads: "1 Contact Deleted" / "2 Contacts Deleted".
 type Seg = { icon: SegIcon; n: number; label: string; deleted?: number };
 type View = { kind: 'syncing' | 'done' | 'warn' | 'error'; msg?: string; lead?: string; segments?: Seg[]; note?: string };
 
@@ -303,7 +302,7 @@ export default function SyncStatusToast({ justConnected = false }: { justConnect
                         {s.deleted ? (<>
                           {s.n > 0 && <span style={{ color: '#56657a', fontWeight: 400 }}>·</span>}
                           <span style={{ fontWeight: 600, color: '#f59e0b' }}>{s.deleted}</span>
-                          <span style={{ fontWeight: 400, color: '#f0b357' }}>{s.n > 0 ? 'Deleted in Google' : `${s.deleted !== 1 ? 'Contacts' : 'Contact'} Deleted in Google`}</span>
+                          <span style={{ fontWeight: 400, color: '#f0b357' }}>{s.n > 0 ? 'Deleted' : `${s.deleted !== 1 ? 'Contacts' : 'Contact'} Deleted`}</span>
                         </>) : null}
                       </span>
                     </span>
