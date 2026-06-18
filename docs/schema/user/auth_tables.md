@@ -13,7 +13,8 @@ Stores hashed login credentials. One row per Velocity user — one-to-one with `
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|
 | `id` | UUID | NOT NULL | `gen_random_uuid()` | PK |
-| `agent_id` | UUID | NOT NULL | — | FK → `public.app_user.id` |
+| `app_user_id` | UUID | NOT NULL | — | FK → `public.app_user.id` |
+| `user_id` | UUID | YES | — | FK → `public.app_users.id` (legacy profile mirror). Populated for legacy direct-client users only. NULL for new invite/BWS users who have no legacy profile. Used by the login query to resolve `id_app_user_context` for the JWT. |
 | `email` | TEXT | NOT NULL | — | Login email (denormalized from `app_user.email`) |
 | `password_hash` | TEXT | NOT NULL | — | bcrypt `$2b$12$` (work factor 12) — never returned via API |
 | `email_verified` | BOOLEAN | NOT NULL | `false` | |
@@ -26,13 +27,13 @@ Stores hashed login credentials. One row per Velocity user — one-to-one with `
 | Name | Type | Definition |
 |---|---|---|
 | `uq_credentials_email` | UNIQUE | `lower(email)` |
-| *(unverified)* | FOREIGN KEY | `agent_id → public.app_user(id)` — needs DB verification |
+| *(unnamed)* | FOREIGN KEY | `app_user_id → public.app_user(id)` |
 
 **Known gaps:**
 
-- `email` is denormalized from `app_user.email`. If a user's email is updated in `app_user`, `credentials.email` is not automatically updated unless there is a trigger or explicit update in the application. This should be verified. → [CLM-19659](https://workflow.gabriels.net/browse/CLM-19659)
-- No `set_updated_at` trigger confirmed. Verify on staging. → [CLM-19635](https://workflow.gabriels.net/browse/CLM-19635)
+- `email` is denormalized from `app_user.email`. If a user's email is updated in `app_user`, `credentials.email` is not automatically updated unless explicitly synced by the application. → [CLM-19659](https://workflow.gabriels.net/browse/CLM-19659)
 - No MFA columns (`totp_secret`, `mfa_enabled`). → [CLM-19659](https://workflow.gabriels.net/browse/CLM-19659)
+- `user_id` not populated for new users (invite/BWS registration). Acceptable behaviour — new users have no legacy context. See [app_user_contexts.md](app_user_contexts.md) §Active Context Strategy.
 
 ---
 
