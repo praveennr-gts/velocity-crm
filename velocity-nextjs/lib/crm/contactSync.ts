@@ -421,6 +421,6 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
     }
   }
 
-  emitSync({ phase: 'done', source: 'contacts', linked, pushed, pulledEdits, pushedEdits, scopeBlocked, pushAuthFailed, truncated, quiet });
+  emitSync({ phase: 'done', source: 'contacts', linked, pushed, pulledEdits, pushedEdits, providerRemoved, scopeBlocked, pushAuthFailed, truncated, quiet });
   return { pulled, pulledEdits, pushedEdits, linked, pushed, scopeBlocked, pushAuthFailed, truncated, pendingPush, providerRemoved };
 }

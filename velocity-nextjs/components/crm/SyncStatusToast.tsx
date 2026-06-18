@@ -17,7 +17,7 @@ type Detail = {
   // when something actually changed or errored — never "Everything Up to Date".
   quiet?: boolean;
   // contacts
-  linked?: number; pushed?: number; pulledEdits?: number; pushedEdits?: number; scopeBlocked?: boolean; pushAuthFailed?: boolean; truncated?: boolean;
+  linked?: number; pushed?: number; pulledEdits?: number; pushedEdits?: number; providerRemoved?: number; scopeBlocked?: boolean; pushAuthFailed?: boolean; truncated?: boolean;
   // calendar
   imported?: number; updated?: number;
   // email
@@ -27,7 +27,12 @@ type Detail = {
 // Date") or, when counts exist, a "Synced" lead-in followed by per-source
 // segments: <icon> <count> <label>, divided by a thin rule.
 type SegIcon = 'user' | 'calendar' | 'mail';
-type Seg = { icon: SegIcon; n: number; label: string };
+// `deleted` (contacts only) co-locates a provider-side delete count INSIDE the
+// contacts segment in amber, so it's unmistakably about contacts — e.g.
+// "5 Contacts · 1 Deleted in Google" (or just "1 Contact Deleted in Google"
+// when nothing else changed). Contact sync is Gmail-only, so the provider is
+// always Google today.
+type Seg = { icon: SegIcon; n: number; label: string; deleted?: number };
 type View = { kind: 'syncing' | 'done' | 'warn' | 'error'; msg?: string; lead?: string; segments?: Seg[]; note?: string };
 
 const LABELS: Record<SyncSource, string> = { contacts: 'Contacts', calendar: 'Calendar', email: 'Email' };
@@ -191,10 +196,14 @@ export default function SyncStatusToast({ justConnected = false }: { justConnect
         const moved = (c?.pushed || 0) + (c?.linked || 0);
         const cEdits = (c?.pulledEdits || 0) + (c?.pushedEdits || 0);
         const contactsTouched = moved + cEdits;
+        const cDeleted = c?.providerRemoved || 0;
         const events = (cal?.imported || 0) + (cal?.updated || 0);
         const newMail = em?.newCount || 0;
         const segs: Seg[] = [];
-        if (contactsTouched > 0) segs.push({ icon: 'user', n: contactsTouched, label: `Contact${contactsTouched !== 1 ? 's' : ''}` });
+        // Contacts segment shows whenever something synced OR a provider-side
+        // delete was detected; the delete count rides INSIDE it (amber) so the
+        // source is unambiguous.
+        if (contactsTouched > 0 || cDeleted > 0) segs.push({ icon: 'user', n: contactsTouched, label: `Contact${contactsTouched !== 1 ? 's' : ''}`, deleted: cDeleted });
         if (newMail > 0) segs.push({ icon: 'mail', n: newMail, label: `Email${newMail !== 1 ? 's' : ''}` });
         if (events > 0) segs.push({ icon: 'calendar', n: events, label: `Event${events !== 1 ? 's' : ''}` });
         if (segs.length) result = { kind: 'done', lead: 'Synced', segments: segs };
@@ -283,8 +292,19 @@ export default function SyncStatusToast({ justConnected = false }: { justConnect
                       {i > 0 && <span style={{ color: '#56657a', fontWeight: 400 }}>|</span>}
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                         <GoldIcon icon={s.icon} />
-                        <span style={{ fontWeight: 600, color: '#f1f5f9' }}>{s.n}</span>
-                        <span style={{ fontWeight: 400, color: '#b6c2d2' }}>{s.label}</span>
+                        {s.n > 0 && (<>
+                          <span style={{ fontWeight: 600, color: '#f1f5f9' }}>{s.n}</span>
+                          <span style={{ fontWeight: 400, color: '#b6c2d2' }}>{s.label}</span>
+                        </>)}
+                        {/* Provider-side deletes (contacts) ride inside this segment in
+                            amber so the source is unambiguous. With a synced count it
+                            reads "5 Contacts · 1 Deleted in Google"; delete-only it reads
+                            "1 Contact Deleted in Google". */}
+                        {s.deleted ? (<>
+                          {s.n > 0 && <span style={{ color: '#56657a', fontWeight: 400 }}>·</span>}
+                          <span style={{ fontWeight: 600, color: '#f59e0b' }}>{s.deleted}</span>
+                          <span style={{ fontWeight: 400, color: '#f0b357' }}>{s.n > 0 ? 'Deleted in Google' : `${s.deleted !== 1 ? 'Contacts' : 'Contact'} Deleted in Google`}</span>
+                        </>) : null}
                       </span>
                     </span>
                   ))}
