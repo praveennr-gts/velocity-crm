@@ -1,0 +1,69 @@
+# Backend Punch List (for Jeya) — unblocks the finished CRM front-ends
+
+**Updated 2026-06-18.** Each item is a self-contained backend chunk whose
+**frontend is already built and merged** on `mike/finishing-sync` — it just needs
+the server side deployed. Ordered by (test-unblock value ÷ effort). Detailed specs
+linked per item; this is the checklist + sequence.
+
+API service = `crm/api` (Fastify + Drizzle, the one the app reaches on :3000 via
+the tunnel). Each route is multi-tenant scoped (org_id, agent_id) + writes
+`audit_events`, same as existing routes.
+
+---
+
+## 1. Recycle Bin endpoints  ·  SMALL  ·  do first
+Frontend live now; bin shows empty + Restore/Delete-forever no-op until these exist.
+Soft-delete already works (`DELETE /contacts/:id` sets `deleted_at`; lists filter
+`isNull`). Add:
+- `GET  /contacts/trash` — list `deleted_at IS NOT NULL`, return contact shape +
+  `deletedAt`, newest first, paged (`from`/`to`), include `people`.
+- `POST /contacts/:id/restore` — clear `deleted_at` (+ `people`/`contact_notes`
+  set in the same delete) **and remove from the dismissed blocklist by
+  `resourceName`** so it rejoins sync. 404 if not a soft-deleted row.
+- `DELETE /contacts/:id/permanent` — hard delete (guard: only if `deleted_at IS NOT
+  NULL`), cascade people/notes. Idempotent.
+- **Cron**: daily job hard-deleting rows with `deleted_at` older than **30 days**
+  (window = config constant); log count purged.
+- Spec: **`docs/RECYCLE_BIN.md`**
+
+## 2. Provider-side delete detection (incremental syncToken)  ·  MEDIUM
+Unblocks "Deleted in Google." Client-side absence-guessing was removed (false
+positives). The accurate signal is Google's explicit delete delta.
+- Persist + use the People API **`syncToken`** so pulls are incremental; Google
+  returns deleted contacts as `metadata.deleted === true`. Surface those
+  resourceNames to the client (it already flags `providerRemovedAt` from an
+  explicit delta) **or** flag server-side.
+- Keep a full pull available for the Sync board's "Review" column (un-imported
+  Google contacts) — incremental can't feed that.
+- Spec: **`docs/SYNC_BACKEND_HANDOFF.md`** §3b (and §3d pagination).
+
+## 3. Email send via SendGrid + offline outbox  ·  LARGER
+Composer currently sends via the Gmail stand-in only. Production send is
+server-side.
+- `POST /email/send` → enqueue `email_outbox` (queued→sending→sent/failed) → send
+  via **SendGrid**; `GET /email/outbox` (+ cancel/retry); delivery/bounce webhooks;
+  log the CRM "Sent" activity only on confirmed `sent`.
+- **2 decisions needed (Mike + Jeya):** (a) does SendGrid fully replace the Gmail
+  "send-as" path? (b) From-domain / sender strategy (shared verified domain w/
+  Reply-To, vs per-agent sender).
+- Spec: **`docs/EMAIL_SEND_OUTBOX.md`**
+
+## 4. Durable provider reconnect (prod OAuth)  ·  LARGER + external dep
+Today the Google token is short-lived in the browser → re-consent on expiry.
+- Needs a company-owned **Google Web OAuth client** (prod project) → server-side
+  auth-code flow → store refresh tokens encrypted, mint short-lived access tokens.
+- Blocked on Google Cloud setup — tasks **#22 / #23**.
+- Spec: **`docs/SYNC_BACKEND_HANDOFF.md`** §3a. Also §3g: OAuth verification + CASA
+  for the restricted scopes before non-test-user production (lead-time item).
+
+---
+
+## Suggested sequence
+**1 → 2 → 3 → 4.** #1 is small and unblocks the Recycle Bin Mike is testing today.
+#2 lights up "Deleted in Google." #3 and #4 are larger and have decisions/external
+deps, so they batch later.
+
+## Not on this list (intentionally)
+- No 24/7 background sync worker / push webhooks — product decision (sync on open +
+  while active).
+- Microsoft 365 contacts, password-reset endpoint — separate, deferred.
