@@ -345,6 +345,30 @@ export const vApi = {
   createContact: async (c: ContactToApiInput) => contactFromApi(await crmFetch("/contacts", { method: "POST", body: JSON.stringify(contactToApi(c)) }) as ApiContact),
   updateContact: async (id: string, patch: ContactToApiInput) => contactFromApi(await crmFetch(`/contacts/${id}`, { method: "PATCH", body: JSON.stringify(contactToApi(patch)) }) as ApiContact),
   deleteContact: async (id: string) => { await crmFetch(`/contacts/${id}`, { method: "DELETE" }); },
+  // ── Recycle Bin (soft-deleted contacts) — see docs/RECYCLE_BIN.md ──
+  // getTrash lists soft-deleted contacts (deleted_at IS NOT NULL), carrying
+  // deletedAt through so the UI can show "Deleted N days ago". restore clears the
+  // flag (+ un-dismisses, server-side); permanentDelete hard-deletes. These hit
+  // endpoints the backend hasn't built yet, so callers use retry:false and treat
+  // failure as an empty bin.
+  getTrash: async (params: { from?: number; to?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.from !== undefined) qs.set("from", String(params.from));
+    if (params.to !== undefined)   qs.set("to",   String(params.to));
+    const raw = await crmFetch(`/contacts/trash${qs.toString() ? "?" + qs.toString() : ""}`);
+    const arr = unwrapList(raw);
+    return {
+      items: arr.map((c) => {
+        const mapped = contactFromApi(c as ApiContact) as Record<string, unknown> & { id: string };
+        const src = c as { deletedAt?: unknown; deleted_at?: unknown };
+        (mapped as { deletedAt?: unknown }).deletedAt = src.deletedAt ?? src.deleted_at ?? null;
+        return mapped;
+      }),
+      total: (raw as { total?: number })?.total ?? arr.length,
+    };
+  },
+  restoreContact: async (id: string) => crmFetch(`/contacts/${encodeURIComponent(id)}/restore`, { method: "POST" }),
+  permanentDeleteContact: async (id: string) => { await crmFetch(`/contacts/${encodeURIComponent(id)}/permanent`, { method: "DELETE" }); },
   createActivity: async (a: ActivityToApiInput) => activityFromApi(await crmFetch("/activities", { method: "POST", body: JSON.stringify(activityToApi(a)) }) as ApiActivity),
   updateActivity: async (id: string, patch: ActivityToApiInput) => activityFromApi(await crmFetch(`/activities/${id}`, { method: "PATCH", body: JSON.stringify(activityToApi(patch)) }) as ApiActivity),
   deleteActivity: async (id: string) => { await crmFetch(`/activities/${id}`, { method: "DELETE" }); },

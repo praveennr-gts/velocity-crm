@@ -1,0 +1,84 @@
+# Recycle Bin (soft-deleted contacts) — Design & Backend Handoff (for Jeya)
+
+**Status (2026-06-18):** the frontend Recycle Bin (a filtered lens over the
+contacts List/Grid showing soft-deleted contacts, with Restore / Delete-forever)
+is built against the contract below. It renders empty until the three endpoints
+land. Soft-delete itself already works — `DELETE /contacts/:id` sets `deleted_at`
+and every list/get already filters `isNull(deleted_at)`, so deleted contacts are
+already hidden and recoverable in the DB. The Recycle Bin just surfaces, restores,
+and purges them.
+
+---
+
+## Behavior (product decisions, locked with Mike 2026-06-18)
+
+- **Everything CRM-deleted goes to the bin.** Row delete, multiselect delete, and
+  the "Deleted in Google → Delete" action all soft-delete → recoverable.
+  (A contact you *Keep* from the Deleted-in-Google filter was never deleted, so it
+  does NOT enter the bin — see `docs/SYNC_HELP_NOTES.md`.)
+- **Retention: 30 days, then auto-purge** (matches Google Contacts / Outlook /
+  Pipedrive). Needs a backend scheduled job (below) — until it exists, items stay
+  until manually purged.
+- **Binned = frozen, out of sync.** Because `getContacts` filters
+  `isNull(deleted_at)`, the sync's CRM set (`fetchAllCrmContacts`) already excludes
+  binned contacts — they're never pushed, pulled, re-linked, re-created, or
+  §9 delete-flagged. A synced contact that's deleted is also added to the
+  **Dismissed** blocklist so Google can't re-import it.
+- **Restore re-joins sync.** Restoring clears `deleted_at` AND removes the contact
+  from the Dismissed blocklist (by `resourceName`, if it has one) so it syncs
+  cleanly again instead of being filtered back out.
+- **Bin contacts are inert in the UI** — only Restore / Delete-forever. Not
+  editable, not clickable into the editable detail, no quick actions.
+
+---
+
+## Backend work (Jeya)
+
+### 1. `GET /contacts/trash`
+List the agent's soft-deleted contacts (`deleted_at IS NOT NULL`), multi-tenant
+scoped exactly like `GET /contacts`. Return the same contact shape as the list
+endpoint **plus `deletedAt`** (so the UI can show "Deleted 3 days ago" and sort by
+it). Newest-deleted first. Include `people` sub-records as usual.
+
+- Suggested query params mirror `/contacts`: `from` / `to` for paging.
+- Response: `{ items: Contact[], total: number }`.
+
+### 2. `POST /contacts/:id/restore`
+Clear `deleted_at` (and the row's `people.deleted_at` / `contact_notes.deleted_at`
+that were set in the same soft-delete, so the contact comes back whole). Then
+**remove it from the dismissed blocklist** by its `resourceName` (if present) so a
+previously-synced contact re-enters sync instead of being re-filtered. Returns the
+restored contact. 404 if the id isn't a soft-deleted row for this agent.
+
+### 3. `DELETE /contacts/:id/permanent`
+**Hard delete** — remove the contact row (and its `people` / `contact_notes`)
+permanently. Only valid on an already-soft-deleted row (guard: require
+`deleted_at IS NOT NULL`) so a live contact can't be hard-deleted by mistake.
+Multi-tenant scoped. Idempotent (already-gone → 200/204).
+
+### 4. Auto-purge cron (30 days)
+A scheduled job (daily is fine) that hard-deletes contacts whose `deleted_at` is
+older than **30 days**. Same cascade as #3. Make the window a config constant so
+it's easy to change. Log how many were purged.
+
+---
+
+## Frontend (built — consumes the above)
+
+- `vApi.getTrash()` / `vApi.restoreContact(id)` / `vApi.permanentDeleteContact(id)`
+  in `lib/crm/client.ts` (to this contract). `retry:false` on the trash query so a
+  missing endpoint reads as "empty bin" rather than an error.
+- A **Recycle Bin** lens on the Contacts page (same mechanism as the
+  "Deleted in Google" filter): a bin-icon toolbar button (provider-neutral) that
+  shows binned contacts in the List/Grid layout with **Restore** (undo-arrow icon)
+  and **Delete forever** (trash-X, behind a confirm) — per-row and bulk. Rows show
+  avatar / name / email / "Deleted N days ago" and are NOT clickable into edit.
+- Excludes nothing new from sync (already excluded via `isNull(deleted_at)`).
+
+## Open / future
+- Optional **read-only detail preview** for a binned contact (banner "Restore to
+  edit", actions disabled) — deferred; row info is enough to decide for v1.
+- Per-agent vs org-wide bin — currently per-agent (matches the rest of the scoping).
+
+> Cross-ref: `docs/SYNC_BACKEND_HANDOFF.md` (dismissed blocklist, sync model) and
+> `docs/SYNC_HELP_NOTES.md` (canonical delete semantics).

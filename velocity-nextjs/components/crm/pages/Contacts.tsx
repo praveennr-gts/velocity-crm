@@ -51,6 +51,7 @@ import PhI from '@/components/crm/PhI';
 import Toast from '@/components/crm/Toast';
 import QuickActions from '@/components/crm/QuickActions';
 import ProviderGlyph, { providerName } from '@/components/crm/ProviderGlyph';
+import RecycleBin from '@/components/crm/RecycleBin';
 import TagIconBtn from '@/components/crm/TagIconBtn';
 import ClientBoard from '@/components/crm/ClientBoard';
 import GridView from '@/components/crm/GridView';
@@ -210,14 +211,19 @@ export default function Contacts() {
   const { sp, update } = useUrlState();
   const VIEW_KEYS: readonly ViewKey[] = ['list', 'grid', 'active-clients', 'sync'];
   const view: ViewKey = VIEW_KEYS.includes((sp.get('view') || '') as ViewKey) ? (sp.get('view') as ViewKey) : 'list';
-  const setView = (v: ViewKey) => update({ view: v === 'list' ? null : v, removed: null });
+  const setView = (v: ViewKey) => update({ view: v === 'list' ? null : v, removed: null, bin: null });
   // "Deleted in provider" focus mode — a filter lens over List/Grid (NOT a 5th
   // layout). When on, the list shows only contacts flagged providerRemovedAt
   // (deleted in the connected provider but kept in the CRM). Only meaningful in
   // List/Grid, so entering from pipeline/sync drops to List.
   const removedMode = sp.get('removed') === '1' && (view === 'list' || view === 'grid');
-  const enterRemoved = () => update({ removed: '1', ...((view === 'list' || view === 'grid') ? {} : { view: null }) });
+  const enterRemoved = () => update({ removed: '1', bin: null, ...((view === 'list' || view === 'grid') ? {} : { view: null }) });
   const exitRemoved = () => update({ removed: null });
+  // Recycle Bin — soft-deleted contacts (own data source, inert). Full takeover
+  // of the page body via an early return below; toggled by the toolbar bin button.
+  const binMode = sp.get('bin') === '1';
+  const enterBin = () => update({ bin: '1', removed: null });
+  const exitBin = () => update({ bin: null });
   // Persist the last-used BROWSE view so the top-nav "Contacts" item reopens it
   // (List / Grid / Active Clients). Sync Contacts is a separate function, so it's
   // excluded — clicking "Contacts" never lands in Sync; it returns to the most
@@ -1217,6 +1223,16 @@ export default function Contacts() {
     </div>
   );
 
+  // Recycle Bin takes over the whole page body (own data + inert rows). All
+  // hooks above have already run, so this early return is hook-safe.
+  if (binMode) {
+    return (
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <RecycleBin onExit={exitBin} />
+      </div>
+    );
+  }
+
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, paddingBottom: view !== 'sync' && sel.size > 0 ? 60 : 0 }}>
       {view !== 'sync' && (<>
@@ -1296,6 +1312,11 @@ export default function Contacts() {
               onChange={(k, dir) => update({ sort: k === 'name' ? null : k, dir: dir === 'asc' ? null : 'desc' })}
             />
           )}
+          <Tip text="Recycle Bin" pos="top">
+            <button className="vbtn" onClick={enterBin} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
+            </button>
+          </Tip>
           {removedCount > 0 && (
             <Tip text={`${removedCount} Deleted in ${providerName(removedProviderKey)}`} pos="top">
               <button
