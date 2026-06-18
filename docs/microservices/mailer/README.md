@@ -82,6 +82,72 @@ curl http://localhost:3002/health
 | `src/routes/notifications.ts` | SendGrid + SES webhook handler |
 | `db/migrations/` | PostgreSQL migration files for the `mailer` schema |
 
+## Queue workers
+
+All queues are PostgreSQL polling loops (`SELECT FOR UPDATE SKIP LOCKED`) — no Redis, no BullMQ. Next poll starts only after the current batch finishes, preventing overlap.
+
+| Worker | Table | Poll interval | Batch | Transport |
+|---|---|---|---|---|
+| `mail_queue` | `mailer.mail_queue` | 5 s (`MAIL_QUEUE_POLL_MS`) | 10 | SMTP via nodemailer |
+| `notification_email` | `mailer.notification_email` | 5 s (`NOTIFICATION_QUEUE_POLL_MS`) | 5 | builds template → enqueues to `mail_queue` |
+| `email_outbox` | `public.email_outbox` | 5 s (`EMAIL_OUTBOX_POLL_MS`) | 10 | SendGrid REST (awaits webhook) or SMTP (immediate) |
+| `sms_queue` | `mailer.sms_queue` | 10 s (`SMS_QUEUE_POLL_MS`) | 20, concurrency 5 | Twilio |
+| `drip_email` | `mailer.drip_email` | 10 s (`DRIP_QUEUE_POLL_MS`) | — | builds content → enqueues to `mail_queue` |
+
+**`email_outbox` retry schedule:** 30 s → 1 min → 2 min → 4 min → 8 min, max 5 attempts then `failed`.
+Activity logged on confirmed `delivered` webhook only.
+
+## Scheduled jobs
+
+Started by `startScheduledJobs()`. Each job has a random 0–5 s stagger at startup to avoid thundering herd.
+
+| Job | Interval |
+|---|---|
+| ProcessSMSNotificationQueue | 15 s |
+| ProcessMessageQueue | 15 s |
+| ProcessLeadRouting | 30 s |
+| ProcessAEProjectRouting | 60 s |
+| ProcessLeadCompliance | 5 min |
+| ProcessTestimonials | 60 s |
+| ProcessFollowUpNotifications | 30 min |
+
+## Environment variables
+
+```env
+PORT=3001
+NODE_ENV=development
+LOG_LEVEL=info
+
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/velocity
+DB_POOL_MAX=10
+
+SENDGRID_API_KEY=
+SENDGRID_FROM_EMAIL=crm@suite.gabriels.ai
+SENDGRID_FROM_NAME=Velocity CRM
+
+TWILIO_ACCOUNT_SID=
+TWILIO_AUTH_TOKEN=
+TWILIO_FROM_NUMBER=
+
+CRM_API_URL=http://localhost:3000
+CRM_INTERNAL_TOKEN=
+
+NOTIFICATION_SMTP_CONFIG_ID=1
+REDIRECT_EMAIL_ADDRESS=dev@gabriels.net
+
+MAIL_QUEUE_POLL_MS=5000
+NOTIFICATION_QUEUE_POLL_MS=5000
+EMAIL_OUTBOX_POLL_MS=5000
+SMS_QUEUE_POLL_MS=10000
+DRIP_QUEUE_POLL_MS=10000
+
+MAX_EMAILS_PER_BATCH=10
+MAX_SMS_PER_BATCH=20
+EMAIL_OUTBOX_BATCH=10
+
+URL_SHORTENER_ENDPOINT=
+```
+
 ## Related docs
 
 - [Architecture & Data Flows](architecture.md)
@@ -89,4 +155,4 @@ curl http://localhost:3002/health
 - [HTTP Routes](routes.md)
 - [Queue Workers & Jobs](queues.md)
 - [Configuration Reference](config.md)
-- [Email Send & Outbox design decisions](../../EMAIL_SEND_OUTBOX.md)
+- [Email Send & Outbox — API + frontend wiring](../../team/mike-email-send-outbox.md)
