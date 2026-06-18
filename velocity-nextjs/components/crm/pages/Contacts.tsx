@@ -50,9 +50,8 @@ import AV from '@/components/crm/AV';
 import PhI from '@/components/crm/PhI';
 import Toast from '@/components/crm/Toast';
 import QuickActions from '@/components/crm/QuickActions';
-import RecycleBin from '@/components/crm/RecycleBin';
 import ProviderGlyph, { providerName } from '@/components/crm/ProviderGlyph';
-import { recordLocalTrash } from '@/lib/crm/localTrash';
+import { recordLocalTrash, getLocalTrash, removeLocalTrash } from '@/lib/crm/localTrash';
 import TagIconBtn from '@/components/crm/TagIconBtn';
 import ClientBoard from '@/components/crm/ClientBoard';
 import GridView from '@/components/crm/GridView';
@@ -105,6 +104,19 @@ const TD: React.CSSProperties = {
 };
 
 const PAGE_SIZE = 20;
+const TRASH_RETENTION_DAYS = 30;
+
+// Recycle Bin "Auto Delete" cell: deleted date + retention → purge date + an
+// "in N days" hint. Falls back to a dash when there's no deletedAt.
+function autoDeleteLabel(deletedAt?: string | null): { date: string; hint: string } {
+  if (!deletedAt) return { date: '—', hint: '' };
+  const base = new Date(deletedAt).getTime();
+  if (Number.isNaN(base)) return { date: '—', hint: '' };
+  const purge = base + TRASH_RETENTION_DAYS * 86400000;
+  const date = new Date(purge).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const days = Math.ceil((purge - Date.now()) / 86400000);
+  return { date, hint: days <= 0 ? 'soon' : `in ${days} day${days !== 1 ? 's' : ''}` };
+}
 
 // Helper: most-recent completed activity for a contact. Mirrors
 // crm/js/data.js getLastAction. Returns null when empty.
@@ -218,6 +230,25 @@ export default function Contacts() {
   const binMode = sp.get('bin') === '1';
   const enterBin = () => update({ bin: '1', removed: null });
   const exitBin = () => update({ bin: null });
+  // Recycle Bin DATA — soft-deleted contacts. The bin is a LENS over this same
+  // list page (not a separate screen): in bin mode the table is fed from here
+  // instead of the active contacts. Real source = GET /contacts/trash (enabled
+  // only in bin mode); falls back to the local PREVIEW (lib/crm/localTrash) until
+  // the backend ships it. See docs/RECYCLE_BIN.md.
+  const trashQ = useQuery<{ items: ContactRow[]; total: number }>({
+    queryKey: ['contacts', 'trash'],
+    queryFn: () => vApi.getTrash() as unknown as Promise<{ items: ContactRow[]; total: number }>,
+    retry: false,
+    enabled: binMode,
+  });
+  const [previewTrash, setPreviewTrash] = useState<ContactRow[]>([]);
+  useEffect(() => { if (binMode) setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); }, [binMode]);
+  const trashIsPreview = (trashQ.data?.items?.length ?? 0) === 0;
+  const binRows: ContactRow[] = useMemo(() => {
+    if (!binMode) return [];
+    const backend = (trashQ.data?.items ?? []) as ContactRow[];
+    return backend.length ? backend : previewTrash;
+  }, [binMode, trashQ.data, previewTrash]);
   // Persist the last-used BROWSE view so the top-nav "Contacts" item reopens it
   // (List / Grid / Active Clients). Sync Contacts is a separate function, so it's
   // excluded — clicking "Contacts" never lands in Sync; it returns to the most
@@ -1087,7 +1118,9 @@ export default function Contacts() {
   // empty — mirrors the original filter semantics at port 8000.
   const fl = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const out = contacts.filter((c) => {
+    // Bin mode feeds the SAME list table from the trash set instead of active
+    // contacts; the Status/Type/Source/search filters still apply on top.
+    const out = (binMode ? binRows : contacts).filter((c) => {
       // Axis filters — Status / Type / Tags / Source. The 'None' option
       // matches contacts with no value on that axis.
       const status = (c as { status?: string }).status || '';
@@ -1131,7 +1164,7 @@ export default function Contacts() {
       return sortDir === 'asc' ? cmp : -cmp;
     });
     return out;
-  }, [contacts, activities, search, sortKey, sortDir, statusFilter, sourceFilter, typeFilter, tagsFilter]);
+  }, [contacts, activities, search, sortKey, sortDir, statusFilter, sourceFilter, typeFilter, tagsFilter, binMode, binRows]);
 
   // Pipeline base set — Type/Tags/Source filters apply, but NOT status (the
   // columns ARE statuses) and NOT search (search drives the pipeline's lens
@@ -1156,6 +1189,19 @@ export default function Contacts() {
   // providerRemoved count (see doSyncContacts). Dormant until the incremental
   // delete delta is wired (docs/RECYCLE_BIN.md "UNIFIED model").
   const [googleDelCount, setGoogleDelCount] = useState<number | null>(null);
+  const [purgeConfirm, setPurgeConfirm] = useState<string[] | null>(null);
+  // Recycle Bin actions. In preview (no backend) they update the local list; with
+  // the backend they hit restore / permanent-delete and re-join sync on restore.
+  const restoreFromBin = (ids: string[]) => {
+    if (!ids.length) return;
+    if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); setSel(new Set()); setToastMsg(ids.length + ' restored'); return; }
+    Promise.allSettled(ids.map((id) => vApi.restoreContact(id))).then(() => { setSel(new Set()); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); refresh(); setToastMsg(ids.length + ' restored'); });
+  };
+  const purgeFromBin = (ids: string[]) => {
+    if (!ids.length) return;
+    if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); setSel(new Set()); setPurgeConfirm(null); setToastMsg(ids.length + ' deleted forever'); return; }
+    Promise.allSettled(ids.map((id) => vApi.permanentDeleteContact(id))).then(() => { setSel(new Set()); setPurgeConfirm(null); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); setToastMsg(ids.length + ' deleted forever'); });
+  };
 
   // Reset page when filter/sort changes if the current page becomes empty.
   const pgs = Math.max(1, Math.ceil(fl.length / PAGE_SIZE));
@@ -1206,16 +1252,6 @@ export default function Contacts() {
       ))}
     </div>
   );
-
-  // Recycle Bin takes over the whole page body (own data + inert rows). All
-  // hooks above have already run, so this early return is hook-safe.
-  if (binMode) {
-    return (
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        <RecycleBin onExit={exitBin} />
-      </div>
-    );
-  }
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, paddingBottom: view !== 'sync' && sel.size > 0 ? 60 : 0 }}>
@@ -1276,6 +1312,7 @@ export default function Contacts() {
             } else {
               n = fl.length;
             }
+            if (binMode) return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} Contact{n !== 1 ? 's' : ''} Deleted</span>;
             const noun = isActivePreset ? 'Active Client' : 'Contact';
             return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} {noun}{n !== 1 ? 's' : ''}</span>;
           })()}
@@ -1294,7 +1331,7 @@ export default function Contacts() {
             />
           )}
           <Tip text="Recycle Bin" pos="top">
-            <button className="vbtn" onClick={enterBin} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+            <button className={'vbtn' + (binMode ? ' on' : '')} onClick={() => (binMode ? exitBin() : enterBin())} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
             </button>
           </Tip>
@@ -1459,7 +1496,7 @@ export default function Contacts() {
         </div>
       )}
 
-      {view === 'active-clients' && (
+      {view === 'active-clients' && !binMode && (
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <ClientBoard
             contacts={pipelineBase}
@@ -1493,7 +1530,7 @@ export default function Contacts() {
         </div>
       )}
 
-      {view === 'grid' && (
+      {view === 'grid' && !binMode && (
         <div className="tbl-scroll" style={{ flex: 1, minHeight: 0 }}>
           <GridView
             contacts={fl}
@@ -1524,7 +1561,7 @@ export default function Contacts() {
         </div>
       )}
 
-      {view === 'list' && (
+      {(view === 'list' || binMode) && (
       <div className="tbl-scroll" style={{ flex: 1, minHeight: 0 }}>
         <div style={{ marginLeft: 24, paddingRight: 16 }}>
           <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' }}>
@@ -1559,7 +1596,7 @@ export default function Contacts() {
               <SH label="Status" k="status" pl={16} />
               <SH label="Type" k="type" pl={16} />
               <SH label="Source" k="source" pl={16} />
-              <SH label="Last Action" k="lastContact" />
+              <SH label={binMode ? 'Auto Delete' : 'Last Action'} k="lastContact" />
               <th className="th-last" style={{
                 ...TH, width: COL_REST,
                 borderRadius: '0 8px 0 0',
@@ -1700,7 +1737,7 @@ export default function Contacts() {
                       onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task'); }}
                       onMouseEnter={(e) => { if (!la) return; const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = 'var(--primary)'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '1'; }}
                       onMouseLeave={(e) => { const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = TXT; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '.5'; }}>
-                      {la
+                      {binMode ? (() => { const ad = autoDeleteLabel((c as { deletedAt?: string | null }).deletedAt); return (<div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ fontSize: 12, color: TXT }}>{ad.date}</span>{ad.hint && <span style={{ fontSize: 11.5, color: TXTSUB }}>{ad.hint}</span>}</div>); })() : (la
                         ? <div className="la-inner" style={{
                             display: 'flex', alignItems: 'center', gap: 5, color: TXT,
                             whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
@@ -1725,9 +1762,25 @@ export default function Contacts() {
                             </span>
                             <span style={{ fontSize: 12 }}>{fmtD(((c as { created?: string }).created) || cLastContact || '')}</span>
                             <span className="la-sub" style={{ fontSize: 12, color: TXTSUB }}>Created</span>
-                          </div>}
+                          </div>)}
                     </td>
                     <td style={{ ...TD, padding: `10px ${ROW_PAD}px 10px 6px`, ...(isLast ? tdLastL : tdLast) }}>
+                      {binMode ? (
+                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                          <button
+                            onClick={() => restoreFromBin([c.id])}
+                            title={(c as { deletedSource?: string }).deletedSource === 'provider' ? 'Restore (deleted in Google)' : 'Restore'}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid var(--primary)', background: '#fff', color: 'var(--primary)', borderRadius: 6, padding: '5px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer', transition: 'all .15s' }}
+                            onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; }}
+                            onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = 'var(--primary)'; }}
+                          >
+                            {(c as { deletedSource?: string }).deletedSource === 'provider'
+                              ? <ProviderGlyph provider="gmail" size={13} />
+                              : <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7v6h6" /><path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" /></svg>}
+                            Restore
+                          </button>
+                        </div>
+                      ) : (
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
                         <QuickActions contact={c} onAction={onQuickAction} />
                         <TagIconBtn
@@ -1747,6 +1800,7 @@ export default function Contacts() {
                           </button>
                         </Tip>
                       </div>
+                      )}
                     </td>
                   </tr>
                 );
@@ -1828,7 +1882,23 @@ export default function Contacts() {
           onConfirm={handleDeleteResult}
         />
       )}
-      {view !== 'sync' && sel.size > 0 && (
+      {/* Bin mode: a focused bulk bar (Restore / Delete forever) instead of the
+          normal Status/Type/Tags/Delete actions, which don't apply to deletes. */}
+      {binMode && sel.size > 0 && (
+        <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 1100, background: '#1A1A1A', borderTop: '2px solid var(--primary)', padding: '14px 34px', display: 'flex', alignItems: 'center', gap: 16 }}>
+          <span style={{ fontSize: 11, fontWeight: 700, color: '#fff', letterSpacing: '.04em', textTransform: 'uppercase' }}>{sel.size} Selected</span>
+          <div style={{ flex: 1, display: 'flex', justifyContent: 'center', gap: 12 }}>
+            <button onClick={() => restoreFromBin(Array.from(sel))} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 36, padding: '0 16px', borderRadius: 5, border: '1px solid #414141', background: '#1A1A1A', color: '#fff', fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', cursor: 'pointer' }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7v6h6" /><path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" /></svg> Restore
+            </button>
+            <button onClick={() => setPurgeConfirm(Array.from(sel))} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 36, padding: '0 16px', borderRadius: 5, border: '1px solid #5b2424', background: '#1A1A1A', color: '#f87171', fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', cursor: 'pointer' }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /></svg> Delete forever
+            </button>
+          </div>
+          <button onClick={clearSel} style={{ width: 36, height: 36, borderRadius: 5, border: '1px solid #414141', background: '#1A1A1A', color: '#fff', cursor: 'pointer' }}>✕</button>
+        </div>
+      )}
+      {view !== 'sync' && !binMode && sel.size > 0 && (
         <ContactsBulkBar
           count={sel.size}
           onClear={clearSel}
@@ -1865,6 +1935,22 @@ export default function Contacts() {
       />
       {/* Toast self-positions bottom-right via the `.toast` class. */}
       {toastMsg && <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />}
+
+      {/* Recycle Bin: Delete-forever confirm (irreversible). */}
+      {purgeConfirm && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,32,.45)', zIndex: 2100, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setPurgeConfirm(null)}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 12, padding: '22px 24px', width: 380, maxWidth: '90vw', boxShadow: '0 20px 60px rgba(0,0,0,.3)' }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', marginBottom: 10 }}>Delete forever?</div>
+            <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.5, marginBottom: 18 }}>
+              {purgeConfirm.length === 1 ? 'This contact' : `These ${purgeConfirm.length} contacts`} will be permanently deleted. This can&rsquo;t be undone.
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button onClick={() => setPurgeConfirm(null)} style={{ border: '1px solid #d4d4e8', background: '#fff', borderRadius: 6, padding: '8px 16px', fontSize: 13, fontWeight: 600, color: '#475569', cursor: 'pointer' }}>Cancel</button>
+              <button onClick={() => purgeFromBin(purgeConfirm)} style={{ border: 'none', background: '#dc2626', borderRadius: 6, padding: '8px 16px', fontSize: 13, fontWeight: 700, color: '#fff', cursor: 'pointer' }}>Delete forever</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Unified delete model: when a sync detects contacts deleted in the provider,
           they've been moved to the Recycle Bin server-side — tell the agent once and
