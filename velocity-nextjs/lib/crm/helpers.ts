@@ -66,7 +66,7 @@ export const getInitials = (name?: string | null): string => {
 // deliberately lighter than the earlier saturated set, which read heavy.
 const AV_COLORS = [
   '#c7d2fe', '#fca5a5', '#fde68a', '#bbf7d0', '#a5f3fc',
-  '#ddd6fe', '#fbcfe8', '#fed7aa', '#d9f99d', '#99f6e4',
+  '#ddd6fe', '#fbcfe8', '#fed7aa', '#d2f78d', '#99f6e4',
 ];
 export const avatarColor = (name?: string | null): string => {
   const s = String(name || '');
