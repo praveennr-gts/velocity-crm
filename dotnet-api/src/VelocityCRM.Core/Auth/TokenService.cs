@@ -10,7 +10,7 @@ public class TokenService(JwtOptions options) : ITokenService
 {
     private static readonly JwtSecurityTokenHandler Handler = new();
 
-    public string GenerateAccessToken(AppUser appUser, int? idAppUserContext = null, PlatformStaff? platformStaff = null, Guid? impersonatedBy = null)
+    public string GenerateAccessToken(AppUser appUser, int? idAppUserContext = null, PlatformStaff? platformStaff = null, Guid? impersonatedBy = null, IReadOnlyList<string>? permissions = null)
     {
         var key   = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Secret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
@@ -51,6 +51,10 @@ public class TokenService(JwtOptions options) : ITokenService
 
         if (impersonatedBy.HasValue)
             claims.Add(new Claim("impersonated_by", impersonatedBy.Value.ToString()));
+
+        if (permissions is { Count: > 0 })
+            foreach (var permKey in permissions)
+                claims.Add(new Claim("permission", permKey));
 
         var token = new JwtSecurityToken(
             issuer:             options.Issuer,
