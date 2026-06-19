@@ -46,6 +46,7 @@ export default function RegisterForm({ onSwitchToLogin }: { onSwitchToLogin?: ()
 	const [errors, setErrors]       = React.useState<FieldErrors>({});
 	const [formError, setFormError] = React.useState<string | null>(null);
 	const [submitted, setSubmitted] = React.useState(false);
+	const [submitting, setSubmitting] = React.useState(false);
 
 	// Clear a single field's error as the user corrects it.
 	const clearFieldError = (field: keyof FieldErrors) =>
@@ -64,7 +65,7 @@ export default function RegisterForm({ onSwitchToLogin }: { onSwitchToLogin?: ()
 		return next;
 	};
 
-	const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+	const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
 		e.preventDefault();
 		const next = validate();
 		setErrors(next);
@@ -73,20 +74,36 @@ export default function RegisterForm({ onSwitchToLogin }: { onSwitchToLogin?: ()
 			return;
 		}
 		setFormError(null);
+		setSubmitting(true);
 
-		// TODO: call the real registration endpoint once the backend exposes one:
-		//   await fetch("/api/auth/register", { method: "POST", body: JSON.stringify(payload) })
-		// The endpoint should create an app_user with status="pending_verification"
-		// and send a verification email. A `service_area` column is also still
-		// pending (see plan notes). Until then this is a UI-only stub.
-		// eslint-disable-next-line no-console
-		console.info("[register] (stub) would POST /api/auth/register", {
-			name: name.trim(),
-			email: email.trim(),
-			phone: phone.trim() || null,
-			serviceArea: serviceArea.trim(),
-		});
-		setSubmitted(true);
+		try {
+			const res = await fetch("/dotnet-api/api/auth/register", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					name: name.trim(),
+					email: email.trim(),
+					phone: phone.trim() || null,
+					serviceArea: serviceArea.trim(),
+					password,
+				}),
+			});
+			if (!res.ok) {
+				// The backend responds 200 for valid input regardless of whether the
+				// email already exists (no enumeration), so a non-OK here is only a
+				// validation failure (400) or rate limit (429) — surface it.
+				let msg = "Something went wrong. Please try again.";
+				try { const data = await res.json(); if (data?.error) msg = data.error; } catch { /* non-JSON body */ }
+				setFormError(msg);
+				setSubmitting(false);
+				return;
+			}
+			// 200 { message } — show the "check your email" confirmation.
+			setSubmitted(true);
+		} catch {
+			setFormError("Couldn't reach the server. Please check your connection and try again.");
+			setSubmitting(false);
+		}
 	};
 
 	if (submitted) {
@@ -208,8 +225,8 @@ export default function RegisterForm({ onSwitchToLogin }: { onSwitchToLogin?: ()
 				/>
 			</div>
 
-			<Button radius="sm" type="submit" variant="solid" color="primary" fullWidth className="h-12">
-				Sign Up
+			<Button radius="sm" type="submit" variant="solid" color="primary" fullWidth className="h-12" isLoading={submitting}>
+				{submitting ? "Creating account…" : "Sign Up"}
 			</Button>
 			{/* Form-level live region for the summary message; per-field errors render inline above. */}
 			<p role="alert" aria-live="assertive" className="min-h-[20px] mt-3 text-crm-danger text-13 text-center">

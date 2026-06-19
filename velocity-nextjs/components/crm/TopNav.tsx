@@ -102,7 +102,7 @@ export default function TopNav() {
   const { emailUser, justConnected, connecting, connect, openConnect, syncNow } = useProvider();
 
   // Guard: hide nav on the auth pages and before session loads
-  if (!user || pathname === "/login" || pathname === "/signup") return null;
+  if (!user || pathname === "/login" || pathname === "/signup" || pathname === "/verify-email") return null;
 
   // Declared here (before the coordinator early-return below, which uses it).
   const initials = (user?.name || 'TA').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
