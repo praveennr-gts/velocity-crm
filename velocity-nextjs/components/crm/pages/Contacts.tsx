@@ -2074,7 +2074,7 @@ export default function Contacts() {
             </div>
             <div style={{ padding: '22px 24px', textAlign: 'center' }}>
               <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>Restore these {restoreConfirm.length} Contacts?</div>
-              <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>They&rsquo;ll be moved back to your active contacts.</div>
+              <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>They will be moved back to active contacts.</div>
             </div>
             <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
               <button onClick={() => setRestoreConfirm(null)} style={{ height: 32, width: 72, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' }}
