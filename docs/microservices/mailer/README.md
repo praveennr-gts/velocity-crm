@@ -155,4 +155,4 @@ URL_SHORTENER_ENDPOINT=
 - [HTTP Routes](routes.md)
 - [Queue Workers & Jobs](queues.md)
 - [Configuration Reference](config.md)
-- [Email Send & Outbox — API + frontend wiring](../../team/mike-email-send-outbox.md)
+- [Email Send & Outbox — API + frontend wiring](../../features/email-send-outbox.md)

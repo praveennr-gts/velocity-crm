@@ -29,7 +29,7 @@
 
 - **Architecture — Design**
   - [User Account Structure](architecture/user-account-structure.md)
-  - [Email Send & Outbox](team/mike-email-send-outbox.md)
+  - [Email Send & Outbox](features/email-send-outbox.md)
   - [BWS Onboarding](architecture/bws-onboarding.md)
   - [Contact Sync Proposal](architecture/contact-sync-proposal.md)
   - [Listings Module Spec](architecture/listings-module-spec.md)
@@ -104,14 +104,25 @@
   - [PR #38](PR/38.md)
   - [PR #40](PR/40.md)
 
-- **Sync Notes**
-  - [Backend Handoff](SYNC_BACKEND_HANDOFF.md)
-  - [Develop Setup](SYNC_DEVELOP_SETUP.md)
-  - [Help Notes](SYNC_HELP_NOTES.md)
-  - [How To](SYNC_HOWTO.md)
+- **Sync**
+  - [Backend Handoff](features/sync-backend.md)
+  - [Develop Setup](process/sync-develop-setup.md)
+  - [Help Notes](product/sync-help.md)
+  - [How To](process/sync-howto.md)
 
 - **Google**
-  - [OAuth Server Side](GOOGLE_OAUTH_SERVER_SIDE.md)
-  - [Production Checklist](GOOGLE_PRODUCTION_CHECKLIST.md)
+  - [OAuth Server Side](features/google-oauth.md)
+  - [Production Checklist](deploy/google-production-checklist.md)
 
-- [URL State Convention](URL_STATE_CONVENTION.md)
+- **Process**
+  - [URL State Convention](process/url-state-convention.md)
+  - [PR Review Process](process/pr-review-process.md)
+  - [Backend Punchlist](process/backend-punchlist.md)
+  - [Feature Status](process/feature-status.md)
+
+- **Features**
+  - [Recycle Bin](features/recycle-bin.md)
+  - [Email Send + Outbox](features/email-send-outbox.md)
+  - [Contact Sync](features/sync.md)
+  - [Google OAuth](features/google-oauth.md)
+  - [Listings](features/listings.md)
