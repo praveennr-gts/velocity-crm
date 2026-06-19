@@ -1373,8 +1373,8 @@ export default function Contacts() {
             } else {
               n = fl.length;
             }
-            if (binMode) return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} Contact{n !== 1 ? 's' : ''} Deleted</span>;
-            const noun = binMode ? 'Deleted Contact' : isActivePreset ? 'Active Client' : 'Contact';
+            if (binMode) return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} Deleted Contact{n !== 1 ? 's' : ''}</span>;
+            const noun = isActivePreset ? 'Active Client' : 'Contact';
             return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} {noun}{n !== 1 ? 's' : ''}</span>;
           })()}
         </div>
