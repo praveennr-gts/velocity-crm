@@ -220,7 +220,11 @@ export const vDotnetApi = {
   // SendGrid's webhook. `transport` is intentionally omitted so the backend
   // applies its own default. There is NO client retry — the worker retries with
   // backoff automatically (max 5); only a still-queued row can be cancelled.
-  sendEmail: (msg: { toAddress: string; subject: string; bodyHtml: string; bodyText?: string; contactId?: string | null }) =>
+  // `cc` / `bcc` are arrays of email addresses (omitted when empty). NOTE: these
+  // are not in Jeya's current spec — flagged as a required backend addition
+  // (request fields + email_outbox columns + SendGrid cc/bcc). The .NET binder
+  // ignores unknown fields, so sending them is safe until the backend honors them.
+  sendEmail: (msg: { toAddress: string; subject: string; bodyHtml: string; bodyText?: string; contactId?: string | null; cc?: string[]; bcc?: string[] }) =>
     dotnetFetch("/api/email/send", { method: "POST", body: JSON.stringify(msg) }) as Promise<{ id: string; status: OutboxEmail["status"]; createdAt: string }>,
   getOutbox: (params: { status?: string; contactId?: string; page?: number; limit?: number } = {}) => {
     const qs = new URLSearchParams();

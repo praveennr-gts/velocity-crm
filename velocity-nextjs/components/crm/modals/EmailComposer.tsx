@@ -34,7 +34,8 @@
 // composer does not write an optimistic activity here (that would double-log
 // once delivery confirms, and "Sent" would be wrong if it later bounces). In-
 // flight mail shows in the Outbox (components/crm/EmailOutbox.tsx) until sent.
-// Cc/Bcc are not in the backend API yet — the Cc field is hidden for now.
+// Cc/Bcc are sent as string[] in the payload; the backend must add support
+// (not in Jeya's spec yet — flagged). Until then they're accepted + ignored.
 
 import { useEffect, useState } from 'react';
 import { Ic } from '../Ic';
@@ -87,6 +88,10 @@ export default function EmailComposer({
     return matches ? matches.join(', ') : raw;
   };
   const [to, setTo]             = useState<string>(replyTo ? extractEmails(replyTo) : (contact.email || ''));
+  const [showCc, setShowCc]     = useState(false);
+  const [cc, setCc]             = useState('');
+  const [showBcc, setShowBcc]   = useState(false);
+  const [bcc, setBcc]           = useState('');
   const [subject, setSubject]   = useState(replySubject || '');
   const [body, setBody]         = useState('');
   const [sending, setSending]   = useState(false);
@@ -109,6 +114,10 @@ export default function EmailComposer({
     const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const text = body.trim();
     const bodyHtml = `<div>${text ? esc(text).replace(/\n/g, '<br>') : '&nbsp;'}</div>`;
+    // Cc/Bcc → arrays of valid emails (omitted when empty).
+    const parseList = (s: string) => s.split(',').map((x) => x.trim()).filter((x) => /\S+@\S+\.\S+/.test(x));
+    const ccList = parseList(cc);
+    const bccList = parseList(bcc);
     try {
       await vDotnetApi.sendEmail({
         toAddress: to.trim(),
@@ -116,6 +125,8 @@ export default function EmailComposer({
         bodyHtml,
         bodyText: text,
         contactId: contact.id || null,
+        ...(ccList.length ? { cc: ccList } : {}),
+        ...(bccList.length ? { bcc: bccList } : {}),
       });
       // Queued — the server sends async and logs the CRM "email_sent" activity on
       // confirmed delivery (so we don't log here). Show a brief confirmation,
@@ -192,7 +203,35 @@ export default function EmailComposer({
         <div style={fr}>
           <span style={fl}>To</span>
           <input style={fi} value={to} onChange={(e) => setTo(e.target.value)} placeholder="recipient@email.com" />
+          <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+            {!showCc && (
+              <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', cursor: 'pointer', padding: '2px 6px', borderRadius: 3 }}
+                    onClick={() => setShowCc(true)}>Cc</span>
+            )}
+            {!showBcc && (
+              <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', cursor: 'pointer', padding: '2px 6px', borderRadius: 3 }}
+                    onClick={() => setShowBcc(true)}>Bcc</span>
+            )}
+          </div>
         </div>
+        {showCc && (
+          <div style={fr}>
+            <span style={fl}>Cc</span>
+            <input style={fi} value={cc} onChange={(e) => setCc(e.target.value)} placeholder="cc@email.com" autoFocus />
+            <span style={{ cursor: 'pointer', color: '#cbd5e1', display: 'flex' }} onClick={() => { setShowCc(false); setCc(''); }}>
+              <Ic name="X" size={14} />
+            </span>
+          </div>
+        )}
+        {showBcc && (
+          <div style={fr}>
+            <span style={fl}>Bcc</span>
+            <input style={fi} value={bcc} onChange={(e) => setBcc(e.target.value)} placeholder="bcc@email.com" autoFocus />
+            <span style={{ cursor: 'pointer', color: '#cbd5e1', display: 'flex' }} onClick={() => { setShowBcc(false); setBcc(''); }}>
+              <Ic name="X" size={14} />
+            </span>
+          </div>
+        )}
         {/* Subject */}
         <div style={{ ...fr, borderBottom: '1px solid #e2e8f0' }}>
           <span style={fl}>Subject</span>

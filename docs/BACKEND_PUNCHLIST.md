@@ -66,7 +66,18 @@ server-side.
 - **2 decisions needed (Mike + Jeya):** (a) does SendGrid fully replace the Gmail
   "send-as" path? (b) From-domain / sender strategy (shared verified domain w/
   Reply-To, vs per-agent sender).
-- Spec: **`docs/EMAIL_SEND_OUTBOX.md`**
+- Spec: **`docs/EMAIL_SEND_OUTBOX.md`** (superseded by Jeya's
+  `docs/team/mike-email-send-outbox.md` on develop — backend now built).
+- **Frontend wiring DONE** (composer → `/api/email/send`, Outbox UI →
+  `/api/email/outbox`, cancel queued). Remaining backend/ops gaps from that pass:
+  - **Cc/Bcc:** the composer sends `cc: string[]` / `bcc: string[]` but the spec's
+    `POST /api/email/send` + `email_outbox` schema have no cc/bcc. Add request
+    fields + columns + pass to SendGrid. (Today the .NET binder ignores them.)
+  - **transport default conflict:** Decision #2 + API text say default `sendgrid`,
+    but the schema column + request example say `smtp`. Client omits `transport`
+    so the backend default wins — confirm which it should be.
+  - **Is the .NET email API reachable via the dev tunnel?** (`/dotnet-api/api/email/*`)
+    Needed to test even the queued path locally.
 
 ## 4. Durable provider reconnect (prod OAuth)  ·  LARGER + external dep
 Today the Google token is short-lived in the browser → re-consent on expiry.
