@@ -21,8 +21,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Ic } from '../Ic';
+import Tip from '../Tip';
+import EmailToolbar from '../EmailToolbar';
 import { TXT, TXTSUB, TXTNAME } from '@/lib/crm/constants';
 import { vDotnetApi } from '@/lib/crm/client';
+import { newEmailBodyHtml } from '@/lib/crm/emailSignature';
+import SignatureEditor from './SignatureEditor';
 
 // Kept exported for callers that import the type (their onLog handlers); the
 // composer no longer emits it (server logs the activity on delivery).
@@ -58,35 +62,6 @@ export interface EmailComposerProps {
   onClose: () => void;
   onLog?: (rec: EmailActivityRecord) => void;
 }
-
-// Agent signature (matches the 8000 original). Wire to real agent profile later.
-const AGENT_SIG = { name: 'Michael Gabriel', title: 'Real Estate Salesperson', phone: '917-747-7735', company: 'Affinity Real Estate', address: '44 East 74th Street', cityStateZip: 'New York, NY 10021' };
-function buildSigHtml(sig: typeof AGENT_SIG): string {
-  return '<br><br><div style="border-top:1px solid #e2e8f0;padding-top:12px;margin-top:8px;font-family:\'Open Sans\',Arial,sans-serif">'
-    + '<div style="font-size:13px;font-weight:700;color:#1e293b">' + sig.name + '</div>'
-    + '<div style="font-size:12px;color:#64748b;margin-top:2px">' + sig.title + '</div>'
-    + '<div style="font-size:12px;color:#5a52e0;margin-top:4px">' + sig.phone + '</div>'
-    + '<div style="font-size:12px;font-weight:600;color:#374151;margin-top:6px">' + sig.company + '</div>'
-    + '<div style="font-size:11px;color:#94a3b8;margin-top:1px">' + sig.address + '</div>'
-    + '<div style="font-size:11px;color:#94a3b8">' + sig.cityStateZip + '</div></div>';
-}
-
-// Rich-text toolbar buttons — execCommand-driven (deprecated but universally
-// supported; matches the 8000 composer exactly).
-type EtItem = { cmd: string; t: string; icon: React.ReactNode } | { sep: true };
-const ET: EtItem[] = [
-  { cmd: 'bold', t: 'Bold', icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M15.6 10.79c.97-.67 1.65-1.77 1.65-2.79 0-2.26-1.75-4-4-4H7v14h7.04c2.09 0 3.71-1.7 3.71-3.79 0-1.47-.84-2.71-2.15-3.42zM10 6.5h3c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5h-3v-3zm3.5 9H10v-3h3.5c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5z" /></svg> },
-  { cmd: 'italic', t: 'Italic', icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4v3h2.21l-3.42 8H6v3h8v-3h-2.21l3.42-8H18V4z" /></svg> },
-  { cmd: 'underline', t: 'Underline', icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 17c3.31 0 6-2.69 6-6V3h-2.5v8c0 1.93-1.57 3.5-3.5 3.5S8.5 12.93 8.5 11V3H6v8c0 3.31 2.69 6 6 6zm-7 2v2h14v-2H5z" /></svg> },
-  { sep: true },
-  { cmd: 'justifyLeft', t: 'Left', icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M15 15H3v2h12v-2zm0-8H3v2h12V7zM3 13h18v-2H3v2zm0 8h18v-2H3v2zM3 3v2h18V3H3z" /></svg> },
-  { cmd: 'justifyCenter', t: 'Center', icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 15v2h10v-2H7zm-4 6h18v-2H3v2zm0-8h18v-2H3v2zm4-6v2h10V7H7zM3 3v2h18V3H3z" /></svg> },
-  { sep: true },
-  { cmd: 'insertUnorderedList', t: 'List', icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M4 10.5c-.83 0-1.5.67-1.5 1.5s.67 1.5 1.5 1.5 1.5-.67 1.5-1.5-.67-1.5-1.5-1.5zm0-6c-.83 0-1.5.67-1.5 1.5S3.17 7.5 4 7.5 5.5 6.83 5.5 6 4.83 4.5 4 4.5zm0 12c-.83 0-1.5.68-1.5 1.5s.68 1.5 1.5 1.5 1.5-.68 1.5-1.5-.67-1.5-1.5-1.5zM7 19h14v-2H7v2zm0-6h14v-2H7v2zm0-8v2h14V5H7z" /></svg> },
-  { sep: true },
-  { cmd: 'undo', t: 'Undo', icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z" /></svg> },
-  { cmd: 'redo', t: 'Redo', icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M18.4 10.6C16.55 9 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z" /></svg> },
-];
 
 const STAR_IC = <svg width="12" height="12" viewBox="0 0 24 24" fill="#F4BD58" stroke="none" style={{ flexShrink: 0 }}><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>;
 const CHK = <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#5a52e0" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>;
@@ -124,6 +99,7 @@ export default function EmailComposer({
   contact, replyTo, replySubject, origFrom, origDate, origBody, onClose,
 }: EmailComposerProps) {
   const edRef = useRef<HTMLDivElement | null>(null);
+  const seededRef = useRef('');   // what we injected on open (to detect "untouched")
   const [origExpanded, setOrigExpanded] = useState(true);
 
   // Multi-person (group/household) recipient selection.
@@ -175,19 +151,25 @@ export default function EmailComposer({
   const [sending, setSending]   = useState(false);
   const [sent, setSent]         = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [sigOpen, setSigOpen]   = useState(false);
 
   // Keep To in sync with the people selection (unless this is a reply).
   useEffect(() => { if (!replyTo) setTo(deriveTo()); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [selPeople]);
-  // Seed the editor with the agent signature on open.
-  useEffect(() => { if (edRef.current) edRef.current.innerHTML = buildSigHtml(AGENT_SIG); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  // Seed the editor with blank lines + the saved signature on open.
+  useEffect(() => { if (edRef.current) { const h = newEmailBodyHtml(); edRef.current.innerHTML = h; seededRef.current = h; } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  // After editing the signature: if the draft is still untouched, re-seed it
+  // with the new signature so the change is visible; otherwise leave it alone.
+  const onSignatureSaved = () => {
+    if (edRef.current && edRef.current.innerHTML === seededRef.current) {
+      const h = newEmailBodyHtml(); edRef.current.innerHTML = h; seededRef.current = h;
+    }
+  };
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
     document.addEventListener('keydown', h);
     return () => document.removeEventListener('keydown', h);
   }, [onClose]);
-
-  const exec = (cmd: string) => { document.execCommand(cmd, false); edRef.current?.focus(); };
 
   const doSend = async () => {
     if (sending || sent) return;
@@ -227,8 +209,9 @@ export default function EmailComposer({
   const ccToggle: React.CSSProperties = { fontSize: 11, fontWeight: 600, color: '#94a3b8', cursor: 'pointer', padding: '2px 6px', borderRadius: 3 };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 24 }} onClick={onClose}>
-      <div style={{ background: '#fff', borderRadius: 12, width: '100%', maxWidth: 700, height: 'min(85vh, 680px)', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,.2)', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
+    // No backdrop onClick — clicking outside must not discard a draft (use X / Esc).
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 24 }}>
+      <div style={{ background: '#fff', borderRadius: 12, width: '100%', maxWidth: 700, height: 'min(85vh, 680px)', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,.2)', overflow: 'hidden' }}>
         {/* Header */}
         <div style={{ background: 'var(--primary)', padding: '16px 18px', display: 'flex', alignItems: 'center', flexShrink: 0, position: 'relative', WebkitFontSmoothing: 'antialiased' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -295,17 +278,8 @@ export default function EmailComposer({
           <input style={{ ...fi, fontWeight: 500 }} value={subject} onChange={(e) => setSubject(e.target.value)} />
         </div>
 
-        {/* Rich-text toolbar */}
-        <div style={{ display: 'flex', alignItems: 'center', padding: '0 14px', minHeight: 44, borderBottom: '1px solid #e8eaef', background: '#f8f9fb', gap: 2, flexShrink: 0 }}>
-          {ET.map((t, i) => 'sep' in t
-            ? <div key={'s' + i} style={{ width: 1, height: 20, background: '#e2e8f0', margin: '0 4px', flexShrink: 0 }} />
-            : (
-              <button key={t.cmd} title={t.t} onMouseDown={(e) => e.preventDefault()} onClick={() => exec(t.cmd)}
-                style={{ width: 30, height: 30, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'transparent', borderRadius: 4, cursor: 'pointer', color: '#64748b', flexShrink: 0 }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = '#eee8ff'; e.currentTarget.style.color = '#5a52e0'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#64748b'; }}>{t.icon}</button>
-            ))}
-        </div>
+        {/* Rich-text toolbar (shared with the signature editor) */}
+        <EmailToolbar edRef={edRef} />
 
         {/* Body — contentEditable rich-text surface (white) */}
         <div ref={edRef} contentEditable suppressContentEditableWarning
@@ -331,8 +305,16 @@ export default function EmailComposer({
           </div>
         )}
 
-        {/* Footer — centered Send with a caption line (status / Outbox note). */}
-        <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', minHeight: 64, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 5, flexShrink: 0 }}>
+        {/* Footer — Send centered; Signature (left) + Outbox-info tip (right)
+            absolutely positioned so they don't shift the centered button. The
+            caption appears only for transient status (queued / error). */}
+        <div style={{ position: 'relative', borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', minHeight: 60, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, flexShrink: 0 }}>
+          {/* Signature editor opener (Outlook-style) */}
+          <button onClick={() => setSigOpen(true)} title="Edit signature" style={{ position: 'absolute', left: 18, top: '50%', transform: 'translateY(-50%)', display: 'inline-flex', alignItems: 'center', gap: 5, border: '1px solid #d4d4e8', background: '#fff', borderRadius: 6, padding: '5px 10px', fontSize: 11, fontWeight: 600, color: '#64748b', cursor: 'pointer', transition: 'all .15s' }}
+            onMouseEnter={(e) => { e.currentTarget.style.color = '#5a52e0'; e.currentTarget.style.borderColor = '#c7c2f0'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.color = '#64748b'; e.currentTarget.style.borderColor = '#d4d4e8'; }}>
+            <Ic name="Edit" size={12} />Signature
+          </button>
           <button onClick={doSend} disabled={sending || sent} style={{
             height: 34, padding: '0 30px', borderRadius: 6,
             border: '1px solid ' + (sent ? '#16a34a' : 'var(--primary)'), background: sent ? '#16a34a' : 'var(--primary)',
@@ -343,11 +325,20 @@ export default function EmailComposer({
             onMouseEnter={(e) => { if (!sending && !sent) { e.currentTarget.style.background = '#4940c8'; e.currentTarget.style.borderColor = '#4940c8'; } }}
             onMouseLeave={(e) => { if (!sent) { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.borderColor = 'var(--primary)'; } }}
           >{sent ? 'Queued' : sending ? 'Sending…' : 'Send'}</button>
-          <div style={{ fontSize: 10.5, color: sendError ? '#dc2626' : (sent ? '#16a34a' : TXTSUB), fontStyle: (sendError || sent) ? 'normal' : 'italic', fontWeight: sent ? 600 : 400, textAlign: 'center' }}>
-            {sendError || (sent ? '✓ Queued — appears in your Outbox' : 'Sent mail goes to your CRM Outbox, not your email client')}
+          {(sendError || sent) && (
+            <div style={{ fontSize: 10.5, color: sendError ? '#dc2626' : '#16a34a', fontWeight: 600, textAlign: 'center' }}>
+              {sendError || '✓ Queued — appears in your Outbox'}
+            </div>
+          )}
+          {/* Outbox info — replaces the old persistent note; on-hover only. */}
+          <div style={{ position: 'absolute', right: 18, top: '50%', transform: 'translateY(-50%)' }}>
+            <Tip pos="top" portal text="Sent mail is saved to your CRM Outbox — it won't appear in your email client's Sent folder." tipStyle={{ maxWidth: 240 }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 17, height: 17, borderRadius: '50%', border: '1.5px solid #c2c8d4', color: '#94a3b8', cursor: 'help', fontSize: 11, fontWeight: 700, fontFamily: "'Times New Roman', Georgia, serif", fontStyle: 'italic', lineHeight: 1 }}>i</span>
+            </Tip>
           </div>
         </div>
       </div>
+      {sigOpen && <SignatureEditor onClose={() => setSigOpen(false)} onSaved={onSignatureSaved} />}
     </div>
   );
 }
