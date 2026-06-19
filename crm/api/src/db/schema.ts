@@ -83,6 +83,9 @@ export const contacts = pgTable('contacts', {
   // Set when an incremental sync observed this contact's provider record was
   // deleted. The CRM row is kept and flagged, not deleted (§9). See 0018.
   providerRemovedAt: timestamp('provider_removed_at', { withTimezone: true }),
+  // 'crm' = deleted via CRM UI; 'provider' = contact deleted in the provider
+  // (Google) and detected via incremental syncToken delta. See migration 0031.
+  deletedSource: text('deleted_source'),
   createdAt:    createdAt(),
   updatedAt:    updatedAt(),
   deletedAt:    deletedAt(),

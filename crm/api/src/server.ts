@@ -27,10 +27,12 @@ import { notesRoutes } from './routes/notes.js';
 import { tasksRoutes } from './routes/tasks.js';
 import { dealsRoutes } from './routes/deals.js';
 import { calendarRoutes } from './routes/calendar.js';
+import { trashRoutes } from './routes/trash.js';
 import { startEventsBus } from './lib/events-bus.js';
 import { startSocialPublishWorker, stopSocialPublishWorker } from './workers/social-publish-worker.js';
 import { startScheduledPublishSweeper, stopScheduledPublishSweeper } from './workers/scheduled-publish-sweeper.js';
 import { startInsightsPoller, stopInsightsPoller } from './workers/insights-poller.js';
+import { startTrashPurge, stopTrashPurge } from './workers/trash-purge.js';
 import { closePublishQueue } from './lib/social-publish-queue.js';
 import { closeRedisClient } from './lib/redis-client.js';
 import { pool } from './db/client.js';
@@ -90,6 +92,7 @@ await app.register(notesRoutes);
 await app.register(tasksRoutes);
 await app.register(dealsRoutes);
 await app.register(calendarRoutes);
+await app.register(trashRoutes);
 
 // Boot the LISTEN/NOTIFY bridge for real-time agent events. Connects to
 // the Portfolio DB on a dedicated client and feeds in-process SSE
@@ -113,6 +116,10 @@ startScheduledPublishSweeper(app.log);
 // hourly polls; posts 24h–30d get 6-hour polls; >30d stops polling.
 startInsightsPoller(app.log);
 
+// Daily job that hard-deletes contacts/people with deleted_at older than 30 days.
+// Runs once at startup then every 24h. Override via TRASH_PURGE_INTERVAL_MS.
+startTrashPurge(app.log);
+
 // Graceful shutdown.
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'shutting down');
@@ -123,6 +130,7 @@ const shutdown = async (signal: string) => {
     await app.close();
     stopScheduledPublishSweeper();
     stopInsightsPoller();
+    stopTrashPurge();
     await stopSocialPublishWorker();
     await closePublishQueue();
     await closeRedisClient();

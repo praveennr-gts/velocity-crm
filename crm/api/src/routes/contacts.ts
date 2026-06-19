@@ -14,7 +14,7 @@
 import type { FastifyInstance } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { and, desc, eq, isNull, sql, asc, or, ilike, count } from 'drizzle-orm';
+import { and, desc, eq, isNull, isNotNull, sql, asc, or, ilike, count } from 'drizzle-orm';
 import { db, schema } from '../db/client.js';
 import { recordAudit } from '../lib/audit.js';
 import {
@@ -577,8 +577,9 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
 
     if (before.length === 0) return reply.notFound('Contact not found');
 
+    const now = new Date();
     await db.update(schema.contacts)
-      .set({ deletedAt: new Date() })
+      .set({ deletedAt: now, deletedSource: 'crm' })
       .where(and(
         eq(schema.contacts.id, id),
         eq(schema.contacts.orgId, orgId),
@@ -592,6 +593,18 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
       entityId: id,
       before: before[0],
     });
+
+    // Log a server-side Deleted activity so Last Action + Activity tab reflect the delete.
+    db.insert(schema.activities).values({
+      orgId,
+      agentId,
+      contactId: id,
+      type:      'Task',
+      subtype:   'Deleted',
+      status:    'completed',
+      d:         now.toISOString().slice(0, 10),
+      source:    'crm',
+    }).catch(err => req.log.error({ err }, 'Failed to log Deleted activity'));
 
     // Remove from ES (fire-and-forget; legacy contacts stay in ES unless explicitly deleted)
     esDelete(id, req.log).catch(err => req.log.error({ err }, 'ES delete failed after contact delete'));
