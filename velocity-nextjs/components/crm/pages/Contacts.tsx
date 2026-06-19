@@ -605,7 +605,7 @@ export default function Contacts() {
     setDeletedIds((p) => { const n = new Set(p); ids.forEach((id) => n.add(id)); return n; });
     setSel((p) => { const n = new Set(p); ids.forEach((id) => n.delete(id)); return n; });
     setToastMsg(ids.length + ' ' + noun + (ids.length !== 1 ? 's' : '') + ' Deleted');
-    try { await Promise.all(ids.map((id) => vApi.deleteContact(id))); refresh(); }
+    try { await Promise.all(ids.map((id) => vApi.deleteContact(id))); refresh(); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); }
     catch (e) { setToastMsg('Bulk delete failed: ' + (e instanceof Error ? e.message : '')); }
   };
   const bulkDelContacts = () => bulkDelIds(contacts.filter((c) => sel.has(c.id) && !isGroupRow(c)).map((c) => c.id), 'Contact');
@@ -674,7 +674,7 @@ export default function Contacts() {
           vApi.addDismissed(providerKey, rn).catch(() => {});
         }
         await vApi.deleteContact(r.contactId);
-        refresh();
+        refresh(); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] });
       } else if (r.action === 'deletePerson') {
         setToastMsg('Contact Removed');
         // PREVIEW: record the deleted sub-person (with its parent group) so it
@@ -684,12 +684,12 @@ export default function Contacts() {
         if (person) { recordLocalTrashPerson(person as { id: string; name?: string; email?: string; phone1?: string }, { id: r.contactId, name: parent?.name as string }, new Date().toISOString()); bumpBinCount(); }
         if (r.alsoDeleteRemote && r.resourceName) deleteFromProvider(r.resourceName);
         await vApi.deletePerson(r.personId);
-        refresh();
+        refresh(); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] });
       } else if (r.action === 'transferPrimary') {
         setToastMsg('Primary Deleted');
         await vApi.updatePerson(r.newPrimaryId, { role: 'Primary', sortOrder: 0 });
         if (r.oldPrimaryId) await vApi.deletePerson(r.oldPrimaryId);
-        refresh();
+        refresh(); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] });
       }
     } catch (e) { setToastMsg('Delete failed: ' + (e instanceof Error ? e.message : '')); }
   };
