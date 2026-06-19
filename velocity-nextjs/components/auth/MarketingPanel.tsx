@@ -37,6 +37,11 @@ export default function MarketingPanel({ className = "" }: { className?: string 
 				{FEATURES.map((f) => (
 					<li key={f.title}>
 						<h3 className="text-13 font-bold uppercase tracking-wide text-crm-name">{f.title}</h3>
+						{/* Body intentionally uses slate-500 (#64748b), NOT crm-sub (#94a3b8):
+						    on this white panel crm-sub is ~2.6:1 contrast (fails WCAG AA),
+						    while slate-500 is ~4.8:1 (passes). #64748b is already the app's
+						    secondary-text gray (see styles/globals.css). crm-text (#334155)
+						    is reserved for primary body copy and reads too heavy here. */}
 						<p className="mt-1 text-13 leading-relaxed text-slate-500">{f.body}</p>
 					</li>
 				))}

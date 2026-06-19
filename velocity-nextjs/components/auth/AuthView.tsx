@@ -28,6 +28,14 @@ export default function AuthView({ initialTab }: { initialTab: Tab }) {
 	const [tab, setTab] = React.useState<Tab>(initialTab);
 	const year = new Date().getFullYear();
 
+	// Stable ids for the WAI-ARIA tabs association: each tab has its own id and
+	// the panel is labelled by whichever tab is active.
+	const baseId        = React.useId();
+	const registerTabId = `${baseId}-register-tab`;
+	const loginTabId    = `${baseId}-login-tab`;
+	const panelId       = `${baseId}-panel`;
+	const activeTabId   = tab === "register" ? registerTabId : loginTabId;
+
 	// Pure client-side switch. We deliberately do NOT push/replace the URL here:
 	// /login and /signup are distinct App Router segments, so any history change
 	// makes Next reconcile to the other segment, remounting this view (resetting
@@ -64,8 +72,9 @@ export default function AuthView({ initialTab }: { initialTab: Tab }) {
 									<button
 										role="tab"
 										type="button"
+										id={registerTabId}
 										aria-selected={tab === "register"}
-										aria-controls="auth-panel"
+										aria-controls={panelId}
 										onClick={() => selectTab("register")}
 										className={tabClass("register")}
 									>
@@ -74,8 +83,9 @@ export default function AuthView({ initialTab }: { initialTab: Tab }) {
 									<button
 										role="tab"
 										type="button"
+										id={loginTabId}
 										aria-selected={tab === "login"}
-										aria-controls="auth-panel"
+										aria-controls={panelId}
 										onClick={() => selectTab("login")}
 										className={tabClass("login")}
 									>
@@ -83,7 +93,7 @@ export default function AuthView({ initialTab }: { initialTab: Tab }) {
 									</button>
 								</div>
 
-								<div id="auth-panel" role="tabpanel" className="flex flex-1 justify-center">
+								<div id={panelId} role="tabpanel" aria-labelledby={activeTabId} className="flex flex-1 justify-center">
 									{tab === "login" ? (
 										<LoginForm />
 									) : (
