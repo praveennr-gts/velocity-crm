@@ -8,8 +8,12 @@
 
 import React from "react";
 import { useSearchParams } from "next/navigation";
+import { Input } from "@nextui-org/input";
+import { Button } from "@nextui-org/button";
 import AuthShell from "./AuthShell";
 import { VSpinner } from "@/components/ui";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type Status = "verifying" | "success" | "error";
 
@@ -17,6 +21,9 @@ export default function VerifyEmail() {
 	const token = useSearchParams().get("token");
 	const [status, setStatus] = React.useState<Status>("verifying");
 	const [resent, setResent] = React.useState(false);
+	const [resendEmail, setResendEmail] = React.useState("");
+	const [resending, setResending]     = React.useState(false);
+	const [resendError, setResendError] = React.useState<string | null>(null);
 
 	React.useEffect(() => {
 		let cancelled = false;
@@ -37,10 +44,31 @@ export default function VerifyEmail() {
 		return () => { cancelled = true; };
 	}, [token]);
 
-	// Resend stub — a real implementation needs an email + a resend endpoint
-	// (e.g. POST /api/auth/resend-verification). For now acknowledge generically
-	// without revealing whether the account exists.
-	const handleResend = () => setResent(true);
+	// The invalid/expired-token page only carries the token, not the email, so the
+	// user re-enters their address. The endpoint responds 200 regardless of whether
+	// the account exists (no enumeration), so the confirmation below is accurate
+	// either way — and we still show it even if the request errors out.
+	const handleResend = async (e: React.FormEvent<HTMLFormElement>) => {
+		e.preventDefault();
+		const email = resendEmail.trim();
+		if (!email || !EMAIL_RE.test(email)) {
+			setResendError("Please enter a valid email address.");
+			return;
+		}
+		setResendError(null);
+		setResending(true);
+		try {
+			await fetch("/dotnet-api/api/auth/resend-verification", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ email }),
+			});
+		} catch {
+			/* swallow — show the generic confirmation regardless (no enumeration) */
+		}
+		setResent(true);
+		setResending(false);
+	};
 
 	return (
 		<AuthShell>
@@ -78,13 +106,25 @@ export default function VerifyEmail() {
 								If an account exists for that address, a new verification link is on its way.
 							</p>
 						) : (
-							<button
-								type="button"
-								onClick={handleResend}
-								className="mt-8 inline-flex h-12 w-full items-center justify-center rounded-lg bg-crm-primary text-14 font-semibold text-white transition-colors hover:bg-crm-primary-h"
-							>
-								Resend verification email
-							</button>
+							<form onSubmit={handleResend} className="mt-6 text-left" noValidate>
+								<Input
+									value={resendEmail}
+									onValueChange={(v) => { setResendEmail(v); setResendError(null); }}
+									isInvalid={!!resendError}
+									errorMessage={resendError}
+									autoComplete="email"
+									color="primary"
+									variant="bordered"
+									radius="sm"
+									label="Email"
+									name="email"
+									type="email"
+									placeholder="Enter your email"
+								/>
+								<Button radius="sm" type="submit" variant="solid" color="primary" fullWidth className="mt-4 h-12" isLoading={resending}>
+									{resending ? "Sending…" : "Resend verification email"}
+								</Button>
+							</form>
 						)}
 						<a href="/login" className="mt-4 inline-block text-13 text-crm-sub transition-colors hover:text-crm-primary">
 							Back to sign in
