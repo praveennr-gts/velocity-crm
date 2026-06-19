@@ -128,8 +128,8 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
     public async Task<Guid> RegisterAppUserAsync(RegisterData data)
     {
         using var conn = db.Create();
-        await conn.OpenAsync();
-        using var tx = await conn.BeginTransactionAsync();
+        conn.Open();
+        using var tx = conn.BeginTransaction();
 
         // 1. Create a solo org for this registrant.
         var orgId = await conn.QuerySingleAsync<Guid>(
@@ -165,7 +165,7 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
             new { AppUserId = appUserId, data.Email, data.PasswordHash },
             tx);
 
-        await tx.CommitAsync();
+        tx.Commit();
         return appUserId;
     }
 }
