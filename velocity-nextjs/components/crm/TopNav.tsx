@@ -101,8 +101,8 @@ export default function TopNav() {
   // Provider connection state — from the shared ProviderProvider context.
   const { emailUser, justConnected, connecting, connect, openConnect, syncNow } = useProvider();
 
-  // Guard: hide nav on login page and before session loads
-  if (!user || pathname === "/login") return null;
+  // Guard: hide nav on the auth pages and before session loads
+  if (!user || pathname === "/login" || pathname === "/signup") return null;
 
   // Declared here (before the coordinator early-return below, which uses it).
   const initials = (user?.name || 'TA').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
@@ -323,7 +323,7 @@ export default function TopNav() {
 
       {/* Logout transition — branded cross-dissolve with a gentle logo zoom.
           Covers the screen until signOut() navigates to /login, which starts
-          covered in the same #0f1720 and fades away (see app/login/page.tsx),
+          covered in the same #0f1720 and fades away (see components/auth/AuthView.tsx),
           so the two halves read as one continuous dissolve. */}
       {signingOut && (
         <div
