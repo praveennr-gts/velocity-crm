@@ -2030,18 +2030,37 @@ export default function Contacts() {
           they've been moved to the Recycle Bin server-side — tell the agent once and
           offer a jump to the bin to review/restore. */}
       {googleDelCount && googleDelCount > 0 && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,32,.45)', zIndex: 2100, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setGoogleDelCount(null)}>
-          <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 12, padding: '22px 24px', width: 400, maxWidth: '90vw', boxShadow: '0 20px 60px rgba(0,0,0,.3)', fontFamily: "'Open Sans',sans-serif" }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 10 }}>
-              <span style={{ width: 22, height: 22, display: 'inline-flex' }}><ProviderGlyph provider={emailUser?.provider} size={22} /></span>
-              <span style={{ fontSize: 16, fontWeight: 700, color: '#0f172a' }}>{googleDelCount} contact{googleDelCount !== 1 ? 's' : ''} deleted in {providerName(emailUser?.provider)}</span>
+        // Standard modal shell (matches ConfirmModal / DeleteContactModal):
+        // colored header bar + centered body + #eef1f6 footer bar.
+        <div style={{ position: 'fixed', inset: 0, zIndex: 2100, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', background: 'rgba(0,0,0,.35)', paddingTop: 'max(16px, calc(50vh - 160px))' }} onClick={() => setGoogleDelCount(null)}>
+          <div onClick={(e) => e.stopPropagation()} style={{ width: 400, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', overflow: 'hidden', fontFamily: "'Open Sans',sans-serif" }}>
+            {/* Header — brand purple (informational, not a destructive confirm) */}
+            <div style={{ background: 'var(--primary)', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8, borderRadius: '12px 12px 0 0', WebkitFontSmoothing: 'antialiased' }}>
+              <Ic name="Trash" size={16} style={{ color: '#fff' }} />
+              <span style={{ fontSize: 13, fontWeight: 700, color: '#fff', letterSpacing: '.5px', textTransform: 'uppercase' }}>Deleted in {providerName(emailUser?.provider)}</span>
+              <div style={{ marginLeft: 'auto', cursor: 'pointer', color: 'rgba(255,255,255,.85)', display: 'flex', borderRadius: 4, padding: 2, transition: 'all .15s' }}
+                onMouseEnter={(e) => { e.currentTarget.style.color = '#fff'; e.currentTarget.style.background = 'rgba(255,255,255,.15)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,.85)'; e.currentTarget.style.background = 'transparent'; }}
+                onClick={() => setGoogleDelCount(null)}><Ic name="X" size={15} /></div>
             </div>
-            <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.5, marginBottom: 18 }}>
-              {googleDelCount === 1 ? 'It was' : 'They were'} moved to your Recycle Bin. You can restore {googleDelCount === 1 ? 'it' : 'them'} within 30 days, or {googleDelCount === 1 ? 'let it' : 'let them'} auto-delete.
+            {/* Body */}
+            <div style={{ padding: '22px 24px', textAlign: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, marginBottom: 10 }}>
+                <span style={{ width: 16, height: 16, display: 'inline-flex' }}><ProviderGlyph provider={emailUser?.provider} size={16} /></span>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--primary)', letterSpacing: '.3px' }}>{googleDelCount} Contact{googleDelCount !== 1 ? 's' : ''}</span>
+              </div>
+              <div style={{ fontSize: 12, color: TXTSUB, lineHeight: 1.5 }}>
+                {googleDelCount === 1 ? 'It was' : 'They were'} moved to your Recycle Bin. You can restore {googleDelCount === 1 ? 'it' : 'them'} within 30 days, or {googleDelCount === 1 ? 'let it' : 'let them'} auto-delete.
+              </div>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <button onClick={() => setGoogleDelCount(null)} style={{ border: '1px solid #d4d4e8', background: '#fff', borderRadius: 6, padding: '8px 16px', fontSize: 13, fontWeight: 600, color: '#475569', cursor: 'pointer' }}>Dismiss</button>
-              <button onClick={() => { setGoogleDelCount(null); enterBin(); }} style={{ border: 'none', background: 'var(--primary)', borderRadius: 6, padding: '8px 16px', fontSize: 13, fontWeight: 700, color: '#fff', cursor: 'pointer' }}>View Recycle Bin</button>
+            {/* Footer — Dismiss + primary "View Recycle Bin" */}
+            <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+              <button onClick={() => setGoogleDelCount(null)} style={{ height: 32, padding: '0 16px', borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' }}
+                onMouseEnter={(e) => { e.currentTarget.style.color = '#475569'; e.currentTarget.style.borderColor = '#c2c8d4'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; }}>Dismiss</button>
+              <button onClick={() => { setGoogleDelCount(null); enterBin(); }} style={{ height: 32, padding: '0 16px', borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--primary)', background: 'var(--primary)', fontSize: 12, fontWeight: 700, color: '#fff', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = '#4940c8'; e.currentTarget.style.borderColor = '#4940c8'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.borderColor = 'var(--primary)'; }}>View Recycle Bin</button>
             </div>
           </div>
         </div>
