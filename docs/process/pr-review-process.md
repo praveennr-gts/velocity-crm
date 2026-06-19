@@ -126,7 +126,7 @@ After implementation, go through all docs and make them current:
 - Update any file that references the changed area (status, endpoints, data ownership)
 - Update `docs/api/BACKEND_BRIEF.md` — Quick Reference Card, data ownership table,
   nginx routing table, trigger conditions — it is the doc Mike's Claude reads every session
-- Update `docs/BACKEND_PUNCHLIST.md` — mark completed items, add new gaps found
+- Update `docs/process/backend-punchlist.md` — mark completed items, add new gaps found
 - Move docs into a better folder if the structure warrants it
 - Add a new doc where a topic now deserves its own file
 - Delete or merge docs that are redundant or fully superseded

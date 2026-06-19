@@ -104,7 +104,7 @@ contact deleted **in the provider** (Google) is treated like any other delete:
 
 - When sync detects a provider-side delete (via the **explicit syncToken delta** —
   Google returns the contact with `metadata.deleted === true`; see
-  `SYNC_BACKEND_HANDOFF.md` §3b), **soft-delete that CRM contact** (set `deleted_at`)
+  `docs/features/sync-backend.md` §3b), **soft-delete that CRM contact** (set `deleted_at`)
   with **`deleted_source = 'provider'`** and add it to the **dismissed** blocklist
   (so it can't immediately re-import). It then appears in the bin like any delete.
 - This replaces the old "keep it live with a `providerRemovedAt` badge + a separate
@@ -147,5 +147,5 @@ too, in the same bin:
   edit", actions disabled) — deferred; row info is enough to decide for v1.
 - Per-agent vs org-wide bin — currently per-agent (matches the rest of the scoping).
 
-> Cross-ref: `docs/SYNC_BACKEND_HANDOFF.md` (dismissed blocklist, sync model) and
-> `docs/SYNC_HELP_NOTES.md` (canonical delete semantics).
+> Cross-ref: `docs/features/sync-backend.md` (dismissed blocklist, sync model) and
+> `docs/product/sync-help.md` (canonical delete semantics).

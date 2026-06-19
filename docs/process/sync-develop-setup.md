@@ -10,9 +10,9 @@ stand it up and verify it.
 >
 > **HTTPS — confirmed.** Google sign-in (GIS) requires a valid HTTPS context; `velocity.gabriels.net` is **now served over valid HTTPS** (confirmed), so the Connect-Google flow works there. The origin is whitelisted in the Google Console. Remaining auth gate: the **Contacts write scope** must be granted on the OAuth consent screen (a push `403` = scope missing).
 
-> Deeper references: `SYNC_HELP_NOTES.md` (canonical spec + per-item build
-> status + resolved decisions), `SYNC_BACKEND_HANDOFF.md` (the sync-engine
-> backend scope), `SYNC_HOWTO.md` (concise user/test outline / modal draft).
+> Deeper references: `docs/product/sync-help.md` (canonical spec + per-item build
+> status + resolved decisions), `docs/features/sync-backend.md` (the sync-engine
+> backend scope), `docs/process/sync-howto.md` (concise user/test outline / modal draft).
 
 ---
 

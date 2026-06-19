@@ -1,7 +1,7 @@
 # Email Send & Outbox — Full Spec
 
-**Status:** Backend complete — frontend wiring pending (Mike)  
-**Related:** [SYNC_BACKEND_HANDOFF.md](SYNC_BACKEND_HANDOFF.md) §3h · [Mailer Microservice](../Microservices/Mailer/) · [user-account-structure.md](architecture/user-account-structure.md)
+**Status:** ✅ Core complete + deployed (2026-06-19) — signature persistence + SendGrid Cc/Bcc pass-through pending  
+**Related:** [Sync Backend Handoff](sync-backend.md) §3h · [Mailer Microservice](../microservices/mailer/README.md) · [user-account-structure.md](../architecture/user-account-structure.md)
 
 ---
 
@@ -81,9 +81,11 @@ CREATE TABLE public.email_outbox (
   subject          TEXT        NOT NULL,
   body_html        TEXT        NOT NULL,
   body_text        TEXT        NULL,
+  cc               TEXT[]      NOT NULL DEFAULT '{}',     -- migration 0032
+  bcc              TEXT[]      NOT NULL DEFAULT '{}',     -- migration 0032
 
   -- Transport
-  transport        TEXT        NOT NULL DEFAULT 'smtp',   -- 'sendgrid' | 'smtp'
+  transport        TEXT        NOT NULL DEFAULT 'sendgrid',  -- 'sendgrid' | 'smtp' (migration 0032: was 'smtp')
   smtp_config_id   INTEGER     NULL REFERENCES mailer.smtp_configs(id),
 
   -- Status
@@ -143,7 +145,8 @@ Creates an outbox row and returns immediately. Sending is async.
   "subject": "Following up on 123 Main St",
   "bodyHtml": "<p>Hi Sarah...</p>",
   "bodyText": "Hi Sarah...",
-  "transport": "smtp"
+  "cc": ["colleague@example.com"],
+  "bcc": []
 }
 ```
 
@@ -311,6 +314,7 @@ Default platform SMTP config: set via `mailer.smtp_configs` row with `is_default
 
 ### DB
 - [x] Migration `0026_email_outbox.sql` — create `public.email_outbox` table
+- [x] Migration `0032_email_outbox_cc_bcc.sql` — add `cc text[]`, `bcc text[]`; fix `transport` default to `'sendgrid'`
 - [ ] Insert default SMTP config row in `mailer.smtp_configs` (platform credentials)
 
 ### Mailer Microservice
@@ -322,9 +326,10 @@ Default platform SMTP config: set via `mailer.smtp_configs` row with `is_default
 - [ ] Configure env vars on server (SENDGRID_API_KEY, SENDGRID_FROM_EMAIL, etc.)
 
 ### .NET API
-- [x] `EmailOutboxController.cs` — `POST /api/email/send`, `GET /api/email/outbox`, `DELETE /api/email/outbox/:id`
-- [x] `src/VelocityCRM.Core/Email/EmailOutbox.cs` — model + `IEmailOutboxRepository`
-- [x] `src/VelocityCRM.Data/Email/EmailOutboxRepository.cs` — Dapper implementation
+- [x] `EmailOutboxController.cs` — `POST /api/email/send`, `GET /api/email/outbox`, `DELETE /api/email/outbox/:id`; Cc/Bcc fields; transport default `'sendgrid'`
+- [x] `src/VelocityCRM.Core/Email/EmailOutbox.cs` — model + `IEmailOutboxRepository` (Cc/Bcc added)
+- [x] `src/VelocityCRM.Data/Email/EmailOutboxRepository.cs` — Dapper implementation (Cc/Bcc in INSERT; `StringArrayHandler` in Program.cs)
+- [ ] Email signature persistence — `GET/PUT /api/email/signature` endpoint
 
 ### DNS / SendGrid Setup
 - [ ] Domain Authentication for `suite.gabriels.ai` in SendGrid dashboard
@@ -333,12 +338,13 @@ Default platform SMTP config: set via `mailer.smtp_configs` row with `is_default
 - [ ] Webhook endpoint registered in SendGrid (Event Webhook → existing `/sendgrid-notifications` URL)
 - [ ] Verify with SendGrid domain authentication checker
 
-### Frontend (Mike)
-- [ ] Compose → `POST /api/email/send` (stop gating Send on Gmail connection)
-- [ ] Outbox UI → `GET /api/email/outbox`
-- [ ] Cancel queued email → `DELETE /api/email/outbox/:id`
-- [ ] Status display: queued / sending / sent / bounced / failed
-- [ ] UI note: "Sent emails appear in your CRM Outbox, not your email client"
+### Frontend (Mike) — DONE
+- [x] Compose → `POST /api/email/send` (stop gating Send on Gmail connection)
+- [x] Outbox UI → `GET /api/email/outbox`
+- [x] Cancel queued email → `DELETE /api/email/outbox/:id`
+- [x] Status display: queued / sending / sent / bounced / failed
+- [x] Cc/Bcc fields in composer
+- [ ] Email signature persistence — swap `localStorage` for `GET/PUT /api/email/signature` when endpoint is live
 
 ---
 

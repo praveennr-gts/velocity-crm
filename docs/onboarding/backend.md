@@ -87,7 +87,7 @@ All controllers inherit `ApiControllerBase`, which extracts `OrgId`, `AgentId`, 
 | `TasksController` | `/api/tasks` | CRUD |
 | `CampaignsController` | `/api/contacts/{id}/campaigns` | List campaigns by contact |
 | `TeamsController` | `/api/teams` | List, get, create, rename, delete teams; get/add/remove members; set team lead; GET /mine (current user's teams) |
-| `EmailOutboxController` | `/api/email-outbox` | Queue email (POST /), list pending (GET /pending), get by ID (GET /{id}) |
+| `EmailOutboxController` | `/api/email` | Send email (`POST /send`), list outbox (`GET /outbox`), cancel (`DELETE /outbox/:id`) — Cc/Bcc supported, transport default `'sendgrid'` |
 | `ListingsController` | `/api/listings` | Search (Elasticsearch), filters, get by ID |
 | `ListingCrmController` | `/api/listing-crm` | Showings, instructions, notes, expenses |
 | `EnterListingsController` | `/api/enter-listings` | Manually-entered inactive listings |
@@ -431,7 +431,8 @@ The Fastify API handles everything the .NET API doesn't: social media publishing
 | Route file | Path prefix | Purpose |
 |---|---|---|
 | `auth.ts` | `/auth` | Login only (use .NET for refresh/logout) |
-| `contacts.ts` | `/contacts` | Contact CRUD (mirrors .NET, used by legacy clients) |
+| `contacts.ts` | `/contacts` | Contact CRUD + soft-delete (`deleted_at`, `deleted_source`); Recycle Bin restore/permanent-delete |
+| `trash.ts` | `/contacts/trash`, `/people/trash` | Recycle Bin: list trash, restore, permanent-delete; purge cron (`workers/trash-purge.ts`) |
 | `leads.ts` | `/leads` | Lead CRUD |
 | `activities.ts` | `/activities` | Activity CRUD |
 | `deals.ts` | `/deals` | Deal CRUD |

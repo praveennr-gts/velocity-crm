@@ -415,14 +415,17 @@ status      TEXT          -- references contact_status_defs.key
 source      TEXT
 score       INTEGER NOT NULL DEFAULT 0
 notes       TEXT
-deleted_at  TIMESTAMPTZ
-created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+deleted_at     TIMESTAMPTZ                           -- soft delete
+deleted_source TEXT CHECK (deleted_source IN ('crm','provider'))  -- migration 0031: who deleted it
+created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 
 INDEX idx_contacts_org_id (org_id)
 INDEX idx_contacts_agent_id (agent_id)
 INDEX idx_contacts_email (lower(email))
 ```
+
+`deleted_source` drives the Recycle Bin: `'crm'` = manually deleted in app, `'provider'` = deleted in Google. Both appear in `GET /contacts/trash`. Active-record queries must still filter `WHERE deleted_at IS NULL`.
 
 Contact sub-resource tables follow the same pattern:
 

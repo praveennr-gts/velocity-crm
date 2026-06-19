@@ -1,14 +1,13 @@
 # Velocity CRM — Feature Status (what's testable vs. backend-blocked)
 
-**Updated 2026-06-18.** Scope = the Contacts / Sync / Email / Calendar work on
-`mike/finishing-sync`. Use this to avoid testing things that can't work yet.
+**Updated 2026-06-19.** Scope = the Contacts / Sync / Email / Calendar work merged
+from PR #41 (`mike/finishing-sync`). Use this to avoid testing things that can't work yet.
 
-Legend: ✅ done & testable end-to-end · ⏳ frontend done, **blocked on backend
-deploy** (don't expect it to work yet) · 🚫 not built / out of scope.
+Legend: ✅ done & testable end-to-end · ⏳ frontend done, **blocked on backend** · 🚫 not built / out of scope.
 
 ---
 
-## ✅ Testable now (client-side, runs against the live API)
+## ✅ Testable now
 
 - **Contact two-way sync** — pull from Google, import, link/dedupe, push new CRM
   contacts to Google, **field edits both directions** (incl. address / birthday /
@@ -18,8 +17,12 @@ deploy** (don't expect it to work yet) · 🚫 not built / out of scope.
   contact's real **sent + received** correspondence.
 - **Avatars** — light pastel palette, white initials.
 - **Sync status toast** — counts for Contacts / Emails / Events.
-- **Recycle Bin UI, "Deleted in Google" filter UI, Email Outbox UI** — they
-  render, but have no data until their backends land (see ⏳).
+- **Recycle Bin** — delete sends contacts to bin, Restore returns them to the contact
+  list, Delete Forever hard-deletes. 30-day auto-purge cron running. Sub-people
+  (group members) are also recoverable individually. → `docs/features/recycle-bin.md`
+- **Email Outbox UI** — composer sends via `POST /dotnet-api/api/email/send`
+  (SendGrid); queued items show in the Outbox; cancel queued works. Cc/Bcc stored.
+  Gaps still open: email signature persistence, attachments. → `docs/features/email-send-outbox.md`
 
 > Caveat on all sync: it uses a **short-lived Google token** (~1 hr) cached in the
 > browser. After it expires you'll be asked to re-connect. Durable "stay signed
@@ -28,27 +31,22 @@ deploy** (don't expect it to work yet) · 🚫 not built / out of scope.
 
 ---
 
-## ⏳ Frontend done — BLOCKED on backend (don't test end-to-end yet)
+## ⏳ Frontend done — backend incomplete
 
-1. **Recycle Bin** — deletes DO soft-delete (recoverable in DB), but the bin
-   can't **list / restore / permanently-delete** them: needs `GET /contacts/trash`,
-   `POST /contacts/:id/restore`, `DELETE /contacts/:id/permanent`, + 30-day purge
-   cron. Bin shows empty until then. → `docs/RECYCLE_BIN.md`
-2. **"Deleted in Google" detection** — accurate detection needs Google's **explicit
+1. **"Deleted in Google" detection** — accurate detection needs Google's **explicit
    delete delta** (incremental syncToken). Client-side absence-guessing was removed
    (it false-flagged dozens). So the surface is **dormant**: it won't show even
    genuine Google-side deletes until the incremental path is wired server-side.
-   → `docs/SYNC_BACKEND_HANDOFF.md` §3b
-3. **Email SENDING + offline outbox** — the composer still sends via the **Gmail
-   stand-in** (works only if Gmail is connected; logs an activity). Production send
-   via **SendGrid** + the durable outbox (queue/retry/webhooks) isn't built:
-   `POST /email/send`, `email_outbox` table/worker. → `docs/EMAIL_SEND_OUTBOX.md`
-4. **Durable provider reconnect** — server-side OAuth refresh-token flow is **off**;
+   → `docs/features/sync-backend.md` §3b
+2. **Email signature persistence** — composer has an editable signature stored in
+   `localStorage` today. Needs `GET/PUT /api/email/signature` so it follows the agent
+   across devices. → `docs/features/email-send-outbox.md`
+3. **Durable provider reconnect** — server-side OAuth refresh-token flow is **off**;
    needs a company-owned **Google Web OAuth client** (prod). Until then, token
-   expiry = re-consent. → tasks #22/#23, `docs/SYNC_BACKEND_HANDOFF.md` §3a
-5. **Incremental / faster sync** — every pull is currently a **full pull**.
-   syncToken-based incremental (faster, and the source of #2's delete signal) is a
-   backend item. → §3b/§3d
+   expiry = re-consent. → tasks #22/#23, `docs/features/sync-backend.md` §3a
+4. **Incremental / faster sync** — every pull is currently a **full pull**.
+   syncToken-based incremental (faster, and the source of #1's delete signal) is a
+   backend item. → `docs/features/sync-backend.md` §3b/§3d
 
 ---
 

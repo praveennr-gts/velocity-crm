@@ -1,6 +1,6 @@
 # URL State Convention (Project Standard)
 
-**Status:** adopted — applies to all list/index screens in `crm/app`.
+**Status:** adopted — applies to all list/index screens in `velocity-nextjs/`.
 
 ## Principle
 
@@ -41,7 +41,7 @@ is List, name-asc, page 1, no filters).
 
 ## How to implement it
 
-Use the shared hook **`crm/app/src/lib/useUrlState.ts`**:
+Use the shared hook **`velocity-nextjs/lib/useUrlState.ts`**:
 
 ```ts
 const { sp, update } = useUrlState();
