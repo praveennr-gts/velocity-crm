@@ -1205,7 +1205,7 @@ export default function Contacts() {
     if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); bumpBinCount(); setSel(new Set()); setToastMsg('Preview only — real Restore needs the backend (contact stays deleted)'); return; }
     // Route by kind: a sub-person re-attaches via restorePerson; a contact via restoreContact.
     const isPerson = (id: string) => (binRows.find((r) => r.id === id) as { kind?: string } | undefined)?.kind === 'person';
-    Promise.allSettled(ids.map((id) => (isPerson(id) ? vApi.restorePerson(id) : vApi.restoreContact(id)))).then(() => { setSel(new Set()); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); refresh(); setToastMsg(ids.length + ' restored'); });
+    Promise.allSettled(ids.map((id) => (isPerson(id) ? vApi.restorePerson(id) : vApi.restoreContact(id)))).then(() => { setSel(new Set()); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); refresh(); setToastMsg(ids.length + ' restored'); exitBin(); });
   };
   const purgeFromBin = (ids: string[]) => {
     if (!ids.length) return;
