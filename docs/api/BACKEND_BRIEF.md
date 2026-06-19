@@ -16,22 +16,22 @@ Browser
   ▼
 nginx (port 80 — velocity.gabriels.net)
   │
-  ├── /api/contacts/*   ──────────►  .NET API   (port 5100)  ← ALL contact data
   ├── /api/auth/*       ──────────►  .NET API   (port 5100)  ← JWT issuance + auth
-  ├── /dotnet-api/*     ──────────►  .NET API   (port 5100)  ← listings (ES), tasks, deals, notes, campaigns
+  ├── /dotnet-api/*     ──────────►  .NET API   (port 5100)  ← listings (ES), tasks, deals, notes, email, campaigns
   │
+  ├── /api/contacts/*   ──────────►  Fastify    (port 3000)  ← contact CRUD + recycle bin
   ├── /api/activities/* ──────────►  Fastify    (port 3000)  ← activity log
-  ├── /api/people/*     ──────────►  Fastify    (port 3000)  ← sub-person reads
+  ├── /api/people/*     ──────────►  Fastify    (port 3000)  ← sub-person reads + restore
   ├── /api/social/*     ──────────►  Fastify    (port 3000)  ← social publishing
   ├── /api/sync/*       ──────────►  Fastify    (port 3000)  ← Google/Outlook sync
   ├── /api/events       ──────────►  Fastify    (port 3000)  ← SSE stream
   └── /api/*            ──────────►  Fastify    (port 3000)  ← everything else
 ```
 
-**Key nginx rule:** `location ^~ /api/contacts` is declared BEFORE the general
-`location /api/` block. This specificity-first ordering is what routes contacts
-to .NET. Any new data endpoint added to .NET needs either a new `^~` block in
-`/etc/nginx/conf.d/velocity-domain.conf` OR a path under `/dotnet-api/`.
+**Key nginx rule:** The general `location /api/` block proxies to Fastify.
+Any new endpoint that must go to .NET needs either a new `^~` prefix block
+in `/etc/nginx/conf.d/velocity-domain.conf` (placed BEFORE `/api/`) OR a path
+under `/dotnet-api/`.
 
 ### nginx routing table (in match priority order)
 
@@ -41,23 +41,25 @@ to .NET. Any new data endpoint added to .NET needs either a new `^~` block in
 | `= /api/auth/login` | — | Fastify :3000/auth/login | strips `/api` |
 | `/api/auth/` | — | .NET :5100/api/auth/ | keeps `/api/auth/` |
 | `/dotnet-api/` | — | .NET :5100/ | strips `/dotnet-api` |
-| `^~ /api/contacts` | — | .NET :5100 | keeps full path |
 | `/api/` | — | Fastify :3000/ | strips `/api` |
 | `/` | — | Static files | SPA fallback |
 
 ### Three frontend fetch clients
 
-| Client | Dev proxy env var | Dev default | Prod base URL (injected by nginx) |
-|---|---|---|---|
-| `crmFetch` (vApi) | `VITE_API_TARGET` | `host.docker.internal:3000` | `window.VELOCITY_API_BASE = "/api"` |
-| `portfolioFetch` | `VITE_PORTFOLIO_TARGET` | `host.docker.internal:3001` | `window.VELOCITY_PORTFOLIO_API_BASE` |
-| `dotnetFetch` (vDotnetApi) | `VITE_DOTNET_API_TARGET` | `host.docker.internal:5225` | `window.VELOCITY_DOTNET_API_BASE = "/dotnet-api"` |
+The frontend is **Next.js 19 + TypeScript + TanStack** at `velocity-nextjs/`.
+Client modules live in `velocity-nextjs/lib/crm/`.
 
-Mike's `.env.local` for frontend-only dev (points all APIs at staging):
+| Client | File | Dev default | Prod base URL |
+|---|---|---|---|
+| `vApi` (Fastify) | `velocity-nextjs/lib/crm/client.ts` | `http://172.18.56.46:3000` (SSH-tunnelled) | `/api` |
+| `vDotnetApi` (.NET) | same file | `http://172.18.56.46:5100` (SSH-tunnelled) | `/dotnet-api` |
+| `vPortfolioApi` | same file | `http://172.18.56.46:3001` (SSH-tunnelled) | `/portfolio-api` |
+
+Mike's `.env.local` for frontend-only dev (points all APIs at staging via SSH tunnel):
 ```
-VITE_API_TARGET=http://172.18.56.46:3000
-VITE_PORTFOLIO_TARGET=http://172.18.56.46:3001
-VITE_DOTNET_API_TARGET=http://172.18.56.46:5100
+NEXT_PUBLIC_API_URL=http://localhost:13000
+NEXT_PUBLIC_DOTNET_API_URL=http://localhost:5100
+NEXT_PUBLIC_PORTFOLIO_API_URL=http://localhost:13001
 ```
 
 ### Data layer
@@ -284,12 +286,14 @@ Do NOT use raw `DateTime` for date-only fields — use `DateOnly`.
 
 | Entity | Primary API | DB table(s) | Notes |
 |---|---|---|---|
-| Contacts | **.NET** | `contacts` | nginx routes `^~ /api/contacts` → .NET |
-| People (sub-persons) | **Fastify** (read) / .NET (write via contact) | `people` | `GET /api/people` → Fastify; `POST /api/contacts/:id/people` → .NET |
+| Contacts (CRUD) | **Fastify** | `contacts` | `/api/contacts` → Fastify :3000 |
+| Recycle Bin | **Fastify** | `contacts` (soft-delete) | `GET /contacts/trash`, restore, permanent-delete; `deleted_source` ('crm'/'provider') |
+| People (sub-persons) | **Fastify** | `people` | Full CRUD including restore/permanent-delete for binned group members |
 | Activities | **Fastify** | `activities` | Full CRUD via Fastify; UUID contact IDs supported |
 | Tasks | **.NET** | `tasks` | `/dotnet-api/api/tasks` |
 | Deals | **.NET** | `deals` | `/dotnet-api/api/deals` |
 | Notes (contact) | **.NET** | `contact_notes` | `/dotnet-api/api/contacts/:id/notes` |
+| Email outbox | **.NET** | `public.email_outbox` | `POST /dotnet-api/api/email/send`, `GET /dotnet-api/api/email/outbox`, `DELETE /dotnet-api/api/email/outbox/:id` |
 | Campaigns | **.NET** | campaign data via mailer | `/dotnet-api/api/contacts/:id/campaigns` |
 | **Listings (search/detail)** | **.NET → Elasticsearch** | ES only (read-only) | `/dotnet-api/api/listings` — see Section 1b |
 | **Listing showings** | **.NET** | `listing_showings` | `/dotnet-api/api/listing-crm/:id/showings` |
@@ -299,22 +303,21 @@ Do NOT use raw `DateTime` for date-only fields — use `DateOnly`.
 | Auth / JWT | **Fastify** (issue) + **.NET** (validate) | `auth.credentials`, `auth.refresh_tokens` | Shared secret |
 | Social publishing | **Fastify** | `social_posts`, `social_accounts` | BullMQ async jobs |
 | Sync (Google/Outlook) | **Fastify** | `dismissed_provider_contacts` | Complex stateful flow |
-| Portfolio (saved listings) | **Portfolio API** (port 3001) | separate `portfolio` DB | `portfolioFetch` client |
+| Portfolio (saved listings) | **Portfolio API** (port 3001) | separate `portfolio` DB | `vPortfolioApi` client |
 
-### Dual-write gap (known, intentional for now)
+### Soft-delete pattern (contacts + people)
 
-People sub-records are written by **both** Fastify (`POST /contacts/:id/people`) and .NET (`POST /api/contacts/:id/people`). Both write to the same `people` table. This is intentional until the migration to .NET is complete. Do NOT add a third write path.
+`contacts.deleted_at` is set on soft-delete. `contacts.deleted_source` ('crm' or 'provider') records the origin.
+The 30-day purge cron (`crm/api/src/workers/trash-purge.ts`) hard-deletes overdue rows daily.
+DB FK `onDelete: 'cascade'` on `people`, `contact_notes`, `activities` — no app-level cascade needed on permanent delete.
 
-### Migration convention
+### Migration conventions
 
-Every schema change must be a numbered SQL file in:
-```
-dotnet-api/src/VelocityCRM.Data/Migrations/0NNN_description.sql
-```
-Migrations are applied automatically on .NET startup via `MigrationRunner.cs`.
-The deploy script runs `--migrate-only` before starting the service.
-Always wrap in `BEGIN; ... COMMIT;` and use `IF NOT EXISTS` for idempotency.
-Always add an entry to `schema_migrations` at the end.
+**Fastify (CRM schema):** `crm/db/migrations/0NNN_description.sql`
+Applied manually by Jeya during deploy — not auto-applied. Always wrap in `BEGIN; ... COMMIT;`, use `IF NOT EXISTS`, insert into `schema_migrations` at the end.
+
+**\.NET (auth / platform schema):** `dotnet-api/src/VelocityCRM.Data/Migrations/0NNN_description.sql`
+Applied automatically on .NET startup via `MigrationRunner.cs`. Deploy script runs `--migrate-only` before starting the service. Same idempotency requirements.
 
 ---
 
@@ -350,8 +353,10 @@ Use the template in `docs/PR/_TEMPLATE.md` as the starting point.
 
 Trigger conditions:
 - Any change to `crm/api/src/routes/**`
+- Any change to `crm/api/src/workers/**`
 - Any change to `dotnet-api/src/**`
-- Any change to `crm/app/src/api/client.ts`
+- Any change to `velocity-nextjs/lib/crm/client.ts`
+- Any change to `velocity-nextjs/lib/crm/api.ts`
 - Any change to `crm/db/migrations/**`
 - Any change to `dotnet-api/src/VelocityCRM.Data/Migrations/**`
 - Any change to `docs/velocity-domain.conf` or nginx config
@@ -419,7 +424,7 @@ Trigger conditions:
 
 ## Section 6: Frontend Tech Stack Rules
 
-The React app (`crm/app`) is a **self-contained Vite + TypeScript + React 19**
+The frontend (`velocity-nextjs/`) is a **self-contained Next.js 19 + TypeScript + TanStack**
 application. It must not depend on external HTML files, CDN scripts, or window
 globals for third-party libraries.
 
@@ -430,8 +435,8 @@ globals for third-party libraries.
 | Third-party libraries | `<script src="https://cdn...">` in HTML | `npm install <pkg>` + ES import |
 | Library access | `window.jsPDF`, `window.html2canvas`, `window.L` | `import jsPDF from 'jspdf'` |
 | TypeScript types | `useState<any>('')` | `useState<string>('')` or proper type |
-| New HTML files | Adding standalone `.html` pages | Not allowed in `crm/app/` — SPA only |
-| Modifying `index.html` beyond meta/fonts | Adding `<script>`, `<style>`, or `<link>` to `crm/app/index.html` | Only `<meta>`, font `<link>`, `<title>`, and `<div id="root">` allowed — all JS via npm |
+| New HTML files | Adding standalone `.html` pages | Not allowed — Next.js App Router only |
+| Modifying root layout beyond meta/fonts | Adding raw `<script>`, `<style>` to `velocity-nextjs/app/layout.tsx` | Only `<meta>`, font `<link>`, `<title>` — all JS via npm |
 | Inline styles on new components | Large `style={{ ... }}` blocks on new components | CSS classes or existing design tokens |
 | DOM manipulation | `document.querySelector(...)` | React refs (`useRef`) |
 | Hardcoded URLs/secrets | `fetch('http://172.18.x.x/...')` | Use `vApi`/`vDotnetApi`/`vPortfolioApi` |
@@ -459,12 +464,12 @@ Any PR that adds a new `npm install <pkg>` must declare it in the PR notes:
 
 Regardless of whether the PR touches backend files, scan every PR diff for:
 
-1. Any modification to `crm/app/index.html` beyond `<meta>`, font `<link>`, `<title>` — flag immediately
+1. Any modification to `velocity-nextjs/app/layout.tsx` adding raw `<script>` or `<style>` tags — flag immediately
 2. `<script src="http` in any `.html` file
-2. `window\.[a-zA-Z]` in `.tsx`/`.ts` files (excluding `window.location`, `window.open`, `window.alert`, `window.confirm`, `window.addEventListener`, `window.dispatchEvent`, `window.VELOCITY_`, `window.vApi`, `window.vSocialApi`, `window.vPortfolioApi`, `window.vListingsApi`, `window.vDotnetApi`, `window.React`, `window.ReactDOM`, `window.ConfirmModal`, `window.EmailComposer`, `window.ActivityModalShared`, `window.InboxPage`, `window.LISTING_DATA`, `window.__velocity`, `window.emailProvider`)
-3. `as any` more than 3 times in a new file
-4. New files > 800 lines
-5. Hardcoded IP addresses or absolute URLs in fetch/axios calls
+3. `window\.[a-zA-Z]` in `.tsx`/`.ts` files (excluding `window.location`, `window.open`, `window.alert`, `window.confirm`, `window.addEventListener`, `window.dispatchEvent`, `window.VELOCITY_`, `window.vApi`, `window.vSocialApi`, `window.vPortfolioApi`, `window.vListingsApi`, `window.vDotnetApi`, `window.React`, `window.ReactDOM`, `window.ConfirmModal`, `window.EmailComposer`, `window.ActivityModalShared`, `window.InboxPage`, `window.LISTING_DATA`, `window.__velocity`, `window.emailProvider`)
+4. `as any` more than 3 times in a new file
+5. New files > 800 lines
+6. Hardcoded IP addresses or absolute URLs in fetch/axios calls
 
 If any of these are found: list them in the review as **Tech Stack flags** before approving the PR.
 
@@ -476,19 +481,31 @@ If any of these are found: list them in the review as **Tech Stack flags** befor
 Login:            POST /api/auth/login              → Fastify
 
 ── Contacts ──────────────────────────────────────────────────────────
-Contacts list:    GET  /api/contacts                → .NET
-Contact detail:   GET  /api/contacts/:id            → .NET
-Update contact:   PATCH /api/contacts/:id           → .NET
-Delete contact:   DELETE /api/contacts/:id          → .NET
+Contacts list:    GET  /api/contacts                → Fastify
+Contact detail:   GET  /api/contacts/:id            → Fastify
+Update contact:   PATCH /api/contacts/:id           → Fastify
+Delete contact:   DELETE /api/contacts/:id          → Fastify (soft-delete → Recycle Bin)
 People (list):    GET  /api/people                  → Fastify
-Add person:       POST /api/contacts/:id/people     → .NET
+Add person:       POST /api/contacts/:id/people     → Fastify
 Activities:       GET/POST /api/activities          → Fastify
 Tasks:            GET/POST /dotnet-api/api/tasks    → .NET
 Deals:            GET/POST /dotnet-api/api/deals    → .NET
 Notes:            GET/POST /dotnet-api/api/contacts/:id/notes → .NET
-Bulk status:      POST /api/contacts/bulk/status    → .NET
-Sources lookup:   GET  /api/contacts/lookup/sources → .NET
-Tags lookup:      GET  /api/contacts/lookup/tags    → .NET
+Bulk status:      POST /api/contacts/bulk/status    → Fastify
+Sources lookup:   GET  /api/contacts/lookup/sources → Fastify
+Tags lookup:      GET  /api/contacts/lookup/tags    → Fastify
+
+── Recycle Bin (soft-delete) ─────────────────────────────────────────
+Trash list:       GET  /api/contacts/trash          → Fastify  {items, total}; includes sub-people (kind:'person')
+Restore contact:  POST /api/contacts/:id/restore    → Fastify  clears deleted_at + un-dismisses provider
+Permanent delete: DELETE /api/contacts/:id/permanent → Fastify  guard: deleted_at IS NOT NULL; idempotent 204
+Restore person:   POST /api/people/:id/restore      → Fastify  404 if parent contact purged
+Permanent person: DELETE /api/people/:id/permanent  → Fastify  idempotent 204
+
+── Email ─────────────────────────────────────────────────────────────
+Send email:       POST /dotnet-api/api/email/send   → .NET     enqueues to email_outbox → SendGrid
+Outbox list:      GET  /dotnet-api/api/email/outbox → .NET     {items, total}
+Cancel queued:    DELETE /dotnet-api/api/email/outbox/:id → .NET  only 'queued' state; 204
 
 ── Listings (ES-backed, read-only) ───────────────────────────────────
 Listings list:    GET  /dotnet-api/api/listings?view=mine|company|sold|mls|contract|offline
@@ -514,4 +531,5 @@ ES host:          aws-smes-affinity-prod.gabriels.net (server-side only, not rea
 
 ---
 
-*Last updated: 2026-06-05 — Jeya*
+*Last updated: 2026-06-19 — Jeya*
+*Changes: contacts/people/trash routes moved to Fastify; Recycle Bin endpoints + email outbox added to Quick Reference; velocity-nextjs replaces crm/app; nginx routing table corrected; soft-delete pattern documented.*
