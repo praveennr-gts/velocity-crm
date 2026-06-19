@@ -213,6 +213,25 @@ public class AuthController(IAuthService authService) : ControllerBase
     }
 
     /// <summary>
+    /// Re-send the email verification link for a pending account.
+    /// Always returns 200 with the same message regardless of whether the email exists
+    /// (no account enumeration). Invalidates the previous token before issuing a new one.
+    /// </summary>
+    [HttpPost("resend-verification")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth-sensitive")]
+    [ProducesResponseType(200)]
+    [ProducesResponseType(400)]
+    public async Task<IActionResult> ResendVerification([FromBody] ResendVerificationRequest req)
+    {
+        if (string.IsNullOrWhiteSpace(req.Email))
+            return BadRequest(new { error = "Email is required." });
+
+        await authService.ResendVerificationAsync(req.Email);
+        return Ok(new { message = "If an account exists for that address, a new verification link is on its way." });
+    }
+
+    /// <summary>
     /// Admin only. Send an invite email to an agent so they can set their password and activate
     /// their account. Returns the invite link — useful for sharing manually or testing via Swagger.
     /// Token expires in 7 days.
@@ -404,6 +423,7 @@ public class AuthController(IAuthService authService) : ControllerBase
 
 public record RegisterRequest(string Name, string Email, string? Phone, string? ServiceArea, string Password);
 public record VerifyEmailRequest(string Token);
+public record ResendVerificationRequest(string Email);
 public record LoginRequest(string Email, string Password);
 public record RefreshRequest(string RefreshToken);
 public record ChangePasswordRequest(string CurrentPassword, string NewPassword);

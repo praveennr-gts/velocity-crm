@@ -24,4 +24,5 @@ public interface ITokenRepository
     Task StoreEmailVerificationTokenAsync(Guid appUserId, string rawToken, DateTime expiresAt);
     Task<Guid?> ValidateEmailVerificationTokenAsync(string rawToken);
     Task MarkEmailVerificationTokenUsedAsync(string rawToken);
+    Task InvalidateEmailVerificationTokensAsync(Guid appUserId);
 }

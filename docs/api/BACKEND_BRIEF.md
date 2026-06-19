@@ -480,12 +480,14 @@ If any of these are found: list them in the review as **Tech Stack flags** befor
 ```
 ── Auth ───────────────────────────────────────────────────────────────
 Login:            POST /api/auth/login              → Fastify (exact nginx match)
-Register:         POST /dotnet-api/api/auth/register → .NET    anon, rate-limited; body: {name,email,phone?,serviceArea?,password}; 200 {message} always (no enumeration)
-Forgot password:  POST /dotnet-api/api/auth/forgot-password → .NET  anon; body: {email}; 204 always (no enumeration)
-Reset password:   POST /dotnet-api/api/auth/reset-password → .NET   body: {token,newPassword}; 204
-Refresh token:    POST /dotnet-api/api/auth/refresh → .NET     body: {refreshToken}
-Logout:           POST /dotnet-api/api/auth/logout  → .NET     body: {refreshToken}; 204
-Token me:         GET  /dotnet-api/api/auth/me      → .NET     JWT claims as structured object
+Register:         POST /dotnet-api/api/auth/register             → .NET  anon, rate-limited; body: {name,email,phone?,serviceArea?,password}; 200 {message} always (no enumeration)
+Verify email:     POST /dotnet-api/api/auth/verify-email         → .NET  anon; body: {token}; 204 ok / 401 invalid-or-expired
+Resend verify:    POST /dotnet-api/api/auth/resend-verification  → .NET  anon, rate-limited; body: {email}; 200 {message} always (no enumeration); invalidates prior tokens
+Forgot password:  POST /dotnet-api/api/auth/forgot-password      → .NET  anon; body: {email}; 204 always (no enumeration)
+Reset password:   POST /dotnet-api/api/auth/reset-password       → .NET  body: {token,newPassword}; 204
+Refresh token:    POST /dotnet-api/api/auth/refresh              → .NET  body: {refreshToken}
+Logout:           POST /dotnet-api/api/auth/logout               → .NET  body: {refreshToken}; 204
+Token me:         GET  /dotnet-api/api/auth/me                   → .NET  JWT claims as structured object
 
 ── Contacts ──────────────────────────────────────────────────────────
 Contacts list:    GET  /api/contacts                → Fastify

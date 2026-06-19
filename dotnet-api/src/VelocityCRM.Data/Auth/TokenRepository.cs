@@ -110,6 +110,11 @@ public class TokenRepository(DbConnectionFactory db) : ITokenRepository
             UPDATE auth.email_verification_tokens SET used_at = now()
              WHERE token = @Token AND used_at IS NULL
             """;
+
+        internal const string InvalidateEmailVerificationTokens = """
+            UPDATE auth.email_verification_tokens SET used_at = now()
+             WHERE user_id = @AppUserId AND used_at IS NULL
+            """;
     }
 
     // ── Refresh tokens ────────────────────────────────────────────────────────────
@@ -232,5 +237,11 @@ public class TokenRepository(DbConnectionFactory db) : ITokenRepository
     {
         using var conn = db.Create();
         await conn.ExecuteAsync(Sql.MarkEmailVerificationUsed, new { Token = rawToken });
+    }
+
+    public async Task InvalidateEmailVerificationTokensAsync(Guid appUserId)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync(Sql.InvalidateEmailVerificationTokens, new { AppUserId = appUserId });
     }
 }

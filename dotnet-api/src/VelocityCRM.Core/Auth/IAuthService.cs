@@ -32,4 +32,11 @@ public interface IAuthService
     /// Throws UnauthorizedAccessException if the token is invalid or expired.
     /// </summary>
     Task VerifyEmailAsync(string rawToken);
+
+    /// <summary>
+    /// Re-send the verification email for a pending account.
+    /// Always returns silently even if the email is not found or the account is already active (no enumeration).
+    /// Invalidates any existing pending tokens before issuing a new one.
+    /// </summary>
+    Task ResendVerificationAsync(string email);
 }

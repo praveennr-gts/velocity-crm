@@ -251,6 +251,26 @@ public class AuthService(
         await credentialRepo.ActivateByEmailVerificationAsync(appUserId.Value);
     }
 
+    public async Task ResendVerificationAsync(string email)
+    {
+        var (credential, appUser) = await credentialRepo.FindByEmailAsync(email);
+
+        // Silent return for unknown email, already-active accounts, or deleted accounts (no enumeration).
+        if (credential is null || appUser is null || credential.Active || appUser.DeletedAt.HasValue)
+            return;
+
+        // Invalidate all existing pending tokens before issuing a new one.
+        await tokenRepo.InvalidateEmailVerificationTokensAsync(appUser.Id);
+
+        var rawToken  = tokenService.GenerateOpaqueToken();
+        var expiresAt = DateTime.UtcNow.Add(options.VerificationTokenLifetime);
+        await tokenRepo.StoreEmailVerificationTokenAsync(appUser.Id, rawToken, expiresAt);
+
+        var verifyLink = $"{options.AppBaseUrl}/verify-email?token={rawToken}";
+        await emailService.SendVerificationEmailAsync(credential.Email,
+            $"{appUser.FirstName} {appUser.LastName}".Trim(), verifyLink);
+    }
+
     private async Task<TokenPair> IssueTokenPairAsync(AppUser appUser,
         string? ipAddress, string? userAgent, Guid? impersonatedBy = null)
     {
