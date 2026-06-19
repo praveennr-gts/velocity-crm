@@ -2036,8 +2036,8 @@ export default function Contacts() {
                 onClick={() => setPurgeConfirm(null)}><Ic name="X" size={15} /></div>
             </div>
             <div style={{ padding: '22px 24px', textAlign: 'center' }}>
-              <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>Permanently delete {purgeConfirm.length === 1 ? 'this contact' : `these ${purgeConfirm.length} contacts`}?</div>
-              <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>This can&rsquo;t be undone &mdash; {purgeConfirm.length === 1 ? 'it&rsquo;s' : 'they&rsquo;re'} removed for good.</div>
+              <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>Permanently Delete {purgeConfirm.length === 1 ? 'this Contact' : `these ${purgeConfirm.length} Contacts`}?</div>
+              <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>All Data Related to {purgeConfirm.length === 1 ? 'this Contact' : 'these Contacts'} will be Removed</div>
             </div>
             <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
               <button onClick={() => setPurgeConfirm(null)} style={{ height: 32, width: 72, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' }}
