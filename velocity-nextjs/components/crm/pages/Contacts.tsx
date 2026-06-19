@@ -1845,8 +1845,8 @@ export default function Contacts() {
                         );
                       })()}
                     </td>
-                    <td style={{ ...TD, ...(isLast ? tdMidL : {}) }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12 }}>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: 'default' }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, cursor: 'default' }}>
                         {cPhone1 ? <PhI type={cPhone1Type} /> : null}{cPhone1}
                       </span>
                     </td>
