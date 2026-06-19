@@ -1,0 +1,18 @@
+[Unit]
+Description=Velocity Mailer Microservice
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=jeyam
+WorkingDirectory=/home/jeyam/velocity-crm-src/Microservices/Mailer
+ExecStart=/usr/bin/node dist/server.js
+EnvironmentFile=/etc/velocity-mailer.env
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=velocity-mailer
+
+[Install]
+WantedBy=multi-user.target

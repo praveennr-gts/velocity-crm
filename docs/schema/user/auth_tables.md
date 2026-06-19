@@ -13,7 +13,8 @@ Stores hashed login credentials. One row per Velocity user — one-to-one with `
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|
 | `id` | UUID | NOT NULL | `gen_random_uuid()` | PK |
-| `agent_id` | UUID | NOT NULL | — | FK → `public.app_user.id` |
+| `app_user_id` | UUID | NOT NULL | — | FK → `public.app_user.id` |
+| `user_id` | UUID | YES | — | FK → `public.app_users.id` (legacy profile mirror). Populated for legacy direct-client users only. NULL for new invite/BWS users who have no legacy profile. Used by the login query to resolve `id_app_user_context` for the JWT. |
 | `email` | TEXT | NOT NULL | — | Login email (denormalized from `app_user.email`) |
 | `password_hash` | TEXT | NOT NULL | — | bcrypt `$2b$12$` (work factor 12) — never returned via API |
 | `email_verified` | BOOLEAN | NOT NULL | `false` | |
@@ -26,13 +27,13 @@ Stores hashed login credentials. One row per Velocity user — one-to-one with `
 | Name | Type | Definition |
 |---|---|---|
 | `uq_credentials_email` | UNIQUE | `lower(email)` |
-| *(unverified)* | FOREIGN KEY | `agent_id → public.app_user(id)` — needs DB verification |
+| *(unnamed)* | FOREIGN KEY | `app_user_id → public.app_user(id)` |
 
 **Known gaps:**
 
-- `email` is denormalized from `app_user.email`. If a user's email is updated in `app_user`, `credentials.email` is not automatically updated unless there is a trigger or explicit update in the application. This should be verified. → [CLM-19659](https://workflow.gabriels.net/browse/CLM-19659)
-- No `set_updated_at` trigger confirmed. Verify on staging. → [CLM-19635](https://workflow.gabriels.net/browse/CLM-19635)
+- `email` is denormalized from `app_user.email`. If a user's email is updated in `app_user`, `credentials.email` is not automatically updated unless explicitly synced by the application. → [CLM-19659](https://workflow.gabriels.net/browse/CLM-19659)
 - No MFA columns (`totp_secret`, `mfa_enabled`). → [CLM-19659](https://workflow.gabriels.net/browse/CLM-19659)
+- `user_id` not populated for new users (invite/BWS registration). Acceptable behaviour — new users have no legacy context. See [app_user_contexts.md](app_user_contexts.md) §Active Context Strategy.
 
 ---
 
@@ -122,6 +123,47 @@ Admin impersonation sessions. 24-hour TTL.
 **Known gaps:**
 
 - No `reason` or `audit_note` field — impersonation is not audited with a stated reason. Compliance risk for regulated environments. → [CLM-19669](https://workflow.gabriels.net/browse/CLM-19669)
+
+---
+
+---
+
+## auth.email_verification_tokens
+
+One-time tokens for the BWS self-registration email verification flow. Added in migration `0025_email_verification_tokens`.
+
+Only `registered` org users go through this flow. `direct` client users are pre-verified through the onboarding process and never have tokens created.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | UUID | NOT NULL | `gen_random_uuid()` | PK |
+| `user_id` | UUID | NOT NULL | — | FK → `public.app_user(id) ON DELETE CASCADE` |
+| `token` | TEXT | NOT NULL | — | UNIQUE — securely generated random string (application produces; e.g. 32-byte hex). Never re-used. |
+| `expires_at` | TIMESTAMPTZ | NOT NULL | — | Recommended TTL: 24 hours from creation |
+| `used_at` | TIMESTAMPTZ | NULL | — | NULL = not yet consumed. NOT NULL = already used — cannot reuse. |
+| `created_at` | TIMESTAMPTZ | NOT NULL | `now()` | |
+
+**Constraints & Indexes:**
+
+| Name | Type | Definition |
+|---|---|---|
+| `email_verification_tokens_pkey` | PRIMARY KEY | `id` |
+| `fk_email_verification_tokens_user` | FOREIGN KEY | `user_id → public.app_user(id) ON DELETE CASCADE` |
+| `uq_email_verification_tokens_token` | UNIQUE | `token` |
+| `idx_email_verification_tokens_user_id` | INDEX | `user_id` |
+| `idx_email_verification_tokens_active` | PARTIAL INDEX | `token WHERE used_at IS NULL` — fast lookup for valid tokens only |
+
+**Verification flow:**
+
+1. User registers → `app_user.status = 'pending_verification'`, token row created, email sent
+2. User clicks link → token looked up by `token` (partial index on active tokens)
+3. Token validated: `used_at IS NULL` AND `expires_at > now()`
+4. On success: `token.used_at = now()`, `credentials.email_verified = true`, `app_user.email_verified_at = now()`, `app_user.status = 'active'`
+
+**Known gaps:**
+
+- No cleanup job for expired unused tokens. Table will grow over time. A pg_cron or application-level purge on `expires_at < now() AND used_at IS NULL` is recommended. No ticket yet.
+- No `re_send_count` — no rate-limiting at the DB level for token re-sends. Should be enforced at the application level.
 
 ---
 

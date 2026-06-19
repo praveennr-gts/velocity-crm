@@ -29,14 +29,14 @@ export default function MlsIntegrationRender ({
 }) {
 
 	const userContextState = useAppSelector(state => state.userContext) as IContextData;
-	const roleName = useAuth((s) => s.user?.roleName);
+	const platformRole = useAuth((s) => s.user?.platformRole);
 
 	const [curIdWebsite, setCurIdWebsite] = useState<any>(getIdWebsite);
 	const [selectedMlsId, setSelectedMlsId] = useState("");
 	const [selectedMlsName, setSelectedMlsName] = useState("");
 
 	const checkUserPermission = ((permissionKey: string): boolean => permissionKey === "" ? true : isUserAuthorized(userContextState, permissionKey));
-	const isMlsCoOrdinator = checkUserPermission("manage-mls-action-button") || roleName === "mls-coordinator";
+	const isMlsCoOrdinator = checkUserPermission("manage-mls-action-button") || platformRole === "mls_coordinator";
 
 	useEffect(() => {
 		if (sessionStorage.getItem("idWebsite") !== null) {

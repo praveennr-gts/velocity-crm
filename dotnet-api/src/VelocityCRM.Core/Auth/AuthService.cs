@@ -5,6 +5,7 @@ public class AuthService(
     ITokenRepository tokenRepo,
     ITokenService tokenService,
     IEmailService emailService,
+    IPlatformStaffRepository platformStaffRepo,
     AuthOptions options) : IAuthService
 {
     public async Task<TokenPair> LoginAsync(string email, string password,
@@ -114,7 +115,7 @@ public class AuthService(
         if (admin is null || admin.DeletedAt.HasValue)
             throw new UnauthorizedAccessException("Admin account not found.");
 
-        if (admin.RecordType < 3)
+        if (admin.Role is not ("owner" or "admin"))
             throw new UnauthorizedAccessException("Only admin accounts can send invites.");
 
         var (_, target) = await credentialRepo.FindByAppUserIdAsync(targetId);
@@ -126,7 +127,11 @@ public class AuthService(
         var tokenHash = tokenService.HashToken(rawToken);
         var expiresAt = DateTime.UtcNow.Add(options.InviteTokenLifetime);
 
-        await tokenRepo.StoreInviteTokenAsync(targetId, tokenHash, expiresAt);
+        await tokenRepo.StoreInviteTokenAsync(targetId, tokenHash, expiresAt,
+            invitedBy: adminId,
+            orgId:     admin.OrgId,
+            role:      target.Role,
+            email:     target.Email);
 
         var inviteLink = $"{options.AppBaseUrl}/set-password?token={rawToken}";
         await emailService.SendInviteAsync(
@@ -150,6 +155,7 @@ public class AuthService(
 
         var newHash = BCrypt.Net.BCrypt.EnhancedHashPassword(newPassword, 12);
         await credentialRepo.ActivateAsync(appUserId.Value, newHash);
+        await credentialRepo.WireUserIdAsync(appUserId.Value);
     }
 
     public async Task<(string Token, DateTime ExpiresAt)> CreateImpersonateTokenAsync(
@@ -159,7 +165,7 @@ public class AuthService(
         if (admin is null || admin.DeletedAt.HasValue)
             throw new UnauthorizedAccessException("Admin account not found.");
 
-        if (admin.RecordType < 3)
+        if (admin.Role is not ("owner" or "admin"))
             throw new UnauthorizedAccessException("Only admin accounts can create impersonation tokens.");
 
         var (_, target) = await credentialRepo.FindByAppUserIdAsync(targetId);
@@ -212,10 +218,12 @@ public class AuthService(
     private async Task<TokenPair> IssueTokenPairAsync(AppUser appUser,
         string? ipAddress, string? userAgent, Guid? impersonatedBy = null)
     {
+        var platformStaff = await platformStaffRepo.FindByAppUserIdAsync(appUser.Id);
         var accessToken   = tokenService.GenerateAccessToken(
             appUser,
             idAppUserContext: appUser.IdAppUserContext,
-            impersonatedBy:   impersonatedBy);
+            platformStaff:   platformStaff,
+            impersonatedBy:  impersonatedBy);
         var rawRefresh    = tokenService.GenerateOpaqueToken();
         var refreshHash   = tokenService.HashToken(rawRefresh);
         var refreshExpiry = DateTime.UtcNow.Add(options.RefreshTokenLifetime);

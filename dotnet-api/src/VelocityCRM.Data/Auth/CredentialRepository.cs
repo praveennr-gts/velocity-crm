@@ -12,10 +12,9 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
             SELECT
                 c.id,           c.app_user_id,  c.email,        c.password_hash,
                 c.email_verified, c.active,      c.created_at,   c.updated_at,
-                a.id,           a.org_id,        a.external_id,
+                a.id,           a.org_id,
                 a.first_name,   a.last_name,     a.email,
-                a.record_type,  a.crm_enabled,   a.authorize_login_as,
-                a.role_id,      a.role_name,
+                a.role,         a.crm_enabled,   a.authorize_login_as,
                 a.id_website,   a.id_account_group, a.id_account,
                 a.id_agent,     a.account_hierarchy,
                 a.id_app_user,  a.authentication_token,
@@ -53,6 +52,16 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
             UPDATE auth.credentials
                SET active = @Active, updated_at = now()
              WHERE app_user_id = @AppUserId
+            """;
+
+        internal const string WireUserId = """
+            UPDATE auth.credentials c
+               SET user_id    = u.id,
+                   updated_at = now()
+              FROM public.app_users u
+             WHERE c.app_user_id = @AppUserId
+               AND lower(u.email) = lower(c.email)
+               AND c.user_id IS NULL
             """;
     }
 
@@ -108,5 +117,11 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
         using var conn = db.Create();
         await conn.ExecuteAsync(Sql.SetActive,
             new { AppUserId = appUserId, Active = active });
+    }
+
+    public async Task WireUserIdAsync(Guid appUserId)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync(Sql.WireUserId, new { AppUserId = appUserId });
     }
 }

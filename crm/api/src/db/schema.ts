@@ -27,11 +27,14 @@ const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull(
 const deletedAt = () => timestamp('deleted_at', { withTimezone: true });
 
 export const organizations = pgTable('organizations', {
-  id:         uuid('id').primaryKey().defaultRandom(),
-  externalId: text('external_id'),
-  name:       text('name').notNull(),
-  createdAt:  createdAt(),
-  updatedAt:  updatedAt(),
+  id:                 uuid('id').primaryKey().defaultRandom(),
+  externalId:         text('external_id'),
+  name:               text('name').notNull(),
+  clientType:         text('client_type').notNull().default('direct'),   // 'direct' | 'registered'
+  subscriptionStatus: text('subscription_status'),                        // 'trial' | 'active' | 'suspended' | 'cancelled' — registered orgs only
+  registeredAt:       timestamp('registered_at', { withTimezone: true }), // when the BWS org was self-created
+  createdAt:          createdAt(),
+  updatedAt:          updatedAt(),
 });
 
 export const agents = pgTable('agents', {
@@ -413,6 +416,39 @@ export const deals = pgTable('deals', {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
   deletedAt: deletedAt(),
+});
+
+// ─── BWS Registration (migrations 0022–0025) ─────────────────────────────────
+
+// Per-user MLS subscription. One row per (user, MLS) pair. Stores the user's
+// confirmed ES agent identity within each subscribed MLS.
+// user_id references public.app_user(id) — FK enforced at DB level via migration;
+// omitted here because app_user is .NET-managed and not in this Drizzle schema.
+export const userMlsSubscriptions = pgTable('user_mls_subscriptions', {
+  id:          uuid('id').primaryKey().defaultRandom(),
+  orgId:       uuid('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+  userId:      uuid('user_id').notNull(),
+  mlsId:       text('mls_id').notNull(),
+  mlsName:     text('mls_name'),
+  esAgentId:   text('es_agent_id'),   // agents.id from ES agents-global-mls-{mlsId}-v1
+  esOfficeId:  text('es_office_id'),  // meta.mlsOfficeId from ES (auto-extracted)
+  isPrimary:   boolean('is_primary').notNull().default(false),
+  status:      text('status').notNull().default('active'), // 'active' | 'pending' | 'suspended'
+  subscribedAt: timestamp('subscribed_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt:   createdAt(),
+  updatedAt:   updatedAt(),
+});
+
+// One-time tokens for BWS email verification. Created on registration + re-send.
+// user_id references public.app_user(id) — FK enforced at DB level via migration;
+// omitted here because app_user is .NET-managed and not in this Drizzle schema.
+export const emailVerificationTokens = authSchema.table('email_verification_tokens', {
+  id:        uuid('id').primaryKey().defaultRandom(),
+  userId:    uuid('user_id').notNull(),
+  token:     text('token').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt:    timestamp('used_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 // Type exports for downstream consumers.

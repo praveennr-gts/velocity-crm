@@ -1,19 +1,17 @@
 -- 0034_mls_coordinator_user.sql
 -- Creates the global-admin organisation and the mls-coordinator user.
 -- This user spans all websites; they have no id_website of their own.
--- Temp password: MlsCoord@2026  (must be changed on first login)
+-- Temp password set at provisioning time (must be changed on first login).
 --
--- Two user tables:
---   public.app_user  — auth entity (renamed from agents); auth.credentials.app_user_id → app_user.id
---   public.app_users — profile mirror (legacy); app_user_contexts.app_user_id → app_users.id
---                      auth.credentials.user_id → app_users.id
--- Both rows use the same UUID so lookups stay consistent.
+-- Updated to match schema post-0030:
+--   role_name / role_id / record_type dropped from app_user (migration 0030)
+--   role TEXT column added to app_user (migration 0027)
+--   Platform role stored in platform.staff (migration 0029)
 
 BEGIN;
 
 -- ── 1. Global-admin organisation ────────────────────────────────────────────
--- No id_website, no ES config — this org exists only to house cross-tenant
--- admin accounts such as the mls-coordinator.
+-- No id_website, no ES config — exists only to house cross-tenant admin accounts.
 INSERT INTO public.organizations (id, name, external_id, created_at, updated_at)
 VALUES (
     'a0000000-0000-0000-0000-000000000001',
@@ -25,9 +23,7 @@ VALUES (
 ON CONFLICT (id) DO NOTHING;
 
 -- ── 2. app_user (auth entity) ────────────────────────────────────────────────
--- role_name drives nav filtering and cross-tenant access on the frontend.
--- id_website / id_account_group are intentionally NULL — coordinator manages
--- all websites, not just one.
+-- id_website / id_account_group intentionally NULL — coordinator manages all sites.
 INSERT INTO public.app_user (
     id,
     email,
@@ -35,9 +31,7 @@ INSERT INTO public.app_user (
     first_name,
     last_name,
     org_id,
-    role_name,
-    role_id,
-    record_type,
+    role,
     crm_enabled,
     authorize_login_as,
     authentication_token,
@@ -50,9 +44,7 @@ INSERT INTO public.app_user (
     'MLS',
     'Coordinator',
     'a0000000-0000-0000-0000-000000000001',
-    'mls-coordinator',
-    100,
-    1,
+    'admin',
     true,
     false,
     gen_random_uuid(),
@@ -61,9 +53,19 @@ INSERT INTO public.app_user (
 )
 ON CONFLICT (id) DO NOTHING;
 
--- ── 3. app_users (profile mirror) ───────────────────────────────────────────
+-- ── 3. platform.staff (MLS coordinator platform role) ───────────────────────
+-- If 0029 already seeded this row (e.g. the user existed in app_user), this upsert
+-- is a no-op on the role fields. Otherwise it creates the row now.
+INSERT INTO platform.staff (app_user_id, platform_role, can_impersonate)
+VALUES ('b0000000-0000-0000-0000-000000000001', 'mls_coordinator', false)
+ON CONFLICT (app_user_id) DO UPDATE
+    SET platform_role   = EXCLUDED.platform_role,
+        can_impersonate = EXCLUDED.can_impersonate,
+        is_active       = true;
+
+-- ── 4. app_users (profile mirror) ───────────────────────────────────────────
 -- app_user_contexts.app_user_id → app_users.id (FK)
--- auth.credentials.user_id → app_users.id (JOIN used to resolve context)
+-- auth.credentials.user_id → app_users.id (context resolution JOIN)
 INSERT INTO public.app_users (
     id,
     email,
@@ -83,9 +85,8 @@ INSERT INTO public.app_users (
 )
 ON CONFLICT (id) DO NOTHING;
 
--- ── 4. auth.credentials ──────────────────────────────────────────────────────
--- Password hash for MlsCoord@2026 (bcrypt, work factor 12).
--- user_id links to app_users (profile mirror) for context resolution.
+-- ── 5. auth.credentials ──────────────────────────────────────────────────────
+-- Password hash: bcrypt, work factor 12.
 INSERT INTO auth.credentials (
     id,
     app_user_id,
@@ -109,9 +110,8 @@ INSERT INTO auth.credentials (
 )
 ON CONFLICT (app_user_id) DO NOTHING;
 
--- ── 5. app_user_contexts ─────────────────────────────────────────────────────
+-- ── 6. app_user_contexts ─────────────────────────────────────────────────────
 -- One default context for the coordinator.
--- id_website / id_agent are NULL — no site affinity.
 -- id_account_group / id_account use sentinel 0 (NOT NULL in legacy schema).
 INSERT INTO public.app_user_contexts (
     id,

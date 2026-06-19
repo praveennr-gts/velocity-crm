@@ -60,8 +60,13 @@ The provider files (`config.js`, `gmail.js`, `outlook.js`, `email-provider.js`) 
 ### 3g. Google OAuth verification ⚠️
 - Scopes requested include **restricted/sensitive** ones (`gmail.readonly`, `gmail.send`, `contacts`, `calendar.events`). For production (outside test users), Google requires **OAuth app verification + a CASA security assessment** for restricted scopes. This is a lead-time item — flag early.
 
-### 3h. Email SENDING via SendGrid + offline outbox → see `docs/EMAIL_SEND_OUTBOX.md`
-- Production email send goes **server-side via SendGrid** (not the Gmail stand-in the composer uses today), with a best-practice **offline outbox** (queue → send → retry). Backend tasks (SendGrid integration, `POST /email/send`, `email_outbox` table + retry worker, sender-domain verification, delivery/bounce webhooks) are specced in **`docs/EMAIL_SEND_OUTBOX.md`**. Sending depends on the CRM backend, NOT the Gmail OAuth connection.
+### 3h. Email sending — SendGrid outbox ⚠️
+- **Gmail OAuth is for pulling only.** SendGrid is the sole sending path — `gmail.send` scope is not used.
+- Agent-sent emails are queued in `public.email_outbox` (CRM schema, .NET API owned) and processed by the mailer microservice worker.
+- `From: Velocity CRM <crm@suite.gabriels.ai>`, `Reply-To: {agent.email}`. SPF/DKIM/DMARC setup required on `suite.gabriels.ai` before go-live.
+- Sent emails appear in the **CRM outbox UI only** — not in the agent's Gmail Sent folder. UI must communicate this clearly.
+- Activity is logged on **confirmed delivery** (SendGrid webhook `delivered` event), not at enqueue time.
+- Full spec: [Email Send & Outbox](team/mike-email-send-outbox.md) — frontend wiring is DONE on this branch (composer → `/api/email/send`, Outbox UI, cancel). Remaining gaps (cc/bcc, transport default, signature persistence, attachments) tracked in `docs/BACKEND_PUNCHLIST.md` #3.
 
 ---
 

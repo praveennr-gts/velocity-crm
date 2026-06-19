@@ -2,13 +2,25 @@
 
 - **Schema — DB Review**
   - [Overview](schema/README.md)
+  - **Tenant**
+    - [organizations](schema/organizations.md)
   - **User & Account**
     - [Module Overview](schema/user/README.md)
     - [app_user](schema/user/app_user.md)
     - [app_users + app_user_contexts](schema/user/app_user_contexts.md)
     - [auth tables](schema/user/auth_tables.md)
     - [user_sync_prefs](schema/user/user_sync_prefs.md)
+    - [user_mls_subscriptions](schema/user/user_mls_subscriptions.md)
     - [roles (gap)](schema/user/roles.md)
+
+- **Microservices**
+  - **Mailer**
+    - [Overview](microservices/mailer/README.md)
+    - [Architecture & Data Flows](microservices/mailer/architecture.md)
+    - [Database Schema](microservices/mailer/schema.md)
+    - [HTTP Routes](microservices/mailer/routes.md)
+    - [Queue Workers & Jobs](microservices/mailer/queues.md)
+    - [Configuration](microservices/mailer/config.md)
 
 - **Architecture — Team Docs**
   - [Database](architecture/teams/database.md)
@@ -16,6 +28,9 @@
   - [Frontend](architecture/teams/frontend.md)
 
 - **Architecture — Design**
+  - [User Account Structure](architecture/user-account-structure.md)
+  - [Email Send & Outbox](team/mike-email-send-outbox.md)
+  - [BWS Onboarding](architecture/bws-onboarding.md)
   - [Contact Sync Proposal](architecture/contact-sync-proposal.md)
   - [Listings Module Spec](architecture/listings-module-spec.md)
   - [Migration Decisions](architecture/migration-decisions.md)
@@ -87,6 +102,7 @@
   - [PR #36](PR/36.md)
   - [PR #37](PR/37.md)
   - [PR #38](PR/38.md)
+  - [PR #40](PR/40.md)
 
 - **Sync Notes**
   - [Backend Handoff](SYNC_BACKEND_HANDOFF.md)

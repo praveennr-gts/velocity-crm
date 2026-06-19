@@ -72,8 +72,8 @@ export default function TopNav() {
   // fallback the header renders immediately and upgrades to the richer store
   // user once it rehydrates.
   const { data: session } = useSession();
-  const su = session?.user as { name?: string; roleName?: string } | undefined;
-  const user = storeUser ?? (su ? { name: su.name || '', roleName: su.roleName } : null);
+  const su = session?.user as { name?: string; platformRole?: string } | undefined;
+  const user = storeUser ?? (su ? { name: su.name || '', platformRole: su.platformRole } : null);
   const queryClient = useQueryClient();
   const [hovered, setHovered] = useState<string | null>(null);
   const [userOpen, setUserOpen] = useState(false);
@@ -108,7 +108,7 @@ export default function TopNav() {
   const initials = (user?.name || 'TA').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
 
   // Coordinator view — stripped-down nav with only MLS Integration + user menu
-  if (user.roleName === "mls-coordinator") {
+  if (user.platformRole === "mls_coordinator") {
     return (
       <>
       <div className="top-nav">

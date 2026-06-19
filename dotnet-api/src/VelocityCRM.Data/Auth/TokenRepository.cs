@@ -54,8 +54,8 @@ public class TokenRepository(DbConnectionFactory db) : ITokenRepository
 
         // ── Invite tokens ─────────────────────────────────────────────────────────
         internal const string StoreInvite = """
-            INSERT INTO auth.invite_tokens (app_user_id, token_hash, expires_at)
-            VALUES (@AppUserId, @TokenHash, @ExpiresAt)
+            INSERT INTO auth.invite_tokens (app_user_id, token_hash, expires_at, invited_by, org_id, role, email)
+            VALUES (@AppUserId, @TokenHash, @ExpiresAt, @InvitedBy, @OrgId, @Role, @Email)
             """;
 
         internal const string ValidateInvite = """
@@ -146,11 +146,13 @@ public class TokenRepository(DbConnectionFactory db) : ITokenRepository
 
     // ── Invite tokens ─────────────────────────────────────────────────────────────
 
-    public async Task StoreInviteTokenAsync(Guid appUserId, string tokenHash, DateTime expiresAt)
+    public async Task StoreInviteTokenAsync(Guid appUserId, string tokenHash, DateTime expiresAt,
+        Guid? invitedBy, Guid? orgId, string? role, string? email)
     {
         using var conn = db.Create();
         await conn.ExecuteAsync(Sql.StoreInvite,
-            new { AppUserId = appUserId, TokenHash = tokenHash, ExpiresAt = expiresAt });
+            new { AppUserId = appUserId, TokenHash = tokenHash, ExpiresAt = expiresAt,
+                  InvitedBy = invitedBy, OrgId = orgId, Role = role, Email = email });
     }
 
     public async Task<Guid?> ValidateInviteTokenAsync(string tokenHash)

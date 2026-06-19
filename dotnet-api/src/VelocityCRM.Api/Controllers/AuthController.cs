@@ -275,14 +275,17 @@ public class AuthController(IAuthService authService) : ControllerBase
         var idAccountRaw          = User.FindFirst("id_account")?.Value;
         var idAgent               = User.FindFirst("id_agent")?.Value ?? "";
         var accountHierarchy      = User.FindFirst("account_hierarchy")?.Value ?? "";
-        var roleName              = User.FindFirst("role_name")?.Value;
+        var platformRole          = User.FindFirst("platform_role")?.Value;
+        var canImpersonateRaw     = User.FindFirst("can_impersonate")?.Value;
         int? idWebsite            = idWebsiteRaw        != null ? int.Parse(idWebsiteRaw)        : null;
         int? idAccountGroup       = idAccountGroupRaw   != null ? int.Parse(idAccountGroupRaw)   : null;
         int? idAppUser            = idAppUserRaw        != null ? int.Parse(idAppUserRaw)        : null;
         int? idAppUserContext      = idAppUserContextRaw != null ? int.Parse(idAppUserContextRaw) : null;
         int? idAccount            = idAccountRaw        != null ? int.Parse(idAccountRaw)        : null;
+        bool? canImpersonate      = canImpersonateRaw   != null ? bool.Parse(canImpersonateRaw)  : null;
         return Ok(new {
-            id = sub, orgId, name, email, role, roleName,
+            id = sub, orgId, name, email, role,
+            platformRole, canImpersonate,
             idWebsite, idAccountGroup, idAccount,
             idAppUser, authenticationToken, idAppUserContext,
             idAgent, accountHierarchy,

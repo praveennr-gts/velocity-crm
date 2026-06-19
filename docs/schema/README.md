@@ -6,14 +6,17 @@ This folder is the canonical written record of the database schema as it stands 
 
 ```
 docs/schema/
-├── README.md              ← This file
-├── user/                  ← User identity, auth, roles, permissions
-│   ├── README.md          ← ERD overview and table relationships
-│   ├── app_user.md        ← public.app_user (auth entity)
-│   ├── app_user_contexts.md ← public.app_users + public.app_user_contexts (legacy)
-│   ├── auth_tables.md     ← auth.credentials, refresh_tokens, invite_tokens, etc.
-│   └── roles.md           ← roles/permissions (gap — tables not yet designed)
-└── migrations/            ← Proposed SQL for review (not the migration runner)
+├── README.md                  ← This file
+├── organizations.md           ← public.organizations (tenant root)
+├── user/                      ← User identity, auth, roles, permissions, MLS subscriptions
+│   ├── README.md              ← ERD overview and table relationships
+│   ├── app_user.md            ← public.app_user (auth entity — agents & brokers)
+│   ├── app_user_contexts.md   ← public.app_users + public.app_user_contexts (legacy)
+│   ├── auth_tables.md         ← auth.credentials, refresh_tokens, invite_tokens, email_verification_tokens, etc.
+│   ├── user_sync_prefs.md     ← public.user_sync_prefs (contact push opt-in)
+│   ├── user_mls_subscriptions.md ← public.user_mls_subscriptions (BWS MLS access)
+│   └── roles.md               ← roles/permissions (gap — tables not yet designed)
+└── migrations/                ← Proposed SQL for review (not the migration runner)
     └── user/
         └── (DB team adds proposed .sql files here during review)
 ```
