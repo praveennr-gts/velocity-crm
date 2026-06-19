@@ -1,10 +1,10 @@
 "use client";
 
 // ── Service Area multi-select ─────────────────────────────────────────────────
-// Chip-based combobox for selecting one or more counties/regions during
-// registration. Data source: GET /dotnet-api/api/location/suggest (now anonymous),
-// with fallback to a bundled county list on any failure. Backspace removes the
-// last chip; Escape closes the dropdown; arrow keys navigate suggestions.
+// Chip-based combobox styled to match NextUI's bordered Input: floating label
+// sits on the top border line, border-2 border-default-200, focus→primary,
+// error→danger. Data: GET /dotnet-api/api/location/suggest (anonymous),
+// with fallback to a bundled county list on any failure.
 
 import React from "react";
 import { XMarkIcon } from "@heroicons/react/20/solid";
@@ -15,7 +15,6 @@ export interface ServiceAreaItem {
 	label: string;
 }
 
-// Handles both PascalCase (.NET raw) and camelCase (proxied) keys.
 function parseSuggestions(json: unknown): ServiceAreaItem[] {
 	const root = (json ?? {}) as Record<string, unknown>;
 	const pick = (a: string, b: string) => (root[a] ?? root[b] ?? []) as Array<Record<string, unknown>>;
@@ -69,6 +68,7 @@ export default function ServiceAreaInput({ value, onValueChange, isInvalid, erro
 	const [query, setQuery]             = React.useState("");
 	const [suggestions, setSuggestions] = React.useState<ServiceAreaItem[]>([]);
 	const [open, setOpen]               = React.useState(false);
+	const [focused, setFocused]         = React.useState(false);
 	const [activeIndex, setActiveIndex] = React.useState(-1);
 	const listId  = React.useId();
 	const inputId = React.useId();
@@ -123,18 +123,34 @@ export default function ServiceAreaInput({ value, onValueChange, isInvalid, erro
 		else if (e.key === "Escape") setOpen(false);
 	};
 
+	// Match NextUI bordered Input: default-200 → hover default-400 → focus primary → invalid danger
 	const borderClass = isInvalid
-		? "border-danger focus-within:border-danger"
-		: "border-default-200 focus-within:border-primary";
+		? "border-danger"
+		: focused
+			? "border-primary"
+			: "border-default-200 hover:border-default-400";
+
+	// Label color mirrors the border state, same as NextUI
+	const labelClass = isInvalid
+		? "text-danger"
+		: focused
+			? "text-primary"
+			: "text-default-500";
 
 	return (
-		<div className="relative flex flex-col gap-1">
-			<label htmlFor={inputId} className="text-small text-default-500">
-				Service Area{value.length > 0 ? ` (${value.length} selected)` : ""}
+		<div className="relative">
+			{/* Floating label — always elevated (chips or input always present).
+			    bg-white cuts through the border line, matching NextUI's effect. */}
+			<label
+				htmlFor={inputId}
+				className={`pointer-events-none absolute left-3 top-0 z-10 origin-top-left -translate-y-1/2 scale-[0.85] bg-white px-1 text-small transition-colors ${labelClass}`}
+			>
+				Service Area
 			</label>
 
+			{/* Chip container — border-2 matches NextUI's bordered variant */}
 			<div
-				className={`flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-lg border-2 px-3 py-2 transition-colors ${borderClass}`}
+				className={`flex min-h-[56px] flex-wrap items-center gap-1.5 rounded-lg border-2 px-3 pb-2 pt-4 transition-colors ${borderClass}`}
 				onClick={() => document.getElementById(inputId)?.focus()}
 			>
 				{value.map((item) => (
@@ -159,27 +175,33 @@ export default function ServiceAreaInput({ value, onValueChange, isInvalid, erro
 					value={query}
 					onChange={(e) => { setQuery(e.target.value); runSearch(e.target.value); }}
 					onKeyDown={handleKeyDown}
-					onFocus={() => { if (suggestions.length > 0) setOpen(true); }}
-					onBlur={() => { blurRef.current = setTimeout(() => setOpen(false), 120); }}
+					onFocus={() => {
+						setFocused(true);
+						if (suggestions.length > 0) setOpen(true);
+					}}
+					onBlur={() => {
+						setFocused(false);
+						blurRef.current = setTimeout(() => setOpen(false), 120);
+					}}
 					placeholder={value.length === 0 ? "County or region you serve" : "Add another…"}
 					autoComplete="off"
 					role="combobox"
 					aria-autocomplete="list"
 					aria-expanded={open}
 					aria-controls={listId}
-					className="min-w-[140px] flex-1 bg-transparent text-14 text-crm-text outline-none placeholder:text-default-400"
+					className="min-w-[140px] flex-1 bg-transparent text-14 text-foreground outline-none placeholder:text-default-400"
 				/>
 			</div>
 
 			{isInvalid && errorMessage && (
-				<p className="text-tiny text-danger">{errorMessage}</p>
+				<p className="mt-1 px-1 text-tiny text-danger">{errorMessage}</p>
 			)}
 
 			{open && suggestions.length > 0 && (
 				<ul
 					id={listId}
 					role="listbox"
-					className="absolute top-full z-50 mt-1 w-full overflow-hidden rounded-md border border-crm-border bg-white shadow-crm-dd"
+					className="absolute z-50 mt-1 w-full overflow-hidden rounded-lg border border-crm-border bg-white shadow-crm-dd"
 				>
 					{suggestions.map((s, i) => (
 						<li
