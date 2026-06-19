@@ -915,9 +915,9 @@ export default function Contacts() {
     // Refresh the list on any write the sync made — incl. provider-delete moves to
     // the bin (providerRemoved) or flag retractions (providerRemovedCleared).
     if (pulledEdits || linked || pushed || providerRemoved || providerRemovedCleared) refresh();
-    // Unified model: contacts deleted in the provider are moved to the Recycle Bin
-    // server-side; inform the agent once and point them there.
-    if (providerRemoved > 0) setGoogleDelCount(providerRemoved);
+    // Unified model: contacts deleted in the provider are soft-deleted into the
+    // Recycle Bin; refresh the bin so they show, and inform the agent once.
+    if (providerRemoved > 0) { queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); setGoogleDelCount(providerRemoved); }
 
     // ── Review column (UI only): provider contacts not yet in the CRM. ──
     const emails = new Set<string>(); const phones = new Set<string>(); const rns = new Set<string>();
