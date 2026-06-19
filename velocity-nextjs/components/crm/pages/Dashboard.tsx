@@ -75,9 +75,11 @@ function useDashboardData() {
     queryKey: ['dashboard', 'data', demo],
     queryFn: async (): Promise<{
       contacts: ContactRow[]; activities: ActivityMap; inbox: InboxItem[]; leads: Lead[];
+      source: 'api' | 'seed-empty' | 'seed-error';
     }> => {
       // Fetch the live backend first (empty on failure).
       let real: { contacts: ContactRow[]; activities: ActivityMap; inbox: InboxItem[]; leads: Lead[] };
+      let fetchFailed = false;
       try {
         const [contactsRes, activitiesRes, leadsRes] = await Promise.all([
           vApi.getContacts({ from: 0, to: 200 }),
@@ -97,6 +99,7 @@ function useDashboardData() {
         real = { contacts, activities, inbox: [], leads };
       } catch {
         real = { contacts: [], activities: {}, inbox: [], leads: [] };
+        fetchFailed = true;
       }
       // Demo mode (?demo=1, sticky): MERGE the seed demo dataset on top of
       // the live data so the dashboard shows demo AND real together.
@@ -106,13 +109,16 @@ function useDashboardData() {
           activities: mergeActivityMaps(SEED_ACTIVITIES, real.activities),
           inbox: [...SEED_INBOX, ...real.inbox],
           leads: [...SEED_LEADS, ...real.leads],
+          source: 'api',
         };
       }
       // Not in demo and backend empty → seed fallback so the preview isn't blank.
+      // fetchFailed distinguishes "API unreachable" (loud warning) from a
+      // genuinely empty account (quiet note) — same as the Contacts page.
       if (real.contacts.length === 0) {
-        return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES, inbox: SEED_INBOX, leads: SEED_LEADS };
+        return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES, inbox: SEED_INBOX, leads: SEED_LEADS, source: fetchFailed ? 'seed-error' : 'seed-empty' };
       }
-      return real;
+      return { ...real, source: 'api' };
     },
   });
 }
@@ -133,6 +139,7 @@ export default function Dashboard() {
   // section components re-render with fresh backend truth — and the
   // local overlay maps can be cleared so they don't shadow real values.
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['dashboard', 'data'] });
+  const dataSource = dash?.source;
   // Compute the stat strip from the data we already have. Avoids the
   // separate /stats query (which returns zeros anyway until the
   // backend ships /api/dashboard/stats). When real data flows through
@@ -394,6 +401,21 @@ export default function Dashboard() {
 
   return (
     <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 24 }}>
+      {/* Dataset banner — same signal as the Contacts page. 'seed-error' = API
+          unreachable (loud red, NOT real data); 'seed-empty' = empty account
+          (quiet note). No banner = real backend data. */}
+      {dataSource === 'seed-error' && (
+        <div style={{ background: '#fdecea', border: '1px solid #f5b9b2', color: '#9b2c1f', borderRadius: 8, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, fontWeight: 600 }}>
+          <span style={{ fontSize: 15 }}>⚠</span>
+          <span style={{ flex: 1 }}>Showing <b>sample data</b> — can't reach the API. This dashboard reflects demo contacts, <b>not your real data</b>. Check the SSH tunnel is up, then reload.</span>
+          <button onClick={() => refresh()} style={{ border: '1px solid #d98a80', background: '#fff', color: '#9b2c1f', borderRadius: 6, padding: '4px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Reload</button>
+        </div>
+      )}
+      {dataSource === 'seed-empty' && (
+        <div style={{ background: '#eef4fb', border: '1px solid #c9ddf2', color: '#2d5a87', borderRadius: 8, padding: '9px 16px', fontSize: 12.5, fontWeight: 500 }}>
+          Showing <b>sample data</b> — your account has no contacts yet. Add a contact or sync from Google to get started.
+        </div>
+      )}
       {/* Stat strip — verbatim port of the row in dashboard-page.jsx.
           Every card has an onClick so StatCard's `clickable` branch
           kicks in (cursor:pointer, hover lift, raised box-shadow).

@@ -122,7 +122,7 @@ function getLastAction(cid: string, activities: ActivityMap): ActivityRow | null
 export function useContactsData() {
   return useQuery({
     queryKey: ['contacts', 'list'],
-    queryFn: async (): Promise<{ contacts: ContactRow[]; activities: ActivityMap }> => {
+    queryFn: async (): Promise<{ contacts: ContactRow[]; activities: ActivityMap; source: 'api' | 'seed-empty' | 'seed-error' }> => {
       try {
         // Load the agent's FULL contact set so client-side sort / filter /
         // pagination operate on everything, not just the first page. The API
@@ -156,10 +156,12 @@ export function useContactsData() {
           (activities[cid] ||= []).push(a as never);
         }
         // Fallback to seed when API has no contacts (same pattern as Dashboard).
-        if (contacts.length === 0) return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES };
-        return { contacts, activities };
+        if (contacts.length === 0) return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES, source: 'seed-empty' };
+        return { contacts, activities, source: 'api' };
       } catch {
-        return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES };
+        // API unreachable (tunnel down, error). Seed data is shown so the app
+        // still renders — but the banner below warns this is NOT real data.
+        return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES, source: 'seed-error' };
       }
     },
   });
@@ -189,6 +191,7 @@ export default function Contacts() {
   const [extraActivities, setExtraActivities] = useState<ActivityRow[]>([]);
   const [addedContacts, setAddedContacts] = useState<ContactRow[]>([]);
   const [extraTags, setExtraTags] = useState<string[]>([]);
+  const dataSource = data?.source;
   const rawContacts = data?.contacts ?? [];
   const contacts = [
     ...addedContacts,
@@ -1281,6 +1284,23 @@ export default function Contacts() {
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, paddingBottom: view !== 'sync' && sel.size > 0 ? 60 : 0 }}>
+      {/* Dataset banner — tells you AT A GLANCE which data you're looking at.
+          The biggest source of confusion has been silent fallback to sample
+          data when the API is unreachable (tunnel down) or empty, with no
+          signal. 'seed-error' = API down → loud red warning (this is NOT your
+          real data); 'seed-empty' = API reachable but no contacts → quiet note. */}
+      {dataSource === 'seed-error' && (
+        <div style={{ background: '#fdecea', borderBottom: '1px solid #f5b9b2', color: '#9b2c1f', padding: '9px 24px', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, fontWeight: 600 }}>
+          <span style={{ fontSize: 15 }}>⚠</span>
+          <span style={{ flex: 1 }}>Showing <b>sample data</b> — can't reach the API. These are demo contacts, <b>not your real data</b>. Check the SSH tunnel is up, then reload.</span>
+          <button onClick={() => refresh()} style={{ border: '1px solid #d98a80', background: '#fff', color: '#9b2c1f', borderRadius: 6, padding: '4px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Reload</button>
+        </div>
+      )}
+      {dataSource === 'seed-empty' && (
+        <div style={{ background: '#eef4fb', borderBottom: '1px solid #c9ddf2', color: '#2d5a87', padding: '8px 24px', flexShrink: 0, fontSize: 12.5, fontWeight: 500 }}>
+          Showing <b>sample data</b> — your account has no contacts yet. Add a contact or sync from Google to get started.
+        </div>
+      )}
       {view !== 'sync' && (<>
       <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px 11px', flexShrink: 0 }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
