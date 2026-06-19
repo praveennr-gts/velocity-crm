@@ -215,10 +215,16 @@ export const vDotnetApi = {
 };
 
 // ── Field mappers ─────────────────────────────────────────────────────
-interface ApiContact { displayAs?: string; addedDate?: string; tagLabels?: string[]; groupLabels?: string[]; [k: string]: unknown }
+interface ApiContact { displayAs?: string; addedDate?: string; createdAt?: string; tagLabels?: string[]; groupLabels?: string[]; [k: string]: unknown }
 function contactFromApi(c: ApiContact | null): unknown {
   if (!c) return c;
-  return { ...c, created: c.addedDate || (c as { created?: string }).created || "", tags: c.tagLabels || (c as { tags?: string[] }).tags || [], groups: c.groupLabels || (c as { groups?: string[] }).groups || [], displayAs: c.displayAs === "company" ? "company" : "individual" };
+  // `created` drives the "Created {date}" baseline in Last Action. Prefer the
+  // user-set addedDate, then any existing `created`, then fall back to the row's
+  // createdAt timestamp (always populated via defaultNow) sliced to YYYY-MM-DD.
+  // Without the createdAt fallback, synced/imported contacts (which never get an
+  // addedDate) showed "— Created" with no date. fmtD wants YYYY-MM-DD, so slice.
+  const ca = c.createdAt ? String(c.createdAt).slice(0, 10) : "";
+  return { ...c, created: c.addedDate || (c as { created?: string }).created || ca || "", tags: c.tagLabels || (c as { tags?: string[] }).tags || [], groups: c.groupLabels || (c as { groups?: string[] }).groups || [], displayAs: c.displayAs === "company" ? "company" : "individual" };
 }
 interface ApiActivity { contactId?: string; type?: string; subtype?: string; message?: string; location?: string; durationMinutes?: number | null; [k: string]: unknown }
 function activityFromApi(a: ApiActivity | null): unknown {
