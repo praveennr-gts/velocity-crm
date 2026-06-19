@@ -19,6 +19,7 @@ import { useProviderInbox } from '@/lib/crm/useProviderInbox';
 import { useProvider } from '@/store/provider';
 import { InboxPage } from '@/components/crm/legacy/inbox-page';
 import type { Contact, ActivityRow, InboxItem } from '@/components/crm/legacy/inbox-page';
+import EmailOutbox from '@/components/crm/EmailOutbox';
 
 interface InboxData {
   contacts: Contact[];
@@ -111,7 +112,11 @@ export default function Inbox() {
   }, [liveInbox]);
 
   return (
-    <InboxPage
+    <>
+      {/* Server-side outbox for in-flight / failed SendGrid mail. Renders null
+          when nothing is queued, so it's invisible until there's mail to show. */}
+      <EmailOutbox />
+      <InboxPage
       contacts={contacts}
       activities={activities}
       inbox={inbox}
@@ -125,6 +130,7 @@ export default function Inbox() {
         try { await vApi.createActivity(rec as never); } catch { /* best-effort */ }
       }}
       emailUser={emailUser}
-    />
+      />
+    </>
   );
 }

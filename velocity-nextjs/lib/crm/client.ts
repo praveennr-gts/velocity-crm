@@ -20,18 +20,17 @@ declare global {
 }
 
 // A queued/sent email in the server-side outbox (SendGrid send). Shape per
-// docs/EMAIL_SEND_OUTBOX.md — the backend route is not built yet.
+// docs/team/mike-email-send-outbox.md — GET /api/email/outbox item (.NET API).
 export interface OutboxEmail {
   id: string;
-  to: string;
-  cc?: string | null;
+  toAddress: string;
   subject: string;
-  status: "queued" | "sending" | "sent" | "failed";
-  attempts?: number;
-  lastError?: string | null;
+  status: "queued" | "sending" | "sent" | "bounced" | "failed" | "cancelled";
+  sentAt?: string | null;
+  retryCount?: number;
+  errorMessage?: string | null;
   contactId?: string | null;
   createdAt?: string;
-  updatedAt?: string;
 }
 
 const CRM_BASE      = () => (typeof window !== "undefined" ? window.VELOCITY_API_BASE          : null) ?? "/api";
@@ -212,6 +211,24 @@ export const vDotnetApi = {
     const raw = await dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/campaigns`);
     return (Array.isArray(raw) ? raw : []) as ApiContactCampaign[];
   },
+
+  // ── Email send + offline outbox (server-side via SendGrid) ────────────────
+  // Real backend per docs/team/mike-email-send-outbox.md (.NET API). Sending is
+  // server-side — independent of the Gmail OAuth connection (Gmail is pull-only
+  // now, Decision #5). `sendEmail` enqueues and returns 202 { id, status,
+  // createdAt }; delivery + the CRM "email_sent" activity happen server-side on
+  // SendGrid's webhook. `transport` is intentionally omitted so the backend
+  // applies its own default. There is NO client retry — the worker retries with
+  // backoff automatically (max 5); only a still-queued row can be cancelled.
+  sendEmail: (msg: { toAddress: string; subject: string; bodyHtml: string; bodyText?: string; contactId?: string | null }) =>
+    dotnetFetch("/api/email/send", { method: "POST", body: JSON.stringify(msg) }) as Promise<{ id: string; status: OutboxEmail["status"]; createdAt: string }>,
+  getOutbox: (params: { status?: string; contactId?: string; page?: number; limit?: number } = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null) qs.set(k, String(v)); });
+    return dotnetFetch(`/api/email/outbox${qs.toString() ? "?" + qs.toString() : ""}`) as Promise<{ items: OutboxEmail[]; total: number; page: number }>;
+  },
+  cancelOutbox: (id: string) =>
+    dotnetFetch(`/api/email/outbox/${encodeURIComponent(id)}`, { method: "DELETE" }) as Promise<{ id: string; status: "cancelled" }>,
 };
 
 // ── Field mappers ─────────────────────────────────────────────────────
@@ -305,19 +322,7 @@ export const vApi = {
   setSyncPrefs: (prefs: { contactPushOptIn?: boolean | null }) =>
     crmFetch('/sync-prefs', { method: 'PUT', body: JSON.stringify(prefs) }) as Promise<{ ok: boolean }>,
 
-  // ── Email send + offline outbox (server-side via SendGrid) ───────────────
-  // Contract per docs/EMAIL_SEND_OUTBOX.md. BACKEND NOT BUILT YET — these 404
-  // until Jeya adds POST /email/send + the /email/outbox routes. Sending is
-  // server-side (SendGrid); it depends on the CRM backend, NOT the Gmail OAuth
-  // connection. `send` enqueues and returns the outbox id + initial status.
-  sendEmail: (msg: { to: string; cc?: string; subject: string; body: string; contactId?: string }) =>
-    crmFetch('/email/send', { method: 'POST', body: JSON.stringify(msg) }) as Promise<{ id: string; status: 'queued' | 'sent' }>,
-  getOutbox: () =>
-    crmFetch('/email/outbox') as Promise<{ data: OutboxEmail[] }>,
-  retryOutbox: (id: string) =>
-    crmFetch(`/email/outbox/${encodeURIComponent(id)}/retry`, { method: 'POST' }) as Promise<{ ok: boolean }>,
-  cancelOutbox: (id: string) =>
-    crmFetch(`/email/outbox/${encodeURIComponent(id)}`, { method: 'DELETE' }) as Promise<null>,
+  // Email send + outbox moved to vDotnetApi (real .NET backend, /api/email/*).
 
   // ── Contact sync tokens ──────────────────────────────────────────────────
   getSyncToken: (provider: string) =>

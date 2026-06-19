@@ -27,16 +27,19 @@
 //  • Multi-person submenu in the header (when a contact has
 //    multiple people, the user picks which one(s) to email)
 //
-// Send is REAL when a provider is connected: emailProvider.sendEmail
-// (Gmail/Outlook) delivers the message, then the Email activity is
-// logged with the provider message id (externalId) + source. With no
-// provider connected, Send falls back to logging the activity only
-// (the original local-log behavior).
+// Send goes through the SERVER-SIDE outbox (SendGrid) — vDotnetApi.sendEmail
+// enqueues the message (POST /api/email/send → 'queued'); it is NOT gated on a
+// Gmail/Outlook connection (Decision #5: Gmail OAuth is pull-only now). The CRM
+// "email_sent" activity is logged SERVER-SIDE on confirmed delivery, so the
+// composer does not write an optimistic activity here (that would double-log
+// once delivery confirms, and "Sent" would be wrong if it later bounces). In-
+// flight mail shows in the Outbox (components/crm/EmailOutbox.tsx) until sent.
+// Cc/Bcc are not in the backend API yet — the Cc field is hidden for now.
 
 import { useEffect, useState } from 'react';
 import { Ic } from '../Ic';
 import { TXTSUB } from '@/lib/crm/constants';
-import { getEmailProvider, providerConnected, providerSource } from '@/lib/crm/providerClient';
+import { vDotnetApi } from '@/lib/crm/client';
 
 export interface EmailActivityRecord {
   id: string;
@@ -73,17 +76,8 @@ export interface EmailComposerProps {
   onLog: (rec: EmailActivityRecord) => void;
 }
 
-function uid(): string {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = Math.random() * 16 | 0;
-    const v = c === 'x' ? r : (r & 0x3 | 0x8);
-    return v.toString(16);
-  });
-}
-
 export default function EmailComposer({
-  contact, agentName, replyTo, replySubject, origFrom, origDate, origBody, onClose, onLog,
+  contact, replyTo, replySubject, origFrom, origDate, origBody, onClose,
 }: EmailComposerProps) {
   // Original-message quote expanded by default (matches the original).
   const [origExpanded, setOrigExpanded] = useState(true);
@@ -93,11 +87,10 @@ export default function EmailComposer({
     return matches ? matches.join(', ') : raw;
   };
   const [to, setTo]             = useState<string>(replyTo ? extractEmails(replyTo) : (contact.email || ''));
-  const [showCc, setShowCc]     = useState(false);
-  const [cc, setCc]             = useState('');
   const [subject, setSubject]   = useState(replySubject || '');
   const [body, setBody]         = useState('');
   const [sending, setSending]   = useState(false);
+  const [sent, setSent]         = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -107,61 +100,34 @@ export default function EmailComposer({
   }, [onClose]);
 
   const doSend = async () => {
-    if (sending) return;
-    const now = new Date();
-    const d  = now.toISOString().slice(0, 10);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const dt = `${d}T${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-    const rec: EmailActivityRecord = {
-      id: uid(),
-      cid: contact.id,
-      personId: null,
-      n: agentName || 'Michael Gabriel',
-      d, dt,
-      t: 'Email',
-      sub: 'Sent',
-      status: 'completed',
-      l: '',
-      subject: subject.trim(),
-      m: body.trim().slice(0, 200) || 'Email sent',
-    };
-    if (cc.trim()) {
-      rec.invitees = cc.split(',').map((s) => s.trim()).filter(Boolean)
-        .filter((e) => /\S+@\S+\.\S+/.test(e))
-        .map((email) => ({ email, source: 'cc' }));
-      if (!rec.invitees.length) delete rec.invitees;
+    if (sending || sent) return;
+    if (!to.trim()) { setSendError('Add a recipient first.'); return; }
+    setSending(true);
+    setSendError(null);
+    // The composer body is plain text (rich-text editor ports later); wrap it as
+    // minimal HTML for bodyHtml and send the raw text as bodyText.
+    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const text = body.trim();
+    const bodyHtml = `<div>${text ? esc(text).replace(/\n/g, '<br>') : '&nbsp;'}</div>`;
+    try {
+      await vDotnetApi.sendEmail({
+        toAddress: to.trim(),
+        subject: subject.trim(),
+        bodyHtml,
+        bodyText: text,
+        contactId: contact.id || null,
+      });
+      // Queued — the server sends async and logs the CRM "email_sent" activity on
+      // confirmed delivery (so we don't log here). Show a brief confirmation,
+      // then close. In-flight mail lives in the Outbox until it sends.
+      setSending(false);
+      setSent(true);
+      setTimeout(() => onClose(), 1400);
+    } catch (e) {
+      setSending(false);
+      const msg = e instanceof Error ? e.message : String(e);
+      setSendError('Send failed: ' + msg);
     }
-
-    // Real send through the connected provider. Failure keeps the modal
-    // open with the error — we never log a "Sent" activity for an email
-    // that didn't go out.
-    if (providerConnected()) {
-      if (!to.trim()) { setSendError('Add a recipient first.'); return; }
-      setSending(true);
-      setSendError(null);
-      try {
-        const res = await getEmailProvider()?.sendEmail?.({
-          to: to.trim(),
-          cc: cc.trim() || undefined,
-          subject: subject.trim(),
-          body,
-        });
-        const msgId = (res as { id?: string } | undefined)?.id;
-        if (msgId) rec.externalId = msgId;
-        const src = providerSource();
-        if (src) rec.source = src;
-        rec.direction = 'outbound';
-      } catch (e) {
-        setSending(false);
-        const msg = e instanceof Error ? e.message : String(e);
-        setSendError(/403|insufficient|scope/i.test(msg)
-          ? 'Your connected account needs email send access — reconnect to grant it.'
-          : 'Send failed: ' + msg);
-        return;
-      }
-    }
-    onLog(rec);
-    onClose();
   };
 
   // Field row styles — same fl (label) / fi (input) constants the
@@ -226,20 +192,7 @@ export default function EmailComposer({
         <div style={fr}>
           <span style={fl}>To</span>
           <input style={fi} value={to} onChange={(e) => setTo(e.target.value)} placeholder="recipient@email.com" />
-          {!showCc && (
-            <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', cursor: 'pointer', padding: '2px 6px', borderRadius: 3 }}
-                  onClick={() => setShowCc(true)}>Cc</span>
-          )}
         </div>
-        {showCc && (
-          <div style={fr}>
-            <span style={fl}>Cc</span>
-            <input style={fi} value={cc} onChange={(e) => setCc(e.target.value)} autoFocus />
-            <span style={{ cursor: 'pointer', color: '#cbd5e1', display: 'flex' }} onClick={() => { setShowCc(false); setCc(''); }}>
-              <Ic name="X" size={14} />
-            </span>
-          </div>
-        )}
         {/* Subject */}
         <div style={{ ...fr, borderBottom: '1px solid #e2e8f0' }}>
           <span style={fl}>Subject</span>
@@ -291,21 +244,21 @@ export default function EmailComposer({
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           flexShrink: 0,
         }}>
-          <div style={{ fontSize: 11, color: sendError ? '#dc2626' : TXTSUB, fontStyle: sendError ? 'normal' : 'italic', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', paddingRight: 12 }}>
-            {sendError || (providerConnected()
-              ? 'Sends from your connected account and logs an Email activity.'
-              : 'No email account connected — Send logs an Email activity only.')}
+          <div style={{ fontSize: 11, color: sendError ? '#dc2626' : (sent ? '#16a34a' : TXTSUB), fontStyle: (sendError || sent) ? 'normal' : 'italic', fontWeight: sent ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', paddingRight: 12 }}>
+            {sendError || (sent
+              ? '✓ Queued — it’ll send shortly and appear in your Outbox.'
+              : 'Sent emails appear in your CRM Outbox, not your email client.')}
           </div>
-          <button onClick={doSend} disabled={sending} style={{
+          <button onClick={doSend} disabled={sending || sent} style={{
             height: 34, padding: '0 22px', borderRadius: 6,
-            border: '1px solid var(--primary)', background: 'var(--primary)',
+            border: '1px solid ' + (sent ? '#16a34a' : 'var(--primary)'), background: sent ? '#16a34a' : 'var(--primary)',
             fontSize: 12, fontWeight: 700, color: '#fff',
-            cursor: sending ? 'default' : 'pointer', opacity: sending ? 0.7 : 1,
+            cursor: (sending || sent) ? 'default' : 'pointer', opacity: sending ? 0.7 : 1,
             letterSpacing: '.4px', textTransform: 'uppercase', transition: 'all .15s', flexShrink: 0,
           }}
-            onMouseEnter={(e) => { if (!sending) { e.currentTarget.style.background = '#4940c8'; e.currentTarget.style.borderColor = '#4940c8'; } }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.borderColor = 'var(--primary)'; }}
-          >{sending ? 'Sending…' : 'Send'}</button>
+            onMouseEnter={(e) => { if (!sending && !sent) { e.currentTarget.style.background = '#4940c8'; e.currentTarget.style.borderColor = '#4940c8'; } }}
+            onMouseLeave={(e) => { if (!sent) { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.borderColor = 'var(--primary)'; } }}
+          >{sent ? 'Queued' : sending ? 'Sending…' : 'Send'}</button>
         </div>
       </div>
     </div>
