@@ -111,9 +111,17 @@ export default function LoginForm() {
 		}
 
 		setLoading(true);
-		// TODO: call the real reset endpoint once the backend exposes one, e.g.
-		//   await fetch("/api/auth/forgot-password", { method: "POST", body: ... })
-		// Acknowledge without revealing whether the account exists (no enumeration).
+		try {
+			// The endpoint returns 204 whether or not the account exists, so we
+			// always show the same confirmation below (no account enumeration).
+			await fetch("/dotnet-api/api/auth/forgot-password", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ email }),
+			});
+		} catch {
+			/* swallow — still show the generic confirmation; never reveal account state */
+		}
 		setResetSent(true);
 		setLoading(false);
 	};

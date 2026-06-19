@@ -86,12 +86,16 @@ export default function RegisterForm({ onSwitchToLogin }: { onSwitchToLogin?: ()
 				}),
 			});
 			if (!res.ok) {
+				// The backend responds 200 for valid input regardless of whether the
+				// email already exists (no enumeration), so a non-OK here is only a
+				// validation failure (400) or rate limit (429) — surface it.
 				let msg = "Something went wrong. Please try again.";
-				try { const data = await res.json(); if (data?.error) msg = data.error; } catch { /* non-JSON */ }
+				try { const data = await res.json(); if (data?.error) msg = data.error; } catch { /* non-JSON body */ }
 				setFormError(msg);
 				setSubmitting(false);
 				return;
 			}
+			// 200 { message } — show the "check your email" confirmation.
 			setSubmitted(true);
 		} catch {
 			setFormError("Couldn't reach the server. Please check your connection and try again.");
