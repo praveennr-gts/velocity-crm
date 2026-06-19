@@ -163,6 +163,31 @@ public class AuthController(IAuthService authService) : ControllerBase
     }
 
     /// <summary>
+    /// Self-registration. Creates a new solo org + pending account and sends a verification email.
+    /// Always returns 200 with the same message regardless of whether the email already exists
+    /// (no account enumeration). The account is inactive until the email link is clicked.
+    /// </summary>
+    [HttpPost("register")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth-sensitive")]
+    [ProducesResponseType(200)]
+    [ProducesResponseType(400)]
+    public async Task<IActionResult> Register([FromBody] RegisterRequest req)
+    {
+        if (string.IsNullOrWhiteSpace(req.Name))
+            return BadRequest(new { error = "Name is required." });
+
+        if (string.IsNullOrWhiteSpace(req.Email))
+            return BadRequest(new { error = "Email is required." });
+
+        if (string.IsNullOrWhiteSpace(req.Password) || req.Password.Length < 8)
+            return BadRequest(new { error = "Password must be at least 8 characters." });
+
+        await authService.RegisterAsync(req.Name, req.Email, req.Phone, req.ServiceArea, req.Password);
+        return Ok(new { message = "Check your email to verify your account." });
+    }
+
+    /// <summary>
     /// Admin only. Send an invite email to an agent so they can set their password and activate
     /// their account. Returns the invite link — useful for sharing manually or testing via Swagger.
     /// Token expires in 7 days.
@@ -352,6 +377,7 @@ public class AuthController(IAuthService authService) : ControllerBase
     }
 }
 
+public record RegisterRequest(string Name, string Email, string? Phone, string? ServiceArea, string Password);
 public record LoginRequest(string Email, string Password);
 public record RefreshRequest(string RefreshToken);
 public record ChangePasswordRequest(string CurrentPassword, string NewPassword);

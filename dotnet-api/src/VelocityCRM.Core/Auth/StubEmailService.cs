@@ -18,4 +18,11 @@ public class StubEmailService(ILogger<StubEmailService> logger) : IEmailService
             toName, toEmail, invitedByName, inviteLink);
         return Task.CompletedTask;
     }
+
+    public Task SendVerificationEmailAsync(string toEmail, string toName, string verificationLink)
+    {
+        logger.LogInformation("[EMAIL] Verify email → {Name} <{Email}>\n  Link: {Link}",
+            toName, toEmail, verificationLink);
+        return Task.CompletedTask;
+    }
 }

@@ -124,4 +124,48 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
         using var conn = db.Create();
         await conn.ExecuteAsync(Sql.WireUserId, new { AppUserId = appUserId });
     }
+
+    public async Task<Guid> RegisterAppUserAsync(RegisterData data)
+    {
+        using var conn = db.Create();
+        await conn.OpenAsync();
+        using var tx = await conn.BeginTransactionAsync();
+
+        // 1. Create a solo org for this registrant.
+        var orgId = await conn.QuerySingleAsync<Guid>(
+            """
+            INSERT INTO public.organizations (name)
+            VALUES (@Name)
+            RETURNING id
+            """,
+            new { Name = $"{data.FirstName} {data.LastName}".Trim() },
+            tx);
+
+        // 2. Create the app_user row (inactive, pending verification).
+        var appUserId = await conn.QuerySingleAsync<Guid>(
+            """
+            INSERT INTO public.app_user
+                (org_id, first_name, last_name, email, phone, primary_service_area,
+                 role, status, crm_enabled, authorize_login_as, authentication_token)
+            VALUES
+                (@OrgId, @FirstName, @LastName, @Email, @Phone, @ServiceArea,
+                 'agent', 'pending_verification', false, false, gen_random_uuid())
+            RETURNING id
+            """,
+            new { OrgId = orgId, data.FirstName, data.LastName, data.Email,
+                  data.Phone, ServiceArea = data.ServiceArea },
+            tx);
+
+        // 3. Create the credential (inactive until email is verified).
+        await conn.ExecuteAsync(
+            """
+            INSERT INTO auth.credentials (app_user_id, email, password_hash, active, email_verified)
+            VALUES (@AppUserId, @Email, @PasswordHash, false, false)
+            """,
+            new { AppUserId = appUserId, data.Email, data.PasswordHash },
+            tx);
+
+        await tx.CommitAsync();
+        return appUserId;
+    }
 }

@@ -20,4 +20,10 @@ public interface IAuthService
     /// Used by the legacy Vite-app token handoff to avoid serving stale claims from old JWTs.
     /// </summary>
     Task<TokenPair> ReissueAsync(Guid appUserId, string? ipAddress, string? userAgent);
+
+    /// <summary>
+    /// Self-registration: creates a new solo org + app_user, sends a verification email.
+    /// Always returns silently even if the email is already registered (no enumeration).
+    /// </summary>
+    Task RegisterAsync(string name, string email, string? phone, string? serviceArea, string password);
 }

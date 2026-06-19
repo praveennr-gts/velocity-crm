@@ -90,6 +90,26 @@ public class TokenRepository(DbConnectionFactory db) : ITokenRepository
             UPDATE auth.impersonate_tokens SET used_at = now()
              WHERE token_hash = @TokenHash AND used_at IS NULL
             """;
+
+        // ── Email verification tokens ─────────────────────────────────────────────
+        // Stored as plain text (the token itself is the secret — per migration 0025 design).
+        internal const string StoreEmailVerification = """
+            INSERT INTO auth.email_verification_tokens (user_id, token, expires_at)
+            VALUES (@AppUserId, @Token, @ExpiresAt)
+            """;
+
+        internal const string ValidateEmailVerification = """
+            SELECT user_id
+              FROM auth.email_verification_tokens
+             WHERE token = @Token
+               AND used_at IS NULL
+               AND expires_at > now()
+            """;
+
+        internal const string MarkEmailVerificationUsed = """
+            UPDATE auth.email_verification_tokens SET used_at = now()
+             WHERE token = @Token AND used_at IS NULL
+            """;
     }
 
     // ── Refresh tokens ────────────────────────────────────────────────────────────
@@ -190,5 +210,27 @@ public class TokenRepository(DbConnectionFactory db) : ITokenRepository
     {
         using var conn = db.Create();
         await conn.ExecuteAsync(Sql.MarkImpersonateUsed, new { TokenHash = tokenHash });
+    }
+
+    // ── Email verification tokens ─────────────────────────────────────────────────
+
+    public async Task StoreEmailVerificationTokenAsync(Guid appUserId, string rawToken, DateTime expiresAt)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync(Sql.StoreEmailVerification,
+            new { AppUserId = appUserId, Token = rawToken, ExpiresAt = expiresAt });
+    }
+
+    public async Task<Guid?> ValidateEmailVerificationTokenAsync(string rawToken)
+    {
+        using var conn = db.Create();
+        return await conn.QuerySingleOrDefaultAsync<Guid?>(Sql.ValidateEmailVerification,
+            new { Token = rawToken });
+    }
+
+    public async Task MarkEmailVerificationTokenUsedAsync(string rawToken)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync(Sql.MarkEmailVerificationUsed, new { Token = rawToken });
     }
 }

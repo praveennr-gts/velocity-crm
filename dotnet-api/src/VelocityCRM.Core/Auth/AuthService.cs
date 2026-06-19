@@ -216,6 +216,30 @@ public class AuthService(
         return await IssueTokenPairAsync(appUser, ipAddress, userAgent);
     }
 
+    public async Task RegisterAsync(string name, string email, string? phone, string? serviceArea, string password)
+    {
+        // Silent return if email is already registered — no account enumeration.
+        var (existing, _) = await credentialRepo.FindByEmailAsync(email);
+        if (existing is not null) return;
+
+        var parts     = name.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+        var firstName = parts[0];
+        var lastName  = parts.Length > 1 ? parts[1] : "";
+
+        var passwordHash = BCrypt.Net.BCrypt.EnhancedHashPassword(password, 12);
+        var appUserId    = await credentialRepo.RegisterAppUserAsync(new RegisterData(
+            firstName, lastName, email, phone?.Trim() is { Length: > 0 } p ? p : null,
+            serviceArea?.Trim() is { Length: > 0 } sa ? sa : null, passwordHash));
+
+        var rawToken  = tokenService.GenerateOpaqueToken();
+        var expiresAt = DateTime.UtcNow.Add(options.VerificationTokenLifetime);
+        await tokenRepo.StoreEmailVerificationTokenAsync(appUserId, rawToken, expiresAt);
+
+        var verifyLink = $"{options.AppBaseUrl}/verify-email?token={rawToken}";
+        await emailService.SendVerificationEmailAsync(email,
+            $"{firstName} {lastName}".Trim(), verifyLink);
+    }
+
     private async Task<TokenPair> IssueTokenPairAsync(AppUser appUser,
         string? ipAddress, string? userAgent, Guid? impersonatedBy = null)
     {
@@ -251,5 +275,6 @@ public class AuthOptions
     public TimeSpan ImpersonateTokenLifetime   { get; set; } = TimeSpan.FromHours(24);
     public TimeSpan PasswordResetTokenLifetime { get; set; } = TimeSpan.FromHours(1);
     public TimeSpan InviteTokenLifetime        { get; set; } = TimeSpan.FromDays(7);
+    public TimeSpan VerificationTokenLifetime  { get; set; } = TimeSpan.FromHours(24);
     public string   AppBaseUrl                 { get; set; } = "http://localhost:5000";
 }

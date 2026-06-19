@@ -87,6 +87,8 @@ var authOptions = new AuthOptions
         double.Parse(authSection["PasswordResetTokenLifetimeMinutes"] ?? "60")),
     InviteTokenLifetime        = TimeSpan.FromDays(
         double.Parse(authSection["InviteTokenLifetimeDays"] ?? "7")),
+    VerificationTokenLifetime  = TimeSpan.FromHours(
+        double.Parse(authSection["VerificationTokenLifetimeHours"] ?? "24")),
     AppBaseUrl                 = authSection["AppBaseUrl"] ?? "http://localhost:5000"
 };
 

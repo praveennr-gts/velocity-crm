@@ -20,4 +20,8 @@ public interface ITokenRepository
     Task StoreImpersonateTokenAsync(Guid targetAppUserId, Guid createdBy, string tokenHash, DateTime expiresAt);
     Task<(Guid TargetAppUserId, Guid CreatedBy)?> ValidateImpersonateTokenAsync(string tokenHash);
     Task MarkImpersonateTokenUsedAsync(string tokenHash);
+
+    Task StoreEmailVerificationTokenAsync(Guid appUserId, string rawToken, DateTime expiresAt);
+    Task<Guid?> ValidateEmailVerificationTokenAsync(string rawToken);
+    Task MarkEmailVerificationTokenUsedAsync(string rawToken);
 }
