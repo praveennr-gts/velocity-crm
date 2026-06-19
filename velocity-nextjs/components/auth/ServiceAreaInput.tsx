@@ -130,12 +130,8 @@ export default function ServiceAreaInput({ value, onValueChange, isInvalid, erro
 			? "border-primary"
 			: "border-default-200 hover:border-default-400";
 
-	// Label color mirrors the border state, same as NextUI
-	const labelClass = isInvalid
-		? "text-danger"
-		: focused
-			? "text-primary"
-			: "text-default-500";
+	// NextUI color="primary" keeps the label primary-colored at all times, not just on focus.
+	const labelClass = isInvalid ? "text-danger" : "text-primary";
 
 	return (
 		<div className="relative">
