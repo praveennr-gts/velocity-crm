@@ -188,6 +188,37 @@ export default function Contacts() {
   // Local overlay state — until vApi.updateContact / deleteContact ship.
   const [contactsOverlay, setContactsOverlay] = useState<Record<string, Partial<ContactRow>>>({});
   const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
+  // Smooth row-removal animation (FLIP) — same 350ms translateY pattern as
+  // InboxSection/ScheduleSection. `flipPendingRef` gates it so ONLY delete /
+  // restore / purge animate (set in those handlers); sort/filter/page never do.
+  const flipPrevRef = useRef<Record<string, number>>({});
+  const flipPrevIdsRef = useRef<string[]>([]);
+  const flipPendingRef = useRef(false);
+  useLayoutEffect(() => {
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-row-id]'));
+    const next: Record<string, number> = {};
+    const ids: string[] = [];
+    rows.forEach((el) => { const id = el.getAttribute('data-row-id'); if (id) { next[id] = el.offsetTop; ids.push(id); } });
+    const idsChanged = ids.length !== flipPrevIdsRef.current.length || ids.some((id, i) => flipPrevIdsRef.current[i] !== id);
+    if (flipPendingRef.current && idsChanged) {
+      const prev = flipPrevRef.current;
+      rows.forEach((el) => {
+        const id = el.getAttribute('data-row-id'); if (!id) return;
+        const oldTop = prev[id]; if (oldTop == null) return; // newly-present row — nothing to slide from
+        const dy = oldTop - next[id];
+        if (Math.abs(dy) < 2) return;
+        el.style.transform = `translateY(${dy}px)`;
+        el.style.transition = 'none';
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          el.style.transition = 'transform .35s cubic-bezier(.4,0,.2,1)';
+          el.style.transform = '';
+        }));
+      });
+      flipPendingRef.current = false;
+    }
+    flipPrevRef.current = next;
+    flipPrevIdsRef.current = ids;
+  });
   const [extraActivities, setExtraActivities] = useState<ActivityRow[]>([]);
   const [addedContacts, setAddedContacts] = useState<ContactRow[]>([]);
   const [extraTags, setExtraTags] = useState<string[]>([]);
@@ -567,6 +598,7 @@ export default function Contacts() {
   const isGroupRow = (c: ContactRow) => (((c as { people?: unknown[] }).people) || []).length > 1;
   const bulkDelIds = async (ids: string[], noun: string) => {
     if (!ids.length) return;
+    flipPendingRef.current = true; // animate the rows sliding up as these leave
     // PREVIEW: record locally so the Recycle Bin can show them before the backend
     // /contacts/trash endpoint exists (see lib/crm/localTrash).
     { const now = new Date().toISOString(); ids.forEach((id) => { const c = contacts.find((x) => x.id === id) as { id: string; name?: string; email?: string; company?: string; displayAs?: string } | undefined; if (c) recordLocalTrash(c, now); }); bumpBinCount(); }
@@ -622,6 +654,7 @@ export default function Contacts() {
     setDelContact(null);
     try {
       if (r.action === 'deleteContact') {
+        flipPendingRef.current = true; // animate the rows sliding up as this leaves
         setDeletedIds((p) => new Set(p).add(r.contactId));
         setToastMsg('Contact Deleted');
         const dc = (contacts as Array<Record<string, unknown>>).find((c) => c.id === r.contactId);
@@ -1205,6 +1238,7 @@ export default function Contacts() {
   // the backend they hit restore / permanent-delete and re-join sync on restore.
   const restoreFromBin = (ids: string[]) => {
     if (!ids.length) return;
+    flipPendingRef.current = true; // animate the bin rows sliding up as these leave
     if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); bumpBinCount(); setSel(new Set()); setToastMsg('Preview only — real Restore needs the backend (contact stays deleted)'); return; }
     // Route by kind: a sub-person re-attaches via restorePerson; a contact via restoreContact.
     const isPerson = (id: string) => (binRows.find((r) => r.id === id) as { kind?: string } | undefined)?.kind === 'person';
@@ -1224,6 +1258,7 @@ export default function Contacts() {
   };
   const purgeFromBin = (ids: string[]) => {
     if (!ids.length) return;
+    flipPendingRef.current = true; // animate the bin rows sliding up as these leave
     if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); bumpBinCount(); setSel(new Set()); setPurgeConfirm(null); setToastMsg('Preview only — real Delete needs the backend'); return; }
     const isPerson = (id: string) => (binRows.find((r) => r.id === id) as { kind?: string } | undefined)?.kind === 'person';
     Promise.allSettled(ids.map((id) => (isPerson(id) ? vApi.permanentDeletePerson(id) : vApi.permanentDeleteContact(id)))).then(() => { setSel(new Set()); setPurgeConfirm(null); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); setToastMsg(ids.length + ' deleted forever'); });
@@ -1709,7 +1744,7 @@ export default function Contacts() {
                 const cLastContact = (c as { lastContact?: string }).lastContact;
                 void daysSince; // (reserved for an upcoming overdue badge)
                 return (
-                  <tr key={c.id} className={'trow' + (i % 2 ? ' trow-even' : '')}>
+                  <tr key={c.id} data-row-id={c.id} className={'trow' + (i % 2 ? ' trow-even' : '')}>
                     <td style={{
                       ...TD, padding: '12.5px 0', textAlign: 'center', width: 40,
                       ...(isLast ? tdFirstL : tdFirst),
