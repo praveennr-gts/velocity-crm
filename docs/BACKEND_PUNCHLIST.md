@@ -1,6 +1,6 @@
 # Backend Punch List (for Jeya) — unblocks the finished CRM front-ends
 
-**Updated 2026-06-18.** Each item is a self-contained backend chunk whose
+**Updated 2026-06-19.** Each item is a self-contained backend chunk whose
 **frontend is already built and merged** on `mike/finishing-sync` — it just needs
 the server side deployed. Ordered by (test-unblock value ÷ effort). Detailed specs
 linked per item; this is the checklist + sequence.
@@ -11,40 +11,29 @@ the tunnel). Each route is multi-tenant scoped (org_id, agent_id) + writes
 
 ---
 
-## 1. Recycle Bin endpoints  ·  SMALL  ·  do first
-Frontend live now; bin shows empty + Restore/Delete-forever no-op until these exist.
-Soft-delete already works (`DELETE /contacts/:id` sets `deleted_at`; lists filter
-`isNull`). Add:
-- `GET  /contacts/trash` — list `deleted_at IS NOT NULL`, return contact shape +
-  `deletedAt`, newest first, paged (`from`/`to`), include `people`.
-- `POST /contacts/:id/restore` — clear `deleted_at` (+ `people`/`contact_notes`
-  set in the same delete) **and remove from the dismissed blocklist by
-  `resourceName`** so it rejoins sync. 404 if not a soft-deleted row.
-- `DELETE /contacts/:id/permanent` — hard delete (guard: only if `deleted_at IS NOT
-  NULL`), cascade people/notes. Idempotent.
-- **Cron**: daily job hard-deleting rows with `deleted_at` older than **30 days**
-  (window = config constant); log count purged.
-- **Sub-people in the bin (restore re-attaches to the group).** Deleting a group
-  member soft-deletes a `people` row (`people.deleted_at`). The bin should list
-  those too: `GET /contacts/trash` returns soft-deleted **people** as well, each
-  with its `parentId` + parent name (the UI shows "from <Group>" and routes
-  Restore/Delete by kind). Add `POST /people/:id/restore` (clear `deleted_at` →
-  re-attaches to the still-present parent contact) and
-  `DELETE /people/:id/permanent`. If the parent contact is itself gone/purged,
-  restore should fail gracefully.
-- **Log Delete & Restore as activities (server-side).** On soft-delete write a
-  `Deleted` activity; on restore write a `Restored` activity (both server-side so
-  they persist + can't double-log). This makes the contact's **Last Action** read
-  "Deleted" / "Restored" natively and shows the Deleted→Restored history in the
-  Activity tab once restored. (The bin currently *derives* "Deleted {date}" from
-  `deleted_at` for display; this makes it a real activity.)
-- **Recover already-deleted test contacts.** During frontend testing some real
-  contacts were soft-deleted (e.g. "DDDD") and can't be restored client-side (no
-  endpoint yet). Once `restore` is live they can be recovered through the UI — or
-  clear their `deleted_at` directly now if Mike wants them back sooner. To find
-  them: `SELECT id, name, deleted_at FROM contacts WHERE deleted_at IS NOT NULL`
-  (org/agent-scoped).
-- Spec: **`docs/RECYCLE_BIN.md`**
+## ✅ 1. Recycle Bin endpoints  ·  DONE — deployed 2026-06-19
+
+All endpoints live. Frontend fully operational — bin shows real server data, Restore
+and Delete-forever work end-to-end. Purge cron running (30-day retention).
+
+**What was built** (`crm/api/src/routes/trash.ts`, migration `0031_deleted_source`):
+- `GET  /contacts/trash` — soft-deleted contacts + individually-deleted sub-people,
+  newest first, paged. Each item carries `deletedAt`, `deletedSource` (`crm`|`provider`).
+  People items carry `kind:'person'`, `parentId`, `parentName`.
+- `POST /contacts/:id/restore` — clears `deleted_at` + `deleted_source`; removes from
+  dismissed blocklist by `resourceName`; logs `Task/Restored` (completed) activity.
+- `DELETE /contacts/:id/permanent` — hard-delete (guard: `deleted_at IS NOT NULL`);
+  idempotent 204; DB FK cascade handles people/notes.
+- `POST /people/:id/restore` — restores individually-deleted group member; 404 if parent
+  contact was purged.
+- `DELETE /people/:id/permanent` — hard-delete soft-deleted group member.
+- **Cron** (`crm/api/src/workers/trash-purge.ts`) — daily `setInterval`, hard-deletes
+  contacts + people with `deleted_at` older than `TRASH_RETENTION_DAYS` (default 30).
+- **Soft-delete updated** — `DELETE /contacts/:id` now sets `deleted_source='crm'` and
+  logs a server-side `Task/Deleted` (completed) activity.
+- **Schema** — `contacts.deleted_source text` (migration 0031), backfilled 7 rows.
+
+Spec: **`docs/RECYCLE_BIN.md`**
 
 ## 2. Provider-side delete detection (incremental syncToken)  ·  MEDIUM
 Unblocks "Deleted in Google." Client-side absence-guessing was removed (false

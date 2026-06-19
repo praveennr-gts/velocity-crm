@@ -1,12 +1,14 @@
 # Recycle Bin (soft-deleted contacts) — Design & Backend Handoff (for Jeya)
 
-**Status (2026-06-18):** the frontend Recycle Bin (a filtered lens over the
-contacts List/Grid showing soft-deleted contacts, with Restore / Delete-forever)
-is built against the contract below. It renders empty until the three endpoints
-land. Soft-delete itself already works — `DELETE /contacts/:id` sets `deleted_at`
-and every list/get already filters `isNull(deleted_at)`, so deleted contacts are
-already hidden and recoverable in the DB. The Recycle Bin just surfaces, restores,
-and purges them.
+**Status (2026-06-19): ✅ Backend complete — deployed to staging.**
+All five endpoints are live (`GET /contacts/trash`, `POST /contacts/:id/restore`,
+`DELETE /contacts/:id/permanent`, `POST /people/:id/restore`,
+`DELETE /people/:id/permanent`). The 30-day auto-purge cron is running.
+`contacts.deleted_source` column added (migration 0031). Soft-delete now logs a
+server-side `Task/Deleted` activity; restore logs `Task/Restored`.
+
+Frontend was already wired to this contract — the bin is fully operational on staging.
+The 7 previously-deleted test contacts (including "DDDD") are now restorable via the UI.
 
 ---
 
