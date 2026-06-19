@@ -2044,10 +2044,12 @@ export default function Contacts() {
                 onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,.85)'; e.currentTarget.style.background = 'transparent'; }}
                 onClick={() => setGoogleDelCount(null)}><Ic name="X" size={15} /></div>
             </div>
-            {/* Body — main line + italic subline (standard delete-modal spacing) */}
-            <div style={{ padding: '22px 24px', textAlign: 'center' }}>
+            {/* Body — title-case headline + italic subline (standard spacing).
+                Padding trimmed to 20px so the headline fits one line for Google
+                (longer provider names wrap gracefully). */}
+            <div style={{ padding: '22px 20px', textAlign: 'center' }}>
               <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>
-                The CRM Contact{googleDelCount !== 1 ? 's' : ''} deleted in {providerName(emailUser?.provider)} {googleDelCount === 1 ? 'was' : 'were'} moved to the Recycle Bin.
+                CRM Contact{googleDelCount !== 1 ? 's' : ''} Deleted in {providerName(emailUser?.provider)} {googleDelCount === 1 ? 'is' : 'are'} Moved to the Recycle Bin
               </div>
               <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>
                 You can restore {googleDelCount === 1 ? 'it' : 'them'} for 30 days, then {googleDelCount === 1 ? 'it’s' : 'they’re'} permanently deleted.
