@@ -230,7 +230,10 @@ export default function Contacts() {
     queryKey: ['contacts', 'trash'],
     queryFn: () => vApi.getTrash() as unknown as Promise<{ items: ContactRow[]; total: number }>,
     retry: false,
-    enabled: binMode,
+    // Always enabled (not just in bin mode) so the toolbar bin-button badge shows
+    // the REAL backend trash count app-wide — not just the local preview count.
+    enabled: true,
+    staleTime: 30_000,
   });
   const [previewTrash, setPreviewTrash] = useState<ContactRow[]>([]);
   useEffect(() => { if (binMode) setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); }, [binMode]);
@@ -247,7 +250,7 @@ export default function Contacts() {
   const [previewBinCount, setPreviewBinCount] = useState(0);
   const bumpBinCount = () => setPreviewBinCount(getLocalTrash().length);
   useEffect(() => { setPreviewBinCount(getLocalTrash().length); }, [view, binMode]);
-  const binCount = binMode ? binRows.length : previewBinCount;
+  const binCount = binMode ? binRows.length : ((trashQ.data?.total ?? trashQ.data?.items?.length) ?? previewBinCount);
   // Selections don't carry across the bin boundary — a results selection isn't
   // valid in the bin (and vice versa), so clear it on enter/leave to drop the
   // bulk toolbar.
@@ -1371,7 +1374,7 @@ export default function Contacts() {
               n = fl.length;
             }
             if (binMode) return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} Contact{n !== 1 ? 's' : ''} Deleted</span>;
-            const noun = isActivePreset ? 'Active Client' : 'Contact';
+            const noun = binMode ? 'Deleted Contact' : isActivePreset ? 'Active Client' : 'Contact';
             return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} {noun}{n !== 1 ? 's' : ''}</span>;
           })()}
         </div>
