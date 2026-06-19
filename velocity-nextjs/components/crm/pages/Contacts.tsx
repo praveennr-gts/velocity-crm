@@ -2035,8 +2035,9 @@ export default function Contacts() {
         // click-to-close — dismiss via the header X only.
         <div style={{ position: 'fixed', inset: 0, zIndex: 2100, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', background: 'rgba(0,0,0,.35)', paddingTop: 'max(16px, calc(50vh - 160px))' }}>
           <div style={{ width: 400, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', overflow: 'hidden', fontFamily: "'Open Sans',sans-serif" }}>
-            {/* Header — brand purple (informational, not a destructive confirm) */}
-            <div style={{ background: 'var(--primary)', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8, borderRadius: '12px 12px 0 0', WebkitFontSmoothing: 'antialiased' }}>
+            {/* Header — amber: a "heads-up" notice (ties to the Recycle Bin's
+                amber identity), not red (destructive) or purple (routine action) */}
+            <div style={{ background: '#d97706', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8, borderRadius: '12px 12px 0 0', WebkitFontSmoothing: 'antialiased' }}>
               <Ic name="Trash" size={16} style={{ color: '#fff' }} />
               <span style={{ fontSize: 13, fontWeight: 700, color: '#fff', letterSpacing: '.5px', textTransform: 'uppercase' }}>Deleted in {providerName(emailUser?.provider)}</span>
               <div style={{ marginLeft: 'auto', cursor: 'pointer', color: 'rgba(255,255,255,.85)', display: 'flex', borderRadius: 4, padding: 2, transition: 'all .15s' }}
@@ -2057,9 +2058,9 @@ export default function Contacts() {
             </div>
             {/* Footer — single centered "Recycle Bin" action (X closes the modal) */}
             <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <button onClick={() => { setGoogleDelCount(null); enterBin(); }} style={{ height: 32, padding: '0 20px', borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--primary)', background: 'var(--primary)', fontSize: 12, fontWeight: 700, color: '#fff', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = '#4940c8'; e.currentTarget.style.borderColor = '#4940c8'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.borderColor = 'var(--primary)'; }}>Recycle Bin</button>
+              <button onClick={() => { setGoogleDelCount(null); enterBin(); }} style={{ height: 32, padding: '0 20px', borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; }}>Recycle Bin</button>
             </div>
           </div>
         </div>
