@@ -26,4 +26,10 @@ public interface IAuthService
     /// Always returns silently even if the email is already registered (no enumeration).
     /// </summary>
     Task RegisterAsync(string name, string email, string? phone, string? serviceArea, string password);
+
+    /// <summary>
+    /// Consume an email verification token and activate the account.
+    /// Throws UnauthorizedAccessException if the token is invalid or expired.
+    /// </summary>
+    Task VerifyEmailAsync(string rawToken);
 }

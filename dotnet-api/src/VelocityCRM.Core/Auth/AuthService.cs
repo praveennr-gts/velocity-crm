@@ -240,6 +240,17 @@ public class AuthService(
             $"{firstName} {lastName}".Trim(), verifyLink);
     }
 
+    public async Task VerifyEmailAsync(string rawToken)
+    {
+        var appUserId = await tokenRepo.ValidateEmailVerificationTokenAsync(rawToken);
+
+        if (appUserId is null)
+            throw new UnauthorizedAccessException("Verification link is invalid or has expired.");
+
+        await tokenRepo.MarkEmailVerificationTokenUsedAsync(rawToken);
+        await credentialRepo.ActivateByEmailVerificationAsync(appUserId.Value);
+    }
+
     private async Task<TokenPair> IssueTokenPairAsync(AppUser appUser,
         string? ipAddress, string? userAgent, Guid? impersonatedBy = null)
     {

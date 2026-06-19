@@ -15,6 +15,13 @@ public interface ICredentialRepository
     /// in a single transaction. Returns the new app_user id.
     /// </summary>
     Task<Guid> RegisterAppUserAsync(RegisterData data);
+
+    /// <summary>
+    /// Email verification: activates both the credential and the app_user row atomically.
+    /// Sets credentials.active=true, credentials.email_verified=true,
+    /// and app_user.status='active', app_user.email_verified_at=now(), app_user.crm_enabled=true.
+    /// </summary>
+    Task ActivateByEmailVerificationAsync(Guid appUserId);
 }
 
 public record RegisterData(

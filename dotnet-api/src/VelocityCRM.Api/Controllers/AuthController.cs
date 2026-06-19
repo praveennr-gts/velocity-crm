@@ -188,6 +188,31 @@ public class AuthController(IAuthService authService) : ControllerBase
     }
 
     /// <summary>
+    /// Consume an email verification token from the signup link. Activates the account.
+    /// After success the user can log in via POST /api/auth/login.
+    /// </summary>
+    [HttpPost("verify-email")]
+    [AllowAnonymous]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(401)]
+    public async Task<IActionResult> VerifyEmail([FromBody] VerifyEmailRequest req)
+    {
+        if (string.IsNullOrWhiteSpace(req.Token))
+            return BadRequest(new { error = "Token is required." });
+
+        try
+        {
+            await authService.VerifyEmailAsync(req.Token);
+            return NoContent();
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
     /// Admin only. Send an invite email to an agent so they can set their password and activate
     /// their account. Returns the invite link — useful for sharing manually or testing via Swagger.
     /// Token expires in 7 days.
@@ -378,6 +403,7 @@ public class AuthController(IAuthService authService) : ControllerBase
 }
 
 public record RegisterRequest(string Name, string Email, string? Phone, string? ServiceArea, string Password);
+public record VerifyEmailRequest(string Token);
 public record LoginRequest(string Email, string Password);
 public record RefreshRequest(string RefreshToken);
 public record ChangePasswordRequest(string CurrentPassword, string NewPassword);

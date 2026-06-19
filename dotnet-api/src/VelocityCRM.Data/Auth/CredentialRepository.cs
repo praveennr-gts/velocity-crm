@@ -168,4 +168,31 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
         tx.Commit();
         return appUserId;
     }
+
+    public async Task ActivateByEmailVerificationAsync(Guid appUserId)
+    {
+        using var conn = db.Create();
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+
+        await conn.ExecuteAsync(
+            """
+            UPDATE auth.credentials
+               SET active = true, email_verified = true, updated_at = now()
+             WHERE app_user_id = @AppUserId
+            """,
+            new { AppUserId = appUserId }, tx);
+
+        await conn.ExecuteAsync(
+            """
+            UPDATE public.app_user
+               SET status           = 'active',
+                   email_verified_at = now(),
+                   crm_enabled      = true
+             WHERE id = @AppUserId
+            """,
+            new { AppUserId = appUserId }, tx);
+
+        tx.Commit();
+    }
 }
