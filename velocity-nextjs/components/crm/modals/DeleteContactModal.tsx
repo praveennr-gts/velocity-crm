@@ -112,9 +112,9 @@ export default function DeleteContactModal({ contact, person, onClose, onConfirm
         )}
         <div style={{ padding: '20px 24px', textAlign: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 12 }}>{mode === 'primary' && STAR}<div style={{ fontSize: 12, fontWeight: 700, color: 'var(--danger)', letterSpacing: '.3px' }}>{itemName}</div></div>
-          {mode === 'individual' && <><div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>Delete this Contact?</div><div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>It moves to the Recycle Bin &mdash; recoverable for 30 days.</div></>}
-          {mode === 'secondary' && <><div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>Remove this Contact from the Group?</div><div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>It moves to the Recycle Bin &mdash; recoverable for 30 days.</div></>}
-          {mode === 'primary' && tab === 'delete' && <><div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>Delete this Contact Group?</div><div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>All contacts in the group move to the Recycle Bin &mdash; recoverable for 30 days.</div></>}
+          {mode === 'individual' && <><div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>Move this Contact to the Recycle Bin?</div><div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>You can restore it for 30 days, then it&rsquo;s permanently deleted.</div></>}
+          {mode === 'secondary' && <><div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>Remove this Contact from the Group?</div><div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>You can restore it from the Recycle Bin within 30 days.</div></>}
+          {mode === 'primary' && tab === 'delete' && <><div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>Move this Contact Group to the Recycle Bin?</div><div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>You can restore it for 30 days, then it&rsquo;s permanently deleted.</div></>}
           {mode === 'primary' && tab === 'transfer' && (() => {
             const sel = others.find((p) => p.id === newPrimaryId);
             return (

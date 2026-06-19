@@ -48,8 +48,8 @@ export default function DeleteContactsModal({ contactCount, groupCount, onDelete
   const label = count + (active === 'contacts' ? ' Contact' : ' Contact Group') + (count !== 1 ? 's' : '');
   const title = active === 'contacts' ? 'Delete Contacts' : 'Delete Contact Groups';
   const icon = active === 'contacts' ? PERSON_ICON : GRP_ICON;
-  const question = active === 'contacts' ? 'Delete these Contacts?' : 'Delete these Contact Groups?';
-  const note = 'They move to the Recycle Bin — recoverable for 30 days.';
+  const question = active === 'contacts' ? 'Move these Contacts to the Recycle Bin?' : 'Move these Contact Groups to the Recycle Bin?';
+  const note = 'You can restore them for 30 days, then they’re permanently deleted.';
   const onYes = () => { if (active === 'contacts') onDeleteContacts(); else onDeleteGroups(); };
 
   const btn: React.CSSProperties = {
