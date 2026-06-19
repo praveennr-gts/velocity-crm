@@ -1,4 +1,13 @@
-# Email Send + Offline Outbox — Design & Backend Handoff (for Jeya)
+# Email Send + Outbox
+
+> **This doc has moved.** The canonical version (backend complete, frontend wiring
+> checklist, API shapes, status flow, ops items) is at:
+>
+> **[docs/team/mike-email-send-outbox.md](team/mike-email-send-outbox.md)**
+
+---
+
+<!-- archived original spec below — superseded 2026-06-19 -->
 
 **Status (2026-06-17):** NOT built. The frontend composer currently sends via
 `emailProvider.sendEmail` (Gmail API) as a **reference stand-in**; when no

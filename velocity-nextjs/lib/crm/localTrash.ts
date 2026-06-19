@@ -25,9 +25,15 @@ export type LocalTrashItem = {
 
 const KEY = 'velocity:trashPreview';
 
+const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
 export function getLocalTrash(): LocalTrashItem[] {
   if (typeof localStorage === 'undefined') return [];
-  try { return JSON.parse(localStorage.getItem(KEY) || '[]') as LocalTrashItem[]; } catch { return []; }
+  try {
+    const cutoff = Date.now() - RETENTION_MS;
+    return (JSON.parse(localStorage.getItem(KEY) || '[]') as LocalTrashItem[])
+      .filter((x) => new Date(x.deletedAt).getTime() > cutoff);
+  } catch { return []; }
 }
 
 function write(items: LocalTrashItem[]) {

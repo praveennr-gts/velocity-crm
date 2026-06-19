@@ -40,7 +40,7 @@ export default function EmailOutbox({ compact = false }: { compact?: boolean }) 
   if (!items.length) return null; // nothing in flight — render nothing
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['email-outbox'] });
-  const onCancel = (id: string) => { vDotnetApi.cancelOutbox(id).then(refresh).catch(() => {}); };
+  const onCancel = (id: string) => { vDotnetApi.cancelOutbox(id).then(refresh).catch(refresh); };
 
   return (
     <div style={{ fontFamily: "'Open Sans',sans-serif", border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden', background: '#fff', margin: compact ? 0 : '14px 24px 0' }}>
