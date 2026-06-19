@@ -9,16 +9,18 @@ public class EmailOutboxRepository(DbConnectionFactory factory) : IEmailOutboxRe
     const string FROM_ADDRESS = "crm@suite.gabriels.ai";
 
     public async Task<EmailOutbox> EnqueueAsync(
-        Guid    orgId,
-        Guid    agentId,
-        Guid?   contactId,
-        string  toAddress,
-        string  replyTo,
-        string  subject,
-        string  bodyHtml,
-        string? bodyText,
-        string  transport,
-        int?    smtpConfigId)
+        Guid     orgId,
+        Guid     agentId,
+        Guid?    contactId,
+        string   toAddress,
+        string   replyTo,
+        string   subject,
+        string   bodyHtml,
+        string?  bodyText,
+        string[] cc,
+        string[] bcc,
+        string   transport,
+        int?     smtpConfigId)
     {
         using var conn = factory.Create();
         conn.Open();
@@ -26,10 +28,10 @@ public class EmailOutboxRepository(DbConnectionFactory factory) : IEmailOutboxRe
         return await conn.QuerySingleAsync<EmailOutbox>("""
             INSERT INTO public.email_outbox
               (org_id, agent_id, contact_id, to_address, from_address, reply_to,
-               subject, body_html, body_text, transport, smtp_config_id)
+               subject, body_html, body_text, cc, bcc, transport, smtp_config_id)
             VALUES
               (@OrgId, @AgentId, @ContactId, @ToAddress, @FromAddress, @ReplyTo,
-               @Subject, @BodyHtml, @BodyText, @Transport, @SmtpConfigId)
+               @Subject, @BodyHtml, @BodyText, @Cc, @Bcc, @Transport, @SmtpConfigId)
             RETURNING *
             """,
             new
@@ -43,6 +45,8 @@ public class EmailOutboxRepository(DbConnectionFactory factory) : IEmailOutboxRe
                 Subject      = subject,
                 BodyHtml     = bodyHtml,
                 BodyText     = bodyText,
+                Cc           = cc,
+                Bcc          = bcc,
                 Transport    = transport,
                 SmtpConfigId = smtpConfigId,
             });

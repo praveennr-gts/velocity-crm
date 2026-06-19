@@ -11,6 +11,8 @@ public record EmailOutbox(
     string      Subject,
     string      BodyHtml,
     string?     BodyText,
+    string[]    Cc,
+    string[]    Bcc,
     string      Transport,
     int?        SmtpConfigId,
     string      Status,
@@ -27,16 +29,18 @@ public record EmailOutbox(
 public interface IEmailOutboxRepository
 {
     Task<EmailOutbox> EnqueueAsync(
-        Guid    orgId,
-        Guid    agentId,
-        Guid?   contactId,
-        string  toAddress,
-        string  replyTo,
-        string  subject,
-        string  bodyHtml,
-        string? bodyText,
-        string  transport,
-        int?    smtpConfigId);
+        Guid     orgId,
+        Guid     agentId,
+        Guid?    contactId,
+        string   toAddress,
+        string   replyTo,
+        string   subject,
+        string   bodyHtml,
+        string?  bodyText,
+        string[] cc,
+        string[] bcc,
+        string   transport,
+        int?     smtpConfigId);
 
     Task<(IEnumerable<EmailOutbox> Items, int Total)> ListAsync(
         Guid    orgId,

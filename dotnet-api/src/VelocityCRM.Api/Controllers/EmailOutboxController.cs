@@ -21,7 +21,7 @@ public class EmailOutboxController(IEmailOutboxRepository outbox, DbConnectionFa
     {
         if (!ModelState.IsValid) return BadRequest(ModelState);
 
-        var transport = req.Transport?.ToLowerInvariant() ?? "smtp";
+        var transport = req.Transport?.ToLowerInvariant() ?? "sendgrid";
         if (!ValidTransports.Contains(transport))
             return BadRequest(new { error = $"Invalid transport '{transport}'. Must be 'sendgrid' or 'smtp'." });
 
@@ -52,6 +52,8 @@ public class EmailOutboxController(IEmailOutboxRepository outbox, DbConnectionFa
             subject:      req.Subject,
             bodyHtml:     req.BodyHtml,
             bodyText:     req.BodyText,
+            cc:           req.Cc  ?? [],
+            bcc:          req.Bcc ?? [],
             transport:    transport,
             smtpConfigId: null);
 

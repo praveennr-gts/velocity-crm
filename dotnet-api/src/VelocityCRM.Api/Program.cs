@@ -33,6 +33,11 @@ DefaultTypeMap.MatchNamesWithUnderscores = true;
 SqlMapper.AddTypeHandler(new DateOnlyHandler());
 SqlMapper.AddTypeHandler(new NullableDateOnlyHandler());
 
+// Dapper doesn't map PostgreSQL text[] → string[] automatically via the
+// generic reader path. Register a handler so RETURNING * on email_outbox
+// (cc, bcc columns) maps correctly.
+SqlMapper.AddTypeHandler(new StringArrayHandler());
+
 // ─── Migrate-only mode ────────────────────────────────────────────────────────
 // Used by deploy scripts: dotnet VelocityCRM.Api.dll --migrate-only
 if (args.Contains("--migrate-only"))
@@ -252,4 +257,11 @@ class NullableDateOnlyHandler : SqlMapper.TypeHandler<DateOnly?>
         => p.Value = v.HasValue ? v.Value.ToDateTime(TimeOnly.MinValue) : DBNull.Value;
     public override DateOnly? Parse(object v)
         => v == null || v == DBNull.Value ? null : v is DateOnly nd ? nd : DateOnly.FromDateTime(Convert.ToDateTime(v));
+}
+class StringArrayHandler : SqlMapper.TypeHandler<string[]>
+{
+    public override void SetValue(System.Data.IDbDataParameter p, string[]? v)
+        => p.Value = v ?? Array.Empty<string>();
+    public override string[] Parse(object v)
+        => v is string[] arr ? arr : Array.Empty<string>();
 }
