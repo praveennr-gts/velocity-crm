@@ -78,6 +78,13 @@ server-side.
     so the backend default wins — confirm which it should be.
   - **Is the .NET email API reachable via the dev tunnel?** (`/dotnet-api/api/email/*`)
     Needed to test even the queued path locally.
+  - **Email signature persistence:** the composer inserts an editable signature
+    (SignatureEditor), stored in `localStorage` today. Add a per-agent signature
+    field (agent profile or a `GET/PUT /api/email/signature`) so it follows the
+    agent across devices. Frontend reads/writes `lib/crm/emailSignature` — swap
+    its storage for the endpoint when ready.
+  - **Attachments:** composer has no attach UI yet (deferred) — `POST /email/send`
+    + `email_outbox` have no attachment field. Needed before attachments ship.
 
 ## 4. Durable provider reconnect (prod OAuth)  ·  LARGER + external dep
 Today the Google token is short-lived in the browser → re-consent on expiry.
