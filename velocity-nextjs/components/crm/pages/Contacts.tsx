@@ -1234,6 +1234,7 @@ export default function Contacts() {
   // delete delta is wired (docs/RECYCLE_BIN.md "UNIFIED model").
   const [googleDelCount, setGoogleDelCount] = useState<number | null>(null);
   const [purgeConfirm, setPurgeConfirm] = useState<string[] | null>(null);
+  const [restoreConfirm, setRestoreConfirm] = useState<string[] | null>(null);
   // Recycle Bin actions. In preview (no backend) they update the local list; with
   // the backend they hit restore / permanent-delete and re-join sync on restore.
   const restoreFromBin = (ids: string[]) => {
@@ -1253,7 +1254,8 @@ export default function Contacts() {
       refresh();
       bumpBinCount();
       setToastMsg(ids.length + ' restored');
-      exitBin();
+      // Stay in the bin after restoring — the row slides out (FLIP) and the
+      // user can keep restoring/managing. (Was exitBin() — too disruptive.)
     });
   };
   const purgeFromBin = (ids: string[]) => {
@@ -2034,7 +2036,7 @@ export default function Contacts() {
           onBulkApplyTags={bulkApplyTags}
           onBulkReplaceTags={bulkReplaceTags}
           binMode={binMode}
-          onRestore={() => restoreFromBin(Array.from(sel))}
+          onRestore={() => { const ids = Array.from(sel); if (ids.length > 1) setRestoreConfirm(ids); else restoreFromBin(ids); }}
           onPurge={() => setPurgeConfirm(Array.from(sel))}
         />
       )}
@@ -2057,6 +2059,34 @@ export default function Contacts() {
       {toastMsg && <Toast msg={toastMsg} onDone={() => setToastMsg(null)} />}
 
       {/* Recycle Bin: Delete-forever confirm (irreversible). */}
+      {restoreConfirm && (
+        // Standard modal shell — purple header (non-destructive). Bulk restore
+        // only (>1); single per-row restore is direct (no confirm).
+        <div style={{ position: 'fixed', inset: 0, zIndex: 2100, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', background: 'rgba(0,0,0,.35)', paddingTop: 'max(16px, calc(50vh - 160px))' }} onClick={() => setRestoreConfirm(null)}>
+          <div onClick={(e) => e.stopPropagation()} style={{ width: 400, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', overflow: 'hidden', fontFamily: "'Open Sans',sans-serif" }}>
+            <div style={{ background: 'var(--primary)', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8, borderRadius: '12px 12px 0 0', WebkitFontSmoothing: 'antialiased' }}>
+              <Ic name="RotateCcw" size={16} style={{ color: '#fff' }} />
+              <span style={{ fontSize: 13, fontWeight: 700, color: '#fff', letterSpacing: '.5px', textTransform: 'uppercase' }}>Restore Contacts</span>
+              <div style={{ marginLeft: 'auto', cursor: 'pointer', color: 'rgba(255,255,255,.85)', display: 'flex', borderRadius: 4, padding: 2, transition: 'all .15s' }}
+                onMouseEnter={(e) => { e.currentTarget.style.color = '#fff'; e.currentTarget.style.background = 'rgba(255,255,255,.15)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,.85)'; e.currentTarget.style.background = 'transparent'; }}
+                onClick={() => setRestoreConfirm(null)}><Ic name="X" size={15} /></div>
+            </div>
+            <div style={{ padding: '22px 24px', textAlign: 'center' }}>
+              <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>Restore these {restoreConfirm.length} Contacts?</div>
+              <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>They&rsquo;ll be moved back to your active contacts.</div>
+            </div>
+            <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+              <button onClick={() => setRestoreConfirm(null)} style={{ height: 32, width: 72, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--danger)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--danger)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; }}>No</button>
+              <button onClick={() => { const ids = restoreConfirm; setRestoreConfirm(null); restoreFromBin(ids); }} style={{ height: 32, width: 72, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; }}>Yes</button>
+            </div>
+          </div>
+        </div>
+      )}
       {purgeConfirm && (
         // Standard modal shell (matches DeleteContactModal / ConfirmModal): red
         // header (destructive) + centered body + #eef1f6 footer with No / Yes.
