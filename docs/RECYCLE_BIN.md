@@ -75,6 +75,26 @@ it's easy to change. Log how many were purged.
   avatar / name / email / "Deleted N days ago" and are NOT clickable into edit.
 - Excludes nothing new from sync (already excluded via `isNull(deleted_at)`).
 
+### Delete-modal copy (recycle-bin aware)
+All delete confirmations were reworded away from "Permanently Delete …" since a
+delete now goes to the bin (recoverable 30 days):
+- `DeleteContactModal` (single / group-member / whole-group / transfer-primary)
+  → "Move … to the Recycle Bin?" + "restore for 30 days, then permanently deleted".
+- `DeleteContactsModal` (**bulk** select-and-delete) → same treatment.
+- The "Also Delete in {provider}" tip clarifies the contact always goes to the
+  CRM bin; the checkbox governs the **provider** side only (checked = delete in
+  the provider too; unchecked = kept in the provider, only Dismissed).
+- NOT changed — `SyncBoard`'s "Delete from {provider}" is a real provider-side
+  hard delete from the Synced rail ("This Cannot Be Undone"), not a CRM bin move.
+
+### Related fix — "Created" date in Last Action
+Binned/synced contacts were showing "— Created" with no date. `contactFromApi`
+mapped `created` from `addedDate` only (null for synced/imported contacts); it now
+falls back to the row's `createdAt` (always set, sliced to `YYYY-MM-DD`). The bin's
+**Auto Delete** column likewise derives from `deletedAt + 30 days`, so once
+`GET /contacts/trash` returns real `deletedAt`/`deletedSource`, both columns
+populate from server truth.
+
 ## UNIFIED model (decided 2026-06-18) — provider-deletes go to the bin too
 
 Product decision: there is **one** "deleted contacts" place — the Recycle Bin. A
