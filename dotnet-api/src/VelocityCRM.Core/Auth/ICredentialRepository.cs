@@ -24,10 +24,12 @@ public interface ICredentialRepository
     Task ActivateByEmailVerificationAsync(Guid appUserId);
 }
 
+public record ServiceAreaItem(string Id, string Name);
+
 public record RegisterData(
     string FirstName,
     string LastName,
     string Email,
     string? Phone,
-    string? ServiceArea,
+    IReadOnlyList<ServiceAreaItem> ServiceAreas,
     string PasswordHash);

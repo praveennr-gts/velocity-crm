@@ -25,7 +25,7 @@ public interface IAuthService
     /// Self-registration: creates a new solo org + app_user, sends a verification email.
     /// Always returns silently even if the email is already registered (no enumeration).
     /// </summary>
-    Task RegisterAsync(string name, string email, string? phone, string? serviceArea, string password);
+    Task RegisterAsync(string name, string email, string? phone, IReadOnlyList<ServiceAreaItem>? serviceAreas, string password);
 
     /// <summary>
     /// Consume an email verification token and activate the account.

@@ -145,15 +145,14 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
         var appUserId = await conn.QuerySingleAsync<Guid>(
             """
             INSERT INTO public.app_user
-                (org_id, first_name, last_name, email, phone, primary_service_area,
+                (org_id, first_name, last_name, email, phone,
                  role, status, crm_enabled, authorize_login_as, authentication_token)
             VALUES
-                (@OrgId, @FirstName, @LastName, @Email, @Phone, @ServiceArea,
+                (@OrgId, @FirstName, @LastName, @Email, @Phone,
                  'agent', 'pending_verification', false, false, gen_random_uuid())
             RETURNING id
             """,
-            new { OrgId = orgId, data.FirstName, data.LastName, data.Email,
-                  data.Phone, ServiceArea = data.ServiceArea },
+            new { OrgId = orgId, data.FirstName, data.LastName, data.Email, data.Phone },
             tx);
 
         // 3. Create the credential (inactive until email is verified).
@@ -164,6 +163,19 @@ public class CredentialRepository(DbConnectionFactory db) : ICredentialRepositor
             """,
             new { AppUserId = appUserId, data.Email, data.PasswordHash },
             tx);
+
+        // 4. Insert service areas.
+        foreach (var area in data.ServiceAreas)
+        {
+            await conn.ExecuteAsync(
+                """
+                INSERT INTO public.agent_service_areas (app_user_id, location_id, location_name)
+                VALUES (@AppUserId, @LocationId, @LocationName)
+                ON CONFLICT (app_user_id, location_id) DO NOTHING
+                """,
+                new { AppUserId = appUserId, LocationId = area.Id, LocationName = area.Name },
+                tx);
+        }
 
         tx.Commit();
         return appUserId;

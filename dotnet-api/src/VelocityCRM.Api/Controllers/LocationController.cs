@@ -97,6 +97,7 @@ public class LocationController(
     /// Response matches: { cities, states, counties, neighborhoods, zipcode, regions, addresses, listingId, agents? }
     /// </summary>
     [HttpGet("suggest")]
+    [AllowAnonymous]
     public async Task<IActionResult> Suggest(
         [FromQuery] string  keyword,
         [FromQuery] bool    includeAgent   = false,

@@ -216,7 +216,7 @@ public class AuthService(
         return await IssueTokenPairAsync(appUser, ipAddress, userAgent);
     }
 
-    public async Task RegisterAsync(string name, string email, string? phone, string? serviceArea, string password)
+    public async Task RegisterAsync(string name, string email, string? phone, IReadOnlyList<ServiceAreaItem>? serviceAreas, string password)
     {
         // Silent return if email is already registered — no account enumeration.
         var (existing, _) = await credentialRepo.FindByEmailAsync(email);
@@ -229,7 +229,7 @@ public class AuthService(
         var passwordHash = BCrypt.Net.BCrypt.EnhancedHashPassword(password, 12);
         var appUserId    = await credentialRepo.RegisterAppUserAsync(new RegisterData(
             firstName, lastName, email, phone?.Trim() is { Length: > 0 } p ? p : null,
-            serviceArea?.Trim() is { Length: > 0 } sa ? sa : null, passwordHash));
+            serviceAreas ?? [], passwordHash));
 
         var rawToken  = tokenService.GenerateOpaqueToken();
         var expiresAt = DateTime.UtcNow.Add(options.VerificationTokenLifetime);

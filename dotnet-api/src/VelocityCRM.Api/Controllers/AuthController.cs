@@ -183,7 +183,7 @@ public class AuthController(IAuthService authService) : ControllerBase
         if (string.IsNullOrWhiteSpace(req.Password) || req.Password.Length < 8)
             return BadRequest(new { error = "Password must be at least 8 characters." });
 
-        await authService.RegisterAsync(req.Name, req.Email, req.Phone, req.ServiceArea, req.Password);
+        await authService.RegisterAsync(req.Name, req.Email, req.Phone, req.ServiceAreas, req.Password);
         return Ok(new { message = "Check your email to verify your account." });
     }
 
@@ -421,7 +421,7 @@ public class AuthController(IAuthService authService) : ControllerBase
     }
 }
 
-public record RegisterRequest(string Name, string Email, string? Phone, string? ServiceArea, string Password);
+public record RegisterRequest(string Name, string Email, string? Phone, IReadOnlyList<ServiceAreaItem>? ServiceAreas, string Password);
 public record VerifyEmailRequest(string Token);
 public record ResendVerificationRequest(string Email);
 public record LoginRequest(string Email, string Password);

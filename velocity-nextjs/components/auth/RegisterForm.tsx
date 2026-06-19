@@ -1,22 +1,19 @@
 "use client";
 
 // ── Register form ────────────────────────────────────────────────────────────
-// Fields adapted from the legacy CityHomes register screen: Name, Email, Phone
-// (optional), Primary Service Area (autocomplete), Create Password, Confirm
-// Password. Styled to match the sign-in form (NextUI bordered inputs, h-12
-// submit). Validation is client-side only; the submit is STUBBED — there is no
-// public registration endpoint yet (see TODO). On success it shows a
-// confirmation state, mirroring the password-reset "check your email" pattern.
+// Fields: Name, Email, Phone (optional), Service Areas (multi-select),
+// Create Password, Confirm Password. On submit, POSTs to the .NET register
+// endpoint and shows a "check your email" confirmation state.
 
 import React from "react";
 import { Input } from "@nextui-org/input";
 import { Button } from "@nextui-org/button";
 import { EyeIcon, EyeSlashIcon } from "@heroicons/react/20/solid";
-import ServiceAreaInput from "./ServiceAreaInput";
+import ServiceAreaInput, { type ServiceAreaItem } from "./ServiceAreaInput";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-type FieldErrors = Partial<Record<"name" | "email" | "serviceArea" | "password" | "confirm", string>>;
+type FieldErrors = Partial<Record<"name" | "email" | "serviceAreas" | "password" | "confirm", string>>;
 
 function RevealButton({ visible, onToggle }: { visible: boolean; onToggle: () => void }) {
 	return (
@@ -36,18 +33,18 @@ export default function RegisterForm({ onSwitchToLogin }: { onSwitchToLogin?: ()
 	const [name, setName]               = React.useState("");
 	const [email, setEmail]             = React.useState("");
 	const [phone, setPhone]             = React.useState("");
-	const [serviceArea, setServiceArea] = React.useState("");
+	const [serviceAreas, setServiceAreas] = React.useState<ServiceAreaItem[]>([]);
 	const [password, setPassword]       = React.useState("");
 	const [confirm, setConfirm]         = React.useState("");
 
 	const [showPw, setShowPw]           = React.useState(false);
 	const [showConfirm, setShowConfirm] = React.useState(false);
 
-	const [errors, setErrors]       = React.useState<FieldErrors>({});
-	const [formError, setFormError] = React.useState<string | null>(null);
-	const [submitted, setSubmitted] = React.useState(false);
+	const [errors, setErrors]           = React.useState<FieldErrors>({});
+	const [formError, setFormError]     = React.useState<string | null>(null);
+	const [submitted, setSubmitted]     = React.useState(false);
+	const [submitting, setSubmitting]   = React.useState(false);
 
-	// Clear a single field's error as the user corrects it.
 	const clearFieldError = (field: keyof FieldErrors) =>
 		setErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
 
@@ -56,7 +53,7 @@ export default function RegisterForm({ onSwitchToLogin }: { onSwitchToLogin?: ()
 		if (!name.trim()) next.name = "Please enter your name.";
 		if (!email.trim()) next.email = "Please enter your email address.";
 		else if (!EMAIL_RE.test(email.trim())) next.email = "Enter a valid email address.";
-		if (!serviceArea.trim()) next.serviceArea = "Please enter your primary service area.";
+		if (serviceAreas.length === 0) next.serviceAreas = "Please select at least one service area.";
 		if (!password) next.password = "Create a password.";
 		else if (password.length < 8) next.password = "Password must be at least 8 characters.";
 		if (!confirm) next.confirm = "Please confirm your password.";
@@ -64,7 +61,7 @@ export default function RegisterForm({ onSwitchToLogin }: { onSwitchToLogin?: ()
 		return next;
 	};
 
-	const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+	const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
 		e.preventDefault();
 		const next = validate();
 		setErrors(next);
@@ -73,20 +70,33 @@ export default function RegisterForm({ onSwitchToLogin }: { onSwitchToLogin?: ()
 			return;
 		}
 		setFormError(null);
+		setSubmitting(true);
 
-		// TODO: call the real registration endpoint once the backend exposes one:
-		//   await fetch("/api/auth/register", { method: "POST", body: JSON.stringify(payload) })
-		// The endpoint should create an app_user with status="pending_verification"
-		// and send a verification email. A `service_area` column is also still
-		// pending (see plan notes). Until then this is a UI-only stub.
-		// eslint-disable-next-line no-console
-		console.info("[register] (stub) would POST /api/auth/register", {
-			name: name.trim(),
-			email: email.trim(),
-			phone: phone.trim() || null,
-			serviceArea: serviceArea.trim(),
-		});
-		setSubmitted(true);
+		try {
+			const res = await fetch("/dotnet-api/api/auth/register", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					name: name.trim(),
+					email: email.trim(),
+					phone: phone.trim() || null,
+					// Map {id, label} → {id, name} for the backend contract.
+					serviceAreas: serviceAreas.map((a) => ({ id: a.id, name: a.label })),
+					password,
+				}),
+			});
+			if (!res.ok) {
+				let msg = "Something went wrong. Please try again.";
+				try { const data = await res.json(); if (data?.error) msg = data.error; } catch { /* non-JSON */ }
+				setFormError(msg);
+				setSubmitting(false);
+				return;
+			}
+			setSubmitted(true);
+		} catch {
+			setFormError("Couldn't reach the server. Please check your connection and try again.");
+			setSubmitting(false);
+		}
 	};
 
 	if (submitted) {
@@ -163,10 +173,10 @@ export default function RegisterForm({ onSwitchToLogin }: { onSwitchToLogin?: ()
 
 			<div className="mb-4">
 				<ServiceAreaInput
-					value={serviceArea}
-					onValueChange={(v) => { setServiceArea(v); clearFieldError("serviceArea"); }}
-					isInvalid={!!errors.serviceArea}
-					errorMessage={errors.serviceArea}
+					value={serviceAreas}
+					onValueChange={(v) => { setServiceAreas(v); clearFieldError("serviceAreas"); }}
+					isInvalid={!!errors.serviceAreas}
+					errorMessage={errors.serviceAreas}
 				/>
 			</div>
 
@@ -208,10 +218,9 @@ export default function RegisterForm({ onSwitchToLogin }: { onSwitchToLogin?: ()
 				/>
 			</div>
 
-			<Button radius="sm" type="submit" variant="solid" color="primary" fullWidth className="h-12">
-				Sign Up
+			<Button radius="sm" type="submit" variant="solid" color="primary" fullWidth className="h-12" isLoading={submitting}>
+				{submitting ? "Creating account…" : "Sign Up"}
 			</Button>
-			{/* Form-level live region for the summary message; per-field errors render inline above. */}
 			<p role="alert" aria-live="assertive" className="min-h-[20px] mt-3 text-crm-danger text-13 text-center">
 				{formError}
 			</p>
