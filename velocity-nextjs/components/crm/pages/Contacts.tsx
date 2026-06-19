@@ -60,7 +60,7 @@ import { StatusCell, MultiCell, SourceCell } from '@/components/crm/cells';
 import { StatusFilter, MultiFilter, SearchBox, type SbContact, type SearchResult } from '@/components/crm/filters';
 import ActivityModal from '@/components/crm/modals/ActivityModal';
 import ContactForm, { type ContactFormResult } from '@/components/crm/modals/ContactForm';
-import EmailComposer, { type EmailActivityRecord } from '@/components/crm/modals/EmailComposer';
+import EmailComposer from '@/components/crm/modals/EmailComposer';
 import SyncBoard, { SYNC_MODES, type SyncContact } from '@/components/crm/SyncBoard';
 import DeleteContactModal, { type DeleteResult, type DcContact } from '@/components/crm/modals/DeleteContactModal';
 import ContactsBulkBar from '@/components/crm/ContactsBulkBar';
@@ -1942,15 +1942,6 @@ export default function Contacts() {
         <EmailComposer
           contact={emailModal.contact as { id: string; name: string; email?: string }}
           onClose={() => setEmailModal(null)}
-          onLog={async (rec: EmailActivityRecord) => {
-            setExtraActivities((p) => [rec as unknown as ActivityRow, ...p]);
-            setToastMsg('Email sent — logged');
-            try {
-              await vApi.createActivity(rec as unknown as ActivityRow);
-              setExtraActivities((p) => p.filter((a) => a.id !== rec.id));
-              refresh();
-            } catch (e) { setToastMsg('Email save failed: ' + (e instanceof Error ? e.message : '')); }
-          }}
         />
       )}
       {actModal && (

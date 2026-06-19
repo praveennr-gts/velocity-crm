@@ -12,7 +12,7 @@ import WebsiteLeadsSection, { type Lead } from '@/components/crm/dashboard/Websi
 import ActivityModal, { type ActivityRecord } from '@/components/crm/modals/ActivityModal';
 import ConfirmModal from '@/components/crm/modals/ConfirmModal';
 import ContactForm, { type ContactFormResult } from '@/components/crm/modals/ContactForm';
-import EmailComposer, { type EmailActivityRecord } from '@/components/crm/modals/EmailComposer';
+import EmailComposer from '@/components/crm/modals/EmailComposer';
 import { TYPES } from '@/lib/crm/constants';
 import { vApi } from '@/lib/crm/client';
 import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_LEADS, SEED_INBOX, isDemoMode, mergeActivityMaps } from '@/lib/crm/seedData';
@@ -522,17 +522,6 @@ export default function Dashboard() {
         <EmailComposer
           contact={emailModal.contact as { id: string; name: string; email?: string }}
           onClose={() => setEmailModal(null)}
-          onLog={async (rec: EmailActivityRecord) => {
-            // Optimistic UI: push into extraActivities so the rows
-            // appear immediately. Then persist + refresh.
-            setExtraActivities((p) => [rec as unknown as ActivityRecord, ...p]);
-            setToastMsg('Email sent — logged');
-            try {
-              await vApi.createActivity(rec as ActivityRecord);
-              setExtraActivities((p) => p.filter((a) => a.id !== rec.id));
-              refresh();
-            } catch (e) { setToastMsg('Email save failed: ' + (e instanceof Error ? e.message : '')); }
-          }}
         />
       )}
       {actModal && (

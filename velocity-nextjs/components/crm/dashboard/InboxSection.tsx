@@ -50,7 +50,7 @@ import { TXT, TXTSUB, TXTNAME } from '@/lib/crm/constants';
 import { splitInboxDateTime } from '@/lib/crm/helpers';
 import { DB_TH, DB_TD, DB_BC, ModuleCard, OverflowCell } from './primitives';
 import type { ContactRow, ActivityRow, ActivityMap } from './ScheduleSection';
-import EmailComposer, { type EmailActivityRecord } from '../modals/EmailComposer';
+import EmailComposer from '../modals/EmailComposer';
 import { getEmailProvider } from '@/lib/crm/providerClient';
 import ActivityModal, { type ActivityRecord } from '../modals/ActivityModal';
 
@@ -496,7 +496,6 @@ export default function InboxSection({
           origDate={actModal.origItem.dt}
           origBody={actModal.origItem.snippet}
           onClose={() => setActModal(null)}
-          onLog={(rec: EmailActivityRecord) => handleActivityLog(rec as unknown as ActivityRecord)}
         />
       )}
       {actModal && actModal.action !== 'email' && (

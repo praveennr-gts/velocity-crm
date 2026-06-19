@@ -28,27 +28,6 @@ import { vDotnetApi } from '@/lib/crm/client';
 import { newEmailBodyHtml } from '@/lib/crm/emailSignature';
 import SignatureEditor from './SignatureEditor';
 
-// Kept exported for callers that import the type (their onLog handlers); the
-// composer no longer emits it (server logs the activity on delivery).
-export interface EmailActivityRecord {
-  id: string;
-  cid: string;
-  personId: null;
-  n: string;
-  d: string;
-  dt: string;
-  t: 'Email';
-  sub: 'Sent';
-  status: 'completed';
-  l: '';
-  subject: string;
-  m: string;
-  invitees?: Array<{ email: string; name?: string; source?: string }>;
-  externalId?: string;
-  source?: 'gmail' | 'outlook';
-  direction?: 'outbound';
-}
-
 interface DcPerson { id: string; name?: string; email?: string; role?: string }
 
 export interface EmailComposerProps {
@@ -60,7 +39,6 @@ export interface EmailComposerProps {
   origDate?: string;
   origBody?: string;
   onClose: () => void;
-  onLog?: (rec: EmailActivityRecord) => void;
 }
 
 const STAR_IC = <svg width="12" height="12" viewBox="0 0 24 24" fill="#F4BD58" stroke="none" style={{ flexShrink: 0 }}><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>;
