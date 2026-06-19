@@ -821,8 +821,7 @@ function ListingDetailOverlay({ listing, imgIdx, onClose, contact, onLogActivity
       </div>
 
       {emailOpen && (
-        <EmailComposer contact={contact as { id: string; name: string; email?: string }} onClose={() => setEmailOpen(false)}
-          onLog={(rec) => { onLogActivity?.(rec as unknown as ActivityRow & { cid: string }); setEmailOpen(false); }} />
+        <EmailComposer contact={contact as { id: string; name: string; email?: string }} onClose={() => setEmailOpen(false)} />
       )}
       {actModal && (
         <ActivityModal contact={contact as { id: string; name: string }} action={actModal.action} zIndex={1100}

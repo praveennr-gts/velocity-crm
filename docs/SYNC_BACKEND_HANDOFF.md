@@ -66,7 +66,7 @@ The provider files (`config.js`, `gmail.js`, `outlook.js`, `email-provider.js`) 
 - `From: Velocity CRM <crm@suite.gabriels.ai>`, `Reply-To: {agent.email}`. SPF/DKIM/DMARC setup required on `suite.gabriels.ai` before go-live.
 - Sent emails appear in the **CRM outbox UI only** — not in the agent's Gmail Sent folder. UI must communicate this clearly.
 - Activity is logged on **confirmed delivery** (SendGrid webhook `delivered` event), not at enqueue time.
-- Full spec: [Email Send & Outbox](team/mike-email-send-outbox.md)
+- Full spec: [Email Send & Outbox](team/mike-email-send-outbox.md) — frontend wiring is DONE on this branch (composer → `/api/email/send`, Outbox UI, cancel). Remaining gaps (cc/bcc, transport default, signature persistence, attachments) tracked in `docs/BACKEND_PUNCHLIST.md` #3.
 
 ---
 

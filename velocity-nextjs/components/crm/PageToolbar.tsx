@@ -14,8 +14,12 @@ export default function PageToolbar({ title }: { title: string }) {
   // the page title ("Contacts").
   let label = title;
   if (pathname === '/contacts') {
-    const view = new URLSearchParams(search).get('view');
-    label = view === 'active-clients' ? 'Active Clients' : view === 'sync' ? 'Sync Contacts' : title;
+    const sp = new URLSearchParams(search);
+    const view = sp.get('view');
+    label = sp.get('bin') === '1' ? 'Recycle Bin'
+      : view === 'active-clients' ? 'Active Clients'
+      : view === 'sync' ? 'Sync Contacts'
+      : title;
   }
   const today = new Date().toLocaleDateString('en-US', {
     weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',

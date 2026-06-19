@@ -34,6 +34,8 @@ export interface ContactSyncResult {
   pushAuthFailed: boolean; // provider create failed auth (401 / not authenticated) — pushes silently weren't reaching the provider
   truncated: boolean;     // provider pull hit the page cap — more contacts will sync on the next pass
   pendingPush: number;    // CRM contacts that WOULD be created but were skipped pending opt-in
+  providerRemoved: number; // contacts NEWLY flagged providerRemovedAt this run (§9) — toast "Deleted" count
+  providerRemovedCleared: number; // flags CLEARED this run (self-heal / false-positive retraction) — refresh only
 }
 
 // One-time opt-in to push CRM contacts INTO the user's provider account. Until
@@ -124,9 +126,11 @@ function normPhone(v: unknown): string | null {
 // case-insensitive.
 function syncedFieldsEqual(crm: AnyContact, prov: AnyContact): boolean {
   const s = (v: unknown) => (v == null ? '' : String(v).trim());
+  const sl = (v: unknown) => s(v).toLowerCase();              // text, case-insensitive
+  const url = (v: unknown) => sl(v).replace(/\/+$/, '');      // ignore trailing slash on URLs
   return (
     s(crm.name) === s(prov.name) &&
-    s(crm.email).toLowerCase() === s(prov.email).toLowerCase() &&
+    sl(crm.email) === sl(prov.email) &&
     s(crm.company) === s(prov.company) &&
     s(crm.title) === s(prov.title) &&
     normPhone(crm.phone1) === normPhone(prov.phone1) &&
@@ -136,8 +140,37 @@ function syncedFieldsEqual(crm: AnyContact, prov: AnyContact): boolean {
     // is actually present — a type label on a phone-less contact is meaningless
     // and could differ by stored default, which would ping-pong.
     (!normPhone(crm.phone1) || s(crm.phone1Type) === s(prov.phone1Type)) &&
-    (!normPhone(crm.phone2) || s(crm.phone2Type) === s(prov.phone2Type))
+    (!normPhone(crm.phone2) || s(crm.phone2Type) === s(prov.phone2Type)) &&
+    // Address (structured), birthday (YYYY-MM-DD), and social URL + its type
+    // round-trip through the provider, so they sync two-way too. Compared
+    // case-insensitively (and URL trailing-slash-insensitively) so faithful
+    // round-trips don't read as a change.
+    sl(crm.address) === sl(prov.address) &&
+    sl(crm.city) === sl(prov.city) &&
+    sl(crm.state) === sl(prov.state) &&
+    s(crm.zip) === s(prov.zip) &&
+    sl(crm.country) === sl(prov.country) &&
+    s(crm.birthday) === s(prov.birthday) &&
+    url(crm.social) === url(prov.social) &&
+    (!s(crm.social) || sl(crm.socialType) === sl(prov.socialType))
   );
+}
+
+// The full set of fields that sync two-way, read off any contact-shaped object
+// (CRM contact, provider-pulled contact, or a Linkable). Both sides use the
+// same field names, so one mapper serves pull, push, and create.
+function syncFields(c: AnyContact): Record<string, unknown> {
+  return {
+    name: (c.name as string) ?? null,
+    email: (c.email as string) ?? null,
+    phone1: (c.phone1 as string) ?? null, phone1Type: c.phone1Type,
+    phone2: (c.phone2 as string) ?? null, phone2Type: c.phone2Type,
+    company: (c.company as string) ?? null, title: (c.title as string) ?? null,
+    address: (c.address as string) ?? null, city: (c.city as string) ?? null,
+    state: (c.state as string) ?? null, zip: (c.zip as string) ?? null, country: (c.country as string) ?? null,
+    birthday: (c.birthday as string) ?? null,
+    social: (c.social as string) ?? null, socialType: c.socialType,
+  };
 }
 
 /**
@@ -173,11 +206,15 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   // Committed to an actual sync now → announce it to the global status pill.
   emitSync({ phase: 'start', source: 'contacts', quiet });
 
-  // syncToken — read + store (full pull regardless; token kept for future use
-  // and for §9 deletion deltas if present).
-  let storedSyncToken: string | undefined;
-  try { const t = await vApi.getSyncToken(providerKey); storedSyncToken = t?.data?.syncToken ?? undefined; } catch { /* full pull */ }
-
+  // We deliberately do a FULL pull — we do NOT pass the stored syncToken back to
+  // fetchContacts (incremental is a future backend item; see SYNC_BACKEND_HANDOFF
+  // 3b). This is load-bearing for §9 below: because the pull is complete, a linked
+  // contact MISSING from it ⇒ deleted at the provider. We still capture+store the
+  // fresh token for the backend's future use, but a stored token does NOT mean we
+  // pulled incrementally — gating §9 on its mere presence is what previously made
+  // provider-side deletes undetectable after the first sync. If this ever DOES go
+  // incremental, set pulledIncrementally=true so §9 uses the explicit delete delta.
+  const pulledIncrementally = false;
   let res: { contacts?: AnyContact[]; deleted?: string[]; syncToken?: string; truncated?: boolean };
   try { res = await ep.fetchContacts({ pageSize: 100 }); }
   catch (e) { console.error('[contactSync] pull failed', e); emitSync({ phase: 'error', source: 'contacts', quiet }); return null; }
@@ -189,16 +226,45 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   // empty), so the reconcile can never push demo/seed contacts to the provider.
   const crmContacts = await fetchAllCrmContacts();
 
-  // §9 removed-at-provider — only when a syncToken delta actually reports
-  // deletions (a full pull reports none).
+  // §9 removed-at-provider — NON-DESTRUCTIVE (sets `providerRemovedAt`, surfaced
+  // as a clearable badge/button; never auto-deletes — the agent decides).
+  //
+  // SET only when the provider EXPLICITLY reports a delete via the syncToken delta
+  // (Google returns the contact with metadata.deleted === true → `deletedRns`).
+  // We do NOT infer deletes from absence in a full pull: `people/me/connections`
+  // does not return every linked contact (notably Google "Other contacts"), so an
+  // absence check flags legitimately-present contacts en masse — a serious false
+  // positive. The explicit delta requires the incremental sync path (see
+  // SYNC_BACKEND_HANDOFF 3b); until that's wired, no new flags are set here.
+  //
+  // On a complete (non-truncated) full pull we still CLEAR the flag for any
+  // contact that IS present — the normal self-heal, which also auto-retracts the
+  // earlier absence-based false positives. `providerRemoved` counts only SETs (the
+  // toast's "Deleted" count); clears are counted separately for refresh only.
   const deletedRns = new Set<string>((res?.deleted || []) as string[]);
-  if (storedSyncToken && deletedRns.size) {
+  const explicitDeletes = pulledIncrementally && deletedRns.size > 0;
+  const completePull = !pulledIncrementally && !truncated;
+  const pulledRns = new Set<string>();
+  if (completePull) pulled.forEach((p) => { const r = p.resourceName as string | undefined; if (r) pulledRns.add(r); });
+  let providerRemoved = 0, providerRemovedCleared = 0;
+  if (explicitDeletes || completePull) {
     for (const c of crmContacts) {
-      if (c.providerRemovedAt) continue;
-      const ownRn = c.resourceName as string | undefined;
-      const subHit = ((c.people as AnyContact[] | undefined) || []).some((pp) => { const r = pp.resourceName as string | undefined; return !!r && deletedRns.has(r); });
-      if ((ownRn && deletedRns.has(ownRn)) || subHit) {
-        try { await vApi.updateContact(c.id as string, { providerRemovedAt: new Date().toISOString() }); } catch (e) { console.error('[contactSync] removed-flag failed', e); }
+      const rns: string[] = [];
+      const ownRn = c.resourceName as string | undefined; if (ownRn) rns.push(ownRn);
+      for (const pp of ((c.people as AnyContact[] | undefined) || [])) { const r = pp.resourceName as string | undefined; if (r) rns.push(r); }
+      if (!rns.length) continue; // never linked → not a provider-delete candidate
+      const explicitlyGone = explicitDeletes && rns.some((r) => deletedRns.has(r));
+      const present = completePull && rns.some((r) => pulledRns.has(r));
+      // When we have NO explicit-delete signal (incremental not wired yet), no
+      // existing flag can be trusted — they could only have come from the old
+      // absence-based logic — so clear ALL of them on a complete pull. Once the
+      // explicit delta IS available, clear only flags whose contact reappeared
+      // (true self-heal) and leave genuine explicit-deletes flagged.
+      const shouldClear = c.providerRemovedAt && (present || (completePull && !pulledIncrementally));
+      if (explicitlyGone && !c.providerRemovedAt) {
+        try { await vApi.updateContact(c.id as string, { providerRemovedAt: new Date().toISOString() }); providerRemoved++; } catch (e) { console.error('[contactSync] removed-flag set failed', e); }
+      } else if (shouldClear) {
+        try { await vApi.updateContact(c.id as string, { providerRemovedAt: null }); providerRemovedCleared++; } catch (e) { console.error('[contactSync] removed-flag clear failed', e); }
       }
     }
   }
@@ -212,37 +278,42 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   // Editing an already-linked contact is two-way by design and NOT gated by the
   // create opt-in. We only act when the synced fields actually DIFFER (phone-
   // normalized), so identical-but-reformatted data never ping-pongs.
-  const crmByRn = new Map<string, AnyContact>();
-  crmContacts.forEach((c) => { const r = c.resourceName as string | undefined; if (r) crmByRn.set(r, c); });
+  // Map provider resourceName → the CRM record it's linked to. Sub-people each
+  // get their OWN Google contact (own resourceName), so they must be in this map
+  // too — otherwise a spouse's provider-side edit would never reconcile. `kind`
+  // picks the right updater (contacts vs /people) on the pull side; the push side
+  // is provider-agnostic (ep.updateContact takes the resourceName directly).
+  type RnTarget = { obj: AnyContact; kind: 'contact' | 'person'; id: string };
+  const crmByRn = new Map<string, RnTarget>();
+  crmContacts.forEach((c) => {
+    const r = c.resourceName as string | undefined;
+    if (r) crmByRn.set(r, { obj: c, kind: 'contact', id: c.id as string });
+    for (const pp of ((c.people as AnyContact[] | undefined) || [])) {
+      const pr = pp.resourceName as string | undefined;
+      if (pr) crmByRn.set(pr, { obj: pp, kind: 'person', id: pp.id as string });
+    }
+  });
   let pulledEdits = 0, pushedEdits = 0, pushAuthFailed = false;
   for (const p of pulled) {
     const rn = p.resourceName as string | undefined;
-    const crm = rn ? crmByRn.get(rn) : undefined;
-    if (!crm) continue;
+    const tgt = rn ? crmByRn.get(rn) : undefined;
+    if (!tgt) continue;
+    const crm = tgt.obj;
     if (syncedFieldsEqual(crm, p)) continue; // already in sync — nothing to do
     const provTime = p.updatedAt ? new Date(p.updatedAt as string).getTime() : 0;
     const crmTime = crm.updatedAt ? new Date(crm.updatedAt as string).getTime() : 0;
     if (provTime > crmTime) {
-      // Provider wins → pull into CRM.
+      // Provider wins → pull into CRM (right record: contact or sub-person).
       try {
-        await vApi.updateContact(crm.id as string, {
-          name: p.name as string, email: (p.email as string) ?? null,
-          phone1: (p.phone1 as string) ?? null, phone1Type: p.phone1Type as string,
-          phone2: (p.phone2 as string) ?? null, phone2Type: p.phone2Type as string,
-          company: p.company as string, title: p.title as string,
-        });
+        if (tgt.kind === 'person') await vApi.updatePerson(tgt.id, syncFields(p));
+        else await vApi.updateContact(tgt.id, syncFields(p));
         pulledEdits++;
       } catch (e) { console.error('[contactSync] edit-pull failed', e); }
     } else if (ep.updateContact && rn && !pushAuthFailed) {
       // CRM wins (newer, or equal-but-different → CRM is the tiebreak) → push to
       // the provider. Skip once an auth failure is seen (every push will fail).
       try {
-        await ep.updateContact(rn, {
-          name: crm.name as string, email: (crm.email as string) ?? null,
-          phone1: (crm.phone1 as string) ?? null, phone1Type: crm.phone1Type as string,
-          phone2: (crm.phone2 as string) ?? null, phone2Type: crm.phone2Type as string,
-          company: crm.company as string, title: crm.title as string,
-        });
+        await ep.updateContact(rn, syncFields(crm));
         pushedEdits++;
       } catch (e) {
         const status = (e as { status?: number })?.status;
@@ -285,17 +356,14 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
     // becomes its own linked/created Google contact during the connect sweep —
     // not just the primary. Previously sub-people only reached Google when
     // edited in the form, so existing households were skipped on connect.
-    type Linkable = {
-      kind: 'contact' | 'person'; id: string; resourceName?: string;
-      name?: unknown; email?: unknown;
-      phone1?: unknown; phone1Type?: unknown; phone2?: unknown; phone2Type?: unknown;
-      company?: unknown; title?: unknown;
-    };
+    // Carries the full synced-field set (via syncFields) so a newly-created
+    // provider contact gets address / birthday / social too, not just the core.
+    type Linkable = { kind: 'contact' | 'person'; id: string; resourceName?: string } & Record<string, unknown>;
     const linkables: Linkable[] = [];
     for (const c of crmContacts) {
-      linkables.push({ kind: 'contact', id: c.id as string, resourceName: c.resourceName as string | undefined, name: c.name, email: c.email, phone1: c.phone1, phone1Type: c.phone1Type, phone2: c.phone2, phone2Type: c.phone2Type, company: c.company, title: c.title });
+      linkables.push({ kind: 'contact', id: c.id as string, resourceName: c.resourceName as string | undefined, ...syncFields(c) });
       for (const p of ((c.people as AnyContact[] | undefined) || [])) {
-        linkables.push({ kind: 'person', id: p.id as string, resourceName: p.resourceName as string | undefined, name: p.name, email: p.email, phone1: p.phone1, phone1Type: p.phone1Type, phone2: p.phone2, phone2Type: p.phone2Type, company: p.company, title: p.title });
+        linkables.push({ kind: 'person', id: p.id as string, resourceName: p.resourceName as string | undefined, ...syncFields(p) });
       }
     }
     // Persist the provider link back onto the right record (sub-people use the
@@ -320,12 +388,7 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
       if (pushOptIn !== 'yes') { pendingPush++; continue; }
       if (scopeBlocked) continue; // creating needs a write scope we don't have
       try {
-        const created = await ep.createContact({
-          name: u.name, email: (u.email as string) ?? null,
-          phone1: (u.phone1 as string) ?? null, phone1Type: u.phone1Type,
-          phone2: (u.phone2 as string) ?? null, phone2Type: u.phone2Type,
-          company: u.company, title: u.title,
-        });
+        const created = await ep.createContact(syncFields(u));
         if (created?.resourceName) {
           // Link-back is critical: if it fails, this record stays unlinked and
           // the NEXT sync re-creates it → DUPLICATE Google contact. Retry a few
@@ -363,6 +426,6 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
     }
   }
 
-  emitSync({ phase: 'done', source: 'contacts', linked, pushed, pulledEdits, pushedEdits, scopeBlocked, pushAuthFailed, truncated, quiet });
-  return { pulled, pulledEdits, pushedEdits, linked, pushed, scopeBlocked, pushAuthFailed, truncated, pendingPush };
+  emitSync({ phase: 'done', source: 'contacts', linked, pushed, pulledEdits, pushedEdits, providerRemoved, scopeBlocked, pushAuthFailed, truncated, quiet });
+  return { pulled, pulledEdits, pushedEdits, linked, pushed, scopeBlocked, pushAuthFailed, truncated, pendingPush, providerRemoved, providerRemovedCleared };
 }

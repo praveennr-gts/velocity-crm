@@ -42,7 +42,7 @@ import ActivityModal, { type ActivityRecord } from '@/components/crm/modals/Acti
 import ManageListModal from '@/components/crm/modals/ManageListModal';
 import ManageTypeSourceModals from '@/components/crm/modals/ManageTypeSourceModals';
 import ContactForm, { type ContactFormResult } from '@/components/crm/modals/ContactForm';
-import EmailComposer, { type EmailActivityRecord } from '@/components/crm/modals/EmailComposer';
+import EmailComposer from '@/components/crm/modals/EmailComposer';
 import MoveContactModal, { type MoveResult } from '@/components/crm/modals/MoveContactModal';
 import DeleteContactModal, { type DeleteResult } from '@/components/crm/modals/DeleteContactModal';
 import AV from '@/components/crm/AV';
@@ -845,15 +845,6 @@ export default function ContactDetail() {
         <EmailComposer
           contact={c as { id: string; name: string; email?: string }}
           onClose={() => setEmailOpen(false)}
-          onLog={async (rec: EmailActivityRecord) => {
-            setExtraActs((p) => [rec as unknown as ActivityRow, ...p]);
-            setToastMsg('Email sent — logged');
-            try {
-              await vApi.createActivity(rec as unknown as ActivityRow);
-              setExtraActs((p) => p.filter((a) => a.id !== rec.id));
-              refresh();
-            } catch (e) { setToastMsg('Email save failed: ' + (e instanceof Error ? e.message : '')); }
-          }}
         />
       )}
       {editOpen && (

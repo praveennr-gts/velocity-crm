@@ -59,6 +59,9 @@ export default function DeleteContactModal({ contact, person, onClose, onConfirm
   // means deleting in the provider too, and forcing a re-check each time is
   // friction + error-prone. A user who unchecks it keeps it unchecked next time.
   const [alsoDelRemote, setAlsoDelRemote] = useState<boolean>(() => { try { const v = localStorage.getItem('alsoDelRemote'); return v === null ? true : v === '1'; } catch { return true; } });
+  // Hover preview — mirrors the list-view row checkbox (.tbl-chk:hover .chk-ghost):
+  // hovering an UNCHECKED box fades in a faint grey check so it reads as clickable.
+  const [chkHover, setChkHover] = useState(false);
   const toggleAlsoDelRemote = () => { setAlsoDelRemote((v) => { const n = !v; try { localStorage.setItem('alsoDelRemote', n ? '1' : '0'); } catch { /* ignore */ } return n; }); };
   const ep = (typeof window !== 'undefined' ? (window as unknown as { emailProvider?: { providerLabel?: () => string } }).emailProvider : undefined);
   const providerName = (ep && ep.providerLabel && ep.providerLabel()) || 'Google';
@@ -109,14 +112,14 @@ export default function DeleteContactModal({ contact, person, onClose, onConfirm
         )}
         <div style={{ padding: '20px 24px', textAlign: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 12 }}>{mode === 'primary' && STAR}<div style={{ fontSize: 12, fontWeight: 700, color: 'var(--danger)', letterSpacing: '.3px' }}>{itemName}</div></div>
-          {mode === 'individual' && <><div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>Permanently Delete this Contact?</div><div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>All Data Related to this Contact will be Removed</div></>}
-          {mode === 'secondary' && <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>Permanently Delete this Contact from the Group?</div>}
-          {mode === 'primary' && tab === 'delete' && <><div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>Permanently Delete this Contact Group?</div><div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>All Contacts in this Group &amp; Related Data will be Removed</div></>}
+          {mode === 'individual' && <><div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>Move this Contact to the Recycle Bin?</div><div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>You can restore it for 30 days, then it&rsquo;s permanently deleted.</div></>}
+          {mode === 'secondary' && <><div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>Remove this Contact from the Group?</div><div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>You can restore it from the Recycle Bin within 30 days.</div></>}
+          {mode === 'primary' && tab === 'delete' && <><div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>Move this Contact Group to the Recycle Bin?</div><div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>You can restore it for 30 days, then it&rsquo;s permanently deleted.</div></>}
           {mode === 'primary' && tab === 'transfer' && (() => {
             const sel = others.find((p) => p.id === newPrimaryId);
             return (
               <>
-                <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 16 }}>Permanently Delete this Contact from the Group?</div>
+                <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 16 }}>Remove this Contact from the Group?</div>
                 <div style={{ textAlign: 'left', maxWidth: 260, margin: '0 auto' }}>
                   <div style={{ fontSize: 12, color: '#64748b', marginBottom: 6, textAlign: 'center' }}>Select New Primary Contact for the Group</div>
                   <div className="fdd" ref={primaryMenuRef} style={{ position: 'relative' }}>
@@ -142,9 +145,11 @@ export default function DeleteContactModal({ contact, person, onClose, onConfirm
                   is positioned ABSOLUTELY to its right so showing/hiding it on
                   toggle never shifts the box/label. */}
               <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
-                <div onClick={toggleAlsoDelRemote} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', userSelect: 'none' }}>
-                  <div style={{ width: 16, height: 16, borderRadius: 3, border: '1.5px solid ' + (alsoDelRemote ? '#cbd5e1' : '#f59e0b'), background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    {alsoDelRemote && <Ic name="Check" size={10} strokeWidth={3.5} style={{ color: 'var(--danger)' }} />}
+                <div onClick={toggleAlsoDelRemote} onMouseEnter={() => setChkHover(true)} onMouseLeave={() => setChkHover(false)} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', userSelect: 'none' }}>
+                  <div style={{ width: 16, height: 16, borderRadius: 3, border: '1.5px solid ' + (alsoDelRemote ? '#cbd5e1' : '#f59e0b'), background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'all .15s' }}>
+                    {alsoDelRemote
+                      ? <Ic name="Check" size={10} strokeWidth={3.5} style={{ color: 'var(--danger)' }} />
+                      : <span style={{ opacity: chkHover ? 1 : 0, transition: 'opacity .15s', display: 'inline-flex' }}><Ic name="Check" size={10} strokeWidth={3.5} style={{ color: '#fca5a5' }} /></span>}
                   </div>
                   <span style={{ fontSize: 12, color: '#64748b', fontWeight: 500 }}>Also Delete in {providerName}</span>
                 </div>
@@ -152,7 +157,11 @@ export default function DeleteContactModal({ contact, person, onClose, onConfirm
                   <div style={{ position: 'absolute', left: '100%', top: '50%', transform: 'translateY(-50%)', marginLeft: 8 }}>
                     <Tip
                       pos="top" portal persistent
-                      text={`Leave this unchecked and the contact is only Dismissed — hidden from the CRM's Synced Contacts but kept in ${providerName} (restore it anytime from Dismissed). Check it to remove the contact from both the CRM and ${providerName}.`}
+                      // 'pretty' (not the default 'balance' for long tips) fills
+                      // each line to the right edge AND avoids a lone last-line
+                      // word (widow); wider maxWidth so it reads as a tidy block.
+                      tipStyle={{ maxWidth: 360, textWrap: 'pretty' }}
+                      text={`Recommended to select so the contact is deleted in both the CRM and ${providerName}. If unchecked the contact is marked Dismissed so it doesn't display on the Sync Contacts page.`}
                     >
                       {/* Same "i" badge as the Sync-title info icon, in amber. */}
                       <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 17, height: 17, borderRadius: '50%', background: '#f59e0b', color: '#fff', cursor: 'pointer', fontSize: 11, fontWeight: 700, fontFamily: "'Times New Roman', Georgia, serif", lineHeight: 1, fontStyle: 'italic', userSelect: 'none', paddingTop: 1, boxSizing: 'border-box', transition: 'background .15s' }} onMouseEnter={(e) => { e.currentTarget.style.background = '#d97706'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#f59e0b'; }}>i</span>

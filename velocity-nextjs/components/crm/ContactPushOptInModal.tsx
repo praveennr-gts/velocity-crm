@@ -40,14 +40,14 @@ export default function ContactPushOptInModal({ count, providerLabel, onYes, onN
     <div style={{ position: 'fixed', inset: 0, zIndex: 1200, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', background: 'rgba(0,0,0,.35)', paddingTop: 'max(16px, calc(50vh - 170px))' }} role="dialog" aria-modal="true">
       <div style={{ width: 400, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', overflow: 'visible', fontFamily: "'Open Sans',sans-serif" }}>
         <div style={{ background: 'var(--primary)', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8, borderRadius: '12px 12px 0 0' }}>
-          <Ic name="TabUser" size={15} style={{ color: '#fff' }} />
+          <Ic name="TabUser" size={18} style={{ color: '#fff' }} />
           <span style={{ fontSize: 13, fontWeight: 700, color: '#fff', letterSpacing: '.5px', textTransform: 'uppercase' }}>Create New Contacts in {providerLabel}</span>
           {/* X dismisses without deciding — re-prompts next time. */}
           <div style={{ marginLeft: 'auto', cursor: 'pointer', color: 'rgba(255,255,255,.85)', display: 'flex', borderRadius: 4, padding: 2 }} onMouseEnter={(e) => { e.currentTarget.style.color = '#fff'; e.currentTarget.style.background = 'rgba(255,255,255,.15)'; }} onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,.85)'; e.currentTarget.style.background = 'transparent'; }} onClick={onClose}><Ic name="X" size={15} /></div>
         </div>
         <div style={{ padding: '20px 24px', textAlign: 'center' }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--primary)', letterSpacing: '.3px', marginBottom: 12 }}>{some ? `${n} in CRM Not in ${providerLabel}` : `All Contacts Already in ${providerLabel}`}</div>
-          <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>
+          <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: onSyncContactsPage ? 0 : 10 }}>
             Activate Auto Creating New Contacts in {providerLabel}?
           </div>
           {!onSyncContactsPage && (

@@ -19,6 +19,20 @@ declare global {
   }
 }
 
+// A queued/sent email in the server-side outbox (SendGrid send). Shape per
+// docs/team/mike-email-send-outbox.md — GET /api/email/outbox item (.NET API).
+export interface OutboxEmail {
+  id: string;
+  toAddress: string;
+  subject: string;
+  status: "queued" | "sending" | "sent" | "bounced" | "failed" | "cancelled";
+  sentAt?: string | null;
+  retryCount?: number;
+  errorMessage?: string | null;
+  contactId?: string | null;
+  createdAt?: string;
+}
+
 const CRM_BASE      = () => (typeof window !== "undefined" ? window.VELOCITY_API_BASE          : null) ?? "/api";
 const PORTFOLIO_BASE = () => (typeof window !== "undefined" ? window.VELOCITY_PORTFOLIO_API_BASE : null) ?? "/portfolio-api";
 const DOTNET_BASE   = () => (typeof window !== "undefined" ? window.VELOCITY_DOTNET_API_BASE   : null) ?? "/dotnet-api";
@@ -197,13 +211,41 @@ export const vDotnetApi = {
     const raw = await dotnetFetch(`/api/contacts/${encodeURIComponent(contactId)}/campaigns`);
     return (Array.isArray(raw) ? raw : []) as ApiContactCampaign[];
   },
+
+  // ── Email send + offline outbox (server-side via SendGrid) ────────────────
+  // Real backend per docs/team/mike-email-send-outbox.md (.NET API). Sending is
+  // server-side — independent of the Gmail OAuth connection (Gmail is pull-only
+  // now, Decision #5). `sendEmail` enqueues and returns 202 { id, status,
+  // createdAt }; delivery + the CRM "email_sent" activity happen server-side on
+  // SendGrid's webhook. `transport` is intentionally omitted so the backend
+  // applies its own default. There is NO client retry — the worker retries with
+  // backoff automatically (max 5); only a still-queued row can be cancelled.
+  // `cc` / `bcc` are arrays of email addresses (omitted when empty). NOTE: these
+  // are not in Jeya's current spec — flagged as a required backend addition
+  // (request fields + email_outbox columns + SendGrid cc/bcc). The .NET binder
+  // ignores unknown fields, so sending them is safe until the backend honors them.
+  sendEmail: (msg: { toAddress: string; subject: string; bodyHtml: string; bodyText?: string; contactId?: string | null; cc?: string[]; bcc?: string[] }) =>
+    dotnetFetch("/api/email/send", { method: "POST", body: JSON.stringify(msg) }) as Promise<{ id: string; status: OutboxEmail["status"]; createdAt: string }>,
+  getOutbox: (params: { status?: string; contactId?: string; page?: number; limit?: number } = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null) qs.set(k, String(v)); });
+    return dotnetFetch(`/api/email/outbox${qs.toString() ? "?" + qs.toString() : ""}`) as Promise<{ items: OutboxEmail[]; total: number; page: number }>;
+  },
+  cancelOutbox: (id: string) =>
+    dotnetFetch(`/api/email/outbox/${encodeURIComponent(id)}`, { method: "DELETE" }) as Promise<{ id: string; status: "cancelled" }>,
 };
 
 // ── Field mappers ─────────────────────────────────────────────────────
-interface ApiContact { displayAs?: string; addedDate?: string; tagLabels?: string[]; groupLabels?: string[]; [k: string]: unknown }
+interface ApiContact { displayAs?: string; addedDate?: string; createdAt?: string; tagLabels?: string[]; groupLabels?: string[]; [k: string]: unknown }
 function contactFromApi(c: ApiContact | null): unknown {
   if (!c) return c;
-  return { ...c, created: c.addedDate || (c as { created?: string }).created || "", tags: c.tagLabels || (c as { tags?: string[] }).tags || [], groups: c.groupLabels || (c as { groups?: string[] }).groups || [], displayAs: c.displayAs === "company" ? "company" : "individual" };
+  // `created` drives the "Created {date}" baseline in Last Action. Prefer the
+  // user-set addedDate, then any existing `created`, then fall back to the row's
+  // createdAt timestamp (always populated via defaultNow) sliced to YYYY-MM-DD.
+  // Without the createdAt fallback, synced/imported contacts (which never get an
+  // addedDate) showed "— Created" with no date. fmtD wants YYYY-MM-DD, so slice.
+  const ca = c.createdAt ? String(c.createdAt).slice(0, 10) : "";
+  return { ...c, created: c.addedDate || (c as { created?: string }).created || ca || "", tags: c.tagLabels || (c as { tags?: string[] }).tags || [], groups: c.groupLabels || (c as { groups?: string[] }).groups || [], displayAs: c.displayAs === "company" ? "company" : "individual" };
 }
 interface ApiActivity { contactId?: string; type?: string; subtype?: string; message?: string; location?: string; durationMinutes?: number | null; [k: string]: unknown }
 function activityFromApi(a: ApiActivity | null): unknown {
@@ -284,6 +326,8 @@ export const vApi = {
   setSyncPrefs: (prefs: { contactPushOptIn?: boolean | null }) =>
     crmFetch('/sync-prefs', { method: 'PUT', body: JSON.stringify(prefs) }) as Promise<{ ok: boolean }>,
 
+  // Email send + outbox moved to vDotnetApi (real .NET backend, /api/email/*).
+
   // ── Contact sync tokens ──────────────────────────────────────────────────
   getSyncToken: (provider: string) =>
     crmFetch(`/sync-token?provider=${encodeURIComponent(provider)}`) as Promise<{ data: { syncToken: string | null; syncedAt: string | null } | null }>,
@@ -316,6 +360,34 @@ export const vApi = {
   createContact: async (c: ContactToApiInput) => contactFromApi(await crmFetch("/contacts", { method: "POST", body: JSON.stringify(contactToApi(c)) }) as ApiContact),
   updateContact: async (id: string, patch: ContactToApiInput) => contactFromApi(await crmFetch(`/contacts/${id}`, { method: "PATCH", body: JSON.stringify(contactToApi(patch)) }) as ApiContact),
   deleteContact: async (id: string) => { await crmFetch(`/contacts/${id}`, { method: "DELETE" }); },
+  // ── Recycle Bin (soft-deleted contacts) — see docs/RECYCLE_BIN.md ──
+  // getTrash lists soft-deleted contacts (deleted_at IS NOT NULL), carrying
+  // deletedAt through so the UI can show "Deleted N days ago". restore clears the
+  // flag (+ un-dismisses, server-side); permanentDelete hard-deletes. These hit
+  // endpoints the backend hasn't built yet, so callers use retry:false and treat
+  // failure as an empty bin.
+  getTrash: async (params: { from?: number; to?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.from !== undefined) qs.set("from", String(params.from));
+    if (params.to !== undefined)   qs.set("to",   String(params.to));
+    const raw = await crmFetch(`/contacts/trash${qs.toString() ? "?" + qs.toString() : ""}`);
+    const arr = unwrapList(raw);
+    return {
+      items: arr.map((c) => {
+        const mapped = contactFromApi(c as ApiContact) as Record<string, unknown> & { id: string };
+        const src = c as { deletedAt?: unknown; deleted_at?: unknown };
+        (mapped as { deletedAt?: unknown }).deletedAt = src.deletedAt ?? src.deleted_at ?? null;
+        return mapped;
+      }),
+      total: (raw as { total?: number })?.total ?? arr.length,
+    };
+  },
+  restoreContact: async (id: string) => crmFetch(`/contacts/${encodeURIComponent(id)}/restore`, { method: "POST" }),
+  permanentDeleteContact: async (id: string) => { await crmFetch(`/contacts/${encodeURIComponent(id)}/permanent`, { method: "DELETE" }); },
+  // Sub-person (group member) restore/purge — restore re-attaches to the parent
+  // contact (clears people.deleted_at). See docs/RECYCLE_BIN.md.
+  restorePerson: async (id: string) => crmFetch(`/people/${encodeURIComponent(id)}/restore`, { method: "POST" }),
+  permanentDeletePerson: async (id: string) => { await crmFetch(`/people/${encodeURIComponent(id)}/permanent`, { method: "DELETE" }); },
   createActivity: async (a: ActivityToApiInput) => activityFromApi(await crmFetch("/activities", { method: "POST", body: JSON.stringify(activityToApi(a)) }) as ApiActivity),
   updateActivity: async (id: string, patch: ActivityToApiInput) => activityFromApi(await crmFetch(`/activities/${id}`, { method: "PATCH", body: JSON.stringify(activityToApi(patch)) }) as ApiActivity),
   deleteActivity: async (id: string) => { await crmFetch(`/activities/${id}`, { method: "DELETE" }); },
