@@ -21,6 +21,7 @@
     - [HTTP Routes](microservices/mailer/routes.md)
     - [Queue Workers & Jobs](microservices/mailer/queues.md)
     - [Configuration](microservices/mailer/config.md)
+    - [Email Transport](microservices/mailer/email-transport.md)
 
 - **Architecture — Team Docs**
   - [Database](architecture/teams/database.md)
