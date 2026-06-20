@@ -12,3 +12,9 @@ public record SendEmailRequest(
     string[]? Bcc,
     string    Transport = "sendgrid"
 );
+
+/// <summary>
+/// Body for PUT /api/email/signature.
+/// Signature may be null to clear the stored value.
+/// </summary>
+public record SetSignatureRequest(string? Signature);

@@ -293,7 +293,7 @@ Do NOT use raw `DateTime` for date-only fields — use `DateOnly`.
 | Tasks | **.NET** | `tasks` | `/dotnet-api/api/tasks` |
 | Deals | **.NET** | `deals` | `/dotnet-api/api/deals` |
 | Notes (contact) | **.NET** | `contact_notes` | `/dotnet-api/api/contacts/:id/notes` |
-| Email outbox | **.NET** | `public.email_outbox` | `POST /dotnet-api/api/email/send`, `GET /dotnet-api/api/email/outbox`, `DELETE /dotnet-api/api/email/outbox/:id` |
+| Email outbox + signature | **.NET** | `public.email_outbox`, `app_user.email_signature` | `POST/GET /dotnet-api/api/email/send\|outbox`, `DELETE .../outbox/:id`, `GET/PUT .../signature` |
 | Campaigns | **.NET** | campaign data via mailer | `/dotnet-api/api/contacts/:id/campaigns` |
 | **Listings (search/detail)** | **.NET → Elasticsearch** | ES only (read-only) | `/dotnet-api/api/listings` — see Section 1b |
 | **Listing showings** | **.NET** | `listing_showings` | `/dotnet-api/api/listing-crm/:id/showings` |
@@ -512,9 +512,11 @@ Restore person:   POST /api/people/:id/restore      → Fastify  404 if parent c
 Permanent person: DELETE /api/people/:id/permanent  → Fastify  idempotent 204
 
 ── Email ─────────────────────────────────────────────────────────────
-Send email:       POST /dotnet-api/api/email/send   → .NET     enqueues to email_outbox → SendGrid
-Outbox list:      GET  /dotnet-api/api/email/outbox → .NET     {items, total}
-Cancel queued:    DELETE /dotnet-api/api/email/outbox/:id → .NET  only 'queued' state; 204
+Send email:       POST   /dotnet-api/api/email/send        → .NET  enqueues to email_outbox → SendGrid
+Outbox list:      GET    /dotnet-api/api/email/outbox       → .NET  {items, total}
+Cancel queued:    DELETE /dotnet-api/api/email/outbox/:id   → .NET  only 'queued' state; 204
+Get signature:    GET    /dotnet-api/api/email/signature    → .NET  { signature: string|null }
+Set signature:    PUT    /dotnet-api/api/email/signature    → .NET  body: { signature: string|null }; 204
 
 ── Listings (ES-backed, read-only) ───────────────────────────────────
 Listings list:    GET  /dotnet-api/api/listings?view=mine|company|sold|mls|contract|offline

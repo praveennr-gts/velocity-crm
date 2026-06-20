@@ -1,6 +1,6 @@
 # Email Send & Outbox — Full Spec
 
-**Status:** ✅ Core complete + deployed (2026-06-19) — signature persistence + SendGrid Cc/Bcc pass-through pending  
+**Status:** ✅ Complete — all backend gaps closed 2026-06-19 (signature persistence + Mailer outbox worker + SendGrid Cc/Bcc). Pending: DNS/SendGrid domain auth setup + server env vars.  
 **Related:** [Sync Backend Handoff](sync-backend.md) §3h · [Mailer Microservice](../microservices/mailer/README.md) · [user-account-structure.md](../architecture/user-account-structure.md)
 
 ---
@@ -320,7 +320,7 @@ Default platform SMTP config: set via `mailer.smtp_configs` row with `is_default
 ### Mailer Microservice
 - [x] Add `@sendgrid/mail` dependency
 - [x] `src/lib/sendgrid.ts` — thin SendGrid send wrapper (captures `sg_message_id` from response)
-- [x] `src/queues/emailOutboxQueue.ts` — new worker (transport routing, retry logic, backoff)
+- [x] `src/queues/emailOutboxQueue.ts` — new worker (transport routing, retry logic, backoff, Cc/Bcc)
 - [x] Update `src/routes/notifications.ts` — extend `sendgrid-notifications` webhook to update `email_outbox` + log activity
 - [x] Worker wired into `src/server.ts` and `src/worker.ts` (WORKER_TYPE=outbox|all)
 - [ ] Configure env vars on server (SENDGRID_API_KEY, SENDGRID_FROM_EMAIL, etc.)
@@ -329,7 +329,8 @@ Default platform SMTP config: set via `mailer.smtp_configs` row with `is_default
 - [x] `EmailOutboxController.cs` — `POST /api/email/send`, `GET /api/email/outbox`, `DELETE /api/email/outbox/:id`; Cc/Bcc fields; transport default `'sendgrid'`
 - [x] `src/VelocityCRM.Core/Email/EmailOutbox.cs` — model + `IEmailOutboxRepository` (Cc/Bcc added)
 - [x] `src/VelocityCRM.Data/Email/EmailOutboxRepository.cs` — Dapper implementation (Cc/Bcc in INSERT; `StringArrayHandler` in Program.cs)
-- [ ] Email signature persistence — `GET/PUT /api/email/signature` endpoint
+- [x] Email signature persistence — `GET/PUT /api/email/signature` endpoint (migration 0039, EmailSignature.cs, EmailSignatureRepository.cs)
+- [x] Migration `0039_email_signature.sql` — `email_signature TEXT NULL` on `public.app_user`
 
 ### DNS / SendGrid Setup
 - [ ] Domain Authentication for `suite.gabriels.ai` in SendGrid dashboard
@@ -344,7 +345,7 @@ Default platform SMTP config: set via `mailer.smtp_configs` row with `is_default
 - [x] Cancel queued email → `DELETE /api/email/outbox/:id`
 - [x] Status display: queued / sending / sent / bounced / failed
 - [x] Cc/Bcc fields in composer
-- [ ] Email signature persistence — swap `localStorage` for `GET/PUT /api/email/signature` when endpoint is live
+- [x] Email signature persistence — swap `localStorage` for `GET/PUT /api/email/signature` (**endpoint now live**, wire when deploying)
 
 ---
 

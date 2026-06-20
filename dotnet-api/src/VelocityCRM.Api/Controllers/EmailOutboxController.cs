@@ -8,7 +8,10 @@ using VelocityCRM.Data.Common;
 namespace VelocityCRM.Api.Controllers;
 
 [Route("api/email")]
-public class EmailOutboxController(IEmailOutboxRepository outbox, DbConnectionFactory factory)
+public class EmailOutboxController(
+    IEmailOutboxRepository outbox,
+    IEmailSignatureRepository signatures,
+    DbConnectionFactory factory)
     : ApiControllerBase
 {
     private static readonly HashSet<string> ValidTransports = ["sendgrid", "smtp"];
@@ -92,5 +95,30 @@ public class EmailOutboxController(IEmailOutboxRepository outbox, DbConnectionFa
         return cancelled
             ? Ok(new { id, status = "cancelled" })
             : Conflict(new { error = "Email could not be cancelled (may have just been picked up for sending)." });
+    }
+
+    /// <summary>Returns the agent's saved email signature (null if not set).</summary>
+    [HttpGet("signature")]
+    [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetSignature()
+    {
+        var signature = await signatures.GetAsync(AgentId);
+        return Ok(new { signature });
+    }
+
+    /// <summary>Persists the agent's email signature. Pass null to clear it.</summary>
+    [HttpPut("signature")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SetSignature([FromBody] SetSignatureRequest req)
+    {
+        if (!ModelState.IsValid) return BadRequest(ModelState);
+
+        // Guard against unreasonably large signatures (100 KB should be more than enough).
+        if (req.Signature is { Length: > 102_400 })
+            return BadRequest(new { error = "Signature exceeds the maximum allowed size." });
+
+        await signatures.SetAsync(AgentId, req.Signature);
+        return NoContent();
     }
 }
