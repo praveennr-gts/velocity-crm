@@ -93,6 +93,10 @@ Per-feature design decisions, backend contracts, and status.
 | [Mailer README](microservices/mailer/README.md) | Mailer service overview |
 | [Mailer Architecture](microservices/mailer/architecture.md) | Queue design, worker flow |
 | [Mailer Schema](microservices/mailer/schema.md) | DB tables used by the mailer |
+| [Mailer Queues](microservices/mailer/queues.md) | All queue workers, status codes, retry/backoff, scheduled jobs |
+| [Mailer Routes](microservices/mailer/routes.md) | HTTP endpoints — SendGrid webhooks, notifications |
+| [Mailer Config](microservices/mailer/config.md) | All environment variables with defaults |
+| [Mailer Email Transport](microservices/mailer/email-transport.md) | SMTP config switching per environment, tenant SMTP, mailcatcher, SendGrid |
 
 ---
 

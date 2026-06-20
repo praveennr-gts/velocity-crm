@@ -79,7 +79,7 @@ Formula: `30 × 2^(retryCount − 1)` seconds.
 ```
 mail_queue status=0
   UPDATE status=2
-  resolve SMTP config (smtp_config_id → smtp_configs; null → id=1 default)
+  resolve SMTP config (smtp_config_id → smtp_configs WHERE legacy_id=N; null → SMTP_* env vars)
   sendMail() via nodemailer
   On success:
     UPDATE status=1, processed_at

@@ -25,12 +25,30 @@ Production env file: `/home/jeyam/velocity-crm-src/Microservices/Mailer/.env`
 
 ---
 
-## SendGrid
+## System SMTP
+
+Source of truth for all platform-level mail (auth emails, outbox default). Env vars replace the DB `is_default` row — no secrets in the database. See [email-transport.md](email-transport.md) for full per-environment switching guide.
+
+| Variable | Default | Notes |
+|----------|---------|-------|
+| `SMTP_HOST` | `localhost` | SMTP server hostname or IP |
+| `SMTP_PORT` | `1025` | SMTP port (1025 = mailcatcher dev, 587 = SendGrid staging/prod) |
+| `SMTP_SECURE` | `false` | `true` = TLS from the start; `false` = STARTTLS or plain |
+| `SMTP_USER` | _(blank)_ | SMTP username — blank for mailcatcher, `apikey` for SendGrid relay |
+| `SMTP_PASS` | _(blank)_ | SMTP password — blank for mailcatcher, SendGrid API key for relay |
+| `SMTP_FROM_EMAIL` | `noreply@velocitycrm.test` | Default From: address |
+| `SMTP_FROM_NAME` | `Velocity CRM` | Default From: display name |
+
+---
+
+## SendGrid HTTP API
+
+Used for `email_outbox` rows where `transport='sendgrid'` (bulk/campaign sends via the HTTP API, not SMTP relay). Distinct from the SMTP vars above.
 
 | Variable | Default | Required | Notes |
 |----------|---------|----------|-------|
-| `SENDGRID_API_KEY` | — | **yes (for SendGrid transport)** | Platform SendGrid API key |
-| `SENDGRID_FROM_EMAIL` | `'crm@suite.gabriels.ai'` | no | From: address for SendGrid sends |
+| `SENDGRID_API_KEY` | — | **yes (for SendGrid transport)** | Same API key value as `SMTP_PASS` on prod |
+| `SENDGRID_FROM_EMAIL` | `'crm@suite.gabriels.ai'` | no | From: address for SendGrid API sends |
 | `SENDGRID_FROM_NAME` | `'Velocity CRM'` | no | From: display name |
 
 ---
@@ -60,7 +78,7 @@ Production env file: `/home/jeyam/velocity-crm-src/Microservices/Mailer/.env`
 |----------|---------|-------|
 | `MAIL_QUEUE_POLL_MS` | `5000` | Poll interval for `mailer.mail_queue` |
 | `MAX_EMAILS_PER_BATCH` | `10` | Max concurrent SMTP sends per cycle |
-| `NOTIFICATION_SMTP_CONFIG_ID` | `1` | SMTP config row used for notification emails |
+| `NOTIFICATION_SMTP_CONFIG_ID` | `0` | `legacy_id` of smtp_configs row for notification emails; `0` = system env config |
 
 ---
 
@@ -114,17 +132,11 @@ Production env file: `/home/jeyam/velocity-crm-src/Microservices/Mailer/.env`
 
 ---
 
-## Staging `.env` additions (since email outbox feature)
+## Staging server env file
 
-The following were added to the server env file when the email outbox feature was deployed:
+Location: `/etc/velocity-mailer.env` on `172.18.56.46`.
 
-```
-SENDGRID_API_KEY=SG.xxx
-SENDGRID_FROM_EMAIL=crm@suite.gabriels.ai
-SENDGRID_FROM_NAME=Velocity CRM
-```
-
-The platform SMTP config (id=1 in `mailer.smtp_configs`) was also inserted pointing at `smtp.sendgrid.net:587` with the same API key as the SMTP password.
+Staging points at the shared MailCatcher instance so no email reaches real users during development. See [email-transport.md](email-transport.md) for the full environment switching guide.
 
 ---
 
