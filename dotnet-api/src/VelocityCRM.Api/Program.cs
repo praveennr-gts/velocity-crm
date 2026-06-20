@@ -203,7 +203,7 @@ builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddSingleton(authOptions);
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
-builder.Services.AddScoped<IEmailService, StubEmailService>();
+builder.Services.AddScoped<IEmailService, MailerQueueEmailService>();
 
 // ─── Middleware pipeline ──────────────────────────────────────────────────────
 
