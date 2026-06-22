@@ -51,7 +51,7 @@ import PhI from '@/components/crm/PhI';
 import Toast from '@/components/crm/Toast';
 import QuickActions from '@/components/crm/QuickActions';
 import ProviderGlyph, { providerName } from '@/components/crm/ProviderGlyph';
-import { recordLocalTrash, recordLocalTrashPerson, getLocalTrash, removeLocalTrash } from '@/lib/crm/localTrash';
+import { recordLocalTrash, recordLocalTrashPerson, getLocalTrash, removeLocalTrash, getProviderDeletedIds, clearProviderDeleted } from '@/lib/crm/localTrash';
 import TagIconBtn from '@/components/crm/TagIconBtn';
 import ClientBoard from '@/components/crm/ClientBoard';
 import GridView from '@/components/crm/GridView';
@@ -70,7 +70,7 @@ import { fmtD, daysSince, snapScore, sColor } from '@/lib/crm/helpers';
 import { useDrop } from '@/lib/crm/useDrop';
 import { vApi, vDotnetApi } from '@/lib/crm/client';
 import { pushActivityCreate, type CalActivityish } from '@/lib/crm/calendarSync';
-import { runContactSync, getContactPushOptIn } from '@/lib/crm/contactSync';
+import { runContactSync, getContactPushOptIn, CONTACT_SYNC_EVENT } from '@/lib/crm/contactSync';
 import { useProvider, SPIN_MS } from '@/store/provider';
 import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_SYNC_CONTACTS, SEED_DISMISSED_CONTACTS, isDemoMode } from '@/lib/crm/seedData';
 import type { ContactRow, ActivityMap, ActivityRow } from '@/components/crm/dashboard/ScheduleSection';
@@ -272,7 +272,15 @@ export default function Contacts() {
   const binRows: ContactRow[] = useMemo(() => {
     if (!binMode) return [];
     const backend = (trashQ.data?.items ?? []) as ContactRow[];
-    return backend.length ? backend : previewTrash;
+    const rows = backend.length ? backend : previewTrash;
+    // Tag rows that provider-delete detection moved to the bin so they render the
+    // provider glyph. The backend doesn't record deleted_source yet, so we match
+    // against the localStorage ids recorded at soft-delete time (preview rows
+    // already carry deletedSource, so this is a no-op for them).
+    const provIds = getProviderDeletedIds();
+    if (!provIds.size) return rows;
+    return rows.map((r) => (provIds.has(r.id) && (r as { deletedSource?: string }).deletedSource !== 'provider'
+      ? ({ ...r, deletedSource: 'provider' } as ContactRow) : r));
   }, [binMode, trashQ.data, previewTrash]);
   // Count for the toolbar bin button's state (disabled-when-empty vs amber). In
   // bin mode it's the live rows; otherwise the local PREVIEW count (the backend
@@ -914,10 +922,11 @@ export default function Contacts() {
     const { pulled, pulledEdits, linked, pushed, providerRemoved, providerRemovedCleared } = result;
     // Refresh the list on any write the sync made — incl. provider-delete moves to
     // the bin (providerRemoved) or flag retractions (providerRemovedCleared).
+    // NOTE: the "deleted in provider → Recycle Bin" modal + bin refresh are NOT
+    // handled here. They're driven by the CONTACT_SYNC_EVENT listener below so they
+    // fire no matter which path detected the delete (this manual sync, the avatar
+    // "Sync Now" via providerSync, or the background poll) — not only this handler.
     if (pulledEdits || linked || pushed || providerRemoved || providerRemovedCleared) refresh();
-    // Unified model: contacts deleted in the provider are soft-deleted into the
-    // Recycle Bin; refresh the bin so they show, and inform the agent once.
-    if (providerRemoved > 0) { queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); setGoogleDelCount(providerRemoved); }
 
     // ── Review column (UI only): provider contacts not yet in the CRM. ──
     const emails = new Set<string>(); const phones = new Set<string>(); const rns = new Set<string>();
@@ -1228,10 +1237,10 @@ export default function Contacts() {
   // Contacts deleted at the connected provider but kept in the CRM (flagged by
   // contactSync's §9 detection). Drives the amber toolbar button + focus mode.
   // Unified model: a contact deleted in the provider is moved to the Recycle Bin
-  // (server-side soft-delete + deletedSource='provider'); we just inform the agent
-  // with a modal and point them to the bin. `googleDelCount` is set from a sync's
-  // providerRemoved count (see doSyncContacts). Dormant until the incremental
-  // delete delta is wired (docs/RECYCLE_BIN.md "UNIFIED model").
+  // (server-side soft-delete via the incremental delete delta); we just inform the
+  // agent with a modal and point them to the bin. `googleDelCount` is set from a
+  // sync's providerRemoved count — surfaced by the CONTACT_SYNC_EVENT listener
+  // below so it fires for any sync trigger, not only the manual one.
   const [googleDelCount, setGoogleDelCount] = useState<number | null>(null);
   const [purgeConfirm, setPurgeConfirm] = useState<string[] | null>(null);
   const [restoreConfirm, setRestoreConfirm] = useState<string[] | null>(null);
@@ -1243,17 +1252,37 @@ export default function Contacts() {
     if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); bumpBinCount(); setSel(new Set()); setToastMsg('Preview only — real Restore needs the backend (contact stays deleted)'); return; }
     // Route by kind: a sub-person re-attaches via restorePerson; a contact via restoreContact.
     const isPerson = (id: string) => (binRows.find((r) => r.id === id) as { kind?: string } | undefined)?.kind === 'person';
-    Promise.allSettled(ids.map((id) => (isPerson(id) ? vApi.restorePerson(id) : vApi.restoreContact(id)))).then(() => {
+    // Contacts deleted IN the provider (deletedSource='provider') still carry their
+    // old resourceName, but that Google/Outlook contact is GONE. Left as-is, the
+    // sync treats them as "already linked" and never re-creates them (the create
+    // path only acts on UNLINKED contacts; the edit path only on contacts present
+    // in the pull — a provider-deleted contact is in neither). So on restore we
+    // CLEAR the dead link, then kick a sync: the contact then looks brand-new,
+    // finds no match (it's gone from the provider), and is re-created + re-linked —
+    // a full round-trip undo of the provider-side delete.
+    const relinkIds = ids.filter((id) => (binRows.find((r) => r.id === id) as { deletedSource?: string } | undefined)?.deletedSource === 'provider');
+    Promise.allSettled(ids.map((id) => (isPerson(id) ? vApi.restorePerson(id) : vApi.restoreContact(id)))).then(async () => {
+      // Clear the stale provider link on provider-deleted restores so the next
+      // sync re-creates them in the provider instead of skipping them as linked.
+      if (relinkIds.length) {
+        await Promise.allSettled(relinkIds.map((id) => (isPerson(id)
+          ? vApi.updatePerson(id, { resourceName: null, syncId: null })
+          : vApi.updateContact(id, { resourceName: null, syncId: null }))));
+      }
       // Un-hide the restored contacts in the list view: deleting added their ids
       // to the local deletedIds filter, so without this they'd stay hidden even
       // after the backend un-deletes them. Also drop them from the local preview.
       setDeletedIds((p) => { const n = new Set(p); ids.forEach((id) => n.delete(id)); return n; });
       removeLocalTrash(ids);
+      clearProviderDeleted(ids); // drop the provider-glyph tag; the contact is active again
       setSel(new Set());
       queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] });
       refresh();
       bumpBinCount();
-      setToastMsg(ids.length + ' restored');
+      setToastMsg(relinkIds.length ? `${ids.length} restored — re-creating in ${providerName(emailUser?.provider)}` : `${ids.length} restored`);
+      // Re-create provider-deleted contacts back in the provider (full undo). Runs
+      // after the link clear so the sync sees them as new and re-creates them.
+      if (relinkIds.length) doSyncContacts();
       // Stay in the bin after restoring — the row slides out (FLIP) and the
       // user can keep restoring/managing. (Was exitBin() — too disruptive.)
     });
@@ -1263,14 +1292,19 @@ export default function Contacts() {
     flipPendingRef.current = true; // animate the bin rows sliding up as these leave
     if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); bumpBinCount(); setSel(new Set()); setPurgeConfirm(null); setToastMsg('Preview only — real Delete needs the backend'); return; }
     const isPerson = (id: string) => (binRows.find((r) => r.id === id) as { kind?: string } | undefined)?.kind === 'person';
-    Promise.allSettled(ids.map((id) => (isPerson(id) ? vApi.permanentDeletePerson(id) : vApi.permanentDeleteContact(id)))).then(() => { setSel(new Set()); setPurgeConfirm(null); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); setToastMsg(ids.length + ' deleted forever'); });
+    Promise.allSettled(ids.map((id) => (isPerson(id) ? vApi.permanentDeletePerson(id) : vApi.permanentDeleteContact(id)))).then(() => { clearProviderDeleted(ids); setSel(new Set()); setPurgeConfirm(null); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); setToastMsg(ids.length + ' deleted forever'); });
   };
+  // Live refs so the console recovery hook below never closes over stale state.
+  const liveContactsRef = useRef(contacts); liveContactsRef.current = contacts;
+  const doSyncRef = useRef(doSyncContacts); doSyncRef.current = doSyncContacts;
   // Dev/preview hooks (real provider-delete detection is backend-gated). In the
   // browser console: __seedGoogleDeleted() adds Google-deleted contacts to the bin;
-  // __showGoogleDelModal() shows the "N deleted in Google" modal. Lets us finalize
-  // both designs before the backend lands. Remove with the localTrash preview.
+  // __showGoogleDelModal() shows the "N deleted in Google" modal. __repushByName(name)
+  // clears a contact's stale provider link and re-syncs — the one-off recovery for a
+  // contact orphaned by a provider-delete + restore that pre-dates the restore fix.
+  // Lets us finalize both designs before the backend lands. Remove with the localTrash preview.
   useEffect(() => {
-    const w = window as unknown as { __seedGoogleDeleted?: (n?: number) => string; __showGoogleDelModal?: (n?: number) => string };
+    const w = window as unknown as { __seedGoogleDeleted?: (n?: number) => string; __showGoogleDelModal?: (n?: number) => string; __repushByName?: (name: string) => string };
     w.__seedGoogleDeleted = (n = 1) => {
       const NAMES: [string, string][] = [['Jordan Maxwell', 'jordan.maxwell@gmail.com'], ['Priya Nair', 'priya.nair@gmail.com'], ['Marcus Lee', 'marcus.lee@gmail.com']];
       const k = 'velocity:trashPreview';
@@ -1281,8 +1315,35 @@ export default function Contacts() {
       return `${n} Google-deleted preview contact(s) added — open the Recycle Bin`;
     };
     w.__showGoogleDelModal = (n = 3) => { setGoogleDelCount(n); return `Showing the "deleted in Google" modal for ${n}`; };
-    return () => { delete w.__seedGoogleDeleted; delete w.__showGoogleDelModal; };
+    w.__repushByName = (name = '') => {
+      const q = String(name).trim().toLowerCase();
+      const c = (liveContactsRef.current as Array<Record<string, unknown>>).find((x) => String(x.name || '').trim().toLowerCase() === q);
+      if (!c) return `No active contact named "${name}".`;
+      if (!c.resourceName) { doSyncRef.current(true); return `"${c.name}" has no provider link — running a sync to create it in your provider.`; }
+      vApi.updateContact(c.id as string, { resourceName: null, syncId: null }).then(() => { refresh(); doSyncRef.current(true); }).catch((e) => console.error('[__repushByName] failed', e));
+      return `Cleared the stale provider link on "${c.name}" — syncing now to re-create it in your provider.`;
+    };
+    return () => { delete w.__seedGoogleDeleted; delete w.__showGoogleDelModal; delete w.__repushByName; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Provider-delete surfacing — single source of truth. EVERY contact sync (this
+  // page's manual run, the avatar "Sync Now" via providerSync, and the ~10-min
+  // background poll) emits CONTACT_SYNC_EVENT on completion with a providerRemoved
+  // count. Listening here (instead of only inside doSyncContacts) means the
+  // "deleted in <provider> → Recycle Bin" modal fires and the bin/list refresh
+  // live, no matter which path detected the delete. Invalidating the ['contacts']
+  // prefix refetches BOTH the active list (the contact disappears) and the trash
+  // query (it appears in the bin) — no manual reload needed.
+  useEffect(() => {
+    const onSync = (e: Event) => {
+      const d = (e as CustomEvent).detail as { source?: string; phase?: string; providerRemoved?: number } | undefined;
+      if (!d || d.source !== 'contacts' || d.phase !== 'done') return;
+      const n = d.providerRemoved || 0;
+      if (n > 0) { queryClient.invalidateQueries({ queryKey: ['contacts'] }); setGoogleDelCount(n); }
+    };
+    window.addEventListener(CONTACT_SYNC_EVENT, onSync);
+    return () => window.removeEventListener(CONTACT_SYNC_EVENT, onSync);
+  }, [queryClient]);
 
   // Reset page when filter/sort changes if the current page becomes empty.
   const pgs = Math.max(1, Math.ceil(fl.length / PAGE_SIZE));
@@ -1434,13 +1495,13 @@ export default function Contacts() {
             // "Close Recycle Bin". Amber distinguishes it from the purple Add button.
             const disabled = !binMode && binCount === 0;
             const tip = binMode ? 'Close Recycle Bin' : binCount > 0 ? `${binCount} Deleted Contact${binCount !== 1 ? 's' : ''}` : 'No Deleted Contacts';
-            const amberFill = { background: '#BA7517', borderColor: '#BA7517', color: '#fff' };
+            const amberFill = { background: 'var(--amber-700)', borderColor: 'var(--amber-700)', color: '#fff' };
             // Lighter amber for hover-when-filled — mirrors how Add Contact shifts to
             // a lighter purple (#7c75f0) on hover.
-            const amberFillHover = { background: '#d3901f', borderColor: '#d3901f', color: '#fff' };
+            const amberFillHover = { background: 'var(--amber-600)', borderColor: 'var(--amber-600)', color: '#fff' };
             // Rest state: view-button look but amber — light amber shade bg + a
             // translucent amber border/icon. Fills solid amber on hover/open.
-            const amberRest = { background: '#FCF6E8', borderColor: 'rgba(186,117,23,.4)', color: 'rgba(186,117,23,.85)' };
+            const amberRest = { background: 'var(--amber-50)', borderColor: 'rgba(var(--amber-700-rgb),.4)', color: 'var(--amber-700)' };
             const greyRest = { background: '#fff', borderColor: '#dde1e8', color: '#cbd5e1', cursor: 'default' };
             return (
               <Tip text={tip} pos="top">
@@ -1508,8 +1569,8 @@ export default function Contacts() {
             <Tip text={contactSyncOn ? `Deactivate Auto Creating New Contacts in ${providerLabel}` : `Activate Auto Creating New Contacts in ${providerLabel}`} pos="top" delay={350} persistent portal wrapStyle={{ display: 'block', width: '100%' }} tipStyle={{ maxWidth: 300 }}>
               <div className="ftrig" onClick={() => { if (contactSyncOn) { setContactSyncOn(false); } else { const pending = (contacts as Array<{ resourceName?: string }>).filter((c) => !c.resourceName).length; promptContactSync(pending); } }} style={{ cursor: 'pointer' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden', flex: 1 }}>
-                  <Ic name={contactSyncOn ? 'TabUser' : 'UserType'} size={15} style={{ color: contactSyncOn ? 'var(--primary)' : '#f59e0b' }} />
-                  <span style={{ fontSize: 12, color: TXT, whiteSpace: 'nowrap', fontWeight: 400 }}>Auto Create New Contacts: <span style={{ color: contactSyncOn ? 'var(--primary)' : '#f59e0b', fontWeight: 600 }}>{contactSyncOn ? 'Active' : 'Inactive'}</span></span>
+                  <Ic name={contactSyncOn ? 'TabUser' : 'UserType'} size={15} style={{ color: contactSyncOn ? 'var(--primary)' : 'var(--warning)' }} />
+                  <span style={{ fontSize: 12, color: TXT, whiteSpace: 'nowrap', fontWeight: 400 }}>Auto Create New Contacts: <span style={{ color: contactSyncOn ? 'var(--primary)' : 'var(--warning)', fontWeight: 600 }}>{contactSyncOn ? 'Active' : 'Inactive'}</span></span>
                 </div>
               </div>
             </Tip>
@@ -1872,8 +1933,8 @@ export default function Contacts() {
                       {binMode ? (() => {
                           const isProvider = (c as { deletedSource?: string }).deletedSource === 'provider';
                           return (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={isProvider ? 'Deleted in Google' : 'Deleted'}>
-                              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, width: 14, height: 14, marginTop: isProvider ? -1 : -2, ...(isProvider ? {} : { opacity: .5 }) }}>{isProvider ? <ProviderGlyph provider="gmail" size={14} /> : <Ic name="Trash" size={15} />}</span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: TXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={isProvider ? `Deleted in ${providerName(emailUser?.provider)}` : 'Deleted'}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, width: 14, height: 14, marginTop: isProvider ? -1 : -2, ...(isProvider ? {} : { opacity: .5 }) }}>{isProvider ? <ProviderGlyph provider={emailUser?.provider} size={14} /> : <Ic name="Trash" size={15} />}</span>
                               <span style={{ fontSize: 12 }}>{fmtD(((c as { deletedAt?: string | null }).deletedAt || '').slice(0, 10))}</span>
                               <span style={{ fontSize: 12, color: TXTSUB }}>Deleted</span>
                             </div>
@@ -2126,8 +2187,10 @@ export default function Contacts() {
         <div style={{ position: 'fixed', inset: 0, zIndex: 2100, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', background: 'rgba(0,0,0,.35)', paddingTop: 'max(16px, calc(50vh - 160px))' }}>
           <div style={{ width: 400, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', overflow: 'hidden', fontFamily: "'Open Sans',sans-serif" }}>
             {/* Header — amber: a "heads-up" notice (ties to the Recycle Bin's
-                amber identity), not red (destructive) or purple (routine action) */}
-            <div style={{ background: '#d97706', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8, borderRadius: '12px 12px 0 0', WebkitFontSmoothing: 'antialiased' }}>
+                amber identity), not red (destructive) or purple (routine action).
+                --amber-700 fills the bar legibly with white text; the toolbar
+                Recycle Bin button uses the same token. */}
+            <div style={{ background: 'var(--amber-700)', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8, borderRadius: '12px 12px 0 0', WebkitFontSmoothing: 'antialiased' }}>
               <Ic name="Trash" size={16} style={{ color: '#fff' }} />
               <span style={{ fontSize: 13, fontWeight: 700, color: '#fff', letterSpacing: '.5px', textTransform: 'uppercase' }}>Deleted in {providerName(emailUser?.provider)}</span>
               <div style={{ marginLeft: 'auto', cursor: 'pointer', color: 'rgba(255,255,255,.85)', display: 'flex', borderRadius: 4, padding: 2, transition: 'all .15s' }}
@@ -2135,12 +2198,16 @@ export default function Contacts() {
                 onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,.85)'; e.currentTarget.style.background = 'transparent'; }}
                 onClick={() => setGoogleDelCount(null)}><Ic name="X" size={15} /></div>
             </div>
-            {/* Body — title-case headline + italic subline (standard spacing).
-                Padding trimmed to 20px so the headline fits one line for Google
-                (longer provider names wrap gracefully). */}
-            <div style={{ padding: '22px 20px', textAlign: 'center' }}>
+            {/* Body — amber count line (mirrors the danger count line in the
+                Delete modals) + outcome statement + italic subline. The count line
+                carries "Deleted in <Provider>" so the statement just states the
+                outcome (avoids repeating "Deleted in Google" three times). */}
+            <div style={{ padding: '20px', textAlign: 'center' }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--amber-700)', letterSpacing: '.3px', marginBottom: 12 }}>
+                {googleDelCount} Contact{googleDelCount !== 1 ? 's' : ''} Deleted in {providerName(emailUser?.provider)}
+              </div>
               <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>
-                CRM Contact{googleDelCount !== 1 ? 's' : ''} Deleted in {providerName(emailUser?.provider)} {googleDelCount === 1 ? 'is' : 'are'} Moved to the Recycle Bin
+                {googleDelCount === 1 ? 'It has' : 'They have'} been moved to the Recycle Bin.
               </div>
               <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>
                 You can restore {googleDelCount === 1 ? 'it' : 'them'} for 30 days, then {googleDelCount === 1 ? 'it’s' : 'they’re'} permanently deleted.

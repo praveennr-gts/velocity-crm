@@ -283,7 +283,7 @@ export default function TopNav() {
           </svg>
           {initials}
           {justConnected && <span className="tn-user-orbit" />}
-          {emailUser && !justConnected && <span className="tn-user-dot" style={emailUser.warning ? { background: '#f59e0b', borderColor: '#000', boxShadow: '0 0 6px rgba(245,158,11,.7)' } : undefined} />}
+          {emailUser && !justConnected && <span className="tn-user-dot" style={emailUser.warning ? { background: 'var(--warning)', borderColor: '#000', boxShadow: '0 0 6px rgba(var(--amber-500-rgb),.7)' } : undefined} />}
         </button>
         {userOpen && <div aria-hidden style={{ position: 'absolute', right: -38, top: 0, bottom: 0, width: 210, cursor: 'pointer' }} />}
         {userOpen && (
@@ -291,11 +291,11 @@ export default function TopNav() {
             {emailUser ? (
               <>
                 <div className="tn-dd-item" onMouseEnter={() => setConnHover(true)} onMouseLeave={() => setConnHover(false)}
-                  style={{ color: emailUser.warning ? '#f59e0b' : '#F4BD58', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  style={{ color: emailUser.warning ? 'var(--warning)' : '#F4BD58', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
                     {emailUser.provider === 'gmail' ? GMAIL_IC : M365_IC}
                   </span>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, ...(connHover && emailUser.username ? { fontSize: 11, fontWeight: 400, color: emailUser.warning ? '#f59e0b' : '#F4BD58' } : {}) }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, ...(connHover && emailUser.username ? { fontSize: 11, fontWeight: 400, color: emailUser.warning ? 'var(--warning)' : '#F4BD58' } : {}) }}>
                     {connHover && emailUser.username ? emailUser.username : 'Connected'}
                   </span>
                 </div>

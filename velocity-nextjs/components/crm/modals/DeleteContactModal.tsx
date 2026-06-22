@@ -146,7 +146,7 @@ export default function DeleteContactModal({ contact, person, onClose, onConfirm
                   toggle never shifts the box/label. */}
               <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
                 <div onClick={toggleAlsoDelRemote} onMouseEnter={() => setChkHover(true)} onMouseLeave={() => setChkHover(false)} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', userSelect: 'none' }}>
-                  <div style={{ width: 16, height: 16, borderRadius: 3, border: '1.5px solid ' + (alsoDelRemote ? '#cbd5e1' : '#f59e0b'), background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'all .15s' }}>
+                  <div style={{ width: 16, height: 16, borderRadius: 3, border: '1.5px solid ' + (alsoDelRemote ? '#cbd5e1' : 'var(--warning)'), background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'all .15s' }}>
                     {alsoDelRemote
                       ? <Ic name="Check" size={10} strokeWidth={3.5} style={{ color: 'var(--danger)' }} />
                       : <span style={{ opacity: chkHover ? 1 : 0, transition: 'opacity .15s', display: 'inline-flex' }}><Ic name="Check" size={10} strokeWidth={3.5} style={{ color: '#fca5a5' }} /></span>}
@@ -164,7 +164,7 @@ export default function DeleteContactModal({ contact, person, onClose, onConfirm
                       text={`Recommended to select so the contact is deleted in both the CRM and ${providerName}. If unchecked the contact is marked Dismissed so it doesn't display on the Sync Contacts page.`}
                     >
                       {/* Same "i" badge as the Sync-title info icon, in amber. */}
-                      <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 17, height: 17, borderRadius: '50%', background: '#f59e0b', color: '#fff', cursor: 'pointer', fontSize: 11, fontWeight: 700, fontFamily: "'Times New Roman', Georgia, serif", lineHeight: 1, fontStyle: 'italic', userSelect: 'none', paddingTop: 1, boxSizing: 'border-box', transition: 'background .15s' }} onMouseEnter={(e) => { e.currentTarget.style.background = '#d97706'; }} onMouseLeave={(e) => { e.currentTarget.style.background = '#f59e0b'; }}>i</span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 17, height: 17, borderRadius: '50%', background: 'var(--warning)', color: '#fff', cursor: 'pointer', fontSize: 11, fontWeight: 700, fontFamily: "'Times New Roman', Georgia, serif", lineHeight: 1, fontStyle: 'italic', userSelect: 'none', paddingTop: 1, boxSizing: 'border-box', transition: 'background .15s' }} onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--amber-600)'; }} onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--warning)'; }}>i</span>
                     </Tip>
                   </div>
                 )}

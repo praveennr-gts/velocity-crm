@@ -453,8 +453,8 @@ export default function SyncBoard({ contacts, onChangeStatus, onClickContact, sy
       </div>
     </div>}
     {/* Normal drag-and-drop columns — always visible */}
-    <div className={'kb-col kb-col-import'} style={showDismissed ? { background: '#fffbeb', borderColor: '#fde68a' } : {}}>
-      <div className="kb-hdr" style={showDismissed ? { background: '#fef3c7' } : {}}><span style={{ color: showDismissed ? 'var(--warning)' : 'var(--violet)', display: 'inline-flex', alignItems: 'center', lineHeight: 1 }}><Ic name={showDismissed ? 'Ban' : 'Sync'} size={12} /></span><span className="kb-hdr-label" style={{ color: showDismissed ? 'var(--warning)' : 'var(--violet)' }}>{showDismissed ? 'Dismissed' : 'Synced'}</span><span className="kb-hdr-count" style={{ color: showDismissed ? '#d97706' : '#a78bfa', marginLeft: 'auto' }}>{showDismissed ? filteredDismissed.length : filteredSync.length}</span></div>
+    <div className={'kb-col kb-col-import'} style={showDismissed ? { background: 'var(--amber-50)', borderColor: 'var(--amber-200)' } : {}}>
+      <div className="kb-hdr" style={showDismissed ? { background: 'var(--amber-100)' } : {}}><span style={{ color: showDismissed ? 'var(--warning)' : 'var(--violet)', display: 'inline-flex', alignItems: 'center', lineHeight: 1 }}><Ic name={showDismissed ? 'Ban' : 'Sync'} size={12} /></span><span className="kb-hdr-label" style={{ color: showDismissed ? 'var(--warning)' : 'var(--violet)' }}>{showDismissed ? 'Dismissed' : 'Synced'}</span><span className="kb-hdr-count" style={{ color: showDismissed ? 'var(--amber-600)' : '#a78bfa', marginLeft: 'auto' }}>{showDismissed ? filteredDismissed.length : filteredSync.length}</span></div>
       {/* No spacer here: .kb-cards already has a 10px top padding, which gives
           the same single gap the status columns get from their box margin — so
           the rail's first card / "All Contacts Synced" text lines up with the

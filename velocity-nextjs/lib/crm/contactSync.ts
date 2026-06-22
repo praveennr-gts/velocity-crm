@@ -21,6 +21,7 @@
 // agent's real Google).
 // ─────────────────────────────────────────────────────────────────────
 import { vApi } from './client';
+import { markProviderDeleted } from './localTrash';
 
 type AnyContact = Record<string, unknown>;
 
@@ -265,6 +266,9 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   const explicitDeletes = deletedRns.size > 0;
   const completePull = !truncated;
   let providerRemoved = 0, providerRemovedCleared = 0;
+  // Ids soft-deleted by provider-delete detection this run — tagged in localStorage
+  // so the bin shows the provider glyph (backend doesn't record deleted_source yet).
+  const providerDeletedIds: string[] = [];
   for (const c of crmContacts) {
     const ownRn = c.resourceName as string | undefined;
     const subPeople = (c.people as AnyContact[] | undefined) || [];
@@ -272,6 +276,7 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
       try {
         await vApi.deleteContact(c.id as string);            // soft-delete → Recycle Bin
         vApi.addDismissed(providerKey, ownRn).catch(() => {}); // don't re-import to the rail
+        providerDeletedIds.push(c.id as string);
         providerRemoved++;
       } catch (e) { console.error('[contactSync] provider-delete → bin failed', e); }
       continue; // whole contact handled; don't also process its sub-people
@@ -280,7 +285,7 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
       for (const pp of subPeople) {
         const pr = pp.resourceName as string | undefined;
         if (pr && deletedRns.has(pr)) {
-          try { await vApi.deletePerson(pp.id as string); vApi.addDismissed(providerKey, pr).catch(() => {}); providerRemoved++; }
+          try { await vApi.deletePerson(pp.id as string); vApi.addDismissed(providerKey, pr).catch(() => {}); providerDeletedIds.push(pp.id as string); providerRemoved++; }
           catch (e) { console.error('[contactSync] provider-delete sub-person → bin failed', e); }
         }
       }
@@ -290,6 +295,9 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
       try { await vApi.updateContact(c.id as string, { providerRemovedAt: null }); providerRemovedCleared++; } catch (e) { console.error('[contactSync] stale removed-flag clear failed', e); }
     }
   }
+  // Tag the ids we just soft-deleted so the bin renders the provider glyph
+  // (until the backend records deleted_source on trash rows).
+  if (providerDeletedIds.length) { try { markProviderDeleted(providerDeletedIds, new Date().toISOString()); } catch { /* ignore */ } }
 
   // Two-way edit reconcile on LINKED contacts — last-write-wins by updatedAt,
   // in BOTH directions:

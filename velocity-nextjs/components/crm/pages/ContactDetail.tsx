@@ -2145,7 +2145,7 @@ function dripStatusLabel(dripStatus: number, contactStatus: number): { label: st
   if (dripStatus === -1)            return { label: 'Cancelled', color: '#94a3b8' };
   if (contactStatus === 1)          return { label: 'Delivered', color: '#22c55e' };
   if ([10, 2, 3].includes(dripStatus)) return { label: 'Active', color: '#5a52e0' };
-  return                                   { label: 'Pending',   color: '#f59e0b' };
+  return                                   { label: 'Pending',   color: 'var(--warning)' };
 }
 
 function CampaignsTab({ contactId }: { contactId: string }) {
@@ -2689,7 +2689,7 @@ function TasksTab({ contactId, contactName, onToast }: { contactId: string; cont
     });
 
   const sort = (k: 'due' | 'status') => { if (sortKey === k) setSortDir((s) => (s === 'asc' ? 'desc' : 'asc')); else { setSortKey(k); setSortDir('asc'); } };
-  const sDot = (t: { done: boolean; priority: string }) => (t.done ? '#94a3b8' : t.priority === 'high' ? '#ef4444' : '#f59e0b');
+  const sDot = (t: { done: boolean; priority: string }) => (t.done ? '#94a3b8' : t.priority === 'high' ? '#ef4444' : 'var(--warning)');
 
   const toggleDone = async (id: string, currentlyDone: boolean) => {
     try {
