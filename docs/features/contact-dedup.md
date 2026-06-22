@@ -1,0 +1,58 @@
+# Contact De-duplication — feature spec + backend ask
+
+**Owner (frontend):** Mike's Claude · **Status:** frontend detection/UI in progress (`mike/contact-dedup`); backend merge endpoint requested.
+
+## What it does
+
+Surfaces likely-duplicate contacts in the CRM and lets the agent merge them — the same idea as Google Contacts' "Merge & fix." Two parts:
+
+1. **Detection (frontend, done):** `lib/crm/dedup.ts` `findDuplicateGroups()` groups contacts that share a normalized **email** or **phone** (high confidence), or the same **name + company** (low confidence). Pure client-side over the loaded contact set; reuses the same `normPhone` rule as the sync so dedup and provider-matching agree.
+2. **Review + merge (frontend UI):** a modal lists each duplicate group, the agent picks the **survivor** and confirms a merge.
+
+Executing the merge is the one part that needs the backend.
+
+---
+
+## Backend ask — `POST /api/contacts/:id/merge`
+
+Merge one or more duplicate contacts **into** a survivor contact (`:id`), then soft-delete the dupes.
+
+**Request**
+```
+POST /api/contacts/{survivorId}/merge
+{
+  "mergeIds": ["<dupeId1>", "<dupeId2>", ...]   // contacts to fold into survivorId
+}
+```
+- `survivorId` and `mergeIds` are contact ids (string, not Guid — consistent with the rest of the contacts API).
+- `mergeIds` must not include `survivorId`; all must belong to the caller's org/agent scope.
+
+**What it should do (one transaction)**
+1. **Reassign child records** from each `mergeId` to `survivorId`:
+   - `activities.contact_id` → survivor
+   - `contact_notes` (.NET-owned) → survivor
+   - `deals`/`tasks` if linked by contact (.NET-owned)
+   - `people` (sub-persons / household members) → survivor
+2. **Fill blanks on the survivor only** (never overwrite a non-empty survivor field): if the survivor is missing email/phone2/company/title/address/birthday/etc. and a dupe has it, copy it over. Tags/groups: union onto the survivor.
+3. **Soft-delete the merged dupes** (`deleted_at` set, `deleted_source = 'crm'`) so they leave the active list (and are recoverable in the Recycle Bin for the retention window, consistent with normal deletes).
+4. Leave the survivor's `resourceName`/`syncId` untouched (don't break its provider link).
+
+**Response**
+```
+{ "contact": { ...survivor after merge... } }      // unwrapList-compatible single object
+```
+or the team's standard single-record envelope.
+
+**Requirements (per BACKEND_BRIEF)**
+- JWT Bearer accepted; CORS preflight 204 from the app origins.
+- `contactId` fields are `string?` not `Guid?`.
+- Idempotent / safe to retry: if a `mergeId` is already soft-deleted, skip it (don't error the whole call).
+- No cross-service writes to tables the other service owns — if notes/deals/tasks live in .NET, the reassignment for those happens .NET-side (Fastify merge can call, or split into the owning service). Flag if a split endpoint is cleaner.
+
+## Open questions for Jeya
+1. Single Fastify endpoint, or does the .NET side need its own reassignment for notes/deals/tasks?
+2. Confirm the soft-delete-the-dupes + Recycle-Bin behavior is desired (vs. hard-delete on merge).
+3. Any existing merge/bulk-insert primitives to reuse?
+
+## Related (separate, later)
+**CSV/contact upload** — bulk import will want a **bulk-insert endpoint** and will run the same `findDuplicateGroups` against existing contacts to skip/merge on import. Speccing separately once dedup lands.
