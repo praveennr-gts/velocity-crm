@@ -16,20 +16,23 @@
 // docs/features/contact-dedup.md); until that lands, Merge shows a notice and
 // the detection/review is fully usable. View sample data via the empty-state
 // button (or ?demo=1).
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { vApi } from '@/lib/crm/client';
 import { findDuplicateGroups, suggestSurvivor, reasonLabel, type DedupContact, type DuplicateGroup } from '@/lib/crm/dedup';
+import { getDedupDismissed, addDedupDismissed } from '@/lib/crm/dedupDismissed';
 import { Ic } from '@/components/crm/Ic';
 
 const MERGE_ENABLED = false; // flips true once POST /contacts/:id/merge is live
 
 const DEMO: DedupContact[] = [
-  { id: 'demo-1', name: 'Jonathan Carter', email: 'jcarter@gmail.com', phone1: '(415) 555-0101', company: '', status: 'Warm', types: ['Buyer'], source: 'Zillow' },
-  { id: 'demo-2', name: 'Jon Carter', email: 'jcarter@gmail.com', phone1: '415-555-9988', company: 'Carter Realty', title: 'Owner', types: ['Investor'], source: 'Referral' },
-  { id: 'demo-3', name: 'Maria Lopez', email: 'maria.lopez@example.com', phone1: '(212) 555-0144', company: '', status: 'Hot' },
-  { id: 'demo-4', name: 'Maria Lopez', email: '', phone1: '+1 212 555 0144', company: 'Lopez Group', title: 'Broker', source: 'Open House' },
+  // Group 1 — same email (high confidence); every field differs so the picker shows.
+  { id: 'demo-1', name: 'Jonathan Carter', email: 'jcarter@gmail.com', phone1: '(415) 555-0101', phone2: '(415) 555-7777', company: 'Carter Realty', title: 'Owner', address: '12 Oak St', city: 'San Francisco', state: 'CA', zip: '94110', birthday: '1980-05-14', status: 'Warm', source: 'Zillow', types: ['Buyer'], tags: ['VIP'] },
+  { id: 'demo-2', name: 'Jon Carter', email: 'jcarter@gmail.com', phone1: '415-555-9988', phone2: '', company: 'Carter Realty Group', title: 'Principal', address: '12 Oak Street', city: 'San Francisco', state: 'CA', zip: '94110', birthday: '', status: 'Hot', source: 'Referral', types: ['Investor'], tags: ['Sphere'] },
+  // Group 2 — same phone (high confidence); birthday matches (no pick), phone2 only on one (auto-fills).
+  { id: 'demo-3', name: 'Maria Lopez', email: 'maria.lopez@example.com', phone1: '(212) 555-0144', phone2: '', company: 'Lopez & Co', title: 'Agent', address: '88 5th Ave', city: 'New York', state: 'NY', zip: '10011', birthday: '1990-09-02', status: 'Hot', source: 'Open House', types: ['Seller'], tags: ['Renter'] },
+  { id: 'demo-4', name: 'Maria Lopez', email: 'mlopez@lopezgroup.com', phone1: '+1 212 555 0144', phone2: '(212) 555-2222', company: 'Lopez Group', title: 'Broker', address: '88 Fifth Avenue', city: 'New York', state: 'NY', zip: '10011', birthday: '1990-09-02', status: 'Warm', source: 'Website', types: ['Seller', 'Landlord'], tags: ['VIP'] },
 ];
 
 const str = (v: unknown): string => (v || v === 0 ? String(v) : '');
@@ -77,8 +80,11 @@ export default function Duplicates() {
   const [notice, setNotice] = useState<string>('');
   const groups = allGroups.filter((g) => !dismissed.has(g.key));
 
+  // Load persisted "Not duplicates" decisions after mount (avoids SSR/localStorage mismatch).
+  useEffect(() => { setDismissed(getDedupDismissed()); }, []);
+
   const primaryOf = (g: DuplicateGroup) => primarySel[g.key] ?? suggestSurvivor(g).id;
-  const dismiss = (key: string) => setDismissed((p) => new Set(p).add(key));
+  const dismiss = (key: string) => { addDedupDismissed(key); setDismissed((p) => new Set(p).add(key)); };
   const setPrimary = (g: DuplicateGroup, id: string) => {
     setPrimarySel((p) => ({ ...p, [g.key]: id }));
     setFieldPicks((p) => ({ ...p, [g.key]: {} })); // reset per-field overrides to the new primary
@@ -120,8 +126,8 @@ export default function Duplicates() {
     }
     setBusy(g.key);
     try {
-      await (vApi as unknown as { mergeContacts: (id: string, ids: string[], fields: Record<string, unknown>) => Promise<unknown> }).mergeContacts(sid, mergeIds, fields);
-      dismiss(g.key);
+      await vApi.mergeContacts(sid, mergeIds, fields);
+      setDismissed((p) => new Set(p).add(g.key)); // hide locally (NOT a "not duplicates" decision)
       refetch();
     } finally { setBusy(null); }
   };

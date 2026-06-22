@@ -370,6 +370,13 @@ export const vApi = {
   createContact: async (c: ContactToApiInput) => contactFromApi(await crmFetch("/contacts", { method: "POST", body: JSON.stringify(contactToApi(c)) }) as ApiContact),
   updateContact: async (id: string, patch: ContactToApiInput) => contactFromApi(await crmFetch(`/contacts/${id}`, { method: "PATCH", body: JSON.stringify(contactToApi(patch)) }) as ApiContact),
   deleteContact: async (id: string, source: 'crm' | 'provider' = 'crm') => { await crmFetch(`/contacts/${id}?source=${source}`, { method: "DELETE" }); },
+  // De-dup merge: fold `mergeIds` into the survivor (`id`), setting the agent's
+  // resolved field values on the survivor; the backend reassigns child records
+  // (activities/notes/people) and soft-deletes the dupes. See
+  // docs/features/contact-dedup.md. `fields` is mapped like a contact update
+  // (tags→tagLabels, etc.). Endpoint pending on the backend (POST /contacts/:id/merge).
+  mergeContacts: async (id: string, mergeIds: string[], fields: ContactToApiInput = {}) =>
+    contactFromApi(await crmFetch(`/contacts/${id}/merge`, { method: "POST", body: JSON.stringify({ mergeIds, fields: contactToApi(fields) }) }) as ApiContact),
   // ── Recycle Bin (soft-deleted contacts) — see docs/RECYCLE_BIN.md ──
   // getTrash lists soft-deleted contacts (deleted_at IS NOT NULL), carrying
   // deletedAt through so the UI can show "Deleted N days ago". restore clears the
