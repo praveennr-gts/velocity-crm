@@ -1495,13 +1495,14 @@ export default function Contacts() {
             // "Close Recycle Bin". Amber distinguishes it from the purple Add button.
             const disabled = !binMode && binCount === 0;
             const tip = binMode ? 'Close Recycle Bin' : binCount > 0 ? `${binCount} Deleted Contact${binCount !== 1 ? 's' : ''}` : 'No Deleted Contacts';
-            const amberFill = { background: 'var(--amber-700)', borderColor: 'var(--amber-700)', color: '#fff' };
-            // Lighter amber for hover-when-filled — mirrors how Add Contact shifts to
-            // a lighter purple (#7c75f0) on hover.
-            const amberFillHover = { background: 'var(--amber-600)', borderColor: 'var(--amber-600)', color: '#fff' };
-            // Rest state: view-button look but amber — light amber shade bg + a
-            // translucent amber border/icon. Fills solid amber on hover/open.
-            const amberRest = { background: 'var(--amber-50)', borderColor: 'rgba(var(--amber-700-rgb),.4)', color: 'var(--amber-700)' };
+            const amberFill = { background: 'var(--warning)', borderColor: 'var(--warning)', color: '#fff' };
+            // Hover-when-filled stays the same standard amber (--warning) per the
+            // single-amber rule; the rest→fill transition is the main hover cue.
+            const amberFillHover = { background: 'var(--warning)', borderColor: 'var(--warning)', color: '#fff' };
+            // Rest state: faded standard amber — light amber bg + a translucent
+            // standard-amber border/text (keeps the reduced-opacity "not on hover"
+            // look). Fills solid standard amber (+ white text) on hover/open.
+            const amberRest = { background: 'var(--amber-50)', borderColor: 'rgba(var(--amber-500-rgb),.4)', color: 'var(--warning)' };
             const greyRest = { background: '#fff', borderColor: '#dde1e8', color: '#cbd5e1', cursor: 'default' };
             return (
               <Tip text={tip} pos="top">
@@ -2186,11 +2187,11 @@ export default function Contacts() {
         // click-to-close — dismiss via the header X only.
         <div style={{ position: 'fixed', inset: 0, zIndex: 2100, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', background: 'rgba(0,0,0,.35)', paddingTop: 'max(16px, calc(50vh - 160px))' }}>
           <div style={{ width: 400, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', overflow: 'hidden', fontFamily: "'Open Sans',sans-serif" }}>
-            {/* Header — amber: a "heads-up" notice (ties to the Recycle Bin's
-                amber identity), not red (destructive) or purple (routine action).
-                --amber-700 fills the bar legibly with white text; the toolbar
-                Recycle Bin button uses the same token. */}
-            <div style={{ background: 'var(--amber-700)', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8, borderRadius: '12px 12px 0 0', WebkitFontSmoothing: 'antialiased' }}>
+            {/* Header — standard purple (--primary) + white text, matching the
+                app's other informational modals (Move, restore-confirm). This is a
+                notice, not a destructive confirm, so it's not red; and no other
+                modal uses an amber header, so amber lives only on the count line. */}
+            <div style={{ background: 'var(--primary)', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8, borderRadius: '12px 12px 0 0', WebkitFontSmoothing: 'antialiased' }}>
               <Ic name="Trash" size={16} style={{ color: '#fff' }} />
               <span style={{ fontSize: 13, fontWeight: 700, color: '#fff', letterSpacing: '.5px', textTransform: 'uppercase' }}>Deleted in {providerName(emailUser?.provider)}</span>
               <div style={{ marginLeft: 'auto', cursor: 'pointer', color: 'rgba(255,255,255,.85)', display: 'flex', borderRadius: 4, padding: 2, transition: 'all .15s' }}
@@ -2198,13 +2199,15 @@ export default function Contacts() {
                 onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,.85)'; e.currentTarget.style.background = 'transparent'; }}
                 onClick={() => setGoogleDelCount(null)}><Ic name="X" size={15} /></div>
             </div>
-            {/* Body — amber count line (mirrors the danger count line in the
-                Delete modals) + outcome statement + italic subline. The count line
-                carries "Deleted in <Provider>" so the statement just states the
-                outcome (avoids repeating "Deleted in Google" three times). */}
+            {/* Body — provider glyph + amber count line, outcome statement, italic
+                subline. The count line carries "Deleted in <Provider>" so the
+                statement just states the outcome (no triple "Deleted in Google"). */}
             <div style={{ padding: '20px', textAlign: 'center' }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--amber-700)', letterSpacing: '.3px', marginBottom: 12 }}>
-                {googleDelCount} Contact{googleDelCount !== 1 ? 's' : ''} Deleted in {providerName(emailUser?.provider)}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 12 }}>
+                <ProviderGlyph provider={emailUser?.provider} size={15} style={{ marginTop: -1 }} />
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--warning)', letterSpacing: '.3px' }}>
+                  {googleDelCount} Contact{googleDelCount !== 1 ? 's' : ''} Deleted in {providerName(emailUser?.provider)}
+                </span>
               </div>
               <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>
                 {googleDelCount === 1 ? 'It has' : 'They have'} been moved to the Recycle Bin.
@@ -2213,11 +2216,16 @@ export default function Contacts() {
                 You can restore {googleDelCount === 1 ? 'it' : 'them'} for 30 days, then {googleDelCount === 1 ? 'it’s' : 'they’re'} permanently deleted.
               </div>
             </div>
-            {/* Footer — single centered "Recycle Bin" action (X closes the modal) */}
-            <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <button onClick={() => { setGoogleDelCount(null); enterBin(); }} style={{ height: 32, padding: '0 20px', borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; }}
+            {/* Footer — two equal-width buttons: open the bin, or OK (dismiss, same
+                as the X). Recycle Bin hovers the standard amber (--warning) with white
+                text (matches the toolbar bin button); OK hovers purple. */}
+            <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+              <button onClick={() => { setGoogleDelCount(null); enterBin(); }} style={{ height: 32, width: 94, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--warning)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--warning)'; }}
                 onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; }}>Recycle Bin</button>
+              <button onClick={() => setGoogleDelCount(null)} style={{ height: 32, width: 94, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; }}>OK</button>
             </div>
           </div>
         </div>
