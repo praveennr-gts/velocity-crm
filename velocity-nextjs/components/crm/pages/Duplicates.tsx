@@ -4,11 +4,11 @@
 //
 // Best-in-class merge UX (Salesforce / Zoho model): for each duplicate GROUP, a
 // field-by-field comparison — fields as rows, the duplicate records as columns.
-// Pick which record is KEPT (primary) via the toggle at the top of each column;
-// for any field where records differ, click the value that should win (a select
-// dot per cell). Non-conflicting values auto-carry; tags/types are unioned. The
-// first column carries the cues: a Likely/Possible chip in the corner, and the
-// matched field(s) (why they're flagged) accented in primary.
+// Pick which record is KEPT (primary) via the toggle atop each column; for any
+// field, click a value's dot to make it win — or click the selected dot again to
+// DROP the field (left empty in the merge). Type/Tags are a combined, toggleable
+// chip set (all kept unless you click to exclude). The first column carries the
+// cues: a Likely/Possible chip in the corner and the matched field(s) accented.
 //
 // Scope: INDIVIDUAL contacts. Contact groups (households) are out of scope here.
 //
@@ -25,6 +25,7 @@ import { getDedupDismissed, addDedupDismissed } from '@/lib/crm/dedupDismissed';
 import { Ic } from '@/components/crm/Ic';
 
 const MERGE_ENABLED = false; // flips true once POST /contacts/:id/merge is live
+const NONE = '__none__';     // fieldPicks sentinel: field deselected → empty in the merge
 
 const DEMO: DedupContact[] = [
   // Group 1 — same email (high confidence); every field differs so the picker shows.
@@ -77,6 +78,7 @@ export default function Duplicates() {
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [primarySel, setPrimarySel] = useState<Record<string, string>>({});
   const [fieldPicks, setFieldPicks] = useState<Record<string, Record<string, string>>>({});
+  const [excluded, setExcluded] = useState<Record<string, Set<string>>>({}); // groupKey → 'fieldKey::value' tags/types dropped from the merge
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string>('');
   const groups = allGroups.filter((g) => !dismissed.has(g.key));
@@ -91,11 +93,15 @@ export default function Duplicates() {
     setFieldPicks((p) => ({ ...p, [g.key]: {} })); // reset per-field overrides to the new primary
   };
   const pickField = (g: DuplicateGroup, fk: string, cid: string) => setFieldPicks((p) => ({ ...p, [g.key]: { ...(p[g.key] || {}), [fk]: cid } }));
+  const isExcluded = (g: DuplicateGroup, fk: string, val: string) => !!excluded[g.key]?.has(fk + '::' + val);
+  const toggleTag = (g: DuplicateGroup, fk: string, val: string) => setExcluded((p) => { const s = new Set(p[g.key] || []); const k = fk + '::' + val; if (s.has(k)) s.delete(k); else s.add(k); return { ...p, [g.key]: s }; });
+  const openRecord = (c: DedupContact) => { if (!String(c.id).startsWith('demo-')) window.open('/contacts/' + c.id, '_blank', 'noopener'); };
 
-  // Which record's value wins for a pick-field: an explicit override, else the
-  // primary (if it has a value), else the first record that has one.
+  // Which record's value wins for a pick-field: NONE (deselected) → empty; an
+  // explicit override; else the primary (if it has a value); else the first record that does.
   const winnerId = (g: DuplicateGroup, f: FieldDef): string => {
     const override = fieldPicks[g.key]?.[f.key];
+    if (override === NONE) return '';
     if (override) return override;
     const pid = primaryOf(g);
     const primary = g.contacts.find((c) => c.id === pid);
@@ -112,12 +118,13 @@ export default function Duplicates() {
     const fields: Record<string, unknown> = {};
     for (const f of FIELDS) {
       if (f.kind === 'union') {
-        const u = Array.from(new Set(g.contacts.flatMap((c) => f.getArr!(c))));
+        const u = Array.from(new Set(g.contacts.flatMap((c) => f.getArr!(c)))).filter((v) => !isExcluded(g, f.key, v));
         if (u.length) fields[f.key] = u;
       } else {
+        // Send the resolved value, incl. '' when the agent deselected the field
+        // (a drop clears the survivor's value). Name can't be dropped (identity).
         const win = g.contacts.find((c) => c.id === winnerId(g, f));
-        const v = win ? f.get(win) : '';
-        if (v) fields[f.key] = v;
+        fields[f.key] = win ? f.get(win) : '';
       }
     }
     if (!MERGE_ENABLED) {
@@ -190,11 +197,14 @@ export default function Duplicates() {
           if (g.reasons.includes('email')) matched.add('email');
           if (g.reasons.includes('phone')) { matched.add('phone1'); matched.add('phone2'); }
           if (g.reasons.includes('name')) { matched.add('name'); matched.add('company'); }
+          const footerBtn: React.CSSProperties = { height: 32, width: 104, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' };
+          const hoverPrimary = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; };
+          const hoverReset = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; };
           return (
             <div key={g.key} style={{ border: '1px solid #e2e8f0', borderRadius: 12, marginBottom: 18, overflow: 'hidden', background: '#fff' }}>
               {/* Comparison grid — no header bar; confidence + matched-field cues live in the first column */}
               <div style={{ display: 'grid', gridTemplateColumns: gridCols, fontSize: 12.5, color: '#334155' }}>
-                {/* Header row — corner = Likely/Possible chip; each column = Keep / Will-be-removed toggle */}
+                {/* Header row — corner = Likely/Possible chip; each column = Keep / Will-be-removed toggle + open icon */}
                 <div style={{ borderBottom: SEP, padding: '12px', display: 'flex', alignItems: 'center' }}>
                   <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '.4px', textTransform: 'uppercase', borderRadius: 5, padding: '3px 8px', color: g.confidence === 'high' ? 'var(--primary)' : 'var(--amber-800)', background: g.confidence === 'high' ? 'rgba(var(--primary-rgb),.08)' : 'var(--amber-50)', border: `1px solid ${g.confidence === 'high' ? 'rgba(var(--primary-rgb),.3)' : 'rgba(var(--amber-700-rgb),.35)'}` }}>{g.confidence === 'high' ? 'Likely' : 'Possible'}</span>
                 </div>
@@ -204,6 +214,9 @@ export default function Duplicates() {
                     <label key={c.id} style={{ borderBottom: SEP, borderLeft: SEP, padding: '12px', cursor: 'pointer', background: keep ? 'rgba(var(--primary-rgb),.05)' : '#fff', display: 'flex', alignItems: 'center', gap: 8 }}>
                       <input type="radio" name={`pri-${g.key}`} checked={keep} onChange={() => setPrimary(g, c.id)} style={{ accentColor: 'var(--primary)', cursor: 'pointer' }} />
                       <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', color: keep ? 'var(--primary)' : '#94a3b8' }}>{keep ? 'Keep this record' : 'Will be removed'}</span>
+                      {!String(c.id).startsWith('demo-') && (
+                        <button title="Open contact in a new tab" onClick={(e) => { e.preventDefault(); e.stopPropagation(); openRecord(c); }} style={{ marginLeft: 'auto', display: 'inline-flex', border: 'none', background: 'transparent', padding: 2, cursor: 'pointer', color: '#94a3b8' }}><Ic name="ExternalLink" size={13} /></button>
+                      )}
                     </label>
                   );
                 })}
@@ -214,42 +227,44 @@ export default function Duplicates() {
                   const labelCell = (
                     <div style={{ padding: '10px 12px', borderBottom: SEP, borderLeft: `3px solid ${isMatched ? 'var(--primary)' : 'transparent'}`, display: 'flex', alignItems: 'center', gap: 6 }}>
                       <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.3px', color: isMatched ? 'var(--primary)' : SUB }}>{f.label}</span>
-                      {f.kind === 'union' && <span style={{ fontSize: 9.5, color: '#cbd5e1', textTransform: 'uppercase', letterSpacing: '.3px' }}>combined</span>}
+                      {f.kind === 'union' && <span style={{ fontSize: 9, color: '#cbd5e1', textTransform: 'uppercase', letterSpacing: '.3px' }}>click to drop</span>}
                       {isMatched && <span title="This field matched — why these are flagged as duplicates" style={{ marginLeft: 'auto', fontSize: 9, fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '.4px' }}>match</span>}
                     </div>
                   );
                   if (f.kind === 'union') {
+                    const union = Array.from(new Set(cols.flatMap((c) => f.getArr!(c))));
                     return (
                       <div key={f.key} style={{ display: 'contents' }}>
                         {labelCell}
-                        {cols.map((c) => {
-                          const tags = f.getArr!(c); const show = tags.slice(0, 6); const extra = tags.length - show.length;
-                          return (
-                            <div key={c.id} style={{ padding: '9px 12px', borderBottom: SEP, borderLeft: SEP, display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center', minWidth: 0 }}>
-                              {show.length ? show.map((t) => <span key={t} style={{ fontSize: 11, background: '#eef1f6', color: '#475569', borderRadius: 4, padding: '2px 8px' }}>{t}</span>) : <span style={{ color: '#cbd5e1' }}>—</span>}
-                              {extra > 0 && <span style={{ fontSize: 11, color: '#94a3b8' }}>+{extra} more</span>}
-                            </div>
-                          );
-                        })}
+                        <div style={{ gridColumn: `2 / span ${cols.length}`, padding: '9px 12px', borderBottom: SEP, borderLeft: SEP, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', minWidth: 0 }}>
+                          {union.length ? union.map((t) => {
+                            const ex = isExcluded(g, f.key, t);
+                            return (
+                              <span key={t} onClick={() => toggleTag(g, f.key, t)} title={ex ? 'Excluded — click to keep' : 'Kept in the merged contact — click to exclude'}
+                                style={{ cursor: 'pointer', userSelect: 'none', fontSize: 11, borderRadius: 4, padding: '2px 8px', background: ex ? '#f1f5f9' : 'rgba(var(--primary-rgb),.08)', color: ex ? '#cbd5e1' : 'var(--primary)', textDecoration: ex ? 'line-through' : 'none', border: `1px solid ${ex ? '#e2e8f0' : 'rgba(var(--primary-rgb),.25)'}` }}>{t}</span>
+                            );
+                          }) : <span style={{ color: '#cbd5e1' }}>—</span>}
+                        </div>
                       </div>
                     );
                   }
                   const win = winnerId(g, f);
-                  const hasChoice = new Set(cols.map((c) => f.get(c)).filter(Boolean)).size > 1;
+                  const dropped = !win; // every value deselected → field is empty after merge
                   return (
                     <div key={f.key} style={{ display: 'contents' }}>
                       {labelCell}
                       {cols.map((c) => {
                         const v = f.get(c);
                         const isWin = c.id === win && !!v;
-                        const clickable = hasChoice && !!v;
+                        const clickable = !!v; // click to select as winner, or click the selected one again to drop the field
+                        const onPick = () => { if (!isWin) pickField(g, f.key, c.id); else if (f.key !== 'name') pickField(g, f.key, NONE); };
                         return (
-                          <div key={c.id} onClick={clickable ? () => pickField(g, f.key, c.id) : undefined}
+                          <div key={c.id} onClick={clickable ? onPick : undefined}
                             style={{ padding: '9px 12px', borderBottom: SEP, borderLeft: SEP, background: isWin ? 'rgba(var(--primary-rgb),.06)' : '#fff', cursor: clickable ? 'pointer' : 'default', display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                             {clickable
                               ? <span style={{ flexShrink: 0, width: 15, height: 15, borderRadius: '50%', border: `1.5px solid ${isWin ? 'var(--primary)' : '#cbd5e1'}`, background: isWin ? 'var(--primary)' : '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{isWin && <Ic name="Check" size={9} style={{ color: '#fff' }} />}</span>
-                              : (isWin ? <Ic name="Check" size={12} style={{ color: 'var(--primary)', flexShrink: 0 }} /> : <span style={{ width: 15, flexShrink: 0 }} />)}
-                            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: v ? '#334155' : '#cbd5e1' }}>{v || '—'}</span>
+                              : <span style={{ width: 15, flexShrink: 0 }} />}
+                            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: !v ? '#cbd5e1' : dropped ? '#cbd5e1' : '#334155', textDecoration: v && dropped ? 'line-through' : 'none' }}>{v || '—'}</span>
                           </div>
                         );
                       })}
@@ -258,11 +273,10 @@ export default function Duplicates() {
                 })}
               </div>
 
-              {/* Footer actions */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderTop: SEP, background: '#fcfcfd' }}>
-                <span style={{ fontSize: 12, color: SUB }}>Keeping <span style={{ color: '#334155', fontWeight: 600 }}>{(cols.find((c) => c.id === pid) || cols[0]).name || '(no name)'}</span>{cols.length > 1 ? `, merging ${cols.length - 1} in` : ''}</span>
-                <button onClick={() => dismiss(g.key)} disabled={!!busy} style={{ marginLeft: 'auto', height: 32, padding: '0 14px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#64748b', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Not duplicates</button>
-                <button onClick={() => doMerge(g)} disabled={busy === g.key} style={{ height: 32, padding: '0 16px', borderRadius: 6, border: '1px solid var(--primary)', background: 'var(--primary)', fontSize: 12, fontWeight: 600, color: '#fff', cursor: busy === g.key ? 'default' : 'pointer', opacity: busy === g.key ? .6 : 1, fontFamily: "'Open Sans',sans-serif" }}>{busy === g.key ? 'Merging…' : 'Merge'}</button>
+              {/* Footer — standard modal footer: centered, equal-width, neutral rest → fill on hover */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: '0 20px', height: 60, borderTop: SEP, background: '#eef1f6' }}>
+                <button onClick={() => dismiss(g.key)} disabled={!!busy} style={footerBtn} onMouseEnter={hoverPrimary} onMouseLeave={hoverReset}>Not duplicates</button>
+                <button onClick={() => doMerge(g)} disabled={busy === g.key} style={{ ...footerBtn, cursor: busy === g.key ? 'default' : 'pointer', opacity: busy === g.key ? .6 : 1 }} onMouseEnter={(e) => { if (busy !== g.key) hoverPrimary(e); }} onMouseLeave={hoverReset}>{busy === g.key ? 'Merging…' : 'Merge'}</button>
               </div>
             </div>
           );
