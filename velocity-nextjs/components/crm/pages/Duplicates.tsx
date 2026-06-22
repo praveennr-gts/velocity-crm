@@ -278,9 +278,7 @@ export default function Duplicates() {
                             {clickable
                               ? <span style={{ flexShrink: 0, width: 15, height: 15, borderRadius: '50%', border: `1.5px solid ${isWin ? 'var(--primary)' : '#cbd5e1'}`, background: isWin ? 'var(--primary)' : '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{isWin && <Ic name="Check" size={9} style={{ color: '#fff' }} />}</span>
                               : <span style={{ width: 15, flexShrink: 0 }} />}
-                            {f.kind === 'pickset'
-                              ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, minWidth: 0 }}>{f.getArr!(c).length ? f.getArr!(c).map((t) => <span key={t} style={{ fontSize: 12, background: '#eef1f6', borderRadius: 4, padding: '2px 8px', color: dropped ? '#cbd5e1' : '#475569', textDecoration: dropped ? 'line-through' : 'none' }}>{t}</span>) : <span style={{ color: '#cbd5e1' }}>—</span>}</div>
-                              : <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: !v ? '#cbd5e1' : dropped ? '#cbd5e1' : '#334155', textDecoration: v && dropped ? 'line-through' : 'none' }}>{v || '—'}</span>}
+                            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: !v ? '#cbd5e1' : dropped ? '#cbd5e1' : '#334155', textDecoration: v && dropped ? 'line-through' : 'none' }}>{v || '—'}</span>
                           </div>
                         );
                       })}
