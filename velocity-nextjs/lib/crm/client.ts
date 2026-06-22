@@ -233,6 +233,16 @@ export const vDotnetApi = {
   },
   cancelOutbox: (id: string) =>
     dotnetFetch(`/api/email/outbox/${encodeURIComponent(id)}`, { method: "DELETE" }) as Promise<{ id: string; status: "cancelled" }>,
+
+  // ── Email signature (per-agent, server-persisted) ─────────────────────────
+  // Durable replacement for the old localStorage store (CLM-19692). GET returns
+  // the saved signature HTML or null (null → the UI shows DEFAULT_SIGNATURE_HTML);
+  // PUT { signature } persists it, and PUT { signature: null } resets to default.
+  // Returns 204 (→ null). Both are JWT-gated via dotnetFetch's Bearer header.
+  getSignature: () =>
+    dotnetFetch("/api/email/signature") as Promise<{ signature: string | null }>,
+  setSignature: (signature: string | null) =>
+    dotnetFetch("/api/email/signature", { method: "PUT", body: JSON.stringify({ signature }) }) as Promise<null>,
 };
 
 // ── Field mappers ─────────────────────────────────────────────────────

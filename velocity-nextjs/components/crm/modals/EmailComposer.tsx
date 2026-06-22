@@ -133,13 +133,21 @@ export default function EmailComposer({
 
   // Keep To in sync with the people selection (unless this is a reply).
   useEffect(() => { if (!replyTo) setTo(deriveTo()); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [selPeople]);
-  // Seed the editor with blank lines + the saved signature on open.
-  useEffect(() => { if (edRef.current) { const h = newEmailBodyHtml(); edRef.current.innerHTML = h; seededRef.current = h; } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  // Seed the editor with blank lines + the saved signature on open. The
+  // signature is fetched server-side (async), so guard against unmount.
+  useEffect(() => {
+    let alive = true;
+    newEmailBodyHtml().then((h) => { if (alive && edRef.current) { edRef.current.innerHTML = h; seededRef.current = h; } });
+    return () => { alive = false; };
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, []);
   // After editing the signature: if the draft is still untouched, re-seed it
   // with the new signature so the change is visible; otherwise leave it alone.
-  const onSignatureSaved = () => {
+  // (loadSignature is cached + already updated by the save, so no refetch.)
+  const onSignatureSaved = async () => {
     if (edRef.current && edRef.current.innerHTML === seededRef.current) {
-      const h = newEmailBodyHtml(); edRef.current.innerHTML = h; seededRef.current = h;
+      const h = await newEmailBodyHtml();
+      if (edRef.current) { edRef.current.innerHTML = h; seededRef.current = h; }
     }
   };
 
