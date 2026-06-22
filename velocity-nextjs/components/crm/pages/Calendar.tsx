@@ -68,7 +68,7 @@ export default function Calendar() {
   const TYPE_COLORS: Record<string, TypeColor> = {
     Email:   { bg: '#dbeafe', dot: '#3b82f6', text: '#1e40af' }, // blue
     Call:    { bg: '#d1fae5', dot: '#10b981', text: '#065f46' }, // green
-    Tour:    { bg: '#fef3c7', dot: 'var(--warning)', text: '#92400e' }, // amber
+    Tour:    { bg: 'var(--amber-100)', dot: 'var(--warning)', text: 'var(--amber-800)' }, // amber
     Meeting: { bg: '#ede9fe', dot: 'var(--primary)', text: '#4c1d95' }, // brand purple
     Text:    { bg: '#cffafe', dot: '#06b6d4', text: '#155e75' }, // cyan
     Task:    { bg: '#f1f5f9', dot: '#64748b', text: '#334155' }, // slate

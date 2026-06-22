@@ -39,7 +39,7 @@ const LABELS: Record<SyncSource, string> = { contacts: 'Contacts', calendar: 'Ca
 const ORDER: SyncSource[] = ['contacts', 'email', 'calendar'];
 
 // Gold accent for the per-item icons — deliberately a different tone from the
-// amber warning state (#f59e0b) so a success toast never reads as a warning.
+// amber warning state (var(--warning)) so a success toast never reads as a warning.
 const GOLD = '#e8b84b';
 
 // Product icons rendered in gold: contacts uses the filled TabUser (the solid,
@@ -254,7 +254,7 @@ export default function SyncStatusToast({ justConnected = false }: { justConnect
   // (timers, accumulators) — we just don't paint. When the spin ends this
   // re-renders and shows whatever the sync is at (still syncing, or its result).
   if (!view || !user || justConnected) return null;
-  const accent = view.kind === 'error' ? '#ef4444' : view.kind === 'warn' ? '#f59e0b' : '#5a52e0';
+  const accent = view.kind === 'error' ? '#ef4444' : view.kind === 'warn' ? 'var(--warning)' : '#5a52e0';
   return (
     // Outer wrapper is center-anchored near the bottom-right (its center pinned
     // ~210px from the right edge via translateX(-50%)), so the pill grows evenly
@@ -301,7 +301,7 @@ export default function SyncStatusToast({ justConnected = false }: { justConnect
                             "1 Contact Deleted in Google". */}
                         {s.deleted ? (<>
                           {s.n > 0 && <span style={{ color: '#56657a', fontWeight: 400 }}>·</span>}
-                          <span style={{ fontWeight: 600, color: '#f59e0b' }}>{s.deleted}</span>
+                          <span style={{ fontWeight: 600, color: 'var(--warning)' }}>{s.deleted}</span>
                           <span style={{ fontWeight: 400, color: '#f0b357' }}>{s.n > 0 ? 'Deleted' : `${s.deleted !== 1 ? 'Contacts' : 'Contact'} Deleted`}</span>
                         </>) : null}
                       </span>
@@ -313,9 +313,9 @@ export default function SyncStatusToast({ justConnected = false }: { justConnect
             {/* Amber partial-failure note — names the source(s) that didn't sync
                 while others succeeded, so a partial failure is never silent. */}
             {view.note && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: '#f59e0b', fontWeight: 500 }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: 'var(--warning)', fontWeight: 500 }}>
                 <span style={{ color: '#56657a', fontWeight: 400 }}>|</span>
-                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#f59e0b', display: 'inline-block', flexShrink: 0 }} />
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--warning)', display: 'inline-block', flexShrink: 0 }} />
                 {view.note}
               </span>
             )}

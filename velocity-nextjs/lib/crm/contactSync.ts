@@ -21,6 +21,7 @@
 // agent's real Google).
 // ─────────────────────────────────────────────────────────────────────
 import { vApi } from './client';
+import { markProviderDeleted } from './localTrash';
 
 type AnyContact = Record<string, unknown>;
 
@@ -51,7 +52,7 @@ export function setContactPushOptIn(v: 'yes' | 'no'): void {
 }
 
 interface ProviderApi {
-  fetchContacts?: (o: { pageSize?: number }) => Promise<{ contacts?: AnyContact[]; deleted?: string[]; syncToken?: string; truncated?: boolean }>;
+  fetchContacts?: (o: { pageSize?: number; syncToken?: string; pageToken?: string }) => Promise<{ contacts?: AnyContact[]; deleted?: string[]; syncToken?: string; truncated?: boolean }>;
   createContact?: (o: Record<string, unknown>) => Promise<{ resourceName?: string; id?: string }>;
   updateContact?: (resourceName: string, o: Record<string, unknown>) => Promise<unknown>;
   isConnected?: () => boolean;
@@ -116,6 +117,20 @@ function normPhone(v: unknown): string | null {
   const digits = String(v).replace(/\D/g, '');
   if (digits.length < 7) return null;
   return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
+// Provider sync-token persistence for incremental delete detection. Stored in
+// localStorage so it survives reloads with NO backend dependency (contact sync
+// runs browser → Google People API); also mirrored to the backend best-effort
+// for future cross-device use. A null token means "re-baseline" (first sync, or
+// after a clear / expiry) — never a false delete.
+const SYNC_TOKEN_KEY = (providerKey: string) => 'velocity:contactSyncToken:' + providerKey;
+function readSyncToken(providerKey: string): string | null {
+  try { return typeof localStorage !== 'undefined' ? localStorage.getItem(SYNC_TOKEN_KEY(providerKey)) : null; } catch { return null; }
+}
+function writeSyncToken(providerKey: string, token: string): void {
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(SYNC_TOKEN_KEY(providerKey), token); } catch { /* ignore quota */ }
+  vApi.putSyncToken(providerKey, token).catch(() => {}); // best-effort backend mirror
 }
 
 // Are the SYNCED fields of a CRM contact and a provider contact effectively the
@@ -206,68 +221,83 @@ async function doRun(opts: { providerKey: string; background?: boolean }): Promi
   // Committed to an actual sync now → announce it to the global status pill.
   emitSync({ phase: 'start', source: 'contacts', quiet });
 
-  // We deliberately do a FULL pull — we do NOT pass the stored syncToken back to
-  // fetchContacts (incremental is a future backend item; see SYNC_BACKEND_HANDOFF
-  // 3b). This is load-bearing for §9 below: because the pull is complete, a linked
-  // contact MISSING from it ⇒ deleted at the provider. We still capture+store the
-  // fresh token for the backend's future use, but a stored token does NOT mean we
-  // pulled incrementally — gating §9 on its mere presence is what previously made
-  // provider-side deletes undetectable after the first sync. If this ever DOES go
-  // incremental, set pulledIncrementally=true so §9 uses the explicit delete delta.
-  const pulledIncrementally = false;
+  // FULL pull — feeds the Synced rail (ALL un-imported contacts), the two-way edit
+  // reconcile, and the create/link reconcile below. Incremental can't feed the
+  // rail (it returns only changes), so the rail always needs the complete set.
   let res: { contacts?: AnyContact[]; deleted?: string[]; syncToken?: string; truncated?: boolean };
   try { res = await ep.fetchContacts({ pageSize: 100 }); }
   catch (e) { console.error('[contactSync] pull failed', e); emitSync({ phase: 'error', source: 'contacts', quiet }); return null; }
   const pulled = (res?.contacts || []) as AnyContact[];
   const truncated = !!res?.truncated; // pull hit the page cap — more will sync next pass
-  if (res?.syncToken) vApi.putSyncToken(providerKey, res.syncToken).catch(() => {});
+
+  // INCREMENTAL delete detection. The full pull can't detect provider-side deletes
+  // (absence is unreliable — people/me/connections omits "Other contacts", which
+  // once false-flagged contacts en masse). The reliable signal is Google's explicit
+  // delta: a second, lightweight pull with the stored syncToken returns ONLY changes
+  // since last sync, including deleted contacts (metadata.deleted → `deleted`
+  // resourceNames). First sync has no token → baseline from the full pull's token;
+  // an expired token re-baselines (gmailFetchContacts falls back to a full re-sync
+  // returning deleted:[]), so we never emit a false delete.
+  const deletedRns = new Set<string>();
+  try {
+    const prevToken = readSyncToken(providerKey);
+    if (prevToken) {
+      const delRes = await ep.fetchContacts({ syncToken: prevToken });
+      for (const r of ((delRes?.deleted || []) as string[])) deletedRns.add(r);
+      if (delRes?.syncToken) writeSyncToken(providerKey, delRes.syncToken as string);
+    } else if (res?.syncToken) {
+      writeSyncToken(providerKey, res.syncToken); // baseline; deltas start next sync
+    }
+  } catch (e) { console.error('[contactSync] delete-delta pull failed (non-fatal)', e); }
 
   // Always the REAL CRM set (vApi.getContacts returns [] — never seed — when
   // empty), so the reconcile can never push demo/seed contacts to the provider.
   const crmContacts = await fetchAllCrmContacts();
 
-  // §9 removed-at-provider — NON-DESTRUCTIVE (sets `providerRemovedAt`, surfaced
-  // as a clearable badge/button; never auto-deletes — the agent decides).
-  //
-  // SET only when the provider EXPLICITLY reports a delete via the syncToken delta
-  // (Google returns the contact with metadata.deleted === true → `deletedRns`).
-  // We do NOT infer deletes from absence in a full pull: `people/me/connections`
-  // does not return every linked contact (notably Google "Other contacts"), so an
-  // absence check flags legitimately-present contacts en masse — a serious false
-  // positive. The explicit delta requires the incremental sync path (see
-  // SYNC_BACKEND_HANDOFF 3b); until that's wired, no new flags are set here.
-  //
-  // On a complete (non-truncated) full pull we still CLEAR the flag for any
-  // contact that IS present — the normal self-heal, which also auto-retracts the
-  // earlier absence-based false positives. `providerRemoved` counts only SETs (the
-  // toast's "Deleted" count); clears are counted separately for refresh only.
-  const deletedRns = new Set<string>((res?.deleted || []) as string[]);
-  const explicitDeletes = pulledIncrementally && deletedRns.size > 0;
-  const completePull = !pulledIncrementally && !truncated;
-  const pulledRns = new Set<string>();
-  if (completePull) pulled.forEach((p) => { const r = p.resourceName as string | undefined; if (r) pulledRns.add(r); });
+  // §9 provider-side delete → Recycle Bin (unified model, docs/RECYCLE_BIN.md).
+  // A contact Google reports as deleted (explicit syncToken delta above) is
+  // SOFT-DELETED in the CRM — it moves to the Recycle Bin (recoverable 30 days,
+  // restoring re-joins sync) and is added to Dismissed so it can't immediately
+  // re-import. Driven ONLY by the explicit delta (never absence), so it can't
+  // false-positive. A deleted household member soft-deletes just that sub-person.
+  // `providerRemoved` is the count surfaced to the user (the "Deleted in
+  // {provider}" modal); `providerRemovedCleared` is a one-time cleanup of any
+  // stale providerRemovedAt flags left by the retired non-destructive model.
+  const explicitDeletes = deletedRns.size > 0;
+  const completePull = !truncated;
   let providerRemoved = 0, providerRemovedCleared = 0;
-  if (explicitDeletes || completePull) {
-    for (const c of crmContacts) {
-      const rns: string[] = [];
-      const ownRn = c.resourceName as string | undefined; if (ownRn) rns.push(ownRn);
-      for (const pp of ((c.people as AnyContact[] | undefined) || [])) { const r = pp.resourceName as string | undefined; if (r) rns.push(r); }
-      if (!rns.length) continue; // never linked → not a provider-delete candidate
-      const explicitlyGone = explicitDeletes && rns.some((r) => deletedRns.has(r));
-      const present = completePull && rns.some((r) => pulledRns.has(r));
-      // When we have NO explicit-delete signal (incremental not wired yet), no
-      // existing flag can be trusted — they could only have come from the old
-      // absence-based logic — so clear ALL of them on a complete pull. Once the
-      // explicit delta IS available, clear only flags whose contact reappeared
-      // (true self-heal) and leave genuine explicit-deletes flagged.
-      const shouldClear = c.providerRemovedAt && (present || (completePull && !pulledIncrementally));
-      if (explicitlyGone && !c.providerRemovedAt) {
-        try { await vApi.updateContact(c.id as string, { providerRemovedAt: new Date().toISOString() }); providerRemoved++; } catch (e) { console.error('[contactSync] removed-flag set failed', e); }
-      } else if (shouldClear) {
-        try { await vApi.updateContact(c.id as string, { providerRemovedAt: null }); providerRemovedCleared++; } catch (e) { console.error('[contactSync] removed-flag clear failed', e); }
+  // Ids soft-deleted by provider-delete detection this run — tagged in localStorage
+  // so the bin shows the provider glyph (backend doesn't record deleted_source yet).
+  const providerDeletedIds: string[] = [];
+  for (const c of crmContacts) {
+    const ownRn = c.resourceName as string | undefined;
+    const subPeople = (c.people as AnyContact[] | undefined) || [];
+    if (explicitDeletes && ownRn && deletedRns.has(ownRn)) {
+      try {
+        await vApi.deleteContact(c.id as string);            // soft-delete → Recycle Bin
+        vApi.addDismissed(providerKey, ownRn).catch(() => {}); // don't re-import to the rail
+        providerDeletedIds.push(c.id as string);
+        providerRemoved++;
+      } catch (e) { console.error('[contactSync] provider-delete → bin failed', e); }
+      continue; // whole contact handled; don't also process its sub-people
+    }
+    if (explicitDeletes) {
+      for (const pp of subPeople) {
+        const pr = pp.resourceName as string | undefined;
+        if (pr && deletedRns.has(pr)) {
+          try { await vApi.deletePerson(pp.id as string); vApi.addDismissed(providerKey, pr).catch(() => {}); providerDeletedIds.push(pp.id as string); providerRemoved++; }
+          catch (e) { console.error('[contactSync] provider-delete sub-person → bin failed', e); }
+        }
       }
     }
+    // One-time cleanup of any lingering flag from the old (retired) flag model.
+    if (completePull && c.providerRemovedAt) {
+      try { await vApi.updateContact(c.id as string, { providerRemovedAt: null }); providerRemovedCleared++; } catch (e) { console.error('[contactSync] stale removed-flag clear failed', e); }
+    }
   }
+  // Tag the ids we just soft-deleted so the bin renders the provider glyph
+  // (until the backend records deleted_source on trash rows).
+  if (providerDeletedIds.length) { try { markProviderDeleted(providerDeletedIds, new Date().toISOString()); } catch { /* ignore */ } }
 
   // Two-way edit reconcile on LINKED contacts — last-write-wins by updatedAt,
   // in BOTH directions:

@@ -29,7 +29,13 @@
   --icon-indigo:#818cf8;--icon-indigo-rgb:129,140,248;
   --violet:#8b5cf6;--violet-rgb:139,92,246;
   /* Semantic status */
-  --danger:#ef4444;--success:#22c55e;--warning:#f59e0b;
+  --danger:#ef4444;--success:#22c55e;
+  /* Amber ramp — SINGLE SOURCE for the warning/caution amber. Distinct from
+     --brand-gold (#FFCC33), which is the brand accent. Use --warning (=amber-500)
+     for amber on white (icons/borders); the darker steps (700/800) for filled
+     bars and text that need legible contrast. Tailwind amber values. */
+  --amber-50:#fffbeb;--amber-100:#fef3c7;--amber-200:#fde68a;--amber-300:#fcd34d;--amber-400:#fbbf24;--amber-500:#f59e0b;--amber-600:#d97706;--amber-700:#b45309;--amber-800:#92400e;--amber-900:#78350f;--amber-500-rgb:245,158,11;--amber-700-rgb:180,83,9;--amber-800-rgb:146,64,14;--amber-900-rgb:120,53,15;
+  --warning:var(--amber-500);
   /* Brand dark surface — shared by the login brand panel and the
      login/logout cross-dissolve overlays (kept in sync with TopNav). */
   --brand-dark:#0f1720;
@@ -256,7 +262,7 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .dp-frow:has(~.dp-eye) .dp-clear-x,.dp-frow:has(~.phone-swap) .dp-clear-x,.dp-frow:has(~.dp-eye) .dp-chk-wrap,.dp-frow:has(~.phone-swap) .dp-chk-wrap{right:34px !important}
 .dp-clear-x{opacity:0;transition:opacity .15s}.dp-frow:hover .dp-clear-x,.dp-frow.row-active .dp-clear-x,.dp-frow:has(.dp-fval.is-editing) .dp-clear-x{opacity:.55}.dp-frow:hover .dp-clear-x:hover,.dp-frow.row-active .dp-clear-x:hover,.dp-frow:has(.dp-fval.is-editing) .dp-clear-x:hover{opacity:1}
 .dp-clear-x:hover span,.dp-clear-x span:hover,.dp-chk-wrap:hover span,.dp-chk-wrap span:hover{color:var(--danger) !important}
-.dp-fbadge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:4px;font-size:10px;font-weight:600}.fb-mob{background:#dbeafe;color:#2563eb}.fb-off{background:#fef3c7;color:#b45309}.dp-sdot{width:8px;height:8px;border-radius:2px;flex-shrink:0}
+.dp-fbadge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:4px;font-size:10px;font-weight:600}.fb-mob{background:#dbeafe;color:#2563eb}.fb-off{background:var(--amber-100);color:var(--amber-700)}.dp-sdot{width:8px;height:8px;border-radius:2px;flex-shrink:0}
 .act-tbl{width:100%;border-collapse:collapse;table-layout:fixed}.act-tbl col.c-icon{width:4%}.act-tbl col.c-name{width:15%}.act-tbl col.c-date{width:9%}.act-tbl col.c-type{width:12%}.act-tbl col.c-listing{width:18%}.act-tbl col.c-msg{width:38%}.act-tbl col.c-act{width:4%}
 .act-th{text-align:left;padding:10px 14px;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid #e2e8f0;background:#eef1f6;white-space:nowrap}.act-td{padding:11px 14px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .act-row{transition:background .1s}
@@ -298,7 +304,7 @@ th:hover .th-arrow{opacity:1 !important;color:var(--primary) !important}
 .v-pulse-dot{animation:vBusyDot 1.4s ease-in-out infinite}
 @keyframes vMuteFlash{0%{transform:scale(1);box-shadow:0 0 0 0 rgba(var(--brand-gold-rgb),.85)}12%{transform:scale(1.65);box-shadow:0 0 0 12px rgba(var(--brand-gold-rgb),.55)}30%{transform:scale(1);box-shadow:0 0 0 24px rgba(var(--brand-gold-rgb),0)}45%{transform:scale(1.45);box-shadow:0 0 0 10px rgba(var(--brand-gold-rgb),.40)}65%{transform:scale(1);box-shadow:0 0 0 18px rgba(var(--brand-gold-rgb),0)}80%{transform:scale(1.20);box-shadow:0 0 0 6px rgba(var(--brand-gold-rgb),.20)}100%{transform:scale(1);box-shadow:0 0 0 0 rgba(var(--brand-gold-rgb),0)}}
 .v-mute-flash{animation:vMuteFlash 1.6s ease-out 1}
-.tn-user-orbit{position:absolute;inset:-4px;border-radius:50%;pointer-events:none;animation:tnOrbit 1.6s linear 2 forwards;background:conic-gradient(from 0deg,transparent 0deg,transparent 220deg,rgba(var(--brand-gold-rgb),.0) 220deg,rgba(var(--brand-gold-rgb),.45) 290deg,rgba(var(--brand-gold-rgb),.85) 340deg,rgba(var(--brand-gold-rgb),1) 359deg,transparent 360deg);-webkit-mask:radial-gradient(circle, transparent 24px, #000 24.5px, #000 26.5px, transparent 27px);mask:radial-gradient(circle, transparent 24px, #000 24.5px, #000 26.5px, transparent 27px)}
+.tn-user-orbit{position:absolute;inset:-4px;border-radius:50%;pointer-events:none;animation:tnOrbit 1.7s linear infinite;will-change:transform;transform:translateZ(0);background:conic-gradient(from 0deg,transparent 0deg,transparent 220deg,rgba(var(--brand-gold-rgb),.0) 220deg,rgba(var(--brand-gold-rgb),.45) 290deg,rgba(var(--brand-gold-rgb),.85) 340deg,rgba(var(--brand-gold-rgb),1) 359deg,transparent 360deg);-webkit-mask:radial-gradient(circle, transparent 24px, #000 24.5px, #000 26.5px, transparent 27px);mask:radial-gradient(circle, transparent 24px, #000 24.5px, #000 26.5px, transparent 27px)}
 .tn-user-orbit::before{content:"";position:absolute;top:50%;left:50%;width:10px;height:10px;border-radius:50%;background:var(--brand-gold);box-shadow:0 0 14px rgba(var(--brand-gold-rgb),.95),0 0 8px rgba(255,255,255,.85),0 0 3px rgba(255,255,255,1);transform:translate(-50%,-50%) translateY(-25.5px);-webkit-mask:none;mask:none;z-index:1}
 @keyframes tnOrbit{from{transform:rotate(135deg)}to{transform:rotate(855deg)}}
 .tn-user-dot{position:absolute;bottom:2px;right:2px;width:11px;height:11px;border-radius:50%;background:var(--brand-gold);border:2px solid #000;box-shadow:0 0 4px rgba(255,255,255,.25);animation:tnDotIn .35s ease-out}
