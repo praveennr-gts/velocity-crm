@@ -35,6 +35,7 @@ const TN_ITEMS = [
     { label: 'Inbox',          path: '/contacts/inbox',         icon: 'Mail' },
     { label: 'Calendar',       path: '/contacts/calendar',      icon: 'Calendar' },
     { label: 'Recycle Bin',    path: '/contacts?bin=1',         icon: 'Trash' },
+    { label: 'Duplicates',     path: '/contacts/duplicates',    icon: 'Copy' },
   ]},
   { label: 'Marketing', path: '/marketing', dropdown: [
     { label: 'Social Media',     path: '/marketing/social',    icon: 'Share2Solid' },
