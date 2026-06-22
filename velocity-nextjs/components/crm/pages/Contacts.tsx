@@ -51,7 +51,7 @@ import PhI from '@/components/crm/PhI';
 import Toast from '@/components/crm/Toast';
 import QuickActions from '@/components/crm/QuickActions';
 import ProviderGlyph, { providerName } from '@/components/crm/ProviderGlyph';
-import { recordLocalTrash, recordLocalTrashPerson, getLocalTrash, removeLocalTrash, getProviderDeletedIds, clearProviderDeleted } from '@/lib/crm/localTrash';
+import { recordLocalTrash, recordLocalTrashPerson, getLocalTrash, removeLocalTrash } from '@/lib/crm/localTrash';
 import TagIconBtn from '@/components/crm/TagIconBtn';
 import ClientBoard from '@/components/crm/ClientBoard';
 import GridView from '@/components/crm/GridView';
@@ -272,15 +272,7 @@ export default function Contacts() {
   const binRows: ContactRow[] = useMemo(() => {
     if (!binMode) return [];
     const backend = (trashQ.data?.items ?? []) as ContactRow[];
-    const rows = backend.length ? backend : previewTrash;
-    // Tag rows that provider-delete detection moved to the bin so they render the
-    // provider glyph. The backend doesn't record deleted_source yet, so we match
-    // against the localStorage ids recorded at soft-delete time (preview rows
-    // already carry deletedSource, so this is a no-op for them).
-    const provIds = getProviderDeletedIds();
-    if (!provIds.size) return rows;
-    return rows.map((r) => (provIds.has(r.id) && (r as { deletedSource?: string }).deletedSource !== 'provider'
-      ? ({ ...r, deletedSource: 'provider' } as ContactRow) : r));
+    return backend.length ? backend : previewTrash;
   }, [binMode, trashQ.data, previewTrash]);
   // Count for the toolbar bin button's state (disabled-when-empty vs amber). In
   // bin mode it's the live rows; otherwise the local PREVIEW count (the backend
@@ -1274,7 +1266,6 @@ export default function Contacts() {
       // after the backend un-deletes them. Also drop them from the local preview.
       setDeletedIds((p) => { const n = new Set(p); ids.forEach((id) => n.delete(id)); return n; });
       removeLocalTrash(ids);
-      clearProviderDeleted(ids); // drop the provider-glyph tag; the contact is active again
       setSel(new Set());
       queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] });
       refresh();
@@ -1292,7 +1283,7 @@ export default function Contacts() {
     flipPendingRef.current = true; // animate the bin rows sliding up as these leave
     if (trashIsPreview) { removeLocalTrash(ids); setPreviewTrash(getLocalTrash() as unknown as ContactRow[]); bumpBinCount(); setSel(new Set()); setPurgeConfirm(null); setToastMsg('Preview only — real Delete needs the backend'); return; }
     const isPerson = (id: string) => (binRows.find((r) => r.id === id) as { kind?: string } | undefined)?.kind === 'person';
-    Promise.allSettled(ids.map((id) => (isPerson(id) ? vApi.permanentDeletePerson(id) : vApi.permanentDeleteContact(id)))).then(() => { clearProviderDeleted(ids); setSel(new Set()); setPurgeConfirm(null); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); setToastMsg(ids.length + ' deleted forever'); });
+    Promise.allSettled(ids.map((id) => (isPerson(id) ? vApi.permanentDeletePerson(id) : vApi.permanentDeleteContact(id)))).then(() => { setSel(new Set()); setPurgeConfirm(null); queryClient.invalidateQueries({ queryKey: ['contacts', 'trash'] }); setToastMsg(ids.length + ' deleted forever'); });
   };
   // Live refs so the console recovery hook below never closes over stale state.
   const liveContactsRef = useRef(contacts); liveContactsRef.current = contacts;

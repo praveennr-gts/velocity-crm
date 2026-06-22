@@ -98,6 +98,10 @@ const ListQuery = z.object({
 // Accept both Velocity UUIDs and legacy integer IDs (e.g. "554854" from ES)
 const IdParams = z.object({ id: z.string().min(1) });
 
+const DeleteQuery = z.object({
+  source: z.enum(['crm', 'provider']).default('crm'),
+});
+
 // ── Static lookup data ────────────────────────────────────────────────────────
 // Statuses and types are hardcoded for v1; a future migration can promote these
 // to DB rows if orgs need custom values.
@@ -557,9 +561,10 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
   });
 
   // ─── Soft delete ───────────────────────────────────────────────────────
-  f.delete('/contacts/:id', { schema: { params: IdParams } }, async (req, reply) => {
+  f.delete('/contacts/:id', { schema: { params: IdParams, querystring: DeleteQuery } }, async (req, reply) => {
     const { orgId, agentId } = req.scope;
     const { id } = req.params;
+    const { source } = req.query;
 
     if (!isUUID(id)) {
       const esDoc = await esGet(id, req.log);
@@ -579,7 +584,7 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
 
     const now = new Date();
     await db.update(schema.contacts)
-      .set({ deletedAt: now, deletedSource: 'crm' })
+      .set({ deletedAt: now, deletedSource: source })
       .where(and(
         eq(schema.contacts.id, id),
         eq(schema.contacts.orgId, orgId),

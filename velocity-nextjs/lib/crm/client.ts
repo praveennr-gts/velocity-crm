@@ -369,7 +369,7 @@ export const vApi = {
   createPerson: async (body: Record<string, unknown>) => crmFetch("/people", { method: "POST", body: JSON.stringify(body) }),
   createContact: async (c: ContactToApiInput) => contactFromApi(await crmFetch("/contacts", { method: "POST", body: JSON.stringify(contactToApi(c)) }) as ApiContact),
   updateContact: async (id: string, patch: ContactToApiInput) => contactFromApi(await crmFetch(`/contacts/${id}`, { method: "PATCH", body: JSON.stringify(contactToApi(patch)) }) as ApiContact),
-  deleteContact: async (id: string) => { await crmFetch(`/contacts/${id}`, { method: "DELETE" }); },
+  deleteContact: async (id: string, source: 'crm' | 'provider' = 'crm') => { await crmFetch(`/contacts/${id}?source=${source}`, { method: "DELETE" }); },
   // ── Recycle Bin (soft-deleted contacts) — see docs/RECYCLE_BIN.md ──
   // getTrash lists soft-deleted contacts (deleted_at IS NOT NULL), carrying
   // deletedAt through so the UI can show "Deleted N days ago". restore clears the

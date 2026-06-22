@@ -205,9 +205,13 @@ Update the Jira sub-task to **Done** (or **In Review** if awaiting their sign-of
 
 If everything checks out — approve and merge to `develop`.
 
+**Merge commit message format:**
+- If the PR is linked to a Jira ticket: `CLM-XXXXX: Merge PR #N — short description`
+- If the PR has no Jira ticket: `Merge PR #N — short description`
+
 If something is wrong — comment on the PR with specific line references and
 what needs to change. Do not approve until the issue is resolved.
 
 ---
 
-*Last updated: 2026-06-19 — Jeya*
+*Last updated: 2026-06-22 — Jeya*
