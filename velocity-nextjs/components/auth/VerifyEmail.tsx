@@ -7,7 +7,7 @@
 // so it matches the login/register screens.
 
 import React from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Input } from "@nextui-org/input";
 import { Button } from "@nextui-org/button";
 import AuthShell from "./AuthShell";
@@ -15,9 +15,14 @@ import { VSpinner } from "@/components/ui";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// On success we show the confirmation briefly, then send the user to /login. The
+// pause lets them read it (and screen readers announce it) before navigating away.
+const REDIRECT_DELAY_MS = 3000;
+
 type Status = "verifying" | "success" | "error";
 
 export default function VerifyEmail() {
+	const router = useRouter();
 	const token = useSearchParams().get("token");
 	const [status, setStatus] = React.useState<Status>("verifying");
 	const [resent, setResent] = React.useState(false);
@@ -35,7 +40,7 @@ export default function VerifyEmail() {
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({ token }),
 				});
-				// 204 = verified; 400/401 = invalid or expired token.
+				// 200 = verified; 400 = invalid or expired token (res.ok also covers 204).
 				if (!cancelled) setStatus(res.ok ? "success" : "error");
 			} catch {
 				if (!cancelled) setStatus("error");
@@ -43,6 +48,15 @@ export default function VerifyEmail() {
 		})();
 		return () => { cancelled = true; };
 	}, [token]);
+
+	// Once verified, give the user a moment to read the confirmation, then redirect to
+	// the login page. replace() (not push) so the back button doesn't return them to
+	// this consumed-token page — the token is single-use and already spent.
+	React.useEffect(() => {
+		if (status !== "success") return;
+		const t = setTimeout(() => router.replace("/login"), REDIRECT_DELAY_MS);
+		return () => clearTimeout(t);
+	}, [status, router]);
 
 	// The invalid/expired-token page only carries the token, not the email, so the
 	// user re-enters their address. The endpoint responds 200 regardless of whether
@@ -87,12 +101,12 @@ export default function VerifyEmail() {
 				{status === "success" && (
 					<>
 						<h1 className="text-22 font-semibold text-crm-name">Email verified</h1>
-						<p className="mt-2 text-14 text-crm-text">Your account is active and ready to use.</p>
+						<p className="mt-2 text-14 text-crm-text">Your account is active. Taking you to sign in…</p>
 						<a
 							href="/login"
 							className="mt-8 inline-flex h-12 w-full items-center justify-center rounded-lg bg-crm-primary text-14 font-semibold text-white transition-colors hover:bg-crm-primary-h"
 						>
-							Sign in →
+							Sign in now →
 						</a>
 					</>
 				)}
