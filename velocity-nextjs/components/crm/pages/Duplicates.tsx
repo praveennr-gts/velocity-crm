@@ -100,6 +100,13 @@ export default function Duplicates() {
         </button>
       </div>
 
+      {demo && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 24px', background: 'var(--amber-50)', borderBottom: '1px solid rgba(var(--amber-700-rgb),.25)', fontSize: 12.5, color: 'var(--amber-800)' }}>
+          <Ic name="Copy" size={13} /> Showing sample duplicates — not your real contacts.
+          <button onClick={() => router.push('/contacts/duplicates')} style={{ marginLeft: 'auto', height: 26, padding: '0 10px', borderRadius: 5, border: '1px solid rgba(var(--amber-700-rgb),.4)', background: 'transparent', color: 'var(--amber-800)', fontSize: 11.5, fontWeight: 600, cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Exit sample</button>
+        </div>
+      )}
+
       {notice && (
         <div style={{ margin: '14px 24px 0', padding: '10px 14px', background: 'var(--amber-50)', border: '1px solid rgba(var(--amber-700-rgb),.35)', borderRadius: 8, color: 'var(--amber-800)', fontSize: 12.5 }}>{notice}</div>
       )}
@@ -112,6 +119,9 @@ export default function Duplicates() {
             <div style={{ display: 'inline-flex', marginBottom: 12, color: 'var(--success)' }}><Ic name="Check" size={34} /></div>
             <div style={{ fontSize: 15, fontWeight: 600, color: '#334155' }}>No duplicates found</div>
             <div style={{ fontSize: 13, color: SUB, marginTop: 6 }}>Your contacts look unique by email, phone, and name &amp; company.</div>
+            {!demo && (
+              <button onClick={() => router.push('/contacts/duplicates?demo=1')} style={{ marginTop: 18, height: 32, padding: '0 16px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#64748b', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Preview with sample data</button>
+            )}
           </div>
         ) : groups.map((g) => {
           const sid = survivorOf(g);
