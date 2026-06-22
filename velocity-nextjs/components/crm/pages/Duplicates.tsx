@@ -227,24 +227,32 @@ export default function Duplicates() {
                   const labelCell = (
                     <div style={{ padding: '10px 12px', borderBottom: SEP, borderLeft: `3px solid ${isMatched ? 'var(--primary)' : 'transparent'}`, display: 'flex', alignItems: 'center', gap: 6 }}>
                       <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.3px', color: isMatched ? 'var(--primary)' : SUB }}>{f.label}</span>
-                      {f.kind === 'union' && <span style={{ fontSize: 9, color: '#cbd5e1', textTransform: 'uppercase', letterSpacing: '.3px' }}>click to drop</span>}
                       {isMatched && <span title="This field matched — why these are flagged as duplicates" style={{ marginLeft: 'auto', fontSize: 9, fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '.4px' }}>match</span>}
                     </div>
                   );
                   if (f.kind === 'union') {
-                    const union = Array.from(new Set(cols.flatMap((c) => f.getArr!(c))));
+                    // Per-column like every other row; each tag has the same circle
+                    // select (filled = kept). Multi-select (a record can keep several);
+                    // exclusion is by VALUE, so the same tag in two columns toggles together.
                     return (
                       <div key={f.key} style={{ display: 'contents' }}>
                         {labelCell}
-                        <div style={{ gridColumn: `2 / span ${cols.length}`, padding: '9px 12px', borderBottom: SEP, borderLeft: SEP, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', minWidth: 0 }}>
-                          {union.length ? union.map((t) => {
-                            const ex = isExcluded(g, f.key, t);
-                            return (
-                              <span key={t} onClick={() => toggleTag(g, f.key, t)} title={ex ? 'Excluded — click to keep' : 'Kept in the merged contact — click to exclude'}
-                                style={{ cursor: 'pointer', userSelect: 'none', fontSize: 11, borderRadius: 4, padding: '2px 8px', background: ex ? '#f1f5f9' : 'rgba(var(--primary-rgb),.08)', color: ex ? '#cbd5e1' : 'var(--primary)', textDecoration: ex ? 'line-through' : 'none', border: `1px solid ${ex ? '#e2e8f0' : 'rgba(var(--primary-rgb),.25)'}` }}>{t}</span>
-                            );
-                          }) : <span style={{ color: '#cbd5e1' }}>—</span>}
-                        </div>
+                        {cols.map((c) => {
+                          const tags = f.getArr!(c);
+                          return (
+                            <div key={c.id} style={{ padding: '9px 12px', borderBottom: SEP, borderLeft: SEP, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', minWidth: 0 }}>
+                              {tags.length ? tags.map((t) => {
+                                const ex = isExcluded(g, f.key, t);
+                                return (
+                                  <span key={t} onClick={() => toggleTag(g, f.key, t)} title={ex ? 'Excluded — click to keep' : 'Kept — click to exclude'} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', userSelect: 'none' }}>
+                                    <span style={{ flexShrink: 0, width: 15, height: 15, borderRadius: '50%', border: `1.5px solid ${ex ? '#cbd5e1' : 'var(--primary)'}`, background: ex ? '#fff' : 'var(--primary)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{!ex && <Ic name="Check" size={9} style={{ color: '#fff' }} />}</span>
+                                    <span style={{ fontSize: 12.5, color: ex ? '#cbd5e1' : '#334155', textDecoration: ex ? 'line-through' : 'none' }}>{t}</span>
+                                  </span>
+                                );
+                              }) : <span style={{ color: '#cbd5e1' }}>—</span>}
+                            </div>
+                          );
+                        })}
                       </div>
                     );
                   }
