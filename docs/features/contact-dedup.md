@@ -21,11 +21,23 @@ Merge one or more duplicate contacts **into** a survivor contact (`:id`), then s
 ```
 POST /api/contacts/{survivorId}/merge
 {
-  "mergeIds": ["<dupeId1>", "<dupeId2>", ...]   // contacts to fold into survivorId
+  "mergeIds": ["<dupeId1>", "<dupeId2>", ...],   // contacts to fold into survivorId
+  "fields": {                                     // resolved winning values to SET on the survivor
+    "email": "jcarter@gmail.com",
+    "phone1": "(415) 555-0101",
+    "company": "Carter Realty",
+    "title": "Owner",
+    "status": "Warm",
+    "source": "Zillow",
+    "types": ["Buyer", "Investor"],              // unioned across the group
+    "tags":  ["VIP"]                              // unioned across the group
+    // ...only the fields the agent resolved; omit to leave the survivor's value
+  }
 }
 ```
 - `survivorId` and `mergeIds` are contact ids (string, not Guid — consistent with the rest of the contacts API).
 - `mergeIds` must not include `survivorId`; all must belong to the caller's org/agent scope.
+- **`fields` carries the agent's per-field merge choices** from the comparison UI — the frontend resolves which value wins each field (and unions tags/types), so the backend just **sets `fields` on the survivor**. No "fill blanks" logic needed server-side; the frontend already did the field-level resolution.
 
 **What it should do (one transaction)**
 1. **Reassign child records** from each `mergeId` to `survivorId`:
@@ -33,9 +45,11 @@ POST /api/contacts/{survivorId}/merge
    - `contact_notes` (.NET-owned) → survivor
    - `deals`/`tasks` if linked by contact (.NET-owned)
    - `people` (sub-persons / household members) → survivor
-2. **Fill blanks on the survivor only** (never overwrite a non-empty survivor field): if the survivor is missing email/phone2/company/title/address/birthday/etc. and a dupe has it, copy it over. Tags/groups: union onto the survivor.
+2. **Apply `fields` to the survivor** (set exactly what the frontend sends; ignore omitted fields). Field names match the contacts API mapping (`tags`→`tagLabels`, etc.).
 3. **Soft-delete the merged dupes** (`deleted_at` set, `deleted_source = 'crm'`) so they leave the active list (and are recoverable in the Recycle Bin for the retention window, consistent with normal deletes).
 4. Leave the survivor's `resourceName`/`syncId` untouched (don't break its provider link).
+
+Scope note: this pass handles **individual** contacts only. Contact **groups** (multi-person households) are excluded from the dedup UI for now — merging households needs distinct semantics (add-as-member vs. combine member lists) and will be a follow-up.
 
 **Response**
 ```
