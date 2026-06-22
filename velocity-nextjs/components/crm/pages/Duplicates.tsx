@@ -11,17 +11,33 @@
 // to the backend (POST /contacts/:id/merge — docs/features/contact-dedup.md);
 // until that endpoint lands, Merge shows a "pending backend" notice and the
 // review/detection is fully usable.
+//
+// View a populated page without real duplicates via ?demo=1 (injects synthetic
+// duplicate contacts client-side; never persisted).
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { vApi } from '@/lib/crm/client';
 import { findDuplicateGroups, suggestSurvivor, reasonLabel, type DedupContact, type DuplicateGroup } from '@/lib/crm/dedup';
 import { Ic } from '@/components/crm/Ic';
 
 const MERGE_ENABLED = false; // flips true once POST /contacts/:id/merge is live
 
+// Synthetic duplicates for ?demo=1 — two high-confidence groups (shared email,
+// shared phone) and one low-confidence (same name + company). Never persisted.
+const DEMO: DedupContact[] = [
+  { id: 'demo-1', name: 'Jonathan Carter', email: 'jcarter@gmail.com', phone1: '(415) 555-0101', company: '' },
+  { id: 'demo-2', name: 'Jon Carter', email: 'jcarter@gmail.com', phone1: '415-555-9988', company: 'Carter Realty' },
+  { id: 'demo-3', name: 'Maria Lopez', email: 'maria.lopez@example.com', phone1: '(212) 555-0144', company: '' },
+  { id: 'demo-4', name: 'Maria Lopez', email: '', phone1: '+1 212 555 0144', company: 'Lopez Group' },
+  { id: 'demo-5', name: 'David Kim', email: '', phone1: '', company: 'Kim Partners' },
+  { id: 'demo-6', name: 'David Kim', email: 'dkim@kimpartners.com', phone1: '', company: 'Kim Partners' },
+];
+
 export default function Duplicates() {
   const router = useRouter();
+  const sp = useSearchParams();
+  const demo = sp.get('demo') === '1';
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ['contacts', 'list', 'dedup'],
     queryFn: async () => {
@@ -30,7 +46,7 @@ export default function Duplicates() {
     },
     staleTime: 30_000,
   });
-  const contacts = useMemo(() => data ?? [], [data]);
+  const contacts = useMemo(() => (demo ? [...(data ?? []), ...DEMO] : (data ?? [])), [data, demo]);
   const allGroups = useMemo(() => findDuplicateGroups(contacts), [contacts]);
 
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
@@ -48,7 +64,7 @@ export default function Duplicates() {
     if (!mergeIds.length) return;
     if (!MERGE_ENABLED) {
       setNotice('Merge runs once the backend endpoint (POST /contacts/:id/merge) is live — detection and review are ready now.');
-      setTimeout(() => setNotice(''), 4000);
+      setTimeout(() => setNotice(''), 4500);
       return;
     }
     setBusy(g.key);
@@ -59,19 +75,27 @@ export default function Duplicates() {
     } finally { setBusy(null); }
   };
 
+  const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   const TXT = '#1e293b', SUB = '#94a3b8';
   const line = (c: DedupContact) => [c.email, c.phone1].filter(Boolean).join('  ·  ') || (c.company ? String(c.company) : '—');
 
   return (
     <div style={{ fontFamily: "'Open Sans',sans-serif", paddingBottom: 40 }}>
-      {/* Page header */}
-      <div style={{ background: '#2a3444', padding: '14px 24px', display: 'flex', alignItems: 'center', gap: 12 }}>
-        <Ic name="Copy" size={18} style={{ color: '#fff' }} />
-        <span style={{ fontSize: 15, fontWeight: 700, color: '#fff', letterSpacing: '.3px' }}>Duplicates</span>
-        <span style={{ fontSize: 13, color: 'rgba(255,255,255,.65)' }}>
-          {isLoading ? 'Scanning…' : groups.length ? `${groups.length} potential duplicate group${groups.length !== 1 ? 's' : ''}` : 'None found'}
+      {/* Standard page title bar (.ptb) — icon + title left, date right. */}
+      <div className="ptb">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <Ic name="Copy" size={16} style={{ color: 'rgba(255,255,255,.7)' }} />
+          <h1>Duplicates</h1>
+        </div>
+        <div style={{ fontSize: 12, color: 'rgba(255,255,255,.55)', letterSpacing: '.4px' }}>{today}</div>
+      </div>
+
+      {/* Tools row — below the title bar, like every other page. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 24px', background: '#fff', borderBottom: '1px solid #e2e8f0' }}>
+        <span style={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>
+          {isLoading ? 'Scanning contacts…' : groups.length ? `${groups.length} potential duplicate group${groups.length !== 1 ? 's' : ''}` : 'No duplicates found'}
         </span>
-        <button onClick={() => refetch()} disabled={isFetching} title="Re-scan" style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', borderRadius: 6, border: '1px solid rgba(255,255,255,.2)', background: 'transparent', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', opacity: isFetching ? .6 : 1 }}>
+        <button onClick={() => refetch()} disabled={isFetching} title="Re-scan contacts" style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', borderRadius: 6, border: '1px solid #d9dde5', background: '#f9fafb', color: '#64748b', fontSize: 12, fontWeight: 600, cursor: isFetching ? 'default' : 'pointer', opacity: isFetching ? .6 : 1 }}>
           <Ic name="Sync" size={13} /> Re-scan
         </button>
       </div>
@@ -99,12 +123,11 @@ export default function Duplicates() {
                 <span style={{ marginLeft: 'auto', fontSize: 12, color: SUB }}>{g.contacts.length} contacts · pick the one to keep</span>
               </div>
 
-              {/* Side-by-side candidate cards */}
               <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(g.contacts.length, 3)}, 1fr)`, gap: 12, padding: 16 }}>
                 {g.contacts.map((c) => {
                   const keep = c.id === sid;
                   return (
-                    <label key={c.id} style={{ display: 'block', border: `1.5px solid ${keep ? 'var(--primary)' : '#e2e8f0'}`, borderRadius: 10, padding: '12px 14px', cursor: 'pointer', background: keep ? 'rgba(var(--primary-rgb),.04)' : '#fff', position: 'relative' }}>
+                    <label key={c.id} style={{ display: 'block', border: `1.5px solid ${keep ? 'var(--primary)' : '#e2e8f0'}`, borderRadius: 10, padding: '12px 14px', cursor: 'pointer', background: keep ? 'rgba(var(--primary-rgb),.04)' : '#fff' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                         <input type="radio" name={`surv-${g.key}`} checked={keep} onChange={() => setSurvivors((p) => ({ ...p, [g.key]: c.id }))} style={{ accentColor: 'var(--primary)', cursor: 'pointer' }} />
                         <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', color: keep ? 'var(--primary)' : '#cbd5e1' }}>{keep ? 'Keep' : 'Merge in'}</span>
