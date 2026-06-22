@@ -34,10 +34,16 @@ const DEMO: DedupContact[] = [
   // Group 2 — same phone (high confidence); birthday matches (no pick), phone2 only on one (auto-fills).
   { id: 'demo-3', name: 'Maria Lopez', email: 'maria.lopez@example.com', phone1: '(212) 555-0144', phone2: '', social: '@marialopez', company: 'Lopez & Co', title: 'Agent', address: '88 5th Ave', city: 'New York', state: 'NY', zip: '10011', birthday: '1990-09-02', status: 'Hot', source: 'Open House', types: ['Seller'], tags: ['Renter'] },
   { id: 'demo-4', name: 'Maria Lopez', email: 'mlopez@lopezgroup.com', phone1: '+1 212 555 0144', phone2: '(212) 555-2222', social: 'linkedin.com/in/marialopez', company: 'Lopez Group', title: 'Broker', address: '88 Fifth Avenue', city: 'New York', state: 'NY', zip: '10011', birthday: '1990-09-02', status: 'Warm', source: 'Website', types: ['Seller', 'Landlord'], tags: ['VIP'] },
+  // Group 3 — CROSS-FIELD phone match: demo-5's Phone 1 == demo-6's Phone 2.
+  // Different names/emails, so phone is the only signal; BOTH phone rows flag MATCH.
+  { id: 'demo-5', name: 'Robert Chen', email: 'rchen@acme.com', phone1: '(305) 555-8800', phone2: '(305) 555-1212', social: 'linkedin.com/in/robertchen', company: 'Acme Holdings', title: 'Director', address: '500 Biscayne Blvd', city: 'Miami', state: 'FL', zip: '33132', birthday: '1975-03-21', status: 'Warm', source: 'Referral', types: ['Buyer'], tags: ['Investor'] },
+  { id: 'demo-6', name: 'Bob Chen', email: 'bob@chenco.com', phone1: '', phone2: '305-555-8800', social: '', company: 'Chen & Co', title: 'Managing Partner', address: '500 Biscayne Boulevard', city: 'Miami', state: 'FL', zip: '33132', birthday: '', status: 'Hot', source: 'Cold Call', types: ['Buyer', 'Investor'], tags: ['VIP', 'Sphere'] },
 ];
 
 const str = (v: unknown): string => (v || v === 0 ? String(v) : '');
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter(Boolean) : []);
+// Format an ISO birthday (YYYY-MM-DD) as MM/DD/YY — same as the contact form.
+const fmtBday = (v: string) => { const m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[2] + '/' + m[3] + '/' + m[1].slice(2) : v; };
 
 // 'pick' = single value, one winner. 'pickset' = a multi-value set kept as a
 // whole from ONE record (Type — small/defined). 'union' = per-value multi-select
@@ -50,7 +56,7 @@ const FIELDS: FieldDef[] = [
   { key: 'name', label: 'Name', kind: 'pick', get: (c) => str(c.name) },
   { key: 'company', label: 'Company', kind: 'pick', get: (c) => str(c.company) },
   { key: 'title', label: 'Title', kind: 'pick', get: (c) => str((c as Record<string, unknown>).title) },
-  { key: 'birthday', label: 'Birthday', kind: 'pick', get: (c) => str((c as Record<string, unknown>).birthday) },
+  { key: 'birthday', label: 'Birthday', kind: 'pick', get: (c) => fmtBday(str((c as Record<string, unknown>).birthday)) },
   { key: 'phone1', label: 'Phone 1', kind: 'pick', get: (c) => str(c.phone1) },
   { key: 'phone2', label: 'Phone 2', kind: 'pick', get: (c) => str(c.phone2) },
   { key: 'email', label: 'Email', kind: 'pick', get: (c) => str(c.email) },
@@ -205,7 +211,7 @@ export default function Duplicates() {
           // Exact fields that collided (from the matcher) → accented in the first
           // column. Per-field, so an empty Phone 2 never shows a false "match".
           const matched = new Set<string>(g.matchedFields);
-          const footerBtn: React.CSSProperties = { height: 32, width: 104, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' };
+          const footerBtn: React.CSSProperties = { height: 32, width: 104, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 700, letterSpacing: '.5px', textTransform: 'uppercase', color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' };
           const hoverPrimary = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; };
           const hoverReset = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; };
           return (
@@ -214,7 +220,7 @@ export default function Duplicates() {
               <div style={{ display: 'grid', gridTemplateColumns: gridCols, fontSize: 12.5, color: '#334155' }}>
                 {/* Header row — corner = Likely/Possible chip; each column = Keep / Will-be-removed toggle + open icon */}
                 <div style={{ borderBottom: SEP, padding: '12px', display: 'flex', alignItems: 'center' }}>
-                  <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '.4px', textTransform: 'uppercase', borderRadius: 5, padding: '3px 8px', color: g.confidence === 'high' ? 'var(--primary)' : 'var(--amber-800)', background: g.confidence === 'high' ? 'rgba(var(--primary-rgb),.08)' : 'var(--amber-50)', border: `1px solid ${g.confidence === 'high' ? 'rgba(var(--primary-rgb),.3)' : 'rgba(var(--amber-700-rgb),.35)'}` }}>{g.confidence === 'high' ? 'Likely duplicate' : 'Possible duplicate'}</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.4px', textTransform: 'uppercase', color: g.confidence === 'high' ? 'var(--primary)' : 'var(--amber-800)' }}>{g.confidence === 'high' ? 'Duplicate' : 'Possible duplicate'}</span>
                 </div>
                 {cols.map((c) => {
                   const keep = c.id === pid;
@@ -253,12 +259,12 @@ export default function Duplicates() {
                               {tags.length ? tags.map((t) => {
                                 const ex = isExcluded(g, f.key, t);
                                 return (
-                                  <span key={t} onClick={() => toggleTag(g, f.key, t)} title={ex ? 'Excluded — click to keep' : 'Kept — click to exclude'} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', userSelect: 'none' }}>
+                                  <span key={t} onClick={() => toggleTag(g, f.key, t)} title={ex ? 'Excluded — click to keep' : 'Kept — click to exclude'} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', userSelect: 'none', padding: '3px 9px 3px 6px', borderRadius: 6, background: ex ? '#f1f5f9' : 'rgba(var(--primary-rgb),.08)', border: `1px solid ${ex ? '#e2e8f0' : 'rgba(var(--primary-rgb),.25)'}` }}>
                                     <span style={{ flexShrink: 0, width: 15, height: 15, borderRadius: '50%', border: `1.5px solid ${ex ? '#cbd5e1' : 'var(--primary)'}`, background: ex ? '#fff' : 'var(--primary)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{!ex && <Ic name="Check" size={9} style={{ color: '#fff' }} />}</span>
-                                    <span style={{ fontSize: 12.5, color: ex ? '#cbd5e1' : '#334155', textDecoration: ex ? 'line-through' : 'none' }}>{t}</span>
+                                    <span style={{ fontSize: 12.5, color: ex ? '#94a3b8' : 'var(--primary)', fontWeight: 600, textDecoration: ex ? 'line-through' : 'none' }}>{t}</span>
                                   </span>
                                 );
-                              }) : <span style={{ color: '#cbd5e1' }}>—</span>}
+                              }) : null}
                             </div>
                           );
                         })}
@@ -281,7 +287,7 @@ export default function Duplicates() {
                             {clickable
                               ? <span style={{ flexShrink: 0, width: 15, height: 15, borderRadius: '50%', border: `1.5px solid ${isWin ? 'var(--primary)' : '#cbd5e1'}`, background: isWin ? 'var(--primary)' : '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{isWin && <Ic name="Check" size={9} style={{ color: '#fff' }} />}</span>
                               : <span style={{ width: 15, flexShrink: 0 }} />}
-                            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: !v ? '#cbd5e1' : dropped ? '#cbd5e1' : '#334155', textDecoration: v && dropped ? 'line-through' : 'none' }}>{v || '—'}</span>
+                            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: dropped ? '#cbd5e1' : '#334155', textDecoration: v && dropped ? 'line-through' : 'none' }}>{v}</span>
                           </div>
                         );
                       })}
@@ -292,7 +298,7 @@ export default function Duplicates() {
 
               {/* Footer — standard modal footer: centered, equal-width, neutral rest → fill on hover */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: '0 20px', height: 60, borderTop: SEP, background: '#eef1f6' }}>
-                <button onClick={() => dismiss(g.key)} disabled={!!busy} style={footerBtn} onMouseEnter={hoverPrimary} onMouseLeave={hoverReset}>Not duplicates</button>
+                <button title="These aren't duplicates — keep both contacts" onClick={() => dismiss(g.key)} disabled={!!busy} style={footerBtn} onMouseEnter={hoverPrimary} onMouseLeave={hoverReset}>Keep</button>
                 <button onClick={() => doMerge(g)} disabled={busy === g.key} style={{ ...footerBtn, cursor: busy === g.key ? 'default' : 'pointer', opacity: busy === g.key ? .6 : 1 }} onMouseEnter={(e) => { if (busy !== g.key) hoverPrimary(e); }} onMouseLeave={hoverReset}>{busy === g.key ? 'Merging…' : 'Merge'}</button>
               </div>
             </div>
