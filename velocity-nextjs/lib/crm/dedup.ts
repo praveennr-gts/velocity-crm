@@ -34,6 +34,7 @@ export type DuplicateGroup = {
   reasons: MatchReason[];     // why these were grouped
   confidence: 'high' | 'low'; // high = email/phone match; low = name+company only
   contacts: DedupContact[];   // 2+ likely-duplicate contacts
+  matchedFields: string[];    // exact field keys whose values collided (UI accents these)
 };
 
 export function normEmail(v: unknown): string | null {
@@ -114,11 +115,28 @@ export function findDuplicateGroups(contacts: DedupContact[]): DuplicateGroup[] 
     const nameCos = members.map((m: DedupContact) => { const nm = normName(m.name); const co = normCompany(m.company); return nm && co ? nm + '@@' + co : null; }).filter(Boolean) as string[];
     if (new Set(nameCos).size < nameCos.length) reasons.add('name');
 
+    // Exact field keys that collided — so the UI accents only the rows that
+    // actually matched (not, e.g., an empty Phone 2). Phone is per-field: a
+    // phone row is flagged only if one of ITS values is shared across records,
+    // which also lights up both rows on a phone1↔phone2 cross-match.
+    const matchedFields = new Set<string>();
+    if (reasons.has('email')) matchedFields.add('email');
+    if (reasons.has('name')) { matchedFields.add('name'); matchedFields.add('company'); }
+    if (reasons.has('phone')) {
+      const pc = new Map<string, number>();
+      members.forEach((m: DedupContact) => {
+        Array.from(new Set([normPhone(m.phone1), normPhone(m.phone2)].filter(Boolean) as string[]))
+          .forEach((p: string) => pc.set(p, (pc.get(p) || 0) + 1));
+      });
+      if (members.some((m: DedupContact) => { const p = normPhone(m.phone1); return !!p && (pc.get(p) || 0) > 1; })) matchedFields.add('phone1');
+      if (members.some((m: DedupContact) => { const p = normPhone(m.phone2); return !!p && (pc.get(p) || 0) > 1; })) matchedFields.add('phone2');
+    }
+
     const confidence: 'high' | 'low' = (reasons.has('email') || reasons.has('phone')) ? 'high' : 'low';
     const key = idxs.map((i: number) => contacts[i].id).sort().join('|');
     // Most-complete record first within the group (the merge survivor default).
     members.sort((a: DedupContact, b: DedupContact) => richness(b) - richness(a));
-    groups.push({ key, reasons: Array.from(reasons), confidence, contacts: members });
+    groups.push({ key, reasons: Array.from(reasons), confidence, contacts: members, matchedFields: Array.from(matchedFields) });
   });
 
   groups.sort((a, b) => (a.confidence === b.confidence ? b.contacts.length - a.contacts.length : a.confidence === 'high' ? -1 : 1));

@@ -29,11 +29,11 @@ const NONE = '__none__';     // fieldPicks sentinel: field deselected → empty 
 
 const DEMO: DedupContact[] = [
   // Group 1 — same email (high confidence); every field differs so the picker shows.
-  { id: 'demo-1', name: 'Jonathan Carter', email: 'jcarter@gmail.com', phone1: '(415) 555-0101', phone2: '(415) 555-7777', company: 'Carter Realty', title: 'Owner', address: '12 Oak St', city: 'San Francisco', state: 'CA', zip: '94110', birthday: '1980-05-14', status: 'Warm', source: 'Zillow', types: ['Buyer'], tags: ['VIP'] },
-  { id: 'demo-2', name: 'Jon Carter', email: 'jcarter@gmail.com', phone1: '415-555-9988', phone2: '', company: 'Carter Realty Group', title: 'Principal', address: '12 Oak Street', city: 'San Francisco', state: 'CA', zip: '94110', birthday: '', status: 'Hot', source: 'Referral', types: ['Investor'], tags: ['Sphere'] },
+  { id: 'demo-1', name: 'Jonathan Carter', email: 'jcarter@gmail.com', phone1: '(415) 555-0101', phone2: '(415) 555-7777', social: 'linkedin.com/in/jcarter', company: 'Carter Realty', title: 'Owner', address: '12 Oak St', city: 'San Francisco', state: 'CA', zip: '94110', birthday: '1980-05-14', status: 'Warm', source: 'Zillow', types: ['Buyer'], tags: ['VIP'] },
+  { id: 'demo-2', name: 'Jon Carter', email: 'jcarter@gmail.com', phone1: '415-555-9988', phone2: '', social: '', company: 'Carter Realty Group', title: 'Principal', address: '12 Oak Street', city: 'San Francisco', state: 'CA', zip: '94110', birthday: '', status: 'Hot', source: 'Referral', types: ['Investor'], tags: ['Sphere'] },
   // Group 2 — same phone (high confidence); birthday matches (no pick), phone2 only on one (auto-fills).
-  { id: 'demo-3', name: 'Maria Lopez', email: 'maria.lopez@example.com', phone1: '(212) 555-0144', phone2: '', company: 'Lopez & Co', title: 'Agent', address: '88 5th Ave', city: 'New York', state: 'NY', zip: '10011', birthday: '1990-09-02', status: 'Hot', source: 'Open House', types: ['Seller'], tags: ['Renter'] },
-  { id: 'demo-4', name: 'Maria Lopez', email: 'mlopez@lopezgroup.com', phone1: '+1 212 555 0144', phone2: '(212) 555-2222', company: 'Lopez Group', title: 'Broker', address: '88 Fifth Avenue', city: 'New York', state: 'NY', zip: '10011', birthday: '1990-09-02', status: 'Warm', source: 'Website', types: ['Seller', 'Landlord'], tags: ['VIP'] },
+  { id: 'demo-3', name: 'Maria Lopez', email: 'maria.lopez@example.com', phone1: '(212) 555-0144', phone2: '', social: '@marialopez', company: 'Lopez & Co', title: 'Agent', address: '88 5th Ave', city: 'New York', state: 'NY', zip: '10011', birthday: '1990-09-02', status: 'Hot', source: 'Open House', types: ['Seller'], tags: ['Renter'] },
+  { id: 'demo-4', name: 'Maria Lopez', email: 'mlopez@lopezgroup.com', phone1: '+1 212 555 0144', phone2: '(212) 555-2222', social: 'linkedin.com/in/marialopez', company: 'Lopez Group', title: 'Broker', address: '88 Fifth Avenue', city: 'New York', state: 'NY', zip: '10011', birthday: '1990-09-02', status: 'Warm', source: 'Website', types: ['Seller', 'Landlord'], tags: ['VIP'] },
 ];
 
 const str = (v: unknown): string => (v || v === 0 ? String(v) : '');
@@ -47,8 +47,9 @@ const addressOf = (c: DedupContact) => ['address', 'city', 'state', 'zip'].map((
 const FIELDS: FieldDef[] = [
   { key: 'name', label: 'Name', kind: 'pick', get: (c) => str(c.name) },
   { key: 'email', label: 'Email', kind: 'pick', get: (c) => str(c.email) },
-  { key: 'phone1', label: 'Phone', kind: 'pick', get: (c) => str(c.phone1) },
-  { key: 'phone2', label: 'Alt phone', kind: 'pick', get: (c) => str(c.phone2) },
+  { key: 'phone1', label: 'Phone 1', kind: 'pick', get: (c) => str(c.phone1) },
+  { key: 'phone2', label: 'Phone 2', kind: 'pick', get: (c) => str(c.phone2) },
+  { key: 'social', label: 'Social', kind: 'pick', get: (c) => str((c as Record<string, unknown>).social) },
   { key: 'company', label: 'Company', kind: 'pick', get: (c) => str(c.company) },
   { key: 'title', label: 'Title', kind: 'pick', get: (c) => str((c as Record<string, unknown>).title) },
   { key: 'address', label: 'Address', kind: 'pick', get: (c) => addressOf(c) },
@@ -199,10 +200,9 @@ export default function Duplicates() {
             : cols.some((c) => f.get(c)));
           const gridCols = `150px repeat(${cols.length}, minmax(0, 1fr))`;
           const SEP = '1px solid #e2e8f0'; // visible on the lavender winner tint (matches the calendar grid)
-          const matched = new Set<string>(); // fields that triggered the match → accented in the first column
-          if (g.reasons.includes('email')) matched.add('email');
-          if (g.reasons.includes('phone')) { matched.add('phone1'); matched.add('phone2'); }
-          if (g.reasons.includes('name')) { matched.add('name'); matched.add('company'); }
+          // Exact fields that collided (from the matcher) → accented in the first
+          // column. Per-field, so an empty Phone 2 never shows a false "match".
+          const matched = new Set<string>(g.matchedFields);
           const footerBtn: React.CSSProperties = { height: 32, width: 104, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' };
           const hoverPrimary = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; };
           const hoverReset = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; };
