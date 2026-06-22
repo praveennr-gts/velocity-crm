@@ -92,7 +92,7 @@ export const siteConfig = {
 			label: "Company",
 			href: "#",
 			hasDropdown: true,
-			permissionKey: "",
+			permissionKey: "website-design-studio",
 			subMenus: [
 				{
 					label: "Brokerage",
