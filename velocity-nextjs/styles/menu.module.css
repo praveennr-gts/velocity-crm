@@ -30,6 +30,7 @@
     top: 24px;
     background-color: #eee;
     width: 155px;
+    z-index: 9999;
 }
 
 .submenu li {

@@ -97,7 +97,10 @@ export const Navbar = () => {
 			<NextLink
 				key={item.label}
 				href={item.href}
-				onClick={() => handleMenuClick(item.label)}
+				onClick={(e) => {
+					if (item.subMenus?.length > 0 && item.href === "#") e.preventDefault();
+					handleMenuClick(item.label);
+				}}
 			>
 				{item.label}
 			</NextLink>
@@ -120,7 +123,8 @@ export const Navbar = () => {
 			{ userSession?.status === "authenticated" ? <>
 				<BWSTrialModule />
 				<NextUINavbar maxWidth="full" position="static" height={"5rem"} classNames={{
-					wrapper: "bg-black text-white"
+					base: "overflow-visible",
+					wrapper: "bg-black text-white overflow-visible"
 				}}>
 					<NavbarBrand className="gap-2">
 						<NextLink className="flex items-start gap-1" href="/">
@@ -138,7 +142,7 @@ export const Navbar = () => {
 						</NextLink>
 					</NavbarBrand>
 				
-					<NavbarContent className={menuStyles.menu} justify="center">
+					<NavbarContent className={`${menuStyles.menu} overflow-visible`} justify="center">
 						<ul className="hidden lg:flex gap-4 justify-center ml-2" key="main-menu">
 							{siteConfig.navItems.map((item: any) => (
 								// item?.permissionKey === "" || isUserAuthorized(item?.permissionKey)
