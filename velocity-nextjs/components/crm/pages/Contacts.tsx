@@ -2210,7 +2210,7 @@ export default function Contacts() {
                 </span>
               </div>
               <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>
-                {googleDelCount === 1 ? 'It has' : 'They have'} been moved to the Recycle Bin.
+                {googleDelCount === 1 ? 'This contact in the CRM was' : 'These contacts in the CRM were'} moved to the Recycle Bin.
               </div>
               <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>
                 You can restore {googleDelCount === 1 ? 'it' : 'them'} for 30 days, then {googleDelCount === 1 ? 'it’s' : 'they’re'} permanently deleted.
