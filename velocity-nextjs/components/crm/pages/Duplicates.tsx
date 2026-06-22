@@ -39,7 +39,10 @@ const DEMO: DedupContact[] = [
 const str = (v: unknown): string => (v || v === 0 ? String(v) : '');
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter(Boolean) : []);
 
-type FieldDef = { key: string; label: string; kind: 'pick' | 'union'; get: (c: DedupContact) => string; getArr?: (c: DedupContact) => string[] };
+// 'pick' = single value, one winner. 'pickset' = a multi-value set kept as a
+// whole from ONE record (Type — small/defined). 'union' = per-value multi-select
+// across records (Tags — open-ended, keep any).
+type FieldDef = { key: string; label: string; kind: 'pick' | 'pickset' | 'union'; get: (c: DedupContact) => string; getArr?: (c: DedupContact) => string[] };
 const addressOf = (c: DedupContact) => ['address', 'city', 'state', 'zip'].map((k) => str((c as Record<string, unknown>)[k])).filter(Boolean).join(', ');
 const FIELDS: FieldDef[] = [
   { key: 'name', label: 'Name', kind: 'pick', get: (c) => str(c.name) },
@@ -52,7 +55,7 @@ const FIELDS: FieldDef[] = [
   { key: 'birthday', label: 'Birthday', kind: 'pick', get: (c) => str((c as Record<string, unknown>).birthday) },
   { key: 'status', label: 'Status', kind: 'pick', get: (c) => str((c as Record<string, unknown>).status) },
   { key: 'source', label: 'Source', kind: 'pick', get: (c) => str((c as Record<string, unknown>).source) },
-  { key: 'types', label: 'Type', kind: 'union', get: () => '', getArr: (c) => arr((c as Record<string, unknown>).types) },
+  { key: 'types', label: 'Type', kind: 'pickset', get: (c) => arr((c as Record<string, unknown>).types).join(', '), getArr: (c) => arr((c as Record<string, unknown>).types) },
   { key: 'tags', label: 'Tags', kind: 'union', get: () => '', getArr: (c) => arr((c as Record<string, unknown>).tags) },
 ];
 
@@ -120,6 +123,9 @@ export default function Duplicates() {
       if (f.kind === 'union') {
         const u = Array.from(new Set(g.contacts.flatMap((c) => f.getArr!(c)))).filter((v) => !isExcluded(g, f.key, v));
         if (u.length) fields[f.key] = u;
+      } else if (f.kind === 'pickset') {
+        const win = g.contacts.find((c) => c.id === winnerId(g, f));
+        fields[f.key] = win ? f.getArr!(win) : []; // chosen record's whole set (or [] when dropped)
       } else {
         // Send the resolved value, incl. '' when the agent deselected the field
         // (a drop clears the survivor's value). Name can't be dropped (identity).
@@ -240,7 +246,7 @@ export default function Duplicates() {
                         {cols.map((c) => {
                           const tags = f.getArr!(c);
                           return (
-                            <div key={c.id} style={{ padding: '9px 12px', borderBottom: SEP, borderLeft: SEP, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', minWidth: 0 }}>
+                            <div key={c.id} style={{ padding: '9px 12px', borderBottom: SEP, borderLeft: SEP, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-start', minWidth: 0 }}>
                               {tags.length ? tags.map((t) => {
                                 const ex = isExcluded(g, f.key, t);
                                 return (
@@ -272,7 +278,9 @@ export default function Duplicates() {
                             {clickable
                               ? <span style={{ flexShrink: 0, width: 15, height: 15, borderRadius: '50%', border: `1.5px solid ${isWin ? 'var(--primary)' : '#cbd5e1'}`, background: isWin ? 'var(--primary)' : '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{isWin && <Ic name="Check" size={9} style={{ color: '#fff' }} />}</span>
                               : <span style={{ width: 15, flexShrink: 0 }} />}
-                            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: !v ? '#cbd5e1' : dropped ? '#cbd5e1' : '#334155', textDecoration: v && dropped ? 'line-through' : 'none' }}>{v || '—'}</span>
+                            {f.kind === 'pickset'
+                              ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, minWidth: 0 }}>{f.getArr!(c).length ? f.getArr!(c).map((t) => <span key={t} style={{ fontSize: 12, background: '#eef1f6', borderRadius: 4, padding: '2px 8px', color: dropped ? '#cbd5e1' : '#475569', textDecoration: dropped ? 'line-through' : 'none' }}>{t}</span>) : <span style={{ color: '#cbd5e1' }}>—</span>}</div>
+                              : <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: !v ? '#cbd5e1' : dropped ? '#cbd5e1' : '#334155', textDecoration: v && dropped ? 'line-through' : 'none' }}>{v || '—'}</span>}
                           </div>
                         );
                       })}
