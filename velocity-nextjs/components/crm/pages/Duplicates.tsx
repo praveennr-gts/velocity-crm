@@ -44,19 +44,21 @@ const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter(B
 // across records (Tags — open-ended, keep any).
 type FieldDef = { key: string; label: string; kind: 'pick' | 'pickset' | 'union'; get: (c: DedupContact) => string; getArr?: (c: DedupContact) => string[] };
 const addressOf = (c: DedupContact) => ['address', 'city', 'state', 'zip'].map((k) => str((c as Record<string, unknown>)[k])).filter(Boolean).join(', ');
+// Row order follows the new-contact modal (identity → connect), then the
+// classification fields (Status, Type, Source, Tags) grouped at the bottom.
 const FIELDS: FieldDef[] = [
   { key: 'name', label: 'Name', kind: 'pick', get: (c) => str(c.name) },
-  { key: 'email', label: 'Email', kind: 'pick', get: (c) => str(c.email) },
-  { key: 'phone1', label: 'Phone 1', kind: 'pick', get: (c) => str(c.phone1) },
-  { key: 'phone2', label: 'Phone 2', kind: 'pick', get: (c) => str(c.phone2) },
-  { key: 'social', label: 'Social', kind: 'pick', get: (c) => str((c as Record<string, unknown>).social) },
   { key: 'company', label: 'Company', kind: 'pick', get: (c) => str(c.company) },
   { key: 'title', label: 'Title', kind: 'pick', get: (c) => str((c as Record<string, unknown>).title) },
-  { key: 'address', label: 'Address', kind: 'pick', get: (c) => addressOf(c) },
   { key: 'birthday', label: 'Birthday', kind: 'pick', get: (c) => str((c as Record<string, unknown>).birthday) },
+  { key: 'phone1', label: 'Phone 1', kind: 'pick', get: (c) => str(c.phone1) },
+  { key: 'phone2', label: 'Phone 2', kind: 'pick', get: (c) => str(c.phone2) },
+  { key: 'email', label: 'Email', kind: 'pick', get: (c) => str(c.email) },
+  { key: 'social', label: 'Social', kind: 'pick', get: (c) => str((c as Record<string, unknown>).social) },
+  { key: 'address', label: 'Address', kind: 'pick', get: (c) => addressOf(c) },
   { key: 'status', label: 'Status', kind: 'pick', get: (c) => str((c as Record<string, unknown>).status) },
-  { key: 'source', label: 'Source', kind: 'pick', get: (c) => str((c as Record<string, unknown>).source) },
   { key: 'types', label: 'Type', kind: 'pickset', get: (c) => arr((c as Record<string, unknown>).types).join(', '), getArr: (c) => arr((c as Record<string, unknown>).types) },
+  { key: 'source', label: 'Source', kind: 'pick', get: (c) => str((c as Record<string, unknown>).source) },
   { key: 'tags', label: 'Tags', kind: 'union', get: () => '', getArr: (c) => arr((c as Record<string, unknown>).tags) },
 ];
 
@@ -212,14 +214,15 @@ export default function Duplicates() {
               <div style={{ display: 'grid', gridTemplateColumns: gridCols, fontSize: 12.5, color: '#334155' }}>
                 {/* Header row — corner = Likely/Possible chip; each column = Keep / Will-be-removed toggle + open icon */}
                 <div style={{ borderBottom: SEP, padding: '12px', display: 'flex', alignItems: 'center' }}>
-                  <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '.4px', textTransform: 'uppercase', borderRadius: 5, padding: '3px 8px', color: g.confidence === 'high' ? 'var(--primary)' : 'var(--amber-800)', background: g.confidence === 'high' ? 'rgba(var(--primary-rgb),.08)' : 'var(--amber-50)', border: `1px solid ${g.confidence === 'high' ? 'rgba(var(--primary-rgb),.3)' : 'rgba(var(--amber-700-rgb),.35)'}` }}>{g.confidence === 'high' ? 'Likely' : 'Possible'}</span>
+                  <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '.4px', textTransform: 'uppercase', borderRadius: 5, padding: '3px 8px', color: g.confidence === 'high' ? 'var(--primary)' : 'var(--amber-800)', background: g.confidence === 'high' ? 'rgba(var(--primary-rgb),.08)' : 'var(--amber-50)', border: `1px solid ${g.confidence === 'high' ? 'rgba(var(--primary-rgb),.3)' : 'rgba(var(--amber-700-rgb),.35)'}` }}>{g.confidence === 'high' ? 'Likely duplicate' : 'Possible duplicate'}</span>
                 </div>
                 {cols.map((c) => {
                   const keep = c.id === pid;
                   return (
                     <label key={c.id} style={{ borderBottom: SEP, borderLeft: SEP, padding: '12px', cursor: 'pointer', background: keep ? 'rgba(var(--primary-rgb),.05)' : '#fff', display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <input type="radio" name={`pri-${g.key}`} checked={keep} onChange={() => setPrimary(g, c.id)} style={{ accentColor: 'var(--primary)', cursor: 'pointer' }} />
-                      <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', color: keep ? 'var(--primary)' : '#94a3b8' }}>{keep ? 'Keep this record' : 'Will be removed'}</span>
+                      <input type="radio" name={`pri-${g.key}`} checked={keep} onChange={() => setPrimary(g, c.id)} style={{ position: 'absolute', opacity: 0, width: 0, height: 0 }} />
+                      <span aria-hidden style={{ flexShrink: 0, width: 15, height: 15, borderRadius: '50%', border: `1.5px solid ${keep ? 'var(--primary)' : '#cbd5e1'}`, background: keep ? 'var(--primary)' : '#fff' }} />
+                      <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', color: keep ? 'var(--primary)' : '#94a3b8' }}>{keep ? 'Keep this contact' : 'Remove this contact'}</span>
                       {!String(c.id).startsWith('demo-') && (
                         <button title="Open contact in a new tab" onClick={(e) => { e.preventDefault(); e.stopPropagation(); openRecord(c); }} style={{ marginLeft: 'auto', display: 'inline-flex', border: 'none', background: 'transparent', padding: 2, cursor: 'pointer', color: '#94a3b8' }}><Ic name="ExternalLink" size={13} /></button>
                       )}
