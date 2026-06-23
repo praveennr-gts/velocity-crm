@@ -1884,7 +1884,7 @@ export default function Contacts() {
                   {dupMode && dgm && dgm.first && i > 0 && (
                     <tr aria-hidden><td colSpan={8} style={{ height: 16, background: 'transparent', boxShadow: 'none', padding: 0 }} /></tr>
                   )}
-                  <tr data-row-id={c.id} className={'trow' + (i % 2 ? ' trow-even' : '')} style={dupKeep ? { background: 'rgba(var(--primary-rgb),.10)' } : undefined}>
+                  <tr data-row-id={c.id} className={'trow' + (!dupMode && i % 2 ? ' trow-even' : '')} style={dupKeep ? { background: '#f9fafb' } : undefined}>
                     <td style={{
                       ...TD, padding: '12.5px 0', textAlign: 'center', width: 40,
                       ...(isLast ? tdFirstL : tdFirst),
