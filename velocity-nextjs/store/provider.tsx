@@ -236,6 +236,16 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
+        // SERVER is the source of truth for the Google connection (multi-device):
+        // GET /api/oauth/me/providers reads the encrypted-token table, so any
+        // device logged in as this agent reflects the real connection — not a
+        // per-device localStorage flag. Shape: {} = none; { google: { connected,
+        // email } } = connected. Microsoft isn't in this endpoint (separate
+        // table) → its connection is resolved by ep.init() below.
+        let serverGoogle: { connected: boolean; email: string | null } | null = null;
+        try { const provs = await vApi.getProviders(); serverGoogle = provs?.google ?? null; } catch { /* endpoint/offline → fall back to ep.init */ }
+        if (cancelled) return;
+
         // window.emailProvider is injected by an afterInteractive <Script>, so
         // on a fresh load getEP() can still be undefined when this effect first
         // runs. Poll for it (up to ~6s) so the session actually restores —
@@ -247,14 +257,26 @@ export function ProviderProvider({ children }: { children: ReactNode }) {
           if (cancelled) return;
           ep = getEP();
         }
-        const acct = await ep?.init?.();
-        if (cancelled) return;
-        if (acct && acct.provider && !localStorage.getItem(LS_DISCONNECTED)) {
-          setEmailUser({ provider: acct.provider as ProviderKey, username: acct.username, warning: acct.warning });
-        } else if (ep && !localStorage.getItem(LS_DISCONNECTED) && localStorage.getItem(LS_PROVIDER)) {
-          // Provider session couldn't be restored — clear the stale flag.
-          setEmailUser(null);
-          try { localStorage.removeItem(LS_PROVIDER); } catch { /* noop */ }
+        if (serverGoogle?.connected) {
+          // Server says Google is connected → reflect it regardless of any stale
+          // local disconnect flag (so a connection made on another device shows
+          // here), and let ep.init() load the access token into gmail.js so sync
+          // works. The localStorage values are now just an optimistic flash.
+          setEmailUser({ provider: 'gmail', username: serverGoogle.email ?? undefined });
+          try { localStorage.setItem(LS_PROVIDER, 'gmail'); localStorage.removeItem(LS_DISCONNECTED); } catch { /* noop */ }
+          try { await ep?.init?.(); } catch { /* token applied lazily on first sync */ }
+        } else {
+          // No server Google connection. Let ep.init() resolve (covers Microsoft,
+          // which isn't in /me/providers); clear the stale flag if it finds nothing.
+          const acct = await ep?.init?.();
+          if (cancelled) return;
+          if (acct && acct.provider && !localStorage.getItem(LS_DISCONNECTED)) {
+            setEmailUser({ provider: acct.provider as ProviderKey, username: acct.username, warning: acct.warning });
+          } else if (ep && !localStorage.getItem(LS_DISCONNECTED) && localStorage.getItem(LS_PROVIDER)) {
+            // Provider session couldn't be restored — clear the stale flag.
+            setEmailUser(null);
+            try { localStorage.removeItem(LS_PROVIDER); } catch { /* noop */ }
+          }
         }
       } catch { /* libs may still be loading — leave the optimistic state */ }
       finally { if (!cancelled) setRestoreSettled(true); }

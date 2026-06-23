@@ -455,6 +455,13 @@ export const vApi = {
   googleDisconnect: async (): Promise<void> => {
     try { await crmFetchRaw("/oauth/google/token", { method: "DELETE" }); } catch { /* best-effort */ }
   },
+  // Server-side connection truth (multi-device): which providers this agent is
+  // connected to, read from the encrypted-token table. Shape: {} when none, or
+  // { google: { connected: true, email, connectedAt } }. Key is absent (not
+  // `connected:false`) when disconnected; `email` may be null. Microsoft is NOT
+  // in this endpoint (separate table) — its absence is "not applicable".
+  getProviders: () =>
+    crmFetch("/oauth/me/providers") as Promise<Record<string, { connected: boolean; email: string | null; connectedAt: string }>>,
 };
 
 // ── vSocialApi ────────────────────────────────────────────────────────
