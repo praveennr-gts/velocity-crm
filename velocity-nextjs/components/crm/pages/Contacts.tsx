@@ -261,6 +261,7 @@ export default function Contacts() {
   // once POST /contacts/:id/merge is live (MERGE_ENABLED below).
   const dupMode = sp.get('dup') === '1';
   const exitDup = () => update({ dup: null });
+  const enterDup = () => update({ dup: '1', bin: null });
   // Recycle Bin DATA — soft-deleted contacts. The bin is a LENS over this same
   // list page (not a separate screen): in bin mode the table is fed from here
   // instead of the active contacts. Real source = GET /contacts/trash (enabled
@@ -301,27 +302,28 @@ export default function Contacts() {
   const [compareGroup, setCompareGroup] = useState<DuplicateGroup | null>(null);
   const [dupBusy, setDupBusy] = useState<string | null>(null);
   const [dupNotice, setDupNotice] = useState('');
-  useEffect(() => { if (dupMode) setDupDismissed(getDedupDismissed()); }, [dupMode]);
+  useEffect(() => { setDupDismissed(getDedupDismissed()); }, [dupMode]); // load on mount + on mode change (drives the toolbar badge too)
   useEffect(() => { setSel(new Set()); }, [dupMode]);
+  // Computed in ALL views (not just dup mode) so the toolbar Duplicates button
+  // can show a live count. INDIVIDUALS only; minus "not duplicates" decisions.
   const dupGroups = useMemo(() => {
-    if (!dupMode) return [] as DuplicateGroup[];
-    // INDIVIDUALS only — households are out of scope for the dedup pass.
-    // Real backend data only (test dups are seeded server-side, not in the frontend).
     const individuals = contacts.filter((c) => !((c as { people?: unknown[] }).people?.length)) as DedupContact[];
     return findDuplicateGroups(individuals).filter((g) => !dupDismissed.has(g.key));
-  }, [dupMode, contacts, dupDismissed]);
+  }, [contacts, dupDismissed]);
+  const dupCount = dupGroups.length;
   // Flatten the groups into list rows (members adjacent), with per-row group
   // metadata so the list table can space groups + swap the right-side buttons.
   const dupRows = useMemo(() => {
     const meta = new Map<string, { gKey: string; first: boolean; g: DuplicateGroup }>();
     const order: ContactRow[] = [];
+    if (!dupMode) return { meta, order };
     dupGroups.forEach((g) => g.contacts.forEach((dc, idx) => {
       const c = dc as unknown as ContactRow;
       meta.set(c.id, { gKey: g.key, first: idx === 0, g });
       order.push(c);
     }));
     return { meta, order };
-  }, [dupGroups]);
+  }, [dupMode, dupGroups]);
   // Which row is the survivor (KEEP) per group — defaults to the most-complete
   // record (groups come sorted richest-first), turns that row blue.
   const [dupSurvivor, setDupSurvivor] = useState<Record<string, string>>({});
@@ -1520,7 +1522,7 @@ export default function Contacts() {
             } else {
               n = fl.length;
             }
-            if (dupMode) return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{dupGroups.length} Duplicate Group{dupGroups.length !== 1 ? 's' : ''}</span>;
+            if (dupMode) { const dn = dupGroups.reduce((s, g) => s + g.contacts.length, 0); return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{dupGroups.length} Duplicate Group{dupGroups.length !== 1 ? 's' : ''}{dn ? ` · ${dn} Contacts` : ''}</span>; }
             if (binMode) return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} Deleted Contact{n !== 1 ? 's' : ''}</span>;
             const noun = isActivePreset ? 'Active Client' : 'Contact';
             return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} {noun}{n !== 1 ? 's' : ''}</span>;
@@ -1565,6 +1567,29 @@ export default function Contacts() {
                   onMouseLeave={(e) => { if (!disabled) Object.assign(e.currentTarget.style, binMode ? amberFill : amberRest); }}
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
+                </button>
+              </Tip>
+            );
+          })()}
+          {(view === 'list' || binMode || dupMode) && (() => {
+            // Duplicates button — mirrors the bin: grey/disabled when none found,
+            // primary-tinted when groups exist (proactive surfacing), filled when open.
+            const dupDisabled = !dupMode && dupCount === 0;
+            const dupTip = dupMode ? 'Close Duplicates' : dupCount > 0 ? `${dupCount} Duplicate Group${dupCount !== 1 ? 's' : ''}` : 'No Duplicates';
+            const dupFill = { background: 'var(--primary)', borderColor: 'var(--primary)', color: '#fff' };
+            const dupActive = { background: 'rgba(var(--primary-rgb),.08)', borderColor: 'rgba(var(--primary-rgb),.4)', color: 'var(--primary)' };
+            const dupGrey = { background: '#fff', borderColor: '#dde1e8', color: '#cbd5e1', cursor: 'default' };
+            return (
+              <Tip text={dupTip} pos="top">
+                <button
+                  className="vbtn"
+                  disabled={dupDisabled}
+                  onClick={() => { if (dupDisabled) return; if (dupMode) exitDup(); else enterDup(); }}
+                  style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', ...(dupDisabled ? dupGrey : dupMode ? dupFill : dupActive) }}
+                  onMouseEnter={(e) => { if (!dupDisabled) Object.assign(e.currentTarget.style, dupFill); }}
+                  onMouseLeave={(e) => { if (!dupDisabled) Object.assign(e.currentTarget.style, dupMode ? dupFill : dupActive); }}
+                >
+                  <Ic name="Copy" size={14} />
                 </button>
               </Tip>
             );
@@ -1872,7 +1897,7 @@ export default function Contacts() {
                 return (
                   <Fragment key={c.id}>
                   {dupMode && dgm && dgm.first && (
-                    <tr aria-hidden><td colSpan={8} style={{ height: 26, background: '#fff', boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb`, padding: 0 }} /></tr>
+                    <tr aria-hidden><td colSpan={8} style={{ height: 34, background: '#f1f5f9', boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb`, padding: 0 }} /></tr>
                   )}
                   <tr data-row-id={c.id} className={'trow' + (!dupMode && i % 2 ? ' trow-even' : '')} style={dupKeep ? { background: '#f9fafb' } : undefined}>
                     <td style={{
