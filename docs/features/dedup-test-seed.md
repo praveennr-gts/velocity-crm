@@ -85,3 +85,33 @@ company, title, address, city, state, zip, country, birthday, status, source, ty
   }
 ]
 ```
+
+## Sample activities (to test timeline consolidation on merge)
+
+Attach these to a couple of the contacts above so we can verify that, after a merge,
+**all activities consolidate onto the survivor** (sorted chronologically) and the **"Merged"**
+marker appears. They're on two groups: **A (Carter)** and **E (Becker)**.
+
+- `contactRef` = which contact to attach to (match by name + email from the groups above; map to
+  the inserted contact id).
+- Field names follow the activities feed: `t` = type (`Call|Email|Meeting|Tour|Note|Task`),
+  `status` = `completed|planned`, `d` = date (YYYY-MM-DD), `dt` = ISO datetime, `subject`, `m` = notes,
+  `l` = location (tours). Adjust to the activities schema as needed — we just need them returned in
+  the activities feed keyed to the contact.
+- Today is 2026-06-22 for reference (some are past/completed, some future/planned).
+
+After merging **group A** into one survivor, that contact should show **all 4** of these in its
+timeline; **group E** → **3**, plus the "Merged" entry the endpoint logs.
+
+```json
+[
+  { "contactRef": { "name": "Jonathan Carter", "email": "jcarter@gmail.com" }, "t": "Call",    "status": "completed", "d": "2026-06-10", "dt": "2026-06-10T10:30:00", "sub": "Connected", "subject": "Intro call",            "m": "Discussed buying timeline and budget." },
+  { "contactRef": { "name": "Jonathan Carter", "email": "jcarter@gmail.com" }, "t": "Email",   "status": "completed", "d": "2026-06-14", "dt": "2026-06-14T09:00:00", "sub": "Sent",      "subject": "Sent listing shortlist", "m": "Three listings matching the criteria." },
+  { "contactRef": { "name": "Jon Carter",      "email": "jcarter@gmail.com" }, "t": "Meeting", "status": "completed", "d": "2026-06-12", "dt": "2026-06-12T15:00:00", "sub": "Met",       "subject": "Coffee meeting",         "m": "Reviewed neighborhoods of interest." },
+  { "contactRef": { "name": "Jon Carter",      "email": "jcarter@gmail.com" }, "t": "Tour",    "status": "planned",   "d": "2026-06-24", "dt": "2026-06-24T13:00:00", "sub": "Scheduled", "subject": "Property tour",          "m": "Two units lined up.", "l": "12 Oak St & 40 Pine St" },
+
+  { "contactRef": { "name": "Thomas Becker", "email": "tbecker@gmail.com" },    "t": "Call",  "status": "completed", "d": "2026-06-09", "dt": "2026-06-09T11:15:00", "sub": "Connected", "subject": "Budget review",   "m": "Confirmed investment range." },
+  { "contactRef": { "name": "Tom Becker",    "email": "tbecker@gmail.com" },    "t": "Email", "status": "completed", "d": "2026-06-15", "dt": "2026-06-15T08:45:00", "sub": "Sent",      "subject": "Proposal sent",   "m": "Sent the partnership proposal." },
+  { "contactRef": { "name": "T. Becker",     "email": "tom@beckergroup.com" },  "t": "Task",  "status": "planned",   "d": "2026-06-25", "dt": "2026-06-25T09:00:00", "sub": "To do",     "subject": "Follow up on proposal", "m": "Check whether he reviewed the terms." }
+]
+```
