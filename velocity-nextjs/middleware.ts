@@ -34,6 +34,23 @@ export async function middleware(req: NextRequest) {
         );
     }
 
+    // Agent users — block broker-only routes.
+    const AGENT_BLOCKED: string[] = [
+        "/agentmanager",
+        "/teamsmanager",
+        "/officemanager",
+        "/mlsintegration",
+        "/mlsdashboard",
+        "/enterlisting",
+        "/inactivelistingmanager",
+        "/websites",
+        "/website",
+        "/company",
+    ];
+    if ((token as any)?.role === "agent" && AGENT_BLOCKED.some(p => pathname.startsWith(p))) {
+        return NextResponse.redirect(new URL("/access-denied", req.url));
+    }
+
     return NextResponse.next();
 }
 
@@ -58,5 +75,6 @@ export const config = {
         '/help/:path*',
         '/supportservice/:path*',
         '/website/:path*',
+        '/access-denied',
     ],
 };
