@@ -1826,19 +1826,22 @@ export default function Contacts() {
             </colgroup>
             <thead><tr>
               <th className="th-first" style={{
-                ...TH, width: 40, padding: '12px 0', textAlign: 'center', cursor: 'pointer',
+                ...TH, width: 40, padding: '12px 0', textAlign: 'center', cursor: dupMode ? 'default' : 'pointer',
                 borderRadius: '8px 0 0 0',
                 boxShadow: `inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}, inset 1px 0 0 ${BC}`,
               }}
-                onClick={() => {
+                onClick={dupMode ? undefined : () => {
                   if (allSel) clearSel();
                   else setSel(new Set([...sel, ...pg.map((c) => c.id)]));
                 }}>
-                <div className={'tbl-chk' + (allSel ? ' checked' : '')}>
-                  {allSel
-                    ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
-                    : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
-                </div>
+                {/* No select-all in dup mode — keep is single-select per group, not multi. */}
+                {!dupMode && (
+                  <div className={'tbl-chk' + (allSel ? ' checked' : '')}>
+                    {allSel
+                      ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
+                      : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
+                  </div>
+                )}
               </th>
               <SH label="Name" k="name" w={COL_NAME} />
               <SH label="Phone" k="phone" />
@@ -1882,12 +1885,21 @@ export default function Contacts() {
                     <td style={{
                       ...TD, padding: '12.5px 0', textAlign: 'center', width: 40,
                       ...(isLast ? tdFirstL : tdFirst),
-                    }} onClick={(e) => { e.stopPropagation(); togSel(c.id); }} className="chk-cell">
-                      <div className={'tbl-chk' + (sel.has(c.id) ? ' checked' : '')}>
-                        {sel.has(c.id)
-                          ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
-                          : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
-                      </div>
+                    }} onClick={dupMode ? (() => dgm && setDupSurvivor((s) => ({ ...s, [dgm.gKey]: c.id }))) : ((e) => { e.stopPropagation(); togSel(c.id); })} className="chk-cell">
+                      {dupMode ? (
+                        // Keep-selector (replaces the bulk checkbox in dup mode): filled purple = the contact we KEEP.
+                        <Tip text={dupKeep ? 'Keeping this contact — the others merge into it' : 'Keep this contact instead'} pos="top">
+                          <span style={{ display: 'inline-flex', cursor: 'pointer' }}>
+                            <span style={{ flexShrink: 0, width: 16, height: 16, borderRadius: '50%', border: `1.5px solid ${dupKeep ? 'var(--primary)' : '#cbd5e1'}`, background: dupKeep ? 'var(--primary)' : '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{dupKeep && <Ic name="Check" size={10} style={{ color: '#fff' }} />}</span>
+                          </span>
+                        </Tip>
+                      ) : (
+                        <div className={'tbl-chk' + (sel.has(c.id) ? ' checked' : '')}>
+                          {sel.has(c.id)
+                            ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
+                            : <svg className="chk-ghost" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>}
+                        </div>
+                      )}
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: `12.5px ${ROW_PAD}px 12.5px 4px`, position: 'relative' }} className={binMode ? undefined : 'name-cell'}>
                       {(() => {
@@ -2058,7 +2070,7 @@ export default function Contacts() {
                         </div>
                       ) : dupMode ? (
                         <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end' }}>
-                          {dupKeep && (
+                          {dupKeep ? (
                             <>
                               <Tip text="Compare fields & merge with full control" pos="top">
                                 <button className="aicon" onClick={() => dgm && setCompareGroup(dgm.g)}><Ic name="Copy" size={13} /></button>
@@ -2067,13 +2079,9 @@ export default function Contacts() {
                                 <button onClick={() => dgm && dupMerge(dgm.g, c.id)} disabled={!!dgm && dupBusy === dgm.gKey} style={{ height: 28, padding: '0 14px', borderRadius: 6, border: '1px solid var(--primary)', background: 'var(--primary)', color: '#fff', fontSize: 11.5, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', cursor: (!!dgm && dupBusy === dgm.gKey) ? 'default' : 'pointer', opacity: (!!dgm && dupBusy === dgm.gKey) ? .6 : 1, fontFamily: "'Open Sans',sans-serif" }}>{(!!dgm && dupBusy === dgm.gKey) ? '…' : 'Merge'}</button>
                               </Tip>
                             </>
+                          ) : (
+                            <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', color: '#a0a8b8' }}>Remove</span>
                           )}
-                          {/* Modal-style radio: filled purple = the contact we KEEP. Click another to switch. */}
-                          <Tip text={dupKeep ? 'Keeping this contact — the others merge into it' : 'Keep this contact instead'} pos="top">
-                            <span onClick={() => dgm && setDupSurvivor((s) => ({ ...s, [dgm.gKey]: c.id }))} style={{ cursor: 'pointer', display: 'inline-flex', padding: 5, margin: -5 }}>
-                              <span style={{ flexShrink: 0, width: 16, height: 16, borderRadius: '50%', border: `1.5px solid ${dupKeep ? 'var(--primary)' : '#cbd5e1'}`, background: dupKeep ? 'var(--primary)' : '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{dupKeep && <Ic name="Check" size={10} style={{ color: '#fff' }} />}</span>
-                            </span>
-                          </Tip>
                         </div>
                       ) : (
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
