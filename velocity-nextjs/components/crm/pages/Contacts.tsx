@@ -65,6 +65,10 @@ import SyncBoard, { SYNC_MODES, type SyncContact } from '@/components/crm/SyncBo
 import DeleteContactModal, { type DeleteResult, type DcContact } from '@/components/crm/modals/DeleteContactModal';
 import ContactsBulkBar from '@/components/crm/ContactsBulkBar';
 import ManageTypeSourceModals from '@/components/crm/modals/ManageTypeSourceModals';
+import DuplicatesTable from '@/components/crm/DuplicatesTable';
+import DuplicateCompare from '@/components/crm/DuplicateCompare';
+import { findDuplicateGroups, type DuplicateGroup } from '@/lib/crm/dedup';
+import { getDedupDismissed, addDedupDismissed } from '@/lib/crm/dedupDismissed';
 import { TXT, TXTSUB, TXTNAME, STATUSES, ACTIVE_STATUSES, TYPES, COL_PAD, ACT_TYPE_TO_KEY } from '@/lib/crm/constants';
 import { fmtD, daysSince, snapScore, sColor } from '@/lib/crm/helpers';
 import { useDrop } from '@/lib/crm/useDrop';
@@ -252,6 +256,12 @@ export default function Contacts() {
   const binMode = sp.get('bin') === '1';
   const enterBin = () => update({ bin: '1', removed: null });
   const exitBin = () => update({ bin: null });
+  // Duplicates — a LENS over this same list page (like the bin): finds duplicate
+  // GROUPS in the active contacts and shows them grouped, with full inline edit.
+  // The field-by-field merge opens <DuplicateCompare/> in a modal. Merge runs
+  // once POST /contacts/:id/merge is live (MERGE_ENABLED below).
+  const dupMode = sp.get('dup') === '1';
+  const exitDup = () => update({ dup: null });
   // Recycle Bin DATA — soft-deleted contacts. The bin is a LENS over this same
   // list page (not a separate screen): in bin mode the table is fed from here
   // instead of the active contacts. Real source = GET /contacts/trash (enabled
@@ -286,6 +296,40 @@ export default function Contacts() {
   // valid in the bin (and vice versa), so clear it on enter/leave to drop the
   // bulk toolbar.
   useEffect(() => { setSel(new Set()); }, [binMode]);
+  // ── Duplicates lens ──────────────────────────────────────────────────
+  const DUP_MERGE_ENABLED = false; // flips true once POST /contacts/:id/merge is live
+  const [dupDismissed, setDupDismissed] = useState<Set<string>>(new Set());
+  const [compareGroup, setCompareGroup] = useState<DuplicateGroup | null>(null);
+  const [dupBusy, setDupBusy] = useState<string | null>(null);
+  const [dupNotice, setDupNotice] = useState('');
+  useEffect(() => { if (dupMode) setDupDismissed(getDedupDismissed()); }, [dupMode]);
+  useEffect(() => { setSel(new Set()); }, [dupMode]);
+  const dupGroups = useMemo(() => {
+    if (!dupMode) return [] as DuplicateGroup[];
+    // INDIVIDUALS only — households are out of scope for the dedup pass.
+    const individuals = contacts.filter((c) => !((c as { people?: unknown[] }).people?.length));
+    return findDuplicateGroups(individuals).filter((g) => !dupDismissed.has(g.key));
+  }, [dupMode, contacts, dupDismissed]);
+  // "Not duplicates" — persist + drop the group (also closes the compare modal).
+  const dupDismiss = (g: DuplicateGroup) => { addDedupDismissed(g.key); setDupDismissed((p) => new Set(p).add(g.key)); setCompareGroup(null); };
+  // Merge the rest of a group into the chosen survivor. `fields` carries the
+  // per-field resolution from the compare modal; the quick (list) merge sends {}.
+  const dupMerge = async (g: DuplicateGroup, survivorId: string, fields: Record<string, unknown> = {}) => {
+    const mergeIds = g.contacts.map((c) => c.id).filter((id) => id !== survivorId);
+    if (!mergeIds.length) return;
+    if (!DUP_MERGE_ENABLED) {
+      setDupNotice('Merge runs once the backend endpoint (POST /contacts/:id/merge) is live — detection and the field-level review are ready now.');
+      setTimeout(() => setDupNotice(''), 4500);
+      return;
+    }
+    setDupBusy(g.key);
+    try {
+      await vApi.mergeContacts(survivorId, mergeIds, fields);
+      setDupDismissed((p) => new Set(p).add(g.key));
+      setCompareGroup(null);
+      refresh();
+    } finally { setDupBusy(null); }
+  };
   // Persist the last-used BROWSE view so the top-nav "Contacts" item reopens it
   // (List / Grid / Active Clients). Sync Contacts is a separate function, so it's
   // excluded — clicking "Contacts" never lands in Sync; it returns to the most
@@ -1405,7 +1449,7 @@ export default function Contacts() {
           Showing <b>sample data</b> — your account has no contacts yet. Add a contact or sync from Google to get started.
         </div>
       )}
-      {view !== 'sync' && (<>
+      {view !== 'sync' && !dupMode && (<>
       <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px 11px', flexShrink: 0 }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <SearchBox
@@ -1671,7 +1715,54 @@ export default function Contacts() {
         </div>
       )}
 
-      {view === 'active-clients' && !binMode && (
+      {dupMode && (
+        <div className="tbl-scroll" style={{ flex: 1, minHeight: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 24px 4px' }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>
+              {dupGroups.length ? `${dupGroups.length} potential duplicate group${dupGroups.length !== 1 ? 's' : ''}` : 'No duplicates found'}
+            </span>
+            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button onClick={() => refresh()} title="Re-scan contacts" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', borderRadius: 6, border: '1px solid #d9dde5', background: '#f9fafb', color: '#64748b', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}><Ic name="Sync" size={13} /> Re-scan</button>
+              <button onClick={exitDup} title="Back to Contacts" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', color: '#64748b', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Done</button>
+            </div>
+          </div>
+          {dupNotice && (
+            <div style={{ margin: '10px 24px 0', padding: '10px 14px', background: 'var(--amber-50)', border: '1px solid rgba(var(--amber-700-rgb),.35)', borderRadius: 8, color: 'var(--amber-800)', fontSize: 12.5 }}>{dupNotice}</div>
+          )}
+          {dupGroups.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '60px 0' }}>
+              <div style={{ display: 'inline-flex', marginBottom: 12, color: 'var(--success)' }}><Ic name="Check" size={34} /></div>
+              <div style={{ fontSize: 15, fontWeight: 600, color: TXT }}>No duplicates found</div>
+              <div style={{ fontSize: 13, color: TXTSUB, marginTop: 6 }}>Your contacts look unique by email, phone, and name &amp; company.</div>
+            </div>
+          ) : (
+            <DuplicatesTable
+              groups={dupGroups}
+              statuses={STATUSES}
+              typeOptions={typeItems}
+              sourceOptions={sourceItems}
+              allTags={allTags}
+              onChangeStatus={changeStatus}
+              onUpdateTypes={updateTypes}
+              onManageTypes={() => setManageField('types')}
+              onUpdateSource={updateSource}
+              onManageSource={() => setManageField('sources')}
+              onUpdateTags={updateTagsForContact}
+              onAddTag={addTag}
+              onDeleteTag={delTag}
+              onQuickAction={onQuickAction}
+              onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
+              onDelete={(c) => setDelContact(c)}
+              onOpenContact={(c) => router.push('/contacts/' + c.id)}
+              onCompare={(g) => setCompareGroup(g)}
+              onMerge={(g, sid) => dupMerge(g, sid)}
+              busyKey={dupBusy}
+            />
+          )}
+        </div>
+      )}
+
+      {view === 'active-clients' && !binMode && !dupMode && (
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <ClientBoard
             contacts={pipelineBase}
@@ -1705,7 +1796,7 @@ export default function Contacts() {
         </div>
       )}
 
-      {view === 'grid' && !binMode && (
+      {view === 'grid' && !binMode && !dupMode && (
         <div className="tbl-scroll" style={{ flex: 1, minHeight: 0 }}>
           <GridView
             contacts={fl}
@@ -1736,7 +1827,7 @@ export default function Contacts() {
         </div>
       )}
 
-      {(view === 'list' || binMode) && (
+      {(view === 'list' || binMode) && !dupMode && (
       <div className="tbl-scroll" style={{ flex: 1, minHeight: 0 }}>
         <div style={{ marginLeft: 24, paddingRight: 16 }}>
           <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' }}>
@@ -2070,7 +2161,19 @@ export default function Contacts() {
           onConfirm={handleDeleteResult}
         />
       )}
-      {view !== 'sync' && sel.size > 0 && (
+      {compareGroup && (
+        <div onClick={() => setCompareGroup(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', zIndex: 1000, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', overflowY: 'auto', padding: '40px 20px', fontFamily: "'Open Sans',sans-serif" }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 900 }}>
+            <DuplicateCompare
+              group={compareGroup}
+              busy={dupBusy === compareGroup.key}
+              onMerge={(sid, _mergeIds, fields) => dupMerge(compareGroup, sid, fields)}
+              onDismiss={dupDismiss}
+            />
+          </div>
+        </div>
+      )}
+      {view !== 'sync' && !dupMode && sel.size > 0 && (
         <ContactsBulkBar
           count={sel.size}
           onClear={clearSel}
