@@ -1459,6 +1459,10 @@ export default function Contacts() {
         </div>
       )}
       {view !== 'sync' && (<>
+      {/* Search + filters — hidden in dup mode: Duplicates is a system-generated
+          worklist (triage what's surfaced), so name search / status-type filters
+          have no use here. (At scale, confidence sort + "Merge all" is the answer.) */}
+      {!dupMode && (
       <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px 11px', flexShrink: 0 }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <SearchBox
@@ -1473,6 +1477,7 @@ export default function Contacts() {
           <MultiFilter label="Source" icon="Globe"    options={allSources}   selected={sourceFilter} onChange={setSourceFilter} />
         </div>
       </div>
+      )}
 
       {/* View-switcher row — view toggles left, count + Add right.
           Matches the original below-filter-bar toolbar. */}
