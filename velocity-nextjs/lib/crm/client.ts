@@ -374,9 +374,10 @@ export const vApi = {
   // resolved field values on the survivor; the backend reassigns child records
   // (activities/notes/people) and soft-deletes the dupes. See
   // docs/features/contact-dedup.md. `fields` is mapped like a contact update
-  // (tags→tagLabels, etc.). Endpoint pending on the backend (POST /contacts/:id/merge).
+  // (tags→tagLabels, etc.). Lives on the .NET API (POST /api/contacts/:id/merge);
+  // returns ContactDetail (same shape as GET /api/contacts/:id).
   mergeContacts: async (id: string, mergeIds: string[], fields: ContactToApiInput = {}) =>
-    contactFromApi(await crmFetch(`/contacts/${id}/merge`, { method: "POST", body: JSON.stringify({ mergeIds, fields: contactToApi(fields) }) }) as ApiContact),
+    contactFromApi(await dotnetFetch(`/api/contacts/${id}/merge`, { method: "POST", body: JSON.stringify({ mergeIds, fields: contactToApi(fields) }) }) as ApiContact),
   // ── Recycle Bin (soft-deleted contacts) — see docs/RECYCLE_BIN.md ──
   // getTrash lists soft-deleted contacts (deleted_at IS NOT NULL), carrying
   // deletedAt through so the UI can show "Deleted N days ago". restore clears the

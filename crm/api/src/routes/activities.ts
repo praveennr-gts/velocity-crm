@@ -24,7 +24,9 @@ import { isUUID } from '../lib/es-contacts.js';
 // single row represents a "burst" of messages within a 30-minute window
 // (see crm-bridge.ts → logCrmChatActivity for the collapse rule).
 // 'portfolio' is the source for both Web and Chat rows.
-const ACTIVITY_TYPES = ['Call','Tour','Meeting','Email','Text','Task','Web','Chat'] as const;
+// 'merge' = system entry written by the .NET merge endpoint when duplicate
+// contacts are merged into a survivor (rendered as a "Merged" timeline marker).
+const ACTIVITY_TYPES = ['Call','Tour','Meeting','Email','Text','Task','Web','Chat','merge'] as const;
 const ACTIVITY_STATUSES = ['planned','completed','cancelled'] as const;
 const ACTIVITY_SOURCES = ['crm','google','outlook','portfolio'] as const;
 const ACTIVITY_DIRECTIONS = ['inbound','outbound'] as const;

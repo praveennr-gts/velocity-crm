@@ -68,7 +68,6 @@ import ManageTypeSourceModals from '@/components/crm/modals/ManageTypeSourceModa
 import DuplicateCompare from '@/components/crm/DuplicateCompare';
 import { findDuplicateGroups, type DuplicateGroup, type DedupContact } from '@/lib/crm/dedup';
 import { getDedupDismissed, addDedupDismissed } from '@/lib/crm/dedupDismissed';
-import { DEDUP_DEMO } from '@/lib/crm/dedupDemo';
 import { TXT, TXTSUB, TXTNAME, STATUSES, ACTIVE_STATUSES, TYPES, COL_PAD, ACT_TYPE_TO_KEY } from '@/lib/crm/constants';
 import { fmtD, daysSince, snapScore, sColor } from '@/lib/crm/helpers';
 import { useDrop } from '@/lib/crm/useDrop';
@@ -76,7 +75,6 @@ import { vApi, vDotnetApi } from '@/lib/crm/client';
 import { pushActivityCreate, type CalActivityish } from '@/lib/crm/calendarSync';
 import { runContactSync, getContactPushOptIn, CONTACT_SYNC_EVENT } from '@/lib/crm/contactSync';
 import { useProvider, SPIN_MS } from '@/store/provider';
-import { SEED_CONTACTS, SEED_ACTIVITIES, SEED_SYNC_CONTACTS, SEED_DISMISSED_CONTACTS, isDemoMode } from '@/lib/crm/seedData';
 import type { ContactRow, ActivityMap, ActivityRow } from '@/components/crm/dashboard/ScheduleSection';
 
 type ActionKey = 'call' | 'tour' | 'meeting' | 'sms' | 'task';
@@ -126,7 +124,7 @@ function getLastAction(cid: string, activities: ActivityMap): ActivityRow | null
 export function useContactsData() {
   return useQuery({
     queryKey: ['contacts', 'list'],
-    queryFn: async (): Promise<{ contacts: ContactRow[]; activities: ActivityMap; source: 'api' | 'seed-empty' | 'seed-error' }> => {
+    queryFn: async (): Promise<{ contacts: ContactRow[]; activities: ActivityMap; source: 'api' | 'empty' | 'error' }> => {
       try {
         // Load the agent's FULL contact set so client-side sort / filter /
         // pagination operate on everything, not just the first page. The API
@@ -159,13 +157,14 @@ export function useContactsData() {
           if (!cid) continue;
           (activities[cid] ||= []).push(a as never);
         }
-        // Fallback to seed when API has no contacts (same pattern as Dashboard).
-        if (contacts.length === 0) return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES, source: 'seed-empty' };
+        // Real backend only — NO seed fallback (dev standard: staging always
+        // connects to the real API; never show fake contacts). Empty = genuine
+        // empty state; the catch surfaces an error + retry (banners below).
+        if (contacts.length === 0) return { contacts: [], activities: {}, source: 'empty' };
         return { contacts, activities, source: 'api' };
       } catch {
-        // API unreachable (tunnel down, error). Seed data is shown so the app
-        // still renders — but the banner below warns this is NOT real data.
-        return { contacts: SEED_CONTACTS, activities: SEED_ACTIVITIES, source: 'seed-error' };
+        // API unreachable (tunnel down / error). Show an error + retry, not data.
+        return { contacts: [], activities: {}, source: 'error' };
       }
     },
   });
@@ -297,24 +296,20 @@ export default function Contacts() {
   // bulk toolbar.
   useEffect(() => { setSel(new Set()); }, [binMode]);
   // ── Duplicates lens ──────────────────────────────────────────────────
-  const DUP_MERGE_ENABLED = false; // flips true once POST /contacts/:id/merge is live
+  const DUP_MERGE_ENABLED = true; // POST /api/contacts/:id/merge is live (.NET)
   const [dupDismissed, setDupDismissed] = useState<Set<string>>(new Set());
   const [compareGroup, setCompareGroup] = useState<DuplicateGroup | null>(null);
   const [dupBusy, setDupBusy] = useState<string | null>(null);
   const [dupNotice, setDupNotice] = useState('');
   useEffect(() => { if (dupMode) setDupDismissed(getDedupDismissed()); }, [dupMode]);
   useEffect(() => { setSel(new Set()); }, [dupMode]);
-  // ?dup=1&sample=1 previews the overview with sample duplicates (no backend
-  // needed). Uses `sample`, NOT `demo` — `demo` triggers app-wide isDemoMode
-  // (seed data) and latches into sessionStorage, which would poison the session.
-  const dupDemo = dupMode && sp.get('sample') === '1';
   const dupGroups = useMemo(() => {
     if (!dupMode) return [] as DuplicateGroup[];
     // INDIVIDUALS only — households are out of scope for the dedup pass.
-    const individuals = contacts.filter((c) => !((c as { people?: unknown[] }).people?.length));
-    const base = (dupDemo ? [...individuals, ...DEDUP_DEMO] : individuals) as DedupContact[];
-    return findDuplicateGroups(base).filter((g) => !dupDismissed.has(g.key));
-  }, [dupMode, dupDemo, contacts, dupDismissed]);
+    // Real backend data only (test dups are seeded server-side, not in the frontend).
+    const individuals = contacts.filter((c) => !((c as { people?: unknown[] }).people?.length)) as DedupContact[];
+    return findDuplicateGroups(individuals).filter((g) => !dupDismissed.has(g.key));
+  }, [dupMode, contacts, dupDismissed]);
   // Flatten the groups into list rows (members adjacent), with per-row group
   // metadata so the list table can space groups + swap the right-side buttons.
   const dupRows = useMemo(() => {
@@ -819,18 +814,12 @@ export default function Contacts() {
   const [dismissedSeed, setDismissedSeed] = useState<SyncContact[]>([]);
   // React to connect/disconnect (and run once post-mount, SSR-safe):
   //  • connected → leave the rail to the live full pull (doSyncContacts).
-  //  • disconnected + demo mode → show demo placeholder cards (sales/screens).
-  //  • disconnected + real → CLEAR — provider-sourced cards must not linger
-  //    after disconnect (was the bug: the 56 stayed visible when disconnected).
+  //  • disconnected → CLEAR. No seed/placeholder cards — staging serves only
+  //    real provider data (dev standard: never inject frontend seed data).
   useEffect(() => {
     if (emailUser) return;
-    if (isDemoMode()) {
-      setSyncSeed((p) => (p.length ? p : SEED_SYNC_CONTACTS));
-      setDismissedSeed((p) => (p.length ? p : SEED_DISMISSED_CONTACTS));
-    } else {
-      setSyncSeed([]);
-      setDismissedSeed([]);
-    }
+    setSyncSeed([]);
+    setDismissedSeed([]);
   }, [emailUser]);
   const [importedSync, setImportedSync] = useState<SyncContact[]>([]);
   const [draftImport, setDraftImport] = useState<SyncContact | null>(null);
@@ -1454,20 +1443,19 @@ export default function Contacts() {
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, paddingBottom: view !== 'sync' && sel.size > 0 ? 60 : 0 }}>
       {/* Dataset banner — tells you AT A GLANCE which data you're looking at.
-          The biggest source of confusion has been silent fallback to sample
-          data when the API is unreachable (tunnel down) or empty, with no
-          signal. 'seed-error' = API down → loud red warning (this is NOT your
-          real data); 'seed-empty' = API reachable but no contacts → quiet note. */}
-      {dataSource === 'seed-error' && (
+          No seed/fake data — staging always uses the real backend. 'error' = API
+          unreachable → loud red warning + Retry (table stays empty); 'empty' = API
+          reachable but the account has no contacts → quiet note. */}
+      {dataSource === 'error' && (
         <div style={{ background: '#fdecea', borderBottom: '1px solid #f5b9b2', color: '#9b2c1f', padding: '9px 24px', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, fontWeight: 600 }}>
           <span style={{ fontSize: 15 }}>⚠</span>
-          <span style={{ flex: 1 }}>Showing <b>sample data</b> — can't reach the API. These are demo contacts, <b>not your real data</b>. Check the SSH tunnel is up, then reload.</span>
-          <button onClick={() => refresh()} style={{ border: '1px solid #d98a80', background: '#fff', color: '#9b2c1f', borderRadius: 6, padding: '4px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Reload</button>
+          <span style={{ flex: 1 }}>Can't reach the API — no contacts loaded. Check the SSH tunnel / VPN is up, then retry.</span>
+          <button onClick={() => refresh()} style={{ border: '1px solid #d98a80', background: '#fff', color: '#9b2c1f', borderRadius: 6, padding: '4px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
         </div>
       )}
-      {dataSource === 'seed-empty' && (
+      {dataSource === 'empty' && (
         <div style={{ background: '#eef4fb', borderBottom: '1px solid #c9ddf2', color: '#2d5a87', padding: '8px 24px', flexShrink: 0, fontSize: 12.5, fontWeight: 500 }}>
-          Showing <b>sample data</b> — your account has no contacts yet. Add a contact or sync from Google to get started.
+          No contacts yet — add a contact or sync from Google to get started.
         </div>
       )}
       {view !== 'sync' && (<>
@@ -2032,7 +2020,7 @@ export default function Contacts() {
                               <ActIc type={la.t} size={14} style={{ color: 'currentColor' }} />
                             </span>
                             <span style={{ fontSize: 12 }}>{fmtD(la.d)}</span>
-                            <span className="la-sub" style={{ fontSize: 12, color: TXTSUB, transition: 'color .15s' }}>{la.sub || la.t}</span>
+                            <span className="la-sub" style={{ fontSize: 12, color: TXTSUB, transition: 'color .15s' }}>{la.t === 'merge' ? 'Merged' : (la.sub || la.t)}</span>
                           </div>
                         : <div className="la-inner" style={{
                             display: 'flex', alignItems: 'center', gap: 5, color: TXT,
@@ -2118,7 +2106,6 @@ export default function Contacts() {
                   <div>
                     <div style={{ fontSize: 14, fontWeight: 600, color: TXT }}>No duplicates found</div>
                     <div style={{ fontSize: 12.5, marginTop: 4 }}>Your contacts look unique by email, phone, and name &amp; company.</div>
-                    {!dupDemo && <button onClick={() => update({ sample: '1' })} style={{ marginTop: 14, height: 30, padding: '0 14px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#64748b', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Preview with sample data</button>}
                   </div>
                 ) : 'No contacts found'}</td></tr>
               )}

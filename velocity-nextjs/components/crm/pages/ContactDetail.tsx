@@ -568,7 +568,7 @@ export default function ContactDetail() {
               const fallbackDate: string = cc.lastContact || cc.created || '';
               const laD: string = la ? (la.dt || la.d || '') : '';
               const valueText = la
-                ? `${la.t} · ${fmtD(laD)}`
+                ? `${la.t === 'merge' ? 'Merged' : la.t} · ${fmtD(laD)}`
                 : (fallbackDate ? `Created · ${fmtD(fallbackDate)}` : '—');
               const heroIcon = la
                 ? <ActIc type={la.t} size={14} dark style={{ color: 'rgba(255,255,255,.7)' }} />
@@ -2544,7 +2544,7 @@ function ActivityTab({ activities }: { activities: ActivityRow[] }) {
                           <ActIc type={a.t} size={13} style={{ color: 'currentColor' }} />
                         </span>
                         <span style={{ fontSize: 12 }}>
-                          {a.t}
+                          {a.t === 'merge' ? 'Merged' : a.t}
                           {a.sub && <span style={{ color: TXTSUB }}>{' · ' + a.sub}</span>}
                         </span>
                       </div>
