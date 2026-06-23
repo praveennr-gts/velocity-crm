@@ -93,7 +93,16 @@ export const Navbar = () => {
 		};
 
 	const MenuItem = ({ item }: any) => (
-		<li>
+		<li
+			onMouseEnter={(e) => {
+				const sub = e.currentTarget.querySelector<HTMLElement>(':scope > ul');
+				if (sub) sub.style.display = 'block';
+			}}
+			onMouseLeave={(e) => {
+				const sub = e.currentTarget.querySelector<HTMLElement>(':scope > ul');
+				if (sub) sub.style.display = '';
+			}}
+		>
 			<NextLink
 				key={item.label}
 				href={item.href}
@@ -123,8 +132,8 @@ export const Navbar = () => {
 			{ userSession?.status === "authenticated" ? <>
 				<BWSTrialModule />
 				<NextUINavbar maxWidth="full" position="static" height={"5rem"} classNames={{
-					base: "overflow-visible",
-					wrapper: "bg-black text-white overflow-visible"
+					base: "!overflow-visible",
+					wrapper: "bg-black text-white !overflow-visible"
 				}}>
 					<NavbarBrand className="gap-2">
 						<NextLink className="flex items-start gap-1" href="/">
@@ -142,7 +151,7 @@ export const Navbar = () => {
 						</NextLink>
 					</NavbarBrand>
 				
-					<NavbarContent className={`${menuStyles.menu} overflow-visible`} justify="center">
+					<NavbarContent className={`${menuStyles.menu} !overflow-visible`} justify="center" style={{ overflow: 'visible' }}>
 						<ul className="hidden lg:flex gap-4 justify-center ml-2" key="main-menu">
 							{siteConfig.navItems.map((item: any) => (
 								// item?.permissionKey === "" || isUserAuthorized(item?.permissionKey)
