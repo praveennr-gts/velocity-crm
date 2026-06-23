@@ -7,13 +7,13 @@
 // survivor and soft-deleting the dupes) is a backend operation
 // (POST /contacts/:id/merge — see docs/features/contact-dedup.md).
 //
-// Matching is deliberately conservative to avoid false merges:
-//   • EMAIL — same normalized email (trim/lowercase)            → HIGH confidence
-//   • PHONE — same normalized phone (digits, last 10)           → HIGH confidence
-//   • NAME  — same normalized full name AND same company        → LOW confidence
-// Email/phone matches union transitively (A~B by email, B~C by phone → one group
-// {A,B,C}). A bare name match (no shared company) never groups on its own — two
-// different "John Smith" must not be merged.
+// Matching is deliberately conservative to avoid false merges — EMAIL or PHONE
+// only (both HIGH confidence):
+//   • EMAIL — same normalized email (trim/lowercase)
+//   • PHONE — same normalized phone (digits, last 10; phone1/phone2 pooled)
+// Matches union transitively (A~B by email, B~C by phone → one group {A,B,C}).
+// Name/company are intentionally NOT used: people commonly share a name or an
+// employer, so those alone are too weak to flag as duplicates.
 //
 // normPhone mirrors lib/crm/contactSync.ts so the dedup grouping and the sync's
 // provider-matching agree on what counts as "the same number".
@@ -35,6 +35,7 @@ export type DuplicateGroup = {
   confidence: 'high' | 'low'; // high = email/phone match; low = name+company only
   contacts: DedupContact[];   // 2+ likely-duplicate contacts
   matchedFields: string[];    // exact field keys whose values collided (UI accents these)
+  matchValues: string[];      // normalized values shared across records (UI paints these purple)
 };
 
 export function normEmail(v: unknown): string | null {
@@ -87,7 +88,6 @@ export function findDuplicateGroups(contacts: DedupContact[]): DuplicateGroup[] 
 
   const byEmail = new Map<string, number>();
   const byPhone = new Map<string, number>();
-  const byNameCo = new Map<string, number>();
 
   contacts.forEach((c, i) => {
     const em = normEmail(c.email);
@@ -95,8 +95,6 @@ export function findDuplicateGroups(contacts: DedupContact[]): DuplicateGroup[] 
     for (const p of [normPhone(c.phone1), normPhone(c.phone2)]) {
       if (p) { const j = byPhone.get(p); if (j !== undefined) union(i, j); else byPhone.set(p, i); }
     }
-    const nm = normName(c.name); const co = normCompany(c.company);
-    if (nm && co) { const k = nm + '@@' + co; const j = byNameCo.get(k); if (j !== undefined) union(i, j); else byNameCo.set(k, i); }
   });
 
   const comps = new Map<number, number[]>();
@@ -106,28 +104,31 @@ export function findDuplicateGroups(contacts: DedupContact[]): DuplicateGroup[] 
   Array.from(comps.values()).forEach((idxs: number[]) => {
     if (idxs.length < 2) return;
     const members: DedupContact[] = idxs.map((i: number) => contacts[i]);
+
+    // Count shared values (deduped within each contact) — drives the reasons,
+    // the per-field match cue, and the exact values the UI highlights. Matching
+    // is email/phone only: shared names/companies are too common to trust
+    // (two different people can share either).
+    const ec = new Map<string, number>();
+    members.forEach((m: DedupContact) => { const e = normEmail(m.email); if (e) ec.set(e, (ec.get(e) || 0) + 1); });
+    const pc = new Map<string, number>();
+    members.forEach((m: DedupContact) => {
+      Array.from(new Set([normPhone(m.phone1), normPhone(m.phone2)].filter(Boolean) as string[]))
+        .forEach((p: string) => pc.set(p, (pc.get(p) || 0) + 1));
+    });
+
+    // The normalized values shared by 2+ records — the UI paints these purple.
+    const matchValues = new Set<string>();
+    ec.forEach((cnt: number, e: string) => { if (cnt > 1) matchValues.add(e); });
+    pc.forEach((cnt: number, p: string) => { if (cnt > 1) matchValues.add(p); });
+
     const reasons = new Set<MatchReason>();
-
-    const emails = members.map((m: DedupContact) => normEmail(m.email)).filter(Boolean) as string[];
-    if (new Set(emails).size < emails.length) reasons.add('email');
-    const phones = members.flatMap((m: DedupContact) => [normPhone(m.phone1), normPhone(m.phone2)]).filter(Boolean) as string[];
-    if (new Set(phones).size < phones.length) reasons.add('phone');
-    const nameCos = members.map((m: DedupContact) => { const nm = normName(m.name); const co = normCompany(m.company); return nm && co ? nm + '@@' + co : null; }).filter(Boolean) as string[];
-    if (new Set(nameCos).size < nameCos.length) reasons.add('name');
-
-    // Exact field keys that collided — so the UI accents only the rows that
-    // actually matched (not, e.g., an empty Phone 2). Phone is per-field: a
-    // phone row is flagged only if one of ITS values is shared across records,
-    // which also lights up both rows on a phone1↔phone2 cross-match.
+    // Field keys that collided — phone is per-field, so an empty Phone 2 never
+    // shows a false match, and a phone1↔phone2 cross-match lights up both rows.
     const matchedFields = new Set<string>();
-    if (reasons.has('email')) matchedFields.add('email');
-    if (reasons.has('name')) { matchedFields.add('name'); matchedFields.add('company'); }
-    if (reasons.has('phone')) {
-      const pc = new Map<string, number>();
-      members.forEach((m: DedupContact) => {
-        Array.from(new Set([normPhone(m.phone1), normPhone(m.phone2)].filter(Boolean) as string[]))
-          .forEach((p: string) => pc.set(p, (pc.get(p) || 0) + 1));
-      });
+    if (Array.from(ec.values()).some((c: number) => c > 1)) { reasons.add('email'); matchedFields.add('email'); }
+    if (Array.from(pc.values()).some((c: number) => c > 1)) {
+      reasons.add('phone');
       if (members.some((m: DedupContact) => { const p = normPhone(m.phone1); return !!p && (pc.get(p) || 0) > 1; })) matchedFields.add('phone1');
       if (members.some((m: DedupContact) => { const p = normPhone(m.phone2); return !!p && (pc.get(p) || 0) > 1; })) matchedFields.add('phone2');
     }
@@ -136,7 +137,7 @@ export function findDuplicateGroups(contacts: DedupContact[]): DuplicateGroup[] 
     const key = idxs.map((i: number) => contacts[i].id).sort().join('|');
     // Most-complete record first within the group (the merge survivor default).
     members.sort((a: DedupContact, b: DedupContact) => richness(b) - richness(a));
-    groups.push({ key, reasons: Array.from(reasons), confidence, contacts: members, matchedFields: Array.from(matchedFields) });
+    groups.push({ key, reasons: Array.from(reasons), confidence, contacts: members, matchedFields: Array.from(matchedFields), matchValues: Array.from(matchValues) });
   });
 
   groups.sort((a, b) => (a.confidence === b.confidence ? b.contacts.length - a.contacts.length : a.confidence === 'high' ? -1 : 1));

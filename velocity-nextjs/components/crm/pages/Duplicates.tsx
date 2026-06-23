@@ -20,7 +20,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { vApi } from '@/lib/crm/client';
-import { findDuplicateGroups, suggestSurvivor, type DedupContact, type DuplicateGroup } from '@/lib/crm/dedup';
+import { findDuplicateGroups, suggestSurvivor, normEmail, normPhone, type DedupContact, type DuplicateGroup } from '@/lib/crm/dedup';
 import { getDedupDismissed, addDedupDismissed } from '@/lib/crm/dedupDismissed';
 import { Ic } from '@/components/crm/Ic';
 
@@ -211,6 +211,15 @@ export default function Duplicates() {
           // Exact fields that collided (from the matcher) → accented in the first
           // column. Per-field, so an empty Phone 2 never shows a false "match".
           const matched = new Set<string>(g.matchedFields);
+          // The exact normalized values that collided → painted purple in their
+          // cells, so the agent sees *where* the match is (incl. phone1↔phone2).
+          const matchVals = new Set<string>(g.matchValues);
+          const isMatchVal = (c: DedupContact, key: string): boolean => {
+            if (key === 'email') { const e = normEmail(c.email); return !!e && matchVals.has(e); }
+            if (key === 'phone1') { const p = normPhone(c.phone1); return !!p && matchVals.has(p); }
+            if (key === 'phone2') { const p = normPhone(c.phone2); return !!p && matchVals.has(p); }
+            return false;
+          };
           const footerBtn: React.CSSProperties = { height: 32, width: 104, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 700, letterSpacing: '.5px', textTransform: 'uppercase', color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' };
           const hoverPrimary = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; };
           const hoverReset = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; };
@@ -242,7 +251,7 @@ export default function Duplicates() {
                   const labelCell = (
                     <div style={{ padding: '10px 12px', borderBottom: SEP, borderLeft: `3px solid ${isMatched ? 'var(--primary)' : 'transparent'}`, display: 'flex', alignItems: 'center', gap: 6 }}>
                       <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.3px', color: isMatched ? 'var(--primary)' : SUB }}>{f.label}</span>
-                      {isMatched && <span title="This field matched — why these are flagged as duplicates" style={{ marginLeft: 'auto', fontSize: 9, fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '.4px' }}>match</span>}
+                      {isMatched && <span title="This field matched — why these are flagged as duplicates" style={{ marginLeft: 'auto', display: 'inline-flex', color: 'var(--primary)' }}><Ic name="Copy" size={13} /></span>}
                     </div>
                   );
                   if (f.kind === 'union') {
@@ -259,9 +268,9 @@ export default function Duplicates() {
                               {tags.length ? tags.map((t) => {
                                 const ex = isExcluded(g, f.key, t);
                                 return (
-                                  <span key={t} onClick={() => toggleTag(g, f.key, t)} title={ex ? 'Excluded — click to keep' : 'Kept — click to exclude'} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', userSelect: 'none', padding: '3px 9px 3px 6px', borderRadius: 6, background: ex ? '#f1f5f9' : 'rgba(var(--primary-rgb),.08)', border: `1px solid ${ex ? '#e2e8f0' : 'rgba(var(--primary-rgb),.25)'}` }}>
+                                  <span key={t} onClick={() => toggleTag(g, f.key, t)} title={ex ? 'Excluded — click to keep' : 'Kept — click to exclude'} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', userSelect: 'none' }}>
                                     <span style={{ flexShrink: 0, width: 15, height: 15, borderRadius: '50%', border: `1.5px solid ${ex ? '#cbd5e1' : 'var(--primary)'}`, background: ex ? '#fff' : 'var(--primary)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{!ex && <Ic name="Check" size={9} style={{ color: '#fff' }} />}</span>
-                                    <span style={{ fontSize: 12.5, color: ex ? '#94a3b8' : 'var(--primary)', fontWeight: 600, textDecoration: ex ? 'line-through' : 'none' }}>{t}</span>
+                                    <span style={{ fontSize: 12.5, color: ex ? '#cbd5e1' : '#334155', textDecoration: ex ? 'line-through' : 'none' }}>{t}</span>
                                   </span>
                                 );
                               }) : null}
@@ -287,7 +296,7 @@ export default function Duplicates() {
                             {clickable
                               ? <span style={{ flexShrink: 0, width: 15, height: 15, borderRadius: '50%', border: `1.5px solid ${isWin ? 'var(--primary)' : '#cbd5e1'}`, background: isWin ? 'var(--primary)' : '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{isWin && <Ic name="Check" size={9} style={{ color: '#fff' }} />}</span>
                               : <span style={{ width: 15, flexShrink: 0 }} />}
-                            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: dropped ? '#cbd5e1' : '#334155', textDecoration: v && dropped ? 'line-through' : 'none' }}>{v}</span>
+                            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: isMatchVal(c, f.key) ? 600 : 400, color: dropped ? '#cbd5e1' : isMatchVal(c, f.key) ? 'var(--primary)' : '#334155', textDecoration: v && dropped ? 'line-through' : 'none' }}>{v}</span>
                           </div>
                         );
                       })}
