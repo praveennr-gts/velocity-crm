@@ -1866,7 +1866,7 @@ export default function Contacts() {
                 void daysSince; // (reserved for an upcoming overdue badge)
                 return (
                   <Fragment key={c.id}>
-                  {dupMode && dgm && dgm.first && i > 0 && (
+                  {dupMode && dgm && dgm.first && (
                     <tr aria-hidden><td colSpan={8} style={{ height: 26, background: '#fff', boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb`, padding: 0 }} /></tr>
                   )}
                   <tr data-row-id={c.id} className={'trow' + (!dupMode && i % 2 ? ' trow-even' : '')} style={dupKeep ? { background: '#f9fafb' } : undefined}>
