@@ -67,8 +67,9 @@ import ContactsBulkBar from '@/components/crm/ContactsBulkBar';
 import ManageTypeSourceModals from '@/components/crm/modals/ManageTypeSourceModals';
 import DuplicatesTable from '@/components/crm/DuplicatesTable';
 import DuplicateCompare from '@/components/crm/DuplicateCompare';
-import { findDuplicateGroups, type DuplicateGroup } from '@/lib/crm/dedup';
+import { findDuplicateGroups, type DuplicateGroup, type DedupContact } from '@/lib/crm/dedup';
 import { getDedupDismissed, addDedupDismissed } from '@/lib/crm/dedupDismissed';
+import { DEDUP_DEMO } from '@/lib/crm/dedupDemo';
 import { TXT, TXTSUB, TXTNAME, STATUSES, ACTIVE_STATUSES, TYPES, COL_PAD, ACT_TYPE_TO_KEY } from '@/lib/crm/constants';
 import { fmtD, daysSince, snapScore, sColor } from '@/lib/crm/helpers';
 import { useDrop } from '@/lib/crm/useDrop';
@@ -304,12 +305,15 @@ export default function Contacts() {
   const [dupNotice, setDupNotice] = useState('');
   useEffect(() => { if (dupMode) setDupDismissed(getDedupDismissed()); }, [dupMode]);
   useEffect(() => { setSel(new Set()); }, [dupMode]);
+  // ?dup=1&demo=1 previews the overview with sample duplicates (no backend needed).
+  const dupDemo = dupMode && sp.get('demo') === '1';
   const dupGroups = useMemo(() => {
     if (!dupMode) return [] as DuplicateGroup[];
     // INDIVIDUALS only — households are out of scope for the dedup pass.
     const individuals = contacts.filter((c) => !((c as { people?: unknown[] }).people?.length));
-    return findDuplicateGroups(individuals).filter((g) => !dupDismissed.has(g.key));
-  }, [dupMode, contacts, dupDismissed]);
+    const base = (dupDemo ? [...individuals, ...DEDUP_DEMO] : individuals) as DedupContact[];
+    return findDuplicateGroups(base).filter((g) => !dupDismissed.has(g.key));
+  }, [dupMode, dupDemo, contacts, dupDismissed]);
   // "Not duplicates" — persist + drop the group (also closes the compare modal).
   const dupDismiss = (g: DuplicateGroup) => { addDedupDismissed(g.key); setDupDismissed((p) => new Set(p).add(g.key)); setCompareGroup(null); };
   // Merge the rest of a group into the chosen survivor. `fields` carries the
@@ -1726,6 +1730,12 @@ export default function Contacts() {
               <button onClick={exitDup} title="Back to Contacts" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', color: '#64748b', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Done</button>
             </div>
           </div>
+          {dupDemo && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '10px 24px 0', padding: '8px 12px', background: 'var(--amber-50)', border: '1px solid rgba(var(--amber-700-rgb),.25)', borderRadius: 8, fontSize: 12.5, color: 'var(--amber-800)' }}>
+              <Ic name="Copy" size={13} /> Showing sample duplicates — not your real contacts.
+              <button onClick={() => update({ demo: null })} style={{ marginLeft: 'auto', height: 26, padding: '0 10px', borderRadius: 5, border: '1px solid rgba(var(--amber-700-rgb),.4)', background: 'transparent', color: 'var(--amber-800)', fontSize: 11.5, fontWeight: 600, cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Exit sample</button>
+            </div>
+          )}
           {dupNotice && (
             <div style={{ margin: '10px 24px 0', padding: '10px 14px', background: 'var(--amber-50)', border: '1px solid rgba(var(--amber-700-rgb),.35)', borderRadius: 8, color: 'var(--amber-800)', fontSize: 12.5 }}>{dupNotice}</div>
           )}
@@ -1734,6 +1744,9 @@ export default function Contacts() {
               <div style={{ display: 'inline-flex', marginBottom: 12, color: 'var(--success)' }}><Ic name="Check" size={34} /></div>
               <div style={{ fontSize: 15, fontWeight: 600, color: TXT }}>No duplicates found</div>
               <div style={{ fontSize: 13, color: TXTSUB, marginTop: 6 }}>Your contacts look unique by email, phone, and name &amp; company.</div>
+              {!dupDemo && (
+                <button onClick={() => update({ demo: '1' })} style={{ marginTop: 18, height: 32, padding: '0 16px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#64748b', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Preview with sample data</button>
+              )}
             </div>
           ) : (
             <DuplicatesTable
