@@ -40,7 +40,7 @@
 // touched. This page is a new view; it does NOT remove or replace
 // any of the sync surface elsewhere.
 
-import { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useLayoutEffect, useRef, Fragment } from 'react';
 import { useRouter } from "next/navigation";
 import { useUrlState } from '@/lib/crm/useUrlState';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -65,7 +65,6 @@ import SyncBoard, { SYNC_MODES, type SyncContact } from '@/components/crm/SyncBo
 import DeleteContactModal, { type DeleteResult, type DcContact } from '@/components/crm/modals/DeleteContactModal';
 import ContactsBulkBar from '@/components/crm/ContactsBulkBar';
 import ManageTypeSourceModals from '@/components/crm/modals/ManageTypeSourceModals';
-import DuplicatesTable from '@/components/crm/DuplicatesTable';
 import DuplicateCompare from '@/components/crm/DuplicateCompare';
 import { findDuplicateGroups, type DuplicateGroup, type DedupContact } from '@/lib/crm/dedup';
 import { getDedupDismissed, addDedupDismissed } from '@/lib/crm/dedupDismissed';
@@ -251,7 +250,7 @@ export default function Contacts() {
   const { sp, update } = useUrlState();
   const VIEW_KEYS: readonly ViewKey[] = ['list', 'grid', 'active-clients', 'sync'];
   const view: ViewKey = VIEW_KEYS.includes((sp.get('view') || '') as ViewKey) ? (sp.get('view') as ViewKey) : 'list';
-  const setView = (v: ViewKey) => update({ view: v === 'list' ? null : v, bin: null });
+  const setView = (v: ViewKey) => update({ view: v === 'list' ? null : v, bin: null, dup: null, sample: null });
   // Recycle Bin — soft-deleted contacts (own data source, inert). Full takeover
   // of the page body via an early return below; toggled by the toolbar bin button.
   const binMode = sp.get('bin') === '1';
@@ -316,6 +315,22 @@ export default function Contacts() {
     const base = (dupDemo ? [...individuals, ...DEDUP_DEMO] : individuals) as DedupContact[];
     return findDuplicateGroups(base).filter((g) => !dupDismissed.has(g.key));
   }, [dupMode, dupDemo, contacts, dupDismissed]);
+  // Flatten the groups into list rows (members adjacent), with per-row group
+  // metadata so the list table can space groups + swap the right-side buttons.
+  const dupRows = useMemo(() => {
+    const meta = new Map<string, { gKey: string; first: boolean; g: DuplicateGroup }>();
+    const order: ContactRow[] = [];
+    dupGroups.forEach((g) => g.contacts.forEach((dc, idx) => {
+      const c = dc as unknown as ContactRow;
+      meta.set(c.id, { gKey: g.key, first: idx === 0, g });
+      order.push(c);
+    }));
+    return { meta, order };
+  }, [dupGroups]);
+  // Which row is the survivor (KEEP) per group — defaults to the most-complete
+  // record (groups come sorted richest-first), turns that row blue.
+  const [dupSurvivor, setDupSurvivor] = useState<Record<string, string>>({});
+  const dupSurvivorOf = (g: DuplicateGroup) => dupSurvivor[g.key] ?? g.contacts[0].id;
   // "Not duplicates" — persist + drop the group (also closes the compare modal).
   const dupDismiss = (g: DuplicateGroup) => { addDedupDismissed(g.key); setDupDismissed((p) => new Set(p).add(g.key)); setCompareGroup(null); };
   // Merge the rest of a group into the chosen survivor. `fields` carries the
@@ -1455,7 +1470,7 @@ export default function Contacts() {
           Showing <b>sample data</b> — your account has no contacts yet. Add a contact or sync from Google to get started.
         </div>
       )}
-      {view !== 'sync' && !dupMode && (<>
+      {view !== 'sync' && (<>
       <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px 11px', flexShrink: 0 }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <SearchBox
@@ -1512,6 +1527,7 @@ export default function Contacts() {
             } else {
               n = fl.length;
             }
+            if (dupMode) return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{dupGroups.length} Duplicate Group{dupGroups.length !== 1 ? 's' : ''}</span>;
             if (binMode) return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} Deleted Contact{n !== 1 ? 's' : ''}</span>;
             const noun = isActivePreset ? 'Active Client' : 'Contact';
             return <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>{n} {noun}{n !== 1 ? 's' : ''}</span>;
@@ -1721,60 +1737,17 @@ export default function Contacts() {
         </div>
       )}
 
-      {dupMode && (
-        <div className="tbl-scroll" style={{ flex: 1, minHeight: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 24px 4px' }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: TXTSUB }}>
-              {dupGroups.length ? `${dupGroups.length} potential duplicate group${dupGroups.length !== 1 ? 's' : ''}` : 'No duplicates found'}
-            </span>
-            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <button onClick={() => refresh()} title="Re-scan contacts" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', borderRadius: 6, border: '1px solid #d9dde5', background: '#f9fafb', color: '#64748b', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}><Ic name="Sync" size={13} /> Re-scan</button>
-              <button onClick={exitDup} title="Back to Contacts" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', color: '#64748b', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Done</button>
-            </div>
-          </div>
-          {dupDemo && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '10px 24px 0', padding: '8px 12px', background: 'var(--amber-50)', border: '1px solid rgba(var(--amber-700-rgb),.25)', borderRadius: 8, fontSize: 12.5, color: 'var(--amber-800)' }}>
-              <Ic name="Copy" size={13} /> Showing sample duplicates — not your real contacts.
-              <button onClick={() => update({ sample: null })} style={{ marginLeft: 'auto', height: 26, padding: '0 10px', borderRadius: 5, border: '1px solid rgba(var(--amber-700-rgb),.4)', background: 'transparent', color: 'var(--amber-800)', fontSize: 11.5, fontWeight: 600, cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Exit sample</button>
-            </div>
-          )}
-          {dupNotice && (
-            <div style={{ margin: '10px 24px 0', padding: '10px 14px', background: 'var(--amber-50)', border: '1px solid rgba(var(--amber-700-rgb),.35)', borderRadius: 8, color: 'var(--amber-800)', fontSize: 12.5 }}>{dupNotice}</div>
-          )}
-          {dupGroups.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '60px 0' }}>
-              <div style={{ display: 'inline-flex', marginBottom: 12, color: 'var(--success)' }}><Ic name="Check" size={34} /></div>
-              <div style={{ fontSize: 15, fontWeight: 600, color: TXT }}>No duplicates found</div>
-              <div style={{ fontSize: 13, color: TXTSUB, marginTop: 6 }}>Your contacts look unique by email, phone, and name &amp; company.</div>
-              {!dupDemo && (
-                <button onClick={() => update({ sample: '1' })} style={{ marginTop: 18, height: 32, padding: '0 16px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#64748b', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Preview with sample data</button>
-              )}
-            </div>
-          ) : (
-            <DuplicatesTable
-              groups={dupGroups}
-              statuses={STATUSES}
-              typeOptions={typeItems}
-              sourceOptions={sourceItems}
-              allTags={allTags}
-              onChangeStatus={changeStatus}
-              onUpdateTypes={updateTypes}
-              onManageTypes={() => setManageField('types')}
-              onUpdateSource={updateSource}
-              onManageSource={() => setManageField('sources')}
-              onUpdateTags={updateTagsForContact}
-              onAddTag={addTag}
-              onDeleteTag={delTag}
-              onQuickAction={onQuickAction}
-              onEdit={(c) => setFormModal({ mode: 'edit', contact: c })}
-              onDelete={(c) => setDelContact(c)}
-              onOpenContact={(c) => router.push('/contacts/' + c.id)}
-              onCompare={(g) => setCompareGroup(g)}
-              onMerge={(g, sid) => dupMerge(g, sid)}
-              busyKey={dupBusy}
-            />
-          )}
+      {/* Duplicates banners — render above the SAME list table (below). The dup
+          rows, title bar, scroll and editing are the List view's; only the
+          right-side buttons + a gap between groups differ. */}
+      {dupMode && dupDemo && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 24px', background: 'var(--amber-50)', borderBottom: '1px solid rgba(var(--amber-700-rgb),.25)', fontSize: 12.5, color: 'var(--amber-800)', flexShrink: 0 }}>
+          <Ic name="Copy" size={13} /> Showing sample duplicates — not your real contacts.
+          <button onClick={() => update({ sample: null })} style={{ marginLeft: 'auto', height: 26, padding: '0 10px', borderRadius: 5, border: '1px solid rgba(var(--amber-700-rgb),.4)', background: 'transparent', color: 'var(--amber-800)', fontSize: 11.5, fontWeight: 600, cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Exit sample</button>
         </div>
+      )}
+      {dupMode && dupNotice && (
+        <div style={{ margin: '12px 24px 0', padding: '10px 14px', background: 'var(--amber-50)', border: '1px solid rgba(var(--amber-700-rgb),.35)', borderRadius: 8, color: 'var(--amber-800)', fontSize: 12.5, flexShrink: 0 }}>{dupNotice}</div>
       )}
 
       {view === 'active-clients' && !binMode && !dupMode && (
@@ -1842,7 +1815,7 @@ export default function Contacts() {
         </div>
       )}
 
-      {(view === 'list' || binMode) && !dupMode && (
+      {(view === 'list' || binMode || dupMode) && (
       <div className="tbl-scroll" style={{ flex: 1, minHeight: 0 }}>
         <div style={{ marginLeft: 24, paddingRight: 16 }}>
           <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' }}>
@@ -1887,9 +1860,11 @@ export default function Contacts() {
               }} />
             </tr></thead>
             <tbody>
-              {pg.map((c, i) => {
+              {(dupMode ? dupRows.order : pg).map((c, i, bodyArr) => {
                 const la = getLastAction(c.id, activities);
-                const isLast = i === pg.length - 1;
+                const isLast = i === bodyArr.length - 1;
+                const dgm = dupMode ? dupRows.meta.get(c.id) : undefined; // dup group meta
+                const dupKeep = !!dgm && dupSurvivorOf(dgm.g) === c.id;    // survivor (KEEP) row → highlighted
                 const tdFirst  = { boxShadow: `inset 1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb` };
                 const tdLast   = { boxShadow: `inset -1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb` };
                 const tdFirstL = { boxShadow: `inset 1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`,  borderRadius: '0 0 0 8px' };
@@ -1905,7 +1880,11 @@ export default function Contacts() {
                 const cLastContact = (c as { lastContact?: string }).lastContact;
                 void daysSince; // (reserved for an upcoming overdue badge)
                 return (
-                  <tr key={c.id} data-row-id={c.id} className={'trow' + (i % 2 ? ' trow-even' : '')}>
+                  <Fragment key={c.id}>
+                  {dupMode && dgm && dgm.first && i > 0 && (
+                    <tr aria-hidden><td colSpan={8} style={{ height: 16, background: 'transparent', boxShadow: 'none', padding: 0 }} /></tr>
+                  )}
+                  <tr data-row-id={c.id} className={'trow' + (i % 2 ? ' trow-even' : '')} style={dupKeep ? { background: 'rgba(var(--primary-rgb),.10)' } : undefined}>
                     <td style={{
                       ...TD, padding: '12.5px 0', textAlign: 'center', width: 40,
                       ...(isLast ? tdFirstL : tdFirst),
@@ -2083,6 +2062,21 @@ export default function Contacts() {
                             </button>
                           </Tip>
                         </div>
+                      ) : dupMode ? (
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
+                          {dupKeep ? (
+                            <>
+                              <Tip text="Compare fields & merge with full control" pos="top">
+                                <button className="aicon" onClick={() => dgm && setCompareGroup(dgm.g)}><Ic name="Copy" size={13} /></button>
+                              </Tip>
+                              <button onClick={() => dgm && dupMerge(dgm.g, c.id)} disabled={!!dgm && dupBusy === dgm.gKey} style={{ height: 28, padding: '0 12px', borderRadius: 6, border: '1px solid var(--primary)', background: 'var(--primary)', color: '#fff', fontSize: 11.5, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', cursor: (!!dgm && dupBusy === dgm.gKey) ? 'default' : 'pointer', opacity: (!!dgm && dupBusy === dgm.gKey) ? .6 : 1, fontFamily: "'Open Sans',sans-serif" }}>{(!!dgm && dupBusy === dgm.gKey) ? '…' : 'Merge'}</button>
+                            </>
+                          ) : (
+                            <Tip text="Keep this contact — merge the others into it" pos="top">
+                              <button onClick={() => dgm && setDupSurvivor((s) => ({ ...s, [dgm.gKey]: c.id }))} style={{ height: 28, padding: '0 12px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', color: '#64748b', fontSize: 11.5, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Keep</button>
+                            </Tip>
+                          )}
+                        </div>
                       ) : (
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
                         <QuickActions contact={c} onAction={onQuickAction} />
@@ -2106,19 +2100,26 @@ export default function Contacts() {
                       )}
                     </td>
                   </tr>
+                  </Fragment>
                 );
               })}
-              {!fl.length && (
+              {!(dupMode ? dupRows.order.length : fl.length) && (
                 <tr><td colSpan={binMode ? 9 : 8} style={{
                   ...TD, padding: 40, textAlign: 'center', color: TXTSUB,
                   boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`,
                   borderRadius: '0 0 8px 8px',
-                }}>No contacts found</td></tr>
+                }}>{dupMode ? (
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: TXT }}>No duplicates found</div>
+                    <div style={{ fontSize: 12.5, marginTop: 4 }}>Your contacts look unique by email, phone, and name &amp; company.</div>
+                    {!dupDemo && <button onClick={() => update({ sample: '1' })} style={{ marginTop: 14, height: 30, padding: '0 14px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#64748b', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Preview with sample data</button>}
+                  </div>
+                ) : 'No contacts found'}</td></tr>
               )}
             </tbody>
           </table>
         </div>
-        {pgs > 1 && (
+        {!dupMode && pgs > 1 && (
           <div style={{ display: 'flex', justifyContent: 'center', padding: '24px 0', gap: 4 }}>
             <button className="pbtn" disabled={safePage === 1} onClick={() => setPage(safePage - 1)}>
               <Ic name="ChevronLeft" size={15} />
@@ -2350,3 +2351,4 @@ const SOURCE_OPTIONS = [
   'Zillow', 'Referral', 'Website', 'LinkedIn',
   'Open House', 'Realtor.com', 'Social Media', 'Cold Call',
 ];
+
