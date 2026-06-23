@@ -80,6 +80,11 @@ public interface IContactRepository
     Task<int> BulkUpdateStatusAsync(Guid orgId, IEnumerable<Guid> ids, string status);
     Task<int> BulkReassignAgentAsync(Guid orgId, IEnumerable<Guid> ids, Guid agentId);
     Task<int> BulkAssignTagsAsync(Guid orgId, IEnumerable<Guid> contactIds, IEnumerable<Guid> tagIds);
+
+    // ── Merge ──────────────────────────────────────────────────────────────────
+    // Executes the merge in one DB transaction: reassigns child records, updates
+    // the survivor, soft-deletes dupes. Returns the survivor's full detail.
+    Task<ContactDetail?> MergeAsync(Guid orgId, Guid survivorId, Guid[] dupeIds, Contact survivor);
 }
 
 public record ContactListFilter(

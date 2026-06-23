@@ -103,6 +103,61 @@ public class ContactService(IContactRepository contacts, ILeadRepository leads) 
         return saved;
     }
 
+    // ── Merge duplicates into a survivor ─────────────────────────────────────
+
+    public async Task<ContactDetail?> MergeAsync(Guid orgId, Guid agentId, Guid survivorId, IEnumerable<string> mergeIds, MergeFieldsRequest? fields)
+    {
+        var survivor = await contacts.GetAsync(orgId, survivorId);
+        if (survivor is null) return null;
+
+        // Parse + validate mergeIds: skip invalid GUIDs, skip the survivor itself,
+        // skip already-soft-deleted contacts (idempotent guarantee).
+        var dupeIds = new List<Guid>();
+        foreach (var raw in mergeIds)
+        {
+            if (!Guid.TryParse(raw, out var dupeId)) continue;
+            if (dupeId == survivorId)
+                throw new ArgumentException("survivorId must not appear in mergeIds.");
+            var dupe = await contacts.GetAsync(orgId, dupeId);
+            if (dupe is null) continue;   // not found or already soft-deleted → skip
+            dupeIds.Add(dupeId);
+        }
+
+        if (dupeIds.Count == 0)
+            throw new ArgumentException("No active duplicate contacts to merge.");
+
+        // Apply the agent's resolved field choices to the survivor (null = keep existing).
+        if (fields is not null)
+        {
+            if (fields.Name       != null) survivor.Name       = fields.Name;
+            if (fields.FirstName  != null) survivor.FirstName  = fields.FirstName;
+            if (fields.LastName   != null) survivor.LastName   = fields.LastName;
+            if (fields.Email      != null) survivor.Email      = fields.Email;
+            if (fields.Phone1     != null) survivor.Phone1     = fields.Phone1;
+            if (fields.Phone1Type != null) survivor.Phone1Type = fields.Phone1Type;
+            if (fields.Phone2     != null) survivor.Phone2     = fields.Phone2;
+            if (fields.Phone2Type != null) survivor.Phone2Type = fields.Phone2Type;
+            if (fields.Company    != null) survivor.Company    = fields.Company;
+            if (fields.Title      != null) survivor.Title      = fields.Title;
+            if (fields.Address    != null) survivor.Address    = fields.Address;
+            if (fields.City       != null) survivor.City       = fields.City;
+            if (fields.State      != null) survivor.State      = fields.State;
+            if (fields.Zip        != null) survivor.Zip        = fields.Zip;
+            if (fields.Country    != null) survivor.Country    = fields.Country;
+            if (fields.Status     != null) survivor.Status     = fields.Status;
+            if (fields.Source     != null) survivor.Source     = fields.Source;
+            if (fields.Score      != null) survivor.Score      = fields.Score.Value;
+            if (fields.Notes      != null) survivor.Notes      = fields.Notes;
+            if (fields.Birthday   != null) survivor.Birthday   = fields.Birthday;
+            if (fields.Social     != null) survivor.Social     = fields.Social;
+            if (fields.SocialType != null) survivor.SocialType = fields.SocialType;
+            if (fields.Types      != null) survivor.Types      = fields.Types;
+            if (fields.Tags       != null) survivor.TagLabels  = fields.Tags;
+        }
+
+        return await contacts.MergeAsync(orgId, survivorId, [.. dupeIds], survivor);
+    }
+
     // ── Convert contact → lead ────────────────────────────────────────────────
 
     public async Task<(Lead Lead, bool AlreadyExisted)> ConvertToLeadAsync(Guid orgId, Guid contactId, Guid? agentId)
