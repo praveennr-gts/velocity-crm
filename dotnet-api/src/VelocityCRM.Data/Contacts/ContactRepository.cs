@@ -454,7 +454,7 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
             INSERT INTO activities
               (agent_id, contact_id, type, status, d, dt, subject, source, org_id)
             VALUES
-              (@AgentId, @ContactId, 'merge', 'done', CURRENT_DATE, now(), @Subject, 'crm', @OrgId)
+              (@AgentId, @ContactId, 'merge', 'completed', CURRENT_DATE, now(), @Subject, 'crm', @OrgId)
             """;
     }
 
