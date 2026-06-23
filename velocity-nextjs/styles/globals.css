@@ -79,12 +79,12 @@ input::placeholder,.sb input::placeholder,.multicell-input::placeholder{color:#c
 .sw{position:relative;flex:1;min-width:0}.sb{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:6px;border:1px solid #d4d4e8;background:#fff;min-height:36px;transition:all .15s}.sb:hover,.sb:focus-within{border-color:#a5b4fc}.sb.sopen{border-bottom-left-radius:0;border-bottom-right-radius:0;border-color:#a5b4fc;border-bottom-color:#e2e8f0}.sb input{border:none;outline:none;background:transparent;font-size:13px;flex:1;min-width:0;color:#334155}
 .smenu{position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #a5b4fc;border-top:none;border-radius:0 0 6px 6px;box-shadow:0 8px 20px rgba(0,0,0,.1);z-index:100;max-height:260px;overflow:auto}.sitem{display:flex;align-items:center;gap:8px;padding:6px 12px;cursor:pointer;font-size:12px;transition:background .1s;border-bottom:1px solid #e2e8f0}.sitem:last-child{border-bottom:none}.sitem:hover{background:#f5f3ff}
 .trow td{padding:8px 14px;height:52px;box-sizing:border-box}.trow-even{background:#f9fafb}
-/* Duplicates rows — whole row selects the survivor; hover previews (dot fills purple, no check). */
+/* Duplicates rows — whole row selects the survivor; hover previews (dot fills purple, no check).
+   Dot keeps its inline styles (proven centered); hover only overrides the fill. */
 .dup-row{cursor:pointer}
 .dup-keep-row{background:#f5f3ff}
-.dup-keep-dot{width:16px;height:16px;border-radius:50%;border:1.5px solid #cbd5e1;background:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;vertical-align:middle;transition:background .12s,border-color .12s}
-.dup-keep-dot.is-keep{border-color:var(--primary);background:var(--primary)}
-.dup-row:hover .dup-keep-dot{border-color:var(--primary);background:var(--primary)}
+.dup-keep-dot{transition:background .12s,border-color .12s}
+.dup-row:hover .dup-keep-dot{background:var(--primary)!important;border-color:var(--primary)!important}
 .nav{background:#fff}.name-cell{cursor:pointer}.cname-name:hover{color:var(--primary) !important}.grid-card .gc-idblock{display:inline-block;max-width:100%;vertical-align:top}.grid-card .gc-idblock:hover .cname-name{color:var(--primary) !important}.grid-card[draggable="true"] .gc-phone{cursor:move}.grid-card.gc-grabbing,.grid-card.gc-grabbing .gc-phone{cursor:grabbing !important}.name-cell.sub-hov:hover .cname{color:inherit !important}.name-cell.sub-hov:hover .nav{background:inherit}.name-cell:hover .nav{background:#f5f3ff;opacity:1}.grp-av:hover{background:#eef0ff !important;border-color:#c7d2fe !important;color:var(--primary) !important}.sel-av .sel-chk{opacity:0;transition:opacity .15s}.sel-av:hover .sel-chk,.sel-av.sel-on .sel-chk{opacity:1}.sel-av:hover .nav,.sel-av.sel-on .nav{opacity:0}.grp-trig .gt-ic{color:#b0b8c4;transition:color .15s}.grp-trig .gt-ct{color:#94a3b8;transition:color .15s}.grp-trig:hover .gt-ic,.grp-trig:hover .gt-ct,.grp-trig.is-open .gt-ic,.grp-trig.is-open .gt-ct{color:var(--primary)}@keyframes grpReveal{from{transform:translateY(-100%)}to{transform:translateY(0)}}.grp-pop{animation:grpReveal .28s cubic-bezier(.16,.84,.44,1)}
 .tcard{border:1px solid #d4d4e8;border-radius:8px;overflow:hidden;flex-shrink:0}
 .tbl-scroll{overflow:auto}
