@@ -2011,17 +2011,17 @@ export default function Contacts() {
                       </span>
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
-                      {binMode
+                      {(binMode || dupMode)
                         ? (cStatus ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, paddingLeft: 12 }}><span style={{ width: 8, height: 8, borderRadius: 2, background: sColor(cStatus), flexShrink: 0 }} />{cStatus}</span> : <span style={{ paddingLeft: 12, color: '#cbd5e1' }}>—</span>)
                         : <StatusCell value={cStatus} options={STATUSES} onUpdate={(v) => changeStatus(c.id, v)} />}
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
-                      {binMode
+                      {(binMode || dupMode)
                         ? <span style={{ fontSize: 12, paddingLeft: 4, color: cTypes.length ? TXT : '#cbd5e1', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cTypes.length ? cTypes.join(', ') : '—'}</span>
                         : <MultiCell values={cTypes} options={typeItems} width={165} onUpdate={(v) => updateTypes(c.id, v)} onManageClick={() => setManageField('types')} />}
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
-                      {binMode
+                      {(binMode || dupMode)
                         ? <span style={{ fontSize: 12, paddingLeft: 4, color: cSource ? TXT : '#cbd5e1', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cSource || '—'}</span>
                         : <SourceCell value={cSource} options={sourceItems} onUpdate={(v) => updateSource(c.id, v)} onManageClick={() => setManageField('sources')} />}
                     </td>
@@ -2089,7 +2089,7 @@ export default function Contacts() {
                           {dupKeep ? (
                             // Merge opens the review+confirm modal (pre-loaded with this survivor).
                             <Tip text="Review fields & merge the others into this contact" pos="top">
-                              <button onClick={() => dgm && setCompareGroup(dgm.g)} style={{ height: 24, padding: '0 11px', borderRadius: 5, border: '1px solid var(--primary)', background: 'var(--primary)', color: '#fff', fontSize: 11, fontWeight: 600, letterSpacing: '.2px', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Merge</button>
+                              <button onClick={() => dgm && setCompareGroup(dgm.g)} style={{ height: 24, padding: '0 12px', borderRadius: 5, border: '1px solid var(--primary)', background: 'var(--primary)', color: '#fff', fontSize: 11, fontWeight: 700, letterSpacing: '.5px', textTransform: 'uppercase', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Merge</button>
                             </Tip>
                           ) : (
                             <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', color: '#a0a8b8' }}>Remove</span>
