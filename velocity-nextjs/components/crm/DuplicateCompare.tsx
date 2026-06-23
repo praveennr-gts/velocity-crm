@@ -46,17 +46,18 @@ const FIELDS: FieldDef[] = [
 
 const SUB = '#94a3b8';
 
-export default function DuplicateCompare({ group: g, onMerge, onDismiss, busy }: {
+export default function DuplicateCompare({ group: g, onMerge, onDismiss, busy, initialPrimaryId }: {
   group: DuplicateGroup;
   onMerge: (survivorId: string, mergeIds: string[], fields: Record<string, unknown>) => void;
   onDismiss: (group: DuplicateGroup) => void;
   busy: boolean;
+  initialPrimaryId?: string; // the survivor picked on the list; modal opens on it
 }) {
   const [primarySel, setPrimarySel] = useState<string | null>(null);
   const [fieldPicks, setFieldPicks] = useState<Record<string, string>>({});
   const [excluded, setExcluded] = useState<Set<string>>(new Set()); // 'fieldKey::value' tags/types dropped from the merge
 
-  const primaryOf = () => primarySel ?? suggestSurvivor(g).id;
+  const primaryOf = () => primarySel ?? initialPrimaryId ?? suggestSurvivor(g).id;
   const setPrimary = (id: string) => { setPrimarySel(id); setFieldPicks({}); /* reset per-field overrides to the new primary */ };
   const pickField = (fk: string, cid: string) => setFieldPicks((p) => ({ ...p, [fk]: cid }));
   const isExcluded = (fk: string, val: string) => excluded.has(fk + '::' + val);
@@ -120,7 +121,7 @@ export default function DuplicateCompare({ group: g, onMerge, onDismiss, busy }:
     if (key === 'name' || key === 'company') { const nm = normName(c.name); const co = normCompany(c.company); return !!nm && !!co && matchVals.has(nm + '@@' + co); }
     return false;
   };
-  const footerBtn: React.CSSProperties = { height: 32, width: 104, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 700, letterSpacing: '.5px', textTransform: 'uppercase', color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' };
+  const footerBtn: React.CSSProperties = { height: 32, minWidth: 104, padding: '0 16px', borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 700, letterSpacing: '.5px', textTransform: 'uppercase', color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s', whiteSpace: 'nowrap' };
   const hoverPrimary = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; };
   const hoverReset = (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; };
 
@@ -206,10 +207,13 @@ export default function DuplicateCompare({ group: g, onMerge, onDismiss, busy }:
         })}
       </div>
 
-      {/* Footer — standard modal footer: centered, equal-width, neutral rest → fill on hover */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: '0 20px', height: 60, borderTop: SEP, background: '#eef1f6' }}>
-        <button title="These aren't duplicates — keep both contacts" onClick={() => onDismiss(g)} disabled={busy} style={footerBtn} onMouseEnter={hoverPrimary} onMouseLeave={hoverReset}>Keep</button>
-        <button onClick={handleMerge} disabled={busy} style={{ ...footerBtn, cursor: busy ? 'default' : 'pointer', opacity: busy ? .6 : 1 }} onMouseEnter={(e) => { if (!busy) hoverPrimary(e); }} onMouseLeave={hoverReset}>{busy ? 'Merging…' : 'Merge'}</button>
+      {/* Footer — review-and-confirm: the merge note doubles as the confirmation. */}
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 9, padding: '13px 20px', borderTop: SEP, background: '#eef1f6' }}>
+        <span style={{ fontSize: 11.5, color: SUB, textAlign: 'center' }}>Keeps the selected contact and folds the {g.contacts.length - 1} other{g.contacts.length - 1 !== 1 ? 's' : ''} into it. This can&apos;t be undone.</span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+          <button title="These aren't duplicates — keep both contacts" onClick={() => onDismiss(g)} disabled={busy} style={footerBtn} onMouseEnter={hoverPrimary} onMouseLeave={hoverReset}>Not duplicates</button>
+          <button onClick={handleMerge} disabled={busy} style={{ ...footerBtn, cursor: busy ? 'default' : 'pointer', opacity: busy ? .6 : 1 }} onMouseEnter={(e) => { if (!busy) hoverPrimary(e); }} onMouseLeave={hoverReset}>{busy ? 'Merging…' : 'Merge'}</button>
+        </div>
       </div>
     </div>
   );

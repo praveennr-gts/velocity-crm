@@ -2059,14 +2059,10 @@ export default function Contacts() {
                       ) : dupMode ? (
                         <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end' }}>
                           {dupKeep ? (
-                            <>
-                              <Tip text="Compare fields & merge with full control" pos="top">
-                                <button className="aicon" onClick={() => dgm && setCompareGroup(dgm.g)}><Ic name="Copy" size={13} /></button>
-                              </Tip>
-                              <Tip text="Merge the others into this contact" pos="top">
-                                <button onClick={() => dgm && dupMerge(dgm.g, c.id)} disabled={!!dgm && dupBusy === dgm.gKey} style={{ height: 28, padding: '0 14px', borderRadius: 6, border: '1px solid var(--primary)', background: 'var(--primary)', color: '#fff', fontSize: 11.5, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', cursor: (!!dgm && dupBusy === dgm.gKey) ? 'default' : 'pointer', opacity: (!!dgm && dupBusy === dgm.gKey) ? .6 : 1, fontFamily: "'Open Sans',sans-serif" }}>{(!!dgm && dupBusy === dgm.gKey) ? '…' : 'Merge'}</button>
-                              </Tip>
-                            </>
+                            // Merge opens the review+confirm modal (pre-loaded with this survivor).
+                            <Tip text="Review fields & merge the others into this contact" pos="top">
+                              <button onClick={() => dgm && setCompareGroup(dgm.g)} style={{ height: 28, padding: '0 14px', borderRadius: 6, border: '1px solid var(--primary)', background: 'var(--primary)', color: '#fff', fontSize: 11.5, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Merge</button>
+                            </Tip>
                           ) : (
                             <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', color: '#a0a8b8' }}>Remove</span>
                           )}
@@ -2175,6 +2171,7 @@ export default function Contacts() {
           <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 900 }}>
             <DuplicateCompare
               group={compareGroup}
+              initialPrimaryId={dupSurvivorOf(compareGroup)}
               busy={dupBusy === compareGroup.key}
               onMerge={(sid, _mergeIds, fields) => dupMerge(compareGroup, sid, fields)}
               onDismiss={dupDismiss}
