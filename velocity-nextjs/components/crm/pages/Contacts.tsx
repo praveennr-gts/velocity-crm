@@ -1898,9 +1898,8 @@ export default function Contacts() {
                   {dupMode && dgm && dgm.first && (
                     <tr aria-hidden><td colSpan={8} style={{ height: 34, background: '#fff', boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb`, padding: 0 }} /></tr>
                   )}
-                  <tr data-row-id={c.id} className={'trow' + (!dupMode && i % 2 ? ' trow-even' : '')}
-                    onClick={dupMode && dgm ? () => setDupSurvivor((s) => ({ ...s, [dgm.gKey]: c.id })) : undefined}
-                    style={{ ...(dupKeep ? { background: '#f5f3ff' } : {}), ...(dupMode ? { cursor: 'pointer' } : {}) }}>
+                  <tr data-row-id={c.id} className={'trow' + (!dupMode && i % 2 ? ' trow-even' : '') + (dupMode ? ' dup-row' : '') + (dupKeep ? ' dup-keep-row' : '')}
+                    onClick={dupMode && dgm ? () => setDupSurvivor((s) => ({ ...s, [dgm.gKey]: c.id })) : undefined}>
                     <td style={{
                       ...TD, padding: '12.5px 0', textAlign: 'center', width: 40,
                       ...(isLast ? tdFirstL : tdFirst),
@@ -1909,7 +1908,7 @@ export default function Contacts() {
                         // Keep-selector (replaces the bulk checkbox in dup mode): filled purple = the contact we KEEP.
                         <Tip text={dupKeep ? 'Keeping this contact — the others merge into it' : 'Keep this contact instead'} pos="top">
                           <span style={{ display: 'inline-flex', cursor: 'pointer' }}>
-                            <span style={{ flexShrink: 0, width: 16, height: 16, borderRadius: '50%', border: `1.5px solid ${dupKeep ? 'var(--primary)' : '#cbd5e1'}`, background: dupKeep ? 'var(--primary)' : '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{dupKeep && <Ic name="Check" size={10} style={{ color: '#fff' }} />}</span>
+                            <span className={'dup-keep-dot' + (dupKeep ? ' is-keep' : '')}>{dupKeep && <Ic name="Check" size={10} style={{ color: '#fff' }} />}</span>
                           </span>
                         </Tip>
                       ) : (
