@@ -74,8 +74,9 @@ export default function TopNav() {
   // fallback the header renders immediately and upgrades to the richer store
   // user once it rehydrates.
   const { data: session } = useSession();
-  const su = session?.user as { name?: string; platformRole?: string } | undefined;
+  const su = session?.user as { name?: string; platformRole?: string; role?: string } | undefined;
   const user = storeUser ?? (su ? { name: su.name || '', platformRole: su.platformRole } : null);
+  const isAgent = (su?.role ?? 'owner') === 'agent';
   const queryClient = useQueryClient();
   const brokerageRef = useRef<BrokerageSettingsModalRefHandle>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -224,7 +225,17 @@ export default function TopNav() {
       </div>
 
       <div className="tn-center">
-        {TN_ITEMS.map((it) => {
+        {(isAgent
+          ? TN_ITEMS.map(it => it.label === 'Company' ? {
+              label: 'Listings',
+              path: '#',
+              dropdown: [
+                { label: 'My Listings',  path: '/mylistingmanagernew',          icon: 'Home'  },
+                { label: 'MLS Listings', path: '/mylistingmanagernew?view=mls', icon: 'Globe' },
+              ],
+            } : it)
+          : TN_ITEMS
+        ).map((it) => {
           const active = isActive(it);
           const showDd = hovered === it.label && it.dropdown;
           return (
