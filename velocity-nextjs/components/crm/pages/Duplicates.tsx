@@ -20,7 +20,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { vApi } from '@/lib/crm/client';
-import { findDuplicateGroups, suggestSurvivor, normEmail, normPhone, type DedupContact, type DuplicateGroup } from '@/lib/crm/dedup';
+import { findDuplicateGroups, suggestSurvivor, normEmail, normPhone, normName, normCompany, type DedupContact, type DuplicateGroup } from '@/lib/crm/dedup';
 import { getDedupDismissed, addDedupDismissed } from '@/lib/crm/dedupDismissed';
 import { Ic } from '@/components/crm/Ic';
 
@@ -38,6 +38,10 @@ const DEMO: DedupContact[] = [
   // Different names/emails, so phone is the only signal; BOTH phone rows flag MATCH.
   { id: 'demo-5', name: 'Robert Chen', email: 'rchen@acme.com', phone1: '(305) 555-8800', phone2: '(305) 555-1212', social: 'linkedin.com/in/robertchen', company: 'Acme Holdings', title: 'Director', address: '500 Biscayne Blvd', city: 'Miami', state: 'FL', zip: '33132', birthday: '1975-03-21', status: 'Warm', source: 'Referral', types: ['Buyer'], tags: ['Investor'] },
   { id: 'demo-6', name: 'Bob Chen', email: 'bob@chenco.com', phone1: '', phone2: '305-555-8800', social: '', company: 'Chen & Co', title: 'Managing Partner', address: '500 Biscayne Boulevard', city: 'Miami', state: 'FL', zip: '33132', birthday: '', status: 'Hot', source: 'Cold Call', types: ['Buyer', 'Investor'], tags: ['VIP', 'Sphere'] },
+  // Group 4 — NAME + COMPANY only (low confidence → 'Possible duplicate'):
+  // same name and employer, but different email and phone.
+  { id: 'demo-7', name: 'Sarah Kim', email: 'sarah.kim@pinnacle.com', phone1: '(206) 555-3000', phone2: '', social: '', company: 'Pinnacle Realty', title: 'Agent', address: '700 Pike St', city: 'Seattle', state: 'WA', zip: '98101', birthday: '1988-11-30', status: 'Warm', source: 'Website', types: ['Seller'], tags: ['Sphere'] },
+  { id: 'demo-8', name: 'Sarah Kim', email: 'skim@gmail.com', phone1: '(206) 555-9999', phone2: '', social: '@sarahkim', company: 'Pinnacle Realty', title: 'Listing Agent', address: '700 Pike Street', city: 'Seattle', state: 'WA', zip: '98101', birthday: '', status: 'Hot', source: 'Referral', types: ['Seller', 'Buyer'], tags: ['VIP'] },
 ];
 
 const str = (v: unknown): string => (v || v === 0 ? String(v) : '');
@@ -218,6 +222,8 @@ export default function Duplicates() {
             if (key === 'email') { const e = normEmail(c.email); return !!e && matchVals.has(e); }
             if (key === 'phone1') { const p = normPhone(c.phone1); return !!p && matchVals.has(p); }
             if (key === 'phone2') { const p = normPhone(c.phone2); return !!p && matchVals.has(p); }
+            // Name & Company are a pair (both must match) — keyed nm@@co.
+            if (key === 'name' || key === 'company') { const nm = normName(c.name); const co = normCompany(c.company); return !!nm && !!co && matchVals.has(nm + '@@' + co); }
             return false;
           };
           const footerBtn: React.CSSProperties = { height: 32, width: 104, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 700, letterSpacing: '.5px', textTransform: 'uppercase', color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' };

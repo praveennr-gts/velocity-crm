@@ -7,13 +7,13 @@
 // survivor and soft-deleting the dupes) is a backend operation
 // (POST /contacts/:id/merge — see docs/features/contact-dedup.md).
 //
-// Matching is deliberately conservative to avoid false merges — EMAIL or PHONE
-// only (both HIGH confidence):
-//   • EMAIL — same normalized email (trim/lowercase)
-//   • PHONE — same normalized phone (digits, last 10; phone1/phone2 pooled)
+// Matching is deliberately conservative to avoid false merges:
+//   • EMAIL — same normalized email (trim/lowercase)            → HIGH confidence
+//   • PHONE — same normalized phone (digits, last 10; pooled)   → HIGH confidence
+//   • NAME + COMPANY — same name AND same company (both)        → LOW confidence
 // Matches union transitively (A~B by email, B~C by phone → one group {A,B,C}).
-// Name/company are intentionally NOT used: people commonly share a name or an
-// employer, so those alone are too weak to flag as duplicates.
+// Name and company must BOTH match — name alone (or company alone) is too common
+// to trust (two different "John Smith", or many people at one employer).
 //
 // normPhone mirrors lib/crm/contactSync.ts so the dedup grouping and the sync's
 // provider-matching agree on what counts as "the same number".
@@ -59,7 +59,7 @@ export function normName(v: unknown): string | null {
   return s.length >= 2 ? s : null;
 }
 
-function normCompany(v: unknown): string {
+export function normCompany(v: unknown): string {
   return v ? String(v).trim().toLowerCase().replace(/\s+/g, ' ') : '';
 }
 
@@ -88,6 +88,7 @@ export function findDuplicateGroups(contacts: DedupContact[]): DuplicateGroup[] 
 
   const byEmail = new Map<string, number>();
   const byPhone = new Map<string, number>();
+  const byNameCo = new Map<string, number>();
 
   contacts.forEach((c, i) => {
     const em = normEmail(c.email);
@@ -95,6 +96,8 @@ export function findDuplicateGroups(contacts: DedupContact[]): DuplicateGroup[] 
     for (const p of [normPhone(c.phone1), normPhone(c.phone2)]) {
       if (p) { const j = byPhone.get(p); if (j !== undefined) union(i, j); else byPhone.set(p, i); }
     }
+    const nm = normName(c.name); const co = normCompany(c.company);
+    if (nm && co) { const k = nm + '@@' + co; const j = byNameCo.get(k); if (j !== undefined) union(i, j); else byNameCo.set(k, i); }
   });
 
   const comps = new Map<number, number[]>();
@@ -116,11 +119,16 @@ export function findDuplicateGroups(contacts: DedupContact[]): DuplicateGroup[] 
       Array.from(new Set([normPhone(m.phone1), normPhone(m.phone2)].filter(Boolean) as string[]))
         .forEach((p: string) => pc.set(p, (pc.get(p) || 0) + 1));
     });
+    // Name+Company pair (BOTH required) — keyed nm@@co; '@@' keeps these keys
+    // distinct from emails/phones in the shared-value set.
+    const ncc = new Map<string, number>();
+    members.forEach((m: DedupContact) => { const nm = normName(m.name); const co = normCompany(m.company); if (nm && co) { const k = nm + '@@' + co; ncc.set(k, (ncc.get(k) || 0) + 1); } });
 
     // The normalized values shared by 2+ records — the UI paints these purple.
     const matchValues = new Set<string>();
     ec.forEach((cnt: number, e: string) => { if (cnt > 1) matchValues.add(e); });
     pc.forEach((cnt: number, p: string) => { if (cnt > 1) matchValues.add(p); });
+    ncc.forEach((cnt: number, k: string) => { if (cnt > 1) matchValues.add(k); });
 
     const reasons = new Set<MatchReason>();
     // Field keys that collided — phone is per-field, so an empty Phone 2 never
@@ -132,6 +140,7 @@ export function findDuplicateGroups(contacts: DedupContact[]): DuplicateGroup[] 
       if (members.some((m: DedupContact) => { const p = normPhone(m.phone1); return !!p && (pc.get(p) || 0) > 1; })) matchedFields.add('phone1');
       if (members.some((m: DedupContact) => { const p = normPhone(m.phone2); return !!p && (pc.get(p) || 0) > 1; })) matchedFields.add('phone2');
     }
+    if (Array.from(ncc.values()).some((c: number) => c > 1)) { reasons.add('name'); matchedFields.add('name'); matchedFields.add('company'); }
 
     const confidence: 'high' | 'low' = (reasons.has('email') || reasons.has('phone')) ? 'high' : 'low';
     const key = idxs.map((i: number) => contacts[i].id).sort().join('|');
