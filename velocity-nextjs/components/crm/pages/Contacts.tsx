@@ -47,6 +47,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic, ActIc } from '@/components/crm/Ic';
 import Tip from '@/components/crm/Tip';
 import AV from '@/components/crm/AV';
+import SDot from '@/components/crm/SDot';
 import PhI from '@/components/crm/PhI';
 import Toast from '@/components/crm/Toast';
 import QuickActions from '@/components/crm/QuickActions';
@@ -1897,7 +1898,9 @@ export default function Contacts() {
                   {dupMode && dgm && dgm.first && (
                     <tr aria-hidden><td colSpan={8} style={{ height: 34, background: '#fff', boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb`, padding: 0 }} /></tr>
                   )}
-                  <tr data-row-id={c.id} className={'trow' + (!dupMode && i % 2 ? ' trow-even' : '')} style={dupKeep ? { background: '#f5f3ff' } : undefined}>
+                  <tr data-row-id={c.id} className={'trow' + (!dupMode && i % 2 ? ' trow-even' : '')}
+                    onClick={dupMode && dgm ? () => setDupSurvivor((s) => ({ ...s, [dgm.gKey]: c.id })) : undefined}
+                    style={{ ...(dupKeep ? { background: '#f5f3ff' } : {}), ...(dupMode ? { cursor: 'pointer' } : {}) }}>
                     <td style={{
                       ...TD, padding: '12.5px 0', textAlign: 'center', width: 40,
                       ...(isLast ? tdFirstL : tdFirst),
@@ -1974,10 +1977,10 @@ export default function Contacts() {
                               )}
                             </div>
                             <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', flex: 1 }}>
-                              <div style={{ minWidth: 0, cursor: binMode ? 'default' : 'pointer', flex: '0 1 auto', overflow: 'hidden' }}
-                                   onClick={binMode ? undefined : () => router.push('/contacts/' + c.id)}>
+                              <div style={{ minWidth: 0, cursor: (binMode || dupMode) ? (dupMode ? 'pointer' : 'default') : 'pointer', flex: '0 1 auto', overflow: 'hidden' }}
+                                   onClick={(binMode || dupMode) ? undefined : () => router.push('/contacts/' + c.id)}>
                                 <div className="cname" style={{ display: 'flex', alignItems: 'baseline', gap: 2 }}>
-                                  <span className={binMode ? undefined : 'cname-name'} style={{
+                                  <span className={(binMode || dupMode) ? undefined : 'cname-name'} style={{
                                     fontWeight: 600, color: TXTNAME,
                                     whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                                     flex: '0 1 auto', minWidth: 0,
@@ -2011,7 +2014,9 @@ export default function Contacts() {
                       </span>
                     </td>
                     <td style={{ ...TD, ...(isLast ? tdMidL : {}), padding: '8px 4px 8px 4px' }}>
-                      {(binMode || dupMode)
+                      {dupMode
+                        ? (cStatus ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: TXT, paddingLeft: 4 }}><SDot status={cStatus} size={12} />{cStatus}</span> : <span style={{ paddingLeft: 4, color: '#cbd5e1' }}>—</span>)
+                        : binMode
                         ? (cStatus ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, paddingLeft: 12 }}><span style={{ width: 8, height: 8, borderRadius: 2, background: sColor(cStatus), flexShrink: 0 }} />{cStatus}</span> : <span style={{ paddingLeft: 12, color: '#cbd5e1' }}>—</span>)
                         : <StatusCell value={cStatus} options={STATUSES} onUpdate={(v) => changeStatus(c.id, v)} />}
                     </td>
@@ -2089,7 +2094,7 @@ export default function Contacts() {
                           {dupKeep ? (
                             // Merge opens the review+confirm modal (pre-loaded with this survivor).
                             <Tip text="Review fields & merge the others into this contact" pos="top">
-                              <button onClick={() => dgm && setCompareGroup(dgm.g)} style={{ height: 24, padding: '0 12px', borderRadius: 5, border: '1px solid var(--primary)', background: 'var(--primary)', color: '#fff', fontSize: 10.5, fontWeight: 700, letterSpacing: '.5px', textTransform: 'uppercase', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Merge</button>
+                              <button onClick={(e) => { e.stopPropagation(); if (dgm) setCompareGroup(dgm.g); }} style={{ height: 24, padding: '0 12px', borderRadius: 5, border: '1px solid var(--primary)', background: 'var(--primary)', color: '#fff', fontSize: 10.5, fontWeight: 700, letterSpacing: '.5px', textTransform: 'uppercase', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Merge</button>
                             </Tip>
                           ) : (
                             <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', color: '#a0a8b8' }}>Remove</span>
