@@ -1461,10 +1461,8 @@ export default function Contacts() {
         </div>
       )}
       {view !== 'sync' && (<>
-      {/* Search + filters — hidden in dup mode: Duplicates is a system-generated
-          worklist (triage what's surfaced), so name search / status-type filters
-          have no use here. (At scale, confidence sort + "Merge all" is the answer.) */}
-      {!dupMode && (
+      {/* Filter bar shown in dup mode too for now (toolbar parity across views);
+          revisit repurposing this slot for the dup view later. */}
       <div style={{ background: '#eef1f6', borderBottom: '1px solid #dde1e8', padding: '12px 24px 11px', flexShrink: 0 }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <SearchBox
@@ -1479,7 +1477,6 @@ export default function Contacts() {
           <MultiFilter label="Source" icon="Globe"    options={allSources}   selected={sourceFilter} onChange={setSourceFilter} />
         </div>
       </div>
-      )}
 
       {/* View-switcher row — view toggles left, count + Add right.
           Matches the original below-filter-bar toolbar. */}
@@ -1898,7 +1895,7 @@ export default function Contacts() {
                 return (
                   <Fragment key={c.id}>
                   {dupMode && dgm && dgm.first && (
-                    <tr aria-hidden><td colSpan={8} style={{ height: 34, background: '#f1f5f9', boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb`, padding: 0 }} /></tr>
+                    <tr aria-hidden><td colSpan={8} style={{ height: 34, background: '#fff', boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb`, padding: 0 }} /></tr>
                   )}
                   <tr data-row-id={c.id} className={'trow' + (!dupMode && i % 2 ? ' trow-even' : '')} style={dupKeep ? { background: '#f5f3ff' } : undefined}>
                     <td style={{
@@ -2092,7 +2089,7 @@ export default function Contacts() {
                           {dupKeep ? (
                             // Merge opens the review+confirm modal (pre-loaded with this survivor).
                             <Tip text="Review fields & merge the others into this contact" pos="top">
-                              <button onClick={() => dgm && setCompareGroup(dgm.g)} style={{ height: 28, padding: '0 14px', borderRadius: 6, border: '1px solid var(--primary)', background: 'var(--primary)', color: '#fff', fontSize: 11.5, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Merge</button>
+                              <button onClick={() => dgm && setCompareGroup(dgm.g)} style={{ height: 24, padding: '0 11px', borderRadius: 5, border: '1px solid var(--primary)', background: 'var(--primary)', color: '#fff', fontSize: 11, fontWeight: 600, letterSpacing: '.2px', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Merge</button>
                             </Tip>
                           ) : (
                             <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', color: '#a0a8b8' }}>Remove</span>
