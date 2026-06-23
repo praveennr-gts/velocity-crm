@@ -1576,8 +1576,9 @@ export default function Contacts() {
             // primary-tinted when groups exist (proactive surfacing), filled when open.
             const dupDisabled = !dupMode && dupCount === 0;
             const dupTip = dupMode ? 'Close Duplicates' : dupCount > 0 ? `${dupCount} Duplicate Group${dupCount !== 1 ? 's' : ''}` : 'No Duplicates';
-            const dupFill = { background: 'var(--primary)', borderColor: 'var(--primary)', color: '#fff' };
-            const dupActive = { background: 'rgba(var(--primary-rgb),.08)', borderColor: 'rgba(var(--primary-rgb),.4)', color: 'var(--primary)' };
+            // Amber, matching the Recycle Bin button (both are "needs attention" review queues).
+            const dupFill = { background: 'var(--warning)', borderColor: 'var(--warning)', color: '#fff' };
+            const dupActive = { background: 'var(--amber-50)', borderColor: 'rgba(var(--amber-500-rgb),.4)', color: 'var(--warning)' };
             const dupGrey = { background: '#fff', borderColor: '#dde1e8', color: '#cbd5e1', cursor: 'default' };
             return (
               <Tip text={dupTip} pos="top">
@@ -1899,7 +1900,7 @@ export default function Contacts() {
                   {dupMode && dgm && dgm.first && (
                     <tr aria-hidden><td colSpan={8} style={{ height: 34, background: '#f1f5f9', boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb`, padding: 0 }} /></tr>
                   )}
-                  <tr data-row-id={c.id} className={'trow' + (!dupMode && i % 2 ? ' trow-even' : '')} style={dupKeep ? { background: '#f9fafb' } : undefined}>
+                  <tr data-row-id={c.id} className={'trow' + (!dupMode && i % 2 ? ' trow-even' : '')} style={dupKeep ? { background: '#f5f3ff' } : undefined}>
                     <td style={{
                       ...TD, padding: '12.5px 0', textAlign: 'center', width: 40,
                       ...(isLast ? tdFirstL : tdFirst),
