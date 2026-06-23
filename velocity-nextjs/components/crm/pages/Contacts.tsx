@@ -1740,12 +1740,6 @@ export default function Contacts() {
       {/* Duplicates banners — render above the SAME list table (below). The dup
           rows, title bar, scroll and editing are the List view's; only the
           right-side buttons + a gap between groups differ. */}
-      {dupMode && dupDemo && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 24px', background: 'var(--amber-50)', borderBottom: '1px solid rgba(var(--amber-700-rgb),.25)', fontSize: 12.5, color: 'var(--amber-800)', flexShrink: 0 }}>
-          <Ic name="Copy" size={13} /> Showing sample duplicates — not your real contacts.
-          <button onClick={() => update({ sample: null })} style={{ marginLeft: 'auto', height: 26, padding: '0 10px', borderRadius: 5, border: '1px solid rgba(var(--amber-700-rgb),.4)', background: 'transparent', color: 'var(--amber-800)', fontSize: 11.5, fontWeight: 600, cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Exit sample</button>
-        </div>
-      )}
       {dupMode && dupNotice && (
         <div style={{ margin: '12px 24px 0', padding: '10px 14px', background: 'var(--amber-50)', border: '1px solid rgba(var(--amber-700-rgb),.35)', borderRadius: 8, color: 'var(--amber-800)', fontSize: 12.5, flexShrink: 0 }}>{dupNotice}</div>
       )}
@@ -1882,7 +1876,7 @@ export default function Contacts() {
                 return (
                   <Fragment key={c.id}>
                   {dupMode && dgm && dgm.first && i > 0 && (
-                    <tr aria-hidden><td colSpan={8} style={{ height: 16, background: 'transparent', boxShadow: 'none', padding: 0 }} /></tr>
+                    <tr aria-hidden><td colSpan={8} style={{ height: 26, background: '#fff', boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb`, padding: 0 }} /></tr>
                   )}
                   <tr data-row-id={c.id} className={'trow' + (!dupMode && i % 2 ? ' trow-even' : '')} style={dupKeep ? { background: '#f9fafb' } : undefined}>
                     <td style={{
@@ -2063,19 +2057,23 @@ export default function Contacts() {
                           </Tip>
                         </div>
                       ) : dupMode ? (
-                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
-                          {dupKeep ? (
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end' }}>
+                          {dupKeep && (
                             <>
                               <Tip text="Compare fields & merge with full control" pos="top">
                                 <button className="aicon" onClick={() => dgm && setCompareGroup(dgm.g)}><Ic name="Copy" size={13} /></button>
                               </Tip>
-                              <button onClick={() => dgm && dupMerge(dgm.g, c.id)} disabled={!!dgm && dupBusy === dgm.gKey} style={{ height: 28, padding: '0 12px', borderRadius: 6, border: '1px solid var(--primary)', background: 'var(--primary)', color: '#fff', fontSize: 11.5, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', cursor: (!!dgm && dupBusy === dgm.gKey) ? 'default' : 'pointer', opacity: (!!dgm && dupBusy === dgm.gKey) ? .6 : 1, fontFamily: "'Open Sans',sans-serif" }}>{(!!dgm && dupBusy === dgm.gKey) ? '…' : 'Merge'}</button>
+                              <Tip text="Merge the others into this contact" pos="top">
+                                <button onClick={() => dgm && dupMerge(dgm.g, c.id)} disabled={!!dgm && dupBusy === dgm.gKey} style={{ height: 28, padding: '0 14px', borderRadius: 6, border: '1px solid var(--primary)', background: 'var(--primary)', color: '#fff', fontSize: 11.5, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', cursor: (!!dgm && dupBusy === dgm.gKey) ? 'default' : 'pointer', opacity: (!!dgm && dupBusy === dgm.gKey) ? .6 : 1, fontFamily: "'Open Sans',sans-serif" }}>{(!!dgm && dupBusy === dgm.gKey) ? '…' : 'Merge'}</button>
+                              </Tip>
                             </>
-                          ) : (
-                            <Tip text="Keep this contact — merge the others into it" pos="top">
-                              <button onClick={() => dgm && setDupSurvivor((s) => ({ ...s, [dgm.gKey]: c.id }))} style={{ height: 28, padding: '0 12px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', color: '#64748b', fontSize: 11.5, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Keep</button>
-                            </Tip>
                           )}
+                          {/* Modal-style radio: filled purple = the contact we KEEP. Click another to switch. */}
+                          <Tip text={dupKeep ? 'Keeping this contact — the others merge into it' : 'Keep this contact instead'} pos="top">
+                            <span onClick={() => dgm && setDupSurvivor((s) => ({ ...s, [dgm.gKey]: c.id }))} style={{ cursor: 'pointer', display: 'inline-flex', padding: 5, margin: -5 }}>
+                              <span style={{ flexShrink: 0, width: 16, height: 16, borderRadius: '50%', border: `1.5px solid ${dupKeep ? 'var(--primary)' : '#cbd5e1'}`, background: dupKeep ? 'var(--primary)' : '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{dupKeep && <Ic name="Check" size={10} style={{ color: '#fff' }} />}</span>
+                            </span>
+                          </Tip>
                         </div>
                       ) : (
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
