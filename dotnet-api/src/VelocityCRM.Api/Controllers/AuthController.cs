@@ -237,7 +237,7 @@ public class AuthController(IAuthService authService) : ControllerBase
     /// Token expires in 7 days.
     /// </summary>
     [HttpPost("invite")]
-    [Authorize]
+    [Authorize(Policy = "RequireAdmin")]
     [ProducesResponseType(200)]
     [ProducesResponseType(401)]
     [ProducesResponseType(404)]
@@ -346,6 +346,7 @@ public class AuthController(IAuthService authService) : ControllerBase
         var accountHierarchy      = User.FindFirst("account_hierarchy")?.Value ?? "";
         var platformRole          = User.FindFirst("platform_role")?.Value;
         var canImpersonateRaw     = User.FindFirst("can_impersonate")?.Value;
+        var permissions           = User.FindAll("permission").Select(c => c.Value).ToArray();
         int? idWebsite            = idWebsiteRaw        != null ? int.Parse(idWebsiteRaw)        : null;
         int? idAccountGroup       = idAccountGroupRaw   != null ? int.Parse(idAccountGroupRaw)   : null;
         int? idAppUser            = idAppUserRaw        != null ? int.Parse(idAppUserRaw)        : null;
@@ -358,6 +359,7 @@ public class AuthController(IAuthService authService) : ControllerBase
             idWebsite, idAccountGroup, idAccount,
             idAppUser, authenticationToken, idAppUserContext,
             idAgent, accountHierarchy,
+            permissions,
         });
     }
 
@@ -367,7 +369,7 @@ public class AuthController(IAuthService authService) : ControllerBase
     /// Token is valid for 24 hours and can only be redeemed once.
     /// </summary>
     [HttpPost("impersonate")]
-    [Authorize]
+    [Authorize(Policy = "RequireAdmin")]
     [ProducesResponseType(200)]
     [ProducesResponseType(401)]
     [ProducesResponseType(404)]

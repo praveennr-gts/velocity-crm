@@ -4,23 +4,17 @@ import {
 	useState, useEffect
 } from "react";
 
-import {
-	useAppSelector
-} from "@/store/hooks";
-import { useAuth } from "@/store/crm-auth";
+import { useAuth, useHasPermission } from "@/store/crm-auth";
 
-import { Data as IContextData } from "@/interfaces/global/IUserContext";
 import { IMyMLSList } from "@/interfaces/components/MlsIntegration/IGetMLSByWebsiteId";
 import { IGetMlsStatusList } from "@/interfaces/components/MlsIntegration/IGetMlsStatusList";
-
-import { isUserAuthorized } from "@/misc/helpers/Helper.UserAccess";
 
 import MLSTableView from "./templates/mlstable";
 import MLSOfficeTableView from "./templates/mlsofficetable";
 
 export default function MlsIntegrationRender ({
 	getIdWebsite,
-	getMlsData, 
+	getMlsData,
 	getMlsStatusList
 }: {
 	getIdWebsite: any,
@@ -28,15 +22,14 @@ export default function MlsIntegrationRender ({
 	getMlsStatusList: IGetMlsStatusList
 }) {
 
-	const userContextState = useAppSelector(state => state.userContext) as IContextData;
 	const platformRole = useAuth((s) => s.user?.platformRole);
+	const hasMlsPermission = useHasPermission("manage-mls-action-button");
 
 	const [curIdWebsite, setCurIdWebsite] = useState<any>(getIdWebsite);
 	const [selectedMlsId, setSelectedMlsId] = useState("");
 	const [selectedMlsName, setSelectedMlsName] = useState("");
 
-	const checkUserPermission = ((permissionKey: string): boolean => permissionKey === "" ? true : isUserAuthorized(userContextState, permissionKey));
-	const isMlsCoOrdinator = checkUserPermission("manage-mls-action-button") || platformRole === "mls_coordinator";
+	const isMlsCoOrdinator = hasMlsPermission || platformRole === "mls_coordinator";
 
 	useEffect(() => {
 		if (sessionStorage.getItem("idWebsite") !== null) {
