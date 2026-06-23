@@ -305,8 +305,10 @@ export default function Contacts() {
   const [dupNotice, setDupNotice] = useState('');
   useEffect(() => { if (dupMode) setDupDismissed(getDedupDismissed()); }, [dupMode]);
   useEffect(() => { setSel(new Set()); }, [dupMode]);
-  // ?dup=1&demo=1 previews the overview with sample duplicates (no backend needed).
-  const dupDemo = dupMode && sp.get('demo') === '1';
+  // ?dup=1&sample=1 previews the overview with sample duplicates (no backend
+  // needed). Uses `sample`, NOT `demo` — `demo` triggers app-wide isDemoMode
+  // (seed data) and latches into sessionStorage, which would poison the session.
+  const dupDemo = dupMode && sp.get('sample') === '1';
   const dupGroups = useMemo(() => {
     if (!dupMode) return [] as DuplicateGroup[];
     // INDIVIDUALS only — households are out of scope for the dedup pass.
@@ -1733,7 +1735,7 @@ export default function Contacts() {
           {dupDemo && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '10px 24px 0', padding: '8px 12px', background: 'var(--amber-50)', border: '1px solid rgba(var(--amber-700-rgb),.25)', borderRadius: 8, fontSize: 12.5, color: 'var(--amber-800)' }}>
               <Ic name="Copy" size={13} /> Showing sample duplicates — not your real contacts.
-              <button onClick={() => update({ demo: null })} style={{ marginLeft: 'auto', height: 26, padding: '0 10px', borderRadius: 5, border: '1px solid rgba(var(--amber-700-rgb),.4)', background: 'transparent', color: 'var(--amber-800)', fontSize: 11.5, fontWeight: 600, cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Exit sample</button>
+              <button onClick={() => update({ sample: null })} style={{ marginLeft: 'auto', height: 26, padding: '0 10px', borderRadius: 5, border: '1px solid rgba(var(--amber-700-rgb),.4)', background: 'transparent', color: 'var(--amber-800)', fontSize: 11.5, fontWeight: 600, cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Exit sample</button>
             </div>
           )}
           {dupNotice && (
@@ -1745,7 +1747,7 @@ export default function Contacts() {
               <div style={{ fontSize: 15, fontWeight: 600, color: TXT }}>No duplicates found</div>
               <div style={{ fontSize: 13, color: TXTSUB, marginTop: 6 }}>Your contacts look unique by email, phone, and name &amp; company.</div>
               {!dupDemo && (
-                <button onClick={() => update({ demo: '1' })} style={{ marginTop: 18, height: 32, padding: '0 16px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#64748b', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Preview with sample data</button>
+                <button onClick={() => update({ sample: '1' })} style={{ marginTop: 18, height: 32, padding: '0 16px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#64748b', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Preview with sample data</button>
               )}
             </div>
           ) : (

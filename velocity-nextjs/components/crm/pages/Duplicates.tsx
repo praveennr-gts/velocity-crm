@@ -29,7 +29,7 @@ const SUB = '#94a3b8';
 export default function Duplicates() {
   const router = useRouter();
   const sp = useSearchParams();
-  const demo = sp.get('demo') === '1';
+  const demo = sp.get('sample') === '1';
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ['contacts', 'list', 'dedup'],
     queryFn: async () => {
@@ -112,7 +112,7 @@ export default function Duplicates() {
             <div style={{ fontSize: 15, fontWeight: 600, color: '#334155' }}>No duplicates found</div>
             <div style={{ fontSize: 13, color: SUB, marginTop: 6 }}>Your contacts look unique by email, phone, and name &amp; company.</div>
             {!demo && (
-              <button onClick={() => router.push('/contacts/duplicates?demo=1')} style={{ marginTop: 18, height: 32, padding: '0 16px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#64748b', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Preview with sample data</button>
+              <button onClick={() => router.push('/contacts/duplicates?sample=1')} style={{ marginTop: 18, height: 32, padding: '0 16px', borderRadius: 6, border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#64748b', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Preview with sample data</button>
             )}
           </div>
         ) : groups.map((g) => (
