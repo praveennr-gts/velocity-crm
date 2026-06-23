@@ -1907,7 +1907,7 @@ export default function Contacts() {
                       {dupMode ? (
                         // Keep-selector (replaces the bulk checkbox in dup mode): filled purple = the contact we KEEP.
                         <Tip text={dupKeep ? 'Keeping this contact — the others merge into it' : 'Keep this contact instead'} pos="top">
-                          <span style={{ display: 'inline-flex', cursor: 'pointer' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', verticalAlign: 'middle' }}>
                             <span className={'dup-keep-dot' + (dupKeep ? ' is-keep' : '')}>{dupKeep && <Ic name="Check" size={10} style={{ color: '#fff' }} />}</span>
                           </span>
                         </Tip>

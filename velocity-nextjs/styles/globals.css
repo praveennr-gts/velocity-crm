@@ -81,9 +81,8 @@ input::placeholder,.sb input::placeholder,.multicell-input::placeholder{color:#c
 .trow td{padding:8px 14px;height:52px;box-sizing:border-box}.trow-even{background:#f9fafb}
 /* Duplicates rows — whole row selects the survivor; hover previews (dot fills purple, no check). */
 .dup-row{cursor:pointer}
-.dup-row:hover{background:#f5f3ff}
-.dup-keep-row,.dup-keep-row:hover{background:#ede9fe}
-.dup-keep-dot{width:16px;height:16px;border-radius:50%;border:1.5px solid #cbd5e1;background:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .12s,border-color .12s}
+.dup-keep-row{background:#f5f3ff}
+.dup-keep-dot{width:16px;height:16px;border-radius:50%;border:1.5px solid #cbd5e1;background:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;vertical-align:middle;transition:background .12s,border-color .12s}
 .dup-keep-dot.is-keep{border-color:var(--primary);background:var(--primary)}
 .dup-row:hover .dup-keep-dot{border-color:var(--primary);background:var(--primary)}
 .nav{background:#fff}.name-cell{cursor:pointer}.cname-name:hover{color:var(--primary) !important}.grid-card .gc-idblock{display:inline-block;max-width:100%;vertical-align:top}.grid-card .gc-idblock:hover .cname-name{color:var(--primary) !important}.grid-card[draggable="true"] .gc-phone{cursor:move}.grid-card.gc-grabbing,.grid-card.gc-grabbing .gc-phone{cursor:grabbing !important}.name-cell.sub-hov:hover .cname{color:inherit !important}.name-cell.sub-hov:hover .nav{background:inherit}.name-cell:hover .nav{background:#f5f3ff;opacity:1}.grp-av:hover{background:#eef0ff !important;border-color:#c7d2fe !important;color:var(--primary) !important}.sel-av .sel-chk{opacity:0;transition:opacity .15s}.sel-av:hover .sel-chk,.sel-av.sel-on .sel-chk{opacity:1}.sel-av:hover .nav,.sel-av.sel-on .nav{opacity:0}.grp-trig .gt-ic{color:#b0b8c4;transition:color .15s}.grp-trig .gt-ct{color:#94a3b8;transition:color .15s}.grp-trig:hover .gt-ic,.grp-trig:hover .gt-ct,.grp-trig.is-open .gt-ic,.grp-trig.is-open .gt-ct{color:var(--primary)}@keyframes grpReveal{from{transform:translateY(-100%)}to{transform:translateY(0)}}.grp-pop{animation:grpReveal .28s cubic-bezier(.16,.84,.44,1)}
