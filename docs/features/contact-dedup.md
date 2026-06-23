@@ -46,8 +46,9 @@ POST /api/contacts/{survivorId}/merge
    - `deals`/`tasks` if linked by contact (.NET-owned)
    - `people` (sub-persons / household members) → survivor
 2. **Apply `fields` to the survivor** (set exactly what the frontend sends; ignore omitted fields). Field names match the contacts API mapping (`tags`→`tagLabels`, etc.).
-3. **Soft-delete the merged dupes** (`deleted_at` set, `deleted_source = 'crm'`) so they leave the active list (and are recoverable in the Recycle Bin for the retention window, consistent with normal deletes).
-4. Leave the survivor's `resourceName`/`syncId` untouched (don't break its provider link).
+3. **Remove the merged dupes — but NOT into the Recycle Bin.** Soft-delete them (`deleted_at` set) for referential integrity + audit, but tag them `deleted_source = 'merge'` and **exclude `deleted_source = 'merge'` from `GET /contacts/trash`**. Merged records are *absorbed* into the survivor, not user-restorable as standalone contacts — this matches Salesforce / HubSpot / Zoho / Google "Merge & fix" (none keep merged-away records as restorable trash). It also avoids the broken-half-record case (a restored merge-dupe would re-create a duplicate whose activities already moved to the survivor). Normal deletes (`deleted_source` `'crm'`/`'provider'`) still show in the bin as before.
+4. **Log the merge on the survivor** — create one activity on `survivorId` (e.g. `type = 'merge'`, timestamped now, optional detail like merged count/names). The frontend renders it in the timeline + Last Action as the contact-group icon + the word **"Merged"**, so the survivor's now-larger history has a clear marker of where it came from. (Frontend will map the `'merge'` activity type to the Users/group icon; just emit the activity.)
+5. Leave the survivor's `resourceName`/`syncId` untouched (don't break its provider link).
 
 Scope note: this pass handles **individual** contacts only. Contact **groups** (multi-person households) are excluded from the dedup UI for now — merging households needs distinct semantics (add-as-member vs. combine member lists) and will be a follow-up.
 
@@ -65,8 +66,9 @@ or the team's standard single-record envelope.
 
 ## Open questions for Jeya
 1. Single Fastify endpoint, or does the .NET side need its own reassignment for notes/deals/tasks?
-2. Confirm the soft-delete-the-dupes + Recycle-Bin behavior is desired (vs. hard-delete on merge).
-3. Any existing merge/bulk-insert primitives to reuse?
+2. OK to add `deleted_source = 'merge'` and exclude it from `GET /contacts/trash` (merged dupes absorbed, not shown in the bin)? Confirm soft-delete (vs. hard-delete) is fine for the merge case.
+3. Does the merge activity (`type = 'merge'`) live in the Fastify activities table or the .NET side? Either works for the frontend — we just need it to come back in the activities feed.
+4. Any existing merge/bulk-insert primitives to reuse?
 
 ## Related (separate, later)
 **CSV/contact upload** — bulk import will want a **bulk-insert endpoint** and will run the same `findDuplicateGroups` against existing contacts to skip/merge on import. Speccing separately once dedup lands.
