@@ -892,6 +892,33 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
     });
   });
 
+  // ─── List connected providers ────────────────────────────────────────────
+  // Returns which providers the agent has connected + the display email.
+  // Never exposes tokens. The client reads this on load to replace the
+  // localStorage-gated "is connected?" check — any device the agent signs
+  // into is immediately connected without a re-auth prompt.
+  f.get('/me/providers', async (req) => {
+    const { agentId } = req.scope;
+    const rows = await db
+      .select({
+        provider:    schema.providerOauthTokens.provider,
+        email:       schema.providerOauthTokens.email,
+        connectedAt: schema.providerOauthTokens.createdAt,
+      })
+      .from(schema.providerOauthTokens)
+      .where(eq(schema.providerOauthTokens.agentId, agentId));
+
+    const result: Record<string, { connected: true; email: string | null; connectedAt: string }> = {};
+    for (const row of rows) {
+      result[row.provider] = {
+        connected:   true,
+        email:       row.email,
+        connectedAt: row.connectedAt.toISOString(),
+      };
+    }
+    return result;
+  });
+
   // ─── Disconnect: revoke at Google + delete the row ───────────────────────
   f.delete('/oauth/google/token', async (req, reply) => {
     const { agentId } = req.scope;
