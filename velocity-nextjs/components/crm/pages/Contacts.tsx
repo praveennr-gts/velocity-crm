@@ -2006,8 +2006,8 @@ export default function Contacts() {
                         );
                       })()}
                     </td>
-                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: 'default' }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, cursor: 'default' }}>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: dupMode ? 'pointer' : 'default' }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, cursor: dupMode ? 'pointer' : 'default' }}>
                         {cPhone1 ? <PhI type={cPhone1Type} /> : null}{cPhone1}
                       </span>
                     </td>
@@ -2028,10 +2028,10 @@ export default function Contacts() {
                         ? <span style={{ fontSize: 12, paddingLeft: 4, color: cSource ? TXT : '#cbd5e1', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cSource || '—'}</span>
                         : <SourceCell value={cSource} options={sourceItems} onUpdate={(v) => updateSource(c.id, v)} onManageClick={() => setManageField('sources')} />}
                     </td>
-                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: la ? 'pointer' : 'default' }}
-                      onClick={(e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task'); }}
-                      onMouseEnter={(e) => { if (!la) return; const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = 'var(--primary)'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '1'; }}
-                      onMouseLeave={(e) => { const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = TXT; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '.5'; }}>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: dupMode ? 'pointer' : (la ? 'pointer' : 'default') }}
+                      onClick={dupMode ? undefined : (e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task'); }}
+                      onMouseEnter={dupMode ? undefined : (e) => { if (!la) return; const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = 'var(--primary)'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '1'; }}
+                      onMouseLeave={dupMode ? undefined : (e) => { const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = TXT; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '.5'; }}>
                       {binMode ? (() => {
                           const isProvider = (c as { deletedSource?: string }).deletedSource === 'provider';
                           return (
