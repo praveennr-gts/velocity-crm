@@ -2089,7 +2089,7 @@ export default function Contacts() {
                           {dupKeep ? (
                             // Merge opens the review+confirm modal (pre-loaded with this survivor).
                             <Tip text="Review fields & merge the others into this contact" pos="top">
-                              <button onClick={() => dgm && setCompareGroup(dgm.g)} style={{ height: 24, padding: '0 12px', borderRadius: 5, border: '1px solid var(--primary)', background: 'var(--primary)', color: '#fff', fontSize: 11, fontWeight: 700, letterSpacing: '.5px', textTransform: 'uppercase', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Merge</button>
+                              <button onClick={() => dgm && setCompareGroup(dgm.g)} style={{ height: 24, padding: '0 12px', borderRadius: 5, border: '1px solid var(--primary)', background: 'var(--primary)', color: '#fff', fontSize: 10.5, fontWeight: 700, letterSpacing: '.5px', textTransform: 'uppercase', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif" }}>Merge</button>
                             </Tip>
                           ) : (
                             <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.3px', textTransform: 'uppercase', color: '#a0a8b8' }}>Remove</span>
