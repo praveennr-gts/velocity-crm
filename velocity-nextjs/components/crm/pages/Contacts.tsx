@@ -1896,7 +1896,7 @@ export default function Contacts() {
                 return (
                   <Fragment key={c.id}>
                   {dupMode && dgm && dgm.first && (
-                    <tr aria-hidden><td colSpan={8} style={{ height: 38, background: i === 0 ? '#fff' : 'linear-gradient(to bottom, #e5e7eb, #fff 28%, #fff 72%, #e5e7eb)', boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}`, padding: 0 }} /></tr>
+                    <tr aria-hidden><td colSpan={8} style={{ height: 38, background: i === 0 ? 'linear-gradient(to bottom, #fff, #fff 58%, #e5e7eb)' : 'linear-gradient(to bottom, #e5e7eb, #fff 28%, #fff 72%, #e5e7eb)', boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}`, padding: 0 }} /></tr>
                   )}
                   <tr data-row-id={c.id} className={'trow' + (!dupMode && i % 2 ? ' trow-even' : '') + (dupMode ? ' dup-row' : '') + (dupKeep ? ' dup-keep-row' : '')}
                     onClick={dupMode && dgm ? () => setDupSurvivor((s) => ({ ...s, [dgm.gKey]: c.id })) : undefined}>
