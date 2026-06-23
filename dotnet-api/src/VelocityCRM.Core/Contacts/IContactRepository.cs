@@ -83,8 +83,9 @@ public interface IContactRepository
 
     // ── Merge ──────────────────────────────────────────────────────────────────
     // Executes the merge in one DB transaction: reassigns child records, updates
-    // the survivor, soft-deletes dupes. Returns the survivor's full detail.
-    Task<ContactDetail?> MergeAsync(Guid orgId, Guid survivorId, Guid[] dupeIds, Contact survivor);
+    // the survivor, logs a merge activity, soft-deletes dupes (deleted_source='merge',
+    // excluded from Recycle Bin). Returns the survivor's full detail.
+    Task<ContactDetail?> MergeAsync(Guid orgId, Guid agentId, Guid survivorId, Guid[] dupeIds, Contact survivor);
 }
 
 public record ContactListFilter(

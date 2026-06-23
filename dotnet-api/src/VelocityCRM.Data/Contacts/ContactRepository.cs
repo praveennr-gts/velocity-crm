@@ -446,8 +446,15 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
             """;
 
         internal const string MergeSoftDeleteDupes = """
-            UPDATE contacts SET deleted_at = now(), deleted_source = 'crm'
+            UPDATE contacts SET deleted_at = now(), deleted_source = 'merge'
             WHERE id = ANY(@DupeIds) AND org_id = @OrgId AND deleted_at IS NULL
+            """;
+
+        internal const string MergeLogActivity = """
+            INSERT INTO activities
+              (agent_id, contact_id, type, status, d, dt, subject, source, org_id)
+            VALUES
+              (@AgentId, @ContactId, 'merge', 'done', CURRENT_DATE, now(), @Subject, 'crm', @OrgId)
             """;
     }
 
@@ -844,10 +851,11 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
 
     // ── Merge ─────────────────────────────────────────────────────────────────
 
-    public async Task<ContactDetail?> MergeAsync(Guid orgId, Guid survivorId, Guid[] dupeIds, Contact survivor)
+    public async Task<ContactDetail?> MergeAsync(Guid orgId, Guid agentId, Guid survivorId, Guid[] dupeIds, Contact survivor)
     {
         var survivorIdStr = survivorId.ToString();
         var dupeIdStrs    = dupeIds.Select(d => d.ToString()).ToArray();
+        var subject       = $"Merged {dupeIds.Length} duplicate contact{(dupeIds.Length == 1 ? "" : "s")}";
 
         using var conn = factory.Create();
         conn.Open();
@@ -869,10 +877,16 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
             // Apply the agent's resolved field choices to the survivor
             await conn.ExecuteAsync(Sql.Update, survivor, tx);
 
-            // Soft-delete the merged dupes
+            // Soft-delete the dupes — deleted_source='merge' excludes them from Recycle Bin
             await conn.ExecuteAsync(
                 Sql.MergeSoftDeleteDupes,
                 new { DupeIds = dupeIds, OrgId = orgId },
+                tx);
+
+            // Log a merge activity on the survivor for the timeline
+            await conn.ExecuteAsync(
+                Sql.MergeLogActivity,
+                new { AgentId = agentId, ContactId = survivorIdStr, Subject = subject, OrgId = orgId },
                 tx);
 
             tx.Commit();

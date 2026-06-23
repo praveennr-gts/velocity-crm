@@ -155,7 +155,7 @@ public class ContactService(IContactRepository contacts, ILeadRepository leads) 
             if (fields.Tags       != null) survivor.TagLabels  = fields.Tags;
         }
 
-        return await contacts.MergeAsync(orgId, survivorId, [.. dupeIds], survivor);
+        return await contacts.MergeAsync(orgId, agentId, survivorId, [.. dupeIds], survivor);
     }
 
     // ── Convert contact → lead ────────────────────────────────────────────────
