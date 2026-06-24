@@ -8,10 +8,10 @@ import {
 } from "@/store/hooks";
 
 import {
-	Tabs, Tab, Card, CardBody 
+	Tabs, Tab
 } from "@nextui-org/react";
 import {
-	Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button 
+	ModalContent, ModalBody
 } from "@nextui-org/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faBriefcase } from "@fortawesome/free-solid-svg-icons";
@@ -19,15 +19,17 @@ import { faBriefcase } from "@fortawesome/free-solid-svg-icons";
 import { Data as IUserData } from "@/interfaces/global/IUserDetail";
 import { pushNotification } from "@/store/slices/NotificationsModule";
 import { modalTabStyles } from "@/components/primitives";
-import Loader from "@/components/custom/loader/render";
+import {
+	AppModal, ModalHeaderBar, ModalSaveFooter
+} from "@/components/ui/modal";
 import SettingsTab from "../templates/settings";
 import AboutUsTab from "../templates/aboutus";
 
 import {
-	getLastUpdatedInfo, formatDateTime, formValidation, addFiles 
+	getLastUpdatedInfo, formatDateTime, formValidation, addFiles
 } from "@/src/utils/client-side";
 import { ISiteSettings } from "@/interfaces/global/ISiteSettings";
-import { 
+import {
 	setSiteSettings
 } from "@/store/slices/SiteSettingsState";
 
@@ -465,28 +467,29 @@ const BrokerageSettingsModal = forwardRef<BrokerageSettingsModalRefHandle>((prop
 
 	return (
 		<>
-			<Modal
+			<AppModal
 				isDismissable={false}
 				isKeyboardDismissDisabled={true}
 				isOpen={isSettingsModal}
 				onOpenChange={setIsSettingsModal}
-				className="absolute top-[30px] rounded w-[722px] max-w-[722px] my-0 sm:my-0"
-				classNames={{
-					closeButton:"text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75"
-				}}
+				baseClassName="w-[722px] max-w-[722px]"
 			>
 				<ModalContent>
-					{() => (
+					{onClose => (
 						<>
-							<form onSubmit={handleSaveBrokerage}>
-								<ModalHeader className="flex flex-col justify-center gap-1 bg-[#e7e7e8] text-sm font-bold h-[45px] text-[#5f5f5f] uppercase  px-[10px] py-[13px]">
-									<>
-										<span className=""><FontAwesomeIcon icon={faBriefcase} className="mr-[5px]" />Brokerage</span>
-									</>
-								</ModalHeader>
-								
-								<ModalBody className="bg-[#f9f9f9] px-0 py-0 pb-[4px]">
-									<div className="flex w-full flex-col">
+							<form
+								id="brokerageForm"
+								onSubmit={handleSaveBrokerage}
+								className="flex flex-col min-h-0 flex-1 overflow-hidden"
+							>
+								<ModalHeaderBar
+									icon={<FontAwesomeIcon icon={faBriefcase} />}
+									title="Brokerage"
+									onClose={onClose}
+								/>
+
+								<ModalBody className="bg-[var(--modal-body)] px-0 py-0 min-h-0 flex-1 flex flex-col overflow-hidden">
+									<div className="flex w-full flex-col min-h-0 flex-1">
 										<Tabs
 											selectedKey={activeTab}
 											onSelectionChange={key => setActiveTab(key as string)}
@@ -494,48 +497,34 @@ const BrokerageSettingsModal = forwardRef<BrokerageSettingsModalRefHandle>((prop
 											fullWidth
 											radius="none"
 											disableAnimation={false}
-											classNames={modalTabStyles}
+											classNames={{
+												...modalTabStyles, panel: `${modalTabStyles.panel} px-6 py-5`
+											}}
 										>
-											<Tab key="settings" title="Settings" className="">
-												<Card className="bg-[#f9f9f9] rounded-none shadow-none ">
-													<CardBody>
-														<SettingsTab 
-															data={brokerageData}
-															errors={errors}
-															onInputChange={handleInputChange}
-															onRemoveLogo={(imageId: string) => handleRemoveLogo(imageId)}
-														/>
-													</CardBody>
-												</Card>
+											<Tab key="settings" title="Settings">
+												<SettingsTab
+													data={brokerageData}
+													errors={errors}
+													onInputChange={handleInputChange}
+													onRemoveLogo={(imageId: string) => handleRemoveLogo(imageId)}
+												/>
 											</Tab>
 											<Tab key="aboutus" title="About Us">
-												<Card className="bg-[#f9f9f9] rounded-none shadow-none">
-													<CardBody>
-														<AboutUsTab
-															data={brokerageData}
-															onInputChange={handleInputChange}
-															onRemoveLogo={(imageId: string) => handleRemoveLogo(imageId)}
-														/>
-													</CardBody>
-												</Card>
+												<AboutUsTab
+													data={brokerageData}
+													onInputChange={handleInputChange}
+													onRemoveLogo={(imageId: string) => handleRemoveLogo(imageId)}
+												/>
 											</Tab>
 										</Tabs>
 									</div>
 								</ModalBody>
-								<ModalFooter className="bg-[#ccc] h-11 justify-center py-2.5">
-									<Button color="primary"
-										disabled={loaderIcon}
-										type="submit"
-										className="rounded-sm bg-[#000c5b] hover:bg-[#000c5b] data-[hover=true]:bg-[#000c5b] data-[hover=true]:opacity-100 text-[#ffffff] text-center min-w-[92px] h-[24px] text-[10px] font-semibold uppercase tracking-widest"
-									>
-										{ loaderIcon ? <Loader /> : "" } SAVE
-									</Button>
-								</ModalFooter>
+								<ModalSaveFooter formId="brokerageForm" isDisabled={loaderIcon} label="Save" />
 							</form>
 						</>
 					)}
 				</ModalContent>
-			</Modal>
+			</AppModal>
 		</>
 	);
 });

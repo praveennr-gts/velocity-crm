@@ -10,6 +10,7 @@ import { useSession } from "next-auth/react";
 import { IAuthUser } from "@/interfaces/global/IAuthUser";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faRocket } from "@fortawesome/free-solid-svg-icons";
+import { modalFixClassNames } from "@/lib/ui/modalLayout";
 
 export type DefaultAgentWebsiteModalRefHandle = {
 	open: () => void;
@@ -74,6 +75,7 @@ const DefaultAgentWebsiteModal = forwardRef<DefaultAgentWebsiteModalRefHandle>((
 				onOpenChange={setIframeOpen}
 				size="full"
 				classNames={{
+					...modalFixClassNames,
 					closeButton:"text-white font-bold text-[20px] hover:bg-transparent hover:text-white"
 				}}
 			>

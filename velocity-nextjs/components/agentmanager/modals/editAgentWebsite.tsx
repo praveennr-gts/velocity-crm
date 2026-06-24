@@ -7,6 +7,7 @@ import {
 	Modal, ModalContent, ModalHeader, ModalBody
 } from "@nextui-org/react";
 import { SearchAgent } from "@/interfaces/components/AgentManager/IAgentManager";
+import { modalFixClassNames } from "@/lib/ui/modalLayout";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faRocket } from "@fortawesome/free-solid-svg-icons";
 
@@ -137,6 +138,7 @@ const EditAgentWebsiteModal = forwardRef<EditAgentWebsiteModalRefHandle, ModalPr
 				onOpenChange={setIframeOpen}
 				size="full"
 				classNames={{
+					...modalFixClassNames,
 					closeButton:"text-white font-bold text-[20px] hover:bg-transparent hover:text-white"
 				}}
 			>
