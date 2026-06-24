@@ -3,7 +3,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { useQueryClient } from '@tanstack/react-query';
-import { useAuth } from '@/store/crm-auth';
+import { useAuth, useHasPermission } from '@/store/crm-auth';
 import { useProvider } from '@/store/provider';
 import { vApi } from '@/lib/crm/client';
 import { Ic } from './Ic';
@@ -105,6 +105,8 @@ export default function TopNav() {
   // Provider connection state — from the shared ProviderProvider context.
   const { emailUser, justConnected, connecting, connect, openConnect, syncNow } = useProvider();
 
+  const hasMlsPermission = useHasPermission("manage-mls-action-button");
+
   // Guard: hide nav on the auth pages and before session loads
   if (!user || pathname === "/login" || pathname === "/signup" || pathname === "/verify-email") return null;
 
@@ -112,7 +114,7 @@ export default function TopNav() {
   const initials = (user?.name || 'TA').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
 
   // Coordinator view — stripped-down nav with only MLS Integration + user menu
-  if (user.platformRole === "mls_coordinator") {
+  if (hasMlsPermission || user.platformRole === "mls_coordinator") {
     return (
       <>
       <div className="top-nav">
