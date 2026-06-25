@@ -1,96 +1,187 @@
-# Real Estate CRM — Project Context
+# Velocity CRM — Project Context
 
-## ⚠ Session continuity
-Most recent work is captured in **`SESSION_HANDOFF.md`** at the project root.
-Read that first if picking up an in-progress conversation. The canonical sync
-semantics live in **`docs/SYNC_HELP_NOTES.md`**.
+> This file is the first thing any Claude session should read.
+> It describes the current architecture, hard rules, team ownership, and key file locations.
+> For in-flight work, also read `docs/api/BACKEND_BRIEF.md` and check memory files.
 
-## Project structure (top-level)
-The project root is partitioned into **logical applications** so each can be
-deployed independently when the time comes. Per-folder READMEs explain scope.
+---
+
+## What This Project Is
+
+**Velocity CRM** — a multi-tenant real-estate CRM for brokerages and agents, built on top of the BWS (Broker Website System) platform. Agents self-register via BWS. Each brokerage is a separate tenant (`org_id`). The platform is clean-break — no integration with the legacy CRM (`crm.leadmanagement`). Legacy is reference only.
+
+**Live staging:** `https://suite.gabriels.ai`
+**Repo root:** `H:\CRM\Velocity\app`
+
+---
+
+## Team Roles
+
+| Person | Role | Owns |
+|--------|------|------|
+| Jeya | DB / Backend | Schema, migrations, .NET API, architecture |
+| Mike | FE Lead | Next.js pages, components, design system |
+| Alex | FE | Components, modal system, frontend features |
+
+- Never change styles, layout, colors, or spacing without Mike's explicit approval. Report mismatches only — do not fix them.
+- Design ownership is Mike's. Even small visual "alignment" fixes require his sign-off.
+
+---
+
+## Current Stack
+
+### Frontend
+- **Next.js 15** (App Router) + React 19 + TypeScript — `velocity-nextjs/`
+- State: Zustand (`store/crm-auth.ts` for auth, `store/` for domain state)
+- UI: NextUI + Tailwind CSS
+- Auth store: `useAuth()`, `useHasPermission(key)` for permission-gated UI
+
+### Backend — two services, strictly separated
+
+| Service | Port | Owns | Tech |
+|---------|------|------|------|
+| **.NET API** | `5100` | All data (contacts, activities, tasks, deals, notes, campaigns, auth, JWT) | ASP.NET Core, Dapper, PostgreSQL |
+| **Fastify API** | `3000` | Async / real-time only (social publishing, sync, OAuth tokens, SSE events) | Node 20, Drizzle ORM, BullMQ |
+
+**New endpoints always go to .NET unless they are async/real-time.** Never add Drizzle DB queries to Fastify for new features.
+
+### Legacy Admin API (do NOT replace)
+- `https://admin-api-stg.gabriels.net` — legacy .NET 4.8 service
+- Owns: `/api/Agents/Search`, `/api/MlsIntegration/`, `/api/Brokerage/`, office/team management
+- Next.js env var: `ADMIN_API_ENDPOINT=https://admin-api-stg.gabriels.net`
+- Use it as-is — do not rebuild these routes in the new .NET API
+
+### Database
+- **PostgreSQL 16** — primary data store
+- All migrations: `dotnet-api/migrations/` — sequential numbered files (`0001_...sql` → `0036_...sql`)
+- Never edit existing migrations. Always add a new numbered file.
+- Multi-tenant: every query scoped by `org_id`. Agent-scoped data also needs `agent_id`.
+
+### Infrastructure
+- **nginx** routes by path prefix — see `docs/api/BACKEND_BRIEF.md` for the full routing table
+- **Server (Linux):** `jeyam@172.18.56.46` — nginx + Node + .NET API
+- **Windows node server:** `172.18.7.19` — NSSM Node.js microservices
+- **Mailer microservice:** `H:\CRM\Velocity\Microservices\Mailer` — Node 20 + TS + PostgreSQL
+
+---
+
+## Key Environment Variables
 
 ```
-crm/        ← Velocity CRM application (frontend + API + DB) — owned by this project
-website/    ← Simulated public website pages (development only)
-portfolio/  ← Portfolio service (saved searches, alerts) — scoping
-listings/   ← MLS listings read-only consumer — scoping
-docs/       ← Out-of-band documentation, project plans, handoff PDFs
+VELOCITY_API_ENDPOINT=http://localhost:5100    # .NET API (tunnel in dev)
+ADMIN_API_ENDPOINT=https://admin-api-stg.gabriels.net  # legacy Admin API (no tunnel needed)
 ```
 
-## Stack — Frontend (browser, no build step)
-- React 18.2.0 + ReactDOM via CDN
-- Babel standalone 7.23.9 for in-browser JSX transformation
-- Google Fonts: Open Sans (300–800)
-- Pure inline CSS — no framework, no external stylesheet
+---
 
-## Stack — Backend
-- Postgres 16 (multi-tenant org/agent scoping, soft-deletes, audit log)
-- Drizzle ORM on Fastify API service, run in Docker
-- Schema in `crm/db/migrations/`, mirrored in `crm/api/src/db/schema.ts`
-- Routes in `crm/api/src/routes/` — REST CRUD + `/dismissed` for sync blocklist
-- Frontend talks to API via `crm/js/api-client.js` (`window.vApi`)
-- Dev-mode auth = headers; production path = JWT (stubbed)
+## .NET API Pattern (for new endpoints)
 
-## Files (CRM)
-| File | Purpose |
-|------|---------|
-| `crm/velocity_crm.html` | Main app shell — loads React/Babel, mounts `<App/>` from `crm/js/app.jsx` |
-| `crm/js/contacts-page.jsx` | Contacts page — list/grid/kanban/sync views, sync orchestration |
-| `crm/js/sync-board.jsx` | Two-column sync UI (Synced cards ↔ Contacts) |
-| `crm/js/contact-form.jsx` | Add/edit contact modal incl. multi-person (`people[]`) handling |
-| `crm/js/email-provider.js` | Provider abstraction (gmail / outlook / dev mock) |
-| `crm/js/gmail.js`, `crm/js/outlook.js` | Real provider integrations |
-| `crm/js/app.jsx` | Root — global state, routing |
-| `crm/agents.html` | Agent management page |
+```
+VelocityCRM.Core/       → interfaces (IContactRepository, etc.)
+VelocityCRM.Data/       → Dapper implementations + SQL
+VelocityCRM.Api/
+  Controllers/          → inherits ApiControllerBase → gets OrgId / AgentId from JWT
+  Common/               → RequirePermissionAttribute, ApiControllerBase
+Program.cs              → DI registration
+```
 
-## velocity_crm.html — Component Map
-- `Ic` — SVG icon component (feather-style icons)
-- `ActIc` — Activity type icon
-- `StatusFilter` / `StatusCell` — contact status filter and inline cell editor
-- `GroupIconBtn` — group assignment button with dropdown
-- `PflioBadge` — portfolio type badge
-- `ListingsTab` — listings panel inside contact detail panel
-- `FRow` — form row wrapper for the detail panel
-- `Toast` — transient success notification (auto-dismisses at 2.5s)
-- `ContactsPage` — main page: table, kanban, grid views + filters
-- `App` — root, holds global state and routing between pages
+All controllers inherit `ApiControllerBase` which carries `[Authorize]` — every endpoint is JWT-protected by default.
 
-## CSS conventions
-- All styles are embedded in `<style>` tags, minified on single lines
-- Primary brand color: `#5a52e0` (indigo)
-- Dark nav background: `#0f1720`
-- Page toolbar background: `#2a3444`
-- Shared button classes: `.btn-ghost`, `.btn-icon`, `.tbtn`, `.vbtn`, `.pbtn`, `.aicon`
-- These button classes are duplicated across `crm_v4.html` and `agents.html` — update both if changing shared styles
+---
 
-## Key design patterns
-- Dropdowns use local `useState` open/close + absolute positioning
-- Inline cell editing: click to open a positioned dropdown, blur/select to close
-- Most app state is in-memory React state. `localStorage` is used for `syncDismissed` (dismissed sync ids), and a few user prefs.
-- Icon sizes default to 15px; pass `size` prop to override
-- Kanban drag-and-drop is implemented with native HTML5 drag events
+## Auth & Permissions
 
-## Contact sync — model & gotchas
+- JWT issued by .NET API — claims: `org_id`, `sub` (agent id), `role`, `permissions[]`
+- Permission keys seeded in `role_permissions` DB table
+- Backend guard: `[RequirePermission("key")]` attribute
+- Frontend gate: `useHasPermission("key")` hook — must be called before any early return (React rules of hooks)
+- Next.js edge middleware: use `platformRole` from JWT only (no Zustand access in edge runtime)
 
-The sync flow has caused a lot of confusion during debugging. Read this before touching it.
+---
 
-### Data model
-- A CRM contact (`contacts[]` entry) can be standalone OR have `people[]` sub-records (multi-person contacts, e.g. spouses sharing a household).
-- Provider linkage fields exist BOTH on the top-level contact AND on each sub-person:
-  - `syncId` — the provider's contact id (e.g. Gmail `people/c12345`)
-  - `resourceName` — Google People API resource name (`people/...`)
-  - `syncSource` — original provider record snapshot
-- Dedup must check ALL of: `syncId`, `resourceName`, `email`, `phone1`, `phone2`, walking sub-people too.
+## SQL Schema Standards (apply to every migration — no exceptions)
 
-### Sync states
-- **`syncList`** (in-memory) — visible cards in the Synced column. Filtered subset of `allSyncRef.current`.
-- **`allSyncRef.current`** — full pulled batch from provider, before display filtering.
-- **`syncDismissed`** (localStorage) — set of provider ids the user has imported or explicitly dismissed. Persists across reloads.
-- **Auto-pull** — periodic `doSyncContacts()` while tab is visible (~14 min interval). `lastPulledRef` guards the interval.
-- **Auto-push** — debounced push of CRM changes back to the provider. Runs `flattenPeopleForPush` so sub-people get their own provider records.
+- Primary keys: `uuid NOT NULL DEFAULT gen_random_uuid()`
+- Timestamps: `timestamptz` always — never bare `timestamp`
+- Every table: `created_at timestamptz NOT NULL DEFAULT now()`
+- Every mutable table: `updated_at timestamptz NOT NULL DEFAULT now()` + `set_updated_at` trigger
+- Multi-tenancy: `org_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE`
+- Soft deletes: `deleted_at timestamptz` (nullable) — never a boolean flag
+- Constraints named: `uq_<table>_<cols>`, `chk_<table>_<col>`, `fk_<table>_<ref>`
+- Index on every FK column: `CREATE INDEX idx_<table>_<col> ON <table>(<col>)`
+- Enums as `text` with `CHECK` constraint — avoids `ALTER TYPE` pain
+- Migration files: wrapped in `BEGIN; ... COMMIT;`, version inserted into `schema_migrations`
+- DDL: always `IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS` — safe to re-run
+- **Never create a new schema without Jeya's explicit approval**
 
-### Debug hooks
-`ContactsPage` exposes `window.__contacts` (live React state) and `window.__syncList` (returns `contactsRef.current`) for console inspection. There is also `[doSyncContacts] CALLED` and `[syncList changed]` logging — leave these in until sync is fully stable.
+---
 
-### Auth-failure mode
-If you see `withResourceName: 0` after imports, auto-push to the provider is silently failing (look for "Not authenticated with Gmail" errors in console). The contacts persist locally in CRM but never reach the provider. This is a real bug, not a sync-loop bug.
+## Hard Rules — Never Do These
+
+- **No schema changes without Jeya's approval** — even small column additions
+- **No design/style/color/spacing changes without Mike's approval**
+- **No legacy CRM integration** — `crm.leadmanagement` is reference only; all clients migrate to BWS
+- **No new Drizzle/Fastify DB queries** for data features — all new data endpoints go to .NET
+- **No silent fallbacks** — if session context or a required service is missing, return a clear 4xx with an actionable message. Never reroute silently.
+- **No quick fixes** — always understand root cause and implement the proper modern solution
+- **No hardcoded IPs or absolute API URLs** in fetch calls
+- **Never commit:** `.env.local`, `*.pfx`, `*.p12`, `docs/ssl_cert/`, `appsettings.Production.json` with real keys, `docs/team/migration-handoff.md` without separate review
+- **Never push or deploy** without confirming with Jeya first
+- **Never reset credentials** — always ask before changing any account credentials
+
+---
+
+## Commit Format
+
+```
+CLM-XXXXX: <ticket title> [+ additional notes if needed]
+```
+
+Every commit tied to a Jira ticket must start with the ticket ID. Commits without a ticket: plain descriptive message.
+
+---
+
+## Jira Workflow Rules
+
+1. Get Jeya's approval before starting any ticket
+2. Deep-analyze whether the ticket is still necessary before starting
+3. Always use the most modern approach — not legacy patterns
+4. Commit format: `CLM-XXXXX: title [notes]`
+5. After completion: two separate Jira comments — (1) what changed, (2) commit/PR link
+6. Move ticket to "Ready for Production" after both comments are posted
+7. Do Jira actions one-by-one with time intervals — never batch API calls
+
+---
+
+## PR Review Process
+
+Every PR from Mike or Alex follows the 13-step process at:
+`docs/process/pr-review-process.md`
+
+**First gate (Step 1):** `docs/PR/<number>.md` must exist on the branch before review begins. If missing, send the generation prompt and stop.
+
+---
+
+## Key Docs
+
+| Doc | Purpose |
+|-----|---------|
+| `docs/api/BACKEND_BRIEF.md` | Full API reference, nginx routing table, data ownership — read this every session |
+| `docs/process/pr-review-process.md` | 13-step mandatory PR review process |
+| `docs/process/backend-punchlist.md` | Outstanding backend gaps and completed items |
+| `docs/PR/<number>.md` | Per-PR backend notes (required before review) |
+
+---
+
+## Code Quality Standards
+
+- Think like a senior engineer at a top-tier company — always
+- No `as any` overuse (flag if > 3 in a new file)
+- No new files > 800 lines
+- No comments explaining WHAT — only WHY (hidden constraints, non-obvious invariants)
+- Typed enums over open strings; npm packages over CDN; proper imports over window globals
+- Fail loudly: 4xx errors with actionable messages at system boundaries (user input, external APIs)
+
+---
+
+*Last updated: 2026-06-25 — Jeya*
