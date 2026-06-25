@@ -9,7 +9,6 @@ import React, {
 } from "react";
 
 import {
-	Input,
 	Select,
 	SelectItem
 } from "@nextui-org/react";
@@ -19,17 +18,19 @@ import {
 } from "@/store/hooks";
 
 import {
-	Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button
+	ModalContent, ModalBody
 } from "@nextui-org/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-	faCaretDown, faClose, faComments
+	faClose, faComments
 } from "@fortawesome/free-solid-svg-icons";
 
 import { Data as IUserData } from "@/interfaces/global/IUserDetail";
 import { TicketConfiguration } from "@/interfaces/components/SupportService/IGetTicketsConfiguration";
 import { pushNotification } from "@/store/slices/NotificationsModule";
-import { baseSelectClassNames } from "@/components/primitives";
+import {
+	AppModal, ModalHeaderBar, ModalSaveFooter, MODAL_INPUT, MODAL_TEXTAREA, MODAL_SELECT
+} from "@/components/ui/modal";
 
 export type CreateTicketModalRefHandle = {
 	open: () => void;
@@ -38,15 +39,6 @@ export type CreateTicketModalRefHandle = {
 
 type ModalProps = {
 	isTicketCreated?: (_status: boolean) => void;
-};
-
-const selectClassNames = {
-	...baseSelectClassNames,
-	trigger: [
-		"h-9",
-		"min-h-9",
-		...baseSelectClassNames.trigger
-	]
 };
 
 const CreateTicketModal = forwardRef < CreateTicketModalRefHandle, ModalProps> (({ isTicketCreated }, ref) => {
@@ -203,31 +195,30 @@ const CreateTicketModal = forwardRef < CreateTicketModalRefHandle, ModalProps> (
 	return (
 
 		<>
-			<Modal
+			<AppModal
 				isDismissable={false}
 				isKeyboardDismissDisabled={true}
 				isOpen={isCreateTicketModal}
 				onOpenChange={setIsCreateTicketModal}
 				onClose={handleHideFileName}
-				className="absolute top-[30px] rounded w-[580px] max-w-[580px] my-0 sm:my-0"
-				classNames={{
-					closeButton: "text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75"
-				}}
+				baseClassName="w-[580px] max-w-[580px]"
 			>
 				<ModalContent>
 					{() => (
 						<>
 							<form
+								id="createTicketForm"
 								onSubmit={handleNewRequest}
 								ref={formRef}
+								className="flex flex-col min-h-0 flex-1 overflow-hidden"
 							>
-								<ModalHeader className="flex flex-col justify-center gap-1 bg-[#e7e7e8] text-sm font-bold h-[45px] text-[#5f5f5f] uppercase  px-[10px] py-[13px]">
-									<>
-										<span className=""><FontAwesomeIcon icon={faComments} className="mr-[5px]" />Support Request</span>
-									</>
-								</ModalHeader>
+								<ModalHeaderBar
+									icon={<FontAwesomeIcon icon={faComments} />}
+									title="Support Request"
+									onClose={handleHideFileName}
+								/>
 
-								<ModalBody className="gap-2 bg-[#f9f9f9] p-5">
+								<ModalBody className="bg-[var(--modal-body)] px-6 py-5 min-h-0 flex-1 overflow-y-auto">
 
 									<div className="w-full">
 										<Select
@@ -238,11 +229,7 @@ const CreateTicketModal = forwardRef < CreateTicketModalRefHandle, ModalProps> (
 											label="Product"
 											labelPlacement="outside"
 											placeholder=" "
-											radius="none"
-											selectorIcon={<FontAwesomeIcon icon={faCaretDown} style={{
-												width: "11px", height: "11px", top: "8px", right: "6px"
-											}} />}
-											classNames={selectClassNames}
+											classNames={MODAL_SELECT}
 											defaultSelectedKeys={["3"]}
 											onChange={(event) => {
 												{
@@ -256,8 +243,8 @@ const CreateTicketModal = forwardRef < CreateTicketModalRefHandle, ModalProps> (
 													key={prodType.Key}
 													hideSelectedIcon={true}
 													classNames={{
-														base: "rounded-none pl-[6px] pr-0 gap-0 data-[hover=true]:bg-[#1b75d0] data-[selectable=true]:focus:bg-[#1b75d0] data-[hover=true]:text-[#fff] data-[selectable=true]:focus:text-[#fff]",
-														title: "text-xs"
+														base: "rounded-[var(--radius-control)] pl-[6px] pr-0 gap-0 data-[hover=true]:bg-[var(--primary)] data-[selectable=true]:focus:bg-[var(--primary)] data-[hover=true]:text-[#fff] data-[selectable=true]:focus:text-[#fff]",
+														title: "text-[13px]"
 													}}
 												>
 													{prodType.Value}
@@ -275,7 +262,7 @@ const CreateTicketModal = forwardRef < CreateTicketModalRefHandle, ModalProps> (
 												type="text"
 												placeholder="Brief Summary"
 												name="requestTitle"
-												className="w-full h-[35px] min-h-[35px] border border-solid border-[#d7d7d7] &:focus:outline-none text-[#666] bg-[#fff] rounded-none text-xs placeholder:text-[#666] placeholder:font-normal pl-[4px] mt-[6px]"
+												className={`${MODAL_INPUT} mt-[6px]`}
 											/>
 										</div>
 									</div>
@@ -288,11 +275,7 @@ const CreateTicketModal = forwardRef < CreateTicketModalRefHandle, ModalProps> (
 											label="Request Type"
 											labelPlacement="outside"
 											placeholder=" "
-											radius="none"
-											selectorIcon={<FontAwesomeIcon icon={faCaretDown} style={{
-												width: "11px", height: "11px", top: "8px", right: "6px"
-											}} />}
-											classNames={selectClassNames}
+											classNames={MODAL_SELECT}
 											defaultSelectedKeys={["1"]}
 											onChange={(event) => {
 												{
@@ -306,8 +289,8 @@ const CreateTicketModal = forwardRef < CreateTicketModalRefHandle, ModalProps> (
 													key={ticketType.Key}
 													hideSelectedIcon={true}
 													classNames={{
-														base: "rounded-none pl-[6px] pr-0 gap-0 data-[hover=true]:bg-[#1b75d0] data-[selectable=true]:focus:bg-[#1b75d0] data-[hover=true]:text-[#fff] data-[selectable=true]:focus:text-[#fff]",
-														title: "text-xs"
+														base: "rounded-[var(--radius-control)] pl-[6px] pr-0 gap-0 data-[hover=true]:bg-[var(--primary)] data-[selectable=true]:focus:bg-[var(--primary)] data-[hover=true]:text-[#fff] data-[selectable=true]:focus:text-[#fff]",
+														title: "text-[13px]"
 													}}
 												>
 													{ticketType.Value}
@@ -318,7 +301,7 @@ const CreateTicketModal = forwardRef < CreateTicketModalRefHandle, ModalProps> (
 									<div className="flex justify-between items-baseline">
 										<label className="text-[#5f5f5f] group-data-[filled=true]:text-[#5f5f5f] text-[11px] font-normal ">*Description</label>
 										<label>
-											<Input
+											<input
 												id="fileInput"
 												className="js-select-image hidden"
 												multiple
@@ -329,7 +312,7 @@ const CreateTicketModal = forwardRef < CreateTicketModalRefHandle, ModalProps> (
 											/>
 											{!uploadImg.fileName && (
 												<span
-													className="text-[#000c5b] text-xs cursor-pointer hover:text-[#5a6573]"
+													className="text-[var(--primary)] text-xs cursor-pointer hover:text-[#5a6573]"
 													onClick={handleUploadImage}
 												>Attach File +</span>
 											)}
@@ -354,23 +337,16 @@ const CreateTicketModal = forwardRef < CreateTicketModalRefHandle, ModalProps> (
 											ref={descriptionRef}
 											name="description"
 											placeholder=" "
-											className="w-full rounded-none border border-solid border-[#d7d7d7] text-xs text-[#666] font-normal h-[80px] min-h-[80px] max-h-[300px] px-2 resize-y leading-9"
+											className={`${MODAL_TEXTAREA} h-[80px] min-h-[80px] max-h-[300px] resize-y`}
 										></textarea>
 									</div>
 								</ModalBody>
-								<ModalFooter className="bg-[#ccc] h-11 justify-center py-2.5">
-									<Button color="primary"
-										type="submit"
-										className="rounded-sm bg-[#000c5b] hover:bg-[#000c5b] data-[hover=true]:bg-[#000c5b] data-[hover=true]:opacity-100 text-center min-w-[92px] h-[24px] text-[10px] font-semibold uppercase tracking-widest"
-									>
-										SUBMIT
-									</Button>
-								</ModalFooter>
+								<ModalSaveFooter formId="createTicketForm" label="Submit" />
 							</form>
 						</>
 					)}
 				</ModalContent>
-			</Modal>
+			</AppModal>
 		</>
 	);
 

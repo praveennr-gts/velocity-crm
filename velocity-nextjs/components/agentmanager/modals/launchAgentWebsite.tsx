@@ -7,11 +7,14 @@ import React, {
 import { useAppStore } from "@/store/hooks";
 
 import {
-	Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button 
+	ModalContent, ModalBody, Button
 } from "@nextui-org/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faRocket } from "@fortawesome/free-solid-svg-icons";
 
+import {
+	AppModal, ModalHeaderBar 
+} from "@/components/ui/modal";
 import StripeSubscriptionRender, { usePurchasePlanModal } from "@/components/stripe-subscription/render";
 import { pushNotification } from "@/store/slices/NotificationsModule";
 
@@ -386,64 +389,54 @@ const LaunchAgentWebsiteModal = forwardRef<LaunchAgentWebsiteModalRefHandle, Pro
 
 	return (
 		<>
-			<Modal
+			<AppModal
 				isDismissable={false}
 				isKeyboardDismissDisabled={true}
 				isOpen={launchModalOpen}
 				onOpenChange={setLaunchModalOpen}
-				placement="top"
-				className="absolute top-0 rounded w-[722px] max-w-[722px] border border-solid border-[#6e7073] p-0 sm:mt-4"
-				classNames={{
-					base: "m-0 h-full",
-					wrapper: "items-start overflow-hidden",
-					closeButton: "hidden"
-				}}
+				onClose={handleCloseLaunchModal}
+				baseClassName="w-[722px] max-w-[722px]"
 			>
 				<ModalContent>
-					{() => (
+					{onClose => (
 						<>
-							<form 
-								className="flex flex-col h-full"
-							>
-								<ModalHeader className="relative flex items-center justify-between rounded rounded-b-none bg-black text-sm font-bold h-14 border-b-1 border-b-[#6e7073] px-[10px] py-[13px]">
-									<div className="text-white uppercase flex items-center gap-1">
-										<FontAwesomeIcon icon={faRocket} fontSize={18} style={{
-											transform: "rotate(-45deg)", color: "#92a1c1"
-										}} /> Agent Website
-									</div>
-									
-									<div className="absolute left-1/2 -translate-x-1/2 text-white uppercase text-center">
-										{agentData.AgentName}
-									</div>
+							<div className="flex flex-col min-h-0 flex-1 overflow-hidden">
+								<ModalHeaderBar
+									icon={<FontAwesomeIcon icon={faRocket} style={{
+										transform: "rotate(-45deg)"
+									}} />}
+									title="Agent Website"
+									subtitle={agentData.AgentName}
+									onClose={onClose}
+								/>
 
-									<div>
-										{previewHtml && (
-											<>
-												<Button 
-													type="button"
-													className="rounded-sm mr-2 border border-[#91a1c1] bg-black hover:bg-[#91A1C1] text-[#91A1C1] hover:text-white min-w-[83px] h-7 text-[10px] font-bold uppercase"
-													onClick={() => {
-														setLaunchModalOpen(false);
-														editAgentWebsiteRef.current?.open(agentData);
-													}}
-												>
-													Edit
-												</Button>
+								{previewHtml && (
+									<div className="flex items-center justify-end gap-2 bg-[var(--modal-card-header)] border-b border-[var(--border)] px-[18px] py-2">
+										<Button
+											type="button"
+											disableRipple
+											className="rounded-[var(--radius-control)] border border-[var(--primary)] bg-white text-[var(--primary)] hover:!bg-[var(--primary)] hover:!text-white data-[hover=true]:!bg-[var(--primary)] data-[hover=true]:!text-white min-w-[83px] h-7 text-[10px] font-bold uppercase tracking-[.04em] transition-colors"
+											onClick={() => {
+												setLaunchModalOpen(false);
+												editAgentWebsiteRef.current?.open(agentData);
+											}}
+										>
+											Edit
+										</Button>
 
-												<Button 
-													type="button"
-													className="rounded-sm bg-[#fec90d] hover:bg-[#fec90d] data-[hover=true]:bg-[#fec90d] data-[hover=true]:opacity-100 text-[#000c5b] min-w-[83px] h-7 text-[10px] font-bold uppercase"
-													onClick={() => openPurchasePlanModal(defaultParams, false)}
-												>
-													Launch
-												</Button>
-											</>
-										)}
+										<Button
+											type="button"
+											disableRipple
+											className="rounded-[var(--radius-control)] bg-[var(--primary)] hover:!bg-[var(--primary-hover)] data-[hover=true]:!bg-[var(--primary-hover)] data-[hover=true]:opacity-100 text-white min-w-[83px] h-7 text-[10px] font-bold uppercase tracking-[.04em] transition-colors"
+											onClick={() => openPurchasePlanModal(defaultParams, false)}
+										>
+											Launch
+										</Button>
 									</div>
-								</ModalHeader>
-						
+								)}
+
 								<ModalBody
-									className="bg-[#ccc] p-0 flex-grow overflow-hidden w-[722px] max-w-[722px]"
+									className="bg-[#ccc] p-0 min-h-0 flex-1 overflow-hidden w-[722px] max-w-[722px]"
 								>
 									{previewHtml ? (
 										<>
@@ -459,29 +452,28 @@ const LaunchAgentWebsiteModal = forwardRef<LaunchAgentWebsiteModalRefHandle, Pro
 												/>
 											</div>
 										</>
-									) : 
+									) :
 										(
 											<PreviewLoader />
 										)
 									}
 								</ModalBody>
 
-								<ModalFooter 
-									className="flex justify-center rounded rounded-t-none bg-black h-11 py-2.5 border-t-1 border-t-[#6e7073]"
-								>
-									<Button 
+								<div className="flex justify-center bg-[var(--modal-footer)] border-t border-[var(--border)] px-6 py-[14px]">
+									<Button
 										type="button"
-										className="rounded-sm bg-[#6e7073] hover:bg-[#6e7073] data-[hover=true]:bg-[#6e7073] data-[hover=true]:opacity-100 text-[#ffffff] text-center min-w-[90px] h-6 text-[10px] font-semibold uppercase tracking-widest"
+										disableRipple
+										className="h-[34px] min-w-[96px] px-7 rounded-[var(--radius-button)] border border-[var(--modal-btn-border)] bg-[var(--modal-btn-bg)] text-[var(--modal-btn-text)] text-[11px] font-semibold uppercase tracking-[.04em] transition-colors hover:!bg-[var(--primary)] hover:!text-white hover:!border-[var(--primary)] data-[hover=true]:!bg-[var(--primary)] data-[hover=true]:!text-white data-[hover=true]:!border-[var(--primary)]"
 										onClick={handleCloseLaunchModal}
 									>
 										Close
 									</Button>
-								</ModalFooter>
-							</form>
+								</div>
+							</div>
 						</>
 					)}
 				</ModalContent>
-			</Modal>
+			</AppModal>
 			
 			<EditAgentWebsiteModal
 				ref={editAgentWebsiteRef}

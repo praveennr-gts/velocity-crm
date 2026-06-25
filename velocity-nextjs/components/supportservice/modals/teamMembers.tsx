@@ -8,7 +8,7 @@ import {
 } from "@nextui-org/react";
 
 import {
-	Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button
+	ModalContent, ModalBody, Button
 } from "@nextui-org/react";
 import {
 	parseDate, getLocalTimeZone, today
@@ -24,6 +24,9 @@ import {
 
 import { RoundRobinUser } from "@/interfaces/components/SupportService/IGetRoundRobinUsers";
 import { ISupportMemberList } from "@/interfaces/components/SupportService/IGetSupportMembers";
+import {
+	AppModal, ModalHeaderBar, ModalSaveFooter
+} from "@/components/ui/modal";
 
 export default function TeamMembersModal({
 	GetRoundRobinUsersData
@@ -423,32 +426,31 @@ export default function TeamMembersModal({
 				<FontAwesomeIcon icon={faUserGroup} color="#fff" style={{ fontSize: "14px" }} />
 			</Button>
 
-			<Modal
+			<AppModal
 				isDismissable={false}
 				isKeyboardDismissDisabled={true}
 				isOpen={isModalOpen}
 				onOpenChange={setIsModalOpen}
 				onClose={handleCloseModal}
-				className="absolute top-0 rounded w-[325px] overflow-y-visible"
-				classNames={{
-					closeButton: "text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75"
-				}}
+				baseClassName="w-[325px] max-w-[325px]"
 			>
 				<ModalContent>
 					{() => (
 						<>
 							<form
+								id="teamMembersForm"
 								onSubmit={submitRoundRobinUsers}
+								className="flex flex-col min-h-0 flex-1 overflow-hidden"
 							>
-								<ModalHeader className="flex flex-col justify-center gap-1 bg-[#e7e7e8] text-sm font-bold h-[45px] text-[#5f5f5f]  px-[10px] py-[13px]">
-									<>
-										<span className=""><FontAwesomeIcon icon={faComments} className="mr-[5px]" /> TEAM MEMBERS</span>
-									</>
-								</ModalHeader>
+								<ModalHeaderBar
+									icon={<FontAwesomeIcon icon={faComments} />}
+									title="Team Members"
+									onClose={handleCloseModal}
+								/>
 
-								<ModalBody className="bg-[#f9f9f9] p-5">
+								<ModalBody className="bg-[var(--modal-body)] px-6 py-5 min-h-0 flex-1 overflow-y-auto">
 									<div className="w-full mb-[15px]">
-										<ul className="border border-solid border-[#e8e8e8] bg-[#f9f9f9] mb-[10px]">
+										<ul className="border border-solid border-[var(--border)] bg-[var(--modal-body)] mb-[10px]">
 											<li className="p-[10px] h-[55px]">
 												<div className="relative ">
 													<Input
@@ -457,30 +459,31 @@ export default function TeamMembersModal({
 															label: "text-black/50 dark:text-white/90",
 															input: [
 																"bg-[#fff]",
-																"rounded-none",
-																"text-[#666666]",
-																"placeholder:text-[#666666]",
-																"placeholder:text-[12px]",
+																"rounded-[6px]",
+																"text-[13px]",
+																"text-[#555]",
+																"placeholder:text-[var(--placeholder)]",
 																"data-[focus=true]:bg-[#fff]"
 															],
-															innerWrapper: "bg-[#fff] rounded-none",
+															innerWrapper: "bg-[#fff] rounded-[6px]",
 															inputWrapper: [
-																"border-[#d7d7d7]",
-																"text-[#666666]",
+																"border-[var(--border)]",
+																"text-[#555]",
 																"bg-[#fff]",
 																"hover:bg-[#fff]",
 																"data-[focus=true]:bg-[#fff]",
+																"data-[focus=true]:border-[var(--primary)]",
 																"group-data-[focus=true]:bg-[#fff]",
 																"data-[hover=true]:bg-[#fff]",
-																"rounded-none",
+																"rounded-[6px]",
 																"border border-solid",
 																"px-2",
 																"w-full",
-																"h-[35px]",
-																"min-h-[35px]"
+																"h-[36px]",
+																"min-h-[36px]"
 															]
 														}}
-														startContent={<FontAwesomeIcon icon={faSearch} color="#707070" size="xs" />}
+														startContent={<FontAwesomeIcon icon={faSearch} color="#b2b2b2" size="xs" />}
 														onChange={suggestMembers}
 														onBlur={handleInputBlur}
 													/>
@@ -488,11 +491,11 @@ export default function TeamMembersModal({
 												<div className="relative z-10 block" >
 													<ul
 														style={{ display: showSuggestions ? "block" : "none" }}
-														className="w-full absolute border border-solid border-[#e8e8e8] bg-[#ffffff] max-h-[350px] overflow-y-auto">
-														<li className="bg-[#e8e8e8] text-[#54565a] text-[11px] font-semibold uppercase px-3 leading-9">{supportMembers.length > 0 ? "Support Members" : "Nothing Found"}</li>
+														className="w-full absolute border border-solid border-[var(--border)] bg-[#ffffff] max-h-[350px] overflow-y-auto">
+														<li className="bg-[var(--modal-card-header)] text-[#54565a] text-[11px] font-semibold uppercase px-3 leading-9">{supportMembers.length > 0 ? "Support Members" : "Nothing Found"}</li>
 														{supportMembers.map((member: { IdAppUser: number, Username: string; }) => (
 															<li key={member.IdAppUser}
-																className="text-[#6e7073] text-xs leading-8 min-h-[32px] px-[10px] border-b border-[e8e8e8] cursor-pointer hover:bg-[#eef2f8]">
+																className="text-[#6e7073] text-xs leading-8 min-h-[32px] px-[10px] border-b border-[var(--border)] cursor-pointer hover:bg-[#eef2f8]">
 																<span onClick={addSupportMember} data-id={member.IdAppUser} data-name={member.Username}>
 																	{member.Username}
 																</span>
@@ -505,7 +508,7 @@ export default function TeamMembersModal({
 												<>
 													{RoundRobinUsers.map((member: { IdAppUser: number, Username: string, IsAvailable: boolean; }, index: any) => (
 														<li key={member.IdAppUser}
-															className="text-[#58585a] border-t border-solid border-[#e8e8e8] p-[10px] relative"
+															className="text-[#58585a] border-t border-solid border-[var(--border)] p-[10px] relative"
 															draggable="true"
 															onDragStart={e => handleDragStart(e, index)}
 															onDragEnter={e => handleDragEnter(e, index)}
@@ -557,7 +560,7 @@ export default function TeamMembersModal({
 																				value={allValues.CalendarFrom ? parseDate(allValues.CalendarFrom) as any : null}
 																				onChange={startDateHandler}
 																				dateInputClassNames={{
-																					base: "bg-[#ffffff] border border-solid border-[#d7d7d7] rounded-sm h-[35px] p-0", // w-[100px]",
+																					base: "bg-[#ffffff] border border-solid border-[var(--border)] rounded-[6px] h-[35px] p-0", // w-[100px]",
 																					inputWrapper: [
 																						// "p-0",
 																						// "bg-[#ffffff]",
@@ -591,7 +594,7 @@ export default function TeamMembersModal({
 																				className="max-w-[130px]"
 																				aria-label="End Date"
 																				dateInputClassNames={{
-																					base: "bg-[#ffffff] border border-solid border-[#d7d7d7] rounded-sm h-[35px] p-0", // w-[90px]",
+																					base: "bg-[#ffffff] border border-solid border-[var(--border)] rounded-[6px] h-[35px] p-0", // w-[90px]",
 																					inputWrapper: [
 																						"px-1.5",
 																						"pr-2",
@@ -636,7 +639,7 @@ export default function TeamMembersModal({
 												</>
 												:
 												<>
-													<li className="text-xs text-[#58585a] border-t border-solid border-[#e8e8e8] p-[10px] relative">
+													<li className="text-xs text-[#58585a] border-t border-solid border-[var(--border)] p-[10px] relative">
 														No records found.
 													</li>
 												</>
@@ -645,18 +648,12 @@ export default function TeamMembersModal({
 									</div>
 								</ModalBody>
 
-								<ModalFooter className="bg-[#ccc] h-11 justify-center py-2.5">
-									<Button color="primary"
-										type="submit"
-										className="min-w-92 h-6 text-xs rounded-sm bg-[#000c5b]">
-										Save
-									</Button>
-								</ModalFooter>
+								<ModalSaveFooter formId="teamMembersForm" label="Save" />
 							</form>
 						</>
 					)}
 				</ModalContent>
-			</Modal>
+			</AppModal>
 		</>
 	);
 }

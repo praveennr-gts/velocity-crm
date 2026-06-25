@@ -6,33 +6,31 @@ import React, {
 import {
 	Input,
 	Select,
-	SelectItem
+	SelectItem,
+	ModalContent, ModalBody
 } from "@nextui-org/react";
 
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { 
-	faCaretDown, faComments
+import {
+	faComments
 } from "@fortawesome/free-solid-svg-icons";
 import {
-	Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button
-} from "@nextui-org/react";
-import {
-	useAppSelector 
+	useAppSelector
 } from "@/store/hooks";
 import { isUserAuthorized } from "@/misc/helpers/Helper.UserAccess";
 
 import { Data as IContextData } from "@/interfaces/global/IUserContext";
 import { Data as IUserData } from "@/interfaces/global/IUserDetail";
 import {
-	IMyTicketsData, TicketInfo 
+	IMyTicketsData, TicketInfo
 } from "@/interfaces/components/SupportService/IGetTickets";
 import { TicketConfiguration } from "@/interfaces/components/SupportService/IGetTicketsConfiguration";
 import { ISupportMemberList } from "@/interfaces/components/SupportService/IGetSupportMembers";
 import { ISSLStatusData } from "@/interfaces/components/SupportService/IGetSSLStatus";
 
 import {
-	baseInputClassNames, baseSelectClassNames
-} from "@/components/primitives";
+	AppModal, ModalHeaderBar, ModalSaveFooter, MODAL_SELECT
+} from "@/components/ui/modal";
 
 export type EditTicketModalRefHandle = {
 	open: (_idTicket: number) => void;
@@ -43,28 +41,45 @@ type ModalProps = {
 	isTicketUpdated: (_status: boolean) => void;
 };
 
+const MODAL_LABEL =
+	"text-[11px] font-semibold uppercase tracking-[.5px] text-[var(--text-label)] group-data-[filled=true]:text-[var(--text-label)]";
+
 const inputClassNames = {
-	...baseInputClassNames,
-	label: "text-[#5f5f5f] group-data-[filled=true]:text-[#5f5f5f] text-[11px] font-normal",
+	label: MODAL_LABEL,
 	input: [
-		"group-data-[has-value=true]:text-[#666]",
-		...baseInputClassNames.input
+		"bg-[#fff]",
+		"text-[13px]",
+		"text-[var(--text-input)]",
+		"group-data-[has-value=true]:text-[var(--text-input)]",
+		"font-normal",
+		"placeholder:text-[var(--placeholder)]",
+		"placeholder:font-normal",
+		"placeholder:text-[13px]"
 	],
 	inputWrapper: [
 		"w-full",
 		"h-9",
 		"min-h-9",
-		...baseInputClassNames.inputWrapper
+		"rounded-[6px]",
+		"border border-solid border-[#d4d4e8]",
+		"bg-[#fff]",
+		"hover:bg-[#fff]",
+		"data-[hover=true]:bg-[#fff]",
+		"data-[focus=true]:bg-[#fff]",
+		"data-[focus=true]:border-[var(--primary)]",
+		"group-data-[focus=true]:bg-[#fff]"
 	]
 };
 
 const selectClassNames = {
-	...baseSelectClassNames,
-	trigger: [
-		"h-9",
-		"min-h-9",
-		...baseSelectClassNames.trigger
-	]
+	...MODAL_SELECT,
+	label: MODAL_LABEL,
+	trigger: `${MODAL_SELECT.trigger} h-9 min-h-9`
+};
+
+const selectItemClassNames = {
+	base: "rounded-[var(--radius-control)] pl-[6px] pr-0 gap-0 data-[hover=true]:bg-[var(--primary)] data-[selectable=true]:focus:bg-[var(--primary)] data-[hover=true]:text-[#fff] data-[selectable=true]:focus:text-[#fff]",
+	title: "text-[13px]"
 };
 
 const EditTicketModal = forwardRef<EditTicketModalRefHandle, ModalProps>(({ isTicketUpdated }, ref) => {
@@ -231,34 +246,33 @@ const EditTicketModal = forwardRef<EditTicketModalRefHandle, ModalProps>(({ isTi
 
 	return (
 		<>
-			<Modal
+			<AppModal
 				isDismissable={false}
 				isKeyboardDismissDisabled={true}
 				isOpen={isEditTicketModal}
 				onOpenChange={setIsEditTicketModal}
-				className="absolute top-[30px] rounded w-[600px] max-w-[600px] my-0 sm:my-0"
-				classNames={{
-					closeButton:"text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75"
-				}}
+				baseClassName="w-[600px] max-w-[600px]"
 			>
 				<ModalContent>
-					{() => (
+					{onClose => (
 						<>
-							<form 
+							<form
+								id="editTicketForm"
 								onSubmit={updateTicketHandler}
 								ref={editTicketFormRef}
+								className="flex flex-col min-h-0 flex-1 overflow-hidden"
 							>
-								<ModalHeader className="flex flex-col justify-center gap-1 bg-[#e7e7e8] text-sm font-bold h-[45px] text-[#5f5f5f]  px-[10px] py-[13px]">
-									<>
-										<span className=""><FontAwesomeIcon icon={faComments} className="mr-[5px]" />EDIT REQUEST #{editTicketId}</span>
-									</>
-								</ModalHeader>
-                        
-								<ModalBody className="bg-[#f9f9f9] p-5">
+								<ModalHeaderBar
+									icon={<FontAwesomeIcon icon={faComments} />}
+									title={`Edit Request #${editTicketId}`}
+									onClose={onClose}
+								/>
+
+								<ModalBody className="bg-[var(--modal-body)] min-h-0 flex-1 overflow-y-auto px-6 py-5">
 
 									<div className="w-full mb-2">
 										<Select
-											isRequired												
+											isRequired
 											ref={productTypeRef}
 											variant="bordered"
 											label="Product"
@@ -266,21 +280,15 @@ const EditTicketModal = forwardRef<EditTicketModalRefHandle, ModalProps>(({ isTi
 											placeholder=" "
 											radius="none"
 											name="productType"
-											selectorIcon={<FontAwesomeIcon icon={faCaretDown} style={{
-												width: "11px", height: "11px", top: "10px", right: "6px"
-											}}/>}
 											classNames={selectClassNames}
 											defaultSelectedKeys={[allValues.productType]}
 											onChange={inputsChangeHandler}
 										>
 											{ticketConfiguration?.ProductTypes.map((productType: any) => (
-												<SelectItem 
+												<SelectItem
 													key={productType.Key}
 													hideSelectedIcon={true}
-													classNames={{
-														base:"rounded-none pl-[6px] pr-0 gap-0 data-[hover=true]:bg-[#1b75d0] data-[selectable=true]:focus:bg-[#1b75d0] data-[hover=true]:text-[#fff] data-[selectable=true]:focus:text-[#fff]",
-														title: "text-xs"
-													}}
+													classNames={selectItemClassNames}
 												>
 													{productType.Value}
 												</SelectItem>
@@ -293,7 +301,7 @@ const EditTicketModal = forwardRef<EditTicketModalRefHandle, ModalProps>(({ isTi
 											isRequired
 											ref={requestTitleRef}
 											key="title"
-											label="Request Title"                                    
+											label="Request Title"
 											type="text"
 											placeholder="Brief Summary"
 											name="requestTitle"
@@ -301,7 +309,7 @@ const EditTicketModal = forwardRef<EditTicketModalRefHandle, ModalProps>(({ isTi
 											labelPlacement="outside"
 											classNames={{
 												...inputClassNames,
-												label: `${inputClassNames.label} before:content-['*'] before:text-[#666] after:content-['']`
+												label: `${inputClassNames.label} before:content-['*'] before:text-[var(--danger)] after:content-['']`
 											}}
 											onChange={inputsChangeHandler}
 										/>
@@ -309,7 +317,7 @@ const EditTicketModal = forwardRef<EditTicketModalRefHandle, ModalProps>(({ isTi
                             
 									<div className="w-full mb-2">
 										<Select
-											isRequired												
+											isRequired
 											ref={ticketTypeRef}
 											variant="bordered"
 											label="Request Type"
@@ -317,9 +325,6 @@ const EditTicketModal = forwardRef<EditTicketModalRefHandle, ModalProps>(({ isTi
 											placeholder=" "
 											radius="none"
 											name="ticketType"
-											selectorIcon={<FontAwesomeIcon icon={faCaretDown} style={{
-												width: "11px", height: "11px", top: "10px", right: "6px"
-											}}/>}
 											classNames={selectClassNames}
 											defaultSelectedKeys={[allValues.ticketType]}
 											onChange={inputsChangeHandler}
@@ -328,10 +333,7 @@ const EditTicketModal = forwardRef<EditTicketModalRefHandle, ModalProps>(({ isTi
 												<SelectItem
 													key={ticketType.Key}
 													hideSelectedIcon={true}
-													classNames={{
-														base:"rounded-none pl-[6px] pr-0 gap-0 data-[hover=true]:bg-[#1b75d0] data-[selectable=true]:focus:bg-[#1b75d0] data-[hover=true]:text-[#fff] data-[selectable=true]:focus:text-[#fff]",
-														title: "text-xs"
-													}}
+													classNames={selectItemClassNames}
 												>
 													{ticketType.Value}
 												</SelectItem>
@@ -349,25 +351,19 @@ const EditTicketModal = forwardRef<EditTicketModalRefHandle, ModalProps>(({ isTi
 												placeholder=" "
 												radius="none"
 												name="sslTicketStatusTypes"
-												selectorIcon={<FontAwesomeIcon icon={faCaretDown} style={{
-													width: "11px", height: "11px", top: "10px", right: "6px"
-												}}/>}
 												classNames={selectClassNames}
 												defaultSelectedKeys={[allValues.sslTicketStatusTypes]}
 												onChange={inputsChangeHandler}
 											>
 												{SSLStatusList.map((data: { IdSSLTicketStatusType: number, Name: string; }) => (
-													<SelectItem 
+													<SelectItem
 														key={data.IdSSLTicketStatusType}
 														hideSelectedIcon={true}
-														classNames={{
-															base:"rounded-none pl-[6px] pr-0 gap-0 data-[hover=true]:bg-[#1b75d0] data-[selectable=true]:focus:bg-[#1b75d0] data-[hover=true]:text-[#fff] data-[selectable=true]:focus:text-[#fff]",
-															title: "text-xs"
-														}}
+														classNames={selectItemClassNames}
 													>
 														{data.Name}
 													</SelectItem>
-												))} 
+												))}
 											</Select>
 										</div>
 									)}
@@ -376,7 +372,7 @@ const EditTicketModal = forwardRef<EditTicketModalRefHandle, ModalProps>(({ isTi
 										<Input
 											ref={costRef}
 											key="cost"
-											label="Cost"                                    
+											label="Cost"
 											type="text"
 											name="cost"
 											value={allValues.cost}
@@ -395,9 +391,6 @@ const EditTicketModal = forwardRef<EditTicketModalRefHandle, ModalProps>(({ isTi
 											placeholder=" "
 											name="costType"
 											radius="none"
-											selectorIcon={<FontAwesomeIcon icon={faCaretDown} style={{
-												width: "11px", height: "11px", top: "10px", right: "6px"
-											}}/>}
 											classNames={selectClassNames}
 											defaultSelectedKeys={[allValues.costType]}
 											onChange={inputsChangeHandler}
@@ -406,10 +399,7 @@ const EditTicketModal = forwardRef<EditTicketModalRefHandle, ModalProps>(({ isTi
 												<SelectItem
 													key={costType.Key}
 													hideSelectedIcon={true}
-													classNames={{
-														base:"rounded-none pl-[6px] pr-0 gap-0 data-[hover=true]:bg-[#1b75d0] data-[selectable=true]:focus:bg-[#1b75d0] data-[hover=true]:text-[#fff] data-[selectable=true]:focus:text-[#fff]",
-														title: "text-xs"
-													}}
+													classNames={selectItemClassNames}
 												>
 													{costType.Value}
 												</SelectItem>
@@ -428,9 +418,6 @@ const EditTicketModal = forwardRef<EditTicketModalRefHandle, ModalProps>(({ isTi
 													name="gtsAssignee"
 													label="GTS Assignee"
 													labelPlacement="outside"
-													selectorIcon={<FontAwesomeIcon icon={faCaretDown} style={{
-														width: "11px", height: "11px", top: "10px", right: "6px"
-													}}/>}
 													classNames={selectClassNames}
 													defaultSelectedKeys={[allValues.gtsAssignee]}
 													onChange={inputsChangeHandler}
@@ -439,10 +426,7 @@ const EditTicketModal = forwardRef<EditTicketModalRefHandle, ModalProps>(({ isTi
 														<SelectItem
 															key={member.IdAppUser}
 															hideSelectedIcon={true}
-															classNames={{
-																base:"rounded-none pl-[6px] pr-0 gap-0 data-[hover=true]:bg-[#1b75d0] data-[selectable=true]:focus:bg-[#1b75d0] data-[hover=true]:text-[#fff] data-[selectable=true]:focus:text-[#fff]",
-																title: "text-xs"
-															}}
+															classNames={selectItemClassNames}
 														>
 															{member.Username}
 														</SelectItem>
@@ -454,7 +438,7 @@ const EditTicketModal = forwardRef<EditTicketModalRefHandle, ModalProps>(({ isTi
 									)}
 
 									<div>
-										<label className="text-[#5f5f5f] text-xs">
+										<label className="text-[var(--text-input)] text-[13px]">
 											<input
 												ref={completedRef}
 												type="checkbox"
@@ -469,19 +453,12 @@ const EditTicketModal = forwardRef<EditTicketModalRefHandle, ModalProps>(({ isTi
 
 								</ModalBody>
 
-								<ModalFooter className="bg-[#ccc] h-11 justify-center py-2.5">
-									<Button color="primary" 
-										type="submit"
-										className="rounded-sm bg-[#000c5b] hover:bg-[#000c5b] data-[hover=true]:bg-[#000c5b] data-[hover=true]:opacity-100 text-[#ffffff] text-center min-w-[92px] h-[24px] text-[10px] font-semibold uppercase tracking-widest"
-									>
-                                Submit
-									</Button>
-								</ModalFooter>
+								<ModalSaveFooter formId="editTicketForm" label="Submit" />
 							</form>
 						</>
 					)}
 				</ModalContent>
-			</Modal>
+			</AppModal>
 		</>
 	);
 });

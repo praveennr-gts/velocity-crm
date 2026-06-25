@@ -25,16 +25,19 @@ import {
 } from "@/store/hooks";
 
 import {
-	Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button
+	ModalContent, ModalBody, ModalFooter, Button
 } from "@nextui-org/react";
 
 import { Data as IUserData } from "@/interfaces/global/IUserDetail";
 import {
-	clearTicketData, setTicketData 
+	clearTicketData, setTicketData
 } from "@/store/slices/SupportService/GetTicketState";
 import {
-	pushNotification 
+	pushNotification
 } from "@/store/slices/NotificationsModule";
+import {
+	AppModal, ModalHeaderBar, ConfirmBody, ConfirmFooter
+} from "@/components/ui/modal";
 
 export type OpenCommentsChatModalRefHandle = {
     open: (_idTicket: number) => void;
@@ -451,9 +454,7 @@ const OpenCommentsChatModal = forwardRef<OpenCommentsChatModalRefHandle, ModalPr
 		setCommentDeleteModal(false);
 	};
 
-	const confirmToDeleteComment = async (e: any) => {
-		e.preventDefault();
-
+	const confirmToDeleteComment = async () => {
 		const IdComment = parseInt(commentValues.commentId);
 		const IdTicket = idTicket.toString();
 
@@ -506,41 +507,31 @@ const OpenCommentsChatModal = forwardRef<OpenCommentsChatModalRefHandle, ModalPr
 	return (
 
 		<>
-			<Modal
+			<AppModal
 				isDismissable={false}
 				isKeyboardDismissDisabled={true}
 				isOpen={isOpenTicketModal}
 				onOpenChange={setIsOpenTicketModal}
 				onClose={handleCloseModal}
 				backdrop="transparent"
-				classNames={{
-					closeButton: "fixed top-1 right-0 z-10 font-bold text-[16px] text-[#ffffff] hover:text-[#5a6573] font-normal mt-[4px] data-[focus-visible=true]:outline-0 active:bg-transparent hover:bg-transparent"
-				}}
+				baseClassName="w-[500px] max-w-[500px]"
 			>
 				<ModalContent>
-					{() => (
+					{onClose => (
 						<>
-							<div className="flex flex-col fixed  rounded-none w-[500px] sm:mx-0 sm:my-0 top-0 right-0 bottom-0 bg-[#e8e8e8] border-l border-solid border-[#cccccc]">
-								<ModalHeader 
-									className="flex flex-col justify-center gap-1 bg-[#000c5b] border-0 border-transparent h-[50px] min-h-[50px] text-sm pl-[15px] pr-[25px]"
-								>
-									<>
-										<div className="flex justify-between items-center text-white">
-											{ modalData?.Ticket.map((ticket: any) => (
-												<>
-													<div className="font-bold">{ticket.Title}</div>
-													<div className="mr-[15px] font-normal text-xs">Request ID #{ticket.IdTicket}</div>
-												</>
-											))}
-										</div>
-									</>
-								</ModalHeader>
+							<div className="flex flex-col fixed rounded-none w-[500px] sm:mx-0 sm:my-0 top-0 right-0 bottom-0 bg-[var(--modal-body)] border-l border-solid border-[var(--border)]">
+								<ModalHeaderBar
+									icon={<FontAwesomeIcon icon={faFile} />}
+									title={modalData?.Ticket?.[0]?.Title || "Ticket"}
+									subtitle={modalData?.Ticket?.[0] ? `Request ID #${modalData.Ticket[0].IdTicket}` : undefined}
+									onClose={onClose}
+								/>
 
 								<div className="flex-grow"></div>
 
-								<ModalBody className="flex-auto justify-end p-0 overflow-y-auto">
-                            
-									<div className="bg-[#e8e8e8] p-[15px] pb-0 overflow-y-auto " ref={commentScrollRef}>
+								<ModalBody className="bg-[var(--modal-body)] flex-auto justify-end p-0 min-h-0 overflow-y-auto">
+
+									<div className="bg-[var(--modal-body)] p-[15px] pb-0 overflow-y-auto " ref={commentScrollRef}>
 										<div className="">
 											{ modalData?.Comments.map((comment: any) => (
 												<>
@@ -552,7 +543,7 @@ const OpenCommentsChatModal = forwardRef<OpenCommentsChatModalRefHandle, ModalPr
 														className={ idAppUser === comment.IdAppUser ? "flex mb-[15px] flex-row-reverse" : "flex mb-[15px]" }
 													>
 														{ idAppUser === comment.IdAppUser ? <div className="flex-row-reverse"></div> : processUserLogo(comment.IdAppUser) }
-                                                
+
 														<div className="flex-grow">
 															<div className="flex justify-between text-[10px]">
 																<div className="font-bold text-[#707070]">
@@ -561,7 +552,7 @@ const OpenCommentsChatModal = forwardRef<OpenCommentsChatModalRefHandle, ModalPr
 																		<div>
 																			{ comment.AttachedUrl && comment.AttachedName && (
 																				<a ref={commentFileUrlRef} href={comment.AttachedUrl} target="_blank" className="text-[#91a1c1]">
-																					<FontAwesomeIcon icon={faPaperclip} className="font-bold mr-[2px]" /> 
+																					<FontAwesomeIcon icon={faPaperclip} className="font-bold mr-[2px]" />
 																					<span ref={commentFileNameRef} className="font-normal">{comment.AttachedName}</span>
 																				</a>
 																			)}
@@ -590,7 +581,7 @@ const OpenCommentsChatModal = forwardRef<OpenCommentsChatModalRefHandle, ModalPr
 										</div>
 									</div>
 								</ModalBody>
-								<ModalFooter className="flex flex-col p-[15px] pb-0">
+								<ModalFooter className="bg-[var(--modal-footer)] border-t border-[var(--border)] flex flex-col p-[15px] pb-0">
 									<Textarea
 										ref={commentRef}
 										name="commentText"
@@ -603,15 +594,15 @@ const OpenCommentsChatModal = forwardRef<OpenCommentsChatModalRefHandle, ModalPr
 										radius="none"
 										minRows={10}
 										classNames={{
-											base: "w-full min-h-[76px] mb-[4px] mt-[20px] bg-[#ffffff] border border-solid border-[#cccccc] rounded-sm",
-											input: "resize-none text-xs text-[#858585]",
-											inputWrapper: "border-none data-[hover=true]:border-[#cccccc] group-data-[focus=true]:border-[#cccccc]"
+											base: "w-full min-h-[76px] mb-[4px] mt-[20px] bg-white border border-solid border-[var(--border)] rounded-[6px]",
+											input: "resize-none text-[13px] text-[var(--text-input)] placeholder:text-[var(--placeholder)]",
+											inputWrapper: "border-none data-[hover=true]:border-[var(--border)] group-data-[focus=true]:border-[var(--primary)]"
 										}}
 									/>
-									<div className="flex justify-between bg-[#e8e8e8] pt-0 pb-4">
-										<Button 
+									<div className="flex justify-between pt-0 pb-4">
+										<Button
 											onClick={submitCommentHandler}
-											className="rounded bg-[#000c5b] text-[#ffffff] text-center min-w-[92px] h-[26px] text-[10px] data-[hover=true]:bg-[#000528]"
+											className="rounded-[6px] bg-[var(--primary)] text-[#ffffff] text-center min-w-[92px] h-[26px] text-[10px] data-[hover=true]:bg-[var(--primary-hover)]"
 										>
                                     SUBMIT
 										</Button>
@@ -627,7 +618,7 @@ const OpenCommentsChatModal = forwardRef<OpenCommentsChatModalRefHandle, ModalPr
 											/>
 											{!commentValues.fileName && (
 												<span
-													className="rounded bg-[#92a1c1] text-[#ffffff] text-center min-w-[92px] h-[26px] text-[10px] data-[hover=true]:bg-[#000528] px-[16px] py-[7px] cursor-pointer hover:bg-[#7185af]"
+													className="rounded-[6px] bg-[#92a1c1] text-[#ffffff] text-center min-w-[92px] h-[26px] text-[10px] px-[16px] py-[7px] cursor-pointer hover:bg-[var(--primary)]"
 													onClick={handleUploadImage}
 												>
                                             ATTACH FILE
@@ -635,8 +626,8 @@ const OpenCommentsChatModal = forwardRef<OpenCommentsChatModalRefHandle, ModalPr
 											)}
 										</label>
 										{commentValues.fileName && (
-											<span className="text-xs text-[#707070]">{commentValues.fileName} 
-												<FontAwesomeIcon 
+											<span className="text-xs text-[#707070]">{commentValues.fileName}
+												<FontAwesomeIcon
 													icon={faClose}
 													color="#707070"
 													onClick={handleHideFileName}
@@ -652,57 +643,34 @@ const OpenCommentsChatModal = forwardRef<OpenCommentsChatModalRefHandle, ModalPr
 						</>
 					)}
 				</ModalContent>
-			</Modal>
+			</AppModal>
 
-			<Modal
+			<AppModal
 				isDismissable={false}
 				isKeyboardDismissDisabled={true}
 				isOpen={showCommentDeleteModal}
 				onOpenChange={setCommentDeleteModal}
-				className="rounded fixed top-0 w-[600px] max-w-[600px] sm:mx-0 sm:my-0"
-				classNames={{
-					closeButton:"text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75"
-				}}
+				onClose={closeDeleteCommentModal}
+				baseClassName="w-[600px] max-w-[600px]"
 			>
 				<ModalContent>
-					{() => (
+					{onClose => (
 						<>
-							<form>
-								<ModalHeader className="bg-[#e7e7e8] h-[45px] min-h-[45px] px-[10px] py-[13px]">
-									<>
-										<div className="text-[#5f5f5f] text-sm font-bold">
-											<FontAwesomeIcon icon={faFile} className="text-[#5f5f5f]"/> DELETE COMMENT
-										</div>
-									</>
-								</ModalHeader>
-                        
-								<ModalBody className="bg-[#f6f6f6] max-h-[calc(100vh - 150px)] p-[20px]">
-									<>
-										<p className="text-center text-xs text-[#707070] py-[30px]">
-                                    Are you sure you want to delete this comment?<br />
-                                    This action cannot be reverted!
-										</p>
-									</>
-								</ModalBody>
-								<ModalFooter className="flex bg-[#ccc] justify-center align-center py-[10px]">
-									<Button
-										onClick={closeDeleteCommentModal}
-										className="min-w-[62px] h-6 text-[10px] rounded-sm bg-[#000c5b] text-[#ffffff] font-bold px-[10px] py-[5px]"
-									>
-                                NO
-									</Button>
-									<Button
-										onClick={confirmToDeleteComment}
-										className="min-w-[62px] h-6 text-[10px] rounded-sm bg-[#c75353] text-[#ffffff] font-bold px-[10px] py-[5px]"
-									>
-                                YES
-									</Button>
-								</ModalFooter>
-							</form>
+							<ModalHeaderBar
+								tone="destructive"
+								icon={<FontAwesomeIcon icon={faFile} />}
+								title="Delete Comment"
+								onClose={onClose}
+							/>
+							<ConfirmBody message="Are you sure you want to delete this comment? This action cannot be reverted!" />
+							<ConfirmFooter
+								onNo={closeDeleteCommentModal}
+								onYes={confirmToDeleteComment}
+							/>
 						</>
 					)}
 				</ModalContent>
-			</Modal>
+			</AppModal>
 		</>
 	);
 });

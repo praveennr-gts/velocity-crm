@@ -60,13 +60,21 @@ export const flatTabStyles = {
 	panel: "p-0"
 };
 
+// Segmented tabs styled to match the contacts ActivityModal: full-width,
+// uppercase, active = indigo text on a light-indigo (#ede9fe) fill, inactive =
+// muted gray on #eceef2, with thin dividers and a bottom border.
 export const modalTabStyles = {
-	base: "bg-[#eee] px-4 pt-4 pb-0 ",
-	tabList: "gap-0 p-0 ",
-	tab: "[aria-selected=false]:border-b bg-[#fff] rounded-tr-lg rounded-tl-lg shadow-none transition-none border-t border-r border-l border-solid border-[#ccc] min-h-11",
-	tabContent: "text-[10px] font-bold text-[#58585a] group-data-[selected=true]:text-[#000c5b] rounded-none",
-	cursor: "rounded-tr-lg rounded-tl-lg group-data-[selected=true]:border-b-0 group-data-[selected=true]:bg-[#f9f9f9] ",
-	panel: "p-0"
+	// NOTE: the NextUI Tabs `base` slot wraps ONLY the [role=tablist] and is a
+	// flex sibling of `panel`. It must HUG the tab bar (flex-shrink-0) — giving
+	// it flex-1 made it compete with the panel and collapse to a ~21px sliver,
+	// clipping the tab bar (CLM-19695). The height-constrained parent + the
+	// `panel` slot (flex-1, overflow-y-auto) own the scroll region.
+	base: "w-full flex flex-col flex-shrink-0",
+	tabList: "w-full flex-shrink-0 gap-0 p-0 rounded-none bg-[#eceef2] border-b border-[#b0b8c4]",
+	tab: "flex-1 h-auto px-2 py-[13px] rounded-none border-r border-[#b0b8c4] last:border-r-0 data-[hover-unselected=true]:opacity-100",
+	tabContent: "text-[10px] font-semibold uppercase tracking-[.3px] text-[#94a3b8] group-data-[selected=true]:text-crm-primary group-data-[selected=true]:font-bold",
+	cursor: "rounded-none shadow-none bg-[#ede9fe]",
+	panel: "p-0 flex-1 min-h-0 overflow-y-auto"
 };
 
 export const NextUIInputStyles = {

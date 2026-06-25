@@ -5,27 +5,27 @@ import React, {
 } from "react";
 
 import {
-	Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button
+	ModalContent, ModalBody
 } from "@nextui-org/react";
 import {
 	Input
 } from "@nextui-org/react";
 
 import {
-	useAppSelector, useAppStore 
+	useAppSelector, useAppStore
 } from "@/store/hooks";
-import Image from "next/image";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-	faRemove, faSearch 
+	faRemove, faSearch, faDatabase
 } from "@fortawesome/free-solid-svg-icons";
 
 import { TrialInfo } from "@/interfaces/components/MlsIntegration/IGetBWSTrialInfo";
 import { pushNotification } from "@/store/slices/NotificationsModule";
-import Loader from "@/components/custom/loader/render";
-import imageProxyLoader from "@/src/utils/imageLoader";
 import { getLastUpdatedInfo } from "@/src/utils/client-side";
 import { AddMlsOfficeModalRefHandle } from "./addMLSOffice";
+import {
+	AppModal, ModalHeaderBar, ModalSaveFooter, MODAL_INPUT, MODAL_TEXTAREA, MODAL_SELECT_TRIGGER
+} from "@/components/ui/modal";
 
 export type AddMlsModalRefHandle = {
 	open: () => void;
@@ -384,16 +384,13 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 
 	return (
 		<>
-			<Modal
+			<AppModal
 				isDismissable={false}
 				isKeyboardDismissDisabled={true}
 				isOpen={isAddMLSOpen}
 				onOpenChange={setIsAddMLSModal}
 				onClose={() => setIsAddMLSModal(false)}
-				className="rounded w-[595px] max-w-[595px] overflow-y-visible"
-				classNames={{
-					closeButton:"text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75"
-				}}
+				baseClassName="w-[595px] max-w-[595px]"
 				onClick={() => {
 					setFilteredOptions([]);
 					setNoSearchData(false);
@@ -401,28 +398,21 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 				}}
 			>
 				<ModalContent>
-					{() => (
+					{onClose => (
 						<>
 							<form
+								id="addMlsForm"
 								onSubmit={handleSaveMLS}
+								className="flex flex-col min-h-0 flex-1 overflow-hidden"
 							>
-								<ModalHeader className="flex flex-col justify-center gap-1 bg-[#e7e7e8] text-sm font-bold h-[45px] px-[10px] py-[13px]">
-									<>
-										<div className="text-[#5f5f5f] uppercase inline-block">
-											<Image
-												loader={imageProxyLoader}
-												alt="Data Source"
-												src={"https://s3.amazonaws.com/gabriels-velocity.xcelerate-us/assets/Velocity/svg/icon-database-solid.svg"}
-												height={16}
-												width={18}
-												className={"w-[18px] h-[16px] mr-[4px] bg-no-repeat inline-block"}
-											/> Add Data Source
-										</div>
-									</>
-								</ModalHeader>
-						
-								<ModalBody className="bg-[#f9f9f9] pt-[10px] px-[5px] pb-[4px]" >
-									<div className="px-[15px]">
+								<ModalHeaderBar
+									icon={<FontAwesomeIcon icon={faDatabase} />}
+									title="Add Data Source"
+									onClose={onClose}
+								/>
+
+								<ModalBody className="bg-[var(--modal-body)] min-h-0 flex-1 overflow-y-auto px-6 py-5">
+									<div>
 										<div className="flex text-[11px] text-[#58585a] mb-[15px]">
 											Multiple Listing Services nationwide are integrated with Velocity, consistently updating listings and information. Search to find your MLS and select to add it as a data source for your website.
 										</div>
@@ -431,31 +421,32 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 												type="text"
 												placeholder="Enter MLS Name"
 												classNames={{
-													base: "border-[#d2d2d2]",
+													base: "border-[var(--border)]",
 													input: [
 														"bg-[#fff]",
-														"rounded-none",
-														"text-[#666]",
-														"group-data-[has-value=true]:text-[#666]",
+														"rounded-[6px]",
+														"text-[#555]",
+														"group-data-[has-value=true]:text-[#555]",
 														"font-normal",
-														"text-[11px]",
-														"placeholder:text-[#b2b2b2]",
+														"text-[13px]",
+														"placeholder:text-[var(--placeholder)]",
 														"placeholder:font-normal",
-														"placeholder:text-[11px]",
+														"placeholder:text-[13px]",
 														"data-[focus=true]:bg-[#fff]"
 													],
-													innerWrapper: "bg-[#fff] rounded-none",
+													innerWrapper: "bg-[#fff] rounded-[6px]",
 													inputWrapper: [
 														"w-full",
 														"h-[37px]",
 														"min-h-[37px]",
-														"border-[#d2d2d2]",
+														"border-[var(--border)]",
 														"bg-[#fff]",
 														"hover:bg-[#fff]",
 														"data-[focus=true]:bg-[#fff]",
+														"data-[focus=true]:border-[var(--primary)]",
 														"group-data-[focus=true]:bg-[#fff]",
 														"data-[hover=true]:bg-[#fff]",
-														"rounded-none",
+														"rounded-[6px]",
 														"border border-solid",
 														"px-2"
 													]
@@ -470,29 +461,29 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 												onValueChange={handleInputChange}
 												aria-label="Search MLS"
 											/>
-											{filteredOptions.length > 0 &&  
+											{filteredOptions.length > 0 &&
 												<div className="relative z-10">
 													<ul
-														className="absolute border border-solid border-[#68a6ce] bg-[#fff] w-full max-h-[215px] overflow-y-auto"
+														className="absolute border border-solid border-[var(--border)] bg-[#fff] w-full max-h-[215px] overflow-y-auto"
 													>
 														{filteredOptions.map((option: any) => (
 															<li
 																key={option.IdMls}
-																className="border border-solid border-[#d9d9d9] cursor-pointer py-0 px-[10px] text-xs leading-7"
+																className="border border-solid border-[var(--border)] cursor-pointer py-0 px-[10px] text-[13px] text-[#555] leading-7"
 																onClick={() => handleSelectOption(option)}
 															>
 																{option.Name}
 															</li>
-														))} 
+														))}
 													</ul>
 												</div>
-											} 
+											}
 											{ hasSearchData && (
 												<div className="relative z-10">
-													<ul className="absolute border border-solid border-[#68a6ce] bg-[#fff] w-full max-h-[215px] overflow-y-auto">
+													<ul className="absolute border border-solid border-[var(--border)] bg-[#fff] w-full max-h-[215px] overflow-y-auto">
 														<li
 															key="No Records"
-															className="border border-solid border-[#d9d9d9] cursor-pointer py-0 px-[10px] text-xs leading-7"
+															className="border border-solid border-[var(--border)] cursor-pointer py-0 px-[10px] text-[13px] text-[#555] leading-7"
 															onClick={ () => setNoSearchData(false) }
 														>Nothing found</li>
 													</ul>
@@ -508,56 +499,38 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 									</div>
 								</ModalBody>
 
-								<ModalFooter className="flex justify-center bg-[#ccc] h-[46px] py-[10px]">
-									<Button 
-										type="submit"
-										disabled={loaderIcon}
-										className="rounded-sm bg-[#000c5b] hover:bg-[#000c5b] data-[hover=true]:bg-[#000c5b] data-[hover=true]:opacity-100 text-[#ffffff] text-center min-w-[92px] h-[26px] text-[10px] font-semibold uppercase"
-									>
-										{ loaderIcon ? <Loader /> : "" } Save
-									</Button>
-								</ModalFooter>
+								<ModalSaveFooter formId="addMlsForm" isDisabled={loaderIcon} label="Save" />
 							</form>
 						</>
 					)}
 				</ModalContent>
-			</Modal>
+			</AppModal>
 
 
 			{ addNewMLSModal ? (
-				<Modal
+				<AppModal
 					isDismissable={false}
 					isKeyboardDismissDisabled={true}
 					isOpen={isAddNewMLSOpen}
 					onOpenChange={setIsAddNewMLSModal}
-					className="rounded w-[722px] max-w-[722px] overflow-y-visible"
-					classNames={{
-						closeButton:"text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75"
-					}}
+					baseClassName="w-[722px] max-w-[722px]"
 				>
 					<ModalContent>
-						{() => (
+						{onClose => (
 							<>
 								<form
+									id="addNewMlsForm"
 									onSubmit={handleSubmitMLS}
+									className="flex flex-col min-h-0 flex-1 overflow-hidden"
 								>
-									<ModalHeader className="flex flex-col justify-center gap-1 bg-[#e7e7e8] text-sm font-bold h-[45px] px-[10px] py-[13px] rounded-sm">
-										<>
-											<div className="text-[#5f5f5f] uppercase inline-block">
-												<Image
-													loader={imageProxyLoader}
-													alt="Data Source"
-													src={"https://s3.amazonaws.com/gabriels-velocity.xcelerate-us/assets/Velocity/svg/icon-database-solid.svg"}
-													height={16}
-													width={18}
-													className={"w-[18px] h-[16px] bg-no-repeat inline-block"}
-												/> Add New MLS
-											</div>
-										</>
-									</ModalHeader>
-						
-									<ModalBody className="bg-[#f9f9f9] pt-[10px] px-[5px] pb-[4px]">
-										<div className="px-[15px]">
+									<ModalHeaderBar
+										icon={<FontAwesomeIcon icon={faDatabase} />}
+										title="Add New MLS"
+										onClose={onClose}
+									/>
+
+									<ModalBody className="bg-[var(--modal-body)] min-h-0 flex-1 overflow-y-auto px-6 py-5">
+										<div>
 											<div className="grid grid-cols-12 mb-[20px]">
 												<div className="col-span-12 lg:col-span-4 pl-0">
 													<label className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">* Name</label>
@@ -568,7 +541,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 															name="name"
 															value={formData.name ?? ""}
 															onChange={handleChange}
-															className="bg-[#fff] flex-grow rounded-sm text-[#858585] text-xs border border-[#d7d7d7] focus:outline-[#68a6ce] inline-block leading-9 pl-[5px]" 
+															className={MODAL_INPUT}
 														/>
 													</div>
 													{errors.name && <p className="text-red-500 text-[10px]">{errors.name}</p>}
@@ -582,7 +555,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 															name="phone"
 															value={formData.phone ?? ""}
 															onChange={handleChange}
-															className="bg-[#fff] flex-grow rounded-sm text-[#858585] text-xs border border-[#d7d7d7] focus:outline-[#68a6ce] inline-block leading-9 pl-[5px]" 
+															className={MODAL_INPUT}
 														/>
 													</div>
 													{errors.phone && <p className="text-red-500 text-[10px]">{errors.phone}</p>}
@@ -595,7 +568,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 															name="email"
 															value={formData.email ?? ""}
 															onChange={handleChange}
-															className="bg-[#fff] flex-grow rounded-sm text-[#858585] text-xs border border-[#d7d7d7] focus:outline-[#68a6ce] inline-block leading-9 pl-[5px]"
+															className={MODAL_INPUT}
 														/>
 													</div>
 													{errors.email && <p className="text-red-500 text-[10px]">{errors.email}</p>}
@@ -609,7 +582,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 															name="mlsName"
 															value={formData.mlsName ?? ""}
 															onChange={handleChange}
-															className="bg-[#fff] flex-grow rounded-sm text-[#858585] text-xs border border-[#d7d7d7] focus:outline-[#68a6ce] inline-block leading-9 pl-[5px]"
+															className={MODAL_INPUT}
 														/>
 													</div>
 													{errors.mlsName && <p className="text-red-500 text-[10px]">{errors.mlsName}</p>}
@@ -623,7 +596,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 															name="serviceName"
 															value={formData.serviceName ?? ""}
 															onChange={handleChange}
-															className="bg-[#fff] flex-grow rounded-sm text-[#858585] text-xs border border-[#d7d7d7] focus:outline-[#68a6ce] inline-block leading-9 pl-[5px]"
+															className={MODAL_INPUT}
 														/>
 													</div>
 													{errors.serviceName && <p className="text-red-500 text-[10px]">{errors.serviceName}</p>}
@@ -634,9 +607,9 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 														<select
 															id="isMember"
 															name="isMember"
-															value={formData.isMember ?? ""} 
+															value={formData.isMember ?? ""}
 															onChange={handleChange}
-															className="bg-[#fff] flex-grow rounded-sm text-[#858585] text-xs border border-[#d7d7d7] focus:outline-[#68a6ce] inline-block py-[10px] px-[4px]"
+															className={MODAL_SELECT_TRIGGER}
 														>
 															<option value="Yes">Yes</option>
 															<option value="No">No</option>
@@ -653,7 +626,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 															onChange={handleChange}
 															rows={3}
 															cols={50}
-															className="bg-[#fff] flex-grow rounded-sm text-[#858585] text-xs border border-[#d7d7d7] focus:outline-[#68a6ce] inline-block leading-9 pl-[5px] resize-none"
+															className={MODAL_TEXTAREA}
 														/>
 													</div>
 												</div>
@@ -661,20 +634,12 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 										</div>
 									</ModalBody>
 
-									<ModalFooter className="flex justify-center bg-[#ccc] h-[46px] py-[10px] rounded-sm">
-										<Button
-											type="submit"
-											disabled={loaderIcon}
-											className="rounded-sm bg-[#000c5b] hover:bg-[#000c5b] data-[hover=true]:bg-[#000c5b] data-[hover=true]:opacity-100 text-[#ffffff] text-center min-w-[92px] h-[26px] text-[10px] font-semibold uppercase"
-										>
-											{ loaderIcon ? <Loader /> : "" } Submit
-										</Button>
-									</ModalFooter>
+									<ModalSaveFooter formId="addNewMlsForm" isDisabled={loaderIcon} label="Submit" />
 								</form>
 							</>
 						)}
 					</ModalContent>
-				</Modal>
+				</AppModal>
 			) : "" }
 		</>
 	);

@@ -43,6 +43,7 @@ import {
 
 import { setActiveListings } from "@/store/slices/Listings/ActiveListingsState";
 import { useStateGlobal } from "@/misc/hooks/useStateGlobal";
+import { modalFixProps, modalFixClassNames } from "@/lib/ui/modalLayout";
 
 export default function TableView(
 	{
@@ -286,7 +287,8 @@ export default function TableView(
 					<Button isIconOnly size="sm" onPress={onOpen} data-id={listing.IdListing}>
 						<TrashIcon className="w-5 h-5" />
 					</Button>
-					<Modal isOpen={isOpen} onOpenChange={onOpenChange} radius="none" size="xl" classNames={{
+					<Modal isOpen={isOpen} onOpenChange={onOpenChange} radius="none" size="xl" {...modalFixProps} classNames={{
+						...modalFixClassNames,
 						header: "p-3 bg-gray-200",
 						body: "p-5",
 						footer: "justify-center bg-gray-400"
