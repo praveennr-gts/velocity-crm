@@ -39,6 +39,15 @@
   /* Brand dark surface — shared by the login brand panel and the
      login/logout cross-dissolve overlays (kept in sync with TopNav). */
   --brand-dark:#0f1720;
+  /* Modal design system (CLM-19695) — single source of truth, mirrors the Figma variables. */
+  --modal-body:#f9fafb;--modal-footer:#e6e9f0;--modal-footer-confirm:#eef1f6;--modal-card-header:#eef1f6;
+  --modal-tab-active:#ede9fe;--modal-tab-active-danger:#fef2f2;--modal-tab-inactive:#eceef2;
+  --border:#d4d4e8;--divider:#b0b8c4;--divider-soft:#e2e8f0;
+  --text-title:#1e293b;--text-label:#94a3b8;--text-input:#555555;--text-message:#64748b;
+  --placeholder:#c0c8d4;--placeholder-soft:#cbd5e1;
+  --modal-btn-bg:#f9fafb;--modal-btn-border:#b0b8c4;--modal-btn-text:#a0a8b8;
+  --radius-modal:12px;--radius-card:10px;--radius-control:6px;--radius-button:5px;
+  --modal-field-gap:24px;--modal-body-pad:24px;--modal-gap:14px;--modal-gap-sm:8px;
 }
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:'Open Sans',sans-serif;background:#fff;color:#1e293b;font-size:13px;overflow:hidden;height:100vh}

@@ -227,8 +227,6 @@ export default function AgentManagerTableView ({
 			if (response.ok) {
 				const searchData = await response.json();
 
-				setIsLoading(false);
-
 				if (searchData?.data?.totalCount > 0) {
 					const agentsData = searchData?.data?.searchAgents as SearchAgent[];
 					setAgentsData(agentsData);
@@ -245,6 +243,9 @@ export default function AgentManagerTableView ({
 		}
 		catch (error) {
 			console.error("Error getting agents by search:", error);
+		}
+		finally {
+			setIsLoading(false);
 		}
 	};
 

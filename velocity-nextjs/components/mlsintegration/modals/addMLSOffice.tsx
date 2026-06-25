@@ -16,7 +16,7 @@ import {
 } from "@nextui-org/react";
 
 import {
-	Modal, ModalContent, ModalHeader, ModalBody, ModalFooter
+	ModalContent, ModalBody
 } from "@nextui-org/react";
 
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -32,8 +32,10 @@ import {
 } from "@/interfaces/components/MlsIntegration/IGetOfficesByMlsAndWebsite";
 
 import PromptModal, { PromptModalRefHandle } from "../modals/prompt";
-import Loader from "@/components/custom/loader/render";
 import { getLastUpdatedInfo } from "@/src/utils/client-side";
+import {
+	AppModal, ModalHeaderBar, ModalSaveFooter
+} from "@/components/ui/modal";
 
 export type AddMlsOfficeModalRefHandle = {
 	open: (_selectedMlsId: any ) => void;
@@ -550,64 +552,49 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 
 	return (
 		<>
-			<Modal
+			<AppModal
 				isDismissable={false}
 				isKeyboardDismissDisabled={true}
 				isOpen={isAddMlsOfficeModalOpen}
 				onOpenChange={setAddMlsOfficeModalOpen}
-				className="rounded w-[1200px] max-w-[1200px]"
-				classNames={{
-					closeButton: "hidden"
-				}}
+				baseClassName="w-[1200px] max-w-[1200px]"
 			>
 				<ModalContent>
 					{() => (
 						<>
-							<form 
+							<form
+								id="addMlsOfficeForm"
 								onSubmit={confirmToSaveOffice}
+								className="flex flex-col min-h-0 flex-1 overflow-hidden"
 							>
-								<ModalHeader className="flex justify-between gap-1 bg-[#e7e7e8] text-sm font-bold h-[45px] px-[10px] py-[13px]">
-									<>
-										<div className="text-[#5f5f5f] uppercase">
-											<FontAwesomeIcon icon={faLink} /> Link MLS & Office ID
-										</div>
-										{forceMsg && (
-											<div className="absolute top-[12px] right-[35px] text-[11px] text-[#707070]">
-												<span>Add Your Office(s) to Activate Your Exclusive Listings</span>
-											</div>
-										)}
+								<ModalHeaderBar
+									icon={<FontAwesomeIcon icon={faLink} />}
+									title="Link MLS & Office ID"
+									subtitle={forceMsg ? "Add Your Office(s) to Activate Your Exclusive Listings" : undefined}
+									onClose={handleForceModalNotToClose}
+								/>
 
-										<div className="">
-											<FontAwesomeIcon 
-												icon={faClose}
-												className="text-[#000000] text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75 cursor-pointer"
-												onClick={handleForceModalNotToClose}
-											/>
-										</div>
-									</>
-								</ModalHeader>
-						
-								<ModalBody className="bg-[#f9f9f9] px-[5px] py-[10px]">
+								<ModalBody className="bg-[var(--modal-body)] px-[5px] py-[10px] min-h-0 flex-1 overflow-y-auto">
 									<div className="flex space-x-0 px-[15px] pb-[20px]">
 										<div className="w-1/2 pt-[10px] pr-[10px]">
-											<div className="border border-[#e8e8e8]">
-												<div className="bg-[#e8e8e8] p-[7px] h-[32px]">
+											<div className="border border-[var(--border)] rounded-[var(--radius-card)] overflow-hidden">
+												<div className="bg-[var(--modal-card-header)] p-[7px] h-[32px] border-b border-[var(--border)]">
 													<div className="text-[#58585a] text-[11px] font-bold uppercase">
 														<FontAwesomeIcon icon={faBuilding} style={{
 															color: "#b2b2b2", fontSize: "14px"
 														}} /> Find your Offices
 													</div>
 												</div>
-												<div className="relative p-[10px] border-b border-solid border-[#e8e8e8]">
+												<div className="relative p-[10px] border-b border-solid border-[var(--border)]">
 													<Input
 														placeholder="Enter Office Name or ID"
 														classNames={{
-															base: "border-[#d7d7d7]",
+															base: "border-[#d4d4e8]",
 															input: [
 																"bg-[#fff]",
-																"rounded-none",
-																"text-[#b2b2b2]",
-																"group-data-[has-value=true]:text-[#b2b2b2]",
+																"rounded-[6px]",
+																"text-[#555]",
+																"group-data-[has-value=true]:text-[#555]",
 																"font-normal",
 																"text-[11px]",
 																"placeholder:text-[#b2b2b2]",
@@ -617,15 +604,15 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 															],
 															innerWrapper: "bg-[#fff] rounded-none",
 															inputWrapper: [
-																"h-[28px]",
-																"min-h-[28px]",
-																"border-[#d7d7d7]",
+																"h-[34px]",
+																"min-h-[34px]",
+																"border-[#d4d4e8]",
 																"bg-[#fff]",
 																"hover:bg-[#fff]",
 																"data-[focus=true]:bg-[#fff]",
 																"group-data-[focus=true]:bg-[#fff]",
 																"data-[hover=true]:bg-[#fff]",
-																"rounded-none",
+																"rounded-[6px]",
 																"border border-solid",
 																"px-2"
 															]
@@ -688,15 +675,15 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 									
 										</div>
 										<div className="w-1/2 pt-[10px] pl-[10px]">
-											<div className="border border-[#e8e8e8]">
-												<div className="bg-[#e8e8e8] p-[7px] h-[32px]">
+											<div className="border border-[var(--border)] rounded-[var(--radius-card)] overflow-hidden">
+												<div className="bg-[var(--modal-card-header)] p-[7px] h-[32px] border-b border-[var(--border)]">
 													<div className="text-[#58585a] text-[11px] font-bold uppercase">
 														<FontAwesomeIcon icon={faBuilding} style={{
 															color: "#b2b2b2", fontSize: "14px"
 														}} /> Selected Offices
 													</div>
 												</div>
-												<div className="relative p-[10px] border-b border-solid border-[#e8e8e8]">
+												<div className="relative p-[10px] border-b border-solid border-[var(--border)]">
 													<div className="text-[#58585a] text-[11px] py-[6px]">
 														Save to Add Your {selectedOfficesList?.length} Selected Offices 
 													</div>
@@ -752,20 +739,16 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 									</div>
 								</ModalBody>
 
-								<ModalFooter className="flex justify-center bg-[#ccc] h-[44px] py-2.5">
-									<Button
-										type="submit"
-										disabled={selectedOfficesList?.length === 0 || loaderIcon}
-										className="rounded-sm bg-[#000c5b] hover:bg-[#000c5b] data-[hover=true]:bg-[#000c5b] data-[hover=true]:opacity-100 text-[#ffffff] text-center min-w-[92px] h-[24px] text-[10px] font-semibold uppercase tracking-widest"
-									>
-										{ loaderIcon ? <Loader /> : "" } Save 
-									</Button>
-								</ModalFooter>
+								<ModalSaveFooter
+									formId="addMlsOfficeForm"
+									isDisabled={selectedOfficesList?.length === 0 || loaderIcon}
+									label="Save"
+								/>
 							</form>
 						</>
 					)}
 				</ModalContent>
-			</Modal>
+			</AppModal>
 
 			<PromptModal
 				ref={promptRef}

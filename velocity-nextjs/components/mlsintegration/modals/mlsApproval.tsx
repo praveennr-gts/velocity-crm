@@ -11,21 +11,22 @@ import {
 import { useAppStore } from "@/store/hooks";
 
 import {
-	Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button
+	ModalContent, ModalBody 
 } from "@nextui-org/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-	faCaretDown, faCircle, faFolderOpen
+	faCircle, faFolderOpen, faDatabase
 } from "@fortawesome/free-solid-svg-icons";
 
 import { IGetMlsStatusList } from "@/interfaces/components/MlsIntegration/IGetMlsStatusList";
 import { pushNotification } from "@/store/slices/NotificationsModule";
-import { 
+import {
 	addFiles, getLastUpdatedInfo
 } from "@/src/utils/client-side";
 
-import Image from "next/image";
-import imageProxyLoader from "@/src/utils/imageLoader";
+import {
+	AppModal, ModalHeaderBar, ModalSaveFooter, MODAL_SELECT
+} from "@/components/ui/modal";
 
 export type MlsApprovalModalRefHandle = {
     open: () => void;
@@ -117,7 +118,9 @@ const MlsApprovalModal = forwardRef<MlsApprovalModalRefHandle, ModalProps>(({
 	}, [getMlsRecord]);
 
 	useEffect(() => {
-		if (getMlsStatusList?.length) mlsStatusColorCodes();
+		if (getMlsStatusList?.length) {
+			mlsStatusColorCodes();
+		}
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [getMlsStatusList]);
 
@@ -280,44 +283,31 @@ const MlsApprovalModal = forwardRef<MlsApprovalModalRefHandle, ModalProps>(({
 
 	return (
 		<>
-			<Modal
+			<AppModal
 				isDismissable={false}
 				isKeyboardDismissDisabled={true}
 				isOpen={isApprovalModal}
 				onOpenChange={setIsApprovalModal}
 				onClose={handleClearValues}
-				className="rounded w-[325px] max-w-[325px]"
-				classNames={{
-					closeButton:"text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75"
-				}}
+				baseClassName="w-[325px] max-w-[325px]"
 			>
 				<ModalContent>
 					{() => (
 						<>
 							<form
+								id="mlsApprovalForm"
 								onSubmit={updateMLSApprovalStatus}
+								className="flex flex-col min-h-0 flex-1 overflow-hidden"
 							>
-								<ModalHeader className="flex flex-col justify-center gap-1 bg-[#e7e7e8] text-sm font-bold h-[45px] px-[10px] py-[13px] rounded-sm">
-									<>
-										<div className="text-[#5f5f5f] uppercase inline-block">
-											<Image
-												loader={imageProxyLoader}
-												alt="Data Source"
-												src={"https://s3.amazonaws.com/gabriels-velocity.xcelerate-us/assets/Velocity/svg/icon-database-solid.svg"}
-												height={16}
-												width={18}
-												className={"w-[18px] h-[16px] bg-no-repeat inline-block"}
-											/> MLS Approval
-										</div>
-									</>
-								</ModalHeader>
-						
-								<ModalBody className="bg-[#f9f9f9] pt-[10px] px-[5px] pb-[4px]">
-									<div className="px-[15px]">
-										<div className="flex justify-center items-center text-[#91a1c1] text-[11px] font-bold mt-[10px] mx-[0px] mb-[21px]">
-											{getMlsRecord.MlsName}
-										</div>
+								<ModalHeaderBar
+									icon={<FontAwesomeIcon icon={faDatabase} />}
+									title="MLS Approval"
+									subtitle={getMlsRecord.MlsName}
+									onClose={handleClearValues}
+								/>
 
+								<ModalBody className="bg-[var(--modal-body)] min-h-0 flex-1 overflow-y-auto px-6 py-5">
+									<div>
 										<div className="w-full">
 											<div className="flex">
 												<Select
@@ -328,28 +318,11 @@ const MlsApprovalModal = forwardRef<MlsApprovalModalRefHandle, ModalProps>(({
 													placeholder=" "
 													radius="none"
 													name="mlsApproval"
-													selectorIcon={<FontAwesomeIcon icon={faCaretDown} style={{
-														color: "#333333", width: "11px", height: "11px", top: "8px", right: "6px"
-													}}/>}
 													classNames={{
+														...MODAL_SELECT,
 														base: "w-full",
-														label: "text-[#5f5f5f] group-data-[filled=true]:text-[#5f5f5f] text-[11px] font-normal before:content-['*'] before:text-[#666] after:content-['']",
-														popoverContent: "rounded-none p-0 ",
-														listbox: "p-0 ",
-														listboxWrapper: "border border-solid border-black",
-														trigger: [
-															"h-[35px]",
-															"min-h-[35px]",
-															"px-0",
-															"pl-[5px]",
-															"pr-0",
-															"bg-[#fff]",
-															"[&[data-hover=true]]:border-[#d7d7d7]",
-															"border-[#d7d7d7]",
-															"data-[focus=true]:border-[#d7d7d7]",
-															"data-[open=true]:border-[#d7d7d7]"
-														],
-														value: "text-xs text-[#666] group-data-[has-value=true]:text-[#666]"
+														label: "text-[11px] font-semibold uppercase tracking-[.5px] text-[var(--text-label)] group-data-[filled=true]:text-[var(--text-label)] before:content-['*'] before:text-[var(--danger)] after:content-['']",
+														trigger: `${MODAL_SELECT.trigger} h-[36px] min-h-[36px]`
 													}}
 													startContent={<FontAwesomeIcon icon={faCircle} style={{
 														fontSize: "10px", color: `${statusColor}`, fontWeight: "400"
@@ -358,12 +331,12 @@ const MlsApprovalModal = forwardRef<MlsApprovalModalRefHandle, ModalProps>(({
 													onChange={handleApprovalOption}
 												>
 													{mlsStatusList.map((data: any) => (
-														<SelectItem 
+														<SelectItem
 															key={data.idStatus}
 															hideSelectedIcon={true}
 															classNames={{
-																base:"rounded-none pl-[6px] pr-0 gap-0 data-[hover=true]:bg-[#1b75d0] data-[selectable=true]:focus:bg-[#1b75d0] data-[hover=true]:text-[#fff] data-[selectable=true]:focus:text-[#fff]",
-																title: "text-xs"
+																base:"rounded-[var(--radius-control)] pl-[6px] pr-0 gap-0 data-[hover=true]:bg-[var(--primary)] data-[selectable=true]:focus:bg-[var(--primary)] data-[hover=true]:text-[#fff] data-[selectable=true]:focus:text-[#fff]",
+																title: "text-[13px]"
 															}}
 															startContent={<FontAwesomeIcon icon={faCircle} style={{
 																fontSize: "10px", color: `${data.statusColor}`, fontWeight: "400", marginRight: "6px"
@@ -376,8 +349,8 @@ const MlsApprovalModal = forwardRef<MlsApprovalModalRefHandle, ModalProps>(({
 											</div>
 										</div>
 
-										<div className="w-full mb-[15px]">
-											<label className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">Upload Agreement</label>
+										<div className="w-full mt-[15px] mb-[15px]">
+											<label className="text-[11px] font-semibold uppercase tracking-[.5px] text-[var(--text-label)] mt-[10px] mb-[10px] inline-block">Upload Agreement</label>
 											<div className="flex">
 												<label className="w-full">
 													<Input
@@ -396,32 +369,34 @@ const MlsApprovalModal = forwardRef<MlsApprovalModalRefHandle, ModalProps>(({
 														value={approvalParams.agreementDocumentUrl}
 														onChange={handleUploadImage}
 														endContent={<FontAwesomeIcon icon={faFolderOpen} style={{
-															fontSize: "14px", color: "#92a2c1", fontWeight: "400", cursor: "pointer"
+															fontSize: "14px", color: "var(--icon-indigo)", fontWeight: "400", cursor: "pointer"
 														}}/>}
 														classNames={{
 															input: [
 																"bg-[#fff]",
-																"rounded-none",
-																"text-[#b2b2b2]",
-																"group-data-[has-value=true]:text-[#b2b2b2]",
+																"rounded-[6px]",
+																"text-[#555]",
+																"group-data-[has-value=true]:text-[#555]",
 																"font-normal",
-																"text-[11px]",
-																"placeholder:text-[#b2b2b2]",
+																"text-[13px]",
+																"placeholder:text-[var(--placeholder)]",
 																"placeholder:font-normal",
-																"placeholder:text-[11px]",
+																"placeholder:text-[13px]",
 																"data-[focus=true]:bg-[#fff]",
 																"cursor-not-allowed"
 															],
 															inputWrapper: [
-																"h-[37px]",
-																"text-[#b2b2b2]",
-																"border-[#d7d7d7]",
+																"h-[36px]",
+																"min-h-[36px]",
+																"text-[#555]",
+																"border-[#d4d4e8]",
 																"bg-[#fff]",
 																"hover:bg-[#fff]",
 																"data-[focus=true]:bg-[#fff]",
+																"data-[focus=true]:border-[var(--primary)]",
 																"group-data-[focus=true]:bg-[#fff]",
 																"data-[hover=true]:bg-[#fff]",
-																"rounded-sm",
+																"rounded-[6px]",
 																"border border-solid",
 																"px-2"
 															]
@@ -433,19 +408,12 @@ const MlsApprovalModal = forwardRef<MlsApprovalModalRefHandle, ModalProps>(({
 										</div>
 									</div>
 								</ModalBody>
-								<ModalFooter className="bg-[#ccc] h-11 justify-center py-2.5">
-									<Button color="primary" 
-										type="submit"
-										className="rounded-sm bg-[#000c5b] hover:bg-[#000c5b] data-[hover=true]:bg-[#000c5b] data-[hover=true]:opacity-100 text-[#ffffff] text-center min-w-[92px] h-[24px] text-[10px] font-semibold uppercase tracking-widest"
-									>
-										SAVE
-									</Button>
-								</ModalFooter>
+								<ModalSaveFooter formId="mlsApprovalForm" label="Save" />
 							</form>
 						</>
 					)}
 				</ModalContent>
-			</Modal>
+			</AppModal>
 		</>
 	);
 });

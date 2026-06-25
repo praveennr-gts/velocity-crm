@@ -8,7 +8,7 @@ import React, {
 } from "react";
 
 import {
-	Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button
+	ModalContent, ModalBody
 } from "@nextui-org/react";
 
 import { useAppStore } from "@/store/hooks";
@@ -18,12 +18,14 @@ import { faCartShopping } from "@fortawesome/free-solid-svg-icons";
 
 import { ICreateSetupIntent } from "@/interfaces/components/StripePayments/ICreateSetupIntent";
 
-import initProductSubscription, { 
+import initProductSubscription, {
 	preparePaymentParams, createSetupIntent
 } from "@/components/stripe-subscription/services/stripeSubscriptionService";
 import stripeConfirmation from "@/components/stripe-subscription/services/stripeConfirmationService";
 import PaymentForm from "@/components/stripe-subscription/modals/paymentForm";
-import LoaderIcon from "@/components/custom/loader/render";
+import {
+	AppModal, ModalHeaderBar, ModalSaveFooter
+} from "@/components/ui/modal";
 
 export type PaymentModalRefHandle = {
 	open: (_subscriptionParams: any, _checkoutData: any, _clientScret: string | null, _productName: string) => void;
@@ -207,29 +209,26 @@ const PaymentModal = forwardRef<PaymentModalRefHandle, Props>(( props, ref) => {
 
 	return (
 		<>
-			<Modal
+			<AppModal
 				isDismissable={false}
 				isKeyboardDismissDisabled={true}
 				isOpen={paymentModalOpen}
 				onOpenChange={setPaymentModalOpen}
-				className="absolute top-0 rounded w-[400px] max-w-[400px] p-0 bg-[#F8F8F8]"
-				classNames={{
-					closeButton: "text-[#6e7073] font-bold text-[16px] hover:bg-transparent hover:text-[#6e7073]"
-				}}
+				baseClassName="w-[400px] max-w-[400px]"
 			>
 				<ModalContent>
 					{() => (
 						<>
-							<ModalHeader className="flex items-center justify-between rounded rounded-b-none bg-[#eee] text-sm font-bold h-11 px-[10px] py-[13px]">
-								<div className="text-[#6e7073] uppercase flex items-center gap-1">
-									<FontAwesomeIcon icon={faCartShopping} fontSize={18} style={{color: "#6e7073"}} /> 
-									{isPaymentModal ? "Product Payment" : "Update Payment Method"}
-								</div>
-							</ModalHeader>
-					
-							<ModalBody className="p-0 flex-1 gap-0">
+							<ModalHeaderBar
+								icon={<FontAwesomeIcon icon={faCartShopping} />}
+								title={isPaymentModal ? "Product Payment" : "Update Payment Method"}
+								onClose={() => setPaymentModalOpen(false)}
+								tone="default"
+							/>
+
+							<ModalBody className="bg-[var(--modal-body)] px-0 py-0 min-h-0 flex-1 overflow-y-auto gap-0">
 								{isPaymentModal && (
-									<div className="bg-[#f8f8f8] px-5 py-4 pb-0">
+									<div className="bg-[var(--modal-body)] px-5 py-4 pb-0">
 										<div className="flex items-center justify-between">
 											<div className="text-[#91a1c1] text-[11px] font-bold mb-2 uppercase">
 												{productName}
@@ -252,7 +251,7 @@ const PaymentModal = forwardRef<PaymentModalRefHandle, Props>(( props, ref) => {
 										options={options}
 										key={clientSecret}
 									>
-										<PaymentForm 
+										<PaymentForm
 											checkoutParams={checkoutParams}
 											checkoutData={checkoutData}
 											subscriptionData={subscriptionData}
@@ -269,26 +268,16 @@ const PaymentModal = forwardRef<PaymentModalRefHandle, Props>(( props, ref) => {
 							</ModalBody>
 
 							{ checkoutData.setupItentClientSecret === undefined && (
-								<ModalFooter className="grid grid-cols-3 items-center rounded rounded-t-none bg-[#ccc] h-11 py-2.5">
-									<span className="text-[9px] justify-self-start text-[#6e7073]">Powered by Stripe</span>
-									<Button 
-										type="button"
-										disabled={isPaymentLoading}
-										className={`
-											justify-self-center rounded-sm bg-[#000c5b] hover:bg-[#000c5b] data-[hover=true]:bg-[#000c5b] data-[hover=true]:opacity-100 text-[#ffffff] text-center min-w-[90px] h-6 text-[10px] font-semibold uppercase tracking-widest
-											${isPaymentLoading ? "pointer-events-none" : "cursor-pointer"}
-										`}
-										onClick={handlePayment}
-									>
-										{ isPaymentLoading ? <LoaderIcon /> : "" }
-										Purchase
-									</Button>
-								</ModalFooter>
+								<ModalSaveFooter
+									onSave={handlePayment}
+									isDisabled={isPaymentLoading}
+									label="Purchase"
+								/>
 							)}
 						</>
 					)}
 				</ModalContent>
-			</Modal>
+			</AppModal>
 		</>
 	);
 });

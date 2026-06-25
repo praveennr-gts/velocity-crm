@@ -259,28 +259,28 @@ export default function profileTab ({
 	};
 
 	return (
-		<div className="px-[15px]">
+		<div>
 			<section className="mb-5">
 				<div className="flex justify-between border border-b-[#ccc] border-t-0 border-r-0 border-l-0 mt-2 mb-[6px]">
-					<div className="mb-[10px] pl-0 text-[10px] text-[#58585a] font-bold">
+					<div className="mb-[10px] pl-0 text-[11px] text-[#738094] font-semibold uppercase tracking-[.5px]">
 						NAME
 					</div>
-					<div className="mb-[10px] pl-0 text-[10px] text-[#91a1c1] font-bold ">
-						<span className="mr-[5px]">FEATURED</span>
-						<input 
+					<label className="mb-[10px] pl-0 flex items-center gap-[5px] text-[11px] text-[#94a3b8] font-semibold uppercase tracking-[.5px] cursor-pointer">
+						<span>FEATURED</span>
+						<input
 							type="checkbox"
 							name="isFeaturedAgent"
-							className="border border-solid border-[#ccc] cursor-pointer"
-							checked={profileTabData.isFeaturedAgent} 
+							className="h-4 w-4 accent-[#5a52e0] cursor-pointer"
+							checked={profileTabData.isFeaturedAgent}
 							onChange={handleChange}
 						/>
-					</div>
+					</label>
 				</div>
 
-				<div className="grid grid-cols-12">
+				<div className="grid grid-cols-12 gap-y-6">
 					{agentInfo.map((field, i) => (
 						<div key={field.id || i} className="col-span-12 lg:col-span-4" style={{paddingLeft: field.id === "firstName" ? "0px" : "24px"}}>
-							<label htmlFor={field.label} className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">
+							<label htmlFor={field.label} className="text-[#94a3b8] mb-[8px] text-[11px] font-semibold uppercase tracking-[.5px] inline-block">
 								{field.label}
 							</label>
 							<div className="flex">
@@ -290,12 +290,12 @@ export default function profileTab ({
 									name={field.id}
 									value={profileTabData?.[field.id] ?? ""}
 									onChange={handleChange}
-									className="bg-[#fff] flex-grow rounded-sm text-[#858585] text-xs border border-[#d7d7d7] focus:outline-[#68a6ce] inline-block leading-9 pl-1" 
+									className="bg-[#fff] flex-grow rounded-md text-[#555] text-[13px] border border-[#d4d4e8] focus:outline-[#5a52e0] inline-block leading-9 pl-3" 
 								/>
 							</div>
 
 							{errors[field.id] && (
-								<p className="text-red-500 text-[10px]">{errors[field.id]}</p>
+								<p className="text-[10px] font-semibold text-[var(--danger)]">{errors[field.id]}</p>
 							)}
 						</div>
 					))}
@@ -303,14 +303,14 @@ export default function profileTab ({
 			</section>
 
 			<section className="mb-5">
-				<div className="grid grid-cols-12">
-					<div className="col-span-12 pl-0 text-[10px] text-[#58585a] font-bold border border-b-[#ccc] border-t-0 border-r-0 border-l-0 mt-2 mb-[6px]">
+				<div className="grid grid-cols-12 gap-y-6">
+					<div className="col-span-12 pl-0 text-[11px] text-[#738094] font-semibold uppercase tracking-[.5px] border border-b-[#ccc] border-t-0 border-r-0 border-l-0 mt-2 mb-[6px]">
 						<p className="mb-[10px]">CONTACT</p>
 					</div>
 
 					{contactDetails.map((field, i) => (
 						<div key={field.id || i} className="col-span-12 lg:col-span-4" style={{paddingLeft: field.id === "agentPrimaryPhone" ? "0px" : "24px"}}>
-							<label htmlFor={field.label} className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">
+							<label htmlFor={field.label} className="text-[#94a3b8] mb-[8px] text-[11px] font-semibold uppercase tracking-[.5px] inline-block">
 								{field.label}
 							</label>
 							<div className="flex">
@@ -320,7 +320,7 @@ export default function profileTab ({
 									name={field.id}
 									value={profileTabData?.[field.id] ?? ""}
 									onChange={handleChange}
-									className="bg-[#fff] flex-grow rounded-sm text-[#858585] text-xs border border-[#d7d7d7] border-r-0 focus:outline-[#68a6ce] inline-block leading-9 pl-1"
+									className="bg-[#fff] flex-grow rounded-md text-[#555] text-[13px] border border-[#d4d4e8] border-r-0 focus:outline-[#5a52e0] inline-block leading-9 pl-3"
 									style={{width: field.id === "agentSecondaryPhone" ? "120px" : "auto" }}
 								/>
 								
@@ -345,7 +345,7 @@ export default function profileTab ({
 							</div>
 								
 							{errors[field.id] && (
-								<p className="text-red-500 text-[10px]">{errors[field.id]}</p>
+								<p className="text-[10px] font-semibold text-[var(--danger)]">{errors[field.id]}</p>
 							)}
 						</div>
 					))}
@@ -354,7 +354,7 @@ export default function profileTab ({
 
 			<section className="mb-5">
 				<div className="flex justify-between border border-b-[#ccc] border-t-0 border-r-0 border-l-0 mt-2 mb-[6px]">
-					<div className="mb-[10px] pl-0 text-[10px] text-[#58585a] font-bold">
+					<div className="mb-[10px] pl-0 text-[11px] text-[#738094] font-semibold uppercase tracking-[.5px]">
 						ADDRESS
 					</div>
 					{idAgent === 0 && (
@@ -362,9 +362,9 @@ export default function profileTab ({
 					)}
 				</div>
 
-				<div className="grid grid-cols-12">
+				<div className="grid grid-cols-12 gap-y-6">
 					<div className="col-span-12 lg:col-span-4">
-						<label htmlFor="officeName" className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">
+						<label htmlFor="officeName" className="text-[#94a3b8] mb-[8px] text-[11px] font-semibold uppercase tracking-[.5px] inline-block">
 							* Office Name
 						</label>
 						<div 
@@ -376,40 +376,40 @@ export default function profileTab ({
 								placeholder={officePlaceHolder}
 								aria-label="Search Office"
 								classNames={{
-									base: "border-[#d2d2d2]",
+									base: "border-[#d4d4e8]",
 									input: [
-										"bg-[#f4f4f4]",
-										"rounded-none",
-										"text-[#666]",
-										"group-data-[has-value=true]:text-[#666]",
+										"bg-white",
+										"text-[#555]",
+										"group-data-[has-value=true]:text-[#555]",
 										"font-normal",
-										"text-[11px]",
-										"placeholder:text-[#b2b2b2]",
+										"text-[13px]",
+										"placeholder:text-[var(--placeholder)]",
 										"placeholder:font-normal",
-										"placeholder:text-[11px]",
-										"data-[focus=true]:bg-[#f4f4f4]"
+										"placeholder:text-[13px]",
+										"data-[focus=true]:bg-white"
 									],
-									innerWrapper: "bg-[#f4f4f4] rounded-none",
+									innerWrapper: "bg-transparent",
 									inputWrapper: [
 										"w-full",
-										"h-[37px]",
-										"min-h-[37px]",
-										"border-[#d2d2d2]",
-										"bg-[#f4f4f4]",
-										"hover:bg-[#f4f4f4]",
-										"data-[focus=true]:bg-[#f4f4f4]",
-										"group-data-[focus=true]:bg-[#f4f4f4]",
-										"data-[hover=true]:bg-[#f4f4f4]",
-										"rounded-none",
+										"h-[38px]",
+										"min-h-[38px]",
+										"border-[#d4d4e8]",
+										"bg-white",
+										"hover:bg-white",
+										"data-[focus=true]:bg-white",
+										"group-data-[focus=true]:bg-white",
+										"data-[hover=true]:bg-white",
+										"data-[focus=true]:border-[var(--primary)]",
+										"rounded-[6px]",
 										"border border-solid",
-										"px-2"
+										"px-3"
 									]
 								}}
 								onFocus={handleOfficeDropdown}
 								endContent={<FontAwesomeIcon
 									icon={faCaretDown}
 									style={{
-										fontSize: "12px", color: "#58585a", fontWeight: "600", cursor: "pointer"
+										fontSize: "12px", color: "var(--icon-indigo)", fontWeight: "600", cursor: "pointer"
 									}}
 									onClick={() => { 
 										handleOfficeDropdown();
@@ -448,12 +448,12 @@ export default function profileTab ({
 								</div>
 							)}
 							{errors.officeName && (
-								<p className="text-red-500 text-[10px]">{errors.officeName}</p>
+								<p className="text-[10px] font-semibold text-[var(--danger)]">{errors.officeName}</p>
 							)}
 						</div>
 					</div>
 					<div className="col-span-12 lg:col-span-4 pl-[24px]">
-						<label htmlFor="officeName" className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">
+						<label htmlFor="officeName" className="text-[#94a3b8] mb-[8px] text-[11px] font-semibold uppercase tracking-[.5px] inline-block">
 							Street Address
 						</label>
 						<div className="flex">
@@ -463,13 +463,13 @@ export default function profileTab ({
 								name="streetAddress"
 								value={profileTabData.streetAddress}
 								onChange={handleChange}
-								className="bg-[#f4f4f4] flex-grow rounded-sm text-[#858585] text-xs border border-[#d7d7d7] focus:outline-[#68a6ce] inline-block leading-9 pl-1 cursor-not-allowed"
+								className="bg-[#f9f9f9] flex-grow rounded-md text-[#555] text-[13px] border border-[#d4d4e8] inline-block leading-9 pl-3 cursor-not-allowed"
 								readOnly
 							/>
 						</div>
 					</div>
 					<div className="col-span-12 lg:col-span-4 pl-[24px]">
-						<label htmlFor="officeName" className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">
+						<label htmlFor="officeName" className="text-[#94a3b8] mb-[8px] text-[11px] font-semibold uppercase tracking-[.5px] inline-block">
 							City, State Zip
 						</label>
 						<div className="flex">
@@ -479,7 +479,7 @@ export default function profileTab ({
 								name="cityStateZip"
 								value={profileTabData.cityStateZip}
 								onChange={handleChange}
-								className="bg-[#f4f4f4] flex-grow rounded-sm text-[#858585] text-xs border border-[#d7d7d7] focus:outline-[#68a6ce] inline-block leading-9 pl-1 cursor-not-allowed"
+								className="bg-[#f9f9f9] flex-grow rounded-md text-[#555] text-[13px] border border-[#d4d4e8] inline-block leading-9 pl-3 cursor-not-allowed"
 								readOnly
 							/>
 						</div>
@@ -489,8 +489,8 @@ export default function profileTab ({
 
 			{ idAgent !== 0 && (
 				<section className="mb-5">
-					<div className="grid grid-cols-12">
-						<div className="col-span-12 pl-0 text-[10px] text-[#58585a] font-bold border border-b-[#ccc] border-t-0 border-r-0 border-l-0 mt-2 mb-[6px]">
+					<div className="grid grid-cols-12 gap-y-6">
+						<div className="col-span-12 pl-0 text-[11px] text-[#738094] font-semibold uppercase tracking-[.5px] border border-b-[#ccc] border-t-0 border-r-0 border-l-0 mt-2 mb-[6px]">
 							<p className="mb-[10px]">MLS LINK</p>
 						</div>
 
@@ -499,7 +499,7 @@ export default function profileTab ({
 								className={field.id === "mlsName" ? "col-span-12 lg:col-span-8" : "col-span-12 lg:col-span-4"}
 								style={{paddingLeft: field.id === "mlsName" ? "0px" : "24px"}}
 							>
-								<label htmlFor={field.label} className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">
+								<label htmlFor={field.label} className="text-[#94a3b8] mb-[8px] text-[11px] font-semibold uppercase tracking-[.5px] inline-block">
 									{field.label}
 								</label>
 								<div className="flex">
@@ -508,7 +508,7 @@ export default function profileTab ({
 										type="text"
 										name={field.id}
 										value={profileTabData?.[field.id] ?? ""}
-										className="bg-[#f4f4f4] flex-grow rounded-sm text-[#858585] text-xs border border-[#d7d7d7] focus:outline-[#68a6ce] inline-block leading-9 pl-1 cursor-not-allowed" 
+										className="bg-[#f9f9f9] flex-grow rounded-md text-[#555] text-[13px] border border-[#d4d4e8] inline-block leading-9 pl-3 cursor-not-allowed" 
 										readOnly
 									/>
 								</div>
@@ -519,13 +519,13 @@ export default function profileTab ({
 			)}
 			
 			<section className="mb-5">
-				<div className="grid grid-cols-12">
-					<div className="col-span-12 pl-0 text-[10px] text-[#58585a] font-bold border border-b-[#ccc] border-t-0 border-r-0 border-l-0 mt-2 mb-[6px]">
+				<div className="grid grid-cols-12 gap-y-6">
+					<div className="col-span-12 pl-0 text-[11px] text-[#738094] font-semibold uppercase tracking-[.5px] border border-b-[#ccc] border-t-0 border-r-0 border-l-0 mt-2 mb-[6px]">
 						<p className="mb-[10px]">ABOUT</p>
 					</div>
 
 					<div className="col-span-12 lg:col-span-8">
-						<label htmlFor="about" className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">
+						<label htmlFor="about" className="text-[#94a3b8] mb-[8px] text-[11px] font-semibold uppercase tracking-[.5px] inline-block">
 							Biography
 						</label>
 						<div className="flex">
@@ -536,13 +536,13 @@ export default function profileTab ({
 								cols={10}
 								value={profileTabData?.biography}
 								onChange={handleChange}
-								className="bg-[#fff] flex-grow rounded-sm text-[#858585] text-xs border border-[#d7d7d7] focus:outline-[#68a6ce] inline-block leading-6 pl-1 resize-none" 
+								className="bg-[#fff] flex-grow rounded-md text-[#555] text-[13px] border border-[#d4d4e8] focus:outline-[#5a52e0] inline-block leading-6 pl-3 resize-none" 
 							/>
 						</div>
 						
 					</div>
 					<div key="agentPhoto" className="col-span-12 lg:col-span-4 pl-[24px]">
-						<label htmlFor="agentPhoto" className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">
+						<label htmlFor="agentPhoto" className="text-[#94a3b8] mb-[8px] text-[11px] font-semibold uppercase tracking-[.5px] inline-block">
 							Agent Photo
 						</label>
 						<div className="bg-[#fff] relative">
@@ -590,14 +590,14 @@ export default function profileTab ({
 			</section>
 
 			<section className="mb-5">
-				<div className="grid grid-cols-12">
-					<div className="col-span-12 pl-0 text-[10px] text-[#58585a] font-bold border border-b-[#ccc] border-t-0 border-r-0 border-l-0 mt-2 mb-[6px]">
+				<div className="grid grid-cols-12 gap-y-6">
+					<div className="col-span-12 pl-0 text-[11px] text-[#738094] font-semibold uppercase tracking-[.5px] border border-b-[#ccc] border-t-0 border-r-0 border-l-0 mt-2 mb-[6px]">
 						<p className="mb-[10px]">SOCIAL MEDIA</p>
 					</div>
 
 					{socialMedia.map((field, i) => (
 						<div key={field.id || i} className="col-span-12 lg:col-span-4" style={{paddingLeft: field.id === "facebookUrl" || field.id === "linkedInURL" ? "0px" : "24px"}}>
-							<label htmlFor={field.label} className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">
+							<label htmlFor={field.label} className="text-[#94a3b8] mb-[8px] text-[11px] font-semibold uppercase tracking-[.5px] inline-block">
 								{field.label}
 							</label>
 							<div className="flex">
@@ -607,12 +607,12 @@ export default function profileTab ({
 									name={field.id}
 									value={profileTabData?.[field.id] ?? ""}
 									onChange={handleChange}
-									className="bg-[#fff] flex-grow rounded-sm text-[#858585] text-xs border border-[#d7d7d7] focus:outline-[#68a6ce] inline-block leading-9 pl-1" 
+									className="bg-[#fff] flex-grow rounded-md text-[#555] text-[13px] border border-[#d4d4e8] focus:outline-[#5a52e0] inline-block leading-9 pl-3" 
 								/>
 							</div>
 								
 							{errors[field.id] && (
-								<p className="text-red-500 text-[10px]">{errors[field.id]}</p>
+								<p className="text-[10px] font-semibold text-[var(--danger)]">{errors[field.id]}</p>
 							)}
 						</div>
 					))}
@@ -620,14 +620,14 @@ export default function profileTab ({
 			</section>
 
 			<section className="mb-5">
-				<div className="grid grid-cols-12">
-					<div className="col-span-12 pl-0 text-[10px] text-[#58585a] font-bold border border-b-[#ccc] border-t-0 border-r-0 border-l-0 mt-2 mb-[6px]">
+				<div className="grid grid-cols-12 gap-y-6">
+					<div className="col-span-12 pl-0 text-[11px] text-[#738094] font-semibold uppercase tracking-[.5px] border border-b-[#ccc] border-t-0 border-r-0 border-l-0 mt-2 mb-[6px]">
 						<p className="mb-[10px]">LAST UPDATED</p>
 					</div>
 
 					{lastUpdatedInfo.map((field, i) => (
 						<div key={field.id || i} className="col-span-12 lg:col-span-4" style={{paddingLeft: field.id === "updatedDate" ? "0px" : "24px"}}>
-							<label htmlFor={field.label} className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">
+							<label htmlFor={field.label} className="text-[#94a3b8] mb-[8px] text-[11px] font-semibold uppercase tracking-[.5px] inline-block">
 								{field.label}
 							</label>
 							<div className="flex">
@@ -636,7 +636,7 @@ export default function profileTab ({
 									type="text"
 									name={field.id}
 									value={profileTabData?.[field.id]}
-									className="bg-[#f9f9f9] flex-grow rounded-sm text-[#858585] text-xs border border-[#d7d7d7] focus:outline-[#68a6ce] inline-block leading-9 pl-1 cursor-not-allowed"
+									className="bg-[#f9f9f9] flex-grow rounded-md text-[#555] text-[13px] border border-[#d4d4e8] inline-block leading-9 pl-3 cursor-not-allowed"
 									readOnly
 								/>
 							</div>

@@ -2,8 +2,9 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { IconProp } from "@fortawesome/fontawesome-svg-core";
 import { faCaretDown } from "@fortawesome/free-solid-svg-icons";
 import {
-	useEffect, useRef 
+	useEffect, useRef
 } from "react";
+import { MODAL_SELECT_TRIGGER } from "@/components/ui/modal";
 
 type PhoneTypeOption = {
 	value: string;
@@ -56,17 +57,18 @@ const PhoneTypeDropdown = (
 			<button
 				type="button"
 				onClick={() => setOpen(!open)}
-				className="flex w-full items-center justify-between rounded-none border border-[#d7d7d7] px-1 py-2 bg-white h-10"
+				data-open={open || undefined}
+				className={MODAL_SELECT_TRIGGER}
 			>
 				<div className="flex items-center">
-					<FontAwesomeIcon icon={selected.icon} color="#92a2c1" size="xs" fontWeight={600} />
-					<span className="text-[#666] text-[11px] ml-1 mr-1">{selected.label}</span>
+					<FontAwesomeIcon icon={selected.icon} color="#818cf8" size="xs" fontWeight={600} />
+					<span className="text-[#555] text-[13px] ml-1 mr-1">{selected.label}</span>
 				</div>
-				<FontAwesomeIcon icon={faCaretDown} color="#58585a" size="xs" fontWeight={600} />
+				<FontAwesomeIcon icon={faCaretDown} color="#818cf8" size="xs" fontWeight={600} />
 			</button>
 
 			{open && (
-				<ul className="absolute z-10 w-full rounded border bg-white">
+				<ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-[6px] border border-[#d4d4e8] bg-white shadow-sm">
 					{phoneTypes.map(option => (
 						<li
 							key={option.value}
@@ -74,10 +76,10 @@ const PhoneTypeDropdown = (
 								onSelect(option);
 								setOpen(false);
 							}}
-							className="flex cursor-pointer items-center px-1 py-1 hover:bg-gray-100"
+							className="flex cursor-pointer items-center px-3 py-2 hover:bg-[#f5f3ff]"
 						>
-							<FontAwesomeIcon icon={option.icon} color="#92a2c1" size="xs" fontWeight={600} />
-							<span className="text-[#666] text-[11px] ml-1 mr-1">{option.label}</span>
+							<FontAwesomeIcon icon={option.icon} color="#818cf8" size="xs" fontWeight={600} />
+							<span className="text-[#555] text-[13px] ml-1 mr-1">{option.label}</span>
 						</li>
 					))}
 				</ul>
