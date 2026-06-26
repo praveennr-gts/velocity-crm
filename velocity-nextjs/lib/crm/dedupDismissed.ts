@@ -19,3 +19,11 @@ export function addDedupDismissed(key: string): void {
   s.add(key);
   try { localStorage.setItem(KEY, JSON.stringify(Array.from(s))); } catch { /* ignore quota */ }
 }
+
+// Reverse a dismissal (powers the "Undo" toast on a per-record "not a duplicate").
+export function removeDedupDismissed(key: string): void {
+  if (typeof localStorage === 'undefined') return;
+  const s = getDedupDismissed();
+  s.delete(key);
+  try { localStorage.setItem(KEY, JSON.stringify(Array.from(s))); } catch { /* ignore quota */ }
+}

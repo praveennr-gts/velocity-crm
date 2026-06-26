@@ -43,7 +43,7 @@ interface PortalPos { top: number; bottom: number; left: number; right: number; 
 
 export default function Tip({
   text, children, pos, disabled, align, delay, persistent,
-  wrapStyle, portal, tipStyle, rightInset, arrowOffset, anchorRef,
+  wrapStyle, portal = true, tipStyle, rightInset, arrowOffset, anchorRef,
   arrowBg, arrowBorder, gap,
 }: TipProps) {
   const _arrowBg = arrowBg || '#fff';
