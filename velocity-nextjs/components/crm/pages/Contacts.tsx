@@ -1472,7 +1472,7 @@ export default function Contacts() {
     <div style={{ display: 'flex', gap: 6, width: 130 }}>
       {(['list', 'grid', 'active-clients', 'sync'] as const).map((v) => (
         <Tip key={v} text={v === 'list' ? 'List View' : v === 'grid' ? 'Grid View' : v === 'active-clients' ? 'Active Clients' : 'Sync Contacts'} pos="top">
-          <button className={'vbtn' + (view === v ? ' on' : '')} onClick={() => setView(v)}>
+          <button className={'vbtn' + (view === v && !binMode && !dupMode ? ' on' : '')} onClick={() => setView(v)}>
             <Ic name={v === 'list' ? 'List' : v === 'grid' ? 'Grid' : v === 'active-clients' ? 'Signal' : 'Sync'} size={v === 'active-clients' ? 15 : 13} />
           </button>
         </Tip>
