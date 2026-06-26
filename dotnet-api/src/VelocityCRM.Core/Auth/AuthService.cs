@@ -116,8 +116,7 @@ public class AuthService(
         if (admin is null || admin.DeletedAt.HasValue)
             throw new UnauthorizedAccessException("Admin account not found.");
 
-        if (admin.Role is not ("owner" or "admin"))
-            throw new UnauthorizedAccessException("Only admin accounts can send invites.");
+        // Role enforcement is applied at the controller layer via [Authorize(Policy="RequireAdmin")].
 
         var (_, target) = await credentialRepo.FindByAppUserIdAsync(targetId);
 
@@ -166,8 +165,7 @@ public class AuthService(
         if (admin is null || admin.DeletedAt.HasValue)
             throw new UnauthorizedAccessException("Admin account not found.");
 
-        if (admin.Role is not ("owner" or "admin"))
-            throw new UnauthorizedAccessException("Only admin accounts can create impersonation tokens.");
+        // Role enforcement is applied at the controller layer via [Authorize(Policy="RequireAdmin")].
 
         var (_, target) = await credentialRepo.FindByAppUserIdAsync(targetId);
         if (target is null || target.DeletedAt.HasValue)

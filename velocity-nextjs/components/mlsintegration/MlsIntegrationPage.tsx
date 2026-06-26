@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useAppSelector } from "@/store/hooks";
-import { useAuth } from "@/store/crm-auth";
+import { useAuth, useHasPermission } from "@/store/crm-auth";
 import MlsIntegrationRender from "./render";
 import { IMyMLSList } from "@/interfaces/components/MlsIntegration/IGetMLSByWebsiteId";
 import { IGetMlsStatusList } from "@/interfaces/components/MlsIntegration/IGetMlsStatusList";
@@ -12,9 +12,10 @@ const EMPTY_STATUS = [] as unknown as IGetMlsStatusList;
 
 export default function MlsIntegrationPage() {
 	const userDetail = useAppSelector((s: any) => s.userDetail);
-	const platformRole = useAuth((s) => s.user?.platformRole);
-	const idWebsite    = userDetail?.user?.IdWebsite;
-	const isCoord      = platformRole === "mls_coordinator";
+	const platformRole    = useAuth((s) => s.user?.platformRole);
+	const hasMlsPermission = useHasPermission("manage-mls-action-button");
+	const idWebsite       = userDetail?.user?.IdWebsite;
+	const isCoord         = hasMlsPermission || platformRole === "mls_coordinator";
 
 	const [mlsData,       setMlsData]       = useState<IMyMLSList>(EMPTY_MLS);
 	const [mlsStatusList, setMlsStatusList] = useState<IGetMlsStatusList>(EMPTY_STATUS);

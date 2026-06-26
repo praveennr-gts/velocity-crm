@@ -25,4 +25,9 @@ public interface IContactService
 
     // ── Convert contact → lead (idempotent) ───────────────────────────────────
     Task<(Lead Lead, bool AlreadyExisted)> ConvertToLeadAsync(Guid orgId, Guid contactId, Guid? agentId);
+
+    // ── Merge duplicates into a survivor ──────────────────────────────────────
+    // Returns null when survivorId is not found in the org.
+    // Throws ArgumentException for invalid merge requests (mergeIds includes survivor, all dupes already deleted, etc.).
+    Task<ContactDetail?> MergeAsync(Guid orgId, Guid agentId, Guid survivorId, IEnumerable<string> mergeIds, MergeFieldsRequest? fields);
 }

@@ -24,6 +24,8 @@ using VelocityCRM.Data.Contacts;
 using VelocityCRM.Data.Teams;
 using VelocityCRM.Data.Deals;
 using VelocityCRM.Data.Leads;
+using Microsoft.AspNetCore.Authorization;
+using VelocityCRM.Api.Auth;
 using VelocityCRM.Data.Migrations;
 using VelocityCRM.Data.Tasks;
 
@@ -176,6 +178,11 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("RequireAdmin",   p => p.RequireRole("owner", "admin"));
     options.AddPolicy("RequireManager", p => p.RequireRole("owner", "admin", "manager"));
 });
+
+// Permission-based gating: reads "permission" multi-value claims embedded in the JWT
+// at login/refresh time by AuthService.IssueTokenPairAsync.
+// Consumed by [RequirePermission("key")] on controller actions.
+builder.Services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
 
 builder.Services.AddSingleton(new DbConnectionFactory(connectionString));
 builder.Services.AddScoped<ICredentialRepository, CredentialRepository>();

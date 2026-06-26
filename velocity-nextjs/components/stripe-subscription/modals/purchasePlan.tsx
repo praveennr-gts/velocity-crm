@@ -4,7 +4,7 @@ import React, {
 	useState, useEffect, useRef, useImperativeHandle, forwardRef
 } from "react";
 import {
-	Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button, RadioGroup, Radio, Divider, Checkbox, Tooltip
+	ModalContent, ModalBody, ModalFooter, Button, RadioGroup, Radio, Divider, Checkbox, Tooltip
 } from "@nextui-org/react";
 import { useAppSelector } from "@/store/hooks";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -14,6 +14,9 @@ import {
 import { IGetPaymentTypes } from "@/interfaces/components/StripePayments/IGetPaymentTypes";
 import InactivateModal, { InactivateModalRefHandle } from "@/components/stripe-subscription/modals/inactivateWebsite";
 import LoaderIcon from "@/components/custom/loader/render";
+import {
+	AppModal, ModalHeaderBar
+} from "@/components/ui/modal";
 
 export type PurchasePlanModalRefHandle = {
 	open: (_defaultParams: any, _isChangePlan: boolean) => void;
@@ -255,174 +258,166 @@ const PurchasePlanModal = forwardRef<PurchasePlanModalRefHandle, Props>(({
 
 	return (
 		<>
-			<Modal
+			<AppModal
 				isDismissable={false}
 				isKeyboardDismissDisabled={true}
 				isOpen={purchasePlanModalOpen}
 				onOpenChange={setPurchasePlanModalOpen}
 				onClose={resetFormData}
-				className="absolute top-0 rounded w-[320px] max-w-[320px] p-0 bg-[#F8F8F8]"
-				classNames={{
-					closeButton: "text-[#6e7073] font-bold text-[16px] hover:bg-transparent hover:text-[#6e7073]"
-				}}
+				baseClassName="w-[320px] max-w-[320px]"
 			>
 				<ModalContent>
 					{() => (
 						<>
-							<form className="flex flex-col h-full ">
-								<ModalHeader className="flex items-center justify-between rounded rounded-b-none bg-[#eee] text-sm font-bold h-11 px-[10px] py-[13px]">
-									<div className="text-[#6e7073] uppercase flex items-center gap-1">
-										<FontAwesomeIcon icon={faGlobe} fontSize={18} style={{color: "#fec90d"}} /> Agent Website
-									</div>
-								</ModalHeader>
-						
-								<ModalBody className="p-0 flex-1 gap-0">
-									<div className="flex items-center justify-center bg-[#91a1c1] text-white text-xs h-7">
-										{purchaseOptions.agentName}
-									</div>
+							<div className="flex flex-col min-h-0 flex-1 overflow-hidden">
+								<ModalHeaderBar
+									icon={<FontAwesomeIcon icon={faGlobe} />}
+									title="Agent Website"
+									subtitle={purchaseOptions.agentName}
+									onClose={resetFormData}
+								/>
 
-									<div className="bg-[#f8f8f8] px-5 py-4">
-										<div className="text-[#91a1c1] text-[10px] font-bold mb-2 uppercase">Payment Plan</div>
-										<RadioGroup
-											name="planType"
-											defaultValue={purchaseOptions.planType}
-											value={purchaseOptions.planType} onChange={inputsChangeHandler}
+								<ModalBody className="bg-[var(--modal-body)] px-6 py-5 min-h-0 flex-1 overflow-y-auto gap-0">
+									<div className="text-[var(--text-label)] text-[11px] font-semibold tracking-[.5px] mb-2 uppercase">Payment Plan</div>
+									<RadioGroup
+										name="planType"
+										defaultValue={purchaseOptions.planType}
+										value={purchaseOptions.planType} onChange={inputsChangeHandler}
 											
-										>
-											{purchasePlanType.filter((data: any) => {
-												if (
-													planChangeModal &&
+									>
+										{purchasePlanType.filter((data: any) => {
+											if (
+												planChangeModal &&
 													initialPlan.planType.includes("Annual") &&
 													data.PackageType.includes("Month")
-												) {
-													return false;
-												}
-												return true;
-											})
-												.map((data: any) => {
+											) {
+												return false;
+											}
+											return true;
+										})
+											.map((data: any) => {
 
-													const label = (
-														<div className="text-[#6e7073] text-xs cursor-default">
-															{data.DisplayName.split(" ")[0]}: ${data.Cost.toFixed(2)}
-														</div>
-													);
+												const label = (
+													<div className="text-[#6e7073] text-xs cursor-default">
+														{data.DisplayName.split(" ")[0]}: ${data.Cost.toFixed(2)}
+													</div>
+												);
 
-													return (
-														<Radio
-															key={data.IdPaymentType}
-															value={data.PackageType}
-															size="sm"
-															classNames={{
-																wrapper: "border-1 border-[#ccc] group-data-[selected=true]:border-[#ccc] my-0.5",
-																control: "bg-[#91a1c1] group-data-[selected=true]:bg-[#91a1c1]"
-															}}
-														>
-															{planChangeModal && data.PackageType.includes("Annual") && initialPlan.planType.includes("Month") ? (
-																<Tooltip 
-																	content="The Annual Plan will start immediately"
-																	showArrow={true}
-																	classNames={{
-																		base: ["before:bg-[#6e7073]"],
-																		content: ["rounded-sm bg-[#6e7073] text-[11px] text-[#eee] py-1"]
-																	}}
-																>
-																	{label}
-																</Tooltip>
-															) : (
-																label
-															)}
-														</Radio>
-													);
-												})}
-											{/*purchaseOptions.planType*/}
-										</RadioGroup>
+												return (
+													<Radio
+														key={data.IdPaymentType}
+														value={data.PackageType}
+														size="sm"
+														classNames={{
+															wrapper: "border-1 border-[#ccc] group-data-[selected=true]:border-[#ccc] my-0.5",
+															control: "bg-[#91a1c1] group-data-[selected=true]:bg-[#91a1c1]"
+														}}
+													>
+														{planChangeModal && data.PackageType.includes("Annual") && initialPlan.planType.includes("Month") ? (
+															<Tooltip 
+																content="The Annual Plan will start immediately"
+																showArrow={true}
+																classNames={{
+																	base: ["before:bg-[#6e7073]"],
+																	content: ["rounded-sm bg-[#6e7073] text-[11px] text-[#eee] py-1"]
+																}}
+															>
+																{label}
+															</Tooltip>
+														) : (
+															label
+														)}
+													</Radio>
+												);
+											})}
+										{/*purchaseOptions.planType*/}
+									</RadioGroup>
 
-										<Divider className="my-4" />
+									<Divider className="my-4" />
 
-										<div className="text-[#91a1c1] text-[10px] font-bold mb-2 uppercase">Domain Name</div>
-										<Checkbox 
-											name="isSSL"
-											size="sm"
-											radius="none"
-											disableAnimation={true}
-											classNames={checkboxClassNames}
-											isSelected={purchaseOptions.isSSL}
-											isDisabled={initialPlan.isSSL}
-											onChange={inputsChangeHandler}
-										>
-											<div className="text-[#6e7073] text-xs cursor-default">SSL Certificate: ${Number(sslCost).toFixed(2)}</div>
-										</Checkbox>
+									<div className="text-[var(--text-label)] text-[11px] font-semibold tracking-[.5px] mb-2 uppercase">Domain Name</div>
+									<Checkbox 
+										name="isSSL"
+										size="sm"
+										radius="none"
+										disableAnimation={true}
+										classNames={checkboxClassNames}
+										isSelected={purchaseOptions.isSSL}
+										isDisabled={initialPlan.isSSL}
+										onChange={inputsChangeHandler}
+									>
+										<div className="text-[#6e7073] text-xs cursor-default">SSL Certificate: ${Number(sslCost).toFixed(2)}</div>
+									</Checkbox>
 
-										{planChangeModal ? (
-											<>
-												<Divider className="my-4" />
-												<div className="text-[#91a1c1] text-[10px] font-bold mb-2 uppercase">Expiration Date</div>
-												<div className="text-[#6e7073] text-[11px]">
-													{purchaseOptions.expirationDate}
-												</div>
-											</>
-										) :
-											<>
-												<Divider className="my-4" />
-												<div className="text-[#6e7073] text-[10px] mb-3">Promo Code</div>
-												<div className="flex items-center justify-between mb-1">
-													<input
-														type="text"
-														name="promoCode"
-														value={purchaseOptions.promoCode}
-														onChange={inputsChangeHandler}
-														className="flex items-center mr-2 pl-1 w-full h-[35px]
-														border border-[#ccc]
-														focus:outline-none focus:ring-0
-														text-[#666] bg-[#fff] rounded-sm text-xs
-														placeholder:text-[#666] uppercase"
-													/>
-													<Button
-														type="button" 
-														className={
-															`flex items-center rounded p-2 h-[35px] min-w-[34px]
+									{planChangeModal ? (
+										<>
+											<Divider className="my-4" />
+											<div className="text-[var(--text-label)] text-[11px] font-semibold tracking-[.5px] mb-2 uppercase">Expiration Date</div>
+											<div className="text-[#6e7073] text-[11px]">
+												{purchaseOptions.expirationDate}
+											</div>
+										</>
+									) :
+										<>
+											<Divider className="my-4" />
+											<div className="text-[var(--text-label)] text-[11px] font-semibold tracking-[.5px] mb-2 uppercase">Promo Code</div>
+											<div className="flex items-center justify-between mb-1">
+												<input
+													type="text"
+													name="promoCode"
+													value={purchaseOptions.promoCode}
+													onChange={inputsChangeHandler}
+													className="mr-2 px-3 w-full h-[35px]
+														border border-[var(--border)]
+														outline-none transition-colors focus:border-[var(--primary)]
+														text-[13px] text-[var(--text-input)] bg-white rounded-[var(--radius-control)]
+														placeholder:text-[var(--placeholder)] uppercase"
+												/>
+												<Button
+													type="button" 
+													className={
+														`flex items-center rounded-[var(--radius-control)] p-2 h-[35px] min-w-[34px]
 															${getPromoBtnBgColor()}
 															${purchaseOptions.promoCode === "" || promoStatus === "valid" || promoStatus === "invalid" ? "cursor-default pointer-events-none" : ""}
 														`}
-														onClick={() => checkPromoCodeStatus(purchaseOptions.promoCode)}
-													>
-														<FontAwesomeIcon icon={promoLoading ? faSpinner : faCheck} 
-															style={{
-																color: "#ffffff", fontSize: "16px", fontWeight: "bold"
-															}}
-														/>
-													</Button>
-												</div>
-												<div className={`
+													onClick={() => checkPromoCodeStatus(purchaseOptions.promoCode)}
+												>
+													<FontAwesomeIcon icon={promoLoading ? faSpinner : faCheck} 
+														style={{
+															color: "#ffffff", fontSize: "16px", fontWeight: "bold"
+														}}
+													/>
+												</Button>
+											</div>
+											<div className={`
 													text-xs
 													${promoStatus === "valid" ? "text-[#6ab785]" : "text-[#c14e4e]"}
 												`}>
-													{promoStatus === "idle" ? "" : promoStatusText}
-												</div>
+												{promoStatus === "idle" ? "" : promoStatusText}
+											</div>
 
-												<Divider className="my-4" />
-												<Checkbox
-													name="isEmailToAgent"
-													size="sm"
-													radius="none"
-													isSelected={purchaseOptions.isEmailToAgent}
-													onChange={inputsChangeHandler}
-													classNames={checkboxClassNames}
-												>
-													<div className="text-[#6e7073] text-xs cursor-default">Email Agent with Link to their New Website and Access to Design Studio Tools</div>
-												</Checkbox>
-											</>
-										}
-									</div>
+											<Divider className="my-4" />
+											<Checkbox
+												name="isEmailToAgent"
+												size="sm"
+												radius="none"
+												isSelected={purchaseOptions.isEmailToAgent}
+												onChange={inputsChangeHandler}
+												classNames={checkboxClassNames}
+											>
+												<div className="text-[#6e7073] text-xs cursor-default">Email Agent with Link to their New Website and Access to Design Studio Tools</div>
+											</Checkbox>
+										</>
+									}
 								</ModalBody>
 
-								<ModalFooter className="flex justify-center rounded rounded-t-none bg-[#ccc] h-11 py-2.5">
+								<ModalFooter className="bg-[var(--modal-footer)] border-t border-[var(--border)] justify-center gap-[10px] px-6 py-[14px]">
 									{planChangeModal && (
 										<Button
 											type="button"
 											disabled={isLoading}
 											className={`
-												rounded-sm bg-[#c75353] hover:bg-[#c75353] data-[hover=true]:bg-[#c75353] data-[hover=true]:opacity-100 text-[#ffffff] text-center min-w-[90px] h-6 text-[10px] font-semibold uppercase tracking-widest
+												h-[34px] min-w-[96px] px-7 rounded-[var(--radius-button)] border border-[var(--border)] bg-white text-[var(--modal-btn-text)] text-[11px] font-semibold uppercase tracking-[.04em] transition-colors hover:!bg-[var(--danger)] hover:!text-white hover:!border-[var(--danger)] data-[hover=true]:!bg-[var(--danger)] data-[hover=true]:!text-white data-[hover=true]:!border-[var(--danger)]
 												${isLoading ? "pointer-events-none" : "cursor-pointer"}
 											`}
 											onClick={() => {
@@ -446,21 +441,20 @@ const PurchasePlanModal = forwardRef<PurchasePlanModalRefHandle, Props>(({
 											onAcceptPlan(purchaseOptions);
 										}}
 										className={`
-											rounded-sm bg-[#000c5b] hover:bg-[#000c5b] data-[hover=true]:bg-[#000c5b] data-[hover=true]:opacity-100 text-[#ffffff] text-center min-w-[90px] h-6 text-[10px] font-semibold uppercase tracking-widest
-											${(!planChangeModal && isPromoInValid) || (planChangeModal && isPlanUnChanged) || isLoading ? "pointer-events-none" : "cursor-pointer"}
+											h-[34px] min-w-[96px] px-7 rounded-[var(--radius-button)] border border-[var(--modal-btn-border)] bg-[var(--modal-btn-bg)] text-[var(--modal-btn-text)] text-[11px] font-semibold uppercase tracking-[.04em] transition-colors hover:!bg-[var(--primary)] hover:!text-white hover:!border-[var(--primary)] data-[hover=true]:!bg-[var(--primary)] data-[hover=true]:!text-white data-[hover=true]:!border-[var(--primary)]
+											${(!planChangeModal && isPromoInValid) || (planChangeModal && isPlanUnChanged) || isLoading ? "pointer-events-none !bg-[#f0f0f4] !border-[var(--border)] !text-[#c8ccd4] hover:!bg-[#f0f0f4] hover:!border-[var(--border)] hover:!text-[#c8ccd4]" : "cursor-pointer"}
 											${planChangeModal && initialPlan.planType.includes("Annual") && initialPlan.isSSL ? "hidden" : ""}
-											${planChangeModal && isPlanUnChanged ? "bg-[#58585a] hover:bg-[#58585a] data-[hover=true]:bg-[#58585a]" : ""}
 										`}
 									>
 										{ isLoading ? <LoaderIcon /> : ""}
 										Accept
 									</Button>
 								</ModalFooter>
-							</form>
+							</div>
 						</>
 					)}
 				</ModalContent>
-			</Modal>
+			</AppModal>
 
 			<InactivateModal
 				ref={inactivateRef}

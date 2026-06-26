@@ -580,6 +580,32 @@ public class ContactsController(IContactService svc, IContactRepository repo, IC
         return Ok(sources.Select((s, i) => new { id = $"source-{s}", key = s, name = s, sortOrder = i }));
     }
 
+    // ── Merge ──────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Merge one or more duplicate contacts into a survivor.
+    /// In one transaction: reassigns activities/notes/deals/tasks/people from each
+    /// mergeId to survivorId, applies the agent's resolved field choices, then
+    /// soft-deletes the dupes (recoverable via Recycle Bin).
+    /// Already-soft-deleted mergeIds are skipped (idempotent).
+    /// </summary>
+    [HttpPost("{id:guid}/merge")]
+    [ProducesResponseType(typeof(ContactDetail), 200)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> Merge(Guid id, [FromBody] MergeContactRequest req)
+    {
+        try
+        {
+            var result = await svc.MergeAsync(OrgId, AgentId, id, req.MergeIds, req.Fields);
+            return result is null ? NotFound() : Ok(result);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
     // ── Bulk ───────────────────────────────────────────────────────────────────
 
     [HttpPost("bulk/status")]

@@ -15,6 +15,10 @@ export const metadata: Metadata = {
 	description: siteConfig.description,
 	icons: {
 		icon: "/gabriels_logowhite.png"
+	},
+	robots: {
+		index: false,
+		follow: false
 	}
 };
 

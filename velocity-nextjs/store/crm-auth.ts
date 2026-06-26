@@ -11,6 +11,7 @@ export interface AuthUser {
 	name: string;
 	email: string;
 	role: string;
+	permissions: string[];
 	platformRole?: string;
 	idWebsite?: number;
 	idAccountGroup?: number;
@@ -40,3 +41,12 @@ export const useAuth = create<AuthState>()(
 
 export const getToken = () => useAuth.getState().token;
 export const getUser = () => useAuth.getState().user;
+
+// Non-reactive permission check (use in event handlers, async code).
+// Returns false if not logged in or permission not granted.
+export const hasPermission = (key: string): boolean =>
+	useAuth.getState().user?.permissions?.includes(key) ?? false;
+
+// Reactive hook version — use in render functions.
+export const useHasPermission = (key: string): boolean =>
+	useAuth((s) => s.user?.permissions?.includes(key) ?? false);

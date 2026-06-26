@@ -8,10 +8,10 @@ import {
 } from "@/store/hooks";
 
 import {
-	Tabs, Tab, Card, CardBody 
+	Tabs, Tab
 } from "@nextui-org/react";
 import {
-	Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button 
+	ModalContent, ModalBody
 } from "@nextui-org/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faUser } from "@fortawesome/free-solid-svg-icons";
@@ -19,7 +19,9 @@ import { faUser } from "@fortawesome/free-solid-svg-icons";
 import { Data as IUserData } from "@/interfaces/global/IUserDetail";
 import { pushNotification } from "@/store/slices/NotificationsModule";
 import { modalTabStyles } from "@/components/primitives";
-import Loader from "@/components/custom/loader/render";
+import {
+	AppModal, ModalHeaderBar, ModalSaveFooter 
+} from "@/components/ui/modal";
 import ProfileTab from "../templates/profileTab";
 import TestimonialsTab from "@/components/custom/testimonials/templates/testimonialsTab";
 import PressTab from "@/components/custom/pressReleases/templates/pressTab";
@@ -299,7 +301,9 @@ const AddAgentModal = forwardRef<AddAgentModalRefHandle, ModalProps>(({onAgentUp
 		const supportedImageFileTypes = [ "image/jpeg", "image/gif", "image/png", "image/bmp", "image/svg+xml", "image/webp" ];
 		const stateKey = fileInput.name || fileInput.id;
 		const files = fileInput.files;
-		if (!files || files.length === 0) return;
+		if (!files || files.length === 0) {
+			return;
+		}
 
 		try {
 			const response = await addFiles(Array.from(files), supportedImageFileTypes);
@@ -312,10 +316,12 @@ const AddAgentModal = forwardRef<AddAgentModalRefHandle, ModalProps>(({onAgentUp
 				}));
 			}
 			else if (response.success) {
-				setAgentData((prevValues: any) => ({
-					...prevValues,
-					[stateKey]: response.data[0].Url
-				}));
+				setAgentData((prevValues: any) => {
+					return {
+						...prevValues,
+						[stateKey]: response.data[0].Url
+					};
+				});
 				store.dispatch(pushNotification({
 					title: response.title || "Upload Successful",
 					message: response.text || "Image uploaded successfully.",
@@ -675,34 +681,30 @@ const AddAgentModal = forwardRef<AddAgentModalRefHandle, ModalProps>(({onAgentUp
 
 	return (
 		<>
-			<Modal
+			<AppModal
 				isDismissable={false}
 				isKeyboardDismissDisabled={true}
 				isOpen={isAgentModal}
 				onOpenChange={setIsAgentModal}
 				onClose={handleAgentModalClose}
-				className="rounded w-[722px] max-w-[722px]"
-				classNames={{
-					closeButton:"text-[#000000] font-bold text-[20px] opacity-30 hover:bg-transparent hover:text-[#000000] hover:opacity-75",
-					wrapper: "items-start justify-center overflow-y-auto py-6"
-				}}
+				baseClassName="w-[722px] max-w-[722px]"
 			>
 				<ModalContent>
-					{() => (
+					{onClose => (
 						<>
-							<form 
+							<form
+								id="addAgentForm"
 								onSubmit={handleSaveAgent}
+								className="flex flex-col min-h-0 flex-1 overflow-hidden"
 							>
-								<ModalHeader className="flex flex-col justify-center gap-1 bg-[#e7e7e8] text-sm font-bold h-[45px] text-[#5f5f5f] uppercase px-[10px] py-[13px]">
-									<>
-										<span className=""><FontAwesomeIcon icon={faUser} className="mr-[5px]" />
-											{ idAgent !== 0 ? "Edit Agent" : "Add Agent" }
-										</span>
-									</>
-								</ModalHeader>
-								
-								<ModalBody className="bg-[#f9f9f9] px-0 py-0 pb-[4px]">
-									<div className="flex w-full flex-col">
+								<ModalHeaderBar
+									icon={<FontAwesomeIcon icon={faUser} />}
+									title={idAgent !== 0 ? "Edit Agent" : "Add Agent"}
+									onClose={onClose}
+								/>
+
+								<ModalBody className="bg-[var(--modal-body)] px-0 py-0 min-h-0 flex-1 flex flex-col overflow-hidden">
+									<div className="flex w-full flex-col min-h-0 flex-1">
 										<Tabs
 											selectedKey={activeTab}
 											onSelectionChange={key => setActiveTab(key as string)}
@@ -710,61 +712,43 @@ const AddAgentModal = forwardRef<AddAgentModalRefHandle, ModalProps>(({onAgentUp
 											fullWidth
 											radius="none"
 											disableAnimation={false}
-											classNames={modalTabStyles}
+											classNames={{
+												...modalTabStyles, panel: `${modalTabStyles.panel} px-6 py-5` 
+											}}
 										>
-											<Tab key="profile" title="Profile" className="">
-												<Card className="bg-[#f9f9f9] rounded-none shadow-none ">
-													<CardBody>
-														<ProfileTab
-															idWebsite={idWebsite}
-															idAgent={idAgent}
-															data={agentData}
-															errors={errors}
-															onInputChange={handleInputChange}
-															onRemoveLogo={(imageId: string) => handleRemoveLogo(imageId)}
-															onAddressUpdate={(addressData: any) => handleAddressChange(addressData)}
-															onPhoneTypeChange={handlePhoneType}
-														/>
-													</CardBody>
-												</Card>
+											<Tab key="profile" title="Profile">
+												<ProfileTab
+													idWebsite={idWebsite}
+													idAgent={idAgent}
+													data={agentData}
+													errors={errors}
+													onInputChange={handleInputChange}
+													onRemoveLogo={(imageId: string) => handleRemoveLogo(imageId)}
+													onAddressUpdate={(addressData: any) => handleAddressChange(addressData)}
+													onPhoneTypeChange={handlePhoneType}
+												/>
 											</Tab>
 											<Tab key="testimonials" title="Testimonials">
-												<Card className="bg-[#f9f9f9] rounded-none shadow-none">
-													<CardBody>
-														<TestimonialsTab
-															testimonialData={agentData?.testimonials}
-															onTestimonialUpdate={handleTestimonialTabUpdate}
-														/>
-													</CardBody>
-												</Card>
+												<TestimonialsTab
+													testimonialData={agentData?.testimonials}
+													onTestimonialUpdate={handleTestimonialTabUpdate}
+												/>
 											</Tab>
 											<Tab key="press" title="Press">
-												<Card className="bg-[#f9f9f9] rounded-none shadow-none">
-													<CardBody>
-														<PressTab
-															pressData={agentData?.pressReleases}
-															onPressUpdate={handlePressTabUpdate}
-														/>
-													</CardBody>
-												</Card>
+												<PressTab
+													pressData={agentData?.pressReleases}
+													onPressUpdate={handlePressTabUpdate}
+												/>
 											</Tab>
 										</Tabs>
 									</div>
 								</ModalBody>
-								<ModalFooter className="bg-[#ccc] h-11 justify-center py-2.5">
-									<Button color="primary"
-										disabled={loaderIcon}
-										type="submit"
-										className="rounded-sm bg-[#000c5b] hover:bg-[#000c5b] data-[hover=true]:bg-[#000c5b] data-[hover=true]:opacity-100 text-[#ffffff] text-center min-w-[92px] h-[24px] text-[10px] font-semibold uppercase tracking-widest"
-									>
-										{ loaderIcon ? <Loader /> : "" } SAVE
-									</Button>
-								</ModalFooter>
+								<ModalSaveFooter formId="addAgentForm" isDisabled={loaderIcon} label="Save" />
 							</form>
 						</>
 					)}
 				</ModalContent>
-			</Modal>
+			</AppModal>
 		</>
 	);
 });

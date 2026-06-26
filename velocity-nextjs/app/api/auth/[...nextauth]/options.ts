@@ -11,15 +11,26 @@ import { UserAuth } from "@/services/UserAuth";
 // Parse the payload of a Velocity-issued JWT without verifying the signature.
 // Used only to read identity claims from freshly-issued access tokens in the
 // refresh path — the .NET API already validated the token before issuing it.
-function parseJwtPayload(token: string): Record<string, string> {
+// Returns Record<string, unknown> because multi-value claims (e.g. "permission")
+// are serialized as arrays.
+function parseJwtPayload(token: string): Record<string, unknown> {
     try {
         const payload = token.split(".")[1];
         if (!payload) return {};
         const json = Buffer.from(payload, "base64url").toString("utf-8");
-        return JSON.parse(json) as Record<string, string>;
+        return JSON.parse(json) as Record<string, unknown>;
     } catch {
         return {};
     }
+}
+
+// Extract the "permission" multi-value claim from a parsed JWT payload.
+// ASP.NET Core serializes multiple same-type claims as a JSON array.
+function parsePermissions(claims: Record<string, unknown>): string[] {
+    const v = claims["permission"];
+    if (Array.isArray(v)) return v.filter((x): x is string => typeof x === "string");
+    if (typeof v === "string") return [v];
+    return [];
 }
 
 const SESSION_MAX_AGE = 7 * 24 * 60 * 60; // 7 days
@@ -88,6 +99,7 @@ const options: NextAuthOptions = {
                     idAgent:              result.user.idAgent,
                     accountHierarchy:     result.user.accountHierarchy,
                     platformRole:         result.user.platformRole,
+                    permissions:          result.user.permissions ?? [],
                     refreshToken:         (result as any).refreshToken ?? "",
                     accessTokenExpiresAt: (result as any).accessTokenExpiresAt ?? "",
                 };
@@ -120,6 +132,7 @@ const options: NextAuthOptions = {
                 token.idAgent             = (user as any).idAgent;
                 token.accountHierarchy    = (user as any).accountHierarchy;
                 token.platformRole        = (user as any).platformRole;
+                token.permissions         = (user as any).permissions ?? [];
                 return token;
             }
 
@@ -166,6 +179,7 @@ const options: NextAuthOptions = {
                 idAgent:             claims.id_agent             ?? token.idAgent,
                 accountHierarchy:    claims.account_hierarchy    ?? token.accountHierarchy,
                 platformRole:        claims.platform_role        ?? token.platformRole,
+                permissions:         parsePermissions(claims),
             };
         },
 
@@ -183,6 +197,7 @@ const options: NextAuthOptions = {
             (session.user as any).idAgent             = token.idAgent;
             (session.user as any).accountHierarchy    = token.accountHierarchy;
             (session.user as any).platformRole        = token.platformRole;
+            (session.user as any).permissions         = token.permissions ?? [];
             (session as any).error                    = (token as any).error;
             return session;
         },

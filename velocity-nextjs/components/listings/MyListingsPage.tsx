@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useCallback, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { useRouter } from "next/navigation";
 import { vDotnetApi } from "@/lib/crm/client";
 import { VSpinner, VPagination, VBadge, VEmpty } from "@/components/ui";
@@ -39,7 +40,11 @@ const statusVariant = (s: string | null): "success" | "warning" | "danger" | "de
 };
 
 export default function MyListingsPage() {
-    const [view, setView]       = useState("mine");
+    const searchParams = useSearchParams();
+    const [view, setView]       = useState(() => {
+        const v = searchParams.get('view');
+        return v === 'mls' ? 'mls' : 'mine';
+    });
     const [search, setSearch]   = useState("");
     const [status, setStatus]   = useState("");
     const [page, setPage]       = useState(1);

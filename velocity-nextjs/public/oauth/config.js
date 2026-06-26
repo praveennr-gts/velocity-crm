@@ -82,7 +82,7 @@
       //   2. Backend env set + migration 0019 run + route enabled (Jeya):
       //      GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, OAUTH_TOKEN_KEY.
       // Leave FALSE until both exist.
-      serverFlow: false,
+      serverFlow: true,
       // What the ACTIVE client is allowed to do — UI gates email features
       // on these so a sensitive-only production client never fires
       // Gmail-API calls that would 403.

@@ -18,12 +18,13 @@ export default function SessionSync() {
 		if (status === "authenticated" && (session?.user as any)?.token) {
 			const u = session.user as any;
 			login(u.token, {
-				id:       u.id       ?? "",
-				name:     u.name     ?? "",
-				email:    u.email    ?? "",
-				orgId:    u.orgId    ?? "",
-				role:         u.role         ?? "",
-				platformRole: u.platformRole ?? undefined,
+				id:          u.id                                      ?? "",
+				name:        u.name                                    ?? "",
+				email:       u.email                                   ?? "",
+				orgId:       u.orgId                                   ?? "",
+				role:        u.role                                    ?? "",
+				permissions: Array.isArray(u.permissions) ? u.permissions : [],
+				platformRole: u.platformRole                           ?? undefined,
 			});
 		} else if (status === "unauthenticated" && pathname === "/login") {
 			// Only clear the (persisted) store when we're actually on /login — i.e.

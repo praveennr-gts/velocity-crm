@@ -163,3 +163,10 @@ public record CreateTagDefRequest(
 public record BulkStatusRequest(IEnumerable<Guid> ContactIds, string Status);
 public record BulkAgentRequest(IEnumerable<Guid> ContactIds, Guid AgentId);
 public record BulkTagsRequest(IEnumerable<Guid> ContactIds, IEnumerable<Guid> TagIds);
+
+// ── Merge ─────────────────────────────────────────────────────────────────────
+// MergeFieldsRequest is defined in VelocityCRM.Core.Contacts (ContactMerge.cs)
+
+public record MergeContactRequest(
+    IEnumerable<string>             MergeIds,
+    VelocityCRM.Core.Contacts.MergeFieldsRequest? Fields = null);
