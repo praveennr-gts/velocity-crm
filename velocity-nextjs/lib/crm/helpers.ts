@@ -22,6 +22,20 @@ export const fmtD = (d?: string | null): string => {
   return p[1] + '-' + p[2] + '-' + p[0].slice(2);
 };
 
+// ── Phone formatting (display) ─────────────────────────────
+// Presentation-only — formats a US 10-digit number as "(xxx) xxx-xxxx" and an
+// 11-digit +1 number as "+1 (xxx) xxx-xxxx". Anything else (international, partial)
+// is returned unchanged. NEVER mutates stored data; callers format at render so a
+// number entered in any format (typed, Google-synced, imported) reads consistently.
+// Mirrors the on-input formatter in ContactForm so entry and display agree.
+export const fmtPhone = (v?: string | null): string => {
+  if (!v) return '';
+  const d = String(v).replace(/\D/g, '');
+  if (d.length === 10) return '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6);
+  if (d.length === 11 && d[0] === '1') return '+1 (' + d.slice(1, 4) + ') ' + d.slice(4, 7) + '-' + d.slice(7);
+  return String(v);
+};
+
 // ── Score snap ─────────────────────────────────────────────
 // When a contact's status changes, snap the score back into the new
 // tier's [min,max] range — using the tier's floor as the snap target.

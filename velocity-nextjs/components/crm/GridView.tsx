@@ -24,7 +24,7 @@ import TagIconBtn from './TagIconBtn';
 import ProviderGlyph from './ProviderGlyph';
 import { StatusCell, MultiCell, SourceCell } from './cells';
 import { TXT, TXTSUB, TXTNAME, ACT_TYPE_TO_KEY, ACTIVE_THRESHOLDS } from '@/lib/crm/constants';
-import { fmtD, daysSince, sColor } from '@/lib/crm/helpers';
+import { fmtD, daysSince, sColor, fmtPhone } from '@/lib/crm/helpers';
 import type { ContactRow, ActivityMap, ActivityRow } from './dashboard/ScheduleSection';
 
 type GroupPerson = { id: string; name?: string; company?: string; role?: string; phone1?: string; phone1Type?: string };
@@ -121,7 +121,7 @@ export function GridCard(props: GridCardProps) {
   const cStatus = (c as { status?: string }).status || '';
   const cPhone1 = (c as { phone1?: string }).phone1;
   const cPhone1Type = (c as { phone1Type?: string }).phone1Type;
-  const cTypes = ((c as { types?: string[] }).types) || [];
+  const cTypes = [...(((c as { types?: string[] }).types) || [])].sort((a, b) => a.localeCompare(b)); // alpha — matches list/dup
   const cSource = (c as { source?: string }).source || '';
   const cLastContact = (c as { lastContact?: string }).lastContact;
   const cCreated = (c as { created?: string }).created;
@@ -279,7 +279,7 @@ export function GridCard(props: GridCardProps) {
               <div style={{ width: 36, display: 'flex', justifyContent: 'center', flexShrink: 0 }}><AV name={p.name || 'Unnamed'} size={30} /></div>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 600, color: TXTNAME, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || 'Unnamed'}</div>
-                {p.phone1 && <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: TXT }}><PhI type={p.phone1Type} />{p.phone1}</div>}
+                {p.phone1 && <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: TXT }}><PhI type={p.phone1Type} />{fmtPhone(p.phone1)}</div>}
               </div>
             </div>
           ))}
@@ -295,7 +295,7 @@ export function GridCard(props: GridCardProps) {
         <span className="gc-phone">
           {cPhone1 ? <PhI type={cPhone1Type} /> : null}
           {cPhone1
-            ? <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cPhone1}</span>
+            ? <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fmtPhone(cPhone1)}</span>
             : <span style={{ color: '#cbd5e1' }}>No phone</span>}
         </span>
         <MultiCell compact icon="TabUser" placeholder="Type" values={cTypes} options={typeOptions} onUpdate={(v) => onUpdateTypes(c.id, v)} onManageClick={onManageTypes} />

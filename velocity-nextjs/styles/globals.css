@@ -98,9 +98,28 @@ input::placeholder,.sb input::placeholder,.multicell-input::placeholder{color:#c
 .dup-grp-last td:first-child{box-shadow:inset 1px 0 0 #d5d9e2!important}
 .dup-grp-last td:last-child{box-shadow:inset -1px 0 0 #d5d9e2!important}
 .dup-keep-dot{transition:background .12s,border-color .12s}
+/* Action-cell swap easing — when a row flips survivor↔member its action set
+   changes (MERGE button ⇄ Cancel+Delete pair). Widths are identical so nothing
+   moves, but the hard cut between grey icons and a wide purple button reads as a
+   flash. Keyed remount (see Contacts dup action cell) replays this short fade so
+   the swap settles instead of snapping. */
+@keyframes dupActFade{from{opacity:0}to{opacity:1}}
+.dup-act-fade{animation:dupActFade .14s ease-out}
+/* Tags/Type "+N" popover entrance — rises up into place from just below. */
+@keyframes dupPopRise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+/* Merge All field — dark label + muted count detail (mirrors the Match field's
+   title/detail treatment). Both text parts turn purple on hover; the icon stays
+   indigo like the other field icons. Disabled state keeps its inline grey. */
+.dup-mergeall .mma{transition:color .15s}
+.dup-mergeall:hover:not(:disabled) .mma{color:var(--primary)!important}
 /* Hover a not-yet-selected row → dot previews with the selected lavender + purple ring;
    clicking it fills solid purple (+ check). Selected row's dot is unaffected by hover. */
-.dup-row:not(.dup-keep-row):hover .dup-keep-dot{background:#f5f3ff!important;border-color:var(--primary)!important}
+.dup-row:not(.dup-keep-row):hover .dup-keep-dot{background:#f5f3ff!important;border-color:#a5b4fc!important}
+/* Merge-modal deselected selection circles — same hover preview as the results
+   keep-dot (lavender fill + indigo ring). Triggers on hovering the whole clickable
+   hotspot (the cell/label, .dup-cmp-hot), not just the circle. */
+.dup-cmp-dot{transition:background .12s,border-color .12s}
+.dup-cmp-dot:hover,.dup-cmp-hot:hover .dup-cmp-dot{background:#f5f3ff!important;border-color:#a5b4fc!important}
 .nav{background:#fff}.name-cell{cursor:pointer}.cname-name:hover{color:var(--primary) !important}.grid-card .gc-idblock{display:inline-block;max-width:100%;vertical-align:top}.grid-card .gc-idblock:hover .cname-name{color:var(--primary) !important}.grid-card[draggable="true"] .gc-phone{cursor:move}.grid-card.gc-grabbing,.grid-card.gc-grabbing .gc-phone{cursor:grabbing !important}.name-cell.sub-hov:hover .cname{color:inherit !important}.name-cell.sub-hov:hover .nav{background:inherit}.name-cell:hover .nav{background:#f5f3ff;opacity:1}.grp-av:hover{background:#eef0ff !important;border-color:#c7d2fe !important;color:var(--primary) !important}.sel-av .sel-chk{opacity:0;transition:opacity .15s}.sel-av:hover .sel-chk,.sel-av.sel-on .sel-chk{opacity:1}.sel-av:hover .nav,.sel-av.sel-on .nav{opacity:0}.grp-trig .gt-ic{color:#b0b8c4;transition:color .15s}.grp-trig .gt-ct{color:#94a3b8;transition:color .15s}.grp-trig:hover .gt-ic,.grp-trig:hover .gt-ct,.grp-trig.is-open .gt-ic,.grp-trig.is-open .gt-ct{color:var(--primary)}@keyframes grpReveal{from{transform:translateY(-100%)}to{transform:translateY(0)}}.grp-pop{animation:grpReveal .28s cubic-bezier(.16,.84,.44,1)}
 .tcard{border:1px solid #d4d4e8;border-radius:8px;overflow:hidden;flex-shrink:0}
 .tbl-scroll{overflow:auto;scrollbar-gutter:stable}

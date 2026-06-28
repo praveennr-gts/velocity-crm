@@ -324,7 +324,7 @@ export default function ActivityModal({
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.35)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', zIndex: Z, padding: 24, paddingTop: 'max(16px, calc(50vh - 320px))' }} onClick={onClose}>
-      <div style={{ position: 'relative', borderRadius: 12, width: '100%', maxWidth: 480, background: '#fff', boxShadow: '0 20px 60px rgba(0,0,0,.2)', border: '1px solid #d4d4e8', display: 'flex', flexDirection: 'column', maxHeight: '90vh', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
+      <div style={{ position: 'relative', borderRadius: 12, width: '100%', maxWidth: 480, background: '#fff', boxShadow: '0 20px 60px rgba(0,0,0,.2)', display: 'flex', flexDirection: 'column', maxHeight: '90vh', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
         {behindOverlay && <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,.55)', zIndex: 50, pointerEvents: 'none', borderRadius: 12 }} />}
         {/* Header */}
         <div style={{ background: BC, padding: '16px 18px', display: 'flex', alignItems: 'center', flexShrink: 0, position: 'relative', WebkitFontSmoothing: 'antialiased' }}>

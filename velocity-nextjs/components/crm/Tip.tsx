@@ -37,6 +37,10 @@ export interface TipProps {
   arrowBg?: string;
   arrowBorder?: string;
   gap?: number;
+  // Controlled visibility: when provided, the PARENT drives open/closed (e.g. a
+  // whole-row hotspot opening a tip anchored at a small child like a radio dot).
+  // Internal hover is disabled in this mode. Omit for the default hover behavior.
+  open?: boolean;
 }
 
 interface PortalPos { top: number; bottom: number; left: number; right: number; centerX: number; }
@@ -44,8 +48,9 @@ interface PortalPos { top: number; bottom: number; left: number; right: number; 
 export default function Tip({
   text, children, pos, disabled, align, delay, persistent,
   wrapStyle, portal = true, tipStyle, rightInset, arrowOffset, anchorRef,
-  arrowBg, arrowBorder, gap,
+  arrowBg, arrowBorder, gap, open,
 }: TipProps) {
+  const controlled = open !== undefined;
   const _arrowBg = arrowBg || '#fff';
   const _arrowBorder = arrowBorder || '#d4d4e8';
   const _gap = typeof gap === 'number' ? gap : 8;
@@ -87,7 +92,7 @@ export default function Tip({
   };
 
   const onEnter = () => {
-    if (disabled) return;
+    if (disabled || controlled) return;
     if (hideT.current) clearTimeout(hideT.current);
     enterT.current = setTimeout(() => {
       computePortal();
@@ -96,10 +101,16 @@ export default function Tip({
     }, delay || 550);
   };
   const onLeave = () => {
+    if (controlled) return;
     if (enterT.current) clearTimeout(enterT.current);
     if (hideT.current)  clearTimeout(hideT.current);
     setShow(false);
   };
+  // Controlled mode: the parent's `open` drives visibility; position on open.
+  useEffect(() => {
+    if (!controlled) return;
+    if (open && !disabled) { computePortal(); setShow(true); } else setShow(false);
+  }, [open, disabled, controlled]);
 
   // After the portal tip paints, measure its real width so the edge clamp can
   // use it. Runs in a layout effect (pre-paint) so the corrected position is

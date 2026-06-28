@@ -47,7 +47,7 @@ import Tip from '../Tip';
 import PhI from '../PhI';
 import AV from '../AV';
 import { TXT, TXTSUB, TXTNAME } from '@/lib/crm/constants';
-import { splitInboxDateTime } from '@/lib/crm/helpers';
+import { splitInboxDateTime, fmtPhone } from '@/lib/crm/helpers';
 import { DB_TH, DB_TD, DB_BC, ModuleCard, OverflowCell } from './primitives';
 import type { ContactRow, ActivityRow, ActivityMap } from './ScheduleSection';
 import EmailComposer from '../modals/EmailComposer';
@@ -399,7 +399,7 @@ export default function InboxSection({
                     {/* TODO: amber mismatched-phone display — deferred */}
                     {c.phone1
                       ? <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12 }}>
-                          <PhI type={c.phone1Type as string} />{c.phone1 as string}
+                          <PhI type={c.phone1Type as string} />{fmtPhone(c.phone1 as string)}
                         </span>
                       : ''}
                   </td>

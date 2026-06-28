@@ -29,6 +29,20 @@ export type DedupContact = {
 
 export type MatchReason = 'email' | 'phone' | 'name';
 
+// How aggressively to group. Email + phone are ALWAYS on (high confidence); the
+// mode only widens what else counts as a match:
+//   strict   → email / phone only                         (default — safest)
+//   balanced → + name AND company together                (low confidence)
+//   loose    → + name alone                               (lowest — two different
+//              "John Smith" can collide; opt-in power mode)
+export type MatchMode = 'strict' | 'balanced' | 'loose';
+
+const MODE_OPTS: Record<MatchMode, { nameCompany: boolean; nameOnly: boolean }> = {
+  strict:   { nameCompany: false, nameOnly: false },
+  balanced: { nameCompany: true,  nameOnly: false },
+  loose:    { nameCompany: true,  nameOnly: true  },
+};
+
 export type DuplicateGroup = {
   key: string;                // stable id for the group (sorted member ids)
   reasons: MatchReason[];     // why these were grouped
@@ -63,6 +77,27 @@ export function normCompany(v: unknown): string {
   return v ? String(v).trim().toLowerCase().replace(/\s+/g, ' ') : '';
 }
 
+// A contact's members (households / multi-person contacts). Individuals → [].
+type PersonLike = { name?: string | null; email?: string | null; phone1?: string | null; phone2?: string | null };
+function peopleOf(c: DedupContact): PersonLike[] {
+  const p = (c as { people?: unknown }).people;
+  return Array.isArray(p) ? (p as PersonLike[]) : [];
+}
+// Every normalized email a contact can match on — its own PLUS its members'
+// (so a household collides with a standalone copy of one of its people).
+export function emailsOf(c: DedupContact): Set<string> {
+  const s = new Set<string>();
+  const own = normEmail(c.email); if (own) s.add(own);
+  for (const p of peopleOf(c)) { const e = normEmail(p.email); if (e) s.add(e); }
+  return s;
+}
+export function phonesOf(c: DedupContact): Set<string> {
+  const s = new Set<string>();
+  for (const v of [normPhone(c.phone1), normPhone(c.phone2)]) if (v) s.add(v);
+  for (const p of peopleOf(c)) for (const v of [normPhone(p.phone1), normPhone(p.phone2)]) if (v) s.add(v);
+  return s;
+}
+
 // Count of non-empty "substance" fields — used to suggest which contact in a
 // group should survive a merge (the most complete record).
 function richness(c: DedupContact): number {
@@ -80,7 +115,8 @@ function richness(c: DedupContact): number {
  * Find groups of likely-duplicate contacts. Returns groups of 2+, high
  * confidence (email/phone) first, then by size. Pure — safe to run anywhere.
  */
-export function findDuplicateGroups(contacts: DedupContact[]): DuplicateGroup[] {
+export function findDuplicateGroups(contacts: DedupContact[], mode: MatchMode = 'balanced'): DuplicateGroup[] {
+  const { nameCompany, nameOnly } = MODE_OPTS[mode];
   const n = contacts.length;
   const parent = Array.from({ length: n }, (_, i) => i);
   const find = (x: number): number => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
@@ -89,15 +125,16 @@ export function findDuplicateGroups(contacts: DedupContact[]): DuplicateGroup[] 
   const byEmail = new Map<string, number>();
   const byPhone = new Map<string, number>();
   const byNameCo = new Map<string, number>();
+  const byName = new Map<string, number>();
 
   contacts.forEach((c, i) => {
-    const em = normEmail(c.email);
-    if (em) { const j = byEmail.get(em); if (j !== undefined) union(i, j); else byEmail.set(em, i); }
-    for (const p of [normPhone(c.phone1), normPhone(c.phone2)]) {
-      if (p) { const j = byPhone.get(p); if (j !== undefined) union(i, j); else byPhone.set(p, i); }
-    }
+    // Pool own + members' contact points so a household matches a standalone copy
+    // of one of its people (and two households that share a person).
+    emailsOf(c).forEach((em) => { const j = byEmail.get(em); if (j !== undefined) union(i, j); else byEmail.set(em, i); });
+    phonesOf(c).forEach((ph) => { const j = byPhone.get(ph); if (j !== undefined) union(i, j); else byPhone.set(ph, i); });
     const nm = normName(c.name); const co = normCompany(c.company);
-    if (nm && co) { const k = nm + '@@' + co; const j = byNameCo.get(k); if (j !== undefined) union(i, j); else byNameCo.set(k, i); }
+    if (nameCompany && nm && co) { const k = nm + '@@' + co; const j = byNameCo.get(k); if (j !== undefined) union(i, j); else byNameCo.set(k, i); }
+    if (nameOnly && nm) { const j = byName.get(nm); if (j !== undefined) union(i, j); else byName.set(nm, i); }
   });
 
   const comps = new Map<number, number[]>();
@@ -113,22 +150,24 @@ export function findDuplicateGroups(contacts: DedupContact[]): DuplicateGroup[] 
     // is email/phone only: shared names/companies are too common to trust
     // (two different people can share either).
     const ec = new Map<string, number>();
-    members.forEach((m: DedupContact) => { const e = normEmail(m.email); if (e) ec.set(e, (ec.get(e) || 0) + 1); });
+    members.forEach((m: DedupContact) => { emailsOf(m).forEach((e) => ec.set(e, (ec.get(e) || 0) + 1)); });
     const pc = new Map<string, number>();
-    members.forEach((m: DedupContact) => {
-      Array.from(new Set([normPhone(m.phone1), normPhone(m.phone2)].filter(Boolean) as string[]))
-        .forEach((p: string) => pc.set(p, (pc.get(p) || 0) + 1));
-    });
+    members.forEach((m: DedupContact) => { phonesOf(m).forEach((p) => pc.set(p, (pc.get(p) || 0) + 1)); });
     // Name+Company pair (BOTH required) — keyed nm@@co; '@@' keeps these keys
     // distinct from emails/phones in the shared-value set.
     const ncc = new Map<string, number>();
-    members.forEach((m: DedupContact) => { const nm = normName(m.name); const co = normCompany(m.company); if (nm && co) { const k = nm + '@@' + co; ncc.set(k, (ncc.get(k) || 0) + 1); } });
+    if (nameCompany) members.forEach((m: DedupContact) => { const nm = normName(m.name); const co = normCompany(m.company); if (nm && co) { const k = nm + '@@' + co; ncc.set(k, (ncc.get(k) || 0) + 1); } });
+    // Name alone (loose mode only) — keyed plainly so it can't collide with the
+    // nm@@co keys above.
+    const nc = new Map<string, number>();
+    if (nameOnly) members.forEach((m: DedupContact) => { const nm = normName(m.name); if (nm) nc.set(nm, (nc.get(nm) || 0) + 1); });
 
     // The normalized values shared by 2+ records — the UI paints these purple.
     const matchValues = new Set<string>();
     ec.forEach((cnt: number, e: string) => { if (cnt > 1) matchValues.add(e); });
     pc.forEach((cnt: number, p: string) => { if (cnt > 1) matchValues.add(p); });
     ncc.forEach((cnt: number, k: string) => { if (cnt > 1) matchValues.add(k); });
+    nc.forEach((cnt: number, nm: string) => { if (cnt > 1) matchValues.add(nm); });
 
     const reasons = new Set<MatchReason>();
     // Field keys that collided — phone is per-field, so an empty Phone 2 never
@@ -141,6 +180,7 @@ export function findDuplicateGroups(contacts: DedupContact[]): DuplicateGroup[] 
       if (members.some((m: DedupContact) => { const p = normPhone(m.phone2); return !!p && (pc.get(p) || 0) > 1; })) matchedFields.add('phone2');
     }
     if (Array.from(ncc.values()).some((c: number) => c > 1)) { reasons.add('name'); matchedFields.add('name'); matchedFields.add('company'); }
+    if (Array.from(nc.values()).some((c: number) => c > 1)) { reasons.add('name'); matchedFields.add('name'); }
 
     const confidence: 'high' | 'low' = (reasons.has('email') || reasons.has('phone')) ? 'high' : 'low';
     const key = idxs.map((i: number) => contacts[i].id).sort().join('|');
