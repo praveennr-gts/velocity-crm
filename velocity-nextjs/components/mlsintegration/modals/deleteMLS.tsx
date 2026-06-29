@@ -8,7 +8,7 @@ import { ModalContent } from "@nextui-org/react";
 
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-	faClose, faUser
+	faUser
 } from "@fortawesome/free-solid-svg-icons";
 
 import { pushNotification } from "@/store/slices/NotificationsModule";
@@ -16,6 +16,7 @@ import { getLastUpdatedInfo } from "@/src/utils/client-side";
 import {
 	AppModal, ModalHeaderBar, ConfirmBody, ConfirmFooter
 } from "@/components/ui/modal";
+import { Ic } from "@/components/crm/Ic";
 
 export default function DeleteMLSModal ({
 	idWebsite,
@@ -114,14 +115,13 @@ export default function DeleteMLSModal ({
 
 	return (
 		<>
-			<div 
-				className="text-crm-indigo font-bold cursor-pointer hover:text-crm-text"
+			<span
+				className="cursor-pointer"
+				style={{ display: "inline-flex", color: "inherit" }}
 				onClick={handleDelete}
 			>
-				<FontAwesomeIcon icon={faClose} color="#fff" size="sm" style={{
-					fontSize: "12px", fontWeight: "bolder"
-				}} />
-			</div>
+				<Ic name="Trash" size={14} />
+			</span>
 
 			<AppModal
 				isDismissable={false}

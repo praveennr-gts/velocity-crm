@@ -60,7 +60,7 @@ export default function MlsIntegrationRender ({
 		}
 		else {
 			setSelectedMlsId("");
-			setSelectedMlsName("");   
+			setSelectedMlsName("");
 		}
 	};
 
@@ -70,28 +70,27 @@ export default function MlsIntegrationRender ({
 		setSelectedMlsName(mlsName);
 	};
 
-	return (
-		<section>
-			<div className="flex w-full flex-row items-center justify-between p-5 bg-crm-primary">
-				<h3 className="text-white font-bold text-sm capitalize">
-					MLS Integration
-				</h3>
+	const today = new Date().toLocaleDateString("en-US", {
+		weekday: "long", month: "long", day: "numeric", year: "numeric",
+	});
 
-				<h3 className="text-white font-bold text-sm capitalize">
-					Link MLS & Office ID
-				</h3>
+	return (
+		<section style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
+			<div className="ptb">
+				<h1>MLS Integration</h1>
+				<div style={{ fontSize: 12, color: "rgba(255,255,255,.55)", letterSpacing: ".4px" }}>{today}</div>
 			</div>
 
-			<div className="flex space-x-0">
-				<div className="border-r border-crm-border w-1/2 px-3.5 pb-12">
-					<MLSTableView 
+			<div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
+				<div style={{ display: "flex", flexDirection: "column", width: "50%", minWidth: 0, borderRight: "1px solid #d5d9e2", overflow: "hidden" }}>
+					<MLSTableView
 						getIdWebsite={curIdWebsite}
 						getMlsStatusList={getMlsStatusList}
 						isMlsCoOrdinator={isMlsCoOrdinator}
 						getSelectedMls={(idWebsite: any, idMls: any, mlsName: any) => handleSelectedMls(idWebsite, idMls, mlsName)}
 					/>
 				</div>
-				<div className="w-1/2 pb-12">
+				<div style={{ display: "flex", flexDirection: "column", width: "50%", minWidth: 0, overflow: "hidden" }}>
 					<MLSOfficeTableView
 						curIdWebsite={curIdWebsite}
 						selectedMlsId={selectedMlsId}

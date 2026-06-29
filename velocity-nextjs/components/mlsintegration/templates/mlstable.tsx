@@ -6,23 +6,6 @@ import React, {
 
 import { useAppStore } from "@/store/hooks";
 
-import {
-	Table,
-	TableHeader,
-	TableColumn,
-	TableBody,
-	TableRow,
-	TableCell,
-	Button,
-	Input
-} from "@nextui-org/react";
-
-import { Link } from "@nextui-org/link";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {
-	faSearch, faSpinner, faEdit, faCircle, faRemove, faBars
-} from "@fortawesome/free-solid-svg-icons";
-
 import { IGetMlsStatusList } from "@/interfaces/components/MlsIntegration/IGetMlsStatusList";
 import { MlsResult } from "@/interfaces/components/MlsIntegration/IGetWebsiteAssociations";
 import { pushNotification } from "@/store/slices/NotificationsModule";
@@ -35,8 +18,32 @@ import {
 	getLastUpdatedInfo
 } from "@/src/utils/client-side";
 
-import Image from "next/image";
-import imageProxyLoader from "@/src/utils/imageLoader";
+import {
+	TXT, TXTSUB, TXTNAME, COL_PAD 
+} from "@/lib/crm/constants";
+import { Ic } from "@/components/crm/Ic";
+
+const BC = "#d5d9e2";
+const TH: React.CSSProperties = {
+	textAlign: "left",
+	padding: `12px ${COL_PAD}px`,
+	fontSize: 11,
+	fontWeight: 600,
+	color: TXTSUB,
+	textTransform: "uppercase",
+	letterSpacing: .5,
+	background: "#eef1f6",
+	position: "sticky",
+	top: 0,
+	zIndex: 10,
+	boxShadow: `inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}`
+};
+const TD: React.CSSProperties = {
+	padding: `12.5px ${COL_PAD}px`,
+	fontSize: 13,
+	color: TXT,
+	boxShadow: "inset 0 -1px 0 #e5e7eb"
+};
 
 export default function TableView ({
 	getIdWebsite,
@@ -68,7 +75,7 @@ export default function TableView ({
 	const [isDragging, setIsDragging] = useState(false);
 	const draggedItemRef = useRef(null);
 	const hoveredItemRef = useRef(null);
-	
+
 	useEffect(() => {
 		if (sessionStorage.getItem("idWebsite") !== null) {
 			const idWebsite = sessionStorage.getItem("idWebsite") || getIdWebsite;
@@ -76,8 +83,12 @@ export default function TableView ({
 			fetchData(idWebsite, "mlsstaff");
 		}
 		else if (isMlsCoOrdinator) {
-			if (idWebsite) fetchData(idWebsite, "mlsstaff");
-			else setIsLoading(false);
+			if (idWebsite) {
+				fetchData(idWebsite, "mlsstaff");
+			}
+			else {
+				setIsLoading(false);
+			}
 		}
 		else {
 			fetchData(idWebsite);
@@ -344,7 +355,7 @@ export default function TableView ({
 		const newItems = mlsData;
 		const draggedIndex: any = draggedItemRef.current;
 		const hoveredIndex: any = hoveredItemRef.current;
-  
+
 		// Remove the dragged item from its original position
 		const [draggedItem] = newItems.splice(draggedIndex, 1);
 		// Insert the dragged item at the new position
@@ -359,7 +370,7 @@ export default function TableView ({
 				meta: lastUpdatedInfo
 			}
 		};
-  
+
 		try {
 			const response = await fetch(
 				"/api/mlsintegration/updatePriorityOrder",
@@ -389,43 +400,11 @@ export default function TableView ({
 		}
 
 		setIsDragging(false);
-  
+
 		// Reset refs
 		draggedItemRef.current = null;
 		hoveredItemRef.current = null;
 	};
-
-	const columns = [{
-		label: "",
-		key: "Index",
-		name: "RowIndex",
-		width: "30px",
-		orderable: false
-	}, {
-		label: "MLS Name",
-		key: "MlsName",
-		name: "MlsName",
-		width: "150px",
-		orderable: false
-	}, {
-		label: "MLS Approval",
-		key: "MlsApproval",
-		name: "MlsApproval",
-		width: "100px",
-		orderable: false
-	}, {
-		label: "Data Status",
-		key: "DataStatus",
-		name: "DataStatus",
-		width: "160px",
-		orderable: false
-	}, {
-		label: "",
-		key: "Actions",
-		name: "Actions",
-		width: "40px",
-		orderable: false
-	}];
 
 	const rows = mlsData?.map((data: any, index: any) => {
 		return {
@@ -437,318 +416,392 @@ export default function TableView ({
 			"IdStatus": data.IdStatus,
 			"DataStatus": data.DataStatus,
 			"StatusColorCode": data.StatusColorCode,
-			"AggrementDocumentUrl": data.AggrementDocumentUrl            
+			"AggrementDocumentUrl": data.AggrementDocumentUrl
 		};
 	});
 
-	const renderCell = React.useCallback((data: any, columnKey: any) => {
-
-		const cellValue = data[columnKey];
-		const rowKey: any = data.Key + 1;
-
-		let btnTitle = "",
-			btnColor = "",
-			defaultBtnStyle = " p-[5px] rounded-sm min-w-92 h-[20px] w-[20px] hover:bg-crm-primary-h";
-
-		switch (columnKey) {
-			case "RowIndex":
-				return (
-					<>
-						<div key={data.IdMls}
-							data-id={data.IdMls}
-							className="group relative flex items-center justify-center overflow-hidden bg-crm-indigo w-[20px] h-[20px] rounded-sm text-white text-center pt-[3px] ml-[5px] cursor-pointer"
-						>
-							<span className="absolute transition-opacity duration-100 group-hover:opacity-0">{rowKey}</span>
-							<FontAwesomeIcon icon={faBars} className="absolute top-[4px] opacity-0 transition-all duration-100 group-hover:opacity-100 group-hover:scale-90 text-12" />
-						</div>                           
-					</>
-				);            
-			case "MlsName":
-				return (
-					<div className="text-crm-primary text-11 cursor-pointer pl-0 w-[210px]"
-						data-id={data.IdMls}
-						data-name={data.MlsName}
-						onClick={() => handleSelectedMls(data.IdWebsite, data.IdMls, data.MlsName)}
-					>{data.MlsName}</div>
-				);
-			case "MlsApproval":
-				return (
-					<>
-						<div className="flex items-center">
-							<FontAwesomeIcon icon={faCircle} style={{
-								fontSize: "10px", color: `${data.StatusColorCode}`, fontWeight: "400", marginRight: "6px"
-							}} />
-
-							{data?.AggrementDocumentUrl && data.AggrementDocumentUrl !== "undefined" ? 
-								<Link
-									isExternal
-									className="text-crm-primary text-11 inline-block"
-									href={data.AggrementDocumentUrl}
-								><span>{data.MlsApproval}</span></Link>
-								:
-								<span className="text-crm-text text-11">{data.MlsApproval}</span>
-							}
-						</div>
-					</>
-				);
-			case "DataStatus":
-				return (
-					<div className="text-center text-crm-sub">{data.DataStatus}</div>
-				);
-			case "Actions":
-				if (data.MlsApproval === "Approved" && data.DataStatus === "Inactive") {
-					btnTitle = "Activate";
-					btnColor = "bg-crm-border" + defaultBtnStyle;
-				}
-				else if (data.MlsApproval === "Denied" && data.DataStatus === "Inactive") {
-					btnTitle = "";
-					btnColor = "";
-				}
-				else if (data.DataStatus === "Test Data" || data.DataStatus === "Inactive") {
-					btnTitle = "Delete";
-					btnColor = "bg-crm-border" + defaultBtnStyle;
-				}
-				else {
-					btnTitle = "Deactivate";
-					btnColor = "bg-crm-indigo" + defaultBtnStyle;
-				}
-
-				return (
-					<>
-						<div className="flex">
-							{ isMlsCoOrdinator && (
-								<div className="mr-2">
-									<Button color="default" radius="none"
-										onPress={() => {
-											setMlsRecord(data);
-											mlsApprovalModalRef.current?.open();
-										}}
-										className="bg-crm-border p-[5px] rounded-sm min-w-92 h-[20px] w-[20px] hover:bg-crm-primary-h"
-									>
-										<FontAwesomeIcon icon={faEdit} color="#fff" size="sm"  />
-									</Button>
-								</div>
-							)}
-							{ !isMlsCoOrdinator && (
-								<div>
-									{ data.MlsApproval === "Approved" && data.DataStatus === "Inactive" ? (
-										<>
-											<Button color="default" radius="none" title={btnTitle}
-												onPress={() => {
-													activateMLS(data);
-												}}
-												className={btnColor}
-											>
-												<Image
-													loader={imageProxyLoader}
-													alt="Icon Dot"
-													src={"https://s3.amazonaws.com/gabriels-velocity.xcelerate-us/assets/Velocity/svg/icon-circle-dot-regular.svg"}
-													height={16}
-													width={18}
-													className={"w-auto h-auto bg-no-repeat bg-cover inline-block"}
-												/>
-											</Button>
-										</>
-									) :
-										data.MlsApproval === "Denied" && data.DataStatus === "Inactive" ? (
-											<></>
-										) :
-											data.DataStatus === "Test Data" || data.DataStatus === "Inactive" ? (
-												<>
-													<Button color="default" radius="none"
-														title={btnTitle}
-														className={btnColor}
-													>
-														<DeleteMLSModal 
-															idWebsite={data.IdWebsite}
-															idMls={data.IdMls}
-															isDeleteMLSConfirmed={(id: any, action: any) => handleRefreshMlsTableData(id, data.IdMls, data.MlsName, action, null)}
-														/>
-													</Button>
-												</>                                        
-											) :
-												<>
-													<Button color="default" radius="none"
-														title={btnTitle}
-														onPress={() => {
-															activateMLS(data);
-														}}
-														className={btnColor}
-													>
-														<Image
-															loader={imageProxyLoader}
-															alt="Icon Dot"
-															src={"https://s3.amazonaws.com/gabriels-velocity.xcelerate-us/assets/Velocity/svg/icon-circle-dot-regular.svg"}
-															height={16}
-															width={18}
-															className={"w-auto h-auto bg-no-repeat bg-cover inline-block"}
-														/>
-													</Button>
-												</>
-									}
-								</div>
-							)}
-						</div>
-					</>
-				);
-			default:
-				return cellValue;
-		}
-	// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
+	const emptyText = isMlsCoOrdinator && !idWebsite ? "Search for a client above to load MLS records." : "No records found.";
+	const colCount = 5;
 
 	return (
-		<section>
-			<div className="flex justify-between items-center uppercase mt-[22px] pb-[19px]">
-				<div className="text-crm-primary text-13 font-bold">Multiple Listing Service</div>
-				<div className="flex items-end">
+		<section style={{
+			display: "flex", flexDirection: "column", height: "100%", minHeight: 0 
+		}}>
+			<div style={{
+				display: "flex",
+				justifyContent: "space-between",
+				alignItems: "center",
+				padding: "14px 16px",
+				borderBottom: `1px solid ${BC}`,
+				flexShrink: 0
+			}}>
+				<div style={{
+					fontSize: 11,
+					fontWeight: 600,
+					color: TXTSUB,
+					textTransform: "uppercase",
+					letterSpacing: .5
+				}}>Multiple Listing Service</div>
+				<div style={{
+					display: "flex", alignItems: "center" 
+				}}>
 					{ !isMlsCoOrdinator && (
-						<Button color="default" radius="sm"
-							onPress={() => {
+						<button
+							className="vbtn on vbtn-add"
+							title="Add MLS"
+							onClick={() => {
 								addMlsModalRef.current?.open();
 							}}
-							className="flex justify-around content-around uppercase font-bold text-white text-10 bg-crm-indigo pt-[7px] pr-0 pb-[8px] pl-0 rounded-sm min-w-[100px] h-[30px] cursor-pointer"
 						>
-							Add MLS <span className="text-[16px] ">+</span>
-						</Button>
+							<Ic name="Plus" size={15} />
+						</button>
 					)}
 					{ isMlsCoOrdinator && (
-						<div>
-							<Input
-								placeholder="Enter ID or Name"
-								classNames={{
-									base: "border-crm-border mr-[12px]",
-									input: [
-										"bg-white",
-										"rounded-none",
-										"text-crm-text",
-										"group-data-[has-value=true]:text-crm-text",
-										"font-normal",
-										"text-12",
-										"placeholder:text-crm-text",
-										"placeholder:font-normal",
-										"placeholder:text-12",
-										"data-[focus=true]:bg-white"
-									],
-									innerWrapper: "bg-white rounded-none",
-									inputWrapper: [
-										"w-[184px]",
-										"h-[37px]",
-										"min-h-[30px]",
-										"border-crm-border",
-										"bg-white",
-										"hover:bg-white",
-										"data-[focus=true]:bg-white",
-										"group-data-[focus=true]:bg-white",
-										"data-[hover=true]:bg-white",
-										"rounded-none",
-										"border border-solid",
-										"px-2"
-									]
-								}}
-								startContent={<FontAwesomeIcon icon={faSearch} style={{
-									fontSize: "12px", color: "#334155", fontWeight: "400"
-								}}/>}
-								endContent={clientName ? <FontAwesomeIcon onClick={() => handleClearData() } icon={faRemove} style={{
-									fontSize: "12px", color: "#1e293b", fontWeight: "600", cursor: "pointer"
-								}}/> : ""}
-								value={searchIdWebsite || clientName}
-								onValueChange={handleSearchIdWebsite}
-								aria-label="Search"
-							/>
-							{getWebsitesList.length > 0 &&  
-								<>
-									<div className="relative z-10">
-										<ul
-											className="absolute border border-solid border-crm-primary bg-white w-[184px] max-h-[215px] overflow-y-auto"
-										>
-											{getWebsitesList.map((option: any) => (
-												<li
-													key={option.IdWebsite}
-													className="border border-solid border-crm-border cursor-pointer py-0 px-[10px] text-12 leading-7"
-													onClick={() => handleClientName(option)}
-												>
-													{option.ClientName}
-												</li>
-											))} 
-										</ul>
-									</div>
-								</>
+						<div style={{
+							position: "relative", width: 200 
+						}}>
+							<div style={{
+								display: "flex",
+								alignItems: "center",
+								gap: 8,
+								height: 30,
+								padding: "0 10px",
+								border: `1px solid ${BC}`,
+								borderRadius: 6,
+								background: "#fff"
+							}}>
+								<Ic name="Search" size={13} style={{ color: TXTNAME }} />
+								<input
+									placeholder="Enter ID or Name"
+									value={searchIdWebsite || clientName}
+									onChange={e => handleSearchIdWebsite(e.target.value)}
+									aria-label="Search"
+									style={{
+										flex: 1,
+										minWidth: 0,
+										border: "none",
+										outline: "none",
+										background: "transparent",
+										fontSize: 12,
+										color: TXT
+									}}
+								/>
+								{clientName ? (
+									<span
+										onClick={() => handleClearData()}
+										style={{
+											display: "inline-flex", cursor: "pointer", color: "#1e293b" 
+										}}
+										title="Clear"
+									>
+										<Ic name="X" size={13} />
+									</span>
+								) : null}
+							</div>
+							{getWebsitesList.length > 0 &&
+								<div style={{
+									position: "relative", zIndex: 10 
+								}}>
+									<ul style={{
+										position: "absolute",
+										top: 2,
+										left: 0,
+										width: "100%",
+										maxHeight: 215,
+										overflowY: "auto",
+										border: "1px solid #5a52e0",
+										borderRadius: 6,
+										background: "#fff",
+										boxShadow: "0 6px 14px rgba(0,0,0,.12)"
+									}}>
+										{getWebsitesList.map((option: any) => (
+											<li
+												key={option.IdWebsite}
+												onClick={() => handleClientName(option)}
+												style={{
+													padding: "6px 10px",
+													fontSize: 12,
+													color: TXT,
+													cursor: "pointer",
+													borderBottom: "1px solid #e5e7eb"
+												}}
+											>
+												{option.ClientName}
+											</li>
+										))}
+									</ul>
+								</div>
 							}
 							{ hasSearchData && (
-								<>
-									<div className="relative z-10">
-										<ul className="absolute border border-solid border-crm-primary bg-white w-[184px] max-h-[215px] overflow-y-auto">
-											<li
-												key="No Records"
-												className="border border-solid border-crm-border cursor-pointer py-0 px-[10px] text-12 leading-7"
-												onClick={ () => setNoSearchData(false) }
-											>Nothing found</li>
-										</ul>
-									</div>
-								</>
+								<div style={{
+									position: "relative", zIndex: 10 
+								}}>
+									<ul style={{
+										position: "absolute",
+										top: 2,
+										left: 0,
+										width: "100%",
+										maxHeight: 215,
+										overflowY: "auto",
+										border: "1px solid #5a52e0",
+										borderRadius: 6,
+										background: "#fff",
+										boxShadow: "0 6px 14px rgba(0,0,0,.12)"
+									}}>
+										<li
+											key="No Records"
+											onClick={ () => setNoSearchData(false) }
+											style={{
+												padding: "6px 10px",
+												fontSize: 12,
+												color: TXTSUB,
+												cursor: "pointer"
+											}}
+										>Nothing found</li>
+									</ul>
+								</div>
 							)}
 						</div>
 					)}
 				</div>
 			</div>
 
-			<Table
-				isStriped
-				removeWrapper
-				aria-label="MLS Manager"
-				shadow="none"
-				radius={"none"}
-				classNames={{
-					wrapper: "p-0",
-					th: "bg-crm-header text-crm-text text-11 uppercase font-bold rounded-none data-[hover=true]:text-crm-sub p-0 first:rounded-none last:rounded-none",
-					thead: "rounded-none h-[40px]",
-					td: "text-11 p-0",
-					tr:  `
-						data-[first=true]:bg-crm-row
-						data-[odd=true]:bg-white
-						data-[middle=true]:bg-crm-row
-						data-[last=true]:bg-crm-row
-						h-[40px]
-					`,
-					sortIcon: "opacity-100"
-				}}
-			>
-				<TableHeader columns={columns}>
-					{column => <TableColumn
-						key={column.name}
-						align={column.name === "DataStatus" ? "center" : "start"} 
-						allowsSorting={column.orderable}
-						style={{width:`${column.width}`}}
-					>
-						{column.label}
-					</TableColumn>}
-				</TableHeader>
-				<TableBody
-					isLoading={isLoading}
-					loadingContent={<>
-						<span><FontAwesomeIcon icon={faSpinner} color="#94a3b8" className="animate-spin text-[25px] mr-[4px]" /></span>
-						<span className="text-12 text-crm-sub">Loading...</span>
-					</>}					
-					items={rows}
-					emptyContent={<div className="text-11 text-crm-text">{isMlsCoOrdinator && !idWebsite ? "Search for a client above to load MLS records." : "No records found."}</div>}
-				>
-					{item => (
-						<TableRow key={item.Key}
-							draggable={ isMlsCoOrdinator ? "false" : "true" }
-							onDragStart={(e: any) => handleDragStart(e, item.Key)}
-							onDragEnter={(e: any) => handleDragEnter(e, item.Key)}
-							onDragOver={handleDragOver}
-							onDrop={handleDrop}
-							style={{
-								boxShadow: draggedItemRef.current === item.Key && isDragging ? "0px 3px 10px rgba(119, 119, 119)" : ""
-							}}
-						>
-							{columnKey => (<TableCell>{renderCell(item, columnKey)}</TableCell>)}
-						</TableRow>
-					)}
-				</TableBody>
-			</Table>
+			<div className="tbl-scroll" style={{
+				flex: 1, minHeight: 0 
+			}}>
+				<div style={{ padding: "16px 16px 0" }}>
+					<table style={{
+						width: "100%", borderCollapse: "separate", borderSpacing: 0, tableLayout: "fixed" 
+					}}>
+						<colgroup>
+							<col style={{ width: 56 }} />
+							<col style={{ width: "auto" }} />
+							<col style={{ width: 150 }} />
+							<col style={{ width: 120 }} />
+							<col style={{ width: 96 }} />
+						</colgroup>
+						<thead><tr>
+							<th style={{
+								...TH,
+								borderRadius: "8px 0 0 0",
+								boxShadow: `inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}, inset 1px 0 0 ${BC}`
+							}} />
+							<th style={TH}>MLS Name</th>
+							<th style={TH}>MLS Approval</th>
+							<th style={TH}>Data Status</th>
+							<th style={{
+								...TH,
+								borderRadius: "0 8px 0 0",
+								boxShadow: `inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}, inset -1px 0 0 ${BC}`
+							}} />
+						</tr></thead>
+						<tbody>
+							{isLoading ? (
+								<tr><td colSpan={colCount} style={{
+									...TD,
+									padding: 40,
+									textAlign: "center",
+									color: TXTSUB,
+									boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`,
+									borderRadius: "0 0 8px 8px"
+								}}>
+									<span style={{
+										display: "inline-flex", alignItems: "center", gap: 8 
+									}}>
+										<span style={{
+											display: "inline-flex", animation: "spin 1s linear infinite" 
+										}}>
+											<Ic name="Sync" size={18} style={{ color: TXTSUB }} />
+										</span>
+										<span style={{ fontSize: 13 }}>Loading...</span>
+									</span>
+									<style>{"@keyframes spin{to{transform:rotate(360deg)}}"}</style>
+								</td></tr>
+							) : !rows || rows.length === 0 ? (
+								<tr><td colSpan={colCount} style={{
+									...TD,
+									padding: 40,
+									textAlign: "center",
+									color: TXTSUB,
+									fontSize: 13,
+									boxShadow: `inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`,
+									borderRadius: "0 0 8px 8px"
+								}}>{emptyText}</td></tr>
+							) : (
+								rows.map((data: any, i: number) => {
+									const isLast = i === rows.length - 1;
+									const rowKey = data.Key + 1;
+
+									const tdFirst  = { boxShadow: `inset 1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb` };
+									const tdLast   = { boxShadow: `inset -1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb` };
+									const tdFirstL = {
+										boxShadow: `inset 1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`,  borderRadius: "0 0 0 8px" 
+									};
+									const tdLastL  = {
+										boxShadow: `inset -1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`, borderRadius: "0 0 8px 0" 
+									};
+
+									// Actions column conditions — preserved verbatim from the
+									// original switch so handlers/branches stay identical.
+									const showActivate = data.MlsApproval === "Approved" && data.DataStatus === "Inactive";
+									const showDenied = data.MlsApproval === "Denied" && data.DataStatus === "Inactive";
+									const showDelete = data.DataStatus === "Test Data" || data.DataStatus === "Inactive";
+
+									return (
+										<tr
+											key={data.Key}
+											className={"trow" + (i % 2 ? " trow-even" : "")}
+											draggable={ isMlsCoOrdinator ? "false" : "true" }
+											onDragStart={(e: any) => handleDragStart(e, data.Key)}
+											onDragEnter={(e: any) => handleDragEnter(e, data.Key)}
+											onDragOver={handleDragOver}
+											onDrop={handleDrop}
+											style={{
+												boxShadow: draggedItemRef.current === data.Key && isDragging ? "0px 3px 10px rgba(119, 119, 119)" : ""
+											}}
+										>
+											<td style={{
+												...TD, textAlign: "center", ...(isLast ? tdFirstL : tdFirst) 
+											}}>
+												<div
+													key={data.IdMls}
+													data-id={data.IdMls}
+													title="Drag to reorder"
+													style={{
+														display: "inline-flex",
+														alignItems: "center",
+														justifyContent: "center",
+														width: 22,
+														height: 22,
+														borderRadius: 5,
+														background: "#818cf8",
+														color: "#fff",
+														fontSize: 11,
+														fontWeight: 600,
+														cursor: isMlsCoOrdinator ? "default" : "grab"
+													}}
+												>
+													{rowKey}
+												</div>
+											</td>
+											<td style={{
+												...TD, ...(isLast ? { boxShadow: `inset 0 -1px 0 ${BC}` } : {}) 
+											}}>
+												<span
+													data-id={data.IdMls}
+													data-name={data.MlsName}
+													onClick={() => handleSelectedMls(data.IdWebsite, data.IdMls, data.MlsName)}
+													style={{
+														fontSize: 13,
+														fontWeight: 600,
+														color: TXTNAME,
+														cursor: "pointer"
+													}}
+												>{data.MlsName}</span>
+											</td>
+											<td style={{
+												...TD, ...(isLast ? { boxShadow: `inset 0 -1px 0 ${BC}` } : {}) 
+											}}>
+												<div style={{
+													display: "flex", alignItems: "center", gap: 8 
+												}}>
+													<span style={{
+														width: 9,
+														height: 9,
+														borderRadius: "50%",
+														background: data.StatusColorCode,
+														flexShrink: 0
+													}} />
+													{data?.AggrementDocumentUrl && data.AggrementDocumentUrl !== "undefined" ?
+														<a
+															href={data.AggrementDocumentUrl}
+															target="_blank"
+															rel="noreferrer"
+															style={{
+																display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, color: "#5a52e0" 
+															}}
+														>
+															<span>{data.MlsApproval}</span>
+															<Ic name="ExternalLink" size={11} />
+														</a>
+														:
+														<span style={{
+															fontSize: 12, color: TXT 
+														}}>{data.MlsApproval}</span>
+													}
+												</div>
+											</td>
+											<td style={{
+												...TD, ...(isLast ? { boxShadow: `inset 0 -1px 0 ${BC}` } : {}) 
+											}}>
+												<span style={{
+													fontSize: 12, color: TXTSUB 
+												}}>{data.DataStatus}</span>
+											</td>
+											<td style={{
+												...TD, ...(isLast ? tdLastL : tdLast) 
+											}}>
+												<div style={{
+													display: "flex", gap: 6, justifyContent: "flex-end" 
+												}}>
+													{ isMlsCoOrdinator && (
+														<button
+															className="aicon"
+															title="Edit Approval"
+															onClick={() => {
+																setMlsRecord(data);
+																mlsApprovalModalRef.current?.open();
+															}}
+														>
+															<Ic name="Edit" size={14} />
+														</button>
+													)}
+													{ !isMlsCoOrdinator && (
+														<>
+															{ showActivate ? (
+																<button
+																	className="aicon"
+																	title="Activate"
+																	onClick={() => {
+																		activateMLS(data);
+																	}}
+																>
+																	<Ic name="CheckCircle" size={14} />
+																</button>
+															) :
+																showDenied ? null :
+																	showDelete ? (
+																		<span className="aicon aicon-danger" title="Delete" style={{ color: "#a0a8b8" }}>
+																			<DeleteMLSModal
+																				idWebsite={data.IdWebsite}
+																				idMls={data.IdMls}
+																				isDeleteMLSConfirmed={(id: any, action: any) => handleRefreshMlsTableData(id, data.IdMls, data.MlsName, action, null)}
+																			/>
+																		</span>
+																	) : (
+																		<button
+																			className="aicon"
+																			title="Deactivate"
+																			onClick={() => {
+																				activateMLS(data);
+																			}}
+																		>
+																			<Ic name="X" size={14} />
+																		</button>
+																	)
+															}
+														</>
+													)}
+												</div>
+											</td>
+										</tr>
+									);
+								})
+							)}
+						</tbody>
+					</table>
+				</div>
+			</div>
 
 			<AddMLSModal
 				ref={addMlsModalRef}
