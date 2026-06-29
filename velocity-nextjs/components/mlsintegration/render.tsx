@@ -72,7 +72,7 @@ export default function MlsIntegrationRender ({
 
 	return (
 		<section>
-			<div className="flex w-full flex-row items-center justify-between p-5 bg-DarkNavyBlue">
+			<div className="flex w-full flex-row items-center justify-between p-5 bg-crm-primary">
 				<h3 className="text-white font-bold text-sm capitalize">
 					MLS Integration
 				</h3>
@@ -83,7 +83,7 @@ export default function MlsIntegrationRender ({
 			</div>
 
 			<div className="flex space-x-0">
-				<div className="border-r border-[#ccc] w-1/2 px-3.5 pb-12">
+				<div className="border-r border-crm-border w-1/2 px-3.5 pb-12">
 					<MLSTableView 
 						getIdWebsite={curIdWebsite}
 						getMlsStatusList={getMlsStatusList}

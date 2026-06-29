@@ -173,15 +173,15 @@ export default function TableView ({
 		switch (columnKey) {
 			case "officeId":
 				return (
-					<div className="text-[#58585a] pl-[10px]">{data.officeId}</div>
+					<div className="text-crm-text pl-[10px]">{data.officeId}</div>
 				);
 			case "officeName":
 				return (
-					<div className="text-[#58585a]">{data.officeName}</div>
+					<div className="text-crm-text">{data.officeName}</div>
 				);
 			case "officeAddress":
 				return (
-					<div className="text-[#58585a]">{fullAddress}</div>
+					<div className="text-crm-text">{fullAddress}</div>
 				);
 			case "Actions":
 				return (
@@ -193,7 +193,7 @@ export default function TableView ({
 										onPress={() => {
 											deleteOfficeRef.current?.open(data);
 										}}
-										className="bg-[#ccc] p-[5px] rounded-sm min-w-92 h-[20px] w-[20px] hover:bg-[#000c57]"
+										className="bg-crm-border p-[5px] rounded-sm min-w-92 h-[20px] w-[20px] hover:bg-crm-primary-h"
 									>
 										<FontAwesomeIcon icon={faClose} color="#fff" size="sm"  />
 									</Button>
@@ -212,9 +212,9 @@ export default function TableView ({
 		<section>
 			<div className="flex justify-between items-center mt-[22px] pb-[19px] pl-[10px] pr-[18px] leading-4">
 				<div>
-					<div className="text-[#000c5b] text-[13px] font-bold">{selectedMlsName}</div>
+					<div className="text-crm-primary text-13 font-bold">{selectedMlsName}</div>
 					{lastUpdatedBy !== null && (
-						<div className="text-[#aaa] text-[11px] font-normal capitalize">Last Updated: {lastUpdatedBy?.name} 
+						<div className="text-crm-sub text-11 font-normal capitalize">Last Updated: {lastUpdatedBy?.name}
 							{lastUpdatedBy?.date ? formatDateTime(lastUpdatedBy?.date) : ""}
 						</div>
 					)}                    
@@ -225,7 +225,7 @@ export default function TableView ({
 							onPress={() => {
 								addMlsOfficeRef.current?.open(selectedMlsId);
 							}}
-							className="flex justify-around content-around uppercase font-bold text-white text-[10px] bg-[#91a1c1] pt-[7px] pr-0 pb-[8px] pl-0 rounded-sm min-w-[100px] h-[30px] cursor-pointer"
+							className="flex justify-around content-around uppercase font-bold text-white text-10 bg-crm-indigo pt-[7px] pr-0 pb-[8px] pl-0 rounded-sm min-w-[100px] h-[30px] cursor-pointer"
 						>
 							Add Office <span className="text-[16px] ">+</span>
 						</Button>
@@ -241,14 +241,14 @@ export default function TableView ({
 				radius={"none"}
 				classNames={{
 					wrapper: "p-0",
-					th: "bg-[#e8e8e8] text-[#8d8d8d] text-[11px] font-bold rounded-none data-[hover=true]:text-[#8d8d8d] p-0 first:rounded-none last:rounded-none",
+					th: "bg-crm-header text-crm-sub text-11 font-bold rounded-none data-[hover=true]:text-crm-sub p-0 first:rounded-none last:rounded-none",
 					thead: "rounded-none h-[34px]",
-					td: "text-[11px] p-0",
+					td: "text-11 p-0",
 					tr:  `
-						data-[first=true]:bg-[#f6f8fb]
-						data-[odd=true]:bg-[#ffffff]
-						data-[middle=true]:bg-[#f6f8fb]
-						data-[last=true]:bg-[#f6f8fb]
+						data-[first=true]:bg-crm-row
+						data-[odd=true]:bg-white
+						data-[middle=true]:bg-crm-row
+						data-[last=true]:bg-crm-row
 						h-[34px]
 					`,
 					sortIcon: "opacity-100"
@@ -270,11 +270,11 @@ export default function TableView ({
 				<TableBody
 					isLoading={isLoading}
 					loadingContent={<>
-						<span><FontAwesomeIcon icon={faSpinner} color="#707070" className="animate-spin text-[25px] mr-[4px]" /></span>
-						<span className="text-xs text-[#707070]">Loading...</span>
+						<span><FontAwesomeIcon icon={faSpinner} color="#94a3b8" className="animate-spin text-[25px] mr-[4px]" /></span>
+						<span className="text-12 text-crm-sub">Loading...</span>
 					</>}					
 					items={rows}
-					emptyContent={<div className="text-[11px] text-[#58585a]">No records found.</div>}
+					emptyContent={<div className="text-11 text-crm-text">No records found.</div>}
 				>
 					{item => (
 						<TableRow key={item.key}>

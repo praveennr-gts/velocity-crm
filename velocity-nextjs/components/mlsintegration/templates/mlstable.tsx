@@ -165,31 +165,31 @@ export default function TableView ({
 	const statusColorList = [
 		{
 			IdStatus: 1,
-			StatusColorCode: "#91a1c1"
+			StatusColorCode: "#818cf8"
 		},
 		{
 			IdStatus: 2,
-			StatusColorCode: "#91a1c1"
+			StatusColorCode: "#818cf8"
 		},
 		{
 			IdStatus: 3,
-			StatusColorCode: "#ffc90d"
+			StatusColorCode: "#f59e0b"
 		},
 		{
 			IdStatus: 4,
-			StatusColorCode: "#6ab785"
+			StatusColorCode: "#22c55e"
 		},
 		{
 			IdStatus: 5,
-			StatusColorCode: "#d87271"
+			StatusColorCode: "#ef4444"
 		},
 		{
 			IdStatus: 6,
-			StatusColorCode: "#d67449"
+			StatusColorCode: "#f59e0b"
 		},
 		{
 			IdStatus: 7,
-			StatusColorCode: "#d87271"
+			StatusColorCode: "#ef4444"
 		}
 	];
 
@@ -448,7 +448,7 @@ export default function TableView ({
 
 		let btnTitle = "",
 			btnColor = "",
-			defaultBtnStyle = " p-[5px] rounded-sm min-w-92 h-[20px] w-[20px] hover:bg-[#000c57]";
+			defaultBtnStyle = " p-[5px] rounded-sm min-w-92 h-[20px] w-[20px] hover:bg-crm-primary-h";
 
 		switch (columnKey) {
 			case "RowIndex":
@@ -456,16 +456,16 @@ export default function TableView ({
 					<>
 						<div key={data.IdMls}
 							data-id={data.IdMls}
-							className="group relative flex items-center justify-center overflow-hidden bg-[#91a1c1] w-[20px] h-[20px] rounded-sm text-[#fff] text-center pt-[3px] ml-[5px] cursor-pointer"
-						> 
+							className="group relative flex items-center justify-center overflow-hidden bg-crm-indigo w-[20px] h-[20px] rounded-sm text-white text-center pt-[3px] ml-[5px] cursor-pointer"
+						>
 							<span className="absolute transition-opacity duration-100 group-hover:opacity-0">{rowKey}</span>
-							<FontAwesomeIcon icon={faBars} className="absolute top-[4px] opacity-0 transition-all duration-100 group-hover:opacity-100 group-hover:scale-90 text-xs" />
+							<FontAwesomeIcon icon={faBars} className="absolute top-[4px] opacity-0 transition-all duration-100 group-hover:opacity-100 group-hover:scale-90 text-12" />
 						</div>                           
 					</>
 				);            
 			case "MlsName":
 				return (
-					<div className="text-[#000c5b] text-[11px] cursor-pointer pl-0 w-[210px]"
+					<div className="text-crm-primary text-11 cursor-pointer pl-0 w-[210px]"
 						data-id={data.IdMls}
 						data-name={data.MlsName}
 						onClick={() => handleSelectedMls(data.IdWebsite, data.IdMls, data.MlsName)}
@@ -482,23 +482,23 @@ export default function TableView ({
 							{data?.AggrementDocumentUrl && data.AggrementDocumentUrl !== "undefined" ? 
 								<Link
 									isExternal
-									className="text-[#000c5b] text-[11px] inline-block"
+									className="text-crm-primary text-11 inline-block"
 									href={data.AggrementDocumentUrl}
 								><span>{data.MlsApproval}</span></Link>
-								: 
-								<span className="text-[#58585a] text-[11px]">{data.MlsApproval}</span>
+								:
+								<span className="text-crm-text text-11">{data.MlsApproval}</span>
 							}
 						</div>
 					</>
 				);
 			case "DataStatus":
 				return (
-					<div className="text-center text-[#707070]">{data.DataStatus}</div>
+					<div className="text-center text-crm-sub">{data.DataStatus}</div>
 				);
 			case "Actions":
 				if (data.MlsApproval === "Approved" && data.DataStatus === "Inactive") {
 					btnTitle = "Activate";
-					btnColor = "bg-[#ccc]" + defaultBtnStyle;
+					btnColor = "bg-crm-border" + defaultBtnStyle;
 				}
 				else if (data.MlsApproval === "Denied" && data.DataStatus === "Inactive") {
 					btnTitle = "";
@@ -506,11 +506,11 @@ export default function TableView ({
 				}
 				else if (data.DataStatus === "Test Data" || data.DataStatus === "Inactive") {
 					btnTitle = "Delete";
-					btnColor = "bg-[#ccc]" + defaultBtnStyle;
+					btnColor = "bg-crm-border" + defaultBtnStyle;
 				}
 				else {
 					btnTitle = "Deactivate";
-					btnColor = "bg-[#91a1c1]" + defaultBtnStyle;
+					btnColor = "bg-crm-indigo" + defaultBtnStyle;
 				}
 
 				return (
@@ -523,7 +523,7 @@ export default function TableView ({
 											setMlsRecord(data);
 											mlsApprovalModalRef.current?.open();
 										}}
-										className="bg-[#ccc] p-[5px] rounded-sm min-w-92 h-[20px] w-[20px] hover:bg-[#000c57]"
+										className="bg-crm-border p-[5px] rounded-sm min-w-92 h-[20px] w-[20px] hover:bg-crm-primary-h"
 									>
 										<FontAwesomeIcon icon={faEdit} color="#fff" size="sm"  />
 									</Button>
@@ -600,14 +600,14 @@ export default function TableView ({
 	return (
 		<section>
 			<div className="flex justify-between items-center uppercase mt-[22px] pb-[19px]">
-				<div className="text-[#000c5b] text-[13px] font-bold">Multiple Listing Service</div>
+				<div className="text-crm-primary text-13 font-bold">Multiple Listing Service</div>
 				<div className="flex items-end">
 					{ !isMlsCoOrdinator && (
 						<Button color="default" radius="sm"
 							onPress={() => {
 								addMlsModalRef.current?.open();
 							}}
-							className="flex justify-around content-around uppercase font-bold text-white text-[10px] bg-[#91a1c1] pt-[7px] pr-0 pb-[8px] pl-0 rounded-sm min-w-[100px] h-[30px] cursor-pointer"
+							className="flex justify-around content-around uppercase font-bold text-white text-10 bg-crm-indigo pt-[7px] pr-0 pb-[8px] pl-0 rounded-sm min-w-[100px] h-[30px] cursor-pointer"
 						>
 							Add MLS <span className="text-[16px] ">+</span>
 						</Button>
@@ -617,40 +617,40 @@ export default function TableView ({
 							<Input
 								placeholder="Enter ID or Name"
 								classNames={{
-									base: "border-[#d7d7d7] mr-[12px]",
+									base: "border-crm-border mr-[12px]",
 									input: [
-										"bg-[#fff]",
+										"bg-white",
 										"rounded-none",
-										"text-[#666]",
-										"group-data-[has-value=true]:text-[#666]",
+										"text-crm-text",
+										"group-data-[has-value=true]:text-crm-text",
 										"font-normal",
-										"text-xs",
-										"placeholder:text-[#666]",
+										"text-12",
+										"placeholder:text-crm-text",
 										"placeholder:font-normal",
-										"placeholder:text-xs",
-										"data-[focus=true]:bg-[#fff]"
+										"placeholder:text-12",
+										"data-[focus=true]:bg-white"
 									],
-									innerWrapper: "bg-[#fff] rounded-none",
+									innerWrapper: "bg-white rounded-none",
 									inputWrapper: [
 										"w-[184px]",
 										"h-[37px]",
 										"min-h-[30px]",
-										"border-[#d7d7d7]",
-										"bg-[#fff]",
-										"hover:bg-[#fff]",
-										"data-[focus=true]:bg-[#fff]",
-										"group-data-[focus=true]:bg-[#fff]",
-										"data-[hover=true]:bg-[#fff]",
+										"border-crm-border",
+										"bg-white",
+										"hover:bg-white",
+										"data-[focus=true]:bg-white",
+										"group-data-[focus=true]:bg-white",
+										"data-[hover=true]:bg-white",
 										"rounded-none",
 										"border border-solid",
 										"px-2"
 									]
 								}}
 								startContent={<FontAwesomeIcon icon={faSearch} style={{
-									fontSize: "12px", color: "#666666", fontWeight: "400"
+									fontSize: "12px", color: "#334155", fontWeight: "400"
 								}}/>}
 								endContent={clientName ? <FontAwesomeIcon onClick={() => handleClearData() } icon={faRemove} style={{
-									fontSize: "12px", color: "#000", fontWeight: "600", cursor: "pointer"
+									fontSize: "12px", color: "#1e293b", fontWeight: "600", cursor: "pointer"
 								}}/> : ""}
 								value={searchIdWebsite || clientName}
 								onValueChange={handleSearchIdWebsite}
@@ -660,12 +660,12 @@ export default function TableView ({
 								<>
 									<div className="relative z-10">
 										<ul
-											className="absolute border border-solid border-[#68a6ce] bg-[#fff] w-[184px] max-h-[215px] overflow-y-auto"
+											className="absolute border border-solid border-crm-primary bg-white w-[184px] max-h-[215px] overflow-y-auto"
 										>
 											{getWebsitesList.map((option: any) => (
 												<li
 													key={option.IdWebsite}
-													className="border border-solid border-[#d9d9d9] cursor-pointer py-0 px-[10px] text-xs leading-7"
+													className="border border-solid border-crm-border cursor-pointer py-0 px-[10px] text-12 leading-7"
 													onClick={() => handleClientName(option)}
 												>
 													{option.ClientName}
@@ -678,10 +678,10 @@ export default function TableView ({
 							{ hasSearchData && (
 								<>
 									<div className="relative z-10">
-										<ul className="absolute border border-solid border-[#68a6ce] bg-[#fff] w-[184px] max-h-[215px] overflow-y-auto">
+										<ul className="absolute border border-solid border-crm-primary bg-white w-[184px] max-h-[215px] overflow-y-auto">
 											<li
 												key="No Records"
-												className="border border-solid border-[#d9d9d9] cursor-pointer py-0 px-[10px] text-xs leading-7"
+												className="border border-solid border-crm-border cursor-pointer py-0 px-[10px] text-12 leading-7"
 												onClick={ () => setNoSearchData(false) }
 											>Nothing found</li>
 										</ul>
@@ -701,14 +701,14 @@ export default function TableView ({
 				radius={"none"}
 				classNames={{
 					wrapper: "p-0",
-					th: "bg-[#e8e8e8] text-[#58585a] text-[11px] uppercase font-bold rounded-none data-[hover=true]:text-[#8d8d8d] p-0 first:rounded-none last:rounded-none",
+					th: "bg-crm-header text-crm-text text-11 uppercase font-bold rounded-none data-[hover=true]:text-crm-sub p-0 first:rounded-none last:rounded-none",
 					thead: "rounded-none h-[40px]",
-					td: "text-[11px] p-0",
+					td: "text-11 p-0",
 					tr:  `
-						data-[first=true]:bg-[#f6f8fb]
-						data-[odd=true]:bg-[#ffffff]
-						data-[middle=true]:bg-[#f6f8fb]
-						data-[last=true]:bg-[#f6f8fb]
+						data-[first=true]:bg-crm-row
+						data-[odd=true]:bg-white
+						data-[middle=true]:bg-crm-row
+						data-[last=true]:bg-crm-row
 						h-[40px]
 					`,
 					sortIcon: "opacity-100"
@@ -727,11 +727,11 @@ export default function TableView ({
 				<TableBody
 					isLoading={isLoading}
 					loadingContent={<>
-						<span><FontAwesomeIcon icon={faSpinner} color="#707070" className="animate-spin text-[25px] mr-[4px]" /></span>
-						<span className="text-xs text-[#707070]">Loading...</span>
+						<span><FontAwesomeIcon icon={faSpinner} color="#94a3b8" className="animate-spin text-[25px] mr-[4px]" /></span>
+						<span className="text-12 text-crm-sub">Loading...</span>
 					</>}					
 					items={rows}
-					emptyContent={<div className="text-[11px] text-[#58585a]">{isMlsCoOrdinator && !idWebsite ? "Search for a client above to load MLS records." : "No records found."}</div>}
+					emptyContent={<div className="text-11 text-crm-text">{isMlsCoOrdinator && !idWebsite ? "Search for a client above to load MLS records." : "No records found."}</div>}
 				>
 					{item => (
 						<TableRow key={item.Key}

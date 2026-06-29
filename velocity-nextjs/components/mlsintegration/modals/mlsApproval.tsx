@@ -70,31 +70,31 @@ const MlsApprovalModal = forwardRef<MlsApprovalModalRefHandle, ModalProps>(({
 	const statusColorList = [
 		{
 			idStatus: 1,
-			statusColor: "#91a1c1"
+			statusColor: "#818cf8"
 		},
 		{
 			idStatus: 2,
-			statusColor: "#91a1c1"
+			statusColor: "#818cf8"
 		},
 		{
 			idStatus: 3,
-			statusColor: "#ffc90d"
+			statusColor: "#f59e0b"
 		},
 		{
 			idStatus: 4,
-			statusColor: "#6ab785"
+			statusColor: "#22c55e"
 		},
 		{
 			idStatus: 5,
-			statusColor: "#d87271"
+			statusColor: "#ef4444"
 		},
 		{
 			idStatus: 6,
-			statusColor: "#d67449"
+			statusColor: "#f59e0b"
 		},
 		{
 			idStatus: 7,
-			statusColor: "#d87271"
+			statusColor: "#ef4444"
 		}
 	];
 
@@ -321,7 +321,7 @@ const MlsApprovalModal = forwardRef<MlsApprovalModalRefHandle, ModalProps>(({
 													classNames={{
 														...MODAL_SELECT,
 														base: "w-full",
-														label: "text-[11px] font-semibold uppercase tracking-[.5px] text-[var(--text-label)] group-data-[filled=true]:text-[var(--text-label)] before:content-['*'] before:text-[var(--danger)] after:content-['']",
+														label: "text-11 font-semibold uppercase tracking-[.5px] text-[var(--text-label)] group-data-[filled=true]:text-[var(--text-label)] before:content-['*'] before:text-[var(--danger)] after:content-['']",
 														trigger: `${MODAL_SELECT.trigger} h-[36px] min-h-[36px]`
 													}}
 													startContent={<FontAwesomeIcon icon={faCircle} style={{
@@ -335,8 +335,8 @@ const MlsApprovalModal = forwardRef<MlsApprovalModalRefHandle, ModalProps>(({
 															key={data.idStatus}
 															hideSelectedIcon={true}
 															classNames={{
-																base:"rounded-[var(--radius-control)] pl-[6px] pr-0 gap-0 data-[hover=true]:bg-[var(--primary)] data-[selectable=true]:focus:bg-[var(--primary)] data-[hover=true]:text-[#fff] data-[selectable=true]:focus:text-[#fff]",
-																title: "text-[13px]"
+																base:"rounded-[var(--radius-control)] pl-[6px] pr-0 gap-0 data-[hover=true]:bg-[var(--primary)] data-[selectable=true]:focus:bg-[var(--primary)] data-[hover=true]:text-white data-[selectable=true]:focus:text-white",
+																title: "text-13"
 															}}
 															startContent={<FontAwesomeIcon icon={faCircle} style={{
 																fontSize: "10px", color: `${data.statusColor}`, fontWeight: "400", marginRight: "6px"
@@ -350,7 +350,7 @@ const MlsApprovalModal = forwardRef<MlsApprovalModalRefHandle, ModalProps>(({
 										</div>
 
 										<div className="w-full mt-[15px] mb-[15px]">
-											<label className="text-[11px] font-semibold uppercase tracking-[.5px] text-[var(--text-label)] mt-[10px] mb-[10px] inline-block">Upload Agreement</label>
+											<label className="text-11 font-semibold uppercase tracking-[.5px] text-[var(--text-label)] mt-[10px] mb-[10px] inline-block">Upload Agreement</label>
 											<div className="flex">
 												<label className="w-full">
 													<Input
@@ -373,30 +373,30 @@ const MlsApprovalModal = forwardRef<MlsApprovalModalRefHandle, ModalProps>(({
 														}}/>}
 														classNames={{
 															input: [
-																"bg-[#fff]",
-																"rounded-[6px]",
-																"text-[#555]",
-																"group-data-[has-value=true]:text-[#555]",
+																"bg-white",
+																"rounded-md",
+																"text-crm-text",
+																"group-data-[has-value=true]:text-crm-text",
 																"font-normal",
-																"text-[13px]",
+																"text-13",
 																"placeholder:text-[var(--placeholder)]",
 																"placeholder:font-normal",
-																"placeholder:text-[13px]",
-																"data-[focus=true]:bg-[#fff]",
+																"placeholder:text-13",
+																"data-[focus=true]:bg-white",
 																"cursor-not-allowed"
 															],
 															inputWrapper: [
 																"h-[36px]",
 																"min-h-[36px]",
-																"text-[#555]",
-																"border-[#d4d4e8]",
-																"bg-[#fff]",
-																"hover:bg-[#fff]",
-																"data-[focus=true]:bg-[#fff]",
+																"text-crm-text",
+																"border-crm-border",
+																"bg-white",
+																"hover:bg-white",
+																"data-[focus=true]:bg-white",
 																"data-[focus=true]:border-[var(--primary)]",
-																"group-data-[focus=true]:bg-[#fff]",
-																"data-[hover=true]:bg-[#fff]",
-																"rounded-[6px]",
+																"group-data-[focus=true]:bg-white",
+																"data-[hover=true]:bg-white",
+																"rounded-md",
 																"border border-solid",
 																"px-2"
 															]

@@ -115,7 +115,7 @@ export default function DeleteMLSModal ({
 	return (
 		<>
 			<div 
-				className="text-[#92a2c1] font-bold cursor-pointer hover:text-[#5a6573]"
+				className="text-crm-indigo font-bold cursor-pointer hover:text-crm-text"
 				onClick={handleDelete}
 			>
 				<FontAwesomeIcon icon={faClose} color="#fff" size="sm" style={{
