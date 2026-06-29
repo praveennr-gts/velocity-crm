@@ -1,13 +1,15 @@
 # Velocity CRM — Feature Status (what's testable vs. backend-blocked)
 
-**Updated 2026-06-19.** Scope = the Contacts / Sync / Email / Calendar work merged
-from PR #41 (`mike/finishing-sync`). Use this to avoid testing things that can't work yet.
+**Updated 2026-06-29.** Scope = the Contacts / Sync / Email / Calendar work merged
+from PR #41 (`mike/finishing-sync`) + Permissions module (CLM-19638 epic). Use this to avoid testing things that can't work yet.
 
 Legend: ✅ done & testable end-to-end · ⏳ frontend done, **blocked on backend** · 🚫 not built / out of scope.
 
 ---
 
 ## ✅ Testable now
+
+- **Role-based permissions system** — JWT now carries a `permissions: string[]` claim populated from `public.role_permissions`. Frontend uses `useHasPermission(key)` / `hasPermission(key)` (store/crm-auth.ts). .NET protects endpoints with `[RequirePermission("key")]`. Active keys: `manage-mls-action-button` (admin role only). Migrations 0033 (permissions table), 0034 (role_permissions + seed), 0035 (corrective — removed manage-mls-action-button from owner role). MLS coordinator nav gate now uses `useHasPermission()` — no more dual role/permission checks in TopNav.
 
 - **Contact two-way sync** — pull from Google, import, link/dedupe, push new CRM
   contacts to Google, **field edits both directions** (incl. address / birthday /
@@ -44,6 +46,11 @@ Legend: ✅ done & testable end-to-end · ⏳ frontend done, **blocked on backen
 3. **Durable provider reconnect** — server-side OAuth refresh-token flow is **off**;
    needs a company-owned **Google Web OAuth client** (prod). Until then, token
    expiry = re-consent. → tasks #22/#23, `docs/features/sync-backend.md` §3a
+   ⚠️ **Blocked harder:** Google OAuth 403 access_denied on **both** `velocity.gabriels.net`
+   and `suite.gabriels.ai`. Root cause: OAuth consent screen likely in **Testing** mode
+   (limits to ~100 explicit test users); additionally neither production domain may be in
+   Authorized JavaScript Origins. Fix: add test users in Google Cloud Console, and add
+   both domains to authorized origins. Tracked: CLM-19703 / CLM-19686.
 4. **Incremental / faster sync** — every pull is currently a **full pull**.
    syncToken-based incremental (faster, and the source of #1's delete signal) is a
    backend item. → `docs/features/sync-backend.md` §3b/§3d

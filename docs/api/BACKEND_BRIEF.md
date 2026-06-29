@@ -191,7 +191,7 @@ All four tables use `listing_id TEXT` as the foreign key — the ES `_id` string
 ```
 1. Browser  →  POST /api/auth/login  →  Fastify (port 3000)
               { email, password }
-              ← { token: "<HS256 JWT>", user: { id, orgId, name, email, role } }
+              ← { token: "<HS256 JWT>", user: { id, orgId, name, email, role, permissions: string[] } }
 
 2. Browser stores token in Zustand auth store (persisted to localStorage)
 
@@ -199,16 +199,47 @@ All four tables use `listing_id TEXT` as the foreign key — the ES `_id` string
    Authorization: Bearer <token>
 
 4. .NET validates JWT:
-   - Algorithm: HS256
-   - Secret:    shared with Fastify (env Jwt__Secret)
-   - Issuer:    "velocity-crm"
-   - Audience:  "velocity-crm"
-   - Sub claim: agentId (Guid)
+   - Algorithm:    HS256
+   - Secret:       shared with Fastify (env Jwt__Secret)
+   - Issuer:       "velocity-crm"
+   - Audience:     "velocity-crm"
+   - Sub claim:    agentId (Guid)
    - org_id claim: orgId (Guid)
+   - permissions:  string[] — kebab-case permission keys for the user's role
+                   (e.g. ["manage-mls-action-button"]) — loaded from
+                   role_permissions JOIN permissions on every login/refresh
 
 5. 401 from any backend → Zustand logout() → redirect to /login
    No silent refresh. Token lifetime: 7 days.
 ```
+
+### Permission checks (frontend)
+
+Permissions are embedded in the JWT — no separate API call needed.
+
+```typescript
+// One-off check (outside React)
+import { hasPermission } from '@/store/crm-auth'
+hasPermission('manage-mls-action-button')  // → boolean
+
+// React hook (reactive, re-renders on auth change)
+import { useHasPermission } from '@/store/crm-auth'
+const canManageMls = useHasPermission('manage-mls-action-button')
+```
+
+Permission keys are defined in the `public.permissions` table (migration 0033).
+Role→permission mappings are in `public.role_permissions` (migration 0034).
+**Never hardcode role strings** (`user.role === 'admin'`) to gate UI — use `useHasPermission()`.
+
+### Permission checks (.NET)
+
+```csharp
+[RequirePermission("manage-mls-action-button")]
+public IActionResult SomeEndpoint() { ... }
+```
+
+`RequirePermissionAttribute` reads the `permissions` JWT claim array.
+`PermissionRepository.GetKeysByRoleAsync(role)` is what populates the claim at token issue time.
 
 ### Dev mode bypass (Fastify only — NOT .NET in production)
 
@@ -300,7 +331,8 @@ Do NOT use raw `DateTime` for date-only fields — use `DateOnly`.
 | **Listing notes** | **.NET** | `listing_notes` | `/dotnet-api/api/listing-crm/:id/notes` |
 | **Listing expenses** | **.NET** | `listing_expenses` | `/dotnet-api/api/listing-crm/:id/expenses` |
 | **Listing instructions** | **.NET** | `listing_instructions` | `/dotnet-api/api/listing-crm/:id/instructions` |
-| Auth / JWT | **Fastify** (issue) + **.NET** (validate) | `auth.credentials`, `auth.refresh_tokens` | Shared secret |
+| Auth / JWT | **Fastify** (issue) + **.NET** (validate) | `auth.credentials`, `auth.refresh_tokens` | Shared secret; JWT includes `permissions` claim |
+| **Permissions** | **.NET** (read) | `public.permissions`, `public.role_permissions` | Global reference tables; no org_id; populated at token issue via `PermissionRepository` |
 | Social publishing | **Fastify** | `social_posts`, `social_accounts` | BullMQ async jobs |
 | Sync (Google/Outlook) | **Fastify** | `dismissed_provider_contacts` | Complex stateful flow |
 | Portfolio (saved listings) | **Portfolio API** (port 3001) | separate `portfolio` DB | `vPortfolioApi` client |
@@ -532,6 +564,15 @@ Expenses:         GET/POST/DELETE       /dotnet-api/api/listing-crm/:id/expenses
 Instructions:     GET/PUT               /dotnet-api/api/listing-crm/:id/instructions → .NET
 Expense cats:     GET /dotnet-api/api/listing-crm/expense-categories → .NET
 
+── Permissions (embedded in JWT — no separate API call) ───────────────
+Permission keys:  public.permissions          (global, append-only)
+Role grants:      public.role_permissions     (role TEXT + permission_id UUID)
+Active roles:     owner | admin | manager | agent
+Seeded keys:      manage-mls-action-button    (admin only — owner excluded by migration 0035)
+FE hook:          useHasPermission(key)  →  store/crm-auth.ts
+FE util:          hasPermission(key)     →  store/crm-auth.ts (outside React)
+.NET attr:        [RequirePermission("key")]
+
 ── Infrastructure ─────────────────────────────────────────────────────
 Staging server:   172.18.56.46
 .NET port:        5100 (prod) / 5225 (local dev)
@@ -542,5 +583,5 @@ ES host:          aws-smes-affinity-prod.gabriels.net (server-side only, not rea
 
 ---
 
-*Last updated: 2026-06-19 — Jeya*
-*Changes: contacts/people/trash routes moved to Fastify; Recycle Bin endpoints + email outbox added to Quick Reference; velocity-nextjs replaces crm/app; nginx routing table corrected; soft-delete pattern documented.*
+*Last updated: 2026-06-29 — Jeya*
+*Changes: Permissions system added — JWT now includes `permissions: string[]` claim; `public.permissions` + `public.role_permissions` tables (migrations 0033–0035); `useHasPermission()` / `hasPermission()` FE helpers; `[RequirePermission]` .NET attribute; manage-mls-action-button seeded to admin only (owner excluded by migration 0035 corrective fix).*
