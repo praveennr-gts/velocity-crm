@@ -6,7 +6,7 @@ namespace VelocityCRM.Data.WebsiteStudio;
 
 public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStudioRepository
 {
-    // ── Homepage Templates ────────────────────────────────────────────────
+    // ── Homepage Templates ─────────────────────────────────────────────
 
     public async Task<IEnumerable<HomepageTemplate>> GetHomepageTemplatesAsync(int idWebsite)
     {
@@ -113,7 +113,7 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
             """, new { idWebsite, templateId });
     }
 
-    // ── Style Management ────────────────────────────────────────────────
+    // ── Style Management ───────────────────────────────────────────────
 
     public async Task<StyleManagement?> GetStyleManagementAsync(int idWebsite)
     {
@@ -171,7 +171,7 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
             """, new { idWebsite });
     }
 
-    // ── SEO ────────────────────────────────────────────────────────────────────────
+    // ── SEO ───────────────────────────────────────────────────────────────────────
 
     public async Task<SeoSettings?> GetSeoAsync(int idWebsite)
     {
@@ -240,7 +240,7 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
         });
     }
 
-    // ── Google ────────────────────────────────────────────────────────────────────────
+    // ── Google ───────────────────────────────────────────────────────────────────
 
     public async Task<GoogleSettings?> GetGoogleAsync(int idWebsite)
     {
@@ -276,7 +276,7 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
         });
     }
 
-    // ── Domain + SSL ───────────────────────────────────────────────────────────────
+    // ── Domain + SSL ──────────────────────────────────────────────────────────────
 
     public async Task<DomainSettings?> GetDomainAsync(int idWebsite)
     {
@@ -329,7 +329,7 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
             """, new { idWebsite, isSslAdded, isSslEnabled });
     }
 
-    // ── Color Collections + Header Styles ──────────────────────────────────────────
+    // ── Color Collections + Header Styles ────────────────────────────────────────────
 
     public async Task<IEnumerable<ColorCollection>> GetColorCollectionsAsync()
     {
@@ -360,5 +360,224 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
             FROM   BrokerWebsite_StyleManagement_PresetColors
             ORDER  BY IdColorCollection, IdHeaderStyle
             """);
+    }
+
+    // ── Carousel Slides ───────────────────────────────────────────────────────────────
+
+    public async Task<IEnumerable<CarouselSlide>> GetCarouselSlidesAsync(int idWebsite, string? type)
+    {
+        using var conn = db.Create();
+        return await conn.QueryAsync<CarouselSlide>("""
+            SELECT IdSlide, IdListing, Title, Type, ImageURL, ClickThroughLink,
+                   VideoUrl, IdWebsite, Active, OrderNo, Location
+            FROM   BrokerWebsiteMediaCarousel_Slides
+            WHERE  IdWebsite = @idWebsite
+              AND  (@type IS NULL OR Type = @type)
+            ORDER  BY OrderNo, IdSlide
+            """, new { idWebsite, type });
+    }
+
+    public async Task<CarouselSlide?> GetCarouselSlideByIdAsync(int idWebsite, int slideId)
+    {
+        using var conn = db.Create();
+        return await conn.QueryFirstOrDefaultAsync<CarouselSlide>("""
+            SELECT IdSlide, IdListing, Title, Type, ImageURL, ClickThroughLink,
+                   VideoUrl, IdWebsite, Active, OrderNo, Location
+            FROM   BrokerWebsiteMediaCarousel_Slides
+            WHERE  IdWebsite = @idWebsite AND IdSlide = @slideId
+            """, new { idWebsite, slideId });
+    }
+
+    public async Task<int> CreateCarouselSlideAsync(int idWebsite, SaveSlideRequest req)
+    {
+        using var conn = db.Create();
+        return await conn.ExecuteScalarAsync<int>("""
+            INSERT INTO BrokerWebsiteMediaCarousel_Slides
+                (IdListing, Title, Type, ImageURL, ClickThroughLink,
+                 VideoUrl, IdWebsite, Active, OrderNo, Location)
+            OUTPUT INSERTED.IdSlide
+            VALUES
+                (@IdListing, @Title, @Type, @ImageURL, @ClickThroughLink,
+                 @VideoUrl, @idWebsite, 'Y',
+                 (SELECT ISNULL(MAX(OrderNo), 0) + 1
+                  FROM   BrokerWebsiteMediaCarousel_Slides
+                  WHERE  IdWebsite = @idWebsite),
+                 @Location)
+            """, new
+        {
+            idWebsite,
+            req.IdListing, req.Title, req.Type,
+            req.ImageURL, req.ClickThroughLink, req.VideoUrl, req.Location
+        });
+    }
+
+    public async Task UpdateCarouselSlideAsync(int idWebsite, int slideId, SaveSlideRequest req)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            UPDATE BrokerWebsiteMediaCarousel_Slides
+            SET    IdListing        = @IdListing,
+                   Title            = @Title,
+                   Type             = @Type,
+                   ImageURL         = @ImageURL,
+                   ClickThroughLink = @ClickThroughLink,
+                   VideoUrl         = @VideoUrl,
+                   Location         = @Location
+            WHERE  IdWebsite = @idWebsite AND IdSlide = @slideId
+            """, new
+        {
+            idWebsite, slideId,
+            req.IdListing, req.Title, req.Type,
+            req.ImageURL, req.ClickThroughLink, req.VideoUrl, req.Location
+        });
+    }
+
+    public async Task ActivateCarouselSlidesAsync(int idWebsite, string? type, bool active)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            UPDATE BrokerWebsiteMediaCarousel_Slides
+            SET    Active = @active
+            WHERE  IdWebsite = @idWebsite
+              AND  (@type IS NULL OR Type = @type)
+            """, new { idWebsite, type, active = active ? "Y" : "N" });
+    }
+
+    public async Task DeleteCarouselSlideAsync(int idWebsite, int slideId)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            DELETE FROM BrokerWebsiteMediaCarousel_Slides
+            WHERE  IdWebsite = @idWebsite AND IdSlide = @slideId
+            """, new { idWebsite, slideId });
+    }
+
+    public async Task ReorderCarouselSlidesAsync(int idWebsite, IEnumerable<SlideOrderItem> orders)
+    {
+        using var conn = db.Create();
+        foreach (var item in orders)
+        {
+            await conn.ExecuteAsync("""
+                UPDATE BrokerWebsiteMediaCarousel_Slides
+                SET    OrderNo = @OrderNo
+                WHERE  IdWebsite = @idWebsite AND IdSlide = @IdSlide
+                """, new { idWebsite, item.IdSlide, item.OrderNo });
+        }
+    }
+
+    // ── Carousel Display Options ───────────────────────────────────────────────────────────
+
+    public async Task<CarouselDisplayOption?> GetCarouselDisplayOptionAsync(int idWebsite)
+    {
+        using var conn = db.Create();
+        return await conn.QueryFirstOrDefaultAsync<CarouselDisplayOption>("""
+            SELECT ActiveMedia, Listing, Neighborhood, Custom,
+                   AutoActivate, AutoUpdateListings, UseMediaInRandomOrder
+            FROM   BrokerWebsiteMediaCarousel_DisplayOption
+            WHERE  IdWebsite = @idWebsite
+            """, new { idWebsite });
+    }
+
+    public async Task SaveCarouselDisplayOptionAsync(int idWebsite, CarouselDisplayOption opt)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            IF EXISTS (SELECT 1 FROM BrokerWebsiteMediaCarousel_DisplayOption WHERE IdWebsite = @idWebsite)
+                UPDATE BrokerWebsiteMediaCarousel_DisplayOption
+                SET    ActiveMedia           = @ActiveMedia,
+                       Listing               = @Listing,
+                       Neighborhood          = @Neighborhood,
+                       Custom                = @Custom,
+                       AutoActivate          = @AutoActivate,
+                       AutoUpdateListings    = @AutoUpdateListings,
+                       UseMediaInRandomOrder = @UseMediaInRandomOrder
+                WHERE  IdWebsite = @idWebsite
+            ELSE
+                INSERT INTO BrokerWebsiteMediaCarousel_DisplayOption
+                    (IdWebsite, ActiveMedia, Listing, Neighborhood, Custom,
+                     AutoActivate, AutoUpdateListings, UseMediaInRandomOrder)
+                VALUES
+                    (@idWebsite, @ActiveMedia, @Listing, @Neighborhood, @Custom,
+                     @AutoActivate, @AutoUpdateListings, @UseMediaInRandomOrder)
+            """, new
+        {
+            idWebsite,
+            opt.ActiveMedia, opt.Listing, opt.Neighborhood, opt.Custom,
+            opt.AutoActivate, opt.AutoUpdateListings, opt.UseMediaInRandomOrder
+        });
+    }
+
+    // ── Carousel Settings (auto-activate + feed) ──────────────────────────────────────────
+
+    public async Task<CarouselSettings?> GetCarouselSettingsAsync(int idWebsite)
+    {
+        using var conn = db.Create();
+        return await conn.QueryFirstOrDefaultAsync<CarouselSettings>("""
+            SELECT AutoActivate, FeedListingIds, HasNewListingsBeenAdded
+            FROM   BrokerWebsiteMediaCarousel_Settings
+            WHERE  IdWebsite = @idWebsite
+            """, new { idWebsite });
+    }
+
+    public async Task SetAutoActivateAsync(int idWebsite, bool autoActivate)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            IF EXISTS (SELECT 1 FROM BrokerWebsiteMediaCarousel_Settings WHERE IdWebsite = @idWebsite)
+                UPDATE BrokerWebsiteMediaCarousel_Settings
+                SET    AutoActivate = @autoActivate
+                WHERE  IdWebsite = @idWebsite
+            ELSE
+                INSERT INTO BrokerWebsiteMediaCarousel_Settings (IdWebsite, AutoActivate)
+                VALUES (@idWebsite, @autoActivate)
+            """, new { idWebsite, autoActivate });
+    }
+
+    public async Task SetHasNewListingsBeenAddedAsync(int idWebsite, bool hasNew)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            IF EXISTS (SELECT 1 FROM BrokerWebsiteMediaCarousel_Settings WHERE IdWebsite = @idWebsite)
+                UPDATE BrokerWebsiteMediaCarousel_Settings
+                SET    HasNewListingsBeenAdded = @hasNew
+                WHERE  IdWebsite = @idWebsite
+            ELSE
+                INSERT INTO BrokerWebsiteMediaCarousel_Settings (IdWebsite, HasNewListingsBeenAdded)
+                VALUES (@idWebsite, @hasNew)
+            """, new { idWebsite, hasNew });
+    }
+
+    // ── Location Videos ───────────────────────────────────────────────────────────────
+
+    public async Task<int?> GetIdAccountGroupAsync(int idWebsite)
+    {
+        using var conn = db.Create();
+        return await conn.ExecuteScalarAsync<int?>("""
+            SELECT TOP 1 IdAccountGroup
+            FROM   Admin_Internal_AccountWebsiteLink
+            WHERE  IdWebSite = @idWebsite
+            """, new { idWebsite });
+    }
+
+    public async Task<IEnumerable<VideoRegion>> GetVideoLocationsAsync(int idAccountGroup)
+    {
+        using var conn = db.Create();
+        return await conn.QueryAsync<VideoRegion>("""
+            SELECT IdRegion, RegionName, IdAccountGroup
+            FROM   BrokerWebsite_GTS_LocationVideoRegions
+            WHERE  IdAccountGroup = @idAccountGroup
+            ORDER  BY RegionName
+            """, new { idAccountGroup });
+    }
+
+    public async Task<IEnumerable<VideoSlide>> GetVideoSlidesByRegionAsync(int regionId)
+    {
+        using var conn = db.Create();
+        return await conn.QueryAsync<VideoSlide>("""
+            SELECT IdSlide, Title, ImageURL, VideoURL, Region, IdRegion, SeoPath, ClickThroughLink
+            FROM   BrokerWebsite_GTS_LocationVideoSlides
+            WHERE  IdRegion = @regionId
+            ORDER  BY IdSlide
+            """, new { regionId });
     }
 }

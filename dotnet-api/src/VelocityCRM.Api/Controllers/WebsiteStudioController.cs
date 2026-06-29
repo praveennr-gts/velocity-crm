@@ -14,7 +14,7 @@ public class WebsiteStudioController(
     IWebsiteStudioRepository repo,
     DbConnectionFactory       pgDb) : ControllerBase
 {
-    // ── IdWebsite resolver ────────────────────────────────────────────
+    // ── IdWebsite resolver ──────────────────────────────────────────────────
 
     private Guid? OrgId =>
         Guid.TryParse(User.FindFirst("org_id")?.Value, out var g) ? g : null;
@@ -37,7 +37,7 @@ public class WebsiteStudioController(
         return (idWebsite.Value, null);
     }
 
-    // ── GET /api/website-studio/broker/homepage-templates ─────────────────────
+    // ── GET /api/website-studio/broker/homepage-templates ─────────────────────────────────
 
     [HttpGet("broker/homepage-templates")]
     public async Task<IActionResult> GetHomepageTemplates()
@@ -49,7 +49,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { HomePageTemplates = templates }));
     }
 
-    // ── GET /api/website-studio/broker/homepage-templates/{templateId} ────────
+    // ── GET /api/website-studio/broker/homepage-templates/{templateId} ───────────────────
 
     [HttpGet("broker/homepage-templates/{templateId:int}")]
     public async Task<IActionResult> GetHomepageTemplateById(int templateId)
@@ -64,7 +64,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { HomePageTemplate = template }));
     }
 
-    // ── POST /api/website-studio/broker/homepage-templates ───────────────────
+    // ── POST /api/website-studio/broker/homepage-templates ───────────────────────────────
 
     [HttpPost("broker/homepage-templates")]
     public async Task<IActionResult> CreateHomepageTemplate([FromBody] SaveHomepageTemplateRequest req)
@@ -76,7 +76,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { TemplateId = newId }));
     }
 
-    // ── PUT /api/website-studio/broker/homepage-templates/{templateId} ────────
+    // ── PUT /api/website-studio/broker/homepage-templates/{templateId} ───────────────────
 
     [HttpPut("broker/homepage-templates/{templateId:int}")]
     public async Task<IActionResult> UpdateHomepageTemplate(int templateId, [FromBody] SaveHomepageTemplateRequest req)
@@ -108,7 +108,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { TemplateId = templateId }));
     }
 
-    // ── DELETE /api/website-studio/broker/homepage-templates/{templateId} ─────
+    // ── DELETE /api/website-studio/broker/homepage-templates/{templateId} ───────────────
 
     [HttpDelete("broker/homepage-templates/{templateId:int}")]
     public async Task<IActionResult> DeleteHomepageTemplate(int templateId)
@@ -124,7 +124,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { TemplateId = templateId }));
     }
 
-    // ── GET /api/website-studio/broker/style ─────────────────────────────────
+    // ── GET /api/website-studio/broker/style ───────────────────────────────────────────────
 
     [HttpGet("broker/style")]
     public async Task<IActionResult> GetStyle()
@@ -136,7 +136,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { StyleManagement = style }));
     }
 
-    // ── PUT /api/website-studio/broker/style ─────────────────────────────────
+    // ── PUT /api/website-studio/broker/style ───────────────────────────────────────────────
 
     [HttpPut("broker/style")]
     public async Task<IActionResult> SaveStyle([FromBody] StyleManagement style)
@@ -148,7 +148,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
     }
 
-    // ── GET /api/website-studio/broker/fonts ───────────────────────────────
+    // ── GET /api/website-studio/broker/fonts ─────────────────────────────────────────────
 
     [HttpGet("broker/fonts")]
     public async Task<IActionResult> GetFonts()
@@ -160,7 +160,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { Fonts = fonts }));
     }
 
-    // ── GET /api/website-studio/broker/seo ─────────────────────────────────────
+    // ── GET /api/website-studio/broker/seo ───────────────────────────────────────────────
 
     [HttpGet("broker/seo")]
     public async Task<IActionResult> GetSeo()
@@ -172,7 +172,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { Seo = seo }));
     }
 
-    // ── PUT /api/website-studio/broker/seo ─────────────────────────────────────
+    // ── PUT /api/website-studio/broker/seo ───────────────────────────────────────────────
 
     [HttpPut("broker/seo")]
     public async Task<IActionResult> SaveSeo([FromBody] SeoSettings seo)
@@ -184,7 +184,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
     }
 
-    // ── GET /api/website-studio/broker/google ────────────────────────────────
+    // ── GET /api/website-studio/broker/google ─────────────────────────────────────────────
 
     [HttpGet("broker/google")]
     public async Task<IActionResult> GetGoogle()
@@ -196,7 +196,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { Google = google }));
     }
 
-    // ── PUT /api/website-studio/broker/google ────────────────────────────────
+    // ── PUT /api/website-studio/broker/google ─────────────────────────────────────────────
 
     [HttpPut("broker/google")]
     public async Task<IActionResult> SaveGoogle([FromBody] GoogleSettings google)
@@ -208,7 +208,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
     }
 
-    // ── GET /api/website-studio/broker/domain ────────────────────────────────
+    // ── GET /api/website-studio/broker/domain ─────────────────────────────────────────────
 
     [HttpGet("broker/domain")]
     public async Task<IActionResult> GetDomain()
@@ -220,7 +220,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { Domain = domain }));
     }
 
-    // ── PUT /api/website-studio/broker/domain ────────────────────────────────
+    // ── PUT /api/website-studio/broker/domain ─────────────────────────────────────────────
 
     [HttpPut("broker/domain")]
     public async Task<IActionResult> SaveDomain([FromBody] DomainSettings domain)
@@ -232,7 +232,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
     }
 
-    // ── GET /api/website-studio/broker/domain/status ─────────────────────────
+    // ── GET /api/website-studio/broker/domain/status ─────────────────────────────────────
 
     [HttpGet("broker/domain/status")]
     public async Task<IActionResult> GetDomainStatus()
@@ -251,7 +251,7 @@ public class WebsiteStudioController(
         }));
     }
 
-    // ── GET /api/website-studio/broker/ssl/status ────────────────────────────
+    // ── GET /api/website-studio/broker/ssl/status ───────────────────────────────────────
 
     [HttpGet("broker/ssl/status")]
     public async Task<IActionResult> GetSslTicketStatus()
@@ -267,7 +267,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { SslTicket = ticket }));
     }
 
-    // ── GET /api/website-studio/broker/ssl/is-added ──────────────────────────
+    // ── GET /api/website-studio/broker/ssl/is-added ──────────────────────────────────────
 
     [HttpGet("broker/ssl/is-added")]
     public async Task<IActionResult> GetSslIsAdded()
@@ -279,7 +279,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { IsSslAdded = domain?.IsSslAdded ?? false }));
     }
 
-    // ── PUT /api/website-studio/broker/ssl/certificate ───────────────────────
+    // ── PUT /api/website-studio/broker/ssl/certificate ───────────────────────────────────
 
     [HttpPut("broker/ssl/certificate")]
     public async Task<IActionResult> SetSslCertificate([FromBody] SetSslCertificateRequest req)
@@ -291,7 +291,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
     }
 
-    // ── GET /api/website-studio/broker/colors/collections ──────────────────────
+    // ── GET /api/website-studio/broker/colors/collections ───────────────────────────────
 
     [HttpGet("broker/colors/collections")]
     public async Task<IActionResult> GetColorCollections()
@@ -300,7 +300,7 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { Collections = collections }));
     }
 
-    // ── GET /api/website-studio/broker/colors/header-styles ────────────────────
+    // ── GET /api/website-studio/broker/colors/header-styles ──────────────────────────────
 
     [HttpGet("broker/colors/header-styles")]
     public async Task<IActionResult> GetHeaderStyles()
@@ -309,12 +309,248 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { HeaderStyles = styles }));
     }
 
-    // ── GET /api/website-studio/broker/colors/presets ────────────────────────
+    // ── GET /api/website-studio/broker/colors/presets ──────────────────────────────────
 
     [HttpGet("broker/colors/presets")]
     public async Task<IActionResult> GetPresetColors()
     {
         var presets = await repo.GetPresetColorsAsync();
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { PresetColors = presets }));
+    }
+
+    // ── GET /api/website-studio/broker/carousel/slides[?type=] ──────────────────────────
+
+    [HttpGet("broker/carousel/slides")]
+    public async Task<IActionResult> GetCarouselSlides([FromQuery] string? type)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var slides = await repo.GetCarouselSlidesAsync(idWebsite, type);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Slides = slides }));
+    }
+
+    // ── POST /api/website-studio/broker/carousel/slides ────────────────────────────────
+
+    [HttpPost("broker/carousel/slides")]
+    public async Task<IActionResult> CreateCarouselSlide([FromBody] SaveSlideRequest req)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var newId = await repo.CreateCarouselSlideAsync(idWebsite, req);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { IdSlide = newId }));
+    }
+
+    // ── GET /api/website-studio/broker/carousel/slides/{slideId} ─────────────────────────
+
+    [HttpGet("broker/carousel/slides/{slideId:int}")]
+    public async Task<IActionResult> GetCarouselSlide(int slideId)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var slide = await repo.GetCarouselSlideByIdAsync(idWebsite, slideId);
+        if (slide is null)
+            return NotFound(WebsiteStudioEnvelope<object>.Fail("Slide not found."));
+
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Slide = slide }));
+    }
+
+    // ── PUT /api/website-studio/broker/carousel/slides/{slideId} ─────────────────────────
+
+    [HttpPut("broker/carousel/slides/{slideId:int}")]
+    public async Task<IActionResult> UpdateCarouselSlide(int slideId, [FromBody] SaveSlideRequest req)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var existing = await repo.GetCarouselSlideByIdAsync(idWebsite, slideId);
+        if (existing is null)
+            return NotFound(WebsiteStudioEnvelope<object>.Fail("Slide not found."));
+
+        await repo.UpdateCarouselSlideAsync(idWebsite, slideId, req);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { IdSlide = slideId }));
+    }
+
+    // ── DELETE /api/website-studio/broker/carousel/slides/{slideId} ────────────────────────
+
+    [HttpDelete("broker/carousel/slides/{slideId:int}")]
+    public async Task<IActionResult> DeleteCarouselSlide(int slideId)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var existing = await repo.GetCarouselSlideByIdAsync(idWebsite, slideId);
+        if (existing is null)
+            return NotFound(WebsiteStudioEnvelope<object>.Fail("Slide not found."));
+
+        await repo.DeleteCarouselSlideAsync(idWebsite, slideId);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { IdSlide = slideId }));
+    }
+
+    // ── PUT /api/website-studio/broker/carousel/slides/activate ────────────────────────
+
+    [HttpPut("broker/carousel/slides/activate")]
+    public async Task<IActionResult> ActivateCarouselSlides([FromBody] SlideActivationRequest req)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.ActivateCarouselSlidesAsync(idWebsite, req.Type, active: true);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── PUT /api/website-studio/broker/carousel/slides/deactivate ──────────────────────
+
+    [HttpPut("broker/carousel/slides/deactivate")]
+    public async Task<IActionResult> DeactivateCarouselSlides([FromBody] SlideActivationRequest req)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.ActivateCarouselSlidesAsync(idWebsite, req.Type, active: false);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── PUT /api/website-studio/broker/carousel/slides/order ─────────────────────────
+
+    [HttpPut("broker/carousel/slides/order")]
+    public async Task<IActionResult> ReorderCarouselSlides([FromBody] IEnumerable<SlideOrderItem> orders)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.ReorderCarouselSlidesAsync(idWebsite, orders);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── GET /api/website-studio/broker/carousel/display ────────────────────────────────
+
+    [HttpGet("broker/carousel/display")]
+    public async Task<IActionResult> GetCarouselDisplay()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var opt = await repo.GetCarouselDisplayOptionAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Display = opt }));
+    }
+
+    // ── PUT /api/website-studio/broker/carousel/display ────────────────────────────────
+
+    [HttpPut("broker/carousel/display")]
+    public async Task<IActionResult> SaveCarouselDisplay([FromBody] CarouselDisplayOption opt)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.SaveCarouselDisplayOptionAsync(idWebsite, opt);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── GET /api/website-studio/broker/carousel/auto-activate ───────────────────────────
+
+    [HttpGet("broker/carousel/auto-activate")]
+    public async Task<IActionResult> GetAutoActivate()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var settings = await repo.GetCarouselSettingsAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { AutoActivate = settings?.AutoActivate ?? false }));
+    }
+
+    // ── PUT /api/website-studio/broker/carousel/auto-activate/enable ────────────────────
+
+    [HttpPut("broker/carousel/auto-activate/enable")]
+    public async Task<IActionResult> EnableAutoActivate()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.SetAutoActivateAsync(idWebsite, true);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── PUT /api/website-studio/broker/carousel/auto-activate/disable ───────────────────
+
+    [HttpPut("broker/carousel/auto-activate/disable")]
+    public async Task<IActionResult> DisableAutoActivate()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.SetAutoActivateAsync(idWebsite, false);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── GET /api/website-studio/broker/carousel/new-listings ───────────────────────────
+
+    [HttpGet("broker/carousel/new-listings")]
+    public async Task<IActionResult> GetHasNewListings()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var settings = await repo.GetCarouselSettingsAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { HasNewListingsBeenAdded = settings?.HasNewListingsBeenAdded ?? false }));
+    }
+
+    // ── PUT /api/website-studio/broker/carousel/new-listings ───────────────────────────
+
+    [HttpPut("broker/carousel/new-listings")]
+    public async Task<IActionResult> SetHasNewListings([FromBody] SetHasNewListingsRequest req)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.SetHasNewListingsBeenAddedAsync(idWebsite, req.HasNewListingsBeenAdded);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── POST /api/website-studio/broker/carousel/check-feed ───────────────────────────
+
+    [HttpPost("broker/carousel/check-feed")]
+    public async Task<IActionResult> CheckNewFeedListings()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var settings = await repo.GetCarouselSettingsAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new
+        {
+            FeedListingIds          = settings?.FeedListingIds,
+            HasNewListingsBeenAdded = settings?.HasNewListingsBeenAdded ?? false
+        }));
+    }
+
+    // ── GET /api/website-studio/broker/carousel/videos/locations ────────────────────────
+
+    [HttpGet("broker/carousel/videos/locations")]
+    public async Task<IActionResult> GetVideoLocations()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var idAccountGroup = await repo.GetIdAccountGroupAsync(idWebsite);
+        if (idAccountGroup is null)
+            return BadRequest(WebsiteStudioEnvelope<object>.Fail(
+                "Could not resolve account group for website " + idWebsite + "."));
+
+        var locations = await repo.GetVideoLocationsAsync(idAccountGroup.Value);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Locations = locations }));
+    }
+
+    // ── GET /api/website-studio/broker/carousel/videos/locations/{regionId}/slides
+
+    [HttpGet("broker/carousel/videos/locations/{regionId:int}/slides")]
+    public async Task<IActionResult> GetVideoSlidesByRegion(int regionId)
+    {
+        var (_, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var slides = await repo.GetVideoSlidesByRegionAsync(regionId);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { VideoSlides = slides }));
     }
 }
