@@ -139,6 +139,93 @@ public record PresetColor
     public bool?   TopPick           { get; init; }
 }
 
+// ── Carousel Slides ───────────────────────────────────────────────────────────────
+
+public record CarouselSlide
+{
+    public int     IdSlide          { get; init; }
+    public string? IdListing        { get; init; }
+    public string? Title            { get; init; }
+    public string? Type             { get; init; }
+    public string? ImageURL         { get; init; }
+    public string? ClickThroughLink { get; init; }
+    public string? VideoUrl         { get; init; }
+    public int?    IdWebsite        { get; init; }
+    public string? Active           { get; init; }  // 'Y' | 'N'
+    public int?    OrderNo          { get; init; }
+    public string? Location         { get; init; }
+}
+
+public record SaveSlideRequest
+{
+    public string? IdListing        { get; init; }
+    public string? Title            { get; init; }
+    public string? Type             { get; init; }
+    public string? ImageURL         { get; init; }
+    public string? ClickThroughLink { get; init; }
+    public string? VideoUrl         { get; init; }
+    public string? Location         { get; init; }
+}
+
+public record SlideActivationRequest
+{
+    public string? Type { get; init; }  // null = apply to all types
+}
+
+public record SlideOrderItem
+{
+    public int IdSlide { get; init; }
+    public int OrderNo { get; init; }
+}
+
+// ── Carousel Display Options ───────────────────────────────────────────────────────────
+
+public record CarouselDisplayOption
+{
+    public string? ActiveMedia           { get; init; }
+    public string? Listing               { get; init; }
+    public string? Neighborhood          { get; init; }
+    public string? Custom                { get; init; }
+    public bool?   AutoActivate          { get; init; }
+    public bool?   AutoUpdateListings    { get; init; }
+    public bool?   UseMediaInRandomOrder { get; init; }
+}
+
+// ── Carousel Settings (auto-activate + feed) ──────────────────────────────────────────
+
+public record SetHasNewListingsRequest
+{
+    public bool HasNewListingsBeenAdded { get; init; }
+}
+
+public record CarouselSettings
+{
+    public bool?   AutoActivate            { get; init; }
+    public string? FeedListingIds          { get; init; }
+    public bool?   HasNewListingsBeenAdded { get; init; }
+}
+
+// ── Location Videos ───────────────────────────────────────────────────────────────
+
+public record VideoRegion
+{
+    public int     IdRegion       { get; init; }
+    public string? RegionName     { get; init; }
+    public int?    IdAccountGroup { get; init; }
+}
+
+public record VideoSlide
+{
+    public int     IdSlide          { get; init; }
+    public string? Title            { get; init; }
+    public string? ImageURL         { get; init; }
+    public string? VideoURL         { get; init; }
+    public string? Region           { get; init; }
+    public int?    IdRegion         { get; init; }
+    public string? SeoPath          { get; init; }
+    public string? ClickThroughLink { get; init; }
+}
+
 // ── Response envelope (mirrors legacy { Status, Data, Message }) ─────────────────
 
 public record WebsiteStudioEnvelope<T>

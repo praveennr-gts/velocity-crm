@@ -34,4 +34,27 @@ public interface IWebsiteStudioRepository
     Task<IEnumerable<ColorCollection>> GetColorCollectionsAsync();
     Task<IEnumerable<HeaderStyle>>     GetHeaderStylesAsync();
     Task<IEnumerable<PresetColor>>     GetPresetColorsAsync();
+
+    // Carousel slides
+    Task<IEnumerable<CarouselSlide>> GetCarouselSlidesAsync(int idWebsite, string? type);
+    Task<CarouselSlide?>             GetCarouselSlideByIdAsync(int idWebsite, int slideId);
+    Task<int>                        CreateCarouselSlideAsync(int idWebsite, SaveSlideRequest req);
+    Task                             UpdateCarouselSlideAsync(int idWebsite, int slideId, SaveSlideRequest req);
+    Task                             ActivateCarouselSlidesAsync(int idWebsite, string? type, bool active);
+    Task                             DeleteCarouselSlideAsync(int idWebsite, int slideId);
+    Task                             ReorderCarouselSlidesAsync(int idWebsite, IEnumerable<SlideOrderItem> orders);
+
+    // Carousel display options
+    Task<CarouselDisplayOption?> GetCarouselDisplayOptionAsync(int idWebsite);
+    Task                         SaveCarouselDisplayOptionAsync(int idWebsite, CarouselDisplayOption opt);
+
+    // Carousel settings (auto-activate / feed)
+    Task<CarouselSettings?> GetCarouselSettingsAsync(int idWebsite);
+    Task                    SetAutoActivateAsync(int idWebsite, bool autoActivate);
+    Task                    SetHasNewListingsBeenAddedAsync(int idWebsite, bool hasNew);
+
+    // Location videos
+    Task<int?>                     GetIdAccountGroupAsync(int idWebsite);
+    Task<IEnumerable<VideoRegion>> GetVideoLocationsAsync(int idAccountGroup);
+    Task<IEnumerable<VideoSlide>>  GetVideoSlidesByRegionAsync(int regionId);
 }
