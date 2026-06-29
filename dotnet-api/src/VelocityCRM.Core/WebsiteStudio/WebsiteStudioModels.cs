@@ -63,6 +63,82 @@ public record WebsiteFont
     public string? Type { get; init; }
 }
 
+// ── SEO Settings ──────────────────────────────────────────────────────────────
+
+public record SeoSettings
+{
+    public string? HomePagePMT              { get; init; }
+    public string? HomePagePMD              { get; init; }
+    public string? SearchResultsPagePMT     { get; init; }
+    public string? SearchResultsPagePMD     { get; init; }
+    public string? ListingDetailsPagePMT    { get; init; }
+    public string? ListingDetailsPagePMD    { get; init; }
+    public string? AgentResultsPagePMT      { get; init; }
+    public string? AgentResultsPagePMD      { get; init; }
+    public string? AgentProfilePagePMT      { get; init; }
+    public string? AgentProfilePagePMD      { get; init; }
+    public string? OfficeResultsPagePMT     { get; init; }
+    public string? OfficeResultsPagePMD     { get; init; }
+    public string? OfficeProfilePagePMT     { get; init; }
+    public string? OfficeProfilePagePMD     { get; init; }
+}
+
+// ── Google Settings ───────────────────────────────────────────────────────────────
+
+public record GoogleSettings
+{
+    public string? GoogleAnalyticsTagId  { get; init; }
+    public string? GoogleTagManagerId    { get; init; }
+    public string? GoogleMapsAPIKey      { get; init; }
+}
+
+// ── Domain + SSL ──────────────────────────────────────────────────────────────
+
+public record DomainSettings
+{
+    public string? DomainName            { get; init; }
+    public bool?   IsOwnDomain           { get; init; }
+    public bool?   IsSslEnabled          { get; init; }
+    public bool?   IsSslAdded            { get; init; }
+}
+
+public record SetSslCertificateRequest
+{
+    public bool IsSslAdded   { get; init; }
+    public bool IsSslEnabled { get; init; }
+}
+
+public record SslTicketStatus
+{
+    public string?   DomainName     { get; init; }
+    public int?      ProcessStatus  { get; init; }
+    public int?      RetryStatus    { get; init; }
+    public DateTime? DateCreated    { get; init; }
+    public DateTime? DateCompleted  { get; init; }
+}
+
+// ── Color Collections + Header Styles ────────────────────────────────────────────
+
+public record ColorCollection
+{
+    public int     IdColorCollection { get; init; }
+    public string? Name              { get; init; }
+}
+
+public record HeaderStyle
+{
+    public int     IdHeaderStyle { get; init; }
+    public string? Name          { get; init; }
+}
+
+public record PresetColor
+{
+    public int?    IdColorCollection { get; init; }
+    public int?    IdHeaderStyle     { get; init; }
+    public string? PresetColorsSet   { get; init; }
+    public bool?   TopPick           { get; init; }
+}
+
 // ── Response envelope (mirrors legacy { Status, Data, Message }) ─────────────────
 
 public record WebsiteStudioEnvelope<T>

@@ -159,4 +159,162 @@ public class WebsiteStudioController(
         var fonts = await repo.GetFontsAsync(idWebsite);
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { Fonts = fonts }));
     }
+
+    // ── GET /api/website-studio/broker/seo ─────────────────────────────────────
+
+    [HttpGet("broker/seo")]
+    public async Task<IActionResult> GetSeo()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var seo = await repo.GetSeoAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Seo = seo }));
+    }
+
+    // ── PUT /api/website-studio/broker/seo ─────────────────────────────────────
+
+    [HttpPut("broker/seo")]
+    public async Task<IActionResult> SaveSeo([FromBody] SeoSettings seo)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.SaveSeoAsync(idWebsite, seo);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── GET /api/website-studio/broker/google ────────────────────────────────
+
+    [HttpGet("broker/google")]
+    public async Task<IActionResult> GetGoogle()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var google = await repo.GetGoogleAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Google = google }));
+    }
+
+    // ── PUT /api/website-studio/broker/google ────────────────────────────────
+
+    [HttpPut("broker/google")]
+    public async Task<IActionResult> SaveGoogle([FromBody] GoogleSettings google)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.SaveGoogleAsync(idWebsite, google);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── GET /api/website-studio/broker/domain ────────────────────────────────
+
+    [HttpGet("broker/domain")]
+    public async Task<IActionResult> GetDomain()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var domain = await repo.GetDomainAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Domain = domain }));
+    }
+
+    // ── PUT /api/website-studio/broker/domain ────────────────────────────────
+
+    [HttpPut("broker/domain")]
+    public async Task<IActionResult> SaveDomain([FromBody] DomainSettings domain)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.SaveDomainAsync(idWebsite, domain);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── GET /api/website-studio/broker/domain/status ─────────────────────────
+
+    [HttpGet("broker/domain/status")]
+    public async Task<IActionResult> GetDomainStatus()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var domain = await repo.GetDomainAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new
+        {
+            HasCustomDomain  = !string.IsNullOrEmpty(domain?.DomainName),
+            DomainName       = domain?.DomainName,
+            IsOwnDomain      = domain?.IsOwnDomain ?? false,
+            IsSslEnabled     = domain?.IsSslEnabled ?? false,
+            IsSslAdded       = domain?.IsSslAdded ?? false
+        }));
+    }
+
+    // ── GET /api/website-studio/broker/ssl/status ────────────────────────────
+
+    [HttpGet("broker/ssl/status")]
+    public async Task<IActionResult> GetSslTicketStatus()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var domain = await repo.GetDomainAsync(idWebsite);
+        if (string.IsNullOrEmpty(domain?.DomainName))
+            return Ok(WebsiteStudioEnvelope<object>.Ok(new { SslTicket = (object?)null }));
+
+        var ticket = await repo.GetSslTicketStatusAsync(domain.DomainName);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { SslTicket = ticket }));
+    }
+
+    // ── GET /api/website-studio/broker/ssl/is-added ──────────────────────────
+
+    [HttpGet("broker/ssl/is-added")]
+    public async Task<IActionResult> GetSslIsAdded()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var domain = await repo.GetDomainAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { IsSslAdded = domain?.IsSslAdded ?? false }));
+    }
+
+    // ── PUT /api/website-studio/broker/ssl/certificate ───────────────────────
+
+    [HttpPut("broker/ssl/certificate")]
+    public async Task<IActionResult> SetSslCertificate([FromBody] SetSslCertificateRequest req)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.SetSslCertificateAsync(idWebsite, req.IsSslAdded, req.IsSslEnabled);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── GET /api/website-studio/broker/colors/collections ──────────────────────
+
+    [HttpGet("broker/colors/collections")]
+    public async Task<IActionResult> GetColorCollections()
+    {
+        var collections = await repo.GetColorCollectionsAsync();
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Collections = collections }));
+    }
+
+    // ── GET /api/website-studio/broker/colors/header-styles ────────────────────
+
+    [HttpGet("broker/colors/header-styles")]
+    public async Task<IActionResult> GetHeaderStyles()
+    {
+        var styles = await repo.GetHeaderStylesAsync();
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { HeaderStyles = styles }));
+    }
+
+    // ── GET /api/website-studio/broker/colors/presets ────────────────────────
+
+    [HttpGet("broker/colors/presets")]
+    public async Task<IActionResult> GetPresetColors()
+    {
+        var presets = await repo.GetPresetColorsAsync();
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { PresetColors = presets }));
+    }
 }
