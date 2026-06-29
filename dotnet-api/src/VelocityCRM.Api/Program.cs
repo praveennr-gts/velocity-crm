@@ -28,6 +28,8 @@ using Microsoft.AspNetCore.Authorization;
 using VelocityCRM.Api.Auth;
 using VelocityCRM.Data.Migrations;
 using VelocityCRM.Data.Tasks;
+using VelocityCRM.Core.WebsiteStudio;
+using VelocityCRM.Data.WebsiteStudio;
 
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
@@ -40,7 +42,7 @@ SqlMapper.AddTypeHandler(new NullableDateOnlyHandler());
 // (cc, bcc columns) maps correctly.
 SqlMapper.AddTypeHandler(new StringArrayHandler());
 
-// ─── Migrate-only mode ────────────────────────────────────────────────────────
+// ─── Migrate-only mode ────────────────────────────────────────────────────────────────────────────
 // Used by deploy scripts: dotnet VelocityCRM.Api.dll --migrate-only
 if (args.Contains("--migrate-only"))
 {
@@ -59,14 +61,14 @@ if (args.Contains("--migrate-only"))
     return;
 }
 
-// ─── Normal startup ───────────────────────────────────────────────────────────
+// ─── Normal startup ───────────────────────────────────────────────────────────────────────────────
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Host.UseWindowsService();   // no-op on Linux
 builder.Host.UseSystemd();          // no-op on Windows
 
-// ─── Configuration ────────────────────────────────────────────────────────────
+// ─── Configuration ────────────────────────────────────────────────────────────────────────────
 
 var jwtSection  = builder.Configuration.GetSection("Jwt");
 var authSection = builder.Configuration.GetSection("Auth");
@@ -101,7 +103,7 @@ var corsOrigins = builder.Configuration["Cors:AllowedOrigins"]
     ?.Split(',', StringSplitOptions.RemoveEmptyEntries)
     ?? ["http://localhost:3000", "http://localhost:5173"];
 
-// ─── Services ─────────────────────────────────────────────────────────────────
+// ─── Services ─────────────────────────────────────────────────────────────────────────────────
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -185,6 +187,11 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
 
 builder.Services.AddSingleton(new DbConnectionFactory(connectionString));
+
+var legacyConnStr = builder.Configuration["LegacyDb:ConnectionString"]
+    ?? throw new InvalidOperationException("LegacyDb:ConnectionString is required");
+builder.Services.AddSingleton(new LegacyDbConnectionFactory(legacyConnStr));
+builder.Services.AddScoped<IWebsiteStudioRepository, WebsiteStudioRepository>();
 builder.Services.AddScoped<ICredentialRepository, CredentialRepository>();
 builder.Services.AddScoped<IPlatformStaffRepository, PlatformStaffRepository>();
 builder.Services.AddScoped<IPermissionRepository, PermissionRepository>();
@@ -212,7 +219,7 @@ builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IEmailService, MailerQueueEmailService>();
 
-// ─── Middleware pipeline ──────────────────────────────────────────────────────
+// ─── Middleware pipeline ────────────────────────────────────────────────────────────────────
 
 var app = builder.Build();
 
