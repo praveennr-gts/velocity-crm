@@ -232,15 +232,24 @@ export default function TopNav() {
 
       <div className="tn-center">
         {(isAgent
-          ? TN_ITEMS.map(it => it.label === 'Company' ? {
-              label: 'Listings',
-              path: '#',
-              dropdown: [
-                { label: 'My Listings',  path: '/mylistingmanagernew',          icon: 'Home'  },
-                { label: 'MLS Listings', path: '/mylistingmanagernew?view=mls', icon: 'Globe' },
-              ],
-            } : it)
-          : TN_ITEMS
+          ? TN_ITEMS.map(it => {
+              if (it.label === 'Company') return {
+                label: 'Listings',
+                path: '#',
+                dropdown: [
+                  { label: 'My Listings',  path: '/mylistingmanagernew',          icon: 'Home'  },
+                  { label: 'MLS Listings', path: '/mylistingmanagernew?view=mls', icon: 'Globe' },
+                ],
+              };
+              if (it.label === 'Websites') return {
+                ...it,
+                dropdown: [{ label: 'Agent Website', path: '/websites/agent', icon: 'Globe' }],
+              };
+              return it;
+            })
+          : TN_ITEMS.map(it => it.label === 'Websites'
+              ? { ...it, dropdown: [{ label: 'Brokerage Website', path: '/websites/broker', icon: 'Globe' }] }
+              : it)
         ).map((it) => {
           const active = isActive(it);
           const showDd = hovered === it.label && it.dropdown;
