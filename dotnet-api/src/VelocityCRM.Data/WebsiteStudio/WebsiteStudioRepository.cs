@@ -813,6 +813,115 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
             """, new { idAppuser, id });
     }
 
+    // ── Broker Publish Flow ────────────────────────────────────────────────────────
+
+    public async Task<BrokerPublishStatus> GetPublishStatusAsync(int idWebsite)
+    {
+        using var conn = db.Create();
+
+        var lastPublish = await conn.ExecuteScalarAsync<DateTime?>("""
+            SELECT TOP 1 PublishDate
+            FROM   BrokerWebsite_Publish_Log
+            WHERE  IdWebsite = @idWebsite
+            ORDER  BY PublishDate DESC
+            """, new { idWebsite });
+
+        var lastLaunch = await conn.ExecuteScalarAsync<DateTime?>("""
+            SELECT TOP 1 LaunchDate
+            FROM   BrokerWebsite_Launch_Log
+            WHERE  IdWebsite = @idWebsite
+            ORDER  BY LaunchDate DESC
+            """, new { idWebsite });
+
+        var trial = await conn.QueryFirstOrDefaultAsync<(bool IsPaymentCompleted, DateTime TrialEndDate)>("""
+            SELECT IsPaymentCompleted, TrialEndDate
+            FROM   BrokerWebsite_TrialPeriod
+            WHERE  IdWebsite = @idWebsite
+            """, new { idWebsite });
+
+        var domainName = await conn.QueryFirstOrDefaultAsync<string?>("""
+            SELECT DomainName
+            FROM   BrokerWebsite_Domain
+            WHERE  IdWebsite = @idWebsite
+            """, new { idWebsite });
+
+        var publishEnabled  = true;
+        var purchaseEnabled = !trial.IsPaymentCompleted && DateTime.UtcNow >= trial.TrialEndDate;
+        var launchEnabled   = trial.IsPaymentCompleted && !string.IsNullOrEmpty(domainName) && lastLaunch is null;
+
+        return new BrokerPublishStatus(publishEnabled, purchaseEnabled, launchEnabled, lastPublish, lastLaunch);
+    }
+
+    public async Task RecordPublishAsync(int idWebsite)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            INSERT INTO BrokerWebsite_Publish_Log (IdWebsite, PublishDate)
+            VALUES (@idWebsite, GETDATE())
+            """, new { idWebsite });
+    }
+
+    public async Task RecordLaunchAsync(int idWebsite)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            INSERT INTO BrokerWebsite_Launch_Log (IdWebsite, LaunchDate)
+            VALUES (@idWebsite, GETDATE())
+            """, new { idWebsite });
+    }
+
+    public async Task<BrokerLaunchInfo> GetLaunchInfoAsync(int idWebsite)
+    {
+        using var conn = db.Create();
+
+        var agentCount = await conn.ExecuteScalarAsync<int>("""
+            SELECT COUNT(*) FROM BrokerWebsite_AgentWebsiteCreatedLog
+            WHERE  IdWebsite = @idWebsite AND Status = 1
+            """, new { idWebsite });
+
+        var mlsCount = await conn.ExecuteScalarAsync<int>("""
+            SELECT COUNT(*) FROM BrokerWebsite_MLS
+            WHERE  IdWebsite = @idWebsite AND IsActive = 1
+            """, new { idWebsite });
+
+        return new BrokerLaunchInfo(agentCount, mlsCount);
+    }
+
+    public async Task<BrokerTrialPeriod?> GetTrialPeriodAsync(int idAppUser, int idWebsite)
+    {
+        using var conn = db.Create();
+        return await conn.QueryFirstOrDefaultAsync<BrokerTrialPeriod>("""
+            SELECT Id, IdWebsite, TrialStartDate, TrialEndDate,
+                   IsPaymentCompleted, IsBrokerWebsiteVisited
+            FROM   BrokerWebsite_TrialPeriod
+            WHERE  IdAppUser = @idAppUser AND IdWebsite = @idWebsite
+            """, new { idAppUser, idWebsite });
+    }
+
+    public async Task SaveTrialPeriodAsync(int idAppUser, int idWebsite, SaveTrialPeriodRequest req)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            IF EXISTS (SELECT 1 FROM BrokerWebsite_TrialPeriod WHERE IdAppUser = @idAppUser AND IdWebsite = @idWebsite)
+                UPDATE BrokerWebsite_TrialPeriod
+                SET    TrialStartDate          = @TrialStartDate,
+                       TrialEndDate            = @TrialEndDate,
+                       IsPaymentCompleted      = @IsPaymentCompleted,
+                       IsBrokerWebsiteVisited  = @IsBrokerWebsiteVisited
+                WHERE  IdAppUser = @idAppUser AND IdWebsite = @idWebsite
+            ELSE
+                INSERT INTO BrokerWebsite_TrialPeriod
+                    (IdAppUser, IdWebsite, TrialStartDate, TrialEndDate, IsPaymentCompleted, IsBrokerWebsiteVisited, DateCreated)
+                VALUES
+                    (@idAppUser, @idWebsite, @TrialStartDate, @TrialEndDate, @IsPaymentCompleted, @IsBrokerWebsiteVisited, GETDATE())
+            """, new
+        {
+            idAppUser, idWebsite,
+            req.TrialStartDate, req.TrialEndDate,
+            req.IsPaymentCompleted, req.IsBrokerWebsiteVisited
+        });
+    }
+
     // ── Style Section ──────────────────────────────────────────────────────────────
 
     public async Task<BrokerStyleSection?> GetStyleSectionAsync(int idWebsite)

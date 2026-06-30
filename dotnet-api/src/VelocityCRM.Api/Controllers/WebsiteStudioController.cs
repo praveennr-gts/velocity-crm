@@ -804,6 +804,84 @@ public class WebsiteStudioController(
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = id }));
     }
 
+    // ── GET /api/website-studio/broker/publish/status ────────────────────────────
+
+    [HttpGet("broker/publish/status")]
+    public async Task<IActionResult> GetPublishStatus()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var status = await repo.GetPublishStatusAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { PublishStatus = status }));
+    }
+
+    // ── POST /api/website-studio/broker/publish/publish ──────────────────────────
+
+    [HttpPost("broker/publish/publish")]
+    public async Task<IActionResult> Publish()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.RecordPublishAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── POST /api/website-studio/broker/publish/launch ───────────────────────────
+
+    [HttpPost("broker/publish/launch")]
+    public async Task<IActionResult> Launch()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.RecordLaunchAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── GET /api/website-studio/broker/publish/launch-info ───────────────────────
+
+    [HttpGet("broker/publish/launch-info")]
+    public async Task<IActionResult> GetLaunchInfo()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var info = await repo.GetLaunchInfoAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { LaunchInfo = info }));
+    }
+
+    // ── GET /api/website-studio/broker/publish/trial ──────────────────────────────
+
+    [HttpGet("broker/publish/trial")]
+    public async Task<IActionResult> GetTrialPeriod()
+    {
+        if (!int.TryParse(User.FindFirst("id_app_user")?.Value, out var idAppUser) || idAppUser == 0)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing id_app_user claim."));
+
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var trial = await repo.GetTrialPeriodAsync(idAppUser, idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Trial = trial }));
+    }
+
+    // ── PUT /api/website-studio/broker/publish/trial ──────────────────────────────
+
+    [HttpPut("broker/publish/trial")]
+    public async Task<IActionResult> SaveTrialPeriod([FromBody] SaveTrialPeriodRequest req)
+    {
+        if (!int.TryParse(User.FindFirst("id_app_user")?.Value, out var idAppUser) || idAppUser == 0)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing id_app_user claim."));
+
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.SaveTrialPeriodAsync(idAppUser, idWebsite, req);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
     // ── GET /api/website-studio/broker/style-section ─────────────────────────────
 
     [HttpGet("broker/style-section")]

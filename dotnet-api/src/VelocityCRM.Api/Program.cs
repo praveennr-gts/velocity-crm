@@ -30,6 +30,10 @@ using VelocityCRM.Data.Migrations;
 using VelocityCRM.Data.Tasks;
 using VelocityCRM.Core.WebsiteStudio;
 using VelocityCRM.Data.WebsiteStudio;
+using VelocityCRM.Core.Payments;
+using VelocityCRM.Data.Payments;
+using VelocityCRM.Core.AgentWebsite;
+using VelocityCRM.Data.AgentWebsite;
 
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
@@ -218,6 +222,8 @@ builder.Services.AddSingleton(authOptions);
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IEmailService, MailerQueueEmailService>();
+builder.Services.AddScoped<IStripeService, StripeService>();
+builder.Services.AddScoped<IAgentWebsiteRepository, AgentWebsiteRepository>();
 
 // ─── Middleware pipeline ────────────────────────────────────────────────────────────────────
 

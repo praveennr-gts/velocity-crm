@@ -327,6 +327,33 @@ public record BrokerAddress(
     string? State,
     string? Zipcode);
 
+// ── Phase 6: Broker publish flow ──────────────────────────────────────────────────
+
+public record BrokerPublishStatus(
+    bool PublishEnabled,
+    bool PurchaseEnabled,
+    bool LaunchEnabled,
+    DateTime? LastPublishDate,
+    DateTime? LastLaunchDate);
+
+public record BrokerTrialPeriod(
+    int      Id,
+    int      IdWebsite,
+    DateTime TrialStartDate,
+    DateTime TrialEndDate,
+    bool     IsPaymentCompleted,
+    bool?    IsBrokerWebsiteVisited);
+
+public record SaveTrialPeriodRequest(
+    DateTime TrialStartDate,
+    DateTime TrialEndDate,
+    bool     IsPaymentCompleted  = false,
+    bool     IsBrokerWebsiteVisited = false);
+
+public record BrokerLaunchInfo(
+    int AgentCount,
+    int MlsCount);
+
 // ── Response envelope (mirrors legacy { Status, Data, Message }) ─────────────────
 
 public record WebsiteStudioEnvelope<T>

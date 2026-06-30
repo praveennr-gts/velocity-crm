@@ -86,6 +86,14 @@ public interface IWebsiteStudioRepository
     Task                         UpdatePressItemAsync(int idAppuser, int id, SavePressItemRequest req);
     Task                         DeletePressItemAsync(int idAppuser, int id);
 
+    // Broker publish flow
+    Task<BrokerPublishStatus> GetPublishStatusAsync(int idWebsite);
+    Task                      RecordPublishAsync(int idWebsite);
+    Task                      RecordLaunchAsync(int idWebsite);
+    Task<BrokerLaunchInfo>    GetLaunchInfoAsync(int idWebsite);
+    Task<BrokerTrialPeriod?>  GetTrialPeriodAsync(int idAppUser, int idWebsite);
+    Task                      SaveTrialPeriodAsync(int idAppUser, int idWebsite, SaveTrialPeriodRequest req);
+
     // Style section (homepage designer JSON blob)
     Task<BrokerStyleSection?> GetStyleSectionAsync(int idWebsite);
     Task                      SaveStyleSectionAsync(int idWebsite, string? json);
