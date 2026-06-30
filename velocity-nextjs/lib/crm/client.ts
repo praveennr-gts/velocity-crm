@@ -558,6 +558,33 @@ export const vWebsiteStudioApi = {
   getBrokerTrial: () =>
     dotnetFetch("/api/website-studio/broker/publish/trial") as Promise<WsEnvelope<unknown>>,
 
+  // ── Broker Phase 2: Style, Settings ─────────────────────────────────
+  getBrokerHomepageTemplates: () =>
+    dotnetFetch("/api/website-studio/broker/homepage-templates") as Promise<WsEnvelope<any>>,
+  saveBrokerHomepageTemplate: (payload: {
+    title?: string; primaryColor: string; secondaryColor: string; tertiaryColor: string; accentColor: string;
+    primaryFont: string; secondaryFont: string; sections?: string; previewImage?: string; userTheme?: boolean;
+  }, templateId: number) =>
+    dotnetFetch(`/api/website-studio/broker/homepage-templates/${templateId}`, { method: "PUT", body: JSON.stringify(payload) }) as Promise<WsEnvelope<any>>,
+  getBrokerSeo: () =>
+    dotnetFetch("/api/website-studio/broker/seo") as Promise<WsEnvelope<any>>,
+  saveBrokerSeo: (seo: Record<string, string>) =>
+    dotnetFetch("/api/website-studio/broker/seo", { method: "PUT", body: JSON.stringify(seo) }) as Promise<WsEnvelope<any>>,
+  getBrokerGoogle: () =>
+    dotnetFetch("/api/website-studio/broker/google") as Promise<WsEnvelope<any>>,
+  saveBrokerGoogle: (google: { googleAnalyticsTagId: string; googleTagManagerId: string; googleMapsAPIKey: string }) =>
+    dotnetFetch("/api/website-studio/broker/google", { method: "PUT", body: JSON.stringify(google) }) as Promise<WsEnvelope<any>>,
+  getBrokerDomain: () =>
+    dotnetFetch("/api/website-studio/broker/domain") as Promise<WsEnvelope<any>>,
+  saveBrokerDomain: (domain: { domainName: string }) =>
+    dotnetFetch("/api/website-studio/broker/domain", { method: "PUT", body: JSON.stringify(domain) }) as Promise<WsEnvelope<any>>,
+  getBrokerSslStatus: () =>
+    dotnetFetch("/api/website-studio/broker/ssl/status") as Promise<WsEnvelope<any>>,
+  getBrokerStyleSection: () =>
+    dotnetFetch("/api/website-studio/broker/style-section") as Promise<WsEnvelope<any>>,
+  saveBrokerStyleSection: (styleSectionJson: string) =>
+    dotnetFetch("/api/website-studio/broker/style-section", { method: "PUT", body: JSON.stringify({ styleSectionJson }) }) as Promise<WsEnvelope<any>>,
+
   // ── Agent ───────────────────────────────────────────────────────────
   getAgentConfig: () =>
     dotnetFetch("/api/agent-website/config") as Promise<WsEnvelope<AgentWebsiteConfig>>,
