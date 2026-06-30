@@ -100,40 +100,33 @@ Google OAuth 403 access_denied on **both** `velocity.gabriels.net` and `suite.ga
 
 ---
 
-## 5. Contact dedup — `fields.people` member richness  ·  BLOCKED ON FRONTEND
+## ✅ 5. Contact dedup — `fields.people` member richness  ·  DONE — deployed 2026-06-30
 
-PR #52 (merge modal) is merged and deployed. Verified what's implemented and what isn't:
+PR #52 (merge modal) is merged and deployed. All dedup backend work complete.
 
 **✅ `type='merge'` activity — already implemented**
 `ContactRepository.MergeLogActivity` is called inside `MergeAsync` at line 887
 (`ContactRepository.cs:887`). Writes `type='merge'`, `status='completed'`,
 `subject='Merged N duplicate contact(s)'` to the `activities` table in the same
-transaction. The Fastify feed already renders it (enum added in PR #52). **No work needed.**
+transaction. The Fastify feed already renders it (enum added in PR #52).
 
-**🔴 `fields.people` roster update — blocked on frontend first**
-- Backend: `fields.People` is accepted as `object?` but not written. The backend SQL
-  to implement is clear — `UPDATE people SET name, email, phone1, company, title,
-  birthday, address, city, state, zip WHERE id = @MemberId` — but it can't run without
-  a stable row identifier per member.
-- **Frontend gap (blocker):** `PersonObj` in `DuplicateCompare.tsx:59` has `id?: string`
-  but it is **never populated** in the merge flow. `buildMergedPeople` and
-  `buildReconciledPeople` spread member objects but never extract `p.id` from the API
-  response. The merge body therefore has no `people[].id` — the backend cannot identify
-  which `people` row to update without it.
-- **What Mike needs to do first:** when building `PersonObj` from loaded contact data,
-  populate `id` from the API response (`people[].id` is a UUID on the row). Once each
-  member in `fields.people` carries its `id`, the backend update is one SQL call per row.
-- **Backend implementation (ready to write once frontend unblocks):**
-  ```sql
-  UPDATE people
-  SET name=@Name, email=@Email, phone1=@Phone1, phone1_type=@Phone1Type,
-      phone2=@Phone2, phone2_type=@Phone2Type, company=@Company, title=@Title,
-      birthday=@Birthday, address=@Address, city=@City, state=@State,
-      zip=@Zip, country=@Country, updated_at=now()
-  WHERE id=@Id AND contact_id=@SurvivorId
-  ```
-  Loop over `fields.People` after `MergeReassignPeople`, skip rows where `Id` is null.
-  `MergeFieldsRequest.People` will need to be typed as `PersonMergeItem[]?` (not `object?`).
+**✅ `fields.people` roster update — fully implemented (commits 209927d + b9a56e5)**
+
+Backend implementation in `ContactRepository.MergeAsync`, runs after `MergeReassignPeople`:
+
+- **UPDATE path** (members with `id`): `COALESCE`-based update — only overwrites non-null
+  fields, guarded by `WHERE id=@Id AND contact_id=@SurvivorId` (the re-parent guarantees
+  the row is on the survivor before this runs).
+- **INSERT path** (members without `id`, i.e. standalones folded into a group):
+  `INSERT INTO people` with `gen_random_uuid()` PK and
+  `SELECT COALESCE(MAX(sort_order),-1)+1 FROM people WHERE contact_id=@SurvivorId`
+  to maintain sort order.
+- `MergeFieldsRequest.People` typed as `PersonMergeItem[]?` — full field set (role, name,
+  email, phone1/2, company, title, birthday, address, city, state, zip, country, social,
+  socialType, website).
+
+Frontend side (Mike, commit 7979e12): `buildReconciledPeople` populates `id` from the
+survivor's matched member's `people[].id`; `buildMergedPeople` sends no ids (all INSERTs).
 
 Spec: **`docs/features/contact-dedup.md`** · PR: #52
 

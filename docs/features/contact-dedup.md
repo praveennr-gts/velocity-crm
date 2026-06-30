@@ -1,6 +1,6 @@
 # Contact Deduplication
 
-**Status:** Deployed — staging 2026-06-30 (commit 4894b17)
+**Status:** Deployed — staging 2026-06-30 (commit b9a56e5)
 **PR:** #52 (`mike/contact-dedup → develop`)
 **Scope:** Frontend detection + merge UI (PR #52) + backend fixes (same deploy)
 
@@ -69,7 +69,7 @@ Contact Groups: each group contact's members' emails/phones are pooled into dete
     "socialType": "string | null",
     "types": "string[] | null",
     "tag_labels": "string[] | null",
-    "people": "object | null"
+    "people": "PersonMergeItem[] | null"
   }
 }
 ```
@@ -77,13 +77,13 @@ Contact Groups: each group contact's members' emails/phones are pooled into dete
 **Field name mapping (frontend → backend):**
 - `tags` (frontend UI key) → serialized as `tag_labels` → bound to `MergeFieldsRequest.TagLabels` ✅
 - `social` is sent by the frontend but there is no `social` column on `contacts` — it is silently accepted and dropped by the endpoint (no error). The frontend explicitly omits it from the merge body per `DuplicateCompare.tsx:45`.
-- `fields.people` is accepted but not yet applied (see §People richness below).
+- `fields.people` is accepted and fully applied — see §People richness below.
 
 **Response:** `ContactDetail` (the updated survivor), or `404` if survivor not found.
 
 ---
 
-## Backend fixes (commits 4894b17, 7d76f35)
+## Backend fixes (commits 4894b17, 7d76f35, 209927d, b9a56e5)
 
 **TagLabels deserialization:** `MergeFieldsRequest` had `string[]? Tags` — `System.Text.Json`
 camelCase gives `tagLabels`, which does not match the frontend's `tag_labels` even
@@ -97,8 +97,10 @@ transaction at `ContactRepository.cs:887` (`Sql.MergeLogActivity`). Writes
 renders it via the `'merge'` enum added in PR #52. No additional work needed. ✅
 
 Files changed:
-- `dotnet-api/src/VelocityCRM.Core/Contacts/ContactMerge.cs` — `[JsonPropertyName("tag_labels")]` + `TagLabels` rename
-- `dotnet-api/src/VelocityCRM.Core/Contacts/ContactService.cs` — reference `fields.TagLabels`
+- `dotnet-api/src/VelocityCRM.Core/Contacts/ContactMerge.cs` — `[JsonPropertyName("tag_labels")]` + `TagLabels` rename; `PersonMergeItem` record; `People` typed as `PersonMergeItem[]?`
+- `dotnet-api/src/VelocityCRM.Core/Contacts/ContactService.cs` — pass `fields?.People` to `MergeAsync`
+- `dotnet-api/src/VelocityCRM.Core/Contacts/IContactRepository.cs` — `MergeAsync` signature with `PersonMergeItem[]? people = null`
+- `dotnet-api/src/VelocityCRM.Data/Contacts/ContactRepository.cs` — `MergeUpdatePerson` + `MergeInsertPerson` SQL; UPDATE/INSERT loop after `MergeReassignPeople`
 
 ---
 
@@ -110,11 +112,17 @@ When a duplicate is a **Contact Group** (has `people` rows), the merge does:
 2. The survivor's own `people` rows are kept as-is.
 3. Duplicate detection on the Duplicates page already handles Group ↔ standalone and Group ↔ Group matching via member contact-point pooling.
 
-**`fields.people` richness — current state:**
-- The merge endpoint accepts `fields.people` in the request body (it won't 400).
-- It does NOT yet apply those values. Member rows are reassigned wholesale; the agent's chosen field winners for member rows are not written.
-- Consequence: if a standalone contact has richer `company/title/birthday` than the matched Group member, the merge reassigns the member row but does not update those fields from the frontend's choice.
-- This is a known open item — see `docs/process/backend-punchlist.md §5`.
+**`fields.people` richness — fully implemented (2026-06-30):**
+
+After `MergeReassignPeople` re-parents all dupe member rows to the survivor, the backend
+loops `PersonMergeItem[]? people` (two paths):
+
+- **Members with `id`** (existing `people` row) → `UPDATE people SET name=COALESCE(@Name,name), email=COALESCE(@Email,email), ... WHERE id=@Id AND contact_id=@SurvivorId`. COALESCE means null fields keep the existing value; the `contact_id` guard ensures we only touch the survivor's roster (the re-parent step runs first).
+- **Members without `id`** (standalones folded into the group — no pre-existing `people` row) → `INSERT INTO people (id, contact_id, sort_order, ...)` with `gen_random_uuid()` and `SELECT COALESCE(MAX(sort_order),-1)+1 FROM people WHERE contact_id=@SurvivorId`.
+
+Frontend (Mike, commit 7979e12): `buildReconciledPeople` populates `id` from the survivor
+matched member's `people[].id`; `buildMergedPeople` (all-individuals group) sends no ids
+so every member becomes an INSERT.
 
 ---
 
