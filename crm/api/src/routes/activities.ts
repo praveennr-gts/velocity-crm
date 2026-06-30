@@ -128,6 +128,11 @@ export async function activitiesRoutes(fastify: FastifyInstance): Promise<void> 
     const { orgId, agentId } = req.scope;
     const body = req.body;
 
+    // 'merge' is a SYSTEM marker written server-side by the merge endpoint (the "Merged" timeline
+    // entry). It's a valid ActivityType for reads, but an agent must never create one here — reject
+    // it on this client-facing route so a fabricated merge audit record can't be inserted.
+    if (body.type === 'merge') return reply.forbidden('The "merge" activity type is system-only.');
+
     const [created] = await db.insert(schema.activities).values({
       ...(body.id ? { id: body.id } : {}),
       orgId,

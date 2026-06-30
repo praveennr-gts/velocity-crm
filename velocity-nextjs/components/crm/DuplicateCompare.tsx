@@ -30,7 +30,7 @@ const fmtBday = (v: string) => { const m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
 // the RAW value sent to the merge — e.g. Birthday displays MM/DD/YY but merges
 // ISO (YYYY-MM-DD). `mergeFields` writes SEVERAL columns at once — Address shows
 // one joined line but merges street/city/state/zip each into its own field.
-type FieldDef = { key: string; label: string; kind: 'pick' | 'pickset' | 'union'; get: (c: DedupContact) => string; getArr?: (c: DedupContact) => string[]; mergeVal?: (c: DedupContact) => string; mergeFields?: (c: DedupContact) => Record<string, unknown> };
+type FieldDef = { key: string; label: string; kind: 'pick' | 'pickset' | 'union'; get: (c: DedupContact) => string; getArr?: (c: DedupContact) => string[]; mergeVal?: (c: DedupContact) => string; mergeFields?: (c: DedupContact) => Record<string, unknown>; mergeKey?: string };
 const addressOf = (c: DedupContact) => ['address', 'city', 'state', 'zip'].map((k) => str((c as Record<string, unknown>)[k])).filter(Boolean).join(', ');
 // Row order follows the new-contact modal (identity → connect), then the
 // classification fields (Status, Type, Source, Tags) grouped at the bottom.
@@ -42,12 +42,12 @@ const FIELDS: FieldDef[] = [
   { key: 'phone1', label: 'Phone 1', kind: 'pick', get: (c) => str(c.phone1) },
   { key: 'phone2', label: 'Phone 2', kind: 'pick', get: (c) => str(c.phone2) },
   { key: 'email', label: 'Email', kind: 'pick', get: (c) => str(c.email) },
-  { key: 'social', label: 'Social', kind: 'pick', get: (c) => str((c as Record<string, unknown>).social) },
+  // 'social' intentionally omitted — no contacts column on the backend (per docs/PR/52.md).
   { key: 'address', label: 'Address', kind: 'pick', get: (c) => addressOf(c), mergeFields: (c) => { const g = (k: string) => str((c as Record<string, unknown>)[k]); return { address: g('address'), city: g('city'), state: g('state'), zip: g('zip') }; } },
   { key: 'status', label: 'Status', kind: 'pick', get: (c) => str((c as Record<string, unknown>).status) },
   { key: 'types', label: 'Type', kind: 'pickset', get: (c) => arr((c as Record<string, unknown>).types).join(', '), getArr: (c) => arr((c as Record<string, unknown>).types) },
   { key: 'source', label: 'Source', kind: 'pick', get: (c) => str((c as Record<string, unknown>).source) },
-  { key: 'tags', label: 'Tags', kind: 'union', get: () => '', getArr: (c) => arr((c as Record<string, unknown>).tags) },
+  { key: 'tags', label: 'Tags', kind: 'union', mergeKey: 'tag_labels', get: () => '', getArr: (c) => arr((c as Record<string, unknown>).tags) },
 ];
 
 const SUB = '#94a3b8';
@@ -394,7 +394,7 @@ export default function DuplicateCompare({ group: g, onMerge, busy, initialPrima
       if (f.kind === 'union') {
         // Union tags across the kept (non-excluded) records.
         const u = Array.from(new Set(g.contacts.filter((c) => !tagOff.has(c.id)).flatMap((c) => f.getArr!(c)))).filter(Boolean);
-        if (u.length) fields[f.key] = u;
+        if (u.length) fields[f.mergeKey ?? f.key] = u; // tags → tag_labels (the DB column)
       } else if (reconcileMode && survivor) {
         // Account/group fields are selectable → take the chosen column's value. Personal
         // fields: when the survivor is the group HEAD they stay the head's own (the grid
@@ -423,6 +423,9 @@ export default function DuplicateCompare({ group: g, onMerge, busy, initialPrima
         fields[f.key] = win ? (f.mergeVal ? f.mergeVal(win) : f.get(win)) : '';
       }
     }
+    // Birthday is a DATE on the backend — send null (not '') when empty so the .NET DateOnly
+    // handler doesn't choke on an empty string.
+    if (fields.birthday === '') fields.birthday = null;
     // Curated members → set the survivor's people roster (only when the result is multi-person).
     const mergedPeople = reconcileMode ? buildReconciledPeople(sid) : buildMergedPeople(sid);
     if (mergedPeople.length > 1) fields.people = mergedPeople;
