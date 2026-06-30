@@ -83,9 +83,7 @@ Today the Google token is short-lived in the browser → re-consent on expiry.
 - Spec: **`docs/features/sync-backend.md`** §3a. Also §3g: OAuth verification + CASA
   for the restricted scopes before non-test-user production (lead-time item).
 
----
-
-## 5. Google OAuth production setup  ·  BLOCKED — external config
+## 6. Google OAuth production setup  ·  BLOCKED — external config
 
 Google OAuth 403 access_denied on **both** `velocity.gabriels.net` and `suite.gabriels.ai`.
 
@@ -132,8 +130,9 @@ Spec: **`docs/features/contact-dedup.md`** · PR: #52
 ---
 
 ## Suggested sequence
-**2 → 3 (gaps) → 4 → 5.** #0 and #1 done. #2 lights up "Deleted in Google." #3 remaining gaps
-(signature, SendGrid Cc/Bcc pass-through) are small. #4 and #5 have external deps, batch later.
+**2 → 3 (gaps) → 4 → 6.** #0 and #1 done. #2 lights up "Deleted in Google." #3 remaining gaps
+(signature, SendGrid Cc/Bcc pass-through) are small. #4 and #6 have external deps, batch later.
+#5 (dedup follow-ups) can be parallelized with #2.
 
 ## Not on this list (intentionally)
 - No 24/7 background sync worker / push webhooks — product decision (sync on open +

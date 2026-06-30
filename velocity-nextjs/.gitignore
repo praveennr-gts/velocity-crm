@@ -31,6 +31,8 @@ production.env
 
 # local dev helper (contains personal SSH user)
 dev-tunnel.sh
+# local dev server pid file (written by start-dev.ps1)
+*.pid
 
 # vercel
 .vercel

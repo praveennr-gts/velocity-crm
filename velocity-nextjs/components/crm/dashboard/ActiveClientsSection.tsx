@@ -51,7 +51,7 @@ import {
   TXT, TXTSUB, TXTNAME,
   STATUSES, ACTIVE_STATUSES, ACTIVE_THRESHOLDS,
 } from '@/lib/crm/constants';
-import { sColor, fmtD, daysSince } from '@/lib/crm/helpers';
+import { sColor, fmtD, daysSince, fmtPhone } from '@/lib/crm/helpers';
 import { DB_TH, DB_TD, DB_BC, DB_ROW_H, ModuleCard } from './primitives';
 import StatusPick from '@/components/crm/StatusPick';
 import type { ContactRow, ActivityRow, ActivityMap } from './ScheduleSection';
@@ -382,7 +382,7 @@ export default function ActiveClientsSection({
                     <span style={{
                       display: 'flex', alignItems: 'center', gap: 5,
                       fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                    }}>{cPhone1 && <PhI type={cPhone1Type} />}{cPhone1}</span>
+                    }}>{cPhone1 && <PhI type={cPhone1Type} />}{fmtPhone(cPhone1)}</span>
                   </td>
                   <td style={{ ...DB_TD, ...(rowLast ? tdMidL : {}), paddingTop: 4, paddingBottom: 4 }}>
                     <StatusCell
@@ -512,7 +512,7 @@ export default function ActiveClientsSection({
                                     </div>
                                   </td>
                                   <td style={{ ...DB_TD, ...sL, ...sRadL, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                    <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>{p.phone1 && <PhI type={p.phone1Type} />}{p.phone1 || ''}</span>
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>{p.phone1 && <PhI type={p.phone1Type} />}{fmtPhone(p.phone1)}</span>
                                   </td>
                                 </tr>
                               );

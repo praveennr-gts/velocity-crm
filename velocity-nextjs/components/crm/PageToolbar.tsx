@@ -17,6 +17,7 @@ export default function PageToolbar({ title }: { title: string }) {
     const sp = new URLSearchParams(search);
     const view = sp.get('view');
     label = sp.get('bin') === '1' ? 'Recycle Bin'
+      : sp.get('dup') === '1' ? 'Duplicates'
       : view === 'active-clients' ? 'Active Clients'
       : view === 'sync' ? 'Sync Contacts'
       : title;
