@@ -17,8 +17,8 @@ public interface IWebsiteStudioRepository
     Task<IEnumerable<WebsiteFont>> GetFontsAsync(int idWebsite);
 
     // SEO
-    Task<SeoSettings?>  GetSeoAsync(int idWebsite);
-    Task                SaveSeoAsync(int idWebsite, SeoSettings seo);
+    Task<SeoSettingsResponse> GetSeoAsync(int idWebsite);
+    Task                      SaveSeoAsync(int idWebsite, SeoSettings seo);
 
     // Google
     Task<GoogleSettings?>  GetGoogleAsync(int idWebsite);

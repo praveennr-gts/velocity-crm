@@ -168,8 +168,12 @@ public class WebsiteStudioController(
         var (idWebsite, err) = await ResolveIdWebsiteAsync();
         if (err is not null) return err;
 
-        var seo = await repo.GetSeoAsync(idWebsite);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Seo = seo }));
+        var response = await repo.GetSeoAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new
+        {
+            defaultSEO = response.DefaultSeo,
+            customSEO  = response.CustomSeo
+        }));
     }
 
     // ── PUT /api/website-studio/broker/seo ───────────────────────────────────────────────

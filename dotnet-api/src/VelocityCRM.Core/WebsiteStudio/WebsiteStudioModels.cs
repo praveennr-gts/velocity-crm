@@ -65,23 +65,27 @@ public record WebsiteFont
 
 // ── SEO Settings ──────────────────────────────────────────────────────────────
 
+// Field names match the legacy frontend key format (HomePagePageMetaTitle, etc.)
+// so the FE component can be ported with minimal changes.
 public record SeoSettings
 {
-    public string? HomePagePMT              { get; init; }
-    public string? HomePagePMD              { get; init; }
-    public string? SearchResultsPagePMT     { get; init; }
-    public string? SearchResultsPagePMD     { get; init; }
-    public string? ListingDetailsPagePMT    { get; init; }
-    public string? ListingDetailsPagePMD    { get; init; }
-    public string? AgentResultsPagePMT      { get; init; }
-    public string? AgentResultsPagePMD      { get; init; }
-    public string? AgentProfilePagePMT      { get; init; }
-    public string? AgentProfilePagePMD      { get; init; }
-    public string? OfficeResultsPagePMT     { get; init; }
-    public string? OfficeResultsPagePMD     { get; init; }
-    public string? OfficeProfilePagePMT     { get; init; }
-    public string? OfficeProfilePagePMD     { get; init; }
+    public string? HomePagePageMetaTitle            { get; init; }
+    public string? HomePagePageMetaDescription      { get; init; }
+    public string? SearchResultsPagePageMetaTitle   { get; init; }
+    public string? SearchResultsPagePageMetaDescription { get; init; }
+    public string? ListingDetailsPagePageMetaTitle  { get; init; }
+    public string? ListingDetailsPagePageMetaDescription { get; init; }
+    public string? AgentResultsPagePageMetaTitle    { get; init; }
+    public string? AgentResultsPagePageMetaDescription { get; init; }
+    public string? AgentProfilePagePageMetaTitle    { get; init; }
+    public string? AgentProfilePagePageMetaDescription { get; init; }
+    public string? OfficeResultsPagePageMetaTitle   { get; init; }
+    public string? OfficeResultsPagePageMetaDescription { get; init; }
+    public string? OfficeProfilePagePageMetaTitle   { get; init; }
+    public string? OfficeProfilePagePageMetaDescription { get; init; }
 }
+
+public record SeoSettingsResponse(SeoSettings DefaultSeo, SeoSettings CustomSeo);
 
 // ── Google Settings ───────────────────────────────────────────────────────────────
 
@@ -100,6 +104,7 @@ public record DomainSettings
     public bool?   IsOwnDomain           { get; init; }
     public bool?   IsSslEnabled          { get; init; }
     public bool?   IsSslAdded            { get; init; }
+    public string? PreLaunchSite         { get; init; }  // from Configuration_Website_Domains.WebsiteUrl
 }
 
 public record SetSslCertificateRequest

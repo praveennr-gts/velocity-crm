@@ -173,20 +173,37 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
 
     // ── SEO ───────────────────────────────────────────────────────────────────────
 
-    public async Task<SeoSettings?> GetSeoAsync(int idWebsite)
+    public async Task<SeoSettingsResponse> GetSeoAsync(int idWebsite)
     {
         using var conn = db.Create();
-        return await conn.QueryFirstOrDefaultAsync<SeoSettings>("""
-            SELECT HomePagePMT, HomePagePMD,
-                   SearchResultsPagePMT, SearchResultsPagePMD,
-                   ListingDetailsPagePMT, ListingDetailsPagePMD,
-                   AgentResultsPagePMT, AgentResultsPagePMD,
-                   AgentProfilePagePMT, AgentProfilePagePMD,
-                   OfficeResultsPagePMT, OfficeResultsPagePMD,
-                   OfficeProfilePagePMT, OfficeProfilePagePMD
-            FROM   BrokerWebsite_SettingsSEO
+        const string sql = """
+            SELECT HomePagePMT              AS HomePagePageMetaTitle,
+                   HomePagePMD              AS HomePagePageMetaDescription,
+                   SearchResultsPagePMT     AS SearchResultsPagePageMetaTitle,
+                   SearchResultsPagePMD     AS SearchResultsPagePageMetaDescription,
+                   ListingDetailsPagePMT    AS ListingDetailsPagePageMetaTitle,
+                   ListingDetailsPagePMD    AS ListingDetailsPagePageMetaDescription,
+                   AgentResultsPagePMT      AS AgentResultsPagePageMetaTitle,
+                   AgentResultsPagePMD      AS AgentResultsPagePageMetaDescription,
+                   AgentProfilePagePMT      AS AgentProfilePagePageMetaTitle,
+                   AgentProfilePagePMD      AS AgentProfilePagePageMetaDescription,
+                   OfficeResultsPagePMT     AS OfficeResultsPagePageMetaTitle,
+                   OfficeResultsPagePMD     AS OfficeResultsPagePageMetaDescription,
+                   OfficeProfilePagePMT     AS OfficeProfilePagePageMetaTitle,
+                   OfficeProfilePagePMD     AS OfficeProfilePagePageMetaDescription
+            FROM   {0}
             WHERE  IdWebsite = @idWebsite
-            """, new { idWebsite });
+            """;
+
+        var defaultSeo = await conn.QueryFirstOrDefaultAsync<SeoSettings>(
+            string.Format(sql, "BrokerWebsite_Settings_DefaultSEO"), new { idWebsite })
+            ?? new SeoSettings();
+
+        var customSeo = await conn.QueryFirstOrDefaultAsync<SeoSettings>(
+            string.Format(sql, "BrokerWebsite_SettingsSEO"), new { idWebsite })
+            ?? new SeoSettings();
+
+        return new SeoSettingsResponse(defaultSeo, customSeo);
     }
 
     public async Task SaveSeoAsync(int idWebsite, SeoSettings seo)
@@ -195,24 +212,25 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
         await conn.ExecuteAsync("""
             IF EXISTS (SELECT 1 FROM BrokerWebsite_SettingsSEO WHERE IdWebsite = @idWebsite)
                 UPDATE BrokerWebsite_SettingsSEO
-                SET    HomePagePMT              = @HomePagePMT,
-                       HomePagePMD              = @HomePagePMD,
-                       SearchResultsPagePMT     = @SearchResultsPagePMT,
-                       SearchResultsPagePMD     = @SearchResultsPagePMD,
-                       ListingDetailsPagePMT    = @ListingDetailsPagePMT,
-                       ListingDetailsPagePMD    = @ListingDetailsPagePMD,
-                       AgentResultsPagePMT      = @AgentResultsPagePMT,
-                       AgentResultsPagePMD      = @AgentResultsPagePMD,
-                       AgentProfilePagePMT      = @AgentProfilePagePMT,
-                       AgentProfilePagePMD      = @AgentProfilePagePMD,
-                       OfficeResultsPagePMT     = @OfficeResultsPagePMT,
-                       OfficeResultsPagePMD     = @OfficeResultsPagePMD,
-                       OfficeProfilePagePMT     = @OfficeProfilePagePMT,
-                       OfficeProfilePagePMD     = @OfficeProfilePagePMD
+                SET    HomePagePMT              = @HomePagePageMetaTitle,
+                       HomePagePMD              = @HomePagePageMetaDescription,
+                       SearchResultsPagePMT     = @SearchResultsPagePageMetaTitle,
+                       SearchResultsPagePMD     = @SearchResultsPagePageMetaDescription,
+                       ListingDetailsPagePMT    = @ListingDetailsPagePageMetaTitle,
+                       ListingDetailsPagePMD    = @ListingDetailsPagePageMetaDescription,
+                       AgentResultsPagePMT      = @AgentResultsPagePageMetaTitle,
+                       AgentResultsPagePMD      = @AgentResultsPagePageMetaDescription,
+                       AgentProfilePagePMT      = @AgentProfilePagePageMetaTitle,
+                       AgentProfilePagePMD      = @AgentProfilePagePageMetaDescription,
+                       OfficeResultsPagePMT     = @OfficeResultsPagePageMetaTitle,
+                       OfficeResultsPagePMD     = @OfficeResultsPagePageMetaDescription,
+                       OfficeProfilePagePMT     = @OfficeProfilePagePageMetaTitle,
+                       OfficeProfilePagePMD     = @OfficeProfilePagePageMetaDescription
                 WHERE  IdWebsite = @idWebsite
             ELSE
                 INSERT INTO BrokerWebsite_SettingsSEO
-                    (IdWebsite, HomePagePMT, HomePagePMD,
+                    (IdWebsite,
+                     HomePagePMT, HomePagePMD,
                      SearchResultsPagePMT, SearchResultsPagePMD,
                      ListingDetailsPagePMT, ListingDetailsPagePMD,
                      AgentResultsPagePMT, AgentResultsPagePMD,
@@ -220,23 +238,24 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
                      OfficeResultsPagePMT, OfficeResultsPagePMD,
                      OfficeProfilePagePMT, OfficeProfilePagePMD)
                 VALUES
-                    (@idWebsite, @HomePagePMT, @HomePagePMD,
-                     @SearchResultsPagePMT, @SearchResultsPagePMD,
-                     @ListingDetailsPagePMT, @ListingDetailsPagePMD,
-                     @AgentResultsPagePMT, @AgentResultsPagePMD,
-                     @AgentProfilePagePMT, @AgentProfilePagePMD,
-                     @OfficeResultsPagePMT, @OfficeResultsPagePMD,
-                     @OfficeProfilePagePMT, @OfficeProfilePagePMD)
+                    (@idWebsite,
+                     @HomePagePageMetaTitle, @HomePagePageMetaDescription,
+                     @SearchResultsPagePageMetaTitle, @SearchResultsPagePageMetaDescription,
+                     @ListingDetailsPagePageMetaTitle, @ListingDetailsPagePageMetaDescription,
+                     @AgentResultsPagePageMetaTitle, @AgentResultsPagePageMetaDescription,
+                     @AgentProfilePagePageMetaTitle, @AgentProfilePagePageMetaDescription,
+                     @OfficeResultsPagePageMetaTitle, @OfficeResultsPagePageMetaDescription,
+                     @OfficeProfilePagePageMetaTitle, @OfficeProfilePagePageMetaDescription)
             """, new
         {
             idWebsite,
-            seo.HomePagePMT, seo.HomePagePMD,
-            seo.SearchResultsPagePMT, seo.SearchResultsPagePMD,
-            seo.ListingDetailsPagePMT, seo.ListingDetailsPagePMD,
-            seo.AgentResultsPagePMT, seo.AgentResultsPagePMD,
-            seo.AgentProfilePagePMT, seo.AgentProfilePagePMD,
-            seo.OfficeResultsPagePMT, seo.OfficeResultsPagePMD,
-            seo.OfficeProfilePagePMT, seo.OfficeProfilePagePMD
+            seo.HomePagePageMetaTitle,            seo.HomePagePageMetaDescription,
+            seo.SearchResultsPagePageMetaTitle,   seo.SearchResultsPagePageMetaDescription,
+            seo.ListingDetailsPagePageMetaTitle,  seo.ListingDetailsPagePageMetaDescription,
+            seo.AgentResultsPagePageMetaTitle,    seo.AgentResultsPagePageMetaDescription,
+            seo.AgentProfilePagePageMetaTitle,    seo.AgentProfilePagePageMetaDescription,
+            seo.OfficeResultsPagePageMetaTitle,   seo.OfficeResultsPagePageMetaDescription,
+            seo.OfficeProfilePagePageMetaTitle,   seo.OfficeProfilePagePageMetaDescription
         });
     }
 
@@ -282,9 +301,11 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
     {
         using var conn = db.Create();
         return await conn.QueryFirstOrDefaultAsync<DomainSettings>("""
-            SELECT DomainName, IsOwnDomain, IsSslEnabled, IsSslAdded
-            FROM   BrokerWebsite_Domain
-            WHERE  IdWebsite = @idWebsite
+            SELECT d.DomainName, d.IsOwnDomain, d.IsSslEnabled, d.IsSslAdded,
+                   (SELECT TOP 1 WebsiteUrl FROM Configuration_Website_Domains
+                    WHERE IdWebsite = d.IdWebsite) AS PreLaunchSite
+            FROM   BrokerWebsite_Domain d
+            WHERE  d.IdWebsite = @idWebsite
             """, new { idWebsite });
     }
 
