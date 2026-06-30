@@ -1,4 +1,4 @@
-using Dapper;
+﻿using Dapper;
 using VelocityCRM.Core.WebsiteStudio;
 using VelocityCRM.Data.Common;
 
@@ -579,5 +579,237 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
             WHERE  IdRegion = @regionId
             ORDER  BY IdSlide
             """, new { regionId });
+    }
+
+    // ── Navigation ─────────────────────────────────────────────────────────────────
+
+    public async Task<NavigationPages?> GetNavigationAsync(int idWebsite)
+    {
+        using var conn = db.Create();
+        return await conn.QueryFirstOrDefaultAsync<NavigationPages>("""
+            SELECT CurrentPages, AreServiceAreaNodesValid
+            FROM   BrokerWebsite_PageManager
+            WHERE  IdWebsite = @idWebsite
+            """, new { idWebsite });
+    }
+
+    public async Task SaveNavigationAsync(int idWebsite, string? currentPages)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            IF EXISTS (SELECT 1 FROM BrokerWebsite_PageManager WHERE IdWebsite = @idWebsite)
+                UPDATE BrokerWebsite_PageManager
+                SET    CurrentPages = @currentPages
+                WHERE  IdWebsite = @idWebsite
+            ELSE
+                INSERT INTO BrokerWebsite_PageManager (IdWebsite, CurrentPages)
+                VALUES (@idWebsite, @currentPages)
+            """, new { idWebsite, currentPages });
+    }
+
+    public async Task SetServiceAreasValidAsync(int idWebsite, bool valid)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            IF EXISTS (SELECT 1 FROM BrokerWebsite_PageManager WHERE IdWebsite = @idWebsite)
+                UPDATE BrokerWebsite_PageManager
+                SET    AreServiceAreaNodesValid = @valid
+                WHERE  IdWebsite = @idWebsite
+            ELSE
+                INSERT INTO BrokerWebsite_PageManager (IdWebsite, AreServiceAreaNodesValid)
+                VALUES (@idWebsite, @valid)
+            """, new { idWebsite, valid });
+    }
+
+    // ── Custom Pages ───────────────────────────────────────────────────────────────
+
+    public async Task<IEnumerable<CustomPage>> GetCustomPagesAsync(int idWebsite)
+    {
+        using var conn = db.Create();
+        return await conn.QueryAsync<CustomPage>("""
+            SELECT Id, Uuid, Title, Text, Enabled, PreviewUrl, Meta, LastUpdated
+            FROM   BrokerWebsite_CustomPage
+            WHERE  IdWebsite = @idWebsite
+            ORDER  BY Id
+            """, new { idWebsite });
+    }
+
+    public async Task<CustomPage?> GetCustomPageByIdAsync(int idWebsite, int id)
+    {
+        using var conn = db.Create();
+        return await conn.QueryFirstOrDefaultAsync<CustomPage>("""
+            SELECT Id, Uuid, Title, Text, Enabled, PreviewUrl, Meta, LastUpdated
+            FROM   BrokerWebsite_CustomPage
+            WHERE  IdWebsite = @idWebsite AND Id = @id
+            """, new { idWebsite, id });
+    }
+
+    public async Task<int> CreateCustomPageAsync(int idWebsite, SaveCustomPageRequest req)
+    {
+        using var conn = db.Create();
+        return await conn.ExecuteScalarAsync<int>("""
+            INSERT INTO BrokerWebsite_CustomPage
+                (IdWebsite, Title, Text, Enabled, PreviewUrl, LastUpdated)
+            OUTPUT INSERTED.Id
+            VALUES
+                (@idWebsite, @Title, @Text, @Enabled, @PreviewUrl, GETDATE())
+            """, new { idWebsite, req.Title, req.Text, req.Enabled, req.PreviewUrl });
+    }
+
+    public async Task UpdateCustomPageAsync(int idWebsite, int id, SaveCustomPageRequest req)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            UPDATE BrokerWebsite_CustomPage
+            SET    Title       = @Title,
+                   Text        = @Text,
+                   Enabled     = @Enabled,
+                   PreviewUrl  = @PreviewUrl,
+                   LastUpdated = GETDATE()
+            WHERE  IdWebsite = @idWebsite AND Id = @id
+            """, new { idWebsite, id, req.Title, req.Text, req.Enabled, req.PreviewUrl });
+    }
+
+    public async Task DeleteCustomPageAsync(int idWebsite, int id)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            DELETE FROM BrokerWebsite_CustomPage
+            WHERE  IdWebsite = @idWebsite AND Id = @id
+            """, new { idWebsite, id });
+    }
+
+    public async Task SaveCustomPageMetaAsync(int idWebsite, int id, string? meta)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            UPDATE BrokerWebsite_CustomPage
+            SET    Meta        = @meta,
+                   LastUpdated = GETDATE()
+            WHERE  IdWebsite = @idWebsite AND Id = @id
+            """, new { idWebsite, id, meta });
+    }
+
+    // ── IdAppuser resolver ─────────────────────────────────────────────────────────
+
+    public async Task<int?> GetIdAppuserAsync(int idWebsite)
+    {
+        using var conn = db.Create();
+        return await conn.ExecuteScalarAsync<int?>("""
+            SELECT TOP 1 IdAppuser
+            FROM   BrokerWebsite_AdminUsers
+            WHERE  IdWebsite = @idWebsite
+            """, new { idWebsite });
+    }
+
+    // ── Testimonials ───────────────────────────────────────────────────────────────
+
+    public async Task<IEnumerable<Testimonial>> GetTestimonialsAsync(int idAppuser)
+    {
+        using var conn = db.Create();
+        return await conn.QueryAsync<Testimonial>("""
+            SELECT Id, IdAppuser, Name, Comment, DateCreated
+            FROM   AppUser_Testimonials
+            WHERE  IdAppuser = @idAppuser
+            ORDER  BY DateCreated DESC, Id DESC
+            """, new { idAppuser });
+    }
+
+    public async Task<int> CreateTestimonialAsync(int idAppuser, SaveTestimonialRequest req)
+    {
+        using var conn = db.Create();
+        return await conn.ExecuteScalarAsync<int>("""
+            DECLARE @newId INT = (SELECT ISNULL(MAX(Id), 0) + 1 FROM AppUser_Testimonials)
+            INSERT INTO AppUser_Testimonials (Id, IdAppuser, Name, Comment, DateCreated)
+            VALUES (@newId, @idAppuser, @Name, @Comment, @DateCreated)
+            SELECT @newId
+            """, new
+        {
+            idAppuser, req.Name, req.Comment,
+            DateCreated = req.DateCreated ?? DateTime.UtcNow
+        });
+    }
+
+    public async Task UpdateTestimonialAsync(int idAppuser, int id, SaveTestimonialRequest req)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            UPDATE AppUser_Testimonials
+            SET    Name        = @Name,
+                   Comment     = @Comment,
+                   DateCreated = @DateCreated
+            WHERE  IdAppuser = @idAppuser AND Id = @id
+            """, new
+        {
+            idAppuser, id, req.Name, req.Comment,
+            DateCreated = req.DateCreated ?? DateTime.UtcNow
+        });
+    }
+
+    public async Task DeleteTestimonialAsync(int idAppuser, int id)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            DELETE FROM AppUser_Testimonials
+            WHERE  IdAppuser = @idAppuser AND Id = @id
+            """, new { idAppuser, id });
+    }
+
+    // ── Press Items ────────────────────────────────────────────────────────────────
+
+    public async Task<IEnumerable<PressItem>> GetPressItemsAsync(int idAppuser)
+    {
+        using var conn = db.Create();
+        return await conn.QueryAsync<PressItem>("""
+            SELECT Id, IdAppuser, Title, Image, Description, Source, Url, DateCreated
+            FROM   AppUser_Press
+            WHERE  IdAppuser = @idAppuser
+            ORDER  BY DateCreated DESC, Id DESC
+            """, new { idAppuser });
+    }
+
+    public async Task<int> CreatePressItemAsync(int idAppuser, SavePressItemRequest req)
+    {
+        using var conn = db.Create();
+        return await conn.ExecuteScalarAsync<int>("""
+            DECLARE @newId INT = (SELECT ISNULL(MAX(Id), 0) + 1 FROM AppUser_Press)
+            INSERT INTO AppUser_Press (Id, IdAppuser, Title, Image, Description, Source, Url, DateCreated)
+            VALUES (@newId, @idAppuser, @Title, @Image, @Description, @Source, @Url, @DateCreated)
+            SELECT @newId
+            """, new
+        {
+            idAppuser, req.Title, req.Image, req.Description,
+            req.Source, req.Url,
+            DateCreated = req.DateCreated ?? DateTime.UtcNow
+        });
+    }
+
+    public async Task UpdatePressItemAsync(int idAppuser, int id, SavePressItemRequest req)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            UPDATE AppUser_Press
+            SET    Title       = @Title,
+                   Image       = @Image,
+                   Description = @Description,
+                   Source      = @Source,
+                   Url         = @Url,
+                   DateCreated = @DateCreated
+            WHERE  IdAppuser = @idAppuser AND Id = @id
+            """, new
+        {
+            idAppuser, id, req.Title, req.Image, req.Description,
+            req.Source, req.Url,
+            DateCreated = req.DateCreated ?? DateTime.UtcNow
+        });
+    }
+
+    public async Task DeletePressItemAsync(int idAppuser, int id)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            DELETE FROM AppUser_Press
+            WHERE  IdAppuser = @idAppuser AND Id = @id
+            """, new { idAppuser, id });
     }
 }

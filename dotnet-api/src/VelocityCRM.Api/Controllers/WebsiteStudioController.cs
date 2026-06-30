@@ -1,4 +1,4 @@
-using Dapper;
+﻿using Dapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VelocityCRM.Core.WebsiteStudio;
@@ -552,5 +552,255 @@ public class WebsiteStudioController(
 
         var slides = await repo.GetVideoSlidesByRegionAsync(regionId);
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { VideoSlides = slides }));
+    }
+
+    // ── IdAppuser resolver ────────────────────────────────────────────────────────
+
+    private async Task<(int IdAppuser, IActionResult? Error)> ResolveIdAppuserAsync()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return (0, err);
+
+        var idAppuser = await repo.GetIdAppuserAsync(idWebsite);
+        if (idAppuser is null or 0)
+            return (0, BadRequest(WebsiteStudioEnvelope<object>.Fail(
+                "Could not resolve agent user for website " + idWebsite + ". " +
+                "Ensure BrokerWebsite_AdminUsers has an entry for this website.")));
+
+        return (idAppuser.Value, null);
+    }
+
+    // ── GET /api/website-studio/broker/navigation ─────────────────────────────────
+
+    [HttpGet("broker/navigation")]
+    public async Task<IActionResult> GetNavigation()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var nav = await repo.GetNavigationAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Navigation = nav }));
+    }
+
+    // ── PUT /api/website-studio/broker/navigation ─────────────────────────────────
+
+    [HttpPut("broker/navigation")]
+    public async Task<IActionResult> SaveNavigation([FromBody] SaveNavigationRequest req)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.SaveNavigationAsync(idWebsite, req.CurrentPages);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── PUT /api/website-studio/broker/navigation/service-areas/validate ──────────
+
+    [HttpPut("broker/navigation/service-areas/validate")]
+    public async Task<IActionResult> SetServiceAreasValid([FromBody] SetServiceAreasValidRequest req)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.SetServiceAreasValidAsync(idWebsite, req.AreServiceAreaNodesValid);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── GET /api/website-studio/broker/pages ──────────────────────────────────────
+
+    [HttpGet("broker/pages")]
+    public async Task<IActionResult> GetCustomPages()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var pages = await repo.GetCustomPagesAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Pages = pages }));
+    }
+
+    // ── GET /api/website-studio/broker/pages/{id} ─────────────────────────────────
+
+    [HttpGet("broker/pages/{id:int}")]
+    public async Task<IActionResult> GetCustomPage(int id)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var page = await repo.GetCustomPageByIdAsync(idWebsite, id);
+        if (page is null)
+            return NotFound(WebsiteStudioEnvelope<object>.Fail("Custom page not found."));
+
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Page = page }));
+    }
+
+    // ── POST /api/website-studio/broker/pages ─────────────────────────────────────
+
+    [HttpPost("broker/pages")]
+    public async Task<IActionResult> CreateCustomPage([FromBody] SaveCustomPageRequest req)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var newId = await repo.CreateCustomPageAsync(idWebsite, req);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = newId }));
+    }
+
+    // ── PUT /api/website-studio/broker/pages/{id} ─────────────────────────────────
+
+    [HttpPut("broker/pages/{id:int}")]
+    public async Task<IActionResult> UpdateCustomPage(int id, [FromBody] SaveCustomPageRequest req)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var existing = await repo.GetCustomPageByIdAsync(idWebsite, id);
+        if (existing is null)
+            return NotFound(WebsiteStudioEnvelope<object>.Fail("Custom page not found."));
+
+        await repo.UpdateCustomPageAsync(idWebsite, id, req);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = id }));
+    }
+
+    // ── DELETE /api/website-studio/broker/pages/{id} ──────────────────────────────
+
+    [HttpDelete("broker/pages/{id:int}")]
+    public async Task<IActionResult> DeleteCustomPage(int id)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var existing = await repo.GetCustomPageByIdAsync(idWebsite, id);
+        if (existing is null)
+            return NotFound(WebsiteStudioEnvelope<object>.Fail("Custom page not found."));
+
+        await repo.DeleteCustomPageAsync(idWebsite, id);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = id }));
+    }
+
+    // ── GET /api/website-studio/broker/pages/{id}/meta ───────────────────────────
+
+    [HttpGet("broker/pages/{id:int}/meta")]
+    public async Task<IActionResult> GetCustomPageMeta(int id)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var page = await repo.GetCustomPageByIdAsync(idWebsite, id);
+        if (page is null)
+            return NotFound(WebsiteStudioEnvelope<object>.Fail("Custom page not found."));
+
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Meta = page.Meta }));
+    }
+
+    // ── PUT /api/website-studio/broker/pages/{id}/meta ───────────────────────────
+
+    [HttpPut("broker/pages/{id:int}/meta")]
+    public async Task<IActionResult> SaveCustomPageMeta(int id, [FromBody] SaveCustomPageMetaRequest req)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var existing = await repo.GetCustomPageByIdAsync(idWebsite, id);
+        if (existing is null)
+            return NotFound(WebsiteStudioEnvelope<object>.Fail("Custom page not found."));
+
+        await repo.SaveCustomPageMetaAsync(idWebsite, id, req.Meta);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = id }));
+    }
+
+    // ── GET /api/website-studio/broker/testimonials ───────────────────────────────
+
+    [HttpGet("broker/testimonials")]
+    public async Task<IActionResult> GetTestimonials()
+    {
+        var (idAppuser, err) = await ResolveIdAppuserAsync();
+        if (err is not null) return err;
+
+        var items = await repo.GetTestimonialsAsync(idAppuser);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Testimonials = items }));
+    }
+
+    // ── POST /api/website-studio/broker/testimonials ──────────────────────────────
+
+    [HttpPost("broker/testimonials")]
+    public async Task<IActionResult> CreateTestimonial([FromBody] SaveTestimonialRequest req)
+    {
+        var (idAppuser, err) = await ResolveIdAppuserAsync();
+        if (err is not null) return err;
+
+        var newId = await repo.CreateTestimonialAsync(idAppuser, req);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = newId }));
+    }
+
+    // ── PUT /api/website-studio/broker/testimonials/{id} ─────────────────────────
+
+    [HttpPut("broker/testimonials/{id:int}")]
+    public async Task<IActionResult> UpdateTestimonial(int id, [FromBody] SaveTestimonialRequest req)
+    {
+        var (idAppuser, err) = await ResolveIdAppuserAsync();
+        if (err is not null) return err;
+
+        await repo.UpdateTestimonialAsync(idAppuser, id, req);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = id }));
+    }
+
+    // ── DELETE /api/website-studio/broker/testimonials/{id} ──────────────────────
+
+    [HttpDelete("broker/testimonials/{id:int}")]
+    public async Task<IActionResult> DeleteTestimonial(int id)
+    {
+        var (idAppuser, err) = await ResolveIdAppuserAsync();
+        if (err is not null) return err;
+
+        await repo.DeleteTestimonialAsync(idAppuser, id);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = id }));
+    }
+
+    // ── GET /api/website-studio/broker/press ─────────────────────────────────────
+
+    [HttpGet("broker/press")]
+    public async Task<IActionResult> GetPressItems()
+    {
+        var (idAppuser, err) = await ResolveIdAppuserAsync();
+        if (err is not null) return err;
+
+        var items = await repo.GetPressItemsAsync(idAppuser);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Press = items }));
+    }
+
+    // ── POST /api/website-studio/broker/press ────────────────────────────────────
+
+    [HttpPost("broker/press")]
+    public async Task<IActionResult> CreatePressItem([FromBody] SavePressItemRequest req)
+    {
+        var (idAppuser, err) = await ResolveIdAppuserAsync();
+        if (err is not null) return err;
+
+        var newId = await repo.CreatePressItemAsync(idAppuser, req);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = newId }));
+    }
+
+    // ── PUT /api/website-studio/broker/press/{id} ────────────────────────────────
+
+    [HttpPut("broker/press/{id:int}")]
+    public async Task<IActionResult> UpdatePressItem(int id, [FromBody] SavePressItemRequest req)
+    {
+        var (idAppuser, err) = await ResolveIdAppuserAsync();
+        if (err is not null) return err;
+
+        await repo.UpdatePressItemAsync(idAppuser, id, req);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = id }));
+    }
+
+    // ── DELETE /api/website-studio/broker/press/{id} ─────────────────────────────
+
+    [HttpDelete("broker/press/{id:int}")]
+    public async Task<IActionResult> DeletePressItem(int id)
+    {
+        var (idAppuser, err) = await ResolveIdAppuserAsync();
+        if (err is not null) return err;
+
+        await repo.DeletePressItemAsync(idAppuser, id);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = id }));
     }
 }

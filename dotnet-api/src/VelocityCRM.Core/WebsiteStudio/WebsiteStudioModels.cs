@@ -226,6 +226,93 @@ public record VideoSlide
     public string? ClickThroughLink { get; init; }
 }
 
+// ── Navigation (BrokerWebsite_PageManager) ────────────────────────────────────────
+
+public record NavigationPages
+{
+    public string? CurrentPages             { get; init; }
+    public bool?   AreServiceAreaNodesValid { get; init; }
+}
+
+public record SaveNavigationRequest
+{
+    public string? CurrentPages { get; init; }
+}
+
+public record SetServiceAreasValidRequest
+{
+    public bool AreServiceAreaNodesValid { get; init; }
+}
+
+// ── Custom Pages (BrokerWebsite_CustomPage) ───────────────────────────────────────
+
+public record CustomPage
+{
+    public int       Id          { get; init; }
+    public string?   Uuid        { get; init; }
+    public string?   Title       { get; init; }
+    public string?   Text        { get; init; }
+    public bool?     Enabled     { get; init; }
+    public string?   PreviewUrl  { get; init; }
+    public string?   Meta        { get; init; }
+    public DateTime? LastUpdated { get; init; }
+}
+
+public record SaveCustomPageRequest
+{
+    public string? Title      { get; init; }
+    public string? Text       { get; init; }
+    public bool?   Enabled    { get; init; }
+    public string? PreviewUrl { get; init; }
+}
+
+public record SaveCustomPageMetaRequest
+{
+    public string? Meta { get; init; }
+}
+
+// ── Testimonials (AppUser_Testimonials) ───────────────────────────────────────────
+
+public record Testimonial
+{
+    public int       Id          { get; init; }
+    public int       IdAppuser   { get; init; }
+    public string    Name        { get; init; } = "";
+    public string    Comment     { get; init; } = "";
+    public DateTime? DateCreated { get; init; }
+}
+
+public record SaveTestimonialRequest
+{
+    public string    Name        { get; init; } = "";
+    public string    Comment     { get; init; } = "";
+    public DateTime? DateCreated { get; init; }
+}
+
+// ── Press Items (AppUser_Press) ────────────────────────────────────────────────────
+
+public record PressItem
+{
+    public int       Id          { get; init; }
+    public int       IdAppuser   { get; init; }
+    public string    Title       { get; init; } = "";
+    public string?   Image       { get; init; }
+    public string    Description { get; init; } = "";
+    public string?   Source      { get; init; }
+    public string    Url         { get; init; } = "";
+    public DateTime? DateCreated { get; init; }
+}
+
+public record SavePressItemRequest
+{
+    public string    Title       { get; init; } = "";
+    public string?   Image       { get; init; }
+    public string    Description { get; init; } = "";
+    public string?   Source      { get; init; }
+    public string    Url         { get; init; } = "";
+    public DateTime? DateCreated { get; init; }
+}
+
 // ── Response envelope (mirrors legacy { Status, Data, Message }) ─────────────────
 
 public record WebsiteStudioEnvelope<T>
