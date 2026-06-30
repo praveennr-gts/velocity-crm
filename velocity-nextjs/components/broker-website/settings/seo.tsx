@@ -3,13 +3,7 @@
 import React, {
 	useState, useEffect, useRef
 } from "react";
-function XIcon({ size = 14 }: { size?: number }) {
-	return (
-		<svg width={size} height={size} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
-			<line x1="2" y1="2" x2="12" y2="12" /><line x1="12" y1="2" x2="2" y2="12" />
-		</svg>
-	);
-}
+import { X } from "lucide-react";
 import { defaultTheme } from "../theme";
 import type { BrokerWebsiteTheme } from "../theme";
 import LoadingSpinner from "../loading-spinner";
@@ -171,7 +165,7 @@ function SeoField({
 							}}
 							onMouseLeave={iconButtonHoverOut}
 						>
-							<XIcon size={14} />
+							<X size={14} />
 						</button>
 					</TooltipWrapper>
 				)}
