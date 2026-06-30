@@ -456,6 +456,30 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
             VALUES
               (@AgentId, @ContactId, 'merge', 'completed', CURRENT_DATE, now(), @Subject, 'crm', @OrgId)
             """;
+
+        internal const string MergeUpdatePerson = """
+            UPDATE people SET
+              role        = COALESCE(@Role,       role),
+              name        = COALESCE(@Name,       name),
+              email       = COALESCE(@Email,      email),
+              phone1      = COALESCE(@Phone1,     phone1),
+              phone1_type = COALESCE(@Phone1Type, phone1_type),
+              phone2      = COALESCE(@Phone2,     phone2),
+              phone2_type = COALESCE(@Phone2Type, phone2_type),
+              company     = COALESCE(@Company,    company),
+              title       = COALESCE(@Title,      title),
+              birthday    = COALESCE(@Birthday,   birthday),
+              address     = COALESCE(@Address,    address),
+              city        = COALESCE(@City,        city),
+              state       = COALESCE(@State,      state),
+              zip         = COALESCE(@Zip,         zip),
+              country     = COALESCE(@Country,    country),
+              social      = COALESCE(@Social,     social),
+              social_type = COALESCE(@SocialType, social_type),
+              website     = COALESCE(@Website,    website),
+              updated_at  = now()
+            WHERE id = @Id AND contact_id = @SurvivorId
+            """;
     }
 
     // ── Core CRUD ──────────────────────────────────────────────────────────────
@@ -851,7 +875,7 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
 
     // ── Merge ─────────────────────────────────────────────────────────────────
 
-    public async Task<ContactDetail?> MergeAsync(Guid orgId, Guid agentId, Guid survivorId, Guid[] dupeIds, Contact survivor)
+    public async Task<ContactDetail?> MergeAsync(Guid orgId, Guid agentId, Guid survivorId, Guid[] dupeIds, Contact survivor, PersonMergeItem[]? people = null)
     {
         var survivorIdStr = survivorId.ToString();
         var dupeIdStrs    = dupeIds.Select(d => d.ToString()).ToArray();
@@ -873,6 +897,27 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
                 Sql.MergeReassignPeople,
                 new { SurvivorId = survivorId, DupeIds = dupeIds },
                 tx);
+
+            // Apply the agent's per-member field choices to each people row.
+            // Rows without an Id are skipped — the frontend omits Id until it populates it.
+            if (people is { Length: > 0 })
+            {
+                foreach (var p in people.Where(p => p.Id is not null))
+                {
+                    await conn.ExecuteAsync(
+                        Sql.MergeUpdatePerson,
+                        new
+                        {
+                            p.Id, SurvivorId = survivorId,
+                            p.Role, p.Name, p.Email,
+                            p.Phone1, p.Phone1Type, p.Phone2, p.Phone2Type,
+                            p.Company, p.Title, p.Birthday,
+                            p.Address, p.City, p.State, p.Zip, p.Country,
+                            p.Social, p.SocialType, p.Website
+                        },
+                        tx);
+                }
+            }
 
             // Apply the agent's resolved field choices to the survivor
             await conn.ExecuteAsync(Sql.Update, survivor, tx);

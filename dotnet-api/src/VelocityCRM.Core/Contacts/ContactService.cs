@@ -156,7 +156,7 @@ public class ContactService(IContactRepository contacts, ILeadRepository leads) 
             // fields.People accepted for future member-roster persistence; ignored for now
         }
 
-        return await contacts.MergeAsync(orgId, agentId, survivorId, [.. dupeIds], survivor);
+        return await contacts.MergeAsync(orgId, agentId, survivorId, [.. dupeIds], survivor, fields?.People);
     }
 
     // ── Convert contact → lead ────────────────────────────────────────────────
