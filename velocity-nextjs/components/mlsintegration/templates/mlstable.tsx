@@ -73,6 +73,8 @@ export default function TableView ({
 	const lastUpdatedInfo = getLastUpdatedInfo();
 
 	const [isDragging, setIsDragging] = useState(false);
+	const [dragOverKey, setDragOverKey] = useState<any>(null);
+	const [isSavingOrder, setIsSavingOrder] = useState(false);
 	const draggedItemRef = useRef(null);
 	const hoveredItemRef = useRef(null);
 
@@ -345,6 +347,7 @@ export default function TableView ({
 
 	const handleDragEnter = (e: any, index: any) => {
 		hoveredItemRef.current = index;
+		setDragOverKey(index);
 	};
 
 	const handleDragOver = (e: any) => {
@@ -352,14 +355,21 @@ export default function TableView ({
 	};
 
 	const handleDrop = async () => {
-		const newItems = mlsData;
 		const draggedIndex: any = draggedItemRef.current;
 		const hoveredIndex: any = hoveredItemRef.current;
 
-		// Remove the dragged item from its original position
+		if (draggedIndex === null || hoveredIndex === null || draggedIndex === hoveredIndex) {
+			return;
+		}
+
+		// Work on a copy so React re-renders, then update the UI optimistically.
+		const newItems = [...mlsData];
 		const [draggedItem] = newItems.splice(draggedIndex, 1);
-		// Insert the dragged item at the new position
 		newItems.splice(hoveredIndex, 0, draggedItem);
+		setMlsData(newItems);
+		// Block a second drag from starting mid-save — a late failure of an
+		// earlier save must not roll back a later already-persisted reorder.
+		setIsSavingOrder(true);
 
 		const mlsIdList = newItems.map(data => data.IdMls);
 
@@ -383,8 +393,6 @@ export default function TableView ({
 				});
 
 			if (response.ok) {
-				fetchData(idWebsite);
-
 				store.dispatch(pushNotification({
 					title: "Success",
 					message: "Priority Order Updated Successfully",
@@ -392,10 +400,17 @@ export default function TableView ({
 				}));
 			}
 			else {
-				console.error("Failed to update priority order");
+				// Save failed — roll the UI back to the pre-drag order.
+				setMlsData(mlsData);
+				store.dispatch(pushNotification({
+					title: "Error",
+					message: "Failed to update priority order. Please try again.",
+					type: "danger"
+				}));
 			}
 		}
 		catch (error) {
+			setMlsData(mlsData);
 			console.error("Error updating priority order:", error);
 		}
 
@@ -404,6 +419,8 @@ export default function TableView ({
 		// Reset refs
 		draggedItemRef.current = null;
 		hoveredItemRef.current = null;
+		setDragOverKey(null);
+		setIsSavingOrder(false);
 	};
 
 	const rows = mlsData?.map((data: any, index: any) => {
@@ -441,7 +458,7 @@ export default function TableView ({
 					color: TXTSUB,
 					textTransform: "uppercase",
 					letterSpacing: .5
-				}}>Multiple Listing Service</div>
+				}}>Multiple Listing Service{mlsData.length > 0 && (<span style={{ fontSize: 10, fontWeight: 600, color: TXTSUB, background: "#eef1f6", borderRadius: 10, padding: "1px 7px", marginLeft: 8, textTransform: "none", letterSpacing: 0, display: "inline-block", verticalAlign: "middle" }}>{mlsData.length}</span>)}</div>
 				<div style={{
 					display: "flex", alignItems: "center" 
 				}}>
@@ -651,13 +668,14 @@ export default function TableView ({
 										<tr
 											key={data.Key}
 											className={"trow" + (i % 2 ? " trow-even" : "")}
-											draggable={ isMlsCoOrdinator ? "false" : "true" }
+											draggable={ (isMlsCoOrdinator || isSavingOrder) ? "false" : "true" }
 											onDragStart={(e: any) => handleDragStart(e, data.Key)}
 											onDragEnter={(e: any) => handleDragEnter(e, data.Key)}
 											onDragOver={handleDragOver}
 											onDrop={handleDrop}
+											onDragEnd={() => { setIsDragging(false); setDragOverKey(null); draggedItemRef.current = null; hoveredItemRef.current = null; }}
 											style={{
-												boxShadow: draggedItemRef.current === data.Key && isDragging ? "0px 3px 10px rgba(119, 119, 119)" : ""
+												boxShadow: isDragging && draggedItemRef.current === data.Key ? "0px 3px 10px rgba(119, 119, 119)" : isDragging && dragOverKey === data.Key && draggedItemRef.current !== data.Key ? "inset 0 2px 0 #5a52e0" : ""
 											}}
 										>
 											<td style={{
@@ -666,7 +684,7 @@ export default function TableView ({
 												<div
 													key={data.IdMls}
 													data-id={data.IdMls}
-													title="Drag to reorder"
+													title="Drag to reorder" className="group"
 													style={{
 														display: "inline-flex",
 														alignItems: "center",
@@ -681,7 +699,7 @@ export default function TableView ({
 														cursor: isMlsCoOrdinator ? "default" : "grab"
 													}}
 												>
-													{rowKey}
+													{ isMlsCoOrdinator ? rowKey : (<><span className="group-hover:hidden">{rowKey}</span><svg className="hidden group-hover:block" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="5" y1="8" x2="19" y2="8" /><line x1="5" y1="12" x2="19" y2="12" /><line x1="5" y1="16" x2="19" y2="16" /></svg></>) }
 												</div>
 											</td>
 											<td style={{
@@ -690,12 +708,12 @@ export default function TableView ({
 												<span
 													data-id={data.IdMls}
 													data-name={data.MlsName}
-													onClick={() => handleSelectedMls(data.IdWebsite, data.IdMls, data.MlsName)}
+													onClick={data.DataStatus === "Active" ? () => handleSelectedMls(data.IdWebsite, data.IdMls, data.MlsName) : undefined}
 													style={{
 														fontSize: 13,
 														fontWeight: 600,
-														color: TXTNAME,
-														cursor: "pointer"
+														color: data.DataStatus === "Active" ? TXTNAME : TXTSUB,
+														cursor: data.DataStatus === "Active" ? "pointer" : "default"
 													}}
 												>{data.MlsName}</span>
 											</td>
@@ -781,7 +799,7 @@ export default function TableView ({
 																	) : (
 																		<button
 																			className="aicon"
-																			title="Deactivate"
+																			title="Inactivate"
 																			onClick={() => {
 																				activateMLS(data);
 																			}}
