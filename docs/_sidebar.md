@@ -104,6 +104,12 @@
   - [PR #37](PR/37.md)
   - [PR #38](PR/38.md)
   - [PR #40](PR/40.md)
+  - [PR #41](PR/41.md)
+  - [PR #42](PR/42.md)
+  - [PR #44](PR/44.md)
+  - [PR #45](PR/45.md)
+  - [PR #48](PR/48.md)
+  - [PR #50](PR/50.md)
 
 - **Sync**
   - [Backend Handoff](features/sync-backend.md)
@@ -128,3 +134,4 @@
   - [Contact Sync](features/sync.md)
   - [Google OAuth](features/google-oauth.md)
   - [Listings](features/listings.md)
+  - [Permissions System](features/permissions.md)

@@ -1,6 +1,6 @@
 # Backend Punch List (for Jeya) — unblocks the finished CRM front-ends
 
-**Updated 2026-06-19.** Each item is a self-contained backend chunk whose
+**Updated 2026-06-29.** Each item is a self-contained backend chunk whose
 **frontend is already built and merged** on `mike/finishing-sync` — it just needs
 the server side deployed. Ordered by (test-unblock value ÷ effort). Detailed specs
 linked per item; this is the checklist + sequence.
@@ -8,6 +8,25 @@ linked per item; this is the checklist + sequence.
 API service = `crm/api` (Fastify + Drizzle, the one the app reaches on :3000 via
 the tunnel). Each route is multi-tenant scoped (org_id, agent_id) + writes
 `audit_events`, same as existing routes.
+
+---
+
+## ✅ 0. Role-based permissions system  ·  DONE — deployed 2026-06-29
+
+Migrations 0033–0035 applied to staging. JWT now includes `permissions: string[]`.
+
+**What was built:**
+- `public.permissions` (migration 0033) — global permission key registry; `manage-mls-action-button` seeded
+- `public.role_permissions` (migration 0034) — role→permission junction; initially seeded admin + owner
+- `public.role_permissions` (migration 0035) — corrective: removed `manage-mls-action-button` from `owner` role (bug in 0034 seed)
+- `PermissionRepository.GetKeysByRoleAsync(role)` — queries junction on login/refresh
+- JWT `permissions` claim — string[] of permission keys, embedded at token issue time
+- `RequirePermissionAttribute` / `PermissionRequirement` — .NET endpoint-level guards
+- `hasPermission(key)` / `useHasPermission(key)` — frontend helpers in `store/crm-auth.ts`
+- TopNav MLS coordinator gate refactored from dual role/permission check to `useHasPermission("manage-mls-action-button")`
+
+**Active keys:** `manage-mls-action-button` → admin role only.
+**Add new keys:** INSERT into `public.permissions`, then add rows to `public.role_permissions` — no code change needed for new keys.
 
 ---
 
@@ -84,9 +103,26 @@ Spec to write: `docs/features/contact-dedup.md` §merge-restore.
 
 ---
 
+## 5. Google OAuth production setup  ·  BLOCKED — external config
+
+Google OAuth 403 access_denied on **both** `velocity.gabriels.net` and `suite.gabriels.ai`.
+
+**Root cause (two separate issues):**
+1. OAuth consent screen is likely in **Testing** mode — limits access to ~100 explicitly added test users; any other user gets 403 immediately regardless of domain
+2. Both domains may be missing from Authorized JavaScript Origins on OAuth client `775400406570-f2boftits6ib81h0gocsl7o2ig40etgc`
+
+**Fix (Google Cloud Console — config only, no code change):**
+1. OAuth consent screen → check Publishing status; if Testing, add affected users as test users (immediate fix) OR plan switch to In production (triggers Google OAuth verification — weeks)
+2. OAuth 2.0 Client → add `https://velocity.gabriels.net` and `https://suite.gabriels.ai` to Authorized JavaScript Origins
+3. Add corresponding callback URIs for both domains to Authorized Redirect URIs
+
+**Tracked:** CLM-19686 (config task), CLM-19703 (FE symptom ticket under Contacts module CLM-19702)
+
+---
+
 ## Suggested sequence
-**2 → 3 (gaps) → 4.** #1 is done. #2 lights up "Deleted in Google." #3 remaining gaps
-(signature, SendGrid Cc/Bcc pass-through) are small. #4 has external deps, batches later.
+**2 → 3 (gaps) → 4 → 5.** #0 and #1 done. #2 lights up "Deleted in Google." #3 remaining gaps
+(signature, SendGrid Cc/Bcc pass-through) are small. #4 and #5 have external deps, batch later.
 
 ## Not on this list (intentionally)
 - No 24/7 background sync worker / push webhooks — product decision (sync on open +
