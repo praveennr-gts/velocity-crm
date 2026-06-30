@@ -32,7 +32,9 @@ export const fmtPhone = (v?: string | null): string => {
   if (!v) return '';
   const d = String(v).replace(/\D/g, '');
   if (d.length === 10) return '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6);
-  if (d.length === 11 && d[0] === '1') return '+1 (' + d.slice(1, 4) + ') ' + d.slice(4, 7) + '-' + d.slice(7);
+  // 11-digit US (leading country code 1) → normalize to the SAME domestic format as a 10-digit
+  // number; dropping the +1 keeps every North American number reading consistently.
+  if (d.length === 11 && d[0] === '1') return '(' + d.slice(1, 4) + ') ' + d.slice(4, 7) + '-' + d.slice(7);
   return String(v);
 };
 

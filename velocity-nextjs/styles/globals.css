@@ -120,6 +120,15 @@ input::placeholder,.sb input::placeholder,.multicell-input::placeholder{color:#c
    hotspot (the cell/label, .dup-cmp-hot), not just the circle. */
 .dup-cmp-dot{transition:background .12s,border-color .12s}
 .dup-cmp-dot:hover,.dup-cmp-hot:hover .dup-cmp-dot{background:#f5f3ff!important;border-color:#a5b4fc!important}
+/* Per-column triage in the merge modal — bare grey icons (no button chrome) like the Grid
+   pipeline's gc-actions-bare; fill purple (or red for delete) on individual hover. */
+.dup-cmp-act{width:22px;height:22px;border:none;background:transparent;color:#b8c0cb;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:background .12s,color .12s,box-shadow .12s}
+.dup-cmp-act svg{display:block}
+.dup-cmp-act:hover{background:var(--primary);color:#fff;box-shadow:0 0 0 1px var(--primary)}
+.dup-cmp-act.dup-cmp-act-danger:hover{background:#dc2626;color:#fff;box-shadow:0 0 0 1px #dc2626}
+/* While hovering the triage icons the column is NOT a select target — kill the circle's
+   hover tint so it tracks the suppressed title preview. */
+.dup-cmp-hot.noselhov:hover .dup-cmp-dot{background:#fff!important;border-color:#cbd5e1!important}
 .nav{background:#fff}.name-cell{cursor:pointer}.cname-name:hover{color:var(--primary) !important}.grid-card .gc-idblock{display:inline-block;max-width:100%;vertical-align:top}.grid-card .gc-idblock:hover .cname-name{color:var(--primary) !important}.grid-card[draggable="true"] .gc-phone{cursor:move}.grid-card.gc-grabbing,.grid-card.gc-grabbing .gc-phone{cursor:grabbing !important}.name-cell.sub-hov:hover .cname{color:inherit !important}.name-cell.sub-hov:hover .nav{background:inherit}.name-cell:hover .nav{background:#f5f3ff;opacity:1}.grp-av:hover{background:#eef0ff !important;border-color:#c7d2fe !important;color:var(--primary) !important}.sel-av .sel-chk{opacity:0;transition:opacity .15s}.sel-av:hover .sel-chk,.sel-av.sel-on .sel-chk{opacity:1}.sel-av:hover .nav,.sel-av.sel-on .nav{opacity:0}.grp-trig .gt-ic{color:#b0b8c4;transition:color .15s}.grp-trig .gt-ct{color:#94a3b8;transition:color .15s}.grp-trig:hover .gt-ic,.grp-trig:hover .gt-ct,.grp-trig.is-open .gt-ic,.grp-trig.is-open .gt-ct{color:var(--primary)}@keyframes grpReveal{from{transform:translateY(-100%)}to{transform:translateY(0)}}.grp-pop{animation:grpReveal .28s cubic-bezier(.16,.84,.44,1)}
 .tcard{border:1px solid #d4d4e8;border-radius:8px;overflow:hidden;flex-shrink:0}
 .tbl-scroll{overflow:auto;scrollbar-gutter:stable}

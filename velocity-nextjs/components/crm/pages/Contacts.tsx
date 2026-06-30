@@ -190,44 +190,89 @@ type SortKey = 'name' | 'phone' | 'status' | 'type' | 'source' | 'lastContact';
 const SHOW_DUP_DEMO = true;
 const DUP_DEMO_CONTACTS: ContactRow[] = [
   // ── Scenario 1 — Individual ↔ Contact Group (merge the standalone into the group) ──
+  // The group is a 2-person contact named after its PRIMARY (Robert Hayes); Linda is
+  // an additional person. A separate standalone "Linda Hayes" duplicates that member.
   {
-    id: 'c_demo_smith_hh', name: 'Smith Group', displayAs: 'individual',
-    __demoNote: 'Scenario 1 · Individual ↔ Contact Group — standalone John matches a member of the Smith Group. Merge folds him into the group.',
-    status: 'Warm', source: 'Referral', types: ['Past Client'],
-    phone1: '(512) 555-0101', phone1Type: 'mobile', email: 'jane@smith.com',
+    id: 'c_demo_grp1', name: 'Robert Hayes', displayAs: 'individual',
+    __demoNote: 'Scenario 1 · Individual ↔ Contact Group — standalone "Linda Hayes" matches Linda, the ADDITIONAL person inside the "Robert Hayes" contact (Robert = primary). Merge folds the standalone in; the group is kept.',
+    status: 'Warm', source: 'Referral', types: ['Past Client'], tags: ['VIP', 'Investor'],
+    phone1: '(512) 555-0101', phone1Type: 'mobile', email: 'robert@hayes.com',
     address: '88 Maple Dr', city: 'Austin', state: 'TX', zip: '78702',
     people: [
-      { id: 'p_demo_jane', name: 'Jane Smith', role: 'Primary', email: 'jane@smith.com', phone1: '(512) 555-0101' },
-      { id: 'p_demo_john', name: 'John Smith', role: 'Spouse', email: 'john@smith.com', phone1: '(512) 555-0188' },
+      { id: 'p_robert', name: 'Robert Hayes', role: 'Primary', email: 'robert@hayes.com', phone1: '(512) 555-0101' },
+      { id: 'p_linda_m', name: 'Linda Hayes', role: 'Spouse', email: 'linda@hayes.com', phone1: '(512) 555-0188', phone2: '(512) 555-0190', birthday: '1990-07-04', company: 'Hayes Interiors', title: 'Lead Designer', social: 'linkedin.com/in/lindahayes', address: '88 Maple Dr', city: 'Austin', state: 'TX', zip: '78702' },
+      { id: 'p_mark', name: 'Mark Hayes', role: 'Child', email: 'mark@hayes.com', phone1: '(512) 555-0202' },
+      { id: 'p_susan', name: 'Susan Hayes', role: 'Child', email: 'susan@hayes.com', phone1: '(512) 555-0203' },
+      { id: 'p_tomv', name: 'Tom Vale', role: 'Family Member', email: 'tom.vale@example.com', phone1: '(512) 555-0204' },
+      { id: 'p_priya', name: 'Priya Shah', role: 'Family Member', email: 'priya.shah@example.com', phone1: '(512) 555-0205' },
+      { id: 'p_carl', name: 'Carl Hayes', role: 'Family Member', email: 'carl@hayes.com', phone1: '(512) 555-0206' },
     ],
   } as unknown as ContactRow,
   {
-    id: 'c_demo_john', name: 'John Smith', displayAs: 'individual',
+    id: 'c_demo_solo', name: 'Linda Hayes', displayAs: 'individual',
     birthday: '1990-07-04',
-    status: 'New', source: 'Open House', types: ['Buyer'],
-    phone1: '(512) 555-0188', phone1Type: 'mobile', email: 'john@smith.com',
+    status: 'New', source: 'Open House', types: ['Buyer'], tags: ['Buyer Lead', 'Newsletter'],
+    company: 'Birch Lane Studio', title: 'Interior Designer', social: 'instagram.com/linda.hayes',
+    phone1: '(512) 555-0188', phone1Type: 'mobile', phone2: '(512) 555-0191', email: 'linda@hayes.com',
     address: '12 Birch Ln', city: 'Austin', state: 'TX', zip: '78703',
-  } as ContactRow,
-  // ── Scenario 2 — Contact Group ↔ Contact Group (flagged Review, no auto-merge) ──
+  } as unknown as ContactRow,
+  // ── Scenario 1 · 3rd record — Linda is ALSO the PRIMARY of her own group ──
+  // Same person as the member Linda in Robert's group and the standalone, but here she
+  // heads her OWN contact group (members: Jen, Beth). All three share linda@hayes.com, so
+  // they form ONE dup group of three. Whichever you pick as primary heads the merged
+  // result; the field grid reconciles Linda across all three columns. Picking THIS column
+  // makes Linda the primary (a PRIMARY match) and folds Robert's group in under her.
   {
-    id: 'c_demo_hh1', name: 'Garcia Group', displayAs: 'individual',
-    __demoNote: 'Scenario 2 · Contact Group ↔ Contact Group — two groups share Luis. Flagged Review; combining groups is manual.',
+    id: 'c_demo_grp1c', name: 'Linda Hayes', displayAs: 'individual',
+    status: 'Warm', source: 'Past Client', types: ['Seller'], tags: ['Sphere'],
+    company: 'Hayes Interiors', title: 'Principal Designer', social: 'linkedin.com/in/lindahayes', birthday: '1990-07-04',
+    phone1: '(512) 555-0188', phone1Type: 'mobile', phone2: '(512) 555-0193', email: 'linda@hayes.com',
+    address: '88 Maple Dr', city: 'Austin', state: 'TX', zip: '78702',
+    people: [
+      { id: 'p_linda_p', name: 'Linda Hayes', role: 'Primary', email: 'linda@hayes.com', phone1: '(512) 555-0188' },
+      { id: 'p_jen', name: 'Jen Park', role: 'Assistant', email: 'jen.park@example.com', phone1: '(512) 555-0210' },
+      { id: 'p_beth', name: 'Beth Cole', role: 'Partner', email: 'beth.cole@example.com', phone1: '(512) 555-0211' },
+    ],
+  } as unknown as ContactRow,
+  // 4th & 5th records (TEMP) — two more "Linda Hayes" duplicates so the first group has FIVE
+  // contacts, to exercise the modal's horizontal scroll with many columns.
+  {
+    id: 'c_demo_grp1d', name: 'Linda Hayes', displayAs: 'individual',
+    status: 'Hot', source: 'Zillow', types: ['Seller'], tags: ['Top Producer'],
+    company: 'Maple Realty Group', title: 'Senior Agent', social: 'facebook.com/lindahayesrealty', birthday: '1990-07-04',
+    phone1: '(512) 555-0188', phone1Type: 'office', phone2: '(512) 555-0194', email: 'linda@hayes.com',
+    address: '410 Congress Ave', city: 'Austin', state: 'TX', zip: '78701',
+  } as unknown as ContactRow,
+  {
+    id: 'c_demo_grp1e', name: 'Linda Hayes', displayAs: 'individual',
+    status: 'Cold', source: 'Walk-in', types: ['Buyer'], tags: ['Newsletter', 'VIP'],
+    company: 'Linda Hayes Design', title: 'Owner', social: 'lindahayesdesign.com', birthday: '1990-07-04',
+    phone1: '(512) 555-0188', phone1Type: 'mobile', phone2: '(512) 555-0195', email: 'linda@hayes.com',
+    address: '5 Lakeshore Blvd', city: 'Austin', state: 'TX', zip: '78746',
+  } as unknown as ContactRow,
+  // ── Scenario 2 — Contact Group ↔ Contact Group (flagged Review, no auto-merge) ──
+  // Group A is a COMPANY contact (Display As = Company → shows the company name) with two
+  // people; Group B is an individual-named group. They share Greg Pratt (additional in A,
+  // primary in B) — two SEPARATE groups overlap on one person.
+  {
+    id: 'c_demo_grp2a', name: 'Dana Cole', displayAs: 'company', company: 'Summit Realty Partners',
+    __demoNote: 'Scenario 2 · Contact Group ↔ Contact Group — Greg Pratt is an ADDITIONAL person in the company contact "Summit Realty Partners" (primary: Dana Cole) AND the PRIMARY of his own separate contact. Two separate groups share him → Review; combining groups is manual.',
     status: 'Hot', source: 'Website', types: ['Buyer'],
-    phone1: '(512) 555-0301', phone1Type: 'mobile', email: 'maria@garcia.com',
+    phone1: '(512) 555-0301', phone1Type: 'office',
     address: '5 Sunset Blvd', city: 'Austin', state: 'TX', zip: '78705',
     people: [
-      { id: 'p_demo_maria', name: 'Maria Garcia', role: 'Primary', email: 'maria@garcia.com', phone1: '(512) 555-0301' },
-      { id: 'p_demo_luis', name: 'Luis Garcia', role: 'Spouse', email: 'luis@garcia.com', phone1: '(512) 555-0322' },
+      { id: 'p_dana', name: 'Dana Cole', role: 'Primary', email: 'dana@summitrealty.com', phone1: '(512) 555-0301' },
+      { id: 'p_greg_a', name: 'Greg Pratt', role: 'Associate', email: 'greg@pratt.com', phone1: '(512) 555-0322' },
     ],
   } as unknown as ContactRow,
   {
-    id: 'c_demo_hh2', name: 'Luis Garcia Family', displayAs: 'individual',
+    id: 'c_demo_grp2b', name: 'Greg Pratt', displayAs: 'individual',
     status: 'Warm', source: 'Referral', types: ['Seller'],
-    phone1: '(512) 555-0322', phone1Type: 'mobile', email: 'luis@garcia.com',
+    phone1: '(512) 555-0322', phone1Type: 'mobile', email: 'greg@pratt.com',
     address: '9 River Rd', city: 'Austin', state: 'TX', zip: '78708',
     people: [
-      { id: 'p_demo_luis2', name: 'Luis Garcia', role: 'Primary', email: 'luis@garcia.com', phone1: '(512) 555-0322' },
-      { id: 'p_demo_carmen', name: 'Carmen Garcia', role: 'Spouse', email: 'carmen@garcia.com', phone1: '(512) 555-0345' },
+      { id: 'p_greg_b', name: 'Greg Pratt', role: 'Primary', email: 'greg@pratt.com', phone1: '(512) 555-0322' },
+      { id: 'p_carmen', name: 'Carmen Diaz', role: 'Partner', email: 'carmen@diaz.com', phone1: '(512) 555-0345' },
     ],
   } as unknown as ContactRow,
 ];
@@ -433,22 +478,15 @@ export default function Contacts() {
   // Which row is the survivor (KEEP) per group — defaults to the most-complete
   // record (groups come sorted richest-first), turns that row blue.
   const [dupSurvivor, setDupSurvivor] = useState<Record<string, string>>({});
-  // Which locked (individual-in-a-group) row is showing its "can only merge into
-  // the group" tip — driven by hovering anywhere on that row.
-  const [keepTip, setKeepTip] = useState<string | null>(null);
   // Default survivor = richest record (g.contacts[0]); a manual pick wins UNLESS it
   // was just deleted (no longer in the group) — then fall back so the keeper auto-promotes.
   const dupSurvivorOf = (g: DuplicateGroup) => {
     const sel = dupSurvivor[g.key];
-    const pick = (sel && g.contacts.some((c) => c.id === sel)) ? sel : g.contacts[0].id;
-    // A Contact Group present → it MUST be the survivor (folding a group into an
-    // individual would destroy it). Coerce any stray individual pick.
-    const isHH = (c: DedupContact) => (((c as { people?: unknown[] }).people)?.length || 0) > 1;
-    if (g.contacts.some(isHH)) { const p = g.contacts.find((c) => c.id === pick); if (!p || !isHH(p)) return (g.contacts.find(isHH) as DedupContact).id; }
-    return pick;
+    // Any record can be the survivor (the merge modal handles an individual primary, a
+    // primary-match, or a member-match alike). Default to the most-complete record
+    // (g.contacts[0] — richest after the dedup sort); honour an explicit pick.
+    return (sel && g.contacts.some((c) => c.id === sel)) ? sel : g.contacts[0].id;
   };
-  // "Not duplicates" — persist + drop the group (also closes the compare modal).
-  const dupDismiss = (g: DuplicateGroup) => { addDedupDismissed(g.key); setDupDismissed((p) => new Set(p).add(g.key)); setCompareGroup(null); };
   // Per-record prune: "not a duplicate" for ONE member — keep it as its own
   // contact, remove it from this group (remembered, keyed group::id). Goes through
   // dedupDismissed so swapping localStorage → backend later covers this case too.
@@ -464,6 +502,15 @@ export default function Contacts() {
     removeDedupDismissed(k);
     setDupDismissed((p) => { const n = new Set(p); n.delete(k); return n; });
     setDupUndo(null);
+  };
+  // Drop a contact from the OPEN merge modal (the per-column "not a duplicate" / delete): remove
+  // it from compareGroup, closing the modal if fewer than two remain (nothing left to merge).
+  const removeFromCompareGroup = (id: string) => {
+    setCompareGroup((g) => {
+      if (!g) return g;
+      const remaining = g.contacts.filter((c) => c.id !== id);
+      return remaining.length >= 2 ? { ...g, contacts: remaining } : null;
+    });
   };
   // Merge the rest of a group into the chosen survivor. `fields` carries the
   // per-field resolution from the compare modal; the quick (list) merge sends {}.
@@ -481,6 +528,10 @@ export default function Contacts() {
       setDupDismissed((p) => new Set(p).add(g.key));
       setCompareGroup(null);
       refresh();
+    } catch {
+      // Fail loudly: keep the modal open and tell the agent it didn't merge (matches dupMergeAll).
+      setDupNotice('Merge failed — check your connection and retry.');
+      setTimeout(() => setDupNotice(''), 5000);
     } finally { setDupBusy(null); }
   };
   // Bulk merge — only HIGH-confidence (exact email/phone) groups, each into its
@@ -572,7 +623,7 @@ export default function Contacts() {
     const h = (e: MouseEvent) => {
       const t = e.target as HTMLElement;
       if (peopleRef.current && !peopleRef.current.contains(t)) {
-        const nav = t.closest && t.closest('.grp-trig');
+        const nav = t.closest && t.closest('.grp-trig, .grp-av-toggle');
         if (!nav) setPeopleOpen(null);
       }
     };
@@ -889,6 +940,8 @@ export default function Contacts() {
         flipPendingRef.current = true; // animate the rows sliding up as this leaves
         setDeletedIds((p) => new Set(p).add(r.contactId));
         setToastMsg('Contact Deleted');
+        // If the delete was triggered from the open merge modal, slide that column out of it too.
+        if (compareGroup && compareGroup.contacts.some((cc) => cc.id === r.contactId)) removeFromCompareGroup(r.contactId);
         const dc = (contacts as Array<Record<string, unknown>>).find((c) => c.id === r.contactId);
         // PREVIEW: record locally (full row) so it shows in the Recycle Bin pre-backend.
         if (dc) { recordLocalTrash({ ...(dc as Record<string, unknown>), id: r.contactId } as { id: string } & Record<string, unknown>, new Date().toISOString()); bumpBinCount(); }
@@ -1662,7 +1715,7 @@ export default function Contacts() {
                     return (
                       <span style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
                         <span style={{ color: TXT }}>{m.label} Match:</span>
-                        <span style={{ color: '#b0b8c4' }}>&nbsp;{m.fields.join(' · ')}</span>
+                        <span style={{ color: '#b0b8c4' }}>&nbsp;&nbsp;{m.fields.join(' · ')}</span>
                       </span>
                     );
                   })()}
@@ -1710,7 +1763,7 @@ export default function Contacts() {
                     ) : exact.length ? (
                       <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
                         <span className="mma" style={{ color: TXT }}>Merge All:</span>
-                        <span className="mma" style={{ color: '#b0b8c4' }}>&nbsp;{exact.length} Group{exact.length !== 1 ? 's' : ''} · {exactContacts} Contact{exactContacts !== 1 ? 's' : ''}</span>
+                        <span className="mma" style={{ color: '#b0b8c4' }}>&nbsp;&nbsp;{exact.length} Group{exact.length !== 1 ? 's' : ''} · {exactContacts} Contact{exactContacts !== 1 ? 's' : ''}</span>
                       </span>
                     ) : (
                       <span className="mma" style={{ color: '#c2c8d2' }}>Merge All</span>
@@ -2139,32 +2192,37 @@ export default function Contacts() {
                 const isLast = i === bodyArr.length - 1;
                 const dgm = dupMode ? dupRows.meta.get(c.id) : undefined; // dup group meta
                 const dupKeep = !!dgm && dupSurvivorOf(dgm.g) === c.id;    // survivor (KEEP) row → highlighted
-                // Two+ multi-person contacts → never auto-merge (combining households is
-                // a manual call); the survivor offers Review instead of Merge.
-                const dgReview = !!dgm && dgm.g.contacts.filter((x) => (((x as { people?: unknown[] }).people)?.length || 0) > 1).length >= 2;
-                // Survivor lock: when a Contact Group is in the set, only it can be KEEP —
-                // an individual can only merge into the group, never be the survivor.
-                const isGrpRow = (((c as { people?: unknown[] }).people)?.length || 0) > 1;
-                const dgHasGroup = !!dgm && dgm.g.contacts.some((x) => (((x as { people?: unknown[] }).people)?.length || 0) > 1);
-                const canKeep = !dgHasGroup || isGrpRow;
+                // Any record in the set can be the survivor now — the merge modal handles an
+                // individual primary, a primary-match, or a member-match alike. (Was: a lock
+                // that only let a Contact Group be kept.)
                 // In-table match cue: tint ONLY the values that actually collide with
                 // another member. matchValues holds the normalized shared values, so we
                 // test THIS contact's value (not the group) — a member whose phone/email
                 // differs is left alone. email/phone are strong (purple); name is weak (amber).
                 const dupMV = dgm?.g.matchValues || [];
-                // The colliding value may be the contact's own OR a member's (a household
-                // matched on one of its people) — resolve which email/phone actually
-                // matched so the row surfaces + accents the right one.
-                const dupPeople = ((c as { people?: Array<{ email?: string; phone1?: string; phone2?: string }> }).people) || [];
+                // Row cue: highlight ONLY the contact's OWN email/phone/name (the
+                // primary's, shown on the row). If the match is on a HIDDEN member, the
+                // row's own values stay plain and we flag the +N trigger amber instead
+                // (the matched member's email is revealed amber in the expanded popup).
+                const dupPeople = ((c as { people?: Array<{ role?: string; email?: string; phone1?: string; phone2?: string }> }).people) || [];
                 const cEmN = normEmail((c as { email?: string }).email);
-                const memEmail = (cEmN && dupMV.includes(cEmN)) ? undefined : dupPeople.find((p) => { const e = normEmail(p.email); return !!e && dupMV.includes(e); })?.email;
                 const cPhN = normPhone((c as { phone1?: string }).phone1);
-                const memPhone = (cPhN && dupMV.includes(cPhN)) ? undefined : dupPeople.find((p) => { const v = normPhone(p.phone1) || normPhone(p.phone2); return !!v && dupMV.includes(v); })?.phone1;
+                const cPh2N = normPhone((c as { phone2?: string }).phone2);
                 const cNmN = normName(c.name);
                 const cCoN = normCompany((c as { company?: string }).company);
-                const hlEmail = dupMode && ((!!cEmN && dupMV.includes(cEmN)) || !!memEmail);
-                const hlPhone = dupMode && ((!!cPhN && dupMV.includes(cPhN)) || !!memPhone);
+                const hlEmail = dupMode && !!cEmN && dupMV.includes(cEmN);
+                // The match may be on phone 1 OR phone 2 — surface whichever actually matched.
+                const phone1Match = !!cPhN && dupMV.includes(cPhN);
+                const phone2Match = !!cPh2N && dupMV.includes(cPh2N);
+                const hlPhone = dupMode && (phone1Match || phone2Match);
+                const matchedPhone = phone1Match ? (c as { phone1?: string }).phone1 : phone2Match ? (c as { phone2?: string }).phone2 : (c as { phone1?: string }).phone1;
                 const hlName = dupMode && ((!!cNmN && !!cCoN && dupMV.includes(cNmN + '@@' + cCoN)) || (!!cNmN && dupMV.includes(cNmN)));
+                // A NON-primary member matched (the match sits under the +N) → amber trigger.
+                const memberMatch = dupMode && dupPeople.some((p) => {
+                  if ((p.role || '') === 'Primary') return false;
+                  const pe = normEmail(p.email); const pp = normPhone(p.phone1) || normPhone(p.phone2);
+                  return (!!pe && dupMV.includes(pe)) || (!!pp && dupMV.includes(pp));
+                });
                 const DUP_ACCENT = 'var(--warning)'; // single amber accent for all match cues
                 const tdFirst  = { boxShadow: `inset 1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb` };
                 const tdLast   = { boxShadow: `inset -1px 0 0 ${BC}, inset 0 -1px 0 #e5e7eb` };
@@ -2183,31 +2241,20 @@ export default function Contacts() {
                 return (
                   <Fragment key={c.id}>
                   {dupMode && dgm && dgm.first && (
-                    <tr aria-hidden><td colSpan={8} style={{ height: 38, background: '#fff', boxShadow: `${i === 0 ? '' : 'inset 0 13px 10px -9px rgba(15,23,32,.15), inset 0 1px 0 #dadde4, '}inset 0 -13px 10px -9px rgba(15,23,32,.15), inset 0 -1px 0 #dadde4, inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}`, padding: 0 }}>
-                      {(() => { const note = dgm.g.contacts.map((x) => (x as { __demoNote?: string }).__demoNote).find(Boolean); return note ? <div style={{ height: 38, display: 'flex', alignItems: 'center', padding: '0 16px', fontSize: 11.5, fontWeight: 600, color: 'var(--primary)', letterSpacing: '.2px' }}>{note}</div> : null; })()}
-                    </td></tr>
+                    <tr aria-hidden><td colSpan={8} style={{ height: 38, background: '#fff', boxShadow: `${i === 0 ? '' : 'inset 0 13px 10px -9px rgba(15,23,32,.15), inset 0 1px 0 #dadde4, '}inset 0 -13px 10px -9px rgba(15,23,32,.15), inset 0 -1px 0 #dadde4, inset 1px 0 0 ${BC}, inset -1px 0 0 ${BC}`, padding: 0 }} /></tr>
                   )}
                   <tr data-row-id={c.id} className={'trow' + (!dupMode && i % 2 ? ' trow-even' : '') + (dupMode ? ' dup-row' : '') + (dupKeep ? ' dup-keep-row' : '') + (dgm?.last && !isLast ? ' dup-grp-last' : '')}
-                    onMouseEnter={dupMode && !canKeep ? () => setKeepTip(c.id) : undefined}
-                    onMouseLeave={dupMode && !canKeep ? () => setKeepTip((p) => (p === c.id ? null : p)) : undefined}
-                    onClick={dupMode && dgm && canKeep ? () => setDupSurvivor((s) => ({ ...s, [dgm.gKey]: c.id })) : undefined}>
+                    onClick={dupMode && dgm ? () => setDupSurvivor((s) => ({ ...s, [dgm.gKey]: c.id })) : undefined}>
                     <td style={{
                       ...TD, padding: '12.5px 0', textAlign: 'center', width: 40,
                       ...(isLast ? tdFirstL : tdFirst),
-                    }} onClick={dupMode ? (canKeep ? (() => dgm && setDupSurvivor((s) => ({ ...s, [dgm.gKey]: c.id }))) : undefined) : ((e) => { e.stopPropagation(); togSel(c.id); })} className="chk-cell">
+                    }} onClick={dupMode ? (() => dgm && setDupSurvivor((s) => ({ ...s, [dgm.gKey]: c.id }))) : ((e) => { e.stopPropagation(); togSel(c.id); })} className="chk-cell">
                       {dupMode ? (
                         // Keep-selector (replaces the bulk checkbox in dup mode): filled purple = the contact we KEEP.
-                        // Block flex wrapper (like .tbl-chk) so the cell centers it vertically.
-                        canKeep ? (
-                          <div title={dupKeep ? 'Keeping this contact — the others merge into it' : 'Keep this contact instead'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <span className="dup-keep-dot" style={{ flexShrink: 0, width: 16, height: 16, borderRadius: '50%', border: `1.5px solid ${dupKeep ? 'var(--primary)' : '#cbd5e1'}`, background: dupKeep ? 'var(--primary)' : '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{dupKeep && <Ic name="Check" size={10} style={{ color: '#fff' }} />}</span>
-                          </div>
-                        ) : (
-                          // Locked individual: custom Tip anchored at the circle, opened by hovering the whole row.
-                          <Tip text="Individual Contact Can Only Merge Into the Contact Group" pos="top" open={keepTip === c.id} tipStyle={{ maxWidth: 240, whiteSpace: 'normal', textAlign: 'center' }} wrapStyle={{ display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'not-allowed', opacity: .4 }}>
-                            <span style={{ flexShrink: 0, width: 16, height: 16, borderRadius: '50%', border: '1.5px solid #cbd5e1', background: '#fff', display: 'inline-flex' }} />
-                          </Tip>
-                        )
+                        // Every row is selectable — block flex wrapper (like .tbl-chk) centers it vertically.
+                        <div title={dupKeep ? 'Keeping this contact — the others merge into it' : 'Keep this contact instead'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <span className="dup-keep-dot" style={{ flexShrink: 0, width: 16, height: 16, borderRadius: '50%', border: `1.5px solid ${dupKeep ? 'var(--primary)' : '#cbd5e1'}`, background: dupKeep ? 'var(--primary)' : '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{dupKeep && <Ic name="Check" size={10} strokeWidth={2.5} style={{ color: '#fff' }} />}</span>
+                        </div>
                       ) : (
                         <div className={'tbl-chk' + (sel.has(c.id) ? ' checked' : '')}>
                           {sel.has(c.id)
@@ -2243,29 +2290,57 @@ export default function Contacts() {
                         const isSearch = !!po && po.mode === 'search';
                         const subPeople = isSearch
                           ? people.filter((p) => p.id === po?.personId)
-                          : people
-                              .filter((p) => p.role !== 'Primary')
-                              .slice()
-                              .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+                          : dupMode
+                            // Dup mode: show ALL members (primary first) so the primary is visible
+                            // with a star — mirrors the search dropdown's roster + role icons.
+                            ? [...people].sort((a, b) => ((a.role === 'Primary' ? 0 : 1) - (b.role === 'Primary' ? 0 : 1)) || (a.name || '').localeCompare(b.name || ''))
+                            : people
+                                .filter((p) => p.role !== 'Primary')
+                                .slice()
+                                .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
                         return (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                             <div style={{ position: 'relative', flexShrink: 0 }}>
-                              <AV name={dispName} size={34} group={dupMode && isGroup} />
+                              {/* For a group, the avatar doubles as the members toggle (bigger target than the +N chevron). */}
+                              <span data-keep-exempt className={isGroup ? 'grp-av-toggle' : undefined} onClick={isGroup ? (e) => { e.stopPropagation(); if (isClick) setPeopleOpen(null); else setPeopleOpen({ cid: c.id, mode: 'click' }); } : undefined} style={{ display: 'inline-flex', cursor: isGroup ? 'pointer' : undefined }}>
+                                <AV name={dispName} size={34} group={isGroup} />
+                              </span>
                               {isGroup && po && subPeople.length > 0 && (
                                 <div style={{ position: 'absolute', top: '100%', left: -44, marginTop: 12, zIndex: 100, overflow: 'hidden', padding: '0 20px 24px 0', transform: 'translateY(-1px)' }}
                                      onMouseEnter={(e) => { const nc = (e.currentTarget as HTMLElement).closest('.name-cell'); if (nc) nc.classList.add('sub-hov'); }}
                                      onMouseLeave={(e) => { const nc = (e.currentTarget as HTMLElement).closest('.name-cell'); if (nc) nc.classList.remove('sub-hov'); }}>
                                   <div ref={peopleRef} className="grp-pop" style={{ background: '#fff', border: '1px solid #d4d4e8', borderRadius: '0 0 6px 6px', boxShadow: '0 10px 24px rgba(0,0,0,.18), 3px 4px 12px rgba(0,0,0,.07)', whiteSpace: 'nowrap' }}>
                                     {subPeople.map((p, pi, arr) => (
-                                      <div key={p.id} style={{ display: 'flex', alignItems: 'center', padding: '11px 28px 11px 0', cursor: 'pointer', fontSize: 12, transition: 'background .1s', borderBottom: pi < arr.length - 1 ? '1px solid #e8eaef' : 'none', borderRadius: pi === arr.length - 1 ? '0 0 6px 6px' : '' }}
-                                           onClick={(e) => { e.stopPropagation(); setPeopleOpen(null); router.push('/contacts/' + c.id, { state: { scrollToPerson: p.id } }); }}
-                                           onMouseEnter={(e) => { e.currentTarget.style.background = '#f5f3ff'; }}
-                                           onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
-                                        <div style={{ width: 88, paddingLeft: 45, paddingRight: 13, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'flex-start', flexShrink: 0 }}>
-                                          <AV name={p.name || 'Unnamed'} size={30} />
-                                        </div>
-                                        <span style={{ fontWeight: 600, color: TXTNAME, display: 'inline-block', width: subNameW }}>{p.name || 'Unnamed'}</span>
-                                        <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: TXT }}>{p.phone1 ? <PhI type={p.phone1Type} /> : null}{fmtPhone(p.phone1)}</span>
+                                      <div key={p.id} style={{ display: 'flex', alignItems: 'center', padding: '11px 28px 11px 0', cursor: dupMode ? 'default' : 'pointer', fontSize: 12, transition: 'background .1s', borderBottom: pi < arr.length - 1 ? '1px solid #e8eaef' : 'none', borderRadius: pi === arr.length - 1 ? '0 0 6px 6px' : '' }}
+                                           onClick={dupMode ? undefined : (e) => { e.stopPropagation(); setPeopleOpen(null); router.push('/contacts/' + c.id, { state: { scrollToPerson: p.id } }); }}
+                                           onMouseEnter={dupMode ? undefined : (e) => { e.currentTarget.style.background = '#f5f3ff'; }}
+                                           onMouseLeave={dupMode ? undefined : (e) => { e.currentTarget.style.background = ''; }}>
+                                        {dupMode ? (
+                                          // Role indicator — matches the search dropdown: gold star = primary, link = additional.
+                                          <span style={{ width: 18, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginLeft: 14, marginRight: 10 }}>
+                                            {p.role === 'Primary' ? <Ic name="Star" size={15} style={{ color: 'var(--brand-gold)' }} /> : <Ic name="Link" size={13} style={{ color: '#94a3b8' }} />}
+                                          </span>
+                                        ) : (
+                                          <div style={{ width: 88, paddingLeft: 45, paddingRight: 13, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'flex-start', flexShrink: 0 }}>
+                                            <AV name={p.name || 'Unnamed'} size={30} />
+                                          </div>
+                                        )}
+                                        {(() => {
+                                          // In dup mode, show each member's email under the name (amber on the
+                                          // matched one) so the hidden match is visible when the group is expanded.
+                                          const pEmail = (p as { email?: string }).email;
+                                          const pEN = normEmail(pEmail);
+                                          const pPN = normPhone(p.phone1) || normPhone((p as { phone2?: string }).phone2);
+                                          const pME = dupMode && pEN != null && dupMV.includes(pEN);
+                                          const pMP = dupMode && pPN != null && dupMV.includes(pPN);
+                                          return (<>
+                                            <div style={{ display: 'inline-flex', flexDirection: 'column', justifyContent: 'center', width: subNameW, gap: 1, overflow: 'hidden' }}>
+                                              <span style={{ fontWeight: 600, color: TXTNAME, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || 'Unnamed'}</span>
+                                              {dupMode && pEmail && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: pME ? 'var(--warning)' : '#94a3b8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{pME && <Ic name="Copy" size={10} style={{ color: 'var(--warning)', flexShrink: 0 }} />}{pEmail}</span>}
+                                            </div>
+                                            <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: pMP ? 'var(--warning)' : TXT }}>{pMP ? <Ic name="Copy" size={11} style={{ color: 'var(--warning)', flexShrink: 0 }} /> : (p.phone1 ? <PhI type={p.phone1Type} /> : null)}{fmtPhone(p.phone1)}</span>
+                                          </>);
+                                        })()}
                                       </div>
                                     ))}
                                   </div>
@@ -2273,14 +2348,16 @@ export default function Contacts() {
                               )}
                             </div>
                             <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', flex: 1 }}>
-                              <div style={{ minWidth: 0, cursor: (binMode || dupMode) ? (dupMode ? 'pointer' : 'default') : 'pointer', flex: '0 1 auto', overflow: 'hidden' }}
+                              <div style={{ minWidth: 0, cursor: (binMode || dupMode) ? 'default' : 'pointer', flex: '0 1 auto', overflow: 'hidden' }}
                                    onClick={(binMode || dupMode) ? undefined : () => router.push('/contacts/' + c.id)}>
                                 <div className="cname" style={{ display: 'flex', alignItems: 'baseline', gap: 2 }}>
                                   {hlName ? (
+                                    <span data-keep-exempt style={{ display: 'inline-flex', alignItems: 'center', cursor: 'pointer', minWidth: 0, flex: '0 1 auto' }}>
                                     <Tip text="Matching Name" pos="top" portal wrapStyle={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0, flex: '0 1 auto' }}>
                                       <Ic name="Copy" size={12} style={{ color: DUP_ACCENT, flexShrink: 0 }} />
                                       <span style={{ fontWeight: 600, color: DUP_ACCENT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{c.displayAs === 'company' && c.company ? c.company : c.name}</span>
                                     </Tip>
+                                    </span>
                                   ) : (
                                   <span className={(binMode || dupMode) ? undefined : 'cname-name'} style={{
                                     fontWeight: 600, color: TXTNAME,
@@ -2290,12 +2367,13 @@ export default function Contacts() {
                                   )}
                                   {isGroup && (
                                     <div
+                                      data-keep-exempt
                                       className={'grp-trig' + (open ? ' is-open' : '')}
                                       onClick={(e) => { e.stopPropagation(); if (isClick) { setPeopleOpen(null); } else { setPeopleOpen({ cid: c.id, mode: 'click' }); } }}
                                       style={{ display: 'inline-flex', alignItems: 'center', gap: 1, flexShrink: 0, padding: '1px 5px', borderRadius: 6, cursor: 'pointer', fontSize: 11, fontWeight: 600, lineHeight: 1 }}
                                     >
-                                      <span className="gt-ct" style={{ fontSize: 11, lineHeight: 1 }}>+{extra}</span>
-                                      <span className="gt-ic" style={{ display: 'inline-flex', alignItems: 'center', transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }}><Ic name="ChevronDown" size={12} /></span>
+                                      <span className="gt-ct" style={{ fontSize: 11, lineHeight: 1, ...(memberMatch ? { color: 'var(--warning)' } : {}) }}>+{extra}</span>
+                                      <span className="gt-ic" style={{ display: 'inline-flex', alignItems: 'center', transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }}><Ic name="ChevronDown" size={12} style={memberMatch ? { color: 'var(--warning)' } : undefined} /></span>
                                     </div>
                                   )}
                                 </div>
@@ -2303,10 +2381,12 @@ export default function Contacts() {
                                   fontSize: 11, color: TXTSUB,
                                   whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                                 }}>{hlEmail ? (
+                                    <span data-keep-exempt style={{ display: 'inline-flex', alignItems: 'center', cursor: 'pointer', maxWidth: '100%', padding: '3px 0' }}>
                                     <Tip text="Matching Email" pos="top" portal wrapStyle={{ display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%' }}>
                                       <Ic name="Copy" size={11} style={{ color: DUP_ACCENT, flexShrink: 0 }} />
-                                      <span style={{ color: DUP_ACCENT, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{memEmail || cEmail}</span>
+                                      <span style={{ color: DUP_ACCENT, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{cEmail}</span>
                                     </Tip>
+                                    </span>
                                   ) : (binMode && (c as { kind?: string }).kind === 'person'
                                     ? <>{cEmail || 'Member'}{(c as { parentName?: string }).parentName ? <span style={{ color: '#94a3b8' }}> · from {(c as { parentName?: string }).parentName}</span> : null}</>
                                     : (c.displayAs === 'company' && c.company ? c.name : cEmail))}</div>
@@ -2316,18 +2396,20 @@ export default function Contacts() {
                         );
                       })()}
                     </td>
-                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: dupMode ? 'pointer' : 'default' }}>
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: 'default' }}>
                       {/* Dup view: the phone-type icon is noise here — show the duplicate
                           glyph on a shared number instead (icon alone is the cue; text stays
                           normal, hover explains it). Other views keep the phone-type icon. */}
                       {hlPhone ? (
+                        <span data-keep-exempt style={{ display: 'inline-flex', cursor: 'pointer' }}>
                         <Tip text="Matching Phone" pos="top" portal>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--warning)', cursor: 'pointer' }}>
-                            <Ic name="Copy" size={12} style={{ color: 'var(--warning)', flexShrink: 0 }} />{fmtPhone(memPhone || cPhone1)}
+                            <Ic name="Copy" size={12} style={{ color: 'var(--warning)', flexShrink: 0 }} />{fmtPhone(matchedPhone)}
                           </span>
                         </Tip>
+                        </span>
                       ) : (
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, cursor: dupMode ? 'pointer' : 'default' }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, cursor: 'default' }}>
                           {cPhone1 ? <PhI type={cPhone1Type} /> : null}{fmtPhone(cPhone1)}
                         </span>
                       )}
@@ -2347,7 +2429,7 @@ export default function Contacts() {
                         ? <span style={{ fontSize: 12, paddingLeft: 12, color: cSource ? TXT : '#cbd5e1', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cSource || '—'}</span>
                         : <SourceCell value={cSource} options={sourceItems} onUpdate={(v) => updateSource(c.id, v)} onManageClick={() => setManageField('sources')} />}
                     </td>
-                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: dupMode ? 'pointer' : (la ? 'pointer' : 'default') }}
+                    <td style={{ ...TD, ...(isLast ? tdMidL : {}), cursor: (dupMode || la) ? 'pointer' : 'default' }}
                       onClick={dupMode ? undefined : (e) => { e.stopPropagation(); if (la && ACT_TYPE_TO_KEY[la.t]) onQuickAction(c, ACT_TYPE_TO_KEY[la.t] as 'email' | 'call' | 'tour' | 'meeting' | 'sms' | 'task'); }}
                       onMouseEnter={dupMode ? undefined : (e) => { if (!la) return; const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = 'var(--primary)'; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '1'; }}
                       onMouseLeave={dupMode ? undefined : (e) => { const inner = e.currentTarget.querySelector('.la-inner') as HTMLElement | null; if (inner) inner.style.color = TXT; const ic = e.currentTarget.querySelector('.la-ic') as HTMLElement | null; if (ic) ic.style.opacity = '.5'; }}>
@@ -2405,25 +2487,26 @@ export default function Contacts() {
                           </Tip>
                         </div>
                       ) : dupMode ? (
-                        <div key={dupKeep ? 'keep' : 'member'} className="dup-act-fade" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end' }}>
+                        <div key={dupKeep ? 'keep' : 'member'} data-keep-exempt className="dup-act-fade" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end' }}>
                           {dupKeep ? (
                             // Survivor: one wide labeled MERGE button (icon + text), width-matched to the
                             // Cancel+Delete pair on the other rows (28 + 8 gap + 28 = 64). Solid purple,
                             // lightens on hover like Add Contact. No Delete here — you don't delete the keeper.
-                            <Tip text={dgReview ? 'Review — two multi-person contacts (merge manually)' : 'Merge Contacts'} pos="top" portal>
+                            <Tip text="Merge Contacts" pos="top" portal>
                               <button onClick={(e) => { e.stopPropagation(); if (dgm) setCompareGroup(dgm.g); }}
                                 style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4, width: 64, height: 28, borderRadius: 5, border: '1px solid var(--primary)', background: '#fff', color: 'var(--primary)', fontSize: 9, fontWeight: 700, letterSpacing: '.5px', lineHeight: 1, textTransform: 'uppercase', cursor: 'pointer', flexShrink: 0, fontFamily: "'Open Sans',sans-serif", transition: 'background .15s, color .15s' }}
                                 onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; }}
                                 onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = 'var(--primary)'; }}>
-                                {dgReview ? 'Review' : <><Ic name="Layers" size={13} style={{ display: 'block', color: 'inherit' }} />Merge</>}
+                                <Ic name="Layers" size={13} style={{ display: 'block', color: 'inherit' }} />Merge
                               </button>
                             </Tip>
                           ) : (
                             // Non-survivor: Cancel (Ban — distinct from trash) + Delete.
                             <>
-                              {/* "Not a duplicate" prune — Ban at 12 to optically match the trash; .vbtn soft hover. */}
+                              {/* "Not a duplicate" prune — Ban at 12 to optically match the trash; .aicon
+                                  so it fills purple + white icon on hover, like Delete's red fill. */}
                               <Tip text="Not Duplicate · Keep Contact" pos="top" portal>
-                                <button className="vbtn" onClick={(e) => { e.stopPropagation(); if (dgm) dupDismissOne(dgm.g, c.id); }}>
+                                <button className="aicon" onClick={(e) => { e.stopPropagation(); if (dgm) dupDismissOne(dgm.g, c.id); }}>
                                   <Ic name="Ban" size={12} style={{ display: 'block' }} />
                                 </button>
                               </Tip>
@@ -2547,14 +2630,15 @@ export default function Contacts() {
           {/* Width adapts to the contact count so each data column stays a consistent
               ~240px (150px label + N×240), capped to the viewport. margin:auto centers it
               vertically + horizontally, yet still scrolls from the top if the group is tall. */}
-          <div onClick={(e) => e.stopPropagation()} style={{ width: Math.min(960, 150 + compareGroup.contacts.length * 240), maxWidth: '100%', margin: 'auto' }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ width: 150 + compareGroup.contacts.length * 240, maxWidth: '100%', margin: 'auto' }}>
             <DuplicateCompare
               group={compareGroup}
               initialPrimaryId={dupSurvivorOf(compareGroup)}
               busy={dupBusy === compareGroup.key}
               onMerge={(sid, _mergeIds, fields) => dupMerge(compareGroup, sid, fields)}
-              onDismiss={dupDismiss}
               onClose={() => setCompareGroup(null)}
+              onDismissOne={(grp, id) => { dupDismissOne(grp, id); removeFromCompareGroup(id); }}
+              onDelete={(c) => setDelContact(c as unknown as ContactRow)}
             />
           </div>
         </div>
@@ -2665,9 +2749,12 @@ export default function Contacts() {
         // but not a permanent delete. Acts on exact-match groups only.
         const exact = dupGroups.filter((g) => g.confidence === 'high');
         const contactsN = exact.reduce((s, g) => s + g.contacts.length, 0);
+        // Name-only (low-confidence) groups are deliberately excluded from bulk-merge → surfaced
+        // separately so the modal's exact-match counts reconcile with the page's all-groups total.
+        const nameGroups = dupGroups.filter((g) => g.confidence === 'low').length;
         return (
         <div style={{ position: 'fixed', inset: 0, zIndex: 2100, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', background: 'rgba(0,0,0,.35)', paddingTop: 'max(16px, calc(50vh - 160px))' }} onClick={() => setMergeAllConfirm(false)}>
-          <div onClick={(e) => e.stopPropagation()} style={{ width: 420, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', overflow: 'hidden', fontFamily: "'Open Sans',sans-serif" }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ width: 440, background: '#fff', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,.2)', overflow: 'hidden', fontFamily: "'Open Sans',sans-serif" }}>
             <div style={{ background: 'var(--primary)', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8, borderRadius: '12px 12px 0 0', WebkitFontSmoothing: 'antialiased' }}>
               <Ic name="Layers" size={16} style={{ color: '#fff' }} />
               <span style={{ fontSize: 13, fontWeight: 700, color: '#fff', letterSpacing: '.5px', textTransform: 'uppercase' }}>Merge Duplicates</span>
@@ -2677,22 +2764,32 @@ export default function Contacts() {
                 onClick={() => setMergeAllConfirm(false)}><Ic name="X" size={15} /></div>
             </div>
             <div style={{ padding: '22px 24px', textAlign: 'center' }}>
-              <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>
-                Merge {exact.length} exact-match group{exact.length !== 1 ? 's' : ''} into {exact.length === 1 ? 'its survivor' : 'their survivors'}?
+              {/* Purple count title — same 12px/700 treatment as the app's other count lines. */}
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--primary)', letterSpacing: '.3px', marginBottom: nameGroups ? 4 : 10 }}>
+                {exact.length} Duplicate Group{exact.length !== 1 ? 's' : ''} · {contactsN} Contacts
               </div>
-              <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.5 }}>
-                {contactsN} contacts consolidate into {exact.length}. The merged records move to the Recycle Bin (restorable for {TRASH_RETENTION_DAYS} days). Name-based matches are left for manual review.
+              {nameGroups > 0 && (
+                // Reconciles the exact-only counts above with the page total: the rest are
+                // name matches Merge All won't touch (too risky to bulk-merge — manual only).
+                <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--warning)', letterSpacing: '.2px', marginBottom: 10 }}>
+                  {nameGroups} Name Match{nameGroups !== 1 ? 'es' : ''} Require{nameGroups === 1 ? 's' : ''} Manual Review
+                </div>
+              )}
+              <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 10 }}>
+                Merge {contactsN} Contacts Into {exact.length}, Removing All Duplicates?
+              </div>
+              {/* text-wrap: balance → the two lines come out near-equal width. */}
+              <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', lineHeight: 1.6, textWrap: 'balance' }}>
+                The default contact in each duplicate group is selected based on field value completeness and quality. Removed contacts move to the Recycle Bin.
               </div>
             </div>
             <div style={{ borderTop: '1px solid #e2e8f0', background: '#eef1f6', borderRadius: '0 0 12px 12px', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
               <button onClick={() => setMergeAllConfirm(false)} style={{ height: 32, width: 72, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' }}
                 onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; }}
                 onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; }}>No</button>
-              <button onClick={dupMergeAll} style={{ height: 32, minWidth: 88, padding: '0 14px', borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, border: '1px solid var(--primary)', background: 'var(--primary)', fontSize: 12, fontWeight: 700, color: '#fff', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = '#7c75f0'; e.currentTarget.style.borderColor = '#7c75f0'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.borderColor = 'var(--primary)'; }}>
-                <Ic name="Layers" size={13} style={{ display: 'block', color: '#fff' }} />Merge All
-              </button>
+              <button onClick={dupMergeAll} style={{ height: 32, width: 72, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d4d4e8', background: '#fff', fontSize: 12, fontWeight: 600, color: '#a0a8b8', cursor: 'pointer', fontFamily: "'Open Sans',sans-serif", transition: 'all .15s' }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--primary)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'var(--primary)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#a0a8b8'; e.currentTarget.style.borderColor = '#d4d4e8'; }}>Yes</button>
             </div>
           </div>
         </div>

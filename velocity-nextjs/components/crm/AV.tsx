@@ -25,7 +25,7 @@ export default function AV({
 }) {
   const initials = getInitials(name);
   const bg = color || avatarColor(name);
-  const gs = Math.round(size * 0.56);
+  const gs = Math.round(size * 0.6);
   return (
     <div style={{
       width: size, height: size, borderRadius: '50%',
@@ -36,7 +36,8 @@ export default function AV({
       ...style,
     }}>
       {group ? (
-        <svg width={gs} height={gs} viewBox="0 0 24 24" fill="#fff" aria-hidden>
+        // The two-figure glyph sits ~0.5u left of its viewBox centre → nudge right to centre it.
+        <svg width={gs} height={gs} viewBox="0 0 24 24" fill="#fff" aria-hidden style={{ transform: 'translateX(.5px)' }}>
           <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" />
         </svg>
       ) : initials}

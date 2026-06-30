@@ -217,8 +217,11 @@ export function GridCard(props: GridCardProps) {
     >
       <div className="gc-top">
         {!hideAvatar && (
-        <div style={{ width: 36, height: 36, flexShrink: 0 }}>
-          <AV name={dispName} size={36} />
+        // For a group, the avatar doubles as the members toggle (a bigger target than the +N chevron).
+        <div onClick={isGroup ? (e) => { e.stopPropagation(); setPeopleOpen(grpOpen ? null : { cid: c.id, mode: 'click' }); } : undefined}
+             className={isGroup ? 'grp-av-toggle' : undefined}
+             style={{ width: 36, height: 36, flexShrink: 0, cursor: isGroup ? 'pointer' : undefined }}>
+          <AV name={dispName} size={36} group={isGroup} />
         </div>
         )}
         <div style={{ flex: 1, minWidth: 0, ...(pipeline ? { display: 'flex', gap: 10, alignItems: 'stretch' } : {}) }}>

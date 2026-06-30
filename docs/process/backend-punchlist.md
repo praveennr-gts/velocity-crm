@@ -64,6 +64,24 @@ Today the Google token is short-lived in the browser → re-consent on expiry.
 - Spec: **`docs/features/sync-backend.md`** §3a. Also §3g: OAuth verification + CASA
   for the restricted scopes before non-test-user production (lead-time item).
 
+## 5. Contact-merge ↔ Recycle Bin interaction  ·  QUESTION (confirm contract) — added 2026-06-29 (Mike)
+Dedup merge is live (`POST /api/contacts/:id/merge` with `{ mergeIds, fields }`, where
+`fields.people` is the reconciled member roster). Need the merge ↔ restore semantics
+pinned down so the dedup UX states honestly what's reversible:
+- On merge, are the merged-away records (`mergeIds`) soft-deleted **whole** — each as a
+  contact with its own people, so they appear in the bin as contacts with their
+  additional people riding along inside (vs. extracting the people separately)?
+- On `POST /contacts/:id/restore` of a merged-away record, does it come back as the
+  **original separate** contact (re-surfacing the duplicate for re-detection), with the
+  survivor keeping the merged-in roster — i.e. NOT re-folding the restored record's
+  people into the surviving group? Confirm this is intended (standard undelete), not a
+  "restore-into-survivor" reattach.
+- `fields.people` contract: how are members stored on the survivor, and can a member
+  carry fields beyond name/email/phone (birthday/address/status/etc.) when a standalone
+  contact that has them is reconciled **into** a member? The FE sends the full reconciled
+  member; confirm what the schema persists vs. drops.
+Spec to write: `docs/features/contact-dedup.md` §merge-restore.
+
 ---
 
 ## Suggested sequence
