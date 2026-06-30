@@ -43,7 +43,10 @@ const TN_ITEMS = [
     { label: 'Video Production', path: '/marketing/video',     icon: 'Video' },
     { label: 'Email Campaigns',  path: '/marketing/campaigns', icon: 'Mail' },
   ]},
-  { label: 'Websites',  path: '/websites' },
+  { label: 'Websites',  path: '/websites', dropdown: [
+    { label: 'Brokerage Website', path: '/websites/broker', icon: 'Globe' },
+    { label: 'Agent Website',     path: '/websites/agent',  icon: 'Globe' },
+  ]},
   { label: 'Company',   path: '#', dropdown: [
     { label: 'Brokerage',      path: '#', modal: 'brokerage' as const, icon: 'Settings' },
     { label: 'My Listings',    path: '/mylistingmanagernew',    icon: 'Home' },

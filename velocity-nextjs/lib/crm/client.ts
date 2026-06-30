@@ -533,6 +533,44 @@ export const vPortfolioApi = {
   markAllNotificationsRead: () => portfolioFetch("/notifications/mark-all-read", { method: "POST" }),
 };
 
+// ── vWebsiteStudioApi ─────────────────────────────────────────────────
+// All calls hit the .NET API at /api/website-studio/* and /api/agent-website/*
+
+export interface WsEnvelope<T> { status: boolean; data: T; message?: string }
+
+export interface BrokerPublishStatus {
+  publishEnabled: boolean; purchaseEnabled: boolean; launchEnabled: boolean;
+  lastPublishDate: string | null; lastLaunchDate: string | null;
+}
+export interface AgentActivationStatus { isActive: boolean; isTeam: boolean; dateDeactivated: string | null }
+export interface AgentWebsiteConfig { defaultPayLoad: string | null; agentWebsiteUrl: string | null; gtsAgentId: string | null }
+
+export const vWebsiteStudioApi = {
+  // ── Broker ──────────────────────────────────────────────────────────
+  getBrokerPublishStatus: () =>
+    dotnetFetch("/api/website-studio/broker/publish/status") as Promise<WsEnvelope<BrokerPublishStatus>>,
+  recordBrokerPublish: () =>
+    dotnetFetch("/api/website-studio/broker/publish/publish", { method: "POST" }),
+  recordBrokerLaunch: () =>
+    dotnetFetch("/api/website-studio/broker/publish/launch", { method: "POST" }),
+  getBrokerLaunchInfo: () =>
+    dotnetFetch("/api/website-studio/broker/publish/launch-info") as Promise<WsEnvelope<{ agentCount: number; mlsCount: number }>>,
+  getBrokerTrial: () =>
+    dotnetFetch("/api/website-studio/broker/publish/trial") as Promise<WsEnvelope<unknown>>,
+
+  // ── Agent ───────────────────────────────────────────────────────────
+  getAgentConfig: () =>
+    dotnetFetch("/api/agent-website/config") as Promise<WsEnvelope<AgentWebsiteConfig>>,
+  getAgentActivation: () =>
+    dotnetFetch("/api/agent-website/activation") as Promise<WsEnvelope<AgentActivationStatus>>,
+  getAgentPublishStatus: () =>
+    dotnetFetch("/api/agent-website/publish/status") as Promise<WsEnvelope<{ saveEnabled: boolean; publishEnabled: boolean; lastPublishDate: string | null }>>,
+  recordAgentPublish: () =>
+    dotnetFetch("/api/agent-website/publish", { method: "POST" }),
+  getAgentPlan: () =>
+    dotnetFetch("/api/agent-website/plan") as Promise<WsEnvelope<{ isActive: boolean; subscriptionId: string | null; planName: string | null }>>,
+};
+
 // Window globals for legacy components
 if (typeof window !== "undefined") {
   (window as any).vApi = vApi;
@@ -540,4 +578,5 @@ if (typeof window !== "undefined") {
   (window as any).vListingsApi = vListingsApi;
   (window as any).vPortfolioApi = vPortfolioApi;
   (window as any).vDotnetApi = vDotnetApi;
+  (window as any).vWebsiteStudioApi = vWebsiteStudioApi;
 }
