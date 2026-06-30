@@ -102,6 +102,35 @@ Google OAuth 403 access_denied on **both** `velocity.gabriels.net` and `suite.ga
 
 ---
 
+## 5. Contact dedup — `fields.people` member richness  ·  OPEN — backend follow-up
+
+PR #52 (merge modal) is merged and deployed. The merge endpoint correctly soft-deletes
+duplicates, reassigns all `people` rows to the survivor, and preserves all existing member
+data. Two open items remain:
+
+**a) `fields.people` roster update (not yet implemented)**
+- Frontend sends `fields.people: [{ name, email, phone1, role, company, title, birthday, … }]`
+  as the agent's resolved winner per member row.
+- The .NET endpoint accepts the field but does NOT write it — member rows are reassigned
+  wholesale; the agent's per-member field choices are silently ignored.
+- Impact: if a standalone contact has richer `company/title/birthday` than the matched Group
+  member, those choices are lost at merge time.
+- To implement: after `MergeReassignPeople`, iterate `fields.People` and `UPDATE people SET … WHERE id = @MemberId` for each row.
+- Blocked on schema alignment: need `people.id` in the frontend's merge body to identify which
+  row to update. Currently not sent.
+
+**b) Type='merge' activity on survivor**
+- The merge endpoint should write a `type='merge'` activity on the survivor so the "Merged"
+  timeline marker appears in the activities feed.
+- Fastify `activities.ts` already accepts `type='merge'` in its enum (added in PR #52).
+- The .NET merge endpoint does NOT yet write this activity.
+- To implement: after `MergeAsync`, call the .NET `AddActivityAsync` with `ActivityTypeCode`
+  for merge (or POST to Fastify activities route — TBD on ownership).
+
+Spec: **`docs/features/contact-dedup.md`** · PR: #52
+
+---
+
 ## Suggested sequence
 **2 → 3 (gaps) → 4 → 5.** #0 and #1 done. #2 lights up "Deleted in Google." #3 remaining gaps
 (signature, SendGrid Cc/Bcc pass-through) are small. #4 and #5 have external deps, batch later.
