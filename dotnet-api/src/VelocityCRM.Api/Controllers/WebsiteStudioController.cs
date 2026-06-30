@@ -803,4 +803,100 @@ public class WebsiteStudioController(
         await repo.DeletePressItemAsync(idAppuser, id);
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = id }));
     }
+
+    // ── GET /api/website-studio/broker/style-section ─────────────────────────────
+
+    [HttpGet("broker/style-section")]
+    public async Task<IActionResult> GetStyleSection()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var section = await repo.GetStyleSectionAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { StyleSection = section }));
+    }
+
+    // ── PUT /api/website-studio/broker/style-section ─────────────────────────────
+
+    [HttpPut("broker/style-section")]
+    public async Task<IActionResult> SaveStyleSection([FromBody] BrokerStyleSection req)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.SaveStyleSectionAsync(idWebsite, req.StyleSectionJson);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── GET /api/website-studio/broker/footer ────────────────────────────────────
+
+    [HttpGet("broker/footer")]
+    public async Task<IActionResult> GetFooterText()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var footer = await repo.GetFooterTextAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Footer = footer }));
+    }
+
+    // ── PUT /api/website-studio/broker/footer ────────────────────────────────────
+
+    [HttpPut("broker/footer")]
+    public async Task<IActionResult> SaveFooterText([FromBody] BrokerFooterText req)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.SaveFooterTextAsync(idWebsite, req.FooterText);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── GET /api/website-studio/broker/setup-status ──────────────────────────────
+
+    [HttpGet("broker/setup-status")]
+    public async Task<IActionResult> GetSetupStatus()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var status = await repo.GetSetupStatusAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { SetupStatus = status }));
+    }
+
+    // ── PUT /api/website-studio/broker/setup-status ──────────────────────────────
+
+    [HttpPut("broker/setup-status")]
+    public async Task<IActionResult> MarkSetupCompleted([FromBody] BrokerSetupStatus req)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.MarkSetupCompletedAsync(idWebsite, req.IsCompleted);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
+
+    // ── GET /api/website-studio/broker/address ────────────────────────────────────
+
+    [HttpGet("broker/address")]
+    public async Task<IActionResult> GetAddress()
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        var address = await repo.GetAddressAsync(idWebsite);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Address = address }));
+    }
+
+    // ── PUT /api/website-studio/broker/address ────────────────────────────────────
+
+    [HttpPut("broker/address")]
+    public async Task<IActionResult> SaveAddress([FromBody] BrokerAddress req)
+    {
+        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (err is not null) return err;
+
+        await repo.SaveAddressAsync(idWebsite, req);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
+    }
 }

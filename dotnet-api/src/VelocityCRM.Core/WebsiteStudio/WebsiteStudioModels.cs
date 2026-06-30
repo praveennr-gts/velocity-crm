@@ -313,6 +313,20 @@ public record SavePressItemRequest
     public DateTime? DateCreated { get; init; }
 }
 
+// ── Phase 5: Homepage Designer ────────────────────────────────────────────────────
+
+public record BrokerStyleSection(string? StyleSectionJson);
+
+public record BrokerFooterText(string? FooterText);
+
+public record BrokerSetupStatus(bool IsCompleted);
+
+public record BrokerAddress(
+    string? Address,
+    string? City,
+    string? State,
+    string? Zipcode);
+
 // ── Response envelope (mirrors legacy { Status, Data, Message }) ─────────────────
 
 public record WebsiteStudioEnvelope<T>

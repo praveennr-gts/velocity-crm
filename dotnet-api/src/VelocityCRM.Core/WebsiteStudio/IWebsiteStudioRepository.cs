@@ -85,4 +85,20 @@ public interface IWebsiteStudioRepository
     Task<int>                    CreatePressItemAsync(int idAppuser, SavePressItemRequest req);
     Task                         UpdatePressItemAsync(int idAppuser, int id, SavePressItemRequest req);
     Task                         DeletePressItemAsync(int idAppuser, int id);
+
+    // Style section (homepage designer JSON blob)
+    Task<BrokerStyleSection?> GetStyleSectionAsync(int idWebsite);
+    Task                      SaveStyleSectionAsync(int idWebsite, string? json);
+
+    // Footer text
+    Task<BrokerFooterText?> GetFooterTextAsync(int idWebsite);
+    Task                    SaveFooterTextAsync(int idWebsite, string? text);
+
+    // Setup completion flag
+    Task<BrokerSetupStatus> GetSetupStatusAsync(int idWebsite);
+    Task                    MarkSetupCompletedAsync(int idWebsite, bool completed);
+
+    // Brokerage address
+    Task<BrokerAddress?> GetAddressAsync(int idWebsite);
+    Task                 SaveAddressAsync(int idWebsite, BrokerAddress req);
 }

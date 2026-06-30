@@ -812,4 +812,114 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
             WHERE  IdAppuser = @idAppuser AND Id = @id
             """, new { idAppuser, id });
     }
+
+    // ── Style Section ──────────────────────────────────────────────────────────────
+
+    public async Task<BrokerStyleSection?> GetStyleSectionAsync(int idWebsite)
+    {
+        using var conn = db.Create();
+        var json = await conn.ExecuteScalarAsync<string?>("""
+            SELECT StyleSectionJson
+            FROM   BrokerWebsite_StyleSection
+            WHERE  IdWebsite = @idWebsite
+            """, new { idWebsite });
+        return json is null ? null : new BrokerStyleSection(json);
+    }
+
+    public async Task SaveStyleSectionAsync(int idWebsite, string? json)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            IF EXISTS (SELECT 1 FROM BrokerWebsite_StyleSection WHERE IdWebsite = @idWebsite)
+                UPDATE BrokerWebsite_StyleSection
+                SET    StyleSectionJson = @json
+                WHERE  IdWebsite = @idWebsite
+            ELSE
+                INSERT INTO BrokerWebsite_StyleSection (IdWebsite, StyleSectionJson)
+                VALUES (@idWebsite, @json)
+            """, new { idWebsite, json });
+    }
+
+    // ── Footer Text ────────────────────────────────────────────────────────────────
+
+    public async Task<BrokerFooterText?> GetFooterTextAsync(int idWebsite)
+    {
+        using var conn = db.Create();
+        var text = await conn.ExecuteScalarAsync<string?>("""
+            SELECT FooterText
+            FROM   BrokerWebsite_FooterText
+            WHERE  IdWebsite = @idWebsite
+            """, new { idWebsite });
+        return text is null ? null : new BrokerFooterText(text);
+    }
+
+    public async Task SaveFooterTextAsync(int idWebsite, string? text)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            IF EXISTS (SELECT 1 FROM BrokerWebsite_FooterText WHERE IdWebsite = @idWebsite)
+                UPDATE BrokerWebsite_FooterText
+                SET    FooterText = @text
+                WHERE  IdWebsite = @idWebsite
+            ELSE
+                INSERT INTO BrokerWebsite_FooterText (IdWebsite, FooterText)
+                VALUES (@idWebsite, @text)
+            """, new { idWebsite, text });
+    }
+
+    // ── Setup Status ───────────────────────────────────────────────────────────────
+
+    public async Task<BrokerSetupStatus> GetSetupStatusAsync(int idWebsite)
+    {
+        using var conn = db.Create();
+        var completed = await conn.ExecuteScalarAsync<bool?>("""
+            SELECT IsBrokerageSettingsCompleted
+            FROM   BrokerWebsite_BrokerageSettingsPageStatus
+            WHERE  IdWebsite = @idWebsite
+            """, new { idWebsite });
+        return new BrokerSetupStatus(completed ?? false);
+    }
+
+    public async Task MarkSetupCompletedAsync(int idWebsite, bool completed)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            IF EXISTS (SELECT 1 FROM BrokerWebsite_BrokerageSettingsPageStatus WHERE IdWebsite = @idWebsite)
+                UPDATE BrokerWebsite_BrokerageSettingsPageStatus
+                SET    IsBrokerageSettingsCompleted = @completed
+                WHERE  IdWebsite = @idWebsite
+            ELSE
+                INSERT INTO BrokerWebsite_BrokerageSettingsPageStatus (IdWebsite, IsBrokerageSettingsCompleted)
+                VALUES (@idWebsite, @completed)
+            """, new { idWebsite, completed });
+    }
+
+    // ── Brokerage Address ──────────────────────────────────────────────────────────
+
+    public async Task<BrokerAddress?> GetAddressAsync(int idWebsite)
+    {
+        using var conn = db.Create();
+        return await conn.QueryFirstOrDefaultAsync<BrokerAddress>("""
+            SELECT Address, City, State, Zipcode
+            FROM   BrokerWebsite_Settings_Address
+            WHERE  IdWebsite = @idWebsite
+            """, new { idWebsite });
+    }
+
+    public async Task SaveAddressAsync(int idWebsite, BrokerAddress req)
+    {
+        using var conn = db.Create();
+        await conn.ExecuteAsync("""
+            IF EXISTS (SELECT 1 FROM BrokerWebsite_Settings_Address WHERE IdWebsite = @idWebsite)
+                UPDATE BrokerWebsite_Settings_Address
+                SET    Address = @Address,
+                       City    = @City,
+                       State   = @State,
+                       Zipcode = @Zipcode
+                WHERE  IdWebsite = @idWebsite
+            ELSE
+                INSERT INTO BrokerWebsite_Settings_Address (IdWebsite, Address, City, State, Zipcode)
+                VALUES (@idWebsite, @Address, @City, @State, @Zipcode)
+            """, new { idWebsite, req.Address, req.City, req.State, req.Zipcode });
+    }
 }
