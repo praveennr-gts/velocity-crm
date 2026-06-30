@@ -7,6 +7,8 @@ import {
 	useAppDispatch, useAppSelector
 } from "@/store/hooks";
 import { brokerWebsiteActions } from "@/store/slices/BrokerWebsite/BrokerWebsiteState";
+import { homepageBuilderContentActions } from "@/store/slices/BrokerWebsite/HomepageBuilderContentState";
+import { deserializeTemplate } from "@/components/homepage-builder/serializer";
 import Dropdown from "@/components/dropdown";
 import type { BrokerWebsiteTheme } from "../theme";
 import { defaultTheme } from "../theme";
@@ -250,10 +252,41 @@ export default function PageStyle({ theme = defaultTheme }: PageStyleProps) {
 		}
 	];
 
-	const handleBuilderPillClick = (_target: "homepage" | "header" | "footer") => {
-		setToast({
-			message: "Homepage builder available in a later update.", type: "error"
-		});
+	const handleBuilderPillClick = async (target: "homepage" | "header" | "footer") => {
+		if (!activeTemplate) {
+			setToast({
+				message: "No active template to edit", type: "error"
+			});
+			return;
+		}
+		try {
+			const data = await vWebsiteStudioApi.getBrokerHomepageTemplateById(activeTemplate.TemplateId) as any;
+			if (!data?.status || !data?.data) {
+				setToast({
+					message: "Failed to load template", type: "error"
+				});
+				return;
+			}
+			const deserialized = deserializeTemplate(data.data);
+			if (!deserialized) {
+				setToast({
+					message: "Template Sections JSON is invalid", type: "error"
+				});
+				return;
+			}
+			dispatch(homepageBuilderContentActions.loadFromTemplate(deserialized));
+			if (target === "header") {
+				dispatch(homepageBuilderContentActions.setEditingModule(deserialized.sections.header.uuid));
+			}
+			else if (target === "footer") {
+				dispatch(homepageBuilderContentActions.setEditingModule(deserialized.sections.footer.uuid));
+			}
+		}
+		catch {
+			setToast({
+				message: "Failed to load template", type: "error"
+			});
+		}
 	};
 
 	const fieldHoverProps = (dataKey: string) => {

@@ -584,6 +584,17 @@ export const vWebsiteStudioApi = {
     dotnetFetch("/api/website-studio/broker/style-section") as Promise<WsEnvelope<any>>,
   saveBrokerStyleSection: (styleSectionJson: string) =>
     dotnetFetch("/api/website-studio/broker/style-section", { method: "PUT", body: JSON.stringify({ styleSectionJson }) }) as Promise<WsEnvelope<any>>,
+  getBrokerHomepageTemplateById: (templateId: number) =>
+    dotnetFetch(`/api/website-studio/broker/homepage-templates/${templateId}`) as Promise<WsEnvelope<any>>,
+  createBrokerHomepageTemplate: (payload: {
+    title?: string; primaryColor: string; secondaryColor: string; tertiaryColor: string; accentColor: string;
+    primaryFont: string; secondaryFont: string; sections?: string; previewImage?: string; userTheme?: boolean;
+  }) =>
+    dotnetFetch("/api/website-studio/broker/homepage-templates", { method: "POST", body: JSON.stringify(payload) }) as Promise<WsEnvelope<any>>,
+  activateBrokerHomepageTemplate: (templateId: number) =>
+    dotnetFetch(`/api/website-studio/broker/homepage-templates/${templateId}/activate`, { method: "POST" }) as Promise<WsEnvelope<any>>,
+  deleteBrokerHomepageTemplate: (templateId: number) =>
+    dotnetFetch(`/api/website-studio/broker/homepage-templates/${templateId}`, { method: "DELETE" }) as Promise<WsEnvelope<any>>,
 
   // ── Agent ───────────────────────────────────────────────────────────
   getAgentConfig: () =>

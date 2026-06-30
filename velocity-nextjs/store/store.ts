@@ -22,6 +22,8 @@ import getBWSTrialReducer from "./slices/MlsIntegration/GetBWSTrialState";
 import getLastPublishReducer from "./slices/BrokerWebsite/GetLastPublishDateState";
 import getPaymentTypesReducer from "./slices/StripePayments/GetPaymentTypesState";
 import brokerWebsiteReducer from "./slices/BrokerWebsite/BrokerWebsiteState";
+import homepageBuilderContentReducer from "./slices/BrokerWebsite/HomepageBuilderContentState";
+import adminContextReducer from "./slices/adminContext/AdminContextState";
 // =================================
 
 export const makeStore = () => configureStore({
@@ -45,7 +47,9 @@ export const makeStore = () => configureStore({
 		getBWSTrialData: getBWSTrialReducer,
 		getLastPublishDate: getLastPublishReducer,
 		getPaymentTypes: getPaymentTypesReducer,
-		brokerWebsite: brokerWebsiteReducer
+		brokerWebsite: brokerWebsiteReducer,
+		homepageBuilderContent: homepageBuilderContentReducer,
+		adminContext: adminContextReducer
 	}
 });
 
