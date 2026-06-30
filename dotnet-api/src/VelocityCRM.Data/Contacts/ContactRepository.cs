@@ -470,15 +470,35 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
               title       = COALESCE(@Title,      title),
               birthday    = COALESCE(@Birthday,   birthday),
               address     = COALESCE(@Address,    address),
-              city        = COALESCE(@City,        city),
+              city        = COALESCE(@City,       city),
               state       = COALESCE(@State,      state),
-              zip         = COALESCE(@Zip,         zip),
+              zip         = COALESCE(@Zip,        zip),
               country     = COALESCE(@Country,    country),
               social      = COALESCE(@Social,     social),
               social_type = COALESCE(@SocialType, social_type),
               website     = COALESCE(@Website,    website),
               updated_at  = now()
             WHERE id = @Id AND contact_id = @SurvivorId
+            """;
+
+        // Inserts a new people row for a standalone contact folded into a group during merge.
+        // sort_order is appended after the survivor's existing members.
+        internal const string MergeInsertPerson = """
+            INSERT INTO people
+              (id, contact_id, role, name, email,
+               phone1, phone1_type, phone2, phone2_type,
+               company, title, birthday,
+               address, city, state, zip, country,
+               social, social_type, website,
+               sort_order, created_at, updated_at)
+            VALUES
+              (gen_random_uuid(), @SurvivorId, @Role, @Name, @Email,
+               @Phone1, @Phone1Type, @Phone2, @Phone2Type,
+               @Company, @Title, @Birthday,
+               @Address, @City, @State, @Zip, @Country,
+               @Social, @SocialType, @Website,
+               (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM people WHERE contact_id = @SurvivorId),
+               now(), now())
             """;
     }
 
@@ -899,23 +919,42 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
                 tx);
 
             // Apply the agent's per-member field choices to each people row.
-            // Rows without an Id are skipped — the frontend omits Id until it populates it.
+            // Id present  → UPDATE the existing row (group member or reassigned dupe member).
+            // Id absent   → INSERT a new row (standalone contact folded into the group).
             if (people is { Length: > 0 })
             {
-                foreach (var p in people.Where(p => p.Id is not null))
+                foreach (var p in people)
                 {
-                    await conn.ExecuteAsync(
-                        Sql.MergeUpdatePerson,
-                        new
-                        {
-                            p.Id, SurvivorId = survivorId,
-                            p.Role, p.Name, p.Email,
-                            p.Phone1, p.Phone1Type, p.Phone2, p.Phone2Type,
-                            p.Company, p.Title, p.Birthday,
-                            p.Address, p.City, p.State, p.Zip, p.Country,
-                            p.Social, p.SocialType, p.Website
-                        },
-                        tx);
+                    if (p.Id is not null)
+                    {
+                        await conn.ExecuteAsync(
+                            Sql.MergeUpdatePerson,
+                            new
+                            {
+                                p.Id, SurvivorId = survivorId,
+                                p.Role, p.Name, p.Email,
+                                p.Phone1, p.Phone1Type, p.Phone2, p.Phone2Type,
+                                p.Company, p.Title, p.Birthday,
+                                p.Address, p.City, p.State, p.Zip, p.Country,
+                                p.Social, p.SocialType, p.Website
+                            },
+                            tx);
+                    }
+                    else
+                    {
+                        await conn.ExecuteAsync(
+                            Sql.MergeInsertPerson,
+                            new
+                            {
+                                SurvivorId = survivorId,
+                                p.Role, p.Name, p.Email,
+                                p.Phone1, p.Phone1Type, p.Phone2, p.Phone2Type,
+                                p.Company, p.Title, p.Birthday,
+                                p.Address, p.City, p.State, p.Zip, p.Country,
+                                p.Social, p.SocialType, p.Website
+                            },
+                            tx);
+                    }
                 }
             }
 
