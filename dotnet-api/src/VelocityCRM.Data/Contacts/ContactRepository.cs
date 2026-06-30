@@ -877,7 +877,7 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
             // Apply the agent's resolved field choices to the survivor
             await conn.ExecuteAsync(Sql.Update, survivor, tx);
 
-            // Soft-delete the dupes — deleted_source='merge' excludes them from Recycle Bin
+            // Soft-delete the dupes — deleted_source='merge' marks origin; they appear in Recycle Bin and are individually restorable
             await conn.ExecuteAsync(
                 Sql.MergeSoftDeleteDupes,
                 new { DupeIds = dupeIds, OrgId = orgId },

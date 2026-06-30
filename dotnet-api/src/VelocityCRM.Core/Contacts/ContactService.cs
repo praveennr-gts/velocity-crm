@@ -152,7 +152,8 @@ public class ContactService(IContactRepository contacts, ILeadRepository leads) 
             if (fields.Social     != null) survivor.Social     = fields.Social;
             if (fields.SocialType != null) survivor.SocialType = fields.SocialType;
             if (fields.Types      != null) survivor.Types      = fields.Types;
-            if (fields.Tags       != null) survivor.TagLabels  = fields.Tags;
+            if (fields.TagLabels  != null) survivor.TagLabels  = fields.TagLabels;
+            // fields.People accepted for future member-roster persistence; ignored for now
         }
 
         return await contacts.MergeAsync(orgId, agentId, survivorId, [.. dupeIds], survivor);

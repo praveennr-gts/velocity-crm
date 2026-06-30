@@ -3,7 +3,7 @@ namespace VelocityCRM.Core.Contacts;
 /// <summary>
 /// The agent's per-field merge choices from the comparison UI.
 /// Only non-null fields are applied to the survivor; omitted fields keep the existing value.
-/// <c>Tags</c> maps to <c>tag_labels</c> on the contact (frontend unions across the group).
+/// <c>TagLabels</c> maps to <c>tag_labels</c> on the contact (frontend unions across the group).
 /// </summary>
 public record MergeFieldsRequest(
     string?   Name        = null,
@@ -29,4 +29,5 @@ public record MergeFieldsRequest(
     string?   Social      = null,
     string?   SocialType  = null,
     string[]? Types       = null,
-    string[]? Tags        = null);
+    string[]? TagLabels   = null,
+    object?   People      = null);
