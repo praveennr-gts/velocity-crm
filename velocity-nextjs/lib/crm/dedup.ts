@@ -25,6 +25,19 @@ export type DedupContact = {
   phone1?: string | null;
   phone2?: string | null;
   company?: string | null;
+  title?: string | null;
+  birthday?: string | null;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  zip?: string | null;
+  country?: string | null;
+  status?: string | null;
+  source?: string | null;
+  types?: string[];
+  tags?: string[];
+  people?: unknown[]; // member rows; narrowed at the use site (PersonLike here, PersonObj in the modal)
+  // Index signature retained for dynamic access (e.g. address parts by key) → typed as unknown.
 } & Record<string, unknown>;
 
 export type MatchReason = 'email' | 'phone' | 'name';
@@ -80,7 +93,7 @@ export function normCompany(v: unknown): string {
 // A contact's members (households / multi-person contacts). Individuals → [].
 type PersonLike = { name?: string | null; email?: string | null; phone1?: string | null; phone2?: string | null };
 function peopleOf(c: DedupContact): PersonLike[] {
-  const p = (c as { people?: unknown }).people;
+  const p = c.people;
   return Array.isArray(p) ? (p as PersonLike[]) : [];
 }
 // Every normalized email a contact can match on — its own PLUS its members'
@@ -106,7 +119,7 @@ function richness(c: DedupContact): number {
     if (c[k]) n++;
   }
   if (c.resourceName) n++;                 // already linked to a provider — prefer keeping
-  const people = c.people as unknown[] | undefined;
+  const people = c.people;
   if (Array.isArray(people)) n += people.length; // a household/group is richer
   return n;
 }
@@ -196,6 +209,7 @@ export function findDuplicateGroups(contacts: DedupContact[], mode: MatchMode = 
 // The contact a merge should keep by default: the most complete record in the
 // group (richness desc — already the first member after findDuplicateGroups).
 export function suggestSurvivor(group: DuplicateGroup): DedupContact {
+  if (!group.contacts.length) throw new Error('suggestSurvivor: duplicate group has no contacts');
   return group.contacts[0];
 }
 

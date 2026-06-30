@@ -10,7 +10,7 @@
 // Self-contained per-group state so it can render inline on the Duplicates page
 // OR inside a modal opened from the duplicates overview. The host owns the
 // actual merge (vApi) and the "not duplicates" decision via onMerge/onDismiss.
-import { useState, useRef, useLayoutEffect, useEffect } from 'react';
+import { useState, useRef, useLayoutEffect, useEffect, useMemo } from 'react';
 import { suggestSurvivor, normEmail, normPhone, normName, normCompany, type DedupContact, type DuplicateGroup } from '@/lib/crm/dedup';
 import { createPortal } from 'react-dom';
 import { Ic } from '@/components/crm/Ic';
@@ -31,47 +31,57 @@ const fmtBday = (v: string) => { const m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
 // ISO (YYYY-MM-DD). `mergeFields` writes SEVERAL columns at once — Address shows
 // one joined line but merges street/city/state/zip each into its own field.
 type FieldDef = { key: string; label: string; kind: 'pick' | 'pickset' | 'union'; get: (c: DedupContact) => string; getArr?: (c: DedupContact) => string[]; mergeVal?: (c: DedupContact) => string; mergeFields?: (c: DedupContact) => Record<string, unknown>; mergeKey?: string };
-const addressOf = (c: DedupContact) => ['address', 'city', 'state', 'zip'].map((k) => str((c as Record<string, unknown>)[k])).filter(Boolean).join(', ');
+const addressOf = (c: DedupContact) => ['address', 'city', 'state', 'zip'].map((k) => str(c[k])).filter(Boolean).join(', ');
 // Row order follows the new-contact modal (identity → connect), then the
 // classification fields (Status, Type, Source, Tags) grouped at the bottom.
 const FIELDS: FieldDef[] = [
   { key: 'name', label: 'Name', kind: 'pick', get: (c) => str(c.name) },
   { key: 'company', label: 'Company', kind: 'pick', get: (c) => str(c.company) },
-  { key: 'title', label: 'Title', kind: 'pick', get: (c) => str((c as Record<string, unknown>).title) },
-  { key: 'birthday', label: 'Birthday', kind: 'pick', get: (c) => fmtBday(str((c as Record<string, unknown>).birthday)), mergeVal: (c) => str((c as Record<string, unknown>).birthday) },
+  { key: 'title', label: 'Title', kind: 'pick', get: (c) => str(c.title) },
+  { key: 'birthday', label: 'Birthday', kind: 'pick', get: (c) => fmtBday(str(c.birthday)), mergeVal: (c) => str(c.birthday) },
   { key: 'phone1', label: 'Phone 1', kind: 'pick', get: (c) => str(c.phone1) },
   { key: 'phone2', label: 'Phone 2', kind: 'pick', get: (c) => str(c.phone2) },
   { key: 'email', label: 'Email', kind: 'pick', get: (c) => str(c.email) },
   // 'social' intentionally omitted — no contacts column on the backend (per docs/PR/52.md).
-  { key: 'address', label: 'Address', kind: 'pick', get: (c) => addressOf(c), mergeFields: (c) => { const g = (k: string) => str((c as Record<string, unknown>)[k]); return { address: g('address'), city: g('city'), state: g('state'), zip: g('zip') }; } },
-  { key: 'status', label: 'Status', kind: 'pick', get: (c) => str((c as Record<string, unknown>).status) },
-  { key: 'types', label: 'Type', kind: 'pickset', get: (c) => arr((c as Record<string, unknown>).types).join(', '), getArr: (c) => arr((c as Record<string, unknown>).types) },
-  { key: 'source', label: 'Source', kind: 'pick', get: (c) => str((c as Record<string, unknown>).source) },
-  { key: 'tags', label: 'Tags', kind: 'union', mergeKey: 'tag_labels', get: () => '', getArr: (c) => arr((c as Record<string, unknown>).tags) },
+  { key: 'address', label: 'Address', kind: 'pick', get: (c) => addressOf(c), mergeFields: (c) => { const g = (k: string) => str(c[k]); return { address: g('address'), city: g('city'), state: g('state'), zip: g('zip') }; } },
+  { key: 'status', label: 'Status', kind: 'pick', get: (c) => str(c.status) },
+  { key: 'types', label: 'Type', kind: 'pickset', get: (c) => arr(c.types).join(', '), getArr: (c) => arr(c.types) },
+  { key: 'source', label: 'Source', kind: 'pick', get: (c) => str(c.source) },
+  { key: 'tags', label: 'Tags', kind: 'union', mergeKey: 'tag_labels', get: () => '', getArr: (c) => arr(c.tags) },
 ];
 
 const SUB = '#94a3b8';
 const AMBER = 'var(--warning)'; // match cues (matched field accent + matched values) — keeps the table's amber language
 // A Contact Group — a multi-person contact (a family, or a company team). Used to
 // show the group glyph + "Keep contact group" label on the survivor toggle.
-const isContactGroup = (c: DedupContact) => (((c as { people?: unknown[] }).people)?.length || 0) > 1;
+const isContactGroup = (c: DedupContact) => ((c.people)?.length || 0) > 1;
 // A group member (person within a Contact Group). De-dupe people by email, else name.
 type PersonObj = { id?: string; name?: string; role?: string; email?: string; phone1?: string; phone2?: string; [k: string]: unknown };
-const peopleArr = (c: DedupContact): PersonObj[] => { const p = (c as { people?: unknown }).people; return Array.isArray(p) ? (p as PersonObj[]) : []; };
+const peopleArr = (c: DedupContact): PersonObj[] => { const p = c.people; return Array.isArray(p) ? (p as PersonObj[]) : []; };
 const personKey = (p: { email?: string; name?: string }): string => normEmail(p.email) || normName(p.name) || '';
 
 const POP_ROW_H = 32; // popover row height — the popover sizes to a whole number of these (no partial rows)
-// Multi-value display: comma-separated values that fit, then a right-aligned "+N"
-// button. Clicking it opens a column-width popover (portaled to escape the modal's
-// corner clip) listing every value alpha-sorted, one per row — like a standard submenu.
-function MultiOverflow({ values, accent }: { values: string[]; accent?: boolean }) {
+// Multi-value display: comma-separated items that fit on one line, then a right-aligned "+N"
+// button that opens a column-width popover (portaled to escape the modal's corner clip), one
+// item per row — like a standard submenu. Generic over the item type; MultiOverflow (tag/type
+// strings) and PeopleOverflow (group members) are thin wrappers that supply the per-item width
+// and the inline/row renderers. The shared scaffolding (fit measurement, outside-click close,
+// the "+N" button, the popover shell) lives here once.
+const PLUS_W = 36; // space reserved on the right for the "+N" button
+
+function Overflow<T>({ items, itemWidth, renderInline, renderRow, rowColor, empty }: {
+  items: T[];
+  itemWidth: (item: T, cv: CanvasRenderingContext2D) => number; // inline text width, for the fit calc
+  renderInline: (shown: T[]) => React.ReactNode;                // the fitted, one-line display
+  renderRow: (item: T) => React.ReactNode;                      // one popover row's inner content
+  rowColor: string;                                             // popover row text colour
+  empty: React.ReactNode;                                       // shown when there are no items
+}) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const popRef = useRef<HTMLDivElement | null>(null);
-  const [vis, setVis] = useState(values.length);
+  const [vis, setVis] = useState(items.length);
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ bottom: number; left: number; width: number; maxRows: number } | null>(null);
-  const PLUS_W = 36; // space reserved on the right for the "+N" button
-  const items = [...values].sort((a, b) => a.localeCompare(b)); // alpha order in field + popover
 
   const measure = () => {
     const el = wrapRef.current; if (!el) return;
@@ -83,14 +93,14 @@ function MultiOverflow({ values, accent }: { values: string[]; accent?: boolean 
     const sepW = cv.measureText(', ').width;
     let used = 0; let fit = 0;
     for (let i = 0; i < items.length; i++) {
-      const iw = cv.measureText(items[i]).width;
+      const iw = itemWidth(items[i], cv);
       const rem = items.length - (i + 1);
       const need = (i > 0 ? sepW : 0) + iw + (rem > 0 ? PLUS_W : 0);
       if (used + need <= totalW || i === 0) { used += (i > 0 ? sepW : 0) + iw; fit = i + 1; } else break;
     }
     setVis(fit);
   };
-  useLayoutEffect(measure, [values]);
+  useLayoutEffect(measure, [items]);
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => { const t = e.target as Node; if (!wrapRef.current?.contains(t) && !popRef.current?.contains(t)) setOpen(false); };
@@ -99,7 +109,7 @@ function MultiOverflow({ values, accent }: { values: string[]; accent?: boolean 
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
   }, [open]);
 
-  if (!items.length) return <span style={{ color: '#cbd5e1' }}>—</span>;
+  if (!items.length) return <>{empty}</>;
   const shown = items.slice(0, vis);
   const rem = items.length - vis;
   const toggle = () => {
@@ -107,15 +117,14 @@ function MultiOverflow({ values, accent }: { values: string[]; accent?: boolean 
     const cell = (wrapRef.current?.closest('[data-cmpcell]') as HTMLElement | null) || wrapRef.current;
     if (!cell) return;
     const r = cell.getBoundingClientRect();
-    // Open ABOVE the row (tags/type sit near the modal's bottom): the popover's
-    // bottom attaches flush to the row top, width matches the full column. maxRows
-    // = whole rows that fit in the space above (no partial row at the cut).
+    // Open ABOVE the row (tags/type/contacts sit near the modal's bottom): the popover's bottom
+    // attaches flush to the row top, width matches the column. maxRows = whole rows that fit above.
     setPos({ bottom: window.innerHeight - r.top, left: r.left, width: r.width, maxRows: Math.max(1, Math.floor((r.top - 20) / POP_ROW_H)) });
     setOpen(true);
   };
   return (
     <div ref={wrapRef} style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
-      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: accent ? AMBER : '#334155' }}>{shown.join(', ')}</span>
+      {renderInline(shown)}
       {rem > 0 && (
         <button onClick={(e) => { e.stopPropagation(); toggle(); }}
           style={{ flexShrink: 0, border: '1px solid', borderColor: open ? 'var(--primary)' : '#d4d4e8', background: open ? 'var(--primary)' : '#fff', color: open ? '#fff' : '#94a3b8', borderRadius: 4, fontSize: 10.5, fontWeight: 600, padding: '1px 6px', cursor: 'pointer', lineHeight: 1.5, fontFamily: "'Open Sans',sans-serif", transition: 'color .12s, border-color .12s' }}
@@ -123,14 +132,12 @@ function MultiOverflow({ values, accent }: { values: string[]; accent?: boolean 
           onMouseLeave={(e) => { if (!open) { e.currentTarget.style.color = '#94a3b8'; e.currentTarget.style.borderColor = '#d4d4e8'; } }}>+{rem}</button>
       )}
       {open && pos && createPortal((() => {
-        const sorted = items; // already alpha
-        const rows = Math.min(sorted.length, pos.maxRows); // whole rows only
+        const rows = Math.min(items.length, pos.maxRows); // whole rows only
         return (
-          <div ref={popRef} style={{ position: 'fixed', bottom: pos.bottom, left: pos.left, width: pos.width, height: rows * POP_ROW_H + 2 /* +2 = top/bottom border, so rows fit exactly (no partial) */, background: '#fff', border: '1px solid #d4d4e8', borderRadius: '6px 6px 0 0', boxShadow: '0 -6px 20px rgba(0,0,0,.12)', zIndex: 2200, overflowY: sorted.length > rows ? 'auto' : 'hidden', fontFamily: "'Open Sans',sans-serif", animation: 'dupPopRise .26s cubic-bezier(.16,.84,.44,1)' }}>
-            {sorted.map((t, i) => (
-              <div key={t} style={{ height: POP_ROW_H, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px', fontSize: 12, color: '#64748b', borderBottom: i < sorted.length - 1 ? '1px solid #e2e8f0' : 'none' }}>
-                <span style={{ width: 15, flexShrink: 0, display: 'inline-flex', justifyContent: 'center' }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: '#c2c8d2' }} /></span>
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{t}</span>
+          <div ref={popRef} style={{ position: 'fixed', bottom: pos.bottom, left: pos.left, width: pos.width, height: rows * POP_ROW_H + 2 /* +2 = top/bottom border, so rows fit exactly (no partial) */, background: '#fff', border: '1px solid #d4d4e8', borderRadius: '6px 6px 0 0', boxShadow: '0 -6px 20px rgba(0,0,0,.12)', zIndex: 2200, overflowY: items.length > rows ? 'auto' : 'hidden', fontFamily: "'Open Sans',sans-serif", animation: 'dupPopRise .26s cubic-bezier(.16,.84,.44,1)' }}>
+            {items.map((it, i) => (
+              <div key={i} style={{ height: POP_ROW_H, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px', fontSize: 12, color: rowColor, borderBottom: i < items.length - 1 ? '1px solid #e2e8f0' : 'none' }}>
+                {renderRow(it)}
               </div>
             ))}
           </div>
@@ -140,88 +147,55 @@ function MultiOverflow({ values, accent }: { values: string[]; accent?: boolean 
   );
 }
 
-type PersonItem = { name: string; primary?: boolean };
-// Like MultiOverflow but for group members: the primary (when present) gets a gold ★,
-// additional members a 🔗 link (matching search). Overflows to a column-width popover,
-// one name per row. No email/phone here — the matching contact is reconciled in the field
-// grid above, so this list is never the duplicate (and never needs the amber match cue).
-function PeopleOverflow({ people }: { people: PersonItem[] }) {
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-  const popRef = useRef<HTMLDivElement | null>(null);
-  const [vis, setVis] = useState(people.length);
-  const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ bottom: number; left: number; width: number; maxRows: number } | null>(null);
-  const PLUS_W = 36; const STAR_W = 15;
-  const measure = () => {
-    const el = wrapRef.current; if (!el) return;
-    const totalW = el.clientWidth;
-    if (!totalW || people.length <= 1) { setVis(people.length); return; }
-    const cs = getComputedStyle(el);
-    const cv = document.createElement('canvas').getContext('2d'); if (!cv) return;
-    cv.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
-    const sepW = cv.measureText(', ').width;
-    let used = 0; let fit = 0;
-    for (let i = 0; i < people.length; i++) {
-      const iw = cv.measureText(people[i].name).width + (people[i].primary ? STAR_W : 0);
-      const rem = people.length - (i + 1);
-      const need = (i > 0 ? sepW : 0) + iw + (rem > 0 ? PLUS_W : 0);
-      if (used + need <= totalW || i === 0) { used += (i > 0 ? sepW : 0) + iw; fit = i + 1; } else break;
-    }
-    setVis(fit);
-  };
-  useLayoutEffect(measure, [people]);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => { const t = e.target as Node; if (!wrapRef.current?.contains(t) && !popRef.current?.contains(t)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('mousedown', onDown); document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
-  }, [open]);
-  const mark = (primary?: boolean) => primary
-    ? <Ic name="Star" size={12} style={{ color: 'var(--brand-gold)', flexShrink: 0 }} />
-    : <Ic name="Link" size={11} style={{ color: '#94a3b8', flexShrink: 0 }} />;
-  if (!people.length) return null;
-  const shown = people.slice(0, vis);
-  const rem = people.length - vis;
-  const toggle = () => {
-    if (open) { setOpen(false); return; }
-    const cell = (wrapRef.current?.closest('[data-cmpcell]') as HTMLElement | null) || wrapRef.current;
-    if (!cell) return;
-    const r = cell.getBoundingClientRect();
-    setPos({ bottom: window.innerHeight - r.top, left: r.left, width: r.width, maxRows: Math.max(1, Math.floor((r.top - 20) / POP_ROW_H)) });
-    setOpen(true);
-  };
+// Tag/Type values — alpha-sorted strings; a dot per popover row.
+function MultiOverflow({ values, accent }: { values: string[]; accent?: boolean }) {
+  const items = useMemo(() => [...values].sort((a, b) => a.localeCompare(b)), [values]);
   return (
-    <div ref={wrapRef} style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
-      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', color: '#334155', display: 'inline-flex', alignItems: 'center' }}>
-        {shown.map((p, i) => (
-          <span key={i} style={{ display: 'inline-flex', alignItems: 'center', whiteSpace: 'nowrap', flexShrink: 0 }}>
-            {i > 0 && <span style={{ color: '#94a3b8' }}>,&nbsp;</span>}
-            {p.primary && <span style={{ display: 'inline-flex', marginRight: 3 }}>{mark(true)}</span>}
-            {p.name}
-          </span>
-        ))}
-      </span>
-      {rem > 0 && (
-        <button onClick={(e) => { e.stopPropagation(); toggle(); }}
-          style={{ flexShrink: 0, border: '1px solid', borderColor: open ? 'var(--primary)' : '#d4d4e8', background: open ? 'var(--primary)' : '#fff', color: open ? '#fff' : '#94a3b8', borderRadius: 4, fontSize: 10.5, fontWeight: 600, padding: '1px 6px', cursor: 'pointer', lineHeight: 1.5, fontFamily: "'Open Sans',sans-serif", transition: 'color .12s, border-color .12s' }}
-          onMouseEnter={(e) => { if (!open) { e.currentTarget.style.color = 'var(--primary)'; e.currentTarget.style.borderColor = 'var(--primary)'; } }}
-          onMouseLeave={(e) => { if (!open) { e.currentTarget.style.color = '#94a3b8'; e.currentTarget.style.borderColor = '#d4d4e8'; } }}>+{rem}</button>
+    <Overflow<string>
+      items={items}
+      itemWidth={(v, cv) => cv.measureText(v).width}
+      rowColor="#64748b"
+      empty={<span style={{ color: '#cbd5e1' }}>—</span>}
+      renderInline={(shown) => <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: accent ? AMBER : '#334155' }}>{shown.join(', ')}</span>}
+      renderRow={(t) => (<>
+        <span style={{ width: 15, flexShrink: 0, display: 'inline-flex', justifyContent: 'center' }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: '#c2c8d2' }} /></span>
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{t}</span>
+      </>)}
+    />
+  );
+}
+
+type PersonItem = { name: string; primary?: boolean };
+// Group members: the primary gets a gold ★, others a link glyph (matching search). No
+// email/phone here — the matching contact is reconciled in the field grid above, so this
+// list is never the duplicate (and never needs the amber match cue).
+const personMark = (primary?: boolean) => primary
+  ? <Ic name="Star" size={12} style={{ color: 'var(--brand-gold)', flexShrink: 0 }} />
+  : <Ic name="Link" size={11} style={{ color: '#94a3b8', flexShrink: 0 }} />;
+function PeopleOverflow({ people }: { people: PersonItem[] }) {
+  const STAR_W = 15; // a leading ★ widens the primary's inline name in the fit calc
+  return (
+    <Overflow<PersonItem>
+      items={people}
+      itemWidth={(p, cv) => cv.measureText(p.name).width + (p.primary ? STAR_W : 0)}
+      rowColor="#334155"
+      empty={null}
+      renderInline={(shown) => (
+        <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', color: '#334155', display: 'inline-flex', alignItems: 'center' }}>
+          {shown.map((p, i) => (
+            <span key={i} style={{ display: 'inline-flex', alignItems: 'center', whiteSpace: 'nowrap', flexShrink: 0 }}>
+              {i > 0 && <span style={{ color: '#94a3b8' }}>,&nbsp;</span>}
+              {p.primary && <span style={{ display: 'inline-flex', marginRight: 3 }}>{personMark(true)}</span>}
+              {p.name}
+            </span>
+          ))}
+        </span>
       )}
-      {open && pos && createPortal((() => {
-        const rows = Math.min(people.length, pos.maxRows);
-        return (
-          <div ref={popRef} style={{ position: 'fixed', bottom: pos.bottom, left: pos.left, width: pos.width, height: rows * POP_ROW_H + 2, background: '#fff', border: '1px solid #d4d4e8', borderRadius: '6px 6px 0 0', boxShadow: '0 -6px 20px rgba(0,0,0,.12)', zIndex: 2200, overflowY: people.length > rows ? 'auto' : 'hidden', fontFamily: "'Open Sans',sans-serif", animation: 'dupPopRise .26s cubic-bezier(.16,.84,.44,1)' }}>
-            {people.map((p, i) => (
-              <div key={i} style={{ height: POP_ROW_H, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px', fontSize: 12, color: '#334155', borderBottom: i < people.length - 1 ? '1px solid #e2e8f0' : 'none' }}>
-                <span style={{ width: 15, flexShrink: 0, display: 'inline-flex', justifyContent: 'center' }}>{mark(p.primary)}</span>
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{p.name}</span>
-              </div>
-            ))}
-          </div>
-        );
-      })(), document.body)}
-    </div>
+      renderRow={(p) => (<>
+        <span style={{ width: 15, flexShrink: 0, display: 'inline-flex', justifyContent: 'center' }}>{personMark(p.primary)}</span>
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{p.name}</span>
+      </>)}
+    />
   );
 }
 
@@ -362,7 +336,7 @@ export default function DuplicateCompare({ group: g, onMerge, busy, initialPrima
       if (!w) continue;
       const subj = subjectOf(w);
       if (f.mergeFields) Object.assign(recon, f.mergeFields(subj));
-      else { const val = f.mergeVal ? f.mergeVal(subj) : f.get(subj); if (val) (recon as Record<string, unknown>)[f.key] = val; }
+      else { const val = f.mergeVal ? f.mergeVal(subj) : f.get(subj); if (val) recon[f.key] = val; }
     }
     const reconK = personKey(recon); const pkPrimary = personKey(primary);
     const seen = new Set<string>([reconK, pkPrimary].filter(Boolean));
