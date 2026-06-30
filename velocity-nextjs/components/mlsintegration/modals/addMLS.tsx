@@ -60,6 +60,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 	const [mlsId, setMlsId] = useState(0);
 	const [filteredOptions, setFilteredOptions] = useState([]);
 	const [hasSearchData, setNoSearchData] = useState(false);
+	const [isSearching, setIsSearching] = useState(false);
 
 	const [addNewMLSModal, setAddNewMLSModal] = useState(0);
 	const [isAddNewMLSOpen, setIsAddNewMLSModal] = useState(false);
@@ -98,6 +99,11 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 			clearTimeout(debounceTimer);
 		};
 	}, [searchValue]);
+
+	// Clear the search loader as soon as results (or the "nothing found" flag) update.
+	useEffect(() => {
+		setIsSearching(false);
+	}, [filteredOptions, hasSearchData]);
 
 	const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
 		const {
@@ -155,6 +161,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 
 	const handleInputChange = (value: any) => {
 		setSearchValue(value);
+		setIsSearching(Boolean(value));
 	};
 
 	const searchMLS = async (searchValue: any) => {
@@ -454,7 +461,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 												startContent={<FontAwesomeIcon icon={faSearch} style={{
 													fontSize: "12px", color: "#94a3b8", fontWeight: "400"
 												}}/>}
-												endContent={selectedMlsName ? <FontAwesomeIcon onClick={() => setSelectedMlsName("") } icon={faRemove} style={{
+												endContent={isSearching ? <span className="inline-block w-3.5 h-3.5 border-2 border-crm-border border-t-crm-primary rounded-full animate-spin" /> : selectedMlsName ? <FontAwesomeIcon onClick={() => setSelectedMlsName("") } icon={faRemove} style={{
 													fontSize: "12px", color: "#1e293b", fontWeight: "600", cursor: "pointer"
 												}}/> : ""}
 												value={searchValue || selectedMlsName}
@@ -464,12 +471,12 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 											{filteredOptions.length > 0 &&
 												<div className="relative z-10">
 													<ul
-														className="absolute border border-solid border-[var(--border)] bg-white w-full max-h-[215px] overflow-y-auto"
+														className="border border-solid border-[var(--border)] bg-white w-full max-h-[215px] overflow-y-auto rounded-md mt-1"
 													>
 														{filteredOptions.map((option: any) => (
 															<li
 																key={option.IdMls}
-																className="border border-solid border-[var(--border)] cursor-pointer py-0 px-[10px] text-13 text-crm-text leading-7"
+																className="border-b border-solid border-[var(--border)] last:border-b-0 cursor-pointer py-1.5 px-[10px] text-13 text-crm-text leading-7 hover:bg-crm-header"
 																onClick={() => handleSelectOption(option)}
 															>
 																{option.Name}
@@ -480,10 +487,10 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 											}
 											{ hasSearchData && (
 												<div className="relative z-10">
-													<ul className="absolute border border-solid border-[var(--border)] bg-white w-full max-h-[215px] overflow-y-auto">
+													<ul className="border border-solid border-[var(--border)] bg-white w-full max-h-[215px] overflow-y-auto rounded-md mt-1">
 														<li
 															key="No Records"
-															className="border border-solid border-[var(--border)] cursor-pointer py-0 px-[10px] text-13 text-crm-text leading-7"
+															className="border-b border-solid border-[var(--border)] last:border-b-0 cursor-pointer py-1.5 px-[10px] text-13 text-crm-text leading-7 hover:bg-crm-header"
 															onClick={ () => setNoSearchData(false) }
 														>Nothing found</li>
 													</ul>
@@ -499,7 +506,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 									</div>
 								</ModalBody>
 
-								<ModalSaveFooter formId="addMlsForm" isDisabled={loaderIcon} label="Save" />
+								<ModalSaveFooter formId="addMlsForm" isDisabled={loaderIcon || !selectedMlsName} label="Save" accent />
 							</form>
 						</>
 					)}

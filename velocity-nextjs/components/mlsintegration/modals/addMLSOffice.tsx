@@ -316,7 +316,7 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 			"rawOfficeId": data.office?.rawOfficeId,
 			"name": data.office.name,
 			"address": data.office?.address,
-			"city": data.office?.address,
+			"city": data.office?.city,
 			"state": data.office?.state,
 			"zip": data.office?.zip
 		};
@@ -351,7 +351,7 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 			"rawOfficeId": data?.rawOfficeId,
 			"name": data?.name,
 			"address": data?.address,
-			"city": data?.address,
+			"city": data?.city,
 			"state": data?.state,
 			"zip": data?.zip
 		};
@@ -369,15 +369,15 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 		switch (columnKey) {
 			case "officeId":
 				return (
-					<div className="text-crm-sub pl-[10px]">{data.rawOfficeId}</div>
+					<div className="text-13 text-crm-sub pl-[10px]">{data.rawOfficeId}</div>
 				);
 			case "officeName":
 				return (
-					<div className="text-crm-sub px-5">{data.name}</div>
+					<div className="text-13 font-semibold text-crm-name px-5">{data.name}</div>
 				);
 			case "officeAddress":
 				return (
-					<div className="text-crm-sub pr-2">{fullAddress}</div>
+					<div className="text-13 text-crm-text pr-2">{fullAddress}</div>
 				);
 			case "chooseOffice":
 				return (
@@ -579,7 +579,7 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 										<div className="w-1/2 pt-[10px] pr-[10px]">
 											<div className="border border-[var(--border)] rounded-[var(--radius-card)] overflow-hidden">
 												<div className="bg-[var(--modal-card-header)] p-[7px] h-[32px] border-b border-[var(--border)]">
-													<div className="text-crm-text text-11 font-bold uppercase">
+													<div className="text-crm-sub text-11 font-semibold uppercase tracking-wider">
 														<FontAwesomeIcon icon={faBuilding} style={{
 															color: "#94a3b8", fontSize: "14px"
 														}} /> Find your Offices
@@ -596,10 +596,10 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 																"text-crm-text",
 																"group-data-[has-value=true]:text-crm-text",
 																"font-normal",
-																"text-11",
+																"text-13",
 																"placeholder:text-crm-sub",
 																"placeholder:font-normal",
-																"placeholder:text-12",
+																"placeholder:text-13",
 																"data-[focus=true]:bg-white"
 															],
 															innerWrapper: "bg-white rounded-none",
@@ -635,13 +635,13 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 													classNames={{
 														wrapper: "p-0",
 														thead: "hidden",
-														td: "text-11 p-0",
+														td: "text-13 py-2.5 align-top",
 														tr:  `
 													data-[first=true]:bg-crm-row
 													data-[odd=true]:bg-white
 													data-[middle=true]:bg-crm-row
 													data-[last=true]:bg-crm-row
-													h-[40px]
+													h-[48px]
 												`
 													}}
 												>
@@ -649,7 +649,7 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 														{column => <TableColumn
 															key={column.name}
 															align={column.name === "DataStatus" ? "center" : "start"} 
-															className={column.name === "officeId" ? "p-3 w-[200px] " : ""}
+															className={column.name === "officeId" ? "p-3 w-[80px]" : column.name === "officeName" ? "w-[150px]" : (column.name === "chooseOffice" || column.name === "deleteOffice") ? "w-[44px]" : ""}
 															allowsSorting={column.orderable}
 														>
 															{column.label}
@@ -677,14 +677,14 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 										<div className="w-1/2 pt-[10px] pl-[10px]">
 											<div className="border border-[var(--border)] rounded-[var(--radius-card)] overflow-hidden">
 												<div className="bg-[var(--modal-card-header)] p-[7px] h-[32px] border-b border-[var(--border)]">
-													<div className="text-crm-text text-11 font-bold uppercase">
+													<div className="text-crm-sub text-11 font-semibold uppercase tracking-wider">
 														<FontAwesomeIcon icon={faBuilding} style={{
 															color: "#94a3b8", fontSize: "14px"
 														}} /> Selected Offices
 													</div>
 												</div>
 												<div className="relative p-[10px] border-b border-solid border-[var(--border)]">
-													<div className="text-crm-text text-11 py-[6px]">
+													<div className="text-crm-text text-11 h-[34px] flex items-center">
 														Save to Add Your {selectedOfficesList?.length} Selected Offices 
 													</div>
 												</div>
@@ -699,13 +699,13 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 													classNames={{
 														wrapper: "p-0",
 														thead: "hidden",
-														td: "text-11 p-0",
+														td: "text-13 py-2.5 align-top",
 														tr:  `
 														data-[first=true]:bg-crm-row
 														data-[odd=true]:bg-white
 														data-[middle=true]:bg-crm-row
 														data-[last=true]:bg-crm-row
-														h-[40px]
+														h-[48px]
 													`
 													}}
 												>
@@ -713,7 +713,7 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 														{column => <TableColumn
 															key={column.name}
 															align={column.name === "DataStatus" ? "center" : "start"} 
-															className={column.name === "officeId" ? "p-3 w-[200px] " : ""}
+															className={column.name === "officeId" ? "p-3 w-[80px]" : column.name === "officeName" ? "w-[150px]" : (column.name === "chooseOffice" || column.name === "deleteOffice") ? "w-[44px]" : ""}
 															allowsSorting={column.orderable}
 														>
 															{column.label}
@@ -741,7 +741,7 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 
 								<ModalSaveFooter
 									formId="addMlsOfficeForm"
-									isDisabled={selectedOfficesList?.length === 0 || loaderIcon}
+									isDisabled={!selectedOfficesList?.length || loaderIcon} accent
 									label="Save"
 								/>
 							</form>
