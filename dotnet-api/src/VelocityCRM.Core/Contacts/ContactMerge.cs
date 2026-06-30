@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace VelocityCRM.Core.Contacts;
 
 /// <summary>
@@ -29,5 +31,5 @@ public record MergeFieldsRequest(
     string?   Social      = null,
     string?   SocialType  = null,
     string[]? Types       = null,
-    string[]? TagLabels   = null,
+    [property: JsonPropertyName("tag_labels")] string[]? TagLabels = null,
     object?   People      = null);
