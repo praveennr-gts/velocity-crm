@@ -187,7 +187,7 @@ type SortKey = 'name' | 'phone' | 'status' | 'type' | 'source' | 'lastContact';
 // groups, one per scenario, each carrying a __demoNote shown above the group so
 // the three cases can be compared live. Records are richly populated so the merge
 // modal shows the full field set (incl. split address). Flagged SHOW_DUP_DEMO.
-const SHOW_DUP_DEMO = true;
+const SHOW_DUP_DEMO = false; // demo dups disabled for prod; real test data via docs/features/dedup-test-seed.md
 const DUP_DEMO_CONTACTS: ContactRow[] = [
   // ── Scenario 1 — Individual ↔ Contact Group (merge the standalone into the group) ──
   // The group is a 2-person contact named after its PRIMARY (Robert Hayes); Linda is

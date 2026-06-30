@@ -115,3 +115,71 @@ timeline; **group E** → **3**, plus the "Merged" entry the endpoint logs.
   { "contactRef": { "name": "T. Becker",     "email": "tom@beckergroup.com" },  "t": "Task",  "status": "planned",   "d": "2026-06-25", "dt": "2026-06-25T09:00:00", "sub": "To do",     "subject": "Follow up on proposal", "m": "Check whether he reviewed the terms." }
 ]
 ```
+
+## Contact Group scenarios (multi-person contacts — `people` table)
+
+These exercise the **Contact Group** dedup added in this PR. A Contact Group is a
+multi-person contact (household / company team): one `contacts` row **plus** rows in
+`people` (exactly one `role='Primary'`, the rest members). Detection pools each
+contact's OWN email/phone **and** its members' (`emailsOf`/`phonesOf` in
+`lib/crm/dedup.ts`), so a group collides with a standalone copy of one of its people.
+
+**How to insert (Jeya):**
+- Each object below = one `contacts` row; its `people` array = rows in the `people`
+  table (`contact_id` = the new contact's id, `sort_order` 0..n).
+- Member `role` must be in `ck_people_role` (`Primary | Spouse | Family Member | Friend | Other`).
+- `displayAs` → `display_as` (`person`/`company`). `social` is omitted (no column).
+
+Expected result (in addition to the 8 groups above): **2 more groups** —
+**I** = a 5-record group on `linda@hayes.com` (member-match + primary-match reconcile),
+**J** = a group↔group overlap on `greg@pratt.com`.
+
+```json
+[
+  {
+    "group": "I", "match": "email — Contact Group member ↔ standalones", "confidence": "high",
+    "note": "5 records share linda@hayes.com: a 2+ person GROUP headed by Robert (Linda is a MEMBER), three Linda standalones, and Linda heading her OWN group. Tests member-match (member Linda vs standalone) + primary-match (pick a Linda column → she heads the merge).",
+    "contacts": [
+      { "displayAs": "person", "name": "Robert Hayes", "email": "robert@hayes.com", "phone1": "(512) 555-0101", "phone1Type": "mobile", "status": "Warm", "source": "Referral", "types": ["Past Client"], "tags": ["VIP","Investor"], "address": "88 Maple Dr", "city": "Austin", "state": "TX", "zip": "78702",
+        "people": [
+          { "role": "Primary",       "name": "Robert Hayes", "email": "robert@hayes.com", "phone1": "(512) 555-0101" },
+          { "role": "Spouse",        "name": "Linda Hayes",  "email": "linda@hayes.com",  "phone1": "(512) 555-0188", "phone2": "(512) 555-0190", "company": "Hayes Interiors", "title": "Lead Designer", "birthday": "1990-07-04", "address": "88 Maple Dr", "city": "Austin", "state": "TX", "zip": "78702" },
+          { "role": "Family Member", "name": "Mark Hayes",   "email": "mark@hayes.com",   "phone1": "(512) 555-0202" },
+          { "role": "Family Member", "name": "Susan Hayes",  "email": "susan@hayes.com",  "phone1": "(512) 555-0203" },
+          { "role": "Family Member", "name": "Tom Vale",     "email": "tom.vale@example.com", "phone1": "(512) 555-0204" },
+          { "role": "Family Member", "name": "Priya Shah",   "email": "priya.shah@example.com", "phone1": "(512) 555-0205" },
+          { "role": "Family Member", "name": "Carl Hayes",   "email": "carl@hayes.com",   "phone1": "(512) 555-0206" }
+        ]
+      },
+      { "displayAs": "person", "name": "Linda Hayes", "email": "linda@hayes.com", "phone1": "(512) 555-0188", "phone1Type": "mobile", "phone2": "(512) 555-0191", "company": "Birch Lane Studio", "title": "Interior Designer", "birthday": "1990-07-04", "status": "New", "source": "Open House", "types": ["Buyer"], "tags": ["Buyer Lead","Newsletter"], "address": "12 Birch Ln", "city": "Austin", "state": "TX", "zip": "78703" },
+      { "displayAs": "person", "name": "Linda Hayes", "email": "linda@hayes.com", "phone1": "(512) 555-0188", "phone1Type": "mobile", "phone2": "(512) 555-0193", "company": "Hayes Interiors", "title": "Principal Designer", "birthday": "1990-07-04", "status": "Warm", "source": "Past Client", "types": ["Seller"], "tags": ["Sphere"], "address": "88 Maple Dr", "city": "Austin", "state": "TX", "zip": "78702",
+        "people": [
+          { "role": "Primary", "name": "Linda Hayes", "email": "linda@hayes.com",       "phone1": "(512) 555-0188" },
+          { "role": "Other",   "name": "Jen Park",    "email": "jen.park@example.com",  "phone1": "(512) 555-0210" },
+          { "role": "Other",   "name": "Beth Cole",   "email": "beth.cole@example.com", "phone1": "(512) 555-0211" }
+        ]
+      },
+      { "displayAs": "person", "name": "Linda Hayes", "email": "linda@hayes.com", "phone1": "(512) 555-0188", "phone1Type": "office", "phone2": "(512) 555-0194", "company": "Maple Realty Group", "title": "Senior Agent", "birthday": "1990-07-04", "status": "Hot", "source": "Zillow", "types": ["Seller"], "tags": ["Top Producer"], "address": "410 Congress Ave", "city": "Austin", "state": "TX", "zip": "78701" },
+      { "displayAs": "person", "name": "Linda Hayes", "email": "linda@hayes.com", "phone1": "(512) 555-0188", "phone1Type": "mobile", "phone2": "(512) 555-0195", "company": "Linda Hayes Design", "title": "Owner", "birthday": "1990-07-04", "status": "Cold", "source": "Walk-in", "types": ["Buyer"], "tags": ["Newsletter","VIP"], "address": "5 Lakeshore Blvd", "city": "Austin", "state": "TX", "zip": "78746" }
+    ]
+  },
+  {
+    "group": "J", "match": "email — Contact Group ↔ Contact Group (overlap on Greg)", "confidence": "high",
+    "note": "Two separate groups share Greg Pratt (a MEMBER of the Summit company contact, and the PRIMARY of his own group). Tests group↔group overlap — combining is manual (Review).",
+    "contacts": [
+      { "displayAs": "company", "name": "Dana Cole", "company": "Summit Realty Partners", "phone1": "(512) 555-0301", "phone1Type": "office", "status": "Hot", "source": "Website", "types": ["Buyer"], "address": "5 Sunset Blvd", "city": "Austin", "state": "TX", "zip": "78705",
+        "people": [
+          { "role": "Primary", "name": "Dana Cole",  "email": "dana@summitrealty.com", "phone1": "(512) 555-0301" },
+          { "role": "Other",   "name": "Greg Pratt", "email": "greg@pratt.com",        "phone1": "(512) 555-0322" }
+        ]
+      },
+      { "displayAs": "person", "name": "Greg Pratt", "email": "greg@pratt.com", "phone1": "(512) 555-0322", "phone1Type": "mobile", "status": "Warm", "source": "Referral", "types": ["Seller"], "address": "9 River Rd", "city": "Austin", "state": "TX", "zip": "78708",
+        "people": [
+          { "role": "Primary", "name": "Greg Pratt",  "email": "greg@pratt.com",  "phone1": "(512) 555-0322" },
+          { "role": "Other",   "name": "Carmen Diaz", "email": "carmen@diaz.com", "phone1": "(512) 555-0345" }
+        ]
+      }
+    ]
+  }
+]
+```
