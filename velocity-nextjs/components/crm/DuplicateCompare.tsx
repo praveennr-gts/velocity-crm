@@ -338,6 +338,11 @@ export default function DuplicateCompare({ group: g, onMerge, busy, initialPrima
       if (f.mergeFields) Object.assign(recon, f.mergeFields(subj));
       else { const val = f.mergeVal ? f.mergeVal(subj) : f.get(subj); if (val) recon[f.key] = val; }
     }
+    // Carry the survivor's matched member's people-row id so the backend UPDATEs THAT row with the
+    // reconciled fields (not insert a duplicate). The other members keep their own id via the
+    // people-object spread below; standalones folded in have no people row → no id → backend inserts.
+    const survMember = matchedMemberOf(survivor);
+    if (survMember?.id) recon.id = survMember.id;
     const reconK = personKey(recon); const pkPrimary = personKey(primary);
     const seen = new Set<string>([reconK, pkPrimary].filter(Boolean));
     const others: PersonObj[] = [];
