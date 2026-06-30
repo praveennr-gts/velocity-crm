@@ -83,18 +83,22 @@ Contact Groups: each group contact's members' emails/phones are pooled into dete
 
 ---
 
-## TagLabels deserialization fix (commit 4894b17)
+## Backend fixes (commits 4894b17, 7d76f35)
 
-**Problem:** `MergeFieldsRequest` had `string[]? Tags` but the frontend sends `tag_labels`.
-`System.Text.Json` does not map `tag_labels` → `Tags` by default — tags were silently
-dropped on every merge.
+**TagLabels deserialization:** `MergeFieldsRequest` had `string[]? Tags` — `System.Text.Json`
+camelCase gives `tagLabels`, which does not match the frontend's `tag_labels` even
+case-insensitively (the underscore differs). Fixed by adding
+`[property: JsonPropertyName("tag_labels")]` to `TagLabels` in `ContactMerge.cs`.
+Verified end-to-end on staging: tags in the merge body now appear on the survivor. ✅
 
-**Fix:** Renamed `Tags → TagLabels` in `ContactMerge.cs` and updated `ContactService.cs`
-to reference `fields.TagLabels`. The JSON property name `tag_labels` now binds correctly.
+**Merge activity:** `MergeAsync` already writes a `type='merge'` activity inside the
+transaction at `ContactRepository.cs:887` (`Sql.MergeLogActivity`). Writes
+`status='completed'`, `subject='Merged N duplicate contact(s)'`. The Fastify feed
+renders it via the `'merge'` enum added in PR #52. No additional work needed. ✅
 
 Files changed:
-- `dotnet-api/src/VelocityCRM.Core/Contacts/ContactMerge.cs`
-- `dotnet-api/src/VelocityCRM.Core/Contacts/ContactService.cs`
+- `dotnet-api/src/VelocityCRM.Core/Contacts/ContactMerge.cs` — `[JsonPropertyName("tag_labels")]` + `TagLabels` rename
+- `dotnet-api/src/VelocityCRM.Core/Contacts/ContactService.cs` — reference `fields.TagLabels`
 
 ---
 
