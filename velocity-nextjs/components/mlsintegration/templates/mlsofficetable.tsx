@@ -22,7 +22,7 @@ const TH: React.CSSProperties = {
 	fontSize: 11, fontWeight: 600, color: TXTSUB,
 	textTransform: "uppercase", letterSpacing: .5,
 	background: "#eef1f6", position: "sticky", top: 0, zIndex: 10,
-	boxShadow: `inset 0 1px 0 ${BC}, inset 0 -1px 0 ${BC}`
+	boxShadow: `inset 0 -1px 0 ${BC}`
 };
 const TD: React.CSSProperties = {
 	padding: `12.5px ${COL_PAD}px`,
@@ -250,7 +250,7 @@ export default function TableView ({
 		<section style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
 			<div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", padding: "14px 16px", borderBottom: `1px solid ${BC}`, flexShrink: 0 }}>
 				<div>
-					<div style={{ fontSize: 11, fontWeight: 600, color: TXTSUB, textTransform: "uppercase", letterSpacing: .5 }}>{selectedMlsName}</div>
+					<div style={{ fontSize: 11, fontWeight: 600, color: TXTSUB, textTransform: "uppercase", letterSpacing: .5 }}>{selectedMlsName || "Offices"}{mlsOfficeData.length > 0 && (<span style={{ fontSize: 10, fontWeight: 600, color: TXTSUB, background: "#eef1f6", borderRadius: 10, padding: "1px 7px", marginLeft: 8, textTransform: "none", letterSpacing: 0, display: "inline-block", verticalAlign: "middle" }}>{mlsOfficeData.length}</span>)}</div>
 					{lastUpdatedBy !== null && (
 						<div style={{ fontSize: 11, color: TXTSUB, textTransform: "capitalize", marginTop: 3 }}>Last Updated: {lastUpdatedBy?.name}
 							{lastUpdatedBy?.date ? formatDateTime(lastUpdatedBy?.date) : ""}
@@ -289,8 +289,8 @@ export default function TableView ({
 										...TH,
 										textAlign: last ? "right" : "left",
 										cursor: col.orderable ? "pointer" : "default",
-										...(first ? { borderRadius: "8px 0 0 0" } : {}),
-										...(last ? { borderRadius: "0 8px 0 0" } : {})
+										...(first ? {} : {}),
+										...(last ? {} : {})
 									}}
 									onClick={() => onHeaderSort(col)}
 								>
@@ -305,7 +305,7 @@ export default function TableView ({
 					<tbody>
 						{isLoading ? (
 							<tr className="trow">
-								<td colSpan={columns.length} style={{ ...TD, padding: 40, textAlign: "center", color: TXTSUB }}>
+								<td colSpan={columns.length} style={{ padding: 40, textAlign: "center", color: TXTSUB }}>
 									<span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13 }}>
 										<Ic name="Sync" size={18} className="v-spin" style={{ color: TXTSUB }} />
 										Loading...
@@ -315,9 +315,9 @@ export default function TableView ({
 						) : (rows && rows.length > 0) ? (
 							rows.map((item: any, i: number) => {
 								const isLast = i === rows.length - 1;
-								const tdFirstL = { boxShadow: `inset 1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`, borderRadius: "0 0 0 8px" };
-								const tdLastL = { boxShadow: `inset -1px 0 0 ${BC}, inset 0 -1px 0 ${BC}`, borderRadius: "0 0 8px 0" };
-								const tdMidL = { boxShadow: `inset 0 -1px 0 ${BC}` };
+								const tdFirstL = { boxShadow: "none" };
+								const tdLastL = { boxShadow: "none" };
+								const tdMidL = { boxShadow: "none" };
 								return (
 									<tr key={item.key} className={"trow" + (i % 2 ? " trow-even" : "")}>
 										<td style={{ ...TD, ...(isLast ? tdFirstL : {}) }}>{renderCell(item, "officeId")}</td>
@@ -329,8 +329,8 @@ export default function TableView ({
 							})
 						) : (
 							<tr className="trow">
-								<td colSpan={columns.length} style={{ ...TD, padding: 40, textAlign: "center", color: TXTSUB, fontSize: 13, borderRadius: "0 0 8px 8px" }}>
-									No records found.
+								<td colSpan={columns.length} style={{ padding: 40, textAlign: "center", color: TXTSUB, fontSize: 13 }}>
+									{selectedMlsId ? "No records found." : "Select an MLS to view its offices."}
 								</td>
 							</tr>
 						)}

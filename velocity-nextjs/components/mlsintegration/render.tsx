@@ -82,7 +82,7 @@ export default function MlsIntegrationRender ({
 			</div>
 
 			<div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
-				<div style={{ display: "flex", flexDirection: "column", width: "50%", minWidth: 0, borderRight: "1px solid #d5d9e2", overflow: "hidden" }}>
+				<div style={{ display: "flex", flexDirection: "column", width: "50%", minWidth: 0, overflow: "hidden" }}>
 					<MLSTableView
 						getIdWebsite={curIdWebsite}
 						getMlsStatusList={getMlsStatusList}
@@ -90,13 +90,15 @@ export default function MlsIntegrationRender ({
 						getSelectedMls={(idWebsite: any, idMls: any, mlsName: any) => handleSelectedMls(idWebsite, idMls, mlsName)}
 					/>
 				</div>
-				<div style={{ display: "flex", flexDirection: "column", width: "50%", minWidth: 0, overflow: "hidden" }}>
-					<MLSOfficeTableView
-						curIdWebsite={curIdWebsite}
-						selectedMlsId={selectedMlsId}
-						selectedMlsName={selectedMlsName}
-						isMlsCoOrdinator={isMlsCoOrdinator}
-					/>
+				<div style={{ display: "flex", flexDirection: "column", width: "50%", minWidth: 0, overflow: "hidden", background: "#f1f3f7", padding: 16, borderLeft: "1px solid #d5d9e2" }}>
+					<div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflow: "hidden", background: "#fff", border: "1px solid #d5d9e2", borderRadius: 10, boxShadow: "0 1px 3px rgba(0,0,0,.04)" }}>
+						<MLSOfficeTableView
+							curIdWebsite={curIdWebsite}
+							selectedMlsId={selectedMlsId}
+							selectedMlsName={selectedMlsName}
+							isMlsCoOrdinator={isMlsCoOrdinator}
+						/>
+					</div>
 				</div>
 			</div>
 		</section>
