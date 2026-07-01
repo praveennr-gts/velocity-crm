@@ -81,6 +81,11 @@ public interface IContactRepository
     Task<int> BulkReassignAgentAsync(Guid orgId, IEnumerable<Guid> ids, Guid agentId);
     Task<int> BulkAssignTagsAsync(Guid orgId, IEnumerable<Guid> contactIds, IEnumerable<Guid> tagIds);
 
+    // ── Recycle Bin ────────────────────────────────────────────────────────────
+    Task<(IEnumerable<TrashItem> Items, int Total)> ListTrashAsync(Guid orgId, Guid agentId, int from, int to);
+    Task<Contact?> RestoreContactAsync(Guid orgId, Guid agentId, Guid id);
+    Task<bool> PermanentDeleteContactAsync(Guid orgId, Guid agentId, Guid id);
+
     // ── Merge ──────────────────────────────────────────────────────────────────
     // Executes the merge in one DB transaction: reassigns child records, updates
     // the survivor, logs a merge activity, soft-deletes dupes (deleted_source='merge',

@@ -500,6 +500,46 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
                (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM people WHERE contact_id = @SurvivorId),
                now(), now())
             """;
+
+        // ── Recycle Bin ───────────────────────────────────────────────────────────
+        internal const string ListTrashContacts = """
+            SELECT id, org_id, agent_id, name, first_name, last_name, email, phone1,
+                   status, source, deleted_at, deleted_source, created_at, updated_at,
+                   NULL::text as kind, NULL::uuid as contact_id,
+                   NULL::uuid as parent_id, NULL::text as parent_name
+            FROM contacts
+            WHERE org_id = @OrgId AND agent_id = @AgentId AND deleted_at IS NOT NULL
+            ORDER BY deleted_at DESC
+            LIMIT @Take OFFSET @Skip;
+
+            SELECT COUNT(*) FROM contacts
+            WHERE org_id = @OrgId AND agent_id = @AgentId AND deleted_at IS NOT NULL;
+
+            SELECT p.id, c.org_id, c.agent_id, p.name, NULL as first_name, NULL as last_name,
+                   p.email, p.phone1, NULL as status, NULL as source,
+                   p.deleted_at, 'crm' as deleted_source, p.created_at, p.updated_at,
+                   'person' as kind, p.contact_id,
+                   c.id as parent_id, c.name as parent_name
+            FROM people p
+            JOIN contacts c ON p.contact_id = c.id
+            WHERE c.org_id = @OrgId AND c.agent_id = @AgentId
+              AND p.deleted_at IS NOT NULL AND c.deleted_at IS NULL
+            ORDER BY p.deleted_at DESC
+            """;
+
+        internal const string RestoreContact = """
+            UPDATE contacts
+            SET deleted_at = NULL, deleted_source = NULL, updated_at = now()
+            WHERE id = @Id AND org_id = @OrgId AND agent_id = @AgentId
+              AND deleted_at IS NOT NULL
+            RETURNING *
+            """;
+
+        internal const string PermanentDeleteContact = """
+            DELETE FROM contacts
+            WHERE id = @Id AND org_id = @OrgId AND agent_id = @AgentId
+              AND deleted_at IS NOT NULL
+            """;
     }
 
     // ── Core CRUD ──────────────────────────────────────────────────────────────
@@ -998,6 +1038,40 @@ public class ContactRepository(DbConnectionFactory factory) : IContactRepository
     {
         using var conn = factory.Create();
         await conn.ExecuteAsync(Sql.CascadeDelete, new { ContactId = contactId, OrgId = orgId });
+    }
+
+    // ── Recycle Bin ────────────────────────────────────────────────────────────
+
+    public async Task<(IEnumerable<TrashItem> Items, int Total)> ListTrashAsync(Guid orgId, Guid agentId, int from, int to)
+    {
+        var take = Math.Max(1, to - from);
+        using var conn  = factory.Create();
+        using var multi = await conn.QueryMultipleAsync(
+            Sql.ListTrashContacts,
+            new { OrgId = orgId, AgentId = agentId, Take = take, Skip = from });
+
+        var contacts = (await multi.ReadAsync<TrashItem>()).ToList();
+        var count    = await multi.ReadSingleAsync<int>();
+        var people   = (await multi.ReadAsync<TrashItem>()).ToList();
+
+        return ([.. contacts, .. people], count + people.Count);
+    }
+
+    public async Task<Contact?> RestoreContactAsync(Guid orgId, Guid agentId, Guid id)
+    {
+        using var conn = factory.Create();
+        return await conn.QuerySingleOrDefaultAsync<Contact>(
+            Sql.RestoreContact,
+            new { Id = id, OrgId = orgId, AgentId = agentId });
+    }
+
+    public async Task<bool> PermanentDeleteContactAsync(Guid orgId, Guid agentId, Guid id)
+    {
+        using var conn = factory.Create();
+        var rows = await conn.ExecuteAsync(
+            Sql.PermanentDeleteContact,
+            new { Id = id, OrgId = orgId, AgentId = agentId });
+        return rows > 0;
     }
 
     // ── Private helpers ────────────────────────────────────────────────────────

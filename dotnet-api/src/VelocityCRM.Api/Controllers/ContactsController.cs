@@ -580,6 +580,38 @@ public class ContactsController(IContactService svc, IContactRepository repo, IC
         return Ok(sources.Select((s, i) => new { id = $"source-{s}", key = s, name = s, sortOrder = i }));
     }
 
+    // ── Recycle Bin ────────────────────────────────────────────────────────────
+
+    /// <summary>List soft-deleted contacts and individually-deleted household people.</summary>
+    [HttpGet("trash")]
+    [ProducesResponseType(200)]
+    public async Task<IActionResult> ListTrash(
+        [FromQuery] int from = 0,
+        [FromQuery] int to   = 50)
+    {
+        var (items, total) = await repo.ListTrashAsync(OrgId, AgentId, from, to);
+        return Ok(new { items, total });
+    }
+
+    /// <summary>Restore a soft-deleted contact back to the active list.</summary>
+    [HttpPost("{id:guid}/restore")]
+    [ProducesResponseType(typeof(Contact), 200)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> RestoreContact(Guid id)
+    {
+        var restored = await repo.RestoreContactAsync(OrgId, AgentId, id);
+        return restored is null ? NotFound() : Ok(restored);
+    }
+
+    /// <summary>Permanently hard-delete a soft-deleted contact. Idempotent — 204 even when already gone.</summary>
+    [HttpDelete("{id:guid}/permanent")]
+    [ProducesResponseType(204)]
+    public async Task<IActionResult> PermanentDeleteContact(Guid id)
+    {
+        await repo.PermanentDeleteContactAsync(OrgId, AgentId, id);
+        return NoContent();
+    }
+
     // ── Merge ──────────────────────────────────────────────────────────────────
 
     /// <summary>
