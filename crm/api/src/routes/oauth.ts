@@ -897,7 +897,7 @@ export async function oauthRoutes(fastify: FastifyInstance): Promise<void> {
   // Never exposes tokens. The client reads this on load to replace the
   // localStorage-gated "is connected?" check — any device the agent signs
   // into is immediately connected without a re-auth prompt.
-  f.get('/me/providers', async (req) => {
+  f.get('/oauth/me/providers', async (req) => {
     const { agentId } = req.scope;
     const rows = await db
       .select({
