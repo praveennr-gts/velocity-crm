@@ -81,6 +81,16 @@ function formatDateTime(dateValue: unknown): { date: string; time: string } | nu
 
 const GRID_COLS = "1fr 130px 130px 170px";
 
+type SortField = "Title" | "Created" | "Updated";
+type SortDir = "asc" | "desc";
+
+function SortIcon({ field, sortField, sortDir }: { field: SortField; sortField: SortField; sortDir: SortDir }) {
+	if (sortField !== field) {
+		return <span style={{ opacity: 0.45, fontSize: 9, lineHeight: 1 }}>↕</span>;
+	}
+	return <span style={{ fontSize: 9, lineHeight: 1 }}>{sortDir === "asc" ? "▲" : "▼"}</span>;
+}
+
 export default function SavedDesigns({ theme = defaultTheme }: SavedDesignsProps) {
 	const t = theme;
 	const user = useAuth(s => s.user);
@@ -93,6 +103,17 @@ export default function SavedDesigns({ theme = defaultTheme }: SavedDesignsProps
 	const [deletingTemplate, setDeletingTemplate] = useState<IHomePageTemplate | null>(null);
 	const [deleting, setDeleting] = useState(false);
 	const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+	const [sortField, setSortField] = useState<SortField>("Updated");
+	const [sortDir, setSortDir] = useState<SortDir>("desc");
+
+	const handleSort = (field: SortField) => {
+		if (sortField === field) {
+			setSortDir(d => d === "asc" ? "desc" : "asc");
+		} else {
+			setSortField(field);
+			setSortDir("desc");
+		}
+	};
 
 	const {
 		activeTemplate, savedDesigns
@@ -102,14 +123,23 @@ export default function SavedDesigns({ theme = defaultTheme }: SavedDesignsProps
 		const saved = userTemplates
 			.filter(t => t.IsCurrentTemplate !== true)
 			.sort((a, b) => {
-				const aDate = parseNetDate(a.Updated || a.Created)?.getTime() || 0;
-				const bDate = parseNetDate(b.Updated || b.Created)?.getTime() || 0;
-				return bDate - aDate;
+				if (sortField === "Title") {
+					const aTitle = a.Title ?? "";
+					const bTitle = b.Title ?? "";
+					const cmp = aTitle.localeCompare(bTitle);
+					return sortDir === "asc" ? cmp : -cmp;
+				}
+				const getDate = (tpl: IHomePageTemplate) => {
+					const raw = sortField === "Created" ? tpl.Created : (tpl.Updated || tpl.Created);
+					return parseNetDate(raw)?.getTime() ?? 0;
+				};
+				const diff = getDate(a) - getDate(b);
+				return sortDir === "asc" ? diff : -diff;
 			});
 		return {
 			activeTemplate: active, savedDesigns: saved
 		};
-	}, [templates]);
+	}, [templates, sortField, sortDir]);
 
 	const handleEdit = async (template: IHomePageTemplate) => {
 		if (!user) {
@@ -246,33 +276,44 @@ export default function SavedDesigns({ theme = defaultTheme }: SavedDesignsProps
 		);
 	}
 
+	const colHeaderStyle: React.CSSProperties = {
+		padding: "10px 14px",
+		color: "#94a3b8"
+	};
+
+	const sortBtnStyle: React.CSSProperties = {
+		...colHeaderStyle,
+		display: "flex",
+		alignItems: "center",
+		gap: 4,
+		background: "none",
+		border: "none",
+		cursor: "pointer",
+		font: "inherit",
+		fontWeight: 700,
+		fontSize: 11,
+		letterSpacing: ".5px"
+	};
+
 	const renderHeader = () => (
 		<div
-			className="grid text-[11px] font-semibold uppercase tracking-[.5px]"
+			className="grid text-[11px] font-semibold tracking-[.5px]"
 			style={{
 				gridTemplateColumns: GRID_COLS,
 				background: "#eef1f6",
 				borderBottom: "1px solid #e8eaef"
 			}}
 		>
-			<span style={{
-				padding: "10px 14px", color: "#94a3b8"
-			}}>Title</span>
-			<span style={{
-				padding: "10px 14px", color: "#94a3b8", textAlign: "center"
-			}}>
+			<span style={colHeaderStyle}>Title</span>
+			<span style={{ ...colHeaderStyle, textAlign: "center" }}>
 				{activeTemplate ? "Activated" : "Created"}
 			</span>
-			<span style={{
-				padding: "10px 14px", color: "#94a3b8", textAlign: "center"
-			}}>Updated</span>
-			<span style={{
-				padding: "10px 14px", color: "#94a3b8", textAlign: "right"
-			}}>Actions</span>
+			<span style={{ ...colHeaderStyle, textAlign: "center" }}>Updated</span>
+			<span style={{ ...colHeaderStyle, textAlign: "right" }} />
 		</div>
 	);
 
-	const renderRow = (template: IHomePageTemplate, dateField: "Activated" | "Created", index: number, actions: React.ReactNode) => (
+	const renderRow = (template: IHomePageTemplate, dateField: "Activated" | "Created", index: number, actions: React.ReactNode, titleClickable = false) => (
 		<div
 			key={template.TemplateId}
 			className="grid items-center transition-colors"
@@ -290,11 +331,35 @@ export default function SavedDesigns({ theme = defaultTheme }: SavedDesignsProps
 				e.currentTarget.style.background = index % 2 === 1 ? "#f9fafb" : "#fff";
 			}}
 		>
-			<span className="truncate text-[13px] font-semibold" style={{
-				padding: "0 14px", color: "#334155"
-			}}>
-				{template.Title}
-			</span>
+			{titleClickable ? (
+				<button
+					type="button"
+					onClick={() => handleEdit(template)}
+					style={{
+						padding: "0 14px",
+						color: "#2563eb",
+						background: "none",
+						border: "none",
+						cursor: "pointer",
+						textAlign: "left",
+						fontFamily: "inherit",
+						fontSize: 13,
+						fontWeight: 600,
+						overflow: "hidden",
+						textOverflow: "ellipsis",
+						whiteSpace: "nowrap",
+						width: "100%"
+					}}
+				>
+					{template.Title}
+				</button>
+			) : (
+				<span className="truncate text-[13px] font-semibold" style={{
+					padding: "0 14px", color: "#334155"
+				}}>
+					{template.Title}
+				</span>
+			)}
 			<span className="text-[13px]" style={{
 				padding: "0 14px", textAlign: "center", color: "#64748b"
 			}}>
@@ -326,10 +391,10 @@ export default function SavedDesigns({ theme = defaultTheme }: SavedDesignsProps
 	return (
 		<>
 			<div className="flex flex-col gap-6">
-				{/* Active Template Section */}
+				{/* Active Homepage Section */}
 				<div>
 					<p className="uppercase text-[10px] font-semibold tracking-[.08em] mb-2" style={{ color: t.contentLabelText }}>
-						Active Template
+						Active Homepage
 					</p>
 					{activeTemplate ? (
 						<div className="rounded-lg overflow-hidden" style={{ border: "1px solid #d5d9e2" }}>
@@ -374,25 +439,35 @@ export default function SavedDesigns({ theme = defaultTheme }: SavedDesignsProps
 					) : (
 						<div className="rounded-lg overflow-hidden" style={{ border: "1px solid #d5d9e2" }}>
 							<div
-								className="grid text-[11px] font-semibold uppercase tracking-[.5px]"
+								className="grid text-[11px] font-semibold tracking-[.5px]"
 								style={{
 									gridTemplateColumns: GRID_COLS,
 									background: "#eef1f6",
 									borderBottom: "1px solid #e8eaef"
 								}}
 							>
-								<span style={{
-									padding: "10px 14px", color: "#94a3b8"
-								}}>Title</span>
-								<span style={{
-									padding: "10px 14px", color: "#94a3b8", textAlign: "center"
-								}}>Created</span>
-								<span style={{
-									padding: "10px 14px", color: "#94a3b8", textAlign: "center"
-								}}>Updated</span>
-								<span style={{
-									padding: "10px 14px", color: "#94a3b8", textAlign: "right"
-								}}>Actions</span>
+								<button
+									type="button"
+									onClick={() => handleSort("Title")}
+									style={sortBtnStyle}
+								>
+									Title <SortIcon field="Title" sortField={sortField} sortDir={sortDir} />
+								</button>
+								<button
+									type="button"
+									onClick={() => handleSort("Created")}
+									style={{ ...sortBtnStyle, justifyContent: "center", textAlign: "center" }}
+								>
+									Created <SortIcon field="Created" sortField={sortField} sortDir={sortDir} />
+								</button>
+								<button
+									type="button"
+									onClick={() => handleSort("Updated")}
+									style={{ ...sortBtnStyle, justifyContent: "center", textAlign: "center" }}
+								>
+									Updated <SortIcon field="Updated" sortField={sortField} sortDir={sortDir} />
+								</button>
+								<span style={{ ...colHeaderStyle, textAlign: "right" }} />
 							</div>
 							{savedDesigns.map((template, index) => renderRow(template, "Created", index, (
 								<>
@@ -401,7 +476,7 @@ export default function SavedDesigns({ theme = defaultTheme }: SavedDesignsProps
 									<ActionButton icon={<Copy size={14} />} title="Copy" onClick={() => handleCopy(template)} />
 									<ActionButton icon={<Trash2 size={14} />} title="Delete" danger onClick={() => setDeletingTemplate(template)} />
 								</>
-							)))}
+							), true))}
 						</div>
 					)}
 				</div>

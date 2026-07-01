@@ -471,6 +471,7 @@ export default function CreateDesign({ theme = defaultTheme }: CreateDesignProps
 			const baked = bakeTemplateOverridesIntoSections(withOverrides);
 
 			const payload = {
+				title: selectedTemplate.Title ?? "New Design",
 				primaryColor: baked.Colors[0] ?? "",
 				secondaryColor: baked.Colors[1] ?? "",
 				tertiaryColor: baked.Colors[2] ?? "",
@@ -479,6 +480,7 @@ export default function CreateDesign({ theme = defaultTheme }: CreateDesignProps
 				secondaryFont: baked.Fonts?.SecondaryFont ?? "",
 				sections: baked.Sections,
 				previewImage: baked.PreviewImage,
+				idCategory: baked.IdCategory ?? 1,
 				userTheme: true,
 			};
 			const saveData = await vWebsiteStudioApi.createBrokerHomepageTemplate(payload) as any;
@@ -511,7 +513,7 @@ export default function CreateDesign({ theme = defaultTheme }: CreateDesignProps
 			}
 			dispatch(brokerWebsiteActions.bumpPreviewVersion());
 			setToast({
-				message: publish ? "Design saved & published" : "Design saved", type: "success"
+				message: publish ? "Design published" : "Design saved", type: "success"
 			});
 		}
 		catch {
@@ -689,7 +691,7 @@ export default function CreateDesign({ theme = defaultTheme }: CreateDesignProps
 							opacity: saving || !selectedTemplate ? 0.6 : 1
 						}}
 					>
-						{saving ? "Publishing…" : "Save & Publish"}
+						{saving ? "Publishing…" : "Publish"}
 					</button>
 				</div>
 			</div>
