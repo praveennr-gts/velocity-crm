@@ -461,9 +461,9 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 												startContent={<FontAwesomeIcon icon={faSearch} style={{
 													fontSize: "12px", color: "#94a3b8", fontWeight: "400"
 												}}/>}
-												endContent={isSearching ? <span className="inline-block w-3.5 h-3.5 border-2 border-crm-border border-t-crm-primary rounded-full animate-spin" /> : selectedMlsName ? <FontAwesomeIcon onClick={() => setSelectedMlsName("") } icon={faRemove} style={{
+												endContent={selectedMlsName ? <FontAwesomeIcon onClick={() => setSelectedMlsName("") } icon={faRemove} style={{
 													fontSize: "12px", color: "#1e293b", fontWeight: "600", cursor: "pointer"
-												}}/> : ""}
+												}}/> : isSearching ? <span className="inline-block w-3.5 h-3.5 border-2 border-crm-border border-t-crm-primary rounded-full animate-spin" /> : ""}
 												value={searchValue || selectedMlsName}
 												onValueChange={handleInputChange}
 												aria-label="Search MLS"

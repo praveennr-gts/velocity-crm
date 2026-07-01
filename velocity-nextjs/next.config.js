@@ -5,11 +5,13 @@
 const REQUIRED_ENV = ["ADMIN_API_ENDPOINT", "VELOCITY_API_ENDPOINT", "NEXTAUTH_SECRET"];
 const missingEnv = REQUIRED_ENV.filter((key) => !process.env[key]);
 if (missingEnv.length > 0) {
-    console.warn(
-        `\n⚠  velocity-nextjs: missing required env var(s): ${missingEnv.join(", ")}.\n` +
-        "   Dependent features will not work (e.g. MLS Integration data needs ADMIN_API_ENDPOINT).\n" +
+    console.error(
+        `\n✖  velocity-nextjs: missing required env var(s): ${missingEnv.join(", ")}.\n` +
+        "   MLS Integration data needs ADMIN_API_ENDPOINT; auth needs NEXTAUTH_SECRET.\n" +
         "   Copy velocity-nextjs/.env.example to .env.local and fill these in.\n"
     );
+    // Fail the process rather than start silently broken — a bad deploy should not boot.
+    process.exit(1);
 }
 
 /** @type {import('next').NextConfig} */

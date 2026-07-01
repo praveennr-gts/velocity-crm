@@ -625,14 +625,9 @@ export default function TableView ({
 									<span style={{
 										display: "inline-flex", alignItems: "center", gap: 8 
 									}}>
-										<span style={{
-											display: "inline-flex", animation: "spin 1s linear infinite" 
-										}}>
-											<Ic name="Sync" size={18} style={{ color: TXTSUB }} />
-										</span>
+										<Ic name="Sync" size={18} className="v-spin" style={{ color: TXTSUB }} />
 										<span style={{ fontSize: 13 }}>Loading...</span>
 									</span>
-									<style>{"@keyframes spin{to{transform:rotate(360deg)}}"}</style>
 								</td></tr>
 							) : !rows || rows.length === 0 ? (
 								<tr><td colSpan={colCount} style={{

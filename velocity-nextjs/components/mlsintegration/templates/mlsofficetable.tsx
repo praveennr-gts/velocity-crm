@@ -237,9 +237,9 @@ export default function TableView ({
 		if (!col.orderable) {
 			return;
 		}
-		const direction = sortDescriptor.column === col.name && sortDescriptor.direction === "descending"
-			? "ascending"
-			: "descending";
+		const direction = sortDescriptor.column === col.name
+			? (sortDescriptor.direction === "ascending" ? "descending" : "ascending")
+			: "ascending";
 		handleSortChange({
 			column: col.name,
 			direction
