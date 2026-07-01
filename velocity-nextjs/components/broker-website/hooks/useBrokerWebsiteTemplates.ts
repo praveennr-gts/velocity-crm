@@ -43,7 +43,7 @@ export function useBrokerWebsiteTemplates() {
 		}
 		try {
 			const data = await vWebsiteStudioApi.getBrokerHomepageTemplates() as any;
-			const raw: any[] = data?.data?.homePageTemplates ?? [];
+			const raw: any[] = data?.data?.HomePageTemplates ?? data?.data?.homePageTemplates ?? [];
 			dispatch(brokerWebsiteActions.setTemplates(raw.map(mapTemplate)));
 		}
 		catch (error) {

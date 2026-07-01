@@ -17,7 +17,8 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
                    UserTheme, IsCurrentTemplate, PreviewImage, Sections,
                    IdWebsite, IsDeleted, DateCreated, DateUpdated, DateActivated
             FROM   BrokerWebsite_HomePageTemplates
-            WHERE  IdWebsite = @idWebsite AND (IsDeleted = 0 OR IsDeleted IS NULL)
+            WHERE  (IdWebsite = 0 OR IdWebsite = @idWebsite)
+              AND  IsDeleted = 0
             ORDER  BY DateCreated DESC
             """, new { idWebsite });
     }
@@ -31,8 +32,9 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
                    UserTheme, IsCurrentTemplate, PreviewImage, Sections,
                    IdWebsite, IsDeleted, DateCreated, DateUpdated, DateActivated
             FROM   BrokerWebsite_HomePageTemplates
-            WHERE  IdWebsite = @idWebsite AND TemplateId = @templateId
-              AND  (IsDeleted = 0 OR IsDeleted IS NULL)
+            WHERE  (IdWebsite = 0 OR IdWebsite = @idWebsite)
+              AND  TemplateId = @templateId
+              AND  IsDeleted = 0
             """, new { idWebsite, templateId });
     }
 
@@ -42,22 +44,26 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
 
         if (templateId.HasValue)
         {
-            await conn.ExecuteAsync("""
+            // Only update if the template is owned by this org (IdWebsite <> 0 guard matches legacy SP).
+            // If templateId points to a global template (IdWebsite = 0) the UPDATE hits 0 rows → fall through to INSERT.
+            var updated = await conn.ExecuteAsync("""
                 UPDATE BrokerWebsite_HomePageTemplates
-                SET    IdCategory    = @IdCategory,
-                       Title         = @Title,
-                       PrimaryColor  = @PrimaryColor,
+                SET    IdCategory     = @IdCategory,
+                       Title          = @Title,
+                       PrimaryColor   = @PrimaryColor,
                        SecondaryColor = @SecondaryColor,
-                       TertiaryColor = @TertiaryColor,
-                       AccentColor   = @AccentColor,
-                       PrimaryFont   = @PrimaryFont,
-                       SecondaryFont = @SecondaryFont,
-                       UserTheme     = @UserTheme,
-                       PreviewImage  = @PreviewImage,
-                       Sections      = @Sections,
-                       DateUpdated   = GETDATE()
-                WHERE  IdWebsite = @idWebsite AND TemplateId = @templateId
-                  AND  (IsDeleted = 0 OR IsDeleted IS NULL)
+                       TertiaryColor  = @TertiaryColor,
+                       AccentColor    = @AccentColor,
+                       PrimaryFont    = @PrimaryFont,
+                       SecondaryFont  = @SecondaryFont,
+                       UserTheme      = @UserTheme,
+                       PreviewImage   = @PreviewImage,
+                       Sections       = @Sections,
+                       DateUpdated    = GETDATE()
+                WHERE  TemplateId = @templateId
+                  AND  IdWebsite <> 0
+                  AND  IdWebsite = @idWebsite
+                  AND  IsDeleted = 0
                 """, new
             {
                 idWebsite, templateId,
@@ -66,9 +72,10 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
                 req.PrimaryFont, req.SecondaryFont,
                 req.UserTheme, req.PreviewImage, req.Sections
             });
-            return templateId.Value;
+            if (updated > 0) return templateId.Value;
         }
 
+        // INSERT: new template, or org copy of a global (IdWebsite=0) template
         return await conn.ExecuteScalarAsync<int>("""
             INSERT INTO BrokerWebsite_HomePageTemplates
                 (IdCategory, Title, PrimaryColor, SecondaryColor, TertiaryColor, AccentColor,
@@ -77,7 +84,7 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
             OUTPUT INSERTED.TemplateId
             VALUES
                 (@IdCategory, @Title, @PrimaryColor, @SecondaryColor, @TertiaryColor, @AccentColor,
-                 @PrimaryFont, @SecondaryFont, @UserTheme, @PreviewImage, @Sections,
+                 @PrimaryFont, @SecondaryFont, 1, @PreviewImage, @Sections,
                  @idWebsite, 0, 0, GETDATE(), GETDATE())
             """, new
         {
@@ -85,21 +92,24 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
             req.IdCategory, req.Title,
             req.PrimaryColor, req.SecondaryColor, req.TertiaryColor, req.AccentColor,
             req.PrimaryFont, req.SecondaryFont,
-            req.UserTheme, req.PreviewImage, req.Sections
+            req.PreviewImage, req.Sections
         });
     }
 
     public async Task ActivateHomepageTemplateAsync(int idWebsite, int templateId)
     {
         using var conn = db.Create();
+        // Mark the specific template active regardless of its IdWebsite (matches legacy SP: global
+        // templates can be activated and carry IsCurrentTemplate = 1 on the global row).
+        // Then clear all other templates that belong to this org.
         await conn.ExecuteAsync("""
             UPDATE BrokerWebsite_HomePageTemplates
-            SET    IsCurrentTemplate = 0
-            WHERE  IdWebsite = @idWebsite
+            SET    IsCurrentTemplate = 1, DateActivated = GETDATE(), DateUpdated = GETDATE()
+            WHERE  TemplateId = @templateId
 
             UPDATE BrokerWebsite_HomePageTemplates
-            SET    IsCurrentTemplate = 1, DateActivated = GETDATE(), DateUpdated = GETDATE()
-            WHERE  IdWebsite = @idWebsite AND TemplateId = @templateId
+            SET    IsCurrentTemplate = 0, DateActivated = NULL
+            WHERE  IdWebsite = @idWebsite AND TemplateId <> @templateId
             """, new { idWebsite, templateId });
     }
 
