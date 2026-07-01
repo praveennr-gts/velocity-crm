@@ -148,16 +148,15 @@ public record PresetColor
 
 public record CarouselSlide
 {
-    public int     IdSlide          { get; init; }
+    public Guid    Id               { get; init; }
     public string? IdListing        { get; init; }
     public string? Title            { get; init; }
     public string? Type             { get; init; }
-    public string? ImageURL         { get; init; }
+    public string? ImageUrl         { get; init; }
     public string? ClickThroughLink { get; init; }
     public string? VideoUrl         { get; init; }
-    public int?    IdWebsite        { get; init; }
     public string? Active           { get; init; }  // 'Y' | 'N'
-    public int?    OrderNo          { get; init; }
+    public int?    SortOrder        { get; init; }
     public string? Location         { get; init; }
 }
 
@@ -166,7 +165,7 @@ public record SaveSlideRequest
     public string? IdListing        { get; init; }
     public string? Title            { get; init; }
     public string? Type             { get; init; }
-    public string? ImageURL         { get; init; }
+    public string? ImageUrl         { get; init; }
     public string? ClickThroughLink { get; init; }
     public string? VideoUrl         { get; init; }
     public string? Location         { get; init; }
@@ -179,8 +178,8 @@ public record SlideActivationRequest
 
 public record SlideOrderItem
 {
-    public int IdSlide { get; init; }
-    public int OrderNo { get; init; }
+    public Guid Id    { get; init; }
+    public int  Index { get; init; }
 }
 
 // ── Carousel Display Options ───────────────────────────────────────────────────────────
@@ -205,7 +204,6 @@ public record SetHasNewListingsRequest
 
 public record CarouselSettings
 {
-    public bool?   AutoActivate            { get; init; }
     public string? FeedListingIds          { get; init; }
     public bool?   HasNewListingsBeenAdded { get; init; }
 }

@@ -4,7 +4,7 @@ using VelocityCRM.Data.Common;
 
 namespace VelocityCRM.Data.WebsiteStudio;
 
-public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStudioRepository
+public class WebsiteStudioRepository(LegacyDbConnectionFactory db, DbConnectionFactory pgDb) : IWebsiteStudioRepository
 {
     // ── Homepage Templates ─────────────────────────────────────────────
 
@@ -393,189 +393,244 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db) : IWebsiteStu
             """);
     }
 
-    // ── Carousel Slides ───────────────────────────────────────────────────────────────
+    // ── Carousel Slides (PostgreSQL) ──────────────────────────────────────────────────────
 
-    public async Task<IEnumerable<CarouselSlide>> GetCarouselSlidesAsync(int idWebsite, string? type)
+    private const string CarouselSlideColumns = """
+        id                                         AS "Id",
+        listing_id                                 AS "IdListing",
+        title                                      AS "Title",
+        slide_type                                 AS "Type",
+        image_url                                  AS "ImageUrl",
+        click_through_url                          AS "ClickThroughLink",
+        video_url                                  AS "VideoUrl",
+        CASE WHEN is_active THEN 'Y' ELSE 'N' END  AS "Active",
+        sort_order                                  AS "SortOrder",
+        location                                   AS "Location"
+        """;
+
+    public async Task<IEnumerable<CarouselSlide>> GetCarouselSlidesAsync(Guid orgId, string? type)
     {
-        using var conn = db.Create();
-        return await conn.QueryAsync<CarouselSlide>("""
-            SELECT IdSlide, IdListing, Title, Type, ImageURL, ClickThroughLink,
-                   VideoUrl, IdWebsite, Active, OrderNo, Location
-            FROM   BrokerWebsiteMediaCarousel_Slides
-            WHERE  IdWebsite = @idWebsite
-              AND  (@type IS NULL OR Type = @type)
-            ORDER  BY OrderNo, IdSlide
-            """, new { idWebsite, type });
+        using var conn = pgDb.Create();
+        return await conn.QueryAsync<CarouselSlide>($"""
+            SELECT {CarouselSlideColumns}
+            FROM   website_studio.carousel_slides
+            WHERE  website_type = 'broker'
+              AND  org_id = @orgId
+              AND  (@type::text IS NULL OR slide_type = @type)
+            ORDER  BY sort_order, id
+            """, new { orgId, type });
     }
 
-    public async Task<CarouselSlide?> GetCarouselSlideByIdAsync(int idWebsite, int slideId)
+    public async Task<CarouselSlide?> GetCarouselSlideByIdAsync(Guid orgId, Guid slideId)
     {
-        using var conn = db.Create();
-        return await conn.QueryFirstOrDefaultAsync<CarouselSlide>("""
-            SELECT IdSlide, IdListing, Title, Type, ImageURL, ClickThroughLink,
-                   VideoUrl, IdWebsite, Active, OrderNo, Location
-            FROM   BrokerWebsiteMediaCarousel_Slides
-            WHERE  IdWebsite = @idWebsite AND IdSlide = @slideId
-            """, new { idWebsite, slideId });
+        using var conn = pgDb.Create();
+        return await conn.QueryFirstOrDefaultAsync<CarouselSlide>($"""
+            SELECT {CarouselSlideColumns}
+            FROM   website_studio.carousel_slides
+            WHERE  website_type = 'broker'
+              AND  org_id = @orgId
+              AND  id = @slideId
+            """, new { orgId, slideId });
     }
 
-    public async Task<int> CreateCarouselSlideAsync(int idWebsite, SaveSlideRequest req)
+    public async Task<Guid> CreateCarouselSlideAsync(Guid orgId, SaveSlideRequest req)
     {
-        using var conn = db.Create();
-        return await conn.ExecuteScalarAsync<int>("""
-            INSERT INTO BrokerWebsiteMediaCarousel_Slides
-                (IdListing, Title, Type, ImageURL, ClickThroughLink,
-                 VideoUrl, IdWebsite, Active, OrderNo, Location)
-            OUTPUT INSERTED.IdSlide
+        using var conn = pgDb.Create();
+        var id = await conn.ExecuteScalarAsync<Guid>("""
+            INSERT INTO website_studio.carousel_slides
+                (website_type, org_id, listing_id, title, slide_type,
+                 image_url, click_through_url, video_url, location, is_active, sort_order)
             VALUES
-                (@IdListing, @Title, @Type, @ImageURL, @ClickThroughLink,
-                 @VideoUrl, @idWebsite, 'Y',
-                 (SELECT ISNULL(MAX(OrderNo), 0) + 1
-                  FROM   BrokerWebsiteMediaCarousel_Slides
-                  WHERE  IdWebsite = @idWebsite),
-                 @Location)
+                ('broker', @orgId, @IdListing, @Title, @Type,
+                 @ImageUrl, @ClickThroughLink, @VideoUrl, @Location, true,
+                 COALESCE((SELECT MAX(sort_order)
+                           FROM   website_studio.carousel_slides
+                           WHERE  website_type = 'broker' AND org_id = @orgId), 0) + 1)
+            RETURNING id
             """, new
         {
-            idWebsite,
+            orgId,
             req.IdListing, req.Title, req.Type,
-            req.ImageURL, req.ClickThroughLink, req.VideoUrl, req.Location
+            req.ImageUrl, req.ClickThroughLink, req.VideoUrl, req.Location
         });
+        await conn.ExecuteAsync("""
+            INSERT INTO website_studio.change_log (website_type, org_id, is_published)
+            VALUES ('broker', @orgId, false)
+            """, new { orgId });
+        return id;
     }
 
-    public async Task UpdateCarouselSlideAsync(int idWebsite, int slideId, SaveSlideRequest req)
+    public async Task UpdateCarouselSlideAsync(Guid orgId, Guid slideId, SaveSlideRequest req)
     {
-        using var conn = db.Create();
+        using var conn = pgDb.Create();
         await conn.ExecuteAsync("""
-            UPDATE BrokerWebsiteMediaCarousel_Slides
-            SET    IdListing        = @IdListing,
-                   Title            = @Title,
-                   Type             = @Type,
-                   ImageURL         = @ImageURL,
-                   ClickThroughLink = @ClickThroughLink,
-                   VideoUrl         = @VideoUrl,
-                   Location         = @Location
-            WHERE  IdWebsite = @idWebsite AND IdSlide = @slideId
+            UPDATE website_studio.carousel_slides
+            SET    listing_id        = @IdListing,
+                   title             = @Title,
+                   slide_type        = @Type,
+                   image_url         = @ImageUrl,
+                   click_through_url = @ClickThroughLink,
+                   video_url         = @VideoUrl,
+                   location          = @Location,
+                   updated_at        = now()
+            WHERE  website_type = 'broker'
+              AND  org_id = @orgId
+              AND  id = @slideId
             """, new
         {
-            idWebsite, slideId,
+            orgId, slideId,
             req.IdListing, req.Title, req.Type,
-            req.ImageURL, req.ClickThroughLink, req.VideoUrl, req.Location
+            req.ImageUrl, req.ClickThroughLink, req.VideoUrl, req.Location
         });
-    }
-
-    public async Task ActivateCarouselSlidesAsync(int idWebsite, string? type, bool active)
-    {
-        using var conn = db.Create();
         await conn.ExecuteAsync("""
-            UPDATE BrokerWebsiteMediaCarousel_Slides
-            SET    Active = @active
-            WHERE  IdWebsite = @idWebsite
-              AND  (@type IS NULL OR Type = @type)
-            """, new { idWebsite, type, active = active ? "Y" : "N" });
+            INSERT INTO website_studio.change_log (website_type, org_id, is_published)
+            VALUES ('broker', @orgId, false)
+            """, new { orgId });
     }
 
-    public async Task DeleteCarouselSlideAsync(int idWebsite, int slideId)
+    public async Task ActivateCarouselSlidesAsync(Guid orgId, string? type, bool active)
     {
-        using var conn = db.Create();
+        using var conn = pgDb.Create();
         await conn.ExecuteAsync("""
-            DELETE FROM BrokerWebsiteMediaCarousel_Slides
-            WHERE  IdWebsite = @idWebsite AND IdSlide = @slideId
-            """, new { idWebsite, slideId });
+            UPDATE website_studio.carousel_slides
+            SET    is_active  = @active,
+                   updated_at = now()
+            WHERE  website_type = 'broker'
+              AND  org_id = @orgId
+              AND  (@type::text IS NULL OR slide_type = @type)
+            """, new { orgId, type, active });
+        await conn.ExecuteAsync("""
+            INSERT INTO website_studio.change_log (website_type, org_id, is_published)
+            VALUES ('broker', @orgId, false)
+            """, new { orgId });
     }
 
-    public async Task ReorderCarouselSlidesAsync(int idWebsite, IEnumerable<SlideOrderItem> orders)
+    public async Task DeleteCarouselSlideAsync(Guid orgId, Guid slideId)
     {
-        using var conn = db.Create();
-        foreach (var item in orders)
-        {
-            await conn.ExecuteAsync("""
-                UPDATE BrokerWebsiteMediaCarousel_Slides
-                SET    OrderNo = @OrderNo
-                WHERE  IdWebsite = @idWebsite AND IdSlide = @IdSlide
-                """, new { idWebsite, item.IdSlide, item.OrderNo });
-        }
+        using var conn = pgDb.Create();
+        await conn.ExecuteAsync("""
+            DELETE FROM website_studio.carousel_slides
+            WHERE  website_type = 'broker'
+              AND  org_id = @orgId
+              AND  id = @slideId
+            """, new { orgId, slideId });
+        await conn.ExecuteAsync("""
+            WITH ranked AS (
+                SELECT id, ROW_NUMBER() OVER (ORDER BY sort_order, id) AS rn
+                FROM   website_studio.carousel_slides
+                WHERE  website_type = 'broker' AND org_id = @orgId
+            )
+            UPDATE website_studio.carousel_slides cs
+            SET    sort_order = r.rn,
+                   updated_at = now()
+            FROM   ranked r
+            WHERE  cs.id = r.id
+            """, new { orgId });
+        await conn.ExecuteAsync("""
+            INSERT INTO website_studio.change_log (website_type, org_id, is_published)
+            VALUES ('broker', @orgId, false)
+            """, new { orgId });
     }
 
-    // ── Carousel Display Options ───────────────────────────────────────────────────────────
-
-    public async Task<CarouselDisplayOption?> GetCarouselDisplayOptionAsync(int idWebsite)
+    public async Task ReorderCarouselSlidesAsync(Guid orgId, SlideOrderItem order)
     {
-        using var conn = db.Create();
+        using var conn = pgDb.Create();
+        await conn.ExecuteAsync("""
+            UPDATE website_studio.carousel_slides
+            SET    sort_order = @Index,
+                   updated_at = now()
+            WHERE  website_type = 'broker'
+              AND  org_id = @orgId
+              AND  id = @Id
+            """, new { orgId, order.Id, order.Index });
+        await conn.ExecuteAsync("""
+            INSERT INTO website_studio.change_log (website_type, org_id, is_published)
+            VALUES ('broker', @orgId, false)
+            """, new { orgId });
+    }
+
+    // ── Carousel Display Options (PostgreSQL) ─────────────────────────────────────────────
+
+    public async Task<CarouselDisplayOption?> GetCarouselDisplayOptionAsync(Guid orgId)
+    {
+        using var conn = pgDb.Create();
         return await conn.QueryFirstOrDefaultAsync<CarouselDisplayOption>("""
-            SELECT ActiveMedia, Listing, Neighborhood, Custom,
-                   AutoActivate, AutoUpdateListings, UseMediaInRandomOrder
-            FROM   BrokerWebsiteMediaCarousel_DisplayOption
-            WHERE  IdWebsite = @idWebsite
-            """, new { idWebsite });
+            SELECT active_media                AS "ActiveMedia",
+                   show_listing_slides         AS "Listing",
+                   show_neighborhood_slides    AS "Neighborhood",
+                   show_custom_slides          AS "Custom",
+                   auto_activate               AS "AutoActivate",
+                   auto_update_listings        AS "AutoUpdateListings",
+                   randomize_order             AS "UseMediaInRandomOrder"
+            FROM   website_studio.carousel_display_options
+            WHERE  website_type = 'broker'
+              AND  org_id = @orgId
+            """, new { orgId });
     }
 
-    public async Task SaveCarouselDisplayOptionAsync(int idWebsite, CarouselDisplayOption opt)
+    public async Task SaveCarouselDisplayOptionAsync(Guid orgId, CarouselDisplayOption opt)
     {
-        using var conn = db.Create();
+        using var conn = pgDb.Create();
         await conn.ExecuteAsync("""
-            IF EXISTS (SELECT 1 FROM BrokerWebsiteMediaCarousel_DisplayOption WHERE IdWebsite = @idWebsite)
-                UPDATE BrokerWebsiteMediaCarousel_DisplayOption
-                SET    ActiveMedia           = @ActiveMedia,
-                       Listing               = @Listing,
-                       Neighborhood          = @Neighborhood,
-                       Custom                = @Custom,
-                       AutoActivate          = @AutoActivate,
-                       AutoUpdateListings    = @AutoUpdateListings,
-                       UseMediaInRandomOrder = @UseMediaInRandomOrder
-                WHERE  IdWebsite = @idWebsite
-            ELSE
-                INSERT INTO BrokerWebsiteMediaCarousel_DisplayOption
-                    (IdWebsite, ActiveMedia, Listing, Neighborhood, Custom,
-                     AutoActivate, AutoUpdateListings, UseMediaInRandomOrder)
-                VALUES
-                    (@idWebsite, @ActiveMedia, @Listing, @Neighborhood, @Custom,
-                     @AutoActivate, @AutoUpdateListings, @UseMediaInRandomOrder)
+            INSERT INTO website_studio.carousel_display_options
+                (website_type, org_id, active_media, show_listing_slides, show_neighborhood_slides,
+                 show_custom_slides, auto_activate, auto_update_listings, randomize_order)
+            VALUES
+                ('broker', @orgId, @ActiveMedia, @Listing, @Neighborhood,
+                 @Custom, @AutoActivate, @AutoUpdateListings, @UseMediaInRandomOrder)
+            ON CONFLICT (org_id) DO UPDATE
+            SET active_media             = EXCLUDED.active_media,
+                show_listing_slides      = EXCLUDED.show_listing_slides,
+                show_neighborhood_slides = EXCLUDED.show_neighborhood_slides,
+                show_custom_slides       = EXCLUDED.show_custom_slides,
+                auto_activate            = EXCLUDED.auto_activate,
+                auto_update_listings     = EXCLUDED.auto_update_listings,
+                randomize_order          = EXCLUDED.randomize_order,
+                updated_at               = now()
             """, new
         {
-            idWebsite,
+            orgId,
             opt.ActiveMedia, opt.Listing, opt.Neighborhood, opt.Custom,
             opt.AutoActivate, opt.AutoUpdateListings, opt.UseMediaInRandomOrder
         });
     }
 
-    // ── Carousel Settings (auto-activate + feed) ──────────────────────────────────────────
+    // ── Carousel Settings (PostgreSQL) ────────────────────────────────────────────────────
 
-    public async Task<CarouselSettings?> GetCarouselSettingsAsync(int idWebsite)
+    public async Task<CarouselSettings?> GetCarouselSettingsAsync(Guid orgId)
     {
-        using var conn = db.Create();
+        using var conn = pgDb.Create();
         return await conn.QueryFirstOrDefaultAsync<CarouselSettings>("""
-            SELECT AutoActivate, FeedListingIds, HasNewListingsBeenAdded
-            FROM   BrokerWebsiteMediaCarousel_Settings
-            WHERE  IdWebsite = @idWebsite
-            """, new { idWebsite });
+            SELECT feed_listing_ids::text  AS "FeedListingIds",
+                   has_new_listings        AS "HasNewListingsBeenAdded"
+            FROM   website_studio.carousel_settings
+            WHERE  website_type = 'broker'
+              AND  org_id = @orgId
+            """, new { orgId });
     }
 
-    public async Task SetAutoActivateAsync(int idWebsite, bool autoActivate)
+    public async Task SetAutoActivateAsync(Guid orgId, bool autoActivate)
     {
-        using var conn = db.Create();
+        using var conn = pgDb.Create();
         await conn.ExecuteAsync("""
-            IF EXISTS (SELECT 1 FROM BrokerWebsiteMediaCarousel_Settings WHERE IdWebsite = @idWebsite)
-                UPDATE BrokerWebsiteMediaCarousel_Settings
-                SET    AutoActivate = @autoActivate
-                WHERE  IdWebsite = @idWebsite
-            ELSE
-                INSERT INTO BrokerWebsiteMediaCarousel_Settings (IdWebsite, AutoActivate)
-                VALUES (@idWebsite, @autoActivate)
-            """, new { idWebsite, autoActivate });
+            INSERT INTO website_studio.carousel_display_options (website_type, org_id, auto_activate)
+            VALUES ('broker', @orgId, @autoActivate)
+            ON CONFLICT (org_id) DO UPDATE
+            SET auto_activate = @autoActivate,
+                updated_at    = now()
+            """, new { orgId, autoActivate });
     }
 
-    public async Task SetHasNewListingsBeenAddedAsync(int idWebsite, bool hasNew)
+    public async Task SetHasNewListingsBeenAddedAsync(Guid orgId, bool hasNew)
     {
-        using var conn = db.Create();
+        using var conn = pgDb.Create();
         await conn.ExecuteAsync("""
-            IF EXISTS (SELECT 1 FROM BrokerWebsiteMediaCarousel_Settings WHERE IdWebsite = @idWebsite)
-                UPDATE BrokerWebsiteMediaCarousel_Settings
-                SET    HasNewListingsBeenAdded = @hasNew
-                WHERE  IdWebsite = @idWebsite
-            ELSE
-                INSERT INTO BrokerWebsiteMediaCarousel_Settings (IdWebsite, HasNewListingsBeenAdded)
-                VALUES (@idWebsite, @hasNew)
-            """, new { idWebsite, hasNew });
+            INSERT INTO website_studio.carousel_settings (website_type, org_id, has_new_listings)
+            VALUES ('broker', @orgId, @hasNew)
+            ON CONFLICT (org_id) DO UPDATE
+            SET has_new_listings = @hasNew,
+                updated_at       = now()
+            """, new { orgId, hasNew });
     }
 
     // ── Location Videos ───────────────────────────────────────────────────────────────

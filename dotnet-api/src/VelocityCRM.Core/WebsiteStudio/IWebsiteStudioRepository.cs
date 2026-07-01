@@ -36,22 +36,22 @@ public interface IWebsiteStudioRepository
     Task<IEnumerable<PresetColor>>     GetPresetColorsAsync();
 
     // Carousel slides
-    Task<IEnumerable<CarouselSlide>> GetCarouselSlidesAsync(int idWebsite, string? type);
-    Task<CarouselSlide?>             GetCarouselSlideByIdAsync(int idWebsite, int slideId);
-    Task<int>                        CreateCarouselSlideAsync(int idWebsite, SaveSlideRequest req);
-    Task                             UpdateCarouselSlideAsync(int idWebsite, int slideId, SaveSlideRequest req);
-    Task                             ActivateCarouselSlidesAsync(int idWebsite, string? type, bool active);
-    Task                             DeleteCarouselSlideAsync(int idWebsite, int slideId);
-    Task                             ReorderCarouselSlidesAsync(int idWebsite, IEnumerable<SlideOrderItem> orders);
+    Task<IEnumerable<CarouselSlide>> GetCarouselSlidesAsync(Guid orgId, string? type);
+    Task<CarouselSlide?>             GetCarouselSlideByIdAsync(Guid orgId, Guid slideId);
+    Task<Guid>                       CreateCarouselSlideAsync(Guid orgId, SaveSlideRequest req);
+    Task                             UpdateCarouselSlideAsync(Guid orgId, Guid slideId, SaveSlideRequest req);
+    Task                             ActivateCarouselSlidesAsync(Guid orgId, string? type, bool active);
+    Task                             DeleteCarouselSlideAsync(Guid orgId, Guid slideId);
+    Task                             ReorderCarouselSlidesAsync(Guid orgId, SlideOrderItem order);
 
     // Carousel display options
-    Task<CarouselDisplayOption?> GetCarouselDisplayOptionAsync(int idWebsite);
-    Task                         SaveCarouselDisplayOptionAsync(int idWebsite, CarouselDisplayOption opt);
+    Task<CarouselDisplayOption?> GetCarouselDisplayOptionAsync(Guid orgId);
+    Task                         SaveCarouselDisplayOptionAsync(Guid orgId, CarouselDisplayOption opt);
 
-    // Carousel settings (auto-activate / feed)
-    Task<CarouselSettings?> GetCarouselSettingsAsync(int idWebsite);
-    Task                    SetAutoActivateAsync(int idWebsite, bool autoActivate);
-    Task                    SetHasNewListingsBeenAddedAsync(int idWebsite, bool hasNew);
+    // Carousel settings (feed / new-listings flag)
+    Task<CarouselSettings?> GetCarouselSettingsAsync(Guid orgId);
+    Task                    SetAutoActivateAsync(Guid orgId, bool autoActivate);
+    Task                    SetHasNewListingsBeenAddedAsync(Guid orgId, bool hasNew);
 
     // Location videos
     Task<int?>                     GetIdAccountGroupAsync(int idWebsite);

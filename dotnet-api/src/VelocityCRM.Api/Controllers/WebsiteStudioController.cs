@@ -323,15 +323,17 @@ public class WebsiteStudioController(
     }
 
     // ── GET /api/website-studio/broker/carousel/slides[?type=] ──────────────────────────
+    // Returns combined { Slides, DisplayOption } — FE expects this shape from getBrokerSlides
 
     [HttpGet("broker/carousel/slides")]
     public async Task<IActionResult> GetCarouselSlides([FromQuery] string? type)
     {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
+        if (OrgId is not { } orgId)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing org_id claim."));
 
-        var slides = await repo.GetCarouselSlidesAsync(idWebsite, type);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Slides = slides }));
+        var slides        = await repo.GetCarouselSlidesAsync(orgId, type);
+        var displayOption = await repo.GetCarouselDisplayOptionAsync(orgId);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Slides = slides, DisplayOption = displayOption }));
     }
 
     // ── POST /api/website-studio/broker/carousel/slides ────────────────────────────────
@@ -339,58 +341,58 @@ public class WebsiteStudioController(
     [HttpPost("broker/carousel/slides")]
     public async Task<IActionResult> CreateCarouselSlide([FromBody] SaveSlideRequest req)
     {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
+        if (OrgId is not { } orgId)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing org_id claim."));
 
-        var newId = await repo.CreateCarouselSlideAsync(idWebsite, req);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { IdSlide = newId }));
+        var newId = await repo.CreateCarouselSlideAsync(orgId, req);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = newId }));
     }
 
-    // ── GET /api/website-studio/broker/carousel/slides/{slideId} ─────────────────────────
+    // ── GET /api/website-studio/broker/carousel/slides/{slideId:guid} ────────────────────
 
-    [HttpGet("broker/carousel/slides/{slideId:int}")]
-    public async Task<IActionResult> GetCarouselSlide(int slideId)
+    [HttpGet("broker/carousel/slides/{slideId:guid}")]
+    public async Task<IActionResult> GetCarouselSlide(Guid slideId)
     {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
+        if (OrgId is not { } orgId)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing org_id claim."));
 
-        var slide = await repo.GetCarouselSlideByIdAsync(idWebsite, slideId);
+        var slide = await repo.GetCarouselSlideByIdAsync(orgId, slideId);
         if (slide is null)
             return NotFound(WebsiteStudioEnvelope<object>.Fail("Slide not found."));
 
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { Slide = slide }));
     }
 
-    // ── PUT /api/website-studio/broker/carousel/slides/{slideId} ─────────────────────────
+    // ── PUT /api/website-studio/broker/carousel/slides/{slideId:guid} ────────────────────
 
-    [HttpPut("broker/carousel/slides/{slideId:int}")]
-    public async Task<IActionResult> UpdateCarouselSlide(int slideId, [FromBody] SaveSlideRequest req)
+    [HttpPut("broker/carousel/slides/{slideId:guid}")]
+    public async Task<IActionResult> UpdateCarouselSlide(Guid slideId, [FromBody] SaveSlideRequest req)
     {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
+        if (OrgId is not { } orgId)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing org_id claim."));
 
-        var existing = await repo.GetCarouselSlideByIdAsync(idWebsite, slideId);
+        var existing = await repo.GetCarouselSlideByIdAsync(orgId, slideId);
         if (existing is null)
             return NotFound(WebsiteStudioEnvelope<object>.Fail("Slide not found."));
 
-        await repo.UpdateCarouselSlideAsync(idWebsite, slideId, req);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { IdSlide = slideId }));
+        await repo.UpdateCarouselSlideAsync(orgId, slideId, req);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = slideId }));
     }
 
-    // ── DELETE /api/website-studio/broker/carousel/slides/{slideId} ────────────────────────
+    // ── DELETE /api/website-studio/broker/carousel/slides/{slideId:guid} ──────────────────
 
-    [HttpDelete("broker/carousel/slides/{slideId:int}")]
-    public async Task<IActionResult> DeleteCarouselSlide(int slideId)
+    [HttpDelete("broker/carousel/slides/{slideId:guid}")]
+    public async Task<IActionResult> DeleteCarouselSlide(Guid slideId)
     {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
+        if (OrgId is not { } orgId)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing org_id claim."));
 
-        var existing = await repo.GetCarouselSlideByIdAsync(idWebsite, slideId);
+        var existing = await repo.GetCarouselSlideByIdAsync(orgId, slideId);
         if (existing is null)
             return NotFound(WebsiteStudioEnvelope<object>.Fail("Slide not found."));
 
-        await repo.DeleteCarouselSlideAsync(idWebsite, slideId);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { IdSlide = slideId }));
+        await repo.DeleteCarouselSlideAsync(orgId, slideId);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = slideId }));
     }
 
     // ── PUT /api/website-studio/broker/carousel/slides/activate ────────────────────────
@@ -398,10 +400,10 @@ public class WebsiteStudioController(
     [HttpPut("broker/carousel/slides/activate")]
     public async Task<IActionResult> ActivateCarouselSlides([FromBody] SlideActivationRequest req)
     {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
+        if (OrgId is not { } orgId)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing org_id claim."));
 
-        await repo.ActivateCarouselSlidesAsync(idWebsite, req.Type, active: true);
+        await repo.ActivateCarouselSlidesAsync(orgId, req.Type, active: true);
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
     }
 
@@ -410,22 +412,22 @@ public class WebsiteStudioController(
     [HttpPut("broker/carousel/slides/deactivate")]
     public async Task<IActionResult> DeactivateCarouselSlides([FromBody] SlideActivationRequest req)
     {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
+        if (OrgId is not { } orgId)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing org_id claim."));
 
-        await repo.ActivateCarouselSlidesAsync(idWebsite, req.Type, active: false);
+        await repo.ActivateCarouselSlidesAsync(orgId, req.Type, active: false);
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
     }
 
     // ── PUT /api/website-studio/broker/carousel/slides/order ─────────────────────────
 
     [HttpPut("broker/carousel/slides/order")]
-    public async Task<IActionResult> ReorderCarouselSlides([FromBody] IEnumerable<SlideOrderItem> orders)
+    public async Task<IActionResult> ReorderCarouselSlides([FromBody] SlideOrderItem order)
     {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
+        if (OrgId is not { } orgId)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing org_id claim."));
 
-        await repo.ReorderCarouselSlidesAsync(idWebsite, orders);
+        await repo.ReorderCarouselSlidesAsync(orgId, order);
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
     }
 
@@ -434,10 +436,10 @@ public class WebsiteStudioController(
     [HttpGet("broker/carousel/display")]
     public async Task<IActionResult> GetCarouselDisplay()
     {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
+        if (OrgId is not { } orgId)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing org_id claim."));
 
-        var opt = await repo.GetCarouselDisplayOptionAsync(idWebsite);
+        var opt = await repo.GetCarouselDisplayOptionAsync(orgId);
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { Display = opt }));
     }
 
@@ -446,23 +448,24 @@ public class WebsiteStudioController(
     [HttpPut("broker/carousel/display")]
     public async Task<IActionResult> SaveCarouselDisplay([FromBody] CarouselDisplayOption opt)
     {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
+        if (OrgId is not { } orgId)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing org_id claim."));
 
-        await repo.SaveCarouselDisplayOptionAsync(idWebsite, opt);
+        await repo.SaveCarouselDisplayOptionAsync(orgId, opt);
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
     }
 
     // ── GET /api/website-studio/broker/carousel/auto-activate ───────────────────────────
+    // AutoActivate lives in carousel_display_options, not carousel_settings
 
     [HttpGet("broker/carousel/auto-activate")]
     public async Task<IActionResult> GetAutoActivate()
     {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
+        if (OrgId is not { } orgId)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing org_id claim."));
 
-        var settings = await repo.GetCarouselSettingsAsync(idWebsite);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { AutoActivate = settings?.AutoActivate ?? false }));
+        var opt = await repo.GetCarouselDisplayOptionAsync(orgId);
+        return Ok(WebsiteStudioEnvelope<object>.Ok(new { AutoActivate = opt?.AutoActivate ?? false }));
     }
 
     // ── PUT /api/website-studio/broker/carousel/auto-activate/enable ────────────────────
@@ -470,10 +473,10 @@ public class WebsiteStudioController(
     [HttpPut("broker/carousel/auto-activate/enable")]
     public async Task<IActionResult> EnableAutoActivate()
     {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
+        if (OrgId is not { } orgId)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing org_id claim."));
 
-        await repo.SetAutoActivateAsync(idWebsite, true);
+        await repo.SetAutoActivateAsync(orgId, true);
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
     }
 
@@ -482,10 +485,10 @@ public class WebsiteStudioController(
     [HttpPut("broker/carousel/auto-activate/disable")]
     public async Task<IActionResult> DisableAutoActivate()
     {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
+        if (OrgId is not { } orgId)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing org_id claim."));
 
-        await repo.SetAutoActivateAsync(idWebsite, false);
+        await repo.SetAutoActivateAsync(orgId, false);
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
     }
 
@@ -494,10 +497,10 @@ public class WebsiteStudioController(
     [HttpGet("broker/carousel/new-listings")]
     public async Task<IActionResult> GetHasNewListings()
     {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
+        if (OrgId is not { } orgId)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing org_id claim."));
 
-        var settings = await repo.GetCarouselSettingsAsync(idWebsite);
+        var settings = await repo.GetCarouselSettingsAsync(orgId);
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { HasNewListingsBeenAdded = settings?.HasNewListingsBeenAdded ?? false }));
     }
 
@@ -506,10 +509,10 @@ public class WebsiteStudioController(
     [HttpPut("broker/carousel/new-listings")]
     public async Task<IActionResult> SetHasNewListings([FromBody] SetHasNewListingsRequest req)
     {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
+        if (OrgId is not { } orgId)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing org_id claim."));
 
-        await repo.SetHasNewListingsBeenAddedAsync(idWebsite, req.HasNewListingsBeenAdded);
+        await repo.SetHasNewListingsBeenAddedAsync(orgId, req.HasNewListingsBeenAdded);
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
     }
 
@@ -518,10 +521,10 @@ public class WebsiteStudioController(
     [HttpPost("broker/carousel/check-feed")]
     public async Task<IActionResult> CheckNewFeedListings()
     {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
+        if (OrgId is not { } orgId)
+            return Unauthorized(WebsiteStudioEnvelope<object>.Fail("Missing org_id claim."));
 
-        var settings = await repo.GetCarouselSettingsAsync(idWebsite);
+        var settings = await repo.GetCarouselSettingsAsync(orgId);
         return Ok(WebsiteStudioEnvelope<object>.Ok(new
         {
             FeedListingIds          = settings?.FeedListingIds,
