@@ -17,7 +17,7 @@ import AV from "@/components/crm/AV";
 import Toast from "@/components/crm/Toast";
 import { MultiFilter } from "@/components/crm/filters";
 import { TXT, TXTSUB, TXTNAME, COL_PAD } from "@/lib/crm/constants";
-import { useAuth } from "@/store/crm-auth";
+import { useAuth, useHasPermission } from "@/store/crm-auth";
 import { vUsersApi, type OrgUser, type UserRole, type UserType } from "@/lib/crm/client";
 import ConfirmModal from "@/components/crm/modals/ConfirmModal";
 import UserEditModal from "./UserEditModal";
@@ -77,8 +77,9 @@ const CONFIRM: Record<ConfirmKind, {
 
 export default function UserManagement() {
 	const currentUserId = useAuth((s) => s.user?.id ?? "");
-	const role          = useAuth((s) => s.user?.role ?? "");
-	const isAdmin       = role === "owner" || role === "admin";
+	// Reactive permission gate — matches the app pattern (TopNav / MLS). Requires
+	// the "manage-users" key (seeded for owner+admin in role_permissions, BE side).
+	const isAdmin       = useHasPermission("manage-users");
 
 	// Avoid a hydration flash: only act on the (client-only) auth role after mount.
 	const [mounted, setMounted] = useState(false);

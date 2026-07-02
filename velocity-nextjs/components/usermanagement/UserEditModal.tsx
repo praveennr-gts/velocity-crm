@@ -37,14 +37,21 @@ export default function UserEditModal({
 		e.preventDefault();
 		setErr(null);
 		setSaving(true);
-		try {
-			const profileChanged =
-				firstName.trim()  !== (user.firstName ?? "") ||
-				lastName.trim()   !== (user.lastName ?? "") ||
-				phone.trim()      !== (user.phone ?? "") ||
-				agentTitle.trim() !== (user.agentTitle ?? "");
-			const roleChanged = !isSelf && role !== user.role;
 
+		// Trim BOTH sides so a server value with stray whitespace doesn't force a
+		// no-op PATCH every save.
+		const profileChanged =
+			firstName.trim()  !== (user.firstName  ?? "").trim() ||
+			lastName.trim()   !== (user.lastName   ?? "").trim() ||
+			phone.trim()      !== (user.phone      ?? "").trim() ||
+			agentTitle.trim() !== (user.agentTitle ?? "").trim();
+		const roleChanged = !isSelf && role !== user.role;
+
+		// Track the profile write separately: if it commits and the role PATCH then
+		// fails, tell the user the profile WAS saved — so a retry isn't read as a
+		// total failure and doesn't re-send an already-applied profile change.
+		let profileSaved = false;
+		try {
 			if (profileChanged) {
 				await vUsersApi.updateProfile(user.id, {
 					firstName:  firstName.trim()  || null,
@@ -52,12 +59,14 @@ export default function UserEditModal({
 					phone:      phone.trim()      || null,
 					agentTitle: agentTitle.trim() || null,
 				});
+				profileSaved = true;
 			}
 			if (roleChanged) await vUsersApi.updateRole(user.id, role);
 
 			onSaved(profileChanged || roleChanged ? "User updated" : "No changes made");
 		} catch (e2) {
-			setErr(e2 instanceof Error ? e2.message : "Save failed");
+			const prefix = profileSaved ? "Profile saved — " : "";
+			setErr(prefix + (e2 instanceof Error ? e2.message : "Save failed"));
 			setSaving(false);
 		}
 	}

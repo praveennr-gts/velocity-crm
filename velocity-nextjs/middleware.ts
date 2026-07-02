@@ -13,13 +13,16 @@ const PUBLIC_PREFIXES = [
     "/forgot-password",
     "/reset-password",
     "/verify-email",
+    // Reachable without auth so a shared "access denied" link shows the page
+    // instead of bouncing to /login?callback=/access-denied.
+    "/access-denied",
 ];
 
 // Routes that require a specific JWT permission key.
 // Authenticated users without the permission are redirected to /access-denied.
 // Extend this as new permissions are seeded in public.permissions.
 const PERMISSION_ROUTES: Array<{ prefix: string; permission: string }> = [
-    // { prefix: "/admin", permission: "manage-org-settings" },
+    { prefix: "/usermanagement", permission: "manage-users" },
 ];
 
 // Routes blocked for agent role (not broker-level access).
@@ -34,15 +37,6 @@ const AGENT_BLOCKED: string[] = [
     "/websites",
     "/website",
     "/company",
-];
-
-// Routes restricted to org admins (roles owner/admin). Mirrors the .NET
-// "RequireAdmin" policy that guards the underlying user-management mutations,
-// so managers/agents are redirected before the page renders. Migrate to a
-// PERMISSION_ROUTES entry (e.g. "manage-users") once that key is seeded.
-const ADMIN_ROLES = ["owner", "admin"];
-const ADMIN_ONLY: string[] = [
-    "/usermanagement",
 ];
 
 export async function middleware(req: NextRequest) {
@@ -81,11 +75,6 @@ export async function middleware(req: NextRequest) {
 
     // 4. Agent role — block broker-only routes.
     if (role === "agent" && AGENT_BLOCKED.some(p => pathname.startsWith(p))) {
-        return NextResponse.redirect(new URL("/access-denied", req.url));
-    }
-
-    // 4b. Admin-only routes — restrict to owner/admin (mirrors RequireAdmin).
-    if (ADMIN_ONLY.some(p => pathname.startsWith(p)) && !ADMIN_ROLES.includes(role ?? "")) {
         return NextResponse.redirect(new URL("/access-denied", req.url));
     }
 
