@@ -9,6 +9,12 @@ Legend: ✅ done & testable end-to-end · ⏳ frontend done, **blocked on backen
 
 ## ✅ Testable now
 
+- **Context management API** — `GET/POST/DELETE /dotnet-api/api/users/{id}/contexts` + `PUT /dotnet-api/api/users/{id}/contexts/{contextId}/activate`. Activate sets is_default atomically; returns reissue reminder. Guards: cannot remove active or last context. CLM-19653 deployed 2026-07-02.
+
+- **Next.js middleware route guards** — Public whitelist (login, invite, forgot-password, reset-password, verify-email); permission-gated route map (extensible); agent-blocked routes; MLS coordinator confinement. CLM-19666 deployed 2026-07-02.
+
+- **Nav userType wiring + hardcoded role removal** — `userType` flows through UserAuth → options.ts → SessionSync → AuthUser store. TopNav `isAgent` now reads `user_type` from store (reactive to context switch + reissue). Zero hardcoded org-role strings in nav. CLM-19668 deployed 2026-07-02.
+
 - **User management API** — `GET/PATCH /dotnet-api/api/users/*` endpoints live. List org users (filter by role/status/userType, paged), get by id, patch profile (self or admin), patch status (RequireAdmin, syncs credentials.active), patch role (RequireAdmin, call /auth/reissue after). CLM-19648 deployed 2026-07-02.
 
 - **JWT `user_type` claim** — Every access token now carries `user_type: "broker"|"agent"` (from `app_user_contexts.user_type`, migration 0040). `org_id` is always populated. `/api/auth/me` includes `userType` in the response. Use this for endpoint scoping: broker → by org_id; agent → by org_id + sub. CLM-19766 + CLM-19767 deployed 2026-07-02.
