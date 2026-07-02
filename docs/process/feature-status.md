@@ -9,6 +9,8 @@ Legend: ✅ done & testable end-to-end · ⏳ frontend done, **blocked on backen
 
 ## ✅ Testable now
 
+- **User management API** — `GET/PATCH /dotnet-api/api/users/*` endpoints live. List org users (filter by role/status/userType, paged), get by id, patch profile (self or admin), patch status (RequireAdmin, syncs credentials.active), patch role (RequireAdmin, call /auth/reissue after). CLM-19648 deployed 2026-07-02.
+
 - **JWT `user_type` claim** — Every access token now carries `user_type: "broker"|"agent"` (from `app_user_contexts.user_type`, migration 0040). `org_id` is always populated. `/api/auth/me` includes `userType` in the response. Use this for endpoint scoping: broker → by org_id; agent → by org_id + sub. CLM-19766 + CLM-19767 deployed 2026-07-02.
 
 - **Role-based permissions system** — JWT now carries a `permissions: string[]` claim populated from `public.role_permissions`. Frontend uses `useHasPermission(key)` / `hasPermission(key)` (store/crm-auth.ts). .NET protects endpoints with `[RequirePermission("key")]`. Active keys: `manage-mls-action-button` (admin role only). Migrations 0033 (permissions table), 0034 (role_permissions + seed), 0035 (corrective — removed manage-mls-action-button from owner role). MLS coordinator nav gate now uses `useHasPermission()` — no more dual role/permission checks in TopNav.

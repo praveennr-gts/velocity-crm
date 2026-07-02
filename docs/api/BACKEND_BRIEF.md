@@ -629,6 +629,13 @@ Payment methods:  GET /payment-methods                            → .NET
 Cancel/resume:    POST /subscription/cancel · POST /subscription/resume → .NET
 Invoices:         GET /subscription/invoices                      → .NET
 
+── User Management (/dotnet-api/api/users/) ───────────────────────────
+List users:       GET  /api/users?role=&status=&userType=&page=&pageSize= → .NET  org-scoped; max 100/page
+Get user:         GET  /api/users/:id                               → .NET  404 if different org
+Patch profile:    PATCH /api/users/:id                             → .NET  self OR RequireAdmin; body: {firstName?,lastName?,phone?,agentTitle?}
+Patch status:     PATCH /api/users/:id/status                      → .NET  RequireAdmin; body: {status: "active"|"inactive"}; syncs auth.credentials.active
+Patch role:       PATCH /api/users/:id/role                        → .NET  RequireAdmin; body: {role: "owner"|"admin"|"manager"|"agent"}; caller must /api/auth/reissue after
+
 ── Infrastructure ─────────────────────────────────────────────────────
 Staging server:   172.18.56.46
 .NET port:        5100 (prod) / 5225 (local dev)
@@ -640,5 +647,6 @@ ES host:          aws-smes-affinity-prod.gabriels.net (server-side only, not rea
 ---
 
 *Last updated: 2026-07-02 — Jeya*
+*Changes (2026-07-02 — CLM-19648): User management endpoints added under /dotnet-api/api/users/: GET list (filters: role/status/userType, paged), GET by id, PATCH profile (self or admin), PATCH status (RequireAdmin; syncs auth.credentials.active), PATCH role (RequireAdmin; reissue token after). No migration — all columns existed. CLM-19649 closed (covered by PATCH role).*
 *Changes (2026-07-02): JWT now includes `user_type: "broker"|"agent"` claim (migration 0040 — app_user_contexts.user_type; CLM-19766 + CLM-19767). `org_id` always populated. `/api/auth/me` exposes `userType`. Endpoint scope rule: broker → org_id only; agent → org_id + sub. Website Studio (broker + agent) + Stripe endpoints added to Quick Reference Card and Data Ownership table.*
 *Changes (2026-06-29): Permissions system added — JWT now includes `permissions: string[]` claim; `public.permissions` + `public.role_permissions` tables (migrations 0033–0035); `useHasPermission()` / `hasPermission()` FE helpers; `[RequirePermission]` .NET attribute; manage-mls-action-button seeded to admin only (owner excluded by migration 0035 corrective fix).*
