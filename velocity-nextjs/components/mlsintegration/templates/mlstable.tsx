@@ -108,9 +108,13 @@ export default function TableView ({
 		};
 	}, [searchIdWebsite]);
 
-	const fetchData = async (idWebsite: any, level?: any, action?: any) => {
-		setIsLoading(true);
-		setMlsData([]);
+	const fetchData = async (idWebsite: any, level?: any, action?: any, silent?: boolean) => {
+		// silent = reconcile in the background (e.g. after a drag-reorder save) without
+		// flashing the loading state or wiping the current rows on a transient failure.
+		if (!silent) {
+			setIsLoading(true);
+			setMlsData([]);
+		}
 
 		const response = await fetch(
 			"/api/mlsintegration/getMlsByWebsiteId",
@@ -149,12 +153,12 @@ export default function TableView ({
 
 				setMlsData(mlsDataWithColorCodes);
 			}
-			else {
+			else if (!silent) {
 				setMlsData([]);
 				getSelectedMls(idWebsite, -1, "");
 			}
 		}
-		else {
+		else if (!silent) {
 			setMlsData([]);
 			getSelectedMls(idWebsite, -1, "");
 		}
@@ -398,6 +402,12 @@ export default function TableView ({
 					message: "Priority Order Updated Successfully",
 					type: "success"
 				}));
+				// No dedicated ordering column exists server-side (confirmed with Jeya),
+				// so reconcile the optimistic order with the authoritative server order.
+				try {
+					await fetchData(idWebsite, undefined, undefined, true);
+				}
+				catch { /* reconcile is best-effort; keep the optimistic order on failure */ }
 			}
 			else {
 				// Save failed — roll the UI back to the pre-drag order.
