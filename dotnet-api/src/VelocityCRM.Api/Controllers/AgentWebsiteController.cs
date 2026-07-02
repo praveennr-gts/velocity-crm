@@ -1,4 +1,4 @@
-using Dapper;
+﻿using Dapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VelocityCRM.Core.AgentWebsite;
@@ -17,7 +17,7 @@ public class AgentWebsiteController(
     IStripeService           stripe,
     DbConnectionFactory      pgDb) : ControllerBase
 {
-    // ── JWT claim helpers ─────────────────────────────────────────────────────
+    // â”€â”€ JWT claim helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     private int? IdAppUser =>
         int.TryParse(User.FindFirst("id_app_user")?.Value, out var i) && i > 0 ? i : null;
@@ -51,7 +51,7 @@ public class AgentWebsiteController(
         return (idWebsite.Value, null);
     }
 
-    // ── GET /api/agent-website/config ─────────────────────────────────────────
+    // â”€â”€ GET /api/agent-website/config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     [HttpGet("config")]
     public async Task<IActionResult> GetConfig()
@@ -63,7 +63,7 @@ public class AgentWebsiteController(
         return Ok(new { status = true, data = config });
     }
 
-    // ── GET /api/agent-website/activation ────────────────────────────────────
+    // â”€â”€ GET /api/agent-website/activation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     [HttpGet("activation")]
     public async Task<IActionResult> GetActivationStatus()
@@ -74,7 +74,7 @@ public class AgentWebsiteController(
         return Ok(new { status = true, data = status });
     }
 
-    // ── POST /api/agent-website/activation ───────────────────────────────────
+    // â”€â”€ POST /api/agent-website/activation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     [HttpPost("activation")]
     public async Task<IActionResult> Activate()
@@ -89,7 +89,7 @@ public class AgentWebsiteController(
         return Ok(new { status = true });
     }
 
-    // ── DELETE /api/agent-website/activation ─────────────────────────────────
+    // â”€â”€ DELETE /api/agent-website/activation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     [HttpDelete("activation")]
     public async Task<IActionResult> Deactivate()
@@ -100,7 +100,7 @@ public class AgentWebsiteController(
         return Ok(new { status = true });
     }
 
-    // ── GET /api/agent-website/plan ───────────────────────────────────────────
+    // â”€â”€ GET /api/agent-website/plan â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     [HttpGet("plan")]
     public async Task<IActionResult> GetPlan()
@@ -120,7 +120,7 @@ public class AgentWebsiteController(
             PlanName:       agentSub?.PriceId) });
     }
 
-    // ── GET /api/agent-website/templates ─────────────────────────────────────
+    // â”€â”€ GET /api/agent-website/templates â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     [HttpGet("templates")]
     public async Task<IActionResult> GetTemplates()
@@ -131,7 +131,7 @@ public class AgentWebsiteController(
         return Ok(new { status = true, data = new { HomePageTemplates = templates } });
     }
 
-    // ── GET /api/agent-website/templates/active ───────────────────────────────
+    // â”€â”€ GET /api/agent-website/templates/active â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     [HttpGet("templates/active")]
     public async Task<IActionResult> GetActiveTemplate()
@@ -142,7 +142,7 @@ public class AgentWebsiteController(
         return Ok(new { status = true, data = template });
     }
 
-    // ── GET /api/agent-website/templates/{templateId} ─────────────────────────
+    // â”€â”€ GET /api/agent-website/templates/{templateId} â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     [HttpGet("templates/{templateId:int}")]
     public async Task<IActionResult> GetTemplateById(int templateId)
@@ -156,7 +156,7 @@ public class AgentWebsiteController(
         return Ok(new { status = true, data = template });
     }
 
-    // ── POST /api/agent-website/templates ────────────────────────────────────
+    // â”€â”€ POST /api/agent-website/templates â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     [HttpPost("templates")]
     public async Task<IActionResult> CreateTemplate([FromBody] SaveAgentTemplateRequest req)
@@ -168,7 +168,7 @@ public class AgentWebsiteController(
             new { status = true, data = new { TemplateId = newId } });
     }
 
-    // ── PUT /api/agent-website/templates/{templateId} ────────────────────────
+    // â”€â”€ PUT /api/agent-website/templates/{templateId} â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     [HttpPut("templates/{templateId:int}")]
     public async Task<IActionResult> UpdateTemplate(int templateId, [FromBody] SaveAgentTemplateRequest req)
@@ -183,7 +183,7 @@ public class AgentWebsiteController(
         return Ok(new { status = true });
     }
 
-    // ── POST /api/agent-website/templates/{templateId}/activate ──────────────
+    // â”€â”€ POST /api/agent-website/templates/{templateId}/activate â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     [HttpPost("templates/{templateId:int}/activate")]
     public async Task<IActionResult> ActivateTemplate(int templateId)
@@ -198,7 +198,7 @@ public class AgentWebsiteController(
         return Ok(new { status = true });
     }
 
-    // ── DELETE /api/agent-website/templates/{templateId} ─────────────────────
+    // â”€â”€ DELETE /api/agent-website/templates/{templateId} â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     [HttpDelete("templates/{templateId:int}")]
     public async Task<IActionResult> DeleteTemplate(int templateId)
@@ -213,7 +213,7 @@ public class AgentWebsiteController(
         return Ok(new { status = true });
     }
 
-    // ── GET /api/agent-website/publish/status ────────────────────────────────
+    // â”€â”€ GET /api/agent-website/publish/status â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     [HttpGet("publish/status")]
     public async Task<IActionResult> GetPublishStatus()
@@ -224,7 +224,7 @@ public class AgentWebsiteController(
         return Ok(new { status = true, data = publishStatus });
     }
 
-    // ── POST /api/agent-website/publish ──────────────────────────────────────
+    // â”€â”€ POST /api/agent-website/publish â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     [HttpPost("publish")]
     public async Task<IActionResult> Publish()
@@ -239,198 +239,5 @@ public class AgentWebsiteController(
 
         await repo.RecordPublishAsync(id, agentId);
         return Ok(new { status = true });
-    }
-
-    // ── GET /api/agent-website/carousel/slides[?type=] ───────────────────────
-    // Returns combined { Slides, DisplayOption }
-
-    [HttpGet("carousel/slides")]
-    public async Task<IActionResult> GetCarouselSlides([FromQuery] string? type)
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var slides        = await repo.GetCarouselSlidesAsync(id, type);
-        var displayOption = await repo.GetCarouselDisplayOptionAsync(id);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Slides = slides, DisplayOption = displayOption }));
-    }
-
-    // ── POST /api/agent-website/carousel/slides ───────────────────────────────
-
-    [HttpPost("carousel/slides")]
-    public async Task<IActionResult> CreateCarouselSlide([FromBody] SaveSlideRequest req)
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var newId = await repo.CreateCarouselSlideAsync(id, req);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = newId }));
-    }
-
-    // ── GET /api/agent-website/carousel/slides/{slideId:guid} ────────────────
-
-    [HttpGet("carousel/slides/{slideId:guid}")]
-    public async Task<IActionResult> GetCarouselSlide(Guid slideId)
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var slide = await repo.GetCarouselSlideByIdAsync(id, slideId);
-        if (slide is null)
-            return NotFound(WebsiteStudioEnvelope<object>.Fail("Slide not found."));
-
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Slide = slide }));
-    }
-
-    // ── PUT /api/agent-website/carousel/slides/{slideId:guid} ────────────────
-
-    [HttpPut("carousel/slides/{slideId:guid}")]
-    public async Task<IActionResult> UpdateCarouselSlide(Guid slideId, [FromBody] SaveSlideRequest req)
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var existing = await repo.GetCarouselSlideByIdAsync(id, slideId);
-        if (existing is null)
-            return NotFound(WebsiteStudioEnvelope<object>.Fail("Slide not found."));
-
-        await repo.UpdateCarouselSlideAsync(id, slideId, req);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = slideId }));
-    }
-
-    // ── DELETE /api/agent-website/carousel/slides/{slideId:guid} ─────────────
-
-    [HttpDelete("carousel/slides/{slideId:guid}")]
-    public async Task<IActionResult> DeleteCarouselSlide(Guid slideId)
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var existing = await repo.GetCarouselSlideByIdAsync(id, slideId);
-        if (existing is null)
-            return NotFound(WebsiteStudioEnvelope<object>.Fail("Slide not found."));
-
-        await repo.DeleteCarouselSlideAsync(id, slideId);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Id = slideId }));
-    }
-
-    // ── PUT /api/agent-website/carousel/slides/activate ──────────────────────
-
-    [HttpPut("carousel/slides/activate")]
-    public async Task<IActionResult> ActivateCarouselSlides([FromBody] SlideActivationRequest req)
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        await repo.ActivateCarouselSlidesAsync(id, req.Type, active: true);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
-    }
-
-    // ── PUT /api/agent-website/carousel/slides/deactivate ────────────────────
-
-    [HttpPut("carousel/slides/deactivate")]
-    public async Task<IActionResult> DeactivateCarouselSlides([FromBody] SlideActivationRequest req)
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        await repo.ActivateCarouselSlidesAsync(id, req.Type, active: false);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
-    }
-
-    // ── PUT /api/agent-website/carousel/slides/order ─────────────────────────
-
-    [HttpPut("carousel/slides/order")]
-    public async Task<IActionResult> ReorderCarouselSlides([FromBody] SlideOrderItem order)
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        await repo.ReorderCarouselSlidesAsync(id, order);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
-    }
-
-    // ── GET /api/agent-website/carousel/display ───────────────────────────────
-
-    [HttpGet("carousel/display")]
-    public async Task<IActionResult> GetCarouselDisplay()
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var opt = await repo.GetCarouselDisplayOptionAsync(id);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Display = opt }));
-    }
-
-    // ── PUT /api/agent-website/carousel/display ───────────────────────────────
-
-    [HttpPut("carousel/display")]
-    public async Task<IActionResult> SaveCarouselDisplay([FromBody] CarouselDisplayOption opt)
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        await repo.SaveCarouselDisplayOptionAsync(id, opt);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
-    }
-
-    // ── GET /api/agent-website/carousel/auto-activate ────────────────────────
-
-    [HttpGet("carousel/auto-activate")]
-    public async Task<IActionResult> GetAutoActivate()
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var opt = await repo.GetCarouselDisplayOptionAsync(id);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { AutoActivate = opt?.AutoActivate ?? false }));
-    }
-
-    // ── PUT /api/agent-website/carousel/auto-activate/enable ─────────────────
-
-    [HttpPut("carousel/auto-activate/enable")]
-    public async Task<IActionResult> EnableAutoActivate()
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        await repo.SetAutoActivateAsync(id, true);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
-    }
-
-    // ── PUT /api/agent-website/carousel/auto-activate/disable ────────────────
-
-    [HttpPut("carousel/auto-activate/disable")]
-    public async Task<IActionResult> DisableAutoActivate()
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        await repo.SetAutoActivateAsync(id, false);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
-    }
-
-    // ── GET /api/agent-website/carousel/new-listings ─────────────────────────
-
-    [HttpGet("carousel/new-listings")]
-    public async Task<IActionResult> GetHasNewListings()
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var settings = await repo.GetCarouselSettingsAsync(id);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { HasNewListingsBeenAdded = settings?.HasNewListingsBeenAdded ?? false }));
-    }
-
-    // ── PUT /api/agent-website/carousel/new-listings ─────────────────────────
-
-    [HttpPut("carousel/new-listings")]
-    public async Task<IActionResult> SetHasNewListings([FromBody] SetHasNewListingsRequest req)
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        await repo.SetHasNewListingsBeenAddedAsync(id, req.HasNewListingsBeenAdded);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
-    }
-
-    // ── POST /api/agent-website/carousel/check-feed ───────────────────────────
-
-    [HttpPost("carousel/check-feed")]
-    public async Task<IActionResult> CheckNewFeedListings()
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var settings = await repo.GetCarouselSettingsAsync(id);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new
-        {
-            FeedListingIds          = settings?.FeedListingIds,
-            HasNewListingsBeenAdded = settings?.HasNewListingsBeenAdded ?? false
-        }));
     }
 }
