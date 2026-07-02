@@ -17,6 +17,31 @@ public record OrgUser(
     DateTime? DeletedAt
 );
 
+public record UserContext(
+    Guid      Id,
+    string    Name,
+    string    UserType,
+    bool      IsDefault,
+    bool      IsActive,
+    int?      IdWebsite,
+    int       IdAccountGroup,
+    int       IdAccount,
+    string?   IdAgent,
+    string?   AccountHierarchy,
+    DateTime  CreatedAt,
+    DateTime  UpdatedAt
+);
+
+public record AddContextRequest(
+    string  Name,
+    string  UserType,
+    int?    IdWebsite        = null,
+    int?    IdAccountGroup   = null,
+    int?    IdAccount        = null,
+    string? IdAgent          = null,
+    string? AccountHierarchy = null
+);
+
 public record PatchUserProfileRequest(
     string? FirstName,
     string? LastName,

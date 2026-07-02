@@ -6,7 +6,7 @@ using VelocityCRM.Core.Users;
 namespace VelocityCRM.Api.Controllers;
 
 [Route("api/users")]
-public class UsersController(IUserRepository users) : ApiControllerBase
+public class UsersController(IUserRepository users, IUserContextRepository contexts) : ApiControllerBase
 {
     private static readonly HashSet<string> ValidRoles    = ["owner", "admin", "manager", "agent"];
     private static readonly HashSet<string> ValidStatuses = ["active", "inactive"];
@@ -77,5 +77,55 @@ public class UsersController(IUserRepository users) : ApiControllerBase
         if (!updated) return NotFound();
 
         return Ok(new { message = "Role updated. The affected user must call /api/auth/reissue to receive a new token." });
+    }
+
+    // ── Context management ───────────────────────────────────────────────────
+
+    // GET /api/users/{id}/contexts
+    [HttpGet("{id:guid}/contexts")]
+    public async Task<IActionResult> ListContexts(Guid id)
+    {
+        var result = await contexts.ListAsync(OrgId, id);
+        return Ok(result);
+    }
+
+    // POST /api/users/{id}/contexts  — admin+ only
+    [HttpPost("{id:guid}/contexts")]
+    [Authorize(Policy = "RequireAdmin")]
+    public async Task<IActionResult> AddContext(Guid id, [FromBody] AddContextRequest req)
+    {
+        if (string.IsNullOrWhiteSpace(req.Name))
+            return BadRequest(new { error = "name is required." });
+
+        if (req.UserType is not "broker" and not "agent")
+            return BadRequest(new { error = "userType must be 'broker' or 'agent'." });
+
+        var newId = await contexts.AddAsync(OrgId, id, req);
+        return newId is null ? NotFound() : CreatedAtAction(nameof(ListContexts), new { id }, new { id = newId });
+    }
+
+    // DELETE /api/users/{id}/contexts/{contextId}  — admin+ only
+    [HttpDelete("{id:guid}/contexts/{contextId:guid}")]
+    [Authorize(Policy = "RequireAdmin")]
+    public async Task<IActionResult> RemoveContext(Guid id, Guid contextId)
+    {
+        var (found, error) = await contexts.RemoveAsync(OrgId, id, contextId);
+        if (!found) return NotFound();
+        if (error is not null) return BadRequest(new { error });
+        return NoContent();
+    }
+
+    // PUT /api/users/{id}/contexts/{contextId}/activate  — self only
+    // Client must call /api/auth/reissue after to get a fresh JWT with updated context claims.
+    [HttpPut("{id:guid}/contexts/{contextId:guid}/activate")]
+    public async Task<IActionResult> ActivateContext(Guid id, Guid contextId)
+    {
+        if (id != AgentId)
+            return Forbid();
+
+        var activated = await contexts.ActivateAsync(OrgId, id, contextId);
+        if (!activated) return NotFound();
+
+        return Ok(new { message = "Context activated. Call /api/auth/reissue to receive a fresh token." });
     }
 }

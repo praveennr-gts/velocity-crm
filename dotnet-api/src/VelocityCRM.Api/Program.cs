@@ -215,6 +215,7 @@ builder.Services.AddScoped<IEmailOutboxRepository, EmailOutboxRepository>();
 builder.Services.AddScoped<IEmailSignatureRepository, EmailSignatureRepository>();
 builder.Services.AddScoped<ITeamRepository, TeamRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IUserContextRepository, UserContextRepository>();
 builder.Services.AddHttpClient<ListingsSearchService>();
 builder.Services.AddScoped<IListingsSearchService, ListingsSearchService>();
 builder.Services.AddScoped<IListingCrmRepository, ListingCrmRepository>();
