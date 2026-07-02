@@ -60,7 +60,7 @@ public class UserContextRepository(DbConnectionFactory db) : IUserContextReposit
 
     public async Task<IEnumerable<UserContext>> ListAsync(Guid orgId, Guid userId)
     {
-        await using var conn = db.Create();
+        using var conn = db.Create();
         var profileId = await conn.QuerySingleOrDefaultAsync<Guid?>(ResolveProfileId, new { UserId = userId, OrgId = orgId });
         if (profileId is null) return [];
 
@@ -69,7 +69,7 @@ public class UserContextRepository(DbConnectionFactory db) : IUserContextReposit
 
     public async Task<Guid?> AddAsync(Guid orgId, Guid userId, AddContextRequest req)
     {
-        await using var conn = db.Create();
+        using var conn = db.Create();
         var profileId = await conn.QuerySingleOrDefaultAsync<Guid?>(ResolveProfileId, new { UserId = userId, OrgId = orgId });
         if (profileId is null) return null;
 
@@ -88,7 +88,7 @@ public class UserContextRepository(DbConnectionFactory db) : IUserContextReposit
 
     public async Task<(bool found, string? error)> RemoveAsync(Guid orgId, Guid userId, Guid contextId)
     {
-        await using var conn = db.Create();
+        using var conn = db.Create();
         var profileId = await conn.QuerySingleOrDefaultAsync<Guid?>(ResolveProfileId, new { UserId = userId, OrgId = orgId });
         if (profileId is null) return (false, null);
 
@@ -111,7 +111,7 @@ public class UserContextRepository(DbConnectionFactory db) : IUserContextReposit
 
     public async Task<bool> ActivateAsync(Guid orgId, Guid userId, Guid contextId)
     {
-        await using var conn = db.Create();
+        using var conn = db.Create();
         var profileId = await conn.QuerySingleOrDefaultAsync<Guid?>(ResolveProfileId, new { UserId = userId, OrgId = orgId });
         if (profileId is null) return false;
 

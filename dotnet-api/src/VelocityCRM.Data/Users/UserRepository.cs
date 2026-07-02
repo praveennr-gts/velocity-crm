@@ -71,7 +71,7 @@ public class UserRepository(DbConnectionFactory db) : IUserRepository
     public async Task<IEnumerable<OrgUser>> ListAsync(
         Guid orgId, string? role, string? status, string? userType, int page, int pageSize)
     {
-        await using var conn = db.Create();
+        using var conn = db.Create();
         return await conn.QueryAsync<OrgUser>(Sql.List, new
         {
             OrgId    = orgId,
@@ -85,14 +85,14 @@ public class UserRepository(DbConnectionFactory db) : IUserRepository
 
     public async Task<OrgUser?> GetAsync(Guid orgId, Guid userId)
     {
-        await using var conn = db.Create();
+        using var conn = db.Create();
         return await conn.QuerySingleOrDefaultAsync<OrgUser>(Sql.Get, new { UserId = userId, OrgId = orgId });
     }
 
     public async Task<bool> UpdateProfileAsync(
         Guid orgId, Guid userId, string? firstName, string? lastName, string? phone, string? agentTitle)
     {
-        await using var conn = db.Create();
+        using var conn = db.Create();
         var rows = await conn.ExecuteAsync(Sql.UpdateProfile, new
         {
             UserId     = userId,
@@ -107,7 +107,7 @@ public class UserRepository(DbConnectionFactory db) : IUserRepository
 
     public async Task<bool> UpdateStatusAsync(Guid orgId, Guid userId, string status)
     {
-        await using var conn = db.Create();
+        using var conn = db.Create();
         var rows = await conn.ExecuteAsync(Sql.UpdateStatus, new
         {
             UserId = userId,
@@ -120,7 +120,7 @@ public class UserRepository(DbConnectionFactory db) : IUserRepository
 
     public async Task<bool> UpdateRoleAsync(Guid orgId, Guid userId, string role)
     {
-        await using var conn = db.Create();
+        using var conn = db.Create();
         var rows = await conn.ExecuteAsync(Sql.UpdateRole, new { UserId = userId, OrgId = orgId, Role = role });
         return rows > 0;
     }
