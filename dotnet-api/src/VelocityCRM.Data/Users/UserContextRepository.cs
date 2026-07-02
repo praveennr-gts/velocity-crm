@@ -1,10 +1,10 @@
 using Dapper;
-using Npgsql;
 using VelocityCRM.Core.Users;
+using VelocityCRM.Data.Common;
 
 namespace VelocityCRM.Data.Users;
 
-public class UserContextRepository(string connectionString) : IUserContextRepository
+public class UserContextRepository(DbConnectionFactory db) : IUserContextRepository
 {
     // Resolves app_user.id → app_users.id (profile mirror) — NULL for legacy users with no credentials bridge.
     private const string ResolveProfileId = """
@@ -60,7 +60,7 @@ public class UserContextRepository(string connectionString) : IUserContextReposi
 
     public async Task<IEnumerable<UserContext>> ListAsync(Guid orgId, Guid userId)
     {
-        await using var conn = new NpgsqlConnection(connectionString);
+        await using var conn = db.Create();
         var profileId = await conn.QuerySingleOrDefaultAsync<Guid?>(ResolveProfileId, new { UserId = userId, OrgId = orgId });
         if (profileId is null) return [];
 
@@ -69,7 +69,7 @@ public class UserContextRepository(string connectionString) : IUserContextReposi
 
     public async Task<Guid?> AddAsync(Guid orgId, Guid userId, AddContextRequest req)
     {
-        await using var conn = new NpgsqlConnection(connectionString);
+        await using var conn = db.Create();
         var profileId = await conn.QuerySingleOrDefaultAsync<Guid?>(ResolveProfileId, new { UserId = userId, OrgId = orgId });
         if (profileId is null) return null;
 
@@ -88,7 +88,7 @@ public class UserContextRepository(string connectionString) : IUserContextReposi
 
     public async Task<(bool found, string? error)> RemoveAsync(Guid orgId, Guid userId, Guid contextId)
     {
-        await using var conn = new NpgsqlConnection(connectionString);
+        await using var conn = db.Create();
         var profileId = await conn.QuerySingleOrDefaultAsync<Guid?>(ResolveProfileId, new { UserId = userId, OrgId = orgId });
         if (profileId is null) return (false, null);
 
@@ -111,7 +111,7 @@ public class UserContextRepository(string connectionString) : IUserContextReposi
 
     public async Task<bool> ActivateAsync(Guid orgId, Guid userId, Guid contextId)
     {
-        await using var conn = new NpgsqlConnection(connectionString);
+        await using var conn = db.Create();
         var profileId = await conn.QuerySingleOrDefaultAsync<Guid?>(ResolveProfileId, new { UserId = userId, OrgId = orgId });
         if (profileId is null) return false;
 
