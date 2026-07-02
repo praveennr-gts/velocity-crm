@@ -19,7 +19,7 @@ ALTER TABLE public.app_user_contexts
     ADD CONSTRAINT chk_app_user_contexts_user_type
         CHECK (user_type IN ('broker', 'agent'));
 
-INSERT INTO public.schema_migrations (version)
-VALUES ('0040_user_type_app_user_contexts');
+INSERT INTO public.schema_migrations (version, description)
+VALUES ('0040_user_type_app_user_contexts', 'Add user_type column to app_user_contexts');
 
 COMMIT;
