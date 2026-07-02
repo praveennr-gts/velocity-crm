@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using VelocityCRM.Api.Common;
 using VelocityCRM.Core.HomepageTemplates;
 
 namespace VelocityCRM.Api.Controllers;
