@@ -90,6 +90,7 @@ const options: NextAuthOptions = {
                     token:                result.token,
                     orgId:                result.user.orgId,
                     role:                 result.user.role,
+                    userType:             result.user.userType ?? "agent",
                     idWebsite:            result.user.idWebsite,
                     idAccountGroup:       result.user.idAccountGroup,
                     idAccount:            result.user.idAccount,
@@ -123,6 +124,7 @@ const options: NextAuthOptions = {
                     : 0;
                 token.orgId               = (user as any).orgId;
                 token.role                = (user as any).role;
+                token.userType            = (user as any).userType ?? "agent";
                 token.idWebsite           = (user as any).idWebsite;
                 token.idAccountGroup      = (user as any).idAccountGroup;
                 token.idAccount           = (user as any).idAccount;
@@ -180,6 +182,7 @@ const options: NextAuthOptions = {
                 accountHierarchy:    claims.account_hierarchy    ?? token.accountHierarchy,
                 platformRole:        claims.platform_role        ?? token.platformRole,
                 permissions:         parsePermissions(claims),
+                userType:            claims.user_type        ?? token.userType,
             };
         },
 
@@ -188,6 +191,7 @@ const options: NextAuthOptions = {
             (session.user as any).token               = token.accessToken;
             (session.user as any).orgId               = token.orgId;
             (session.user as any).role                = token.role;
+            (session.user as any).userType            = token.userType ?? "agent";
             (session.user as any).idWebsite           = token.idWebsite;
             (session.user as any).idAccountGroup      = token.idAccountGroup;
             (session.user as any).idAccount           = token.idAccount;

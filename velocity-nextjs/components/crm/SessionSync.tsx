@@ -23,6 +23,7 @@ export default function SessionSync() {
 				email:       u.email                                   ?? "",
 				orgId:       u.orgId                                   ?? "",
 				role:        u.role                                    ?? "",
+				userType:    u.userType                                ?? "agent",
 				permissions: Array.isArray(u.permissions) ? u.permissions : [],
 				platformRole: u.platformRole                           ?? undefined,
 			});

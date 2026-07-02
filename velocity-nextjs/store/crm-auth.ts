@@ -11,6 +11,7 @@ export interface AuthUser {
 	name: string;
 	email: string;
 	role: string;
+	userType: string;
 	permissions: string[];
 	platformRole?: string;
 	idWebsite?: number;

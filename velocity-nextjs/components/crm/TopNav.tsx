@@ -80,7 +80,7 @@ export default function TopNav() {
   const { data: session } = useSession();
   const su = session?.user as { name?: string; platformRole?: string; role?: string } | undefined;
   const user = storeUser ?? (su ? { name: su.name || '', platformRole: su.platformRole } : null);
-  const isAgent = (su?.role ?? 'owner') === 'agent';
+  const isAgent = useAuth((s) => s.user?.userType === 'agent');
   const queryClient = useQueryClient();
   const brokerageRef = useRef<BrokerageSettingsModalRefHandle>(null);
   const [hovered, setHovered] = useState<string | null>(null);
