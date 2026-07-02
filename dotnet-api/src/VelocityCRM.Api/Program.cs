@@ -34,6 +34,8 @@ using VelocityCRM.Core.Payments;
 using VelocityCRM.Data.Payments;
 using VelocityCRM.Core.AgentWebsite;
 using VelocityCRM.Data.AgentWebsite;
+using VelocityCRM.Core.Users;
+using VelocityCRM.Data.Users;
 
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
@@ -212,6 +214,7 @@ builder.Services.AddScoped<ICampaignRepository, CampaignRepository>();
 builder.Services.AddScoped<IEmailOutboxRepository, EmailOutboxRepository>();
 builder.Services.AddScoped<IEmailSignatureRepository, EmailSignatureRepository>();
 builder.Services.AddScoped<ITeamRepository, TeamRepository>();
+builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddHttpClient<ListingsSearchService>();
 builder.Services.AddScoped<IListingsSearchService, ListingsSearchService>();
 builder.Services.AddScoped<IListingCrmRepository, ListingCrmRepository>();
