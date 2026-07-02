@@ -1,7 +1,7 @@
 # Velocity CRM — Feature Status (what's testable vs. backend-blocked)
 
-**Updated 2026-06-29.** Scope = the Contacts / Sync / Email / Calendar work merged
-from PR #41 (`mike/finishing-sync`) + Permissions module (CLM-19638 epic). Use this to avoid testing things that can't work yet.
+**Updated 2026-07-02.** Scope = the Contacts / Sync / Email / Calendar work merged
+from PR #41 (`mike/finishing-sync`) + Permissions module (CLM-19638 epic) + Website Studio module (CLM-19706 epic). Use this to avoid testing things that can't work yet.
 
 Legend: ✅ done & testable end-to-end · ⏳ frontend done, **blocked on backend** · 🚫 not built / out of scope.
 
@@ -9,7 +9,13 @@ Legend: ✅ done & testable end-to-end · ⏳ frontend done, **blocked on backen
 
 ## ✅ Testable now
 
+- **JWT `user_type` claim** — Every access token now carries `user_type: "broker"|"agent"` (from `app_user_contexts.user_type`, migration 0040). `org_id` is always populated. `/api/auth/me` includes `userType` in the response. Use this for endpoint scoping: broker → by org_id; agent → by org_id + sub. CLM-19766 + CLM-19767 deployed 2026-07-02.
+
 - **Role-based permissions system** — JWT now carries a `permissions: string[]` claim populated from `public.role_permissions`. Frontend uses `useHasPermission(key)` / `hasPermission(key)` (store/crm-auth.ts). .NET protects endpoints with `[RequirePermission("key")]`. Active keys: `manage-mls-action-button` (admin role only). Migrations 0033 (permissions table), 0034 (role_permissions + seed), 0035 (corrective — removed manage-mls-action-button from owner role). MLS coordinator nav gate now uses `useHasPermission()` — no more dual role/permission checks in TopNav.
+
+- **Website Studio — Broker** — All backend endpoints live under `/dotnet-api/api/website-studio/broker/`. Covers: homepage templates, settings, website style/colors, SEO, Google Analytics, Google Maps, domain/SSL, carousel (slides CRUD + activate/deactivate/reorder + display options + auto-activate + feed check + video locations/slides), navigation, custom pages, testimonials, press, homepage designer (style-section, footer, address), setup-status, publish flow. CLM-19713–19718 deployed. FE endpoint wiring documented in CLM-19765.
+
+- **Website Studio — Agent Website** — All backend endpoints live under `/dotnet-api/api/agent-website/`. Covers: config, activation, plan (Stripe subscription status), homepage templates (CRUD + activate), carousel (same shape as broker), publish flow. Stripe subscriptions/checkout/portal/webhook/payment-methods under `/dotnet-api/api/stripe/`. CLM-19718 deployed.
 
 - **Contact two-way sync** — pull from Google, import, link/dedupe, push new CRM
   contacts to Google, **field edits both directions** (incl. address / birthday /

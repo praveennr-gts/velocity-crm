@@ -199,19 +199,32 @@ All four tables use `listing_id TEXT` as the foreign key — the ES `_id` string
    Authorization: Bearer <token>
 
 4. .NET validates JWT:
-   - Algorithm:    HS256
-   - Secret:       shared with Fastify (env Jwt__Secret)
-   - Issuer:       "velocity-crm"
-   - Audience:     "velocity-crm"
-   - Sub claim:    agentId (Guid)
-   - org_id claim: orgId (Guid)
-   - permissions:  string[] — kebab-case permission keys for the user's role
-                   (e.g. ["manage-mls-action-button"]) — loaded from
-                   role_permissions JOIN permissions on every login/refresh
+   - Algorithm:        HS256
+   - Secret:           shared with Fastify (env Jwt__Secret)
+   - Issuer:           "velocity-crm"
+   - Audience:         "velocity-crm"
+   - sub claim:        appUser UUID (Guid)
+   - org_id claim:     org UUID — always present; for agents = their broker's org; for standalone BWS agents = GTS root org (idWebsite=815)
+   - user_type claim:  "broker" | "agent" — from app_user_contexts.user_type for the active default context (migration 0040 / CLM-19766)
+   - role claim:       owner | admin | manager | agent
+   - permissions:      string[] — kebab-case permission keys for the user's role
+                       (e.g. ["manage-mls-action-button"]) — loaded from
+                       role_permissions JOIN permissions on every login/refresh
 
 5. 401 from any backend → Zustand logout() → redirect to /login
-   No silent refresh. Token lifetime: 7 days.
+   Access token lifetime: 15 min. Refresh token: 30 days (POST /dotnet-api/api/auth/refresh).
 ```
+
+### user_type — endpoint scope dispatch
+
+With both `user_type` and `org_id` always in the JWT, endpoint scope logic is:
+
+```
+user_type == "broker"  →  scope by org_id only        (data for the whole brokerage)
+user_type == "agent"   →  scope by org_id + sub claim  (data for this agent only)
+```
+
+Never infer user type from claim presence or org_id value — always read `user_type` directly.
 
 ### Permission checks (frontend)
 
@@ -252,7 +265,6 @@ Fastify's dev middleware accepts these as a substitute for JWT.
 **.NET in Production ignores these headers** — JWT required.
 
 ### Known risks to be aware of
-- No token refresh mechanism — sessions expire after 7 days silently
 - Swagger UI is publicly accessible at `/swagger` on .NET (no auth gate)
 - nginx does not strip `X-Dev-*` headers before forwarding to .NET
 
@@ -336,6 +348,9 @@ Do NOT use raw `DateTime` for date-only fields — use `DateOnly`.
 | Social publishing | **Fastify** | `social_posts`, `social_accounts` | BullMQ async jobs |
 | Sync (Google/Outlook) | **Fastify** | `dismissed_provider_contacts` | Complex stateful flow |
 | Portfolio (saved listings) | **Portfolio API** (port 3001) | separate `portfolio` DB | `vPortfolioApi` client |
+| **Website Studio (broker)** | **.NET** | MSSQL legacy + PostgreSQL `website_studio.*` | `/dotnet-api/api/website-studio/broker/` — homepage templates, settings, style, SEO, domain, carousel, navigation, custom pages, testimonials, press, footer, publish |
+| **Agent Website** | **.NET** | MSSQL legacy + PostgreSQL `website_studio.*` | `/dotnet-api/api/agent-website/` — config, activation, plan, templates, carousel, publish |
+| **Stripe / Payments** | **.NET** | Stripe API (external) | `/dotnet-api/api/stripe/` — subscriptions, checkout, portal, payment methods |
 
 ### Soft-delete pattern (contacts + people)
 
@@ -573,6 +588,47 @@ FE hook:          useHasPermission(key)  →  store/crm-auth.ts
 FE util:          hasPermission(key)     →  store/crm-auth.ts (outside React)
 .NET attr:        [RequirePermission("key")]
 
+── Website Studio — Broker (/dotnet-api/api/website-studio/broker/) ───
+Templates:        GET/POST/PUT/DELETE /homepage-templates[/:id]   → .NET  + POST /:id/activate
+Settings:         GET/PUT  /settings, /style, /seo                → .NET
+Google:           GET/PUT  /google-analytics, /google-maps        → .NET
+Domain/SSL:       GET/PUT  /domain, /ssl                          → .NET
+Carousel:         GET/POST /carousel/slides[?type=]               → .NET  returns {Slides, DisplayOption}
+Carousel CRUD:    GET/PUT/DELETE /carousel/slides/:slideId        → .NET  slideId is UUID
+Carousel ctrl:    PUT /carousel/slides/activate|deactivate|order  → .NET
+Display opt:      GET/PUT  /carousel/display                      → .NET
+Auto-activate:    GET + PUT /carousel/auto-activate/enable|disable → .NET
+Feed:             GET/PUT  /carousel/new-listings                  → .NET
+                  POST /carousel/check-feed                        → .NET
+Videos:           GET /carousel/video-locations, /carousel/video-slides → .NET
+Navigation:       GET/PUT  /navigation                            → .NET
+Custom pages:     GET/POST/PUT/DELETE /custom-pages[/:id]         → .NET
+Testimonials:     GET/POST/PUT/DELETE /testimonials[/:id]         → .NET
+Press:            GET/POST/PUT/DELETE /press[/:id]                → .NET
+Homepage design:  GET/PUT  /style-section, /footer, /address      → .NET
+Setup:            GET /setup-status                               → .NET
+Publish:          POST /publish · GET /publish/status             → .NET
+
+── Website Studio — Agent (/dotnet-api/api/agent-website/) ────────────
+Config:           GET /config                                      → .NET  (id_app_user + id_agent)
+Activation:       GET/POST/DELETE /activation                      → .NET
+Plan:             GET /plan                                        → .NET  (Stripe subscription status)
+Templates:        GET/POST/PUT/DELETE /templates[/:templateId]    → .NET
+                  POST /templates/:templateId/activate
+Publish:          GET /publish/status · POST /publish             → .NET
+Carousel:         same shape as broker carousel — all under /carousel/ → .NET
+
+── Stripe (/dotnet-api/api/stripe/) ───────────────────────────────────
+Customer:         POST /create-customer                            → .NET
+Subscriptions:    GET /subscription · GET /subscriptions          → .NET
+Checkout:         POST /checkout · POST /portal                   → .NET  (hosted Stripe pages)
+Webhook:          POST /webhook                                    → .NET  (raw body required)
+Products/prices:  GET /products · GET /prices                     → .NET
+Payment methods:  GET /payment-methods                            → .NET
+                  PUT /payment-methods/default · DELETE /payment-methods/:id
+Cancel/resume:    POST /subscription/cancel · POST /subscription/resume → .NET
+Invoices:         GET /subscription/invoices                      → .NET
+
 ── Infrastructure ─────────────────────────────────────────────────────
 Staging server:   172.18.56.46
 .NET port:        5100 (prod) / 5225 (local dev)
@@ -583,5 +639,6 @@ ES host:          aws-smes-affinity-prod.gabriels.net (server-side only, not rea
 
 ---
 
-*Last updated: 2026-06-29 — Jeya*
-*Changes: Permissions system added — JWT now includes `permissions: string[]` claim; `public.permissions` + `public.role_permissions` tables (migrations 0033–0035); `useHasPermission()` / `hasPermission()` FE helpers; `[RequirePermission]` .NET attribute; manage-mls-action-button seeded to admin only (owner excluded by migration 0035 corrective fix).*
+*Last updated: 2026-07-02 — Jeya*
+*Changes (2026-07-02): JWT now includes `user_type: "broker"|"agent"` claim (migration 0040 — app_user_contexts.user_type; CLM-19766 + CLM-19767). `org_id` always populated. `/api/auth/me` exposes `userType`. Endpoint scope rule: broker → org_id only; agent → org_id + sub. Website Studio (broker + agent) + Stripe endpoints added to Quick Reference Card and Data Ownership table.*
+*Changes (2026-06-29): Permissions system added — JWT now includes `permissions: string[]` claim; `public.permissions` + `public.role_permissions` tables (migrations 0033–0035); `useHasPermission()` / `hasPermission()` FE helpers; `[RequirePermission]` .NET attribute; manage-mls-action-button seeded to admin only (owner excluded by migration 0035 corrective fix).*
