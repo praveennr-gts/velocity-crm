@@ -245,6 +245,61 @@ export const vDotnetApi = {
     dotnetFetch("/api/email/signature", { method: "PUT", body: JSON.stringify({ signature }) }) as Promise<null>,
 };
 
+// ── User management (CLM-19650 — page for the CLM-19648 endpoints) ──────────
+// Admin-facing org-user directory. All calls hit the .NET API and are JWT-gated
+// via dotnetFetch. List/get are any-authenticated; status/role mutations enforce
+// the RequireAdmin policy (owner|admin) server-side. GET /api/users returns a
+// bare OrgUser[] (no total-count envelope), so page/pageSize are the only paging
+// controls — "there may be more" is inferred from a full-length page.
+export type UserRole   = "owner" | "admin" | "manager" | "agent";
+export type UserStatus = "active" | "inactive";
+export type UserType   = "broker" | "agent";
+
+export interface OrgUser {
+  id:              string;
+  orgId:           string;
+  firstName:       string | null;
+  lastName:        string | null;
+  email:           string | null;
+  phone:           string | null;
+  agentTitle:      string | null;
+  profileImageUrl: string | null;
+  role:            UserRole;
+  status:          UserStatus;
+  userType:        UserType;
+  crmEnabled:      boolean;
+  createdAt:       string;
+  deletedAt:       string | null;
+}
+
+export interface UserListParams { role?: UserRole; status?: UserStatus; userType?: UserType; page?: number; pageSize?: number; }
+export interface UserProfilePatch { firstName?: string | null; lastName?: string | null; phone?: string | null; agentTitle?: string | null; }
+
+export const vUsersApi = {
+  list: (params: UserListParams = {}) => {
+    const qs = new URLSearchParams();
+    if (params.role)             qs.set("role",     params.role);
+    if (params.status)           qs.set("status",   params.status);
+    if (params.userType)         qs.set("userType", params.userType);
+    if (params.page     !== undefined) qs.set("page",     String(params.page));
+    if (params.pageSize !== undefined) qs.set("pageSize", String(params.pageSize));
+    return dotnetFetch(`/api/users${qs.toString() ? "?" + qs.toString() : ""}`) as Promise<OrgUser[]>;
+  },
+  get: (id: string) =>
+    dotnetFetch(`/api/users/${encodeURIComponent(id)}`) as Promise<OrgUser>,
+  updateProfile: (id: string, patch: UserProfilePatch) =>
+    dotnetFetch(`/api/users/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }) as Promise<null>,
+  updateStatus: (id: string, status: UserStatus) =>
+    dotnetFetch(`/api/users/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) }) as Promise<null>,
+  updateRole: (id: string, role: UserRole) =>
+    dotnetFetch(`/api/users/${encodeURIComponent(id)}/role`, { method: "PATCH", body: JSON.stringify({ role }) }) as Promise<{ message: string }>,
+  // Admin-only: email an activation invite to an existing (e.g. BWS self-registered)
+  // user so they can set a password and activate. targetAgentId is the app_user id
+  // — the same value as OrgUser.id. Returns the invite link for manual sharing.
+  invite: (targetAgentId: string) =>
+    dotnetFetch("/api/auth/invite", { method: "POST", body: JSON.stringify({ targetAgentId }) }) as Promise<{ invite_link: string; expires_at: string }>,
+};
+
 // ── Field mappers ─────────────────────────────────────────────────────
 interface ApiContact { displayAs?: string; addedDate?: string; createdAt?: string; tagLabels?: string[]; groupLabels?: string[]; [k: string]: unknown }
 function contactFromApi(c: ApiContact | null): unknown {

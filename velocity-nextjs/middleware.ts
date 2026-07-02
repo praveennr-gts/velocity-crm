@@ -36,6 +36,15 @@ const AGENT_BLOCKED: string[] = [
     "/company",
 ];
 
+// Routes restricted to org admins (roles owner/admin). Mirrors the .NET
+// "RequireAdmin" policy that guards the underlying user-management mutations,
+// so managers/agents are redirected before the page renders. Migrate to a
+// PERMISSION_ROUTES entry (e.g. "manage-users") once that key is seeded.
+const ADMIN_ROLES = ["owner", "admin"];
+const ADMIN_ONLY: string[] = [
+    "/usermanagement",
+];
+
 export async function middleware(req: NextRequest) {
     const { pathname } = req.nextUrl;
     const lower = pathname.toLowerCase();
@@ -75,6 +84,11 @@ export async function middleware(req: NextRequest) {
         return NextResponse.redirect(new URL("/access-denied", req.url));
     }
 
+    // 4b. Admin-only routes — restrict to owner/admin (mirrors RequireAdmin).
+    if (ADMIN_ONLY.some(p => pathname.startsWith(p)) && !ADMIN_ROLES.includes(role ?? "")) {
+        return NextResponse.redirect(new URL("/access-denied", req.url));
+    }
+
     // 5. Permission-gated routes — check JWT permissions array.
     for (const { prefix, permission } of PERMISSION_ROUTES) {
         if (pathname.startsWith(prefix) && !permissions.includes(permission)) {
@@ -109,6 +123,7 @@ export const config = {
         "/enterlisting/:path*",
         "/inactivelistingmanager/:path*",
         "/mlsdashboard/:path*",
+        "/usermanagement/:path*",
         "/myaccount/:path*",
         "/help/:path*",
         "/supportservice/:path*",
