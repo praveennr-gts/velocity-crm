@@ -142,6 +142,8 @@ export interface ModalSaveFooterProps {
 	onSave?: () => void;
 	isLoading?: boolean;
 	isDisabled?: boolean;
+	/** Fill the active button with the primary colour (purple); muted while disabled. */
+	accent?: boolean;
 }
 
 const SAVE_BTN =
@@ -152,8 +154,17 @@ const SAVE_BTN =
 	"disabled:cursor-not-allowed disabled:!bg-[#f0f0f4] disabled:!border-[var(--border)] disabled:!text-[#c8ccd4] " +
 	"data-[disabled=true]:cursor-not-allowed data-[disabled=true]:!bg-[#f0f0f4] data-[disabled=true]:!border-[var(--border)] data-[disabled=true]:!text-[#c8ccd4]";
 
+// Filled-primary variant: the active button is purple; muted/disabled until enabled.
+const SAVE_BTN_ACCENT =
+	"h-[34px] min-w-[96px] px-7 rounded-[var(--radius-button)] border border-[var(--primary)] " +
+	"bg-[var(--primary)] text-white text-[11px] font-semibold uppercase tracking-[.04em] transition-colors " +
+	"hover:!bg-[var(--primary-hover)] hover:!border-[var(--primary-hover)] " +
+	"data-[hover=true]:!bg-[var(--primary-hover)] data-[hover=true]:!border-[var(--primary-hover)] " +
+	"disabled:cursor-not-allowed disabled:!bg-[#f0f0f4] disabled:!border-[var(--border)] disabled:!text-[#c8ccd4] " +
+	"data-[disabled=true]:cursor-not-allowed data-[disabled=true]:!opacity-100 data-[disabled=true]:!bg-[#f0f0f4] data-[disabled=true]:!border-[var(--border)] data-[disabled=true]:!text-[#c8ccd4]";
+
 export function ModalSaveFooter({
-	label = "Save", formId, onSave, isLoading, isDisabled 
+	label = "Save", formId, onSave, isLoading, isDisabled, accent
 }: ModalSaveFooterProps) {
 	return (
 		<ModalFooter className="bg-[var(--modal-footer)] border-t border-[var(--border)] justify-center px-6 py-[14px]">
@@ -163,7 +174,7 @@ export function ModalSaveFooter({
 				form={formId}
 				onPress={formId ? undefined : onSave}
 				isDisabled={isDisabled}
-				className={SAVE_BTN}
+				className={accent ? SAVE_BTN_ACCENT : SAVE_BTN}
 			>
 				{label}
 			</Button>

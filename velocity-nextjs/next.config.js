@@ -1,3 +1,19 @@
+// Fail loud at startup on missing required server env vars. Without this a missing
+// value fails silently downstream — e.g. the MLS Integration page needs
+// ADMIN_API_ENDPOINT to reach the legacy Admin API; if it's unset the proxy routes
+// return opaque 500s and the page just shows "No records found". See .env.example.
+const REQUIRED_ENV = ["ADMIN_API_ENDPOINT", "VELOCITY_API_ENDPOINT", "NEXTAUTH_SECRET"];
+const missingEnv = REQUIRED_ENV.filter((key) => !process.env[key]);
+if (missingEnv.length > 0) {
+    console.error(
+        `\n✖  velocity-nextjs: missing required env var(s): ${missingEnv.join(", ")}.\n` +
+        "   MLS Integration data needs ADMIN_API_ENDPOINT; auth needs NEXTAUTH_SECRET.\n" +
+        "   Copy velocity-nextjs/.env.example to .env.local and fill these in.\n"
+    );
+    // Fail the process rather than start silently broken — a bad deploy should not boot.
+    process.exit(1);
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
     eslint: { ignoreDuringBuilds: true },

@@ -60,6 +60,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 	const [mlsId, setMlsId] = useState(0);
 	const [filteredOptions, setFilteredOptions] = useState([]);
 	const [hasSearchData, setNoSearchData] = useState(false);
+	const [isSearching, setIsSearching] = useState(false);
 
 	const [addNewMLSModal, setAddNewMLSModal] = useState(0);
 	const [isAddNewMLSOpen, setIsAddNewMLSModal] = useState(false);
@@ -98,6 +99,11 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 			clearTimeout(debounceTimer);
 		};
 	}, [searchValue]);
+
+	// Clear the search loader as soon as results (or the "nothing found" flag) update.
+	useEffect(() => {
+		setIsSearching(false);
+	}, [filteredOptions, hasSearchData]);
 
 	const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
 		const {
@@ -155,6 +161,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 
 	const handleInputChange = (value: any) => {
 		setSearchValue(value);
+		setIsSearching(Boolean(value));
 	};
 
 	const searchMLS = async (searchValue: any) => {
@@ -413,7 +420,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 
 								<ModalBody className="bg-[var(--modal-body)] min-h-0 flex-1 overflow-y-auto px-6 py-5">
 									<div>
-										<div className="flex text-[11px] text-[#58585a] mb-[15px]">
+										<div className="flex text-11 text-crm-text mb-[15px]">
 											Multiple Listing Services nationwide are integrated with Velocity, consistently updating listings and information. Search to find your MLS and select to add it as a data source for your website.
 										</div>
 										<div className="mb-[15px]">
@@ -423,40 +430,40 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 												classNames={{
 													base: "border-[var(--border)]",
 													input: [
-														"bg-[#fff]",
-														"rounded-[6px]",
-														"text-[#555]",
-														"group-data-[has-value=true]:text-[#555]",
+														"bg-white",
+														"rounded-md",
+														"text-crm-text",
+														"group-data-[has-value=true]:text-crm-text",
 														"font-normal",
-														"text-[13px]",
+														"text-13",
 														"placeholder:text-[var(--placeholder)]",
 														"placeholder:font-normal",
-														"placeholder:text-[13px]",
-														"data-[focus=true]:bg-[#fff]"
+														"placeholder:text-13",
+														"data-[focus=true]:bg-white"
 													],
-													innerWrapper: "bg-[#fff] rounded-[6px]",
+													innerWrapper: "bg-white rounded-md",
 													inputWrapper: [
 														"w-full",
 														"h-[37px]",
 														"min-h-[37px]",
 														"border-[var(--border)]",
-														"bg-[#fff]",
-														"hover:bg-[#fff]",
-														"data-[focus=true]:bg-[#fff]",
+														"bg-white",
+														"hover:bg-white",
+														"data-[focus=true]:bg-white",
 														"data-[focus=true]:border-[var(--primary)]",
-														"group-data-[focus=true]:bg-[#fff]",
-														"data-[hover=true]:bg-[#fff]",
-														"rounded-[6px]",
+														"group-data-[focus=true]:bg-white",
+														"data-[hover=true]:bg-white",
+														"rounded-md",
 														"border border-solid",
 														"px-2"
 													]
 												}}
 												startContent={<FontAwesomeIcon icon={faSearch} style={{
-													fontSize: "12px", color: "#b2b2b2", fontWeight: "400"
+													fontSize: "12px", color: "#94a3b8", fontWeight: "400"
 												}}/>}
 												endContent={selectedMlsName ? <FontAwesomeIcon onClick={() => setSelectedMlsName("") } icon={faRemove} style={{
-													fontSize: "12px", color: "#000", fontWeight: "600", cursor: "pointer"
-												}}/> : ""}
+													fontSize: "12px", color: "#1e293b", fontWeight: "600", cursor: "pointer"
+												}}/> : isSearching ? <span className="inline-block w-3.5 h-3.5 border-2 border-crm-border border-t-crm-primary rounded-full animate-spin" /> : ""}
 												value={searchValue || selectedMlsName}
 												onValueChange={handleInputChange}
 												aria-label="Search MLS"
@@ -464,12 +471,12 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 											{filteredOptions.length > 0 &&
 												<div className="relative z-10">
 													<ul
-														className="absolute border border-solid border-[var(--border)] bg-[#fff] w-full max-h-[215px] overflow-y-auto"
+														className="border border-solid border-[var(--border)] bg-white w-full max-h-[215px] overflow-y-auto rounded-md mt-1"
 													>
 														{filteredOptions.map((option: any) => (
 															<li
 																key={option.IdMls}
-																className="border border-solid border-[var(--border)] cursor-pointer py-0 px-[10px] text-[13px] text-[#555] leading-7"
+																className="border-b border-solid border-[var(--border)] last:border-b-0 cursor-pointer py-1.5 px-[10px] text-13 text-crm-text leading-7 hover:bg-crm-header"
 																onClick={() => handleSelectOption(option)}
 															>
 																{option.Name}
@@ -480,18 +487,18 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 											}
 											{ hasSearchData && (
 												<div className="relative z-10">
-													<ul className="absolute border border-solid border-[var(--border)] bg-[#fff] w-full max-h-[215px] overflow-y-auto">
+													<ul className="border border-solid border-[var(--border)] bg-white w-full max-h-[215px] overflow-y-auto rounded-md mt-1">
 														<li
 															key="No Records"
-															className="border border-solid border-[var(--border)] cursor-pointer py-0 px-[10px] text-[13px] text-[#555] leading-7"
+															className="border-b border-solid border-[var(--border)] last:border-b-0 cursor-pointer py-1.5 px-[10px] text-13 text-crm-text leading-7 hover:bg-crm-header"
 															onClick={ () => setNoSearchData(false) }
 														>Nothing found</li>
 													</ul>
 												</div>
 											)}
 										</div>
-										<div className="flex text-[11px] text-[#58585a] mb-[15px]">Can&apos;t Find Your MLS? Click <a 
-											className="text-[#000c5b] cursor-pointer font-semibold mx-[3px]"
+										<div className="flex text-11 text-crm-text mb-[15px]">Can&apos;t Find Your MLS? Click <a
+											className="text-crm-primary cursor-pointer font-semibold mx-[3px]"
 											onClick={() => {
 												setAddNewMLSModal(prev => prev + 1);
 												setIsAddMLSModal(false);
@@ -499,7 +506,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 									</div>
 								</ModalBody>
 
-								<ModalSaveFooter formId="addMlsForm" isDisabled={loaderIcon} label="Save" />
+								<ModalSaveFooter formId="addMlsForm" isDisabled={loaderIcon || !selectedMlsName} label="Save" accent />
 							</form>
 						</>
 					)}
@@ -533,7 +540,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 										<div>
 											<div className="grid grid-cols-12 mb-[20px]">
 												<div className="col-span-12 lg:col-span-4 pl-0">
-													<label className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">* Name</label>
+													<label className="text-crm-text mt-[10px] mb-[10px] text-11 inline-block">* Name</label>
 													<div className="flex">
 														<input 
 															type="text"
@@ -544,10 +551,10 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 															className={MODAL_INPUT}
 														/>
 													</div>
-													{errors.name && <p className="text-red-500 text-[10px]">{errors.name}</p>}
+													{errors.name && <p className="text-red-500 text-10">{errors.name}</p>}
 												</div>
 												<div className="col-span-12 lg:col-span-4 pl-6">
-													<label className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">* Phone</label>
+													<label className="text-crm-text mt-[10px] mb-[10px] text-11 inline-block">* Phone</label>
 													<div className="flex">
 														<input
 															type="text"
@@ -558,10 +565,10 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 															className={MODAL_INPUT}
 														/>
 													</div>
-													{errors.phone && <p className="text-red-500 text-[10px]">{errors.phone}</p>}
+													{errors.phone && <p className="text-red-500 text-10">{errors.phone}</p>}
 												</div>
 												<div className="col-span-12 lg:col-span-4 pl-6">
-													<label className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">* Email</label>
+													<label className="text-crm-text mt-[10px] mb-[10px] text-11 inline-block">* Email</label>
 													<div className="flex">
 														<input
 															id="text"
@@ -571,10 +578,10 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 															className={MODAL_INPUT}
 														/>
 													</div>
-													{errors.email && <p className="text-red-500 text-[10px]">{errors.email}</p>}
+													{errors.email && <p className="text-red-500 text-10">{errors.email}</p>}
 												</div>
 												<div className="col-span-12 lg:col-span-4 pl-0">
-													<label className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">* MLS Name</label>
+													<label className="text-crm-text mt-[10px] mb-[10px] text-11 inline-block">* MLS Name</label>
 													<div className="flex">
 														<input
 															type="text"
@@ -585,10 +592,10 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 															className={MODAL_INPUT}
 														/>
 													</div>
-													{errors.mlsName && <p className="text-red-500 text-[10px]">{errors.mlsName}</p>}
+													{errors.mlsName && <p className="text-red-500 text-10">{errors.mlsName}</p>}
 												</div>
 												<div className="col-span-12 lg:col-span-4 pl-6">
-													<label className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">* MLS General Service Area</label>
+													<label className="text-crm-text mt-[10px] mb-[10px] text-11 inline-block">* MLS General Service Area</label>
 													<div className="flex">
 														<input
 															type="text"
@@ -599,10 +606,10 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 															className={MODAL_INPUT}
 														/>
 													</div>
-													{errors.serviceName && <p className="text-red-500 text-[10px]">{errors.serviceName}</p>}
+													{errors.serviceName && <p className="text-red-500 text-10">{errors.serviceName}</p>}
 												</div>
 												<div className="col-span-12 lg:col-span-4 pl-6">
-													<label className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">* Are You Currently a Member?</label>
+													<label className="text-crm-text mt-[10px] mb-[10px] text-11 inline-block">* Are You Currently a Member?</label>
 													<div className="flex">
 														<select
 															id="isMember"
@@ -617,7 +624,7 @@ const AddMLSModal = forwardRef<AddMlsModalRefHandle, ModalProps>(({
 													</div>
 												</div>
 												<div className="col-span-12 pl-0">
-													<label className="text-[#58585a] mt-[10px] mb-[10px] text-[11px] inline-block">Additional Information</label>
+													<label className="text-crm-text mt-[10px] mb-[10px] text-11 inline-block">Additional Information</label>
 													<div className="flex">
 														<textarea
 															id="addtlnInfo"

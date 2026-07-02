@@ -1,23 +1,8 @@
 "use client";
 
-import React, { 
+import React, {
 	useEffect, useRef, useState
 } from "react";
-
-import {
-	Table,
-	TableHeader,
-	TableColumn,
-	TableBody,
-	TableRow,
-	TableCell,
-	Button
-} from "@nextui-org/react";
-
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {
-	faSpinner, faClose
-} from "@fortawesome/free-solid-svg-icons";
 
 import {
 	LastUpdatedInfo, MlsOffice
@@ -25,8 +10,25 @@ import {
 
 import { formatDateTime } from "@/src/utils/client-side";
 
+import { TXT, TXTSUB, TXTNAME, COL_PAD } from "@/lib/crm/constants";
+import { Ic } from "@/components/crm/Ic";
+
 import AddMlsOfficeModal, { AddMlsOfficeModalRefHandle } from "../modals/addMLSOffice";
 import DeleteOfficeModal, { DeleteOfficeModalRefHandle } from "../modals/deleteOffice";
+
+const BC = "#d5d9e2";
+const TH: React.CSSProperties = {
+	textAlign: "left", padding: `12px ${COL_PAD}px`,
+	fontSize: 11, fontWeight: 600, color: TXTSUB,
+	textTransform: "uppercase", letterSpacing: .5,
+	background: "#eef1f6", position: "sticky", top: 0, zIndex: 10,
+	boxShadow: `inset 0 -1px 0 ${BC}`
+};
+const TD: React.CSSProperties = {
+	padding: `12.5px ${COL_PAD}px`,
+	fontSize: 13, color: TXT,
+	boxShadow: "inset 0 -1px 0 #e5e7eb"
+};
 
 export default function TableView ({
 	curIdWebsite,
@@ -115,8 +117,8 @@ export default function TableView ({
 	const handleSortChange = (descriptor: any) => {
 		setSortDescriptor(descriptor);
 
-		const { 
-			column, direction 
+		const {
+			column, direction
 		} = descriptor;
 		const sortOrder = direction === "descending" ? "desc" : "asc";
 
@@ -173,31 +175,30 @@ export default function TableView ({
 		switch (columnKey) {
 			case "officeId":
 				return (
-					<div className="text-[#58585a] pl-[10px]">{data.officeId}</div>
+					<span style={{ color: TXTNAME, fontWeight: 600 }}>{data.officeId}</span>
 				);
 			case "officeName":
 				return (
-					<div className="text-[#58585a]">{data.officeName}</div>
+					<span style={{ color: TXT }}>{data.officeName}</span>
 				);
 			case "officeAddress":
 				return (
-					<div className="text-[#58585a]">{fullAddress}</div>
+					<span style={{ color: TXT }}>{fullAddress}</span>
 				);
 			case "Actions":
 				return (
 					<>
 						{ !isMlsCoOrdinator && (
-							<div className="flex">
-								<div className="mr-2">
-									<Button color="default" radius="none"
-										onPress={() => {
-											deleteOfficeRef.current?.open(data);
-										}}
-										className="bg-[#ccc] p-[5px] rounded-sm min-w-92 h-[20px] w-[20px] hover:bg-[#000c57]"
-									>
-										<FontAwesomeIcon icon={faClose} color="#fff" size="sm"  />
-									</Button>
-								</div>
+							<div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+								<button
+									className="aicon aicon-danger"
+									title="Delete"
+									onClick={() => {
+										deleteOfficeRef.current?.open(data);
+									}}
+								>
+									<Ic name="Trash" size={14} />
+								</button>
 							</div>
 						)}
 					</>
@@ -208,81 +209,134 @@ export default function TableView ({
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
+	// Sort caret in the header — active column gets the primary tint and flips
+	// orientation for asc/desc. Clicking a sortable header toggles direction
+	// and re-fetches via handleSortChange (same descriptor shape as before).
+	const renderSortCaret = (col: any) => {
+		if (!col.orderable) {
+			return null;
+		}
+		const active = sortDescriptor.column === col.name;
+		const asc = active && sortDescriptor.direction === "ascending";
+		return (
+			<Ic
+				name="ChevronDown"
+				size={12}
+				style={{
+					marginLeft: 4,
+					color: active ? "#5a52e0" : TXTSUB,
+					opacity: active ? 1 : .45,
+					transform: asc ? "rotate(180deg)" : "none",
+					transition: "transform .15s"
+				}}
+			/>
+		);
+	};
+
+	const onHeaderSort = (col: any) => {
+		if (!col.orderable) {
+			return;
+		}
+		const direction = sortDescriptor.column === col.name
+			? (sortDescriptor.direction === "ascending" ? "descending" : "ascending")
+			: "ascending";
+		handleSortChange({
+			column: col.name,
+			direction
+		});
+	};
+
 	return (
-		<section>
-			<div className="flex justify-between items-center mt-[22px] pb-[19px] pl-[10px] pr-[18px] leading-4">
+		<section style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+			<div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", padding: "14px 16px", borderBottom: `1px solid ${BC}`, flexShrink: 0 }}>
 				<div>
-					<div className="text-[#000c5b] text-[13px] font-bold">{selectedMlsName}</div>
+					<div style={{ fontSize: 11, fontWeight: 600, color: TXTSUB, textTransform: "uppercase", letterSpacing: .5 }}>{selectedMlsName || "Offices"}{mlsOfficeData.length > 0 && (<span style={{ fontSize: 10, fontWeight: 600, color: TXTSUB, background: "#eef1f6", borderRadius: 10, padding: "1px 7px", marginLeft: 8, textTransform: "none", letterSpacing: 0, display: "inline-block", verticalAlign: "middle" }}>{mlsOfficeData.length}</span>)}</div>
 					{lastUpdatedBy !== null && (
-						<div className="text-[#aaa] text-[11px] font-normal capitalize">Last Updated: {lastUpdatedBy?.name} 
+						<div style={{ fontSize: 11, color: TXTSUB, textTransform: "capitalize", marginTop: 3 }}>Last Updated: {lastUpdatedBy?.name}
 							{lastUpdatedBy?.date ? formatDateTime(lastUpdatedBy?.date) : ""}
 						</div>
-					)}                    
+					)}
 				</div>
 				{ !isMlsCoOrdinator && (
-					<div className="flex items-end">
-						<Button color="default" radius="sm"
-							onPress={() => {
-								addMlsOfficeRef.current?.open(selectedMlsId);
-							}}
-							className="flex justify-around content-around uppercase font-bold text-white text-[10px] bg-[#91a1c1] pt-[7px] pr-0 pb-[8px] pl-0 rounded-sm min-w-[100px] h-[30px] cursor-pointer"
-						>
-							Add Office <span className="text-[16px] ">+</span>
-						</Button>
-					</div>
+					<button
+						className="vbtn on vbtn-add"
+						title="Add Office"
+						onClick={() => {
+							addMlsOfficeRef.current?.open(selectedMlsId);
+						}}
+					>
+						<Ic name="Plus" size={15} />
+					</button>
 				)}
 			</div>
 
-			<Table
-				isStriped
-				removeWrapper
-				aria-label="MLS Office Table"
-				shadow="none"
-				radius={"none"}
-				classNames={{
-					wrapper: "p-0",
-					th: "bg-[#e8e8e8] text-[#8d8d8d] text-[11px] font-bold rounded-none data-[hover=true]:text-[#8d8d8d] p-0 first:rounded-none last:rounded-none",
-					thead: "rounded-none h-[34px]",
-					td: "text-[11px] p-0",
-					tr:  `
-						data-[first=true]:bg-[#f6f8fb]
-						data-[odd=true]:bg-[#ffffff]
-						data-[middle=true]:bg-[#f6f8fb]
-						data-[last=true]:bg-[#f6f8fb]
-						h-[34px]
-					`,
-					sortIcon: "opacity-100"
-				}}
-				sortDescriptor={sortDescriptor}
-				onSortChange={handleSortChange}
-			>
-				<TableHeader columns={columns}>
-					{column => <TableColumn
-						key={column.name}
-						align={column.name === "DataStatus" ? "center" : "start"} 
-						className={column.name === "officeId" ? "p-3" : ""}
-						allowsSorting={column.orderable}
-						style={{width:`${column.width}`}}
-					>
-						{column.label}
-					</TableColumn>}
-				</TableHeader>
-				<TableBody
-					isLoading={isLoading}
-					loadingContent={<>
-						<span><FontAwesomeIcon icon={faSpinner} color="#707070" className="animate-spin text-[25px] mr-[4px]" /></span>
-						<span className="text-xs text-[#707070]">Loading...</span>
-					</>}					
-					items={rows}
-					emptyContent={<div className="text-[11px] text-[#58585a]">No records found.</div>}
-				>
-					{item => (
-						<TableRow key={item.key}>
-							{columnKey => (<TableCell>{renderCell(item, columnKey)}</TableCell>)}
-						</TableRow>
-					)}
-				</TableBody>
-			</Table>
+			<div className="tbl-scroll" style={{ flex: 1, minHeight: 0 }}>
+				<table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, tableLayout: "fixed" }}>
+					<colgroup>
+						<col style={{ width: "20%" }} />
+						<col style={{ width: "30%" }} />
+						<col style={{ width: "38%" }} />
+						<col style={{ width: "12%" }} />
+					</colgroup>
+					<thead><tr>
+						{columns.map((col, ci) => {
+							const first = ci === 0;
+							const last = ci === columns.length - 1;
+							return (
+								<th
+									key={col.name}
+									style={{
+										...TH,
+										textAlign: last ? "right" : "left",
+										cursor: col.orderable ? "pointer" : "default",
+										...(first ? {} : {}),
+										...(last ? {} : {})
+									}}
+									onClick={() => onHeaderSort(col)}
+								>
+									<span style={{ display: "inline-flex", alignItems: "center" }}>
+										{col.label}
+										{renderSortCaret(col)}
+									</span>
+								</th>
+							);
+						})}
+					</tr></thead>
+					<tbody>
+						{isLoading ? (
+							<tr className="trow">
+								<td colSpan={columns.length} style={{ padding: 40, textAlign: "center", color: TXTSUB }}>
+									<span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+										<Ic name="Sync" size={18} className="v-spin" style={{ color: TXTSUB }} />
+										Loading...
+									</span>
+								</td>
+							</tr>
+						) : (rows && rows.length > 0) ? (
+							rows.map((item: any, i: number) => {
+								const isLast = i === rows.length - 1;
+								const tdFirstL = { boxShadow: "none" };
+								const tdLastL = { boxShadow: "none" };
+								const tdMidL = { boxShadow: "none" };
+								return (
+									<tr key={item.key} className={"trow" + (i % 2 ? " trow-even" : "")}>
+										<td style={{ ...TD, ...(isLast ? tdFirstL : {}) }}>{renderCell(item, "officeId")}</td>
+										<td style={{ ...TD, ...(isLast ? tdMidL : {}) }}>{renderCell(item, "officeName")}</td>
+										<td style={{ ...TD, ...(isLast ? tdMidL : {}) }}>{renderCell(item, "officeAddress")}</td>
+										<td style={{ ...TD, textAlign: "right", ...(isLast ? tdLastL : {}) }}>{renderCell(item, "Actions")}</td>
+									</tr>
+								);
+							})
+						) : (
+							<tr className="trow">
+								<td colSpan={columns.length} style={{ padding: 40, textAlign: "center", color: TXTSUB, fontSize: 13 }}>
+									{selectedMlsId ? "No records found." : "Select an MLS to view its offices."}
+								</td>
+							</tr>
+						)}
+					</tbody>
+				</table>
+			</div>
 
 			<AddMlsOfficeModal
 				ref={addMlsOfficeRef}

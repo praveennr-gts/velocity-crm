@@ -316,7 +316,7 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 			"rawOfficeId": data.office?.rawOfficeId,
 			"name": data.office.name,
 			"address": data.office?.address,
-			"city": data.office?.address,
+			"city": data.office?.city,
 			"state": data.office?.state,
 			"zip": data.office?.zip
 		};
@@ -351,7 +351,7 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 			"rawOfficeId": data?.rawOfficeId,
 			"name": data?.name,
 			"address": data?.address,
-			"city": data?.address,
+			"city": data?.city,
 			"state": data?.state,
 			"zip": data?.zip
 		};
@@ -369,15 +369,15 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 		switch (columnKey) {
 			case "officeId":
 				return (
-					<div className="text-[#707070] pl-[10px]">{data.rawOfficeId}</div>
+					<div className="text-13 text-crm-sub pl-[10px]">{data.rawOfficeId}</div>
 				);
 			case "officeName":
 				return (
-					<div className="text-[#707070] px-5">{data.name}</div>
+					<div className="text-13 font-semibold text-crm-name px-5">{data.name}</div>
 				);
 			case "officeAddress":
 				return (
-					<div className="text-[#707070] pr-2">{fullAddress}</div>
+					<div className="text-13 text-crm-text pr-2">{fullAddress}</div>
 				);
 			case "chooseOffice":
 				return (
@@ -390,7 +390,7 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 									}}
 									className="bg-transparent min-w-[10px] h-[10px] w-[10px]"
 								>
-									<FontAwesomeIcon icon={faArrowRight} color="#91a1c1" size="sm" />
+									<FontAwesomeIcon icon={faArrowRight} color="#818cf8" size="sm" />
 								</Button>
 							</div>
 						</div>
@@ -405,7 +405,7 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 									onPress={() => {
 										setDeleteRow(data);
 									}}
-									className="bg-[#ccc] p-[5px] rounded-sm min-w-92 h-[20px] w-[20px] hover:bg-[#000c57]"
+									className="bg-crm-border p-[5px] rounded-sm min-w-92 h-[20px] w-[20px] hover:bg-crm-primary"
 								>
 									<FontAwesomeIcon icon={faClose} color="#fff" size="sm" />
 								</Button>
@@ -579,9 +579,9 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 										<div className="w-1/2 pt-[10px] pr-[10px]">
 											<div className="border border-[var(--border)] rounded-[var(--radius-card)] overflow-hidden">
 												<div className="bg-[var(--modal-card-header)] p-[7px] h-[32px] border-b border-[var(--border)]">
-													<div className="text-[#58585a] text-[11px] font-bold uppercase">
+													<div className="text-crm-sub text-11 font-semibold uppercase tracking-wider">
 														<FontAwesomeIcon icon={faBuilding} style={{
-															color: "#b2b2b2", fontSize: "14px"
+															color: "#94a3b8", fontSize: "14px"
 														}} /> Find your Offices
 													</div>
 												</div>
@@ -589,36 +589,36 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 													<Input
 														placeholder="Enter Office Name or ID"
 														classNames={{
-															base: "border-[#d4d4e8]",
+															base: "border-crm-border",
 															input: [
-																"bg-[#fff]",
-																"rounded-[6px]",
-																"text-[#555]",
-																"group-data-[has-value=true]:text-[#555]",
+																"bg-white",
+																"rounded-md",
+																"text-crm-text",
+																"group-data-[has-value=true]:text-crm-text",
 																"font-normal",
-																"text-[11px]",
-																"placeholder:text-[#b2b2b2]",
+																"text-13",
+																"placeholder:text-crm-sub",
 																"placeholder:font-normal",
-																"placeholder:text-xs",
-																"data-[focus=true]:bg-[#fff]"
+																"placeholder:text-13",
+																"data-[focus=true]:bg-white"
 															],
-															innerWrapper: "bg-[#fff] rounded-none",
+															innerWrapper: "bg-white rounded-none",
 															inputWrapper: [
 																"h-[34px]",
 																"min-h-[34px]",
-																"border-[#d4d4e8]",
-																"bg-[#fff]",
-																"hover:bg-[#fff]",
-																"data-[focus=true]:bg-[#fff]",
-																"group-data-[focus=true]:bg-[#fff]",
-																"data-[hover=true]:bg-[#fff]",
-																"rounded-[6px]",
+																"border-crm-border",
+																"bg-white",
+																"hover:bg-white",
+																"data-[focus=true]:bg-white",
+																"group-data-[focus=true]:bg-white",
+																"data-[hover=true]:bg-white",
+																"rounded-md",
 																"border border-solid",
 																"px-2"
 															]
 														}}
 														startContent={<FontAwesomeIcon icon={faSearch} style={{
-															color: "#b2b2b2", fontSize: "12px"
+															color: "#94a3b8", fontSize: "12px"
 														}} />}
 														onValueChange={handleSearchOffice}
 														aria-label="Search"
@@ -635,13 +635,13 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 													classNames={{
 														wrapper: "p-0",
 														thead: "hidden",
-														td: "text-[11px] p-0",
+														td: "text-13 py-2.5 align-top",
 														tr:  `
-													data-[first=true]:bg-[#f6f8fb]
-													data-[odd=true]:bg-[#ffffff]
-													data-[middle=true]:bg-[#f6f8fb]
-													data-[last=true]:bg-[#f6f8fb]
-													h-[40px]
+													data-[first=true]:bg-crm-row
+													data-[odd=true]:bg-white
+													data-[middle=true]:bg-crm-row
+													data-[last=true]:bg-crm-row
+													h-[48px]
 												`
 													}}
 												>
@@ -649,7 +649,7 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 														{column => <TableColumn
 															key={column.name}
 															align={column.name === "DataStatus" ? "center" : "start"} 
-															className={column.name === "officeId" ? "p-3 w-[200px] " : ""}
+															className={column.name === "officeId" ? "p-3 w-[80px]" : column.name === "officeName" ? "w-[150px]" : (column.name === "chooseOffice" || column.name === "deleteOffice") ? "w-[44px]" : ""}
 															allowsSorting={column.orderable}
 														>
 															{column.label}
@@ -658,11 +658,11 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 													<TableBody
 														isLoading={isFindTableLoading}
 														loadingContent={<>
-															<FontAwesomeIcon icon={faSpinner} color="#707070" className="animate-spin text-[25px] mr-[4px]" />
-															<span className="text-xs text-[#707070]">Loading...</span>
-														</>}					
+															<FontAwesomeIcon icon={faSpinner} color="#94a3b8" className="animate-spin text-[25px] mr-[4px]" />
+															<span className="text-12 text-crm-sub">Loading...</span>
+														</>}
 														items={rows}
-														emptyContent={<div className="text-[11px] text-[#707070]">No matching records found</div>}
+														emptyContent={<div className="text-11 text-crm-sub">No matching records found</div>}
 													>
 														{item => (
 															<TableRow key={item.Id}>
@@ -677,14 +677,14 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 										<div className="w-1/2 pt-[10px] pl-[10px]">
 											<div className="border border-[var(--border)] rounded-[var(--radius-card)] overflow-hidden">
 												<div className="bg-[var(--modal-card-header)] p-[7px] h-[32px] border-b border-[var(--border)]">
-													<div className="text-[#58585a] text-[11px] font-bold uppercase">
+													<div className="text-crm-sub text-11 font-semibold uppercase tracking-wider">
 														<FontAwesomeIcon icon={faBuilding} style={{
-															color: "#b2b2b2", fontSize: "14px"
+															color: "#94a3b8", fontSize: "14px"
 														}} /> Selected Offices
 													</div>
 												</div>
 												<div className="relative p-[10px] border-b border-solid border-[var(--border)]">
-													<div className="text-[#58585a] text-[11px] py-[6px]">
+													<div className="text-crm-text text-11 h-[34px] flex items-center">
 														Save to Add Your {selectedOfficesList?.length} Selected Offices 
 													</div>
 												</div>
@@ -699,13 +699,13 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 													classNames={{
 														wrapper: "p-0",
 														thead: "hidden",
-														td: "text-[11px] p-0",
+														td: "text-13 py-2.5 align-top",
 														tr:  `
-														data-[first=true]:bg-[#f6f8fb]
-														data-[odd=true]:bg-[#ffffff]
-														data-[middle=true]:bg-[#f6f8fb]
-														data-[last=true]:bg-[#f6f8fb]
-														h-[40px]
+														data-[first=true]:bg-crm-row
+														data-[odd=true]:bg-white
+														data-[middle=true]:bg-crm-row
+														data-[last=true]:bg-crm-row
+														h-[48px]
 													`
 													}}
 												>
@@ -713,7 +713,7 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 														{column => <TableColumn
 															key={column.name}
 															align={column.name === "DataStatus" ? "center" : "start"} 
-															className={column.name === "officeId" ? "p-3 w-[200px] " : ""}
+															className={column.name === "officeId" ? "p-3 w-[80px]" : column.name === "officeName" ? "w-[150px]" : (column.name === "chooseOffice" || column.name === "deleteOffice") ? "w-[44px]" : ""}
 															allowsSorting={column.orderable}
 														>
 															{column.label}
@@ -722,9 +722,9 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 													<TableBody
 														isLoading={isSelectTableLoading}
 														loadingContent={<>
-															<FontAwesomeIcon icon={faSpinner} color="#707070" className="animate-spin text-[25px] mr-[4px]" />
-															<span className="text-xs text-[#707070]">Loading...</span>
-														</>}					
+															<FontAwesomeIcon icon={faSpinner} color="#94a3b8" className="animate-spin text-[25px] mr-[4px]" />
+															<span className="text-12 text-crm-sub">Loading...</span>
+														</>}
 														items={selectedRows}
 													>
 														{(item: any) => (
@@ -741,7 +741,7 @@ const AddMLSOfficeModal = forwardRef<AddMlsOfficeModalRefHandle, ModalProps>(({
 
 								<ModalSaveFooter
 									formId="addMlsOfficeForm"
-									isDisabled={selectedOfficesList?.length === 0 || loaderIcon}
+									isDisabled={!selectedOfficesList?.length || loaderIcon} accent
 									label="Save"
 								/>
 							</form>
