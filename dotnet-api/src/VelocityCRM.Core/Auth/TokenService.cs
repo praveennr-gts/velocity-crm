@@ -19,6 +19,7 @@ public class TokenService(JwtOptions options) : ITokenService
         {
             new(JwtRegisteredClaimNames.Sub,        appUser.Id.ToString()),
             new("org_id",                            appUser.OrgId.ToString()),
+            new("user_type",                         appUser.UserType),
             new("role",                              appUser.Role),
             new("crm_enabled",                       appUser.CrmEnabled.ToString().ToLower()),
             new("authorize_login_as",                appUser.AuthorizeLoginAs.ToString().ToLower()),

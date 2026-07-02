@@ -18,6 +18,7 @@ public class AppUser
     public string? IdAgent             { get; set; }  // IdAgent string key — affinity/DX lookup
     public string? AccountHierarchy    { get; set; }
     public int?    IdAppUserContext    { get; set; }  // from app_user_contexts (default context)
+    public string  UserType           { get; set; } = "agent"; // broker|agent — from app_user_contexts.user_type
     public DateTime  CreatedAt         { get; set; }
     public DateTime? DeletedAt         { get; set; }
 }

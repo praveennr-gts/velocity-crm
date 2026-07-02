@@ -336,6 +336,7 @@ public class AuthController(IAuthService authService) : ControllerBase
                  ?? User.FindFirst("email")?.Value ?? "";
         var role           = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value
                           ?? User.FindFirst("role")?.Value ?? "agent";
+        var userType       = User.FindFirst("user_type")?.Value ?? "agent";
         var idWebsiteRaw          = User.FindFirst("id_website")?.Value;
         var idAccountGroupRaw     = User.FindFirst("id_account_group")?.Value;
         var idAppUserRaw          = User.FindFirst("id_app_user")?.Value;
@@ -354,7 +355,7 @@ public class AuthController(IAuthService authService) : ControllerBase
         int? idAccount            = idAccountRaw        != null ? int.Parse(idAccountRaw)        : null;
         bool? canImpersonate      = canImpersonateRaw   != null ? bool.Parse(canImpersonateRaw)  : null;
         return Ok(new {
-            id = sub, orgId, name, email, role,
+            id = sub, orgId, name, email, role, userType,
             platformRole, canImpersonate,
             idWebsite, idAccountGroup, idAccount,
             idAppUser, authenticationToken, idAppUserContext,
