@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VelocityCRM.Core.AgentWebsite;
 using VelocityCRM.Core.Payments;
-using VelocityCRM.Core.WebsiteStudio;
 using VelocityCRM.Data.Common;
 
 namespace VelocityCRM.Api.Controllers;
@@ -118,99 +117,6 @@ public class AgentWebsiteController(
             IsActive:       activation?.IsActive ?? false,
             SubscriptionId: agentSub?.SubscriptionId,
             PlanName:       agentSub?.PriceId) });
-    }
-
-    // â”€â”€ GET /api/agent-website/templates â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-    [HttpGet("templates")]
-    public async Task<IActionResult> GetTemplates()
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var templates = await repo.GetTemplatesAsync(id);
-        return Ok(new { status = true, data = new { HomePageTemplates = templates } });
-    }
-
-    // â”€â”€ GET /api/agent-website/templates/active â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-    [HttpGet("templates/active")]
-    public async Task<IActionResult> GetActiveTemplate()
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var template = await repo.GetActiveTemplateAsync(id);
-        return Ok(new { status = true, data = template });
-    }
-
-    // â”€â”€ GET /api/agent-website/templates/{templateId} â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-    [HttpGet("templates/{templateId:int}")]
-    public async Task<IActionResult> GetTemplateById(int templateId)
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var template = await repo.GetTemplateByIdAsync(id, templateId);
-        if (template is null)
-            return NotFound(new { status = false, message = "Template not found." });
-
-        return Ok(new { status = true, data = template });
-    }
-
-    // â”€â”€ POST /api/agent-website/templates â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-    [HttpPost("templates")]
-    public async Task<IActionResult> CreateTemplate([FromBody] SaveAgentTemplateRequest req)
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var newId = await repo.SaveTemplateAsync(id, req);
-        return CreatedAtAction(nameof(GetTemplateById), new { templateId = newId },
-            new { status = true, data = new { TemplateId = newId } });
-    }
-
-    // â”€â”€ PUT /api/agent-website/templates/{templateId} â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-    [HttpPut("templates/{templateId:int}")]
-    public async Task<IActionResult> UpdateTemplate(int templateId, [FromBody] SaveAgentTemplateRequest req)
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var existing = await repo.GetTemplateByIdAsync(id, templateId);
-        if (existing is null)
-            return NotFound(new { status = false, message = "Template not found." });
-
-        await repo.SaveTemplateAsync(id, req, templateId);
-        return Ok(new { status = true });
-    }
-
-    // â”€â”€ POST /api/agent-website/templates/{templateId}/activate â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-    [HttpPost("templates/{templateId:int}/activate")]
-    public async Task<IActionResult> ActivateTemplate(int templateId)
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var existing = await repo.GetTemplateByIdAsync(id, templateId);
-        if (existing is null)
-            return NotFound(new { status = false, message = "Template not found." });
-
-        await repo.ActivateTemplateAsync(id, templateId);
-        return Ok(new { status = true });
-    }
-
-    // â”€â”€ DELETE /api/agent-website/templates/{templateId} â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-    [HttpDelete("templates/{templateId:int}")]
-    public async Task<IActionResult> DeleteTemplate(int templateId)
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var existing = await repo.GetTemplateByIdAsync(id, templateId);
-        if (existing is null)
-            return NotFound(new { status = false, message = "Template not found." });
-
-        await repo.DeleteTemplateAsync(id, templateId);
-        return Ok(new { status = true });
     }
 
     // â”€â”€ GET /api/agent-website/publish/status â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

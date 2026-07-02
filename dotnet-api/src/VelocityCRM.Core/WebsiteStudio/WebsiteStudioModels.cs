@@ -1,44 +1,5 @@
 namespace VelocityCRM.Core.WebsiteStudio;
 
-// ── Broker Homepage Templates ─────────────────────────────────────────────
-
-public record HomepageTemplate
-{
-    public int      TemplateId         { get; init; }
-    public int?     IdCategory         { get; init; }
-    public string?  Title              { get; init; }
-    public string?  PrimaryColor       { get; init; }
-    public string?  SecondaryColor     { get; init; }
-    public string?  TertiaryColor      { get; init; }
-    public string?  AccentColor        { get; init; }
-    public string?  PrimaryFont        { get; init; }
-    public string?  SecondaryFont      { get; init; }
-    public bool?    UserTheme          { get; init; }
-    public bool?    IsCurrentTemplate  { get; init; }
-    public string?  PreviewImage       { get; init; }
-    public string?  Sections           { get; init; }
-    public int?     IdWebsite          { get; init; }
-    public bool     IsDeleted          { get; init; }
-    public DateTime? DateCreated       { get; init; }
-    public DateTime? DateUpdated       { get; init; }
-    public DateTime? DateActivated     { get; init; }
-}
-
-public record SaveHomepageTemplateRequest
-{
-    public int?     IdCategory        { get; init; }
-    public string?  Title             { get; init; }
-    public string?  PrimaryColor      { get; init; }
-    public string?  SecondaryColor    { get; init; }
-    public string?  TertiaryColor     { get; init; }
-    public string?  AccentColor       { get; init; }
-    public string?  PrimaryFont       { get; init; }
-    public string?  SecondaryFont     { get; init; }
-    public bool?    UserTheme         { get; init; }
-    public string?  PreviewImage      { get; init; }
-    public string?  Sections          { get; init; }
-}
-
 // ── Style Management ───────────────────────────────────────────────
 
 public record StyleManagement
