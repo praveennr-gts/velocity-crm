@@ -119,31 +119,4 @@ public class AgentWebsiteController(
             PlanName:       agentSub?.PriceId) });
     }
 
-    // â”€â”€ GET /api/agent-website/publish/status â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-    [HttpGet("publish/status")]
-    public async Task<IActionResult> GetPublishStatus()
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-
-        var publishStatus = await repo.GetPublishStatusAsync(id);
-        return Ok(new { status = true, data = publishStatus });
-    }
-
-    // â”€â”€ POST /api/agent-website/publish â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-    [HttpPost("publish")]
-    public async Task<IActionResult> Publish()
-    {
-        if (IdAppUser is not { } id) return MissingUser();
-        if (IdAgent   is not { } agentId) return MissingAgent();
-
-        var publishStatus = await repo.GetPublishStatusAsync(id);
-        if (!publishStatus.PublishEnabled)
-            return UnprocessableEntity(new { status = false, message =
-                "Agent website is not activated. Activate first before publishing." });
-
-        await repo.RecordPublishAsync(id, agentId);
-        return Ok(new { status = true });
-    }
 }

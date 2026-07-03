@@ -52,6 +52,8 @@ using VelocityCRM.Core.TestimonialsPress;
 using VelocityCRM.Data.TestimonialsPress;
 using VelocityCRM.Core.HomepageDesigner;
 using VelocityCRM.Data.HomepageDesigner;
+using VelocityCRM.Core.PublishFlow;
+using VelocityCRM.Data.PublishFlow;
 
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
@@ -252,6 +254,7 @@ builder.Services.AddScoped<IDomainSslRepository, DomainSslRepository>();
 builder.Services.AddScoped<ICustomPagesRepository, CustomPagesRepository>();
 builder.Services.AddScoped<ITestimonialsPressRepository, TestimonialsPressRepository>();
 builder.Services.AddScoped<IHomepageDesignerRepository, HomepageDesignerRepository>();
+builder.Services.AddScoped<IPublishFlowRepository, PublishFlowRepository>();
 
 // ─── Middleware pipeline ────────────────────────────────────────────────────────────────────
 

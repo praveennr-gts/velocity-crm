@@ -12,10 +12,6 @@ public interface IAgentWebsiteRepository
     Task                         ActivateAsync(int idAppUser, string idAgent, int idWebsite);
     Task                         DeactivateAsync(string idAgent);
 
-    // Publish
-    Task<AgentPublishStatus> GetPublishStatusAsync(int idAppUser);
-    Task                     RecordPublishAsync(int idAppUser, string idAgent);
-
     // Carousel slides
     Task<IEnumerable<CarouselSlide>> GetCarouselSlidesAsync(int idAppUser, string? type);
     Task<CarouselSlide?>             GetCarouselSlideByIdAsync(int idAppUser, Guid slideId);

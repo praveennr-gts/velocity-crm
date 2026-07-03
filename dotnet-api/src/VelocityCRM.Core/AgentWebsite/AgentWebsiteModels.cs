@@ -15,7 +15,3 @@ public record AgentWebsitePlan(
     string?  SubscriptionId,
     string?  PlanName);
 
-public record AgentPublishStatus(
-    bool      SaveEnabled,
-    bool      PublishEnabled,
-    DateTime? LastPublishDate);

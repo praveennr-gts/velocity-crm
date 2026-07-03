@@ -25,12 +25,4 @@ public interface IWebsiteStudioRepository
     Task<IEnumerable<VideoRegion>> GetVideoLocationsAsync(int idAccountGroup);
     Task<IEnumerable<VideoSlide>>  GetVideoSlidesByRegionAsync(int regionId);
 
-    // Broker publish flow
-    Task<BrokerPublishStatus> GetPublishStatusAsync(int idWebsite);
-    Task                      RecordPublishAsync(int idWebsite);
-    Task                      RecordLaunchAsync(int idWebsite);
-    Task<BrokerLaunchInfo>    GetLaunchInfoAsync(int idWebsite);
-    Task<BrokerTrialPeriod?>  GetTrialPeriodAsync(int idAppUser, int idWebsite);
-    Task                      SaveTrialPeriodAsync(int idAppUser, int idWebsite, SaveTrialPeriodRequest req);
-
 }

@@ -78,65 +78,6 @@ public class AgentWebsiteRepository(LegacyDbConnectionFactory db, DbConnectionFa
             """, new { idAgent });
     }
 
-    // ── Publish ───────────────────────────────────────────────────────────────
-
-    public async Task<AgentPublishStatus> GetPublishStatusAsync(int idAppUser)
-    {
-        using var conn = db.Create();
-
-        var row = await conn.QueryFirstOrDefaultAsync<(bool IsActivated, DateTime? LastPublishDate)>("""
-            SELECT
-                CAST(CASE WHEN ac.IdAgent IS NOT NULL THEN 1 ELSE 0 END AS bit) AS IsActivated,
-                au.AgentWebsiteLastPublishedDate AS LastPublishDate
-            FROM AppUser au
-            LEFT JOIN AppUser_Contexts ctx
-                ON ctx.IdAppUser = au.IdAppUser AND ctx.IsDefault = 1
-            LEFT JOIN BrokerWebsite_AgentWebsiteCreatedLog ac
-                ON ac.IdAgent = ctx.IdAgent AND ac.Status = 1
-            WHERE au.IdAppUser = @idAppUser
-            """, new { idAppUser });
-
-        return new AgentPublishStatus(
-            SaveEnabled:    true,
-            PublishEnabled: row.IsActivated,
-            LastPublishDate: row.LastPublishDate);
-    }
-
-    public async Task RecordPublishAsync(int idAppUser, string idAgent)
-    {
-        using var conn = db.Create();
-
-        // Look up account context for the publish log
-        var ctx = await conn.QueryFirstOrDefaultAsync<(int IdWebsite, int IdAccount, int IdAccountGroup)>("""
-            SELECT TOP 1
-                ISNULL(bw.IdWebsite, 0) AS IdWebsite,
-                c.IdAccount,
-                c.IdAccountGroup
-            FROM AppUser_Contexts c
-            LEFT JOIN BrokerWebsite_AgentWebsiteCreatedLog bw
-                ON bw.IdAgent = c.IdAgent
-            WHERE c.IdAppUser = @idAppUser AND c.IsDefault = 1
-            """, new { idAppUser });
-
-        await conn.ExecuteAsync("""
-            INSERT INTO AgentWebsite_Published_Log
-                (IdWebsite, IdAccount, IdAccountGroup, IdAgent, PublishedDate, IdAppUSer, IsSynced)
-            VALUES
-                (@idWebsite, @idAccount, @idAccountGroup, @idAgent, GETDATE(), @idAppUser, 0);
-
-            UPDATE AppUser
-            SET    AgentWebsiteLastPublishedDate = GETDATE()
-            WHERE  IdAppUser = @idAppUser;
-            """, new
-        {
-            idWebsite      = ctx.IdWebsite,
-            idAccount      = ctx.IdAccount,
-            idAccountGroup = ctx.IdAccountGroup,
-            idAgent,
-            idAppUser
-        });
-    }
-
     // ── Agent Carousel — resolve UUID from legacy int ─────────────────────────────────────
 
     private async Task<Guid> ResolveAppUserIdAsync(int idAppUser)
