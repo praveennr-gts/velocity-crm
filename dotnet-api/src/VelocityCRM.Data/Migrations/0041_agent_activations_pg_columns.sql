@@ -18,6 +18,6 @@ ALTER TABLE website_studio.agent_activations
     ADD  CONSTRAINT uq_agent_activations_user_org
     UNIQUE (app_user_id, org_id);
 
-INSERT INTO schema_migrations (version) VALUES ('0041') ON CONFLICT DO NOTHING;
+INSERT INTO schema_migrations (version, description) VALUES ('0041', 'Add is_team, deactivated_at, website_url columns + unique constraint to agent_activations') ON CONFLICT DO NOTHING;
 
 COMMIT;
