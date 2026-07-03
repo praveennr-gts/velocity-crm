@@ -6,9 +6,9 @@ public record AgentWebsiteConfig(
     string?  GTSAgentId);
 
 public record AgentActivationStatus(
-    bool      IsActive,
-    bool      IsTeam,
-    DateTime? DateDeactivated);
+    bool         IsActive,
+    bool         IsTeam,
+    DateTimeOffset? DateDeactivated);
 
 public record AgentWebsitePlan(
     bool     IsActive,

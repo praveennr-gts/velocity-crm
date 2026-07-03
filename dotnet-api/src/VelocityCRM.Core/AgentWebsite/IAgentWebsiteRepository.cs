@@ -5,12 +5,12 @@ namespace VelocityCRM.Core.AgentWebsite;
 public interface IAgentWebsiteRepository
 {
     // Config (default payload + URL + GTS agent ID)
-    Task<AgentWebsiteConfig?> GetConfigAsync(int idAppUser, string idAgent);
+    Task<AgentWebsiteConfig?> GetConfigAsync(Guid appUserId, string idAgent);
 
     // Activation
-    Task<AgentActivationStatus?> GetActivationStatusAsync(string idAgent);
-    Task                         ActivateAsync(int idAppUser, string idAgent, int idWebsite);
-    Task                         DeactivateAsync(string idAgent);
+    Task<AgentActivationStatus?> GetActivationStatusAsync(Guid appUserId);
+    Task                         ActivateAsync(Guid appUserId, Guid orgId);
+    Task                         DeactivateAsync(Guid appUserId);
 
     // Carousel slides
     Task<IEnumerable<CarouselSlide>> GetCarouselSlidesAsync(int idAppUser, string? type);

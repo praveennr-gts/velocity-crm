@@ -5,77 +5,70 @@ using VelocityCRM.Data.Common;
 
 namespace VelocityCRM.Data.AgentWebsite;
 
-public class AgentWebsiteRepository(LegacyDbConnectionFactory db, DbConnectionFactory pgDb) : IAgentWebsiteRepository
+public class AgentWebsiteRepository(DbConnectionFactory pgDb) : IAgentWebsiteRepository
 {
     // ── Config ────────────────────────────────────────────────────────────────
 
-    public async Task<AgentWebsiteConfig?> GetConfigAsync(int idAppUser, string idAgent)
+    // System-level template used as the default agent website payload.
+    // Placeholders ({{domainName}}, {{idAgent}}, etc.) are resolved by the website renderer.
+    // Stored here rather than in the DB because it never varies per tenant.
+    private const string DefaultAgentPayload = """{"domainName":"{{domainName}}","UseSecure":true,"isAgentWebsite":true,"idAgent":"{{idAgent}}","collection":1,"styleData":{},"siteSettings":{"favicon":"","googleVerificationKey":"","PrimaryFont":"Open Sans","SecondaryFont":"Roboto","websiteColors":["#00004B","#404078","#7F7FA5","#F5F5FA"],"pageBackground":"#000","customSiteVariables":{"fallbackWebsiteIdForTranslationTokens":-1}},"metadata":{"pageType":"HomePage","title":"MAIN LOCATION Homes for Sale and Home Rentals | Company Name","description":"Company Name offers some of the finest and most unique MAIN LOCATION Homes for Sale. Explore our collection of MAIN LOCATION Real Estate to discover the dream home of your choice.","ogImage":""},"customPages":[],"otherPagesMeta":[{"pageType":"AgentProfilePage","title":"{#agentname#} Real Estate Agent","description":"{#agentname#} is a Professional Real Estate Agent in {#city#}. Let {#agentname#} help you discover your dream home."},{"pageType":"ListingDetailsPage","title":"{#address#}, [#{#neighborhood#}, #]{#city#}, {#stateabbr#} {#zip#} {#type#} for {#singular_channel#}","description":"Get details of {#originaladdress#} {#type#} for {#singular_channel#} in {#city#}, {#stateabbr#} {#zip#} and view its photos, videos, amenities and local information."},{"pageType":"SearchResultsPage","title":"Homes for Sale","description":"Search listings"}],"collection":1,"saved":true}""";
+
+    public async Task<AgentWebsiteConfig?> GetConfigAsync(Guid appUserId, string idAgent)
     {
-        using var conn = db.Create();
+        using var conn = pgDb.Create();
+        var websiteUrl = await conn.ExecuteScalarAsync<string?>("""
+            SELECT website_url
+            FROM   website_studio.agent_activations
+            WHERE  app_user_id = @AppUserId
+            LIMIT  1
+            """, new { AppUserId = appUserId });
 
-        var url = await conn.QueryFirstOrDefaultAsync<string?>(
-            "SELECT AgentWebsiteUrl FROM AppUser WHERE IdAppUser = @idAppUser",
-            new { idAppUser });
-
-        var gts = await conn.QueryFirstOrDefaultAsync<string?>(
-            "SELECT GTSAgentId FROM Configuration_AgentWebsites WHERE IdAgent = @idAgent",
-            new { idAgent });
-
-        var payload = await conn.QueryFirstOrDefaultAsync<string?>(
-            "SELECT TOP 1 DefaultPayLoad FROM BrokerWebsite_AgentWebsiteDefaultDefaultPayLoad");
-
-        return new AgentWebsiteConfig(payload, url, gts);
+        return new AgentWebsiteConfig(
+            DefaultPayLoad:  DefaultAgentPayload,
+            AgentWebsiteUrl: websiteUrl,
+            GTSAgentId:      idAgent.ToUpperInvariant());
     }
 
     // ── Activation ────────────────────────────────────────────────────────────
 
-    public async Task<AgentActivationStatus?> GetActivationStatusAsync(string idAgent)
+    public async Task<AgentActivationStatus?> GetActivationStatusAsync(Guid appUserId)
     {
-        using var conn = db.Create();
+        using var conn = pgDb.Create();
         return await conn.QueryFirstOrDefaultAsync<AgentActivationStatus>("""
-            SELECT TOP 1
-                CAST(ISNULL(Status, 0) AS bit)        AS IsActive,
-                CAST(ISNULL(IsTeam, 0)  AS bit)        AS IsTeam,
-                DateDeactivated
-            FROM BrokerWebsite_AgentWebsiteCreatedLog
-            WHERE IdAgent = @idAgent
-            ORDER BY DateCreated DESC
-            """, new { idAgent });
+            SELECT is_active       AS "IsActive",
+                   is_team         AS "IsTeam",
+                   deactivated_at  AS "DateDeactivated"
+            FROM   website_studio.agent_activations
+            WHERE  app_user_id = @AppUserId
+            ORDER  BY created_at DESC
+            LIMIT  1
+            """, new { AppUserId = appUserId });
     }
 
-    public async Task ActivateAsync(int idAppUser, string idAgent, int idWebsite)
+    public async Task ActivateAsync(Guid appUserId, Guid orgId)
     {
-        using var conn = db.Create();
+        using var conn = pgDb.Create();
         await conn.ExecuteAsync("""
-            IF EXISTS (
-                SELECT 1 FROM BrokerWebsite_AgentWebsiteCreatedLog
-                WHERE IdAgent = @idAgent AND IdWebsite = @idWebsite)
-            BEGIN
-                UPDATE BrokerWebsite_AgentWebsiteCreatedLog
-                SET    Status          = 1,
-                       DateDeactivated = NULL,
-                       ProcessStatus   = 0
-                WHERE  IdAgent = @idAgent AND IdWebsite = @idWebsite
-            END
-            ELSE
-            BEGIN
-                INSERT INTO BrokerWebsite_AgentWebsiteCreatedLog
-                    (IdWebsite, IdAgent, DateCreated, ProcessStatus, Status)
-                VALUES
-                    (@idWebsite, @idAgent, GETDATE(), 0, 1)
-            END
-            """, new { idAppUser, idAgent, idWebsite });
+            INSERT INTO website_studio.agent_activations (app_user_id, org_id, is_active)
+            VALUES (@AppUserId, @OrgId, true)
+            ON CONFLICT (app_user_id, org_id) DO UPDATE
+                SET is_active      = true,
+                    deactivated_at = NULL,
+                    updated_at     = now()
+            """, new { AppUserId = appUserId, OrgId = orgId });
     }
 
-    public async Task DeactivateAsync(string idAgent)
+    public async Task DeactivateAsync(Guid appUserId)
     {
-        using var conn = db.Create();
+        using var conn = pgDb.Create();
         await conn.ExecuteAsync("""
-            UPDATE BrokerWebsite_AgentWebsiteCreatedLog
-            SET    Status          = 0,
-                   DateDeactivated = GETDATE()
-            WHERE  IdAgent = @idAgent
-            """, new { idAgent });
+            UPDATE website_studio.agent_activations
+            SET    is_active      = false,
+                   deactivated_at = now(),
+                   updated_at     = now()
+            WHERE  app_user_id = @AppUserId
+            """, new { AppUserId = appUserId });
     }
 
     // ── Agent Carousel — resolve UUID from legacy int ─────────────────────────────────────

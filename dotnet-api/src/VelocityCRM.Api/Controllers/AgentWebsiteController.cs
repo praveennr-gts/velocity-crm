@@ -1,4 +1,4 @@
-﻿using Dapper;
+using Dapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VelocityCRM.Core.AgentWebsite;
@@ -16,7 +16,7 @@ public class AgentWebsiteController(
     IStripeService           stripe,
     DbConnectionFactory      pgDb) : ControllerBase
 {
-    // â”€â”€ JWT claim helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── JWT claim helpers ─────────────────────────────────────────────────────
 
     private int? IdAppUser =>
         int.TryParse(User.FindFirst("id_app_user")?.Value, out var i) && i > 0 ? i : null;
@@ -33,82 +33,86 @@ public class AgentWebsiteController(
     private IActionResult MissingAgent() =>
         Unauthorized(new { status = false, message = "Missing or invalid id_agent claim." });
 
-    private async Task<(int IdWebsite, IActionResult? Error)> ResolveIdWebsiteAsync()
+    private IActionResult MissingOrg() =>
+        Unauthorized(new { status = false, message = "Missing or invalid org_id claim." });
+
+    private async Task<(Guid AppUserId, IActionResult? Error)> ResolveAppUserIdAsync()
     {
-        if (OrgId is not { } orgId)
-            return (0, Unauthorized(new { status = false, message = "Missing org_id claim." }));
+        if (IdAppUser is not { } idAppUser)
+            return (Guid.Empty, MissingUser());
 
         using var pg = pgDb.Create();
-        var idWebsite = await pg.ExecuteScalarAsync<int?>(
-            "SELECT legacy_id_website FROM organizations WHERE id = @orgId",
-            new { orgId });
+        var appUserId = await pg.ExecuteScalarAsync<Guid?>(
+            "SELECT id FROM public.app_users WHERE id_app_user = @idAppUser",
+            new { idAppUser });
 
-        if (idWebsite is null or 0)
-            return (0, BadRequest(new { status = false, message =
-                "This organization is not yet linked to a legacy CRM website." }));
+        if (appUserId is null || appUserId == Guid.Empty)
+            return (Guid.Empty, BadRequest(new { status = false, message = "app_user not found." }));
 
-        return (idWebsite.Value, null);
+        return (appUserId.Value, null);
     }
 
-    // â”€â”€ GET /api/agent-website/config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── GET /api/agent-website/config ─────────────────────────────────────────
 
     [HttpGet("config")]
     public async Task<IActionResult> GetConfig()
     {
-        if (IdAppUser is not { } id) return MissingUser();
-        if (IdAgent   is not { } agentId) return MissingAgent();
+        if (IdAgent is not { } agentId) return MissingAgent();
+        var (appUserId, err) = await ResolveAppUserIdAsync();
+        if (err is not null) return err;
 
-        var config = await repo.GetConfigAsync(id, agentId);
+        var config = await repo.GetConfigAsync(appUserId, agentId);
         return Ok(new { status = true, data = config });
     }
 
-    // â”€â”€ GET /api/agent-website/activation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── GET /api/agent-website/activation ────────────────────────────────────
 
     [HttpGet("activation")]
     public async Task<IActionResult> GetActivationStatus()
     {
-        if (IdAgent is not { } agentId) return MissingAgent();
+        var (appUserId, err) = await ResolveAppUserIdAsync();
+        if (err is not null) return err;
 
-        var status = await repo.GetActivationStatusAsync(agentId);
-        return Ok(new { status = true, data = status });
+        var activationStatus = await repo.GetActivationStatusAsync(appUserId);
+        return Ok(new { status = true, data = activationStatus });
     }
 
-    // â”€â”€ POST /api/agent-website/activation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── POST /api/agent-website/activation ───────────────────────────────────
 
     [HttpPost("activation")]
     public async Task<IActionResult> Activate()
     {
-        if (IdAppUser is not { } id) return MissingUser();
-        if (IdAgent   is not { } agentId) return MissingAgent();
-
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
+        if (OrgId is not { } orgId) return MissingOrg();
+        var (appUserId, err) = await ResolveAppUserIdAsync();
         if (err is not null) return err;
 
-        await repo.ActivateAsync(id, agentId, idWebsite);
+        await repo.ActivateAsync(appUserId, orgId);
         return Ok(new { status = true });
     }
 
-    // â”€â”€ DELETE /api/agent-website/activation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── DELETE /api/agent-website/activation ─────────────────────────────────
 
     [HttpDelete("activation")]
     public async Task<IActionResult> Deactivate()
     {
-        if (IdAgent is not { } agentId) return MissingAgent();
+        var (appUserId, err) = await ResolveAppUserIdAsync();
+        if (err is not null) return err;
 
-        await repo.DeactivateAsync(agentId);
+        await repo.DeactivateAsync(appUserId);
         return Ok(new { status = true });
     }
 
-    // â”€â”€ GET /api/agent-website/plan â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── GET /api/agent-website/plan ───────────────────────────────────────────
 
     [HttpGet("plan")]
     public async Task<IActionResult> GetPlan()
     {
-        if (IdAppUser is not { } id) return MissingUser();
-        if (IdAgent   is not { } agentId) return MissingAgent();
+        if (IdAgent is not { } agentId) return MissingAgent();
+        var (appUserId, err) = await ResolveAppUserIdAsync();
+        if (err is not null) return err;
 
-        var activation = await repo.GetActivationStatusAsync(agentId);
-        var subs       = await stripe.GetActiveSubscriptionsAsync(id);
+        var activation = await repo.GetActivationStatusAsync(appUserId);
+        var subs       = await stripe.GetActiveSubscriptionsAsync(IdAppUser!.Value);
 
         var agentSub = subs.FirstOrDefault(s =>
             s.Status is "active" or "trialing");
@@ -118,5 +122,4 @@ public class AgentWebsiteController(
             SubscriptionId: agentSub?.SubscriptionId,
             PlanName:       agentSub?.PriceId) });
     }
-
 }
