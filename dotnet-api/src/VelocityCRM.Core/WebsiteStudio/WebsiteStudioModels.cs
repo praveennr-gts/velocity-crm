@@ -68,9 +68,8 @@ public record CarouselSettings
 
 public record VideoRegion
 {
-    public int     IdRegion       { get; init; }
-    public string? RegionName     { get; init; }
-    public int?    IdAccountGroup { get; init; }
+    public int     IdRegion   { get; init; }
+    public string? RegionName { get; init; }
 }
 
 public record VideoSlide

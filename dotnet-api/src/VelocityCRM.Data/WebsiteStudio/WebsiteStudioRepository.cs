@@ -4,7 +4,7 @@ using VelocityCRM.Data.Common;
 
 namespace VelocityCRM.Data.WebsiteStudio;
 
-public class WebsiteStudioRepository(LegacyDbConnectionFactory db, DbConnectionFactory pgDb) : IWebsiteStudioRepository
+public class WebsiteStudioRepository(DbConnectionFactory pgDb) : IWebsiteStudioRepository
 {
     // ── Carousel Slides (PostgreSQL) ──────────────────────────────────────────────────────
 
@@ -248,35 +248,32 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db, DbConnectionF
 
     // ── Location Videos ───────────────────────────────────────────────────────────────
 
-    public async Task<int?> GetIdAccountGroupAsync(int idWebsite)
+    public async Task<IEnumerable<VideoRegion>> GetVideoLocationsAsync()
     {
-        using var conn = db.Create();
-        return await conn.ExecuteScalarAsync<int?>("""
-            SELECT TOP 1 IdAccountGroup
-            FROM   Admin_Internal_AccountWebsiteLink
-            WHERE  IdWebSite = @idWebsite
-            """, new { idWebsite });
-    }
-
-    public async Task<IEnumerable<VideoRegion>> GetVideoLocationsAsync(int idAccountGroup)
-    {
-        using var conn = db.Create();
+        using var conn = pgDb.Create();
         return await conn.QueryAsync<VideoRegion>("""
-            SELECT IdRegion, RegionName, IdAccountGroup
-            FROM   BrokerWebsite_GTS_LocationVideoRegions
-            WHERE  IdAccountGroup = @idAccountGroup
-            ORDER  BY RegionName
-            """, new { idAccountGroup });
+            SELECT id          AS "IdRegion",
+                   region_name AS "RegionName"
+            FROM   website_studio.video_regions
+            ORDER  BY region_name
+            """);
     }
 
     public async Task<IEnumerable<VideoSlide>> GetVideoSlidesByRegionAsync(int regionId)
     {
-        using var conn = db.Create();
+        using var conn = pgDb.Create();
         return await conn.QueryAsync<VideoSlide>("""
-            SELECT IdSlide, Title, ImageURL, VideoURL, Region, IdRegion, SeoPath, ClickThroughLink
-            FROM   BrokerWebsite_GTS_LocationVideoSlides
-            WHERE  IdRegion = @regionId
-            ORDER  BY IdSlide
+            SELECT id                 AS "IdSlide",
+                   title              AS "Title",
+                   image_url          AS "ImageURL",
+                   video_url          AS "VideoURL",
+                   region_name        AS "Region",
+                   region_id          AS "IdRegion",
+                   seo_path           AS "SeoPath",
+                   click_through_link AS "ClickThroughLink"
+            FROM   website_studio.video_slides
+            WHERE  region_id = @regionId
+            ORDER  BY id
             """, new { regionId });
     }
 

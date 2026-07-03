@@ -21,8 +21,7 @@ public interface IWebsiteStudioRepository
     Task                    SetHasNewListingsBeenAddedAsync(Guid orgId, bool hasNew);
 
     // Location videos
-    Task<int?>                     GetIdAccountGroupAsync(int idWebsite);
-    Task<IEnumerable<VideoRegion>> GetVideoLocationsAsync(int idAccountGroup);
+    Task<IEnumerable<VideoRegion>> GetVideoLocationsAsync();
     Task<IEnumerable<VideoSlide>>  GetVideoSlidesByRegionAsync(int regionId);
 
 }

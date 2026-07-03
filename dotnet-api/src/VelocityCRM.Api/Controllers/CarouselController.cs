@@ -358,15 +358,7 @@ public class CarouselController(
         if (!IsBroker)
             return StatusCode(403, WebsiteStudioEnvelope<object>.Fail("Video locations are not available for agent websites."));
 
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
-
-        var idAccountGroup = await brokerRepo.GetIdAccountGroupAsync(idWebsite);
-        if (idAccountGroup is null)
-            return BadRequest(WebsiteStudioEnvelope<object>.Fail(
-                "Could not resolve account group for website " + idWebsite + "."));
-
-        var locations = await brokerRepo.GetVideoLocationsAsync(idAccountGroup.Value);
+        var locations = await brokerRepo.GetVideoLocationsAsync();
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { Locations = locations }));
     }
 
@@ -377,9 +369,6 @@ public class CarouselController(
     {
         if (!IsBroker)
             return StatusCode(403, WebsiteStudioEnvelope<object>.Fail("Video slides are not available for agent websites."));
-
-        var (_, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
 
         var slides = await brokerRepo.GetVideoSlidesByRegionAsync(regionId);
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { VideoSlides = slides }));
