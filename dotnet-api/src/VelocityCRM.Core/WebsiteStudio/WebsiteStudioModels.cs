@@ -85,33 +85,6 @@ public record VideoSlide
     public string? ClickThroughLink { get; init; }
 }
 
-// ── Custom Pages (BrokerWebsite_CustomPage) ───────────────────────────────────────
-
-public record CustomPage
-{
-    public int       Id          { get; init; }
-    public string?   Uuid        { get; init; }
-    public string?   Title       { get; init; }
-    public string?   Text        { get; init; }
-    public bool?     Enabled     { get; init; }
-    public string?   PreviewUrl  { get; init; }
-    public string?   Meta        { get; init; }
-    public DateTime? LastUpdated { get; init; }
-}
-
-public record SaveCustomPageRequest
-{
-    public string? Title      { get; init; }
-    public string? Text       { get; init; }
-    public bool?   Enabled    { get; init; }
-    public string? PreviewUrl { get; init; }
-}
-
-public record SaveCustomPageMetaRequest
-{
-    public string? Meta { get; init; }
-}
-
 // ── Testimonials (AppUser_Testimonials) ───────────────────────────────────────────
 
 public record Testimonial

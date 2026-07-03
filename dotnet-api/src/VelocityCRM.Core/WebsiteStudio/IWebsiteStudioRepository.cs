@@ -25,14 +25,6 @@ public interface IWebsiteStudioRepository
     Task<IEnumerable<VideoRegion>> GetVideoLocationsAsync(int idAccountGroup);
     Task<IEnumerable<VideoSlide>>  GetVideoSlidesByRegionAsync(int regionId);
 
-    // Custom pages
-    Task<IEnumerable<CustomPage>> GetCustomPagesAsync(int idWebsite);
-    Task<CustomPage?>             GetCustomPageByIdAsync(int idWebsite, int id);
-    Task<int>                     CreateCustomPageAsync(int idWebsite, SaveCustomPageRequest req);
-    Task                          UpdateCustomPageAsync(int idWebsite, int id, SaveCustomPageRequest req);
-    Task                          DeleteCustomPageAsync(int idWebsite, int id);
-    Task                          SaveCustomPageMetaAsync(int idWebsite, int id, string? meta);
-
     // IdAppuser resolver (testimonials + press are keyed by IdAppuser, not IdWebsite)
     Task<int?> GetIdAppuserAsync(int idWebsite);
 
