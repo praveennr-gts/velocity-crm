@@ -190,24 +190,6 @@ public record VideoSlide
     public string? ClickThroughLink { get; init; }
 }
 
-// ── Navigation (BrokerWebsite_PageManager) ────────────────────────────────────────
-
-public record NavigationPages
-{
-    public string? CurrentPages             { get; init; }
-    public bool?   AreServiceAreaNodesValid { get; init; }
-}
-
-public record SaveNavigationRequest
-{
-    public string? CurrentPages { get; init; }
-}
-
-public record SetServiceAreasValidRequest
-{
-    public bool AreServiceAreaNodesValid { get; init; }
-}
-
 // ── Custom Pages (BrokerWebsite_CustomPage) ───────────────────────────────────────
 
 public record CustomPage

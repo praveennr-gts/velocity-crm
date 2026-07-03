@@ -51,11 +51,6 @@ public interface IWebsiteStudioRepository
     Task<IEnumerable<VideoRegion>> GetVideoLocationsAsync(int idAccountGroup);
     Task<IEnumerable<VideoSlide>>  GetVideoSlidesByRegionAsync(int regionId);
 
-    // Navigation
-    Task<NavigationPages?> GetNavigationAsync(int idWebsite);
-    Task                   SaveNavigationAsync(int idWebsite, string? currentPages);
-    Task                   SetServiceAreasValidAsync(int idWebsite, bool valid);
-
     // Custom pages
     Task<IEnumerable<CustomPage>> GetCustomPagesAsync(int idWebsite);
     Task<CustomPage?>             GetCustomPageByIdAsync(int idWebsite, int id);

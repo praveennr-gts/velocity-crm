@@ -38,6 +38,8 @@ using VelocityCRM.Core.Users;
 using VelocityCRM.Data.Users;
 using VelocityCRM.Core.HomepageTemplates;
 using VelocityCRM.Data.HomepageTemplates;
+using VelocityCRM.Core.Navigation;
+using VelocityCRM.Data.Navigation;
 
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
@@ -231,6 +233,7 @@ builder.Services.AddScoped<IEmailService, MailerQueueEmailService>();
 builder.Services.AddScoped<IStripeService, StripeService>();
 builder.Services.AddScoped<IAgentWebsiteRepository, AgentWebsiteRepository>();
 builder.Services.AddScoped<IHomepageTemplateRepository, HomepageTemplateRepository>();
+builder.Services.AddScoped<INavigationRepository, NavigationRepository>();
 
 // ─── Middleware pipeline ────────────────────────────────────────────────────────────────────
 

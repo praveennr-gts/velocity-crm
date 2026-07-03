@@ -251,42 +251,6 @@ public class WebsiteStudioController(
         return (idAppuser.Value, null);
     }
 
-    // ── GET /api/website-studio/broker/navigation ─────────────────────────────────
-
-    [HttpGet("broker/navigation")]
-    public async Task<IActionResult> GetNavigation()
-    {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
-
-        var nav = await repo.GetNavigationAsync(idWebsite);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Navigation = nav }));
-    }
-
-    // ── PUT /api/website-studio/broker/navigation ─────────────────────────────────
-
-    [HttpPut("broker/navigation")]
-    public async Task<IActionResult> SaveNavigation([FromBody] SaveNavigationRequest req)
-    {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
-
-        await repo.SaveNavigationAsync(idWebsite, req.CurrentPages);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
-    }
-
-    // ── PUT /api/website-studio/broker/navigation/service-areas/validate ──────────
-
-    [HttpPut("broker/navigation/service-areas/validate")]
-    public async Task<IActionResult> SetServiceAreasValid([FromBody] SetServiceAreasValidRequest req)
-    {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
-
-        await repo.SetServiceAreasValidAsync(idWebsite, req.AreServiceAreaNodesValid);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
-    }
-
     // ── GET /api/website-studio/broker/pages ──────────────────────────────────────
 
     [HttpGet("broker/pages")]

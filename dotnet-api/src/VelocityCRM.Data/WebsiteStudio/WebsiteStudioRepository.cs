@@ -550,46 +550,6 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db, DbConnectionF
             """, new { regionId });
     }
 
-    // ── Navigation ─────────────────────────────────────────────────────────────────
-
-    public async Task<NavigationPages?> GetNavigationAsync(int idWebsite)
-    {
-        using var conn = db.Create();
-        return await conn.QueryFirstOrDefaultAsync<NavigationPages>("""
-            SELECT CurrentPages, AreServiceAreaNodesValid
-            FROM   BrokerWebsite_PageManager
-            WHERE  IdWebsite = @idWebsite
-            """, new { idWebsite });
-    }
-
-    public async Task SaveNavigationAsync(int idWebsite, string? currentPages)
-    {
-        using var conn = db.Create();
-        await conn.ExecuteAsync("""
-            IF EXISTS (SELECT 1 FROM BrokerWebsite_PageManager WHERE IdWebsite = @idWebsite)
-                UPDATE BrokerWebsite_PageManager
-                SET    CurrentPages = @currentPages
-                WHERE  IdWebsite = @idWebsite
-            ELSE
-                INSERT INTO BrokerWebsite_PageManager (IdWebsite, CurrentPages)
-                VALUES (@idWebsite, @currentPages)
-            """, new { idWebsite, currentPages });
-    }
-
-    public async Task SetServiceAreasValidAsync(int idWebsite, bool valid)
-    {
-        using var conn = db.Create();
-        await conn.ExecuteAsync("""
-            IF EXISTS (SELECT 1 FROM BrokerWebsite_PageManager WHERE IdWebsite = @idWebsite)
-                UPDATE BrokerWebsite_PageManager
-                SET    AreServiceAreaNodesValid = @valid
-                WHERE  IdWebsite = @idWebsite
-            ELSE
-                INSERT INTO BrokerWebsite_PageManager (IdWebsite, AreServiceAreaNodesValid)
-                VALUES (@idWebsite, @valid)
-            """, new { idWebsite, valid });
-    }
-
     // ── Custom Pages ───────────────────────────────────────────────────────────────
 
     public async Task<IEnumerable<CustomPage>> GetCustomPagesAsync(int idWebsite)
