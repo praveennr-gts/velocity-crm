@@ -1,31 +1,5 @@
 namespace VelocityCRM.Core.WebsiteStudio;
 
-// ── Domain + SSL ──────────────────────────────────────────────────────────────
-
-public record DomainSettings
-{
-    public string? DomainName            { get; init; }
-    public bool?   IsOwnDomain           { get; init; }
-    public bool?   IsSslEnabled          { get; init; }
-    public bool?   IsSslAdded            { get; init; }
-    public string? PreLaunchSite         { get; init; }  // from Configuration_Website_Domains.WebsiteUrl
-}
-
-public record SetSslCertificateRequest
-{
-    public bool IsSslAdded   { get; init; }
-    public bool IsSslEnabled { get; init; }
-}
-
-public record SslTicketStatus
-{
-    public string?   DomainName     { get; init; }
-    public int?      ProcessStatus  { get; init; }
-    public int?      RetryStatus    { get; init; }
-    public DateTime? DateCreated    { get; init; }
-    public DateTime? DateCompleted  { get; init; }
-}
-
 // ── Carousel Slides ───────────────────────────────────────────────────────────────
 
 public record CarouselSlide

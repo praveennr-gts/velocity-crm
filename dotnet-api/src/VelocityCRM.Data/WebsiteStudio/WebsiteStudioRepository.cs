@@ -6,61 +6,6 @@ namespace VelocityCRM.Data.WebsiteStudio;
 
 public class WebsiteStudioRepository(LegacyDbConnectionFactory db, DbConnectionFactory pgDb) : IWebsiteStudioRepository
 {
-    // ── Domain + SSL ──────────────────────────────────────────────────────────────
-
-    public async Task<DomainSettings?> GetDomainAsync(int idWebsite)
-    {
-        using var conn = db.Create();
-        return await conn.QueryFirstOrDefaultAsync<DomainSettings>("""
-            SELECT d.DomainName, d.IsOwnDomain, d.IsSslEnabled, d.IsSslAdded,
-                   (SELECT TOP 1 WebsiteUrl FROM Configuration_Website_Domains
-                    WHERE IdWebsite = d.IdWebsite) AS PreLaunchSite
-            FROM   BrokerWebsite_Domain d
-            WHERE  d.IdWebsite = @idWebsite
-            """, new { idWebsite });
-    }
-
-    public async Task SaveDomainAsync(int idWebsite, DomainSettings domain)
-    {
-        using var conn = db.Create();
-        await conn.ExecuteAsync("""
-            IF EXISTS (SELECT 1 FROM BrokerWebsite_Domain WHERE IdWebsite = @idWebsite)
-                UPDATE BrokerWebsite_Domain
-                SET    DomainName   = @DomainName,
-                       IsOwnDomain  = @IsOwnDomain
-                WHERE  IdWebsite = @idWebsite
-            ELSE
-                INSERT INTO BrokerWebsite_Domain (IdWebsite, DomainName, IsOwnDomain)
-                VALUES (@idWebsite, @DomainName, @IsOwnDomain)
-            """, new { idWebsite, domain.DomainName, domain.IsOwnDomain });
-    }
-
-    public async Task<SslTicketStatus?> GetSslTicketStatusAsync(string domainName)
-    {
-        using var conn = db.Create();
-        return await conn.QueryFirstOrDefaultAsync<SslTicketStatus>("""
-            SELECT TOP 1 DomainName, ProcessStatus, RetryStatus, DateCreated, DateCompleted
-            FROM   SSL_Certificate_Request
-            WHERE  DomainName = @domainName
-            ORDER  BY DateCreated DESC
-            """, new { domainName });
-    }
-
-    public async Task SetSslCertificateAsync(int idWebsite, bool isSslAdded, bool isSslEnabled)
-    {
-        using var conn = db.Create();
-        await conn.ExecuteAsync("""
-            IF EXISTS (SELECT 1 FROM BrokerWebsite_Domain WHERE IdWebsite = @idWebsite)
-                UPDATE BrokerWebsite_Domain
-                SET    IsSslAdded   = @isSslAdded,
-                       IsSslEnabled = @isSslEnabled
-                WHERE  IdWebsite = @idWebsite
-            ELSE
-                INSERT INTO BrokerWebsite_Domain (IdWebsite, IsSslAdded, IsSslEnabled)
-                VALUES (@idWebsite, @isSslAdded, @isSslEnabled)
-            """, new { idWebsite, isSslAdded, isSslEnabled });
-    }
-
     // ── Carousel Slides (PostgreSQL) ──────────────────────────────────────────────────────
 
     private const string CarouselSlideColumns = """

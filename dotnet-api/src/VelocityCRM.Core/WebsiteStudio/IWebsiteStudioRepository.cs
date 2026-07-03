@@ -2,12 +2,6 @@ namespace VelocityCRM.Core.WebsiteStudio;
 
 public interface IWebsiteStudioRepository
 {
-    // Domain
-    Task<DomainSettings?>  GetDomainAsync(int idWebsite);
-    Task                   SaveDomainAsync(int idWebsite, DomainSettings domain);
-    Task<SslTicketStatus?> GetSslTicketStatusAsync(string domainName);
-    Task                   SetSslCertificateAsync(int idWebsite, bool isSslAdded, bool isSslEnabled);
-
     // Carousel slides
     Task<IEnumerable<CarouselSlide>> GetCarouselSlidesAsync(Guid orgId, string? type);
     Task<CarouselSlide?>             GetCarouselSlideByIdAsync(Guid orgId, Guid slideId);

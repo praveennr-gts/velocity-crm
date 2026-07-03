@@ -44,6 +44,8 @@ using VelocityCRM.Core.StyleColors;
 using VelocityCRM.Data.StyleColors;
 using VelocityCRM.Core.SeoGoogle;
 using VelocityCRM.Data.SeoGoogle;
+using VelocityCRM.Core.DomainSsl;
+using VelocityCRM.Data.DomainSsl;
 
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
@@ -240,6 +242,7 @@ builder.Services.AddScoped<IHomepageTemplateRepository, HomepageTemplateReposito
 builder.Services.AddScoped<INavigationRepository, NavigationRepository>();
 builder.Services.AddScoped<IStyleColorsRepository, StyleColorsRepository>();
 builder.Services.AddScoped<ISeoGoogleRepository, SeoGoogleRepository>();
+builder.Services.AddScoped<IDomainSslRepository, DomainSslRepository>();
 
 // ─── Middleware pipeline ────────────────────────────────────────────────────────────────────
 
