@@ -70,18 +70,6 @@ export const BrokerageHandle = {
 	LoginAsAgent: "LoginAsAgent"
 };
 
-export const AgentWebsiteManagementHandle = {
-	GetPurchaseButtonStatus: "isPurchaseButtonEnabled",
-	GetHomePageActiveTemplate: "GetHomePageActiveTemplate",
-	GetAgentWebsitePlan: "GetAgentWebsitePlan",
-	GetNavigation: "getNavigation",
-	GetSlides: "getSlides"
-};
-
-export const BrokerWebsiteManagementHandle = {
-	GetLastPublishDate: "getLastPublishDate"
-};
-
 export const DashboardHandle = {
 	GetLeadMessage: "GetLeadMessage",
 	GetLeadCount: "GetLeadCount"

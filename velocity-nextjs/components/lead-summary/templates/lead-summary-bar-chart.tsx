@@ -1,10 +1,7 @@
 import React, { 
 	useEffect, useState
 } from "react";
-import { useAppSelector } from "@/store/hooks";
-
 // Interfaces
-import { IGetLastPublishDate } from "@/interfaces/components/BrokerWebsiteManagement/IGetLastPublishDate";
 import { LeadCount } from "@/interfaces/components/Dashboard/IGetLeadSummary";
 // Recharts
 import {
@@ -31,10 +28,6 @@ type BarData = {
 export default function LeadSummaryBarChart() {
 	const [selectedInterval, setSelectedInterval] = useState("8");
 	const [leadSummaryData, setLeadSummaryData] = useState<any[]>([]);
-
-	const getLastPublishData = useAppSelector(state => state.getLastPublishDate) as IGetLastPublishDate,
-		lastPublishDate = getLastPublishData?.Data?.LastPublishDate,
-		isLastPublish = lastPublishDate !== null && "undefined" !== typeof lastPublishDate;
 
 	const selectClassNames = {
 		...baseSelectClassNames,
@@ -93,15 +86,9 @@ export default function LeadSummaryBarChart() {
 	};	
 
 	useEffect(() => {
-		if (!isLastPublish) {
-			const data = generateDataPoints(tempData);
-			setLeadSummaryData(data);
-		}
-		else {
-			getLeadSummary(parseInt(selectedInterval));
-		}
+		getLeadSummary(parseInt(selectedInterval));
 	// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [isLastPublish]);
+	}, []);
 
 	const handleIntervalsChange = (value: string) => {
 		setSelectedInterval(value);
@@ -109,40 +96,36 @@ export default function LeadSummaryBarChart() {
 	};
 
 	const getLeadSummary = async (interval: number) => {
-		if (isLastPublish) {
-			const requestPayload = {
-				mode: interval,
-				IdContactStatus: null
-			};
+		const requestPayload = {
+			mode: interval,
+			IdContactStatus: null
+		};
 
-			try {
-				setLeadSummaryData([]);
-				const response = await fetch(
-					"/api/dashboard/getLeadSummary",
-					{
-						method: "POST",
-						headers: {
-							"Content-Type": "application/json"
-						},
-						body: JSON.stringify(requestPayload)
-					});
+		try {
+			setLeadSummaryData([]);
+			const response = await fetch(
+				"/api/dashboard/getLeadSummary",
+				{
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json"
+					},
+					body: JSON.stringify(requestPayload)
+				});
 
-				if (response.ok) {
-					const responseData = await response.json(),
-						leadSummary: LeadCount[] = responseData?.data?.Data?.leadCount;
+			if (response.ok) {
+				const responseData = await response.json(),
+					leadSummary: LeadCount[] = responseData?.data?.Data?.leadCount;
 
-					const dataPoints = generateDataPoints(leadSummary);
-					// const dataPoints = generateDataPoints(tempData);
-
-					setLeadSummaryData(dataPoints);					
-				}
-				else {
-					console.error("Failed to get lead summary data");
-				}
+				const dataPoints = generateDataPoints(leadSummary);
+				setLeadSummaryData(dataPoints);
 			}
-			catch (error) {
-				console.error("Error getting lead summary data:", error);
+			else {
+				console.error("Failed to get lead summary data");
 			}
+		}
+		catch (error) {
+			console.error("Error getting lead summary data:", error);
 		}
 	};
 

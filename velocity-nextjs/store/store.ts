@@ -19,10 +19,7 @@ import activeListingsReducer from "./slices/Listings/ActiveListingsState";
 import enterlistingOptionsReducer from "./slices/EnterListingsOptionsState";
 import amenitiesListReducer from "./slices/AmenitiesListState";
 import getBWSTrialReducer from "./slices/MlsIntegration/GetBWSTrialState";
-import getLastPublishReducer from "./slices/BrokerWebsite/GetLastPublishDateState";
 import getPaymentTypesReducer from "./slices/StripePayments/GetPaymentTypesState";
-import brokerWebsiteReducer from "./slices/BrokerWebsite/BrokerWebsiteState";
-import homepageBuilderContentReducer from "./slices/BrokerWebsite/HomepageBuilderContentState";
 import adminContextReducer from "./slices/adminContext/AdminContextState";
 // =================================
 
@@ -45,10 +42,7 @@ export const makeStore = () => configureStore({
 		enterlistingsOptions: enterlistingOptionsReducer,
 		amenitiesList: amenitiesListReducer,
 		getBWSTrialData: getBWSTrialReducer,
-		getLastPublishDate: getLastPublishReducer,
 		getPaymentTypes: getPaymentTypesReducer,
-		brokerWebsite: brokerWebsiteReducer,
-		homepageBuilderContent: homepageBuilderContentReducer,
 		adminContext: adminContextReducer
 	}
 });

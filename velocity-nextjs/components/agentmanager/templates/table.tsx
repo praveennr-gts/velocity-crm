@@ -21,9 +21,9 @@ import {
 
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-	faSpinner, faSearch, faPhone, faMobileAlt, 
-	faCircle, faPowerOff, faEdit, faCaretDown, 
-	faFilter, faRocket, faUser, faGlobe
+	faSpinner, faSearch, faPhone, faMobileAlt,
+	faCircle, faPowerOff, faEdit, faCaretDown,
+	faFilter
 } from "@fortawesome/free-solid-svg-icons";
 
 import {
@@ -44,9 +44,6 @@ import { filterByAgents } from "../config/agent.config";
 import {
 	updatePhoneFormat, getLastUpdatedInfo
 } from "@/src/utils/client-side";
-import LaunchAgentWebsiteModal, { LaunchAgentWebsiteModalRefHandle } from "@/components/agentmanager/modals/launchAgentWebsite";
-import WebsiteActionsPopover from "./websiteActionsPopover";
-import DefaultAgentWebsiteModal, { DefaultAgentWebsiteModalRefHandle } from "../modals/defaultAgentWebsite";
 
 export default function AgentManagerTableView ({
 	getIdWebsite,
@@ -90,9 +87,6 @@ export default function AgentManagerTableView ({
 	const isFirstRun = useRef(true);
 
 	const addAgentRef = useRef<AddAgentModalRefHandle>(null);
-	const launchAgentWebsiteRef = useRef<LaunchAgentWebsiteModalRefHandle>(null);
-	const defaultAgentWebsiteRef = useRef<DefaultAgentWebsiteModalRefHandle>(null);
-
 	const [agentFilter, setAgentFilter, agentFilterRef, _prevAgentFilterRef] = useStateGlobal < string > ("All Agents");
 
 	useEffect(() => {
@@ -413,11 +407,6 @@ export default function AgentManagerTableView ({
 		name: "Featured",
 		orderable: true
 	}, {
-		label: "Website",
-		key: "Website",
-		name: "Website",
-		orderable: false
-	}, {
 		label: "Status",
 		key: "Active",
 		name: "Active",
@@ -450,19 +439,11 @@ export default function AgentManagerTableView ({
 			"Testimonials": data.IsTestimonials,
 			"Press": data.IsPress,
 			"Featured": data.Featured,
-			"hasAgentWebsite": data.ISWebsite,
-			"Active": data.Active,
-			"AgentWebsiteUrl": data.AgentWebsiteUrl,
-			"PurchaserType": data.PurchaserType
+			"Active": data.Active
 
 		};
 	});
 
-	const handleCreateWebsiteModal = (_data: any) => {
-		// TODO: After finalizing CRM Default Payload + Admin PAW Payload to create Agent Website, we will continue from here..
-		reloadTable();
-	};
-	
 	const renderCell = React.useCallback((data: any, columnKey: any) => {
 		const cellValue = data[columnKey];
 
@@ -565,58 +546,6 @@ export default function AgentManagerTableView ({
 					<div>
 						{data.Featured && <IconCircle />}
 					</div>
-				);
-			case "Website":
-				return (
-					<>
-						{data.Active && !data.hasAgentWebsite ? (
-							<>
-								<Tooltip 
-									content="Launch Website"
-									showArrow={true}
-									classNames={{
-										base: ["before:bg-[#6e7073]"],
-										content: ["rounded-sm bg-[#6e7073] text-[11px] text-[#eee] py-1"]
-									}}
-								>
-									<FontAwesomeIcon icon={faRocket} fontSize={21} 
-										className="-rotate-45 text-[#91a1c1] bold opacity-30 hover:opacity-disabled cursor-pointer" 
-										onClick={() => {
-											launchAgentWebsiteRef.current?.open(data);
-										}}
-									/>
-								</Tooltip>
-							</>
-						) : 
-							data.Active && data.PurchaserType === "Agent" ? (
-								<>
-									<Tooltip 
-										content="View Agent Purchased Website"
-										showArrow={true}
-										classNames={{
-											base: ["before:bg-[#6e7073]"],
-											content: ["rounded-sm bg-[#6e7073] text-[11px] text-[#eee] py-1"]
-										}}
-									>
-										<a href={data.AgentWebsiteUrl} target="_blank">
-											<FontAwesomeIcon icon={faUser} fontSize={19} style={{
-												color: "#fec90d", cursor: "pointer"
-											}} />
-										</a>
-									</Tooltip>
-								</>
-							) :
-								data.Active && data.hasAgentWebsite && data.PurchaserType === "Broker" ? (
-									<>
-										<WebsiteActionsPopover 
-											data={data}
-											onPageReload={reloadTable}
-										/>
-									</>
-								) :
-									<></>
-						}
-					</>
 				);
 			case "Active":
 				return (
@@ -780,24 +709,6 @@ export default function AgentManagerTableView ({
 				</div>
 				<div className="text-DarkNavyBlue font-bold basis-1/3 text-base text-center"> {agentsCount} Agents</div>
 				<div className="basis-1/3 flex justify-end items-center gap-2">
-					{ agentsData.length > 0 && (
-						<Tooltip 
-							content="Update Agent Website Default Settings"
-							showArrow={true}
-							classNames={{
-								base: ["before:bg-[#6e7073]"],
-								content: ["rounded-sm bg-[#6e7073] text-[11px] text-[#eee] py-1"]
-							}}
-						>
-							<Button 
-								onPress={() => defaultAgentWebsiteRef.current?.open()}
-								className="flex items-center justify-between w-24 px-2 uppercase font-semibold text-white text-[10px] bg-[#92a1c1] rounded-sm h-7"
-							>
-								<span>Website</span>
-								<FontAwesomeIcon icon={faGlobe} fontSize={11} />
-							</Button>
-						</Tooltip>
-					)}
 					<Button color="default" radius="sm" size="sm"
 						onPress={() => {
 							addAgentRef.current?.open("profile", 0);
@@ -880,15 +791,6 @@ export default function AgentManagerTableView ({
 			<AddAgentModal
 				ref={addAgentRef}
 				onAgentUpdate={reloadTable}
-			/>
-
-			<LaunchAgentWebsiteModal
-				ref={launchAgentWebsiteRef}
-				onCreateAgentWebsite={handleCreateWebsiteModal}
-			/>
-
-			<DefaultAgentWebsiteModal
-				ref={defaultAgentWebsiteRef}
 			/>
 		</section>
 	);

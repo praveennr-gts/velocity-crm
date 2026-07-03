@@ -20,7 +20,6 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 
 import { IUserConfig } from "@/interfaces/global/IUserConfig";
-import { IGetLastPublishDate } from "@/interfaces/components/BrokerWebsiteManagement/IGetLastPublishDate";
 import { LeadMessage } from "@/interfaces/components/Dashboard/IGetWebsiteLeads";
 
 import { baseSelectClassNames } from "@/components/primitives";
@@ -33,10 +32,6 @@ export default function WebsiteLeads() {
 	const [count, setCount] = useState(5);
 	const [endOfFile, setEndOfFile] = useState(false);
 	
-	const getLastPublishData = useAppSelector(state => state.getLastPublishDate) as IGetLastPublishDate,
-		lastPublishDate = getLastPublishData?.Data?.LastPublishDate,
-		isLastPublish = lastPublishDate !== null && "undefined" !== typeof lastPublishDate;
-
 	const userConfig = useAppSelector(state => state.userConfig) as IUserConfig,
 		configData = userConfig?.Data?.config,
 		isEnableBrokerWebsite = configData?.enableBrokerWebsite;
@@ -93,31 +88,14 @@ export default function WebsiteLeads() {
 		text: "Past 12 months"
 	} ];
 
-	const tempData = {
-		Name: "",
-		Message: "",
-		LeadAggregationSource: "",
-		DateCreated: "",
-		ContactEmail: "",
-		ContactPhone: "",
-		AgentName: ""
-	};
-
-	const dataBeforeLaunch = new Array(6).fill(tempData);
-	
 	useEffect(() => {
 		sortRef.current = sortDescriptor;
 	}, [sortDescriptor]);
 
 	useEffect(() => {
-		if (!isLastPublish) {
-			setWebsiteLeadsData(dataBeforeLaunch);
-		}
-		else {
-			getWebsiteLeads(parseInt(selectedInterval), 5, "DateCreated", "desc");
-		}
+		getWebsiteLeads(parseInt(selectedInterval), 5, "DateCreated", "desc");
 	// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [isLastPublish]);
+	}, []);
 
 	useEffect(() => {
 		const {
@@ -131,52 +109,50 @@ export default function WebsiteLeads() {
 	}, [count, selectedInterval, sortDescriptor]);
 
 	const getWebsiteLeads = async (interval: any, pagination: any, column: any, sortBy: any, _showLessData?: boolean) => {
-		if (isLastPublish) {
-			setIsLoading(true);
+		setIsLoading(true);
 
-			const requestPayload = {
-				timeUnit: interval,
-				count: pagination,
-				orderBy: column,
-				orderAscending: sortBy === "asc",
-				dataFromLog: isEnableBrokerWebsite
-			};
+		const requestPayload = {
+			timeUnit: interval,
+			count: pagination,
+			orderBy: column,
+			orderAscending: sortBy === "asc",
+			dataFromLog: isEnableBrokerWebsite
+		};
 
-			try {
-				setWebsiteLeadsData([]);
-				const response = await fetch(
-					"/api/dashboard/getLeadMessage",
-					{
-						method: "POST",
-						headers: {
-							"Content-Type": "application/json"
-						},
-						body: JSON.stringify(requestPayload)
-					});
+		try {
+			setWebsiteLeadsData([]);
+			const response = await fetch(
+				"/api/dashboard/getLeadMessage",
+				{
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json"
+					},
+					body: JSON.stringify(requestPayload)
+				});
 
-				if (response.ok) {
-					const leadsResponse = await response.json(),
-						leadsData = leadsResponse?.data?.Data,
-						websiteLeads = leadsData?.leadMessage;
+			if (response.ok) {
+				const leadsResponse = await response.json(),
+					leadsData = leadsResponse?.data?.Data,
+					websiteLeads = leadsData?.leadMessage;
 
-					if (leadsData?.eof) {
-						setEndOfFile(true);
-					}
-					else {
-						setEndOfFile(false);
-					}
-
-					setIsLoading(false);
-					setWebsiteLeadsData(websiteLeads);					
+				if (leadsData?.eof) {
+					setEndOfFile(true);
 				}
 				else {
-					setIsLoading(false);
-					console.error("Failed to get website leads");
+					setEndOfFile(false);
 				}
+
+				setIsLoading(false);
+				setWebsiteLeadsData(websiteLeads);
 			}
-			catch (error) {
-				console.error("Error getting website leads:", error);
+			else {
+				setIsLoading(false);
+				console.error("Failed to get website leads");
 			}
+		}
+		catch (error) {
+			console.error("Error getting website leads:", error);
 		}
 	};
 
