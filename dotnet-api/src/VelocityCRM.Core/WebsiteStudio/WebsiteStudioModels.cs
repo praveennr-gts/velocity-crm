@@ -1,38 +1,5 @@
 namespace VelocityCRM.Core.WebsiteStudio;
 
-// ── SEO Settings ──────────────────────────────────────────────────────────────
-
-// Field names match the legacy frontend key format (HomePagePageMetaTitle, etc.)
-// so the FE component can be ported with minimal changes.
-public record SeoSettings
-{
-    public string? HomePagePageMetaTitle            { get; init; }
-    public string? HomePagePageMetaDescription      { get; init; }
-    public string? SearchResultsPagePageMetaTitle   { get; init; }
-    public string? SearchResultsPagePageMetaDescription { get; init; }
-    public string? ListingDetailsPagePageMetaTitle  { get; init; }
-    public string? ListingDetailsPagePageMetaDescription { get; init; }
-    public string? AgentResultsPagePageMetaTitle    { get; init; }
-    public string? AgentResultsPagePageMetaDescription { get; init; }
-    public string? AgentProfilePagePageMetaTitle    { get; init; }
-    public string? AgentProfilePagePageMetaDescription { get; init; }
-    public string? OfficeResultsPagePageMetaTitle   { get; init; }
-    public string? OfficeResultsPagePageMetaDescription { get; init; }
-    public string? OfficeProfilePagePageMetaTitle   { get; init; }
-    public string? OfficeProfilePagePageMetaDescription { get; init; }
-}
-
-public record SeoSettingsResponse(SeoSettings DefaultSeo, SeoSettings CustomSeo);
-
-// ── Google Settings ───────────────────────────────────────────────────────────────
-
-public record GoogleSettings
-{
-    public string? GoogleAnalyticsTagId  { get; init; }
-    public string? GoogleTagManagerId    { get; init; }
-    public string? GoogleMapsAPIKey      { get; init; }
-}
-
 // ── Domain + SSL ──────────────────────────────────────────────────────────────
 
 public record DomainSettings

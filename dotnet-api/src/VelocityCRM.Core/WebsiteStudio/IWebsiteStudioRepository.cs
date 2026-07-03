@@ -2,14 +2,6 @@ namespace VelocityCRM.Core.WebsiteStudio;
 
 public interface IWebsiteStudioRepository
 {
-    // SEO
-    Task<SeoSettingsResponse> GetSeoAsync(int idWebsite);
-    Task                      SaveSeoAsync(int idWebsite, SeoSettings seo);
-
-    // Google
-    Task<GoogleSettings?>  GetGoogleAsync(int idWebsite);
-    Task                   SaveGoogleAsync(int idWebsite, GoogleSettings google);
-
     // Domain
     Task<DomainSettings?>  GetDomainAsync(int idWebsite);
     Task                   SaveDomainAsync(int idWebsite, DomainSettings domain);

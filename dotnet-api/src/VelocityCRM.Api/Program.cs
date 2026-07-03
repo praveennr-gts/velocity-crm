@@ -42,6 +42,8 @@ using VelocityCRM.Core.Navigation;
 using VelocityCRM.Data.Navigation;
 using VelocityCRM.Core.StyleColors;
 using VelocityCRM.Data.StyleColors;
+using VelocityCRM.Core.SeoGoogle;
+using VelocityCRM.Data.SeoGoogle;
 
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
@@ -237,6 +239,7 @@ builder.Services.AddScoped<IAgentWebsiteRepository, AgentWebsiteRepository>();
 builder.Services.AddScoped<IHomepageTemplateRepository, HomepageTemplateRepository>();
 builder.Services.AddScoped<INavigationRepository, NavigationRepository>();
 builder.Services.AddScoped<IStyleColorsRepository, StyleColorsRepository>();
+builder.Services.AddScoped<ISeoGoogleRepository, SeoGoogleRepository>();
 
 // ─── Middleware pipeline ────────────────────────────────────────────────────────────────────
 

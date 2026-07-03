@@ -37,58 +37,6 @@ public class WebsiteStudioController(
         return (idWebsite.Value, null);
     }
 
-    // ── GET /api/website-studio/broker/seo ───────────────────────────────────────────────
-
-    [HttpGet("broker/seo")]
-    public async Task<IActionResult> GetSeo()
-    {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
-
-        var response = await repo.GetSeoAsync(idWebsite);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new
-        {
-            defaultSEO = response.DefaultSeo,
-            customSEO  = response.CustomSeo
-        }));
-    }
-
-    // ── PUT /api/website-studio/broker/seo ───────────────────────────────────────────────
-
-    [HttpPut("broker/seo")]
-    public async Task<IActionResult> SaveSeo([FromBody] SeoSettings seo)
-    {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
-
-        await repo.SaveSeoAsync(idWebsite, seo);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
-    }
-
-    // ── GET /api/website-studio/broker/google ─────────────────────────────────────────────
-
-    [HttpGet("broker/google")]
-    public async Task<IActionResult> GetGoogle()
-    {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
-
-        var google = await repo.GetGoogleAsync(idWebsite);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Google = google }));
-    }
-
-    // ── PUT /api/website-studio/broker/google ─────────────────────────────────────────────
-
-    [HttpPut("broker/google")]
-    public async Task<IActionResult> SaveGoogle([FromBody] GoogleSettings google)
-    {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
-
-        await repo.SaveGoogleAsync(idWebsite, google);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
-    }
-
     // ── GET /api/website-studio/broker/domain ─────────────────────────────────────────────
 
     [HttpGet("broker/domain")]
