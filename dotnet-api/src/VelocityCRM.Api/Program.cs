@@ -40,6 +40,8 @@ using VelocityCRM.Core.HomepageTemplates;
 using VelocityCRM.Data.HomepageTemplates;
 using VelocityCRM.Core.Navigation;
 using VelocityCRM.Data.Navigation;
+using VelocityCRM.Core.StyleColors;
+using VelocityCRM.Data.StyleColors;
 
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
@@ -234,6 +236,7 @@ builder.Services.AddScoped<IStripeService, StripeService>();
 builder.Services.AddScoped<IAgentWebsiteRepository, AgentWebsiteRepository>();
 builder.Services.AddScoped<IHomepageTemplateRepository, HomepageTemplateRepository>();
 builder.Services.AddScoped<INavigationRepository, NavigationRepository>();
+builder.Services.AddScoped<IStyleColorsRepository, StyleColorsRepository>();
 
 // ─── Middleware pipeline ────────────────────────────────────────────────────────────────────
 

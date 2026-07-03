@@ -37,42 +37,6 @@ public class WebsiteStudioController(
         return (idWebsite.Value, null);
     }
 
-    // ── GET /api/website-studio/broker/style ───────────────────────────────────────────────
-
-    [HttpGet("broker/style")]
-    public async Task<IActionResult> GetStyle()
-    {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
-
-        var style = await repo.GetStyleManagementAsync(idWebsite);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { StyleManagement = style }));
-    }
-
-    // ── PUT /api/website-studio/broker/style ───────────────────────────────────────────────
-
-    [HttpPut("broker/style")]
-    public async Task<IActionResult> SaveStyle([FromBody] StyleManagement style)
-    {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
-
-        await repo.SaveStyleManagementAsync(idWebsite, style);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
-    }
-
-    // ── GET /api/website-studio/broker/fonts ─────────────────────────────────────────────
-
-    [HttpGet("broker/fonts")]
-    public async Task<IActionResult> GetFonts()
-    {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
-
-        var fonts = await repo.GetFontsAsync(idWebsite);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Fonts = fonts }));
-    }
-
     // ── GET /api/website-studio/broker/seo ───────────────────────────────────────────────
 
     [HttpGet("broker/seo")]
@@ -206,33 +170,6 @@ public class WebsiteStudioController(
 
         await repo.SetSslCertificateAsync(idWebsite, req.IsSslAdded, req.IsSslEnabled);
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
-    }
-
-    // ── GET /api/website-studio/broker/colors/collections ───────────────────────────────
-
-    [HttpGet("broker/colors/collections")]
-    public async Task<IActionResult> GetColorCollections()
-    {
-        var collections = await repo.GetColorCollectionsAsync();
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Collections = collections }));
-    }
-
-    // ── GET /api/website-studio/broker/colors/header-styles ──────────────────────────────
-
-    [HttpGet("broker/colors/header-styles")]
-    public async Task<IActionResult> GetHeaderStyles()
-    {
-        var styles = await repo.GetHeaderStylesAsync();
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { HeaderStyles = styles }));
-    }
-
-    // ── GET /api/website-studio/broker/colors/presets ──────────────────────────────────
-
-    [HttpGet("broker/colors/presets")]
-    public async Task<IActionResult> GetPresetColors()
-    {
-        var presets = await repo.GetPresetColorsAsync();
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { PresetColors = presets }));
     }
 
     // ── IdAppuser resolver ────────────────────────────────────────────────────────
@@ -524,54 +461,6 @@ public class WebsiteStudioController(
         if (err is not null) return err;
 
         await repo.SaveTrialPeriodAsync(idAppUser, idWebsite, req);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
-    }
-
-    // ── GET /api/website-studio/broker/style-section ─────────────────────────────
-
-    [HttpGet("broker/style-section")]
-    public async Task<IActionResult> GetStyleSection()
-    {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
-
-        var section = await repo.GetStyleSectionAsync(idWebsite);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { StyleSection = section }));
-    }
-
-    // ── PUT /api/website-studio/broker/style-section ─────────────────────────────
-
-    [HttpPut("broker/style-section")]
-    public async Task<IActionResult> SaveStyleSection([FromBody] BrokerStyleSection req)
-    {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
-
-        await repo.SaveStyleSectionAsync(idWebsite, req.StyleSectionJson);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
-    }
-
-    // ── GET /api/website-studio/broker/footer ────────────────────────────────────
-
-    [HttpGet("broker/footer")]
-    public async Task<IActionResult> GetFooterText()
-    {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
-
-        var footer = await repo.GetFooterTextAsync(idWebsite);
-        return Ok(WebsiteStudioEnvelope<object>.Ok(new { Footer = footer }));
-    }
-
-    // ── PUT /api/website-studio/broker/footer ────────────────────────────────────
-
-    [HttpPut("broker/footer")]
-    public async Task<IActionResult> SaveFooterText([FromBody] BrokerFooterText req)
-    {
-        var (idWebsite, err) = await ResolveIdWebsiteAsync();
-        if (err is not null) return err;
-
-        await repo.SaveFooterTextAsync(idWebsite, req.FooterText);
         return Ok(WebsiteStudioEnvelope<object>.Ok(new { }));
     }
 

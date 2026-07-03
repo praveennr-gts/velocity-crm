@@ -2,13 +2,6 @@ namespace VelocityCRM.Core.WebsiteStudio;
 
 public interface IWebsiteStudioRepository
 {
-    // Style
-    Task<StyleManagement?> GetStyleManagementAsync(int idWebsite);
-    Task                   SaveStyleManagementAsync(int idWebsite, StyleManagement style);
-
-    // Fonts
-    Task<IEnumerable<WebsiteFont>> GetFontsAsync(int idWebsite);
-
     // SEO
     Task<SeoSettingsResponse> GetSeoAsync(int idWebsite);
     Task                      SaveSeoAsync(int idWebsite, SeoSettings seo);
@@ -22,11 +15,6 @@ public interface IWebsiteStudioRepository
     Task                   SaveDomainAsync(int idWebsite, DomainSettings domain);
     Task<SslTicketStatus?> GetSslTicketStatusAsync(string domainName);
     Task                   SetSslCertificateAsync(int idWebsite, bool isSslAdded, bool isSslEnabled);
-
-    // Colors (global lookups)
-    Task<IEnumerable<ColorCollection>> GetColorCollectionsAsync();
-    Task<IEnumerable<HeaderStyle>>     GetHeaderStylesAsync();
-    Task<IEnumerable<PresetColor>>     GetPresetColorsAsync();
 
     // Carousel slides
     Task<IEnumerable<CarouselSlide>> GetCarouselSlidesAsync(Guid orgId, string? type);
@@ -81,14 +69,6 @@ public interface IWebsiteStudioRepository
     Task<BrokerLaunchInfo>    GetLaunchInfoAsync(int idWebsite);
     Task<BrokerTrialPeriod?>  GetTrialPeriodAsync(int idAppUser, int idWebsite);
     Task                      SaveTrialPeriodAsync(int idAppUser, int idWebsite, SaveTrialPeriodRequest req);
-
-    // Style section (homepage designer JSON blob)
-    Task<BrokerStyleSection?> GetStyleSectionAsync(int idWebsite);
-    Task                      SaveStyleSectionAsync(int idWebsite, string? json);
-
-    // Footer text
-    Task<BrokerFooterText?> GetFooterTextAsync(int idWebsite);
-    Task                    SaveFooterTextAsync(int idWebsite, string? text);
 
     // Setup completion flag
     Task<BrokerSetupStatus> GetSetupStatusAsync(int idWebsite);

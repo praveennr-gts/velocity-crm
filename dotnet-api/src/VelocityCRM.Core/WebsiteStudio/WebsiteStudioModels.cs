@@ -1,29 +1,5 @@
 namespace VelocityCRM.Core.WebsiteStudio;
 
-// ── Style Management ───────────────────────────────────────────────
-
-public record StyleManagement
-{
-    public int?     IdWebsite          { get; init; }
-    public string?  ColorSet           { get; init; }
-    public string?  Fonts              { get; init; }
-    public string?  PrimaryColor       { get; init; }
-    public string?  SecondaryColor     { get; init; }
-    public string?  BackgroundAccent   { get; init; }
-    public string?  SectionTitle       { get; init; }
-    public string?  HeaderText         { get; init; }
-    public string?  HeaderBackground   { get; init; }
-}
-
-// ── Fonts ──────────────────────────────────────────────────────────────
-
-public record WebsiteFont
-{
-    public string? Name { get; init; }
-    public string? Url  { get; init; }
-    public string? Type { get; init; }
-}
-
 // ── SEO Settings ──────────────────────────────────────────────────────────────
 
 // Field names match the legacy frontend key format (HomePagePageMetaTitle, etc.)
@@ -81,28 +57,6 @@ public record SslTicketStatus
     public int?      RetryStatus    { get; init; }
     public DateTime? DateCreated    { get; init; }
     public DateTime? DateCompleted  { get; init; }
-}
-
-// ── Color Collections + Header Styles ────────────────────────────────────────────
-
-public record ColorCollection
-{
-    public int     IdColorCollection { get; init; }
-    public string? Name              { get; init; }
-}
-
-public record HeaderStyle
-{
-    public int     IdHeaderStyle { get; init; }
-    public string? Name          { get; init; }
-}
-
-public record PresetColor
-{
-    public int?    IdColorCollection { get; init; }
-    public int?    IdHeaderStyle     { get; init; }
-    public string? PresetColorsSet   { get; init; }
-    public bool?   TopPick           { get; init; }
 }
 
 // ── Carousel Slides ───────────────────────────────────────────────────────────────
@@ -260,10 +214,6 @@ public record SavePressItemRequest
 }
 
 // ── Phase 5: Homepage Designer ────────────────────────────────────────────────────
-
-public record BrokerStyleSection(string? StyleSectionJson);
-
-public record BrokerFooterText(string? FooterText);
 
 public record BrokerSetupStatus(bool IsCompleted);
 

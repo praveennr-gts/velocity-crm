@@ -6,64 +6,6 @@ namespace VelocityCRM.Data.WebsiteStudio;
 
 public class WebsiteStudioRepository(LegacyDbConnectionFactory db, DbConnectionFactory pgDb) : IWebsiteStudioRepository
 {
-    // ── Style Management ───────────────────────────────────────────────
-
-    public async Task<StyleManagement?> GetStyleManagementAsync(int idWebsite)
-    {
-        using var conn = db.Create();
-        return await conn.QueryFirstOrDefaultAsync<StyleManagement>("""
-            SELECT IdWebsite, ColorSet, Fonts,
-                   PrimaryColor, SecondaryColor, BackgroundAccent,
-                   SectionTitle, HeaderText, HeaderBackground
-            FROM   BrokerWebsite_StyleManagement
-            WHERE  IdWebsite = @idWebsite
-            """, new { idWebsite });
-    }
-
-    public async Task SaveStyleManagementAsync(int idWebsite, StyleManagement style)
-    {
-        using var conn = db.Create();
-        await conn.ExecuteAsync("""
-            IF EXISTS (SELECT 1 FROM BrokerWebsite_StyleManagement WHERE IdWebsite = @idWebsite)
-                UPDATE BrokerWebsite_StyleManagement
-                SET    ColorSet         = @ColorSet,
-                       Fonts            = @Fonts,
-                       PrimaryColor     = @PrimaryColor,
-                       SecondaryColor   = @SecondaryColor,
-                       BackgroundAccent = @BackgroundAccent,
-                       SectionTitle     = @SectionTitle,
-                       HeaderText       = @HeaderText,
-                       HeaderBackground = @HeaderBackground
-                WHERE  IdWebsite = @idWebsite
-            ELSE
-                INSERT INTO BrokerWebsite_StyleManagement
-                    (IdWebsite, ColorSet, Fonts, PrimaryColor, SecondaryColor,
-                     BackgroundAccent, SectionTitle, HeaderText, HeaderBackground)
-                VALUES
-                    (@idWebsite, @ColorSet, @Fonts, @PrimaryColor, @SecondaryColor,
-                     @BackgroundAccent, @SectionTitle, @HeaderText, @HeaderBackground)
-            """, new
-        {
-            idWebsite,
-            style.ColorSet, style.Fonts,
-            style.PrimaryColor, style.SecondaryColor, style.BackgroundAccent,
-            style.SectionTitle, style.HeaderText, style.HeaderBackground
-        });
-    }
-
-    // ── Fonts ──────────────────────────────────────────────────────────────
-
-    public async Task<IEnumerable<WebsiteFont>> GetFontsAsync(int idWebsite)
-    {
-        using var conn = db.Create();
-        return await conn.QueryAsync<WebsiteFont>("""
-            SELECT Name, URL AS Url, Type
-            FROM   Configuration_BrokerWebsite_Fonts
-            WHERE  IdWebsite = 0 OR IdWebsite = @idWebsite
-            ORDER  BY Name, Type
-            """, new { idWebsite });
-    }
-
     // ── SEO ───────────────────────────────────────────────────────────────────────
 
     public async Task<SeoSettingsResponse> GetSeoAsync(int idWebsite)
@@ -241,39 +183,6 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db, DbConnectionF
                 INSERT INTO BrokerWebsite_Domain (IdWebsite, IsSslAdded, IsSslEnabled)
                 VALUES (@idWebsite, @isSslAdded, @isSslEnabled)
             """, new { idWebsite, isSslAdded, isSslEnabled });
-    }
-
-    // ── Color Collections + Header Styles ────────────────────────────────────────────
-
-    public async Task<IEnumerable<ColorCollection>> GetColorCollectionsAsync()
-    {
-        using var conn = db.Create();
-        return await conn.QueryAsync<ColorCollection>("""
-            SELECT IdColorCollection, Name
-            FROM   BrokerWebsite_StyleManagement_ColorCollection
-            WHERE  IdWebsite = 0 OR IdWebsite IS NULL
-            ORDER  BY IdColorCollection
-            """);
-    }
-
-    public async Task<IEnumerable<HeaderStyle>> GetHeaderStylesAsync()
-    {
-        using var conn = db.Create();
-        return await conn.QueryAsync<HeaderStyle>("""
-            SELECT IdHeaderStyle, Name
-            FROM   BrokerWebsite_StyleManagement_HeaderStyle
-            ORDER  BY IdHeaderStyle
-            """);
-    }
-
-    public async Task<IEnumerable<PresetColor>> GetPresetColorsAsync()
-    {
-        using var conn = db.Create();
-        return await conn.QueryAsync<PresetColor>("""
-            SELECT IdColorCollection, IdHeaderStyle, PresetColorsSet, TopPick
-            FROM   BrokerWebsite_StyleManagement_PresetColors
-            ORDER  BY IdColorCollection, IdHeaderStyle
-            """);
     }
 
     // ── Carousel Slides (PostgreSQL) ──────────────────────────────────────────────────────
@@ -849,60 +758,6 @@ public class WebsiteStudioRepository(LegacyDbConnectionFactory db, DbConnectionF
             req.TrialStartDate, req.TrialEndDate,
             req.IsPaymentCompleted, req.IsBrokerWebsiteVisited
         });
-    }
-
-    // ── Style Section ──────────────────────────────────────────────────────────────
-
-    public async Task<BrokerStyleSection?> GetStyleSectionAsync(int idWebsite)
-    {
-        using var conn = db.Create();
-        var json = await conn.ExecuteScalarAsync<string?>("""
-            SELECT StyleSectionJson
-            FROM   BrokerWebsite_StyleSection
-            WHERE  IdWebsite = @idWebsite
-            """, new { idWebsite });
-        return json is null ? null : new BrokerStyleSection(json);
-    }
-
-    public async Task SaveStyleSectionAsync(int idWebsite, string? json)
-    {
-        using var conn = db.Create();
-        await conn.ExecuteAsync("""
-            IF EXISTS (SELECT 1 FROM BrokerWebsite_StyleSection WHERE IdWebsite = @idWebsite)
-                UPDATE BrokerWebsite_StyleSection
-                SET    StyleSectionJson = @json
-                WHERE  IdWebsite = @idWebsite
-            ELSE
-                INSERT INTO BrokerWebsite_StyleSection (IdWebsite, StyleSectionJson)
-                VALUES (@idWebsite, @json)
-            """, new { idWebsite, json });
-    }
-
-    // ── Footer Text ────────────────────────────────────────────────────────────────
-
-    public async Task<BrokerFooterText?> GetFooterTextAsync(int idWebsite)
-    {
-        using var conn = db.Create();
-        var text = await conn.ExecuteScalarAsync<string?>("""
-            SELECT FooterText
-            FROM   BrokerWebsite_FooterText
-            WHERE  IdWebsite = @idWebsite
-            """, new { idWebsite });
-        return text is null ? null : new BrokerFooterText(text);
-    }
-
-    public async Task SaveFooterTextAsync(int idWebsite, string? text)
-    {
-        using var conn = db.Create();
-        await conn.ExecuteAsync("""
-            IF EXISTS (SELECT 1 FROM BrokerWebsite_FooterText WHERE IdWebsite = @idWebsite)
-                UPDATE BrokerWebsite_FooterText
-                SET    FooterText = @text
-                WHERE  IdWebsite = @idWebsite
-            ELSE
-                INSERT INTO BrokerWebsite_FooterText (IdWebsite, FooterText)
-                VALUES (@idWebsite, @text)
-            """, new { idWebsite, text });
     }
 
     // ── Setup Status ───────────────────────────────────────────────────────────────
