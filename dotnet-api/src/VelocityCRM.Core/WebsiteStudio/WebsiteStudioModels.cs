@@ -85,16 +85,6 @@ public record VideoSlide
     public string? ClickThroughLink { get; init; }
 }
 
-// ── Phase 5: Homepage Designer ────────────────────────────────────────────────────
-
-public record BrokerSetupStatus(bool IsCompleted);
-
-public record BrokerAddress(
-    string? Address,
-    string? City,
-    string? State,
-    string? Zipcode);
-
 // ── Phase 6: Broker publish flow ──────────────────────────────────────────────────
 
 public record BrokerPublishStatus(

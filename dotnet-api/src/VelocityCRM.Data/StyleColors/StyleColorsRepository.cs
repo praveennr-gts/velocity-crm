@@ -155,14 +155,31 @@ public class StyleColorsRepository(DbConnectionFactory db) : IStyleColorsReposit
     public async Task<StyleSectionDto?> GetStyleSectionAsync(Guid? orgId, Guid? appUserId, string websiteType)
     {
         using var conn = db.Create();
-        var json = await conn.ExecuteScalarAsync<string?>("""
-            SELECT style_section::text
-            FROM   website_studio.style_sections
-            WHERE  website_type = @WebsiteType::website_studio.website_type
-              AND  (@OrgId::uuid     IS NULL OR org_id      = @OrgId::uuid)
-              AND  (@AppUserId::uuid IS NULL OR app_user_id = @AppUserId::uuid)
-            """,
-            new { WebsiteType = websiteType, OrgId = orgId?.ToString(), AppUserId = appUserId?.ToString() });
+        string? json;
+
+        if (websiteType == "agent")
+        {
+            // Agent three-tier: agent-specific row → global default (app_user_id IS NULL)
+            json = await conn.ExecuteScalarAsync<string?>("""
+                SELECT style_section::text
+                FROM   website_studio.style_sections
+                WHERE  website_type = 'agent'
+                  AND  (app_user_id = @AppUserId::uuid OR app_user_id IS NULL)
+                ORDER  BY (app_user_id IS NULL) ASC
+                LIMIT  1
+                """,
+                new { AppUserId = appUserId?.ToString() });
+        }
+        else
+        {
+            json = await conn.ExecuteScalarAsync<string?>("""
+                SELECT style_section::text
+                FROM   website_studio.style_sections
+                WHERE  website_type = 'broker' AND org_id = @OrgId::uuid
+                """,
+                new { OrgId = orgId?.ToString() });
+        }
+
         return json is null ? null : new StyleSectionDto(json);
     }
 

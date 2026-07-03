@@ -33,11 +33,4 @@ public interface IWebsiteStudioRepository
     Task<BrokerTrialPeriod?>  GetTrialPeriodAsync(int idAppUser, int idWebsite);
     Task                      SaveTrialPeriodAsync(int idAppUser, int idWebsite, SaveTrialPeriodRequest req);
 
-    // Setup completion flag
-    Task<BrokerSetupStatus> GetSetupStatusAsync(int idWebsite);
-    Task                    MarkSetupCompletedAsync(int idWebsite, bool completed);
-
-    // Brokerage address
-    Task<BrokerAddress?> GetAddressAsync(int idWebsite);
-    Task                 SaveAddressAsync(int idWebsite, BrokerAddress req);
 }
