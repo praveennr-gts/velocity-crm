@@ -25,21 +25,6 @@ public interface IWebsiteStudioRepository
     Task<IEnumerable<VideoRegion>> GetVideoLocationsAsync(int idAccountGroup);
     Task<IEnumerable<VideoSlide>>  GetVideoSlidesByRegionAsync(int regionId);
 
-    // IdAppuser resolver (testimonials + press are keyed by IdAppuser, not IdWebsite)
-    Task<int?> GetIdAppuserAsync(int idWebsite);
-
-    // Testimonials
-    Task<IEnumerable<Testimonial>> GetTestimonialsAsync(int idAppuser);
-    Task<int>                      CreateTestimonialAsync(int idAppuser, SaveTestimonialRequest req);
-    Task                           UpdateTestimonialAsync(int idAppuser, int id, SaveTestimonialRequest req);
-    Task                           DeleteTestimonialAsync(int idAppuser, int id);
-
-    // Press
-    Task<IEnumerable<PressItem>> GetPressItemsAsync(int idAppuser);
-    Task<int>                    CreatePressItemAsync(int idAppuser, SavePressItemRequest req);
-    Task                         UpdatePressItemAsync(int idAppuser, int id, SavePressItemRequest req);
-    Task                         DeletePressItemAsync(int idAppuser, int id);
-
     // Broker publish flow
     Task<BrokerPublishStatus> GetPublishStatusAsync(int idWebsite);
     Task                      RecordPublishAsync(int idWebsite);

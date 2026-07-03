@@ -48,6 +48,8 @@ using VelocityCRM.Core.DomainSsl;
 using VelocityCRM.Data.DomainSsl;
 using VelocityCRM.Core.CustomPages;
 using VelocityCRM.Data.CustomPages;
+using VelocityCRM.Core.TestimonialsPress;
+using VelocityCRM.Data.TestimonialsPress;
 
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
@@ -246,6 +248,7 @@ builder.Services.AddScoped<IStyleColorsRepository, StyleColorsRepository>();
 builder.Services.AddScoped<ISeoGoogleRepository, SeoGoogleRepository>();
 builder.Services.AddScoped<IDomainSslRepository, DomainSslRepository>();
 builder.Services.AddScoped<ICustomPagesRepository, CustomPagesRepository>();
+builder.Services.AddScoped<ITestimonialsPressRepository, TestimonialsPressRepository>();
 
 // ─── Middleware pipeline ────────────────────────────────────────────────────────────────────
 

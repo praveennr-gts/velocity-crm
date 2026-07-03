@@ -85,48 +85,6 @@ public record VideoSlide
     public string? ClickThroughLink { get; init; }
 }
 
-// ── Testimonials (AppUser_Testimonials) ───────────────────────────────────────────
-
-public record Testimonial
-{
-    public int       Id          { get; init; }
-    public int       IdAppuser   { get; init; }
-    public string    Name        { get; init; } = "";
-    public string    Comment     { get; init; } = "";
-    public DateTime? DateCreated { get; init; }
-}
-
-public record SaveTestimonialRequest
-{
-    public string    Name        { get; init; } = "";
-    public string    Comment     { get; init; } = "";
-    public DateTime? DateCreated { get; init; }
-}
-
-// ── Press Items (AppUser_Press) ────────────────────────────────────────────────────
-
-public record PressItem
-{
-    public int       Id          { get; init; }
-    public int       IdAppuser   { get; init; }
-    public string    Title       { get; init; } = "";
-    public string?   Image       { get; init; }
-    public string    Description { get; init; } = "";
-    public string?   Source      { get; init; }
-    public string    Url         { get; init; } = "";
-    public DateTime? DateCreated { get; init; }
-}
-
-public record SavePressItemRequest
-{
-    public string    Title       { get; init; } = "";
-    public string?   Image       { get; init; }
-    public string    Description { get; init; } = "";
-    public string?   Source      { get; init; }
-    public string    Url         { get; init; } = "";
-    public DateTime? DateCreated { get; init; }
-}
-
 // ── Phase 5: Homepage Designer ────────────────────────────────────────────────────
 
 public record BrokerSetupStatus(bool IsCompleted);
