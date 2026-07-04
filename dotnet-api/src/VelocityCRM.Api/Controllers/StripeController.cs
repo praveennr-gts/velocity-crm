@@ -93,6 +93,25 @@ public class StripeController(IStripeService stripe) : ControllerBase
             : BadRequest(new { status = false, message = result.Message });
     }
 
+    // ── GET /api/stripe/subscriptions/broker ──────────────────────────────────
+
+    [HttpGet("subscriptions/broker")]
+    public async Task<IActionResult> GetActiveBrokerSubscription()
+    {
+        if (IdAppUser is not { } id) return MissingUser();
+        var subId = await stripe.GetActiveBrokerSubscriptionIdAsync(id);
+        return Ok(new { status = true, subscriptionId = subId });
+    }
+
+    // ── GET /api/stripe/payment-types ─────────────────────────────────────────
+
+    [HttpGet("payment-types")]
+    public async Task<IActionResult> GetPaymentTypes()
+    {
+        var types = await stripe.GetPaymentTypesAsync();
+        return Ok(new { status = true, data = types });
+    }
+
     // ── POST /api/stripe/webhook ──────────────────────────────────────────────
     // Stripe sends raw JSON; must read body before ASP.NET deserializer consumes it.
     // [AllowAnonymous] bypasses JWT guard — signature verification replaces it.

@@ -221,7 +221,7 @@ public class StripeService(
             new { paymentTypeId });
     }
 
-    private async Task<string?> GetActiveBrokerSubscriptionIdAsync(int idAppUser)
+    public async Task<string?> GetActiveBrokerSubscriptionIdAsync(int idAppUser)
     {
         using var conn = pgDb.Create();
         return await conn.QueryFirstOrDefaultAsync<string?>(
@@ -420,6 +420,13 @@ public class StripeService(
     }
 
     // ── Phase 3 — Payment confirmation + lifecycle ────────────────────────────
+
+    public async Task<IEnumerable<object>> GetPaymentTypesAsync()
+    {
+        using var conn = pgDb.Create();
+        return await conn.QueryAsync<object>(
+            "SELECT id, payment_type, display_name, stripe_price_id, cost, is_recurring FROM stripe.payment_types ORDER BY id");
+    }
 
     public async Task<PaymentIntentStatusUpdateResult> UpdatePaymentIntentStatusAsync(
         int idAppUser, PaymentIntentStatusUpdateRequest req)
