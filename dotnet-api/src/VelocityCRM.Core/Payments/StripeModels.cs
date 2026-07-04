@@ -53,17 +53,23 @@ public record StripePromoResult(
     long?   AmountOff,
     string? Currency);
 
-// ── Stripe event log (legacy MSSQL) ─────────────────────────────────────────────
-
-public record StripeEventLog(
-    int      IdAppUser,
-    int      IdPaymentType,
-    string?  EventIdentifier,
-    int      ProcessStatus = 0);
-
-// Payment type constants (mirror legacy StripePaymentsHandler IdPaymentType values)
+// Payment type IDs — mirror Configuration_PaymentTypes.IdPaymentType
 public static class PaymentType
 {
-    public const int BrokerWebsite = 1;
-    public const int AgentWebsite  = 2;
+    public const int Free                             = 1;
+    public const int MonthlyAgentWebsite              = 2;
+    public const int FullVelocity                     = 4;
+    public const int MonthlyPropertyWebsite           = 5;
+    public const int AnnualPropertyWebsite            = 6;
+    public const int AgentWebsiteCustomDomain         = 7;
+    public const int PropertyWebsiteSSLCertificate    = 8;
+    public const int AnnualAgentWebsite               = 9;
+    public const int PropertyWebsiteCustomDomain      = 10;
+    public const int AgentWebsiteSSLCertificate       = 11;
+    public const int MonthlyBrokerWebsite             = 12;
+    public const int BrokerWebsiteAgent               = 13;
+    public const int BrokerWebsiteMLS                 = 14;
+    public const int MonthlyBrokerAgentWebsite        = 15;
+    public const int AnnualBrokerAgentWebsite         = 16;
+    public const int BrokerAgentWebsiteSSLCertificate = 17;
 }

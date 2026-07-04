@@ -212,9 +212,6 @@ builder.Services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
 
 builder.Services.AddSingleton(new DbConnectionFactory(connectionString));
 
-var legacyConnStr = builder.Configuration["LegacyDb:ConnectionString"]
-    ?? throw new InvalidOperationException("LegacyDb:ConnectionString is required");
-builder.Services.AddSingleton(new LegacyDbConnectionFactory(legacyConnStr));
 builder.Services.AddScoped<IWebsiteStudioRepository, WebsiteStudioRepository>();
 builder.Services.AddScoped<ICredentialRepository, CredentialRepository>();
 builder.Services.AddScoped<IPlatformStaffRepository, PlatformStaffRepository>();

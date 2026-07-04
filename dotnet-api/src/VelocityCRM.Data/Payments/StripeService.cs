@@ -10,22 +10,22 @@ namespace VelocityCRM.Data.Payments;
 // Only assembly that references Stripe.net.
 // All other code depends solely on IStripeService.
 public class StripeService(
-    IConfiguration          config,
-    LegacyDbConnectionFactory legacyDb) : IStripeService
+    IConfiguration    config,
+    DbConnectionFactory pgDb) : IStripeService
 {
-    private readonly string _secretKey    = config["Stripe:SecretKey"]    ?? throw new InvalidOperationException("Stripe:SecretKey is required");
+    private readonly string _secretKey     = config["Stripe:SecretKey"]     ?? throw new InvalidOperationException("Stripe:SecretKey is required");
     private readonly string _webhookSecret = config["Stripe:WebhookSecret"] ?? "";
 
     private StripeClient Client() => new(_secretKey);
 
-    // ── Stripe customer (get or create, persisted in AppUser.StripeCustomerId) ─
+    // ── Stripe customer (get or create, persisted in app_user.stripe_customer_id) ─
 
     private async Task<string> GetOrCreateCustomerIdAsync(int idAppUser)
     {
-        using var conn = legacyDb.Create();
+        using var conn = pgDb.Create();
 
         var existing = await conn.QueryFirstOrDefaultAsync<string?>(
-            "SELECT StripeCustomerId FROM AppUser WHERE IdAppUser = @idAppUser",
+            """SELECT stripe_customer_id FROM public.app_user WHERE id_app_user = @idAppUser""",
             new { idAppUser });
 
         if (!string.IsNullOrEmpty(existing))
@@ -37,7 +37,7 @@ public class StripeService(
         });
 
         await conn.ExecuteAsync(
-            "UPDATE AppUser SET StripeCustomerId = @customerId WHERE IdAppUser = @idAppUser",
+            """UPDATE public.app_user SET stripe_customer_id = @customerId WHERE id_app_user = @idAppUser""",
             new { customerId = created.Id, idAppUser });
 
         return created.Id;
@@ -53,25 +53,25 @@ public class StripeService(
 
         var options = new SessionCreateOptions
         {
-            Customer           = customerId,
-            Mode               = "subscription",
-            LineItems          = [new SessionLineItemOptions { Price = req.PriceId, Quantity = 1 }],
-            SuccessUrl         = req.SuccessUrl,
-            CancelUrl          = req.CancelUrl,
+            Customer            = customerId,
+            Mode                = "subscription",
+            LineItems           = [new SessionLineItemOptions { Price = req.PriceId, Quantity = 1 }],
+            SuccessUrl          = req.SuccessUrl,
+            CancelUrl           = req.CancelUrl,
             AllowPromotionCodes = req.PromoCode is null,
-            Discounts          = req.PromoCode is not null
+            Discounts           = req.PromoCode is not null
                 ? [new SessionDiscountOptions { PromotionCode = req.PromoCode }]
                 : null,
-            Metadata           = new Dictionary<string, string>
+            Metadata            = new Dictionary<string, string>
             {
-                ["id_app_user"]   = idAppUser.ToString(),
-                ["payment_type"]  = paymentType.ToString()
+                ["id_app_user"]  = idAppUser.ToString(),
+                ["payment_type"] = paymentType.ToString()
             }
         };
 
         var session = await new SessionService(client).CreateAsync(options);
 
-        await LogEventAsync(idAppUser, paymentType, session.Id, processStatus: 0);
+        await LogPaymentAsync(idAppUser, paymentType, stripeSessionId: session.Id, paymentStatus: "incomplete");
 
         return new Core.Payments.StripeCheckoutSession(session.Id, session.Url!);
     }
@@ -84,12 +84,12 @@ public class StripeService(
 
         var options = new SessionCreateOptions
         {
-            Customer    = customerId,
-            Mode        = "payment",
-            LineItems   = [new SessionLineItemOptions { Price = req.PriceId, Quantity = req.Quantity }],
-            SuccessUrl  = req.SuccessUrl,
-            CancelUrl   = req.CancelUrl,
-            Discounts   = req.PromoCode is not null
+            Customer   = customerId,
+            Mode       = "payment",
+            LineItems  = [new SessionLineItemOptions { Price = req.PriceId, Quantity = req.Quantity }],
+            SuccessUrl = req.SuccessUrl,
+            CancelUrl  = req.CancelUrl,
+            Discounts  = req.PromoCode is not null
                 ? [new SessionDiscountOptions { PromotionCode = req.PromoCode }]
                 : null
         };
@@ -158,9 +158,9 @@ public class StripeService(
             }
         });
 
-        using var conn = legacyDb.Create();
+        using var conn = pgDb.Create();
         await conn.ExecuteAsync(
-            "UPDATE AppUser SET StripeDefaultPaymentMethodId = @paymentMethodId WHERE IdAppUser = @idAppUser",
+            """UPDATE public.app_user SET stripe_default_payment_method_id = @paymentMethodId WHERE id_app_user = @idAppUser""",
             new { paymentMethodId, idAppUser });
     }
 
@@ -189,7 +189,8 @@ public class StripeService(
     {
         var client = Client();
         await new SubscriptionService(client).CancelAsync(subscriptionId);
-        await LogEventAsync(idAppUser, PaymentType.BrokerWebsite, subscriptionId, processStatus: 2);
+        await LogPaymentAsync(idAppUser, PaymentType.MonthlyBrokerWebsite,
+            subscriptionId: subscriptionId, paymentStatus: "canceled");
     }
 
     public async Task ActivateSubscriptionAsync(int idAppUser, string subscriptionId)
@@ -197,7 +198,8 @@ public class StripeService(
         var client = Client();
         await new SubscriptionService(client).UpdateAsync(subscriptionId,
             new SubscriptionUpdateOptions { CancelAtPeriodEnd = false });
-        await LogEventAsync(idAppUser, PaymentType.AgentWebsite, subscriptionId, processStatus: 1);
+        await LogPaymentAsync(idAppUser, PaymentType.MonthlyAgentWebsite,
+            subscriptionId: subscriptionId, paymentStatus: "paid");
     }
 
     public async Task DeactivateSubscriptionAsync(int idAppUser, string subscriptionId)
@@ -205,7 +207,8 @@ public class StripeService(
         var client = Client();
         await new SubscriptionService(client).UpdateAsync(subscriptionId,
             new SubscriptionUpdateOptions { CancelAtPeriodEnd = true });
-        await LogEventAsync(idAppUser, PaymentType.AgentWebsite, subscriptionId, processStatus: 0);
+        await LogPaymentAsync(idAppUser, PaymentType.MonthlyAgentWebsite,
+            subscriptionId: subscriptionId, paymentStatus: "incomplete");
     }
 
     // ── Promo codes ───────────────────────────────────────────────────────────
@@ -233,19 +236,31 @@ public class StripeService(
             promo.Coupon?.Currency);
     }
 
-    // ── Event logging (legacy MSSQL) ──────────────────────────────────────────
+    // ── Event logging (PostgreSQL) ────────────────────────────────────────────
 
-    private async Task LogEventAsync(int idAppUser, int idPaymentType, string? eventIdentifier, int processStatus)
+    private async Task LogPaymentAsync(
+        int     idAppUser,
+        int     paymentTypeId,
+        string? stripeSessionId = null,
+        string? subscriptionId  = null,
+        string? paymentStatus   = null,
+        string? idListing       = null,
+        string? idAgent         = null,
+        string? stripePriceId   = null)
     {
         try
         {
-            using var conn = legacyDb.Create();
+            using var conn = pgDb.Create();
             await conn.ExecuteAsync("""
-                INSERT INTO StripeEvents_Logs
-                    (IdAppUser, IdPaymentType, EventIdentifier, ProcessStatus, RetryCount, DateCreated, DateUpdated)
+                INSERT INTO stripe.payment_logs
+                    (id_app_user, payment_type_id, stripe_session_id, subscription_id,
+                     payment_status, id_listing, id_agent, stripe_price_id)
                 VALUES
-                    (@idAppUser, @idPaymentType, @eventIdentifier, @processStatus, 0, GETDATE(), GETDATE())
-                """, new { idAppUser, idPaymentType, eventIdentifier, processStatus });
+                    (@idAppUser, @paymentTypeId, @stripeSessionId, @subscriptionId,
+                     @paymentStatus, @idListing, @idAgent, @stripePriceId)
+                """,
+                new { idAppUser, paymentTypeId, stripeSessionId, subscriptionId,
+                      paymentStatus, idListing, idAgent, stripePriceId });
         }
         catch
         {

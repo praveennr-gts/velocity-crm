@@ -22,7 +22,7 @@ public class StripeController(IStripeService stripe) : ControllerBase
     public async Task<IActionResult> CreateBrokerSubscription([FromBody] CreateSubscriptionRequest req)
     {
         if (IdAppUser is not { } id) return MissingUser();
-        var session = await stripe.CreateCheckoutSessionAsync(id, PaymentType.BrokerWebsite, req);
+        var session = await stripe.CreateCheckoutSessionAsync(id, PaymentType.MonthlyBrokerWebsite, req);
         return Ok(new { status = true, data = session });
     }
 
@@ -32,7 +32,7 @@ public class StripeController(IStripeService stripe) : ControllerBase
     public async Task<IActionResult> CreateAgentSubscription([FromBody] CreateSubscriptionRequest req)
     {
         if (IdAppUser is not { } id) return MissingUser();
-        var session = await stripe.CreateCheckoutSessionAsync(id, PaymentType.AgentWebsite, req);
+        var session = await stripe.CreateCheckoutSessionAsync(id, PaymentType.MonthlyAgentWebsite, req);
         return Ok(new { status = true, data = session });
     }
 
