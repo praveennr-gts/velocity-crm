@@ -56,6 +56,42 @@ public class StripeController(IStripeService stripe) : ControllerBase
         return Ok(new { status = true });
     }
 
+    // ── POST /api/stripe/subscriptions/agent ─────────────────────────────────
+
+    [HttpPost("subscriptions/agent")]
+    public async Task<IActionResult> CreateAgentWebsiteSubscription([FromBody] CreateAgentSubscriptionRequest req)
+    {
+        if (IdAppUser is not { } id) return MissingUser();
+        var result = await stripe.CreateAgentWebsiteSubscriptionAsync(id, req);
+        return result.Status
+            ? Ok(new { status = true, data = result })
+            : BadRequest(new { status = false, message = result.Message });
+    }
+
+    // ── POST /api/stripe/subscriptions/broker ─────────────────────────────────
+
+    [HttpPost("subscriptions/broker")]
+    public async Task<IActionResult> CreateBrokerWebsiteSubscription([FromBody] CreateBrokerSubscriptionRequest req)
+    {
+        if (IdAppUser is not { } id) return MissingUser();
+        var result = await stripe.CreateBrokerWebsiteSubscriptionAsync(id, req);
+        return result.Status
+            ? Ok(new { status = true, data = result })
+            : BadRequest(new { status = false, message = result.Message });
+    }
+
+    // ── POST /api/stripe/subscriptions/property ───────────────────────────────
+
+    [HttpPost("subscriptions/property")]
+    public async Task<IActionResult> CreatePropertyWebsiteSubscription([FromBody] CreatePropertySubscriptionRequest req)
+    {
+        if (IdAppUser is not { } id) return MissingUser();
+        var result = await stripe.CreatePropertyWebsiteSubscriptionAsync(id, req);
+        return result.Status
+            ? Ok(new { status = true, data = result })
+            : BadRequest(new { status = false, message = result.Message });
+    }
+
     // ── GET /api/stripe/order-success ─────────────────────────────────────────
 
     [HttpGet("order-success")]

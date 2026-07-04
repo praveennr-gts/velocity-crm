@@ -23,6 +23,11 @@ public interface IStripeService
     Task                                      ActivateSubscriptionAsync(int idAppUser, string subscriptionId);
     Task                                      DeactivateSubscriptionAsync(int idAppUser, string subscriptionId);
 
+    // ── Phase 2 — Subscription creation ─────────────────────────────────────
+    Task<SubscriptionCreateResult> CreateAgentWebsiteSubscriptionAsync(int idAppUser, CreateAgentSubscriptionRequest req);
+    Task<SubscriptionCreateResult> CreateBrokerWebsiteSubscriptionAsync(int idAppUser, CreateBrokerSubscriptionRequest req);
+    Task<SubscriptionCreateResult> CreatePropertyWebsiteSubscriptionAsync(int idAppUser, CreatePropertySubscriptionRequest req);
+
     // ── Promo codes ──────────────────────────────────────────────────────────
     Task<StripePromoResult> CheckPromocodeAsync(string promoCode);
 }

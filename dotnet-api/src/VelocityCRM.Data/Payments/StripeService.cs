@@ -211,6 +211,214 @@ public class StripeService(
             subscriptionId: subscriptionId, paymentStatus: "incomplete");
     }
 
+    // ── Phase 2 — Subscription creation ──────────────────────────────────────
+
+    private async Task<string?> GetPriceIdAsync(int paymentTypeId)
+    {
+        using var conn = pgDb.Create();
+        return await conn.QueryFirstOrDefaultAsync<string?>(
+            "SELECT stripe_price_id FROM stripe.payment_types WHERE id = @paymentTypeId",
+            new { paymentTypeId });
+    }
+
+    private async Task<string?> GetActiveBrokerSubscriptionIdAsync(int idAppUser)
+    {
+        using var conn = pgDb.Create();
+        return await conn.QueryFirstOrDefaultAsync<string?>(
+            """
+            SELECT subscription_id
+            FROM   stripe.payment_logs
+            WHERE  id_app_user      = @idAppUser
+               AND payment_type_id  = @typeId
+               AND payment_status   = 'paid'
+               AND subscription_id IS NOT NULL
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
+            new { idAppUser, typeId = PaymentType.MonthlyBrokerWebsite });
+    }
+
+    public async Task<SubscriptionCreateResult> CreateAgentWebsiteSubscriptionAsync(
+        int idAppUser, CreateAgentSubscriptionRequest req)
+    {
+        var planTypeId = req.IsAnnual ? PaymentType.AnnualAgentWebsite : PaymentType.MonthlyAgentWebsite;
+        var planPriceId = await GetPriceIdAsync(planTypeId)
+            ?? throw new InvalidOperationException($"No Stripe price configured for payment type {planTypeId}.");
+
+        var customerId = await GetOrCreateCustomerIdAsync(idAppUser);
+        var client     = Client();
+
+        var items = new List<SubscriptionItemOptions>
+        {
+            new() { Price = planPriceId }
+        };
+
+        if (req.AddSslCertificate)
+        {
+            var sslPriceId = await GetPriceIdAsync(PaymentType.AgentWebsiteSSLCertificate);
+            if (sslPriceId is not null)
+                items.Add(new SubscriptionItemOptions { Price = sslPriceId });
+        }
+
+        var options = new SubscriptionCreateOptions
+        {
+            Customer        = customerId,
+            Items           = items,
+            PaymentBehavior = "default_incomplete",
+            PaymentSettings = new SubscriptionPaymentSettingsOptions
+            {
+                SaveDefaultPaymentMethod = "on_subscription"
+            },
+            Expand   = ["latest_invoice.payment_intent"],
+            Discounts = req.PromoCode is not null
+                ? [new SubscriptionDiscountOptions { PromotionCode = req.PromoCode }]
+                : null,
+            Metadata = new Dictionary<string, string>
+            {
+                ["id_app_user"]      = idAppUser.ToString(),
+                ["payment_type"]     = planTypeId.ToString(),
+                ["id_agent"]         = req.IdAgent
+            }
+        };
+
+        var subscription = await new SubscriptionService(client).CreateAsync(options);
+        var clientSecret = subscription.LatestInvoice?.PaymentIntent?.ClientSecret;
+
+        await LogPaymentAsync(idAppUser, planTypeId,
+            subscriptionId: subscription.Id,
+            paymentStatus:  "incomplete",
+            idAgent:        req.IdAgent.Length > 0 ? req.IdAgent : null,
+            stripePriceId:  planPriceId);
+
+        return new SubscriptionCreateResult(
+            Status:                    true,
+            SubscriptionId:            subscription.Id,
+            PaymentIntentClientSecret: clientSecret);
+    }
+
+    public async Task<SubscriptionCreateResult> CreateBrokerWebsiteSubscriptionAsync(
+        int idAppUser, CreateBrokerSubscriptionRequest req)
+    {
+        var existingSubId = await GetActiveBrokerSubscriptionIdAsync(idAppUser);
+        if (existingSubId is not null)
+            return new SubscriptionCreateResult(
+                Status:                    true,
+                SubscriptionId:            existingSubId,
+                PaymentIntentClientSecret: null,
+                AlreadyExists:             true,
+                Message:                   "Active broker subscription already exists.");
+
+        var priceId = await GetPriceIdAsync(PaymentType.MonthlyBrokerWebsite)
+            ?? throw new InvalidOperationException("No Stripe price configured for MonthlyBrokerWebsite.");
+
+        var customerId = await GetOrCreateCustomerIdAsync(idAppUser);
+        var client     = Client();
+
+        // Bill on the 1st of next month — anchors the billing cycle for all agent add-ons
+        var now              = DateTime.UtcNow;
+        var firstOfNextMonth = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1);
+
+        var options = new SubscriptionCreateOptions
+        {
+            Customer           = customerId,
+            Items              = [new SubscriptionItemOptions { Price = priceId }],
+            PaymentBehavior    = "default_incomplete",
+            PaymentSettings    = new SubscriptionPaymentSettingsOptions
+            {
+                SaveDefaultPaymentMethod = "on_subscription"
+            },
+            BillingCycleAnchor = firstOfNextMonth,
+            ProrationBehavior  = "none",
+            Expand             = ["latest_invoice.payment_intent"],
+            Discounts          = req.PromoCode is not null
+                ? [new SubscriptionDiscountOptions { PromotionCode = req.PromoCode }]
+                : null,
+            Metadata           = new Dictionary<string, string>
+            {
+                ["id_app_user"]  = idAppUser.ToString(),
+                ["payment_type"] = PaymentType.MonthlyBrokerWebsite.ToString()
+            }
+        };
+
+        var subscription = await new SubscriptionService(client).CreateAsync(options);
+        var clientSecret = subscription.LatestInvoice?.PaymentIntent?.ClientSecret;
+
+        await LogPaymentAsync(idAppUser, PaymentType.MonthlyBrokerWebsite,
+            subscriptionId: subscription.Id,
+            paymentStatus:  "incomplete",
+            stripePriceId:  priceId);
+
+        return new SubscriptionCreateResult(
+            Status:                    true,
+            SubscriptionId:            subscription.Id,
+            PaymentIntentClientSecret: clientSecret);
+    }
+
+    public async Task<SubscriptionCreateResult> CreatePropertyWebsiteSubscriptionAsync(
+        int idAppUser, CreatePropertySubscriptionRequest req)
+    {
+        var planTypeId = req.IsAnnual ? PaymentType.AnnualPropertyWebsite : PaymentType.MonthlyPropertyWebsite;
+        var planPriceId = await GetPriceIdAsync(planTypeId)
+            ?? throw new InvalidOperationException($"No Stripe price configured for payment type {planTypeId}.");
+
+        var customerId = await GetOrCreateCustomerIdAsync(idAppUser);
+        var client     = Client();
+
+        var items = new List<SubscriptionItemOptions>
+        {
+            new() { Price = planPriceId }
+        };
+
+        if (req.AddCustomDomain)
+        {
+            var domainPriceId = await GetPriceIdAsync(PaymentType.PropertyWebsiteCustomDomain);
+            if (domainPriceId is not null)
+                items.Add(new SubscriptionItemOptions { Price = domainPriceId });
+        }
+
+        if (req.AddSslCertificate)
+        {
+            var sslPriceId = await GetPriceIdAsync(PaymentType.PropertyWebsiteSSLCertificate);
+            if (sslPriceId is not null)
+                items.Add(new SubscriptionItemOptions { Price = sslPriceId });
+        }
+
+        var options = new SubscriptionCreateOptions
+        {
+            Customer        = customerId,
+            Items           = items,
+            PaymentBehavior = "default_incomplete",
+            PaymentSettings = new SubscriptionPaymentSettingsOptions
+            {
+                SaveDefaultPaymentMethod = "on_subscription"
+            },
+            Expand    = ["latest_invoice.payment_intent"],
+            Discounts = req.PromoCode is not null
+                ? [new SubscriptionDiscountOptions { PromotionCode = req.PromoCode }]
+                : null,
+            Metadata  = new Dictionary<string, string>
+            {
+                ["id_app_user"]  = idAppUser.ToString(),
+                ["payment_type"] = planTypeId.ToString(),
+                ["id_listing"]   = req.IdListing
+            }
+        };
+
+        var subscription = await new SubscriptionService(client).CreateAsync(options);
+        var clientSecret = subscription.LatestInvoice?.PaymentIntent?.ClientSecret;
+
+        await LogPaymentAsync(idAppUser, planTypeId,
+            subscriptionId: subscription.Id,
+            paymentStatus:  "incomplete",
+            idListing:      req.IdListing.Length > 0 ? req.IdListing : null,
+            stripePriceId:  planPriceId);
+
+        return new SubscriptionCreateResult(
+            Status:                    true,
+            SubscriptionId:            subscription.Id,
+            PaymentIntentClientSecret: clientSecret);
+    }
+
     // ── Promo codes ───────────────────────────────────────────────────────────
 
     public async Task<StripePromoResult> CheckPromocodeAsync(string promoCode)

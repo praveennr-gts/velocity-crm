@@ -53,6 +53,31 @@ public record StripePromoResult(
     long?   AmountOff,
     string? Currency);
 
+// ── Phase 2 — Subscription creation requests / results ──────────────────────
+
+public record CreateAgentSubscriptionRequest(
+    bool    IsAnnual          = false,
+    string  IdAgent           = "",
+    bool    AddSslCertificate = false,
+    string? PromoCode         = null);
+
+public record CreateBrokerSubscriptionRequest(
+    string? PromoCode = null);
+
+public record CreatePropertySubscriptionRequest(
+    bool    IsAnnual          = false,
+    string  IdListing         = "",
+    bool    AddCustomDomain   = false,
+    bool    AddSslCertificate = false,
+    string? PromoCode         = null);
+
+public record SubscriptionCreateResult(
+    bool    Status,
+    string? SubscriptionId,
+    string? PaymentIntentClientSecret,
+    bool    AlreadyExists = false,
+    string? Message       = null);
+
 // Payment type IDs — mirror Configuration_PaymentTypes.IdPaymentType
 public static class PaymentType
 {
