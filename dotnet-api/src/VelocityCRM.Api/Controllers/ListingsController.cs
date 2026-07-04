@@ -39,7 +39,6 @@ public class ListingsController(
             if (provided == expectedKey) return true;
         }
         if (User.Identity?.IsAuthenticated == true) return true;
-        if (!string.IsNullOrEmpty(Request.Headers["X-Dev-Agent-Id"].FirstOrDefault())) return true;
         return false;
     }
 

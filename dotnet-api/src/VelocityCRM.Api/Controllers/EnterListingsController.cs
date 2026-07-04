@@ -39,7 +39,6 @@ public class EnterListingsController(
             if (provided == key) return true;
         }
         if (User.Identity?.IsAuthenticated == true) return true;
-        if (!string.IsNullOrEmpty(Request.Headers["X-Dev-Agent-Id"].FirstOrDefault())) return true;
         return false;
     }
 

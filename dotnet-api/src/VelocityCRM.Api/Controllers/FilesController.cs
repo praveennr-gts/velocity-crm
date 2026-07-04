@@ -18,13 +18,13 @@ public class FilesController(IConfiguration configuration) : ControllerBase
     public async Task<IActionResult> UploadPublic()
     {
         // Service-key auth: Next.js passes VELOCITY_API_KEY; we check it against LegacyApi:ServiceKey.
+        // Fail closed — if the key is missing or still a placeholder the endpoint is unreachable.
         var expectedKey = configuration["LegacyApi:ServiceKey"];
-        if (!string.IsNullOrEmpty(expectedKey) && expectedKey != "REPLACE_ME_WITH_RANDOM_SECRET")
-        {
-            Request.Headers.TryGetValue("X-API-Key", out var receivedKey);
-            if (receivedKey != expectedKey)
-                return Unauthorized(new { error = "Invalid API key" });
-        }
+        if (string.IsNullOrEmpty(expectedKey) || expectedKey == "REPLACE_ME_WITH_RANDOM_SECRET")
+            return StatusCode(503, new { error = "File service is not configured. Set LegacyApi:ServiceKey in the server environment." });
+        Request.Headers.TryGetValue("X-API-Key", out var receivedKey);
+        if (receivedKey != expectedKey)
+            return Unauthorized(new { error = "Invalid API key." });
 
         if (!Request.HasFormContentType || Request.Form.Files.Count == 0)
             return BadRequest(new { error = "No file uploaded" });
