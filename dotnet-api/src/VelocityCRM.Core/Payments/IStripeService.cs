@@ -28,6 +28,12 @@ public interface IStripeService
     Task<SubscriptionCreateResult> CreateBrokerWebsiteSubscriptionAsync(int idAppUser, CreateBrokerSubscriptionRequest req);
     Task<SubscriptionCreateResult> CreatePropertyWebsiteSubscriptionAsync(int idAppUser, CreatePropertySubscriptionRequest req);
 
+    // ── Phase 3 — Payment confirmation + lifecycle ───────────────────────────
+    Task<PaymentIntentStatusUpdateResult> UpdatePaymentIntentStatusAsync(int idAppUser, PaymentIntentStatusUpdateRequest req);
+    Task SmartCancelSubscriptionAsync(int idAppUser, string subscriptionId, string? idListing, string? idAgent);
+    Task<SubscriptionCreateResult> ActivateBrokerAgentWebsiteAsync(int idAppUser, BrokerAgentWebsiteRequest req);
+    Task DeactivateBrokerAgentWebsiteAsync(int idAppUser, string brokerSubscriptionId, string idAgent);
+
     // ── Promo codes ──────────────────────────────────────────────────────────
     Task<StripePromoResult> CheckPromocodeAsync(string promoCode);
 }

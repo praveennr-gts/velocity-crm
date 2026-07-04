@@ -419,6 +419,242 @@ public class StripeService(
             PaymentIntentClientSecret: clientSecret);
     }
 
+    // ── Phase 3 — Payment confirmation + lifecycle ────────────────────────────
+
+    public async Task<PaymentIntentStatusUpdateResult> UpdatePaymentIntentStatusAsync(
+        int idAppUser, PaymentIntentStatusUpdateRequest req)
+    {
+        var client          = Client();
+        var subService      = new SubscriptionService(client);
+        var subscription    = await subService.GetAsync(req.SubscriptionId,
+            new SubscriptionGetOptions { Expand = ["latest_invoice.payment_intent"] });
+
+        var isActive        = subscription.Status is "active" or "trialing";
+        var isBroker        = string.IsNullOrEmpty(req.IdAgent) && string.IsNullOrEmpty(req.IdListing);
+        var isAgent         = !string.IsNullOrEmpty(req.IdAgent);
+
+        // For broker: add BrokerWebsiteAgent (qty=0) + BrokerWebsiteMLS line items if not present
+        if (isBroker && isActive)
+        {
+            var agentPriceId = await GetPriceIdAsync(PaymentType.BrokerWebsiteAgent);
+            var mlsPriceId   = await GetPriceIdAsync(PaymentType.BrokerWebsiteMLS);
+
+            var addItems = new List<SubscriptionItemOptions>();
+
+            if (agentPriceId is not null && !subscription.Items.Data.Any(i => i.Price.Id == agentPriceId))
+            {
+                addItems.Add(new SubscriptionItemOptions { Price = agentPriceId, Quantity = 0 });
+                await LogPaymentAsync(idAppUser, PaymentType.BrokerWebsiteAgent,
+                    subscriptionId: req.SubscriptionId, paymentStatus: "paid",
+                    stripePriceId: agentPriceId);
+            }
+
+            if (mlsPriceId is not null && !subscription.Items.Data.Any(i => i.Price.Id == mlsPriceId))
+            {
+                addItems.Add(new SubscriptionItemOptions { Price = mlsPriceId });
+                await LogPaymentAsync(idAppUser, PaymentType.BrokerWebsiteMLS,
+                    subscriptionId: req.SubscriptionId, paymentStatus: "paid",
+                    stripePriceId: mlsPriceId);
+            }
+
+            if (addItems.Count > 0)
+            {
+                await subService.UpdateAsync(req.SubscriptionId, new SubscriptionUpdateOptions
+                {
+                    Items             = addItems,
+                    ProrationBehavior = "none"
+                });
+            }
+        }
+
+        // For agent under broker single-invoice: increment BrokerWebsiteAgent quantity
+        if (isAgent && isActive)
+        {
+            var singleInvoiceSubId = await GetActiveBrokerSubscriptionIdAsync(idAppUser);
+            if (singleInvoiceSubId is not null)
+            {
+                var brokerSub   = await subService.GetAsync(singleInvoiceSubId);
+                var agentPriceId = await GetPriceIdAsync(PaymentType.MonthlyBrokerAgentWebsite);
+                if (agentPriceId is not null)
+                {
+                    var existing = brokerSub.Items.Data.FirstOrDefault(i => i.Price.Id == agentPriceId);
+                    var newItem  = existing is not null
+                        ? new SubscriptionItemOptions { Id = existing.Id, Quantity = existing.Quantity + 1 }
+                        : new SubscriptionItemOptions { Price = agentPriceId };
+
+                    await subService.UpdateAsync(singleInvoiceSubId, new SubscriptionUpdateOptions
+                    {
+                        Items             = [newItem],
+                        ProrationBehavior = "always_invoice"
+                    });
+
+                    await LogPaymentAsync(idAppUser, PaymentType.MonthlyBrokerAgentWebsite,
+                        subscriptionId: singleInvoiceSubId, paymentStatus: "paid",
+                        idAgent: req.IdAgent, stripePriceId: agentPriceId);
+                }
+            }
+        }
+
+        // Persist payment status
+        await UpdatePaymentLogStatusAsync(req.SubscriptionId, isActive ? "paid" : subscription.Status,
+            req.IdAgent, req.IdListing,
+            subscription.LatestInvoice?.Id, subscription.LatestInvoice?.Status);
+
+        // Persist default payment method when payment succeeds
+        if (isActive && subscription.DefaultPaymentMethodId is not null)
+        {
+            using var conn = pgDb.Create();
+            await conn.ExecuteAsync(
+                "UPDATE public.app_user SET stripe_default_payment_method_id = @pmId WHERE id_app_user = @idAppUser",
+                new { pmId = subscription.DefaultPaymentMethodId, idAppUser });
+        }
+
+        return new PaymentIntentStatusUpdateResult(
+            Status:             isActive,
+            SubscriptionStatus: subscription.Status,
+            Message:            isActive ? "Payment confirmed." : "Subscription not yet active.");
+    }
+
+    private async Task UpdatePaymentLogStatusAsync(
+        string  subscriptionId,
+        string  paymentStatus,
+        string? idAgent,
+        string? idListing,
+        string? invoiceId,
+        string? invoiceStatus)
+    {
+        try
+        {
+            using var conn = pgDb.Create();
+            await conn.ExecuteAsync("""
+                UPDATE stripe.payment_logs
+                SET    payment_status = @paymentStatus,
+                       invoice_id     = COALESCE(@invoiceId, invoice_id),
+                       invoice_status = COALESCE(@invoiceStatus, invoice_status),
+                       updated_at     = now()
+                WHERE  subscription_id = @subscriptionId
+                  AND  (@idAgent   IS NULL OR id_agent   = @idAgent)
+                  AND  (@idListing IS NULL OR id_listing = @idListing)
+                """,
+                new { subscriptionId, paymentStatus, invoiceId, invoiceStatus, idAgent, idListing });
+        }
+        catch { }
+    }
+
+    public async Task SmartCancelSubscriptionAsync(
+        int idAppUser, string subscriptionId, string? idListing, string? idAgent)
+    {
+        var client     = Client();
+        var subService = new SubscriptionService(client);
+
+        var isPropertyOrBrokerAgent =
+            !string.IsNullOrEmpty(idListing) || !string.IsNullOrEmpty(idAgent);
+
+        // Single-invoice: decrement quantity on broker subscription
+        var singleInvoiceSubId = await GetActiveBrokerSubscriptionIdAsync(idAppUser);
+        if (singleInvoiceSubId is not null && isPropertyOrBrokerAgent)
+        {
+            var brokerSub    = await subService.GetAsync(singleInvoiceSubId);
+            var planPriceId  = !string.IsNullOrEmpty(idListing)
+                ? await GetPriceIdAsync(PaymentType.MonthlyPropertyWebsite)
+                : await GetPriceIdAsync(PaymentType.MonthlyBrokerAgentWebsite);
+
+            if (planPriceId is not null)
+            {
+                var item = brokerSub.Items.Data.FirstOrDefault(i => i.Price.Id == planPriceId);
+                if (item is not null && item.Quantity > 0)
+                {
+                    await subService.UpdateAsync(singleInvoiceSubId, new SubscriptionUpdateOptions
+                    {
+                        Items             = [new SubscriptionItemOptions { Id = item.Id, Quantity = item.Quantity - 1 }],
+                        ProrationBehavior = "none"
+                    });
+                }
+            }
+
+            await UpdatePaymentLogStatusAsync(singleInvoiceSubId, "canceled", idAgent, idListing, null, null);
+            return;
+        }
+
+        if (isPropertyOrBrokerAgent)
+        {
+            // Cancel immediately for property/broker-agent websites
+            await subService.CancelAsync(subscriptionId);
+            await UpdatePaymentLogStatusAsync(subscriptionId, "canceled", idAgent, idListing, null, null);
+        }
+        else
+        {
+            // Cancel at period end for broker/agent main subscriptions
+            var updated = await subService.UpdateAsync(subscriptionId,
+                new SubscriptionUpdateOptions { CancelAtPeriodEnd = true });
+            await UpdatePaymentLogStatusAsync(subscriptionId, "canceled", null, null, null, null);
+        }
+    }
+
+    public async Task<SubscriptionCreateResult> ActivateBrokerAgentWebsiteAsync(
+        int idAppUser, BrokerAgentWebsiteRequest req)
+    {
+        var planTypeId   = req.IsAnnual ? PaymentType.AnnualBrokerAgentWebsite : PaymentType.MonthlyBrokerAgentWebsite;
+        var agentPriceId = await GetPriceIdAsync(planTypeId)
+            ?? throw new InvalidOperationException($"No Stripe price for payment type {planTypeId}.");
+
+        var client        = Client();
+        var subService    = new SubscriptionService(client);
+        var brokerSub     = await subService.GetAsync(req.BrokerSubscriptionId);
+        var existing      = brokerSub.Items.Data.FirstOrDefault(i => i.Price.Id == agentPriceId);
+
+        SubscriptionItemOptions lineItem = existing is not null
+            ? new SubscriptionItemOptions { Id = existing.Id, Quantity = existing.Quantity + 1 }
+            : new SubscriptionItemOptions { Price = agentPriceId };
+
+        var updated = await subService.UpdateAsync(req.BrokerSubscriptionId, new SubscriptionUpdateOptions
+        {
+            Items             = [lineItem],
+            ProrationBehavior = "always_invoice",
+            Expand            = ["latest_invoice.payment_intent"]
+        });
+
+        var clientSecret = updated.LatestInvoice?.PaymentIntent?.ClientSecret;
+
+        await LogPaymentAsync(idAppUser, planTypeId,
+            subscriptionId: req.BrokerSubscriptionId,
+            paymentStatus:  "incomplete",
+            idAgent:        req.IdAgent,
+            stripePriceId:  agentPriceId);
+
+        return new SubscriptionCreateResult(
+            Status:                    true,
+            SubscriptionId:            req.BrokerSubscriptionId,
+            PaymentIntentClientSecret: clientSecret);
+    }
+
+    public async Task DeactivateBrokerAgentWebsiteAsync(
+        int idAppUser, string brokerSubscriptionId, string idAgent)
+    {
+        var client     = Client();
+        var subService = new SubscriptionService(client);
+        var brokerSub  = await subService.GetAsync(brokerSubscriptionId);
+
+        // Try both monthly and annual price IDs
+        foreach (var typeId in new[] { PaymentType.MonthlyBrokerAgentWebsite, PaymentType.AnnualBrokerAgentWebsite })
+        {
+            var priceId = await GetPriceIdAsync(typeId);
+            if (priceId is null) continue;
+
+            var item = brokerSub.Items.Data.FirstOrDefault(i => i.Price.Id == priceId);
+            if (item is null || item.Quantity <= 0) continue;
+
+            await subService.UpdateAsync(brokerSubscriptionId, new SubscriptionUpdateOptions
+            {
+                Items             = [new SubscriptionItemOptions { Id = item.Id, Quantity = item.Quantity - 1 }],
+                ProrationBehavior = "none"
+            });
+
+            await UpdatePaymentLogStatusAsync(brokerSubscriptionId, "canceled", idAgent, null, null, null);
+            return;
+        }
+    }
+
     // ── Promo codes ───────────────────────────────────────────────────────────
 
     public async Task<StripePromoResult> CheckPromocodeAsync(string promoCode)

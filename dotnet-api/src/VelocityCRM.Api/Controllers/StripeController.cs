@@ -104,13 +104,52 @@ public class StripeController(IStripeService stripe) : ControllerBase
     public IActionResult OrderCancel([FromQuery] string? session_id)
         => Ok(new { status = false, sessionId = session_id, message = "Payment cancelled." });
 
+    // ── POST /api/stripe/payment-intent/status-update ────────────────────────
+
+    [HttpPost("payment-intent/status-update")]
+    public async Task<IActionResult> PaymentIntentStatusUpdate([FromBody] PaymentIntentStatusUpdateRequest req)
+    {
+        if (IdAppUser is not { } id) return MissingUser();
+        var result = await stripe.UpdatePaymentIntentStatusAsync(id, req);
+        return result.Status
+            ? Ok(new { status = true, data = result })
+            : BadRequest(new { status = false, message = result.Message, subscriptionStatus = result.SubscriptionStatus });
+    }
+
     // ── DELETE /api/stripe/subscriptions/{subscriptionId} ─────────────────────
 
     [HttpDelete("subscriptions/{subscriptionId}")]
-    public async Task<IActionResult> CancelSubscription(string subscriptionId)
+    public async Task<IActionResult> CancelSubscription(
+        string subscriptionId,
+        [FromQuery] string? idListing = null,
+        [FromQuery] string? idAgent   = null)
     {
         if (IdAppUser is not { } id) return MissingUser();
-        await stripe.CancelSubscriptionAsync(id, subscriptionId);
+        await stripe.SmartCancelSubscriptionAsync(id, subscriptionId, idListing, idAgent);
+        return Ok(new { status = true });
+    }
+
+    // ── POST /api/stripe/broker-subscriptions/{subId}/agents/activate ────────
+
+    [HttpPost("broker-subscriptions/{brokerSubscriptionId}/agents/activate")]
+    public async Task<IActionResult> ActivateBrokerAgentWebsite(
+        string brokerSubscriptionId,
+        [FromBody] BrokerAgentWebsiteRequest req)
+    {
+        if (IdAppUser is not { } id) return MissingUser();
+        var result = await stripe.ActivateBrokerAgentWebsiteAsync(id, req with { BrokerSubscriptionId = brokerSubscriptionId });
+        return result.Status
+            ? Ok(new { status = true, data = result })
+            : BadRequest(new { status = false, message = result.Message });
+    }
+
+    // ── DELETE /api/stripe/broker-subscriptions/{subId}/agents/{idAgent} ──────
+
+    [HttpDelete("broker-subscriptions/{brokerSubscriptionId}/agents/{idAgent}")]
+    public async Task<IActionResult> DeactivateBrokerAgentWebsite(string brokerSubscriptionId, string idAgent)
+    {
+        if (IdAppUser is not { } id) return MissingUser();
+        await stripe.DeactivateBrokerAgentWebsiteAsync(id, brokerSubscriptionId, idAgent);
         return Ok(new { status = true });
     }
 

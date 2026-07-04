@@ -78,6 +78,23 @@ public record SubscriptionCreateResult(
     bool    AlreadyExists = false,
     string? Message       = null);
 
+// ── Phase 3 — Payment confirmation + lifecycle ───────────────────────────────
+
+public record PaymentIntentStatusUpdateRequest(
+    string  SubscriptionId,
+    string? IdAgent   = null,
+    string? IdListing = null);
+
+public record PaymentIntentStatusUpdateResult(
+    bool    Status,
+    string  SubscriptionStatus,
+    string? Message = null);
+
+public record BrokerAgentWebsiteRequest(
+    string BrokerSubscriptionId,
+    string IdAgent,
+    bool   IsAnnual = false);
+
 // Payment type IDs — mirror Configuration_PaymentTypes.IdPaymentType
 public static class PaymentType
 {
