@@ -655,6 +655,69 @@ public class StripeService(
         }
     }
 
+    // ── Phase 4 — Webhook ─────────────────────────────────────────────────────
+
+    public async Task HandleWebhookEventAsync(string json, string stripeSignature)
+    {
+        var stripeEvent = EventUtility.ConstructEvent(json, stripeSignature, _webhookSecret,
+            throwOnApiVersionMismatch: false);
+
+        switch (stripeEvent.Type)
+        {
+            case "customer.subscription.deleted":
+            case "subscription.canceled":
+                await OnSubscriptionCanceledAsync(stripeEvent);
+                break;
+
+            case "invoice.payment_failed":
+                await OnInvoicePaymentFailedAsync(stripeEvent);
+                break;
+
+            case "payment_intent.succeeded":
+                await OnPaymentIntentSucceededAsync(stripeEvent);
+                break;
+
+            case "customer.subscription.updated":
+                await OnSubscriptionUpdatedAsync(stripeEvent);
+                break;
+        }
+    }
+
+    private async Task OnSubscriptionCanceledAsync(Event e)
+    {
+        if (e.Data.Object is not Subscription sub) return;
+        await UpdatePaymentLogStatusAsync(sub.Id, "canceled", null, null, null, null);
+    }
+
+    private async Task OnInvoicePaymentFailedAsync(Event e)
+    {
+        if (e.Data.Object is not Invoice invoice) return;
+        if (invoice.SubscriptionId is null) return;
+        await UpdatePaymentLogStatusAsync(invoice.SubscriptionId, "incomplete",
+            null, null, invoice.Id, invoice.Status);
+    }
+
+    private async Task OnPaymentIntentSucceededAsync(Event e)
+    {
+        if (e.Data.Object is not PaymentIntent pi) return;
+        if (pi.InvoiceId is null) return;
+
+        var invoice = await new InvoiceService(Client()).GetAsync(pi.InvoiceId);
+        if (invoice?.SubscriptionId is null) return;
+
+        await UpdatePaymentLogStatusAsync(invoice.SubscriptionId, "paid",
+            null, null, invoice.Id, invoice.Status);
+    }
+
+    private async Task OnSubscriptionUpdatedAsync(Event e)
+    {
+        if (e.Data.Object is not Subscription sub) return;
+        var status = sub.CancelAtPeriodEnd ? "canceled"
+                   : sub.Status == "active" ? "paid"
+                   : sub.Status;
+        await UpdatePaymentLogStatusAsync(sub.Id, status, null, null, null, null);
+    }
+
     // ── Promo codes ───────────────────────────────────────────────────────────
 
     public async Task<StripePromoResult> CheckPromocodeAsync(string promoCode)

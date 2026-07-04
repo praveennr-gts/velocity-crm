@@ -34,6 +34,9 @@ public interface IStripeService
     Task<SubscriptionCreateResult> ActivateBrokerAgentWebsiteAsync(int idAppUser, BrokerAgentWebsiteRequest req);
     Task DeactivateBrokerAgentWebsiteAsync(int idAppUser, string brokerSubscriptionId, string idAgent);
 
+    // ── Phase 4 — Webhook ────────────────────────────────────────────────────
+    Task HandleWebhookEventAsync(string json, string stripeSignature);
+
     // ── Promo codes ──────────────────────────────────────────────────────────
     Task<StripePromoResult> CheckPromocodeAsync(string promoCode);
 }

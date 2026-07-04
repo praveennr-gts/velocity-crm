@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Stripe;
 using VelocityCRM.Core.Payments;
 
 namespace VelocityCRM.Api.Controllers;
@@ -90,6 +91,29 @@ public class StripeController(IStripeService stripe) : ControllerBase
         return result.Status
             ? Ok(new { status = true, data = result })
             : BadRequest(new { status = false, message = result.Message });
+    }
+
+    // ── POST /api/stripe/webhook ──────────────────────────────────────────────
+    // Stripe sends raw JSON; must read body before ASP.NET deserializer consumes it.
+    // [AllowAnonymous] bypasses JWT guard — signature verification replaces it.
+
+    [HttpPost("webhook")]
+    [AllowAnonymous]
+    [Consumes("application/json")]
+    public async Task<IActionResult> Webhook()
+    {
+        var json      = await new System.IO.StreamReader(Request.Body).ReadToEndAsync();
+        var sigHeader = Request.Headers["Stripe-Signature"].FirstOrDefault() ?? string.Empty;
+
+        try
+        {
+            await stripe.HandleWebhookEventAsync(json, sigHeader);
+            return Ok();
+        }
+        catch (StripeException)
+        {
+            return BadRequest();
+        }
     }
 
     // ── GET /api/stripe/order-success ─────────────────────────────────────────
