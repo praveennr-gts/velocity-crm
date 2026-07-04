@@ -78,4 +78,10 @@ velocity-nextjs/.env.*.local
 # re-host on R2 with proper rights.
 /zPhotos/
 crm/zPhotos/
+# Throwaway one-off scripts (PDF generators etc.) — tracked scripts are excepted below
 scripts/
+!scripts/deploy.sh
+!scripts/push.sh
+!scripts/server-setup.sh
+!scripts/workflow.md
+!scripts/migrate-legacy-users.ps1
