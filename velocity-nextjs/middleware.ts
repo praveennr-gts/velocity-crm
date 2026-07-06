@@ -13,13 +13,16 @@ const PUBLIC_PREFIXES = [
     "/forgot-password",
     "/reset-password",
     "/verify-email",
+    // Reachable without auth so a shared "access denied" link shows the page
+    // instead of bouncing to /login?callback=/access-denied.
+    "/access-denied",
 ];
 
 // Routes that require a specific JWT permission key.
 // Authenticated users without the permission are redirected to /access-denied.
 // Extend this as new permissions are seeded in public.permissions.
 const PERMISSION_ROUTES: Array<{ prefix: string; permission: string }> = [
-    // { prefix: "/admin", permission: "manage-org-settings" },
+    { prefix: "/usermanagement", permission: "manage-users" },
 ];
 
 // Routes blocked for agent role (not broker-level access).
@@ -109,6 +112,7 @@ export const config = {
         "/enterlisting/:path*",
         "/inactivelistingmanager/:path*",
         "/mlsdashboard/:path*",
+        "/usermanagement/:path*",
         "/myaccount/:path*",
         "/help/:path*",
         "/supportservice/:path*",
