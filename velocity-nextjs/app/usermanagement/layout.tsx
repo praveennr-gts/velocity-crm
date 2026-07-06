@@ -1,7 +1,7 @@
 "use client";
 // Layout for /usermanagement — dark PageToolbar header + scrollable body,
 // matching the /contacts shell. Route access is gated in middleware.ts
-// (ADMIN_ONLY → owner/admin); UserManagement re-checks for defence in depth.
+// (PERMISSION_ROUTES → the "manage-users" permission); UserManagement re-checks for defence in depth.
 import PageToolbar from "@/components/crm/PageToolbar";
 
 export default function UserManagementLayout({ children }: { children: React.ReactNode }) {
