@@ -1,5 +1,23 @@
 ﻿BEGIN;
 
+-- Rename legacy column names that migration 0013 used; idempotent on fresh installs.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'website_studio' AND table_name = 'video_regions' AND column_name = 'name'
+    ) THEN
+        ALTER TABLE website_studio.video_regions RENAME COLUMN name TO region_name;
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'website_studio' AND table_name = 'video_slides' AND column_name = 'click_through_url'
+    ) THEN
+        ALTER TABLE website_studio.video_slides RENAME COLUMN click_through_url TO click_through_link;
+    END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS website_studio.video_regions (
     id          INTEGER  PRIMARY KEY,
     region_name TEXT     NOT NULL
